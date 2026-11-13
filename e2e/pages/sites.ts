@@ -56,18 +56,10 @@ export class SitesApplet {
     await expect(this.page.getByTestId('sites.add.dialog')).toBeHidden();
   }
 
-  /** Shows a tab: the Overview is the site page ("← name" goes back to it); the others open from its footer. */
+  /** Shows a tab (board OutSite v2: the tabs always show, the Overview first). */
   async tab(name: 'overview' | 'logs' | 'settings' | 'recipe' | 'requests' | 'snapshots'): Promise<void> {
-    if (name === 'overview') {
-      const back = this.page.getByTestId('sites.tabs.overview');
-      if (await back.isVisible()) await back.click();
-      await expect(this.page.getByTestId('sites.overview')).toBeVisible();
-      return;
-    }
-    if (!(await this.page.getByTestId('sites.tabs.logs').isVisible())) {
-      await this.page.getByTestId('sites.overview.details').click();
-    }
     await this.page.getByTestId(`sites.tabs.${name}`).click();
+    if (name === 'overview') await expect(this.page.getByTestId('sites.overview')).toBeVisible();
   }
 
   /** Picks an item of the shown site's ··· menu (`share`, `compare`, `runBranch`, `tinker`, `restart`, …). */

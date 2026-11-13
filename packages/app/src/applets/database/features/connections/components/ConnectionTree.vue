@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { EnvironmentTag } from '@suite/contracts';
-import { CommonButton } from '@suite/ui-kit';
+import { CommonButton, CommonCard } from '@suite/ui-kit';
 import { ChevronDown, ChevronRight, Plus } from '@lucide/vue';
 import { computed, nextTick, shallowRef, useId } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -13,13 +13,13 @@ import { useCount } from './start/count';
 import ConnectionCells from './tree/ConnectionCells.vue';
 import TreeRowMenu from './tree/TreeRowMenu.vue';
 
-// The saved connections as a WAI-ARIA tree (spec 03 §9), as calm rows over hairlines (UI-4a, board NebList): the
-// connections the start page's scope shows (UI-19), in the user's groups. Arrows move,
+// The saved connections as a WAI-ARIA tree (spec 03 §9), as a grid of cards under group headings (UI-21, board
+// NebList): the connections the start page's scope shows (UI-19), in the user's groups. Arrows move,
 // Right/Left expand and collapse, Enter connects (or toggles a heading), F2 edits or renames, Delete deletes, Shift+F10
 // or the context-menu key opens the row's menu. A click on a connection's name or a double click on its row connects;
 // a click on a heading toggles it. Rows drag onto groups and "Not in a group" (move inside) and onto connections
-// (place before or after); a Project's heading and "Not in a project" take no drops. Each row is named by its own text
-// (1.0 audit SR-1), and a heading's count and environments are its description.
+// (place before or after: the card's left or right half). Each row is named by its own text (1.0 audit SR-1), and a
+// heading's count and environments are its description.
 const props = defineProps<{
   rows: readonly TreeRow[];
   groups: readonly { id: string; name: string }[];
@@ -46,9 +46,8 @@ const summary = (row: { count: number; environments: EnvironmentTag[] }): string
     connections: count(row.count),
     environments: row.environments.map((e) => t(`shell.environment.${e}`)).join(', '),
   });
-/** A connection lines up under its group's name; a nested group steps in. */
-const indent = (row: TreeRow): string =>
-  `${(row.kind === 'connection' ? Math.max(0, row.depth - 2) : Math.max(0, row.depth - 1)) * 16}px`;
+/** A nested group's heading steps in. */
+const indent = (row: TreeRow): string => `${Math.max(0, row.depth - 1) * 16}px`;
 const rowName = (row: TreeRow): string => {
   switch (row.kind) {
     case 'group':
@@ -73,10 +72,16 @@ const menuFailure = shallowRef<Failure | null>(null);
 const treeId = useId();
 // Ids by row position: a connection or group id is not guaranteed to be free of spaces.
 const partId = (index: number, part: string): string => `${treeId}-${index}-${part}`;
+/** The parts a connection's card is named by, in reading order. */
+const cardIds = (index: number) => ({
+  name: partId(index, 'name'),
+  about: partId(index, 'about'),
+  environment: partId(index, 'environment'),
+  chips: partId(index, 'chips'),
+  target: partId(index, 'target'),
+});
 const labelledBy = (row: TreeRow, index: number): string =>
-  row.kind === 'connection'
-    ? ['name', 'about', 'target'].map((part) => partId(index, part)).join(' ')
-    : partId(index, 'name');
+  row.kind === 'connection' ? Object.values(cardIds(index)).join(' ') : partId(index, 'name');
 
 const rowEl = (id: string): HTMLElement | null =>
   document.querySelector<HTMLElement>(`[data-testid="connections.tree.row.${CSS.escape(id)}"]`);
@@ -153,11 +158,11 @@ function onKey(event: KeyboardEvent, row: TreeRow, index: number): void {
 
 function positionOf(event: Event, row: TreeRow): DropPosition {
   const el = event.currentTarget as HTMLElement;
-  const height = el.getBoundingClientRect().height;
-  const y = (event as MouseEvent).offsetY ?? 0;
+  const { width, height } = el.getBoundingClientRect();
+  const { offsetX: x = 0, offsetY: y = 0 } = event as MouseEvent;
   if (row.kind === 'ungrouped') return 'inside';
   if (row.kind === 'group') return height > 0 && y < height / 4 ? 'before' : 'inside';
-  return y <= height / 2 ? 'before' : 'after';
+  return x <= width / 2 ? 'before' : 'after';
 }
 
 function onDragStart(event: DragEvent, row: TreeRow): void {
@@ -193,10 +198,11 @@ const setMenu = (id: string, open: boolean): void => {
     v-else
     role="tree"
     :aria-label="t('connections.tree.label')"
-    class="grid"
+    class="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3.5"
     data-testid="connections.tree"
   >
-    <div
+    <component
+      :is="row.kind === 'connection' ? CommonCard : 'div'"
       v-for="(row, index) in rows"
       :key="row.id"
       role="treeitem"
@@ -209,11 +215,15 @@ const setMenu = (id: string, open: boolean): void => {
       class="group/row text-text-2 focus-visible:ring-ring flex min-w-0 cursor-default items-center outline-none focus-visible:ring-2 focus-visible:ring-inset"
       :class="[
         row.kind === 'connection'
-          ? 'border-line-faint hover:bg-surface-3 h-14 gap-4 rounded-sm border-b px-2'
-          : 'border-line-faint hover:bg-surface-3 h-10 gap-2 border-b px-2',
+          ? 'relative items-stretch gap-0 p-4 hover:shadow-[0_0_0_1px_var(--input),0_1px_3px_var(--line-faint)]'
+          : 'border-line-faint hover:bg-surface-3 col-span-full h-10 gap-2 border-b px-1',
         {
-          'border-t-primary border-t-2': dropTarget?.id === row.id && dropTarget.position === 'before',
-          'border-b-primary border-b-2': dropTarget?.id === row.id && dropTarget.position === 'after',
+          'border-t-primary border-t-2':
+            row.kind !== 'connection' && dropTarget?.id === row.id && dropTarget.position === 'before',
+          'shadow-[-3px_0_0_var(--primary)]!':
+            row.kind === 'connection' && dropTarget?.id === row.id && dropTarget.position === 'before',
+          'shadow-[3px_0_0_var(--primary)]!':
+            row.kind === 'connection' && dropTarget?.id === row.id && dropTarget.position === 'after',
           'bg-accent-soft': dropTarget?.id === row.id && dropTarget.position === 'inside',
         },
       ]"
@@ -277,26 +287,23 @@ const setMenu = (id: string, open: boolean): void => {
         :connection="row.connection"
         :engine-name="engineNames.get(row.connection.engine) ?? row.connection.engine"
         :now="now"
-        :indent="indent(row)"
-        :ids="{
-          name: partId(index, 'name'),
-          about: partId(index, 'about'),
-          target: partId(index, 'target'),
-        }"
+        :ids="cardIds(index)"
         @open="emit('open', row.id)"
       />
-      <TreeRowMenu
-        v-if="hasMenu(row)"
-        :open="menuFor === row.id"
-        :row="row"
-        :name="rowName(row)"
-        :groups="groups"
-        :actions="actions"
-        @update:open="(open: boolean) => setMenu(row.id, open)"
-        @new-connection="(groupId) => emit('newConnection', groupId)"
-        @failure="(failure) => (menuFailure = failure)"
-      />
-    </div>
+      <!-- On a card, the ··· button sits at the right of the footer line. -->
+      <span v-if="hasMenu(row)" :class="row.kind === 'connection' ? 'absolute right-3 bottom-2' : 'contents'">
+        <TreeRowMenu
+          :open="menuFor === row.id"
+          :row="row"
+          :name="rowName(row)"
+          :groups="groups"
+          :actions="actions"
+          @update:open="(open: boolean) => setMenu(row.id, open)"
+          @new-connection="(groupId) => emit('newConnection', groupId)"
+          @failure="(failure) => (menuFailure = failure)"
+        />
+      </span>
+    </component>
     <ErrorDialog v-model:failure="menuFailure" />
   </div>
 </template>

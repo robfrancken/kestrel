@@ -1,25 +1,28 @@
 <script setup lang="ts">
 import type { DeployTarget } from '@suite/contracts';
-import { CommonButton, CommonDropdownMenuItem, CommonPageHeader, CommonStatusLine } from '@suite/ui-kit';
+import { Rocket } from '@lucide/vue';
+import {
+  CommonButton,
+  CommonChip,
+  CommonDropdownMenuItem,
+  CommonIconTile,
+  CommonPageHeader,
+} from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
 import { useShell } from '#app/shell/use-shell';
-import { liveRelease, type ServerReleases } from '../composables/releases';
-import { age, deployOff, shortSha } from '../composables/view';
+import { deployOff } from '../composables/view';
 import { useTargetsStore } from '../stores/targets';
 import { useDeployUiStore } from '../stores/ui';
 
-// The environment's page header (deploy applet design §4.1; UI design pass, board OrbEnv): its name, what is live in
-// a sentence (the live release's commit or branch, who deployed it and when), Deploy <branch> as the one main button,
-// and a ··· menu for Roll back…, Run checks, the .env page (board OrbEnvFile) and Backups and heartbeats
-// (OrbBackups). While they're off, a line under the status says why (UI clarity, pass 2).
-const props = defineProps<{
-  target: DeployTarget;
-  releases: ServerReleases | null;
-  subject?: string | null;
-}>();
+// The environment's page header (deploy applet design §4.1; UI design pass v2, board OrbEnv): the deploy tile, its name,
+// its environment badge and its Server and branch as chips, Deploy <branch> as the one main button, and a ··· menu for
+// Roll back…, Run checks, the .env page (board OrbEnvFile) and Backups and heartbeats (OrbBackups). What is live is the
+// Overview's first card. While they're off, a line under the chips says why (UI clarity, pass 2).
+const props = defineProps<{ target: DeployTarget }>();
 const { t } = useI18n();
 const ctx = useShell();
 const store = useTargetsStore();
@@ -31,21 +34,7 @@ const off = computed(() => {
   const key = deployOff(props.target);
   return key === null ? null : t(key, { environment: envName.value, project: store.project?.name ?? '' });
 });
-const live = computed(() => liveRelease(props.releases));
-/** What is live, in words; null before the releases are read. */
-const liveText = computed(() => {
-  const release = live.value;
-  if (props.releases === null) return null;
-  if (!release) return t('deploy.toolbar.nothingLive');
-  const when = age(release.activatedAt, Date.now());
-  const what =
-    props.subject ??
-    ([release.branch, shortSha(release.sha)].filter((part) => part).join(' ') || release.releaseId);
-  const params = { what, by: release.by ?? '', age: when ? t(`deploy.age.${when.unit}`, { n: when.n }) : '' };
-  return release.by ? t('deploy.toolbar.liveBy', params) : t('deploy.toolbar.live', params);
-});
 const branch = computed(() => props.target.settings?.branch ?? null);
-
 /** The Backups and heartbeats page of the environment's Server (board OrbBackups). */
 function openBackups(): void {
   const server = props.target.server;
@@ -69,14 +58,22 @@ const run = (id: string): void =>
     :menu-label="t('deploy.toolbar.menu', { environment: envName })"
     data-testid="deploy.toolbar"
   >
+    <template #lead>
+      <CommonIconTile applet="deploy" :size="44"><Rocket aria-hidden="true" /></CommonIconTile>
+    </template>
     <template #status>
-      <CommonStatusLine v-if="liveText" data-testid="deploy.toolbar.live" :title="live?.releaseId">{{
-        liveText
-      }}</CommonStatusLine>
+      <div class="mt-0.5 flex flex-wrap items-center gap-1.5" data-testid="deploy.toolbar.chips">
+        <EnvironmentBadge v-if="environment" :environment="environment.tag" :label="envName" />
+        <CommonChip v-if="target.server" data-testid="deploy.toolbar.server">{{
+          target.server.name
+        }}</CommonChip>
+        <CommonChip v-if="branch" mono data-testid="deploy.toolbar.branch">{{ branch }}</CommonChip>
+      </div>
       <p v-if="off" class="text-text-3 mt-1 text-xs" data-testid="deploy.toolbar.disabledReason">{{ off }}</p>
     </template>
     <template #actions>
       <CommonButton :disabled-reason="off" data-testid="deploy.toolbar.deploy" @click="run('deploy.deploy')">
+        <Rocket class="size-3.5" aria-hidden="true" />
         {{ branch ? t('deploy.toolbar.deployBranch', { branch }) : t('deploy.toolbar.deploy') }}
         <ShortcutHint command-id="deploy.deploy" />
       </CommonButton>

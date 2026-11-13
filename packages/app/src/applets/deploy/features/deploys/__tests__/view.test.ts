@@ -23,6 +23,7 @@ import {
   recipeCommands,
   runTone,
   shortSha,
+  initialsOf,
   targetState,
   targetWhere,
   stepName,
@@ -305,10 +306,10 @@ describe('an environment’s state in the list', () => {
     });
   });
 
-  it('says how long ago the last deploy went out', () => {
+  it('says how long ago the last deploy went out, in green', () => {
     expect(targetState({ server, problem: null, lastRun: run('succeeded') }, t, now)).toEqual({
       text: 'deploy.sidebar.state.deployed{"age":"deploy.age.hours{\\"n\\":2}"}',
-      tone: 'neutral',
+      tone: 'success',
     });
   });
 
@@ -320,5 +321,15 @@ describe('an environment’s state in the list', () => {
     expect(targetState({ server, problem: null, lastRun: null }, t, now).text).toBe(
       'deploy.sidebar.state.never{}',
     );
+  });
+});
+
+// UI design pass v2 (board OrbEnv): a person's avatar shows their initials.
+describe('initials', () => {
+  it('takes the first letters of the first two words, or the first two of one word, upper-cased', () => {
+    expect(initialsOf('Sam Rivera')).toBe('SR');
+    expect(initialsOf('ana')).toBe('AN');
+    expect(initialsOf('  kim   patel  lee ')).toBe('KP');
+    expect(initialsOf('')).toBe('?');
   });
 });

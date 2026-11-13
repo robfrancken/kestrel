@@ -64,7 +64,8 @@
       "ungrouped": "Not in a group",
       "summary": "{connections}: {environments}",
       "newConnectionIn": "Add a database to {name}",
-      "ssh": "through SSH",
+      "ssh": "SSH",
+      "through": "through {host}",
       "opened": "Opened {age}",
       "separator": " · ",
       "readOnly": "read-only"
@@ -589,7 +590,8 @@
       }
     },
     "importNotice": {
-      "found": "Found {connections} in {apps} on this computer.",
+      "found": "{connections} found",
+      "foundIn": "in {apps}",
       "action": "Bring them in"
     }
   }

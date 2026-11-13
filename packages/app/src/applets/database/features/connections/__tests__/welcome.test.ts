@@ -140,7 +140,7 @@ describe('the tree', () => {
   it('has a search box whose height follows the density', async () => {
     app = await mountConnections();
     const search = await waitFor('connections.welcome.search');
-    expect(search.className).toContain('h-[calc(var(--suite-row-height)+10px)]');
+    expect(search.className).toContain('h-[calc(var(--suite-row-height)-2px)]');
     expect(search.className).not.toMatch(/\bh-\[\d/);
   });
 });

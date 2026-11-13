@@ -18,9 +18,11 @@ import { useTargetsStore } from '../stores/targets';
 import { PAGE_TABS, targetTabOf, useDeployUiStore } from '../stores/ui';
 import ActivityTab from './ActivityTab.vue';
 import ChecksTab from './ChecksTab.vue';
+import ChecksCard from './ChecksCard.vue';
 import CiTab from './CiTab.vue';
 import DeployEmpty from './DeployEmpty.vue';
 import EnvPage from './EnvPage.vue';
+import LiveNowCard from './LiveNowCard.vue';
 import LogsTab from './LogsTab.vue';
 import PendingCommits from './PendingCommits.vue';
 import RecipeApproval from './RecipeApproval.vue';
@@ -28,12 +30,13 @@ import RecipeTab from './RecipeTab.vue';
 import ReleasesTab from './ReleasesTab.vue';
 import TargetToolbar from './TargetToolbar.vue';
 
-// One environment as a deploy target (deploy applet design §4.1 "Target tab", §4.2; UI design pass, boards OrbEnv,
-// OrbReleases, OrbRecipe, OrbChecks, OrbLogs, OrbCI). Its page: the header (what is live, Deploy), then what stops it
-// (one sentence and one action), or the tabs. Overview holds at most one notice (the recipe waits to be allowed, or
-// the last deploy failed, with See what happened), Waiting to go out (deploy.pending), Recent deploys and a facts line
-// naming the Server and the rung; then Releases, Recipe, Checks (with the smoke checks against the live release,
-// deploy Phase 4 plan §3.1.2), Logs (§3.2) and Push to deploy (§3.6). The `.env` page (deploy Phase 2 plan §3.6) opens
+// One environment as a deploy target (deploy applet design §4.1 "Target tab", §4.2; UI design pass v2, board OrbEnv,
+// and boards OrbReleases, OrbRecipe, OrbChecks, OrbLogs, OrbCI). Its page: the header (Deploy), then what stops it
+// (one sentence and one action), or the segmented tabs. Overview holds at most one notice (the recipe waits to be
+// allowed, or the last deploy failed, with See what happened), the Live now and Checks cards, Waiting to go out
+// (deploy.pending) and Recent deploys as list cards, and a facts line naming the Server and the rung; then Releases,
+// Recipe, Checks (with the smoke checks against the live release, deploy Phase 4 plan §3.1.2), Logs (§3.2) and Push to
+// deploy (§3.6). The `.env` page (deploy Phase 2 plan §3.6) opens
 // from the header's ··· menu, with "← <environment>" back. Without a recipe, or without this environment's entry in
 // it, the Recipe tab is where the fix happens, so it shows once the user asks for it.
 const props = defineProps<{ target: DeployTarget }>();
@@ -117,8 +120,8 @@ const invalidText = computed(() => {
 <template>
   <div class="flex min-h-0 flex-1 overflow-auto" :data-testid="`deploy.target.${target.environmentKey}`">
     <EnvPage v-if="ui.tab === 'environment' && showTabs" :target="target" />
-    <div v-else class="mx-auto flex w-full max-w-[760px] flex-col gap-7 px-6 pt-10 pb-12 sm:px-10">
-      <TargetToolbar :target="target" :releases="releases.data.value" :subject="liveSubject" />
+    <div v-else class="mx-auto flex w-full max-w-[880px] flex-col gap-7 px-6 pt-10 pb-12 sm:px-10">
+      <TargetToolbar :target="target" />
       <DeployEmpty
         v-if="problem === 'folderMissing'"
         state="folderMissing"
@@ -168,7 +171,7 @@ const invalidText = computed(() => {
         class="flex min-h-0 flex-1 flex-col gap-6"
         @update:model-value="onTab"
       >
-        <CommonTabsList class="self-start">
+        <CommonTabsList variant="segmented" class="self-stretch">
           <CommonTabsTrigger
             v-for="tab in PAGE_TABS"
             :key="tab"
@@ -178,7 +181,7 @@ const invalidText = computed(() => {
           >
         </CommonTabsList>
         <RecipeApproval v-if="problem === 'recipeNotApproved'" :target="target" />
-        <CommonTabsContent value="activity" class="flex flex-col gap-7">
+        <CommonTabsContent value="activity" class="flex flex-col gap-4">
           <CommonNotice
             v-if="failed && problem !== 'recipeNotApproved'"
             tone="failed"
@@ -195,8 +198,17 @@ const invalidText = computed(() => {
               >
             </template>
           </CommonNotice>
-          <PendingCommits :target="target" />
-          <ActivityTab :target="target" />
+          <div class="grid gap-4 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+            <LiveNowCard :releases="releases.data.value" :subject="liveSubject" />
+            <ChecksCard :target="target" />
+          </div>
+          <div class="grid items-start gap-4 sm:grid-cols-2">
+            <PendingCommits :target="target" />
+            <ActivityTab
+              :target="target"
+              :live-release-id="liveRelease(releases.data.value)?.releaseId ?? null"
+            />
+          </div>
           <p
             class="text-text-3 flex flex-wrap items-center text-xs [&>*+*]:before:mx-1.5 [&>*+*]:before:content-['·']"
             data-testid="deploy.target.footer"

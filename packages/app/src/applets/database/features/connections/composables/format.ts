@@ -24,6 +24,12 @@ const BADGES: Record<string, string> = { postgres: 'PG', mysql: 'MY', mariadb: '
 
 export const engineBadge = (engine: string): string => BADGES[engine] ?? engine.slice(0, 2).toUpperCase();
 
+/** The first SSH hop's alias or host, which a connection goes through, or undefined without SSH hops. */
+export function sshHopOf(connection: Pick<ConnectionConfig, 'ssh'>): string | undefined {
+  const hop = connection.ssh?.hops[0];
+  return hop?.alias ?? hop?.host ?? undefined;
+}
+
 /**
  * Where a connection points, for Home's Databases panel: the file for SQLite, else user@host:port, phrased by `via`
  * when it goes through SSH (its first hop's alias or host).
@@ -35,8 +41,7 @@ export function whereOf(
   if (connection.file) return connection.file;
   const { user, host, port } = connection;
   const address = `${user ? `${user}@` : ''}${host ?? ''}${port === null ? '' : `:${port}`}`;
-  const hop = connection.ssh?.hops[0];
-  const through = hop?.alias ?? hop?.host;
+  const through = sshHopOf(connection);
   return through ? via(address, through) : address;
 }
 

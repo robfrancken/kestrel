@@ -1,5 +1,6 @@
 import {
   DEPLOY_ID_PATTERN,
+  type DeployCheck,
   DeployRecordIdSchema,
   ENVIRONMENT_KEY_PATTERN,
   type DeployProjectSection,
@@ -89,6 +90,17 @@ export const useDeployUiStore = defineStore('deploy.ui', () => {
    * focus to them. Nothing runs until Run is pressed.
    */
   const smokeAsked = shallowRef<string | null>(null);
+  /**
+   * The last read-only checks this window ran, by environment, and when (UI design pass v2, board OrbEnv: the Overview's
+   * Checks ring). Only Run checks fills it: opening a page never runs them. Another Project starts empty.
+   */
+  const checkResults = shallowRef<Readonly<Record<string, { checks: DeployCheck[]; at: string }>>>({});
+  function setChecks(environmentKey: string, checks: DeployCheck[]): void {
+    checkResults.value = {
+      ...checkResults.value,
+      [environmentKey]: { checks, at: new Date().toISOString() },
+    };
+  }
 
   const shownKey = computed((): string | null => {
     if (store.target(chosenKey.value)) return chosenKey.value;
@@ -156,6 +168,7 @@ export const useDeployUiStore = defineStore('deploy.ui', () => {
           chosenKey.value = null;
           runId.value = null;
           draft.value = null;
+          checkResults.value = {};
         },
       ),
     ];
@@ -173,6 +186,8 @@ export const useDeployUiStore = defineStore('deploy.ui', () => {
     draft,
     checksAsked,
     smokeAsked,
+    checkResults,
+    setChecks,
     shownKey,
     shown,
     select,
