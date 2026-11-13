@@ -60,7 +60,7 @@ const serious = async (page: Page): Promise<string[]> => {
 
 test('the empty states say what belongs here, with one action and its keycap', async ({ page }) => {
   await openSites(page, { scenario: 'projects' });
-  await expect(page.getByTestId('sites.empty.none')).toContainText('Run a project’s site from');
+  await expect(page.getByTestId('sites.empty.none')).toContainText('No sites yet');
   await expect(page.getByTestId('sites.empty.add')).toBeVisible();
   await expect(page.getByTestId('shared.shortcut.sites.add')).toBeVisible();
   await page.getByTestId('projects.picker.trigger').click();
