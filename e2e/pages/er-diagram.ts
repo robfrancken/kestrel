@@ -36,7 +36,7 @@ export class ErDiagram {
     return this.page.getByTestId(`erDiagram.node.${name}`);
   }
 
-  /** A key's edge, by its table and the constraint's name (`fk_<n>` for one without a name). */
+  /** A key's edge, by its table and the constraint's name (SQLite's driver names its keys `<table>_fk_<n>`). */
   edge(table: string, constraint: string): Locator {
     return this.page.getByTestId(`erDiagram.edge.${table}.${constraint}`);
   }

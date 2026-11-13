@@ -12,9 +12,24 @@ const ENVIRONMENTS = ['local', 'development', 'testing', 'staging', 'production'
 const light = declarations(':root');
 const dark = new Map([...light, ...declarations('.dark')]); // .dark only overrides what it redeclares
 
+/**
+ * A token's colour, following what styles.css derives from other tokens: `var(--x)`, and
+ * `color-mix(in srgb, var(--a) p%, var(--b) | transparent)`, which is --a at p% alpha over --b.
+ */
 function color(tokens: Map<string, string>, name: string): Rgba {
-  const parsed = parseColor(tokens.get(name) ?? '');
-  if (!parsed) throw new Error(`${name} is not a theme colour: "${tokens.get(name)}"`);
+  const value = tokens.get(name) ?? '';
+  const alias = /^var\((--[\w-]+)\)$/.exec(value);
+  if (alias?.[1]) return color(tokens, alias[1]);
+  const mix = /^color-mix\(in srgb, var\((--[\w-]+)\) ([\d.]+)%, (?:var\((--[\w-]+)\)|transparent)\)$/.exec(
+    value,
+  );
+  if (mix?.[1] && mix[2]) {
+    const top = color(tokens, mix[1]);
+    const share = { ...top, a: (top.a * Number(mix[2])) / 100 };
+    return mix[3] ? over(share, color(tokens, mix[3])) : share;
+  }
+  const parsed = parseColor(value);
+  if (!parsed) throw new Error(`${name} is not a theme colour: "${value}"`);
   return parsed;
 }
 

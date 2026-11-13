@@ -300,10 +300,11 @@ test(
     await shell.activateTab(/suite_customers/);
     await grid.select(0, 'name');
     await tableBrowser.showRowDetail();
-    const line = rowDetail.referencedBy('suite_orders · customer_id');
+    // The v2 row detail words its line "suite_orders.customer_id points here"; the grid's submenu keeps the dot.
+    const line = rowDetail.referencedBy('suite_orders.customer_id');
     await expect(line).toBeVisible();
     await expect(line.locator('[data-testid$=".result"]')).toHaveCount(0);
-    await expect(await rowDetail.count('suite_orders · customer_id')).toHaveText('2 rows');
+    await expect(await rowDetail.count('suite_orders.customer_id')).toHaveText('2 rows');
     expect(
       await querySql(core, connection.id, 'SELECT count(*) FROM suite_orders WHERE customer_id = 1'),
     ).toEqual([[2]]);

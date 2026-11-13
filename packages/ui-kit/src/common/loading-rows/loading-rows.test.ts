@@ -15,7 +15,10 @@ describe('CommonLoadingRows', () => {
     const rows = mount(CommonLoadingRows, { props: { label: 'Loading databases', rows: 4 } });
     expect(rows.findAll('[data-slot="loading-row"]')).toHaveLength(4);
     // v2 (board PatLoading): each row has a tile's shape.
-    expect(rows.findAll('[data-slot="loading-row-tile"]')).toHaveLength(4);
+    const tiles = rows.findAll('[data-loading-row-tile]');
+    expect(tiles).toHaveLength(4);
+    // Still a skeleton, so the no-pulse rule (styles.css) applies to it.
+    expect(tiles.every((tile) => tile.attributes('data-slot') === 'skeleton')).toBe(true);
     expect(rows.attributes('aria-busy')).toBe('true');
     expect(rows.attributes('aria-label')).toBe('Loading databases');
     expect(rows.find('[data-slot="spinner"]').exists()).toBe(false);

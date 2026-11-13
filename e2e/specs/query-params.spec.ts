@@ -46,7 +46,8 @@ test.describe('on SQLite', () => {
       const editor = await newQuery(page);
       await editor.type('SELECT :name AS a, ? AS b');
       await page.keyboard.press('ControlOrMeta+Enter');
-      const hostile = "O'Brien'; DROP TABLE customers; --";
+      // It names the shop fixture's real table, so a value that ran would be seen.
+      const hostile = "O'Brien'; DROP TABLE suite_customers; --";
       await page.getByTestId('query.params.value.name').fill(hostile);
       await page.getByTestId('query.params.value.1').fill('42');
       await page.getByTestId('query.params.run').click();
@@ -55,10 +56,8 @@ test.describe('on SQLite', () => {
       await expect
         .poll(async () => (await core.history.search({ connectionId: connection.id, limit: 1 }))[0]?.params)
         .toEqual({ name: hostile, '1': 42 });
-      // The value was bound, not run: the table is still there.
-      expect((await querySql(core, connection.id, 'SELECT count(*) AS n FROM customers'))[0]?.[0]).not.toBe(
-        0,
-      );
+      // The value was bound, not run: the table and its three customers are still there.
+      expect(await querySql(core, connection.id, 'SELECT count(*) AS n FROM suite_customers')).toEqual([[3]]);
 
       // The next run asks again, prefilled.
       await editor.content.click();
