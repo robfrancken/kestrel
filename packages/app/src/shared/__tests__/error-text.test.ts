@@ -94,21 +94,16 @@ describe('nextStep, with the core’s details', () => {
     );
   });
 
-  it('names the projects and connections that still use a Server, each once', () => {
+  it('names the projects that still use a Server, each once', () => {
     const use = (projectName: string, environmentKey: string) => ({
       kind: 'projectLink',
       projectId: `p-${projectName}`,
       projectName,
       environmentKey,
     });
-    const uses = [
-      use('Shop', 'production'),
-      use('Shop', 'staging'),
-      use('Blog', 'production'),
-      { kind: 'connection', connectionId: 'c1', connectionName: 'Orders' },
-    ];
+    const uses = [use('Shop', 'production'), use('Shop', 'staging'), use('Blog', 'production')];
     expect(nextStep(error('SERVER_IN_USE', { data: { uses } }), i18n)).toBe(
-      'Unlink it from these projects and connections, then try again: Shop, Blog, Orders.',
+      'Unlink it from these projects, then try again: Shop, Blog.',
     );
     expect(nextStep(error('SERVER_IN_USE', { data: { uses: [] } }), i18n)).toBe(next['SERVER_IN_USE']);
     expect(nextStep(error('SERVER_IN_USE', { data: { uses: 'Shop' } }), i18n)).toBe(next['SERVER_IN_USE']);

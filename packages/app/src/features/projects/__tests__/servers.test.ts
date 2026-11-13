@@ -170,27 +170,6 @@ describe('Settings → Servers', () => {
     expect(useServersStore().servers).toHaveLength(1);
   });
 
-  // 2.56.0: a connection that tunnels through the Server keeps it too, and the list names the connection.
-  it('names the connections that tunnel through a Server it refuses to delete', async () => {
-    await openServers();
-    app?.mock.state.projectLinks.splice(0);
-    const [connection] = [...(app?.mock.state.connections.values() ?? [])];
-    if (!connection) throw new Error('No fixture connection');
-    connection.sshServerId = SAVED_SERVER_IDS.shopProd;
-    void click(`projects.servers.remove.${SAVED_SERVER_IDS.shopProd}`);
-    await waitFor('shell.dialog');
-    await click('shell.dialog.confirm');
-    const uses = await waitFor(`projects.servers.inUse.${SAVED_SERVER_IDS.shopProd}`);
-    expect(uses.textContent).toContain(`${connection.name} · database connection`);
-    expect(useServersStore().servers).toHaveLength(1);
-  });
-
-  it('opens the new-Server form from projects.newServer, so another feature can offer it', async () => {
-    app = await mountProjects({ settings: { 'labs.projects': false } });
-    await app.shell.commands.execute('projects.newServer');
-    expect(await waitFor('projects.servers.form')).not.toBeNull();
-  });
-
   it('deletes a Server nothing uses, after a confirm that names it', async () => {
     await openServers();
     app?.mock.state.projectLinks.splice(0);

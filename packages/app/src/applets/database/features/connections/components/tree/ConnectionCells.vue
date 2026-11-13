@@ -31,9 +31,7 @@ const where = computed(() =>
 const readOnly = computed(
   () => effectiveSafety(props.connection, settings.settings['safety.defaultLevels']) === 'readOnly',
 );
-const ssh = computed(
-  () => (props.connection.ssh?.hops.length ?? 0) > 0 || Boolean(props.connection.sshServerId),
-);
+const ssh = computed(() => (props.connection.ssh?.hops.length ?? 0) > 0);
 const dot = computed(() => {
   const { environment, color } = props.connection;
   return isLoud(environment) || color === null ? `var(--env-${environment})` : color;

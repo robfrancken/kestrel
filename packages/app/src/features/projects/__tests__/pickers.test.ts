@@ -38,7 +38,7 @@ describe('pickers', () => {
     app = await mountProjects();
     await until(() => useProjectsStore().projects.length === 3);
     expect((await waitFor('projects.picker.trigger')).textContent).toContain('No Project');
-    expect(byTestId('projects.environment.trigger')).toBeNull();
+    expect(byTestId('projects.switcher.environment')).toBeNull();
     // It sits at the top of the sidebar.
     expect(byTestId('projects.picker.trigger')?.closest('[data-testid="shell.switcher"]')).not.toBeNull();
 
@@ -48,31 +48,18 @@ describe('pickers', () => {
     ).not.toBeNull();
     await click(`projects.picker.project.${PROJECT_IDS.shop}`);
     await until(() => byTestId('projects.picker.trigger')?.textContent?.includes('shop') === true);
-    // The Project switcher shows the name alone; the environment has its own switcher under it.
     const trigger = await waitFor('projects.picker.trigger');
-    expect(byTestId('projects.switcher.name')?.textContent).toBe('shop');
-    expect(trigger.textContent).not.toContain('Local');
-    expect(trigger.getAttribute('aria-label')).toBe('Project: shop');
-    const environment = await waitFor('projects.environment.trigger');
-    expect(byTestId('projects.environment.name')?.textContent).toBe('Local');
+    expect((await waitFor('projects.switcher.environment')).textContent).toBe(' · Local');
     // The environment's colour shows only as a small dot (UI design pass §1.1).
     expect(
-      environment.querySelector('[data-testid="shared.connectionColorDot"]')?.getAttribute('style'),
+      trigger.querySelector('[data-testid="shared.connectionColorDot"]')?.getAttribute('style'),
     ).toContain('var(--env-local)');
-    expect(environment.getAttribute('aria-label')).toBe('Environment: Local (Local)');
+    expect(trigger.getAttribute('aria-label')).toBe('Project: shop, environment: Local (Local)');
 
-    // The Project menu holds only Projects.
+    // One menu holds the Projects and the environments.
     await openMenu('projects.picker.trigger');
+    expect(byTestId('projects.environment.menu')).not.toBeNull();
     expect(byTestId(`projects.picker.project.${PROJECT_IDS.shop}`)).not.toBeNull();
-    expect(byTestId('projects.environment.menu')).toBeNull();
-    expect(byTestId('projects.environment.production')).toBeNull();
-    await click('projects.picker.project.' + PROJECT_IDS.shop);
-
-    // The environment menu: each environment with what its protection does, then Edit environments….
-    await openMenu('projects.environment.trigger');
-    expect(byTestId('projects.picker.menu')).toBeNull();
-    await until(() => (byTestId('projects.environment.production.protection')?.textContent ?? '') !== '');
-    expect(byTestId('projects.environment.edit')).not.toBeNull();
     await click('projects.environment.production');
     await until(() => accent() === 'var(--env-production)');
     expect(app.shell.workspace.activeProject).toEqual({
@@ -83,16 +70,7 @@ describe('pickers', () => {
     await openMenu('projects.picker.trigger');
     await click('projects.picker.none');
     await until(() => accent() === '');
-    expect(byTestId('projects.environment.trigger')).toBeNull();
-  });
-
-  it('hides the environment switcher when the Project has only Local', async () => {
-    app = await mountProjects();
-    await until(() => useProjectsStore().projects.length === 3);
-    await app.shell.commands.execute('projects.switch', { projectId: PROJECT_IDS.broken });
-    await until(() => byTestId('projects.switcher.name')?.textContent === 'broken');
-    expect(byTestId('projects.environment.trigger')).toBeNull();
-    expect(app.shell.commands.enabled('projects.switchEnvironment')).toBe(false);
+    expect(byTestId('projects.switcher.environment')).toBeNull();
   });
 
   it('open from both commands without arguments', async () => {
@@ -100,9 +78,6 @@ describe('pickers', () => {
     await until(() => useProjectsStore().projects.length === 3);
     await app.shell.commands.execute('projects.switch');
     expect(await waitFor('projects.picker.menu')).not.toBeNull();
-    await app.shell.commands.execute('projects.switch', { projectId: PROJECT_IDS.shop });
-    await app.shell.commands.execute('projects.switchEnvironment');
-    expect(await waitFor('projects.environment.menu')).not.toBeNull();
   });
 
   it('switch through commands, which show in the palette only with the flag on', async () => {

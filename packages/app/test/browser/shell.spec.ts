@@ -121,36 +121,12 @@ test('title bar at 640 px: one 44 px row, the breadcrumb truncates, the sidebar 
   await expect(page.getByTestId('shell.palette.input')).toBeFocused();
 });
 
-for (const size of [14, 16]) {
-  test(`at ${size} px text every sidebar line keeps its icon and its words on one line, uncut`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await openApp(page, app, { scenario: 'projects', settings: { 'appearance.uiFontSize': size } });
-    const lines = page.getByTestId('shell.switcher').locator('button');
-    expect(await lines.count()).toBeGreaterThan(5);
-    for (const line of await lines.all()) {
-      const id = await line.getAttribute('data-testid');
-      // One line: the 34 px row holds the icon and the words without wrapping, and nothing is cut by an ellipsis.
-      const fit = await line.evaluate((el) => ({
-        height: el.getBoundingClientRect().height,
-        icon: el.querySelector('svg')?.getBoundingClientRect().width ?? 0,
-        cut: [...el.querySelectorAll('span')].some((span) => span.scrollWidth > span.clientWidth + 0.5),
-      }));
-      if (id?.startsWith('projects.')) continue;
-      expect(fit.height, `${id} height`).toBeLessThanOrEqual(34);
-      expect(fit.icon, `${id} icon`).toBe(16);
-      expect(fit.cut, `${id} is cut`).toBe(false);
-    }
-  });
-}
-
 test('at 1280 px the sidebar has words, Search its palette shortcut, and the title bar drags', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await openApp(page, app);
-  expect((await page.getByTestId('shell.switcher').boundingBox())?.width).toBe(232);
+  expect((await page.getByTestId('shell.switcher').boundingBox())?.width).toBe(210);
   const search = page.getByTestId('shell.nav.search');
   await expect(search).toContainText('Search');
   await expect(search.getByTestId('shared.shortcut.app.commandPalette')).toHaveText(/^(⌘K|Ctrl\+K)$/);

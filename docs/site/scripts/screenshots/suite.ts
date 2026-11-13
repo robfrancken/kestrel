@@ -186,7 +186,7 @@ export const SCENES: Scene[] = [
     clip: PICKER_MENU,
     async run(page) {
       await chooseShop(page, 'staging');
-      await page.getByTestId('projects.environment.trigger').click();
+      await page.getByTestId('projects.picker.trigger').click();
       await page.getByTestId('projects.environment.menu').waitFor();
       await rest(page);
     },

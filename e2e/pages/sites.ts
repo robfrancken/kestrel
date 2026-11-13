@@ -82,11 +82,18 @@ export class SitesApplet {
     if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
   }
 
-  /** A process's row in the Overview, or one of its parts (`state`, `port`, `restarts`, `lastLines`, `restart`, …). */
+  /** A process's row in the Overview, or one of its parts (`state`, `restart`, …; `port`, `restarts` and `lastLines`
+   * once showProcessDetails opened its Details). */
   process(key: string, part?: string): Locator {
     return this.page.getByTestId(
       part === undefined ? `sites.process.${key}` : `sites.process.${key}.${part}`,
     );
+  }
+
+  /** Opens a process row's Details: its command, port, uptime, restarts and a crash's last lines (UI-12 item 7). */
+  async showProcessDetails(key: string): Promise<void> {
+    const toggle = this.process(key, 'details.toggle');
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
   }
 
   /**

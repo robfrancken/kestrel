@@ -163,7 +163,7 @@
         "PROJECT_FOLDER_MISSING": "The folder was moved or deleted. Put it back, or open the project from its new place.",
         "PROJECT_FOLDER_TAKEN": "Another project already uses this folder. Open that project, or choose another folder.",
         "PROJECT_FILE_INVALID": "Fix the project file named above, then open the folder again.",
-        "SERVER_IN_USE": "Unlink it from the projects and connections that use it, then try again.",
+        "SERVER_IN_USE": "Unlink it from the projects that use it, then try again.",
         "THEME_EXISTS": "A theme with this id is installed already. Remove that theme, or change the new theme's id.",
         "THEME_INVALID": "Fix the theme file, then import it again.",
         "EGRESS_DENIED": "This applet may not reach that host. Open the Network ledger to see what it may reach.",
@@ -183,7 +183,7 @@
         "CONNECTION_TIMEOUT": "Check that {address} is reachable from this computer (a VPN or firewall can block it), then try again.",
         "SSH_CONNECT_FAILED": "Check that {address} is reachable and accepts SSH connections, then try again.",
         "TOOL_NOT_FOUND": "Install {tool}, or put it on your PATH, then try again.",
-        "SERVER_IN_USE": "Unlink it from these projects and connections, then try again: {uses}."
+        "SERVER_IN_USE": "Unlink it from these projects, then try again: {projects}."
       },
       "tools": {
         "git": "git",
@@ -210,9 +210,6 @@
     "emptyState": {
       "clearFilters": "Clear filters",
       "retry": "Retry"
-    },
-    "errorNotice": {
-      "details": "Show the details"
     },
     "connectionPicker": {
       "title": "Choose a connection",

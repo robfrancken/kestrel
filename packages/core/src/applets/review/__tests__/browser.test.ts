@@ -798,25 +798,12 @@ describe('the design overlay', () => {
     const w = world();
     const session = await sessionAt(w, 'http://shop.localhost:8180/');
     const browser = await w.browsers.open(session.id, app);
-    const show = {
-      browserId: browser.id,
-      opacity: 0.5,
-      offset: { x: 0, y: 0 },
-      follow: true,
-      blend: 'normal' as const,
-      visible: true,
-    };
+    const show = { browserId: browser.id, opacity: 0.5, offset: { x: 0, y: 0 }, follow: true };
     await w.browsers.overlay({ ...show, image: base64(fixture('phone.png')) }, app);
     expect(w.main.calls.at(-1)).toMatchObject({
       method: 'overlay',
-      params: { mime: 'image/png', opacity: 0.5, blend: 'normal', visible: true },
+      params: { mime: 'image/png', opacity: 0.5 },
     });
-    // Difference and hidden reach main as they are; hidden, it is still on (it keeps its place).
-    await w.browsers.overlay(
-      { ...show, blend: 'difference', visible: false, image: base64(fixture('phone.png')) },
-      app,
-    );
-    expect(w.main.calls.at(-1)).toMatchObject({ params: { blend: 'difference', visible: false } });
     expect(w.browsers.list(app)[0]?.overlay).toBe(true);
     await expect(
       w.browsers.overlay({ ...show, image: base64(fixture('drawing-svg.png')) }, app),

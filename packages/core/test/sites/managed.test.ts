@@ -408,10 +408,10 @@ describe('the shipped manifest', () => {
     }
   });
 
-  it('checks Windows Node and cloudflared against their publishers, and nothing else claims a signer', () => {
-    // The installer checks whatever signer an entry names, so this pins who signs what.
-    const signers: Record<string, string> = { node: 'OpenJS Foundation', cloudflared: 'Cloudflare, Inc.' };
+  it('checks Windows Node against its signer, and nothing else claims one', () => {
     for (const e of MANIFEST)
-      expect(e.signer, `${e.kind} ${e.version} ${e.os}`).toBe(e.os === 'win32' ? signers[e.kind] : undefined);
+      expect(e.signer, `${e.kind} ${e.version} ${e.os}`).toBe(
+        e.kind === 'node' && e.os === 'win32' ? 'OpenJS Foundation' : undefined,
+      );
   });
 });

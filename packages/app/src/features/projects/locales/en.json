@@ -8,8 +8,7 @@
       "manage": "Manage Projects…",
       "showOverview": "Show Project overview",
       "editEnvironments": "Edit environments…",
-      "openTimeline": "Show the Project timeline",
-      "newServer": "New server…"
+      "openTimeline": "Show the Project timeline"
     },
     "action": {
       "cancel": "Cancel",
@@ -22,7 +21,7 @@
       "projects": "Projects",
       "environments": "Environments",
       "projectLabel": "Project: {name}",
-      "environmentLabel": "Environment: {environment} ({tag})"
+      "switcherLabel": "Project: {name}, environment: {environment} ({tag})"
     },
     "toast": {
       "restoreMissing": "The Project this window had open is gone, so it shows No Project.",
@@ -155,7 +154,6 @@
       "testFailed": "Couldn't connect",
       "inUse": "This server is still in use:",
       "usedBy": "{project} · {environment}",
-      "usedByConnection": "{connection} · database connection",
       "jumps": "via {count} jump host | via {count} jump hosts",
       "invalid": "Check this field",
       "authMethods": {

@@ -25,7 +25,7 @@ async function openHeartbeats(page: Page): Promise<void> {
   await openApp(page, app, { scenario: 'deploy' });
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${SHOP}`).click();
-  await page.getByTestId('projects.environment.trigger').click();
+  await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId('projects.environment.staging').click();
   await page.getByTestId('shell.switcher.deploy').click();
   await page.getByTestId(`deploy.sidebar.server.${STAGING}`).click();

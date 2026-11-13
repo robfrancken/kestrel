@@ -11,7 +11,6 @@ import EngineIcon from '../components/EngineIcon.vue';
 import EnvironmentBadge from '../components/EnvironmentBadge.vue';
 import ErrorBlock from '../components/ErrorBlock.vue';
 import ErrorDialog from '../components/ErrorDialog.vue';
-import ErrorNotice from '../components/ErrorNotice.vue';
 import FileInput from '../components/FileInput.vue';
 
 const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
@@ -270,44 +269,11 @@ describe('EmptyState', () => {
       },
       global: { plugins: [app.shell.i18n], provide: { [SHELL_KEY as symbol]: app.shell } },
     });
-    // One notice for one problem (UI-14, board "Errors"): what failed and why in one sentence, with no heading over it.
-    expect(wrapper.get('[data-testid="shared.errorNotice"]').text()).toContain(
-      "Couldn't load the list. The core stopped.",
-    );
-    expect(wrapper.find('h3').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="shared.errorBlock.message"]').text()).toBe('The core stopped.');
     // Retry is the one next step: the action that makes sense for an empty list stays hidden.
     expect(wrapper.find('[data-testid="shared.emptyState.action"]').exists()).toBe(false);
     await wrapper.get('[data-testid="shared.emptyState.retry"]').trigger('click');
     expect(retry).toHaveBeenCalledOnce();
-    wrapper.unmount();
-  });
-
-  it('says what belongs there under a short heading, then its actions (UI-14, board "Empty states")', async () => {
-    app = await mountTestApp();
-    const wrapper = mount(EmptyState, {
-      props: {
-        title: 'No snippets yet',
-        description: 'Save a piece of SQL to type it again with its prefix.',
-        action: { label: 'Say hello', commandId: 'fixture.hello' },
-      },
-      global: { plugins: [app.shell.i18n], provide: { [SHELL_KEY as symbol]: app.shell } },
-    });
-    expect(wrapper.get('h3').text()).toBe('No snippets yet');
-    expect(wrapper.get('[data-slot="empty-state-description"]').text()).toBe(
-      'Save a piece of SQL to type it again with its prefix.',
-    );
-    expect(wrapper.get('[data-slot="empty-state-actions"]').text()).toContain('Say hello');
-    wrapper.unmount();
-  });
-
-  it('keeps older callers’ slot content as its actions', async () => {
-    app = await mountTestApp();
-    const wrapper = mount(EmptyState, {
-      props: { title: 'No sites yet' },
-      slots: { default: '<button data-testid="x.add">Add a site</button>' },
-      global: { plugins: [app.shell.i18n], provide: { [SHELL_KEY as symbol]: app.shell } },
-    });
-    expect(wrapper.get('[data-slot="empty-state-actions"] [data-testid="x.add"]').text()).toBe('Add a site');
     wrapper.unmount();
   });
 
@@ -367,61 +333,6 @@ describe('FileInput', () => {
   it('has no New… unless newFile is set', () => {
     const { wrapper } = fileInput({ grant: 'database' });
     expect(wrapper.find('[data-testid="x.file.new"]').exists()).toBe(false);
-    wrapper.unmount();
-  });
-});
-
-// UI-14, board "Errors": one notice per problem, in words, with its one action; "Show the details" folds the code and
-// the full message.
-describe('ErrorNotice', () => {
-  let app: TestApp | null = null;
-  afterEach(() => {
-    app?.unmount();
-    app = null;
-  });
-  const error = {
-    code: 'CONNECTION_REFUSED',
-    message: 'The database refused the connection.',
-    detail: 'FATAL: password authentication failed',
-    retryable: true,
-  } as const;
-
-  async function notice(props: Record<string, unknown>, slots: Record<string, string> = {}) {
-    app = await mountTestApp();
-    return mount(ErrorNotice, {
-      props: { error, ...props },
-      slots,
-      global: { plugins: [app.shell.i18n], provide: { [SHELL_KEY as symbol]: app.shell } },
-      attachTo: document.body,
-    });
-  }
-
-  it('says what failed and why in one red notice, with its one action', async () => {
-    const wrapper = await notice(
-      { title: "Couldn't reach staging-db." },
-      { action: '<button data-testid="x.retry">Try again</button>' },
-    );
-    const box = wrapper.get('[data-slot="notice"]');
-    expect(box.attributes('data-tone')).toBe('failed');
-    expect(box.get('[data-slot="status-line"]').text()).toBe(
-      "Couldn't reach staging-db. The database refused the connection.",
-    );
-    expect(box.get('[data-slot="notice-action"]').text()).toBe('Try again');
-    expect(wrapper.findAll('[data-slot="notice"]')).toHaveLength(1);
-    wrapper.unmount();
-  });
-
-  it('folds the code and the full message under "Show the details"', async () => {
-    const wrapper = await notice({});
-    expect(wrapper.find('[data-testid="shared.errorBlock.code"]').exists()).toBe(false);
-    const toggle = wrapper.get('[data-testid="shared.errorNotice.details.toggle"]');
-    expect(toggle.text()).toBe('Show the details');
-    await toggle.trigger('click');
-    await settle();
-    expect(wrapper.get('[data-testid="shared.errorBlock.code"]').text()).toContain('CONNECTION_REFUSED');
-    expect(wrapper.get('[data-testid="shared.errorBlock.detail"]').text()).toContain(
-      'password authentication',
-    );
     wrapper.unmount();
   });
 });

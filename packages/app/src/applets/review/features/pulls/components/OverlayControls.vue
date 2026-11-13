@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Eye, EyeOff, ImageUp, Trash2 } from '@lucide/vue';
+import { ImageUp, Trash2 } from '@lucide/vue';
 import { CommonButton } from '@suite/ui-kit';
 import { computed, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -9,8 +9,8 @@ import { useReviewWindowStore } from '../stores/window';
 
 // The design mock-up's controls in the review window's strip (review Phase 3 plan §3.2.2, PR 11, REVIEW-20), in design
 // mode: Overlay a mock-up… (a PNG, JPEG or WebP picked here), its opacity, the arrow keys to nudge it (⇧ for 10 px),
-// Follow the page's scroll, Difference, Hide/Show (also `O`; hidden, it keeps its place), and Remove. The image is sent
-// to the core, which walks it and stores nothing.
+// Follow the page's scroll, and Remove. "Difference" and show/hide aren't in OverlayFields, so they aren't offered
+// (#371's note). The image is sent to the core, which walks it and stores nothing.
 const { t } = useI18n();
 const windows = useReviewWindowStore();
 
@@ -35,18 +35,13 @@ const STEPS: Record<string, [number, number]> = {
   ArrowDown: [0, 1],
 };
 
-/** The arrow keys nudge the mock-up by a pixel, ⇧ by 10, and `O` shows or hides it; not while the slider has them. */
+/** The arrow keys nudge the mock-up by a pixel, ⇧ by 10; not while the opacity slider has them. */
 function onKeydown(event: KeyboardEvent): void {
   const step = STEPS[event.key];
-  const toggle = event.key.toLowerCase() === 'o';
   const shown = state.value;
-  if ((!step && !toggle) || !shown || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (!step || !shown || event.metaKey || event.ctrlKey || event.altKey) return;
   if ((event.target as HTMLElement | null)?.tagName === 'INPUT') return;
   event.preventDefault();
-  if (!step) {
-    windows.adjustOverlay({ visible: !shown.visible });
-    return;
-  }
   const by = event.shiftKey ? 10 : 1;
   windows.adjustOverlay({ offset: { x: shown.offset.x + step[0] * by, y: shown.offset.y + step[1] * by } });
 }
@@ -101,24 +96,6 @@ function onKeydown(event: KeyboardEvent): void {
         @click="windows.adjustOverlay({ follow: !state.follow })"
         >{{ t('review.overlay.follow') }}</CommonButton
       >
-      <CommonButton
-        :variant="state.blend === 'difference' ? 'secondary' : 'ghost'"
-        size="xs"
-        :aria-pressed="state.blend === 'difference'"
-        data-testid="review.overlay.difference"
-        @click="windows.adjustOverlay({ blend: state.blend === 'difference' ? 'normal' : 'difference' })"
-        >{{ t('review.overlay.difference') }}</CommonButton
-      >
-      <CommonButton
-        variant="ghost"
-        size="xs"
-        aria-keyshortcuts="O"
-        data-testid="review.overlay.toggle"
-        @click="windows.adjustOverlay({ visible: !state.visible })"
-      >
-        <component :is="state.visible ? EyeOff : Eye" class="size-3.5" aria-hidden="true" />
-        {{ state.visible ? t('review.overlay.hide') : t('review.overlay.show') }}
-      </CommonButton>
       <CommonButton
         variant="ghost"
         size="xs"

@@ -252,11 +252,7 @@
         "password": "Password",
         "keyboardInteractive": "Keyboard-interactive"
       },
-      "help": "When the database only accepts connections from inside its network.",
-      "server": "SSH server",
-      "ownHops": "Enter the SSH details here",
-      "addServer": "Add a server…",
-      "missingServer": "A server that isn't on this computer"
+      "help": "When the database only accepts connections from inside its network."
     },
     "startup": {
       "title": "Startup",

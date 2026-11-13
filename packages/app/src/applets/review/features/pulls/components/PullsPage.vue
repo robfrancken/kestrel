@@ -12,7 +12,7 @@ import {
   CommonDropdownMenuSeparator,
   CommonDropdownMenuTrigger,
   CommonPageHeader,
-  CommonLoadingRows,
+  CommonSkeleton,
   CommonStatusLine,
 } from '@suite/ui-kit';
 import { computed } from 'vue';
@@ -166,13 +166,15 @@ const status = computed(() => {
         >
       </template>
     </CommonPageHeader>
-    <CommonLoadingRows
+    <div
       v-if="loading"
-      :label="ht('review.pulls.loading')"
-      :rows="3"
-      :waiting-for="ht('review.pulls.stillLoading')"
+      class="grid gap-3"
+      role="status"
+      :aria-label="ht('review.pulls.loading')"
       data-testid="review.pulls.loading"
-    />
+    >
+      <CommonSkeleton v-for="n in 3" :key="n" class="h-10 w-full" />
+    </div>
     <PullList v-else-if="state === 'noSelection'" />
     <EmptyView v-else :state="state" />
   </div>

@@ -91,34 +91,6 @@ describe('the manifest', () => {
     expect(Array.isArray(MANIFEST)).toBe(true);
   });
 
-  // The sites design §8 Phase 3 table, "Where builds exist" (13.17): the native builds per kind and line. A build
-  // upstream doesn't make is left to the Compose fallback: MariaDB on macOS and Linux arm64 (its archive has Linux x64
-  // tarballs only), Valkey off Linux, and Windows arm64 for everything but Mailpit.
-  it.each([
-    ['mysql', '8.4', ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-x64']],
-    ['mariadb', '11.8', ['linux-x64', 'win32-x64']],
-    ['postgres', '17', ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-x64']],
-    ['postgres', '18', ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-x64']],
-    ['redis', '9', ['linux-arm64', 'linux-x64']],
-    ['mailpit', '1', ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-arm64', 'win32-x64']],
-  ])('pins native %s %s for every build the design names', (kind, line, builds) => {
-    const pinned = MANIFEST.filter((each) => each.kind === kind && each.line === line);
-    expect([...new Set(pinned.map((each) => `${each.os}-${each.arch}`))].sort()).toEqual(builds);
-  });
-
-  it('pins MySQL 8.4 for macOS x64 from 8.4.11, the last patch upstream built for Intel', () => {
-    const intel = MANIFEST.filter(
-      (each) => each.kind === 'mysql' && each.os === 'darwin' && each.arch === 'x64',
-    );
-    expect(intel.map((each) => each.version)).toEqual(['8.4.11']);
-    expect(intel[0]).toMatchObject({
-      url: 'https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.11-macos15-x86_64.tar.gz',
-      hosts: ['cdn.mysql.com'],
-      archive: 'tar.gz',
-      bin: 'bin/mysqld',
-    });
-  });
-
   // Round 6 (sites 13.18, Q13): Share's cloudflared, from Cloudflare's GitHub releases, for every OS {brand} ships on.
   it('pins cloudflared for macOS, Linux and Windows x64, signed by Cloudflare on Windows', () => {
     const builds = MANIFEST.filter((each) => each.kind === 'cloudflared');

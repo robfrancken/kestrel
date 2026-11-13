@@ -8,13 +8,7 @@ import type {
   WebPreferences,
 } from 'electron';
 
-import {
-  suiteError,
-  type BrowserChangeReason,
-  type MAIN_METHODS,
-  type MainMethods,
-  type ParsedParamsOf,
-} from '@suite/contracts';
+import { suiteError, type BrowserChangeReason, type MainMethods } from '@suite/contracts';
 import { originRefuser } from '@suite/egress';
 
 import { createSiteCapture, fitPng, type SiteCapture } from './review-capture';
@@ -38,8 +32,7 @@ import {
 // and download is refused. The core drives it through main.reviewWindow.*; main.reviewWindow.changed says what
 // happened. Nothing here logs: the open call's params carry the proxy password.
 
-// What main's server hands the calls: parsed, so the defaults are filled in.
-type Params<M extends keyof MainMethods> = ParsedParamsOf<typeof MAIN_METHODS, M>;
+type Params<M extends keyof MainMethods> = MainMethods[M]['params'];
 type Change = { browserId: string; reason: BrowserChangeReason; url?: string; host?: string; port?: number };
 
 /** The Electron objects the review window makes, behind a seam its tests fake. */
@@ -259,7 +252,6 @@ export function createReviewWindows(deps: ReviewWindowDeps): ReviewWindows {
         createWindow: (options) => deps.electron.createWindow(options),
         preload: deps.overlayPreload,
         readScroll: () => capture.readScroll(),
-        capturePage: () => view.webContents.capturePage(),
         every,
       }),
     };

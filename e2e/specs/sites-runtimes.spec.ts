@@ -33,6 +33,8 @@ async function needManagedCore(core: CoreClient): Promise<void> {
 }
 
 async function openRuntimes(page: Page): Promise<void> {
+  // UI-12 item 5: the sidebar's ··· menu holds Runtimes, Native services and System integration.
+  await page.getByTestId('sites.sidebar.more').click();
   await page.getByTestId('sites.runtimes.open').click();
   await expect(page.getByTestId('sites.runtimes.panel')).toBeVisible();
 }

@@ -80,7 +80,6 @@
       "title": "Pull requests",
       "menu": "More for the pull requests",
       "loading": "Loading the pull requests",
-      "stillLoading": "Still asking GitHub for the pull requests…",
       "status": {
         "all": "{n} open in {repository} on GitHub.",
         "reviewRequested": "{n} asking for your review in {repository} on GitHub.",
@@ -597,11 +596,8 @@
       "opacity": "Opacity",
       "offsetText": "{x}, {y} px",
       "follow": "Follow the page",
-      "difference": "Difference",
-      "hide": "Hide",
-      "show": "Show",
       "remove": "Remove",
-      "keys": "The arrow keys nudge it by a pixel, Shift by 10. O hides or shows it.",
+      "keys": "The arrow keys nudge it by a pixel, Shift by 10.",
       "error": "Couldn’t show the mock-up"
     },
     "gitlab": {
@@ -613,7 +609,6 @@
         "title": "Merge requests",
         "menu": "More for the merge requests",
         "loading": "Loading the merge requests",
-        "stillLoading": "Still asking GitLab for the merge requests…",
         "status": {
           "all": "{n} open in {repository} on GitLab.",
           "reviewRequested": "{n} asking for your review in {repository} on GitLab.",

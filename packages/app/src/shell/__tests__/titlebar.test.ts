@@ -1,6 +1,5 @@
 import type { PreloadApi } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
-import { shallowRef } from 'vue';
 
 import { defineFeature } from '../types';
 import { fixtureFeature } from './fixtures/everything';
@@ -151,37 +150,6 @@ describe('environment cue', () => {
     expect(line()).toBeNull();
     expect(pill()).toBeNull();
     expect(untinted()).toBe(true);
-  });
-
-  it("opens the Project's environment menu from the chip while there is one to switch", async () => {
-    let opened = 0;
-    // Reactive, as the projects store is.
-    const switchable = shallowRef(false);
-    const projects = defineFeature({
-      id: 'projects-test',
-      commands: [
-        {
-          id: 'projects.switchEnvironment',
-          title: 'shell.switcher.settings',
-          when: () => switchable.value,
-          run: () => void opened++,
-        },
-      ],
-    });
-    app = await mountTestApp({ features: [fixtureFeature, projects] });
-    const config = await app.shell.core.client.connections.get({ id: CONNECTION_IDS.localSqlite });
-    app.shell.connections.upsert(
-      await app.shell.core.client.connections.save({ draft: { ...config, environment: 'production' } }),
-    );
-    await openConnection(app, CONNECTION_IDS.localSqlite);
-    // No environment to switch: the chip is only the cue.
-    expect(pill()?.tagName).toBe('SPAN');
-    switchable.value = true;
-    await settle();
-    expect(pill()?.tagName).toBe('BUTTON');
-    pill()?.click();
-    await settle();
-    expect(opened).toBe(1);
   });
 
   it("uses the Project environment's cue without a connection", async () => {

@@ -93,8 +93,11 @@ describe('the site view', () => {
     await showSites(app);
     await click(`sites.sidebar.site.${SITE_IDS.api}`);
     await until(() => textOf('sites.process.web.state') === 'Crashed', 15_000);
-    await until(() => textOf('sites.process.web.lastLines').includes('Fatal error'));
     expect(textOf('sites.process.web')).toContain('Keeps crashing');
+    // UI-12 item 7: the last lines wait under the row's Details.
+    expect(byTestId('sites.process.web.lastLines')).toBeNull();
+    await click('sites.process.web.details.toggle');
+    await until(() => textOf('sites.process.web.lastLines').includes('Fatal error'));
     expect(byTestId('sites.process.web.restart')).not.toBeNull();
   });
 
@@ -173,7 +176,7 @@ describe('empty states and Add site', () => {
     app = await mountSites({ project: null, scenario: 'projects' });
     await showSites(app);
     await waitFor('sites.empty.add');
-    expect(textOf('sites.empty.none')).toContain('runs it at a .localhost address.');
+    expect(textOf('sites.empty.none')).toContain('Sites you add are listed in the sidebar.');
     // Without a Project there's no "This project" group, so the sidebar doesn't speak of other sites.
     expect(textOf('sites.sidebar.section.other')).toBe('No sites yet');
     await click('sites.empty.add');

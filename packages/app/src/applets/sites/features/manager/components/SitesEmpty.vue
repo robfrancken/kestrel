@@ -22,12 +22,11 @@ const projectName = computed(() => project.value?.name ?? '');
   <div class="flex min-h-0 flex-1 flex-col">
     <EmptyState
       v-if="store.projectId !== null"
-      size="page"
       :title="t('sites.empty.project', { name: projectName })"
       :description="t('sites.empty.projectHelp')"
       data-testid="sites.empty.project"
     >
-      <div class="flex items-center gap-2.5">
+      <div class="flex items-center justify-center gap-2.5">
         <CommonButton
           :disabled-reason="project === null ? t('sites.empty.why.loading') : undefined"
           data-testid="sites.empty.addProject"
@@ -39,12 +38,11 @@ const projectName = computed(() => project.value?.name ?? '');
     </EmptyState>
     <EmptyState
       v-else
-      size="page"
       :title="t('sites.empty.none')"
       :description="t('sites.empty.noneHelp')"
       data-testid="sites.empty.none"
     >
-      <div class="flex items-center gap-2.5">
+      <div class="flex items-center justify-center gap-2.5">
         <CommonButton data-testid="sites.empty.add" @click="ui.openAdd()">{{
           t('sites.add.submit')
         }}</CommonButton>

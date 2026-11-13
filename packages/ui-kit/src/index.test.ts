@@ -15,8 +15,6 @@ describe('@suite/ui-kit entry', () => {
       'CommonRadioCardGroup',
       'CommonSettingRow',
       'CommonStatusLine',
-      'CommonEmptyState',
-      'CommonLoadingRows',
     ] as const)
       expect(uiKit[name], name).toBeDefined();
     expect(typeof uiKit.commonButtonVariants).toBe('function');

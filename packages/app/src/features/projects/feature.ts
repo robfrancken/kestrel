@@ -44,11 +44,6 @@ export default defineFeature({
   id: 'projects',
   sidebarItems: [
     { id: 'projects.switcher', order: 10, component: () => import('./components/ProjectSwitcher.vue') },
-    {
-      id: 'projects.environment',
-      order: 11,
-      component: () => import('./components/EnvironmentSwitcher.vue'),
-    },
   ],
   pages: [
     {
@@ -88,11 +83,10 @@ export default defineFeature({
       category: 'projects.category',
       icon: Layers,
       keybinding: { key: 'Mod+Alt+N' },
-      // Only while there's an environment to switch to: the sidebar's environment switcher shows then (UI-1).
-      when: () => hasActive() && useProjectsStore().environmentSwitchable,
+      when: hasActive,
       run: (args) => {
         const environmentKey = (args as { environmentKey?: string } | undefined)?.environmentKey;
-        if (environmentKey === undefined) useProjectsUiStore().environmentMenu = true;
+        if (environmentKey === undefined) useProjectsUiStore().switcherMenu = true;
         else useProjectsStore().selectEnvironment(environmentKey);
       },
     },
@@ -102,14 +96,6 @@ export default defineFeature({
       category: 'projects.category',
       when: flagOn,
       run: () => manageProjects(feature()),
-    },
-    {
-      // The Server form, from Settings → Servers or another feature (the connection form's "Add a server…").
-      id: 'projects.newServer',
-      title: 'projects.command.newServer',
-      category: 'projects.category',
-      when: flagOn,
-      run: () => void (useProjectsUiStore().serverForm = { serverId: null, linkTo: null }),
     },
     {
       id: 'projects.showOverview',

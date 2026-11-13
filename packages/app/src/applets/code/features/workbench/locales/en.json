@@ -75,9 +75,7 @@
     "welcome": {
       "title": "Write PHP and run it.",
       "description": "The scratchpad you open shows here, with what its code returns. It runs as plain PHP until you choose a Project environment, a folder or a site in Runs in.",
-      "recent": "Recent",
-      "none": "No scratchpads yet",
-      "noneHelp": "A scratchpad runs PHP or SQL against your app and its database."
+      "recent": "Recent"
     },
     "rename": {
       "title": "Rename scratchpad",

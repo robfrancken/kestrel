@@ -18,7 +18,6 @@ import {
   EXPLORE_MINUTES,
   NOTE_KINDS,
   NOTES_PER_SESSION_MAX,
-  OVERLAY_BLENDS,
   PREFLIGHT_WARNINGS,
   RANGE_PULLS_MAX,
   REVIEW_METHODS,
@@ -291,32 +290,8 @@ describe('the review window (plan §3.1, §6.4)', () => {
       { ...on, opacity: 0 },
       { ...on, offset: { x: 5_000, y: 0 } },
       { ...on, image: 'not base64!' },
-      { ...on, blend: 'multiply' },
-      { ...on, visible: 'no' },
     ])
       expect(overlay.safeParse(bad).success).toBe(false);
-  });
-
-  it('blends the mock-up normally or by difference, and shows or hides it, defaulting to normal and shown', () => {
-    const on = {
-      browserId: 'b1',
-      image: 'iVBORw0KGgo=',
-      opacity: 0.5,
-      offset: { x: 0, y: 0 },
-      follow: false,
-    };
-    // The core passes both on to main with the sniffed type.
-    for (const [schema, shown] of [
-      [params('review.browser.overlay'), on],
-      [MAIN_METHODS['main.reviewWindow.overlay'].params, { ...on, mime: 'image/png' }],
-    ] as const) {
-      expect(schema.parse(shown)).toMatchObject({ blend: 'normal', visible: true });
-      expect(schema.parse({ ...shown, blend: 'difference', visible: false })).toMatchObject({
-        blend: 'difference',
-        visible: false,
-      });
-    }
-    expect(OVERLAY_BLENDS).toEqual(['normal', 'difference']);
   });
 
   it('tells the opening window what changed in it', () => {
