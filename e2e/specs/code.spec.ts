@@ -278,11 +278,13 @@ test('the query lens and graded safety on the fixture app', async ({ page, core 
     await code.finished('ok');
     await expect(code.result).toHaveText('2');
 
-    // The Dry run and its Apply are in the Project timeline, which Run log opens on the code applet's entries.
+    // The Dry run and its Apply are in the Project timeline, which Past runs' Project timeline opens on the code
+    // applet's entries (UI design pass v2, board ComHistory).
     const { events } = await core.timeline.list({ projectId, filter: { applet: 'code' } });
     const levels = events.map((event) => (event.data as { level?: string }).level);
     expect(levels).toEqual(expect.arrayContaining(['dryRun', 'apply']));
     await page.getByTestId('code.sidebar.runLog').click();
+    await page.getByTestId('code.pastRuns.timeline').click();
     await expect(page.getByTestId('projects.timeline')).toBeVisible();
     await page.keyboard.press('Escape');
     await code.show();

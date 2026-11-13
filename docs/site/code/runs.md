@@ -107,7 +107,7 @@ The levels cover the database only. Mail, jobs, HTTP calls, files and the cache 
 
 Runs are stored on your computer, for each scratchpad, so they're still there after you quit. The panel reads them again when it opens and after each run.
 
-**Past runs**, at the bottom of the scratchpads list, opens the Project's [timeline](../guide/projects.md#the-project-timeline) with only {applet.code}'s entries: its runs in protected environments, and its Dry runs and Applies.
+**Past runs**, under **History** in the scratchpads list, shows the runs this computer keeps of the scratchpads you see: runs today with the last week as a line, errors and rolled-back runs, then **All**, **Errors** or **Changed data**, a card per day. Each run shows its scratchpad, where it ran, its queries or that it failed, what became of the data (**Nothing changed**, **Read only**, **Rolled back**, **Changed**, **Error**) and the time; click one to open it read-only. In a Project, **Project timeline** at the top opens the Project's [timeline](../guide/projects.md#the-project-timeline) with only {applet.code}'s entries: its runs in protected environments, and its Dry runs and Applies.
 
 <DocsScreenshot name="code-history-panel" alt="The History panel beside the output of the users scratchpad: Clear history… at the top, then five runs, newest first, each with its date and time, its outcome, Local, Write, its duration and its query count, and the newest run's menu open with View, Compare…, Replace the scratchpad’s code with this run’s, Copy as Markdown, Save as Markdown… and Delete…" caption="The History panel, with a run's menu" light-only />
 
