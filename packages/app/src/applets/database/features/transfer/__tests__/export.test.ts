@@ -105,11 +105,11 @@ describe('export dialog: source summary', () => {
 });
 
 describe('export dialog: footer', () => {
-  it('has exactly one default button (start); cancel is outlined', async () => {
+  it('has exactly one default button (start); Cancel is secondary (#735)', async () => {
     await openExport(tableSource);
     expect(confirmingVariants(byTestId('transfer.export.dialog'))).toEqual(['default']);
     expect(byTestId('transfer.export.start')?.getAttribute('data-variant')).toBe('default');
-    expect(byTestId('transfer.export.cancel')?.getAttribute('data-variant')).toBe('outline');
+    expect(byTestId('transfer.export.cancel')?.getAttribute('data-variant')).toBe('secondary');
   });
 });
 
