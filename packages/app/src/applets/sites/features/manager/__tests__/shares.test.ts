@@ -184,7 +184,7 @@ describe('the Share dialog', () => {
     await menuItem('sites.header.share');
     await waitFor('sites.share.dialog');
 
-    expect((byTestId('sites.share.minutes') as HTMLSelectElement).value).toBe('60');
+    expect(byTestId('sites.share.minutes.60')?.getAttribute('data-state')).toBe('on');
     expect(byTestId('sites.share.requireKey')!.getAttribute('aria-checked')).toBe('true');
     expect(byTestId('sites.share.recordVisitors')!.getAttribute('aria-checked')).toBe('false');
     expect(byTestId('sites.share.viteWarning')).not.toBeNull();
