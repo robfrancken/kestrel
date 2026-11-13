@@ -139,10 +139,28 @@ export function rankCommands(
   return [...byTitle.sort(best), ...byKeyword.sort(best)];
 }
 
+/**
+ * A Project is a workspace (UI design pass principle 9, UI-19): an applet's hand-off for another Project's thing
+ * switches the window to that Project before it runs, wherever it came from (a link, Search, another applet).
+ */
+export interface HandoffProjects {
+  /** The window's Project, null for No project; undefined while there are no Projects (the lab is off). */
+  current(): string | null | undefined;
+  /** Switches the window to `projectId` before `command` runs there. */
+  switchTo(projectId: string, command: CommandDefinition<unknown>): Promise<void>;
+}
+
+/** The Project a hand-off's envelope names, if any. */
+function envelopeProject(args: unknown): string | null {
+  if (typeof args !== 'object' || args === null || !('projectId' in args)) return null;
+  return typeof args.projectId === 'string' ? args.projectId : null;
+}
+
 export function createCommands(
   registry: Registry,
   context: ContextKeys,
   switchApplet: (appletId: string) => void = () => undefined,
+  projects?: HandoffProjects,
 ): CommandRegistry {
   const ownerOf = (id: string): string | null => registry.appletOf.command.get(id) ?? null;
   const inScope = (id: string): boolean => {
@@ -172,11 +190,22 @@ export function createCommands(
         resolve(enabled(id) ? command.run(args, { context, source }) : undefined);
         return;
       }
-      // A hand-off runs in its applet, whichever feature registered it.
-      const owner = command.handoff ? handoffApplet(command) : ownerOf(id);
-      if (owner !== null && owner !== context['applet.id'] && (command.handoff || !inScope(id)))
-        switchApplet(owner);
-      resolve(command.run(args, { context, source }));
+      // An applet's hand-off for another Project's thing switches the window there first (the shell's own, such as Open
+      // in editor, act app-wide); then it runs in its applet, whichever feature registered it.
+      const target = command.handoff && handoffApplet(command) !== null ? envelopeProject(args) : null;
+      const current = projects?.current();
+      const before =
+        projects && target !== null && current !== undefined && current !== target
+          ? projects.switchTo(target, command)
+          : Promise.resolve();
+      resolve(
+        before.then(() => {
+          const owner = command.handoff ? handoffApplet(command) : ownerOf(id);
+          if (owner !== null && owner !== context['applet.id'] && (command.handoff || !inScope(id)))
+            switchApplet(owner);
+          return command.run(args, { context, source });
+        }),
+      );
     });
   return {
     run,
