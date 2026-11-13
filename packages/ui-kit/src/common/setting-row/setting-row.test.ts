@@ -164,4 +164,22 @@ describe('CommonSettingRow', () => {
     expect(message.text()).toBe('Too many');
     expect(wrapper.get('[data-slot="setting-row-control"]').find('[role="alert"]').exists()).toBe(false);
   });
+
+  // Settings v2 (UI design pass §1b): a row may lead with a 30px grey icon tile.
+  it('leads with what the lead slot holds, before the label', () => {
+    const row = mount(CommonSettingRow, {
+      props: { label: 'Reopen my tabs' },
+      slots: { lead: () => h('span', { class: 'probe' }, 'tile') },
+    });
+    const lead = row.get('[data-slot="setting-row-lead"]');
+    expect(lead.find('.probe').exists()).toBe(true);
+    expect(
+      lead.element.compareDocumentPosition(row.get('label').element) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      mount(CommonSettingRow, { props: { label: 'x' } })
+        .find('[data-slot="setting-row-lead"]')
+        .exists(),
+    ).toBe(false);
+  });
 });

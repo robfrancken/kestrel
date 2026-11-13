@@ -101,12 +101,11 @@ async function rowMenu(id: string, item: 'unbind' | 'reset'): Promise<void> {
 }
 
 describe('keymap editor', () => {
-  it('says how to change a shortcut, and where the change applies (UI clarity; UI-13)', async () => {
+  it('says how to change a shortcut, in one short line (Settings v2)', async () => {
     app = await mountSettingsApp();
     await openKeymap(app);
     const description = byTestId('settings.page.description')?.textContent ?? '';
-    expect(description).toContain('Click a shortcut to change it.');
-    expect(description).toContain('in every window');
+    expect(description).toBe('Click one to change it');
   });
 
   it('lists every registered command under its category, with its binding, and marks a custom one', async () => {

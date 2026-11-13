@@ -187,11 +187,12 @@ describe('the .env editor', () => {
     await showDeploy(app, 'deploy.target.staging');
     await showTab('environment');
     await waitFor('deploy.env.key.OLD_FLAG');
+    // UI design pass v2 (board OrbEnvFile): the reason in words, and no action pill until a key changes.
     expect(reason('deploy.env.save.disabledReason')).toBe('Change, add or remove a key to save.');
-    expect(reasonOf('deploy.env.save')).toBe('Change, add or remove a key to save.');
+    expect(byTestId('deploy.env.bar')).toBeNull();
     await click('deploy.env.key.OLD_FLAG.remove');
     expect(byTestId('deploy.env.save.disabledReason')).toBeNull();
-    expect(disabled('deploy.env.save')).toBe(false);
+    expect(disabled('deploy.env.bar.action')).toBe(false);
   });
 });
 
@@ -322,6 +323,8 @@ describe('the run log', () => {
   it('says there is nothing to copy while the log has no lines', async () => {
     app = await mountDeploy();
     await failedRun(app);
+    // v2 (board OrbDeployFail): a failed run's log opens from Logs.
+    await click('deploy.run.showLog');
     await until(() => !disabled('deploy.run.copy'));
     expect(byTestId('deploy.run.copy.disabledReason')).toBeNull();
     useRunStore().log = EMPTY_RUN_LOG;

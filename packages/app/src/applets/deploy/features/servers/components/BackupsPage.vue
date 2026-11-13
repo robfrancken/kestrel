@@ -1,6 +1,14 @@
 <script setup lang="ts">
-import { ArrowLeft } from '@lucide/vue';
-import { CommonBadge, CommonButton, CommonCard, CommonPageHeader } from '@suite/ui-kit';
+import { Archive, ArrowLeft, CalendarClock, DatabaseBackup, HardDrive } from '@lucide/vue';
+import {
+  CommonBadge,
+  CommonButton,
+  CommonCard,
+  CommonChip,
+  CommonIconTile,
+  CommonPageHeader,
+  CommonStatTile,
+} from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -16,9 +24,9 @@ import BackupsTab from './BackupsTab.vue';
 import HeartbeatsTab from './HeartbeatsTab.vue';
 
 // An environment's Backups and heartbeats page (deploy Phase 4 plan §3.4, §3.5; UI design pass v2, board OrbBackups),
-// opened from its ··· menu: "← <environment>", the title with the environment and the Server as chips, Back up now
-// (Run now on its first backup, through Review changes like every change), the last backup in figures, then the
-// Server's backups and heartbeats as their sections show them. The figures are the listing's: no dump is read.
+// opened from its ··· menu: "← <environment>", the backups tile, the title with the environment and the Server, Back
+// up now (Run now on its first backup, through Review changes like every change), the last backup as stat tiles, then
+// the Server's backups and heartbeats as their sections show them. The figures are the listing's: no dump is read.
 const props = defineProps<{ from: { environmentKey: string; name: string } | null }>();
 const { t } = useI18n();
 const page = useServerPageStore();
@@ -35,6 +43,8 @@ const stats = computed(() => {
   return [
     {
       id: 'last',
+      icon: CalendarClock,
+      tone: backup.lastRun === null || backup.lastRun.ok ? ('success' as const) : ('danger' as const),
       value: backup.lastRun ? formatDateTime(backup.lastRun.at) : t('deploy.server.backupsPage.never'),
       label: t(
         backup.lastRun === null || backup.lastRun.ok
@@ -44,11 +54,15 @@ const stats = computed(() => {
     },
     {
       id: 'size',
+      icon: HardDrive,
+      tone: 'info' as const,
       value: size === null ? '—' : unitText(size.value, size.unit),
       label: t('deploy.server.backupsPage.size'),
     },
     {
       id: 'kept',
+      icon: Archive,
+      tone: 'neutral' as const,
       value: t('deploy.server.backupsPage.keptOf', { n: backup.dumps.length, keep: backup.keep }),
       label: t('deploy.server.backupsPage.kept'),
     },
@@ -87,12 +101,13 @@ const backUpNow = (): void => {
             <span translate="no">{{ from.name }}</span>
           </CommonButton>
         </template>
+        <template #lead>
+          <CommonIconTile applet="deploy" :size="44"><DatabaseBackup aria-hidden="true" /></CommonIconTile>
+        </template>
         <template #status>
-          <div class="flex flex-wrap items-center gap-2">
-            <CommonBadge v-if="from" variant="secondary" class="font-normal" translate="no">{{
-              from.name
-            }}</CommonBadge>
-            <CommonBadge variant="secondary" class="font-normal">{{ page.server?.name ?? '' }}</CommonBadge>
+          <div class="mt-0.5 flex flex-wrap items-center gap-1.5">
+            <CommonBadge v-if="from" tone="neutral" translate="no">{{ from.name }}</CommonBadge>
+            <CommonChip>{{ page.server?.name ?? '' }}</CommonChip>
           </div>
         </template>
         <template #actions>
@@ -106,15 +121,16 @@ const backUpNow = (): void => {
         </template>
       </CommonPageHeader>
       <div v-if="stats.length > 0" class="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <CommonCard
+        <CommonStatTile
           v-for="stat in stats"
           :key="stat.id"
-          class="gap-1 px-4 py-3.5"
+          :value="stat.value"
+          :label="stat.label"
+          :tone="stat.tone"
           :data-testid="`deploy.server.backupsPage.stat.${stat.id}`"
         >
-          <span class="text-text text-xl font-semibold tabular-nums">{{ stat.value }}</span>
-          <span class="text-text-3 text-xs">{{ stat.label }}</span>
-        </CommonCard>
+          <template #icon><component :is="stat.icon" aria-hidden="true" /></template>
+        </CommonStatTile>
       </div>
       <section class="grid gap-2" aria-labelledby="deploy-backups-page-backups">
         <h2 id="deploy-backups-page-backups" class="text-text-3 text-xs font-medium">

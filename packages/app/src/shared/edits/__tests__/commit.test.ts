@@ -262,12 +262,26 @@ describe('ReviewDialog', () => {
               inserted: 'New row',
               deleted: 'Deleted',
               defaultValue: 'default',
+              place: { database: 'staging-shop', environment: 'staging' },
             },
           }),
       }),
       { attachTo: document.body, global: { plugins: [i18n] } },
     );
     await nextTick();
+    // UI-21: the table tile and title over chips for the database and its environment, then three counts.
+    expect(document.querySelector('[data-testid="edits.review.database"]')?.textContent).toBe('staging-shop');
+    expect(document.querySelector('[data-testid="shared.environmentBadge.staging"]')).not.toBeNull();
+    const count = (id: string): string =>
+      document
+        .querySelector(`[data-testid="edits.review.count.${id}"]`)
+        ?.textContent?.replace(/\s+/g, ' ')
+        .trim() ?? '';
+    expect([count('update'), count('insert'), count('delete')]).toEqual([
+      '3 updated',
+      '1 added',
+      '1 deleted',
+    ]);
     const rows = [...document.querySelectorAll('[data-testid="edits.review.change"]')].map((li) =>
       [...li.children]
         .map((part) => part.textContent)
@@ -276,17 +290,20 @@ describe('ReviewDialog', () => {
         .trim(),
     );
     expect(rows).toEqual([
-      '10482 status paid → shipped',
-      '10480 total 5 → default',
-      '10478 status paid → shipped, total 5 → 6',
+      '#10482 status paid → shipped',
+      '#10480 total 5 → default',
+      '#10478 status paid → shipped, total 5 → 6',
       'New row status new',
-      '10479 Deleted',
+      '#10479 Deleted',
     ]);
     // The value before is struck through, as a deletion.
     expect(document.querySelector('[data-testid="edits.review.change"] del')?.textContent).toBe('paid');
     expect(document.querySelector('[data-testid="edits.review.sql"]')).toBeNull();
     const toggle = document.querySelector<HTMLElement>('[data-testid="edits.review.sqlFold.toggle"]');
     expect(toggle?.textContent).toContain('Show the SQL that runs');
+    expect(document.querySelector('[data-testid="edits.review.statements"]')?.textContent?.trim()).toBe(
+      '1 statement',
+    );
     toggle?.click();
     await nextTick();
     for (let i = 0; i < 200 && !document.querySelector('[data-testid="edits.review.sql"] .cm-content'); i++)

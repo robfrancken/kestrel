@@ -1,7 +1,6 @@
 import { getActivePinia } from 'pinia';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { inert } from '#app/shell/__tests__/tooltip';
 import {
   byTestId,
   click,
@@ -76,7 +75,7 @@ describe('the .env keys', () => {
     expect(stores()).not.toContain(SECRET);
 
     const sent = watchParams(app, 'deploy.env.set');
-    await click('deploy.env.save');
+    await click('deploy.env.bar.action');
     await click('shell.dialog.confirm');
     expect(textOf('projects.confirm')).not.toContain(SECRET);
     await click('projects.confirm.run');
@@ -105,10 +104,10 @@ describe('the .env keys', () => {
     await type('deploy.env.key.DB_PASSWORD.value', SECRET);
     expect(textOf('deploy.env.key.DB_PASSWORD')).toContain('Will change');
     expect(byTestId('deploy.env.key.DB_PASSWORD')?.className).toContain('bg-warning-soft');
-    await click('deploy.env.undo');
+    await click('deploy.env.bar.undo');
     expect(byTestId('deploy.env.key.DB_PASSWORD.value')).toBeNull();
     expect(byTestId('deploy.env.summary')).toBeNull();
-    expect(byTestId('deploy.env.undo')).toBeNull();
+    expect(byTestId('deploy.env.bar')).toBeNull();
     expect(document.body.textContent).not.toContain(SECRET);
   });
 
@@ -119,7 +118,7 @@ describe('the .env keys', () => {
     await type('deploy.env.new.name', 'STRIPE_KEY');
     await type('deploy.env.new.value', "it's ${HOME}");
     expect(textOf('deploy.env.summary')).toBe('Set STRIPE_KEY');
-    await click('deploy.env.save');
+    await click('deploy.env.bar.action');
     await until(() => toasts.length > 0);
     expect(toasts[0]?.reason).toContain('read it back exactly');
     expect(toasts[0]?.reason).not.toContain('${HOME}');
@@ -130,14 +129,15 @@ describe('the .env keys', () => {
   it('names the Server Save writes to, and asks before removing keys, listing them', async () => {
     app = await environmentTab();
     await waitFor('deploy.env.key.OLD_FLAG');
-    expect(textOf('deploy.env.save')).toBe('Write to .env on shop-staging');
+    // UI design pass v2 (board OrbEnvFile): the action pill shows once something changes; its button counts the
+    // changes and still names the Server.
+    expect(byTestId('deploy.env.bar')).toBeNull();
     await click('deploy.env.key.OLD_FLAG.remove');
     await click('deploy.env.key.MAIL_HOST.remove');
-    // UI design pass v2 (board OrbEnvFile): the button counts the changes and still names the Server.
-    expect(textOf('deploy.env.save')).toBe('Write 2 changes to shop-staging');
+    expect(textOf('deploy.env.bar.action')).toBe('Write 2 changes to shop-staging');
 
     const sent = watchParams(app, 'deploy.env.set');
-    await click('deploy.env.save');
+    await click('deploy.env.bar.action');
     const dialog = await waitFor('shell.dialog');
     expect(dialog.textContent).toContain('OLD_FLAG, MAIL_HOST');
     expect(dialog.textContent).toContain('can’t be recovered');
@@ -155,7 +155,7 @@ describe('the .env keys', () => {
     await click('deploy.env.key.DB_PASSWORD.set');
     await type('deploy.env.key.DB_PASSWORD.value', SECRET);
     const sent = watchParams(app, 'deploy.env.set');
-    await click('deploy.env.save');
+    await click('deploy.env.bar.action');
     await click('projects.confirm.run');
     await until(() => sent.length === 1 && byTestId('deploy.env.key.DB_PASSWORD.value') === null);
     expect(confirm).not.toHaveBeenCalled();
@@ -166,8 +166,8 @@ describe('the .env keys', () => {
     await click('deploy.env.add');
     await type('deploy.env.new.name', '1BAD-NAME');
     expect(textOf('deploy.env.new.error')).toContain('letters, digits and _');
-    // Off, with nothing to save yet: a bad new key isn't a change.
-    expect(inert('deploy.env.save')).toBe(true);
+    // Nothing to write yet: a bad new key isn't a change, so there is no pill.
+    expect(byTestId('deploy.env.bar')).toBeNull();
   });
 });
 
