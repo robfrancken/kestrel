@@ -1,16 +1,21 @@
 <script setup lang="ts">
 import { toSuiteError, type SiteDetection } from '@suite/contracts';
+import { Check, Cpu, Database, Folder, Globe, Play, Plus, Terminal, Zap, type LucideIcon } from '@lucide/vue';
 import {
   CommonButton,
+  CommonCard,
   CommonDialog,
   CommonDialogContent,
   CommonDialogDescription,
   CommonDialogFooter,
   CommonDialogHeader,
   CommonDialogTitle,
+  CommonIconTile,
   CommonInput,
   CommonLabel,
+  CommonListCard,
   CommonSpinner,
+  type CommonStatusTone,
   CommonSwitch,
 } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
@@ -25,9 +30,11 @@ import { useSitesStore, type CreateSiteParams } from '../stores/sites';
 import { useManagerUiStore } from '../stores/ui';
 import PhpPicker from './PhpPicker.vue';
 
-// Add site (local sites design §11.1, SITES-1, SITES-7): the folder (the active Project's when it has no site yet, a
-// hand-off's, or one chosen with the folder dialog and its `project` grant), what detection found, the name, the PHP
-// and the processes; Add site, or Add and start. The site joins the active Project when it is that Project's folder.
+// Add site (local sites design §11.1, SITES-1, SITES-7; UI design pass v2, board OutAdd): the folder (the active
+// Project's when it has no site yet, a hand-off's, or one chosen with the folder dialog and its `project` grant), what
+// detection found as small cards (the kind, PHP, Vite, the database), the name, the PHP and the processes ("Starts with
+// the site", each with its switch); Add site, or Add and start, the main button. The site joins the active Project
+// when it is that Project's folder.
 const { t } = useI18n();
 const ctx = useShell();
 const workspace = useWorkspaceStore();
@@ -71,17 +78,50 @@ const why = computed(() => {
 });
 
 /** What detection found, in one line: "Laravel · serves public · PHP ^8.3 · npm". */
-const found = computed(() => {
+/** What detection found, one card each (UI design pass v2, board OutAdd): the kind, PHP, Vite and the database. */
+const foundCards = computed(() => {
   const d = detection.value;
-  if (d === null) return '';
-  return [
-    t(`sites.kind.${d.kind}`),
-    d.docroot ? t('sites.add.docroot', { docroot: d.docroot }) : null,
-    d.phpConstraint ? t('sites.add.constraint', { constraint: d.phpConstraint }) : null,
-    d.packageManager,
-  ]
-    .filter((part): part is string => part !== null)
-    .join(` ${t('sites.header.separator')} `);
+  if (d === null) return [];
+  const cards: {
+    id: string;
+    icon: LucideIcon;
+    tone: CommonStatusTone;
+    title: string;
+    detail: string | null;
+  }[] = [
+    {
+      id: 'kind',
+      icon: Globe,
+      tone: 'info',
+      title: t(`sites.kind.${d.kind}`),
+      detail: d.docroot ? t('sites.add.docroot', { docroot: d.docroot }) : d.packageManager,
+    },
+  ];
+  if (d.phpConstraint)
+    cards.push({
+      id: 'php',
+      icon: Cpu,
+      tone: 'info',
+      title: t('sites.add.phpFound'),
+      detail: d.phpConstraint,
+    });
+  if (d.vite)
+    cards.push({
+      id: 'vite',
+      icon: Zap,
+      tone: 'warning',
+      title: t('sites.add.viteFound'),
+      detail: d.devScript,
+    });
+  if (d.database)
+    cards.push({
+      id: 'database',
+      icon: Database,
+      tone: 'warning',
+      title: d.database.driver,
+      detail: [d.database.host, d.database.port].filter((part) => part !== null).join(':') || null,
+    });
+  return cards;
 });
 
 /** The folder's last name, as the core names a site by default. */
@@ -178,23 +218,32 @@ async function submit(andStart: boolean): Promise<void> {
 
 <template>
   <CommonDialog :open="open" @update:open="(next: boolean) => !next && close()">
-    <CommonDialogContent v-if="open" class="sm:max-w-xl" data-testid="sites.add.dialog">
-      <CommonDialogHeader>
-        <CommonDialogTitle>{{ t('sites.add.title') }}</CommonDialogTitle>
-        <CommonDialogDescription>{{ t('sites.add.description') }}</CommonDialogDescription>
+    <CommonDialogContent v-if="open" class="sm:max-w-[760px]" data-testid="sites.add.dialog">
+      <CommonDialogHeader class="flex-row items-start gap-3 text-left">
+        <CommonIconTile applet="sites" :size="40"><Plus aria-hidden="true" /></CommonIconTile>
+        <div class="grid min-w-0 gap-1">
+          <CommonDialogTitle>{{ t('sites.add.title') }}</CommonDialogTitle>
+          <CommonDialogDescription>{{ t('sites.add.description') }}</CommonDialogDescription>
+        </div>
       </CommonDialogHeader>
       <form class="grid gap-4" @submit.prevent="submit(false)">
         <div class="grid gap-1">
           <CommonLabel for="sites-add-folder">{{ t('sites.add.folder') }}</CommonLabel>
           <div class="flex items-center gap-2">
-            <CommonInput
-              id="sites-add-folder"
-              :model-value="rootPath"
-              readonly
-              class="font-mono"
-              :placeholder="t('sites.add.noFolder')"
-              data-testid="sites.add.folder"
-            />
+            <span class="relative min-w-0 flex-1">
+              <Folder
+                class="text-text-3 pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+                aria-hidden="true"
+              />
+              <CommonInput
+                id="sites-add-folder"
+                :model-value="rootPath"
+                readonly
+                class="pl-9 font-mono"
+                :placeholder="t('sites.add.noFolder')"
+                data-testid="sites.add.folder"
+              />
+            </span>
             <CommonButton
               type="button"
               size="sm"
@@ -214,9 +263,25 @@ async function submit(andStart: boolean): Promise<void> {
           {{ t('sites.add.detecting') }}
         </p>
         <template v-if="detection">
-          <p class="text-text-2 text-xs" data-testid="sites.add.kind">
-            {{ t('sites.add.found', { what: found }) }}
-          </p>
+          <section class="grid gap-2" aria-labelledby="sites-add-found">
+            <h3 id="sites-add-found" class="text-text-3 text-xs font-medium tracking-wide uppercase">
+              {{ t('sites.add.foundTitle') }}
+            </h3>
+            <ul class="grid gap-2 sm:grid-cols-3" data-testid="sites.add.kind">
+              <li v-for="card in foundCards" :key="card.id">
+                <CommonCard class="flex-row items-center gap-3 px-3.5 py-3">
+                  <CommonIconTile :size="32" :tone="card.tone"
+                    ><component :is="card.icon" aria-hidden="true"
+                  /></CommonIconTile>
+                  <span class="grid min-w-0 flex-1">
+                    <span class="text-text truncate text-sm font-medium">{{ card.title }}</span>
+                    <span v-if="card.detail" class="text-text-3 truncate text-xs">{{ card.detail }}</span>
+                  </span>
+                  <Check class="text-success size-4 shrink-0" aria-hidden="true" />
+                </CommonCard>
+              </li>
+            </ul>
+          </section>
           <div class="grid gap-1">
             <CommonLabel for="sites-add-name">{{ t('sites.add.name') }}</CommonLabel>
             <CommonInput
@@ -238,38 +303,38 @@ async function submit(andStart: boolean): Promise<void> {
               :automatic="null"
             />
           </div>
-          <fieldset class="grid gap-2">
-            <legend class="text-text-3 text-caption mb-1 font-medium tracking-wide uppercase">
-              {{ t('sites.add.processes') }}
-            </legend>
+          <CommonListCard :title="t('sites.add.processes')">
             <p
               v-if="detection.processes.length === 0"
-              class="text-text-2 text-xs"
+              class="text-text-2 px-3 text-xs"
               data-testid="sites.add.noProcesses"
             >
               {{ t('sites.add.noProcesses') }}
             </p>
-            <div
-              v-for="process in detection.processes"
-              :key="process.key"
-              class="flex min-w-0 items-center gap-3"
-            >
-              <CommonSwitch
-                :id="`sites-add-process-${process.key}`"
-                :model-value="enabled[process.key] ?? process.enabled"
-                :data-testid="`sites.add.process.${process.key}`"
-                @update:model-value="(on: boolean) => (enabled = { ...enabled, [process.key]: on })"
-              />
-              <CommonLabel :for="`sites-add-process-${process.key}`" class="w-16 shrink-0">{{
-                process.key
-              }}</CommonLabel>
-              <code
-                class="text-text-3 min-w-0 truncate font-mono text-xs"
-                :title="commandLine(process.argv, null)"
-                >{{ commandLine(process.argv, null) }}</code
+            <ul class="divide-line-faint grid divide-y px-3">
+              <li
+                v-for="process in detection.processes"
+                :key="process.key"
+                class="flex min-w-0 items-center gap-3 py-2"
               >
-            </div>
-          </fieldset>
+                <CommonIconTile :size="30" tone="neutral"><Terminal aria-hidden="true" /></CommonIconTile>
+                <CommonLabel :for="`sites-add-process-${process.key}`" class="w-24 shrink-0 truncate">{{
+                  process.key
+                }}</CommonLabel>
+                <code
+                  class="text-text-3 min-w-0 flex-1 truncate font-mono text-xs"
+                  :title="commandLine(process.argv, null)"
+                  >{{ commandLine(process.argv, null) }}</code
+                >
+                <CommonSwitch
+                  :id="`sites-add-process-${process.key}`"
+                  :model-value="enabled[process.key] ?? process.enabled"
+                  :data-testid="`sites.add.process.${process.key}`"
+                  @update:model-value="(on: boolean) => (enabled = { ...enabled, [process.key]: on })"
+                />
+              </li>
+            </ul>
+          </CommonListCard>
         </template>
       </form>
       <CommonDialogFooter>
@@ -278,17 +343,19 @@ async function submit(andStart: boolean): Promise<void> {
         }}</CommonButton>
         <CommonButton
           variant="outline"
-          :disabled-reason="why.start"
-          data-testid="sites.add.submitAndStart"
-          @click="submit(true)"
-          >{{ t('sites.add.submitAndStart') }}</CommonButton
-        >
-        <CommonButton
           :disabled-reason="why.submit"
           data-testid="sites.add.submit"
           @click="submit(false)"
           >{{ t('sites.add.submit') }}</CommonButton
         >
+        <CommonButton
+          :disabled-reason="why.start"
+          data-testid="sites.add.submitAndStart"
+          @click="submit(true)"
+        >
+          <Play class="size-3.5" aria-hidden="true" />
+          {{ t('sites.add.submitAndStart') }}
+        </CommonButton>
       </CommonDialogFooter>
     </CommonDialogContent>
   </CommonDialog>
