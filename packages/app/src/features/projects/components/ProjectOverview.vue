@@ -23,12 +23,14 @@ import { useProjectsUiStore } from '../stores/ui';
 import DetectedFacts from './DetectedFacts.vue';
 import EnvironmentSection from './EnvironmentSection.vue';
 import EnvironmentsEditor from './EnvironmentsEditor.vue';
+import ProjectTimelineCard from './ProjectTimelineCard.vue';
 import TimelineTab from './TimelineTab.vue';
 
 // One Project on the Projects page (suite integration §5.3; board ProjPage v2): "← All projects", a folder tile, its
 // name, its folder in mono with how many environments it has and where they live as badges, Edit environments as the
 // main action and the rest in ···. At most one notice: a missing folder, an unreadable project file, else the database
-// the folder's .env names. Then one card per environment, or their editor, and what detection found under "More". Its timeline
+// the folder's .env names. Then one card per environment, or their editor, the Timeline card, and what detection found
+// under "More". Its timeline
 // (suite principles §6) is a view of the same page, with the Project as its way back.
 const props = defineProps<{ project: Project }>();
 const ctx = useShell();
@@ -284,6 +286,8 @@ function showTimeline(): void {
         :environment="environment"
       />
     </div>
+
+    <ProjectTimelineCard v-if="draft === null" :project="project" @all="showTimeline" />
 
     <CommonMoreFold :label="t('projects.page.detected')" data-testid="projects.overview.detected">
       <DetectedFacts :facts="project.detected" />
