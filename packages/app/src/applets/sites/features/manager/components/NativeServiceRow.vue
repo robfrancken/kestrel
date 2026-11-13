@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import type { NativeService } from '@suite/contracts';
-import { Copy, Database, Download, Mail, Play, ScrollText, Square, Trash2 } from '@lucide/vue';
-import { CommonButton } from '@suite/ui-kit';
+import { Copy, Download, ExternalLink, Play, ScrollText, Square, Trash2 } from '@lucide/vue';
+import { CommonBadge, CommonButton, CommonChip, CommonIconTile } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import StatusPill from '#app/shared/components/StatusPill.vue';
 import { useShell } from '#app/shell/use-shell';
 import { available } from '../composables/commands';
 import {
@@ -16,14 +15,14 @@ import {
   nativeName,
   nativeTone,
 } from '../composables/native';
-import { installText, megabytes, runtimeKey } from '../composables/runtimes';
+import { installText, megabytes, RUNTIME_TILES, runtimeKey } from '../composables/runtimes';
 import { envText } from '../composables/services';
 import { useManagedStore } from '../stores/managed';
 import { useNativeStore } from '../stores/native';
 import { useSitesStore } from '../stores/sites';
 
-// One native instance (local sites Phase 3 plan §3.3): its loopback address, version, data and the sites that use it,
-// then its one main action (Install, Start or Stop for all sites, which asks first), Open in database or Open mail while it runs, its log, the .env
+// One native instance (local sites Phase 3 plan §3.3; UI design pass v2, board OutNative: a card with its kind's tile,
+// its state as a badge, and its address, version, data and the sites that use it as chips), then its one main action (Install, Start or Stop for all sites, which asks first), Open in database or Open mail while it runs, its log, the .env
 // lines with Copy ({brand} never writes them), and Remove. Without a build for this computer it says to use a
 // Compose service instead.
 const props = defineProps<{ service: NativeService }>();
@@ -50,16 +49,22 @@ const stateLabel = computed(() =>
   props.service.available ? t(`sites.native.state.${props.service.state}`) : t('sites.native.unavailable'),
 );
 
-const details = computed(() => {
+/** Its loopback addresses, version and data, as chips; without a build here, none. */
+const chips = computed(() => {
   const { service } = props;
-  if (!service.available) return t('sites.native.useCompose');
-  const parts: string[] = [];
-  if (service.port !== null) parts.push(t('sites.native.address', { port: service.port }));
-  if (service.uiPort !== null) parts.push(t('sites.native.ui', { port: service.uiPort }));
-  if (service.version !== null) parts.push(service.version);
+  if (!service.available) return [];
+  const list: { text: string; mono: boolean }[] = [];
+  if (service.port !== null)
+    list.push({ text: t('sites.native.address', { port: service.port }), mono: true });
+  if (service.uiPort !== null)
+    list.push({ text: t('sites.native.ui', { port: service.uiPort }), mono: true });
+  if (service.version !== null) list.push({ text: service.version, mono: true });
   if (service.dataBytes !== null)
-    parts.push(t('sites.native.data', { size: megabytes(service.dataBytes, locale.value) }));
-  return parts.join(t('sites.native.separator'));
+    list.push({
+      text: t('sites.native.data', { size: megabytes(service.dataBytes, locale.value) }),
+      mono: false,
+    });
+  return list;
 });
 
 const users = computed(() =>
@@ -108,87 +113,109 @@ async function copyEnv(): Promise<void> {
 </script>
 
 <template>
-  <li class="grid gap-1.5 py-3" :data-state="service.state" :data-testid="id()">
-    <div class="flex items-start gap-3">
-      <div class="min-w-0 flex-1">
-        <p class="text-text-1 text-sm font-medium">{{ nativeName(t, service) }}</p>
-        <p class="text-text-3 text-xs break-words">{{ details }}</p>
+  <li
+    class="border-line grid gap-2.5 rounded-xl border px-4 py-3"
+    :data-state="service.state"
+    :data-testid="id()"
+  >
+    <div class="flex flex-wrap items-center gap-3">
+      <CommonIconTile :size="40" :tone="RUNTIME_TILES[service.kind].tone">
+        <component :is="RUNTIME_TILES[service.kind].icon" aria-hidden="true" />
+      </CommonIconTile>
+      <div class="grid min-w-0 flex-1 gap-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <p class="text-text text-sm font-semibold">{{ nativeName(t, service) }}</p>
+          <CommonBadge :tone="nativeTone(service.state)" dot :data-testid="id('state')">{{
+            stateLabel
+          }}</CommonBadge>
+        </div>
+        <div
+          v-if="chips.length > 0 || users.length > 0 || (mail && service.unread !== null)"
+          class="flex flex-wrap gap-1.5"
+        >
+          <CommonChip v-for="chip in chips" :key="chip.text" :mono="chip.mono">{{ chip.text }}</CommonChip>
+          <CommonChip v-if="users.length > 0" class="max-w-full truncate">{{
+            t('sites.native.usedBy', { sites: users.join(', ') })
+          }}</CommonChip>
+          <CommonBadge
+            v-if="mail && service.unread !== null"
+            :tone="service.unread > 0 ? 'info' : 'neutral'"
+            dot
+            :data-testid="id('unread')"
+            >{{ t('sites.native.unread', { n: service.unread }, service.unread) }}</CommonBadge
+          >
+        </div>
+        <p v-if="!service.available" class="text-text-3 text-xs">{{ t('sites.native.useCompose') }}</p>
       </div>
-      <StatusPill :tone="nativeTone(service.state)" :label="stateLabel" :data-testid="id('state')" />
-    </div>
-    <p v-if="users.length > 0" class="text-text-2 text-xs">
-      {{ t('sites.native.usedBy', { sites: users.join(', ') }) }}
-    </p>
-    <p v-if="installing" class="text-text-2 text-xs" role="status">{{ installText(t, installing) }}</p>
-    <p v-if="service.problem && service.state !== 'notInstalled'" class="text-danger text-xs" role="alert">
-      {{ t(`sites.problem.${service.problem}`) }}
-    </p>
-    <div v-if="service.available" class="flex flex-wrap items-center gap-1.5">
-      <CommonButton
-        v-if="action"
-        size="sm"
-        :variant="action === 'stop' ? 'outline' : 'default'"
-        :disabled-reason="actionWhy"
-        :data-testid="id(action)"
-        @click="run"
-      >
-        <component :is="ICONS[action]" class="size-3.5" aria-hidden="true" />
-        {{ t(`sites.native.${action}`) }}
-      </CommonButton>
-      <CommonButton
-        v-if="database"
-        size="sm"
-        variant="ghost"
-        :data-testid="id('openDatabase')"
-        @click="openDatabase"
-      >
-        <Database class="size-3.5" aria-hidden="true" />
-        {{ t('sites.native.openDatabase') }}
-      </CommonButton>
-      <template v-if="mail">
-        <CommonButton size="sm" variant="ghost" :data-testid="id('openMail')" @click="openMail">
-          <Mail class="size-3.5" aria-hidden="true" />
+      <div v-if="service.available" class="flex shrink-0 flex-wrap items-center gap-1">
+        <CommonButton
+          v-if="database"
+          size="sm"
+          variant="ghost"
+          :data-testid="id('openDatabase')"
+          @click="openDatabase"
+        >
+          <ExternalLink class="size-3.5" aria-hidden="true" />
+          {{ t('sites.native.openDatabase') }}
+        </CommonButton>
+        <CommonButton v-if="mail" size="sm" variant="ghost" :data-testid="id('openMail')" @click="openMail">
+          <ExternalLink class="size-3.5" aria-hidden="true" />
           {{ t('sites.native.openMail') }}
         </CommonButton>
-        <span v-if="service.unread !== null" class="text-text-2 text-xs" :data-testid="id('unread')">{{
-          t('sites.native.unread', { n: service.unread }, service.unread)
-        }}</span>
-      </template>
-      <span class="flex-1" />
-      <CommonButton
-        v-if="service.state !== 'notInstalled'"
-        size="sm"
-        variant="ghost"
-        :aria-label="t('sites.native.logsOf', { name: nativeName(t, service) })"
-        :data-testid="id('logs')"
-        @click="store.readLogs(service.id)"
-      >
-        <ScrollText class="size-3.5" aria-hidden="true" />
-        {{ t('sites.native.logs') }}
-      </CommonButton>
-      <CommonButton
-        v-if="service.env.length > 0"
-        size="sm"
-        variant="ghost"
-        :aria-label="t('sites.native.env.copyOf', { name: nativeName(t, service) })"
-        :data-testid="id('env.copy')"
-        @click="copyEnv"
-      >
-        <Copy class="size-3.5" aria-hidden="true" />
-        {{ t('sites.native.env.copy') }}
-      </CommonButton>
-      <CommonButton
-        v-if="service.state !== 'notInstalled'"
-        size="sm"
-        variant="ghost"
-        :disabled-reason="busyWhy"
-        :aria-label="t('sites.native.removeOf', { name: nativeName(t, service) })"
-        :data-testid="id('remove')"
-        @click="store.removing = service"
-      >
-        <Trash2 class="size-3.5" aria-hidden="true" />
-        {{ t('sites.native.remove') }}
-      </CommonButton>
+        <CommonButton
+          v-if="service.state !== 'notInstalled'"
+          size="sm"
+          variant="ghost"
+          :aria-label="t('sites.native.logsOf', { name: nativeName(t, service) })"
+          :data-testid="id('logs')"
+          @click="store.readLogs(service.id)"
+        >
+          <ScrollText class="size-3.5" aria-hidden="true" />
+          {{ t('sites.native.logs') }}
+        </CommonButton>
+        <CommonButton
+          v-if="action"
+          size="sm"
+          variant="outline"
+          :disabled-reason="actionWhy"
+          :data-testid="id(action)"
+          @click="run"
+        >
+          <component :is="ICONS[action]" class="size-3.5" aria-hidden="true" />
+          {{ t(`sites.native.${action}`) }}
+        </CommonButton>
+        <CommonButton
+          v-if="service.env.length > 0"
+          size="icon-sm"
+          variant="ghost"
+          :aria-label="t('sites.native.env.copyOf', { name: nativeName(t, service) })"
+          :title="t('sites.native.env.copy')"
+          :data-testid="id('env.copy')"
+          @click="copyEnv"
+        >
+          <Copy class="size-3.5" aria-hidden="true" />
+        </CommonButton>
+        <CommonButton
+          v-if="service.state !== 'notInstalled'"
+          size="icon-sm"
+          variant="ghost"
+          :disabled-reason="busyWhy"
+          :aria-label="t('sites.native.removeOf', { name: nativeName(t, service) })"
+          :title="t('sites.native.remove')"
+          :data-testid="id('remove')"
+          @click="store.removing = service"
+        >
+          <Trash2 class="size-3.5" aria-hidden="true" />
+        </CommonButton>
+      </div>
     </div>
+    <p v-if="installing" class="text-text-2 text-xs" role="status">{{ installText(t, installing) }}</p>
+    <p
+      v-if="service.problem && service.state !== 'notInstalled'"
+      class="bg-danger-soft text-danger rounded-[10px] px-3 py-2 text-xs"
+      role="alert"
+    >
+      {{ t(`sites.problem.${service.problem}`) }}
+    </p>
   </li>
 </template>
