@@ -474,6 +474,37 @@ export interface HomeService {
   tool(definition: HomeToolDefinition): () => void;
 }
 
+/**
+ * Something Search finds by name (UI design pass principle 9, UI-19; board ShellPalette): a database, a site, a
+ * scratchpad, a Server. The palette lists the window's Project's under "Go to" and the rest under "In other projects".
+ */
+export interface SearchItem {
+  /** Unique within its source. */
+  id: string;
+  /** Its name: data, matched as typed. */
+  title: string;
+  /** The Projects it belongs to; empty when it belongs to none. */
+  projectIds: readonly string[];
+  /** Opens it in the window; the palette switches the window's Project first when it belongs elsewhere. */
+  open(): Promise<unknown> | void;
+}
+
+/** One kind of thing a feature lets Search find. */
+export interface SearchSourceDefinition {
+  /** Unique, such as `database.connections`. */
+  id: string;
+  /** The applet it belongs to: its accent tints the rows and its name labels them. */
+  applet: string;
+  icon: Component;
+  /** The things, read each time the palette opens. A source that fails lists nothing. */
+  items(): Promise<readonly SearchItem[]>;
+}
+
+export interface SearchService {
+  /** Adds a source; returns the function that removes it. Throws INTERNAL on a second source with one id. */
+  source(definition: SearchSourceDefinition): () => void;
+}
+
 export interface FeatureContext {
   core: CoreClient;
   commands: CommandService;
@@ -490,6 +521,8 @@ export interface FeatureContext {
   links: LinkService;
   /** Home's Project and its tools (UI design pass §3). */
   home: HomeService;
+  /** What Search finds by name besides commands (UI-19). */
+  search: SearchService;
   /** Full pages in the main area (UI design pass §1.6). */
   pages: PageService;
 }
