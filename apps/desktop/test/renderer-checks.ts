@@ -15,6 +15,22 @@ interface TestWindow {
   };
 }
 
+/**
+ * The engines the core's built-in drivers serve, sorted (packages/core/src/drivers/; mysql.ts serves mysql and
+ * mariadb).
+ */
+export const BUILTIN_ENGINES = [
+  'clickhouse',
+  'cockroachdb',
+  'duckdb',
+  'libsql',
+  'mariadb',
+  'mysql',
+  'postgres',
+  'redshift',
+  'sqlite',
+];
+
 /** An in-memory DuckDB connection: no file, so no grant. */
 const DUCKDB_MEMORY = {
   name: 'duckdb',
@@ -49,17 +65,7 @@ const CLICKHOUSE_NOWHERE = {
 export async function expectCoreReachable(page: Page): Promise<void> {
   await page.waitForFunction(() => (window as TestWindow).suiteTest !== undefined);
   const engines = await page.evaluate(() => (window as TestWindow).suiteTest?.drivers());
-  expect(engines?.sort()).toEqual([
-    'clickhouse',
-    'cockroachdb',
-    'duckdb',
-    'libsql',
-    'mariadb',
-    'mysql',
-    'postgres',
-    'redshift',
-    'sqlite',
-  ]);
+  expect(engines?.sort()).toEqual(BUILTIN_ENGINES);
   // DuckDB's native library loads on its first connection (WP 5.4): an in-memory one proves the build ships it, and
   // that the lazy stand-in hands the driver the real module.
   const tested = await page.evaluate(
