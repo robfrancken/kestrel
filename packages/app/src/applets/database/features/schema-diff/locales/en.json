@@ -25,7 +25,6 @@
     "toolbar": {
       "label": "Schema diff",
       "compare": "Compare",
-      "swap": "Swap source and target",
       "swapHelp": "The target is the database the changes run on.",
       "options": "Options"
     },
@@ -59,23 +58,6 @@
       "trigger": "Triggers",
       "sequence": "Sequences",
       "enum": "Enums"
-    },
-    "kindOne": {
-      "table": "Table",
-      "column": "Column",
-      "index": "Index",
-      "constraint": "Constraint",
-      "foreignKey": "Foreign key",
-      "view": "View",
-      "routine": "Routine",
-      "trigger": "Trigger",
-      "sequence": "Sequence",
-      "enum": "Enum"
-    },
-    "change": {
-      "added": "Added",
-      "removed": "Removed",
-      "changed": "Changed"
     },
     "destructive": "Destructive",
     "empty": "Pick a source and a target, then compare.",

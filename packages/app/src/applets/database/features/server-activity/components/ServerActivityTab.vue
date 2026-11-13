@@ -8,6 +8,8 @@ import {
   CommonLabel,
   CommonNativeSelect,
   CommonNativeSelectOption,
+  CommonPageHeader,
+  CommonStatusLine,
   CommonTabs,
   CommonTabsContent,
   CommonTabsList,
@@ -19,6 +21,7 @@ import { useI18n } from 'vue-i18n';
 import EmptyState from '#app/shared/components/EmptyState.vue';
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import { visibleControls } from '#app/shared/controls';
+import { useConnectionsStore } from '#app/shell/stores/connections';
 import type { TabOf } from '#app/shell/types';
 import { useShell } from '#app/shell/use-shell';
 import {
@@ -43,8 +46,9 @@ import ServerPanel from './ServerPanel.vue';
 import SessionDetail from './SessionDetail.vue';
 import SessionTree from './SessionTree.vue';
 
-// The Server activity tab (WP 5.10 plan §2.9): the toolbar (the view, Refresh, auto-refresh, and on Sessions the
-// filters and search), the lines that say what the list leaves out, then Sessions (the blocking chains and the
+// The Server activity tab (WP 5.10 plan §2.9; UI-15, board NebActivity): the page header (the connection, "Server
+// activity", how many sessions and how many wait, in words, the Sessions / Locks / Server switch and Refresh), a quiet
+// line of auto-refresh and, on Sessions, the filters and search, the lines that say what the list leaves out, then Sessions (the blocking chains and the
 // selected session's details), Locks or Server. Its state lives in stores/activity.ts, so it survives the tab going
 // off screen.
 
@@ -69,6 +73,19 @@ const interval = computed({
   set: (value: string) => activity.update({ refreshSeconds: Number(value) as RefreshSeconds }),
 });
 const payload = computed(() => activity.payload.value);
+const connections = useConnectionsStore();
+const connectionName = computed(() => connections.byId(activity.connectionId)?.name ?? '');
+/** "12 sessions · 1 is waiting · refreshed every 5 seconds", amber while one waits. */
+const status = computed(() => {
+  const items = activity.sessions.value?.items;
+  if (!items) return { tone: 'neutral' as const, text: t('serverActivity.header.loading') };
+  const waiting = items.filter((p) => p.state === 'waiting').length;
+  const parts = [t('serverActivity.header.sessions', { count: items.length }, items.length)];
+  if (waiting > 0) parts.push(t('serverActivity.header.waiting', { count: waiting }, waiting));
+  const seconds = payload.value.refreshSeconds;
+  parts.push(seconds === 0 ? t('serverActivity.header.manual') : t('serverActivity.header.every', { seconds }));
+  return { tone: waiting > 0 ? ('warning' as const) : ('neutral' as const), text: parts.join(' · ') };
+});
 const features = computed(() => shell.context.get('connection.capabilities')?.features ?? []);
 const readOnly = computed(() => shell.context.get('safety.level') === 'readOnly');
 const mac = shell.platform.platform === 'darwin';
@@ -171,31 +188,48 @@ onMounted(() => {
     data-testid="serverActivity.tab"
     @update:model-value="(view) => activity.update({ view: view as ActivityView })"
   >
-    <div class="border-line flex flex-wrap items-center gap-2 border-b px-3 py-2">
-      <CommonTabsList :aria-label="t('serverActivity.view.label')">
-        <CommonTabsTrigger
-          v-for="view in VIEWS"
-          :key="view"
-          :value="view"
-          :data-testid="`serverActivity.view.${view}`"
+    <CommonPageHeader
+      :menu-label="t('serverActivity.header.menu')"
+      class="px-6 pt-5 pb-3"
+      data-testid="serverActivity.header"
+    >
+      <template #breadcrumb>
+        <span translate="no">{{ connectionName }}</span>
+      </template>
+      <template #title>{{ t('serverActivity.header.title') }}</template>
+      <template #status>
+        <CommonStatusLine :tone="status.tone" data-testid="serverActivity.header.status">{{
+          status.text
+        }}</CommonStatusLine>
+      </template>
+      <template #actions>
+        <CommonTabsList :aria-label="t('serverActivity.view.label')">
+          <CommonTabsTrigger
+            v-for="view in VIEWS"
+            :key="view"
+            :value="view"
+            :data-testid="`serverActivity.view.${view}`"
+          >
+            {{ t(`serverActivity.view.${view}`) }}
+          </CommonTabsTrigger>
+        </CommonTabsList>
+        <CommonButton
+          variant="secondary"
+          :disabled="activity.poller.loading.value"
+          data-testid="serverActivity.toolbar.refresh"
+          @click="activity.refresh()"
         >
-          {{ t(`serverActivity.view.${view}`) }}
-        </CommonTabsTrigger>
-      </CommonTabsList>
-      <CommonButton
-        size="sm"
-        :disabled="activity.poller.loading.value"
-        data-testid="serverActivity.toolbar.refresh"
-        @click="activity.refresh()"
-      >
-        <RefreshCw
-          class="size-3.5"
-          :class="activity.poller.loading.value ? 'motion-safe:animate-spin' : ''"
-          aria-hidden="true"
-        />
-        {{ t('serverActivity.toolbar.refresh') }}
-      </CommonButton>
-      <CommonLabel :for="`${uid}-interval`" class="text-text-2 text-xs">{{
+          <RefreshCw
+            class="size-3.5"
+            :class="activity.poller.loading.value ? 'motion-safe:animate-spin' : ''"
+            aria-hidden="true"
+          />
+          {{ t('serverActivity.toolbar.refresh') }}
+        </CommonButton>
+      </template>
+    </CommonPageHeader>
+    <div class="border-line-faint text-text-2 flex flex-wrap items-center gap-3 border-b px-6 pb-3 text-sm">
+      <CommonLabel :for="`${uid}-interval`" class="text-text-2 text-sm font-normal">{{
         t('serverActivity.toolbar.interval')
       }}</CommonLabel>
       <CommonNativeSelect
@@ -221,7 +255,7 @@ onMounted(() => {
             :data-testid="`serverActivity.toolbar.${filter}`"
             @update:model-value="(value) => setFilter(filter, value === true)"
           />
-          <CommonLabel :for="`${uid}-${filter}`" class="text-xs">{{
+          <CommonLabel :for="`${uid}-${filter}`" class="text-text-2 text-sm font-normal">{{
             t(`serverActivity.toolbar.${filter}`)
           }}</CommonLabel>
         </div>

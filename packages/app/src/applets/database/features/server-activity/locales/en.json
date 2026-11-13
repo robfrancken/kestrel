@@ -39,26 +39,23 @@
       "column": {
         "id": "ID",
         "user": "User",
-        "database": "Database",
-        "application": "Application",
-        "client": "Client",
-        "state": "State",
-        "duration": "Duration",
-        "wait": "Wait",
-        "query": "Statement"
-      },
-      "state": {
-        "active": "Active",
-        "idle": "Idle",
-        "idleInTransaction": "Idle in transaction",
-        "waiting": "Waiting",
-        "other": "Other"
+        "query": "Statement",
+        "doing": "What it's doing"
       },
       "long": "{duration}, long-running",
       "own": "{brand}",
       "background": "Server worker",
       "alsoBlockedBy": "also blocked by {ids}",
-      "notListed": "blocked by {ids}, not listed"
+      "notListed": "blocked by {ids}, not listed",
+      "doing": {
+        "active": "Running",
+        "idle": "Idle",
+        "idleInTransaction": "Idle in a transaction",
+        "waiting": "Waiting",
+        "other": "Other",
+        "waitingFor": "Waiting for {ids}",
+        "for": "{state} · {duration}"
+      }
     },
     "detail": {
       "label": "Session details",
@@ -189,6 +186,15 @@
       "minutes": "{minutes} min {seconds} s",
       "hours": "{hours} h {minutes} min",
       "days": "{days} d {hours} h"
+    },
+    "header": {
+      "title": "Server activity",
+      "menu": "More for server activity",
+      "loading": "Loading the sessions…",
+      "sessions": "No sessions | 1 session | {count} sessions",
+      "waiting": "{count} is waiting | {count} is waiting | {count} are waiting",
+      "every": "refreshed every {seconds} seconds",
+      "manual": "refreshed when you ask"
     }
   }
 }

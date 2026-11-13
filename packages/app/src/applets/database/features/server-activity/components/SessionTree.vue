@@ -12,7 +12,6 @@ import { useVirtualizer } from '@tanstack/vue-virtual';
 import { computed, useId, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import StatusPill from '#app/shared/components/StatusPill.vue';
 import { visibleControls } from '#app/shared/controls';
 import { useSidebarRowHeight } from '#app/shared/row-height';
 import type { RowAction } from '../composables/actions';
@@ -49,16 +48,13 @@ const prefix = useId();
 const rowHeight = useSidebarRowHeight();
 
 // The columns keep their widths and the tree scrolls sideways when the area is narrower.
-const COLUMNS = 'grid-cols-[minmax(7rem,9rem)_8rem_7rem_8rem_7.5rem_9rem_7rem_8rem_minmax(14rem,1fr)]';
-const HEADERS: { column: SessionColumn | null; key: string; numeric?: boolean }[] = [
+// UI-15 (board NebActivity): the session, its user, what it's doing in words ("Waiting for 412 · 9 s") and its
+// statement; its database, client, application and wait are in the detail pane.
+const COLUMNS = 'grid-cols-[minmax(6rem,8rem)_9rem_15rem_minmax(14rem,1fr)]';
+const HEADERS: { column: SessionColumn | null; key: string }[] = [
   { column: 'id', key: 'id' },
   { column: 'user', key: 'user' },
-  { column: 'database', key: 'database' },
-  { column: 'application', key: 'application' },
-  { column: 'client', key: 'client' },
-  { column: 'state', key: 'state' },
-  { column: 'duration', key: 'duration', numeric: true },
-  { column: 'wait', key: 'wait' },
+  { column: 'duration', key: 'doing' },
   { column: null, key: 'query' },
 ];
 const ACTIONS: RowAction[] = ['copy', 'open', 'explain', 'cancelQuery', 'endSession'];
@@ -189,20 +185,24 @@ function onKeydown(event: KeyboardEvent): void {
   event.preventDefault();
 }
 
-const stateTone = (process: ServerProcess): 'success' | 'warning' | 'neutral' | 'danger' =>
-  process.state === 'waiting'
-    ? 'danger'
-    : process.state === 'idleInTransaction'
-      ? 'warning'
-      : process.state === 'active'
-        ? 'success'
-        : 'neutral';
-const LONG_TONE = { none: 'neutral', warning: 'warning', danger: 'danger' } as const;
-
-function duration(process: ServerProcess): string {
-  if (process.durationMs === null) return '—';
+/** What the session is doing, in words: "Running · 14 s", "Waiting for 412 · 9 s", "Idle in a transaction · 3 min". */
+function doing(process: ServerProcess): string {
+  if (process.background) return t('serverActivity.sessions.background');
+  const state =
+    process.state === 'waiting' && process.blockedBy.length > 0
+      ? t('serverActivity.sessions.doing.waitingFor', { ids: process.blockedBy.join(', ') })
+      : t(`serverActivity.sessions.doing.${process.state}`);
+  if (process.durationMs === null) return state;
   const text = formatDuration(process.durationMs, t);
-  return longRunning(process) === 'none' ? text : t('serverActivity.sessions.long', { duration: text });
+  const long = longRunning(process) === 'none' ? text : t('serverActivity.sessions.long', { duration: text });
+  return t('serverActivity.sessions.doing.for', { state, duration: long });
+}
+/** Amber when it waits or holds a transaction open, red when it has run far too long; words, not colour alone. */
+function doingClass(process: ServerProcess): string {
+  if (longRunning(process) === 'danger') return 'text-danger';
+  if (process.state === 'waiting' || process.state === 'idleInTransaction' || longRunning(process) === 'warning')
+    return 'text-warning';
+  return 'text-text-2';
 }
 
 const shown = (text: string | null): string => (text === null ? '—' : visibleControls(text));
@@ -239,7 +239,7 @@ function blockedNote(row: SessionRow): string {
       >
         <div
           role="none"
-          class="relative min-w-[78rem]"
+          class="relative min-w-[46rem]"
           :style="{ height: `${virtualizer.getTotalSize()}px` }"
         >
           <div
@@ -293,7 +293,7 @@ function blockedNote(row: SessionRow): string {
           >
             <div
               role="gridcell"
-              class="flex min-w-0 items-center gap-1 font-mono tabular-nums"
+              class="text-text-3 flex min-w-0 items-center gap-1 tabular-nums"
               :style="{ paddingLeft: `${row.depth * 14}px` }"
             >
               <ChevronRight
@@ -310,29 +310,16 @@ function blockedNote(row: SessionRow): string {
                 >{{ t('serverActivity.sessions.own') }}</span
               >
             </div>
-            <div role="gridcell" class="truncate">{{ shown(row.process.user) }}</div>
-            <div role="gridcell" class="truncate">{{ shown(row.process.database) }}</div>
-            <div role="gridcell" class="truncate">{{ shown(row.process.applicationName) }}</div>
-            <div role="gridcell" class="truncate font-mono">{{ shown(row.process.clientAddress) }}</div>
-            <div role="gridcell" class="truncate">
-              <StatusPill
-                :tone="stateTone(row.process)"
-                :label="
-                  row.process.background
-                    ? t('serverActivity.sessions.background')
-                    : t(`serverActivity.sessions.state.${row.process.state}`)
-                "
-              />
+            <div role="gridcell" class="text-text truncate font-medium">{{ shown(row.process.user) }}</div>
+            <div
+              role="gridcell"
+              class="truncate"
+              :class="doingClass(row.process)"
+              :data-state="row.process.state"
+              data-testid="serverActivity.sessions.doing"
+            >
+              {{ doing(row.process) }}
             </div>
-            <div role="gridcell" class="truncate">
-              <StatusPill
-                v-if="longRunning(row.process) !== 'none'"
-                :tone="LONG_TONE[longRunning(row.process)]"
-                :label="duration(row.process)"
-              />
-              <span v-else class="font-mono tabular-nums">{{ duration(row.process) }}</span>
-            </div>
-            <div role="gridcell" class="truncate">{{ shown(row.process.wait) }}</div>
             <div role="gridcell" class="flex min-w-0 items-center gap-2">
               <span class="truncate font-mono text-xs">{{ oneLine(row.process.query) }}</span>
               <span
