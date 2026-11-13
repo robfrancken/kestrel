@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
 import { openApp, test, type MockApp } from '../_harness';
-import { activate, expectFocusRing, palette, tabTo } from './keyboard';
+import { activate, activateMenuItem, expectFocusRing, palette, tabTo } from './keyboard';
 
 test.describe.configure({ timeout: 150_000 });
 
@@ -38,12 +38,13 @@ test('keyboard only: choose a repository, test #128 and approve it', async ({ pa
     await page.keyboard.press('p');
     await page.keyboard.press('ArrowDown');
   }
-  await expect(page.getByTestId('review.checklist.progress')).toHaveText('7/7');
+  await expect(page.getByTestId('review.checklist.progress')).toHaveText('7 of 7 done');
 
   await page.keyboard.press('ControlOrMeta+Enter');
   await expect(page.getByTestId('review.finish.dialog')).toBeVisible();
   await expect(page.getByTestId('review.finish.verdict.approve')).toHaveAttribute('aria-checked', 'true');
-  // The preview's tabs are one stop: the arrows move between them.
+  // The preview is folded away (board AirFinish); opened, its tabs are one stop: the arrows move between them.
+  await activate(page, 'review.finish.preview.toggle');
   await tabTo(page, 'review.finish.preview.review');
   await expectFocusRing(page);
   await page.keyboard.press('ArrowRight');
@@ -71,8 +72,8 @@ async function openPullByKeyboard(page: Page, repository: string, number: number
   await expect(page.getByTestId('review.session.header')).toBeVisible();
 }
 
-// Review Phase 2 plan §3.1 and §3.2 (PR 9): the head-moved banner's Update, and the retarget banner's Withdraw with its
-// dialog, by keyboard.
+// Review Phase 2 plan §3.1 and §3.2 (PR 9): the head-moved banner's Update, and the retarget's Withdraw with its
+// dialog (in the session header's ··· menu since board AirSession), by keyboard.
 test('keyboard only: update #131 to its head, and withdraw #12’s check after its retarget', async ({
   page,
 }) => {
@@ -85,7 +86,7 @@ test('keyboard only: update #131 to its head, and withdraw #12’s check after i
 
   await openPullByKeyboard(page, 'acme/docs', 12);
   await expect(page.getByTestId('review.banner.baseChanged')).toBeVisible();
-  await activate(page, 'review.banner.withdraw');
+  await activateMenuItem(page, 'review.session.header.more', 'review.banner.withdraw');
   await expect(page.getByTestId('review.withdraw.preview')).toContainText('Base changed: test again');
   await activate(page, 'review.withdraw.post');
   await expect(page.getByTestId('review.withdraw.result')).toBeVisible();
