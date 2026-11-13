@@ -1,6 +1,12 @@
 <script setup lang="ts">
-import { CommonButton, CommonChip, CommonDropdownMenuItem, CommonPageHeader } from '@suite/ui-kit';
-import { Layers } from '@lucide/vue';
+import {
+  CommonButton,
+  CommonChip,
+  CommonDropdownMenuItem,
+  CommonIconTile,
+  CommonPageHeader,
+} from '@suite/ui-kit';
+import { Layers, Table2 } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -13,7 +19,7 @@ import { formatCount } from '../composables/format';
 import type { TableTabController } from '../stores/table-tabs';
 import { plain } from '../types';
 
-// The table's page header (UI-4b; UI-21, board NebTable): its name over chips for its connection and its rows, and the
+// The table's page header (UI-4b; UI-21, board NebTable): a table tile, its name over chips for its connection and its rows, and the
 // connection's environment badge; "Open in ER diagram" on the right while the ER diagram feature is there. Pending
 // changes show in the floating pill under the grid (TableTab.vue), not here. "Fix this through the app" and every
 // feature's `tableToolbar` items (Export… from 2.5) sit in the ··· menu.
@@ -84,6 +90,9 @@ function run(command: string, args: unknown): void {
     class="px-8 pt-7 pb-4"
     data-testid="tableBrowser.header"
   >
+    <template #lead>
+      <CommonIconTile :size="44" applet="database"><Table2 aria-hidden="true" /></CommonIconTile>
+    </template>
     <template #title>
       <span translate="no" data-testid="tableBrowser.header.title">{{ ref.name }}</span>
     </template>
