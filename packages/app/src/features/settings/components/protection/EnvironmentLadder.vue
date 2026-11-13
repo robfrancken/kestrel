@@ -10,10 +10,8 @@ import {
   type Rung,
   type SafetyLadder,
 } from '@suite/contracts';
-import { Code, Lock, PenLine, Rocket, Server, Shield, Trash2 } from '@lucide/vue';
 import {
   CommonCard,
-  CommonIconTile,
   CommonMoreFold,
   CommonSegmented,
   CommonSettingRow,
@@ -22,15 +20,15 @@ import {
   CommonToggleGroupItem,
   type CommonStatusTone,
 } from '@suite/ui-kit';
-import { computed, shallowRef, type Component } from 'vue';
+import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 // The user's own safety ladder (suite principles §4.2; UI design pass §2, board "Settings · Protected environments"):
 // pick an environment, then one row per risk class that reads as a sentence ("In Production, before {brand}… changes
 // data") with its rung, and the read-only-by-default flag. Personal rungs may go either way; a rung or flag looser
 // than the default says so under its row. Settings v2 (board SetProtection): the rows sit in one card headed by that
-// sentence's start, each led by its action's tile, and the rung is a level control whose chosen step fills with its
-// colour (Allow green, Confirm amber, Preview first blue, Type the name and Block red).
+// sentence's start (no icon on the heading or the rows), and the rung is a level control whose chosen step fills
+// with its colour (Allow green, Confirm amber, Preview first blue, Type the name and Block red).
 const props = defineProps<{ ladder: SafetyLadder }>();
 const emit = defineEmits<{ change: [ladder: SafetyLadder] }>();
 const { t } = useI18n();
@@ -63,13 +61,6 @@ const TONE: Record<Rung, CommonStatusTone> = {
 const rungs = computed(() =>
   RUNGS.map((rung) => ({ value: rung, label: t(`settings.protection.rung.${rung}`), tone: TONE[rung] })),
 );
-const ICON: Record<RiskClass, Component> = {
-  write: PenLine,
-  destructive: Trash2,
-  execute: Code,
-  deploy: Rocket,
-  provision: Server,
-};
 
 /** A single toggle group can be emptied by pressing the pressed item: keep the environment instead. */
 function pick(value: unknown): void {
@@ -111,11 +102,7 @@ function pick(value: unknown): void {
       :aria-label="t(`shell.environment.${tag}`)"
       :data-testid="`settings.protection.row.${tag}`"
     >
-      <h3
-        class="text-text m-0 flex items-center gap-2 pt-3 pb-1 text-sm font-semibold"
-        data-testid="settings.protection.lead"
-      >
-        <Shield class="text-text-3 size-4 shrink-0" aria-hidden="true" />
+      <h3 class="text-text m-0 pt-3 pb-1 text-sm font-semibold" data-testid="settings.protection.lead">
         {{ t('settings.protection.lead', { environment: t(`shell.environment.${tag}`) }) }}
       </h3>
       <CommonSettingRow
@@ -125,9 +112,6 @@ function pick(value: unknown): void {
         :label="t(`settings.protection.action.${riskClass}`)"
         :help="t(`settings.protection.actionHelp.${riskClass}`)"
       >
-        <template #lead>
-          <CommonIconTile :size="30"><component :is="ICON[riskClass]" aria-hidden="true" /></CommonIconTile>
-        </template>
         <template #default="{ id, labelId, describedBy }">
           <CommonSegmented
             :id="id"
@@ -150,9 +134,6 @@ function pick(value: unknown): void {
         :label="t('settings.protection.readOnly')"
         :help="t('settings.protection.readOnlyHelp')"
       >
-        <template #lead>
-          <CommonIconTile :size="30"><Lock aria-hidden="true" /></CommonIconTile>
-        </template>
         <template #default="{ id, describedBy }">
           <CommonSwitch
             :id="id"

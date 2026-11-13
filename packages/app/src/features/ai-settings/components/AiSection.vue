@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AiProvider } from '@suite/contracts';
-import { Gauge, ScrollText, ShieldCheck, Sparkles } from '@lucide/vue';
+import { ShieldCheck, Sparkles } from '@lucide/vue';
 import { CommonCard, CommonChip, CommonIconTile, CommonLabel, CommonSwitch } from '@suite/ui-kit';
 import { onMounted, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -108,8 +108,8 @@ const editing = shallowRef<{ provider: AiProvider } | { preset: PresetId } | nul
     <AiConnections :groups="ai.groups.value" :set-access="ai.setAccess" @failed="failed" />
 
     <CommonCard class="gap-4 p-4" data-testid="ai-settings.limits">
-      <h4 class="text-text m-0 flex items-center gap-2 text-sm font-semibold">
-        <Gauge class="text-text-3 size-4 shrink-0" aria-hidden="true" />{{ t('ai-settings.limits.heading') }}
+      <h4 class="text-text m-0 text-sm font-semibold">
+        {{ t('ai-settings.limits.heading') }}
       </h4>
       <SettingNumberField
         v-for="limit in LIMITS"
@@ -123,10 +123,8 @@ const editing = shallowRef<{ provider: AiProvider } | { preset: PresetId } | nul
     </CommonCard>
 
     <CommonCard class="gap-2 p-4" data-testid="ai-settings.policyText">
-      <h4 class="text-text m-0 flex items-center gap-2 text-sm font-semibold">
-        <ScrollText class="text-text-3 size-4 shrink-0" aria-hidden="true" />{{
-          t('ai-settings.policy.heading')
-        }}
+      <h4 class="text-text m-0 text-sm font-semibold">
+        {{ t('ai-settings.policy.heading') }}
       </h4>
       <PolicyText class="text-text-2" />
     </CommonCard>

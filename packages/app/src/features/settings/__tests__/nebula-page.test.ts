@@ -15,7 +15,7 @@ afterEach(() => {
 const row = (key: string) => byTestId(`settings.setting.${key}`);
 
 describe("the database applet's settings page", () => {
-  it('gives numbers their unit and every row its tile', async () => {
+  it('gives numbers their unit, and no row a tile', async () => {
     app = await mountSettingsApp();
     await openSettings(app, 'grid');
     expect(row('grid.pageSize')?.querySelector('[data-slot="number-unit"]')?.textContent).toBe('rows');
@@ -23,7 +23,7 @@ describe("the database applet's settings page", () => {
       row('connections.connectTimeoutSeconds')?.querySelector('[data-slot="number-unit"]')?.textContent,
     ).toBe('seconds');
     const history = await waitFor('settings.setting.history.retentionDays');
-    expect(history.querySelector('[data-slot="setting-row-lead"] [data-slot="icon-tile"]')).not.toBeNull();
+    expect(history.querySelector('[data-slot="icon-tile"]')).toBeNull();
     expect(history.querySelector('[data-slot="number-unit"]')?.textContent).toBe('days');
   });
 });
