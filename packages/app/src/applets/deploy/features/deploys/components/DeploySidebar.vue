@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Server } from '@suite/contracts';
-import { Plus } from '@lucide/vue';
+import { Plus, Server as ServerIcon } from '@lucide/vue';
 import { CommonButton } from '@suite/ui-kit';
 import { onBeforeUnmount, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -59,15 +59,15 @@ const addServer = (): void =>
         </ul>
       </section>
       <section v-if="saved.length > 0" class="pt-6" data-testid="deploy.sidebar.section.servers">
-        <h3 class="text-text-3 px-2 pb-1 text-xs font-medium">{{ t('deploy.sidebar.servers') }}</h3>
+        <h3 class="text-text-3 px-2.5 pb-1 text-xs font-medium">{{ t('deploy.sidebar.servers') }}</h3>
         <ul class="grid gap-0.5">
           <li v-for="server in saved" :key="server.id" class="relative">
             <button
               type="button"
-              class="focus-visible:ring-ring flex min-h-8 w-full items-center rounded-[var(--suite-radius-control)] px-2 py-1 text-left text-sm outline-none focus-visible:ring-2"
+              class="focus-visible:ring-ring flex h-[34px] w-full items-center gap-[9px] rounded-[9px] px-2.5 text-left text-sm outline-none focus-visible:ring-2"
               :class="
                 ui.server?.serverId === server.id
-                  ? 'bg-surface-3 text-text font-medium'
+                  ? 'bg-surface-1 text-text font-medium shadow-[0_0_0_1px_var(--color-line),0_1px_2px_var(--color-line)]'
                   : 'text-text-2 hover:bg-surface-3 hover:text-text'
               "
               :title="`${server.user}@${server.host}`"
@@ -75,16 +75,17 @@ const addServer = (): void =>
               :data-testid="`deploy.sidebar.server.${server.id}`"
               @click="openServer(server.id)"
             >
-              <span class="truncate">{{ server.name }}</span>
+              <ServerIcon class="text-text-3 size-[15px] shrink-0" aria-hidden="true" />
+              <span class="min-w-0 flex-1 truncate">{{ server.name }}</span>
             </button>
           </li>
         </ul>
       </section>
       <CommonButton
         v-if="ctx.commands.exists('settings.open')"
-        variant="secondary"
+        variant="outline"
         size="sm"
-        class="mt-auto self-start"
+        class="mt-auto w-full"
         data-testid="deploy.sidebar.addServer"
         @click="addServer"
       >

@@ -25,7 +25,9 @@ const { t } = useI18n();
 const ctx = useShell();
 const store = useTargetsStore();
 const ui = useDeployUiStore();
-const checks = shallowRef<DeployCheck[] | null>(null);
+/** The last checks run here, kept by the UI store so the Overview's ring shows them too. */
+const result = computed(() => ui.checkResults[props.target.environmentKey] ?? null);
+const checks = computed((): DeployCheck[] | null => result.value?.checks ?? null);
 const running = shallowRef(false);
 /** Why Run checks is off: the checks are running. */
 const runOff = computed(() => (running.value ? t('deploy.off.checks') : null));
@@ -33,7 +35,7 @@ const runOff = computed(() => (running.value ? t('deploy.off.checks') : null));
 const DOT = { ok: 'bg-success', warn: 'bg-warning', fail: 'bg-danger' } as const;
 const lock = computed(() => checks.value?.find((check) => check.id === 'lock')?.lock ?? null);
 /** When the checks on screen ran. */
-const checkedAt = shallowRef<string | null>(null);
+const checkedAt = computed(() => result.value?.at ?? null);
 /** The ones that don't pass, failures first. */
 const problems = computed(() =>
   (checks.value ?? [])
@@ -62,10 +64,7 @@ async function run(): Promise<void> {
     ctx.core.deploy.inspect({ projectId, environmentKey: props.target.environmentKey }),
   );
   running.value = false;
-  if (found) {
-    checks.value = found;
-    checkedAt.value = new Date().toISOString();
-  }
+  if (found) ui.setChecks(props.target.environmentKey, found);
 }
 
 async function breakLock(): Promise<void> {

@@ -52,7 +52,8 @@
         "failed": "Last deploy failed",
         "deployed": "Deployed {age} ago"
       },
-      "addServer": "Add a server"
+      "addServer": "Add a server",
+      "failed": "Failed"
     },
     "rung": {
       "allow": "no confirmation",
@@ -141,11 +142,9 @@
       "deploy": "Deploy",
       "rollback": "Roll back…",
       "checks": "Run checks",
-      "live": "{what} is live, deployed {age} ago.",
       "rung": "Deploys: {rung}",
       "deployBranch": "Deploy {branch}",
       "menu": "More for {environment}",
-      "liveBy": "{what} is live, deployed by {by} {age} ago.",
       "nothingLive": "Nothing is live here yet.",
       "envFile": ".env on the server…",
       "backups": "Backups and heartbeats…"
@@ -168,7 +167,9 @@
       "timeline": "Show in timeline",
       "more": "Show more",
       "rollback": "Rollback to {release}",
-      "failedAt": "{state} · {step}"
+      "failedAt": "{state} · {step}",
+      "live": "Live",
+      "replaced": "Replaced"
     },
     "releases": {
       "title": "Releases on the server",
@@ -920,11 +921,10 @@
       "failed": "The last deploy failed at {step}. Nothing changed on the server.",
       "failedAfterSwitch": "The last deploy failed after the switch, so the server went back to {release}.",
       "failedNoStep": "The last deploy failed. Nothing changed on the server.",
-      "seeWhat": "See what happened",
-      "stateAt": "{state} · {time}"
+      "seeWhat": "See what happened"
     },
     "pending": {
-      "title": "Waiting to go out from {branch}",
+      "title": "Waiting to go out",
       "destructive": "Its migration {name} can delete data | {n} of its migrations can delete data",
       "more": "{n} more commit | {n} more commits",
       "source": "Listed from this computer’s copy of {branch}.",
@@ -932,11 +932,21 @@
       "noBranch": "This computer’s copy of the project has no {branch} branch. Check {branch} out in the project folder to see what’s waiting.",
       "notPulled": "This computer’s copy of {branch} doesn’t have the live commit {sha} yet. Pull {branch} in the project folder to see what’s waiting.",
       "noLiveCommit": "The live release doesn’t say which commit it is, so what’s waiting can’t be listed. The next deploy records it.",
-      "failed": "What’s waiting couldn’t be read: {reason}"
+      "failed": "What’s waiting couldn’t be read: {reason}",
+      "deletesData": "Deletes data"
     },
     "envPage": {
       "title": ".env on {server}",
       "status": "Values never shown or kept"
+    },
+    "live": {
+      "label": "Live now"
+    },
+    "overview": {
+      "ring": "{pass} of {total} checks pass",
+      "first": "{check}: {detail}",
+      "allPass": "All pass",
+      "notRun": "Not run yet: open to run them"
     }
   },
   "settings": {
