@@ -21,6 +21,8 @@ async function compare(page: Page): Promise<void> {
   await runFromPalette(page, 'New schema comparison…');
   await expect(page.getByTestId('schemaDiff.tab')).toBeVisible();
   await page.getByTestId('schemaDiff.compare').click();
+  // UI-27: the result opens on Changes; the tree, DDL and script are under Details.
+  await page.getByTestId('schemaDiff.view.details').click();
   await expect(page.getByTestId('schemaDiff.tree')).toBeVisible();
   await expect(page.getByTestId('schemaDiff.script.text')).toBeVisible();
 }

@@ -315,7 +315,6 @@
     "logs": {
       "process": "Process",
       "view": "Log of {key}",
-      "follow": "Follow",
       "copy": "Copy",
       "clear": "Delete log…",
       "clearTitle": "Delete the log of {process}?",
@@ -990,7 +989,8 @@
       },
       "native": {
         "title": "Native services",
-        "open": "Native services"
+        "open": "Native services",
+        "envPoints": ".env points here"
       },
       "closeLogsOf": "Close the logs of {name}"
     },

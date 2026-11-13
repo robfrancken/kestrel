@@ -115,7 +115,6 @@ describe('notes', () => {
 
   it('shows a note as text, whatever it looks like', async () => {
     await startExploring();
-    await click('review.explore.note.add');
     const hostile = '<img src=x onerror="window.pwned=1"> @ana [x](https://evil.example)';
     type(await waitFor('review.explore.note.text'), hostile);
     await settle();

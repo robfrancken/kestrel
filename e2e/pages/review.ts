@@ -299,7 +299,6 @@ export class ReviewApplet {
 
   /** A note of `kind` (1–4 on its row after it is added). */
   async addNote(text: string, kind: 'bug' | 'question' | 'idea' | 'note' = 'note'): Promise<void> {
-    await this.page.getByTestId('review.explore.note.add').click();
     await this.page.getByTestId('review.explore.note.text').fill(text);
     await this.page.getByTestId('review.explore.note.save').click();
     const row = this.page.locator('[data-testid^="review.explore.note."][data-kind]').last();

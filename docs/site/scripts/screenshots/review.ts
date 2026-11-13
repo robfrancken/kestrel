@@ -137,10 +137,7 @@ export const SCENES: Scene[] = [
         await startSession(page, 134);
         await backToList(page);
         await page.getByTestId('review.pulls.item.128').filter({ hasText: 'Approved' }).waitFor();
-        await page
-          .getByTestId('review.pulls.item.134')
-          .filter({ hasText: 'Testing' })
-          .waitFor();
+        await page.getByTestId('review.pulls.item.134').filter({ hasText: 'Testing' }).waitFor();
         await settle(page);
       },
     },
@@ -317,12 +314,10 @@ export const SCENES: Scene[] = [
       const notes = page.locator('[data-testid^="review.explore.note."][data-kind]');
       const note = async (seconds: number, kind: 'bug' | 'question', text: string, count: number) => {
         await moveTo(page, start + seconds * 1000);
-        await page.getByTestId('review.explore.note.add').click();
         await page.getByTestId(`review.explore.note.kind.${kind}`).click();
         await composer.fill(text);
         await page.getByTestId('review.explore.note.save').click();
         await stepUntil(notes.nth(count - 1));
-        await composer.waitFor({ state: 'detached' });
       };
       await note(252, 'bug', 'Refunding 0.10 twice leaves 0.01 behind', 1);
       await note(545, 'question', 'Should refunding a discounted order give back the discount too?', 2);

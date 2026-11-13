@@ -132,6 +132,21 @@ describe('Compare', () => {
     expect(byTestId('schemaDiff.summary')?.textContent).toContain(String(total));
   });
 
+  it('lists what changes, one row each, and SQL opens the item in Details (UI-27, board NebDiff)', async () => {
+    app = await mountDiff();
+    await openTab(app);
+    await compared(app);
+    expect(byTestId('schemaDiff.view.changes')?.getAttribute('data-state')).toBe('active');
+    const rows = document.querySelectorAll('[data-testid^="schemaDiff.changes.row."]');
+    expect(rows.length).toBeGreaterThan(0);
+    const first = rows[0]?.getAttribute('data-testid')?.replace('schemaDiff.changes.row.', '') ?? '';
+    expect(rows[0]?.querySelector('[data-slot="icon-tile"]')).not.toBeNull();
+    (byTestId(`schemaDiff.changes.sql.${first}`) as HTMLElement).click();
+    await settle(50);
+    expect(byTestId('schemaDiff.view.details')?.getAttribute('data-state')).toBe('active');
+    expect(byTestId(`schemaDiff.tree.row.${first}`)?.getAttribute('aria-selected')).toBe('true');
+  });
+
   it('shows the empty state before the first compare, with Compare as its action', async () => {
     app = await mountDiff();
     await openTab(app);

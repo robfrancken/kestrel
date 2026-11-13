@@ -22,6 +22,10 @@ test('keyboard only: compare two schemas, check differences and apply them', asy
   await tabTo(page, 'schemaDiff.source.connection', { max: 120 });
   await expectFocusRing(page);
   await activate(page, 'schemaDiff.compare');
+  // UI-27: the result opens on Changes; Details holds the tree.
+  await tabTo(page, 'schemaDiff.view.changes');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
   await expect(page.getByTestId('schemaDiff.tree')).toBeVisible();
 
   await tabTo(page, 'schemaDiff.tree');

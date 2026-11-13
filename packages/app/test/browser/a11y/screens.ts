@@ -538,8 +538,8 @@ export const SCREENS: Screen[] = [
       await expect(page.getByTestId('schemaDiff.tab')).toBeVisible();
       // By keyboard: a click would leave the Compare button hovered.
       await page.keyboard.press('ControlOrMeta+Enter');
-      await expect(page.getByTestId('schemaDiff.tree')).toBeVisible();
-      await expect(page.getByTestId('schemaDiff.script.text')).toBeVisible();
+      // UI-27: the result opens on Changes (board NebDiff).
+      await expect(page.getByTestId('schemaDiff.changes')).toBeVisible();
     },
   },
   {

@@ -27,6 +27,8 @@ export class SchemaDiff {
   async compare(options: { timeout?: number } = {}): Promise<void> {
     await this.page.getByTestId('schemaDiff.compare').click();
     await expect(this.summary).toBeVisible(options);
+    // UI-27: the result opens on Changes; the tree, DDL and script are under Details.
+    await this.page.getByTestId('schemaDiff.view.details').click();
   }
 
   /** The tree row that shows `name`. */
