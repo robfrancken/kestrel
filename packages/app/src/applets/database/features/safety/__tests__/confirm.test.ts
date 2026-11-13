@@ -144,6 +144,21 @@ describe('safety executionConfirm', () => {
     ]);
   });
 
+  it('draws the Production confirmation: a red shield, the badges and the typed field (UI-33, board PatDialogs)', async () => {
+    const a = await mountSafety();
+    void confirmService(a).confirm(destructiveOnProduction());
+    await waitFor('safety.confirm.typedName');
+    const dialog = byTestId('safety.confirm.dialog');
+    expect(dialog?.querySelector('[data-slot="icon-tile"]')?.getAttribute('data-tone')).toBe('danger');
+    expect(text('safety.confirm.count')).toBe('3 statements');
+    expect(text('safety.confirm.destructiveBadge')).toBe('Destructive');
+    expect(dialog?.querySelector('[data-slot="type-to-confirm"]')?.getAttribute('data-matched')).toBe(
+      'false',
+    );
+    await type('safety.confirm.typedName', 'prod-e');
+    expect(dialog?.querySelector('[data-slot="type-to-confirm-count"]')?.textContent).toBe('6/7');
+  });
+
   it('requires the exact connection name before the confirm button enables', async () => {
     const a = await mountSafety();
     const answer = track(confirmService(a).confirm(destructiveOnProduction()));
