@@ -69,6 +69,11 @@ describe('fixture connections and drivers', () => {
       'sync',
       // WP 5.2 (2.48.0).
       'plugins',
+      // WP 16.6 (2.58.0).
+      'monitor',
+      'monitor-empty',
+      'monitor-first-check',
+      'monitor-sign-in',
     ]);
     expect(Object.keys(SCENARIOS).sort()).toEqual([...SCENARIO_NAMES].sort());
   });

@@ -29,6 +29,10 @@ export const SCENARIO_NAMES = [
   'cloudToolsMissing',
   'sync',
   'plugins',
+  'monitor',
+  'monitor-empty',
+  'monitor-first-check',
+  'monitor-sign-in',
 ] as const;
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];
 
@@ -87,6 +91,12 @@ export interface Scenario {
    * `endpointWithSecret` hold and one `runsCode` hold.
    */
   sync?: boolean;
+  /**
+   * WP 16.6 (monitor applet design §6, and its design boards): `world` watches web-1, db-1 and staging-1 with their
+   * health, services, logs, errors, updates and alerts; `empty` saves them and watches none; `firstCheck` has web-1's
+   * first check under way; `signIn` is the world with web-1 waiting for the user to sign in. All need `projects`.
+   */
+  monitor?: 'world' | 'empty' | 'firstCheck' | 'signIn';
   /** Delay before every method answers. */
   latency(rng: Rng): number;
   /** Delay between connection-state steps while opening. */
@@ -574,6 +584,86 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     stepMs: 20,
     connectFailures: {},
     queryFailure: null,
+  },
+  monitor: {
+    name: 'monitor',
+    fixtures: true,
+    huge: false,
+    projects: true,
+    code: false,
+    deploy: false,
+    customThemes: false,
+    files: false,
+    sites: false,
+    accounts: false,
+    bigPlan: false,
+    erDiagram: false,
+    ai: false,
+    latency: none,
+    stepMs: 20,
+    connectFailures: {},
+    queryFailure: null,
+    monitor: 'world',
+  },
+  'monitor-empty': {
+    name: 'monitor-empty',
+    fixtures: true,
+    huge: false,
+    projects: true,
+    code: false,
+    deploy: false,
+    customThemes: false,
+    files: false,
+    sites: false,
+    accounts: false,
+    bigPlan: false,
+    erDiagram: false,
+    ai: false,
+    latency: none,
+    stepMs: 20,
+    connectFailures: {},
+    queryFailure: null,
+    monitor: 'empty',
+  },
+  'monitor-first-check': {
+    name: 'monitor-first-check',
+    fixtures: true,
+    huge: false,
+    projects: true,
+    code: false,
+    deploy: false,
+    customThemes: false,
+    files: false,
+    sites: false,
+    accounts: false,
+    bigPlan: false,
+    erDiagram: false,
+    ai: false,
+    latency: none,
+    stepMs: 20,
+    connectFailures: {},
+    queryFailure: null,
+    monitor: 'firstCheck',
+  },
+  'monitor-sign-in': {
+    name: 'monitor-sign-in',
+    fixtures: true,
+    huge: false,
+    projects: true,
+    code: false,
+    deploy: false,
+    customThemes: false,
+    files: false,
+    sites: false,
+    accounts: false,
+    bigPlan: false,
+    erDiagram: false,
+    ai: false,
+    latency: none,
+    stepMs: 20,
+    connectFailures: {},
+    queryFailure: null,
+    monitor: 'signIn',
   },
 };
 
