@@ -8,7 +8,7 @@ import { computed } from 'vue';
 import type { StatusTone } from '#ui-kit/common/status-line/tones';
 import { partColor } from '#ui-kit/lib/accents';
 
-export type IconTileSize = 30 | 32 | 36 | 40 | 44;
+export type IconTileSize = 30 | 32 | 36 | 40 | 44 | 52;
 
 const {
   size = 36,
@@ -17,7 +17,7 @@ const {
 } = defineProps<{ size?: IconTileSize; applet?: string; tone?: StatusTone }>();
 
 /** The icon inside, by tile size. */
-const ICON: Record<IconTileSize, number> = { 30: 14, 32: 16, 36: 16, 40: 18, 44: 20 };
+const ICON: Record<IconTileSize, number> = { 30: 14, 32: 16, 36: 16, 40: 18, 44: 20, 52: 24 };
 
 const style = computed(() => ({
   '--tile': partColor({ applet, tone }),

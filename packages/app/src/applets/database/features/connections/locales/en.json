@@ -456,14 +456,10 @@
       "commandPalette": "Command palette"
     },
     "firstRun": {
-      "title": "Connect your first database",
-      "body": "{applet.database} keeps your connections here, grouped the way you like. Pick an engine to start, paste a connection URL, or bring connections over from another app.",
-      "network": "Host, port and database",
-      "file": "A file on this computer",
-      "url": "Or paste a connection URL",
-      "urlPlaceholder": "postgres://user{'@'}host:5432/database",
-      "continue": "Continue",
-      "urlHint": "Opens the connection form filled in. The password is never saved from the URL unless you choose to."
+      "title": "No databases yet",
+      "add": "Add a database",
+      "found": "1 in {apps} | {count} in {apps}",
+      "bringIn": "Bring them in"
     },
     "handoff": {
       "open": "the connection",

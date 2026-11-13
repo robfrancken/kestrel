@@ -51,4 +51,21 @@ describe('CommonEmptyState', () => {
     expect(panel.attributes('data-size')).toBe('panel');
     expect(panel.get('h3').classes()).toContain('text-title');
   });
+
+  // Board PatEmpty v2: a 52px tile in the applet's accent and the applet's name lead it.
+  it('leads with the tile and the applet name when given', () => {
+    const empty = mount(CommonEmptyState, {
+      props: { title: 'No databases yet', applet: 'database', eyebrow: 'Databases' },
+      slots: { icon: () => h('svg') },
+    });
+    const tile = empty.get('[data-slot="icon-tile"]');
+    expect(tile.attributes('data-applet')).toBe('database');
+    expect(tile.attributes('style')).toContain('width: 52px');
+    expect(empty.get('[data-slot="empty-state-eyebrow"]').text()).toBe('Databases');
+    expect(
+      mount(CommonEmptyState, { props: { title: 'x' } })
+        .find('[data-slot="icon-tile"]')
+        .exists(),
+    ).toBe(false);
+  });
 });
