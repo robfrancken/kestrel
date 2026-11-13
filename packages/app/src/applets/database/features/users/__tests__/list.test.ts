@@ -2,6 +2,7 @@ import { flushPromises } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { TestApp } from '#app/shell/__tests__/harness';
+import { accessOf } from '../composables/format';
 import { disposeUsersTabs } from '../stores/users';
 import { byTestId, CONNECTION_IDS, mountUsers, one, openUsers, rowOf, settle, until } from './helpers';
 import { inert, off, reasonOf } from '#app/shell/__tests__/tooltip';
@@ -47,6 +48,29 @@ describe('the account list', () => {
     expect(rowOf('shop_ro')?.querySelector('[data-slot="icon-tile"]')?.getAttribute('data-tone')).toBe(
       'neutral',
     );
+  });
+
+  it("badges each account with its access in one word, from the database's grants (UI-27, board NebUsers)", async () => {
+    app = await mountUsers();
+    const tab = await openUsers(app);
+    await until(() => tab.grants.value !== null);
+    await flushPromises();
+    const WORDS = {
+      owner: 'Owner',
+      schema: 'Schema',
+      readWrite: 'Read & write',
+      readOnly: 'Read only',
+    } as const;
+    let badged = 0;
+    for (const principal of tab.visible.value) {
+      const access = accessOf(principal, tab.grants.value);
+      const badge = rowOf(principal.name)
+        ?.querySelector('[data-testid="users.list.access"]')
+        ?.textContent?.trim();
+      expect(badge, principal.name).toBe(access ? WORDS[access] : undefined);
+      if (access) badged++;
+    }
+    expect(badged).toBeGreaterThan(0);
   });
 
   it('says which privilege limits the list', async () => {

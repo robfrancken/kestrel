@@ -25,7 +25,7 @@ import { useShell } from '#app/shell/use-shell';
 import { principalKey, unstage } from '../composables/changes';
 import { stageCreate, stageDropOf, stagePassword } from '../composables/edits';
 import { stageTemplate } from '../composables/templates';
-import { accountLabel } from '../composables/format';
+import { accessOf, accountLabel } from '../composables/format';
 import { refOf, type AccountFilter, type UsersPayload } from '../composables/tab';
 import { usersTab } from '../stores/users';
 import ChangesTray from './ChangesTray.vue';
@@ -65,6 +65,16 @@ const canChange = computed(() => features.value.includes('securityDdl'));
 const security = computed(() => users.security());
 const list = computed(() => users.principals.value);
 const selectedKey = computed(() => (payload.value.selected ? principalKey(payload.value.selected) : null));
+/** Each listed account's access in one word, from the chosen database's grants (UI-27, board NebUsers). */
+const access = computed(
+  () =>
+    new Map(
+      users.visible.value.flatMap((p) => {
+        const word = accessOf(p, users.grants.value);
+        return word ? [[principalKey(p), word] as const] : [];
+      }),
+    ),
+);
 const changed = computed(() => new Set(users.changes.value.flatMap((change) => change.principals)));
 const roles = computed(() => (list.value?.items ?? []).filter((principal) => principal.kind === 'role'));
 const dialog = computed(() => users.dialog.value);
@@ -326,6 +336,7 @@ onMounted(() => {
           :principals="users.visible.value"
           :selected-key="selectedKey"
           :changed="changed"
+          :access="access"
           :mac="mac"
           @select="select"
           @details="focusDetail"
