@@ -4,6 +4,7 @@ import {
   CommonButton,
   CommonCheckbox,
   CommonDropdownMenuItem,
+  CommonIconTile,
   CommonInput,
   CommonLabel,
   CommonPageHeader,
@@ -11,6 +12,7 @@ import {
   CommonToggleGroup,
   CommonToggleGroupItem,
 } from '@suite/ui-kit';
+import { Users } from '@lucide/vue';
 import { computed, onMounted, useId, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -166,6 +168,9 @@ onMounted(() => {
 <template>
   <div class="flex h-full min-h-0 flex-col" data-testid="users.tab">
     <CommonPageHeader :menu-label="t('users.toolbar.more')" class="px-6 pt-5 pb-3" data-testid="users.header">
+      <template #lead>
+        <CommonIconTile :size="44" applet="database"><Users aria-hidden="true" /></CommonIconTile>
+      </template>
       <template #breadcrumb>
         <span translate="no">{{ connectionName }}</span>
       </template>
