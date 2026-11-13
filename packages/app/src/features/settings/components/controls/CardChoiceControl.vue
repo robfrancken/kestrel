@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n';
 
 import type { ControlDescriptor } from '#app/features/settings/composables/schema';
 
-// An enum as a row of cards, each with its name and a short line (Settings v2: Airlock's "Sessions start in" QA, Design
+// An enum as a row of cards, each with its name and a short line (Settings v2: the review applet's "Sessions start in" QA, Design
 // and Product). A choice reads `settings.setting.<key>.choices.<value>.label` and `.hint`, which the feature that owns
 // the setting declares; without them, `settings.option.<value>` or the value itself, and no line.
 const props = defineProps<{

@@ -41,7 +41,7 @@ The environment you choose decides:
 
 ## The Projects overview
 
-The overview is a page in the main area. Open it with **Manage Projects…** in the Project picker or **All Projects** on Home, which show **All projects**: every Project with its folder (with none yet, it offers **Open a project folder…**). Pick one to see its page. **Show Project overview** in the command palette, and the cards on Home, open the Project's page directly. **← All projects** goes back to the list; <kbd>Esc</kbd>, Home or an applet in the sidebar leave the page.
+The overview is a page in the main area. Open it with **Manage Projects…** in the Project picker or **All Projects** on Home, which show **All projects**: a card for every Project with its folder, a dot for each environment, and how many databases, sites and servers its environments link. A card says when it's the window's Project (**Open now**), when its folder is missing, or when its project file has an error (**Fix it**). With none yet, it offers **Open a project folder…**. Click a card to see its page. **Show Project overview** in the command palette, and the cards on Home, open the Project's page directly. **← All projects** goes back to the list; <kbd>Esc</kbd>, Home or an applet in the sidebar leave the page.
 
 <DocsScreenshot name="projects-overview" alt="The Projects overview on shop: its folder as a sentence, Edit environments, a notice naming the database in .env, and Local, Staging and Production, each with its protection in words and its Database and Server rows with Open or Link one" caption="The Projects overview" light-only />
 
