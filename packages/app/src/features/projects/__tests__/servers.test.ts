@@ -124,6 +124,17 @@ describe('Settings → Servers', () => {
     );
   });
 
+  it('picks how to sign in from segmented choices, with Cancel as the secondary button (board SetServerForm v2)', async () => {
+    await openServers();
+    await click('projects.servers.new');
+    const auth = await waitFor('projects.servers.form.auth');
+    expect(auth.getAttribute('role')).toBe('radiogroup');
+    expect(byTestId('projects.servers.form.auth.auto')?.getAttribute('aria-checked')).toBe('true');
+    await click('projects.servers.form.auth.password');
+    expect(byTestId('projects.servers.form.auth.password')?.getAttribute('aria-checked')).toBe('true');
+    expect(byTestId('projects.servers.form.cancel')?.getAttribute('data-variant')).toBe('secondary');
+  });
+
   it('edits a Server', async () => {
     await openServers();
     await serverAction('edit');
