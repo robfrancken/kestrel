@@ -107,12 +107,19 @@ test.describe('on SQLite', () => {
       await shell.saveQuery('Sales by region');
       await charts.save();
 
-      // A save of the SQL alone keeps the saved chart.
-      await editor.type(' ');
+      // A save of the SQL alone keeps the saved chart. A space goes at the end: editor.type() replaces the text.
+      await editor.focus();
+      await page.keyboard.press('ControlOrMeta+End');
+      await page.keyboard.type(' ');
       await page.keyboard.press('ControlOrMeta+S');
-      await expect
-        .poll(async () => (await core.savedQueries.list()).queries.find((q) => q.name === 'Sales by region')?.meta?.chart)
-        .toEqual({ type: 'bar', x: 'region', series: [{ column: 'amount', aggregate: 'sum' }] });
+      const saved = async () =>
+        (await core.savedQueries.list()).queries.find((q) => q.name === 'Sales by region');
+      await expect.poll(async () => (await saved())?.sql).toBe('SELECT * FROM chart_sales ');
+      expect((await saved())?.meta?.chart).toEqual({
+        type: 'bar',
+        x: 'region',
+        series: [{ column: 'amount', aggregate: 'sum' }],
+      });
 
       await shell.openSavedQueries();
       await shell.savedItem('Sales by region').dblclick();
@@ -127,20 +134,24 @@ test.describe('on SQLite', () => {
 test.describe('on Postgres', () => {
   test.use({ requires: ['postgres'] });
 
-  test('thins 1,000,000 rows in the core, with the notice', { tag: ['@CHART-2'] }, async ({ page, databases }) => {
-    const db = await databases.create('postgres');
-    await reloadApp(page);
-    await openSaved(page, db.connection.name);
-    const { charts } = pagesFor(page);
-    const editor = await newQuery(page);
-    await editor.type(
-      "SELECT g AS n, timestamp '2026-01-01' + g * interval '1 second' AS ts FROM generate_series(1, 1000000) g",
-    );
-    await editor.runAll();
-    const started = Date.now();
-    await charts.open(120_000);
-    console.info(`1,000,000 rows charted in ${Date.now() - started} ms`);
-    await expect(charts.plot).toHaveAttribute('data-type', 'line');
-    await expect(charts.notice('minMax')).toContainText('Showing 50,000 of 1,000,000 points');
-  });
+  test(
+    'thins 1,000,000 rows in the core, with the notice',
+    { tag: ['@CHART-2'] },
+    async ({ page, databases }) => {
+      const db = await databases.create('postgres');
+      await reloadApp(page);
+      await openSaved(page, db.connection.name);
+      const { charts } = pagesFor(page);
+      const editor = await newQuery(page);
+      await editor.type(
+        "SELECT g AS n, timestamp '2026-01-01' + g * interval '1 second' AS ts FROM generate_series(1, 1000000) g",
+      );
+      await editor.runAll();
+      const started = Date.now();
+      await charts.open(120_000);
+      console.info(`1,000,000 rows charted in ${Date.now() - started} ms`);
+      await expect(charts.plot).toHaveAttribute('data-type', 'line');
+      await expect(charts.notice('minMax')).toContainText('Showing 50,000 of 1,000,000 points');
+    },
+  );
 });
