@@ -23,7 +23,7 @@ export class PlanView {
     return this.tree.locator('[data-testid^="query.plan.row."]');
   }
 
-  /** The step whose row reads `text` (its operation or its table). */
+  /** The step whose row reads `text` (what it does in words, UI-15, such as "Read every row of public.orders"). */
   row(text: string | RegExp): Locator {
     return this.rows().filter({ hasText: text });
   }
