@@ -64,8 +64,6 @@
       },
       "statements": "Statements to run",
       "destructive": "Destructive",
-      "count": "{count} statements",
-      "countOne": "1 statement",
       "teamFloor": {
         "confirm": "The team’s project file for {project} asks for a confirmation in {environment}.",
         "typed": "The team’s project file for {project} asks you to type the connection name in {environment}."
