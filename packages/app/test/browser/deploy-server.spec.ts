@@ -50,7 +50,8 @@ const serious = async (page: Page): Promise<string[]> => {
 
 test('the sidebar’s Servers open the Server page, whose Overview reads the probe', async ({ page }) => {
   await openDeploy(page);
-  await expect(page.getByTestId(`deploy.sidebar.server.${STAGING}`)).toContainText(
+  await expect(page.getByTestId(`deploy.sidebar.server.${STAGING}`)).toHaveAttribute(
+    'title',
     'deploy@staging.shop.example.com',
   );
   await openServer(page, STAGING);
