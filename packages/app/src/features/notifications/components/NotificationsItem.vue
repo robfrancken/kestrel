@@ -43,7 +43,12 @@ const label = computed(() =>
         </template>
       </SidebarLink>
     </CommonPopoverTrigger>
-    <CommonPopoverContent class="w-80 p-0" side="right" align="end" data-testid="notifications.popover">
+    <CommonPopoverContent
+      class="w-[400px] max-w-[calc(100vw-2rem)] p-0"
+      side="right"
+      align="end"
+      data-testid="notifications.popover"
+    >
       <NotificationsList />
     </CommonPopoverContent>
   </CommonPopover>

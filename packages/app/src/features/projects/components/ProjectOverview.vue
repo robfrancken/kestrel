@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { Project, ProjectEnvironment } from '@suite/contracts';
-import { Folder } from '@lucide/vue';
+import { Check, Clock, Folder, Share2 } from '@lucide/vue';
 import {
   CommonBadge,
+  CommonChip,
   CommonButton,
   CommonDropdownMenuItem,
   CommonIconTile,
@@ -139,9 +140,19 @@ function showTimeline(): void {
           >{{ t('projects.page.back', { name: project.name }) }}</CommonButton
         >
       </template>
-      <template #title>{{ t('projects.overview.tab.timeline') }}</template>
+      <template #lead>
+        <CommonIconTile :size="44"><Clock aria-hidden="true" /></CommonIconTile>
+      </template>
+      <template #title>
+        <span class="text-[calc(var(--suite-ui-font-size)*22/14)]">{{
+          t('projects.overview.tab.timeline')
+        }}</span>
+      </template>
       <template #status>
-        <p class="text-text-2 m-0 text-[15px]">{{ t('projects.timeline.local') }}</p>
+        <p class="text-text-2 m-0 mt-1 flex flex-wrap items-center gap-2 text-sm">
+          <CommonChip translate="no">{{ project.name }}</CommonChip>
+          {{ t('projects.timeline.local') }}
+        </p>
       </template>
     </CommonPageHeader>
     <TimelineTab :project="project" />
@@ -192,6 +203,14 @@ function showTimeline(): void {
         <CommonButton data-testid="projects.overview.editEnvironments" @click="editEnvironments">{{
           t('projects.page.editEnvironments')
         }}</CommonButton>
+      </template>
+      <template v-else #actions>
+        <CommonButton variant="secondary" data-testid="projects.environments.cancel" @click="cancelEdit">{{
+          t('projects.action.cancel')
+        }}</CommonButton>
+        <CommonButton :disabled-reason="saveBlocked" data-testid="projects.environments.save" @click="save">
+          <Check aria-hidden="true" />{{ t('projects.action.save') }}
+        </CommonButton>
       </template>
       <template #menu>
         <CommonDropdownMenuItem data-testid="projects.overview.timeline" @select="showTimeline">{{
@@ -254,29 +273,17 @@ function showTimeline(): void {
         :saved="project.environments"
         :ladder="settings.settings['safety.ladder']"
       />
-      <div class="flex items-center justify-end gap-2">
-        <p
-          v-if="saveBlocked"
-          class="text-text-2 me-auto text-xs"
-          data-testid="projects.environments.saveBlocked"
-        >
-          {{ saveBlocked }}
-        </p>
-        <CommonButton
-          size="sm"
-          variant="secondary"
-          data-testid="projects.environments.cancel"
-          @click="cancelEdit"
-          >{{ t('projects.action.cancel') }}</CommonButton
-        >
-        <CommonButton
-          size="sm"
-          :disabled-reason="saveBlocked"
-          data-testid="projects.environments.save"
-          @click="save"
-          >{{ t('projects.action.save') }}</CommonButton
-        >
-      </div>
+      <p v-if="saveBlocked" class="text-text-2 text-xs" data-testid="projects.environments.saveBlocked">
+        {{ saveBlocked }}
+      </p>
+      <p
+        v-if="project.fileState !== 'absent'"
+        class="bg-info-soft text-info flex items-center gap-2 justify-self-start rounded-[10px] px-3 py-2 text-xs"
+        data-testid="projects.environments.shared"
+      >
+        <Share2 class="size-3.5 shrink-0" aria-hidden="true" />
+        {{ t('projects.environments.shared') }}
+      </p>
     </section>
     <div v-else class="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
       <EnvironmentSection

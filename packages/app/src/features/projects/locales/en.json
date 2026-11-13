@@ -25,7 +25,8 @@
       "projects": "Projects",
       "environments": "Environments",
       "projectLabel": "Project: {name}",
-      "environmentLabel": "Environment: {environment} ({tag})"
+      "environmentLabel": "Environment: {environment} ({tag})",
+      "environmentsOf": "Environments of {project}"
     },
     "toast": {
       "restoreMissing": "The Project this window had open is gone, so it shows No Project.",
@@ -52,7 +53,7 @@
       "tag": "Environment level",
       "tagHelp": "Environment: how careful {brand} is before risky actions on everything linked to it, from Local to Production. Saved with the Project, and in its project file when it has one.",
       "newName": "New environment",
-      "add": "Add environment",
+      "add": "Add an environment",
       "remove": "Remove {name}",
       "removeTip": "Remove {name}: Save asks before it goes, and names what is linked to it",
       "removeLast": "A Project keeps at least one environment",
@@ -61,7 +62,8 @@
       "removeNoLinks": "Nothing is linked to it.",
       "removeConfirm": "Remove",
       "saveUnnamed": "Give every environment a name to save.",
-      "saveNone": "Add an environment to save."
+      "saveNone": "Add an environment to save.",
+      "shared": "Your team gets the same environments when they pull."
     },
     "looser": {
       "warning": "Looser than before: {brand} asks less before risky actions here.",
@@ -247,11 +249,11 @@
         "applet": "Applet",
         "actor": "Actor",
         "kind": "Kind",
-        "allEnvironments": "All environments",
         "allApplets": "All applets",
         "allActors": "Everyone",
         "agents": "Agents",
-        "allKinds": "Everything"
+        "allKinds": "Everything",
+        "everyEnvironment": "Every environment"
       },
       "actor": {
         "user": "You",
@@ -288,7 +290,11 @@
         "snapshotRestore": "Snapshot restore",
         "smoke": "Smoke checks",
         "ciKey": "Push-to-deploy key"
-      }
+      },
+      "what": "{applet} · {kind}",
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "kept": "Kept {n} days on this computer."
     },
     "home": {
       "lately": {

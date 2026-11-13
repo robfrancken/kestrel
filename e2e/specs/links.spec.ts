@@ -56,7 +56,7 @@ test('a link opens the Project timeline only after the confirmation sheet', asyn
     await expect(timeline.root).toHaveCount(0);
     await links.open();
     await expect(timeline.root).toBeVisible();
-    await expect(timeline.environmentFilter).toHaveValue('production');
+    await expect(timeline.environmentFilter).toHaveAttribute('data-value', 'production');
   } finally {
     await closeApp(app);
   }
