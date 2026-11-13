@@ -15,8 +15,9 @@ const props = defineProps<{
   testid: string;
   modelValue: string;
   invalid?: boolean;
-  /** The schema's descriptor, which SettingRow hands every control; a picker has no use for it. */
+  /** The schema's descriptor and the key, which SettingRow hands every picker; this one has no use for them. */
   descriptor?: unknown;
+  settingKey?: string;
 }>();
 const emit = defineEmits<{ update: [value: string] }>();
 const { t } = useI18n();

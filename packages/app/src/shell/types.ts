@@ -399,6 +399,11 @@ export interface SettingsSectionDefinition {
   /** Above the section's cards (Settings v2): a picture of what its settings change, such as the Code editor's sample. */
   preview?: AsyncComponentLoader;
   /**
+   * Settings v2: the tiles of the section's rows, by setting key, and the icons of its groups, by heading i18n key.
+   * The feature that owns the settings picks them; a row or group without one takes its page's.
+   */
+  icons?: { rows?: Partial<Record<SettingKey, Component>>; groups?: Partial<Record<string, Component>> };
+  /**
    * The page header's actions, on the right of the title (UI-13): a list page's one main button ("Add an account"),
    * or a ··· menu. Read from the page's first section.
    */

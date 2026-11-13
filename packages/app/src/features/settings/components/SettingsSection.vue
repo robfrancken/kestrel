@@ -38,6 +38,14 @@ const groupHeading = useGroupHeadings(
   () => searching.value,
 );
 /** The section's groups, each from the key its heading starts at; the keys before the first heading, unnamed. */
+/** A row's tile: the section's own, else the settings feature's map, else the page's icon. */
+const rowIconOf = (key: SettingKey): Component | undefined =>
+  props.section.icons?.rows?.[key] ?? rowIcon(key) ?? props.icon;
+/** A group's icon, the same way, by its heading's i18n key. */
+const groupIconOf = (start: SettingKey): Component | undefined => {
+  const heading = props.section.headings?.[start] ?? '';
+  return props.section.icons?.groups?.[heading] ?? groupIcon(heading) ?? props.icon;
+};
 const groups = computed(() => groupKeys(main.value, groupHeading));
 const moreLabel = computed(() =>
   t('settings.more', { names: folded.value.map((key) => text.label(key)).join(', ') }),
@@ -65,18 +73,18 @@ const moreLabel = computed(() =>
         <GroupHeading
           v-if="group.heading"
           :text="group.heading"
-          :icon="groupIcon(section.headings?.[group.start] ?? '') ?? icon"
+          :icon="groupIconOf(group.start)"
           :nested="heading !== undefined"
           :data-testid="`settings.section.${section.id}.heading.${group.start}`"
         />
-        <SettingRow v-for="key in group.keys" :key="key" :setting-key="key" :icon="rowIcon(key) ?? icon" />
+        <SettingRow v-for="key in group.keys" :key="key" :setting-key="key" :icon="rowIconOf(key)" />
         <CommonMoreFold
           v-if="index === groups.length - 1 && folded.length > 0"
           :label="moreLabel"
           class="border-line-faint border-t py-3"
           :data-testid="`settings.section.${section.id}.more`"
         >
-          <SettingRow v-for="key in folded" :key="key" :setting-key="key" :icon="rowIcon(key) ?? icon" />
+          <SettingRow v-for="key in folded" :key="key" :setting-key="key" :icon="rowIconOf(key)" />
         </CommonMoreFold>
       </CommonCard>
     </template>
