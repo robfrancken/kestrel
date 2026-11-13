@@ -6,7 +6,7 @@ import {
   type ShareKind,
   type ShareTool,
 } from '@suite/contracts';
-import { Cloud, Copy, Download, Share2, Wifi } from '@lucide/vue';
+import { Copy, Download } from '@lucide/vue';
 import {
   CommonButton,
   CommonCheckbox,
@@ -16,7 +16,6 @@ import {
   CommonDialogFooter,
   CommonDialogHeader,
   CommonDialogTitle,
-  CommonIconTile,
   CommonLabel,
   CommonNativeSelect,
   CommonNativeSelectOption,
@@ -169,7 +168,6 @@ async function copy(): Promise<void> {
   <CommonDialog :open="site !== null" @update:open="(open: boolean) => !open && store.close()">
     <CommonDialogContent v-if="site" class="sm:max-w-lg" data-testid="sites.share.dialog">
       <CommonDialogHeader class="flex-row items-start gap-3 text-left">
-        <CommonIconTile applet="sites" :size="40"><Share2 aria-hidden="true" /></CommonIconTile>
         <div class="grid min-w-0 gap-1">
           <CommonDialogTitle>{{ t('sites.share.title', { name: site.name }) }}</CommonDialogTitle>
           <CommonDialogDescription>{{ t('sites.share.description') }}</CommonDialogDescription>
@@ -222,9 +220,6 @@ async function copy(): Promise<void> {
             :data-testid="`sites.share.kind.${each}`"
           >
             <template #title>
-              <CommonIconTile :size="30" :tone="each === 'lan' ? 'info' : 'warning'"
-                ><component :is="each === 'lan' ? Wifi : Cloud" aria-hidden="true"
-              /></CommonIconTile>
               {{ t(`sites.share.kind.${each}`) }}
             </template>
             {{ t(`sites.share.kindHelp.${each}`) }}

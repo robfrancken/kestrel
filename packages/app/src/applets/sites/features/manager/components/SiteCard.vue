@@ -1,14 +1,7 @@
 <script setup lang="ts">
 import type { Site } from '@suite/contracts';
-import { CircleAlert, Globe, Play } from '@lucide/vue';
-import {
-  CommonBadge,
-  CommonButton,
-  CommonCard,
-  CommonChip,
-  CommonIconTile,
-  CommonSparkline,
-} from '@suite/ui-kit';
+import { CircleAlert, Play } from '@lucide/vue';
+import { CommonBadge, CommonButton, CommonCard, CommonChip, CommonSparkline } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -20,7 +13,7 @@ import { useSitesStore } from '../stores/sites';
 import type { SiteToday } from '../stores/sites-today';
 import { useManagerUiStore } from '../stores/ui';
 
-// One site in the list of sites (board OutSites v2): a sites tile, its name and address, and its state as a badge,
+// One site in the list of sites (board OutSites v2): its name and address, and its state as a badge,
 // which open the site; its runtime and kind as chips; its requests today with a trend; and one footer line: the crashed
 // process with See why (its log), or when it stopped with Start, or Open while it serves.
 const props = defineProps<{ site: Site; requests: SiteToday | null }>();
@@ -79,7 +72,6 @@ const stoppedAge = computed(() =>
           :data-testid="`${id}.open`"
           @click="ui.select(site.id)"
         >
-          <CommonIconTile applet="sites" :size="40"><Globe aria-hidden="true" /></CommonIconTile>
           <span class="min-w-0 flex-1">
             <span class="text-text block truncate font-semibold">{{ site.name }}</span>
             <span v-if="host" class="text-text-3 block truncate font-mono text-xs">{{ host }}</span>

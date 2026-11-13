@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { DeployCheck, DeployTarget } from '@suite/contracts';
-import { Check, ListChecks, RotateCw, X } from '@lucide/vue';
+import { Check, RotateCw, X } from '@lucide/vue';
 import {
   CommonButton,
   CommonCard,
@@ -129,7 +129,6 @@ watch(
           "
           :aria-label="t('deploy.overview.ring', { pass: passing.length, total: checks.length })"
         />
-        <CommonIconTile v-else :size="44" tone="neutral"><ListChecks aria-hidden="true" /></CommonIconTile>
         <span class="grid min-w-0 flex-1 gap-0.5">
           <span
             class="text-text font-semibold"

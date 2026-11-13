@@ -75,6 +75,23 @@ describe('the hand-off catalogue (§5.3)', () => {
     expect(server.safeParse({ serverId: 's1', provisionId: 'prov_1' }).success).toBe(true);
     expect(server.safeParse({ serverId: 's1', provisionId: '../x' }).success).toBe(false);
     expect(server.safeParse({}).success).toBe(false);
+    // Monitor applet design §4.14 (2.58.0): a finding's Fix opens the Provision tab with a module set.
+    expect(server.safeParse({ serverId: 's1', fix: 'unattendedUpgrades' }).success).toBe(true);
+    expect(server.safeParse({ serverId: 's1', fix: 'rm -rf' }).success).toBe(false);
+  });
+
+  it('opens a watched server, an alert and an error group from links, and acts on none (monitor §4.13)', () => {
+    for (const id of ['monitor.openServer', 'monitor.openAlert', 'monitor.openErrorGroup']) {
+      expect(handoffSpec(id)?.link, id).toBe(true);
+      expect(handoffSpec(id)?.provisional, id).toBe(false);
+    }
+    const server = handoffSpec('monitor.openServer')!.payload;
+    expect(server.safeParse({ serverId: 's1' }).success).toBe(true);
+    expect(server.safeParse({ serverId: 's1', tab: 'security' }).success).toBe(false);
+    expect(server.safeParse({ serverId: '' }).success).toBe(false);
+    expect(handoffSpec('monitor.openAlert')!.payload.safeParse({ alertId: 'a'.repeat(257) }).success).toBe(
+      false,
+    );
   });
 
   it('marks the entries whose applets have no spec yet as provisional', () => {

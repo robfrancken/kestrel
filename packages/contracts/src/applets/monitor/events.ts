@@ -1,0 +1,43 @@
+import { z } from 'zod';
+
+import { event } from '#contracts/catalog';
+import { MonitorAlertSchema } from './alerts';
+import { MONITOR_ERROR_EVENT_MAX, MonitorErrorGroupSummarySchema } from './error-groups';
+import { MONITOR_SAMPLE_VALUES_MAX, MonitorSampleValueSchema } from './health';
+import { MONITOR_LOG_EVENT_MAX, MonitorLogEntrySchema } from './logs';
+import { MonitorIdSchema, MonitorTimeSchema, MonitoredServerSchema } from './servers';
+
+// Monitor applet design §4.13 (WP 16.1). A watched server outlives any window, so its state, errors and alerts are
+// broadcast; samples and live log lines go only to the windows that focus the server or follow its logs.
+
+export const MONITOR_EVENTS = {
+  // At most once a second per server.
+  'monitor.server.changed': event(z.object({ server: MonitoredServerSchema }), 'broadcast'),
+  // To windows that focus the server (monitor.servers.focus).
+  'monitor.health.sample': event(
+    z.object({
+      serverId: MonitorIdSchema,
+      at: MonitorTimeSchema,
+      values: z.array(MonitorSampleValueSchema).max(MONITOR_SAMPLE_VALUES_MAX),
+    }),
+    'origin',
+  ),
+  // To windows with live logs on (monitor.logs.live); lines past the cap are counted in `dropped`.
+  'monitor.logs.appended': event(
+    z.object({
+      serverId: MonitorIdSchema,
+      entries: z.array(MonitorLogEntrySchema).max(MONITOR_LOG_EVENT_MAX),
+      dropped: z.number().int().nonnegative(),
+    }),
+    'origin',
+  ),
+  // At most once every 5 seconds per server.
+  'monitor.errors.changed': event(
+    z.object({
+      serverId: MonitorIdSchema,
+      groups: z.array(MonitorErrorGroupSummarySchema).max(MONITOR_ERROR_EVENT_MAX),
+    }),
+    'broadcast',
+  ),
+  'monitor.alert.changed': event(z.object({ alert: MonitorAlertSchema }), 'broadcast'),
+} as const;

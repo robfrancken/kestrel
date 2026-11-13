@@ -21,7 +21,7 @@ import { argvText } from '../composables/recipe-form';
 import { useSiteSnapshotsStore } from '../stores/snapshots';
 
 // The core's plan for restoring or removing one of a branch site's snapshots (capture and snapshot design §12, WP
-// 13.19d; UI design pass v2, board OutSnapshotRestore): its tile, "Replaces the whole database" and the database as a
+// 13.19d; UI design pass v2, board OutSnapshotRestore): a danger tile when it replaces or removes data, "Replaces the whole database" and the database as a
 // chip, then "What runs" as numbered steps: every statement and tool run as text (never HTML), the database it replaces, and the gate's answer, whose
 // connection name is typed first when the gate says so. Confirm applies this plan and nothing else; the ladder asks
 // after.
@@ -56,7 +56,8 @@ const why = computed(() => {
   <CommonDialog :open="shown !== null" @update:open="(open: boolean) => !open && store.close()">
     <CommonDialogContent v-if="shown" class="sm:max-w-2xl" data-testid="sites.snapshots.dialog">
       <CommonDialogHeader class="flex-row items-start gap-3 text-left">
-        <CommonIconTile :size="40" :tone="danger ? 'danger' : 'info'">
+        <!-- A tile only when the step replaces or removes data: a warning, not decoration. -->
+        <CommonIconTile v-if="danger" :size="40" tone="danger">
           <Trash2 v-if="shown.action === 'remove'" aria-hidden="true" />
           <RotateCcw v-else aria-hidden="true" />
         </CommonIconTile>

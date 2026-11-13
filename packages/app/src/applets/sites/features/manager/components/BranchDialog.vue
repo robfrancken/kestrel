@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { isUntrustedBranchRun, type BranchDatabaseMode } from '@suite/contracts';
-import { GitBranch, Play } from '@lucide/vue';
+import { Play } from '@lucide/vue';
 import {
   CommonButton,
   CommonDialog,
@@ -9,7 +9,6 @@ import {
   CommonDialogFooter,
   CommonDialogHeader,
   CommonDialogTitle,
-  CommonIconTile,
   CommonInput,
   CommonLabel,
   CommonMoreFold,
@@ -29,8 +28,8 @@ import BranchDatabaseCard from './BranchDatabaseCard.vue';
 import BranchPlanView from './BranchPlanView.vue';
 import BranchProgress from './BranchProgress.vue';
 
-// The Run branch dialog (local sites design §9, §11.1; WP 13.12a; UI-6 board "OutBranch", v2: its tile, grey section
-// labels, the database cards with their tiles), also for a branch site's Reset database and Remove, and for an
+// The Run branch dialog (local sites design §9, §11.1; WP 13.12a; UI-6 board "OutBranch", v2: grey section
+// labels and the database cards; no icon tiles), also for a branch site's Reset database and Remove, and for an
 // update when the branch runs already (it keeps its database, so there is no database choice): the ref field (a branch, origin/<branch> or a pull request, with the Project's branches
 // suggested), the database as two cards with the rest under More, where it will open, the plan the core built, and
 // Run, the one primary button, which applies that plan by its id. Opening it runs nothing. Once Run is pressed the
@@ -134,7 +133,6 @@ function showSite(): void {
   <CommonDialog :open="branch.open" @update:open="(next: boolean) => !next && branch.close()">
     <CommonDialogContent v-if="branch.open" class="sm:max-w-[540px]" data-testid="sites.branch.dialog">
       <CommonDialogHeader class="flex-row items-start gap-3 text-left">
-        <CommonIconTile applet="sites" :size="40"><GitBranch aria-hidden="true" /></CommonIconTile>
         <div class="grid min-w-0 gap-1">
           <CommonDialogTitle>{{ title }}</CommonDialogTitle>
           <CommonDialogDescription>{{ description }}</CommonDialogDescription>

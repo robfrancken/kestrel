@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import {
   CommonButton,
-  CommonIconTile,
   CommonNotice,
   CommonPageHeader,
   CommonStatusLine,
@@ -19,7 +18,7 @@ import {
   CommonTabsList,
   CommonTabsTrigger,
 } from '@suite/ui-kit';
-import { ArrowLeftRight, Code, Minus, Pencil, Plus } from '@lucide/vue';
+import { Code, Minus, Pencil, Plus } from '@lucide/vue';
 import { computed, nextTick, shallowRef, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -139,9 +138,6 @@ async function openDefinitions(): Promise<void> {
       class="px-6 pt-5 pb-3"
       data-testid="schemaDiff.header"
     >
-      <template #lead>
-        <CommonIconTile :size="44" applet="database"><ArrowLeftRight aria-hidden="true" /></CommonIconTile>
-      </template>
       <template #breadcrumb>
         <span translate="no">{{ scopeLabel(payload.target) }}</span>
       </template>

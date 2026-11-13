@@ -1,14 +1,7 @@
 import type { SiteService, SiteServices } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import {
-  canAddServices,
-  envText,
-  exposedPorts,
-  needsLanConfirm,
-  serviceKind,
-  startable,
-} from '../composables/services';
+import { canAddServices, envText, exposedPorts, needsLanConfirm, startable } from '../composables/services';
 
 // The Services tab's rules (local sites design §8, plan §3.4): which ports other computers could reach before a start
 // with an old Compose, the .env lines to copy, and when Add services applies.
@@ -96,24 +89,5 @@ describe('Add services', () => {
         }),
       ),
     ).toBe(false);
-  });
-});
-
-// UI design pass v2 (board OutServices): each service's card shows what it is.
-describe('a service’s kind', () => {
-  it('reads databases, caches, mail and search from the name or image, and anything else as other', () => {
-    expect(
-      [
-        'mysql',
-        'mariadb:11',
-        'postgres',
-        'redis',
-        'valkey/valkey',
-        'mailpit',
-        'axllent/mailpit',
-        'meilisearch',
-        'soketi',
-      ].map(serviceKind),
-    ).toEqual(['database', 'database', 'database', 'cache', 'cache', 'mail', 'mail', 'search', 'other']);
   });
 });

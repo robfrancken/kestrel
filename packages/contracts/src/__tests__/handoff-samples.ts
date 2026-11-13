@@ -30,6 +30,10 @@ export const HANDOFF_SAMPLES: Record<string, unknown> = {
   'database.compareSchemas': { environments: ['staging', 'production'] },
   'deploy.openFailedDeploy': { deployId: 'd1' },
   'deploy.openServer': { serverId: 's1', jobId: 'job-1' },
+  // Monitor applet design §4.13 (2.58.0).
+  'monitor.openServer': { serverId: 's1', tab: 'updates' },
+  'monitor.openAlert': { alertId: 'a1' },
+  'monitor.openErrorGroup': { groupId: 'g1' },
   'database.openConnection': {},
   'deploy.deploy': { ref: 'main' },
   'deploy.openDeploy': { deployId: 'd1' },

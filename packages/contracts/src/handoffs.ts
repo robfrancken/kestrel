@@ -5,7 +5,9 @@ import { GitRefNameSchema, GitShaSchema } from './applets/review/repos';
 import { BranchNameSchema, BranchPullRequestSchema } from './applets/sites/branches';
 import { SITE_VIEW_TABS } from './applets/sites/sites';
 import { DeployRefSchema } from './applets/deploy/recipe';
+import { ProvisionModuleIdSchema } from './applets/deploy/provision';
 import { DeployIdSchema } from './applets/deploy/runs';
+import { MONITOR_SERVER_TABS, MonitorIdSchema } from './applets/monitor/servers';
 import { EnvironmentKeySchema } from './projects';
 import { ObjectRefSchema } from './objects';
 import { SafetyReasonSchema } from './safety';
@@ -259,6 +261,8 @@ const ENTRIES: readonly HandoffSpec[] = [
   }),
   // Deploy Phase 2 plan §3.8: opens the Server page, at a job when given (job notifications link here). It reads the
   // job, it never acts on it. Deploy Phase 3 plan §3.3: or at a provisioning run, which it never continues by itself.
+  // Monitor applet design §4.14 (2.58.0): `fix` opens the Provision tab with that module's fields set, as the audit's
+  // Fix does; it applies nothing.
   handoff('deploy.openServer', {
     workflows: [],
     link: true,
@@ -266,6 +270,7 @@ const ENTRIES: readonly HandoffSpec[] = [
       serverId: id,
       jobId: DeployIdSchema.optional(),
       provisionId: DeployIdSchema.optional(),
+      fix: ProvisionModuleIdSchema.optional(),
     }),
   }),
   // Deploy Phase 4 plan §3.1.2 (2.36.0): opens the deploy's smoke checks with their Run button, and runs nothing on
@@ -312,6 +317,26 @@ const ENTRIES: readonly HandoffSpec[] = [
     workflows: [12],
     link: true,
     payload: z.strictObject({}),
+  }),
+  // Monitor applet design §4.13 (2.58.0): a watched server's page at a tab, an alert (notifications link here) and an
+  // error group. None of them acts on arrival: a check, a snooze or a status change waits for the user.
+  handoff('monitor.openServer', {
+    workflows: [],
+    link: true,
+    payload: z.strictObject({
+      serverId: MonitorIdSchema,
+      tab: z.enum(MONITOR_SERVER_TABS).optional(),
+    }),
+  }),
+  handoff('monitor.openAlert', {
+    workflows: [],
+    link: true,
+    payload: z.strictObject({ alertId: MonitorIdSchema }),
+  }),
+  handoff('monitor.openErrorGroup', {
+    workflows: [],
+    link: true,
+    payload: z.strictObject({ groupId: MonitorIdSchema }),
   }),
   // The user's editor command (setting shell.editorCommand); a local path, so never from a link.
   handoff('shell.openInEditor', {

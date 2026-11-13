@@ -1,30 +1,7 @@
 <script setup lang="ts">
-import {
-  ChevronRight,
-  Clock,
-  Cpu,
-  Database,
-  Globe,
-  HardDrive,
-  KeyRound,
-  Lock,
-  Package,
-  RotateCw,
-  Settings2,
-  Shield,
-  ShieldCheck,
-  UserRound,
-  type LucideIcon,
-} from '@lucide/vue';
+import { ChevronRight } from '@lucide/vue';
 import type { ProvisionModulePlan } from '@suite/contracts';
-import {
-  CommonBadge,
-  CommonButton,
-  CommonCard,
-  CommonChip,
-  CommonIconTile,
-  type CommonStatusTone,
-} from '@suite/ui-kit';
+import { CommonBadge, CommonButton, CommonCard, CommonChip } from '@suite/ui-kit';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -35,7 +12,7 @@ import OperationList from './OperationList.vue';
 import WarningList from './WarningList.vue';
 
 // The provisioning plan (deploy Phase 3 plan §3.3, §3.8; DEPLOY-33; UI design pass v2, board OrbProvision): numbered
-// steps on a timeline of module tiles, "Nothing runs until you approve", the firewall's step carrying its lock-out warning, the confirm strip, then
+// numbered steps, "Nothing runs until you approve", the firewall's step carrying its lock-out warning, the confirm strip, then
 // Discard and Run on <server>. One row per module with its state and what its
 // check found (the Server's words, as text), each module's change sets on demand, exactly as they will run (the Phase 2
 // operation list, with each file's diff as text), the warnings, the hosts the Server will reach and the rung. Provision
@@ -61,35 +38,6 @@ function toggle(id: ProvisionModulePlan['id']): void {
   if (!next.delete(id)) next.add(id);
   expanded.value = next;
 }
-
-/** Each module's icon on its tile. */
-const MODULE_ICONS: Partial<Record<ProvisionModulePlan['id'], LucideIcon>> = {
-  base: Package,
-  user: UserRound,
-  ssh: KeyRound,
-  swap: HardDrive,
-  time: Clock,
-  firewall: Shield,
-  nginx: Globe,
-  php: Cpu,
-  composer: Package,
-  node: Package,
-  database: Database,
-  redis: Database,
-  supervisor: RotateCw,
-  certbot: Lock,
-  unattendedUpgrades: ShieldCheck,
-  fail2ban: ShieldCheck,
-};
-/** A step's tile: red for the firewall that could lock you out, the module's state otherwise. */
-const tileTone = (module: ProvisionModulePlan): CommonStatusTone =>
-  module.id === 'firewall' && module.state === 'apply'
-    ? 'danger'
-    : module.state === 'done'
-      ? 'success'
-      : module.state === 'apply'
-        ? 'info'
-        : 'neutral';
 
 const TONES: Readonly<Record<ProvisionModulePlan['state'], Tone>> = {
   apply: 'warning',
@@ -122,19 +70,11 @@ const TONES: Readonly<Record<ProvisionModulePlan['state'], Tone>> = {
         <li
           v-for="(module, n) in plan.modules"
           :key="module.id"
-          class="relative grid grid-cols-[36px_minmax(0,1fr)] gap-x-3 gap-y-2 pb-4 text-sm last:pb-0"
+          class="grid gap-y-2 pb-4 text-sm last:pb-0"
           :data-state="module.state"
           :data-testid="`deploy.provision.module.${module.id}`"
         >
-          <span
-            v-if="n < plan.modules.length - 1"
-            class="bg-line absolute top-9 bottom-0 left-[17px] w-px"
-            aria-hidden="true"
-          />
-          <CommonIconTile :size="36" :tone="tileTone(module)"
-            ><component :is="MODULE_ICONS[module.id] ?? Settings2" aria-hidden="true"
-          /></CommonIconTile>
-          <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pt-1.5">
+          <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <span class="text-text-3 text-xs tabular-nums" aria-hidden="true">{{ n + 1 }}</span>
             <span class="font-medium" :class="module.state === 'off' ? 'text-text-3' : 'text-text'">{{
               t(`deploy.provision.module.${module.id}`)
@@ -171,15 +111,11 @@ const TONES: Readonly<Record<ProvisionModulePlan['state'], Tone>> = {
           </div>
           <p
             v-if="module.id === 'firewall' && module.state === 'apply'"
-            class="bg-danger-soft text-danger col-start-2 rounded-md px-2.5 py-1.5 text-xs"
+            class="bg-danger-soft text-danger rounded-md px-2.5 py-1.5 text-xs"
           >
             {{ t('deploy.provision.lockoutHint') }}
           </p>
-          <div
-            v-if="expanded.has(module.id)"
-            :id="`deploy-provision-module-${module.id}`"
-            class="col-start-2 grid gap-3"
-          >
+          <div v-if="expanded.has(module.id)" :id="`deploy-provision-module-${module.id}`" class="grid gap-3">
             <section
               v-for="(changeSet, k) in module.changeSets"
               :key="changeSet.changeSetId"

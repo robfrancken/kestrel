@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { SystemChange, SystemChangeKind } from '@suite/contracts';
-import { Cog, Globe, Lock, RotateCcw, Wifi } from '@lucide/vue';
+import type { SystemChange } from '@suite/contracts';
+import { RotateCcw } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
@@ -10,11 +10,9 @@ import {
   CommonDialogDescription,
   CommonDialogHeader,
   CommonDialogTitle,
-  CommonIconTile,
   CommonSwitch,
-  type CommonStatusTone,
 } from '@suite/ui-kit';
-import { computed, type Component } from 'vue';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import {
@@ -28,7 +26,7 @@ import {
 import { useSystemStore } from '../stores/system';
 
 // System integration (local sites Phase 3 plan §3.2; UI design pass v2, board OutSystem): `.test` names, HTTPS through
-// the local CA, and ports 80 and 443, each a card with its tile, its state as a badge and how this computer does it as
+// the local CA, and ports 80 and 443, each a card with its state as a badge and how this computer does it as
 // chips. Preview shows the exact steps, and Turn on and Undo go through that same preview before anything changes.
 // Where ports need no system change (macOS, Windows) the row is a switch, which says it changes every site's address
 // and asks first. Undo everything, before uninstalling {brand}, undoes each change in reverse order. A row also says
@@ -45,11 +43,6 @@ const undoable = computed(() => undoOrder(store.changes).length > 0);
 const busyWhy = computed(() => (store.busy ? t('sites.why.busy') : undefined));
 
 const TONES = { off: 'neutral', on: 'success', onProblem: 'warning', drifted: 'warning' } as const;
-const TILES: Record<SystemChangeKind, { icon: Component; applet?: string; tone?: CommonStatusTone }> = {
-  testNames: { icon: Globe, applet: 'sites' },
-  caTrust: { icon: Lock, tone: 'success' },
-  lowPorts: { icon: Wifi, tone: 'info' },
-};
 
 /** How this computer does it, and what it holds, as the row's chips. */
 function chips(change: SystemChange): { text: string; title?: string; mono?: boolean }[] {
@@ -85,7 +78,6 @@ const id = (change: SystemChange, part?: string): string =>
   <CommonDialog v-model:open="store.open">
     <CommonDialogContent v-if="store.open" class="sm:max-w-[660px]" data-testid="sites.system.panel">
       <CommonDialogHeader class="flex-row items-start gap-3 text-left">
-        <CommonIconTile applet="sites" :size="40"><Cog aria-hidden="true" /></CommonIconTile>
         <div class="grid min-w-0 gap-1.5">
           <CommonDialogTitle>{{ t('sites.system.title') }}</CommonDialogTitle>
           <div class="flex flex-wrap gap-1.5">
@@ -107,9 +99,6 @@ const id = (change: SystemChange, part?: string): string =>
           :data-testid="id(change)"
         >
           <div class="flex flex-wrap items-center gap-3">
-            <CommonIconTile :applet="TILES[change.kind].applet" :tone="TILES[change.kind].tone" :size="40">
-              <component :is="TILES[change.kind].icon" aria-hidden="true" />
-            </CommonIconTile>
             <div class="grid min-w-0 flex-1 gap-1">
               <div class="flex flex-wrap items-center gap-2">
                 <p class="text-text text-sm font-semibold">

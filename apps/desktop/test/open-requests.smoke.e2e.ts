@@ -59,7 +59,10 @@ test('a second instance launched with an app link delivers a url request to the 
       second.on('exit', (code) => resolve(code));
     });
     expect(exitCode).toBe(0);
-    await expect.poll(() => page.evaluate(() => window.openRequests)).toEqual([{ kind: 'url', url: link }]);
+    // A link from outside the app says so (contracts 2.50.0), whatever it says about itself.
+    await expect
+      .poll(() => page.evaluate(() => window.openRequests))
+      .toEqual([{ kind: 'url', url: link, source: 'external' }]);
     expect(app.windows()).toHaveLength(1);
   } finally {
     await app.close();
@@ -81,7 +84,7 @@ test('a request on the first launch waits until the window subscribes', async ()
     await subscribe(page);
     await expect
       .poll(() => mainHook(app, 'openRequestDeliveries'))
-      .toEqual([{ windowId, request: { kind: 'url', url } }]);
+      .toEqual([{ windowId, request: { kind: 'url', url, source: 'external' } }]);
     expect(await mainHook(app, 'pendingOpenRequests', windowId ?? '')).toEqual([]);
   } finally {
     await app.close();
