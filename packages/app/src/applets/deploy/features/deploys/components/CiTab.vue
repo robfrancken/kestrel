@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { DeployTarget } from '@suite/contracts';
-import { FileCode } from '@lucide/vue';
-import { CommonBadge, CommonButton, CommonNotice } from '@suite/ui-kit';
-import { computed } from 'vue';
+import { Check, Circle } from '@lucide/vue';
+import { CommonButton, CommonNotice, CommonSettingRow, CommonSwitch } from '@suite/ui-kit';
+import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useShell } from '#app/shell/use-shell';
@@ -12,13 +12,15 @@ import { useTargetsStore } from '../stores/targets';
 import CiPlanPanel from './CiPlanPanel.vue';
 import CiResult from './CiResult.vue';
 
-// The CI tab (deploy applet design §4.1; deploy Phase 4 plan §3.6, PR 11; DEPLOY-43): push-to-deploy from the user's own
-// CI. It says what CI deploys skip (Q12), then the environment's state: Set up, or the installed key's fingerprint and
-// the CI secret it goes in with Rotate and Revoke, or Update when the recipe changed since. Each opens a plan to read
-// before anything changes. The workflow file is written only on Write workflow file, which names its path. A Server
-// behind a jump host can't take CI deploys, and push-to-deploy reaches one Server for now. A rotate asks first at every
-// level, as the old key stops working at once and CI fails until its secret holds the new one (UI clarity audit 32).
-// Update installs over the key the Server has, so it replaces that key too, and asks the same way (#533's review).
+// The Push to deploy tab (deploy applet design §4.1; deploy Phase 4 plan §3.6, PR 11; DEPLOY-43; UI design pass, board
+// OrbCI): push-to-deploy from the user's own CI. One switch, "Deploy when <branch> is pushed": on opens Set up's plan,
+// off opens Revoke's; it says what CI deploys skip (Q12). Then the set-up as ticked steps: the deploy key on the
+// Server (its fingerprint, Update when the recipe changed since, Rotate), the workflow file in the repository (written
+// only on Write workflow file, which names its path), and the CI secret the key goes in. Each change opens a plan to
+// read before anything changes, and the private key goes on the clipboard once, never shown. A Server behind a jump
+// host can't take CI deploys, and push-to-deploy reaches one Server for now. A rotate asks first at every level, as
+// the old key stops working at once and CI fails until its secret holds the new one (UI clarity audit 32). Update
+// installs over the key the Server has, so it replaces that key too, and asks the same way (#533's review).
 const props = defineProps<{ target: DeployTarget }>();
 const { t } = useI18n();
 const ctx = useShell();
@@ -82,23 +84,54 @@ async function apply(): Promise<void> {
     applying = false;
   }
 }
+const on = computed(() => (status.value?.state ?? 'none') !== 'none');
+/** The switch shows while it can do something: Set up when off, Revoke when on. */
+const switchable = computed(() =>
+  on.value ? !unreachable.value : canChange.value || ci.plan.value !== null,
+);
+/** Why the switch waits: an answer on its way, or a plan to apply or cancel first. Off, it still takes focus. */
+const switchOff = computed(() => busyOff.value ?? (ci.plan.value !== null ? t('deploy.off.ciPlan') : null));
+function onSwitch(next: boolean): void {
+  if (switchOff.value !== null) return;
+  if (next && !on.value) void ci.propose('install');
+  else if (!next && on.value) void ci.propose('revoke');
+}
+const showFile = shallowRef(false);
 const canWrite = computed(
   () => canChange.value && (workflow.value?.state === 'absent' || workflow.value?.state === 'stale'),
 );
 </script>
 
 <template>
-  <div class="grid max-w-3xl gap-5 px-4 py-3" data-testid="deploy.ci">
-    <section class="grid gap-1.5">
-      <h3 class="text-text text-sm font-semibold">{{ t('deploy.ci.title') }}</h3>
-      <p class="text-text-2 text-xs">
-        {{ t('deploy.ci.intro', { server, branch: target.settings?.branch ?? '' }) }}
-      </p>
-      <!-- The plan says it again, beside what it changes. -->
-      <p v-if="!ci.plan.value" class="text-text-2 text-xs" data-testid="deploy.ci.gate">
-        {{ t('deploy.ci.gate') }}
-      </p>
-    </section>
+  <div class="grid gap-6" data-testid="deploy.ci">
+    <CommonSettingRow
+      :label="t('deploy.ci.switch', { branch: target.settings?.branch ?? '' })"
+      :help="t('deploy.ci.switchHelp', { server })"
+      :details-label="t('deploy.ci.details')"
+      data-testid="deploy.ci.row"
+    >
+      <template #default="{ id, describedBy }">
+        <CommonSwitch
+          v-if="status && switchable"
+          :id="id"
+          :aria-describedby="switchOff ? `${describedBy} deploy-ci-switch-off` : describedBy"
+          :aria-disabled="switchOff ? 'true' : undefined"
+          :model-value="on"
+          :data-testid="on ? 'deploy.ci.revoke' : 'deploy.ci.install'"
+          @update:model-value="onSwitch"
+        />
+        <span v-if="switchOff" id="deploy-ci-switch-off" class="sr-only">{{ switchOff }}</span>
+      </template>
+      <template #details>
+        <p class="text-text-2 text-xs">
+          {{ t('deploy.ci.intro', { server, branch: target.settings?.branch ?? '' }) }}
+        </p>
+      </template>
+    </CommonSettingRow>
+    <!-- The plan says it again, beside what it changes. -->
+    <p v-if="!ci.plan.value" class="text-text-3 -mt-3 text-xs" data-testid="deploy.ci.gate">
+      {{ t('deploy.ci.gate') }}
+    </p>
 
     <CommonNotice v-if="ci.notice.value" :tone="ci.notice.value.tone" data-testid="deploy.ci.notice">
       {{ ci.notice.value.text }}
@@ -117,76 +150,19 @@ const canWrite = computed(
     </section>
 
     <template v-if="status">
-      <section class="grid gap-2">
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="text-text-2 text-xs">{{ t('deploy.ci.stateLabel') }}</span>
-          <CommonBadge :variant="status.state === 'installed' ? 'secondary' : 'outline'">
-            <span data-testid="deploy.ci.state">{{ t(`deploy.ci.state.${status.state}`) }}</span>
-          </CommonBadge>
-        </div>
-        <p v-if="unreachable" class="text-text-2 text-xs" data-testid="deploy.ci.problem">
-          {{ t('deploy.ci.ciNeedsDirectSsh', { server }) }}
-        </p>
-        <p v-else-if="several" class="text-text-2 text-xs" data-testid="deploy.ci.several">
-          {{ t('deploy.ci.several', { environment }) }}
-        </p>
-        <p v-if="status.state === 'stale'" class="text-text-2 text-xs" data-testid="deploy.ci.stale">
-          {{ t('deploy.ci.staleBody') }}
-        </p>
-        <dl v-if="status.state !== 'none'" class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-          <dt class="text-text-2">{{ t('deploy.ci.fingerprintLabel') }}</dt>
-          <dd>
-            <code class="text-text font-mono break-all" data-testid="deploy.ci.fingerprint">{{
-              status.fingerprint ?? t('deploy.ci.noFingerprint')
-            }}</code>
-          </dd>
-          <dt class="text-text-2">{{ t('deploy.ci.variableLabel') }}</dt>
-          <dd>
-            <code class="text-text font-mono" data-testid="deploy.ci.variable">{{ variable }}</code>
-          </dd>
-          <dt v-if="status.keyPlace" class="text-text-2">{{ t('deploy.ci.keyPlaceLabel') }}</dt>
-          <dd v-if="status.keyPlace" class="text-text">{{ t(`deploy.ci.keyPlace.${status.keyPlace}`) }}</dd>
-        </dl>
-        <div class="flex flex-wrap items-center gap-2">
-          <CommonButton
-            v-if="status.state === 'none' && canChange"
-            size="sm"
-            :disabled-reason="busyOff"
-            data-testid="deploy.ci.install"
-            @click="ci.propose('install')"
-            >{{ t('deploy.ci.install') }}</CommonButton
-          >
-          <CommonButton
-            v-if="status.state === 'stale' && canChange"
-            size="sm"
-            :disabled-reason="busyOff"
-            data-testid="deploy.ci.update"
-            @click="ci.propose('install')"
-            >{{ t('deploy.ci.update') }}</CommonButton
-          >
-          <CommonButton
-            v-if="status.state !== 'none' && canChange"
-            size="sm"
-            variant="outline"
-            :disabled-reason="busyOff"
-            data-testid="deploy.ci.rotate"
-            @click="ci.propose('rotate')"
-            >{{ t('deploy.ci.rotate') }}</CommonButton
-          >
-          <CommonButton
-            v-if="status.state !== 'none' && !unreachable && ci.plan.value === null"
-            size="sm"
-            variant="outline"
-            :disabled-reason="busyOff"
-            data-testid="deploy.ci.revoke"
-            @click="ci.propose('revoke')"
-            >{{ t('deploy.ci.revoke') }}</CommonButton
-          >
-        </div>
-        <p v-if="busyOff" class="text-text-3 text-xs" data-testid="deploy.ci.disabledReason">
-          {{ busyOff }}
-        </p>
-      </section>
+      <p class="text-text-2 text-sm">
+        <span class="sr-only">{{ t('deploy.ci.stateLabel') }}</span>
+        <span data-testid="deploy.ci.state">{{ t(`deploy.ci.state.${status.state}`) }}</span>
+      </p>
+      <p v-if="unreachable" class="text-text-2 text-sm" data-testid="deploy.ci.problem">
+        {{ t('deploy.ci.ciNeedsDirectSsh', { server }) }}
+      </p>
+      <p v-else-if="several" class="text-text-2 text-sm" data-testid="deploy.ci.several">
+        {{ t('deploy.ci.several', { environment }) }}
+      </p>
+      <p v-if="status.state === 'stale'" class="text-text-2 text-sm" data-testid="deploy.ci.stale">
+        {{ t('deploy.ci.staleBody') }}
+      </p>
 
       <CiResult
         v-if="ci.outcome.value"
@@ -218,42 +194,118 @@ const canWrite = computed(
         @cancel="ci.cancel"
       />
 
-      <section v-if="workflow && status.state !== 'none'" class="grid gap-2" data-testid="deploy.ci.workflow">
-        <h4 class="text-text text-xs font-semibold">{{ t('deploy.ci.workflow.title') }}</h4>
-        <div class="flex flex-wrap items-center gap-2 text-xs">
-          <FileCode class="text-text-3 size-3.5" aria-hidden="true" />
-          <code class="text-text font-mono" data-testid="deploy.ci.workflow.path">{{ workflow.path }}</code>
-          <span class="text-text-2" data-testid="deploy.ci.workflow.state">{{
-            t(`deploy.ci.workflow.state.${workflow.state}`)
-          }}</span>
-        </div>
-        <p
-          v-if="workflow.state === 'foreign'"
-          class="text-text-2 text-xs"
-          data-testid="deploy.ci.workflow.foreign"
-        >
-          {{ t('deploy.ci.workflow.foreign') }}
-        </p>
-        <!-- Focusable, so the keyboard can scroll a long workflow. -->
-        <pre
-          v-if="workflowText !== null"
-          tabindex="0"
-          class="bg-surface-2 text-text max-h-64 overflow-auto rounded-md px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap"
-          data-testid="deploy.ci.workflow.text"
-          >{{ workflowText }}</pre>
-        <template v-if="canWrite">
-          <p class="text-text-2 text-xs">{{ t('deploy.ci.workflow.body', { path: workflow.path }) }}</p>
-          <CommonButton
-            size="sm"
-            variant="outline"
-            class="justify-self-start"
-            :disabled-reason="busyOff"
-            data-testid="deploy.ci.workflow.write"
-            @click="ci.writeWorkflow"
-            >{{ t('deploy.ci.workflow.write') }}</CommonButton
-          >
-        </template>
+      <section v-if="status.state !== 'none'" class="grid gap-1" aria-labelledby="deploy-ci-setup">
+        <h3 id="deploy-ci-setup" class="text-text-3 text-xs font-medium">{{ t('deploy.ci.setUp') }}</h3>
+        <ul class="divide-line-faint grid divide-y">
+          <li class="flex min-h-12 items-center gap-3 py-2" data-testid="deploy.ci.step.key">
+            <Check class="text-success size-4 shrink-0" aria-hidden="true" />
+            <span class="grid min-w-0 flex-1">
+              <span class="text-text">{{ t('deploy.ci.keyStep', { server }) }}</span>
+              <span class="text-text-3 truncate text-xs"
+                >{{ t('deploy.ci.fingerprintLabel') }}
+                <code class="font-mono" data-testid="deploy.ci.fingerprint">{{
+                  status.fingerprint ?? t('deploy.ci.noFingerprint')
+                }}</code
+                ><template v-if="status.keyPlace">
+                  {{
+                    t('deploy.ci.keyPlaceAfter', { place: t(`deploy.ci.keyPlace.${status.keyPlace}`) })
+                  }}</template
+                ></span
+              >
+            </span>
+            <CommonButton
+              v-if="status.state === 'stale' && canChange"
+              size="sm"
+              variant="secondary"
+              :disabled-reason="busyOff"
+              data-testid="deploy.ci.update"
+              @click="ci.propose('install')"
+              >{{ t('deploy.ci.update') }}</CommonButton
+            >
+            <CommonButton
+              v-if="canChange"
+              size="sm"
+              variant="ghost"
+              :disabled-reason="busyOff"
+              data-testid="deploy.ci.rotate"
+              @click="ci.propose('rotate')"
+              >{{ t('deploy.ci.rotate') }}</CommonButton
+            >
+          </li>
+          <li v-if="workflow" class="grid gap-2 py-2" data-testid="deploy.ci.workflow">
+            <div class="flex min-h-8 items-center gap-3">
+              <Check
+                v-if="workflow.state === 'ours'"
+                class="text-success size-4 shrink-0"
+                aria-hidden="true"
+              />
+              <Circle v-else class="text-text-3 size-4 shrink-0 p-0.5" aria-hidden="true" />
+              <span class="grid min-w-0 flex-1">
+                <span class="text-text"
+                  ><code class="font-mono text-xs" data-testid="deploy.ci.workflow.path">{{
+                    workflow.path
+                  }}</code>
+                  {{ t('deploy.ci.workflowStep') }}</span
+                >
+                <span class="text-text-3 text-xs" data-testid="deploy.ci.workflow.state">{{
+                  t(`deploy.ci.workflow.state.${workflow.state}`)
+                }}</span>
+              </span>
+              <CommonButton
+                v-if="workflowText !== null"
+                size="sm"
+                variant="secondary"
+                :aria-expanded="showFile"
+                data-testid="deploy.ci.workflow.show"
+                @click="showFile = !showFile"
+                >{{ t(showFile ? 'deploy.ci.hideFile' : 'deploy.ci.showFile') }}</CommonButton
+              >
+              <CommonButton
+                v-if="canWrite"
+                size="sm"
+                variant="secondary"
+                :disabled-reason="busyOff"
+                data-testid="deploy.ci.workflow.write"
+                @click="ci.writeWorkflow"
+                >{{ t('deploy.ci.workflow.write') }}</CommonButton
+              >
+            </div>
+            <p
+              v-if="workflow.state === 'foreign'"
+              class="text-text-2 pl-7 text-xs"
+              data-testid="deploy.ci.workflow.foreign"
+            >
+              {{ t('deploy.ci.workflow.foreign') }}
+            </p>
+            <p v-if="canWrite" class="text-text-3 pl-7 text-xs">
+              {{ t('deploy.ci.workflow.body', { path: workflow.path }) }}
+            </p>
+            <!-- Focusable, so the keyboard can scroll a long workflow. -->
+            <pre
+              v-if="workflowText !== null && showFile"
+              tabindex="0"
+              class="bg-surface-2 text-text max-h-64 overflow-auto rounded-md px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap"
+              data-testid="deploy.ci.workflow.text"
+              >{{ workflowText }}</pre>
+          </li>
+          <li class="flex min-h-12 items-center gap-3 py-2" data-testid="deploy.ci.step.secret">
+            <Circle class="text-text-3 size-4 shrink-0 p-0.5" aria-hidden="true" />
+            <span class="text-text min-w-0 flex-1"
+              >{{ t('deploy.ci.secretStep') }}
+              <code class="font-mono text-xs" data-testid="deploy.ci.variable">{{ variable }}</code></span
+            >
+          </li>
+        </ul>
       </section>
+      <p
+        v-if="busyOff"
+        id="deploy-ci-busy"
+        class="text-text-3 text-xs"
+        data-testid="deploy.ci.disabledReason"
+      >
+        {{ busyOff }}
+      </p>
+      <p class="text-text-3 text-xs">{{ t('deploy.ci.copyOnce') }}</p>
     </template>
   </div>
 </template>

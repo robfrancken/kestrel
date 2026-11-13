@@ -15,20 +15,21 @@ import { useTargetsStore } from './targets';
 // opens. The shell shows a later applet only through its welcome view, so the design's target, run and Server tabs are
 // the view's pages (the servers feature's tab type draws the Server's).
 
-export const TARGET_TABS = [
-  'activity',
-  'releases',
-  'recipe',
-  'checks',
-  'environment',
-  'smoke',
-  'logs',
-  'ci',
-] as const;
+/**
+ * The environment page's tabs, in order (UI design pass, board OrbEnv): Overview (`activity`), Releases, Recipe, Checks
+ * (with the smoke checks on the live release), Logs and Push to deploy (`ci`).
+ */
+export const PAGE_TABS = ['activity', 'releases', 'recipe', 'checks', 'logs', 'ci'] as const;
+/** Every view of an environment: its tabs, and the `.env` page its ··· menu opens (board OrbEnvFile). */
+export const TARGET_TABS = [...PAGE_TABS, 'environment'] as const;
 export type TargetTab = (typeof TARGET_TABS)[number];
 
 export const isTargetTab = (value: unknown): value is TargetTab =>
   (TARGET_TABS as readonly unknown[]).includes(value);
+
+/** A tab asked for by name (saved on disk, or a command's payload); Smoke checks became part of Checks. */
+export const targetTabOf = (value: unknown): TargetTab | null =>
+  value === 'smoke' ? 'checks' : isTargetTab(value) ? value : null;
 
 interface Saved {
   environmentKey: string | null;
@@ -46,7 +47,7 @@ export function parseSaved(data: unknown): Saved {
   const serverId = saved['serverId'];
   return {
     environmentKey: typeof key === 'string' && ENVIRONMENT_KEY_PATTERN.test(key) ? key : null,
-    tab: isTargetTab(tab) ? tab : 'activity',
+    tab: targetTabOf(tab) ?? 'activity',
     deployId: typeof deployId === 'string' && DEPLOY_ID_PATTERN.test(deployId) ? deployId : null,
     serverId: DeployRecordIdSchema.safeParse(serverId).success ? (serverId as string) : null,
   };

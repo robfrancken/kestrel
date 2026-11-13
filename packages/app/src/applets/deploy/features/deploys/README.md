@@ -58,10 +58,13 @@ window keeps its choice (environment, sub-tab, open run) in `applets.deploy.data
   after the first line, and the one live when it was written). `composables/logs-view.ts`: the tab's sources, the
   ones on screen (at most four) and their follows, which start only on Follow and stop when the tab goes away, a
   source is hidden or Follow is pressed again; a follow that ran out of time offers Keep following.
-- `components/`: the workbench, sidebar (environments, then saved Servers), target view (toolbar, empty states, recipe
-  approval, Activity, Releases, Recipe, Checks, Environment, Smoke checks, Logs, CI), run view (step list, each
-  Server's leg with Roll back all, smoke checks for a run that succeeded, plan panel, log), the Deploy sheet.
-  `SmokeChecks.vue` is the run view's section and the Smoke checks tab (with the environment's recent runs): the
+- `components/`: the workbench, sidebar (environments with their state in words, then saved Servers, then Add a
+  server), target view (toolbar, empty states, recipe approval, and the tabs Overview, Releases, Recipe, Checks, Logs
+  and Push to deploy; UI design pass, boards OrbEnv to OrbCI), the `.env` page its ··· menu opens (`EnvPage.vue`),
+  run view (step list, each Server's leg with Roll back all, smoke checks for a run that succeeded, plan panel, log),
+  the Deploy sheet. The Logs tab switches between Deploys (`LogsDeploys.vue`: a finished run's steps, read only),
+  The app and nginx. `SmokeChecks.vue` is the run view's section and part of the Checks tab (with the environment's
+  recent runs): the
   recipe's checks, Run on the press only, each result as text, and Roll back… after a failure, which opens Releases.
   Server text (log lines, SQL, check details, the failed
   tail) renders as text, never HTML, and is never logged. `CiTab.vue` is push-to-deploy: the gate note (CI deploys

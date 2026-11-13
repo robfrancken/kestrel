@@ -87,6 +87,16 @@ export function stepName(id: string): { key: string; n?: number } {
   return n === undefined ? { key } : { key, n: Number(n) };
 }
 
+/** A run's step in words: its command line, or the built-in's name. */
+export function stepLabel(
+  step: Pick<DeployStep, 'id' | 'command'>,
+  t: (key: string, params?: Record<string, unknown>) => string,
+): string {
+  if (step.command !== null) return step.command;
+  const name = stepName(step.id);
+  return t(`deploy.step.${name.key}`, { n: name.n ?? 0 });
+}
+
 /** What runs after approval, as the plan's "Then:" line: each recipe list once with its count, built-ins by name. */
 export function planThen(steps: readonly DeployPlanStep[]): { key: string; n?: number }[] {
   const after = steps.filter((step) => step.stage !== 'prepare');
@@ -164,6 +174,34 @@ export function targetWhere(
   const path = target.settings?.path ?? null;
   if (server === null) return t('deploy.sidebar.noServer');
   return path === null ? server : t('deploy.sidebar.where', { server, path });
+}
+
+/**
+ * An environment's state in the list of environments, in words and its tone (UI design pass, board OrbEnv): no
+ * Server linked, something else to set up, the last deploy failed, how long ago the last one went out, a run's state
+ * while it hasn't finished, or never deployed.
+ */
+export function targetState(
+  target: Pick<DeployTarget, 'problem' | 'lastRun' | 'server'>,
+  t: (key: string, params?: Record<string, unknown>) => string,
+  now: number,
+): { text: string; tone: Tone } {
+  if (target.problem === 'noServer' || target.server === null)
+    return { text: t('deploy.sidebar.state.noServer'), tone: 'neutral' };
+  if (target.problem !== null) return { text: t('deploy.sidebar.state.setUp'), tone: 'neutral' };
+  const last = target.lastRun;
+  if (last === null) return { text: t('deploy.sidebar.state.never'), tone: 'neutral' };
+  if (last.state === 'failed') return { text: t('deploy.sidebar.state.failed'), tone: 'danger' };
+  if (last.state === 'succeeded') {
+    const when = age(last.finishedAt, now);
+    return when === null
+      ? { text: t('deploy.state.succeeded'), tone: 'neutral' }
+      : {
+          text: t('deploy.sidebar.state.deployed', { age: t(`deploy.age.${when.unit}`, { n: when.n }) }),
+          tone: 'neutral',
+        };
+  }
+  return { text: t(`deploy.state.${last.state}`), tone: runTone(last.state) };
 }
 
 /** The project file the recipe lives in, as Save to project file names it (suite integration §3.2). */

@@ -32,10 +32,10 @@ async function openLogs(
   await page.getByTestId(`projects.environment.${environment}`).click();
   await page.getByTestId('shell.switcher.deploy').click();
   await expect(page.getByTestId('deploy.workbench')).toBeVisible();
-  // The tabs are on the environment's details page (UI design pass, board OrbEnv).
-  await page.getByTestId('deploy.target.details').click();
+  // The environment page's tabs (UI design pass, board OrbEnv); Logs opens on Deploys, then The app (board OrbLogs).
   await page.getByTestId('deploy.tabs.logs').click();
   await expect(page.getByTestId('deploy.logs')).toBeVisible();
+  await page.getByTestId('deploy.logs.segment.app').click();
 }
 
 // The sidebar's Project switcher belongs to the projects feature, which its own specs check.
@@ -56,8 +56,8 @@ test('shows the app log as text under the live deploy, merges another source, an
   await expect(view.locator('[data-log-marker]').first()).toContainText('Deploy');
   await expect(page.getByTestId('deploy.logs.source.app')).toHaveAttribute('aria-checked', 'true');
 
-  await page.getByTestId('deploy.logs.source.nginxAccess').click();
-  await expect(view.locator('[data-log-line]', { hasText: 'POST /checkout' })).toContainText('nginx access');
+  await page.getByTestId('deploy.logs.source.phpFpm').click();
+  await expect(view.locator('[data-log-line]', { hasText: 'pm.max_children' })).toContainText('PHP-FPM');
 
   const follow = page.getByTestId('deploy.logs.follow');
   await follow.click();
@@ -67,17 +67,19 @@ test('shows the app log as text under the live deploy, merges another source, an
   // Leaving the tab stops the follow; coming back reads the end again, not following.
   await page.getByTestId('deploy.tabs.releases').click();
   await page.getByTestId('deploy.tabs.logs').click();
+  await page.getByTestId('deploy.logs.segment.app').click();
   await expect(page.getByTestId('deploy.logs.follow')).toHaveAttribute('aria-pressed', 'false');
   await expect(view).toContainText('Order 1043 paid');
 });
 
 test('says why each source it can’t read can’t be read', async ({ page }) => {
   await openLogs(page, 'production');
+  await expect(page.getByTestId('deploy.logs.source.app')).toBeEnabled();
+  await page.getByTestId('deploy.logs.segment.nginx').click();
   await expect(page.getByTestId('deploy.logs.source.nginxAccess')).toBeDisabled();
   await expect(page.getByTestId('deploy.logs.reason.nginxAccess')).toHaveText(
     'This environment has no site.',
   );
-  await expect(page.getByTestId('deploy.logs.source.app')).toBeEnabled();
 });
 
 for (const [theme, kind] of [
@@ -89,6 +91,7 @@ for (const [theme, kind] of [
     await page.emulateMedia({ colorScheme: kind, reducedMotion: 'reduce' });
     const pick = kind === 'dark' ? 'appearance.darkTheme' : 'appearance.lightTheme';
     await openLogs(page, 'staging', { 'appearance.theme': kind, [pick]: theme });
+    await page.getByTestId('deploy.logs.segment.nginx').click();
     await page.getByTestId('deploy.logs.source.nginxError').click();
     await expect(page.getByTestId('deploy.logs.view')).toContainText('upstream timed out');
     expect(await serious(page)).toEqual([]);

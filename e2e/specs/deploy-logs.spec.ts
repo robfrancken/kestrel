@@ -54,7 +54,7 @@ test(
     await log(server, `ERROR: could not connect with ${DEPLOY_SECRET}`);
 
     await deploy.back();
-    await deploy.tab('logs');
+    await deploy.logs();
     const view = page.getByTestId('deploy.logs.view');
     await expect(view).toContainText('production.ERROR: could not connect with', { timeout: 30_000 });
     await expect(view).not.toContainText(DEPLOY_SECRET);

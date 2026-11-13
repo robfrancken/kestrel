@@ -27,8 +27,7 @@ async function openCi(page: Page, settings: Partial<Settings> = {}): Promise<voi
   await page.getByTestId('projects.environment.staging').click();
   await page.getByTestId('shell.switcher.deploy').click();
   await expect(page.getByTestId('deploy.workbench')).toBeVisible();
-  // The tabs are on the environment's details page (UI design pass, board OrbEnv).
-  await page.getByTestId('deploy.target.details').click();
+  // Push to deploy is a tab of the environment's page (UI design pass, boards OrbEnv and OrbCI).
   await page.getByTestId('deploy.tabs.ci').click();
   await expect(page.getByTestId('deploy.ci.state')).toHaveText('Not set up');
 }
