@@ -42,6 +42,11 @@ describe('the account list', () => {
     expect(row?.getAttribute('aria-selected')).toBe('true');
     expect(row?.className).toContain('var(--selection-bar)');
     expect(row?.className).not.toMatch(/(^|\s)bg-/);
+    // UI-27 (board NebUsers): each account leads with a user tile, the selected one's in the database accent.
+    expect(row?.querySelector('[data-slot="icon-tile"]')?.getAttribute('data-applet')).toBe('database');
+    expect(rowOf('shop_ro')?.querySelector('[data-slot="icon-tile"]')?.getAttribute('data-tone')).toBe(
+      'neutral',
+    );
   });
 
   it('says which privilege limits the list', async () => {
