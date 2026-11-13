@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { FeatureContext } from '#app/shell/types';
 import { attachManager } from '../composables/context';
-import { extensionsState, keyChanged } from '../composables/parity';
+import { extensionsState, keyChanged, parityRows } from '../composables/parity';
 import { useParityStore } from '../stores/parity';
 
 // The parity view (local sites Phase 3 plan §3.5, PR 17, with the #360 review's notes): it opens without reading
@@ -78,5 +78,41 @@ describe('the parity wording', () => {
     expect(keyChanged({ key: 'A', local: 'empty', server: 'set' })).toBe(true);
     expect(keyChanged({ key: 'A', local: 'set', server: 'set' })).toBe(false);
     expect(keyChanged({ key: 'A', local: 'set', server: 'unknown' })).toBe(false);
+  });
+});
+
+// UI design pass v2 (board OutCompare): the comparison as what differs, how serious, and what matches.
+describe('what differs and what matches', () => {
+  it('lists PHP, the extensions and the changed keys that differ, and names what matches', () => {
+    const rows = parityRows(
+      parity({
+        php: { local: '8.4.3', server: '8.3', match: 'minor' },
+        extensions: [{ name: 'redis', local: true, server: false }],
+        env: [
+          { key: 'MAIL_HOST', local: 'set', server: 'missing' },
+          { key: 'APP_KEY', local: 'set', server: 'set' },
+          { key: 'DEBUGBAR', local: 'missing', server: 'set' },
+        ],
+      }),
+    );
+    expect(rows.differ.map((row) => [row.id, row.severity])).toEqual([
+      ['php', 'warning'],
+      ['extension.redis', 'danger'],
+      ['env.MAIL_HOST', 'danger'],
+      ['env.DEBUGBAR', 'warning'],
+    ]);
+    expect(rows.match).toEqual(['APP_KEY']);
+  });
+
+  it('counts the same PHP as a match, a major gap as serious, and leaves keys unread there out of both', () => {
+    expect(parityRows(parity({ php: { local: '8.3', server: '8.3', match: 'same' } })).match).toEqual([
+      'PHP 8.3',
+    ]);
+    expect(
+      parityRows(parity({ php: { local: '8.4', server: '7.4', match: 'major' } })).differ[0]?.severity,
+    ).toBe('danger');
+    const unread = parityRows(parity({ env: [{ key: 'APP_KEY', local: 'set', server: 'unknown' }] }));
+    expect(unread.differ.filter((row) => row.kind === 'env')).toEqual([]);
+    expect(unread.match).toEqual([]);
   });
 });

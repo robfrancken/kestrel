@@ -1323,19 +1323,27 @@
       "localEnvMissing": "There’s no readable .env here.",
       "serverEnvMissing": "There’s no .env on the server.",
       "serverEnvUnknown": "The server’s .env wasn’t read.",
-      "key": "Key",
-      "here": "Here",
-      "there": "{environment}",
       "state": {
         "set": "set",
         "empty": "empty",
         "missing": "missing",
-        "unknown": "not read"
+        "unknown": "not read",
+        "yes": "yes"
       },
       "truncated": "Only the first 1,000 keys are listed.",
       "why": {
         "comparing": "Wait for the comparison in progress to finish."
-      }
+      },
+      "differ": "Differ",
+      "match": "Match",
+      "inEnv": "{key} in .env",
+      "hereValue": "here {value}",
+      "thereValue": "there {value}",
+      "severity": {
+        "danger": "Would break there",
+        "warning": "May differ there"
+      },
+      "readOnly": "Read-only: nothing on the server changes, and .env values are never read."
     },
     "simple": {
       "start": "Start",
