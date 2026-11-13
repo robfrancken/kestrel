@@ -9,7 +9,9 @@ import type { Rect } from '../view/viewport';
 
 // One table on the canvas (WP 5.8 plan §2.5): drawn from the template, so the server's names stay text. Its header,
 // then a row per column: the key marker in words (PK, FK, UQ), the name, and the type with "?" when it is nullable.
-// Zoomed out it shows the header only, then the box only. The canvas handles its pointer events and keys.
+// Zoomed out it shows the header only, then the box only. The canvas handles its pointer events and keys. UI-27 (board
+// NebER): rounded, the focused table's header filled in the database accent, the markers coloured (PK amber, FK the
+// accent) beside their words, and names and types in mono.
 const props = defineProps<{
   table: DiagramTable;
   box: Rect;
@@ -27,6 +29,18 @@ const { t } = useI18n();
 const text = computed(() =>
   nodeText(props.table, props.box.width, props.compact, (kind) => t(`erDiagram.marker.${kind}`)),
 );
+const RADIUS = 10;
+/** The header's fill under its text, rounded at the top like the box. */
+const headerPath = computed(() => {
+  const w = props.box.width;
+  return `M0 ${NODE_HEADER}V${RADIUS}Q0 0 ${RADIUS} 0H${w - RADIUS}Q${w} 0 ${w} ${RADIUS}V${NODE_HEADER}Z`;
+});
+const markerClass = (marker: string): string =>
+  marker === t('erDiagram.marker.pk')
+    ? 'fill-warning'
+    : marker === t('erDiagram.marker.fk')
+      ? 'fill-applet-database'
+      : 'fill-text-3';
 </script>
 
 <template>
@@ -45,12 +59,12 @@ const text = computed(() =>
     <rect
       :width="box.width"
       :height="box.height"
-      rx="5"
+      :rx="RADIUS"
       vector-effect="non-scaling-stroke"
       class="fill-surface-1"
       :class="[
         focused
-          ? 'stroke-ring [stroke-width:2.5]'
+          ? 'stroke-applet-database [stroke-width:2]'
           : highlighted
             ? 'stroke-text-2 [stroke-width:1.5]'
             : 'stroke-line-strong',
@@ -58,8 +72,16 @@ const text = computed(() =>
       ]"
     />
     <template v-if="detail !== 'box'">
+      <path
+        v-if="focused"
+        :d="headerPath"
+        class="fill-applet-database"
+        data-testid="erDiagram.node.focusHeader"
+      />
       <path :d="`M1 ${NODE_HEADER}H${box.width - 1}`" class="stroke-line" />
-      <text x="10" y="18" class="fill-text font-semibold">{{ text.header }}</text>
+      <text x="10" y="18" class="font-semibold" :class="focused ? 'fill-background' : 'fill-text'">{{
+        text.header
+      }}</text>
     </template>
     <template v-if="detail === 'full'">
       <text v-if="note" x="10" :y="NODE_HEADER + 14" class="fill-text-3">{{ note }}</text>
@@ -69,9 +91,11 @@ const text = computed(() =>
         :transform="`translate(0 ${NODE_HEADER + i * NODE_ROW})`"
         data-testid="erDiagram.node.column"
       >
-        <text x="10" y="14" class="fill-text-3">{{ row.marker }}</text>
-        <text x="34" y="14" class="fill-text">{{ row.name }}</text>
-        <text :x="box.width - 10" y="14" text-anchor="end" class="fill-text-3">{{ row.type }}</text>
+        <text x="10" y="14" class="font-mono text-[10px] font-semibold" :class="markerClass(row.marker)">{{
+          row.marker
+        }}</text>
+        <text x="34" y="14" class="fill-text font-mono">{{ row.name }}</text>
+        <text :x="box.width - 10" y="14" text-anchor="end" class="fill-text-3 font-mono">{{ row.type }}</text>
       </g>
       <text
         v-if="text.hidden > 0"

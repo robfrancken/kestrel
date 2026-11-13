@@ -123,6 +123,13 @@ describe('the canvas', () => {
       ...(node('sales_order_lines')?.querySelectorAll('[data-testid="erDiagram.node.column"]') ?? []),
     ];
     expect(rows.map((r) => r.querySelector('text')?.textContent)).toEqual(['PK', 'PK', '']);
+    // UI-27 (board NebER): the marker's word keeps a colour, and the focused table's header is filled.
+    expect(rows[0]?.querySelector('text')?.getAttribute('class')).toContain('fill-warning');
+    session.focus(key('sales_order_lines'));
+    await settle(30);
+    expect(
+      node('sales_order_lines')?.querySelector('[data-testid="erDiagram.node.focusHeader"]'),
+    ).not.toBeNull();
   });
 });
 
