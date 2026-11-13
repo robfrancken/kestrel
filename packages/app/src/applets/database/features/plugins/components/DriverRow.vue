@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { CommonButton } from '@suite/ui-kit';
+import { Database } from '@lucide/vue';
+import { CommonButton, CommonCard, CommonChip, CommonIconTile } from '@suite/ui-kit';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -10,6 +11,7 @@ import DriverDetails from './DriverDetails.vue';
 
 // One driver on the Drivers page (WP 5.2 plan §3.9): name, version, engines and publisher; chips for an update, a
 // revoked or unavailable driver (with the core's message as text) and conformance; then what can be done with it.
+// Settings v2 (board SetDrivers): a card with an engine tile, the version as a mono chip, and the conformance badge.
 const props = defineProps<{ row: DriverRow; actions: DriverActions }>();
 const { t } = useI18n();
 const open = shallowRef(false);
@@ -39,70 +41,77 @@ const notInstallable = computed(() => {
 </script>
 
 <template>
-  <li class="border-line-faint flex flex-col gap-2 border-b py-3 last:border-b-0" :data-testid="base">
-    <div class="flex flex-wrap items-start justify-between gap-3">
-      <div class="flex min-w-0 flex-col gap-0.5">
-        <span class="text-text font-medium" translate="no" :data-testid="`${base}.name`">{{ row.name }}</span>
-        <span class="text-text-2 text-xs" :data-testid="`${base}.version`">
-          {{ t('plugins.row.version', { version }) }}
-        </span>
-        <span v-if="engines" class="text-text-2 text-xs" translate="no">{{
-          t('plugins.row.engines', { engines })
-        }}</span>
-        <span class="text-text-2 text-xs" :data-testid="`${base}.publisher`">{{
-          publisher === null
-            ? t('plugins.row.unknownPublisher')
-            : t('plugins.row.publisher', { name: publisher })
-        }}</span>
+  <li class="flex min-w-0" :data-testid="base">
+    <CommonCard class="min-w-0 flex-1 gap-2 p-4">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <CommonIconTile applet="database" :size="40"><Database aria-hidden="true" /></CommonIconTile>
+        <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span class="flex flex-wrap items-center gap-2">
+            <span class="text-text font-semibold" translate="no" :data-testid="`${base}.name`">{{
+              row.name
+            }}</span>
+            <CommonChip mono :data-testid="`${base}.version`">{{
+              t('plugins.row.version', { version })
+            }}</CommonChip>
+          </span>
+          <span v-if="engines" class="text-text-2 text-xs" translate="no">{{
+            t('plugins.row.engines', { engines })
+          }}</span>
+          <span class="text-text-2 text-xs" :data-testid="`${base}.publisher`">{{
+            publisher === null
+              ? t('plugins.row.unknownPublisher')
+              : t('plugins.row.publisher', { name: publisher })
+          }}</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <ConformanceChip :summary="rowConformance(row)" :data-testid="`${base}.conformance`" />
+          <CommonButton
+            v-if="can.update"
+            size="sm"
+            :data-testid="`${base}.update`"
+            @click="actions.update(row, can.update)"
+            >{{ t('plugins.row.update', { version: can.update }) }}</CommonButton
+          >
+        </div>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <ConformanceChip :summary="rowConformance(row)" :data-testid="`${base}.conformance`" />
+      <p v-if="status" class="text-danger text-sm" :data-testid="`${base}.status`">{{ status }}</p>
+      <p v-if="notInstallable" class="text-text-2 text-sm" :data-testid="`${base}.notInstallable`">
+        {{ t('plugins.row.notInstallable', { message: notInstallable }) }}
+      </p>
+      <div class="flex flex-wrap gap-2">
         <CommonButton
-          v-if="can.update"
+          v-if="can.install"
           size="sm"
-          :data-testid="`${base}.update`"
-          @click="actions.update(row, can.update)"
-          >{{ t('plugins.row.update', { version: can.update }) }}</CommonButton
+          :data-testid="`${base}.install`"
+          @click="actions.install(row, can.install)"
+          >{{ t('plugins.row.install') }}</CommonButton
+        >
+        <CommonButton
+          v-if="can.rollback"
+          size="sm"
+          variant="outline"
+          :data-testid="`${base}.rollback`"
+          @click="actions.rollback(row, can.rollback)"
+          >{{ t('plugins.row.rollback', { version: can.rollback }) }}</CommonButton
+        >
+        <CommonButton
+          v-if="can.uninstall"
+          size="sm"
+          variant="outline"
+          :data-testid="`${base}.uninstall`"
+          @click="actions.uninstall(row)"
+          >{{ t('plugins.row.uninstall') }}</CommonButton
+        >
+        <CommonButton
+          size="sm"
+          variant="ghost"
+          :aria-expanded="open"
+          :data-testid="`${base}.details`"
+          @click="open = !open"
+          >{{ open ? t('plugins.row.hideDetails') : t('plugins.row.details') }}</CommonButton
         >
       </div>
-    </div>
-    <p v-if="status" class="text-danger text-sm" :data-testid="`${base}.status`">{{ status }}</p>
-    <p v-if="notInstallable" class="text-text-2 text-sm" :data-testid="`${base}.notInstallable`">
-      {{ t('plugins.row.notInstallable', { message: notInstallable }) }}
-    </p>
-    <div class="flex flex-wrap gap-2">
-      <CommonButton
-        v-if="can.install"
-        size="sm"
-        :data-testid="`${base}.install`"
-        @click="actions.install(row, can.install)"
-        >{{ t('plugins.row.install') }}</CommonButton
-      >
-      <CommonButton
-        v-if="can.rollback"
-        size="sm"
-        variant="outline"
-        :data-testid="`${base}.rollback`"
-        @click="actions.rollback(row, can.rollback)"
-        >{{ t('plugins.row.rollback', { version: can.rollback }) }}</CommonButton
-      >
-      <CommonButton
-        v-if="can.uninstall"
-        size="sm"
-        variant="outline"
-        :data-testid="`${base}.uninstall`"
-        @click="actions.uninstall(row)"
-        >{{ t('plugins.row.uninstall') }}</CommonButton
-      >
-      <CommonButton
-        size="sm"
-        variant="ghost"
-        :aria-expanded="open"
-        :data-testid="`${base}.details`"
-        @click="open = !open"
-        >{{ open ? t('plugins.row.hideDetails') : t('plugins.row.details') }}</CommonButton
-      >
-    </div>
-    <DriverDetails v-if="open" :row="row" />
+      <DriverDetails v-if="open" :row="row" />
+    </CommonCard>
   </li>
 </template>
