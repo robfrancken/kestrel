@@ -22,10 +22,10 @@ export class JobsPanel {
     return this.body.getByRole('listitem').filter({ hasText: text });
   }
 
-  /** The cancel button inside a job's entry. */
+  /** Cancels a running job with its entry's Stop job button (by test id: the label has changed before). */
   cancel(text: string | RegExp): Promise<void> {
     return this.job(text)
-      .getByRole('button', { name: /cancel/i })
+      .getByTestId(/^transfer\.jobs\.row\..+\.cancel$/)
       .click();
   }
 }
