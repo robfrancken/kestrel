@@ -12,7 +12,7 @@ You can come back to Home any time with **Home** in the sidebar on the left, or 
 
 ## The start page
 
-Click **{applet.database}** in the sidebar (or press <kbd>⌥⌘1</kbd> / <kbd>Ctrl+Alt+1</kbd>) for its start page, where your saved connections live. The first time, it helps you make your first connection:
+Click **{applet.database.descriptor}** in the sidebar (or press <kbd>⌥⌘1</kbd> / <kbd>Ctrl+Alt+1</kbd>) for its start page, where your saved connections live. The first time, it helps you make your first connection:
 
 <DocsScreenshot name="database-first-run" alt="The start page before any connection: a tile for each database engine, a box to paste a connection URL, and the apps to import connections from" caption="The start page: Connect your first database" light-only />
 

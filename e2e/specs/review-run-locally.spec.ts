@@ -8,7 +8,7 @@ import type { CoreClient } from '@suite/rpc';
 import { expect } from '../fixtures/app';
 import type { PickPaths } from '../fixtures/dialogs';
 import { pagesFor } from '../pages';
-import { userFolder } from './helpers';
+import { confirmPrompts, userFolder } from './helpers';
 import { signIn, test } from './review-github';
 
 // Review design §5.2, e2e for WP 14.7: Run locally through sites. A Project from a fixture repository whose local bare
@@ -93,6 +93,8 @@ async function removeBranchSite(core: CoreClient, projectId: string): Promise<vo
   const site = await core.sites.branches.get({ projectId, branch: 'pr-128' }).catch(() => null);
   if (!site) return;
   const plan = await core.sites.branches.plan({ kind: 'remove', siteId: site.id });
+  // Removing is destructive: the ladder asks this client to confirm, and apply waits for the answer.
+  const offPrompts = confirmPrompts(core);
   const done = new Promise<void>((resolve) => {
     const off = core.on('sites.branches.finished', ({ siteId }) => {
       if (siteId !== site.id) return;
@@ -100,11 +102,15 @@ async function removeBranchSite(core: CoreClient, projectId: string): Promise<vo
       resolve();
     });
   });
-  await core.sites.branches.apply({
-    planId: plan.planId,
-    ...(plan.approval.typedText === null ? {} : { typed: plan.approval.typedText }),
-  });
-  await done;
+  try {
+    await core.sites.branches.apply({
+      planId: plan.planId,
+      ...(plan.approval.typedText === null ? {} : { typed: plan.approval.typedText }),
+    });
+    await done;
+  } finally {
+    offPrompts();
+  }
 }
 
 test(

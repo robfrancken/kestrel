@@ -1,4 +1,3 @@
-import { History, Rocket } from '@lucide/vue';
 import { watch } from 'vue';
 
 import { defineFeature } from '#app/shell/types';
@@ -28,10 +27,6 @@ export default defineFeature({
       order: 85,
       keys: ['deploy.historyLimit'],
       headings: { 'deploy.historyLimit': 'deploy.settings.heading.deploys' },
-      icons: {
-        rows: { 'deploy.historyLimit': History },
-        groups: { 'deploy.settings.heading.deploys': Rocket },
-      },
     },
   ],
   setup(ctx) {

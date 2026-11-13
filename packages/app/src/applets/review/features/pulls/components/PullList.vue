@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { PullSummary } from '@suite/contracts';
-import { ChevronRight, GitPullRequest, Play, RotateCw, X } from '@lucide/vue';
+import { ChevronRight, Play, RotateCw, X } from '@lucide/vue';
 import {
   CommonAvatar,
   CommonAvatarFallback,
@@ -8,7 +8,6 @@ import {
   CommonButton,
   CommonCard,
   CommonChip,
-  CommonIconTile,
   CommonListRow,
 } from '@suite/ui-kit';
 import { computed, shallowRef, useTemplateRef, watch } from 'vue';
@@ -22,7 +21,7 @@ import { useReviewStore } from '../stores/review';
 import { useSessionStore } from '../stores/session';
 
 // The pull request list (UI design pass v2, board AirList; review design §4.1): a listbox in two list cards, "Waiting
-// for you" and "Everything else" with their counts, each row the pull request's tile, its number and title, then the
+// for you" and "Everything else" with their counts, each row the pull request's number and title, then the
 // author, the branch (from a fork, marked so), the age and a badge saying why it is where it is, with its one action on
 // the right (drawn as a button; the row itself opens it). ↑/↓ move, ↵ opens, and typing filters by title or number (Backspace and
 // Esc undo it). A row, clicked or opened, opens the pull request's page.
@@ -168,9 +167,6 @@ const initials = (login: string): string => login.slice(0, 2).toUpperCase();
           @mousemove="(event: MouseEvent) => pointerMoved(event) && (active = pull.number)"
           @click="choose(pull)"
         >
-          <template #lead>
-            <CommonIconTile applet="review" :size="36"><GitPullRequest aria-hidden="true" /></CommonIconTile>
-          </template>
           <template #title>
             <span :class="pull.draft ? 'text-text-2' : 'text-text'"
               ><span class="text-text-3 font-normal tabular-nums">{{

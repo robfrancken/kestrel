@@ -1,14 +1,13 @@
 <script setup lang="ts">
-import { CommonButton, CommonIconTile } from '@suite/ui-kit';
-import { Database } from '@lucide/vue';
+import { CommonButton } from '@suite/ui-kit';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useConnectionDraftStore } from '#app/applets/database/features/connections/stores/draft';
 import { useShell } from '#app/shell/use-shell';
 
-// The kind of database, from drivers.list (WP 1.11 scope item 2): a row of engine cards (UI-27, board NebAdd: a tile
-// over the name, the chosen one ringed), the four common engines first and "+N more" for the rest, which shows every engine once picked or once the chosen one is
+// The kind of database, from drivers.list (WP 1.11 scope item 2): a row of engine cards (UI-27, board NebAdd: the
+// name, the chosen one ringed), the four common engines first and "+N more" for the rest, which shows every engine once picked or once the chosen one is
 // another. A radio group: arrows move between the engines shown. An external driver that can't be connected (WP 5.1)
 // stays listed but disabled, with its reason and the core's message as plain text. "Get more drivers…" goes to
 // Settings → Drivers (WP 5.2).
@@ -83,8 +82,7 @@ function onKey(event: KeyboardEvent, index: number): void {
         @click="choose(driver.engine)"
         @keydown="onKey($event, index)"
       >
-        <CommonIconTile :size="36" applet="database"><Database aria-hidden="true" /></CommonIconTile
-        ><span class="max-w-full truncate" translate="no">{{ driver.displayName }}</span>
+        <span class="max-w-full truncate" translate="no">{{ driver.displayName }}</span>
       </CommonButton>
       <CommonButton
         v-if="!showAll"

@@ -4,7 +4,7 @@ import { request } from 'node:http';
 import path from 'node:path';
 
 import { brand } from '@suite/brand';
-import { formatDeepLink, type CoreEvents, type PromptRequest } from '@suite/contracts';
+import { formatDeepLink, type CoreEvents } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import type { Page } from '@playwright/test';
 
@@ -12,7 +12,7 @@ import { expect, reloadApp, test } from '../fixtures/app';
 import { reconnectingCoreClient } from '../fixtures/core-client';
 import type { PickPaths } from '../fixtures/dialogs';
 import { pagesFor } from '../pages';
-import { closeApp, launchWith, pathPicker, userFolder } from './helpers';
+import { closeApp, confirmPrompts, launchWith, pathPicker, userFolder } from './helpers';
 
 // Local sites design §12 "e2e" (WP 13.7, SITES-8, SITES-9): a git repository with a plain PHP site and a SQLite .env →
 // run its branch feature-x through sites.branches.* → the worktree beside the repository has its own .env and SQLite
@@ -74,17 +74,6 @@ async function activateProject(page: Page, projectId: string): Promise<void> {
   await item.click();
   // A Local-only Project has no environment switcher, so the Project's name says the pick took.
   await expect(page.getByTestId('projects.switcher.name')).toHaveText(name);
-}
-
-/** Confirms what the ladder asks this client (remove is destructive: confirm on Local), as a person would. */
-function confirmPrompts(core: CoreClient): () => void {
-  return core.on('prompt.request', (request: PromptRequest) => {
-    if (request.kind === 'confirm')
-      void core.prompts.respond({
-        promptId: request.promptId,
-        response: { kind: 'confirm', confirmed: true, typedText: request.typed?.expected ?? '' },
-      });
-  });
 }
 
 /** Applies a plan and resolves with the run's finished event. */

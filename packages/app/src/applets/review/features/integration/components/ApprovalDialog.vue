@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ClipboardCheck, ExternalLink, GitPullRequest, Play } from '@lucide/vue';
+import { ExternalLink, Play } from '@lucide/vue';
 import {
   CommonAvatar,
   CommonAvatarFallback,
@@ -12,7 +12,6 @@ import {
   CommonDialogFooter,
   CommonDialogHeader,
   CommonDialogTitle,
-  CommonIconTile,
   CommonSpinner,
 } from '@suite/ui-kit';
 import { toSuiteError } from '@suite/contracts';
@@ -33,7 +32,7 @@ import { useApprovalStore } from '../stores/approval';
 // the commits no pull request brought. "Approved by" names the newest pull request's approver only, so beside a range
 // it shows only when the whole range is approved (security review of #356). Everything from the code host shows as
 // text; its links open only on the repository's own host. Test #N opens the pull request's panel
-// (review.testPullRequest). Nothing here writes. UI design pass v2, board AirSignoff: the review tile, the asked commit
+// (review.testPullRequest). Nothing here writes. UI design pass v2, board AirSignoff: the asked commit
 // or branch and the state as a badge; the pull request as a card with its base and head, the record's conclusion and
 // the approver; then the merged range as rows, each with its state badge; Test #N, Open the pull request and Close.
 const ctx = useShell();
@@ -139,7 +138,6 @@ async function testPull(): Promise<void> {
       data-testid="review.approval.dialog"
     >
       <CommonDialogHeader class="flex-row items-center gap-3.5 text-left">
-        <CommonIconTile applet="review" :size="44"><ClipboardCheck aria-hidden="true" /></CommonIconTile>
         <div class="grid min-w-0 gap-1.5">
           <CommonDialogTitle class="text-[calc(var(--suite-ui-font-size)*20/14)]">{{
             asked.title
@@ -186,9 +184,6 @@ async function testPull(): Promise<void> {
                 initials(approver.login)
               }}</CommonAvatarFallback>
             </CommonAvatar>
-            <CommonIconTile v-else applet="review" :size="30"
-              ><GitPullRequest aria-hidden="true"
-            /></CommonIconTile>
             <div class="grid min-w-0 flex-1 gap-1.5">
               <p class="flex min-w-0 items-center gap-2">
                 <span class="text-text truncate font-semibold">{{
@@ -269,9 +264,6 @@ async function testPull(): Promise<void> {
                 class="flex min-w-0 items-center gap-2.5 py-2.5"
                 :data-testid="`review.approval.range.pull.${pull.number}`"
               >
-                <CommonIconTile applet="review" :size="30"
-                  ><GitPullRequest aria-hidden="true"
-                /></CommonIconTile>
                 <span class="text-text min-w-0 flex-1 truncate">{{
                   t('review.approval.pull', { number: pull.number, title: pull.title })
                 }}</span>

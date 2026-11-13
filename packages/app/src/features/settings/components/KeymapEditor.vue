@@ -7,11 +7,10 @@ import {
   CommonDropdownMenuContent,
   CommonDropdownMenuItem,
   CommonDropdownMenuTrigger,
-  CommonIconTile,
   CommonInput,
   CommonKbd,
 } from '@suite/ui-kit';
-import { Keyboard, MoreHorizontal, TriangleAlert } from '@lucide/vue';
+import { MoreHorizontal, TriangleAlert } from '@lucide/vue';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -35,8 +34,8 @@ import KeyRecorder from './KeyRecorder.vue';
 // one, and its ··· menu removes or resets it. A combination another command runs already is one amber sentence under
 // the row, and pressing it again moves it here. Search by command or key; Reset all is in the page header's ··· menu
 // (KeymapActions). Everything is stored in `keymap.overrides`, which the shell keymap, palette, native menu and editor
-// all read. Settings v2 (board SetShortcuts): each category is a card, an applet's led by its tile; the row being
-// recorded is tinted blue; a clash is one amber line.
+// all read. Settings v2 (board SetShortcuts): each category is a card headed by its name alone; the row being recorded
+// is tinted blue; a clash is one amber line.
 const shell = useShellInternal();
 const i18n = useI18n();
 const { t } = i18n;
@@ -70,16 +69,11 @@ const groups = computed(() => {
     rows.push(row);
     byCategory.set(row.category, rows);
   }
-  return [...byCategory].map(([category, rows]) => {
-    // An applet's commands lead their card with the applet's tile (Settings v2, board SetShortcuts).
-    const appletId = rows[0] ? (shell.registry.appletOf.command.get(rows[0].id) ?? null) : null;
-    return {
-      category,
-      title: category === null ? t('settings.keymap.otherCategory') : label(category),
-      applet: shell.registry.applets.find((applet) => applet.id === appletId) ?? null,
-      rows,
-    };
-  });
+  return [...byCategory].map(([category, rows]) => ({
+    category,
+    title: category === null ? t('settings.keymap.otherCategory') : label(category),
+    rows,
+  }));
 });
 const display = (spec: string): string => {
   const chord = parseChord(spec, platform);
@@ -142,11 +136,7 @@ const testid = (row: KeymapRow, part: string): string => `settings.keymap.row.${
       class="gap-0 px-4 py-1"
       :data-testid="`settings.keymap.group.${group.category ?? 'other'}`"
     >
-      <h3 class="text-text m-0 flex items-center gap-2 pt-3 pb-1 text-sm font-semibold">
-        <CommonIconTile v-if="group.applet" :applet="group.applet.id" :size="30"
-          ><component :is="group.applet.icon" aria-hidden="true"
-        /></CommonIconTile>
-        <Keyboard v-else class="text-text-3 size-4 shrink-0" aria-hidden="true" />
+      <h3 class="text-text m-0 pt-3 pb-1 text-sm font-semibold">
         {{ group.title }}
       </h3>
       <ul class="divide-line-faint m-0 flex list-none flex-col divide-y p-0" :aria-label="group.title">

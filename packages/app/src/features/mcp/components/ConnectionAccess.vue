@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { Database } from '@lucide/vue';
 import { isSuiteError } from '@suite/contracts';
 import { CommonButton, CommonSwitch, CommonCard } from '@suite/ui-kit';
 import { computed, shallowRef } from 'vue';
@@ -117,8 +116,8 @@ const groupId = (group: ConnectionGroup): string => group.project?.id ?? 'none';
 
 <template>
   <CommonCard class="gap-3 p-4" data-testid="mcp.connections">
-    <h4 class="text-text m-0 flex items-center gap-2 text-sm font-semibold">
-      <Database class="text-text-3 size-4 shrink-0" aria-hidden="true" />{{ t('mcp.connections.heading') }}
+    <h4 class="text-text m-0 text-sm font-semibold">
+      {{ t('mcp.connections.heading') }}
     </h4>
     <p class="text-text-2 text-sm">{{ t('mcp.connections.description') }} {{ t('mcp.provider') }}</p>
     <p v-if="groups.length === 0" class="text-text-2 text-sm" data-testid="mcp.connections.empty">

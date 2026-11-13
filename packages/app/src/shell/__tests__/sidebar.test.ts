@@ -8,8 +8,8 @@ import { defineFeature } from '../types';
 import { fixtureCatalog, fixtureFeature } from './fixtures/everything';
 import { byTestId, mountTestApp, settle, type TestApp } from './harness';
 
-// The app's sidebar (UI design pass §1.1, UI-1): the icon rail with words. Home, then each applet's name and
-// descriptor, then Search, features' bottom items (Notifications, UI-10) and Settings; a soft grey fill on the current
+// The app's sidebar (UI design pass §1.1, UI-1): the icon rail with words. Home, then each applet by what it does (its
+// descriptor alone, in plain words; the name shows in the title bar), then Search, features' bottom items (Notifications, UI-10) and Settings; a soft grey fill on the current
 // line; icons only below 900 px.
 
 /** Resizes happy-dom's window; its media queries follow. */
@@ -65,7 +65,7 @@ const lines = (): string[] =>
   );
 
 describe('the sidebar', () => {
-  it('lists Home, each applet by name with its descriptor, then Search and Settings', async () => {
+  it('lists Home, each applet by what it does, then Search and Settings', async () => {
     app = await mount();
     expect(byTestId('shell.switcher')?.tagName).toBe('NAV');
     expect(lines()).toEqual([
@@ -76,12 +76,13 @@ describe('the sidebar', () => {
       'shell.switcher.settings',
     ]);
     const database = byTestId('shell.switcher.database');
-    const [name, descriptor] = [...(database?.querySelectorAll('span[translate="no"]') ?? [])];
-    expect(name?.textContent).toBe(appletName('database'));
-    expect(descriptor?.textContent).toBe(appletDescriptor('database'));
-    expect(descriptor?.className).toContain('text-text-3');
-    // Names from brand.json are never translated.
-    expect(name?.getAttribute('translate')).toBe('no');
+    // The descriptor alone, in the line's own text colour: no name, no second grey. It is the accessible name too.
+    expect(database?.textContent?.trim()).toBe(appletDescriptor('database'));
+    expect(database?.textContent).not.toContain(appletName('database'));
+    expect(database?.querySelector('.text-text-3')).toBeNull();
+    expect(database?.hasAttribute('aria-label')).toBe(false);
+    // Words from brand.json are never translated.
+    expect(database?.querySelector('span[translate="no"]')?.textContent).toBe(appletDescriptor('database'));
     expect(byTestId('shell.switcher')?.hasAttribute('data-collapsed')).toBe(false);
   });
 
@@ -147,7 +148,7 @@ describe('the sidebar', () => {
     expect(current()).toEqual(['shell.switcher.sites']);
   });
 
-  it('collapses to icons below 900 px, with the names as accessible names', async () => {
+  it('collapses to icons below 900 px, with the same words as accessible names', async () => {
     viewport(800);
     app = await mount();
     await settle();
@@ -157,8 +158,8 @@ describe('the sidebar', () => {
     const database = byTestId('shell.switcher.database');
     expect(database?.querySelector('svg')).not.toBeNull();
     expect(database?.textContent?.trim()).toBe('');
-    // The applet's title ('{applet.database.title}' in its catalog, which this mount leaves out).
-    expect(database?.getAttribute('aria-label')).toBe(app.shell.i18n.global.t('database.title'));
+    // The words the wide line shows (its tooltip shows them too).
+    expect(database?.getAttribute('aria-label')).toBe(appletDescriptor('database'));
     expect(byTestId('shell.rail.home')?.getAttribute('aria-label')).toBe('Home');
     expect(byTestId('shell.rail.mark')).not.toBeNull();
   });

@@ -19,7 +19,7 @@ import {
   CommonRadioGroupItem,
   CommonSwitch,
 } from '@suite/ui-kit';
-import { Cloud, FolderOpen, GitBranch, KeyRound, RefreshCw } from '@lucide/vue';
+import { Cloud, FolderOpen, GitBranch, RefreshCw } from '@lucide/vue';
 import { computed, onMounted, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -248,8 +248,8 @@ const sentence = computed(() => {
 
     <template v-if="on && status?.target">
       <CommonCard class="gap-1 p-4" data-testid="sync.target">
-        <h4 class="text-text m-0 flex items-center gap-2 text-sm font-semibold">
-          <FolderOpen class="text-text-3 size-4 shrink-0" aria-hidden="true" />{{ t('sync.target.heading') }}
+        <h4 class="text-text m-0 text-sm font-semibold">
+          {{ t('sync.target.heading') }}
         </h4>
         <p class="text-text-2 text-xs">{{ t(`sync.target.${status.target.kind}`) }}</p>
         <p class="font-mono text-sm break-all" translate="no" data-testid="sync.target.path">
@@ -267,8 +267,8 @@ const sentence = computed(() => {
       </CommonCard>
 
       <CommonCard class="gap-0 px-4 py-1" data-testid="sync.scopes">
-        <h4 class="text-text m-0 flex items-center gap-2 pt-3 pb-1 text-sm font-semibold">
-          <RefreshCw class="text-text-3 size-4 shrink-0" aria-hidden="true" />{{ t('sync.scopes.heading') }}
+        <h4 class="text-text m-0 pt-3 pb-1 text-sm font-semibold">
+          {{ t('sync.scopes.heading') }}
         </h4>
         <div
           v-for="scope in SYNC_SCOPES"
@@ -288,8 +288,8 @@ const sentence = computed(() => {
       </CommonCard>
 
       <CommonCard class="gap-3 p-4" data-testid="sync.secrets">
-        <h4 class="text-text m-0 flex items-center gap-2 text-sm font-semibold">
-          <KeyRound class="text-text-3 size-4 shrink-0" aria-hidden="true" />{{ t('sync.secrets.heading') }}
+        <h4 class="text-text m-0 text-sm font-semibold">
+          {{ t('sync.secrets.heading') }}
         </h4>
         <CommonRadioGroup
           :model-value="status.secrets"

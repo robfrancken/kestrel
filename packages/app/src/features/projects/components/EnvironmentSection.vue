@@ -15,10 +15,9 @@ import {
   CommonDropdownMenuItem,
   CommonDropdownMenuSeparator,
   CommonDropdownMenuTrigger,
-  CommonIconTile,
 } from '@suite/ui-kit';
-import { Code, Database, Globe, Link2, MoreHorizontal, Server } from '@lucide/vue';
-import { computed, shallowRef, watch, type Component } from 'vue';
+import { MoreHorizontal } from '@lucide/vue';
+import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useSettingsStore } from '#app/shell/stores/settings';
@@ -36,7 +35,7 @@ import LinkPicker from './LinkPicker.vue';
 
 // One environment on the Project page (suite integration §5.3; board ProjPage v2): a card with a bar in its colour, its
 // name, its protection as a badge (Runs freely, Asks first, Read-only; the sentence in its tooltip), then its links as
-// rows (Database, Site, Server…), each with a tile and Open, and a row with Link one for a kind nothing is linked to
+// rows (Database, Site, Server…), each with its name and Open, and a row with Link one for a kind nothing is linked to
 // yet. The environment's hand-offs (New scratchpad, Deploy…), Link existing… and Create new… sit in its ··· menu; a
 // link's other hand-offs and Unlink in the row's. Fetched again on every change.
 const props = defineProps<{ project: Project; environment: ProjectEnvironment }>();
@@ -67,14 +66,6 @@ watch(
 
 const protection = computed(() => (policy.value ? protectionSentence(policy.value, t, locale.value) : ''));
 const level = computed(() => (policy.value ? protectionLevel(policy.value) : null));
-/** A row's tile: its kind's icon, in its applet's accent. */
-const TILE: Record<string, Component> = {
-  'database.connection': Database,
-  'sites.site': Globe,
-  'shared.server': Server,
-  'code.scratchpad': Code,
-};
-const tileOf = (row: Row): Component => TILE[`${row.applet}.${row.kind}`] ?? Link2;
 
 const { kinds } = useLinkChoices(
   () => props.project,
@@ -234,9 +225,6 @@ const headingId = computed(() => `projects-environment-${props.environment.key}`
                 : `projects.overview.none.${environment.key}.${row.applet}.${row.kind}`
             "
           >
-            <CommonIconTile :applet="row.link ? row.applet : undefined" :size="30">
-              <component :is="tileOf(row)" aria-hidden="true" />
-            </CommonIconTile>
             <template v-if="row.link">
               <span class="min-w-0 flex-1">
                 <span class="text-text block truncate font-medium" :title="row.link.name" translate="no">{{

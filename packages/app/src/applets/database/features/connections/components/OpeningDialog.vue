@@ -57,6 +57,22 @@ function manageKnownHosts(): void {
   void ctx.commands.execute('connections.manageKnownHosts');
 }
 
+const shown = computed(
+  () => ui.opening !== null && prompts.current === null && !(ui.opening.background && otherDialog.value),
+);
+
+// A double-click on a connection's name opens it on the first click; the second lands outside this dialog, which has
+// just shown. That press belongs to the double-click, not to a wish to cancel: one within a double-click's time of the
+// dialog showing is ignored.
+const DOUBLE_CLICK_MS = 500;
+let shownAt = 0;
+watch(shown, (now) => {
+  if (now) shownAt = Date.now();
+});
+function onPointerDownOutside(event: Event): void {
+  if (Date.now() - shownAt < DOUBLE_CLICK_MS) event.preventDefault();
+}
+
 /** Closing the progress stops the open; closing an error only dismisses it. */
 function dismiss(): void {
   if (ui.opening?.error) ui.opening = null;
@@ -71,11 +87,13 @@ function edit(): void {
 </script>
 
 <template>
-  <CommonDialog
-    :open="ui.opening !== null && prompts.current === null && !(ui.opening.background && otherDialog)"
-    @update:open="(open: boolean) => !open && dismiss()"
-  >
-    <CommonDialogContent v-if="ui.opening" class="sm:max-w-md" data-testid="connections.opening">
+  <CommonDialog :open="shown" @update:open="(open: boolean) => !open && dismiss()">
+    <CommonDialogContent
+      v-if="ui.opening"
+      class="sm:max-w-md"
+      data-testid="connections.opening"
+      @pointer-down-outside="onPointerDownOutside"
+    >
       <CommonDialogHeader>
         <CommonDialogTitle>{{
           ui.opening.error

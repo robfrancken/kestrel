@@ -140,7 +140,9 @@ describe('Compare', () => {
     const rows = document.querySelectorAll('[data-testid^="schemaDiff.changes.row."]');
     expect(rows.length).toBeGreaterThan(0);
     const first = rows[0]?.getAttribute('data-testid')?.replace('schemaDiff.changes.row.', '') ?? '';
-    expect(rows[0]?.querySelector('[data-slot="icon-tile"]')).not.toBeNull();
+    // Each row leads with a small icon for its change, not a tile (UI design pass "Icon tiles").
+    expect(rows[0]?.querySelector('svg')).not.toBeNull();
+    expect(rows[0]?.querySelector('[data-slot="icon-tile"]')).toBeNull();
     (byTestId(`schemaDiff.changes.sql.${first}`) as HTMLElement).click();
     await settle(50);
     expect(byTestId('schemaDiff.view.details')?.getAttribute('data-state')).toBe('active');

@@ -4,7 +4,6 @@ import type { ExplainNode, ExplainPlan, ObjectRef } from '@suite/contracts';
 import {
   CommonChip,
   CommonContextMenu,
-  CommonIconTile,
   CommonContextMenuContent,
   CommonContextMenuItem,
   CommonContextMenuTrigger,
@@ -19,7 +18,7 @@ import { stepWords } from '../words';
 import HighlightPill from './HighlightPill.vue';
 
 // The plan as a tree (WP 5.9 plan Task F1b; UI-15, board NebPlan): a virtualised WAI-ARIA treegrid, one row per step
-// leading with a tile for its kind and what it does in words (words.ts), then its rows as a chip and a bar for its
+// leading with a small icon for its kind and what it does in words (words.ts), then its rows as a chip and a bar for its
 // share of the whole in the database accent; the costliest step is tinted red, with a red bar (UI-27, board NebPlan). The engine's step names, loops, times and costs are in the details panel and the Text view. Focus stays on the grid and aria-activedescendant names
 // the current row: ↑ ↓ move, → ← expand and collapse (← on a leaf goes to its parent), Home and End, Enter or Space
 // selects, and the context-menu key opens the row's menu. Every step starts expanded. The grid is its own scroll
@@ -142,7 +141,7 @@ function words(node: ExplainNode): string {
   return t(`query.plan.step.${key}`, params);
 }
 /** The rows it gave: measured under ANALYZE, else the estimate. */
-/** A step's tile icon, from the engine's node type (UI-27, board NebPlan): a lookup, a read, a join, a sort, or other. */
+/** A step's icon, from the engine's node type (UI-27, board NebPlan): a lookup, a read, a join, a sort, or other. */
 function iconOf(node: ExplainNode) {
   const type = node.type.toLowerCase();
   if (/index|lookup|seek/.test(type)) return Search;
@@ -231,12 +230,12 @@ const percent = (node: ExplainNode): string => `${Math.round(share(node, measure
                 aria-hidden="true"
                 @click.stop="setCollapsed(row.node.id, !collapsed.has(row.node.id))"
               />
-              <CommonIconTile
-                :size="30"
-                :applet="row.node.id === hottest ? undefined : 'database'"
-                :tone="row.node.id === hottest ? 'danger' : undefined"
-                ><component :is="iconOf(row.node)" aria-hidden="true"
-              /></CommonIconTile>
+              <component
+                :is="iconOf(row.node)"
+                class="size-4 shrink-0"
+                :class="row.node.id === hottest ? 'text-danger' : 'text-text-2'"
+                aria-hidden="true"
+              />
               <span
                 class="truncate"
                 translate="no"

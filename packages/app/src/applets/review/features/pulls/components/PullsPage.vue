@@ -13,7 +13,6 @@ import {
   CommonDropdownMenuRadioItem,
   CommonDropdownMenuSeparator,
   CommonDropdownMenuTrigger,
-  CommonIconTile,
   CommonPageHeader,
   CommonLoadingRows,
   CommonStatTile,
@@ -27,7 +26,7 @@ import { useReviewStore } from '../stores/review';
 import EmptyView from './EmptyView.vue';
 import PullList from './PullList.vue';
 
-// The page of pull requests (UI design pass v2, board AirList; review design §4.1): its header has the review tile, the
+// The page of pull requests (UI design pass v2, board AirList; review design §4.1): its header has the title, the
 // repository and its host as chips and how many are open, with Another repository (This project, recent, Choose
 // repository…) and a ··· menu for Refresh, the filter and the account. Under it, three stat tiles (waiting for you, how
 // many of those ask you; testing now; new commits to test again), then the list, or §4.2's empty state in its place.
@@ -69,9 +68,6 @@ const stats = computed(() => {
       class="items-center"
       data-testid="review.pulls.header"
     >
-      <template #lead>
-        <CommonIconTile applet="review" :size="44"><ClipboardCheck aria-hidden="true" /></CommonIconTile>
-      </template>
       <template #title>
         <span class="text-[calc(var(--suite-ui-font-size)*22/14)]">{{ ht('review.pulls.title') }}</span>
       </template>

@@ -89,6 +89,18 @@ describe('theme cards', () => {
     expect(byTestId('settings.themes.card.nord')?.getAttribute('aria-checked')).toBe('false');
   });
 
+  // A long name ("High contrast light") wraps beside its radio, never leaving the radio alone on a line, and each
+  // row of cards shares one height (maintainer, 2026-11-14). jsdom has no layout: this checks the structure for it.
+  it('keep each radio on its name’s line, in rows of equal height', async () => {
+    app = await openAppearance();
+    const line = byTestId('settings.themes.card.hc-light')?.parentElement;
+    expect(line?.dataset['slot']).toBe('swatch-card-name');
+    expect(line?.classList.contains('flex-wrap')).toBe(false);
+    expect(line?.textContent?.trim()).toBe('High contrast light');
+    const grid = byTestId('settings.themes.light')?.querySelector('[role="radiogroup"]');
+    expect(grid?.classList.contains('auto-rows-fr')).toBe(true);
+  });
+
   it('pick the dark theme, which applies at once in dark mode', async () => {
     app = await openAppearance();
     byTestId('settings.setting.appearance.theme.control.dark')?.click();

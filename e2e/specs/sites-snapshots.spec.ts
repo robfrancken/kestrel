@@ -2,14 +2,14 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import type { CoreEvents, PromptRequest } from '@suite/contracts';
+import type { CoreEvents } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 
 import { expect, reloadApp, test } from '../fixtures/app';
 import { pagesFor } from '../pages';
 import { postgresConnection } from '../seed/connections';
 import { querySql, runSql } from '../seed/fixtures';
-import { userFolder } from './helpers';
+import { confirmPrompts, userFolder } from './helpers';
 
 // Capture and snapshot design §10.1 and §18 (WP 13.19d, SITES-19) against the real core and Postgres: a branch whose
 // run copies the main database gets the main database's rows through the snapshot engine's clone (a plain PHP folder,
@@ -76,13 +76,7 @@ test(
       kind: 'connection',
       targetId: main.connection.id,
     });
-    const offPrompts = core.on('prompt.request', (request: PromptRequest) => {
-      if (request.kind === 'confirm')
-        void core.prompts.respond({
-          promptId: request.promptId,
-          response: { kind: 'confirm', confirmed: true, typedText: request.typed?.expected ?? '' },
-        });
-    });
+    const offPrompts = confirmPrompts(core);
     let siteId: string | null = null;
     try {
       const plan = await core.sites.branches.plan({

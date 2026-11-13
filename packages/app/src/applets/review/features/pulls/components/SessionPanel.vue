@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { BUILT_IN_CHECKLIST, type ChecklistChoice } from '@suite/contracts';
-import { ArrowLeft, Check, GitPullRequest, ListChecks, Search } from '@lucide/vue';
+import { ArrowLeft, Check, GitPullRequest, Search } from '@lucide/vue';
 import {
   CommonAvatar,
   CommonAvatarFallback,
@@ -448,7 +448,6 @@ const finish = (): void => store.runCommand('review.finish');
           class="flex-row items-center gap-3 px-4 py-3.5"
           data-testid="review.session.pullSteps"
         >
-          <CommonIconTile applet="review" :size="32"><ListChecks aria-hidden="true" /></CommonIconTile>
           <div class="grid min-w-0 flex-1">
             <span class="text-text text-sm font-semibold">{{ ht('review.checklist.fromPullTitle') }}</span>
             <span class="text-text-3 text-xs">{{
