@@ -35,15 +35,15 @@ async function openConnection(page: Page, name: string, id: string): Promise<voi
 const PROD_EU = '0191f0a0-0000-7000-8000-000000000001';
 const LOCAL_SQLITE = '0191f0a0-0000-7000-8000-000000000004';
 
-/** Presses Tab until the element is focused, proving it can be reached from the keyboard. */
-async function tabTo(page: Page, testId: string): Promise<void> {
+/** Presses Tab (⇧Tab with `back`) until the element is focused, proving it can be reached from the keyboard. */
+async function tabTo(page: Page, testId: string, back = false): Promise<void> {
   const target = page.getByTestId(testId);
   await expect(target).toBeVisible();
   for (let i = 0; i < 120; i++) {
     if (await target.evaluate((el) => el === document.activeElement)) return;
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(back ? 'Shift+Tab' : 'Tab');
   }
-  throw new Error(`Could not reach ${testId} with Tab`);
+  throw new Error(`Could not reach ${testId} with ${back ? 'Shift+Tab' : 'Tab'}`);
 }
 
 /** Opens the explorer's context menu on a row with the keyboard and runs one of its items. */
@@ -73,12 +73,16 @@ test('stages several changes, reviews and applies them with the keyboard; light 
   await expect(page.getByTestId('structure.loaded')).toHaveAttribute('data-ref', 'customers');
   await expect(page.getByTestId('structure.column.email')).toBeVisible();
 
-  // Change a comment, add a column, type its name and pick its type, all from the keyboard.
+  // The structure opens as its overview: "Change the structure…" opens the editor. Then change a comment, add a
+  // column, type its name and pick its type, all from the keyboard.
+  await tabTo(page, 'structure.edit');
+  await page.keyboard.press('Enter');
   await tabTo(page, 'structure.column.phone.comment');
   await page.keyboard.type('Mobile number');
   await tabTo(page, 'structure.columns.add');
   await page.keyboard.press('Enter');
-  await tabTo(page, 'structure.column.new1.name');
+  // The new row sits just above Add column: back to it.
+  await tabTo(page, 'structure.column.new1.name', true);
   await page.keyboard.type('nickname');
   await tabTo(page, 'structure.column.new1.type.base');
   await page.keyboard.type('text');
@@ -101,6 +105,9 @@ test('stages several changes, reviews and applies them with the keyboard; light 
 
   await runFromPalette(page, 'toggle theme');
   await expect(page.locator('html')).toHaveClass(/dark/);
+  // Applied, the table is back to its overview: open the editor again.
+  await tabTo(page, 'structure.edit');
+  await page.keyboard.press('Enter');
   await tabTo(page, 'structure.column.email.comment');
   await page.keyboard.type('Login');
   await page.screenshot({ path: testInfo.outputPath('structure-edit-dark.png') });
@@ -146,11 +153,13 @@ test('dropping a table on production needs the typed connection name', async ({ 
   const errors: string[] = [];
   await openApp(page, app, { errors });
   await openConnection(page, 'prod-eu', PROD_EU);
+  // The tree is virtualized, and under the v2 "Tables · N" heading store_hours sits below the rows drawn: filter to it.
+  await page.getByTestId('explorer.filter').fill('store_hours');
   await expect(page.getByTestId('explorer.node.table.public.store_hours')).toBeVisible();
 
   await contextMenu(page, 'explorer.node.table.public.store_hours', 'structure.drop');
   await expect(page.getByTestId('structure.review')).toContainText(
-    'Drop table store_hours on prod-eu (production)?',
+    'Drop table public.store_hours on prod-eu (production)?',
   );
   await expect(page.getByTestId('structure.review.statements')).toContainText('DROP TABLE');
   await page.screenshot({ path: testInfo.outputPath('structure-drop-light.png') });
