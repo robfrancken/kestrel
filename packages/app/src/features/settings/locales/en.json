@@ -213,33 +213,36 @@
       "grid": {
         "fontFamily": {
           "label": "Grid font family",
-          "description": "A font on this computer for the data grid; empty uses Geist Mono."
+          "description": "Empty uses Geist Mono"
         },
         "fontSize": {
           "label": "Grid font size",
-          "description": "Text size in the data grid of query results and table tabs, in pixels."
+          "description": "",
+          "unit": "px"
         },
         "nullText": {
           "label": "NULL text",
-          "description": "What a NULL cell shows; the value itself stays NULL."
+          "description": "The value stays NULL"
         },
         "pageSize": {
           "label": "Page size",
-          "description": "Rows loaded per page when you browse a table."
+          "description": "When you browse a table",
+          "unit": "rows"
         },
         "rowNumbers": {
           "label": "Row numbers",
-          "description": "Show a row number column in query results and table tabs."
+          "description": "In results and tables"
         },
         "alternateRows": {
           "label": "Alternate row shading",
-          "description": "Shade every other row in query results and table tabs."
+          "description": "Every other row shaded"
         }
       },
       "query": {
         "maxResultRows": {
           "label": "Maximum result rows",
-          "description": "Stop reading a query result after this many rows; 0 means no limit.",
+          "description": "0 means no limit",
+          "unit": "rows",
           "details": "Applies to every connection, and the rest stays on the server. No limit can use a lot of memory on a large result."
         },
         "stopOnError": {
@@ -261,27 +264,30 @@
       "history": {
         "maxEntries": {
           "label": "Query history: maximum entries",
-          "description": "The most queries kept; 0 means no limit.",
+          "description": "0 means no limit",
           "details": "Applies to every connection. Lowering it deletes the oldest entries for good, at the next start or within a day."
         },
         "retentionDays": {
           "label": "Query history: keep for",
-          "description": "Older ones are removed for good; 0 keeps them forever.",
+          "description": "0 keeps them forever",
+          "unit": "days",
           "details": "Applies to every connection, at the next start or within a day."
         }
       },
       "connections": {
         "connectTimeoutSeconds": {
           "label": "Connect timeout",
-          "description": "For every database and SSH server."
+          "description": "Databases and SSH",
+          "unit": "seconds"
         },
         "sshKeepaliveSeconds": {
           "label": "SSH keepalive",
-          "description": "Keeps an idle SSH tunnel open through firewalls."
+          "description": "Keeps idle tunnels open",
+          "unit": "seconds"
         },
         "maxSessions": {
           "label": "Maximum sessions per connection",
-          "description": "Sessions one open connection keeps at once; each query tab uses its own.",
+          "description": "Each query tab uses one",
           "details": "At the limit, the session of the query tab idle the longest closes, with its temporary tables and session settings. One that is running or in a transaction never closes. If every session is busy, a new one opens anyway."
         }
       },
