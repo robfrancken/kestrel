@@ -70,6 +70,14 @@ async function expectLoudCue(page: Page, cue: string): Promise<void> {
   ]) {
     expect(await paintedContrast(text)).toBeGreaterThanOrEqual(4.5);
   }
+  // Board PatTitleBar: the breadcrumb in the middle of the bar, the chip on its right.
+  const barBox = await bar.boundingBox();
+  const crumbs = await bar.locator('[data-testid="shell.titlebar.breadcrumb"] ol').boundingBox();
+  const chip = await bar.getByTestId('shell.titlebar.envCue').boundingBox();
+  expect(barBox && crumbs && chip).toBeTruthy();
+  if (!barBox || !crumbs || !chip) return;
+  expect(chip.x).toBeGreaterThan(crumbs.x + crumbs.width);
+  expect(chip.x + chip.width).toBeGreaterThan(barBox.x + barBox.width - 24);
 }
 
 for (const [theme, kind] of [

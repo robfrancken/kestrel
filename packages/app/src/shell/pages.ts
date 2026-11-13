@@ -20,5 +20,10 @@ export function createPageService(workspace: Workspace, registry: Pick<Registry,
       workspace.page = null;
     },
     current: () => workspace.page,
+    section(title) {
+      const page = workspace.page;
+      if (!page || (page.section ?? null) === title) return;
+      workspace.page = title === null ? { id: page.id, params: page.params } : { ...page, section: title };
+    },
   };
 }

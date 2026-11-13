@@ -83,6 +83,13 @@ useEventListener(document, 'keydown', (event: KeyboardEvent) => {
   shell.featureContext.pages.back();
 });
 
+// The title bar names the page on screen after Settings (board PatTitleBar: "Settings / Appearance").
+watch(
+  () => (active.value ? pageTitle(active.value) : null),
+  (title) => shell.featureContext.pages.section(title),
+  { immediate: true },
+);
+
 // Opening at a section of a shared page scrolls to it and highlights it for a moment; a page starts at its top.
 const highlighted = shallowRef<string | null>(null);
 let fade: ReturnType<typeof setTimeout> | undefined;

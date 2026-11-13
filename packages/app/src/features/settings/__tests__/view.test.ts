@@ -27,6 +27,21 @@ const sectionIds = (): string[] =>
   );
 
 describe('settings view', () => {
+  it("names the page on screen in the title bar's breadcrumb (board PatTitleBar)", async () => {
+    app = await mountSettingsApp();
+    await openSettings(app, 'appearance');
+    const crumbs = (): string[] =>
+      [
+        ...(byTestId('shell.titlebar.breadcrumb')?.querySelectorAll(
+          '[data-testid^="shell.titlebar.crumb."]',
+        ) ?? []),
+      ].map((el) => el.textContent?.trim() ?? '');
+    expect(crumbs()).toEqual(['Settings', 'Appearance']);
+    byTestId('settings.sections.general')?.click();
+    await settle();
+    expect(crumbs()).toEqual(['Settings', 'General']);
+  });
+
   it('lists its pages in groups: a page per suite-wide section, one per applet (UI design pass §2)', async () => {
     app = await mountSettingsApp();
     await openSettings(app);
