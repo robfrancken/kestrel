@@ -25,7 +25,7 @@ export class RowDetail {
     return this.page.getByTestId(`rowDetail.pick.${column}`);
   }
 
-  /** A Referenced by line, by its label (`suite_orders · customer_id`). */
+  /** A Referenced by line, by its label (`suite_orders.customer_id`, from "suite_orders.customer_id points here"). */
   referencedBy(label: string | RegExp): Locator {
     return this.page.getByTestId('rowDetail.referencedBy').getByRole('listitem').filter({ hasText: label });
   }
