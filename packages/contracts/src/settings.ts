@@ -10,6 +10,7 @@ import { DEFAULT_THEME_FOR_KIND, ThemeIdSchema } from './themes';
 import { TimelineRetentionSchema } from './timeline';
 import { KeybindingSpecSchema } from './ui';
 import { ReviewRoleSchema } from './applets/review/checklists';
+import { defaultMonitorRules, MonitorRulesSchema } from './applets/monitor/alerts';
 
 // Spec 02 §11. Settings is defined by this one schema, defaults included. Adding a key is a contract change (§12).
 
@@ -153,6 +154,21 @@ export const SettingsSchema = z.object({
   'review.mode': ReviewRoleSchema.default('qa'),
   // Deploy applet design §3.8: deploy runs kept locally per Project; older ones are pruned (the server's history isn't).
   'deploy.historyLimit': int(10, 10_000).default(200),
+  // Monitor applet design §4.13 (2.58.0): seconds between health samples while a window shows the server, minutes
+  // otherwise; servers checked at once; SSH sessions held open for monitoring (0 = open and close each check).
+  'monitor.focusedSeconds': int(15, 600).default(60),
+  'monitor.backgroundMinutes': int(1, 60).default(5),
+  'monitor.concurrency': int(1, 16).default(4),
+  'monitor.maxSessions': int(0, 64).default(16),
+  // §4.12 (D6): days and MiB of log lines kept per server, whichever comes first; which access-log lines are stored
+  // (every line still feeds the request metrics): none, 5xx errors, 4xx and 5xx, or all.
+  'monitor.logs.retentionDays': int(1, 90).default(7),
+  'monitor.logs.maxMiB': int(50, 4096).default(200),
+  'monitor.logs.accessLines': z.enum(['none', 'errors', '4xx', 'all']).default('errors'),
+  // §4.11: notifications per server per hour; the rest fold into one.
+  'monitor.notifications.perServerPerHour': int(1, 60).default(6),
+  // §4.11: each rule's switch and thresholds; each server can switch a rule off (monitor.rules.setForServer).
+  'monitor.rules': MonitorRulesSchema.default(defaultMonitorRules),
   // Capture and snapshot design §5.2–§5.3 (2.34.0): hours a site's requests are kept, MiB its records may take, and
   // KiB kept of each request and response body (0 = none).
   'capture.retentionHours': int(1, 168).default(24),
@@ -280,6 +296,15 @@ export const SYNC_SETTING_KEYS: readonly SettingKey[] = [
   'review.evidence.retentionDays',
   'review.mode',
   'deploy.historyLimit',
+  'monitor.focusedSeconds',
+  'monitor.backgroundMinutes',
+  'monitor.concurrency',
+  'monitor.maxSessions',
+  'monitor.logs.retentionDays',
+  'monitor.logs.maxMiB',
+  'monitor.logs.accessLines',
+  'monitor.notifications.perServerPerHour',
+  'monitor.rules',
   'capture.retentionHours',
   'capture.siteMiB',
   'capture.bodyKiB',

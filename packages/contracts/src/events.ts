@@ -5,6 +5,7 @@ import { CODE_EVENTS } from './applets/code/events';
 import { SITES_EVENTS } from './applets/sites/events';
 import { REVIEW_EVENTS } from './applets/review/events';
 import { DEPLOY_EVENTS } from './applets/deploy/events';
+import { MONITOR_EVENTS } from './applets/monitor/events';
 import { CAPTURE_EVENTS } from './capture';
 import { MCP_EVENTS } from './mcp';
 import { AI_EVENTS } from './ai';
@@ -141,6 +142,8 @@ export const CORE_EVENTS = {
   ...REVIEW_EVENTS,
   // Deploy applet design §3.8.
   ...DEPLOY_EVENTS,
+  // Monitor applet design §4.13 (WP 16.1).
+  ...MONITOR_EVENTS,
   // Capture and snapshot design §8.2 and §16.2.
   ...CAPTURE_EVENTS,
   ...SNAPSHOTS_EVENTS,
