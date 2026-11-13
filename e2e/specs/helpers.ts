@@ -1,5 +1,5 @@
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
-import type { ConnectionConfig } from '@suite/contracts';
+import type { ConnectionConfig, PromptRequest } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 
 import {
@@ -132,4 +132,18 @@ export async function recordClipboard(page: Page): Promise<() => Promise<string[
     navigator.clipboard.readText = () => Promise.resolve(copied.at(-1) ?? '');
   });
   return () => page.evaluate(() => [...(window as unknown as { __e2eCopied: string[] }).__e2eCopied]);
+}
+
+/**
+ * Confirms what the approval ladder asks this client, as a person would: a destructive step (removing a branch site)
+ * asks to confirm even on Local. Returns the unsubscribe.
+ */
+export function confirmPrompts(core: CoreClient): () => void {
+  return core.on('prompt.request', (request: PromptRequest) => {
+    if (request.kind === 'confirm')
+      void core.prompts.respond({
+        promptId: request.promptId,
+        response: { kind: 'confirm', confirmed: true, typedText: request.typed?.expected ?? '' },
+      });
+  });
 }
