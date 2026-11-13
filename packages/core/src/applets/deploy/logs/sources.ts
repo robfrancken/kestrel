@@ -9,6 +9,7 @@ import type {
 import { siteNames } from '#core/applets/deploy/changes/areas/site';
 import { deployPath, slug } from '#core/applets/deploy/changes/templates';
 import type { LogSource as ServerLogSource } from '#core/servers/logs/scripts';
+import { deployLivePath } from '../runner/layout';
 import type { UsableTarget } from '../targets';
 
 // An environment's logs (deploy Phase 4 plan §3.2, DEPLOY-39), from its project file and never from a path a window
@@ -28,7 +29,7 @@ export interface LogSource extends ServerLogSource<Extract<DeployLogUnavailableR
 
 /** Where Laravel writes its log: in the live release, or in the script strategy's checkout. */
 export const appLogFolder = (path: string, strategy: DeployStrategy): string =>
-  `${path}${strategy === 'script' ? '' : '/current'}/storage/logs`;
+  `${deployLivePath(path, strategy)}/storage/logs`;
 
 /** The environment's sources, in the order a window lists them; PHP-FPM's is the site's PHP version's. */
 export function logSources(target: Pick<UsableTarget, 'settings' | 'recipe'>): LogSource[] {

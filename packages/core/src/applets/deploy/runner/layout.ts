@@ -47,6 +47,11 @@ export function deployMetaDir(path: string, strategy: DeployStrategy): string {
   return `${parent}/.${brand.executableName}`;
 }
 
+/** Where the live release runs: `current` for releases, the checkout itself for the script strategy. */
+export function deployLivePath(path: string, strategy: DeployStrategy): string {
+  return strategy === 'script' ? path : `${path}/current`;
+}
+
 /** The app's `.env` (deploy Phase 2 plan §3.6): `shared/.env` for releases, the checkout's own for the script strategy. */
 export function deployEnvFile(path: string, strategy: DeployStrategy): string {
   return strategy === 'script' ? `${path}/.env` : `${path}/shared/.env`;

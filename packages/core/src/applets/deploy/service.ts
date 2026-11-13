@@ -20,6 +20,7 @@ import { releaseGates } from '#core/gates';
 import { runtimeInternals } from '#core/runtime/internals';
 import { onLifecycle } from '#core/runtime/lifecycle';
 import { registerEnvironmentTargets } from '#core/servers/environment-targets';
+import { registerServerApps } from '#core/servers/server-apps';
 import { probeServer } from '#core/servers/probe';
 import type { CoreServices, EventBus, OriginPort } from '#core/services';
 import { createServerAudits, type ServerAudits } from './audit/audit';
@@ -41,6 +42,7 @@ import { createProvisionPlanner } from './provision/plan';
 import { createProvisionRuns, type ProvisionRuns } from './provision/run';
 import { readRecipe, saveRecipe, suggestRecipe } from './recipe';
 import { approveRecipe, recipeUse, renderedApproval } from './recipe-approval';
+import { serverApps } from './server-apps';
 import { refusal } from './refusals';
 import { createDeployRepoKeys, type DeployRepoKeys } from './repo-key';
 import type { ServerDeployState } from './runner/types';
@@ -139,6 +141,16 @@ const services = new WeakMap<CoreServices, DeployService>();
 registerEnvironmentTargets((core, query) => {
   const { projects, protection } = runtimeInternals(core);
   return environmentTarget({ store: core.store, projects, protection }, query);
+});
+
+// Monitor applet design §3: deploy says which apps a Server runs, for any core, whether or not its deploy service has
+// started.
+registerServerApps((core, serverId) => {
+  const { projects, protection, servers } = runtimeInternals(core);
+  return serverApps(
+    { store: core.store, projects, protection, runner: deployBackend(servers).runner },
+    serverId,
+  );
 });
 
 export function deployService(core: CoreServices): DeployService {
