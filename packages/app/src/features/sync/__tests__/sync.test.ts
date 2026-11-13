@@ -63,6 +63,9 @@ describe('Settings → Sync: what each control drops', () => {
     await waitFor('shell.dialog', WAIT_MS);
     await click('shell.dialog.confirm');
     await until(() => byTestId('sync.state')?.textContent === t.state.off, 'sync is off');
+    // Settings v2 (board SetSync): the status is a card, its state a badge.
+    expect(byTestId('sync.status')?.getAttribute('data-slot')).toBe('card');
+    expect(byTestId('sync.state')?.getAttribute('data-slot')).toBe('badge');
   });
 
   it('asks before forgetting the passphrase, saying sync pauses, and Cancel keeps it', async () => {

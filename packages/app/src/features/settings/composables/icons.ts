@@ -1,19 +1,27 @@
 import type { SettingKey } from '@suite/contracts';
 import {
+  Activity,
   Bell,
   CaseUpper,
   Bot,
+  CircleSlash,
+  Camera,
+  Braces,
   Code,
   Download,
   Flag,
+  Gauge,
   History,
   LayoutGrid,
+  Layers,
   List,
   ListOrdered,
   Play,
   RotateCw,
   Rows3,
+  ScrollText,
   Globe,
+  HardDrive,
   Keyboard,
   Lock,
   Network,
@@ -32,6 +40,7 @@ import {
   Type,
   UserRound,
   WrapText,
+  Wrench,
   Zap,
 } from '@lucide/vue';
 import type { Component } from 'vue';
@@ -80,6 +89,27 @@ const ROWS: Partial<Readonly<Record<SettingKey, Component>>> = {
   'editor.formatKeywordCase': CaseUpper,
   'query.stopOnError': Square,
   'query.statementTimeoutSeconds': Timer,
+  'grid.fontFamily': Type,
+  'grid.fontSize': Type,
+  'grid.nullText': CircleSlash,
+  'grid.pageSize': Rows3,
+  'grid.rowNumbers': ListOrdered,
+  'grid.alternateRows': Rows3,
+  'query.maxResultRows': Rows3,
+  'connections.connectTimeoutSeconds': Timer,
+  'connections.sshKeepaliveSeconds': Activity,
+  'connections.maxSessions': Layers,
+  'history.retentionDays': History,
+  'history.maxEntries': History,
+  'snapshots.maxGiB': HardDrive,
+  'snapshots.autoKeep': Camera,
+  'transfer.toolPaths': Wrench,
+  'query.parameterStyles': Braces,
+  'code.phpBinary': SquareCode,
+  'code.timeoutSeconds': Timer,
+  'code.history.maxRuns': History,
+  'code.history.keepOutput': ScrollText,
+  'code.lens.slowQueryMs': Gauge,
 };
 
 /** A group's icon, by its heading's locale key; a group without one takes its page's. */
@@ -95,6 +125,9 @@ const GROUPS: Readonly<Record<string, Component>> = {
   'settings.heading.text': Type,
   'settings.heading.typing': PenLine,
   'settings.heading.runSql': Play,
+  'code.settings.heading.running': Play,
+  'code.settings.heading.history': History,
+  'code.settings.heading.queries': Gauge,
 };
 
 export const rowIcon = (key: SettingKey): Component | undefined => ROWS[key];

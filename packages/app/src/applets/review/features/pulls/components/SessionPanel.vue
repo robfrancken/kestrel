@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { BUILT_IN_CHECKLIST, type ChecklistChoice } from '@suite/contracts';
-import { ArrowLeft, GitPullRequest } from '@lucide/vue';
+import { ArrowLeft, Check, GitPullRequest, Search } from '@lucide/vue';
 import {
   CommonAvatar,
   CommonAvatarFallback,
@@ -32,18 +32,23 @@ import {
   headMoved,
   preflightNotice,
   resultCounts,
+  resultsLabel,
   sha7,
 } from '../composables/model';
 import { useEvidenceStore } from '../stores/evidence';
+import { useExploreStore } from '../stores/explore';
 import { useReviewStore } from '../stores/review';
 import { useSessionStore } from '../stores/session';
 import { useBranchSiteStore } from '../stores/site';
 import ChecklistPicker from './ChecklistPicker.vue';
 import ChecklistSection from './ChecklistSection.vue';
 import ExplorePanel from './ExplorePanel.vue';
+import ExploreTimer from './ExploreTimer.vue';
 import FindingsSection from './FindingsSection.vue';
 import ModePicker from './ModePicker.vue';
 import PreflightBanners from './PreflightBanners.vue';
+import ResultBadges from './ResultBadges.vue';
+import ResultsBar from './ResultsBar.vue';
 import SessionMore from './SessionMore.vue';
 import TargetBar from './TargetBar.vue';
 import WindowStrip from './WindowStrip.vue';
@@ -68,6 +73,7 @@ const ht = useHostText();
 const store = useReviewStore();
 const sessions = useSessionStore();
 const evidence = useEvidenceStore();
+const explore = useExploreStore();
 const sites = useBranchSiteStore();
 
 const session = computed(() => sessions.session);
@@ -129,29 +135,8 @@ const notice = computed(() => {
 });
 
 const latest = computed(() => session.value?.submissions.at(-1) ?? null);
-/** How far the checklist got, as a sentence and as the bar's label. */
+/** How far the checklist got. */
 const counts = computed(() => resultCounts(session.value?.steps ?? []));
-const barLabel = computed(() => {
-  const parts = (['pass', 'fail', 'blocked', 'na', 'left'] as const)
-    .filter((key) => counts.value[key] > 0)
-    .map((key) => t(`review.steps.${key}`, { n: counts.value[key] }));
-  return new Intl.ListFormat(locale.value, { type: 'unit' }).format(parts);
-});
-/** The bar's segments, in the order the board draws them: passed, failed, blocked, not applicable, then to do. */
-const SEGMENTS = [
-  { key: 'pass', colour: 'bg-success' },
-  { key: 'fail', colour: 'bg-danger' },
-  { key: 'blocked', colour: 'bg-warning' },
-  { key: 'na', colour: 'bg-text-3' },
-  { key: 'left', colour: 'bg-neutral-soft' },
-] as const;
-/** The tested results as badges beside the ring. */
-const BADGES = [
-  { key: 'pass', tone: 'success' },
-  { key: 'fail', tone: 'danger' },
-  { key: 'blocked', tone: 'warning' },
-  { key: 'na', tone: 'neutral' },
-] as const;
 /** The author's initials, for the avatar: the login is the name the host gives. */
 const initials = (login: string): string => login.slice(0, 2).toUpperCase();
 
@@ -212,7 +197,8 @@ const finish = (): void => store.runCommand('review.finish');
       >
         <template #lead>
           <CommonIconTile applet="review" :size="44">
-            <GitPullRequest aria-hidden="true" />
+            <Search v-if="session?.explore" aria-hidden="true" />
+            <GitPullRequest v-else aria-hidden="true" />
           </CommonIconTile>
         </template>
         <template #breadcrumb>
@@ -258,7 +244,10 @@ const finish = (): void => store.runCommand('review.finish');
                 ><span class="sr-only">{{ t('review.session.testedLabel') }} </span
                 >{{ sha7(session.testedSha) }}</CommonChip
               >
-              <CommonBadge tone="info" :dot="false" data-testid="review.session.mode">{{
+              <CommonChip v-if="session.explore" data-testid="review.explore.noteCount">{{
+                t('review.explore.noteCount', { n: explore.notes.length }, explore.notes.length)
+              }}</CommonChip>
+              <CommonBadge v-else tone="info" :dot="false" data-testid="review.session.mode">{{
                 t(`review.mode.${session.mode}`)
               }}</CommonBadge>
               <CommonBadge
@@ -285,12 +274,14 @@ const finish = (): void => store.runCommand('review.finish');
           </div>
         </template>
         <template v-if="session" #actions>
+          <ExploreTimer v-if="session.explore" :session="session" :read-only="readOnly" />
           <CommonButton
             :variant="runFirst ? 'outline' : 'default'"
             :disabled-reason="readOnly ? t('review.why.superseded') : undefined"
-            data-testid="review.finish"
+            :data-testid="session.explore ? 'review.explore.wrapUp' : 'review.finish'"
             @click="finish"
           >
+            <Check v-if="session.explore" class="size-3.5" aria-hidden="true" />
             {{ session.explore ? t('review.explore.wrapUpOpen') : t('review.finish.open') }}
             <ShortcutHint command-id="review.finish" />
           </CommonButton>
@@ -399,21 +390,11 @@ const finish = (): void => store.runCommand('review.finish');
       />
 
       <template v-if="session">
-        <div
+        <ResultsBar
           v-if="!session.explore && counts.total > 0"
-          role="img"
-          :aria-label="barLabel"
-          class="bg-neutral-soft flex h-1 gap-0.5 overflow-hidden rounded-full"
+          :counts="counts"
           data-testid="review.checklist.bar"
-        >
-          <span
-            v-for="segment in SEGMENTS.filter((s) => counts[s.key] > 0)"
-            :key="segment.key"
-            class="h-full"
-            :class="segment.colour"
-            :style="{ flexGrow: counts[segment.key] }"
-          />
-        </div>
+        />
         <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
           <div class="grid min-w-0 gap-4">
             <WindowStrip />
@@ -431,7 +412,7 @@ const finish = (): void => store.runCommand('review.finish');
                 :max="counts.total"
                 :size="52"
                 applet="review"
-                :aria-label="barLabel"
+                :aria-label="resultsLabel(counts, t, locale)"
               />
               <div class="grid min-w-0 gap-1.5">
                 <p class="text-text font-semibold" data-testid="review.checklist.progress">
@@ -439,16 +420,7 @@ const finish = (): void => store.runCommand('review.finish');
                     t('review.checklist.progress', { done: counts.total - counts.left, total: counts.total })
                   }}
                 </p>
-                <div class="flex flex-wrap gap-1.5">
-                  <template v-for="badge in BADGES" :key="badge.key">
-                    <CommonBadge
-                      v-if="counts[badge.key] > 0"
-                      :tone="badge.tone"
-                      :data-testid="`review.session.count.${badge.key}`"
-                      >{{ t(`review.steps.${badge.key}`, { n: counts[badge.key] }) }}</CommonBadge
-                    >
-                  </template>
-                </div>
+                <ResultBadges :counts="counts" prefix="review.session.count" />
               </div>
             </CommonCard>
             <TargetBar :session="session" />

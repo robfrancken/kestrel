@@ -376,8 +376,8 @@
       "deploy": "Deploy {sha}…",
       "choice": {
         "approve": "It works",
-        "requestChanges": "It needs changes",
-        "comment": "Just leave a note"
+        "requestChanges": "Needs changes",
+        "comment": "Just a note"
       },
       "previewToggle": "See exactly what’s posted"
     },
@@ -480,23 +480,27 @@
       "forward": "Forward in the review window",
       "reload": "Reload the review window’s page",
       "go": "Go",
-      "capture": "Capture",
+      "capture": "Screenshot",
       "close": "Close the review window",
-      "blocked": "Blocked ({n})",
+      "blocked": "{n} host blocked | {n} hosts blocked",
       "blockedLabel": "Hosts the page tried to reach",
       "tries": "{n} try | {n} tries",
       "allow": "Allow for this window",
       "remember": "Always allow for {repository}",
       "service": "This looks like a database or service, not a site.",
       "openInBrowser": "Open in browser",
-      "notCovered": "This window may not reach {host} yet. Allow it from Blocked first.",
+      "notCovered": "This window may not reach {host} yet. Allow it from the blocked hosts first.",
       "crashed": "The page stopped responding.",
       "error": {
         "open": "Couldn't open the review window",
         "navigate": "Couldn't go to that address",
         "allow": "Couldn't allow the host",
         "close": "Couldn't close the review window"
-      }
+      },
+      "secure": "Secure connection",
+      "step": "{number} · step {step}",
+      "finding": "File a finding",
+      "allowSome": "Allow…"
     },
     "capture": {
       "taken": "Captured for “{step}”",
@@ -561,18 +565,16 @@
       "screenshots": "Screenshots and captures",
       "notes": "Notes ({n})",
       "kind": {
-        "bug": "Bug",
+        "bug": "Finding",
         "question": "Question",
         "idea": "Idea",
         "note": "Note"
       },
       "note": {
-        "add": "New note",
         "kindLabel": "Kind",
         "textLabel": "The note",
-        "placeholder": "What did you find? ⌘↵ adds it.",
-        "cancel": "Cancel",
-        "save": "Add note",
+        "placeholder": "What did you notice?",
+        "save": "Add",
         "remove": "Delete the note",
         "rowLabel": "{kind} at {at}. 1 to 4 change its kind."
       },
@@ -605,12 +607,16 @@
         "remove": "Couldn’t delete the note",
         "preview": "Couldn’t preview the wrap-up",
         "post": "Couldn’t post the wrap-up"
-      }
+      },
+      "noteCount": "{n} note | {n} notes",
+      "ring": "{spent}/{box}",
+      "min": "min",
+      "timerLabel": "Time spent of the time box"
     },
     "overlay": {
       "label": "Mock-up overlay",
       "pick": "Overlay a mock-up…",
-      "replace": "Another mock-up…",
+      "replace": "Pick another",
       "opacity": "Opacity",
       "offsetText": "{x}, {y} px",
       "follow": "Follow the page",
@@ -619,7 +625,19 @@
       "show": "Show",
       "remove": "Remove",
       "keys": "The arrow keys nudge it by a pixel, Shift by 10. O hides or shows it.",
-      "error": "Couldn’t show the mock-up"
+      "error": "Couldn’t show the mock-up",
+      "title": "Overlay",
+      "normal": "Normal",
+      "blend": "How the mock-up blends with the page",
+      "nudge": "nudge",
+      "tenPx": "10 px",
+      "toggleKey": "toggle",
+      "percent": "{n}%",
+      "key": {
+        "nudge": "←→",
+        "shift": "⇧",
+        "toggle": "O"
+      }
     },
     "gitlab": {
       "account": {
@@ -874,7 +892,8 @@
       "blocked": "{n} blocked",
       "na": "{n} not applicable",
       "left": "{n} to go",
-      "untested": "{n} wasn’t tested | {n} weren’t tested"
+      "untested": "{n} wasn’t tested | {n} weren’t tested",
+      "notTested": "{n} not tested"
     }
   },
   "settings": {

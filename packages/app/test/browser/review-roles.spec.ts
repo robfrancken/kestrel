@@ -124,7 +124,6 @@ test('explores #128: the timer, notes by keyboard, and a wrap-up previewed exact
 test('has no serious axe violations in an exploratory session and its wrap-up', async ({ page }) => {
   await openPull(page);
   await startExploring(page);
-  await page.getByTestId('review.explore.note.add').click();
   await page.getByTestId('review.explore.note.text').fill('A question about rounding');
   await page.getByTestId('review.explore.note.save').click();
   const serious = async (include: string): Promise<string[]> =>
@@ -147,7 +146,6 @@ for (const [theme, kind] of [
     const pickTheme = kind === 'dark' ? 'appearance.darkTheme' : 'appearance.lightTheme';
     await openPull(page, { 'appearance.theme': kind, [pickTheme]: theme });
     await startExploring(page);
-    await page.getByTestId('review.explore.note.add').click();
     await page.getByTestId('review.explore.note.text').fill('Refunding 0.10 twice leaves 0.01 behind');
     await page.getByTestId('review.explore.note.save').click();
     await expect(page.locator('[data-testid^="review.explore.note."][data-kind]')).toHaveCount(1);

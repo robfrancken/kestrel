@@ -315,7 +315,6 @@
     "logs": {
       "process": "Process",
       "view": "Log of {key}",
-      "follow": "Follow",
       "copy": "Copy",
       "clear": "Delete log…",
       "clearTitle": "Delete the log of {process}?",
@@ -990,7 +989,8 @@
       },
       "native": {
         "title": "Native services",
-        "open": "Native services"
+        "open": "Native services",
+        "envPoints": ".env points here"
       },
       "closeLogsOf": "Close the logs of {name}"
     },
@@ -1277,7 +1277,8 @@
       "viaShare": "Shared visitor",
       "more": "Load more",
       "pick": "Pick a request to see it whole.",
-      "part": "A file, {file} ({type}, {size} bytes): kept as its name only"
+      "part": "A file, {file} ({type}, {size} bytes): kept as its name only",
+      "nPlusOneHint": "{n} query ran once per row: load them together to make it one query | {n} queries ran once per row: load them together to make it one query"
     },
     "parity": {
       "title": "Compare {site} with {environment}",
