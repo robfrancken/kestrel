@@ -45,7 +45,7 @@ test('the switcher truncates a long name, collapses to an icon in a narrow windo
   await page.getByTestId('shell.dialog.confirm').click();
   await page.getByTestId('projects.openFolder.name').fill(LONG);
   await page.getByTestId('projects.environments.name.local').fill('Production with a long environment name');
-  await page.getByTestId('projects.environments.tag.local').selectOption('production');
+  await page.getByTestId('projects.environments.tag.local.production').click();
   await page.getByTestId('projects.openFolder.create').click();
   await expect(page.getByTestId('projects.openFolder')).toBeHidden();
 

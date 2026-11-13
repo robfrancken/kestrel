@@ -4,11 +4,27 @@ import {
   type ManagedRuntime,
   type ManagedRuntimeKind,
 } from '@suite/contracts';
+import { Cloud, Cpu, Database, Layers, Mail, Zap, type LucideIcon } from '@lucide/vue';
+import type { CommonStatusTone } from '@suite/ui-kit';
 
 // The runtimes panel's words and order (local sites Phase 3 plan §3.1): one row per manifest build or installed
 // runtime, grouped by kind in the contract's order, newest first within a kind, and a download's progress in words.
 
 type T = (key: string, params?: Record<string, unknown>) => string;
+
+/** Each kind's tile (UI design pass v2, boards OutRuntimes and OutNative). */
+export const RUNTIME_TILES: Readonly<
+  Record<ManagedRuntimeKind, { icon: LucideIcon; tone: CommonStatusTone }>
+> = {
+  php: { icon: Cpu, tone: 'info' },
+  node: { icon: Zap, tone: 'success' },
+  mysql: { icon: Database, tone: 'warning' },
+  mariadb: { icon: Database, tone: 'warning' },
+  postgres: { icon: Database, tone: 'info' },
+  redis: { icon: Layers, tone: 'danger' },
+  mailpit: { icon: Mail, tone: 'info' },
+  cloudflared: { icon: Cloud, tone: 'warning' },
+};
 
 /** A runtime's identity: what progress events and the store key by. */
 export const runtimeKey = (runtime: Pick<ManagedRuntime, 'kind' | 'version'>): string =>

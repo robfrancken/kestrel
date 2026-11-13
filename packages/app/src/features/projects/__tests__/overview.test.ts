@@ -237,20 +237,19 @@ describe('the Projects page', () => {
   it('names the select Environment and warns, then asks on Save, when a tag gets looser', async () => {
     await overviewOf(PROJECT_IDS.shop);
     await click('projects.overview.editEnvironments');
-    const select = (await waitFor('projects.environments.tag.production')) as HTMLSelectElement;
+    // UI design pass v2, board ProjEnvs: the level is a segmented control, with the protection it gives as a badge.
+    const select = await waitFor('projects.environments.tag.production');
     expect(select.getAttribute('aria-label')).toBe('Environment level');
+    expect(byTestId('projects.environments.protection.production')?.textContent?.trim()).toBe('Read-only');
     expect(byTestId('projects.environments.tagHelp')?.textContent).toContain('how careful');
     expect(byTestId('projects.environments.looser.production')).toBeNull();
 
     // Local → Staging is stricter: no warning.
-    const local = byTestId('projects.environments.tag.local') as HTMLSelectElement;
-    local.value = 'staging';
-    local.dispatchEvent(new Event('change', { bubbles: true }));
+    await click('projects.environments.tag.local.staging');
     await settle(20);
     expect(byTestId('projects.environments.looser.local')).toBeNull();
 
-    select.value = 'development';
-    select.dispatchEvent(new Event('change', { bubbles: true }));
+    await click('projects.environments.tag.production.development');
     await waitFor('projects.environments.looser.production');
     void click('projects.environments.save');
     const dialog = await waitFor('shell.dialog');

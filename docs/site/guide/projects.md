@@ -9,7 +9,7 @@ Projects are personal: they live on your computer. A team can share a Project's 
 1. Click the Project picker at the left of the title bar (it reads **No Project** until you choose one) and choose **Open a project folder…**. You can also click **Open a project folder…** on [Home](./home.md), or run **Open a project folder…** from the command palette.
 2. Choose the codebase's folder.
 3. {brand} looks at the folder and shows what it found. Check the **Name**.
-4. Set up its **Environments**: give each a name and an **Environment** (local, development, testing, staging or production), which says how careful {brand} is there. A new Project starts with one, **Local**; **Add environment** adds another. If the folder already has a project file, the dialog says so instead: the file brings its own environments. A project file that can't be read stays untouched, and the Project starts with one **Local** environment until it's fixed.
+4. Set up its **Environments**: give each a name and an **Environment** (local, development, testing, staging or production), which says how careful {brand} is there. A new Project starts with one, **Local**; **Add an environment** adds another. If the folder already has a project file, the dialog says so instead: the file brings its own environments. A project file that can't be read stays untouched, and the Project starts with one **Local** environment until it's fixed.
 5. Click **Open as Project**.
 
 <DocsScreenshot name="open-folder" alt="The Open a project folder dialog for /Users/dev/Code/blog, with its name, what was detected in the folder and one Local environment" caption="Open a project folder" />
@@ -78,7 +78,7 @@ If a Project's folder is moved or deleted, the switcher says **Folder missing** 
 
 ## Editing environments
 
-Click **Edit environments** on the Project's page, or **Edit environments…** in the environment switcher. Each environment has a name and a tag; change them, **Add environment**, or remove one with its bin button. Then click **Save**.
+Click **Edit environments** on the Project's page, or **Edit environments…** in the environment switcher. Each environment is a card with a bar in its colour, its name, the protection its tag gives (**Runs freely**, **Asks first** or **Read-only**) and its tag as a row of choices (Local, Development, Testing, Staging, Production); change them, **Add an environment**, or remove one with its bin button. Then click **Save**, at the top beside **Cancel**. With a project file, your team gets the same environments when they pull.
 
 <DocsScreenshot name="projects-environments" alt="The Environments editor on the Projects overview, with Local, Staging and Production rows, each with a name, a tag and a remove button, and Add environment" caption="Editing environments" light-only />
 

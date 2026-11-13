@@ -34,6 +34,21 @@ async function type(testId: string, value: string): Promise<void> {
 }
 
 describe('pickers', () => {
+  it('finds a Project by name, and marks a broken project file (board ShellProject v2)', async () => {
+    app = await mountProjects();
+    await until(() => useProjectsStore().projects.length === 3);
+    await openMenu('projects.picker.trigger');
+    const shop = await waitFor(`projects.picker.project.${PROJECT_IDS.shop}`);
+    expect(shop.querySelector('[data-slot="icon-tile"]')).not.toBeNull();
+    expect(byTestId(`projects.picker.project.${PROJECT_IDS.broken}.fileError`)?.textContent?.trim()).toBe(
+      'File error',
+    );
+    await type('projects.picker.find', 'brok');
+    expect(byTestId(`projects.picker.project.${PROJECT_IDS.shop}`)).toBeNull();
+    expect(byTestId(`projects.picker.project.${PROJECT_IDS.broken}`)).not.toBeNull();
+    expect(byTestId('projects.picker.none')?.textContent).toContain('loose things');
+  });
+
   it('start on No Project, list the Projects, and switch Project and environment', async () => {
     app = await mountProjects();
     await until(() => useProjectsStore().projects.length === 3);

@@ -49,7 +49,7 @@ test('a Project: environments, links, the accent, the project file and a missing
   await expect(page.getByTestId('projects.openFolder.name')).toHaveValue('shop');
   await page.getByTestId('projects.environments.add').click();
   await page.getByTestId('projects.environments.name.new-environment').fill('Production');
-  await page.getByTestId('projects.environments.tag.new-environment').selectOption('production');
+  await page.getByTestId('projects.environments.tag.new-environment.production').click();
   await page.getByTestId('projects.openFolder.create').click();
   await expect(page.getByTestId('projects.picker.trigger')).toContainText('shop');
   await expect(page.getByTestId('projects.environment.trigger')).toHaveAccessibleName(

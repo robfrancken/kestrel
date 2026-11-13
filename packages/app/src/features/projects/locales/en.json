@@ -19,6 +19,9 @@
       "none": "No Project",
       "noneYet": "No project yet",
       "missing": "Folder missing",
+      "find": "Find a project",
+      "fileError": "File error",
+      "noneHint": "loose things",
       "projects": "Projects",
       "environments": "Environments",
       "projectLabel": "Project: {name}",
@@ -50,7 +53,7 @@
       "tag": "Environment level",
       "tagHelp": "Environment: how careful {brand} is before risky actions on everything linked to it, from Local to Production. Saved with the Project, and in its project file when it has one.",
       "newName": "New environment",
-      "add": "Add environment",
+      "add": "Add an environment",
       "remove": "Remove {name}",
       "removeTip": "Remove {name}: Save asks before it goes, and names what is linked to it",
       "removeLast": "A Project keeps at least one environment",
@@ -59,7 +62,8 @@
       "removeNoLinks": "Nothing is linked to it.",
       "removeConfirm": "Remove",
       "saveUnnamed": "Give every environment a name to save.",
-      "saveNone": "Add an environment to save."
+      "saveNone": "Add an environment to save.",
+      "shared": "Your team gets the same environments when they pull."
     },
     "looser": {
       "warning": "Looser than before: {brand} asks less before risky actions here.",
