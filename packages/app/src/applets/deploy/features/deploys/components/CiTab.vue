@@ -1,7 +1,17 @@
 <script setup lang="ts">
 import type { DeployTarget } from '@suite/contracts';
-import { Check, Circle } from '@lucide/vue';
-import { CommonButton, CommonNotice, CommonSettingRow, CommonSwitch } from '@suite/ui-kit';
+import { Check, Circle, Zap } from '@lucide/vue';
+import {
+  CommonBadge,
+  CommonButton,
+  CommonCard,
+  CommonChip,
+  CommonIconTile,
+  CommonListCard,
+  CommonMoreFold,
+  CommonNotice,
+  CommonSwitch,
+} from '@suite/ui-kit';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -97,6 +107,10 @@ function onSwitch(next: boolean): void {
   else if (!next && on.value) void ci.propose('revoke');
 }
 const showFile = shallowRef(false);
+/** The set-up steps done of three: the key on the Server and the workflow file; the CI secret is the user's to add. */
+const stepsDone = computed(
+  () => (status.value?.state === 'none' ? 0 : 1) + (workflow.value?.state === 'ours' ? 1 : 0),
+);
 const canWrite = computed(
   () => canChange.value && (workflow.value?.state === 'absent' || workflow.value?.state === 'stale'),
 );
@@ -104,34 +118,42 @@ const canWrite = computed(
 
 <template>
   <div class="grid gap-6" data-testid="deploy.ci">
-    <CommonSettingRow
-      :label="t('deploy.ci.switch', { branch: target.settings?.branch ?? '' })"
-      :help="t('deploy.ci.switchHelp', { server })"
-      :details-label="t('deploy.ci.details')"
-      data-testid="deploy.ci.row"
-    >
-      <template #default="{ id, describedBy }">
-        <CommonSwitch
-          v-if="status && switchable"
-          :id="id"
-          :aria-describedby="switchOff ? `${describedBy} deploy-ci-switch-off` : describedBy"
-          :aria-disabled="switchOff ? 'true' : undefined"
-          :model-value="on"
-          :data-testid="on ? 'deploy.ci.revoke' : 'deploy.ci.install'"
-          @update:model-value="onSwitch"
-        />
-        <span v-if="switchOff" id="deploy-ci-switch-off" class="sr-only">{{ switchOff }}</span>
-      </template>
-      <template #details>
-        <p class="text-text-2 text-xs">
-          {{ t('deploy.ci.intro', { server, branch: target.settings?.branch ?? '' }) }}
+    <CommonCard class="flex-row items-start gap-3 px-4 py-4" data-testid="deploy.ci.row">
+      <CommonIconTile :size="44" applet="deploy"><Zap aria-hidden="true" /></CommonIconTile>
+      <div class="grid min-w-0 flex-1 gap-1.5">
+        <label id="deploy-ci-switch-label" for="deploy-ci-switch" class="text-text font-semibold">{{
+          t('deploy.ci.switch', { branch: target.settings?.branch ?? '' })
+        }}</label>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <CommonChip>{{ t('deploy.ci.provider') }}</CommonChip>
+          <CommonBadge tone="warning" :title="t('deploy.ci.gate')">{{
+            t('deploy.ci.skipsGate')
+          }}</CommonBadge>
+        </div>
+        <p id="deploy-ci-switch-help" class="text-text-2 text-xs">
+          {{ t('deploy.ci.switchHelp', { server }) }}
         </p>
-      </template>
-    </CommonSettingRow>
-    <!-- The plan says it again, beside what it changes. -->
-    <p v-if="!ci.plan.value" class="text-text-3 -mt-3 text-xs" data-testid="deploy.ci.gate">
-      {{ t('deploy.ci.gate') }}
-    </p>
+        <!-- The plan says it again, beside what it changes. -->
+        <p v-if="!ci.plan.value" class="text-text-3 text-xs" data-testid="deploy.ci.gate">
+          {{ t('deploy.ci.gate') }}
+        </p>
+        <CommonMoreFold :label="t('deploy.ci.details')" data-testid="deploy.ci.row.details">
+          <p class="text-text-2 text-xs">
+            {{ t('deploy.ci.intro', { server, branch: target.settings?.branch ?? '' }) }}
+          </p>
+        </CommonMoreFold>
+      </div>
+      <CommonSwitch
+        v-if="status && switchable"
+        id="deploy-ci-switch"
+        :aria-describedby="switchOff ? 'deploy-ci-switch-help deploy-ci-switch-off' : 'deploy-ci-switch-help'"
+        :aria-disabled="switchOff ? 'true' : undefined"
+        :model-value="on"
+        :data-testid="on ? 'deploy.ci.revoke' : 'deploy.ci.install'"
+        @update:model-value="onSwitch"
+      />
+      <span v-if="switchOff" id="deploy-ci-switch-off" class="sr-only">{{ switchOff }}</span>
+    </CommonCard>
 
     <CommonNotice v-if="ci.notice.value" :tone="ci.notice.value.tone" data-testid="deploy.ci.notice">
       {{ ci.notice.value.text }}
@@ -194,11 +216,19 @@ const canWrite = computed(
         @cancel="ci.cancel"
       />
 
-      <section v-if="status.state !== 'none'" class="grid gap-1" aria-labelledby="deploy-ci-setup">
-        <h3 id="deploy-ci-setup" class="text-text-3 text-xs font-medium">{{ t('deploy.ci.setUp') }}</h3>
-        <ul class="divide-line-faint grid divide-y">
-          <li class="flex min-h-12 items-center gap-3 py-2" data-testid="deploy.ci.step.key">
-            <Check class="text-success size-4 shrink-0" aria-hidden="true" />
+      <CommonListCard
+        v-if="status.state !== 'none'"
+        :title="t('deploy.ci.setUp')"
+        data-testid="deploy.ci.setup"
+      >
+        <template #action>
+          <CommonBadge tone="info" :dot="false">{{
+            t('deploy.ci.stepsDone', { n: stepsDone, total: 3 })
+          }}</CommonBadge>
+        </template>
+        <ul class="grid gap-0.5 px-1">
+          <li class="flex min-h-12 items-center gap-3 px-2 py-2" data-testid="deploy.ci.step.key">
+            <CommonIconTile :size="30" tone="success"><Check aria-hidden="true" /></CommonIconTile>
             <span class="grid min-w-0 flex-1">
               <span class="text-text">{{ t('deploy.ci.keyStep', { server }) }}</span>
               <span class="text-text-3 truncate text-xs"
@@ -232,14 +262,12 @@ const canWrite = computed(
               >{{ t('deploy.ci.rotate') }}</CommonButton
             >
           </li>
-          <li v-if="workflow" class="grid gap-2 py-2" data-testid="deploy.ci.workflow">
+          <li v-if="workflow" class="grid gap-2 px-2 py-2" data-testid="deploy.ci.workflow">
             <div class="flex min-h-8 items-center gap-3">
-              <Check
-                v-if="workflow.state === 'ours'"
-                class="text-success size-4 shrink-0"
-                aria-hidden="true"
-              />
-              <Circle v-else class="text-text-3 size-4 shrink-0 p-0.5" aria-hidden="true" />
+              <CommonIconTile :size="30" :tone="workflow.state === 'ours' ? 'success' : 'neutral'">
+                <Check v-if="workflow.state === 'ours'" aria-hidden="true" />
+                <Circle v-else aria-hidden="true" />
+              </CommonIconTile>
               <span class="grid min-w-0 flex-1">
                 <span class="text-text"
                   ><code class="font-mono text-xs" data-testid="deploy.ci.workflow.path">{{
@@ -272,12 +300,12 @@ const canWrite = computed(
             </div>
             <p
               v-if="workflow.state === 'foreign'"
-              class="text-text-2 pl-7 text-xs"
+              class="text-text-2 pl-[42px] text-xs"
               data-testid="deploy.ci.workflow.foreign"
             >
               {{ t('deploy.ci.workflow.foreign') }}
             </p>
-            <p v-if="canWrite" class="text-text-3 pl-7 text-xs">
+            <p v-if="canWrite" class="text-text-3 pl-[42px] text-xs">
               {{ t('deploy.ci.workflow.body', { path: workflow.path }) }}
             </p>
             <!-- Focusable, so the keyboard can scroll a long workflow. -->
@@ -288,15 +316,18 @@ const canWrite = computed(
               data-testid="deploy.ci.workflow.text"
               >{{ workflowText }}</pre>
           </li>
-          <li class="flex min-h-12 items-center gap-3 py-2" data-testid="deploy.ci.step.secret">
-            <Circle class="text-text-3 size-4 shrink-0 p-0.5" aria-hidden="true" />
+          <li
+            class="bg-applet-deploy/5 flex min-h-12 items-center gap-3 rounded-[10px] px-2 py-2"
+            data-testid="deploy.ci.step.secret"
+          >
+            <CommonIconTile :size="30" applet="deploy"><Circle aria-hidden="true" /></CommonIconTile>
             <span class="text-text min-w-0 flex-1"
               >{{ t('deploy.ci.secretStep') }}
               <code class="font-mono text-xs" data-testid="deploy.ci.variable">{{ variable }}</code></span
             >
           </li>
         </ul>
-      </section>
+      </CommonListCard>
       <p
         v-if="busyOff"
         id="deploy-ci-busy"

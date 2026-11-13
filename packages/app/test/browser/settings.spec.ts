@@ -49,7 +49,7 @@ test('opens with Mod+, searches, changes and resets a setting, and toggles the t
 
   await search(page, '');
   await page.getByTestId('settings.sections.appearance').click();
-  await page.getByTestId('settings.setting.appearance.theme.control').selectOption('dark');
+  await page.getByTestId('settings.setting.appearance.theme.control.dark').click();
   await expect(page.locator('html')).toHaveClass(/dark/);
   await page.screenshot({ path: testInfo.outputPath('settings-dark.png') });
   await page.keyboard.press('Escape');

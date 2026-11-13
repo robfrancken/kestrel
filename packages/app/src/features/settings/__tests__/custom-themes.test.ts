@@ -114,7 +114,8 @@ describe('custom theme cards', () => {
   it('pick a custom theme like a built-in one', async () => {
     app = await openAppearance('themes');
     await until(() => card('custom:midnight') !== null);
-    await typeInto(byTestId('settings.setting.appearance.theme.control'), 'dark');
+    byTestId('settings.setting.appearance.theme.control.dark')?.click();
+    await settle();
     card('custom:midnight')?.click();
     await until(() => document.documentElement.dataset['theme'] === 'custom:midnight');
     expect(app.mock.state.settings['appearance.darkTheme']).toBe('custom:midnight');

@@ -23,6 +23,7 @@ describe('@suite/ui-kit entry', () => {
       'CommonListCard',
       'CommonListRow',
       'CommonProgressRing',
+      'CommonSegmented',
       'CommonSparkline',
       'CommonStatTile',
     ] as const)

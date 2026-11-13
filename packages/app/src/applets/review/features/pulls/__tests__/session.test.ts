@@ -37,9 +37,12 @@ describe('the pull request list', () => {
   it("lists the Project's repository's open pull requests, grouped and filtered", async () => {
     app = await mountReview();
     await waitFor('review.pulls.item.128');
-    expect(byTestId('review.pulls.status')?.textContent).toBe(
-      '4 open in acme/shop on GitHub. 2 are waiting for you.',
-    );
+    // UI design pass v2, board AirList: the repository and its host as chips, how many are open, and the stat tiles.
+    expect(byTestId('review.pulls.status')?.textContent).toContain('acme/shop');
+    expect(byTestId('review.pulls.status')?.textContent).toContain('GitHub');
+    expect(byTestId('review.pulls.status')?.textContent).toContain('4 open');
+    expect(byTestId('review.pulls.stat.waiting')?.textContent).toContain('2');
+    expect(byTestId('review.pulls.stat.waiting')?.textContent).toContain('1 asks you');
     // Waiting for you: #128 asks for a review, #131 has new commits since ana approved it. Then everything else.
     expect(items()).toEqual([
       'review.pulls.item.128',
@@ -49,11 +52,14 @@ describe('the pull request list', () => {
     ]);
     expect(byTestId('review.pulls.group.waiting')?.textContent).toContain('Waiting for you');
     expect(byTestId('review.pulls.item.128.action')?.textContent).toBe('Start testing');
-    expect(byTestId('review.pulls.item.131')?.textContent).toContain('from a fork');
-    expect(byTestId('review.pulls.item.131')?.textContent).toContain('new commits since you tested it');
+    expect(byTestId('review.pulls.item.131')?.textContent).toContain('fork:');
+    expect(byTestId('review.pulls.item.131.reason')?.textContent).toContain('New commits');
+    expect(byTestId('review.pulls.item.131.reason')?.getAttribute('title')).toBe(
+      'new commits since you tested it',
+    );
     expect(byTestId('review.pulls.item.131.action')?.textContent).toBe('Test again');
     expect(byTestId('review.pulls.group.other')?.textContent).toContain('Everything else');
-    expect(byTestId('review.pulls.item.132')?.textContent).toContain('draft');
+    expect(byTestId('review.pulls.item.132')?.textContent).toContain('Draft');
     expect(byTestId('review.pulls.item.132.action')).toBeNull();
 
     await click('review.pulls.header.more');

@@ -396,6 +396,8 @@ export interface SettingsSectionDefinition {
   headings?: Partial<Record<SettingKey, string>>;
   /** A custom section. */
   component?: AsyncComponentLoader;
+  /** Above the section's cards (Settings v2): a picture of what its settings change, such as the Code editor's sample. */
+  preview?: AsyncComponentLoader;
   /**
    * The page header's actions, on the right of the title (UI-13): a list page's one main button ("Add an account"),
    * or a ··· menu. Read from the page's first section.

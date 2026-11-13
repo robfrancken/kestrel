@@ -1,7 +1,16 @@
 <script setup lang="ts">
 import type { PullSummary } from '@suite/contracts';
-import { X } from '@lucide/vue';
-import { CommonButton } from '@suite/ui-kit';
+import { ChevronRight, GitPullRequest, Play, RotateCw, X } from '@lucide/vue';
+import {
+  CommonAvatar,
+  CommonAvatarFallback,
+  CommonBadge,
+  CommonButton,
+  CommonCard,
+  CommonChip,
+  CommonIconTile,
+  CommonListRow,
+} from '@suite/ui-kit';
 import { computed, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -12,9 +21,10 @@ import { groupPulls, pullRow } from '../composables/model';
 import { useReviewStore } from '../stores/review';
 import { useSessionStore } from '../stores/session';
 
-// The pull request list (UI design pass, board AirList; review design §4.1): a listbox in two groups, "Waiting for
-// you" and "Everything else", each row its number, title, author (or author, from a fork), age and why it is where it
-// is, with its one action word on the right. ↑/↓ move, ↵ opens, and typing filters by title or number (Backspace and
+// The pull request list (UI design pass v2, board AirList; review design §4.1): a listbox in two list cards, "Waiting
+// for you" and "Everything else" with their counts, each row the pull request's tile, its number and title, then the
+// author, the branch (from a fork, marked so), the age and a badge saying why it is where it is, with its one action on
+// the right (drawn as a button; the row itself opens it). ↑/↓ move, ↵ opens, and typing filters by title or number (Backspace and
 // Esc undo it). A row, clicked or opened, opens the pull request's page.
 const { t } = useI18n();
 const ht = useHostText();
@@ -84,15 +94,21 @@ const age = (iso: string): string =>
     yesterday: t('shell.home.age.yesterday'),
   });
 
-/** Author (or author, from a fork) and age, then why the row is where it is. */
-function byline(pull: PullSummary): string {
-  const params = { author: pull.author.login, age: age(pull.updatedAt) };
-  const line = pull.fork ? t('review.pull.fork', params) : t('review.pull.byline', params);
-  const { reason } = pullRow(pull);
-  return reason === null
-    ? line
-    : t('review.pull.withReason', { byline: line, reason: t(`review.pull.reason.${reason}`) });
-}
+/** Each reason's badge tone: what asks for the tester is amber, a session under way blue. */
+const REASON_TONE = {
+  requested: 'warning',
+  testing: 'info',
+  newCommits: 'warning',
+  approved: 'success',
+  changesRequested: 'danger',
+  commented: 'neutral',
+  draft: 'neutral',
+  mine: 'neutral',
+} as const;
+/** Each action's icon on its button; Continue is the main one, so it has none. */
+const ACTION_ICON = { start: Play, testAgain: RotateCw, continue: null, open: null } as const;
+/** The author's initials, for the avatar: the login is the name the host gives. */
+const initials = (login: string): string => login.slice(0, 2).toUpperCase();
 </script>
 
 <template>
@@ -117,7 +133,7 @@ function byline(pull: PullSummary): string {
     </div>
     <div
       ref="list"
-      class="focus-visible:ring-ring flex flex-col gap-8 rounded-[var(--suite-radius-control)] outline-none focus-visible:ring-2"
+      class="focus-visible:ring-ring flex flex-col gap-4 rounded-[14px] outline-none focus-visible:ring-2"
       role="listbox"
       tabindex="0"
       :aria-label="ht('review.pulls.label')"
@@ -125,52 +141,94 @@ function byline(pull: PullSummary): string {
       data-testid="review.pulls.list"
       @keydown="onKeydown"
     >
-      <div
+      <CommonCard
         v-for="group in groups"
         :key="group.id"
         role="group"
         :aria-labelledby="`review-pulls-${group.id}`"
-        class="flex flex-col"
+        class="gap-0 px-1.5 py-3"
         :data-testid="`review.pulls.group.${group.id}`"
       >
         <span
           :id="`review-pulls-${group.id}`"
           role="presentation"
-          class="text-text-3 mb-1.5 text-xs font-medium"
-          >{{ t(`review.pulls.group.${group.id}`) }}</span
+          class="text-text px-3 pt-1 pb-1.5 text-sm font-semibold"
+          >{{ t(`review.pulls.group.${group.id}`)
+          }}<span class="text-text-3 ml-1.5 font-normal">{{ group.pulls.length }}</span></span
         >
-        <div
+        <CommonListRow
           v-for="pull in group.pulls"
           :id="optionId(pull.number)"
           :key="pull.number"
           role="option"
           :aria-selected="pull.number === active"
-          class="border-line-faint -mx-3 flex cursor-default items-center gap-4 rounded-[var(--suite-radius-control)] border-b px-3 py-3.5"
-          :class="pull.number === active ? 'bg-surface-3' : ''"
+          class="cursor-default"
+          :class="pull.number === active ? 'bg-accent-soft' : ''"
           :data-testid="`review.pulls.item.${pull.number}`"
-          @mousemove="(event) => pointerMoved(event) && (active = pull.number)"
+          @mousemove="(event: MouseEvent) => pointerMoved(event) && (active = pull.number)"
           @click="choose(pull)"
         >
-          <span class="flex min-w-0 flex-1 flex-col">
-            <span class="truncate font-medium" :class="pull.draft ? 'text-text-2' : 'text-text'">
-              <span class="text-text-3 font-normal tabular-nums">{{
+          <template #lead>
+            <CommonIconTile applet="review" :size="36"><GitPullRequest aria-hidden="true" /></CommonIconTile>
+          </template>
+          <template #title>
+            <span :class="pull.draft ? 'text-text-2' : 'text-text'"
+              ><span class="text-text-3 font-normal tabular-nums">{{
                 ht('review.pull.number', { n: pull.number })
               }}</span>
-              {{ pull.title }}
+              {{ pull.title }}</span
+            >
+          </template>
+          <template #meta>
+            <span class="text-text-2 flex items-center gap-1.5 text-xs">
+              <CommonAvatar class="size-[18px] shrink-0" aria-hidden="true">
+                <CommonAvatarFallback class="bg-info text-background text-[8px] font-semibold">{{
+                  initials(pull.author.login)
+                }}</CommonAvatarFallback>
+              </CommonAvatar>
+              <span class="font-mono" translate="no">{{ pull.author.login }}</span>
             </span>
-            <span class="truncate text-xs" :class="pull.draft ? 'text-text-3' : 'text-text-2'">{{
-              byline(pull)
-            }}</span>
-          </span>
-          <span
-            v-if="pullRow(pull).action"
-            class="shrink-0 text-xs font-medium"
-            :class="group.id === 'waiting' ? 'text-text' : 'text-text-2'"
-            :data-testid="`review.pulls.item.${pull.number}.action`"
-            >{{ t(`review.pull.action.${pullRow(pull).action}`) }}</span
-          >
-        </div>
-      </div>
+            <CommonChip mono translate="no" :title="pull.fork ? t('review.pull.fromFork') : pull.headRef">{{
+              pull.fork ? t('review.pull.forkBranch', { branch: pull.headRef }) : pull.headRef
+            }}</CommonChip>
+            <span class="text-text-3 text-xs">{{ age(pull.updatedAt) }}</span>
+            <CommonBadge
+              v-if="pullRow(pull).reason"
+              :tone="REASON_TONE[pullRow(pull).reason ?? 'mine']"
+              :title="t(`review.pull.reason.${pullRow(pull).reason}`)"
+              :data-testid="`review.pulls.item.${pull.number}.reason`"
+              >{{ t(`review.pull.badge.${pullRow(pull).reason}`) }}</CommonBadge
+            >
+          </template>
+          <template #trailing>
+            <span
+              v-if="pullRow(pull).action && pullRow(pull).action !== 'open'"
+              class="inline-flex h-8 items-center gap-1.5 rounded-[9px] px-3 text-[calc(var(--suite-ui-font-size)*13/14)] font-medium [&>svg]:size-3.5"
+              :class="
+                pullRow(pull).action === 'continue'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-background text-text shadow-[0_0_0_1px_var(--border)]'
+              "
+              :data-testid="`review.pulls.item.${pull.number}.action`"
+            >
+              <component
+                :is="ACTION_ICON[pullRow(pull).action ?? 'open']"
+                v-if="ACTION_ICON[pullRow(pull).action ?? 'open']"
+                aria-hidden="true"
+              />{{ t(`review.pull.action.${pullRow(pull).action}`) }}</span
+            >
+            <template v-else>
+              <span
+                v-if="pullRow(pull).action === 'open'"
+                class="sr-only"
+                :data-testid="`review.pulls.item.${pull.number}.action`"
+                >{{ t('review.pull.action.open') }}</span
+              >
+              <ChevronRight class="text-text-3 size-4" aria-hidden="true" />
+            </template>
+          </template>
+        </CommonListRow>
+      </CommonCard>
     </div>
   </div>
 </template>

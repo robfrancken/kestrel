@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { toSuiteError, type Account, type SuiteError } from '@suite/contracts';
 import {
+  CommonBadge,
   CommonButton,
+  CommonCard,
   CommonDropdownMenu,
   CommonDropdownMenuContent,
   CommonDropdownMenuItem,
   CommonDropdownMenuTrigger,
   CommonSpinner,
 } from '@suite/ui-kit';
-import { ExternalLink, MoreHorizontal } from '@lucide/vue';
+import { ExternalLink, KeyRound, MoreHorizontal } from '@lucide/vue';
 import { onMounted, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -26,6 +28,11 @@ import AccountTestOutcome from './AccountTestOutcome.vue';
 // SetAccounts): "Add an account" is the page header's (AccountsActions); each sign-in is a row with its host's mark,
 // "GitHub · @login", one line of host, kind and expiry, Sign in again when it has run out, and Test and Sign out in
 // its ··· menu.
+/** The host's mark (board SetAccounts v2): GitHub black (the primary fill), GitLab in amber. */
+const MARK: Record<Account['kind'], string> = {
+  github: 'bg-primary text-primary-foreground',
+  gitlab: 'bg-warning-soft text-warning',
+};
 const ctx = useShell();
 const { t } = useI18n();
 const store = useAccountsStore();
@@ -114,88 +121,98 @@ function expiryText(account: Account): string {
     >
       {{ t('accounts.section.empty') }}
     </p>
-    <ul v-if="store.accounts.length > 0" class="divide-line-faint flex flex-col divide-y">
+    <ul v-if="store.accounts.length > 0" class="m-0 flex list-none flex-col gap-3 p-0">
       <li
         v-for="account in store.accounts"
         :key="account.id"
-        class="grid gap-1.5 py-3"
         :data-testid="`accounts.list.item.${account.id}`"
       >
-        <div class="flex items-center gap-3">
-          <span
-            class="bg-surface-2 text-text-2 flex size-8 shrink-0 items-center justify-center rounded-md text-xs font-semibold"
-            aria-hidden="true"
-            >{{ t(`accounts.mark.${account.kind}`) }}</span
-          >
-          <div class="min-w-0 flex-1">
-            <p class="truncate text-sm font-medium" :data-testid="`accounts.list.title.${account.id}`">
-              {{ t(`accounts.kind.${account.kind}`) }} {{ t('accounts.separator') }}
-              <span :data-testid="`accounts.list.login.${account.id}`">{{
-                t('accounts.login', { login: account.login })
-              }}</span>
-              {{ account.name ? `${t('accounts.separator')} ${account.name}` : '' }}
-            </p>
-            <p class="text-text-2 truncate text-xs">
-              <span class="font-mono" :data-testid="`accounts.list.host.${account.id}`">{{
-                account.host
-              }}</span>
-              {{ t('accounts.separator') }} {{ t(`accounts.auth.${account.auth}`) }}
-              {{ t('accounts.separator') }}
-              <span :data-testid="`accounts.list.expiry.${account.id}`">{{ expiryText(account) }}</span>
-            </p>
+        <CommonCard class="gap-1.5 p-4">
+          <div class="flex items-center gap-3">
+            <span
+              class="flex size-10 shrink-0 items-center justify-center rounded-[11px] text-xs font-semibold"
+              :class="MARK[account.kind]"
+              aria-hidden="true"
+              >{{ t(`accounts.mark.${account.kind}`) }}</span
+            >
+            <div class="min-w-0 flex-1">
+              <p class="truncate text-sm font-medium" :data-testid="`accounts.list.title.${account.id}`">
+                {{ t(`accounts.kind.${account.kind}`) }} {{ t('accounts.separator') }}
+                <span :data-testid="`accounts.list.login.${account.id}`">{{
+                  t('accounts.login', { login: account.login })
+                }}</span>
+                {{ account.name ? `${t('accounts.separator')} ${account.name}` : '' }}
+              </p>
+              <p class="text-text-2 truncate text-xs">
+                <span class="font-mono" :data-testid="`accounts.list.host.${account.id}`">{{
+                  account.host
+                }}</span>
+                {{ t('accounts.separator') }} {{ t(`accounts.auth.${account.auth}`) }}
+                {{ t('accounts.separator') }}
+                <span :data-testid="`accounts.list.expiry.${account.id}`">{{ expiryText(account) }}</span>
+              </p>
+            </div>
+            <CommonBadge
+              :tone="isExpired(account) ? 'danger' : 'success'"
+              :data-testid="`accounts.list.state.${account.id}`"
+              >{{ t(isExpired(account) ? 'accounts.state.expired' : 'accounts.state.working') }}</CommonBadge
+            >
+            <CommonButton
+              v-if="isExpired(account)"
+              size="sm"
+              variant="outline"
+              :data-testid="`accounts.list.signInAgain.${account.id}`"
+              @click="store.openSignIn(account.host, account.kind)"
+              >{{ t('accounts.signInAgain') }}</CommonButton
+            >
+            <CommonDropdownMenu>
+              <CommonDropdownMenuTrigger as-child>
+                <CommonButton
+                  variant="ghost"
+                  size="icon-sm"
+                  :disabled="signingOut !== null"
+                  :aria-label="t('accounts.more', { name: title(account) })"
+                  :data-testid="`accounts.list.more.${account.id}`"
+                >
+                  <MoreHorizontal aria-hidden="true" />
+                </CommonButton>
+              </CommonDropdownMenuTrigger>
+              <CommonDropdownMenuContent align="end">
+                <CommonDropdownMenuItem
+                  :disabled="tests[account.id] === 'running'"
+                  :data-testid="`accounts.list.test.${account.id}`"
+                  @select="test(account)"
+                  >{{ t('accounts.test') }}</CommonDropdownMenuItem
+                >
+                <CommonDropdownMenuItem
+                  :data-testid="`accounts.list.signOut.${account.id}`"
+                  @select="signOut(account)"
+                  >{{ t('accounts.signOut') }}</CommonDropdownMenuItem
+                >
+              </CommonDropdownMenuContent>
+            </CommonDropdownMenu>
           </div>
-          <CommonButton
-            v-if="isExpired(account)"
-            size="sm"
-            variant="secondary"
-            :data-testid="`accounts.list.signInAgain.${account.id}`"
-            @click="store.openSignIn(account.host, account.kind)"
-            >{{ t('accounts.signInAgain') }}</CommonButton
+          <p
+            v-if="tests[account.id] === 'running'"
+            class="text-text-2 flex items-center gap-2 text-sm"
+            role="status"
+            :data-testid="`accounts.list.testing.${account.id}`"
           >
-          <CommonDropdownMenu>
-            <CommonDropdownMenuTrigger as-child>
-              <CommonButton
-                variant="ghost"
-                size="icon-sm"
-                :disabled="signingOut !== null"
-                :aria-label="t('accounts.more', { name: title(account) })"
-                :data-testid="`accounts.list.more.${account.id}`"
-              >
-                <MoreHorizontal aria-hidden="true" />
-              </CommonButton>
-            </CommonDropdownMenuTrigger>
-            <CommonDropdownMenuContent align="end">
-              <CommonDropdownMenuItem
-                :disabled="tests[account.id] === 'running'"
-                :data-testid="`accounts.list.test.${account.id}`"
-                @select="test(account)"
-                >{{ t('accounts.test') }}</CommonDropdownMenuItem
-              >
-              <CommonDropdownMenuItem
-                :data-testid="`accounts.list.signOut.${account.id}`"
-                @select="signOut(account)"
-                >{{ t('accounts.signOut') }}</CommonDropdownMenuItem
-              >
-            </CommonDropdownMenuContent>
-          </CommonDropdownMenu>
-        </div>
-        <p
-          v-if="tests[account.id] === 'running'"
-          class="text-text-2 flex items-center gap-2 text-sm"
-          role="status"
-          :data-testid="`accounts.list.testing.${account.id}`"
-        >
-          <CommonSpinner class="size-3.5" />{{ t('accounts.testing') }}
-        </p>
-        <p
-          v-if="signingOut === account.id"
-          class="text-text-2 flex items-center gap-2 text-sm"
-          role="status"
-          :data-testid="`accounts.list.signingOut.${account.id}`"
-        >
-          <CommonSpinner class="size-3.5" />{{ t('accounts.signingOut') }}
-        </p>
-        <AccountTestOutcome :outcome="outcomeOf(account.id)" :testid="`accounts.list.testOk.${account.id}`" />
+            <CommonSpinner class="size-3.5" />{{ t('accounts.testing') }}
+          </p>
+          <p
+            v-if="signingOut === account.id"
+            class="text-text-2 flex items-center gap-2 text-sm"
+            role="status"
+            :data-testid="`accounts.list.signingOut.${account.id}`"
+          >
+            <CommonSpinner class="size-3.5" />{{ t('accounts.signingOut') }}
+          </p>
+          <AccountTestOutcome
+            :outcome="outcomeOf(account.id)"
+            :testid="`accounts.list.testOk.${account.id}`"
+          />
+        </CommonCard>
       </li>
     </ul>
     <div
@@ -221,8 +238,8 @@ function expiryText(account: Account): string {
       </CommonButton>
     </div>
     <ErrorBlock v-if="signOutError" :error="signOutError" :title="t('accounts.signOutFailed')" />
-    <p class="text-text-3 text-xs" data-testid="accounts.list.footnote">
-      {{ t('accounts.section.footnote') }}
+    <p class="text-text-3 m-0 flex items-center gap-1.5 text-xs" data-testid="accounts.list.footnote">
+      <KeyRound class="size-3.5 shrink-0" aria-hidden="true" />{{ t('accounts.section.footnote') }}
     </p>
   </div>
 </template>

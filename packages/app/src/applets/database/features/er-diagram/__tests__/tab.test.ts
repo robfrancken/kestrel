@@ -62,6 +62,9 @@ describe('the canvas', () => {
     expect(canvas().getAttribute('data-layout-runner')).toBe('inline');
     expect(canvas().getAttribute('role')).toBe('application');
     expect(session.zoom.value).toBeLessThan(0.5);
+    // UI-27 (board NebER): a tile in the header, and the canvas in a card.
+    expect(byTestId('erDiagram.toolbar')?.querySelector('[data-slot="icon-tile"]')).not.toBeNull();
+    expect(canvas().closest('[data-slot="card"]')).not.toBeNull();
   });
 
   it('draws only the tables in view at 100 %, and less of each when zoomed out', async () => {

@@ -17,3 +17,25 @@ export function useGroupHeadings(
     return heading === undefined ? null : t(heading);
   };
 }
+
+/** One card of a settings page (Settings v2): its group's heading (null before the first), its first key and its keys. */
+export interface SettingGroup {
+  heading: string | null;
+  start: SettingKey;
+  keys: SettingKey[];
+}
+
+/** `keys` split into the cards their headings start, in order; one card when no key starts a group. */
+export function groupKeys(
+  keys: readonly SettingKey[],
+  headingOf: (key: SettingKey) => string | null,
+): SettingGroup[] {
+  const found: SettingGroup[] = [];
+  for (const key of keys) {
+    const heading = headingOf(key);
+    const last = found.at(-1);
+    if (heading !== null || !last) found.push({ heading, start: key, keys: [key] });
+    else last.keys.push(key);
+  }
+  return found;
+}

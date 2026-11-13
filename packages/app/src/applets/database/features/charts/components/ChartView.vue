@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonButton, CommonSpinner, CommonStatusLine } from '@suite/ui-kit';
+import { CommonButton, CommonCard, CommonSpinner, CommonStatusLine } from '@suite/ui-kit';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -17,7 +17,8 @@ import ChartTable from './ChartTable.vue';
 import ChartToolbar from './ChartToolbar.vue';
 
 // The Chart sub-tab (WP 5.15 plan §2.6, §2.7; UI-15, board NebCharts): the toolbar, the notices as quiet lines in
-// words, the plot or its data as a table (or the state the chart is in), and the settings at the right. Its session outlives the sub-tab's component, which mounts only while
+// words, the plot or its data as a table (or the state the chart is in), and the settings at the right; UI-27 (board
+// NebCharts): the plot and the settings each in a card. Its session outlives the sub-tab's component, which mounts only while
 // it shows.
 const props = defineProps<{ host: ResultViewHost }>();
 const { t, locale } = useI18n();
@@ -58,8 +59,8 @@ const rows = computed(() => source.value?.rowCount ?? 0);
         >{{ noticeText(notice) }}</CommonStatusLine
       >
     </div>
-    <div class="flex min-h-0 flex-1">
-      <div class="min-w-0 flex-1">
+    <div class="flex min-h-0 flex-1 gap-3 px-4 pb-4">
+      <CommonCard class="min-w-0 flex-1 gap-0 overflow-hidden py-0">
         <EmptyState
           v-if="status === 'noResult'"
           :title="t('charts.state.noResult')"
@@ -141,12 +142,10 @@ const rows = computed(() => source.value?.rowCount ?? 0);
             @drawn="(at: ChartDrawn) => (session.drawn.value = at)"
           />
         </template>
-      </div>
-      <ChartConfig
-        v-if="configOpen && source && spec"
-        :session="session"
-        class="border-line w-56 shrink-0 border-l"
-      />
+      </CommonCard>
+      <CommonCard v-if="configOpen && source && spec" class="w-60 shrink-0 gap-0 overflow-auto py-0">
+        <ChartConfig :session="session" />
+      </CommonCard>
     </div>
   </div>
 </template>

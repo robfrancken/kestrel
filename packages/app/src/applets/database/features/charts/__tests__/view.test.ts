@@ -103,6 +103,8 @@ describe('the settings', () => {
     }
     expect(options('charts.config.x')).toEqual(expect.arrayContaining(['', 'status', 'ordered_at', 'total']));
     expect(options('charts.config.x')).not.toContain('notes_json');
+    // UI-27 (board NebCharts): the settings sit in a card beside the plot's.
+    expect(byTestId('charts.config.x')?.closest('[data-slot="card"]')).not.toBeNull();
   });
 
   it('offers only numbers to sum, and every column to count', async () => {

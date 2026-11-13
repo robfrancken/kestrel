@@ -16,6 +16,7 @@ import { useI18n } from 'vue-i18n';
 import { useSettingText } from '#app/features/settings/composables/search';
 import { useSetting } from '#app/features/settings/composables/setting';
 import EditorCommandControl from './EditorCommandControl.vue';
+import SegmentedControl from './SegmentedControl.vue';
 import SettingControl from './SettingControl.vue';
 
 // One setting (WP 2.7 item 2, acceptance criterion 2; UI design pass §2): its label and one sentence of help on the
@@ -34,7 +35,15 @@ const description = computed(() => text.description(props.settingKey));
 const details = computed(() => text.details(props.settingKey));
 /** Settings v2's visual pickers, in place of the schema's control (board SetGeneral: "Your code editor"). */
 const PICKERS: Partial<Record<SettingKey, Component>> = { 'shell.editorCommand': EditorCommandControl };
+/** Settings v2's controls for a choice of two or three, beside the label (boards SetAppearance and on). */
+const INLINE: Partial<Record<SettingKey, Component>> = {
+  'appearance.theme': SegmentedControl,
+  'appearance.density': SegmentedControl,
+  'editor.keyBindings': SegmentedControl,
+  'editor.formatKeywordCase': SegmentedControl,
+};
 const picker = PICKERS[props.settingKey];
+const inline = INLINE[props.settingKey];
 // A record, object or list of checkboxes has no single control a label can point at; a picker sits under its label.
 const single = !picker && !['record', 'object', 'enumList'].includes(setting.descriptor.kind);
 // UI clarity, pass 2: Reset's tooltip says what it resets, or that there is nothing to reset.
@@ -60,14 +69,17 @@ const resetTip = computed(() =>
     </template>
     <template #default="{ labelId, describedBy }">
       <div class="flex items-start gap-1">
-        <SettingControl
+        <component
+          :is="inline ?? SettingControl"
           v-if="single"
           :id="id"
           :testid="`${base}.control`"
           :descriptor="setting.descriptor"
           :model-value="setting.value.value"
           :invalid="setting.error.value !== null"
+          :aria-labelledby="inline ? labelId : undefined"
           :aria-describedby="describedBy"
+          :unit="inline ? undefined : text.unit(settingKey) || undefined"
           @update="setting.apply($event)"
         />
         <div
