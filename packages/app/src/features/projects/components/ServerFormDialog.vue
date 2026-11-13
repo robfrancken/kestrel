@@ -17,12 +17,14 @@ import {
   CommonDialogFooter,
   CommonDialogHeader,
   CommonDialogTitle,
+  CommonIconTile,
   CommonInput,
   CommonLabel,
   CommonNativeSelect,
   CommonNativeSelectOption,
+  CommonSegmented,
 } from '@suite/ui-kit';
-import { Plus } from '@lucide/vue';
+import { Plus, Server as ServerIcon } from '@lucide/vue';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -45,7 +47,9 @@ import ServerTestOutcome from './ServerTestOutcome.vue';
 
 // Create or edit a Server (suite integration §3.5, §5.4), from Settings → Servers or the overview's Create new….
 // A new Server created from an environment is linked to it. Test connects with the saved settings. Moving a saved
-// Server to a looser protection level says so, and Save asks first.
+// Server to a looser protection level says so, and Save asks first. Settings v2 (board SetServerForm): a server tile
+// in the header, Sign in with as segmented choices, small labels over the sign-in and the jump hosts, and Cancel as
+// the secondary button.
 const props = defineProps<{
   serverId: string | null;
   linkTo: { projectId: string; environmentKey: string } | null;
@@ -57,6 +61,12 @@ const servers = useServersStore();
 const ui = useProjectsUiStore();
 const AUTH: SshAuthMethod[] = ['auto', 'agent', 'key', 'password', 'keyboardInteractive'];
 const POLICIES: SecretPolicy[] = ['store', 'ask'];
+/** Sign in with, as segmented choices (board SetServerForm v2). */
+const authOptions = computed(() =>
+  AUTH.map((method) => ({ value: method, label: t(`projects.servers.authMethods.${method}`) })),
+);
+/** A small section label over a group of fields ("SIGN IN WITH", "JUMP HOSTS"). */
+const SECTION = 'text-text-3 text-xs font-medium tracking-wide uppercase';
 const TAGS = EnvironmentTagSchema.options;
 
 const existing = props.serverId === null ? undefined : servers.servers.find((s) => s.id === props.serverId);
@@ -162,11 +172,14 @@ const addJumpBlocked = computed((): string | null =>
 <template>
   <CommonDialog :open="true" @update:open="(open: boolean) => !open && close()">
     <CommonDialogContent class="max-h-[85vh] overflow-auto sm:max-w-xl" data-testid="projects.servers.form">
-      <CommonDialogHeader>
-        <CommonDialogTitle>{{
-          serverId === null ? t('projects.servers.form.newTitle') : t('projects.servers.form.editTitle')
-        }}</CommonDialogTitle>
-        <CommonDialogDescription>{{ t('projects.servers.form.description') }}</CommonDialogDescription>
+      <CommonDialogHeader class="flex-row items-center gap-3 text-left">
+        <CommonIconTile :size="40"><ServerIcon aria-hidden="true" /></CommonIconTile>
+        <div class="grid gap-0.5">
+          <CommonDialogTitle>{{
+            serverId === null ? t('projects.servers.form.newTitle') : t('projects.servers.form.editTitle')
+          }}</CommonDialogTitle>
+          <CommonDialogDescription>{{ t('projects.servers.form.description') }}</CommonDialogDescription>
+        </div>
       </CommonDialogHeader>
       <form class="grid gap-3" @submit.prevent="save">
         <div class="grid grid-cols-2 gap-2">
@@ -210,19 +223,19 @@ const addJumpBlocked = computed((): string | null =>
               @update:model-value="(v) => set('user', text(v).trim())"
             />
           </div>
-          <div class="grid gap-1">
-            <CommonLabel for="projects-server-auth">{{ t('projects.servers.form.auth') }}</CommonLabel>
-            <CommonNativeSelect
+          <div class="col-span-2 grid gap-1">
+            <span id="projects-server-auth-label" :class="SECTION">{{
+              t('projects.servers.form.auth')
+            }}</span>
+            <CommonSegmented
               id="projects-server-auth"
+              aria-labelledby="projects-server-auth-label"
               :model-value="draft.auth"
-              class="w-full"
+              :options="authOptions"
+              class="max-w-full flex-wrap"
               data-testid="projects.servers.form.auth"
-              @change="(e: Event) => set('auth', (e.target as HTMLSelectElement).value as SshAuthMethod)"
-            >
-              <CommonNativeSelectOption v-for="method in AUTH" :key="method" :value="method">{{
-                t(`projects.servers.authMethods.${method}`)
-              }}</CommonNativeSelectOption>
-            </CommonNativeSelect>
+              @update:model-value="(value) => set('auth', value as SshAuthMethod)"
+            />
           </div>
           <div v-if="draft.auth === 'auto' || draft.auth === 'key'" class="col-span-2 grid gap-1">
             <CommonLabel for="projects-server-key">{{ t('projects.servers.form.keyPath') }}</CommonLabel>
@@ -275,6 +288,9 @@ const addJumpBlocked = computed((): string | null =>
             </CommonNativeSelect>
           </div>
         </div>
+        <span v-if="draft.jumpHosts.length > 0" :class="SECTION">{{
+          t('projects.servers.form.jumpHosts')
+        }}</span>
         <JumpHostRow
           v-for="(hop, index) in draft.jumpHosts"
           :key="index"
@@ -329,7 +345,7 @@ const addJumpBlocked = computed((): string | null =>
           @click="test"
           >{{ t('projects.servers.test') }}</CommonButton
         >
-        <CommonButton variant="outline" data-testid="projects.servers.form.cancel" @click="close">{{
+        <CommonButton variant="secondary" data-testid="projects.servers.form.cancel" @click="close">{{
           t('projects.action.cancel')
         }}</CommonButton>
         <CommonButton :disabled-reason="saveBlocked" data-testid="projects.servers.form.save" @click="save">{{
