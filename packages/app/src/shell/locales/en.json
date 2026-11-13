@@ -273,8 +273,10 @@
     "home": {
       "title": "Home",
       "more": "More",
-      "projectSettings": "Project settings",
-      "tools": "Your tools for {project}",
+      "project": "Project",
+      "environments": "{count} environment | {count} environments",
+      "workingHere": "Working here",
+      "jumpBackIn": "Jump back in",
       "age": {
         "now": "Just now",
         "yesterday": "Yesterday",

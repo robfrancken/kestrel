@@ -63,14 +63,13 @@ describe('Home without a Project', () => {
 });
 
 describe("Home for the window's Project", () => {
-  it('names it and says its environments in a sentence', async () => {
+  it('names it, shows its folder and one card per environment, the one you work in marked', async () => {
     app = await withShop();
     expect(byTestId('home.title')?.textContent).toBe('shop');
-    // The list follows the system's locale: "Staging and" or "Staging, and".
-    expect(byTestId('home.summary')?.textContent).toMatch(
-      /^3 environments: Local, Staging,? and Production\. You're working in Local\.$/,
-    );
-    expect(byTestId('shell.home')?.textContent).toContain('Your tools for shop');
+    expect(byTestId('home.folder')?.textContent).toBe(useProjectsStore().active?.project.rootPath);
+    expect(byTestId('home.summary')?.textContent?.trim()).toBe('3 environments');
+    expect(byTestId('home.environment.local.current')).not.toBeNull();
+    expect(byTestId('home.environment.production')?.textContent).toContain('Production');
   });
 
   it('opens the Project overview from Project settings', async () => {
@@ -83,9 +82,8 @@ describe("Home for the window's Project", () => {
   it('follows the environment', async () => {
     app = await withShop();
     useProjectsStore().selectEnvironment('production');
-    await until(
-      () => byTestId('home.summary')?.textContent?.endsWith("You're working in Production.") ?? false,
-    );
+    await until(() => byTestId('home.environment.production.current') !== null);
+    expect(byTestId('home.environment.local.current')).toBeNull();
   });
 });
 
@@ -103,7 +101,7 @@ describe('Lately', () => {
   it("opens the Project's Timeline from its link", async () => {
     app = await withShop();
     const link = await waitFor('home.link.activity');
-    expect(link.textContent?.trim()).toBe('Everything that happened in shop');
+    expect(link.textContent?.trim()).toBe('Timeline');
     link.click();
     await waitFor('projects.timeline');
     expect(projectsPage(app)).toBe(PROJECT_IDS.shop);

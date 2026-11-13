@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonButton } from '@suite/ui-kit';
+import { CommonButton, CommonIconTile } from '@suite/ui-kit';
 import { ChevronRight, Database, FolderOpen } from '@lucide/vue';
 import { computed, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -83,7 +83,8 @@ const choices = computed(() => {
             :data-testid="`home.empty.action.${choice.key}`"
             @click="choice.run()"
           >
-            <component :is="choice.icon" :class="index === 0 ? '' : 'text-text-2'" aria-hidden="true" />
+            <component :is="choice.icon" v-if="index === 0" aria-hidden="true" />
+            <CommonIconTile v-else :size="40"><component :is="choice.icon" aria-hidden="true" /></CommonIconTile>
             <span class="flex min-w-0 flex-1 flex-col gap-0.5">
               <span class="text-[calc(var(--suite-ui-font-size)*15/14)] font-medium">{{
                 t(`shell.home.welcome.${choice.key}.title`)

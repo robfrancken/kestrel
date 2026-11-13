@@ -2,12 +2,12 @@ import type { DeployPending, DeployRunState, DeployRunSummary } from '@suite/con
 import { shallowRef, watch } from 'vue';
 
 import { useWorkspaceStore } from '#app/shell/stores/workspace';
-import type { FeatureContext, HomeLine, HomeNotice } from '#app/shell/types';
+import type { FeatureContext, HomeLine, HomeNotice, HomeStat } from '#app/shell/types';
 import { useRecentDeploysStore } from '../stores/recent';
 import { useTargetsStore } from '../stores/targets';
 import { commitsBehind } from './pending';
 
-// The deploy applet's row on Home (UI design pass §3, board Home): the window's Project's newest run in words ("The
+// The deploy applet's row and stat tile on Home (UI design pass §3, board Home v2): the window's Project's newest run in words ("The
 // last deploy to Staging failed"), and a notice while it failed or waits for your approval, whose button opens it.
 // Once that run has gone out (or was cancelled or discarded), the row says how far its environment is behind instead
 // ("Staging is 2 commits behind", UI-3b): deploy.pending reads the Server's live release, so Home asks once per visit,
@@ -63,10 +63,15 @@ export function registerHomeTool(ctx: FeatureContext): () => void {
     { immediate: true },
   );
 
-  const behind = (run: DeployRunSummary, environment: string): HomeLine | null => {
+  /** How many commits the run's environment is behind, once read after that run; null while that isn't known. */
+  const commitsBehindAfter = (run: DeployRunSummary): number | null => {
     const read = pending.value;
     if (read?.deployId !== run.deployId || KEEPS_ITS_LINE.has(run.state)) return null;
-    const n = commitsBehind(read.pending);
+    return commitsBehind(read.pending);
+  };
+
+  const behind = (run: DeployRunSummary, environment: string): HomeLine | null => {
+    const n = commitsBehindAfter(run);
     if (n === null) return null;
     return n === 0
       ? { text: t('deploy.home.upToDate', { environment }), tone: 'success' }
@@ -119,7 +124,20 @@ export function registerHomeTool(ctx: FeatureContext): () => void {
         };
   };
 
-  const removeTool = ctx.home.tool({ applet: 'deploy', state, notice });
+  /** The stat tile: how far the newest run's environment is behind, with that environment as its badge. */
+  const stat = (): HomeStat | null => {
+    const found = latest();
+    if (!found) return null;
+    const n = commitsBehindAfter(found.run);
+    if (n === null) return null;
+    return {
+      value: n,
+      label: t('deploy.home.stat', { count: n }, n),
+      badge: { text: found.environment, tone: n === 0 ? 'success' : 'warning' },
+    };
+  };
+
+  const removeTool = ctx.home.tool({ applet: 'deploy', state, notice, stat });
   return () => {
     stopReading();
     removeTool();

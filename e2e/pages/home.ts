@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 // Home (UI design pass §3): the start screen. With no Project, the welcome and its choices; with one, its header, the
-// one notice, a row per applet and "Lately".
+// one notice, the stat tiles, a row per applet and Activity.
 
 export class Home {
   readonly root: Locator;

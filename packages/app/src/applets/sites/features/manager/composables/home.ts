@@ -1,11 +1,12 @@
 import type { Site } from '@suite/contracts';
 
-import type { FeatureContext, HomeLine, HomeNotice } from '#app/shell/types';
+import type { FeatureContext, HomeLine, HomeNotice, HomeStat } from '#app/shell/types';
 import { useSitesStore } from '../stores/sites';
 import { isStarting } from './view';
 
-// The sites applet's row on Home (UI design pass §3, board Home): the window's Project's main site in words ("Running at
-// shop.localhost"), and a notice when one stopped unexpectedly, whose button opens its logs. Branch sites are the
+// The sites applet's row on Home (UI design pass §3, board Home v2): the window's Project's main site in words ("Running
+// at shop.localhost"), its stat tile (how many run, and where the first answers), and a notice when one stopped
+// unexpectedly, whose button opens its logs. Branch sites are the
 // review applet's to tell. Returns the function that removes it.
 
 /** Where a running site answers, without the scheme: "shop.localhost:8180". */
@@ -27,15 +28,17 @@ export function registerHomeTool(ctx: FeatureContext): () => void {
       ? null
       : store.sites.filter((site) => site.projectId === store.projectId && site.branch === null);
 
+  /** The Project's main sites that answer. */
+  const runningOf = (sites: Site[]): Site[] =>
+    sites.filter((site) => site.runtime.state === 'running' || site.runtime.state === 'partial');
+
   const state = (): HomeLine | null => {
     const sites = mine();
     if (sites === null) return null;
     if (sites.length === 0) return { text: t('sites.home.none') };
     const crashed = sites.find((site) => site.runtime.state === 'crashed');
     if (crashed) return { text: t('sites.home.crashed', { name: crashed.name }), tone: 'danger' };
-    const running = sites.filter(
-      (site) => site.runtime.state === 'running' || site.runtime.state === 'partial',
-    );
+    const running = runningOf(sites);
     const [first] = running;
     if (running.length > 1)
       return { text: t('sites.home.runningMany', { count: running.length }), tone: 'success' };
@@ -63,5 +66,17 @@ export function registerHomeTool(ctx: FeatureContext): () => void {
       : null;
   };
 
-  return ctx.home.tool({ applet: 'sites', state, notice });
+  const stat = (): HomeStat | null => {
+    const sites = mine();
+    if (sites === null || sites.length === 0) return null;
+    const running = runningOf(sites);
+    const host = running[0] ? hostOf(running[0]) : null;
+    return {
+      value: running.length,
+      label: t('sites.home.stat', undefined, running.length),
+      ...(host ? { fact: host } : {}),
+    };
+  };
+
+  return ctx.home.tool({ applet: 'sites', state, notice, stat });
 }

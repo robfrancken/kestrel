@@ -281,12 +281,11 @@
       }
     },
     "home": {
-      "summary": "{count} environments: {list}. You're working in {current}.",
-      "summaryOne": "One environment: {current}.",
       "lately": {
-        "title": "Lately",
+        "title": "Activity",
         "empty": "Nothing has happened here yet.",
-        "all": "Everything that happened in {name}"
+        "all": "Timeline",
+        "you": "You"
       }
     },
     "page": {
