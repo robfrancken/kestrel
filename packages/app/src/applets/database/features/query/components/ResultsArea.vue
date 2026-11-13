@@ -1,6 +1,12 @@
 <script setup lang="ts">
-import { Pin, PinOff } from '@lucide/vue';
-import { CommonButton, CommonSpinner, CommonStatusLine, type CommonStatusTone } from '@suite/ui-kit';
+import { Ban, Check, Pin, PinOff, X } from '@lucide/vue';
+import {
+  CommonBadge,
+  CommonButton,
+  CommonIconTile,
+  CommonSpinner,
+  type CommonStatusTone,
+} from '@suite/ui-kit';
 import { computed, defineAsyncComponent, onBeforeUnmount, shallowRef, watch } from 'vue';
 import { I18nT, useI18n } from 'vue-i18n';
 
@@ -17,7 +23,8 @@ import ResultTab from './ResultTab.vue';
 // The results area (WP 2.3 item 4): the run's status line first (UI-4b: a live row count and elapsed time while the
 // run streams, then "3 rows in 34 ms"), a sub-tab per row-returning statement (pinned ones from earlier runs first),
 // the open result views other features contribute (WP 5.15), the visual plan once there is one (WP 5.9), and
-// Messages; and why a run couldn't start.
+// Messages; and why a run couldn't start. UI-21 (board NebQuery): the card's head holds the status (a tile in the run's
+// tone, the row count, the time as a badge) and the sub-tabs as a segmented control.
 const props = withDefaults(
   defineProps<{
     tab: QueryTab;
@@ -77,17 +84,17 @@ const elapsed = computed(() =>
   run.value ? formatDuration(Math.max(0, now.value - run.value.startedAt), t) : '',
 );
 
-/** The underline tabs' look (CommonTabs' own, on the keyboard-driven buttons this list keeps): no hover fill, in light
- * or dark (the ghost button's own dark hover fill would win otherwise). */
-const TAB_BASE =
-  'h-full shrink-0 rounded-none border-b-2 px-1 text-xs hover:bg-transparent dark:hover:bg-transparent';
+/** The segmented tabs' look (CommonTabsList variant="segmented", on the keyboard-driven buttons this list keeps). */
+const TAB_BASE = 'h-[30px] shrink-0 rounded-[9px] px-3 text-xs';
 const TAB_CLASS = {
-  active: 'border-selection-bar text-text',
-  idle: 'border-transparent text-text-2',
+  active:
+    'bg-background text-text hover:bg-background shadow-[0_0_0_1px_var(--border),0_1px_2px_var(--line-faint)] dark:bg-surface-3 dark:hover:bg-surface-3',
+  idle: 'text-text-2',
 } as const;
 
 /** The finished run's dot: success, danger for errors, warning when cancelled. */
 const TONE: Record<string, CommonStatusTone> = { ok: 'success', error: 'danger', cancelled: 'warning' };
+const ICON = { ok: Check, error: X, cancelled: Ban } as const;
 
 /** The finished run in words (UI-4b, board NebQuery): "3 rows in 34 ms" for one result, else how it ended. */
 const summary = computed(() => {
@@ -127,11 +134,8 @@ function onKey(event: KeyboardEvent): void {
 
 <template>
   <div class="flex h-full min-h-0 flex-col" data-testid="query.resultsArea">
-    <div
-      v-if="running || run?.finished"
-      class="text-text-2 flex min-h-9 shrink-0 items-center gap-2 px-6 pt-2 tabular-nums"
-    >
-      <template v-if="running">
+    <div class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
+      <div v-if="running" class="text-text-2 flex items-center gap-2 tabular-nums">
         <CommonSpinner class="size-3.5" aria-hidden="true" />
         <span role="status" data-testid="query.results.progress">
           {{
@@ -142,19 +146,24 @@ function onKey(event: KeyboardEvent): void {
         </span>
         <span v-if="readProgress" data-testid="query.run.progress">{{ readProgress }}</span>
         <span class="font-mono" data-testid="query.results.elapsed">{{ elapsed }}</span>
-      </template>
-      <CommonStatusLine v-else-if="run" :tone="TONE[run.status] ?? 'neutral'">
+      </div>
+      <div v-else-if="run?.finished" class="flex items-center gap-2.5 tabular-nums">
+        <CommonIconTile :size="32" :tone="TONE[run.status] ?? 'neutral'">
+          <component :is="ICON[run.status as keyof typeof ICON] ?? Check" aria-hidden="true" />
+        </CommonIconTile>
         <I18nT :keypath="summary.key" tag="span" scope="global" data-testid="query.results.summary">
-          <template #rows>{{ summary.rows }}</template>
+          <template #rows
+            ><b class="text-text font-semibold">{{ summary.rows }}</b></template
+          >
           <template #duration>
-            <span class="font-mono">{{ formatDuration(run.durationMs ?? 0, t) }}</span>
+            <CommonBadge :tone="TONE[run.status] ?? 'neutral'" :dot="false" class="font-mono">{{
+              formatDuration(run.durationMs ?? 0, t)
+            }}</CommonBadge>
           </template>
         </I18nT>
-      </CommonStatusLine>
-    </div>
-    <div class="border-line flex h-9 shrink-0 items-center gap-2 border-b px-4">
+      </div>
       <div
-        class="flex h-full min-w-0 flex-1 items-stretch gap-3 overflow-x-auto"
+        class="bg-neutral-soft ml-auto flex max-w-full min-w-0 items-center gap-0.5 overflow-x-auto rounded-[12px] p-[3px]"
         role="tablist"
         :aria-label="t('query.results.label')"
         @keydown="onKey"

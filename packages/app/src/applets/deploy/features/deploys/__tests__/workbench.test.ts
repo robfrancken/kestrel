@@ -309,8 +309,15 @@ describe('a deploy', () => {
     expect(textOf('deploy.activity.row.dep_seed_staging_2')).toContain('Failed · Build 2');
     await click('deploy.activity.row.dep_seed_staging_2');
     await waitFor('deploy.run.failure');
-    expect(textOf('deploy.run.failure')).toContain('Failed at Build 2 · exit code 1');
+    // v2 (board OrbDeployFail): "Failed at <step>", the exit code as a chip, and whether anything went live.
+    expect(textOf('deploy.run.failure')).toContain('Failed at Build 2');
+    expect(textOf('deploy.run.failure')).toContain('exit code 1');
     expect(byTestId('deploy.run.failedTail')).not.toBeNull();
+    expect(byTestId('deploy.run.investigate')).not.toBeNull();
+    expect(byTestId('deploy.run.log')).toBeNull();
+    await click('deploy.run.showLog');
+    expect(byTestId('deploy.run.log')).not.toBeNull();
+    expect(byTestId('deploy.run.again')).not.toBeNull();
     await click('deploy.run.back');
     expect(await waitFor('deploy.target.staging')).not.toBeNull();
   });
@@ -362,6 +369,12 @@ describe('releases', () => {
     await click(`deploy.releases.rollback.${older!.releaseId}`);
     await until(() => byTestId('deploy.plan') !== null);
     expect(textOf('deploy.plan')).toContain(`Roll Staging back to ${older!.releaseId}`);
+    // v2 (board OrbRollback): what is live → what goes live, the steps, and that migrations stay; no stat tiles.
+    expect(textOf('deploy.plan.rollbackFrom')).toContain(live!.releaseId);
+    expect(textOf('deploy.plan.rollbackFrom')).toContain('Goes live');
+    expect(byTestId('deploy.plan.stats')).toBeNull();
+    expect(byTestId('deploy.plan.step.switch')?.textContent).toContain('Instant');
+    expect(byTestId('deploy.plan.warning.migrationsNotUndone')).not.toBeNull();
   });
 });
 

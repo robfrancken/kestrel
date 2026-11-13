@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DeployEnvChangedSince, DeployRun } from '@suite/contracts';
 import { Database, KeyRound, SquareTerminal } from '@lucide/vue';
-import { CommonButton } from '@suite/ui-kit';
+import { CommonButton, CommonIconTile, CommonListCard, CommonListRow } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -9,9 +9,9 @@ import { useShell } from '#app/shell/use-shell';
 import { deploys, tryCore } from '../composables/context';
 import { available, openDatabaseHandoff, runHandoff, scratchpadHandoff } from '../composables/handoffs';
 
-// A failed run's Investigate row (deploy Phase 2 plan §3.8, workflow 9): Open database and New scratchpad on the run's
-// environment, each shown only while its applet's command exists, and the .env keys changed since the release that was
-// live before the run. That compare runs on the Server, so only when asked; it answers key names, never a value.
+// A failed run's Investigate card (deploy Phase 2 plan §3.8, workflow 9; UI design pass v2, board OrbDeployFail), a row
+// each: Open database and New scratchpad on the run's environment, each shown only while its applet's command exists,
+// and the .env keys changed since the release that was live before the run. That compare runs on the Server, so only when asked; it answers key names, never a value.
 const props = defineProps<{ run: DeployRun }>();
 const { t } = useI18n();
 const ctx = useShell();
@@ -52,63 +52,72 @@ const lists = computed(() => {
 </script>
 
 <template>
-  <section
-    class="border-line grid gap-1.5 rounded-[var(--suite-radius-card)] border px-3 py-2 text-sm"
-    aria-labelledby="deploy-investigate-title"
-    data-testid="deploy.run.investigate"
-  >
-    <div class="flex flex-wrap items-center gap-1.5">
-      <h3 id="deploy-investigate-title" class="text-text mr-1 text-xs font-semibold">
-        {{ t('deploy.run.investigate.title') }}
-      </h3>
-      <CommonButton
-        v-if="database"
-        size="xs"
-        variant="outline"
-        data-testid="deploy.run.investigate.database"
-        @click="runHandoff(database)"
-      >
-        <Database aria-hidden="true" />
-        {{ t('deploy.run.investigate.database') }}
-      </CommonButton>
-      <CommonButton
-        v-if="scratchpad"
-        size="xs"
-        variant="outline"
-        data-testid="deploy.run.investigate.scratchpad"
-        @click="runHandoff(scratchpad)"
-      >
-        <SquareTerminal aria-hidden="true" />
-        {{ t('deploy.run.investigate.scratchpad') }}
-      </CommonButton>
-      <CommonButton
-        size="xs"
-        variant="outline"
-        :disabled-reason="busyOff"
-        data-testid="deploy.run.investigate.envKeys"
-        @click="compareEnv"
-      >
-        <KeyRound aria-hidden="true" />
-        {{ t('deploy.run.investigate.envKeys') }}
-      </CommonButton>
-    </div>
-    <p v-if="busyOff" class="text-text-3 text-xs" data-testid="deploy.run.investigate.envKeys.disabledReason">
+  <CommonListCard :title="t('deploy.run.investigate.title')" data-testid="deploy.run.investigate">
+    <CommonListRow v-if="database" :title="t('deploy.run.investigate.databaseRow')">
+      <template #lead>
+        <CommonIconTile :size="32" applet="database"><Database aria-hidden="true" /></CommonIconTile>
+      </template>
+      <template #trailing>
+        <CommonButton
+          size="sm"
+          variant="ghost"
+          data-testid="deploy.run.investigate.database"
+          @click="runHandoff(database)"
+          >{{ t('deploy.run.investigate.database') }}</CommonButton
+        >
+      </template>
+    </CommonListRow>
+    <CommonListRow v-if="scratchpad" :title="t('deploy.run.investigate.scratchpadRow')">
+      <template #lead>
+        <CommonIconTile :size="32" applet="code"><SquareTerminal aria-hidden="true" /></CommonIconTile>
+      </template>
+      <template #trailing>
+        <CommonButton
+          size="sm"
+          variant="ghost"
+          data-testid="deploy.run.investigate.scratchpad"
+          @click="runHandoff(scratchpad)"
+          >{{ t('deploy.run.investigate.scratchpad') }}</CommonButton
+        >
+      </template>
+    </CommonListRow>
+    <CommonListRow :title="t('deploy.run.investigate.envKeysRow')">
+      <template #lead>
+        <CommonIconTile :size="32" tone="neutral"><KeyRound aria-hidden="true" /></CommonIconTile>
+      </template>
+      <template v-if="changed" #meta>
+        <span
+          class="text-text-2 grid gap-0.5 text-xs"
+          role="status"
+          data-testid="deploy.run.investigate.envKeys.result"
+        >
+          <span v-if="changed.baseline === null">{{ t('deploy.run.investigate.noBaseline') }}</span>
+          <span v-else-if="lists.length === 0">
+            {{ t('deploy.run.investigate.unchanged', { release: changed.baseline.releaseId }) }}
+          </span>
+          <template v-else>
+            <span>{{ t('deploy.run.investigate.since', { release: changed.baseline.releaseId }) }}</span>
+            <span v-for="list in lists" :key="list.kind" class="font-mono">{{ list.text }}</span>
+          </template>
+        </span>
+      </template>
+      <template #trailing>
+        <CommonButton
+          size="sm"
+          variant="ghost"
+          :disabled-reason="busyOff"
+          data-testid="deploy.run.investigate.envKeys"
+          @click="compareEnv"
+          >{{ t('deploy.run.investigate.envKeys') }}</CommonButton
+        >
+      </template>
+    </CommonListRow>
+    <p
+      v-if="busyOff"
+      class="text-text-3 px-3 text-xs"
+      data-testid="deploy.run.investigate.envKeys.disabledReason"
+    >
       {{ busyOff }}
     </p>
-    <div
-      v-if="changed"
-      class="text-text-2 grid gap-0.5 text-xs"
-      role="status"
-      data-testid="deploy.run.investigate.envKeys.result"
-    >
-      <p v-if="changed.baseline === null">{{ t('deploy.run.investigate.noBaseline') }}</p>
-      <p v-else-if="lists.length === 0">
-        {{ t('deploy.run.investigate.unchanged', { release: changed.baseline.releaseId }) }}
-      </p>
-      <template v-else>
-        <p>{{ t('deploy.run.investigate.since', { release: changed.baseline.releaseId }) }}</p>
-        <p v-for="list in lists" :key="list.kind" class="font-mono">{{ list.text }}</p>
-      </template>
-    </div>
-  </section>
+  </CommonListCard>
 </template>

@@ -431,7 +431,6 @@
       "copied": "Copied the log",
       "dropped": "{n} earlier line not shown | {n} earlier lines not shown",
       "announce": "{step}: {state}",
-      "failedAt": "Failed at {step} · exit code {code}",
       "reverted": "The health check failed, so the server switched back to {release}. Migrations that ran stay.",
       "cancelledLive": "Cancelled after the switch: the new release stayed live.",
       "serversTitle": "Servers",
@@ -443,16 +442,31 @@
       "frame": "Open {file} at line {line} in your editor",
       "investigate": {
         "title": "Investigate",
-        "database": "Open database",
+        "database": "Open",
         "scratchpad": "New scratchpad",
-        "envKeys": "Changed .env keys",
+        "envKeys": "Compare",
         "since": "Since {release}:",
         "added": "Added: {names}",
         "removed": "Removed: {names}",
         "changed": "Changed: {names}",
         "unchanged": "No .env keys changed since {release}.",
-        "noBaseline": "No snapshot to compare with: the release before this deploy didn’t record its .env keys."
-      }
+        "noBaseline": "No snapshot to compare with: the release before this deploy didn’t record its .env keys.",
+        "databaseRow": "The environment’s database",
+        "scratchpadRow": "Try the code in a scratchpad",
+        "envKeysRow": "The .env keys since the last release"
+      },
+      "title": "Deploy {ref} to {environment}",
+      "titleRunning": "Deploying {ref} to {environment}",
+      "titleRollback": "Roll {environment} back to {release}",
+      "titleRollingBack": "Rolling {environment} back to {release}",
+      "logs": "Logs",
+      "again": "Deploy again",
+      "progress": "{n}% done",
+      "failedTitle": "Failed at {step}",
+      "exitCode": "exit code {code}",
+      "switchedBack": "Switched back to {release}",
+      "nothingLive": "Nothing went live",
+      "skipped": "Skipped"
     },
     "cancel": {
       "title": "Cancel while migrating?",
@@ -531,7 +545,9 @@
       },
       "fallsBack": "Falls back to",
       "commitsTitle": "Commits",
-      "buildLog": "Build log"
+      "buildLog": "Build log",
+      "goesLive": "Goes live",
+      "instant": "Instant"
     },
     "flag": {
       "missingWhere": "no WHERE",

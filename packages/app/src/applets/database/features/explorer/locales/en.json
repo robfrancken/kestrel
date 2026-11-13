@@ -105,7 +105,8 @@
     "newQuery": "New query",
     "open": {
       "title": "Open",
-      "label": "Open tabs"
+      "label": "Open tabs",
+      "unsaved": "{title}, {count} unsaved change | {title}, {count} unsaved changes"
     }
   }
 }

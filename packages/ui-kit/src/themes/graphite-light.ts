@@ -35,7 +35,7 @@ export const graphiteLight = ladderTheme({
   grid: {
     'row-alt': '#0a0a0c05',
     'row-hover': '#0a0a0c09',
-    dirty: '#ca8a0433',
+    dirty: '#fef3c7',
     inserted: '#16a34a26',
     deleted: '#dc262626',
   },

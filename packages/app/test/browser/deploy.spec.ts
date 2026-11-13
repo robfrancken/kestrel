@@ -224,7 +224,8 @@ test('Discard drops a plan waiting for approval, and Back returns to the environ
 test('a failed run names its step, exit code and last lines', async ({ page }) => {
   await openDeploy(page);
   await page.getByTestId('deploy.activity.row.dep_seed_staging_2').click();
-  await expect(page.getByTestId('deploy.run.failure')).toContainText('Failed at Build 2 · exit code 1');
+  await expect(page.getByTestId('deploy.run.failure')).toContainText('Failed at Build 2');
+  await expect(page.getByTestId('deploy.run.failure')).toContainText('exit code 1');
   await expect(page.getByTestId('deploy.run.failedTail')).toBeVisible();
   await expect(page.getByTestId('deploy.run.step.build:2')).toHaveAttribute('data-state', 'failed');
   expect(await serious(page)).toEqual([]);
