@@ -59,7 +59,7 @@ describe('the panel', () => {
     app = await mountSites();
     await openPanel(app);
     for (const kind of ['testNames', 'caTrust', 'lowPorts']) expect(state(kind)).toBe('off');
-    expect(textOf('sites.system.testNames')).toContain('macOS resolver file');
+    expect(textOf('sites.system.testNames')).toContain('/etc/resolver/test');
     expect(textOf('sites.system.caTrust')).toContain('login keychain');
     expect(textOf('sites.system.lowPorts.note.systemWide')).toContain('every program on this computer');
     expect(byTestId('sites.system.testNames.undo')).toBeNull();

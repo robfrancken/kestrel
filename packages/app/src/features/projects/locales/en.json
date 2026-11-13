@@ -19,6 +19,9 @@
       "none": "No Project",
       "noneYet": "No project yet",
       "missing": "Folder missing",
+      "find": "Find a project",
+      "fileError": "File error",
+      "noneHint": "loose things",
       "projects": "Projects",
       "environments": "Environments",
       "projectLabel": "Project: {name}",
@@ -309,7 +312,17 @@
       },
       "invalid": "The project file can’t be read, so the Project keeps its last good environments.",
       "envDatabase": "The .env file names a database:",
-      "detected": "More: what was found in the folder"
+      "detected": "More: what was found in the folder",
+      "counted": {
+        "databases": "No databases | 1 database | {n} databases",
+        "sites": "No sites | 1 site | {n} sites",
+        "servers": "No servers | 1 server | {n} servers"
+      },
+      "fileError": "Project file has an error",
+      "openNow": "Open now",
+      "fixIt": "Fix it",
+      "open": "Open",
+      "sharedHint": "Settings live in each folder’s project file, so the team shares them through git."
     },
     "protection": {
       "level": {
