@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { CloudTool, CloudToolStatus } from '@suite/contracts';
-import { CommonButton } from '@suite/ui-kit';
+import { CommonBadge, CommonButton } from '@suite/ui-kit';
 import { TriangleAlert } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -65,11 +65,7 @@ const openSettings = (): void =>
 </script>
 
 <template>
-  <section
-    v-if="tools.length > 0"
-    class="grid gap-2 rounded-md border p-3 text-sm"
-    data-testid="connections.cloud.tools"
-  >
+  <section v-if="tools.length > 0" class="grid gap-2 text-sm" data-testid="connections.cloud.tools">
     <div class="flex items-center gap-2">
       <h3 class="flex-1 text-sm font-medium">{{ t('connections.cloud.tools.title') }}</h3>
       <CommonButton
@@ -100,17 +96,18 @@ const openSettings = (): void =>
           v-if="row.status === null"
           class="text-muted-foreground mt-0.5 size-4 animate-spin"
         />
-        <component
-          :is="STATUS_ICONS.ok"
+        <CommonBadge
           v-else-if="row.status.problem === null"
-          class="mt-0.5 size-4 text-[var(--env-development)]"
-        />
+          tone="success"
+          class="col-span-2 justify-self-start"
+          >{{ describe(row.tool, row.status) }}</CommonBadge
+        >
         <TriangleAlert
           v-else-if="row.status.problem === 'outdated'"
           class="mt-0.5 size-4 text-[var(--env-staging)]"
         />
         <component :is="STATUS_ICONS.error" v-else class="text-destructive mt-0.5 size-4" />
-        <div class="grid gap-1">
+        <div v-if="row.status === null || row.status.problem !== null" class="grid gap-1">
           <span v-if="row.status === null" class="text-muted-foreground">{{
             t('connections.cloud.tools.checking', { name: t(`connections.cloud.tools.names.${row.tool}`) })
           }}</span>
