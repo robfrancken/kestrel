@@ -213,6 +213,12 @@ describe('console panel', () => {
     expect(shown[1]?.textContent).toContain('1.5 s');
     expect(shown[1]?.getAttribute('data-status')).toBe('error');
     expect(shown[1]?.textContent).toContain('syntax error');
+    // UI-27 (board NebConsole): a failed row is tinted red, and each origin has its coloured dot.
+    expect(shown[1]?.className).toContain('bg-danger-soft');
+    expect(shown[1]?.querySelector('[data-testid="console-log.entry.dot"]')?.className).toContain(
+      'bg-applet-database',
+    );
+    expect(byTestId('console-log.count')?.getAttribute('data-slot')).toBe('chip');
   });
 
   it('shows statements the editor runs', async () => {
@@ -266,10 +272,12 @@ describe('console panel', () => {
     );
     expect(options).toContainEqual(['mcp', 'MCP']);
     await choose('console-log.filter.origin', 'mcp');
+    // The label beside the origin's dot is text only: no element is made from an agent's name.
     const pills = [...document.querySelectorAll('[data-testid="console-log.entry.origin"]')].map((el) => [
       el.textContent?.trim(),
-      el.children.length,
+      el.lastElementChild?.children.length,
     ]);
+    expect(document.querySelector('[data-testid="console-log.list"] b')).toBeNull();
     expect(pills).toEqual([
       ['MCP · claude-code', 0],
       ['MCP', 0],
