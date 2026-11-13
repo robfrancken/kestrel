@@ -15,12 +15,11 @@ import ConnectionTree from './ConnectionTree.vue';
 import ConnectionsOverlay from './ConnectionsOverlay.vue';
 import FirstRun from './start/FirstRun.vue';
 import ImportNotice from './start/ImportNotice.vue';
-import StartFilter from './start/StartFilter.vue';
 import StartHeader from './start/StartHeader.vue';
 import { LINK } from './start/styles';
 
-// The database applet's start page (WP 1.11 scope item 1, spec 03 §4; UI design pass UI-4a, board NebList): the list
-// of databases, grouped by project, under a page header and "Find a database", with a quiet notice when other apps
+// The database applet's start page (WP 1.11 scope item 1, spec 03 §4; UI design pass UI-4a and UI-21, board NebList):
+// the databases as cards, grouped by project, under a page header with "Find a database", with a quiet card when other apps
 // have connections to bring in. With no connections and no groups it is the first run instead. While the connection
 // form is open, the form is the page (board NebAdd). It also hosts the feature's dialogs while no connection is open.
 const ConnectionForm = defineAsyncComponent(() => import('./ConnectionForm.vue'));
@@ -133,9 +132,8 @@ function drop(target: TreeRow, position: DropPosition): void {
   <div class="flex min-h-0 flex-1 overflow-auto" data-testid="connections.welcome">
     <ConnectionForm v-if="ui.form" />
     <FirstRun v-else-if="isEmpty" />
-    <div v-else class="mx-auto flex w-full max-w-[720px] flex-col gap-8 self-start px-6 pt-12 pb-14 sm:px-12">
+    <div v-else class="mx-auto flex w-full max-w-[980px] flex-col gap-5 self-start px-6 pt-7 pb-14 sm:px-8">
       <StartHeader :summary="summary" />
-      <StartFilter />
       <ConnectionTree
         :rows="rows"
         :groups="groupChoices"

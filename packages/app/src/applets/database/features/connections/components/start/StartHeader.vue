@@ -15,9 +15,11 @@ import { useConnectionsStore } from '#app/shell/stores/connections';
 import { useShell } from '#app/shell/use-shell';
 import { connectionActions } from '#app/applets/database/features/connections/composables/actions';
 import { useMenuEntries } from '#app/applets/database/features/connections/composables/menus';
+import StartFilter from './StartFilter.vue';
 
-// The start page's header (UI-4a, board NebList): "Databases", one sentence of how many there are (and how many belong
-// to the window's Project), the one main action, Add a database, with its shortcut, and a ··· menu for the rest: New
+// The start page's header (UI-4a; UI-21, board NebList): "Databases", one sentence of how many there are (and how many
+// belong to the window's Project), "Find a database", the one main action, Add a database, with its shortcut, and a ···
+// menu for the rest: New
 // group, bringing connections in from other apps (when the import feature is there) or a file, Export, then other
 // features' `welcomeActions`.
 const props = defineProps<{ summary: string }>();
@@ -45,6 +47,7 @@ const run = (id: string, args?: unknown): void => void ctx.commands.execute(id, 
       <p class="text-text-2 m-0" data-testid="connections.welcome.summary">{{ props.summary }}</p>
     </template>
     <template #actions>
+      <StartFilter />
       <CommonButton data-testid="connections.welcome.new" @click="run('connections.new')">
         {{ t('connections.welcome.new') }}
         <ShortcutHint command-id="connections.new" />
