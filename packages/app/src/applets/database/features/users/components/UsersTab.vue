@@ -173,7 +173,7 @@ onMounted(() => {
       <template #status>
         <CommonStatusLine :tone="staged > 0 ? 'warning' : 'neutral'" data-testid="users.header.status">
           {{ t('users.header.accounts', { count: accounts }, accounts)
-          }}<template v-if="staged > 0">{{ ' · ' + t('users.header.staged', { count: staged }) }}</template>
+          }}<template v-if="staged > 0">{{ ' · ' + t('users.header.staged', { count: staged }, staged) }}</template>
         </CommonStatusLine>
       </template>
       <template #actions>
@@ -188,7 +188,7 @@ onMounted(() => {
           v-if="canChange && staged > 0"
           data-testid="users.toolbar.review"
           @click="users.dialog.value = 'review'"
-          >{{ t('users.toolbar.review', { count: staged }) }}</CommonButton
+          >{{ t('users.toolbar.review', { count: staged }, staged) }}</CommonButton
         >
       </template>
       <template #menu>

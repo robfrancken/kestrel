@@ -169,16 +169,17 @@ describe('the attributes', () => {
     expect(inert('users.attributes.drop')).toBe(false);
   });
 
-  it('says why Review changes is disabled, and drops the reason once a change is staged', async () => {
+  it('shows Review N changes as the main button once a change is staged (UI-15)', async () => {
     app = await mountUsers();
     const tab = await openUsers(app);
-    expect(reasonOf('users.toolbar.review')).toBe('No changes to review');
+    expect(byTestId('users.toolbar.review')).toEqual([]);
     tab.select({ name: 'shop_app' });
     await settle(10);
     one('users.attributes.canLogin').click();
     await flushPromises();
     expect(reasonOf('users.toolbar.review')).toBeNull();
     expect(inert('users.toolbar.review')).toBe(false);
+    expect(one('users.toolbar.review').textContent).toContain('Review 1 change');
   });
 
   it('says why Add role and Add setting are disabled until there is something to add', async () => {

@@ -1,61 +1,33 @@
 <script setup lang="ts">
 import {
-  CommonButton,
-  CommonDropdownMenu,
-  CommonDropdownMenuContent,
+  CommonDropdownMenuCheckboxItem,
   CommonDropdownMenuItem,
   CommonDropdownMenuSeparator,
-  CommonDropdownMenuTrigger,
   CommonLabel,
   CommonNativeSelect,
   CommonNativeSelectOption,
-  CommonSwitch,
+  CommonPageHeader,
+  CommonStatusLine,
 } from '@suite/ui-kit';
-import {
-  ArrowLeft,
-  ChevronDown,
-  ChevronRight,
-  ClipboardCopy,
-  FileDown,
-  Fullscreen,
-  LayoutGrid,
-  ZoomIn,
-  ZoomOut,
-} from '@lucide/vue';
+import { ArrowLeft, ChevronRight } from '@lucide/vue';
 import { computed, useId } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import StatusPill from '#app/shared/components/StatusPill.vue';
 import { useShell } from '#app/shell/use-shell';
 import { shown } from '../composables/labels';
 import type { DiagramSession } from '../composables/session';
 
-// The diagram's toolbar (WP 5.8 plan §2.6): where the diagram is (the whole schema, or one table's related tables with
-// the way back), the depth in related mode, keys only, the zoom and Fit, and Re-layout. No primary action: the canvas
-// is the work. A pill says when the diagram isn't all of it.
+// The diagram's page header (WP 5.8 plan §2.6; UI-15, board NebER): where the diagram is (the whole schema, or one
+// table's related tables with the way back), "ER diagram", how many tables it draws in words (and, in amber, when it
+// isn't all of them), the depth in related mode, and a ··· menu with Keys only, Export and Copy. No primary action:
+// the canvas is the work. The zoom, Fit and Re-layout sit on the canvas (DiagramControls).
 const props = defineProps<{ session: DiagramSession }>();
 const { t } = useI18n();
 const shell = useShell();
 const id = useId();
 
 const payload = computed(() => props.session.payload.value);
-// UI clarity: why the zoom, export, copy and re-layout buttons are disabled, or null when they aren't.
-const blocked = computed(() => {
-  switch (props.session.status.value) {
-    case 'ready':
-      return null;
-    case 'empty':
-      return t('erDiagram.toolbar.blocked.empty');
-    case 'tooMany':
-      return t('erDiagram.toolbar.blocked.tooMany');
-    case 'cancelled':
-    case 'failed':
-      return t('erDiagram.toolbar.blocked.notLoaded');
-    default:
-      return t('erDiagram.toolbar.blocked.loading');
-  }
-});
-const zoom = computed(() => Math.round(props.session.zoom.value * 100));
+const ready = computed(() => props.session.status.value === 'ready');
 const notice = computed(() => {
   const n = props.session.notice.value;
   const shownTables = props.session.model.value?.tables.filter((table) => !table.stub).length ?? 0;
@@ -64,6 +36,16 @@ const notice = computed(() => {
   if (n === 'limited') return t('erDiagram.notice.limited', { n: shownTables });
   if (n === 'noKeys') return t('erDiagram.notice.noKeys');
   return null;
+});
+/** "6 of 27 tables, around orders. Drag to move, scroll to zoom." */
+const status = computed(() => {
+  if (!ready.value) return t('erDiagram.header.loading');
+  const shownTables = props.session.model.value?.tables.filter((table) => !table.stub).length ?? 0;
+  const around =
+    payload.value.mode === 'related' && payload.value.start !== null
+      ? t('erDiagram.header.around', { n: shownTables, name: shown(payload.value.start) }, shownTables)
+      : t('erDiagram.header.tables', { n: shownTables }, shownTables);
+  return [around, notice.value, t('erDiagram.header.hint')].filter(Boolean).join('. ');
 });
 
 const run = (command: string, args?: unknown) => void shell.commands.execute(command, args);
@@ -83,153 +65,85 @@ const depth = computed({
 </script>
 
 <template>
-  <div
+  <CommonPageHeader
+    :menu-label="t('erDiagram.header.menu')"
+    class="px-6 pt-5 pb-3"
     role="toolbar"
     :aria-label="t('erDiagram.toolbar.label')"
-    class="flex flex-wrap items-center gap-2 border-b px-3 py-1.5"
     data-testid="erDiagram.toolbar"
   >
-    <nav class="flex min-w-0 items-center gap-1 text-[12.5px]" data-testid="erDiagram.toolbar.breadcrumb">
-      <template v-if="payload.mode === 'related' && payload.start !== null">
-        <CommonButton
-          variant="ghost"
-          size="sm"
-          :aria-label="t('erDiagram.toolbar.back')"
-          data-testid="erDiagram.toolbar.back"
-          @click="session.showSchema()"
-        >
-          <ArrowLeft class="size-3.5" />{{ t('erDiagram.toolbar.schema') }}
-        </CommonButton>
-        <ChevronRight class="text-text-3 size-3.5" aria-hidden="true" />
-        <span class="truncate">{{ t('erDiagram.toolbar.related', { name: shown(payload.start) }) }}</span>
-      </template>
-      <span v-else class="truncate">{{ t('erDiagram.toolbar.schema') }}</span>
-    </nav>
-    <div v-if="payload.mode === 'related'" class="flex items-center gap-1">
-      <CommonLabel :for="`${id}-depth`" class="text-text-2 text-xs">{{
-        t('erDiagram.toolbar.depth')
-      }}</CommonLabel>
-      <CommonNativeSelect
-        :id="`${id}-depth`"
-        v-model="depth"
-        class="w-36"
-        data-testid="erDiagram.toolbar.depth"
-      >
-        <CommonNativeSelectOption v-for="n in [1, 2, 3]" :key="n" :value="String(n)">
-          {{ t('erDiagram.toolbar.depthOption', { n }, n) }}
-        </CommonNativeSelectOption>
-      </CommonNativeSelect>
-    </div>
-    <StatusPill v-if="notice" tone="warning" :label="notice" data-testid="erDiagram.notice" />
-    <div class="ml-auto flex items-center gap-2">
+    <template #breadcrumb>
+      <nav class="flex min-w-0 items-center gap-1" data-testid="erDiagram.toolbar.breadcrumb">
+        <template v-if="payload.mode === 'related' && payload.start !== null">
+          <button
+            type="button"
+            class="hover:text-text focus-visible:ring-ring/50 inline-flex items-center gap-1 rounded-sm outline-none focus-visible:ring-3"
+            :aria-label="t('erDiagram.toolbar.back')"
+            data-testid="erDiagram.toolbar.back"
+            @click="session.showSchema()"
+          >
+            <ArrowLeft class="size-3.5" aria-hidden="true" />{{ t('erDiagram.toolbar.schema') }}
+          </button>
+          <ChevronRight class="text-text-3 size-3.5" aria-hidden="true" />
+          <span class="truncate">{{ t('erDiagram.toolbar.related', { name: shown(payload.start) }) }}</span>
+        </template>
+        <span v-else class="truncate">{{ t('erDiagram.toolbar.schema') }}</span>
+      </nav>
+    </template>
+    <template #title>{{ t('erDiagram.header.title') }}</template>
+    <template #status>
+      <CommonStatusLine :tone="notice ? 'warning' : 'neutral'" data-testid="erDiagram.notice">{{
+        status
+      }}</CommonStatusLine>
+    </template>
+    <template v-if="payload.mode === 'related'" #actions>
       <div class="flex items-center gap-1.5">
-        <CommonSwitch
-          :id="`${id}-compact`"
-          :model-value="payload.compact"
-          data-testid="erDiagram.toolbar.compact"
-          @update:model-value="(v: boolean) => session.setCompact(v)"
-        />
-        <CommonLabel :for="`${id}-compact`" class="text-xs">{{ t('erDiagram.toolbar.compact') }}</CommonLabel>
+        <CommonLabel :for="`${id}-depth`" class="text-text-2 text-sm font-normal">{{
+          t('erDiagram.toolbar.depth')
+        }}</CommonLabel>
+        <CommonNativeSelect :id="`${id}-depth`" v-model="depth" class="w-36" data-testid="erDiagram.toolbar.depth">
+          <CommonNativeSelectOption v-for="n in [1, 2, 3]" :key="n" :value="String(n)">
+            {{ t('erDiagram.toolbar.depthOption', { n }, n) }}
+          </CommonNativeSelectOption>
+        </CommonNativeSelect>
       </div>
-      <div class="flex items-center">
-        <CommonButton
-          variant="ghost"
-          size="icon-sm"
-          :aria-label="t('erDiagram.toolbar.zoomOut')"
-          :title="blocked ? undefined : t('erDiagram.toolbar.zoomOut')"
-          :disabled-reason="blocked"
-          data-testid="erDiagram.toolbar.zoomOut"
-          @click="run('erDiagram.zoomOut')"
-        >
-          <ZoomOut class="size-3.5" />
-        </CommonButton>
-        <span
-          class="w-12 text-center font-mono text-xs tabular-nums"
-          data-testid="erDiagram.toolbar.zoomLevel"
-        >
-          {{ t('erDiagram.toolbar.zoomLevel', { n: zoom }) }}
-        </span>
-        <CommonButton
-          variant="ghost"
-          size="icon-sm"
-          :aria-label="t('erDiagram.toolbar.zoomIn')"
-          :title="blocked ? undefined : t('erDiagram.toolbar.zoomIn')"
-          :disabled-reason="blocked"
-          data-testid="erDiagram.toolbar.zoomIn"
-          @click="run('erDiagram.zoomIn')"
-        >
-          <ZoomIn class="size-3.5" />
-        </CommonButton>
-        <CommonButton
-          variant="ghost"
-          size="icon-sm"
-          :aria-label="t('erDiagram.toolbar.fit')"
-          :title="blocked ? undefined : t('erDiagram.toolbar.fit')"
-          :disabled-reason="blocked"
-          data-testid="erDiagram.toolbar.fit"
-          @click="run('erDiagram.fit')"
-        >
-          <Fullscreen class="size-3.5" />
-        </CommonButton>
-      </div>
-      <CommonDropdownMenu>
-        <CommonDropdownMenuTrigger as-child>
-          <CommonButton
-            variant="outline"
-            size="sm"
-            :disabled-reason="blocked"
-            data-testid="erDiagram.toolbar.export"
-          >
-            <FileDown class="size-3.5" />{{ t('erDiagram.toolbar.export') }}<ChevronDown class="size-3" />
-          </CommonButton>
-        </CommonDropdownMenuTrigger>
-        <CommonDropdownMenuContent align="end">
-          <CommonDropdownMenuItem
-            v-for="item in EXPORTS"
-            :key="item.id"
-            :data-testid="`erDiagram.export.${item.id}`"
-            @select="run(item.command, { whole: item.whole })"
-          >
-            {{ t(`erDiagram.export.${item.id}`) }}
-          </CommonDropdownMenuItem>
-          <CommonDropdownMenuSeparator />
-          <CommonDropdownMenuItem
-            data-testid="erDiagram.export.mermaid"
-            @select="run('erDiagram.exportMermaid')"
-          >
-            {{ t('erDiagram.export.mermaid') }}
-          </CommonDropdownMenuItem>
-        </CommonDropdownMenuContent>
-      </CommonDropdownMenu>
-      <CommonDropdownMenu>
-        <CommonDropdownMenuTrigger as-child>
-          <CommonButton
-            variant="outline"
-            size="sm"
-            :disabled-reason="blocked"
-            data-testid="erDiagram.toolbar.copy"
-          >
-            <ClipboardCopy class="size-3.5" />{{ t('erDiagram.toolbar.copy') }}<ChevronDown class="size-3" />
-          </CommonButton>
-        </CommonDropdownMenuTrigger>
-        <CommonDropdownMenuContent align="end">
-          <CommonDropdownMenuItem data-testid="erDiagram.copy.image" @select="run('erDiagram.copyImage')">
-            {{ t('erDiagram.copy.image') }}
-          </CommonDropdownMenuItem>
-          <CommonDropdownMenuItem data-testid="erDiagram.copy.mermaid" @select="run('erDiagram.copyMermaid')">
-            {{ t('erDiagram.copy.mermaid') }}
-          </CommonDropdownMenuItem>
-        </CommonDropdownMenuContent>
-      </CommonDropdownMenu>
-      <CommonButton
-        variant="outline"
-        size="sm"
-        :disabled-reason="blocked"
-        data-testid="erDiagram.toolbar.relayout"
-        @click="session.relayout()"
+    </template>
+    <template #menu>
+      <CommonDropdownMenuCheckboxItem
+        :model-value="payload.compact"
+        data-testid="erDiagram.toolbar.compact"
+        @update:model-value="(v: boolean) => session.setCompact(v)"
       >
-        <LayoutGrid class="size-3.5" />{{ t('erDiagram.toolbar.relayout') }}
-      </CommonButton>
-    </div>
-  </div>
+        {{ t('erDiagram.toolbar.compact') }}
+      </CommonDropdownMenuCheckboxItem>
+      <CommonDropdownMenuSeparator />
+      <CommonDropdownMenuItem
+        v-for="item in EXPORTS"
+        :key="item.id"
+        :disabled="!ready"
+        :data-testid="`erDiagram.export.${item.id}`"
+        @select="run(item.command, { whole: item.whole })"
+      >
+        {{ t(`erDiagram.export.${item.id}`) }}
+      </CommonDropdownMenuItem>
+      <CommonDropdownMenuItem
+        :disabled="!ready"
+        data-testid="erDiagram.export.mermaid"
+        @select="run('erDiagram.exportMermaid')"
+      >
+        {{ t('erDiagram.export.mermaid') }}
+      </CommonDropdownMenuItem>
+      <CommonDropdownMenuSeparator />
+      <CommonDropdownMenuItem :disabled="!ready" data-testid="erDiagram.copy.image" @select="run('erDiagram.copyImage')">
+        {{ t('erDiagram.copy.image') }}
+      </CommonDropdownMenuItem>
+      <CommonDropdownMenuItem
+        :disabled="!ready"
+        data-testid="erDiagram.copy.mermaid"
+        @select="run('erDiagram.copyMermaid')"
+      >
+        {{ t('erDiagram.copy.mermaid') }}
+      </CommonDropdownMenuItem>
+    </template>
+  </CommonPageHeader>
 </template>

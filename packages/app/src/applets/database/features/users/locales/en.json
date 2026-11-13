@@ -30,7 +30,7 @@
       "newRole": "Add a role",
       "template": "From a template…",
       "refresh": "Refresh",
-      "review": "Review {count} changes",
+      "review": "Review 1 change | Review {count} changes",
       "more": "More for users"
     },
     "list": {
@@ -287,7 +287,7 @@
     "header": {
       "title": "Users and privileges",
       "accounts": "No accounts | 1 account on this server | {count} accounts on this server",
-      "staged": "{count} changes aren't saved yet"
+      "staged": "1 change isn't saved yet | {count} changes aren't saved yet"
     }
   }
 }
