@@ -41,22 +41,24 @@ describe('the sidebar', () => {
     await showDeploy(app);
     await waitFor('deploy.sidebar.target.production');
     // UI design pass (board OrbEnv): each environment's state in words; where it deploys to is on its page.
-    expect(textOf('deploy.sidebar.target.staging.state')).toBe('Last deploy failed');
+    // v2 (board OrbEnv): a Failed badge, its sentence the tooltip; elsewhere a dot with the state for screen readers.
+    expect(textOf('deploy.sidebar.target.staging.state')).toBe('Failed');
+    expect(byTestId('deploy.sidebar.target.staging.state')?.getAttribute('title')).toBe('Last deploy failed');
     expect(textOf('deploy.sidebar.target.local.state')).toBe('No server');
     expect(byTestId('deploy.sidebar.target.local')).not.toBeNull();
   });
 
   // {applet.deploy} polish (from #603, board OrbEnv): a small coloured dot and the plain name, not a tinted pill.
-  it('shows each environment by its plain name, with a dot in its colour on staging and production', async () => {
+  it('shows each environment by its plain name, with its icon in its colour on staging and production', async () => {
     app = await mountDeploy();
     await showDeploy(app);
     const staging = await waitFor('deploy.sidebar.target.staging');
     expect(staging.querySelector('[data-testid^="shared.environmentBadge"]')).toBeNull();
-    expect(staging.querySelector('.rounded-full')?.getAttribute('style')).toContain('var(--env-staging)');
+    expect(staging.querySelector('svg')?.getAttribute('style')).toContain('var(--env-staging)');
     expect(textOf('deploy.sidebar.target.staging')).toMatch(/^Staging/);
-    expect(
-      byTestId('deploy.sidebar.target.local')?.querySelector('.rounded-full')?.getAttribute('style'),
-    ).toContain('var(--color-text-3)');
+    expect(byTestId('deploy.sidebar.target.local')?.querySelector('svg')?.getAttribute('style')).toContain(
+      'var(--color-text-3)',
+    );
   });
 
   it('shows the window’s own environment first (the status bar’s rung is in the browser spec)', async () => {
@@ -88,11 +90,34 @@ describe('the environment page', () => {
   });
 });
 
+// UI design pass v2 (board OrbEnv): what is live and the checks, as the Overview's two cards. The checks ring fills only
+// once Run checks has run: opening the page runs nothing on the server.
+describe('the Overview’s cards', () => {
+  it('shows what is live, and the checks only once they have run, then opens Checks', async () => {
+    app = await mountDeploy({ environment: 'production' });
+    await showDeploy(app, 'deploy.target.production');
+    await waitFor('deploy.toolbar.live');
+    expect(textOf('deploy.toolbar.live')).toContain('Live now');
+    expect(textOf('deploy.overview.checks')).toContain('Not run yet');
+    const inspected = watchParams(app, 'deploy.inspect');
+    expect(inspected).toEqual([]);
+    await click('deploy.toolbar.more');
+    await click('deploy.toolbar.checks');
+    await waitFor('deploy.checks.row.lock');
+    await showTab('activity');
+    await waitFor('deploy.overview.checks');
+    expect(byTestId('deploy.overview.checks')?.querySelector('[data-slot="progress-ring"]')).not.toBeNull();
+    expect(textOf('deploy.overview.checks.first')).toContain('Lock');
+    await click('deploy.overview.checks.open');
+    await waitFor('deploy.checks');
+  });
+});
+
 describe('what waits to go out', () => {
   it('lists the commits on develop since the live release, with their authors, newest first', async () => {
     app = await mountDeploy();
     await showDeploy(app, 'deploy.pending.list');
-    expect(textOf('deploy.pending')).toContain('Waiting to go out from develop');
+    expect(textOf('deploy.pending')).toContain('Waiting to go out');
     const rows = [...byTestId('deploy.pending.list')!.querySelectorAll('li')].map((li) => li.textContent);
     expect(rows).toHaveLength(2);
     expect(rows[0]).toContain('Show the shipping date on order pages');
@@ -102,7 +127,7 @@ describe('what waits to go out', () => {
     expect(textOf('deploy.pending.source')).toBe('Listed from this computer’s copy of develop.');
   });
 
-  it('flags the destructive migration on its commit, in words', async () => {
+  it('flags the destructive migration on its commit, naming it in the badge’s tooltip', async () => {
     app = await mountDeploy();
     await showDeploy(app, 'deploy.pending.list');
     const flagged = byTestId('deploy.pending.list')!.querySelectorAll(
@@ -110,7 +135,8 @@ describe('what waits to go out', () => {
     );
     expect(flagged).toHaveLength(1);
     expect(flagged[0]?.closest('li')?.textContent).toContain('Drop the legacy sessions table');
-    expect(flagged[0]?.textContent).toBe(
+    expect(flagged[0]?.textContent?.trim()).toBe('Deletes data');
+    expect(flagged[0]?.getAttribute('title')).toBe(
       'Its migration 2026_10_19_084200_drop_legacy_sessions_table can delete data',
     );
   });
@@ -329,7 +355,8 @@ describe('releases', () => {
     await waitFor(`deploy.releases.row.${live!.releaseId}`);
     expect(textOf(`deploy.releases.row.${live!.releaseId}`)).toContain('Live');
     expect(byTestId(`deploy.releases.rollback.${live!.releaseId}`)).toBeNull();
-    expect(textOf('deploy.toolbar.live')).toContain('develop');
+    // v2 (board OrbEnv): what is live is the Overview's first card; here, the live release's row names its branch.
+    expect(textOf(`deploy.releases.row.${live!.releaseId}`)).toContain('develop');
     await click(`deploy.releases.rollback.${older!.releaseId}`);
     await until(() => byTestId('deploy.plan') !== null);
     expect(textOf('deploy.plan')).toContain(`Roll Staging back to ${older!.releaseId}`);

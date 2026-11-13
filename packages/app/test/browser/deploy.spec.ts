@@ -93,7 +93,7 @@ test('the list of environments says each one’s state, and the page says what i
   page,
 }) => {
   await openDeploy(page);
-  await expect(page.getByTestId('deploy.sidebar.target.staging.state')).toHaveText('Last deploy failed');
+  await expect(page.getByTestId('deploy.sidebar.target.staging.state')).toHaveText('Failed');
   await expect(page.getByTestId('deploy.toolbar.where')).toHaveText('shop-staging · /var/www/shop-staging');
   await expect(page.getByTestId('deploy.toolbar.rung')).toHaveText('Deploys: confirm');
   await expect(page.getByTestId('deploy.toolbar.live')).toContainText('develop');
@@ -106,9 +106,11 @@ test('the environment page lists what waits to go out on its Overview, and its t
 }) => {
   await openDeploy(page);
   const pending = page.getByTestId('deploy.pending');
-  await expect(pending).toContainText('Waiting to go out from develop');
+  await expect(pending).toContainText('Waiting to go out');
   await expect(page.getByTestId('deploy.pending.list').locator('li')).toHaveCount(2);
-  await expect(page.getByTestId('deploy.pending.destructive')).toHaveText(
+  await expect(page.getByTestId('deploy.pending.destructive')).toHaveText('Deletes data');
+  await expect(page.getByTestId('deploy.pending.destructive')).toHaveAttribute(
+    'title',
     'Its migration 2026_10_19_084200_drop_legacy_sessions_table can delete data',
   );
   await expect(page.getByTestId('deploy.pending.source')).toHaveText(

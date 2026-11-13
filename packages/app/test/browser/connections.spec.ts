@@ -94,7 +94,7 @@ test('creates, tests, edits, duplicates, moves and deletes a connection with two
   const row = rowOf(page, 'shop-eu');
   await expect(row).toContainText('Production');
   // The start page marks the row with production's own colour, whatever the connection's (SAFE-4).
-  expect(await row.getByTestId('connections.tree.dot').getAttribute('style')).toContain(
+  expect(await row.getByTestId('shared.environmentBadge.dot').getAttribute('style')).toContain(
     'var(--env-production)',
   );
 
