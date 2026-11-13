@@ -66,7 +66,7 @@ import { readRecipe, type ResolvedDeployRecipe } from './recipe';
 import { recipeApproved, settingsUse, type RecipeUse } from './recipe-approval';
 import { createRunRecords } from './records';
 import { lockedError, refusal } from './refusals';
-import { newMarker } from './remote';
+import { newMarker } from '#core/servers/remote';
 import { deployRunDir } from './runner/layout';
 import type {
   ServerDeployState,

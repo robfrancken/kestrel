@@ -9,7 +9,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 // Deploy applet design §3.4 (DEPLOY-14): the output mask runs on the server with its own awk. Here it runs with this
 // machine's awk (BSD awk on macOS, gawk or mawk on Linux), which the POSIX-only program must suit alike.
 
-const program = fileURLToPath(new URL('../../src/applets/deploy/runner/mask.awk', import.meta.url));
+const program = fileURLToPath(new URL('../../src/servers/logs/mask.awk', import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), 'deploy-mask-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 

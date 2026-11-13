@@ -13,7 +13,7 @@ import {
 } from '@suite/contracts';
 
 import { refusal } from '#core/applets/deploy/refusals';
-import { newMarker, runRemote, withSignal } from '#core/applets/deploy/remote';
+import { newMarker, runRemote, withSignal } from '#core/servers/remote';
 import type { AreaInput, AreaModule, AreaPlan, PlannedFile, PlannedOperation } from '../area';
 import { parseManaged } from '../header';
 import type { LiveFile } from '../read';
@@ -154,7 +154,9 @@ function checkEngine(
 function diskWarnings(checks: BackupChecks | undefined, folder: string): Pick<AreaPlan, 'warnings'> {
   const last = checks?.lastDumps.get(folder);
   const freeKb = checks?.freeKb ?? null;
-  return last !== undefined && freeKb !== null && last * 2 > freeKb * 1024 ? { warnings: ['backupDiskLow'] } : {};
+  return last !== undefined && freeKb !== null && last * 2 > freeKb * 1024
+    ? { warnings: ['backupDiskLow'] }
+    : {};
 }
 
 const notFound = (slug: string, server: Server) =>

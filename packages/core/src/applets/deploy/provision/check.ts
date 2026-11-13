@@ -19,7 +19,7 @@ import { parseSshConnection } from '../changes/guard';
 import { readServer } from '../changes/read';
 import type { RootPrivilege } from '../jobs/privilege';
 import { sudoRequiredHint } from '../jobs/privilege';
-import { newMarker, withSession } from '../remote';
+import { newMarker, withSession } from '#core/servers/remote';
 import { readFacts } from './facts';
 import { loginKeys, readLoginKeys, suggestedKeys } from './keys';
 import { recordedProfile, suggestedProfile } from './profile';

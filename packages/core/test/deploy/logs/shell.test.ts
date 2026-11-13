@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { DEPLOY_LOG_LINE_MAX_BYTES, type DeployLogLine } from '@suite/contracts';
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { checkSources, readSource, startFollow } from '#core/applets/deploy/logs/server';
+import { DEPLOY_ROOT_LOGS } from '#core/applets/deploy/changes/script';
+import { checkSources, readSource, startFollow } from '#core/servers/logs/server';
 import { logSources } from '#core/applets/deploy/logs/sources';
 import { LOCAL_ENV, localSession } from '../local-shell';
 
@@ -60,7 +61,7 @@ function rootShim(): string {
 }
 
 async function app(on = session) {
-  const [checked] = await checkSources(on, { sources });
+  const [checked] = await checkSources(on, { sources, rootLogs: DEPLOY_ROOT_LOGS });
   if (!checked || checked.id !== 'app') throw new Error('no app source');
   return checked;
 }
@@ -78,7 +79,7 @@ describe.runIf(process.platform !== 'win32')('the app’s log, read and followed
     );
     const source = await app();
     expect(source).toMatchObject({ available: true, path: join(logs, 'laravel.log') });
-    const read = await readSource(session, { source, envFile });
+    const read = await readSource(session, { source, envFile, rootLogs: DEPLOY_ROOT_LOGS });
     expect(read.atStart).toBe(true);
     expect(read.from).toBe(0);
     expect(read.lines).toHaveLength(3);
@@ -104,12 +105,17 @@ describe.runIf(process.platform !== 'win32')('the app’s log, read and followed
       `${Array.from({ length: 2000 }, (_, n) => line(n)).join('\n')}\n`,
     );
     const source = await app();
-    const last = await readSource(session, { source, envFile });
+    const last = await readSource(session, { source, envFile, rootLogs: DEPLOY_ROOT_LOGS });
     expect(last.lines).toHaveLength(1310);
     expect(last.lines[0]?.text).toBe(line(690));
     expect(last.lines.at(-1)?.text).toBe(line(1999));
     expect(last).toMatchObject({ from: 690 * 200, atStart: false });
-    const older = await readSource(session, { source, envFile, before: last.from });
+    const older = await readSource(session, {
+      source,
+      envFile,
+      rootLogs: DEPLOY_ROOT_LOGS,
+      before: last.from,
+    });
     expect(older.lines).toHaveLength(690);
     expect(older.lines[0]?.text).toBe(line(0));
     expect(older.lines.at(-1)?.text).toBe(line(689));
@@ -121,7 +127,12 @@ describe.runIf(process.platform !== 'win32')('the app’s log, read and followed
     const start = 'first line\n[2026-10-28 09:00:01] production.ERROR: pass ';
     writeFileSync(join(logs, 'laravel.log'), `${start}${SECRET} rejected\nlast line\n`);
     const inside = Buffer.byteLength(`${start}${SECRET.slice(0, 8)}`);
-    const read = await readSource(session, { source: await app(), envFile, before: inside });
+    const read = await readSource(session, {
+      source: await app(),
+      envFile,
+      rootLogs: DEPLOY_ROOT_LOGS,
+      before: inside,
+    });
     expect(read.lines.map((line: DeployLogLine) => line.text)).toEqual(['first line']);
     expect(read).toMatchObject({ from: 0, atStart: true });
     expect(JSON.stringify(read)).not.toContain(SECRET.slice(0, 8));
@@ -130,7 +141,12 @@ describe.runIf(process.platform !== 'win32')('the app’s log, read and followed
     const long = `${'.'.repeat(300_000)} pass `;
     writeFileSync(join(logs, 'laravel.log'), `${long}${SECRET} rejected\n`);
     const at = Buffer.byteLength(`${long}${SECRET.slice(0, 8)}`);
-    const within = await readSource(session, { source: await app(), envFile, before: at });
+    const within = await readSource(session, {
+      source: await app(),
+      envFile,
+      rootLogs: DEPLOY_ROOT_LOGS,
+      before: at,
+    });
     expect(within.lines).toEqual([]);
     expect(within.from).toBeLessThan(at);
     expect(JSON.stringify(within)).not.toContain(SECRET.slice(0, 8));
@@ -138,7 +154,7 @@ describe.runIf(process.platform !== 'win32')('the app’s log, read and followed
 
   it('keeps a last line still being written when the window reaches the file’s end', async () => {
     writeFileSync(join(logs, 'laravel.log'), 'done\nhalf written');
-    const read = await readSource(session, { source: await app(), envFile });
+    const read = await readSource(session, { source: await app(), envFile, rootLogs: DEPLOY_ROOT_LOGS });
     expect(read.lines.map((line: DeployLogLine) => line.text)).toEqual(['done', 'half written']);
   });
 
@@ -149,7 +165,9 @@ describe.runIf(process.platform !== 'win32')('the app’s log, read and followed
     const checked = await app(asRoot);
     expect(checked).toMatchObject({ id: 'app', available: false, reason: 'unsafeLogPath' });
     // A read the check let through, as a root login: refused on the Server.
-    await expect(readSource(asRoot, { source: await app(), envFile })).rejects.toMatchObject({
+    await expect(
+      readSource(asRoot, { source: await app(), envFile, rootLogs: DEPLOY_ROOT_LOGS }),
+    ).rejects.toMatchObject({
       code: 'TOOL_FAILED',
     });
   });
@@ -160,7 +178,7 @@ describe.runIf(process.platform !== 'win32')('the app’s log, read and followed
       join(logs, 'laravel.log'),
       `${Array.from({ length: 3000 }, (_, n) => line(n)).join('\n')}\n`,
     );
-    const read = await readSource(session, { source: await app(), envFile });
+    const read = await readSource(session, { source: await app(), envFile, rootLogs: DEPLOY_ROOT_LOGS });
     expect(read.lines).toHaveLength(2000);
     expect(read.lines[0]?.text).toBe(line(1000));
     expect(read).toMatchObject({ from: 1000 * 6, atStart: false });
@@ -170,7 +188,7 @@ describe.runIf(process.platform !== 'win32')('the app’s log, read and followed
     const file = join(logs, 'laravel.log');
     writeFileSync(file, 'old line\n');
     const source = await app();
-    const process = await startFollow(session, { source, envFile });
+    const process = await startFollow(session, { source, envFile, rootLogs: DEPLOY_ROOT_LOGS });
     const chunks: string[] = [];
     process.stdout.on('data', (chunk: Buffer) => chunks.push(chunk.toString('utf8')));
     process.stderr.resume();
@@ -199,7 +217,7 @@ describe.runIf(process.platform !== 'win32')('the app’s log, read and followed
     utimesSync(single, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
     const source = await app();
     expect(source.path).toBe(daily);
-    const read = await readSource(session, { source, envFile });
+    const read = await readSource(session, { source, envFile, rootLogs: DEPLOY_ROOT_LOGS });
     expect(read.lines.map((l: DeployLogLine) => l.text)).toEqual(['daily']);
   });
 

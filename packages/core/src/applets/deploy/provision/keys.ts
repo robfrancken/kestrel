@@ -12,7 +12,7 @@ import {
 import type { SshSession } from '@suite/ssh';
 
 import { shellQuote } from '#core/util/shell-quote';
-import { framedLines, runRemote, withSignal } from '../remote';
+import { framedLines, runRemote, withSignal } from '#core/servers/remote';
 import { cutUtf8 } from '../text';
 
 // The provisioning login's public keys (deploy Phase 3 plan §3.1): its `~/.ssh/authorized_keys`, which the Server

@@ -3,7 +3,7 @@ import { isIP } from 'node:net';
 import { suiteError, type Server } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
-import { framedLines, newMarker, runRemote, withSignal } from '#core/applets/deploy/remote';
+import { framedLines, newMarker, runRemote, withSignal } from '#core/servers/remote';
 import { shellQuote } from '#core/util/shell-quote';
 import type { AreaGuard } from '#core/applets/deploy/changes/area';
 import type { SshdGuard } from '#core/applets/deploy/changes/script';

@@ -1,7 +1,7 @@
 import { DEPLOY_LOG_LINE_MAX_BYTES, type DeployLogLine } from '@suite/contracts';
 
 import { redactSecretShapes } from '#core/util/redact';
-import { cutUtf8 } from '../text';
+import { cutUtf8 } from '#core/util/utf8';
 
 // One log line as a window gets it (deploy Phase 4 plan §3.2, review focus 2 and 3). The Server has already masked the
 // `.env`'s values and cut the line at LOG_CUT_BYTES. Here the raw line is cut at DEPLOY_LOG_LINE_MAX_BYTES on a whole

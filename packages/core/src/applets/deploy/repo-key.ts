@@ -20,7 +20,7 @@ import {
   runRemote,
   withSession,
   withSignal,
-} from './remote';
+} from '#core/servers/remote';
 import { deployKeyFile, deployKeySsh, deployMetaDir } from './runner/layout';
 import { REPO_KEY_LIBRARY } from './runner/script';
 import type { UsableTarget } from './targets';
