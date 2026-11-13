@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import {
+  CommonBadge,
   CommonButton,
+  CommonCard,
   CommonDropdownMenu,
   CommonDropdownMenuContent,
   CommonDropdownMenuItem,
   CommonDropdownMenuTrigger,
+  CommonIconTile,
   CommonInput,
   CommonKbd,
 } from '@suite/ui-kit';
-import { MoreHorizontal } from '@lucide/vue';
+import { Keyboard, MoreHorizontal, TriangleAlert } from '@lucide/vue';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -32,7 +35,8 @@ import KeyRecorder from './KeyRecorder.vue';
 // one, and its ··· menu removes or resets it. A combination another command runs already is one amber sentence under
 // the row, and pressing it again moves it here. Search by command or key; Reset all is in the page header's ··· menu
 // (KeymapActions). Everything is stored in `keymap.overrides`, which the shell keymap, palette, native menu and editor
-// all read.
+// all read. Settings v2 (board SetShortcuts): each category is a card, an applet's led by its tile; the row being
+// recorded is tinted blue; a clash is one amber line.
 const shell = useShellInternal();
 const i18n = useI18n();
 const { t } = i18n;
@@ -66,11 +70,16 @@ const groups = computed(() => {
     rows.push(row);
     byCategory.set(row.category, rows);
   }
-  return [...byCategory].map(([category, rows]) => ({
-    category,
-    title: category === null ? t('settings.keymap.otherCategory') : label(category),
-    rows,
-  }));
+  return [...byCategory].map(([category, rows]) => {
+    // An applet's commands lead their card with the applet's tile (Settings v2, board SetShortcuts).
+    const appletId = rows[0] ? (shell.registry.appletOf.command.get(rows[0].id) ?? null) : null;
+    return {
+      category,
+      title: category === null ? t('settings.keymap.otherCategory') : label(category),
+      applet: shell.registry.applets.find((applet) => applet.id === appletId) ?? null,
+      rows,
+    };
+  });
 });
 const display = (spec: string): string => {
   const chord = parseChord(spec, platform);
@@ -127,18 +136,25 @@ const testid = (row: KeymapRow, part: string): string => `settings.keymap.row.${
     <p v-if="shown.length === 0" class="text-text-2 text-sm" data-testid="settings.keymap.empty">
       {{ t('settings.keymap.empty') }}
     </p>
-    <section
+    <CommonCard
       v-for="group in groups"
       :key="group.category ?? ''"
-      class="flex flex-col"
+      class="gap-0 px-4 py-1"
       :data-testid="`settings.keymap.group.${group.category ?? 'other'}`"
     >
-      <h3 class="text-text-3 mb-1 text-xs font-medium">{{ group.title }}</h3>
-      <ul class="divide-line-faint flex flex-col divide-y" :aria-label="group.title">
+      <h3 class="text-text m-0 flex items-center gap-2 pt-3 pb-1 text-sm font-semibold">
+        <CommonIconTile v-if="group.applet" :applet="group.applet.id" :size="30"
+          ><component :is="group.applet.icon" aria-hidden="true"
+        /></CommonIconTile>
+        <Keyboard v-else class="text-text-3 size-4 shrink-0" aria-hidden="true" />
+        {{ group.title }}
+      </h3>
+      <ul class="divide-line-faint m-0 flex list-none flex-col divide-y p-0" :aria-label="group.title">
         <li
           v-for="row in group.rows"
           :key="row.id"
-          class="group/row grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 py-1.5"
+          class="group/row -mx-2 grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 rounded-[9px] px-2 py-2"
+          :class="recording === row.id ? 'bg-info-soft' : undefined"
           :data-testid="`settings.keymap.row.${row.id}`"
           :data-command="row.id"
         >
@@ -163,11 +179,13 @@ const testid = (row: KeymapRow, part: string): string => `settings.keymap.row.${
               </CommonButton>
             </template>
             <template v-else>
-              <span
+              <CommonBadge
                 v-if="row.source === 'user'"
-                class="text-text-3 mr-1 text-xs"
+                tone="neutral"
+                :dot="false"
+                class="mr-1"
                 :data-testid="testid(row, 'source')"
-                >{{ t('settings.keymap.source.user') }}</span
+                >{{ t('settings.keymap.source.user') }}</CommonBadge
               >
               <CommonButton
                 variant="ghost"
@@ -215,9 +233,10 @@ const testid = (row: KeymapRow, part: string): string => `settings.keymap.row.${
           <p
             v-if="pending?.id === row.id"
             role="alert"
-            class="text-warning col-span-2 text-xs"
+            class="text-warning col-span-2 m-0 flex items-center gap-1.5 text-xs"
             data-testid="settings.keymap.conflict"
           >
+            <TriangleAlert class="size-3.5 shrink-0" aria-hidden="true" />
             {{
               t('settings.keymap.conflict', {
                 key: display(pending.spec),
@@ -250,6 +269,6 @@ const testid = (row: KeymapRow, part: string): string => `settings.keymap.row.${
           </p>
         </li>
       </ul>
-    </section>
+    </CommonCard>
   </div>
 </template>
