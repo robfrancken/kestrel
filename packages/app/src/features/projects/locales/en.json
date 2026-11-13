@@ -138,8 +138,13 @@
       "continue": "Continue"
     },
     "servers": {
+      "state": {
+        "reachable": "Reachable",
+        "unreachable": "Not reachable",
+        "notChecked": "Not checked"
+      },
+      "inUseNote": "A server in use can’t be removed until you move things off it",
       "title": "Servers",
-      "description": "SSH servers every applet can use. Passwords are asked for when needed, never typed here.",
       "new": "New server",
       "empty": "No servers yet.",
       "edit": "Edit",
