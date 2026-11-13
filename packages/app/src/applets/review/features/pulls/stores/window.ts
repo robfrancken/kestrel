@@ -64,6 +64,8 @@ export const useReviewWindowStore = defineStore('review.window', () => {
   const focusedStep = shallowRef<string | null>(null);
   /** Phase 3 plan §3.2.2: the design mock-up over the site, how it is shown; null while there is none. */
   const overlay = shallowRef<OverlayState | null>(null);
+  /** The mock-up's file name, for the overlay panel: kept here, never sent. */
+  const overlayName = shallowRef<string | null>(null);
   /** The mock-up's bytes, kept only in memory to send again: never stored, posted or shown to the site. */
   let overlayImage: string | null = null;
   let overlayTimer: ReturnType<typeof setTimeout> | null = null;
@@ -211,6 +213,7 @@ export const useReviewWindowStore = defineStore('review.window', () => {
     if (overlayTimer !== null) clearTimeout(overlayTimer);
     overlayTimer = null;
     overlay.value = null;
+    overlayName.value = null;
     overlayImage = null;
   }
 
@@ -243,6 +246,7 @@ export const useReviewWindowStore = defineStore('review.window', () => {
       return;
     }
     overlayImage = await toBase64(file);
+    overlayName.value = file.name;
     overlay.value = { opacity: 0.5, offset: { x: 0, y: 0 }, follow: true, blend: 'normal', visible: true };
     await sendOverlay();
   }
@@ -351,6 +355,7 @@ export const useReviewWindowStore = defineStore('review.window', () => {
     viewing,
     focusedStep,
     overlay,
+    overlayName,
     open,
     showOverlay,
     adjustOverlay,
