@@ -295,16 +295,21 @@
       "listMore": "More for Projects",
       "editEnvironments": "Edit environments",
       "count": "No Projects yet. | One Project on this computer. | {count} Projects on this computer.",
-      "folder": {
-        "shared": "The folder {path}, with one environment shared through its project file. | The folder {path}, with {count} environments shared through its project file.",
-        "local": "The folder {path}, with one environment kept on this computer. | The folder {path}, with {count} environments kept on this computer.",
-        "plain": "The folder {path}, with one environment. | The folder {path}, with {count} environments."
+      "environments": "No environments | 1 environment | {n} environments",
+      "where": {
+        "shared": "Shared in the project file",
+        "local": "Only on this computer"
       },
       "invalid": "The project file can’t be read, so the Project keeps its last good environments.",
       "envDatabase": "The .env file names a database:",
       "detected": "More: what was found in the folder"
     },
     "protection": {
+      "level": {
+        "readOnly": "Read-only",
+        "free": "Runs freely",
+        "asks": "Asks first"
+      },
       "readOnly": "Code runs start read-only.",
       "subject": {
         "changes": "changes",

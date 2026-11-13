@@ -2,7 +2,7 @@ import { DEFAULT_SAFETY_LADDER, type EnvironmentPolicy } from '@suite/contracts'
 import { describe, expect, it } from 'vitest';
 
 import en from '../locales/en.json';
-import { protectionSentence } from '../composables/protection';
+import { protectionLevel, protectionSentence } from '../composables/protection';
 
 // UI design pass, UI-9: an environment's protection as words, from its effective policy.
 
@@ -35,5 +35,18 @@ describe('protectionSentence', () => {
     expect(sentence({ ...DEFAULT_SAFETY_LADDER.local, destructive: 'allow' })).toBe(
       'Changes, deletions, and deploys run freely.',
     );
+  });
+});
+
+// Board ProjPage v2: the environment card's badge says the protection in two words; the sentence is its tooltip.
+describe('protectionLevel', () => {
+  const level = (policy: EnvironmentPolicy) =>
+    protectionLevel({ rungs: policy, flags: { readOnlyByDefault: policy.readOnlyByDefault } });
+
+  it('says Runs freely, Asks first or Read-only', () => {
+    expect(level(DEFAULT_SAFETY_LADDER.local)).toBe('free');
+    expect(level(DEFAULT_SAFETY_LADDER.staging)).toBe('asks');
+    expect(level(DEFAULT_SAFETY_LADDER.production)).toBe('readOnly');
+    expect(level({ ...DEFAULT_SAFETY_LADDER.local, write: 'preview' })).toBe('asks');
   });
 });

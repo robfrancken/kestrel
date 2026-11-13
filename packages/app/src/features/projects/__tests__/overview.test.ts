@@ -35,6 +35,8 @@ async function overviewOf(projectId: string): Promise<void> {
   await settle(20);
 }
 
+const textOfWhere = (): string => byTestId('projects.overview.where')?.textContent?.trim() ?? '';
+
 describe('the Projects page', () => {
   it('is a page in the main area, not a dialog, and Escape goes back', async () => {
     await overviewOf(PROJECT_IDS.shop);
@@ -64,13 +66,14 @@ describe('the Projects page', () => {
     await until(() => byTestId('projects.overview.name')?.textContent === 'broken');
   });
 
-  it('heads a Project with its folder as a sentence and Edit environments as the one main action', async () => {
+  it('heads a Project with its folder, its environments and where they live, and Edit environments', async () => {
     await overviewOf(PROJECT_IDS.shop);
     expect(byTestId('projects.overview.name')?.textContent).toBe('shop');
     const folder = byTestId('projects.overview.folder');
-    expect(folder?.textContent?.trim()).toBe(
-      'The folder /Users/dev/Code/shop, with 3 environments shared through its project file.',
-    );
+    expect(folder?.textContent).toContain('/Users/dev/Code/shop');
+    expect(folder?.textContent).toContain('3 environments');
+    expect(byTestId('projects.overview.where')?.textContent?.trim()).toBe('Shared in the project file');
+    expect(byTestId('projects.page.header')?.querySelector('[data-slot="icon-tile"]')).not.toBeNull();
     const header = byTestId('projects.page.header');
     expect(
       [...(header?.querySelectorAll(PRIMARY_BUTTON) ?? [])].map((b) => b.getAttribute('data-testid')),
@@ -80,15 +83,19 @@ describe('the Projects page', () => {
     expect(byTestId('projects.overview.detail')?.querySelectorAll(PRIMARY_BUTTON)).toHaveLength(1);
   });
 
-  it('shows each environment as a heading, its protection as words, and its links as rows', async () => {
+  it('shows each environment as a card: its name, its protection as a badge, and its links as rows', async () => {
     await overviewOf(PROJECT_IDS.shop);
     const production = await waitFor('projects.overview.environment.production');
     expect(production.querySelector('h2')?.textContent?.trim()).toBe('Production');
     await until(() => byTestId('projects.overview.protection.production') !== null);
-    // The team's floor blocks deploys to production.
-    expect(byTestId('projects.overview.protection.production')?.textContent?.trim()).toBe(
+    const protection = byTestId('projects.overview.protection.production');
+    expect(protection?.getAttribute('data-tone')).toBe('danger');
+    expect(protection?.textContent).toContain('Read-only');
+    // The whole sentence is its tooltip, and screen readers hear it. The team's floor blocks deploys to production.
+    expect(protection?.getAttribute('title')).toBe(
       'Code runs start read-only. Changes show a preview first. Deletions need you to type the name. Deploys are blocked.',
     );
+    expect(byTestId('projects.overview.protection.local')?.textContent).toContain('Runs freely');
     const database = await waitFor(`projects.overview.link.database.connection.${CONNECTION_IDS.prodEu}`);
     const server = await waitFor(`projects.overview.link.shared.server.${SAVED_SERVER_IDS.shopProd}`);
     expect(database.textContent).toContain('Database');
@@ -188,7 +195,8 @@ describe('the Projects page', () => {
     useProjectsStore().select(blog.id);
     await app.shell.commands.execute('projects.showOverview');
     const folder = await waitFor('projects.overview.folder');
-    expect(folder.textContent).toContain('one environment kept on this computer');
+    expect(folder.textContent).toContain('1 environment');
+    expect(textOfWhere()).toBe('Only on this computer');
     await openMenu('projects.page.header.more');
     expect((await waitFor('projects.file.save')).textContent).toContain('Write project file');
     expect(byTestId('projects.file.saveHint')?.textContent).toContain('doesn’t commit');
