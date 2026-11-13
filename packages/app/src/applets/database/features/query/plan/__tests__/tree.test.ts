@@ -58,11 +58,21 @@ describe('the plan tree', () => {
     await nextTick();
     const el = grid(w).element as HTMLElement;
     expect(el.tabIndex).toBe(0);
-    el.scrollTop = 32 * 2_000;
+    el.scrollTop = 40 * 2_000;
     el.dispatchEvent(new Event('scroll'));
     await nextTick();
     const first = Math.min(...rows(w).map((row) => Number(row.attributes('aria-rowindex'))));
     expect(first).toBeGreaterThan(1_900);
+  });
+
+  it('leads each step with a tile, and tints the slowest step red with a red bar (UI-27, board NebPlan)', async () => {
+    const w = render(analyzedPlan());
+    await nextTick();
+    const hot = w.get('[data-hottest="true"]');
+    expect(hot.classes()).toContain('bg-danger');
+    const row = w.findAll('[role="row"][aria-level]').find((r) => r.find('[data-hottest="true"]').exists());
+    expect(row?.classes()).toContain('bg-danger-soft');
+    expect(w.get('[data-testid="query.plan.row.n3"] [data-slot="icon-tile"]').exists()).toBe(true);
   });
 
   it('leads each step with what it does, in words, then its rows (UI-15)', async () => {
