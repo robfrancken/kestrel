@@ -530,7 +530,6 @@
       }
     },
     "protection": {
-      "intro": "How careful {brand} is before something risky. A project’s own file can ask for more care than this, never less.",
       "environment": "Environment",
       "lead": "In {environment}, before {brand}…",
       "action": {
@@ -541,14 +540,14 @@
         "provision": "sets up a server"
       },
       "actionHelp": {
-        "write": "Saving edits in a table, an UPDATE or INSERT, or a change to a server’s settings.",
-        "destructive": "DELETE without a filter, DROP, TRUNCATE, restoring a backup.",
-        "execute": "A scratchpad in {applet.code}, or a command on a server.",
-        "deploy": "Puts a new release live on the server.",
-        "provision": "Installing software, the firewall, SSH access."
+        "write": "Saving edits, UPDATE, INSERT",
+        "destructive": "DELETE all, DROP, TRUNCATE, restore",
+        "execute": "A scratchpad, a server command",
+        "deploy": "A new release goes live",
+        "provision": "Software, firewall, SSH"
       },
       "readOnly": "Code runs start read-only",
-      "readOnlyHelp": "The database stays read-only until you allow writes. On by default for Production.",
+      "readOnlyHelp": "On by default for Production",
       "rung": {
         "allow": "Allow",
         "confirm": "Confirm",

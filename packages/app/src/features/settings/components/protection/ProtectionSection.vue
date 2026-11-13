@@ -30,9 +30,6 @@ const openSafety = (): void => void ctx.commands.execute('settings.open', { sect
 
 <template>
   <div class="flex flex-col gap-6" data-testid="settings.protection" data-setting-key="safety.ladder">
-    <p class="text-text-2 text-sm" data-testid="settings.protection.intro">
-      {{ t('settings.protection.intro') }}
-    </p>
     <EnvironmentLadder :ladder="ladder" @change="change" />
     <p
       v-if="setting.error.value"

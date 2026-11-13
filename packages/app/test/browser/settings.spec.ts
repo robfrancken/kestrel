@@ -151,10 +151,12 @@ test('Protected environments edits the safety ladder (suite principles F3)', asy
   await page.emulateMedia({ colorScheme: 'light' });
   await openSettings(page);
   await page.getByTestId('settings.sections.protection').click();
-  const write = page.getByTestId('settings.protection.rung.production.write');
-  await expect(write).toHaveValue('preview');
+  await expect(page.getByTestId('settings.protection.rung.production.write.preview')).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
   await page.screenshot({ path: testInfo.outputPath('protection-light.png') });
-  await write.selectOption('allow');
+  await page.getByTestId('settings.protection.rung.production.write.allow').click();
   await expect(page.getByTestId('settings.protection.looser.production.write')).toBeVisible();
   // The rows show one environment at a time: Production first, then the one picked.
   await page.getByTestId('settings.protection.env.staging').click();
@@ -171,6 +173,9 @@ test('Protected environments edits the safety ladder (suite principles F3)', asy
     'false',
   );
   await page.getByTestId('settings.protection.env.production').click();
-  await expect(write).toHaveValue('preview');
+  await expect(page.getByTestId('settings.protection.rung.production.write.preview')).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
   await expect(page.getByTestId('settings.protection.looser.production.write')).toBeHidden();
 });

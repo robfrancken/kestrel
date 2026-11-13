@@ -10,22 +10,27 @@ import {
   type Rung,
   type SafetyLadder,
 } from '@suite/contracts';
+import { Code, Lock, PenLine, Rocket, Server, Shield, Trash2 } from '@lucide/vue';
 import {
+  CommonCard,
+  CommonIconTile,
   CommonMoreFold,
-  CommonNativeSelect,
-  CommonNativeSelectOption,
+  CommonSegmented,
   CommonSettingRow,
   CommonSwitch,
   CommonToggleGroup,
   CommonToggleGroupItem,
+  type CommonStatusTone,
 } from '@suite/ui-kit';
-import { shallowRef } from 'vue';
+import { computed, shallowRef, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 // The user's own safety ladder (suite principles §4.2; UI design pass §2, board "Settings · Protected environments"):
 // pick an environment, then one row per risk class that reads as a sentence ("In Production, before {brand}… changes
 // data") with its rung, and the read-only-by-default flag. Personal rungs may go either way; a rung or flag looser
-// than the default says so under its row.
+// than the default says so under its row. Settings v2 (board SetProtection): the rows sit in one card headed by that
+// sentence's start, each led by its action's tile, and the rung is a level control whose chosen step fills with its
+// colour (Allow green, Confirm amber, Preview first blue, Type the name and Block red).
 const props = defineProps<{ ladder: SafetyLadder }>();
 const emit = defineEmits<{ change: [ladder: SafetyLadder] }>();
 const { t } = useI18n();
@@ -46,8 +51,25 @@ function set(change: Partial<SafetyLadder[EnvironmentTag]>): void {
   });
 }
 
-const onRung = (riskClass: RiskClass, event: Event): void =>
-  set({ [riskClass]: (event.target as HTMLSelectElement).value as Rung });
+const onRung = (riskClass: RiskClass, rung: string): void => set({ [riskClass]: rung as Rung });
+
+const TONE: Record<Rung, CommonStatusTone> = {
+  allow: 'success',
+  confirm: 'warning',
+  preview: 'info',
+  typed: 'danger',
+  block: 'danger',
+};
+const rungs = computed(() =>
+  RUNGS.map((rung) => ({ value: rung, label: t(`settings.protection.rung.${rung}`), tone: TONE[rung] })),
+);
+const ICON: Record<RiskClass, Component> = {
+  write: PenLine,
+  destructive: Trash2,
+  execute: Code,
+  deploy: Rocket,
+  provision: Server,
+};
 
 /** A single toggle group can be emptied by pressing the pressed item: keep the environment instead. */
 function pick(value: unknown): void {
@@ -83,14 +105,19 @@ function pick(value: unknown): void {
       </CommonToggleGroupItem>
     </CommonToggleGroup>
 
-    <section
-      class="flex flex-col"
+    <CommonCard
+      class="gap-0 px-4 py-1"
+      role="group"
       :aria-label="t(`shell.environment.${tag}`)"
       :data-testid="`settings.protection.row.${tag}`"
     >
-      <p class="text-text-2 mb-1 text-sm" data-testid="settings.protection.lead">
+      <h3
+        class="text-text m-0 flex items-center gap-2 pt-3 pb-1 text-sm font-semibold"
+        data-testid="settings.protection.lead"
+      >
+        <Shield class="text-text-3 size-4 shrink-0" aria-hidden="true" />
         {{ t('settings.protection.lead', { environment: t(`shell.environment.${tag}`) }) }}
-      </p>
+      </h3>
       <CommonSettingRow
         v-for="riskClass in RISK_CLASSES"
         :id="`settings-protection-${tag}-${riskClass}`"
@@ -98,18 +125,19 @@ function pick(value: unknown): void {
         :label="t(`settings.protection.action.${riskClass}`)"
         :help="t(`settings.protection.actionHelp.${riskClass}`)"
       >
-        <template #default="{ id, describedBy }">
-          <CommonNativeSelect
+        <template #lead>
+          <CommonIconTile :size="30"><component :is="ICON[riskClass]" aria-hidden="true" /></CommonIconTile>
+        </template>
+        <template #default="{ id, labelId, describedBy }">
+          <CommonSegmented
             :id="id"
             :model-value="ladder[tag][riskClass]"
+            :options="rungs"
+            :aria-labelledby="labelId"
             :aria-describedby="describedBy"
             :data-testid="`settings.protection.rung.${tag}.${riskClass}`"
-            @change="onRung(riskClass, $event)"
-          >
-            <CommonNativeSelectOption v-for="rung in RUNGS" :key="rung" :value="rung">{{
-              t(`settings.protection.rung.${rung}`)
-            }}</CommonNativeSelectOption>
-          </CommonNativeSelect>
+            @update:model-value="onRung(riskClass, $event)"
+          />
         </template>
         <template v-if="looser(riskClass)" #message>
           <p class="text-warning text-xs" :data-testid="`settings.protection.looser.${tag}.${riskClass}`">
@@ -122,6 +150,9 @@ function pick(value: unknown): void {
         :label="t('settings.protection.readOnly')"
         :help="t('settings.protection.readOnlyHelp')"
       >
+        <template #lead>
+          <CommonIconTile :size="30"><Lock aria-hidden="true" /></CommonIconTile>
+        </template>
         <template #default="{ id, describedBy }">
           <CommonSwitch
             :id="id"
@@ -137,7 +168,7 @@ function pick(value: unknown): void {
           </p>
         </template>
       </CommonSettingRow>
-    </section>
+    </CommonCard>
 
     <CommonMoreFold :label="t('settings.protection.whatChoicesMean')" data-testid="settings.protection.more">
       <dl
