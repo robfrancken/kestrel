@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { EDITOR_GROUPS_MAX } from '@suite/contracts';
+import { CommonIconTile } from '@suite/ui-kit';
+import { Columns2, Layers } from '@lucide/vue';
 import { computed, shallowRef } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 import { useShellInternal } from '../use-shell';
 import { allowDrop, dragging, endDrag } from './drag';
@@ -10,13 +13,15 @@ import { paneById, panes, type Edge } from './model';
 // of each side splits the pane on that edge with the tab, the middle moves the tab into the pane. Edges hide at four
 // panes and while the window shows one pane at a time; a zone that would change nothing (a pane's only tab over its
 // own pane, a tab over its own pane's middle) doesn't show. The zone under the pointer outlines what the tab would
-// fill. For the pointer only: the keyboard has the pane commands.
+// fill, tinted, with a tile and what dropping there does (v2, board ShellSplit). For the pointer only: the keyboard has
+// the pane commands.
 type Zone = Edge | 'center';
 
 const EDGES: Edge[] = ['left', 'right', 'top', 'bottom'];
 
 const props = defineProps<{ paneId: string; number: number }>();
 const shell = useShellInternal();
+const { t } = useI18n();
 const over = shallowRef<Zone | null>(null);
 
 const zones = computed<Zone[]>(() => {
@@ -66,10 +71,15 @@ function drop(event: DragEvent, zone: Zone): void {
   <div v-if="zones.length > 0" class="absolute inset-0" aria-hidden="true">
     <div
       v-if="over && zones.includes(over)"
-      class="bg-accent-soft border-selection-bar pointer-events-none absolute rounded-[var(--suite-radius-panel)] border-2"
+      class="bg-accent-soft border-selection-bar text-accent-strong pointer-events-none absolute grid place-content-center justify-items-center gap-2 rounded-[10px] border-2 text-sm font-medium"
       :class="FILL[over]"
       :data-testid="`shell.pane.${number}.drop.fill`"
-    />
+    >
+      <CommonIconTile :size="36" tone="info"
+        ><component :is="over === 'center' ? Layers : Columns2"
+      /></CommonIconTile>
+      {{ over === 'center' ? t('shell.split.dropOpen') : t('shell.split.dropSplit') }}
+    </div>
     <div
       v-for="zone in zones"
       :key="zone"

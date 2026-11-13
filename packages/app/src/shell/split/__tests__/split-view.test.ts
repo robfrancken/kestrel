@@ -93,6 +93,9 @@ describe('panes on screen', () => {
     const [first, second] = [byTestId('shell.pane.1'), byTestId('shell.pane.2')];
     expect(first?.getAttribute('role')).toBe('group');
     expect(first?.getAttribute('aria-label')).toBe('Pane 1 of 2');
+    // v2 (board ShellSplit): each pane is its own card; the handle is the gap between them.
+    expect(first?.className).toContain('rounded-[12px]');
+    expect(byTestId('shell.split.handle.2')?.className).toContain('bg-transparent');
     expect(second?.querySelector('[role="tablist"]')?.getAttribute('aria-label')).toBe('Tabs in pane 2');
     expect(second?.dataset.active).toBe('true');
     expect(first?.dataset.active).toBe('false');
