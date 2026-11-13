@@ -42,13 +42,14 @@
     "setting": {
       "snapshots": {
         "maxGiB": {
-          "label": "Space for snapshots (GiB)",
-          "description": "The most space all snapshots may take together.",
+          "label": "Space for snapshots",
+          "description": "All snapshots together",
+          "unit": "GiB",
           "details": "A snapshot that would pass it is refused, naming the largest ones to remove."
         },
         "autoKeep": {
           "label": "Automatic snapshots kept per database",
-          "description": "How many automatic snapshots to keep; a new one removes the oldest."
+          "description": "A new one removes the oldest"
         }
       }
     }
