@@ -54,9 +54,13 @@ export class Welcome {
     return this.tree.getByRole('treeitem').filter({ has: nameCell }).first();
   }
 
-  /** Opens a saved connection in this window, as a double-click on its row does. */
+  /**
+   * Opens a saved connection in this window, as a double-click on its card does. The double-click goes to the card's
+   * icon tile, away from the name: a click on the name opens the connection already, and the opening dialog then
+   * takes the second click as a click outside it, which cancels the open.
+   */
   async connect(name: string): Promise<void> {
-    await this.named(name).dblclick();
+    await this.named(name).getByTestId('connections.tree.engineTile').dblclick();
   }
 
   /** Opens a saved connection with a click on its name in the list. */
