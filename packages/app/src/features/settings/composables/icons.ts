@@ -1,12 +1,15 @@
 import type { SettingKey } from '@suite/contracts';
 import {
   Bell,
+  CaseUpper,
   Bot,
   Code,
   Download,
   Flag,
   History,
   LayoutGrid,
+  List,
+  ListOrdered,
   Play,
   RotateCw,
   Rows3,
@@ -15,6 +18,7 @@ import {
   Lock,
   Network,
   Palette,
+  PenLine,
   RefreshCw,
   Server,
   Settings,
@@ -24,8 +28,10 @@ import {
   Square,
   SquareCode,
   SunMoon,
+  Timer,
   Type,
   UserRound,
+  WrapText,
   Zap,
 } from '@lucide/vue';
 import type { Component } from 'vue';
@@ -64,6 +70,16 @@ const ROWS: Partial<Readonly<Record<SettingKey, Component>>> = {
   'appearance.density': Rows3,
   'appearance.uiFontSize': Type,
   'appearance.reducedMotion': Zap,
+  'editor.fontFamily': Type,
+  'editor.fontSize': Type,
+  'editor.tabSize': List,
+  'editor.lineNumbers': ListOrdered,
+  'editor.wordWrap': WrapText,
+  'editor.autocomplete': Sparkles,
+  'editor.keyBindings': Keyboard,
+  'editor.formatKeywordCase': CaseUpper,
+  'query.stopOnError': Square,
+  'query.statementTimeoutSeconds': Timer,
 };
 
 /** A group's icon, by its heading's locale key; a group without one takes its page's. */
@@ -76,6 +92,9 @@ const GROUPS: Readonly<Record<string, Component>> = {
   'settings.heading.theme': Palette,
   'settings.heading.layout': LayoutGrid,
   'settings.heading.motion': Zap,
+  'settings.heading.text': Type,
+  'settings.heading.typing': PenLine,
+  'settings.heading.runSql': Play,
 };
 
 export const rowIcon = (key: SettingKey): Component | undefined => ROWS[key];
