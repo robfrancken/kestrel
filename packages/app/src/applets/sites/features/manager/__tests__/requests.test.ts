@@ -16,7 +16,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { CONNECTION_IDS } from '#app/shell/__tests__/harness';
 import type { FeatureContext } from '#app/shell/types';
 import { attachManager } from '../composables/context';
-import { curlOf, editorPath, multipartParts } from '../composables/requests';
+import { curlOf, editorPath, methodTone, multipartParts, statusTone } from '../composables/requests';
 import { useRequestsStore } from '../stores/requests';
 import {
   byTestId,
@@ -366,5 +366,32 @@ describe('the Requests tab', () => {
 
     expect(toast).toHaveBeenCalledTimes(2);
     expect(toast.mock.calls.every(([shown]) => /not found/i.test(shown.title))).toBe(true);
+  });
+});
+
+// UI design pass v2 (board OutRequests): a status and a method in their colours.
+describe('request tones', () => {
+  it('colours a status by its class, and no status grey', () => {
+    expect([200, 204, 302, 404, 422, 500, 503, null].map(statusTone)).toEqual([
+      'success',
+      'success',
+      'info',
+      'warning',
+      'warning',
+      'danger',
+      'danger',
+      'neutral',
+    ]);
+  });
+
+  it('colours GET blue, POST green, PUT and PATCH amber, DELETE red, and the rest grey', () => {
+    expect(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'].map(methodTone)).toEqual([
+      'info',
+      'success',
+      'warning',
+      'warning',
+      'danger',
+      'neutral',
+    ]);
   });
 });
