@@ -6,8 +6,10 @@ import {
   Download,
   Flag,
   History,
+  LayoutGrid,
   Play,
   RotateCw,
+  Rows3,
   Globe,
   Keyboard,
   Lock,
@@ -19,8 +21,12 @@ import {
   Shield,
   SlidersHorizontal,
   Sparkles,
+  Square,
   SquareCode,
+  SunMoon,
+  Type,
   UserRound,
+  Zap,
 } from '@lucide/vue';
 import type { Component } from 'vue';
 
@@ -53,6 +59,11 @@ const ROWS: Partial<Readonly<Record<SettingKey, Component>>> = {
   'shell.editorCommand': SquareCode,
   'notifications.os': Bell,
   'timeline.retention': History,
+  'appearance.theme': SunMoon,
+  'appearance.shape': Square,
+  'appearance.density': Rows3,
+  'appearance.uiFontSize': Type,
+  'appearance.reducedMotion': Zap,
 };
 
 /** A group's icon, by its heading's locale key; a group without one takes its page's. */
@@ -62,6 +73,9 @@ const GROUPS: Readonly<Record<string, Component>> = {
   'settings.heading.updates': Download,
   'settings.heading.editorCommand': SquareCode,
   'settings.heading.notifications': Bell,
+  'settings.heading.theme': Palette,
+  'settings.heading.layout': LayoutGrid,
+  'settings.heading.motion': Zap,
 };
 
 export const rowIcon = (key: SettingKey): Component | undefined => ROWS[key];
