@@ -249,11 +249,11 @@
         "applet": "Applet",
         "actor": "Actor",
         "kind": "Kind",
-        "allEnvironments": "All environments",
         "allApplets": "All applets",
         "allActors": "Everyone",
         "agents": "Agents",
-        "allKinds": "Everything"
+        "allKinds": "Everything",
+        "everyEnvironment": "Every environment"
       },
       "actor": {
         "user": "You",
@@ -290,7 +290,11 @@
         "snapshotRestore": "Snapshot restore",
         "smoke": "Smoke checks",
         "ciKey": "Push-to-deploy key"
-      }
+      },
+      "what": "{applet} · {kind}",
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "kept": "Kept {n} days on this computer."
     },
     "home": {
       "lately": {
