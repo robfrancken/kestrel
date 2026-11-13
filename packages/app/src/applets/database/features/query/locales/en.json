@@ -62,6 +62,13 @@
         "confirmWrites": "Anything that changes data asks you first.",
         "confirmAll": "Every statement asks you first.",
         "readOnly": "It's read-only: nothing here can change data."
+      },
+      "safetyShort": {
+        "off": "Changes run straight away",
+        "confirmDestructive": "Deletes ask first",
+        "confirmWrites": "Changes ask first",
+        "confirmAll": "Everything asks first",
+        "readOnly": "Read-only"
       }
     },
     "toolbar": {

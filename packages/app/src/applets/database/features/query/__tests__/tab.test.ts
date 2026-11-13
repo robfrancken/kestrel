@@ -104,7 +104,9 @@ describe('query tab', () => {
     for (const id of ['run', 'database', 'safeMode'])
       expect(await waitFor(`query.toolbar.${id}`)).not.toBeNull();
     expect(text('query.header.title')).toMatch(/^Query \d+$/);
-    expect(text('query.header.status')).toContain('Runs on local.sqlite.');
+    expect(text('query.header.database')).toBe('local.sqlite');
+    expect(byTestId('query.header.database')?.getAttribute('title')).toBe('Runs on local.sqlite.');
+    expect(byTestId('shared.environmentBadge.local')).not.toBeNull();
     const transaction = await waitFor('query.toolbar.transaction');
     await until(() => transaction.textContent?.includes('No transaction') ?? false);
     expect(byTestId('query.toolbar.cancel')).toBeNull();
@@ -139,7 +141,10 @@ describe('query tab', () => {
     expect(byTestId('query.readOnlyBanner')?.textContent).toContain(
       'Read-only connection: writes will be rejected',
     );
-    expect(byTestId('query.toolbar.safeMode')?.textContent).toContain("It's read-only");
+    expect(byTestId('query.toolbar.safeMode')?.textContent?.trim()).toBe('Read-only');
+    expect(byTestId('query.toolbar.safeMode')?.getAttribute('title')).toBe(
+      "It's read-only: nothing here can change data.",
+    );
     expect(byTestId('query.toolbar.safeMode')?.getAttribute('data-level')).toBe('readOnly');
   });
 });
