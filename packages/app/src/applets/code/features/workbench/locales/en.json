@@ -339,7 +339,11 @@
     },
     "dumps": {
       "empty": "No dump() calls.",
-      "item": "Dump {n}"
+      "item": "Dump {n}",
+      "copy": "Copy dump {n}",
+      "more": "+{n} more",
+      "showAll": "Show all",
+      "field": "{key}: {value}"
     },
     "queries": {
       "empty": "No queries ran.",

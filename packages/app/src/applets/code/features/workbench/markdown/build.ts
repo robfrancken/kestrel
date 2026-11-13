@@ -35,7 +35,7 @@ const bytes = (text: string): number => encoder.encode(text).length;
 export const runTime = (iso: string): string => iso.replace('T', ' ').replace(/(\.\d+)?Z$/, ' UTC');
 
 /** The value as indented lines, one node per line: `key: summary`. Lists the encoder cut say how many are missing. */
-function valueTree(node: CodeValueNode, t: Translate): string {
+export function valueTree(node: CodeValueNode, t: Translate): string {
   const lines: string[] = [];
   const walk = (current: CodeValueNode, label: string, depth: number): void => {
     lines.push(`${'  '.repeat(depth)}${label}${summarize(current, t)}`);
