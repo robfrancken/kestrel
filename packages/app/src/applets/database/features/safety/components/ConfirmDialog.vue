@@ -134,7 +134,6 @@ function focusCancel(event: Event): void {
         <ExecutionConfirmHead
           :environment="request.environment"
           :statements="request.statements"
-          applet="database"
           test-id-prefix="safety.confirm"
           :t="t"
         >

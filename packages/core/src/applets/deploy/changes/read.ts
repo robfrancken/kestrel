@@ -12,7 +12,7 @@ import type { SshSession } from '@suite/ssh';
 
 import { shellQuote } from '#core/util/shell-quote';
 import type { RootPrivilege } from '../jobs/privilege';
-import { bashCommand, framedLines, newMarker } from '../remote';
+import { bashCommand, framedLines, newMarker } from '#core/servers/remote';
 import { isManagedPath } from './templates';
 
 // What a change set and the Server page read before anything changes (deploy Phase 2 plan §3.1 step 1, §3.2): one

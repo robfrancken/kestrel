@@ -31,11 +31,7 @@ function bringThemIn(): void {
     class="mx-auto flex w-full max-w-[820px] self-start px-6 pt-16 pb-8"
     data-testid="connections.firstRun"
   >
-    <CommonEmptyState
-      :title="t('connections.firstRun.title')"
-      applet="database"
-      :eyebrow="appletName('database')"
-    >
+    <CommonEmptyState :title="t('connections.firstRun.title')" :eyebrow="appletName('database')">
       <template #icon><Database aria-hidden="true" /></template>
       <template #actions>
         <CommonButton data-testid="connections.firstRun.add" @click="ui.openForm({ connectionId: null })">

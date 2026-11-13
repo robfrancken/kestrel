@@ -7,7 +7,7 @@ import type { ProvisionRead, ProvisionUser } from '../changes/areas/provision/mo
 import { parseSshConnection } from '../changes/guard';
 import { UNIX_NAME } from '../changes/templates';
 import type { RootPrivilege } from '../jobs/privilege';
-import { framedLines, runRemote, withSignal } from '../remote';
+import { framedLines, runRemote, withSignal } from '#core/servers/remote';
 
 // What provisioning reads on a Server besides the probe (deploy Phase 3 plan §3.1, §3.4): one read-only script for
 // the modules' checks. It reports systemd and apt, swap, the root filesystem, the clock and whether tzdata has the

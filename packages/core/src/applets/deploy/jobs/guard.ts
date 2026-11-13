@@ -4,7 +4,7 @@ import type { SshSession } from '@suite/ssh';
 import type { ServerLogin } from '#core/servers/service';
 import { shellQuote } from '#core/util/shell-quote';
 import { sleep } from '../active';
-import { bashCommand, framedLines, newMarker } from '../remote';
+import { bashCommand, framedLines, newMarker } from '#core/servers/remote';
 import { UNIX_NAME } from '../changes/templates';
 import { checkRunDir } from './protocol';
 

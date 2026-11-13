@@ -12,7 +12,7 @@ import ValueTree from './ValueTree.vue';
 
 // The run's dump() calls (run-code design §3.2 "Captures"; UI design pass v2, board "ComResults"), side by side, each a
 // grey card with its number and Copy (the value as indented text, as the run's export writes it). A number or a
-// boolean shows big; an object, model, collection or array shows its class or kind in the code accent and its first
+// boolean shows big; an object, model, collection or array shows its class or kind in bold ink and its first
 // fields as chips, "+N more", and Show all for the whole tree; anything else is the tree.
 const props = defineProps<{ dumps: readonly CodeValueNode[] }>();
 const { t } = useI18n();
@@ -69,7 +69,7 @@ function copy(index: number): void {
         {{ summarize(dump, t) }}
       </p>
       <template v-else-if="COMPOSITE.has(dump.type) && !shownAll.has(index)">
-        <p class="text-applet-code font-mono text-sm font-semibold break-all">{{ summarize(dump, t) }}</p>
+        <p class="text-text font-mono text-sm font-semibold break-all">{{ summarize(dump, t) }}</p>
         <div class="flex flex-wrap items-center gap-1.5">
           <CommonChip v-for="field in fields(dump).slice(0, CHIPS)" :key="field.key" mono class="max-w-full"
             ><span class="truncate">{{

@@ -52,7 +52,7 @@ const id = (): string => (props.scratchpadRef.source === 'personal' ? props.scra
     >
       <SquareTerminal
         class="size-[15px] shrink-0"
-        :class="active ? 'text-applet-code' : 'text-text-3'"
+        :class="active ? 'text-accent-strong' : 'text-text-3'"
         aria-hidden="true"
       />
       <span class="min-w-0 flex-1 truncate" :data-testid="`${testId}.name`">{{ name }}</span>

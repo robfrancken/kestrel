@@ -54,6 +54,9 @@ import type {
   ProvisionRunSummary,
   ServerChangeRequest,
   ServerAudit,
+  MonitorAlert,
+  MonitorLogKind,
+  MonitorRuleId,
   ServerSecretKey,
   NativeServiceKind,
   SessionChecklist,
@@ -697,6 +700,53 @@ export const SYNC_ITEMS_KEPT = 200;
  * finish in under 5 ms at p95 (full-text history search: 50 ms). WP 1.7 implements it on SQLite; `memory.ts` is a
  * complete in-memory version for tests.
  */
+/** Monitor applet design §4.12: what a watched Server keeps across Delete local data and a later Watch. */
+export interface MonitorServerPrefs {
+  /** The record of the same machine whose login reads (monitor.servers.setLogin); null: this record's own. */
+  loginServerId: string | null;
+  /** Units the user pinned: watched, and listed even when fine. */
+  pinnedUnits: string[];
+  /** Log sources turned off. */
+  disabledSources: string[];
+  /** File sources the user added by path, read as the login only. */
+  addedSources: { id: string; path: string; kind: MonitorLogKind }[];
+  /** A rule switched for this Server; absent, the setting `monitor.rules` decides. */
+  rules: Partial<Record<Exclude<MonitorRuleId, 'hostKeyChanged'>, boolean>>;
+}
+
+export interface MonitorServerRecord {
+  serverId: string;
+  watching: boolean;
+  addedAt: string;
+  mutedUntil: string | null; // a time, 'forever', or null
+  prefs: MonitorServerPrefs;
+}
+
+/** An alert as stored: the contract's, without `muted` (its Server's mute decides), with what the rules keep. */
+export interface MonitorAlertRecord extends Omit<MonitorAlert, 'muted'> {
+  notifiedAt: string | null;
+  /** Names and counts that escalation compares (≤ 4 KiB as JSON). */
+  data: Record<string, unknown>;
+}
+
+export interface MonitorAlertOpen {
+  serverId: string;
+  ruleId: MonitorRuleId;
+  subject: string | null;
+  severity: MonitorAlert['severity'];
+  title: string;
+  body: string;
+  data: Record<string, unknown>;
+  openedAt: string;
+}
+
+export type MonitorAlertPatch = Partial<
+  Pick<
+    MonitorAlertRecord,
+    'severity' | 'state' | 'title' | 'body' | 'resolvedAt' | 'notifiedAt' | 'snoozedUntil' | 'data'
+  >
+> & { changedAt: string };
+
 export interface AppStore {
   connections: {
     list(): ConnectionConfig[];
@@ -903,6 +953,52 @@ export interface AppStore {
     get(serverId: string): ServerAudit | null;
     /** Replaces the Server's audit. The Server must exist. */
     put(audit: ServerAudit): void;
+  };
+  /**
+   * Monitor applet design §4.12 (WP 16.5): the watched Servers, one row per Server record, gone with its Server. A row
+   * that stops watching keeps its prefs for a later Watch.
+   */
+  monitorServers: {
+    /** Every row, watched or not, oldest first. */
+    list(): MonitorServerRecord[];
+    get(serverId: string): MonitorServerRecord | null;
+    /** A new row with default prefs, or watching again with the prefs it kept. The Server must exist. */
+    watch(serverId: string, at: string): MonitorServerRecord;
+    /** Stops watching; prefs and alerts stay. NOT_FOUND for a Server with no row. */
+    unwatch(serverId: string): void;
+    /** NOT_FOUND for a Server with no row. */
+    setMuted(serverId: string, until: string | null): void;
+    /** NOT_FOUND for a Server with no row. */
+    setPrefs(serverId: string, prefs: MonitorServerPrefs): MonitorServerRecord;
+  };
+  /**
+   * §4.11: alerts keyed by (Server, rule, subject); at most one per key isn't resolved. They go with their Server's row.
+   * Times are the caller's, so the rules run on its clock.
+   */
+  monitorAlerts: {
+    get(alertId: string): MonitorAlertRecord | null;
+    /** The alert of (Server, rule, subject) that isn't resolved, or null. */
+    live(serverId: string, ruleId: MonitorRuleId, subject: string | null): MonitorAlertRecord | null;
+    /** Opens a firing alert. INTERNAL when one is already live for its key, or the Server has no row. */
+    open(input: MonitorAlertOpen): MonitorAlertRecord;
+    /** Changes an alert and sets changedAt. NOT_FOUND for an unknown id. */
+    update(alertId: string, patch: MonitorAlertPatch): MonitorAlertRecord;
+    /**
+     * Newest opened first. Without `serverId`, the alerts of watched Servers only. `before` is the last row of the
+     * previous page; `more` says another page follows.
+     */
+    list(filter: {
+      serverId?: string;
+      state?: MonitorAlert['state'];
+      limit: number;
+      before?: { openedAt: string; alertId: string };
+    }): { alerts: MonitorAlertRecord[]; more: boolean };
+    /** Every alert of the Server that isn't resolved. */
+    liveFor(serverId: string): MonitorAlertRecord[];
+    /** Delete local data: every alert of the Server. Returns how many went. */
+    removeForServer(serverId: string): number;
+    /** Resolved alerts resolved before `before` (kept 90 days); returns how many went. */
+    pruneResolved(before: string): number;
   };
   /** Run-code design §4. Removing a Project makes its scratchpads global (projectId and environmentKey null). */
   codeScratchpads: {

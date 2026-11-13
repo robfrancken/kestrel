@@ -123,7 +123,6 @@ function act(shown: { applet: string; notice: HomeNotice }): void {
         class="min-w-[150px] flex-1"
         :value="tool.stat.value"
         :label="tool.stat.label"
-        :applet="tool.id"
         interactive
         :data-testid="`home.stat.${tool.id}`"
         @click="open(tool.id)"
@@ -164,9 +163,7 @@ function act(shown: { applet: string; notice: HomeNotice }): void {
           <li v-for="tool in tools" :key="tool.id">
             <CommonListRow interactive :data-testid="`home.tool.${tool.id}`" @click="open(tool.id)">
               <template #lead>
-                <CommonIconTile :applet="tool.id"
-                  ><component :is="tool.icon" aria-hidden="true"
-                /></CommonIconTile>
+                <CommonIconTile><component :is="tool.icon" aria-hidden="true" /></CommonIconTile>
               </template>
               <template #title>
                 <span :translate="tool.label.isName ? 'no' : undefined">{{ tool.label.name }}</span>

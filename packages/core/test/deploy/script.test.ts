@@ -15,7 +15,10 @@ const posix = process.platform !== 'win32';
 const source = (file: string): string =>
   readFileSync(fileURLToPath(new URL(`../../src/applets/deploy/runner/${file}`, import.meta.url)), 'utf8');
 const library = source('stage.sh').trimEnd();
-const maskProgram = source('mask.awk');
+const maskProgram = readFileSync(
+  fileURLToPath(new URL('../../src/servers/logs/mask.awk', import.meta.url)),
+  'utf8',
+);
 const envKeysProgram = source('env-keys.awk');
 
 const HOSTILE = "'; rm -rf / #";

@@ -24,7 +24,7 @@ import type { TargetChoice } from '../stores/targets';
 // Where a scratchpad runs (UI design pass v2, board "ComTarget"; run-code design §6 "Toolbar"): pick cards, two by two,
 // each in words (no tile: the icon rule), for plain PHP, each environment of the Project (how it runs there, an "Asks before
 // changes" badge where changes to data ask first, and what keeps it from running), a folder on this computer, and the
-// local site a tinker hand-off chose; the chosen card is tinted in the code accent. Nothing changes until Choose; the
+// local site a tinker hand-off chose; the chosen card is tinted in the theme's accent. Nothing changes until Choose; the
 // folder card then asks for the folder. "Set up where … runs" opens Configure target… for the current environment.
 const open = defineModel<boolean>('open', { required: true });
 const props = defineProps<{
@@ -77,9 +77,9 @@ function environmentHelp(key: string): string {
     .filter((sentence) => sentence !== null)
     .join(' ');
 }
-// A pick card: the words, the radio on the right; the chosen one tinted in the code accent.
+// A pick card: the words, the radio on the right; the chosen one tinted and ringed in the theme's accent.
 const PICK =
-  'bg-background flex cursor-pointer items-start gap-3 rounded-[12px] p-3.5 shadow-[0_0_0_1px_var(--border)] has-disabled:cursor-default has-disabled:opacity-60 has-[[role=radio][aria-checked=true]]:bg-[color-mix(in_srgb,var(--applet-code)_7%,var(--background))] has-[[role=radio][aria-checked=true]]:shadow-[0_0_0_1.5px_var(--applet-code)] dark:bg-card';
+  'bg-background flex cursor-pointer items-start gap-3 rounded-[12px] p-3.5 shadow-[0_0_0_1px_var(--border)] has-disabled:cursor-default has-disabled:opacity-60 has-[[role=radio][aria-checked=true]]:bg-accent-soft has-[[role=radio][aria-checked=true]]:shadow-[0_0_0_1.5px_var(--accent-ring)] dark:bg-card';
 
 const folder = computed(() => (props.target.kind === 'folder' ? props.target.path : null));
 const current = computed(() => (props.target.kind === 'environment' ? props.target.environmentKey : null));

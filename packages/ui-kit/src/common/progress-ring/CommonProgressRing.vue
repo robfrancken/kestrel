@@ -1,24 +1,21 @@
 <script setup lang="ts">
 // Written by hand (UI design pass §1b): progress as a ring, with "3/7" in the middle (the `label` prop replaces it). It
-// is in the applet's accent (`applet`) or a status tone (`tone`, green by default) on a grey track. It is a progressbar
+// is in a status tone (`tone`, green by default) on a grey track. It is a progressbar
 // for assistive technology; the consumer names it (`aria-label`, localized: ui-kit has no locale files).
 import { computed } from 'vue';
 
-import type { StatusTone } from '#ui-kit/common/status-line/tones';
-import { partColor } from '#ui-kit/lib/accents';
+import { TONE_COLOR, type StatusTone } from '#ui-kit/common/status-line/tones';
 
 const {
   value,
   max,
   size = 36,
-  applet,
   tone = 'success',
   label,
 } = defineProps<{
   value: number;
   max: number;
   size?: number;
-  applet?: string;
   tone?: StatusTone;
   label?: string;
 }>();
@@ -28,7 +25,7 @@ const CIRCUMFERENCE = 2 * Math.PI * 18;
 
 const done = computed(() => (max > 0 ? Math.min(Math.max(value, 0), max) : 0));
 const dash = computed(() => (max > 0 ? (done.value / max) * CIRCUMFERENCE : 0));
-const color = computed(() => partColor({ applet, tone }));
+const color = computed(() => TONE_COLOR[tone]);
 </script>
 
 <template>

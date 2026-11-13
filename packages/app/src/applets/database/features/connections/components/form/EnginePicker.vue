@@ -75,7 +75,7 @@ function onKey(event: KeyboardEvent, index: number): void {
         :aria-checked="store.draft?.engine === driver.engine"
         :tabindex="store.draft?.engine === driver.engine ? 0 : -1"
         variant="outline"
-        class="bg-background h-auto flex-col gap-2 rounded-[12px] py-4 font-medium aria-checked:ring-2 aria-checked:ring-[var(--applet-database)]"
+        class="bg-background h-auto flex-col gap-2 rounded-[12px] py-4 font-medium aria-checked:ring-2 aria-checked:ring-accent-ring"
         :disabled="driver.unavailable !== undefined"
         :aria-describedby="driver.unavailable ? `connections-engine-unavailable-${driver.engine}` : undefined"
         :data-testid="`connections.form.engine.${driver.engine}`"

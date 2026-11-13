@@ -1,23 +1,20 @@
 <script setup lang="ts">
-// Written by hand (UI design pass §1b): a trend beside a number, as a 2px line with no axes, in the applet's accent
-// (`applet`) or a status tone (`tone`). It is decoration (the number says it), so assistive technology skips it. Fewer
-// than two values draw nothing.
+// Written by hand (UI design pass §1b): a trend beside a number, as a 2px line with no axes, in a status tone (`tone`,
+// grey by default). It is decoration (the number says it), so assistive technology skips it. Fewer than two values
+// draw nothing.
 import { computed } from 'vue';
 
-import type { StatusTone } from '#ui-kit/common/status-line/tones';
-import { partColor } from '#ui-kit/lib/accents';
+import { TONE_COLOR, type StatusTone } from '#ui-kit/common/status-line/tones';
 
 const {
   values,
   width = 64,
   height = 20,
-  applet,
-  tone,
+  tone = 'neutral',
 } = defineProps<{
   values: readonly number[];
   width?: number;
   height?: number;
-  applet?: string;
   tone?: StatusTone;
 }>();
 
@@ -37,7 +34,7 @@ const points = computed(() => {
     )
     .join(' ');
 });
-const color = computed(() => partColor({ applet, tone }));
+const color = computed(() => TONE_COLOR[tone]);
 </script>
 
 <template>

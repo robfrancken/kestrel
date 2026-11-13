@@ -6,35 +6,40 @@ import {
   DEPLOY_LOG_READ_MAX_BYTES,
   suiteError,
   type DeployLogRead,
-  type DeployLogUnavailableReason,
 } from '@suite/contracts';
 import type { SshExecResult } from '@suite/ssh';
 
-import { isLogRead, LOG_STAT_FORMAT, logFolders } from '#core/applets/deploy/changes/script';
 import { shellQuote } from '#core/util/shell-quote';
 import { assign, framedLines, libraryScript } from '../remote';
 import { cleanLine, LOG_CUT_BYTES } from './lines';
-import type { LogSource } from './sources';
+import { isLogRead, LOG_STAT_FORMAT, logFolders } from './shapes';
 
-// The log scripts' builders and parsers (deploy Phase 4 plan §3.2): pure functions from the sources and a window to
-// the bash text that runs on the Server as the login (logs.sh after shellQuote'd assignments, the named builders
+// The log scripts' builders and parsers (deploy Phase 4 plan §3.2; shared core since monitor applet design §3, so every
+// applet that reads a Server's logs reads them this way): pure functions from the sources and a window to the bash text
+// that runs on the Server as the login (logs.sh after shellQuote'd assignments, the named builders
 // `suite/no-shell-string` asks for), and from its output to what a window gets. Every argv root runs is checked
-// against changes/script.ts's shapes here, where it meets bash. The check's verdict is the core's: a root source is
+// against the shared shapes (shapes.ts) and the applet's own pattern of root's logs here, where it meets bash. The
+// window's limits are deploy's logs' (its contract's), the first applet to read them. The check's verdict is the
+// core's: a root source is
 // read only when it is a regular file with one name, and every folder from /var/log down to it is root's and writable
 // by root alone, or also by Ubuntu's `syslog` group (/var/log is 0775 root:syslog there), on a kernel that keeps
 // others from hard-linking files they don't own. Then nobody but root (and rsyslogd, which can already read and forge
 // those lines: the coordinator's accepted risk) can swap it for a link to /etc/shadow between the check and the read.
 // A root login reads no app log: the app's user could point it at any file (#405's review, item 2).
 
-/** The scripts' first line, so the deploy applet's tests can tell them apart. */
-export const LOGS_HEADER = '# deploy logs (read-only)';
+/** The scripts' first line, so the applets' tests can tell them apart. */
+export const LOGS_HEADER = '# server logs (read-only)';
 
 const LIBRARY = loadText('./logs.sh');
-const MASK_PROGRAM = loadText('../runner/mask.awk');
+/**
+ * The mask (DEPLOY-14): an awk program that replaces each value of the app's `.env` in what it reads, run on the Server
+ * so the values never leave it. Deploy's runner masks a deploy's output with it too.
+ */
+export const MASK_PROGRAM = loadText('./mask.awk');
 
-function loadText(path: './logs.sh' | '../runner/mask.awk'): string {
-  // Bundled as text through Vite's `?raw`, like the deploy runner's stage.sh and mask.awk.
-  const files = import.meta.glob<string>(['./logs.sh', '../runner/mask.awk'], {
+function loadText(path: './logs.sh' | './mask.awk'): string {
+  // Bundled as text through Vite's `?raw`, like the deploy runner's stage.sh.
+  const files = import.meta.glob<string>(['./logs.sh', './mask.awk'], {
     eager: true,
     query: '?raw',
     import: 'default',
@@ -57,12 +62,29 @@ export const CHECK_OUTPUT_MAX = 64 * 1024;
 /** A read's output: the window, a little shorter for its masks, and its newlines. */
 export const READ_OUTPUT_MAX = 2 * DEPLOY_LOG_READ_MAX_BYTES;
 
-/** A source as the check found it: whether it can be read now, why not, and its size in bytes. */
-export interface CheckedSource extends Omit<LogSource, 'reason'> {
-  available: boolean;
-  reason: DeployLogUnavailableReason | null;
-  size: number;
+/**
+ * A log the core reads on a Server, from a list it resolved itself, never a path a window sends. The `app` kind is the
+ * app's Laravel log, read as the login: `path` names laravel.log, and the check reads the newest of it and the daily
+ * files in its folder. Every other kind is one file, read as root when `root` is set.
+ */
+export interface LogSource<Reason extends string = string> {
+  id: string;
+  kind: string;
+  path: string;
+  root: boolean;
+  /** Why the applet knows it can't be read, whatever the Server holds; null leaves it to the check. */
+  reason: Reason | null;
 }
+
+/** What the check finds that keeps a source from being read. */
+export type LogUnavailableReason = 'missing' | 'sudoRequired' | 'unsafeLogPath';
+
+/** A source as the check found it: whether it can be read now, why not, and its size in bytes. */
+export type CheckedSource<Source extends LogSource = LogSource> = Omit<Source, 'reason'> & {
+  available: boolean;
+  reason: Source['reason'] | LogUnavailableReason;
+  size: number;
+};
 
 /**
  * Bytes `start` to `start + bytes` of the file; with `skip`, the window began one byte early, inside a line; with
@@ -103,10 +125,14 @@ function script(marker: string, assignments: string[], call: string): string {
   return libraryScript(LOGS_HEADER, [assign('LOGS_MARKER', marker), ...assignments], LIBRARY, call);
 }
 
-/** `argv` for `source`: root's only in one of the allowed shapes, of its own path. */
-function argvFor(source: Pick<LogSource, 'id' | 'path' | 'root'>, argv: string[]): string[] {
-  if (source.root && !isLogRead(argv, new Set([source.path])))
-    throw new Error(`Root reads ${source.id}’s log only in the shapes changes/script.ts allows`);
+/** `argv` for `source`: root's only in one of the allowed shapes, of its own path, which `rootLogs` matches. */
+function argvFor(
+  source: Pick<LogSource, 'id' | 'path' | 'root'>,
+  argv: string[],
+  rootLogs: RegExp,
+): string[] {
+  if (source.root && !isLogRead(argv, new Set([source.path]), rootLogs))
+    throw new Error(`Root reads ${source.id}’s log only in the shapes servers/logs/shapes.ts allows`);
   return argv;
 }
 
@@ -122,13 +148,21 @@ const reading = (source: CheckedSource, envFile: string): string[] => [
  * The check: whether the login is root, the app's newest log in its folder, then root's sources, each after every
  * folder from /var/log down to it, stat'ed through one argv, and whether the kernel protects hard links.
  */
-export function checkScript({ marker, sources }: { marker: string; sources: readonly LogSource[] }): string {
+export function checkScript({
+  marker,
+  sources,
+  rootLogs,
+}: {
+  marker: string;
+  sources: readonly LogSource[];
+  rootLogs: RegExp;
+}): string {
   const app = sources.find((source) => source.kind === 'app');
   const rooted = sources.filter((source) => source.root && source.reason === null);
   const files = rooted.flatMap((source) => [...logFolders(source.path), source.path]);
   const stat = files.length === 0 ? [] : ['stat', '-c', LOG_STAT_FORMAT, '--', ...files];
-  if (stat.length > 0 && !isLogRead(stat, new Set(rooted.map((source) => source.path))))
-    throw new Error('Root stats only the source list’s logs, in the shape changes/script.ts allows');
+  if (stat.length > 0 && !isLogRead(stat, new Set(rooted.map((source) => source.path)), rootLogs))
+    throw new Error('Root stats only the source list’s logs, in the shape servers/logs/shapes.ts allows');
   return script(
     marker,
     [assign('LOGS_APP_DIR', app ? posix.dirname(app.path) : ''), list('LOGS_STAT', stat)],
@@ -153,7 +187,11 @@ const safeFolder = (folder: Stat): boolean =>
   ((folder.mode & GROUP_WRITE) === 0 || folder.group === LOG_GROUP);
 
 /** The check's verdict on each source, from its framed output (lines with another marker are never read). */
-export function parseCheck(output: string, marker: string, sources: readonly LogSource[]): CheckedSource[] {
+export function parseCheck<Source extends LogSource>(
+  output: string,
+  marker: string,
+  sources: readonly Source[],
+): CheckedSource<Source>[] {
   let app: { name: string; size: number } | null = null;
   let root: boolean | null = null;
   let rootLogin = false;
@@ -179,8 +217,8 @@ export function parseCheck(output: string, marker: string, sources: readonly Log
         });
     }
   }
-  return sources.map((source): CheckedSource => {
-    const unavailable = (reason: DeployLogUnavailableReason): CheckedSource => ({
+  return sources.map((source): CheckedSource<Source> => {
+    const unavailable = (reason: Source['reason'] | LogUnavailableReason): CheckedSource<Source> => ({
       ...source,
       available: false,
       reason,
@@ -217,9 +255,10 @@ export function readScript(input: {
   source: CheckedSource;
   window: ReadWindow;
   envFile: string;
+  rootLogs: RegExp;
 }): string {
-  const { marker, source, window, envFile } = input;
-  const read = argvFor(source, ['tail', '-c', `+${window.start + 1}`, '--', source.path]);
+  const { marker, source, window, envFile, rootLogs } = input;
+  const read = argvFor(source, ['tail', '-c', `+${window.start + 1}`, '--', source.path], rootLogs);
   return script(
     marker,
     [
@@ -252,17 +291,17 @@ export function parseRead(result: SshExecResult, marker: string, window: ReadWin
 }
 
 /** A follow of `source` from its end, for DEPLOY_LOG_FOLLOW_MAX_SECONDS at most, cut and masked as the login. */
-export function followScript(input: { marker: string; source: CheckedSource; envFile: string }): string {
-  const { marker, source, envFile } = input;
-  const follow = argvFor(source, [
-    'timeout',
-    String(DEPLOY_LOG_FOLLOW_MAX_SECONDS),
-    'tail',
-    '-n',
-    '0',
-    '-F',
-    '--',
-    source.path,
-  ]);
+export function followScript(input: {
+  marker: string;
+  source: CheckedSource;
+  envFile: string;
+  rootLogs: RegExp;
+}): string {
+  const { marker, source, envFile, rootLogs } = input;
+  const follow = argvFor(
+    source,
+    ['timeout', String(DEPLOY_LOG_FOLLOW_MAX_SECONDS), 'tail', '-n', '0', '-F', '--', source.path],
+    rootLogs,
+  );
   return script(marker, [...reading(source, envFile), list('LOGS_FOLLOW', follow)], 'logs_follow');
 }

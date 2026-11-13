@@ -97,7 +97,7 @@ const markAllTip = computed(() =>
           :data-testid="`notifications.item.${notification.id}`"
           @click="choose(notification)"
         >
-          <CommonIconTile :size="32" :applet="notification.applet">
+          <CommonIconTile :size="32">
             <component :is="appletIcon(notification.applet)" aria-hidden="true" />
           </CommonIconTile>
           <span class="grid min-w-0 gap-1.5">

@@ -107,7 +107,6 @@ async function openAsQuery(): Promise<void> {
         <CommonStatTile
           :value="statements.length"
           :label="t('sqlReview.stat.statements')"
-          applet="database"
           data-testid="sqlReview.stat.statements"
         >
           <template #icon><List aria-hidden="true" /></template>

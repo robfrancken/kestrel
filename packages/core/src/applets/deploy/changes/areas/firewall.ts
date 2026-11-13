@@ -15,7 +15,7 @@ import type { SshSession } from '@suite/ssh';
 
 import type { RootPrivilege } from '#core/applets/deploy/jobs/privilege';
 import { refusal } from '#core/applets/deploy/refusals';
-import { bashCommand, framedLines, newMarker } from '#core/applets/deploy/remote';
+import { bashCommand, framedLines, newMarker } from '#core/servers/remote';
 import { unquote } from '#core/servers/probe';
 import { shellQuote } from '#core/util/shell-quote';
 import type { AreaGuard, AreaModule } from '../area';

@@ -316,10 +316,10 @@ const canWrite = computed(
               >{{ workflowText }}</pre>
           </li>
           <li
-            class="bg-applet-deploy/5 flex min-h-12 items-center gap-3 rounded-[10px] px-2 py-2"
+            class="bg-neutral-soft flex min-h-12 items-center gap-3 rounded-[10px] px-2 py-2"
             data-testid="deploy.ci.step.secret"
           >
-            <CommonIconTile :size="30" applet="deploy"><Circle aria-hidden="true" /></CommonIconTile>
+            <CommonIconTile :size="30"><Circle aria-hidden="true" /></CommonIconTile>
             <span class="text-text min-w-0 flex-1"
               >{{ t('deploy.ci.secretStep') }}
               <code class="font-mono text-xs" data-testid="deploy.ci.variable">{{ variable }}</code></span

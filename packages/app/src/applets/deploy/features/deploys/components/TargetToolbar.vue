@@ -59,7 +59,7 @@ const run = (id: string): void =>
     data-testid="deploy.toolbar"
   >
     <template #lead>
-      <CommonIconTile applet="deploy" :size="44"><Rocket aria-hidden="true" /></CommonIconTile>
+      <CommonIconTile :size="44"><Rocket aria-hidden="true" /></CommonIconTile>
     </template>
     <template #status>
       <div class="mt-0.5 flex flex-wrap items-center gap-1.5" data-testid="deploy.toolbar.chips">

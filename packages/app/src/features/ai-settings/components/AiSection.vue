@@ -77,7 +77,7 @@ const editing = shallowRef<{ provider: AiProvider } | { preset: PresetId } | nul
 
     <template v-if="ai.status.value">
       <CommonCard class="flex-row items-center gap-3 p-4" data-testid="ai-settings.switch">
-        <CommonIconTile applet="code" :size="30"><Sparkles aria-hidden="true" /></CommonIconTile>
+        <CommonIconTile :size="30"><Sparkles aria-hidden="true" /></CommonIconTile>
         <div class="flex min-w-0 flex-1 flex-col gap-0.5">
           <CommonLabel for="ai-settings-enabled">{{ t('ai-settings.switch.label') }}</CommonLabel>
           <p class="text-text-2 m-0 text-xs">{{ t('ai-settings.switch.description') }}</p>

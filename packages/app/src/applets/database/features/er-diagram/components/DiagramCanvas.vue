@@ -450,13 +450,13 @@ async function copyName(): Promise<void> {
               :d="line.d"
               vector-effect="non-scaling-stroke"
               class="fill-none"
-              :class="line.lit ? 'stroke-applet-database [stroke-width:2]' : 'stroke-line-strong'"
+              :class="line.lit ? 'stroke-accent-strong [stroke-width:2]' : 'stroke-line-strong'"
             />
             <path
               :d="line.marks"
               vector-effect="non-scaling-stroke"
               class="fill-none"
-              :class="line.lit ? 'stroke-applet-database [stroke-width:2]' : 'stroke-line-strong'"
+              :class="line.lit ? 'stroke-accent-strong [stroke-width:2]' : 'stroke-line-strong'"
             />
             <circle
               v-if="line.circle"
@@ -464,7 +464,7 @@ async function copyName(): Promise<void> {
               :cy="line.circle.cy"
               :r="line.circle.r"
               class="fill-surface-2"
-              :class="line.lit ? 'stroke-applet-database' : 'stroke-line-strong'"
+              :class="line.lit ? 'stroke-accent-strong' : 'stroke-line-strong'"
             />
           </g>
         </g>

@@ -204,7 +204,7 @@ const review = computed(() =>
   >
     <CommonPageHeader :menu-label="t('deploy.plan.title', { ref: plan.ref, environment })">
       <template #lead>
-        <CommonIconTile applet="deploy" :size="44">
+        <CommonIconTile :size="44">
           <RotateCcw v-if="rollback" aria-hidden="true" />
           <Rocket v-else aria-hidden="true" />
         </CommonIconTile>
@@ -322,11 +322,7 @@ const review = computed(() =>
       </CommonCard>
     </template>
     <div v-else class="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="deploy.plan.stats">
-      <CommonStatTile
-        :value="commitCount"
-        :label="t('deploy.plan.stat.commits', commitCount)"
-        applet="deploy"
-      >
+      <CommonStatTile :value="commitCount" :label="t('deploy.plan.stat.commits', commitCount)">
         <template #icon><GitBranch aria-hidden="true" /></template>
       </CommonStatTile>
       <CommonStatTile

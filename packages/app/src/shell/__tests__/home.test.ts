@@ -244,9 +244,9 @@ describe('the Home view', () => {
     expect(byTestId('home.empty.title')?.tagName).toBe('H1');
     expect(byTestId('home.empty.title')?.textContent?.trim()).toBe(`Welcome to ${brand.name}`);
     expect(byTestId('home.empty.local')?.textContent).toBe('Stays on this computerNo account needed');
-    // The five applets' tiles sit over the welcome.
+    // The five applets' tiles sit over the welcome: grey, the icon alone tells them apart (principle 8).
     expect(
-      byTestId('home.empty')?.querySelectorAll('[data-slot="icon-tile"][data-applet]').length,
+      byTestId('home.empty')?.querySelectorAll('[data-slot="icon-tile"][data-tone="neutral"]').length,
     ).toBeGreaterThan(0);
     // Without the commands there is nothing to offer.
     expect(document.querySelectorAll('[data-testid^="home.empty.action."]')).toHaveLength(0);
@@ -393,8 +393,8 @@ describe('the Home view', () => {
     // No row from the applet: what it is for, as a fact without a dot.
     expect(byTestId('home.tool.database.state')?.textContent).toBe(appletDescriptor('database'));
     expect(byTestId('home.tool.database.state')?.querySelector('[data-slot="badge-dot"]')).toBeNull();
-    // The applet's icon, in its tile.
-    expect(rows[0]?.querySelector('[data-slot="icon-tile"]')?.getAttribute('data-applet')).toBe('database');
+    // The applet's icon, in the grey tile.
+    expect(rows[0]?.querySelector('[data-slot="icon-tile"]')?.getAttribute('data-tone')).toBe('neutral');
     const sites = byTestId('home.tool.sites.state');
     expect(sites?.textContent?.trim()).toBe('Running at shop.localhost');
     expect(sites?.getAttribute('data-tone')).toBe('success');

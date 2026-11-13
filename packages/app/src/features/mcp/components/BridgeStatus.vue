@@ -27,7 +27,7 @@ const pill = computed(() => {
   <CommonCard class="gap-3 p-4" data-testid="mcp.bridge">
     <h4 class="sr-only">{{ t('mcp.bridge.heading') }}</h4>
     <div class="flex items-center gap-3.5">
-      <CommonIconTile applet="database" :size="40"><Bot aria-hidden="true" /></CommonIconTile>
+      <CommonIconTile :size="40"><Bot aria-hidden="true" /></CommonIconTile>
       <div class="flex min-w-0 flex-1 flex-col gap-1">
         <div class="flex flex-wrap items-center gap-2">
           <CommonLabel for="mcp-bridge-switch" class="font-semibold">{{ t('mcp.bridge.label') }}</CommonLabel>

@@ -11,9 +11,10 @@ import {
 import type { SshProcess } from '@suite/ssh';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { isLogRead, LOG_STAT_FORMAT } from '#core/applets/deploy/changes/script';
+import { DEPLOY_ROOT_LOGS } from '#core/applets/deploy/changes/script';
+import { isLogRead as isServerLogRead, LOG_STAT_FORMAT } from '#core/servers/logs/shapes';
 import { createLogFollows } from '#core/applets/deploy/logs/follow';
-import { cleanLine, lineTime } from '#core/applets/deploy/logs/lines';
+import { cleanLine, lineTime } from '#core/servers/logs/lines';
 import {
   checkScript,
   followScript,
@@ -22,8 +23,12 @@ import {
   parseRead,
   readScript,
   readWindow,
-} from '#core/applets/deploy/logs/scripts';
+} from '#core/servers/logs/scripts';
 import { logSources } from '#core/applets/deploy/logs/sources';
+
+/** Root's reads of deploy's own logs: the shared shapes, of the paths deploy's pattern allows. */
+const isLogRead = (argv: readonly string[], paths: ReadonlySet<string>): boolean =>
+  isServerLogRead(argv, paths, DEPLOY_ROOT_LOGS);
 
 // Deploy Phase 4 plan §3.2 (DEPLOY-39), review focus 2 and 3: a Server's logs read from a fixed list of sources, never
 // a path a window sends; root's only through three argv shapes, and only a regular file in a folder only root can
@@ -172,7 +177,7 @@ const framed = (...fields: string[]) => `\x1e${MARKER}\x1f${fields.join('\x1f')}
 
 describe('the check', () => {
   it('stats every root source and its folder through one allow-listed argv, under sudo -n only', () => {
-    const script = checkScript({ marker: MARKER, sources });
+    const script = checkScript({ marker: MARKER, sources, rootLogs: DEPLOY_ROOT_LOGS });
     expect(script.startsWith(LOGS_HEADER)).toBe(true);
     const chain = (...folders: string[]) => ['/var/log', ...folders].map((folder) => `'${folder}'`).join(' ');
     expect(script).toContain(
@@ -297,7 +302,9 @@ describe('the check', () => {
       ['nginxError', false, 'noSite'],
       ['phpFpm', false, 'noPhp'],
     ]);
-    expect(checkScript({ marker: MARKER, sources: bare })).toContain('LOGS_STAT=()');
+    expect(checkScript({ marker: MARKER, sources: bare, rootLogs: DEPLOY_ROOT_LOGS })).toContain(
+      'LOGS_STAT=()',
+    );
   });
 });
 
@@ -346,6 +353,7 @@ describe('a read', () => {
       source,
       window: readWindow(source.size, undefined),
       envFile: ENV,
+      rootLogs: DEPLOY_ROOT_LOGS,
     });
     expect(script).toContain(`LOGS_READ=('tail' '-c' '+737856' '--' '${NGINX}.access.log')`);
     expect(script).toContain('LOGS_ROOT=1');
@@ -359,6 +367,7 @@ describe('a read', () => {
       source: checkedSource('app', 10),
       window: readWindow(10, undefined),
       envFile: ENV,
+      rootLogs: DEPLOY_ROOT_LOGS,
     });
     expect(app).toContain('LOGS_ROOT=0');
     expect(app).toContain(
@@ -369,7 +378,13 @@ describe('a read', () => {
   it('refuses to build a root read of a path the source list doesn’t hold', () => {
     const source = { ...checkedSource('nginxAccess', 100), path: '/etc/shadow' };
     expect(() =>
-      readScript({ marker: MARKER, source, window: readWindow(100, undefined), envFile: ENV }),
+      readScript({
+        marker: MARKER,
+        source,
+        window: readWindow(100, undefined),
+        envFile: ENV,
+        rootLogs: DEPLOY_ROOT_LOGS,
+      }),
     ).toThrow();
   });
 
@@ -420,7 +435,12 @@ describe('a read', () => {
 
 describe('a follow script', () => {
   it('runs a timed tail -F of the source as root’s argv, and the mask as the login', () => {
-    const script = followScript({ marker: MARKER, source: checkedSource('nginxAccess', 10), envFile: ENV });
+    const script = followScript({
+      marker: MARKER,
+      source: checkedSource('nginxAccess', 10),
+      envFile: ENV,
+      rootLogs: DEPLOY_ROOT_LOGS,
+    });
     expect(script).toContain(
       `LOGS_FOLLOW=('timeout' '1800' 'tail' '-n' '0' '-F' '--' '${NGINX}.access.log')`,
     );
