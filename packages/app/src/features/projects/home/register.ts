@@ -3,27 +3,27 @@ import { useProjectsFlag } from '../composables/flag';
 import { showProject } from '../composables/page';
 import { useProjectsStore } from '../stores/projects';
 
-// Home's Project (UI design pass §3, board Home): the window's Project, its environments in one sentence, its settings
-// (the overview), and "Lately". Behind labs.projects like the rest of the Projects UI: with it off, or no Project, Home
+// Home's Project (UI design pass §3, board Home v2): the window's Project, its folder and its environments (the one
+// you're working in marked), its settings (the overview), and its Activity. Behind labs.projects like the rest of the Projects UI: with it off, or no Project, Home
 // is the welcome. Returns the function that removes it.
 export function registerHome(ctx: FeatureContext): () => void {
   const flag = useProjectsFlag();
   const projects = useProjectsStore();
-  const list = new Intl.ListFormat(undefined, { type: 'conjunction' });
   return ctx.home.project({
     current: () => {
       const active = flag.value ? projects.active : null;
       if (!active) return null;
-      const { environments } = active.project;
-      const summary =
-        environments.length === 1
-          ? ctx.i18n.t('projects.home.summaryOne', { current: active.environment.name })
-          : ctx.i18n.t('projects.home.summary', {
-              count: environments.length,
-              list: list.format(environments.map((environment) => environment.name)),
-              current: active.environment.name,
-            });
-      return { name: active.project.name, summary };
+      const { project, environment: current } = active;
+      return {
+        name: project.name,
+        folder: project.rootPath,
+        environments: project.environments.map(({ key, name, tag }) => ({
+          key,
+          name,
+          tag,
+          current: key === current.key,
+        })),
+      };
     },
     openSettings: () => {
       const active = projects.active;

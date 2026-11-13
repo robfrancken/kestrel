@@ -7,7 +7,7 @@ import {
 import { describe, expect, it } from 'vitest';
 
 import { effectiveSafety, engineBadge } from '../composables/format';
-import { layoutTree, matches, UNLINKED, UNGROUPED, type TreeRow } from '../stores/tree';
+import { layoutTree, matches, UNGROUPED, type TreeRow } from '../stores/tree';
 
 // The start page's pure parts (start-page redesign, UI-4a): the list grouped by project, then the user's groups with
 // their counts and environments, "Not in a group", the effective safety level and the engine badges.
@@ -126,77 +126,19 @@ describe('layoutTree', () => {
   });
 });
 
-describe('layoutTree with projects', () => {
-  const shop = { id: 'p-shop', name: 'shop', connectionIds: [stagingShop, localSqlite] };
-  const blog = { id: 'p-blog', name: 'blog', connectionIds: [localSqlite, 'scratch'] };
-
-  it('lists each project first with its linked connections by name, then the rest under "Not in a project"', () => {
-    const rows = layoutTree([...FIXTURE_CONNECTIONS, scratch], FIXTURE_GROUPS, new Set(), ALL, [shop]);
-    expect(ids(rows)).toEqual([
-      'project:p-shop',
-      localSqlite,
-      stagingShop,
-      UNLINKED,
-      GROUP_IDS.shop,
-      prodEu,
-      GROUP_IDS.local,
-      devMaria,
-      UNGROUPED,
-      'scratch',
-    ]);
-    expect(rows[0]).toMatchObject({ kind: 'project', depth: 1, name: 'shop', expanded: true, count: 2 });
-    expect(rows[1]).toMatchObject({ depth: 2 });
-    expect(rows[3]).toMatchObject({ kind: 'unlinked', depth: 1, count: 3 });
-    // The user's groups step in under "Not in a project".
-    expect(rows[4]).toMatchObject({ kind: 'group', depth: 2 });
-    expect(rows[5]).toMatchObject({ depth: 3 });
-  });
-
-  it('leaves out the groups left empty under "Not in a project", and the heading with them', () => {
-    const linked = { id: 'p-shop', name: 'shop', connectionIds: [prodEu, stagingShop] };
-    const rows = layoutTree(FIXTURE_CONNECTIONS, FIXTURE_GROUPS, new Set(), ALL, [linked]);
-    expect(ids(rows)).toEqual([
-      'project:p-shop',
-      prodEu,
-      stagingShop,
-      UNLINKED,
-      GROUP_IDS.local,
-      devMaria,
-      localSqlite,
-    ]);
-    const all = { ...linked, connectionIds: FIXTURE_CONNECTIONS.map((c) => c.id) };
-    expect(ids(layoutTree(FIXTURE_CONNECTIONS, FIXTURE_GROUPS, new Set(), ALL, [all]))).not.toContain(
-      UNLINKED,
-    );
-    // Without projects an empty group still shows: it is where a new one starts.
+// UI-19: the start page passes only its scope's connections; under No project it leaves out the groups the Projects
+// emptied.
+describe('layoutTree under No project', () => {
+  it('leaves out the groups the Projects emptied, and keeps the rest in their groups', () => {
+    const linked = new Set([prodEu, stagingShop]);
+    const rows = layoutTree(FIXTURE_CONNECTIONS, FIXTURE_GROUPS, new Set(), {
+      ...ALL,
+      listed: (c) => !linked.has(c.id),
+    });
+    expect(ids(rows)).toEqual([GROUP_IDS.local, devMaria, localSqlite]);
+    // A group with no connections at all still shows: it is where a new one starts.
     const empty = { ...FIXTURE_GROUPS[0]!, id: 'g-empty', name: 'Empty' };
     expect(ids(layoutTree([], [empty], new Set(), ALL))).toEqual(['g-empty']);
-  });
-
-  it('shows a connection linked to two projects under the first one only', () => {
-    const rows = layoutTree([scratch, FIXTURE_CONNECTIONS[3]!], [], new Set(), ALL, [shop, blog]);
-    expect(ids(rows)).toEqual(['project:p-shop', localSqlite, 'project:p-blog', 'scratch']);
-  });
-
-  it('collapses a project and "Not in a project" like a group', () => {
-    const rows = layoutTree(
-      [...FIXTURE_CONNECTIONS, scratch],
-      [],
-      new Set(['project:p-shop', UNLINKED]),
-      ALL,
-      [shop],
-    );
-    expect(ids(rows)).toEqual(['project:p-shop', UNLINKED]);
-    expect(rows.map((r) => ('expanded' in r ? r.expanded : null))).toEqual([false, false]);
-  });
-
-  it('leaves out a project with nothing that matches, and the heading when every connection is in a project', () => {
-    const rows = layoutTree([FIXTURE_CONNECTIONS[3]!], [], new Set(), { query: 'sqlite' }, [blog, shop]);
-    expect(ids(rows)).toEqual(['project:p-blog', localSqlite]);
-  });
-
-  it('has no project headings without projects', () => {
-    expect(ids(layoutTree([scratch], [], new Set(), ALL, []))).toEqual(['scratch']);
   });
 });
 

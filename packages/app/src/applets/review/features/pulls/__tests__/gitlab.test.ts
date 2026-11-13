@@ -19,7 +19,7 @@ const text = (id: string): string => byTestId(id)?.textContent?.trim() ?? '';
 describe('a GitLab project', () => {
   it('lists merge requests as !12, and opens one with GitLab’s words', async () => {
     app = await mountReview({ project: false });
-    useReviewStore().chooseRepository(storefront);
+    await useReviewStore().chooseRepository(storefront);
     await waitFor('review.pulls.item.12');
     expect(text('review.pulls.item.12')).toContain('!12');
     expect(text('review.pulls.item.12')).not.toContain('#12');
@@ -37,7 +37,7 @@ describe('a GitLab project', () => {
     const title = (id: string): string =>
       app?.shell.i18n.global.t(app.shell.commands.get(id)?.title ?? id) ?? '';
     expect(title('review.openOnGitHub')).toBe('Open on GitHub');
-    useReviewStore().chooseRepository(storefront);
+    await useReviewStore().chooseRepository(storefront);
     await waitFor('review.pulls.item.12');
     expect(title('review.openOnGitHub')).toBe('Open on GitLab');
     expect(title('review.refresh')).toBe('Refresh merge requests');

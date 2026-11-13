@@ -113,7 +113,8 @@ export const SCENES: Scene[] = [
       await runCommand(page, 'close connection');
       await page.getByTestId('connections.welcome').waitFor();
       await chooseShop(page);
-      await page.locator('[data-testid^="connections.tree.row.project:"]').first().waitFor();
+      // A Project is a workspace (UI-19): the page lists shop's databases.
+      await page.getByTestId(`connections.tree.row.${LOCAL_SQLITE}`).waitFor();
       await blur(page);
       await page.mouse.move(640, 790);
     },

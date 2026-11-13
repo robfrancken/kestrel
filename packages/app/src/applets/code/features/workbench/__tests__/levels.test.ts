@@ -157,7 +157,8 @@ describe('the level control', () => {
   });
 
   it('starts a global run at Write, and offers only Write for plain PHP with the reason', async () => {
-    app = await mountCode();
+    // scratch is in no Project, so it shows under No project (UI-19).
+    app = await mountCode({ project: null });
     await openScratchpad(app, 'scratch');
     await until(() => shownLevel() === 'write' && !levelOffered('readOnly'));
     expect(levelOffered('dryRun')).toBe(false);

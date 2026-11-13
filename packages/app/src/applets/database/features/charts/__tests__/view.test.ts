@@ -166,7 +166,9 @@ describe('disabled reasons', () => {
     const result = await run(core, 'SELECT * FROM orders');
     host.results.value = [result];
     host.openedFrom.value = result.id;
-    await until(() => byTestId('charts.config.saveImage') !== null && reasonOf('charts.config.saveImage') === null);
+    await until(
+      () => byTestId('charts.config.saveImage') !== null && reasonOf('charts.config.saveImage') === null,
+    );
     // The menu is still open: its items wake as the chart is drawn.
     await until(() => EXPORTS.every((id) => byTestId(id)?.hasAttribute('data-disabled') === false));
   });

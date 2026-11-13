@@ -671,6 +671,7 @@
     },
     "home": {
       "none": "No deploys yet",
+      "stat": "Commit behind | Commits behind",
       "state": {
         "preparing": "Getting a deploy to {environment} ready",
         "awaitingApproval": "A deploy to {environment} is waiting for your approval",

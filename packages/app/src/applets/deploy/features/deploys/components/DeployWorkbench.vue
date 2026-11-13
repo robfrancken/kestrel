@@ -68,16 +68,7 @@ const showOverview = (): void =>
 <template>
   <div class="flex min-h-0 flex-1" data-testid="deploy.workbench">
     <h1 class="sr-only">{{ t('deploy.fullTitle') }}</h1>
-    <DeployEmpty
-      v-if="store.projectId === null"
-      state="noProject"
-      :title="t('deploy.empty.noProject')"
-      :description="t(hasProjects ? 'deploy.empty.chooseProjectHelp' : 'deploy.empty.noProjectHelp')"
-      :action="t(hasProjects ? 'deploy.empty.chooseProject' : 'deploy.empty.openProject')"
-      :command-id="noProjectCommand"
-      @action="openProject"
-    />
-    <CommonResizablePanelGroup v-else direction="horizontal" class="min-h-0 flex-1">
+    <CommonResizablePanelGroup direction="horizontal" class="min-h-0 flex-1">
       <template v-if="layout.sidebarWidth > 0">
         <CommonResizablePanel
           id="deploy-sidebar"
@@ -100,6 +91,16 @@ const showOverview = (): void =>
             :key="serverTab.payload.serverId"
             :loader="serverPage.component"
             :component-props="{ tab: serverTab }"
+          />
+          <!-- Under No project (UI-19) the sidebar lists the Servers in no Project; deploys need a Project. -->
+          <DeployEmpty
+            v-else-if="store.projectId === null"
+            state="noProject"
+            :title="t('deploy.empty.noProject')"
+            :description="t(hasProjects ? 'deploy.empty.chooseProjectHelp' : 'deploy.empty.noProjectHelp')"
+            :action="t(hasProjects ? 'deploy.empty.chooseProject' : 'deploy.empty.openProject')"
+            :command-id="noProjectCommand"
+            @action="openProject"
           />
           <RunView v-else-if="ui.runId !== null" :key="ui.runId" />
           <TargetView v-else-if="ui.shown" :key="ui.shown.environmentKey" :target="ui.shown" />

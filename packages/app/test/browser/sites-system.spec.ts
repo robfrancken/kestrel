@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
-import { openApp, test, type MockApp } from './_harness';
+import { chooseProject, type MockApp, openApp, test } from './_harness';
 import { openSitesPanel } from './_harness/sites';
 
 // WP 13.16e (local sites Phase 3 plan §3.2, PR 9): the System integration panel on the mock's `sites` scenario, where
@@ -20,6 +20,7 @@ test.beforeAll(({ mockApp }) => {
 });
 
 const SHOP = '0191f0a0-0000-7000-8000-00000000e001';
+const SHOP_PROJECT = '0191f0a0-0000-7000-8000-00000000b001';
 
 async function openSites(
   page: Page,
@@ -122,6 +123,7 @@ test('where it can’t ask for admin, the script with Copy, then Check', async (
 
 test('a shared site with .test names and HTTPS on shows its https://shop.test URL', async ({ page }) => {
   await openSites(page, { scenario: 'sites-shared' });
+  await chooseProject(page, SHOP_PROJECT);
   await page.getByTestId(`sites.sidebar.site.${SHOP}`).click();
   await expect(page.getByTestId('sites.header.url')).toHaveText(/^https:\/\/shop\.test(?::\d+)?$/);
 });

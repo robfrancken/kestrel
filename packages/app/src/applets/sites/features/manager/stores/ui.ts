@@ -47,7 +47,9 @@ export const useManagerUiStore = defineStore('sites.manager.ui', () => {
   const newProcessFor = shallowRef<string | null>(null);
 
   const shownId = computed(() =>
-    store.byId(chosenId.value) ? chosenId.value : defaultSiteId(store.sites, store.projectId),
+    store.shown.some((site) => site.id === chosenId.value)
+      ? chosenId.value
+      : defaultSiteId(store.shown, store.projectId),
   );
   const shown = computed(() => store.byId(shownId.value));
 

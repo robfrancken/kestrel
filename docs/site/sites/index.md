@@ -2,7 +2,7 @@
 
 {applet.sites} ({applet.sites.descriptor}) is the {brand} applet for running a project's site on your computer. Add a folder, and {applet.sites} works out how to serve it: `php artisan serve` and Vite for a Laravel app, PHP's built-in server for plain PHP, or the `dev` script of a Node app. Start it, open it at a name such as `http://shop.localhost:8180`, and read its logs, with crashed processes restarted for you. When you want more, {applet.sites} runs its databases and mail catcher, downloads a PHP or Node.js, serves it over HTTPS at `shop.test`, and shares it with a phone or a colleague. Every feature is free.
 
-Open it from the sidebar on the left of the window, or with <kbd>⌥⌘3</kbd> / <kbd>Ctrl+Alt+3</kbd>. It works best with a [Project](../guide/projects.md) open: a site added from the Project's folder belongs to the Project, and comes first in the list.
+Open it from the sidebar on the left of the window, or with <kbd>⌥⌘3</kbd> / <kbd>Ctrl+Alt+3</kbd>. It works best with a [Project](../guide/projects.md) open: a site added from the Project's folder belongs to the Project, and the list shows the open Project's sites only (with **No Project**, the sites in none).
 
 <DocsScreenshot name="sites-overview" alt="shop, a running Laravel site, on its page: running at its URL, one notice, what's running and what it uses" caption="A site’s page" />
 

@@ -14,7 +14,6 @@ import {
   primaryAction,
   processActions,
   processNameKey,
-  sidebarGroups,
   stateTone,
   uptime,
   validName,
@@ -109,18 +108,6 @@ describe('the sidebar', () => {
     site('feature-x', { projectId: SHOP, mainSiteId: 'shop' }),
     site('api'),
   ];
-
-  it('lists the active Project’s sites first, branch sites with their main site, then the others', () => {
-    const groups = sidebarGroups(sites, SHOP);
-    expect(groups.project.map((s) => s.id)).toEqual(['shop', 'feature-x']);
-    expect(groups.other.map((s) => s.id)).toEqual(['blog', 'api']);
-  });
-
-  it('puts every site under Other sites without an active Project', () => {
-    const groups = sidebarGroups(sites, null);
-    expect(groups.project).toEqual([]);
-    expect(groups.other.map((s) => s.id)).toEqual(['blog', 'shop', 'feature-x', 'api']);
-  });
 
   it("shows the active Project's first site, its empty state when it has none, else the first site", () => {
     expect(defaultSiteId(sites, SHOP)).toBe('shop');
@@ -218,6 +205,13 @@ describe('Home and the palette (§10.5)', () => {
       tone: 'success',
     });
     expect(row.notice?.()).toBeNull();
+    // The stat tile: how many main sites run, and where the first answers.
+    expect(row.stat?.()).toEqual({ value: 1, label: 'sites.home.stat {}', fact: 'shop.localhost:8180' });
+    expect(homeRow([site('shop', { projectId: SHOP })]).row.stat?.()).toEqual({
+      value: 0,
+      label: 'sites.home.stat {}',
+    });
+    expect(homeRow([site('blog', { state: 'running' })]).row.stat?.()).toBeNull();
     expect(homeRow([site('blog', { state: 'running' })]).row.state()?.text).toBe('sites.home.none {}');
     expect(homeRow([site('shop', { projectId: SHOP })]).row.state()).toEqual({
       text: 'sites.home.stopped {"count":1}',
@@ -238,6 +232,7 @@ describe('Home and the palette (§10.5)', () => {
     const { row } = homeRow([site('shop', { projectId: SHOP, state: 'running' })]);
     useWorkspaceStore().setActiveProject(null);
     expect(row.state()).toBeNull();
+    expect(row.stat?.()).toBeNull();
   });
 
   it('acts on the main site linked to the environment, never a branch site or another Project’s', () => {

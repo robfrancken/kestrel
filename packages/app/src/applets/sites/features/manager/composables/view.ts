@@ -55,21 +55,6 @@ export function processActions(state: ProcessState): ('start' | 'restart' | 'sto
 }
 
 /**
- * The sidebar (§4.5, §11.1): the active Project's sites first, then every other one. Nothing is hidden, and the list
- * keeps the core's order, which puts a branch site right after its main site.
- */
-export function sidebarGroups(
-  sites: readonly Site[],
-  projectId: string | null,
-): { project: Site[]; other: Site[] } {
-  if (projectId === null) return { project: [], other: [...sites] };
-  return {
-    project: sites.filter((site) => site.projectId === projectId),
-    other: sites.filter((site) => site.projectId !== projectId),
-  };
-}
-
-/**
  * The site shown when the window hasn't picked one: the active Project's first site; none when that Project has no
  * site yet (its empty state offers to add it); else the first site.
  */

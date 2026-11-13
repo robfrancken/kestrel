@@ -14,7 +14,9 @@
     },
     "home": {
       "waiting": "Nothing waiting for you to test | 1 pull request is waiting for you to test | {count} pull requests are waiting for you to test",
-      "noAccount": "Add a GitHub account in Settings to see what waits for you"
+      "noAccount": "Add a GitHub account in Settings to see what waits for you",
+      "stat": "Pull request | Pull requests",
+      "statWaiting": "Waiting for you"
     },
     "approval": {
       "describe": {

@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { CommonButton } from '@suite/ui-kit';
+import type { EnvironmentTag, TimelineActor } from '@suite/contracts';
+import {
+  CommonAvatar,
+  CommonAvatarFallback,
+  CommonBadge,
+  CommonButton,
+  CommonListCard,
+  type CommonStatusTone,
+} from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -10,27 +18,39 @@ import { showProject } from '#app/features/projects/composables/page';
 import { useActivityStore } from '#app/features/projects/stores/activity';
 import { useProjectsStore } from '#app/features/projects/stores/projects';
 
-// Home's "Lately" (UI design pass §3, board Home): the window's Project's three newest events as plain lines, what
-// happened, where and when, then a link to everything on its Timeline.
+// Home's Activity (UI design pass §3, board Home v2): the window's Project's three newest events, each with who did it
+// (an avatar), what happened, where (the environment as a badge, red for production and amber for staging) and how
+// long ago, then the Timeline button for everything.
 const { t } = useI18n();
 const activity = useActivityStore();
 const projects = useProjectsStore();
 const ctx = useShell();
 const now = useNow();
-/** Between what happened, where and when. */
-const SEPARATOR = ' · ';
+
+/** Where it happened, in the colour that environment's badge has everywhere: loud for production and staging. */
+const TONE: Partial<Record<EnvironmentTag, CommonStatusTone>> = { production: 'danger', staging: 'warning' };
 
 const project = computed(() => projects.active?.project ?? null);
+
+/** The avatar's letters: "You" for you, an agent's name otherwise. */
+const initials = (actor: TimelineActor): string =>
+  (actor.kind === 'user' ? t('projects.home.lately.you') : actor.name).slice(0, 2).toUpperCase();
+
 const lines = computed(() =>
-  activity.events.map((event) => ({
-    event,
-    environment: project.value?.environments.find((e) => e.key === event.environmentKey)?.name ?? null,
-    when: homeAge(event.at, now.value, 'long', {
-      now: t('shell.home.age.inSentence.now'),
-      yesterday: t('shell.home.age.inSentence.yesterday'),
-    }),
-    full: formatDateTime(event.at),
-  })),
+  activity.events.map((event) => {
+    const environment = project.value?.environments.find((e) => e.key === event.environmentKey) ?? null;
+    return {
+      event,
+      initials: initials(event.actor),
+      environment,
+      tone: (environment && TONE[environment.tag]) ?? 'neutral',
+      when: homeAge(event.at, now.value, 'short', {
+        now: t('shell.home.age.now'),
+        yesterday: t('shell.home.age.yesterday'),
+      }),
+      full: formatDateTime(event.at),
+    };
+  }),
 );
 
 function showTimeline(): void {
@@ -39,33 +59,53 @@ function showTimeline(): void {
 </script>
 
 <template>
-  <section class="flex flex-col" aria-labelledby="home-lately" data-testid="home.section.activity">
-    <h2 id="home-lately" class="text-text-3 mb-1.5 text-xs font-medium">
-      {{ t('projects.home.lately.title') }}
-    </h2>
-    <ol role="list" class="flex flex-col">
+  <CommonListCard :title="t('projects.home.lately.title')" data-testid="home.section.activity">
+    <template #action>
+      <CommonButton
+        variant="ghost"
+        class="text-text-2"
+        data-testid="home.link.activity"
+        @click="showTimeline"
+        >{{ t('projects.home.lately.all') }}</CommonButton
+      >
+    </template>
+    <ol role="list" class="m-0 flex list-none flex-col p-0">
       <li
         v-for="line in lines"
         :key="line.event.id"
-        class="text-text-2 py-2.5"
+        class="flex items-start gap-2.5 px-3 py-2"
         :data-testid="`home.event.${line.event.id}`"
       >
-        <span class="text-text font-medium" translate="no">{{ line.event.summary }}</span>
-        <span v-if="line.environment" translate="no">{{ `${SEPARATOR}${line.environment}` }}</span>
-        <span class="text-text-3"
-          >{{ SEPARATOR }}<time :datetime="line.event.at" :title="line.full">{{ line.when }}</time></span
-        >
+        <CommonAvatar class="size-[26px]" aria-hidden="true">
+          <CommonAvatarFallback
+            class="text-[10px] font-semibold"
+            :class="
+              line.event.actor.kind === 'user'
+                ? 'bg-primary text-primary-foreground'
+                : 'bg-applet-code text-primary-foreground'
+            "
+            >{{ line.initials }}</CommonAvatarFallback
+          >
+        </CommonAvatar>
+        <div class="min-w-0 flex-1">
+          <div class="text-text text-xs font-medium" translate="no">{{ line.event.summary }}</div>
+          <div class="mt-1 flex flex-wrap items-center gap-1.5">
+            <CommonBadge v-if="line.environment" :tone="line.tone" translate="no">{{
+              line.environment.name
+            }}</CommonBadge>
+            <time class="text-text-3 text-xs" :datetime="line.event.at" :title="line.full">{{
+              line.when
+            }}</time>
+          </div>
+        </div>
       </li>
-      <li v-if="lines.length === 0" class="text-text-2 py-2.5" data-testid="home.section.activity.empty">
+      <li
+        v-if="lines.length === 0"
+        class="text-text-2 px-3 py-2 text-xs"
+        data-testid="home.section.activity.empty"
+      >
         {{ t('projects.home.lately.empty') }}
       </li>
     </ol>
-    <CommonButton
-      variant="link"
-      class="text-text-2 hover:text-text mt-1.5 h-auto self-start p-0 text-xs font-normal"
-      data-testid="home.link.activity"
-      @click="showTimeline"
-      >{{ t('projects.home.lately.all', { name: project?.name ?? '' }) }}</CommonButton
-    >
-  </section>
+  </CommonListCard>
 </template>

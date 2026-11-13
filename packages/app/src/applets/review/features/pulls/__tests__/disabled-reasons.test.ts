@@ -122,7 +122,7 @@ describe('a post in progress', () => {
 
   it('Withdraw ignores a second press while the withdrawal posts', async () => {
     app = await mountReview({ project: false });
-    useReviewStore().chooseRepository({ host: 'github.com', owner: 'acme', name: 'docs' });
+    await useReviewStore().chooseRepository({ host: 'github.com', owner: 'acme', name: 'docs' });
     await waitFor('review.pulls.item.12');
     await openPull(12);
     await click('review.session.header.more');

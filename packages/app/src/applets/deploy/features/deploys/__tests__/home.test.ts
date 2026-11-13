@@ -17,7 +17,8 @@ import {
 
 // WP 15.15c (deploy Phase 2 plan §3.9, DEPLOY-20), UI design pass §3: Home's row for the deploy applet says how the
 // window's Project's newest run went, and a notice asks for you while it failed or waits for approval. UI-3b: once
-// that run has ended, the row says how far its environment is behind (deploy.pending), read once per Home visit.
+// that run has ended, the row says how far its environment is behind (deploy.pending), read once per Home visit, and
+// the stat tile counts those commits (board Home v2).
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -119,6 +120,12 @@ describe("Home's deploy row", () => {
     const n = pending.commits.length + pending.moreCommits;
     expect(state()).toMatch(n === 0 ? /^\w+ is up to date$/ : new RegExp(`^\\w+ is ${n} commits? behind$`));
     expect(byTestId(STATE)?.getAttribute('data-tone')).toBe(n === 0 ? 'success' : null);
+    // The stat tile: the same count, with the environment as its badge.
+    const tile = byTestId('home.stat.deploy');
+    expect(tile?.querySelector('[data-slot="stat-tile-value"]')?.textContent).toBe(String(n));
+    expect(tile?.querySelector('[data-slot="badge"]')?.getAttribute('data-tone')).toBe(
+      n === 0 ? 'success' : 'warning',
+    );
     expect(sent).toEqual([{ projectId: run.projectId, environmentKey: run.environmentKey }]);
     // The runs read again (a run changed somewhere): still the one read.
     store.runs = [...store.runs];
@@ -141,6 +148,8 @@ describe("Home's deploy row", () => {
     await until(() => state().startsWith('Deploying to '));
     await settle(200);
     expect(sent).toHaveLength(0);
+    // No count while a run is under way.
+    expect(byTestId('home.stat.deploy')).toBeNull();
     // It ends during the visit: the visit reads, and the row keeps the run's line until the answer comes.
     store.runs = [{ ...run, state: 'succeeded' }];
     await until(() => sent.length === 1);

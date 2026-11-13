@@ -30,7 +30,7 @@ A site isn't suspended while it's [shared](./sharing.md), while a branch run or 
 
 ## Worktrees you made yourself {#worktrees}
 
-A git worktree you made yourself, such as with `git worktree add ../shop-feature feature`, can run as a branch site too. When the Project you're in has worktrees with no site, the sidebar lists them under **Worktrees not running here**, between **This project** and **Other sites**.
+A git worktree you made yourself, such as with `git worktree add ../shop-feature feature`, can run as a branch site too. When the Project you're in has worktrees with no site, the sidebar lists them under **Worktrees not running here**, below the Project's sites.
 
 **Adopt** makes one a branch site of the Project's main site, at once: it runs nothing and asks nothing. The branch site:
 

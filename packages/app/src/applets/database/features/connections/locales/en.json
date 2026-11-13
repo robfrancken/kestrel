@@ -36,7 +36,7 @@
       "importFile": "Import a {brand} connections file…",
       "more": "More ways to add databases",
       "clearSearch": "Clear the connection search",
-      "inProject": "None belong to {project}. | 1 belongs to {project}. | {count} belong to {project}."
+      "summaryProject": "No databases in {project} yet. | 1 database in {project}. | {count} databases in {project}."
     },
     "tree": {
       "label": "Saved connections",
@@ -66,7 +66,6 @@
       "newConnectionIn": "Add a database to {name}",
       "ssh": "through SSH",
       "opened": "Opened {age}",
-      "unlinked": "Not in a project",
       "separator": " · ",
       "readOnly": "read-only"
     },
@@ -420,6 +419,7 @@
     },
     "home": {
       "state": "No databases linked yet | 1 database | {count} databases",
+      "stat": "Database | Databases",
       "via": "{address} via {host}"
     },
     "count": {

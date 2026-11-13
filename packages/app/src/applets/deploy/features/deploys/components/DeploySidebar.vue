@@ -2,18 +2,22 @@
 import type { Server } from '@suite/contracts';
 import { Plus, Server as ServerIcon } from '@lucide/vue';
 import { CommonButton } from '@suite/ui-kit';
-import { onBeforeUnmount, shallowRef } from 'vue';
+import { computed, onBeforeUnmount, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { inProjectScope, useProjectScope } from '#app/shared/composables/project-scope';
+import { projectsOf, useProjectTargets } from '#app/shared/composables/project-targets';
 import { useShell } from '#app/shell/use-shell';
 import { useTargetsStore } from '../stores/targets';
 import { useDeployUiStore } from '../stores/ui';
 import TargetItem from './TargetItem.vue';
 
-// The list of environments (deploy applet design §4.1; UI design pass, boards OrbEnv and OrbServer): "Environments",
-// one row per environment with its state in words; then "Servers", every saved Server by name (its SSH address as the
-// tooltip), each opening its Server page (deploy.openServer); and at the foot "Add a server", which opens Settings at
-// Servers, where they're added. Saved Servers aren't secret: the list has no password or passphrase.
+// The list of environments (deploy applet design §4.1; UI design pass v2, boards OrbEnv and OrbServer):
+// "Environments", one row per environment with a Failed badge or a dot; then "Servers", by name (its SSH address as
+// the tooltip), each opening its Server page (deploy.openServer); and at the foot "Add a server", which opens Settings
+// at Servers, where they're added. A Project is a workspace (UI design pass principle 9, UI-19): the Servers are the window's Project's,
+// or under No project those in no Project (Settings → Servers lists every one). Saved Servers aren't secret: the list
+// has no password or passphrase.
 const { t } = useI18n();
 const ctx = useShell();
 const store = useTargetsStore();
@@ -25,6 +29,11 @@ async function loadServers(): Promise<void> {
   if (list) saved.value = [...list].sort((a, b) => a.name.localeCompare(b.name));
 }
 void loadServers();
+const scope = useProjectScope();
+const linked = useProjectTargets(ctx.core, 'shared', 'server');
+const servers = computed(() =>
+  saved.value.filter((server) => inProjectScope(scope.value, projectsOf(linked.value, server.id))),
+);
 onBeforeUnmount(ctx.core.on('servers.changed', () => void loadServers()));
 
 const openServer = (serverId: string): void =>
@@ -46,6 +55,7 @@ const addServer = (): void =>
     </div>
     <div class="flex min-h-0 flex-1 flex-col overflow-auto px-2 pb-4">
       <section
+        v-if="store.projectId !== null"
         :aria-label="store.project?.name ?? t('deploy.sidebar.thisProject')"
         data-testid="deploy.sidebar.section.project"
       >
@@ -58,10 +68,10 @@ const addServer = (): void =>
           />
         </ul>
       </section>
-      <section v-if="saved.length > 0" class="pt-6" data-testid="deploy.sidebar.section.servers">
+      <section v-if="servers.length > 0" class="pt-6" data-testid="deploy.sidebar.section.servers">
         <h3 class="text-text-3 px-2.5 pb-1 text-xs font-medium">{{ t('deploy.sidebar.servers') }}</h3>
         <ul class="grid gap-0.5">
-          <li v-for="server in saved" :key="server.id" class="relative">
+          <li v-for="server in servers" :key="server.id" class="relative">
             <button
               type="button"
               class="focus-visible:ring-ring flex h-[34px] w-full items-center gap-[9px] rounded-[9px] px-2.5 text-left text-sm outline-none focus-visible:ring-2"

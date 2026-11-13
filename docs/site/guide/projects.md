@@ -33,7 +33,8 @@ Just under it, a slim line shows the window's environment, such as **Local**, wi
 
 The environment you choose decides:
 
-- **What comes first.** {applet.database}'s start page lists each Project's connections first, under the Project's name, and {applet.code} lists the Project's scratchpads under **This project**. Nothing else is hidden.
+- **What you see.** A Project is a workspace: with one open, every tool lists only that Project's things. {applet.database} lists the databases linked to its environments, {applet.code} its scratchpads, {applet.sites} its site and branch sites, {applet.review} its repository's pull requests, and {applet.deploy} its environments and their servers. **No Project** shows everything that belongs to no Project: that's where loose databases, scratchpads and servers live. Settings stays app-wide: **Settings → Servers** lists every server.
+- **Something of another Project.** Choosing another Project's repository in {applet.review} switches the window to that Project first (or to **No Project**, when it belongs to none), and a message says so. A database you add while a Project is open belongs to it, in the environment with the same tag (else the window's environment).
 - **Where the [command palette](./command-palette.md#verbs)'s verbs act**: `connect`, `open`, `timeline` and `tinker here` use this environment.
 - **How careful {brand} is.** Risky actions follow [the safety ladder](./safety.md) for the environment's tag, made stricter by any [team floor](./safety.md#team-floors) in the project file.
 - **How the window looks.** On staging and production the title bar takes the environment's colour, and production is always red. See [The window](./window.md#the-title-bar).
