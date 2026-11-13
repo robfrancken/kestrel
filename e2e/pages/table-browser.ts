@@ -21,6 +21,14 @@ export class TableBrowser {
     await expect(this.range).toContainText('Rows');
   }
 
+  /**
+   * The bar of staged changes shows `count` of them. Checks the number only: the sentence around it ("1 unsaved
+   * change") is the locale's and has changed before.
+   */
+  async expectPending(count: number): Promise<void> {
+    await expect(this.pending).toHaveText(new RegExp(`(^|\\D)${count.toLocaleString('en')}(\\D|$)`));
+  }
+
   /** The SQL the current page ran (the status line's title). */
   async ranSql(): Promise<string> {
     return (await this.sql.getAttribute('title')) ?? '';
