@@ -14,7 +14,7 @@ import TitleBreadcrumb from './TitleBreadcrumb.vue';
 // only what the sidebar doesn't hold (UI design pass §1.1, UI-1): the breadcrumb, at the left (v2), and on the right the chip
 // naming what the applet on screen is connected to ("prod-eu · Production"), with the environment's dot. Home, pages and
 // applets that aren't connected show no chip. It is the window's drag region except for its controls; on macOS it
-// starts after the traffic lights. On Windows and Linux it sits under the native frame. Production and staging don't
+// starts 28 px after the traffic lights (at x 16, three 12 px lights 8 px apart end at 68 px). On Windows and Linux it sits under the native frame. Production and staging don't
 // tint the bar: their cue is the 2 px line along the top (EnvironmentHairline; UI design pass §1.1). The Project's
 // environment switcher in the sidebar names a Project environment; while a Project has one to switch, the chip opens
 // that switcher's menu (projects.switchEnvironment, #637).
@@ -39,7 +39,7 @@ const CHIP =
 <template>
   <div
     class="bg-frame flex h-[44px] shrink-0 items-center gap-3 overflow-hidden pr-3 whitespace-nowrap"
-    :class="insetForTrafficLights ? 'pl-[80px]' : 'pl-3'"
+    :class="insetForTrafficLights ? 'pl-[96px]' : 'pl-3'"
     style="-webkit-app-region: drag"
     data-testid="shell.titlebar"
   >

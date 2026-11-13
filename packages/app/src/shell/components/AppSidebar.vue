@@ -13,8 +13,9 @@ import LazyFeatureComponent from './LazyFeatureComponent.vue';
 import SidebarLink from './SidebarLink.vue';
 
 // The app's sidebar (UI design pass §1.1, UI-1; it replaces the icon rail): features' items at the top (the Project
-// and environment switchers), then Home and one line per applet in switcher order, each with its rail icon and what it
-// is for; Search (the command palette), features' bottom items (Notifications, UI-10) and Settings at the bottom. The current line (a page, else Home, else the active applet) has a soft grey
+// and environment switchers), then Home and one line per applet in switcher order, each with its rail icon and only what
+// it does, in plain words (brand.json's descriptor: "Databases"; the applet's name shows in the title bar and its own
+// header); Search (the command palette), features' bottom items (Notifications, UI-10) and Settings at the bottom. The current line (a page, else Home, else the active applet) has a soft grey
 // fill; colour shows only on the environment switcher's dot. It is 232 px wide at the default 14 px text and grows with
 // the text size, so every line stays on one line. Below 900 px the sidebar collapses to icons, with
 // the names in tooltips. It keeps the rail's test ids.
@@ -70,10 +71,8 @@ function run(commandId: string, args?: unknown): void {
       <SidebarLink
         v-for="item in applets"
         :key="item.applet.id"
-        :label="item.label.name"
-        :descriptor="item.label.descriptor"
+        :label="item.label.descriptor ?? item.label.name"
         :name="item.label.isName"
-        :tooltip="t(item.applet.title)"
         :icon="item.applet.icon"
         :collapsed="collapsed"
         :current="item.current"
