@@ -590,6 +590,8 @@
         "json": "JSON"
       },
       "null": "NULL",
+      "apart": "Sent apart from the SQL",
+      "remembered": "Remembered for next time, except values that look like secrets",
       "error": {
         "number": "Not a number.",
         "boolean": "Use true, false, 1 or 0.",
