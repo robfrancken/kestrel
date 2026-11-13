@@ -23,6 +23,8 @@ export interface ReviewLabels {
   deleted?: string;
   /** A value set to the column's DEFAULT. */
   defaultValue?: string;
+  /** With `changes` (UI-21): where they run, as chips under the title; the description is then for screen readers. */
+  place?: { database: string; environment: EnvironmentTag | null };
 }
 
 type Translate = (key: string, params?: Record<string, unknown>, plural?: number) => string;
@@ -55,6 +57,7 @@ export function reviewLabels(
     inserted: t(`${prefix}.inserted`),
     deleted: t(`${prefix}.deleted`),
     defaultValue: t(`${prefix}.defaultValue`),
+    place: { database, environment },
   };
 }
 
