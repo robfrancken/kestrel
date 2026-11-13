@@ -6,36 +6,26 @@ import { useI18n } from 'vue-i18n';
 
 import { isLoud } from '#app/shell/cue';
 
-// The environment pill (design-language design §3 item 5): always text, never colour alone (spec 03 §9). Production
-// and staging are outlined in their tag's tokens with a ringed dot; the others are neutral with a plain dot, in the
-// connection's own colour when it has one. The text is the tag's -text token, which the theme validator checks for
-// contrast (WP 3.6, A11Y-6). Colours are inline var() styles: Tailwind doesn't scan dynamic class names.
+// The environment pill (UI design pass §1b, the v2 status badge): always text, never colour alone (spec 03 §9). A soft
+// 22px pill in its tag's tint, a 6px dot in its colour (Local grey, Staging amber, Production red) and the name in the
+// tag's -text token, which the theme validator checks for contrast (WP 3.6, A11Y-6). A quiet tag's dot takes the
+// connection's own colour when it has one; production and staging always keep theirs. Colours are inline var() styles:
+// Tailwind doesn't scan dynamic class names.
 const props = defineProps<{ environment: EnvironmentTag; label?: string; color?: string | null }>();
 const { t } = useI18n();
-const loud = computed(() => isLoud(props.environment));
-const pill = computed(() => {
-  const tag = props.environment;
-  return loud.value
-    ? {
-        backgroundColor: `var(--env-${tag}-soft)`,
-        borderColor: `var(--env-${tag}-border)`,
-        color: `var(--env-${tag}-text)`,
-      }
-    : {};
-});
-const dot = computed(() => {
-  const tag = props.environment;
-  return loud.value
-    ? { background: `var(--env-${tag})`, boxShadow: `0 0 0 3px var(--env-${tag}-border)` }
-    : { background: props.color ?? `var(--env-${tag})` };
-});
+const pill = computed(() => ({
+  backgroundColor: `var(--env-${props.environment}-soft)`,
+  color: `var(--env-${props.environment}-text)`,
+}));
+const dot = computed(() => ({
+  background: (!isLoud(props.environment) && props.color) || `var(--env-${props.environment})`,
+}));
 </script>
 
 <template>
   <CommonBadge
     variant="outline"
-    class="h-[22px] gap-1.5 px-2"
-    :class="loud ? 'font-semibold' : 'border-line-strong text-text-2'"
+    class="h-[22px] gap-1.5 rounded-full border-transparent px-2 text-[calc(var(--suite-ui-font-size)*12/14)]"
     :style="pill"
     :data-testid="`shared.environmentBadge.${environment}`"
   >
