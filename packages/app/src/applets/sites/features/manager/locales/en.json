@@ -574,10 +574,11 @@
         "seed": "Only what the seeders create.",
         "migrate": "The tables, with no rows.",
         "empty": "No tables at all: you set it up yourself.",
-        "copy": "Real-looking data. Best for testing."
+        "copy": "Real-looking data."
       },
       "moreModes": "More: from migrations only, or empty",
-      "opensAt": "It will open at {url} in about a minute."
+      "opensAt": "It will open at {url} in about a minute.",
+      "bestForTesting": "Best for testing"
     },
     "process": {
       "addTitle": "Add a process",
