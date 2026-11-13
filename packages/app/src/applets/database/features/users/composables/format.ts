@@ -11,10 +11,10 @@ export const accountLabel = (ref: { name: string; host?: string | null | undefin
   visibleControls(ref.host === undefined || ref.host === null ? ref.name : `${ref.name}@${ref.host}`);
 
 /**
- * An account in a few words (UI-15, board NebUsers), in place of a row of pills: "Account · signs in · superuser",
+ * An account's facts in a few words (UI-15, board NebUsers; UI-27: chips in its detail): "Account · signs in · superuser",
  * "Role · you", "Account · can't sign in · locked". The `users.list.*` keys, joined by " · ".
  */
-export function principalWords(principal: DbPrincipal, t: (key: string) => string): string {
+export function principalFacts(principal: DbPrincipal, t: (key: string) => string): string[] {
   const keys = [
     principal.kind === 'role' ? 'users.list.role' : 'users.list.user',
     principal.canLogin ? 'users.list.canLogin' : principal.kind === 'role' ? null : 'users.list.cantLogin',
@@ -22,8 +22,12 @@ export function principalWords(principal: DbPrincipal, t: (key: string) => strin
     principal.locked === true ? 'users.list.locked' : null,
     principal.current ? 'users.list.you' : null,
   ];
-  return keys.flatMap((key) => (key === null ? [] : [t(key)])).join(' · ');
+  return keys.flatMap((key) => (key === null ? [] : [t(key)]));
 }
+
+/** The same facts in one line, joined by " · " (the account list). */
+export const principalWords = (principal: DbPrincipal, t: (key: string) => string): string =>
+  principalFacts(principal, t).join(' · ');
 
 /** An account's access in one word (UI-27, board NebUsers): its badge in the list. */
 export type Access = 'owner' | 'schema' | 'readWrite' | 'readOnly';
@@ -53,6 +57,13 @@ export function accessOf(principal: DbPrincipal, grants: readonly PrivilegeGrant
   if (own.some((p) => SCHEMA.has(p))) return 'schema';
   if (own.some((p) => WRITE.has(p))) return 'readWrite';
   return own.includes('SELECT') ? 'readOnly' : null;
+}
+
+/** What an access level can't do, as `users.cannot.*` keys (UI-27, board NebUsers: the cross rows). */
+export function cannotDo(access: Access | null): ('changeAnything' | 'changeSchema')[] {
+  if (access === 'readOnly') return ['changeAnything'];
+  if (access === 'readWrite') return ['changeSchema'];
+  return [];
 }
 
 type Translate = (key: string, params?: Record<string, unknown>) => string;

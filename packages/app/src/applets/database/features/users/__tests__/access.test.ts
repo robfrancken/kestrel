@@ -1,7 +1,7 @@
 import type { DbPrincipal, PrivilegeGrant } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { accessOf } from '../composables/format';
+import { accessOf, cannotDo } from '../composables/format';
 
 // UI-27 (board NebUsers): an account's access in one word, from what the list and the database's grants say.
 
@@ -53,5 +53,15 @@ describe('accessOf', () => {
     const mysql = [{ ...grant('app', 'INSERT'), principal: { name: 'app', host: '%' } }];
     expect(accessOf(principal('app', { host: '%' }), mysql)).toBe('readWrite');
     expect(accessOf(principal('app', { host: 'localhost' }), mysql)).toBeNull();
+  });
+});
+
+describe('cannotDo', () => {
+  it('names what a read-only account and a writer cannot change, and nothing for the owner or schema rights', () => {
+    expect(cannotDo('readOnly')).toEqual(['changeAnything']);
+    expect(cannotDo('readWrite')).toEqual(['changeSchema']);
+    expect(cannotDo('schema')).toEqual([]);
+    expect(cannotDo('owner')).toEqual([]);
+    expect(cannotDo(null)).toEqual([]);
   });
 });

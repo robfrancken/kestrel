@@ -1,6 +1,15 @@
 <script setup lang="ts">
 import type { DbPrincipal, ObjectRef, PrincipalRef } from '@suite/contracts';
-import { CommonTabs, CommonTabsContent, CommonTabsList, CommonTabsTrigger } from '@suite/ui-kit';
+import {
+  CommonButton,
+  CommonChip,
+  CommonIconTile,
+  CommonTabs,
+  CommonTabsContent,
+  CommonTabsList,
+  CommonTabsTrigger,
+} from '@suite/ui-kit';
+import { Check, KeyRound, User, Users, X } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -8,7 +17,14 @@ import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import { useShell } from '#app/shell/use-shell';
 import { attributeSpecs } from '../composables/attributes';
 import { stageAlter, stagedPatch, stageMembership, stageSetting } from '../composables/edits';
-import { accountLabel, principalWords, targetLabel, whatItCanDo } from '../composables/format';
+import {
+  accessOf,
+  accountLabel,
+  cannotDo,
+  principalFacts,
+  targetLabel,
+  whatItCanDo,
+} from '../composables/format';
 import {
   accountRows,
   objectRows,
@@ -25,6 +41,8 @@ import PrivilegeMatrix from './PrivilegeMatrix.vue';
 
 // The selected account (WP 5.11 plan §2.9; UI-15, board NebUsers): its name as a heading and what it is in words, then Attributes, Membership, Settings (where the
 // driver has role settings) and Privileges (where it lists them; "What it can do" in words above the grid). Every edit stages a change on the tab.
+// UI-27 (board NebUsers): a user tile, the name in mono and its facts as chips, Reset the password, and "What it can do"
+// as tick rows with the privileges as a mono chip, then cross rows for what its access level rules out.
 
 const props = defineProps<{ tab: UsersTab; mac: boolean }>();
 const emit = defineEmits<{ back: []; dialog: [dialog: 'password' | 'drop'] }>();
@@ -37,6 +55,10 @@ const can = computed(() =>
   principal.value ? whatItCanDo(props.tab.grants.value ?? [], principal.value, t) : [],
 );
 const payload = computed(() => props.tab.payload.value);
+/** UI-27 (board NebUsers): what its access level rules out, as cross rows under what it can do. */
+const cannot = computed(() =>
+  principal.value ? cannotDo(accessOf(principal.value, props.tab.grants.value)) : [],
+);
 const security = computed(() => props.tab.security());
 const features = computed(() => shell.context.get('connection.capabilities')?.features ?? []);
 const canChange = computed(() => features.value.includes('securityDdl'));
@@ -150,18 +172,32 @@ async function rename(account: DbPrincipal): Promise<void> {
       @update:model-value="(view) => setView(String(view))"
     >
       <div class="flex flex-wrap items-end gap-x-4 gap-y-2 px-5 pt-4 pb-2">
-        <div v-if="principal" class="flex min-w-0 flex-col gap-0.5">
-          <h2
-            class="min-w-0 truncate text-lg font-semibold"
-            dir="ltr"
-            translate="no"
-            style="unicode-bidi: isolate"
+        <div v-if="principal" class="flex min-w-0 items-start gap-3">
+          <CommonIconTile :size="40" applet="database"
+            ><component :is="principal.kind === 'role' ? Users : User" aria-hidden="true"
+          /></CommonIconTile>
+          <div class="flex min-w-0 flex-col gap-1.5">
+            <h2
+              class="m-0 min-w-0 truncate font-mono text-lg font-semibold"
+              dir="ltr"
+              translate="no"
+              style="unicode-bidi: isolate"
+            >
+              {{ accountLabel(principal) }}
+            </h2>
+            <div class="flex flex-wrap gap-1.5" data-testid="users.detail.words">
+              <CommonChip v-for="fact in principalFacts(principal, t)" :key="fact">{{ fact }}</CommonChip>
+            </div>
+          </div>
+          <CommonButton
+            v-if="canChange && principal.canLogin"
+            variant="outline"
+            size="sm"
+            class="shrink-0"
+            data-testid="users.detail.resetPassword"
+            @click="emit('dialog', 'password')"
+            ><KeyRound aria-hidden="true" />{{ t('users.detail.resetPassword') }}</CommonButton
           >
-            {{ accountLabel(principal) }}
-          </h2>
-          <p class="text-text-2 text-sm" data-testid="users.detail.words">
-            {{ principalWords(principal, t) }}
-          </p>
         </div>
         <CommonTabsList class="ml-auto" :aria-label="t('users.detail.views')">
           <CommonTabsTrigger
@@ -220,16 +256,32 @@ async function rename(account: DbPrincipal): Promise<void> {
           :aria-label="t('users.can.title')"
           data-testid="users.can"
         >
-          <h3 class="text-text-3 mb-1 text-sm font-medium">{{ t('users.can.title') }}</h3>
-          <ul v-if="can.length > 0" class="divide-line-faint divide-y">
+          <h3 class="text-text-3 mb-2 text-xs font-medium tracking-wide uppercase">
+            {{ t('users.can.title') }}
+          </h3>
+          <ul v-if="can.length > 0 || cannot.length > 0" class="m-0 flex list-none flex-col gap-2.5 p-0">
             <li
               v-for="line in can"
               :key="line.key"
-              class="flex min-h-10 items-center justify-between gap-4 py-1.5"
+              class="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1"
               data-testid="users.can.line"
             >
-              <span translate="no">{{ line.words }}</span>
-              <span class="text-text-3 shrink-0 text-sm" translate="no">{{ line.privileges }}</span>
+              <CommonIconTile :size="30" tone="success" class="row-span-2"
+                ><Check aria-hidden="true"
+              /></CommonIconTile>
+              <span class="text-sm font-medium" translate="no">{{ line.words }}</span>
+              <span
+                ><CommonChip mono translate="no">{{ line.privileges }}</CommonChip></span
+              >
+            </li>
+            <li
+              v-for="key in cannot"
+              :key="key"
+              class="grid grid-cols-[auto_1fr] items-center gap-x-3"
+              data-testid="users.cannot.line"
+            >
+              <CommonIconTile :size="30" tone="danger"><X aria-hidden="true" /></CommonIconTile>
+              <span class="text-sm font-medium">{{ t(`users.cannot.${key}`) }}</span>
             </li>
           </ul>
           <p v-else class="text-text-2 text-sm">{{ t('users.can.none') }}</p>
