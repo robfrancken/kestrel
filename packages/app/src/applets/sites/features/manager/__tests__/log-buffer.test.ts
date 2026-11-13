@@ -1,7 +1,15 @@
 import type { SiteLogLine } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { appendLines, atBottom, EMPTY_LOG, fromPage, prependPage } from '../composables/log-buffer';
+import {
+  appendLines,
+  atBottom,
+  EMPTY_LOG,
+  filterLines,
+  fromPage,
+  isErrorLine,
+  prependPage,
+} from '../composables/log-buffer';
 
 // Local sites design §5.2 and §11.1: the Logs tab's lines. The newest page first, older pages above it as the user
 // scrolls up, followed lines below; a cap on what the window holds; Follow off once the user scrolls away from the end.
@@ -67,5 +75,25 @@ describe('Follow', () => {
     expect(atBottom({ scrollTop: 597, clientHeight: 400, scrollHeight: 1000 })).toBe(true);
     expect(atBottom({ scrollTop: 500, clientHeight: 400, scrollHeight: 1000 })).toBe(false);
     expect(atBottom({ scrollTop: 0, clientHeight: 400, scrollHeight: 300 })).toBe(true);
+  });
+});
+
+// UI design pass v2 (board OutLogs): error lines are tinted, and the filter keeps the lines that contain its text.
+describe('error lines and the filter', () => {
+  it('reads an error, an exception, a fatal error or a 5xx response as an error line', () => {
+    expect(isErrorLine('[2026-11-14 09:41:31] local.ERROR: Class "Redis" not found')).toBe(true);
+    expect(isErrorLine('PHP Fatal error:  Uncaught Exception: boom')).toBe(true);
+    expect(isErrorLine('GET /checkout 500 92ms')).toBe(true);
+    expect(isErrorLine('GET /orders 200 184ms')).toBe(false);
+    expect(isErrorLine('Processing: App\\Jobs\\SendInvoice')).toBe(false);
+  });
+
+  it('keeps every line for an empty filter, else the ones containing it, ignoring case', () => {
+    const all = [
+      { offset: 0, text: 'GET /orders 200' },
+      { offset: 10, text: 'POST /Checkout 500' },
+    ] as SiteLogLine[];
+    expect(filterLines(all, '  ')).toBe(all);
+    expect(filterLines(all, 'checkout').map((line) => line.offset)).toEqual([10]);
   });
 });

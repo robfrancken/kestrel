@@ -334,7 +334,12 @@
         "none": "This site has no process with a log.",
         "runLog": "The Run log can’t be deleted: it holds the output of each step that set up this branch site.",
         "noFile": "This process hasn’t run yet, so it has no log file."
-      }
+      },
+      "filter": "Filter",
+      "pause": "Pause",
+      "following": "Following live",
+      "paused": "Paused: scroll to the end, or press Pause again, to follow",
+      "errorLine": "Error"
     },
     "siteSettings": {
       "name": "Name",

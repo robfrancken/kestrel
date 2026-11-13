@@ -75,7 +75,7 @@ test("the ladder marks the first failing rung with its one action; composer inst
   await page.getByTestId('sites.health.vendor.action').click();
 
   await expect(page.getByTestId('sites.tabs.logs')).toHaveAttribute('data-state', 'active');
-  await expect(page.getByTestId('sites.logs.process')).toHaveValue('task-vendor');
+  await expect(page.getByTestId('sites.logs.process.task-vendor')).toHaveAttribute('data-state', 'on');
   await expect(page.getByTestId('sites.logs.view')).toContainText('Generating optimized autoload files');
   // Once the task is done, vendor/ is there and the next rung (APP_KEY) is first, with its command to copy.
   await siteTab(page, 'overview');
@@ -155,10 +155,10 @@ test('Add services writes nothing to the project and shows the .env lines with C
 test('the Laravel log is in the Logs tab, with no Clear', async ({ page }) => {
   await openSites(page, { project: true });
   await siteTab(page, 'logs');
-  await page.getByTestId('sites.logs.process').selectOption('app');
+  await page.getByTestId('sites.logs.process.app').click();
   await expect(page.getByTestId('sites.logs.view')).toContainText('Undefined variable $refund');
   await expect(page.getByTestId('sites.logs.clear')).toHaveCount(0);
-  await page.getByTestId('sites.logs.process').selectOption('web');
+  await page.getByTestId('sites.logs.process.web').click();
   await expect(page.getByTestId('sites.logs.clear')).toBeVisible();
 });
 
