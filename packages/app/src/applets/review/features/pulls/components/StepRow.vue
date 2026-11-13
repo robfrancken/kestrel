@@ -6,7 +6,7 @@ import {
   type ReviewStep,
   type StepResult,
 } from '@suite/contracts';
-import { Bug, ChevronRight, Ellipsis, MessageSquarePlus } from '@lucide/vue';
+import { Ban, Bug, Check, ChevronRight, Ellipsis, MessageSquarePlus, Minus, X } from '@lucide/vue';
 import {
   CommonButton,
   CommonDropdownMenu,
@@ -25,10 +25,11 @@ import AddScreenshot from './AddScreenshot.vue';
 import CaptureBadges from './CaptureBadges.vue';
 import EvidenceStrip from './EvidenceStrip.vue';
 
-// One checklist step (review design §4.1; UI design pass, board AirSession): its title, its detail (expandable), its
-// result in words ("Passed", "Failed"), and a note that opens on Fail or Blocked or on click, and reads as its first
-// line once written. The next step to test (`next`) shows Pass and Fail, with Blocked and N/A in its ··· menu; on any
-// other row they show while it has the pointer or the focus. While the row (not its note) has the focus: ↑/↓ move, P,
+// One checklist step (review design §4.1; UI design pass v2, board AirSession): a circle with its result (a check, a
+// cross, or empty while it waits; the result in words for screen readers), its title, its detail (expandable), and a
+// note that opens on Fail or Blocked or on click, and reads as its first line once written (in red on a failed step).
+// The next step to test (`next`) is highlighted in sky blue and shows Fail and Pass, with Blocked and N/A in its ···
+// menu; on any other row they show while it has the pointer or the focus. While the row (not its note) has the focus: ↑/↓ move, P,
 // F, B and N record a result, ↵ edits the note; Esc in the note comes back to the row.
 // Review Phase 2 plan §3.4: the step's screenshots under it; an image pasted while the row (not its note) has the
 // focus, or dropped on the row, is added to the step. §3.1 (PR 9): after Update, a line says the result was carried
@@ -57,13 +58,13 @@ const emit = defineEmits<{
 const { t } = useI18n();
 
 const NOTE_SAVE_MS = 500;
-/** Each result's word, in the colour of its status. */
-const TONES: Record<StepResult, string> = {
-  pass: 'text-success',
-  fail: 'text-danger',
-  blocked: 'text-warning',
-  na: 'text-text-3',
-};
+/** Each result's circle: its tint and its mark. */
+const CIRCLES = {
+  pass: { tint: 'bg-success-soft text-success', icon: Check },
+  fail: { tint: 'bg-danger-soft text-danger', icon: X },
+  blocked: { tint: 'bg-warning-soft text-warning', icon: Ban },
+  na: { tint: 'bg-neutral-soft text-text-3', icon: Minus },
+} as const;
 
 const root = useTemplateRef<HTMLElement>('root');
 const noteEl = useTemplateRef<InstanceType<typeof CommonTextarea>>('noteEl');
@@ -108,7 +109,7 @@ function focus(): void {
   const results = root.value?.querySelector('[data-slot="step-results"]');
   (
     results?.querySelector<HTMLElement>('[aria-pressed="true"]') ??
-    results?.querySelector<HTMLElement>('button')
+    results?.querySelector<HTMLElement>('[data-step-result="pass"]')
   )?.focus();
 }
 
@@ -172,11 +173,16 @@ defineExpose({ focus });
 <template>
   <li
     ref="root"
-    class="group border-line-faint grid gap-1.5 border-b py-3"
-    :class="[
-      dropping ? 'bg-accent-soft' : '',
-      next ? 'bg-surface-3/50 -mx-3 rounded-[var(--suite-radius-control)] px-3' : '',
-    ]"
+    class="group relative grid gap-1.5 rounded-[10px] px-3 py-2.5"
+    :class="
+      dropping
+        ? 'bg-accent-soft'
+        : next
+          ? 'bg-info-soft shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--info)_30%,transparent)]'
+          : readOnly
+            ? ''
+            : 'focus-within:bg-surface-2 hover:bg-surface-2'
+    "
     :data-testid="`review.step.${step.id}`"
     :data-result="step.result ?? 'none'"
     :data-next="next ? 'true' : undefined"
@@ -187,12 +193,28 @@ defineExpose({ focus });
     @drop="onDrop"
   >
     <div class="flex min-h-7 min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-      <div class="flex min-w-0 flex-1 basis-64 items-start gap-1">
-        <div class="min-w-0">
+      <div class="flex min-w-0 flex-1 basis-64 items-start gap-3">
+        <span
+          v-if="step.result"
+          class="grid size-[22px] shrink-0 place-items-center rounded-full"
+          :class="CIRCLES[step.result].tint"
+          aria-hidden="true"
+          :data-testid="`review.step.${step.id}.circle`"
+        >
+          <component :is="CIRCLES[step.result].icon" class="size-3" stroke-width="2.25" />
+        </span>
+        <span
+          v-else
+          class="size-[22px] shrink-0 rounded-full border-2"
+          :class="next ? 'border-info' : 'border-line-strong'"
+          aria-hidden="true"
+          :data-testid="`review.step.${step.id}.circle`"
+        />
+        <div class="min-w-0 pt-px">
           <p
             :id="`${ids}-title`"
             class="text-sm"
-            :class="next ? 'text-text font-medium' : step.result === null ? 'text-text-2' : 'text-text'"
+            :class="next || step.result !== null ? 'text-text' : 'text-text-3'"
           >
             {{ step.title }}
           </p>
@@ -228,7 +250,8 @@ defineExpose({ focus });
           <button
             v-if="!editing && note !== ''"
             type="button"
-            class="text-text-2 hover:text-text focus-visible:ring-ring/50 block max-w-full truncate rounded-sm text-left text-xs outline-none focus-visible:ring-3"
+            class="hover:text-text focus-visible:ring-ring/50 block max-w-full truncate rounded-sm text-left text-xs outline-none focus-visible:ring-3"
+            :class="step.result === 'fail' ? 'text-danger' : 'text-text-2'"
             :title="t('review.step.noteLabel', { title: step.title })"
             :data-testid="`review.step.${step.id}.noteText`"
             @click="editNote"
@@ -255,101 +278,106 @@ defineExpose({ focus });
           />
         </CommonButton>
       </div>
+      <!-- On any row but the next one the actions show over the row's end on hover or focus, so the title keeps its width. -->
       <div
         v-if="!readOnly"
-        class="flex shrink-0 items-center opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
+        class="flex items-center gap-1"
+        :class="
+          next
+            ? 'shrink-0'
+            : 'bg-surface-2 absolute end-2 top-2 rounded-[8px] ps-2 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100'
+        "
       >
-        <CommonButton
-          variant="ghost"
-          size="icon-xs"
-          class="text-text-3 focus-visible:opacity-100"
-          :class="editing || note !== '' ? 'invisible' : ''"
-          :aria-label="t('review.step.addNoteTo', { title: step.title })"
-          :title="t('review.step.addNoteTo', { title: step.title })"
-          :data-testid="`review.step.${step.id}.addNote`"
-          @click="editNote"
+        <div
+          class="flex shrink-0 items-center"
+          :class="next ? 'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100' : ''"
         >
-          <MessageSquarePlus class="size-3.5" aria-hidden="true" />
-        </CommonButton>
-        <AddScreenshot
-          :step-id="step.id"
-          :title="step.title"
-          class="text-text-3 focus-visible:opacity-100"
-          @add="(files) => emit('evidence', files)"
-        />
-        <CommonButton
-          variant="ghost"
-          size="icon-xs"
-          class="text-text-3 focus-visible:opacity-100"
-          :aria-label="t('review.step.fileFinding', { title: step.title })"
-          :title="t('review.step.fileFinding', { title: step.title })"
-          :data-testid="`review.step.${step.id}.finding`"
-          @click="emit('finding')"
+          <CommonButton
+            variant="ghost"
+            size="icon-xs"
+            class="text-text-3 focus-visible:opacity-100"
+            :class="editing || note !== '' ? 'invisible' : ''"
+            :aria-label="t('review.step.addNoteTo', { title: step.title })"
+            :title="t('review.step.addNoteTo', { title: step.title })"
+            :data-testid="`review.step.${step.id}.addNote`"
+            @click="editNote"
+          >
+            <MessageSquarePlus class="size-3.5" aria-hidden="true" />
+          </CommonButton>
+          <AddScreenshot
+            :step-id="step.id"
+            :title="step.title"
+            class="text-text-3 focus-visible:opacity-100"
+            @add="(files) => emit('evidence', files)"
+          />
+          <CommonButton
+            variant="ghost"
+            size="icon-xs"
+            class="text-text-3 focus-visible:opacity-100"
+            :aria-label="t('review.step.fileFinding', { title: step.title })"
+            :title="t('review.step.fileFinding', { title: step.title })"
+            :data-testid="`review.step.${step.id}.finding`"
+            @click="emit('finding')"
+          >
+            <Bug class="size-3.5" aria-hidden="true" />
+          </CommonButton>
+        </div>
+        <div
+          role="group"
+          :aria-labelledby="`${ids}-title`"
+          class="flex shrink-0 items-center gap-1.5"
+          data-slot="step-results"
+          :data-testid="`review.step.${step.id}.results`"
         >
-          <Bug class="size-3.5" aria-hidden="true" />
-        </CommonButton>
+          <CommonButton
+            v-for="result in ['fail', 'pass'] as const"
+            :key="result"
+            :variant="next && result === 'pass' ? 'default' : 'outline'"
+            :size="next ? 'sm' : 'xs'"
+            :aria-pressed="step.result === result"
+            :data-step-result="result"
+            :data-testid="`review.step.${step.id}.${result}`"
+            @click="emit('result', result)"
+          >
+            <component :is="result === 'pass' ? Check : X" aria-hidden="true" />
+            {{ label(result) }}
+          </CommonButton>
+          <CommonDropdownMenu>
+            <CommonDropdownMenuTrigger as-child>
+              <CommonButton
+                variant="ghost"
+                size="icon-xs"
+                class="text-text-3"
+                :aria-label="t('review.step.more', { title: step.title })"
+                :title="t('review.step.more', { title: step.title })"
+                :data-testid="`review.step.${step.id}.more`"
+              >
+                <Ellipsis class="size-3.5" aria-hidden="true" />
+              </CommonButton>
+            </CommonDropdownMenuTrigger>
+            <CommonDropdownMenuContent align="end">
+              <CommonDropdownMenuItem
+                v-for="result in ['blocked', 'na'] as const"
+                :key="result"
+                :data-testid="`review.step.${step.id}.${result}`"
+                @select="emit('result', result)"
+                >{{ label(result) }}</CommonDropdownMenuItem
+              >
+            </CommonDropdownMenuContent>
+          </CommonDropdownMenu>
+        </div>
       </div>
-      <div
-        v-if="!readOnly"
-        role="group"
-        :aria-labelledby="`${ids}-title`"
-        class="flex shrink-0 items-center gap-1"
-        :class="next ? '' : 'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100'"
-        data-slot="step-results"
-        :data-testid="`review.step.${step.id}.results`"
-      >
-        <CommonButton
-          v-for="result in ['pass', 'fail'] as const"
-          :key="result"
-          variant="outline"
-          size="xs"
-          :aria-pressed="step.result === result"
-          data-step-result
-          :data-testid="`review.step.${step.id}.${result}`"
-          @click="emit('result', result)"
-          >{{ label(result) }}</CommonButton
-        >
-        <CommonDropdownMenu>
-          <CommonDropdownMenuTrigger as-child>
-            <CommonButton
-              variant="ghost"
-              size="icon-xs"
-              class="text-text-3"
-              :aria-label="t('review.step.more', { title: step.title })"
-              :title="t('review.step.more', { title: step.title })"
-              :data-testid="`review.step.${step.id}.more`"
-            >
-              <Ellipsis class="size-3.5" aria-hidden="true" />
-            </CommonButton>
-          </CommonDropdownMenuTrigger>
-          <CommonDropdownMenuContent align="end">
-            <CommonDropdownMenuItem
-              v-for="result in ['blocked', 'na'] as const"
-              :key="result"
-              :data-testid="`review.step.${step.id}.${result}`"
-              @select="emit('result', result)"
-              >{{ label(result) }}</CommonDropdownMenuItem
-            >
-          </CommonDropdownMenuContent>
-        </CommonDropdownMenu>
-      </div>
-      <span
-        v-if="word"
-        class="shrink-0 text-xs"
-        :class="TONES[step.result ?? 'na']"
-        :data-testid="`review.step.${step.id}.word`"
-        >{{ word }}</span
-      >
+      <span v-if="word" class="sr-only" :data-testid="`review.step.${step.id}.word`">{{ word }}</span>
     </div>
     <p
       v-if="step.detail && expanded"
       :id="`${ids}-detail`"
-      class="text-text-2 text-xs whitespace-pre-wrap"
+      class="text-text-2 ps-[34px] text-xs whitespace-pre-wrap"
       :data-testid="`review.step.${step.id}.detail`"
     >
       {{ step.detail }}
     </p>
-    <div v-if="editing">
+    <div v-if="editing" class="ps-[34px]">
       <label :for="`${ids}-note`" class="sr-only">{{
         t('review.step.noteLabel', { title: step.title })
       }}</label>

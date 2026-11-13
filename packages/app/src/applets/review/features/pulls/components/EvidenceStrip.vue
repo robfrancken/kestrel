@@ -33,7 +33,7 @@ function label(evidence: ReviewEvidence, index: number): string {
 <template>
   <ul
     v-if="evidence.length > 0"
-    class="flex flex-wrap items-center gap-1.5 pl-5.5"
+    class="flex flex-wrap items-center gap-1.5 pl-[34px]"
     :aria-label="t('review.evidence.listLabel', { title })"
   >
     <li v-for="(item, index) in evidence" :key="item.id">

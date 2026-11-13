@@ -63,7 +63,7 @@ test('signs in to gitlab.com with a code, then signs off !12 in GitLab’s words
   const passes = page.locator('[data-testid^="review.step."][data-testid$=".pass"]');
   const count = await passes.count();
   for (let i = 0; i < count; i++) await passes.nth(i).click();
-  await expect(page.getByTestId('review.checklist.progress')).toHaveText(`${count} of ${count} steps done.`);
+  await expect(page.getByTestId('review.checklist.progress')).toHaveText(`${count} of ${count} done`);
 
   await page.getByTestId('review.finish').click();
   const dialog = page.getByTestId('review.finish.dialog');
