@@ -29,6 +29,7 @@ import {
   type DecorationSet,
 } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
+import { dropPendingCompletionOnBlur } from '@suite/sql-editor';
 
 import { phpCompletionSource } from '#app/applets/code/features/workbench/composables/completions';
 
@@ -90,7 +91,11 @@ export const settingsExtensions = (
   settings.wordWrap ? EditorView.lineWrapping : [],
   EditorState.tabSize.of(settings.tabSize),
   indentUnit.of(' '.repeat(Math.max(1, settings.tabSize))),
-  settings.autocomplete ? autocompletion({ override: [phpCompletionSource(classNames)] }) : [],
+  // As in the SQL editor (#784): Run right after typing takes the focus while a request is on its way; drop it, so the
+  // list doesn't open over an editor nobody is in.
+  settings.autocomplete
+    ? [autocompletion({ override: [phpCompletionSource(classNames)] }), dropPendingCompletionOnBlur]
+    : [],
   editorTheme(settings),
 ];
 
