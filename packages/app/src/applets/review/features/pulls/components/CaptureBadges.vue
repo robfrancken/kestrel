@@ -23,7 +23,7 @@ const label = (capture: ReviewCaptureSummary, title: string): string =>
 <template>
   <ul
     v-if="captures.length > 0"
-    class="flex flex-wrap items-center gap-1.5 pl-5.5"
+    class="flex flex-wrap items-center gap-1.5 pl-[34px]"
     :aria-label="t('review.capture.listLabel', { title })"
     :data-testid="`review.step.${stepId}.capture`"
   >
