@@ -3,6 +3,7 @@ import { Sparkles, Wrench } from '@lucide/vue';
 import { AI_ROWS_MAX, toSuiteError } from '@suite/contracts';
 import {
   CommonBadge,
+  CommonIconTile,
   CommonButton,
   CommonInput,
   CommonLabel,
@@ -20,6 +21,7 @@ import ContextChip from './ContextChip.vue';
 // The Ask box (WP 5.17 plan §3.7.3, AI-6): above the cursor, a text area, the context chip, Send and Cancel. While the
 // AI writes it shows the answer so far, as text; once done, the SQL goes to the editor as a suggestion and the box
 // steps aside. Fix with AI uses the same box without the text area. Escape closes it; nothing in it runs anything.
+// UI-27 (board NebAI): a floating card with a sparkle tile, the rows attached as a blue badge, and Cancel and Send.
 const props = defineProps<{ state: AskState }>();
 const assistant = useAssistant();
 const { t } = useI18n();
@@ -84,7 +86,7 @@ function onRows(value: string | number): void {
 
 <template>
   <div
-    class="bg-popover text-popover-foreground border-line fixed z-50 grid gap-2 rounded-lg border p-3 shadow-lg"
+    class="bg-popover text-popover-foreground fixed z-50 grid w-96 max-w-[calc(100vw-2rem)] gap-3 rounded-[14px] p-3.5 shadow-[0_0_0_1px_var(--border),0_12px_32px_var(--shadow)]"
     :style="position"
     role="dialog"
     aria-modal="false"
@@ -95,25 +97,22 @@ function onRows(value: string | number): void {
     @keydown.esc.stop.prevent="assistant?.closeAsk()"
   >
     <div class="flex items-center gap-2">
-      <component :is="generating ? Sparkles : Wrench" class="size-4" aria-hidden="true" />
-      <h2 id="ai-ask-title" class="text-sm font-medium">
+      <CommonIconTile :size="30" applet="code"
+        ><component :is="generating ? Sparkles : Wrench" aria-hidden="true"
+      /></CommonIconTile>
+      <h2 id="ai-ask-title" class="m-0 text-sm font-semibold">
         {{ generating ? t('aiAssistant.ask.title') : t('aiAssistant.ask.fixTitle') }}
       </h2>
-      <CommonBadge
-        v-if="state.rows"
-        variant="outline"
-        class="ml-auto"
-        data-testid="aiAssistant.ask.rowsBadge"
-      >
+      <CommonBadge v-if="state.rows" tone="info" class="ml-auto" data-testid="aiAssistant.ask.rowsBadge">
         {{ t('aiAssistant.ask.rows', { count: state.rows.count }, state.rows.count) }}
       </CommonBadge>
     </div>
     <template v-if="generating">
-      <CommonLabel for="ai-ask-prompt" class="text-xs">{{ t('aiAssistant.ask.label') }}</CommonLabel>
+      <CommonLabel for="ai-ask-prompt" class="sr-only">{{ t('aiAssistant.ask.label') }}</CommonLabel>
       <CommonTextarea
         id="ai-ask-prompt"
         ref="prompt"
-        class="min-h-16 text-sm"
+        class="bg-neutral-soft min-h-16 border-0 text-sm"
         :model-value="state.prompt"
         :placeholder="t('aiAssistant.ask.placeholder')"
         :disabled="busy"
@@ -163,7 +162,7 @@ function onRows(value: string | number): void {
       <ContextChip :preview="state.preview" :blocked="chipBlocked" testid="aiAssistant.ask.context" />
       <CommonButton
         ref="cancelButton"
-        variant="outline"
+        variant="secondary"
         size="sm"
         class="ml-auto"
         data-testid="aiAssistant.ask.cancel"

@@ -1,4 +1,7 @@
 import { RUNGS, type EffectiveSafetyPolicy, type RiskClass } from '@suite/contracts';
+import type { CommonStatusTone } from '@suite/ui-kit';
+import { Lock, ShieldAlert, ShieldCheck } from '@lucide/vue';
+import type { Component } from 'vue';
 
 // An environment's protection as one or two short sentences (UI design pass, UI-9, board ProjPage): what asks first
 // before changes, deletions and deploys, grouped by how careful it is, lightest first. From the effective policy, so a
@@ -17,6 +20,13 @@ export function protectionLevel(policy: Pick<EffectiveSafetyPolicy, 'rungs' | 'f
   if (policy.flags.readOnlyByDefault) return 'readOnly';
   return policy.rungs.write === 'allow' ? 'free' : 'asks';
 }
+
+/** Each level's badge: its icon and tone (the Projects page and the environment menu). */
+export const LEVEL_BADGE: Record<ProtectionLevel, { icon: Component; tone: CommonStatusTone }> = {
+  free: { icon: ShieldCheck, tone: 'success' },
+  asks: { icon: ShieldAlert, tone: 'warning' },
+  readOnly: { icon: Lock, tone: 'danger' },
+};
 
 type Translate = (key: string, params?: Record<string, unknown>) => string;
 

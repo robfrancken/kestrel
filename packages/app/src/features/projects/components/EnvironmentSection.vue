@@ -16,19 +16,8 @@ import {
   CommonDropdownMenuSeparator,
   CommonDropdownMenuTrigger,
   CommonIconTile,
-  type CommonStatusTone,
 } from '@suite/ui-kit';
-import {
-  Code,
-  Database,
-  Globe,
-  Link2,
-  Lock,
-  MoreHorizontal,
-  Server,
-  ShieldAlert,
-  ShieldCheck,
-} from '@lucide/vue';
+import { Code, Database, Globe, Link2, MoreHorizontal, Server } from '@lucide/vue';
 import { computed, shallowRef, watch, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -39,7 +28,7 @@ import { attempt } from '../composables/actions';
 import { rowLabel, rowNone, rowOrder } from '../composables/labels';
 import { useLinkChoices } from '../composables/link-choices';
 import { leaveProjects } from '../composables/page';
-import { protectionLevel, protectionSentence, type ProtectionLevel } from '../composables/protection';
+import { LEVEL_BADGE, protectionLevel, protectionSentence } from '../composables/protection';
 import { useProjectsStore } from '../stores/projects';
 import { useProjectsUiStore } from '../stores/ui';
 import LinkOneMenu from './LinkOneMenu.vue';
@@ -78,11 +67,6 @@ watch(
 
 const protection = computed(() => (policy.value ? protectionSentence(policy.value, t, locale.value) : ''));
 const level = computed(() => (policy.value ? protectionLevel(policy.value) : null));
-const LEVEL: Record<ProtectionLevel, { icon: Component; tone: CommonStatusTone }> = {
-  free: { icon: ShieldCheck, tone: 'success' },
-  asks: { icon: ShieldAlert, tone: 'warning' },
-  readOnly: { icon: Lock, tone: 'danger' },
-};
 /** A row's tile: its kind's icon, in its applet's accent. */
 const TILE: Record<string, Component> = {
   'database.connection': Database,
@@ -228,13 +212,13 @@ const headingId = computed(() => `projects-environment-${props.environment.key}`
         </header>
         <CommonBadge
           v-if="level"
-          :tone="LEVEL[level].tone"
+          :tone="LEVEL_BADGE[level].tone"
           :dot="false"
           class="self-start"
           :title="protection"
           :data-testid="`projects.overview.protection.${environment.key}`"
         >
-          <component :is="LEVEL[level].icon" aria-hidden="true" />{{
+          <component :is="LEVEL_BADGE[level].icon" aria-hidden="true" />{{
             t(`projects.protection.level.${level}`)
           }}
           <span class="sr-only">{{ protection }}</span>
