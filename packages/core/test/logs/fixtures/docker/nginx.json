@@ -1,0 +1,65 @@
+[
+  {
+    "at": "2026-11-14T10:00:00.123Z",
+    "approx": false,
+    "level": 1,
+    "message": "203.0.113.9 - - [14/Nov/2026:10:00:00 +0000] \"GET /healthz HTTP/1.1\" 200 2 \"-\" \"kube-probe/1.31\"",
+    "detail": null,
+    "unit": null,
+    "access": {
+      "address": "203.0.113.9",
+      "method": "GET",
+      "path": "/healthz",
+      "status": 200,
+      "bytes": 2,
+      "referer": null,
+      "agent": "kube-probe/1.31",
+      "seconds": null
+    },
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:00:01.000Z",
+    "approx": false,
+    "level": 4,
+    "message": "203.0.113.9 - - [14/Nov/2026:10:00:01 +0000] \"GET /api/orders/9?access_token=[redacted] HTTP/1.1\" 504 167 \"-\" \"curl/8.5.0\"",
+    "detail": null,
+    "unit": null,
+    "access": {
+      "address": "203.0.113.9",
+      "method": "GET",
+      "path": "/api/orders/9?access_token=[redacted]",
+      "status": 504,
+      "bytes": 167,
+      "referer": null,
+      "agent": "curl/8.5.0",
+      "seconds": null
+    },
+    "fingerprint": {
+      "key": "8b3b0141d94640527d5456a90e3c43ee",
+      "title": "GET /api/orders/<n> 504",
+      "culprit": null,
+      "release": null
+    }
+  },
+  {
+    "at": "2026-11-14T10:00:02.000Z",
+    "approx": false,
+    "level": 4,
+    "message": "upstream timed out (110: Connection timed out) while reading response header from upstream, client: 203.0.113.9, server: _, request: \"GET /api/orders/9 HTTP/1.1\", upstream: \"http://10.0.0.12:8080/api/orders/9\", host: \"shop.example.com\"",
+    "detail": null,
+    "unit": null,
+    "nginx": {
+      "client": "203.0.113.9",
+      "server": "_",
+      "request": "GET /api/orders/9 HTTP/1.1",
+      "upstream": "http://10.0.0.12:8080/api/orders/9"
+    },
+    "fingerprint": {
+      "key": "57e80a39557cfb8ec2f9b7f522316add",
+      "title": "upstream timed out (<n>: Connection timed out) while reading response header from upstream",
+      "culprit": null,
+      "release": null
+    }
+  }
+]

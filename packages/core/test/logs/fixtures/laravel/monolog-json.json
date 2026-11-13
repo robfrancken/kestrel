@@ -1,0 +1,43 @@
+[
+  {
+    "at": "2026-11-14T10:00:00.000Z",
+    "approx": false,
+    "level": 4,
+    "message": "Payment failed",
+    "detail": "{\"exception\":{\"class\":\"App\\\\Exceptions\\\\PaymentFailed\",\"message\":\"Card declined for order 4217\",\"code\":0,\"file\":\"/var/www/shop/releases/20261114093000/app/Payments/Charge.php:31\",\"trace\":[\"/var/www/shop/releases/20261114093000/app/Http/Controllers/PayController.php:18\",\"/var/www/shop/releases/20261114093000/vendor/laravel/framework/src/Illuminate/Routing/Controller.php:54\"]},\"api_token\":\"[redacted]\"}",
+    "unit": null,
+    "exception": {
+      "class": "App\\Exceptions\\PaymentFailed",
+      "message": "Card declined for order 4217",
+      "file": "/var/www/shop/releases/20261114093000/app/Payments/Charge.php",
+      "line": 31,
+      "frames": [
+        {
+          "file": "/var/www/shop/releases/20261114093000/app/Http/Controllers/PayController.php",
+          "line": 18,
+          "call": null
+        },
+        {
+          "file": "/var/www/shop/releases/20261114093000/vendor/laravel/framework/src/Illuminate/Routing/Controller.php",
+          "line": 54,
+          "call": null
+        }
+      ]
+    },
+    "fingerprint": {
+      "key": "c59eaafc1295936a033597cfb78adfcc",
+      "title": "App\\Exceptions\\PaymentFailed: Card declined for order 4217",
+      "culprit": "app/Payments/Charge.php:31",
+      "release": "20261114093000"
+    }
+  },
+  {
+    "at": "2026-11-14T10:00:05.000Z",
+    "approx": false,
+    "level": 1,
+    "message": "Queue restarted",
+    "detail": null,
+    "unit": null,
+    "fingerprint": null
+  }
+]

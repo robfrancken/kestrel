@@ -1,0 +1,34 @@
+[
+  {
+    "at": "2026-11-14T10:00:00.000Z",
+    "approx": false,
+    "level": 1,
+    "message": "database system is ready to accept connections",
+    "detail": null,
+    "unit": null,
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:00:01.000Z",
+    "approx": false,
+    "level": 4,
+    "message": "relation \"orderz\" does not exist at character 15",
+    "detail": "STATEMENT:  SELECT * FROM orderz WHERE email = ?",
+    "unit": null,
+    "fingerprint": {
+      "key": "6307061663d0aab1bcf4eeb74426adb4",
+      "title": "relation <s> does not exist at character <n>",
+      "culprit": null,
+      "release": null
+    }
+  },
+  {
+    "at": "2026-11-14T10:00:02.000Z",
+    "approx": false,
+    "level": 1,
+    "message": "statement: ALTER ROLE app PASSWORD ?",
+    "detail": null,
+    "unit": null,
+    "fingerprint": null
+  }
+]

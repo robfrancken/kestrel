@@ -1,0 +1,76 @@
+[
+  {
+    "at": "2026-11-14T10:00:00.000Z",
+    "approx": false,
+    "level": 1,
+    "message": "Started nginx.service - A high performance web server and a reverse proxy server.",
+    "detail": null,
+    "unit": "nginx.service",
+    "cursor": "s=7a1c;i=1f2;b=9e0d;m=12ab;t=63a1;x=55c2",
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:00:05.000Z",
+    "approx": false,
+    "level": 4,
+    "message": "nginx: [emerg] bind() to 0.0.0.0:80 failed (98: Address already in use)",
+    "detail": null,
+    "unit": "nginx.service",
+    "cursor": "s=7a1c;i=1f3;b=9e0d;m=12ac;t=63a2;x=55c3",
+    "fingerprint": {
+      "key": "d1e23eb2f8a8b12bc5bab7a844993009",
+      "title": "nginx: [emerg] bind() to <ip> failed (<n>: Address already in use)",
+      "culprit": null,
+      "release": null
+    }
+  },
+  {
+    "at": "2026-11-14T10:00:10.000Z",
+    "approx": false,
+    "level": 3,
+    "message": "WARNING: pool www�",
+    "detail": null,
+    "unit": "php8.3-fpm.service",
+    "cursor": "s=7a1c;i=1f4;b=9e0d;m=12ad;t=63a3;x=55c4",
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:00:20.000Z",
+    "approx": false,
+    "level": 5,
+    "message": "Out of memory: Killed process 4242 (php-fpm8.3) total-vm:812345kB, anon-rss:654321kB",
+    "detail": null,
+    "unit": "kernel",
+    "cursor": "s=7a1c;i=1f5;b=9e0d;m=12ae;t=63a4;x=55c5",
+    "fingerprint": {
+      "key": "1a965f380012b540ebf4e7609c383968",
+      "title": "Out of memory: Killed process <n> (php-fpm8.3) total-vm:<n>kB, anon-rss:<n>kB",
+      "culprit": null,
+      "release": null
+    }
+  },
+  {
+    "at": "2026-11-14T10:00:30.000Z",
+    "approx": false,
+    "level": 4,
+    "message": "deploy failed: DATABASE_URL=postgres://app:[redacted]@db:5432/shop",
+    "detail": "second line of the error",
+    "unit": "app-deploy.service",
+    "cursor": "s=7a1c;i=1f6;b=9e0d;m=12af;t=63a5;x=55c6",
+    "fingerprint": {
+      "key": "a5e583bbfc37a335a3a48a02739428a3",
+      "title": "deploy failed: DATABASE_URL=/shop",
+      "culprit": null,
+      "release": null
+    }
+  },
+  {
+    "at": "2026-11-14T10:05:00.000Z",
+    "approx": true,
+    "level": 1,
+    "message": "not a journal record",
+    "detail": null,
+    "unit": null,
+    "fingerprint": null
+  }
+]
