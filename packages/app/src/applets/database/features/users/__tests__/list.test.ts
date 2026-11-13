@@ -48,6 +48,12 @@ describe('the account list', () => {
     expect(rowOf('shop_ro')?.querySelector('[data-slot="icon-tile"]')?.getAttribute('data-tone')).toBe(
       'neutral',
     );
+    // The detail leads with the account's tile and its facts as chips.
+    const detail = document.querySelector('[data-testid="users.detail"]');
+    expect(detail?.querySelector('[data-slot="icon-tile"]')).not.toBeNull();
+    expect(
+      detail?.querySelectorAll('[data-testid="users.detail.words"] [data-slot="chip"]').length,
+    ).toBeGreaterThan(0);
   });
 
   it("badges each account with its access in one word, from the database's grants (UI-27, board NebUsers)", async () => {
