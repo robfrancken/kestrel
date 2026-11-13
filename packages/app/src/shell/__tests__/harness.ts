@@ -134,6 +134,14 @@ export async function waitFor(id: string, timeoutMs = 2000): Promise<HTMLElement
   }
 }
 
+/** Opens a Reka dropdown menu: they open on pointerdown, not click. */
+export async function openMenu(testId: string, timeoutMs?: number): Promise<void> {
+  const trigger = await waitFor(testId, timeoutMs);
+  trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+  trigger.click();
+  await settle(10);
+}
+
 /**
  * Renders a tab component a second time in the app's context, ahead of the app in the document (WP 5.14): two tabs of
  * one type on screen at once, as split panes show them, where a document-wide lookup would find this copy first.

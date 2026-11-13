@@ -97,10 +97,12 @@ test('signs in with a token, shows GitHub’s refusal, then signs out from Setti
   await expect(item).toHaveCount(1);
   await expect(item).toContainText('Personal access token');
   const id = ((await item.getAttribute('data-testid')) ?? '').replace('accounts.list.item.', '');
+  await page.getByTestId(`accounts.list.more.${id}`).click();
   await page.getByTestId(`accounts.list.test.${id}`).click();
   await expect(page.getByTestId(`accounts.list.testOk.${id}`)).toContainText('requests left');
   expect(await serious(page)).toEqual([]);
 
+  await page.getByTestId(`accounts.list.more.${id}`).click();
   await page.getByTestId(`accounts.list.signOut.${id}`).click();
   await expect(page.getByTestId('shell.dialog')).toContainText('Sign out of github.com?');
   await page.getByTestId('shell.dialog.confirm').click();

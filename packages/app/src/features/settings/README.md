@@ -43,6 +43,11 @@ settingsSections: [
 - **`group` or `applet`:** where the section is listed, as above. A section of an applet's own feature needs neither.
 - **`more`:** of `keys`, the rarely changed ones; they fold under "More: …", which names them (`CommonMoreFold`). A
   search shows matching keys unfolded.
+- **`headings`:** small grey headings over the page's groups of rows (UI-13), each keyed by the first key of its group:
+  `{ 'updates.autoCheck': 'settings.heading.updates' }`. A search leaves them out. A custom component that renders
+  its own rows gets them from `composables/headings.ts` and draws them with `GroupHeading.vue`.
+- **`actions`:** a component for the page header's right side (UI-13): a list page's one main button ("Add an
+  account"), or a ··· menu (Keyboard shortcuts' Reset all). It is read from the page's first section.
 - **`keys` only:** the settings feature renders a control for each key from the contracts' zod schema
   (`composables/schema.ts`): boolean → switch, enum → select, number → number input with its range, string → input,
   string record → key/value editor, object of those → one control per field (a select per environment for
@@ -70,12 +75,14 @@ by some section. Keys whose section hasn't merged yet are allowed gaps: `safety.
 
 ## Keymap editor
 
-Every registered command with its category, binding and source (default or custom); search by command or shortcut;
-"Change" records a combination, stored as `{ key: 'Mod+Alt+K' }` (the platform's primary modifier written as `Mod`,
-so one override works everywhere and is the text `SqlEditor`'s `keymap` prop takes); unbind (`null`), reset one,
-reset all. A combination already in use shows a warning with "Use it for …" (reassign: the others are unbound);
-existing conflicts from `keymap.conflicts()` show on each row with "Keep it for …". Everything is stored in
-`keymap.overrides`, which the shell keymap, the palette hints and the native menu accelerators read.
+Every registered command under a small heading for its category (board SetShortcuts), with its binding and "Custom"
+when the user changed it; search by command or shortcut. A click on the shortcut records a combination ("Press the new
+keys…", with Cancel), stored as `{ key: 'Mod+Alt+K' }` (the platform's primary modifier written as `Mod`, so one
+override works everywhere and is the text `SqlEditor`'s `keymap` prop takes). A row's ··· menu removes the shortcut
+(`null`) or resets it; Reset all is in the page header's ··· menu. A combination already in use is one amber sentence
+under the row, and pressing it again moves it there (the others are unbound); existing conflicts from
+`keymap.conflicts()` show on each row with "Keep it for …". Everything is stored in `keymap.overrides`, which the shell
+keymap, the palette hints and the native menu accelerators read.
 
 ## Export and import
 

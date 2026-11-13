@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import {
   CommonButton,
+  CommonDropdownMenu,
+  CommonDropdownMenuContent,
+  CommonDropdownMenuItem,
+  CommonDropdownMenuTrigger,
   CommonInput,
   CommonKbd,
-  CommonTooltip,
-  CommonTooltipContent,
-  CommonTooltipProvider,
-  CommonTooltipTrigger,
 } from '@suite/ui-kit';
+import { MoreHorizontal } from '@lucide/vue';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -24,19 +25,21 @@ import {
   type KeymapRow,
   type Overrides,
 } from '../composables/keymap';
-import { useSettingText } from '../composables/search';
 import KeyRecorder from './KeyRecorder.vue';
 
-// The keymap editor (WP 2.7 item 4): every registered command with its category, binding and its source; search by
-// command or key; record, unbind and reset; conflicts from the shell keymap with a "reassign" choice. Everything is
-// stored in `keymap.overrides`, which the shell keymap, palette, native menu and editor all read.
+// The keymap editor (WP 2.7 item 4; UI-13, board SetShortcuts): every registered command under a small heading for its
+// category, with its shortcut, which a click records anew ("Press the new keys…", with Cancel); "Custom" marks a changed
+// one, and its ··· menu removes or resets it. A combination another command runs already is one amber sentence under
+// the row, and pressing it again moves it here. Search by command or key; Reset all is in the page header's ··· menu
+// (KeymapActions). Everything is stored in `keymap.overrides`, which the shell keymap, palette, native menu and editor
+// all read.
 const shell = useShellInternal();
 const i18n = useI18n();
 const { t } = i18n;
-const text = useSettingText();
 const platform = shell.platform.platform;
 const query = shallowRef('');
 const recording = shallowRef<string | null>(null);
+/** A clashing combination just pressed while recording: pressing it again moves it to the command recorded. */
 const pending = shallowRef<{ id: string; spec: string; others: string[] } | null>(null);
 const error = shallowRef<string | null>(null);
 
@@ -55,6 +58,20 @@ const shown = computed(() =>
     rowMatches(row, query.value, { title: titleOf(row.id), category: label(row.category) }),
   ),
 );
+/** The rows on screen in groups, one per category, in the order their first command registered. */
+const groups = computed(() => {
+  const byCategory = new Map<string | null, KeymapRow[]>();
+  for (const row of shown.value) {
+    const rows = byCategory.get(row.category) ?? [];
+    rows.push(row);
+    byCategory.set(row.category, rows);
+  }
+  return [...byCategory].map(([category, rows]) => ({
+    category,
+    title: category === null ? t('settings.keymap.otherCategory') : label(category),
+    rows,
+  }));
+});
 const display = (spec: string): string => {
   const chord = parseChord(spec, platform);
   return chord ? formatChord(chord, platform) : spec;
@@ -74,198 +91,165 @@ function startRecording(id: string): void {
   recording.value = id;
 }
 
-async function recorded(id: string, spec: string): Promise<void> {
+function stopRecording(): void {
   recording.value = null;
-  const others = collisions(shell.keymap.value, spec, id, platform);
-  if (others.length > 0) {
+  pending.value = null;
+}
+
+/** A combination pressed in the recorder: saved, unless another command runs it, which asks for it once more. */
+async function recorded(id: string, spec: string): Promise<void> {
+  const again = pending.value?.id === id && pending.value.spec === spec ? pending.value : null;
+  const others = again?.others ?? collisions(shell.keymap.value, spec, id, platform);
+  if (others.length > 0 && !again) {
     pending.value = { id, spec, others };
     return;
   }
-  await save(rebind(overrides.value, id, spec));
+  stopRecording();
+  await save(rebind(overrides.value, id, spec, others));
 }
-
-async function reassign(): Promise<void> {
-  const change = pending.value;
-  if (!change) return;
-  pending.value = null;
-  await save(rebind(overrides.value, change.id, change.spec, change.others));
-}
-
-// Set before the confirm, so a double press asks, and resets, once.
-let resetting = false;
-
-async function resetAll(): Promise<void> {
-  if (resetting) return;
-  resetting = true;
-  try {
-    const ok = await shell.dialogs.confirm({
-      title: t('settings.keymap.resetAllTitle'),
-      message: t('settings.keymap.resetAllMessage'),
-      confirmLabel: t('settings.keymap.resetAllConfirm'),
-      destructive: true,
-    });
-    if (ok) await save({});
-  } finally {
-    resetting = false;
-  }
-}
-
-/** Reset all's tooltip (UI clarity, pass 2): how many it resets, or why it's off. */
-const resetAllTip = computed(() => {
-  const count = Object.keys(overrides.value).length;
-  return count === 0 ? t('settings.keymap.resetAllNone') : t('settings.keymap.resetAllTip', { count }, count);
-});
 
 const names = (ids: string[]): string => ids.map(titleOf).join(', ');
 const testid = (row: KeymapRow, part: string): string => `settings.keymap.row.${row.id}.${part}`;
 </script>
 
 <template>
-  <div class="flex flex-col gap-3" data-testid="settings.keymap" data-setting-key="keymap.overrides">
-    <p class="text-text-2 text-xs" data-testid="settings.keymap.description">
-      {{ text.description('keymap.overrides') }}
-    </p>
-    <div class="flex items-center gap-2">
-      <CommonInput
-        v-model="query"
-        type="search"
-        :placeholder="t('settings.keymap.search')"
-        :aria-label="t('settings.keymap.search')"
-        data-testid="settings.keymap.search"
-      />
-      <CommonTooltipProvider :delay-duration="400">
-        <CommonTooltip>
-          <CommonTooltipTrigger as-child>
-            <CommonButton
-              variant="outline"
-              class="disabled:pointer-events-auto"
-              :disabled="Object.keys(overrides).length === 0"
-              data-testid="settings.keymap.resetAll"
-              @click="resetAll().catch(() => undefined)"
-            >
-              {{ t('settings.keymap.resetAll') }}
-            </CommonButton>
-          </CommonTooltipTrigger>
-          <CommonTooltipContent data-testid="settings.keymap.resetAll.tooltip">{{
-            resetAllTip
-          }}</CommonTooltipContent>
-        </CommonTooltip>
-      </CommonTooltipProvider>
-    </div>
+  <div class="flex flex-col gap-4" data-testid="settings.keymap" data-setting-key="keymap.overrides">
+    <CommonInput
+      v-model="query"
+      type="search"
+      :placeholder="t('settings.keymap.search')"
+      :aria-label="t('settings.keymap.search')"
+      data-testid="settings.keymap.search"
+    />
     <p v-if="error" role="alert" class="text-danger text-xs" data-testid="settings.keymap.error">
       {{ error }}
     </p>
-    <div
-      v-if="pending"
-      role="alert"
-      class="bg-danger-soft text-danger flex flex-col gap-2 rounded-md p-3 text-sm"
-      data-testid="settings.keymap.conflict"
-    >
-      <p>
-        {{
-          t('settings.keymap.conflict', {
-            key: display(pending.spec),
-            command: titleOf(pending.id),
-            others: names(pending.others),
-          })
-        }}
-      </p>
-      <div class="flex gap-2">
-        <CommonButton variant="default" data-testid="settings.keymap.reassign" @click="reassign()">
-          {{ t('settings.keymap.reassign', { command: titleOf(pending.id) }) }}
-        </CommonButton>
-        <CommonButton variant="outline" data-testid="settings.keymap.cancel" @click="pending = null">
-          {{ t('settings.keymap.cancel') }}
-        </CommonButton>
-      </div>
-    </div>
     <p v-if="shown.length === 0" class="text-text-2 text-sm" data-testid="settings.keymap.empty">
       {{ t('settings.keymap.empty') }}
     </p>
-    <ul class="divide-line-faint flex flex-col divide-y" :aria-label="t('settings.section.keymap')">
-      <li
-        v-for="row in shown"
-        :key="row.id"
-        class="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 py-2"
-        :data-testid="`settings.keymap.row.${row.id}`"
-        :data-command="row.id"
-      >
-        <div class="flex min-w-0 flex-col">
-          <span class="text-text truncate text-sm">
-            <span v-if="row.category" class="text-text-2 mr-1" :data-testid="testid(row, 'category')"
-              >{{ t('settings.keymap.category', { category: label(row.category) }) }}
-            </span>
-            <span :data-testid="testid(row, 'title')">{{ titleOf(row.id) }}</span>
-          </span>
-          <span class="text-text-3 font-mono text-xs">{{ row.id }}</span>
-        </div>
-        <div class="flex items-center gap-2">
-          <KeyRecorder
-            v-if="recording === row.id"
-            :platform="platform"
-            @record="(spec) => recorded(row.id, spec)"
-            @cancel="recording = null"
-          />
-          <span v-else :data-testid="testid(row, 'binding')">
-            <CommonKbd v-if="row.binding">{{ row.binding }}</CommonKbd>
-            <span v-else class="text-text-3 text-xs">{{ t('settings.keymap.notBound') }}</span>
-          </span>
-          <span
-            :class="row.source === 'user' ? 'text-text' : 'text-text-3'"
-            class="text-xs"
-            :data-testid="testid(row, 'source')"
-          >
-            {{ t(`settings.keymap.source.${row.source}`) }}
-          </span>
-          <CommonButton
-            variant="ghost"
-            :aria-label="t('settings.keymap.recordLabel', { command: titleOf(row.id) })"
-            :data-testid="`settings.keymap.${row.id}.record`"
-            @click="startRecording(row.id)"
-          >
-            {{ t('settings.keymap.record') }}
-          </CommonButton>
-          <CommonButton
-            variant="ghost"
-            :disabled="row.binding === null"
-            :aria-label="t('settings.keymap.unbindLabel', { command: titleOf(row.id) })"
-            :data-testid="`settings.keymap.${row.id}.unbind`"
-            @click="save(unbind(overrides, [row.id]))"
-          >
-            {{ t('settings.keymap.unbind') }}
-          </CommonButton>
-          <CommonButton
-            variant="ghost"
-            :disabled="row.source === 'default'"
-            :aria-label="t('settings.keymap.resetLabel', { command: titleOf(row.id) })"
-            :data-testid="`settings.keymap.${row.id}.reset`"
-            @click="save(resetOne(overrides, row.id))"
-          >
-            {{ t('settings.reset') }}
-          </CommonButton>
-        </div>
-        <div
-          v-if="row.conflicts.length > 0"
-          class="text-danger col-span-2 flex items-center gap-2 text-xs"
-          :data-testid="testid(row, 'conflict')"
+    <section
+      v-for="group in groups"
+      :key="group.category ?? ''"
+      class="flex flex-col"
+      :data-testid="`settings.keymap.group.${group.category ?? 'other'}`"
+    >
+      <h3 class="text-text-3 mb-1 text-xs font-medium">{{ group.title }}</h3>
+      <ul class="divide-line-faint flex flex-col divide-y" :aria-label="group.title">
+        <li
+          v-for="row in group.rows"
+          :key="row.id"
+          class="group/row grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 py-1.5"
+          :data-testid="`settings.keymap.row.${row.id}`"
+          :data-command="row.id"
         >
-          <span>{{ t('settings.keymap.alsoBound', { others: names(row.conflicts) }) }}</span>
-          <CommonButton
-            variant="outline"
-            :data-testid="`settings.keymap.${row.id}.keep`"
-            @click="save(unbind(overrides, row.conflicts))"
+          <span class="text-text min-w-0 truncate text-sm" :data-testid="testid(row, 'title')">{{
+            titleOf(row.id)
+          }}</span>
+          <div class="flex items-center gap-1">
+            <template v-if="recording === row.id">
+              <KeyRecorder
+                :platform="platform"
+                @record="(spec) => recorded(row.id, spec)"
+                @cancel="stopRecording"
+              />
+              <CommonButton
+                variant="ghost"
+                size="sm"
+                class="text-text-2"
+                data-testid="settings.keymap.recordCancel"
+                @click="stopRecording"
+              >
+                {{ t('settings.keymap.cancel') }}
+              </CommonButton>
+            </template>
+            <template v-else>
+              <span
+                v-if="row.source === 'user'"
+                class="text-text-3 mr-1 text-xs"
+                :data-testid="testid(row, 'source')"
+                >{{ t('settings.keymap.source.user') }}</span
+              >
+              <CommonButton
+                variant="ghost"
+                size="sm"
+                :aria-label="t('settings.keymap.recordLabel', { command: titleOf(row.id) })"
+                :data-testid="`settings.keymap.${row.id}.record`"
+                @click="startRecording(row.id)"
+              >
+                <span :data-testid="testid(row, 'binding')">
+                  <CommonKbd v-if="row.binding">{{ row.binding }}</CommonKbd>
+                  <span v-else class="text-text-3 text-xs">{{ t('settings.keymap.notBound') }}</span>
+                </span>
+              </CommonButton>
+              <CommonDropdownMenu>
+                <CommonDropdownMenuTrigger as-child>
+                  <CommonButton
+                    variant="ghost"
+                    size="icon-sm"
+                    class="text-text-3 opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 data-[state=open]:opacity-100"
+                    :aria-label="t('settings.keymap.rowMore', { command: titleOf(row.id) })"
+                    :data-testid="`settings.keymap.${row.id}.more`"
+                  >
+                    <MoreHorizontal aria-hidden="true" />
+                  </CommonButton>
+                </CommonDropdownMenuTrigger>
+                <CommonDropdownMenuContent align="end">
+                  <CommonDropdownMenuItem
+                    :disabled="row.binding === null"
+                    :data-testid="`settings.keymap.${row.id}.unbind`"
+                    @select="save(unbind(overrides, [row.id]))"
+                  >
+                    {{ t('settings.keymap.unbind') }}
+                  </CommonDropdownMenuItem>
+                  <CommonDropdownMenuItem
+                    :disabled="row.source === 'default'"
+                    :data-testid="`settings.keymap.${row.id}.reset`"
+                    @select="save(resetOne(overrides, row.id))"
+                  >
+                    {{ t('settings.reset') }}
+                  </CommonDropdownMenuItem>
+                </CommonDropdownMenuContent>
+              </CommonDropdownMenu>
+            </template>
+          </div>
+          <p
+            v-if="pending?.id === row.id"
+            role="alert"
+            class="text-warning col-span-2 text-xs"
+            data-testid="settings.keymap.conflict"
           >
-            {{ t('settings.keymap.keep', { command: titleOf(row.id) }) }}
-          </CommonButton>
-        </div>
-        <p
-          v-if="row.shared.length > 0 && row.binding"
-          class="text-text-3 col-span-2 text-xs"
-          :data-testid="testid(row, 'shared')"
-        >
-          {{ t('settings.keymap.shared', { key: row.binding, others: names(row.shared) }) }}
-        </p>
-      </li>
-    </ul>
+            {{
+              t('settings.keymap.conflict', {
+                key: display(pending.spec),
+                command: titleOf(pending.id),
+                others: names(pending.others),
+              })
+            }}
+          </p>
+          <div
+            v-if="row.conflicts.length > 0"
+            class="text-warning col-span-2 flex items-center gap-2 text-xs"
+            :data-testid="testid(row, 'conflict')"
+          >
+            <span>{{ t('settings.keymap.alsoBound', { others: names(row.conflicts) }) }}</span>
+            <CommonButton
+              variant="outline"
+              size="sm"
+              :data-testid="`settings.keymap.${row.id}.keep`"
+              @click="save(unbind(overrides, row.conflicts))"
+            >
+              {{ t('settings.keymap.keep', { command: titleOf(row.id) }) }}
+            </CommonButton>
+          </div>
+          <p
+            v-if="row.shared.length > 0 && row.binding"
+            class="text-text-3 col-span-2 text-xs"
+            :data-testid="testid(row, 'shared')"
+          >
+            {{ t('settings.keymap.shared', { key: row.binding, others: names(row.shared) }) }}
+          </p>
+        </li>
+      </ul>
+    </section>
   </div>
 </template>

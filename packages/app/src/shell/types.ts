@@ -386,8 +386,18 @@ export interface SettingsSectionDefinition {
   keys?: SettingKey[];
   /** Of `keys`, the rarely changed ones: they fold under a "More: …" line that names them. */
   more?: SettingKey[];
+  /**
+   * The small grey headings that group a page's settings (UI-13): each maps the first key of a group to the heading's
+   * i18n key. A search leaves them out.
+   */
+  headings?: Partial<Record<SettingKey, string>>;
   /** A custom section. */
   component?: AsyncComponentLoader;
+  /**
+   * The page header's actions, on the right of the title (UI-13): a list page's one main button ("Add an account"),
+   * or a ··· menu. Read from the page's first section.
+   */
+  actions?: AsyncComponentLoader;
 }
 
 /** The Project Home is about (UI design pass §3, board Home), set by the projects feature. */

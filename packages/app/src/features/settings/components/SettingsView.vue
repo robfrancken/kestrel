@@ -6,6 +6,7 @@ import { computed, nextTick, onBeforeUnmount, shallowRef, useTemplateRef, watch 
 import { useI18n } from 'vue-i18n';
 
 import { brandAppletName } from '#app/shared/applet-name';
+import LazyFeatureComponent from '#app/shell/components/LazyFeatureComponent.vue';
 import { useShellInternal } from '#app/shell/use-shell';
 import { pageOf, settingsPages, type SettingsPage } from '../composables/pages';
 import { searchSettings, useSettingText } from '../composables/search';
@@ -17,8 +18,8 @@ import SettingsSection from './SettingsSection.vue';
 // Settings as a page (UI design pass §2; WP 2.7 item 1): the index of pages on the left, in five groups, under "Find
 // a setting", which filters settings by label and key across every page; the page on the right. A suite-wide section
 // is a page of its own; an applet's sections share its page, with an "On this page" line of anchors. Opening at a
-// section of such a page scrolls to it and highlights it. It is the shell's page `settings`: the app's sidebar, or
-// Escape, goes back to where you were.
+// section of such a page scrolls to it and highlights it. A page's header holds its actions on the right (UI-13). It
+// is the shell's page `settings`: the app's sidebar, or Escape, goes back to where you were.
 const shell = useShellInternal();
 const ui = useSettingsUi();
 const text = useSettingText();
@@ -57,6 +58,8 @@ const description = computed(() => {
     ? appletDescriptor(page.applet as BrandAppletId)
     : null;
 });
+/** The page header's actions (UI-13): its first section's, such as Accounts' "Add an account". */
+const actions = computed(() => active.value?.sections[0]?.actions ?? null);
 /** A search result's heading: its page, and its section when the page holds several. */
 function resultHeading(id: string): string {
   const page = pageOf(pages.value, id);
@@ -157,12 +160,19 @@ function jump(id: string): void {
         </template>
         <template v-else-if="active">
           <header class="flex flex-col gap-1.5" :data-testid="`settings.page.${active.id}`">
-            <h2 class="text-text text-2xl font-semibold tracking-tight" data-testid="settings.page.title">
-              {{ pageTitle(active) }}
-            </h2>
-            <p v-if="description" class="text-text-2 text-sm" data-testid="settings.page.description">
-              {{ description }}
-            </p>
+            <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+              <div class="flex min-w-64 flex-1 flex-col gap-1.5">
+                <h2 class="text-text text-2xl font-semibold tracking-tight" data-testid="settings.page.title">
+                  {{ pageTitle(active) }}
+                </h2>
+                <p v-if="description" class="text-text-2 text-sm" data-testid="settings.page.description">
+                  {{ description }}
+                </p>
+              </div>
+              <div v-if="actions" class="flex items-center gap-2" data-testid="settings.page.actions">
+                <LazyFeatureComponent :loader="actions" />
+              </div>
+            </div>
             <p
               v-if="active.sections.length > 1"
               class="text-text-2 mt-2 flex flex-wrap items-center gap-x-1.5 text-xs"

@@ -47,7 +47,7 @@ test('lists System, English and the pseudo-languages, and switches live from the
   // No reload: the view is still open, its text now accented and longer (WP 5.22 §3.7).
   await expect(page.getByTestId('settings.view')).toBeVisible();
   await expect(page.getByTestId('settings.setting.general.language').locator('label').first()).toHaveText(
-    '⟦Ĺáñĝúáĝé····⟧',
+    '⟦Íñţéŕƒáçé ĺáñĝúáĝé·······⟧',
   );
   expect(errors).toEqual([]);
 });

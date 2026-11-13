@@ -1,12 +1,18 @@
 <script setup lang="ts">
 import { toSuiteError, type Account, type SuiteError } from '@suite/contracts';
-import { CommonButton, CommonSpinner } from '@suite/ui-kit';
-import { ExternalLink, LogIn } from '@lucide/vue';
+import {
+  CommonButton,
+  CommonDropdownMenu,
+  CommonDropdownMenuContent,
+  CommonDropdownMenuItem,
+  CommonDropdownMenuTrigger,
+  CommonSpinner,
+} from '@suite/ui-kit';
+import { ExternalLink, MoreHorizontal } from '@lucide/vue';
 import { onMounted, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
-import StatusPill from '#app/shared/components/StatusPill.vue';
 import { useShell } from '#app/shell/use-shell';
 import { expiryOf, formatDate, isExpired, revokeUrl } from '../composables/labels';
 import { testAccount, type TestOutcome } from '../composables/test';
@@ -16,7 +22,10 @@ import AccountTestOutcome from './AccountTestOutcome.vue';
 // Settings → Accounts (review design §4.1): each sign-in with its host, login, kind and expiry, Test and Sign out;
 // Sign in. Signing out can't revoke the authorization on GitHub (that needs the App's client secret), so it then links
 // to GitHub's own settings. On GitLab (review Phase 3 plan §3.3.2) signing out revokes a sign-in made with a code,
-// which can take a while, so it shows its progress; a pasted token is the user's to revoke on GitLab.
+// which can take a while, so it shows its progress; a pasted token is the user's to revoke on GitLab. UI-13 (board
+// SetAccounts): "Add an account" is the page header's (AccountsActions); each sign-in is a row with its host's mark,
+// "GitHub · @login", one line of host, kind and expiry, Sign in again when it has run out, and Test and Sign out in
+// its ··· menu.
 const ctx = useShell();
 const { t } = useI18n();
 const store = useAccountsStore();
@@ -82,6 +91,13 @@ function openRevoke(account: Pick<Account, 'kind' | 'host' | 'auth'>): void {
   void ctx.platform.openExternal(revokeUrl(account)).catch(() => undefined);
 }
 
+/** The row's name: "GitHub · @ana", with the account's own name when it has one. */
+function title(account: Account): string {
+  const parts = [t(`accounts.kind.${account.kind}`), t('accounts.login', { login: account.login })];
+  if (account.name) parts.push(account.name);
+  return parts.join(` ${t('accounts.separator')} `);
+}
+
 function expiryText(account: Account): string {
   const { key, date } = expiryOf(account);
   return date === undefined ? t(key) : t(key, { date: formatDate(date) });
@@ -90,15 +106,6 @@ function expiryText(account: Account): string {
 
 <template>
   <div class="grid gap-3" data-testid="accounts.section">
-    <p class="text-text-2 text-sm">{{ t('accounts.section.intro') }}</p>
-    <CommonButton
-      size="sm"
-      class="justify-self-start"
-      data-testid="accounts.list.signIn"
-      @click="store.openSignIn()"
-    >
-      <LogIn class="size-3.5" />{{ t('accounts.section.signIn') }}
-    </CommonButton>
     <ErrorBlock v-if="loadError" :error="loadError" :title="t('accounts.section.loadFailed')" />
     <p
       v-else-if="store.loaded && store.accounts.length === 0"
@@ -107,23 +114,26 @@ function expiryText(account: Account): string {
     >
       {{ t('accounts.section.empty') }}
     </p>
-    <ul class="grid gap-2">
+    <ul v-if="store.accounts.length > 0" class="divide-line-faint flex flex-col divide-y">
       <li
         v-for="account in store.accounts"
         :key="account.id"
-        class="bg-surface-1 border-line grid gap-2 rounded-xl border p-3"
+        class="grid gap-1.5 py-3"
         :data-testid="`accounts.list.item.${account.id}`"
       >
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-3">
+          <span
+            class="bg-surface-2 text-text-2 flex size-8 shrink-0 items-center justify-center rounded-md text-xs font-semibold"
+            aria-hidden="true"
+            >{{ t(`accounts.mark.${account.kind}`) }}</span
+          >
           <div class="min-w-0 flex-1">
-            <p class="truncate text-sm font-medium">
+            <p class="truncate text-sm font-medium" :data-testid="`accounts.list.title.${account.id}`">
+              {{ t(`accounts.kind.${account.kind}`) }} {{ t('accounts.separator') }}
               <span :data-testid="`accounts.list.login.${account.id}`">{{
                 t('accounts.login', { login: account.login })
               }}</span>
-              <span v-if="account.name" class="text-text-2 font-normal">
-                <span class="mx-1">{{ t('accounts.separator') }}</span
-                >{{ account.name }}
-              </span>
+              {{ account.name ? `${t('accounts.separator')} ${account.name}` : '' }}
             </p>
             <p class="text-text-2 truncate text-xs">
               <span class="font-mono" :data-testid="`accounts.list.host.${account.id}`">{{
@@ -134,31 +144,49 @@ function expiryText(account: Account): string {
               <span :data-testid="`accounts.list.expiry.${account.id}`">{{ expiryText(account) }}</span>
             </p>
           </div>
-          <StatusPill v-if="isExpired(account)" tone="danger" :label="t('accounts.expired')" />
           <CommonButton
             v-if="isExpired(account)"
             size="sm"
+            variant="secondary"
             :data-testid="`accounts.list.signInAgain.${account.id}`"
             @click="store.openSignIn(account.host, account.kind)"
             >{{ t('accounts.signInAgain') }}</CommonButton
           >
-          <CommonButton
-            size="sm"
-            variant="outline"
-            :disabled="tests[account.id] === 'running'"
-            :data-testid="`accounts.list.test.${account.id}`"
-            @click="test(account)"
-            >{{ tests[account.id] === 'running' ? t('accounts.testing') : t('accounts.test') }}</CommonButton
-          >
-          <CommonButton
-            size="sm"
-            variant="ghost"
-            :disabled="signingOut !== null"
-            :data-testid="`accounts.list.signOut.${account.id}`"
-            @click="signOut(account)"
-            >{{ t('accounts.signOut') }}</CommonButton
-          >
+          <CommonDropdownMenu>
+            <CommonDropdownMenuTrigger as-child>
+              <CommonButton
+                variant="ghost"
+                size="icon-sm"
+                :disabled="signingOut !== null"
+                :aria-label="t('accounts.more', { name: title(account) })"
+                :data-testid="`accounts.list.more.${account.id}`"
+              >
+                <MoreHorizontal aria-hidden="true" />
+              </CommonButton>
+            </CommonDropdownMenuTrigger>
+            <CommonDropdownMenuContent align="end">
+              <CommonDropdownMenuItem
+                :disabled="tests[account.id] === 'running'"
+                :data-testid="`accounts.list.test.${account.id}`"
+                @select="test(account)"
+                >{{ t('accounts.test') }}</CommonDropdownMenuItem
+              >
+              <CommonDropdownMenuItem
+                :data-testid="`accounts.list.signOut.${account.id}`"
+                @select="signOut(account)"
+                >{{ t('accounts.signOut') }}</CommonDropdownMenuItem
+              >
+            </CommonDropdownMenuContent>
+          </CommonDropdownMenu>
         </div>
+        <p
+          v-if="tests[account.id] === 'running'"
+          class="text-text-2 flex items-center gap-2 text-sm"
+          role="status"
+          :data-testid="`accounts.list.testing.${account.id}`"
+        >
+          <CommonSpinner class="size-3.5" />{{ t('accounts.testing') }}
+        </p>
         <p
           v-if="signingOut === account.id"
           class="text-text-2 flex items-center gap-2 text-sm"
@@ -193,5 +221,8 @@ function expiryText(account: Account): string {
       </CommonButton>
     </div>
     <ErrorBlock v-if="signOutError" :error="signOutError" :title="t('accounts.signOutFailed')" />
+    <p class="text-text-3 text-xs" data-testid="accounts.list.footnote">
+      {{ t('accounts.section.footnote') }}
+    </p>
   </div>
 </template>

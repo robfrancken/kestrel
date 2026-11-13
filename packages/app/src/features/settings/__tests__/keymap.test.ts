@@ -5,7 +5,7 @@ import databaseApplet from '#app/applets/database/applet';
 import { formatChord, parseChord, specFor } from '#app/services/keybindings';
 import { calls, fixtureCatalog, fixtureFeature } from '#app/shell/__tests__/fixtures/everything';
 import { labsApplet, labsCatalog, labsFeature } from '#app/shell/__tests__/fixtures/labs';
-import { mountTestApp, type TestApp } from '#app/shell/__tests__/harness';
+import { mountTestApp, openMenu, type TestApp } from '#app/shell/__tests__/harness';
 import {
   discoverApplets,
   discoverFeatureLocales,
@@ -80,31 +80,47 @@ async function openKeymap(a: TestApp): Promise<void> {
   await waitFor('settings.keymap.search');
 }
 
-/** Starts recording for a command and presses a combination in the recorder. */
-async function record(id: string, init: KeyboardEventInit & { code?: string }): Promise<void> {
-  byTestId(`settings.keymap.${id}.record`)?.click();
+/** Presses a combination in the open recorder. */
+async function press(init: KeyboardEventInit & { code?: string }): Promise<void> {
   const recorder = await waitFor('settings.keymap.recorder');
   recorder.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
   await settle();
 }
 
+/** Starts recording for a command (a click on its shortcut) and presses a combination in the recorder. */
+async function record(id: string, init: KeyboardEventInit & { code?: string }): Promise<void> {
+  byTestId(`settings.keymap.${id}.record`)?.click();
+  await press(init);
+}
+
+/** Picks an item of a row's ··· menu: `unbind` or `reset`. */
+async function rowMenu(id: string, item: 'unbind' | 'reset'): Promise<void> {
+  await openMenu(`settings.keymap.${id}.more`);
+  byTestId(`settings.keymap.${id}.${item}`)?.click();
+  await settle();
+}
+
 describe('keymap editor', () => {
-  it('says where a changed shortcut applies (UI clarity)', async () => {
+  it('says how to change a shortcut, and where the change applies (UI clarity; UI-13)', async () => {
     app = await mountSettingsApp();
     await openKeymap(app);
-    expect(byTestId('settings.keymap.description')?.textContent).toContain('in every window');
+    const description = byTestId('settings.page.description')?.textContent ?? '';
+    expect(description).toContain('Click a shortcut to change it.');
+    expect(description).toContain('in every window');
   });
 
-  it('lists every registered command with its category, binding and source', async () => {
+  it('lists every registered command under its category, with its binding, and marks a custom one', async () => {
     app = await mountSettingsApp();
     await openKeymap(app);
     expect(document.querySelectorAll('[data-testid^="settings.keymap.row."][data-command]').length).toBe(
       app.shell.registry.commands.size,
     );
-    expect(row('fixture.hello', 'category')?.textContent).toContain('Fixture');
+    // UI-13 (board SetShortcuts): a small heading per category over its rows.
+    const group = row('fixture.hello')?.closest('[data-testid^="settings.keymap.group."]');
+    expect(group?.querySelector('h3')?.textContent).toContain('Fixture');
     expect(row('fixture.hello', 'title')?.textContent).toContain('Say hello');
     expect(row('fixture.hello', 'binding')?.textContent).toContain('Ctrl+Alt+H');
-    expect(row('fixture.hello', 'source')?.textContent).toContain('Default');
+    expect(row('fixture.hello', 'source')).toBeNull();
     expect(row('app.toggleTheme', 'binding')?.textContent).toContain('Not bound');
   });
 
@@ -174,19 +190,35 @@ describe('keymap editor', () => {
     expect(override && specFor(override, 'linux')).toBe('Mod+Alt+K');
   });
 
-  it('warns about a conflict and changes nothing until "reassign"', async () => {
+  it('says what a clashing combination runs already, and moves it only when it is pressed again (board SetShortcuts)', async () => {
     app = await mountSettingsApp();
     await openKeymap(app);
     await record('fixture.hello', { key: 'b', code: 'KeyB', ctrlKey: true });
-    expect((await waitFor('settings.keymap.conflict')).textContent).toContain('Toggle sidebar');
+    const conflict = await waitFor('settings.keymap.conflict');
+    expect(conflict.textContent).toContain('Ctrl+B already runs Toggle sidebar.');
+    expect(conflict.textContent).toContain('Pressing it again here moves it to Say hello.');
     expect(app.shell.settings.get('keymap.overrides')).toEqual({});
-    byTestId('settings.keymap.reassign')?.click();
-    await settle();
+    // Still recording: the same keys again move the shortcut.
+    await press({ key: 'b', code: 'KeyB', ctrlKey: true });
     expect(app.shell.settings.get('keymap.overrides')).toEqual({
       'fixture.hello': { key: 'Mod+B' },
       'app.toggleSidebar': null,
     });
     expect(app.shell.keymap.value.conflicts()).toEqual([]);
+    expect(byTestId('settings.keymap.recorder')).toBeNull();
+    expect(byTestId('settings.keymap.conflict')).toBeNull();
+  });
+
+  it('cancels a clash with Cancel, changing nothing', async () => {
+    app = await mountSettingsApp();
+    await openKeymap(app);
+    await record('fixture.hello', { key: 'b', code: 'KeyB', ctrlKey: true });
+    await waitFor('settings.keymap.conflict');
+    byTestId('settings.keymap.recordCancel')?.click();
+    await settle();
+    expect(byTestId('settings.keymap.recorder')).toBeNull();
+    expect(byTestId('settings.keymap.conflict')).toBeNull();
+    expect(app.shell.settings.get('keymap.overrides')).toEqual({});
   });
 
   it('shows existing conflicts on both rows and resolves one by keeping a command', async () => {
@@ -273,20 +305,18 @@ describe('keymap editor', () => {
   it('unbinds, resets one and resets all', async () => {
     app = await mountSettingsApp();
     await openKeymap(app);
-    byTestId('settings.keymap.fixture.hello.unbind')?.click();
-    await settle();
+    await rowMenu('fixture.hello', 'unbind');
     expect(app.shell.settings.get('keymap.overrides')).toEqual({ 'fixture.hello': null });
     expect(row('fixture.hello', 'binding')?.textContent).toContain('Not bound');
     expect(row('fixture.hello', 'source')?.textContent).toContain('Custom');
 
-    byTestId('settings.keymap.fixture.hello.reset')?.click();
-    await settle();
+    await rowMenu('fixture.hello', 'reset');
     expect(app.shell.settings.get('keymap.overrides')).toEqual({});
     expect(row('fixture.hello', 'binding')?.textContent).toContain('Ctrl+Alt+H');
 
     await record('fixture.hello', { key: 'k', code: 'KeyK', ctrlKey: true, altKey: true });
-    byTestId('settings.keymap.app.toggleSidebar.unbind')?.click();
-    await settle();
+    await rowMenu('app.toggleSidebar', 'unbind');
+    await openMenu('settings.keymap.more');
     byTestId('settings.keymap.resetAll')?.click();
     (await waitFor('shell.dialog.confirm')).click();
     await settle(10);
