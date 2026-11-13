@@ -60,6 +60,9 @@
       "protection": "Protected environments"
     },
     "option": {
+      "auto": "Find one",
+      "docker": "Docker",
+      "podman": "Podman",
       "system": "Match my computer",
       "light": "Light",
       "dark": "Dark",
