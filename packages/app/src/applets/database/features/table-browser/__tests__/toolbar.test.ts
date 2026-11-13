@@ -52,6 +52,18 @@ describe('table header and toolbar', () => {
     expect(primaries(byTestId('tableBrowser.toolbar'))).toEqual([]);
   });
 
+  it("reports its unsaved changes as the tab's status, for the explorer's Open list", async () => {
+    app = await mountTable();
+    const c = await openTable(app, sqliteRef('countries'));
+    await c.source.value?.ensureRange(0, 10);
+    const tab = app.shell.workspace.tabs.find((t) => t.type === 'table');
+    const status = () => (tab ? app?.shell.registry.tabTypes.get('table')?.status?.(tab) : undefined);
+    expect(status()).toBeNull();
+    c.editing.onEdit({ row: 0, column: 'name', value: 'Renamed' });
+    await settle();
+    expect(status()).toEqual({ modified: true, count: 1 });
+  });
+
   it('says why Duplicate is disabled, and drops the reason once a row is selected', async () => {
     app = await mountTable();
     const c = await openTable(app, sqliteRef('countries'));
