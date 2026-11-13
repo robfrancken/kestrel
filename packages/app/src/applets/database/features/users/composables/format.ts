@@ -49,13 +49,23 @@ function targetWords(object: PrivilegeGrant['object'], t: Translate): string {
   });
 }
 
-/** One privilege set as a verb: read, read and change, do anything, use, connect, or the privileges themselves. */
+/** One privilege set as a verb: read, change, add, delete, do anything, use, connect, or null for the privileges. */
 function verb(privileges: string[]): string | null {
   const set = new Set(privileges);
   if (set.has('ALL PRIVILEGES') || set.has('ALL')) return 'all';
   if (set.has('SELECT') && WRITES.some((p) => set.has(p))) return 'readWrite';
+  if (privileges.every((p) => WRITES.includes(p)) && set.size > 1) return 'write';
   if (set.size !== 1) return null;
-  return { SELECT: 'read', USAGE: 'use', CONNECT: 'connect', CREATE: 'create' }[privileges[0] ?? ''] ?? null;
+  const one: Record<string, string> = {
+    SELECT: 'read',
+    INSERT: 'insert',
+    UPDATE: 'update',
+    DELETE: 'delete',
+    USAGE: 'use',
+    CONNECT: 'connect',
+    CREATE: 'create',
+  };
+  return one[privileges[0] ?? ''] ?? null;
 }
 
 /**
@@ -70,7 +80,10 @@ export function whatItCanDo(
 ): CanLine[] {
   const byTarget = new Map<string, { object: PrivilegeGrant['object']; privileges: string[] }>();
   for (const grant of grants) {
-    if (grant.principal.name !== principal.name || (grant.principal.host ?? null) !== (principal.host ?? null))
+    if (
+      grant.principal.name !== principal.name ||
+      (grant.principal.host ?? null) !== (principal.host ?? null)
+    )
       continue;
     const key = JSON.stringify(grant.object.kind === 'object' ? grant.object.ref : grant.object);
     const entry = byTarget.get(key) ?? { object: grant.object, privileges: [] };
@@ -80,12 +93,12 @@ export function whatItCanDo(
   return [...byTarget].map(([key, { object, privileges }]) => {
     const target = targetWords(object, t);
     const kind = verb(privileges);
+    // Privilege names are the server's text: escapes, not layout, like every other name here.
+    const listed = privileges.map(visibleControls).join(', ');
     return {
       key,
-      words: kind
-        ? t(`users.can.${kind}`, { target })
-        : t('users.can.other', { privileges: privileges.join(', '), target }),
-      privileges: privileges.join(', '),
+      words: kind ? t(`users.can.${kind}`, { target }) : t('users.can.other', { privileges: listed, target }),
+      privileges: listed,
     };
   });
 }

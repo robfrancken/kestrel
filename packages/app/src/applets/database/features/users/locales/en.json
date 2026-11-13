@@ -305,7 +305,11 @@
         "pattern": "databases matching {pattern}",
         "schema": "schema {name}",
         "schemaObjects": "every table in {name}"
-      }
+      },
+      "insert": "Add rows to {target}",
+      "update": "Change rows in {target}",
+      "delete": "Delete rows from {target}",
+      "write": "Change the rows of {target}"
     }
   }
 }

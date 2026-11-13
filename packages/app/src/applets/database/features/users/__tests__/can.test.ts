@@ -45,5 +45,6 @@ describe('whatItCanDo', () => {
     expect(words('ALL PRIVILEGES', server)).toBe('users.can.all(users.can.target.server)');
     expect(words('CONNECT', db)).toBe('users.can.connect(users.can.target.database(shop))');
     expect(words('TRIGGER', daily)).toBe('users.can.other(TRIGGER|analytics.daily_sales)');
+    expect(words('INSERT', daily)).toBe('users.can.insert(analytics.daily_sales)');
   });
 });
