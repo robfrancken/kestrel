@@ -1,10 +1,26 @@
 <script setup lang="ts">
-import { ArrowLeft, Play, RotateCw, Square } from '@lucide/vue';
-import { CommonButton } from '@suite/ui-kit';
+import {
+  ArrowLeft,
+  Check,
+  LoaderCircle,
+  Play,
+  RotateCw,
+  ShieldCheck,
+  Sparkles,
+  Square,
+  X,
+} from '@lucide/vue';
+import {
+  CommonBadge,
+  CommonButton,
+  CommonCard,
+  CommonChip,
+  CommonIconTile,
+  CommonProgress,
+} from '@suite/ui-kit';
 import { computed, onBeforeUnmount, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import StatusPill from '#app/shared/components/StatusPill.vue';
 import { formatDateTime } from '#app/shared/dates';
 import { refusalText, servers } from '../composables/context';
 import { isFinalRun, runJobId, runModuleTone, runTone } from '../composables/run';
@@ -14,7 +30,10 @@ import { useProvisionStore } from '../stores/provision';
 import { useProvisionRunsStore } from '../stores/runs';
 import JobView from './JobView.vue';
 
-// A provisioning run (deploy Phase 3 plan §3.3, §3.6, §3.8; DEPLOY-34, DEPLOY-36): its modules with their states, and
+// A provisioning run (deploy Phase 3 plan §3.3, §3.6, §3.8; DEPLOY-34, DEPLOY-36; UI design pass v2, board
+// OrbProvisionRun): the deploy tile, its state as a badge, the system and "N of M modules", a progress bar, the login
+// check as a blue strip; its modules as a card (a tick for Applied and Already in place, a spinning ring for the
+// current one, tinted) with their states as badges, and
 // the current module's job beside them (JobView, whose log is the Server's own text). While an sshd or firewall guard
 // waits, whose logins it checks. Cancel while it runs; Continue, and only Continue, for a run this machine lost; why
 // it stopped, and Plan again with its profile. Once it finished, the two follow-ups: a Server record for the deploy
@@ -27,6 +46,12 @@ const provision = useProvisionStore();
 const ctx = servers();
 
 const run = computed(() => runs.run!);
+/** The module states that count as done: applied, already in place, or nothing to do. */
+const DONE: ReadonlySet<string> = new Set(['done', 'succeeded', 'skipped']);
+const finished = computed(() => run.value.modules.filter((module) => DONE.has(module.state)).length);
+const progress = computed(() =>
+  run.value.modules.length === 0 ? 0 : Math.round((finished.value / run.value.modules.length) * 100),
+);
 const final = computed(() => isFinalRun(run.value.state));
 /** Why Stop, Continue, Plan again or Save wait: an answer on its way, or the Server record not read yet. */
 const runsOff = computed(() => (runs.busy ? t('deploy.server.off.busy') : null));
@@ -77,11 +102,11 @@ const linkEnvironments = (): void =>
     :data-testid="`deploy.provision.run.${run.provisionId}`"
   >
     <p class="sr-only" aria-live="polite" data-testid="deploy.provision.announce">{{ runs.announcement }}</p>
-    <header class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+    <header class="flex flex-wrap items-start gap-x-3 gap-y-2">
       <CommonButton
         size="icon-xs"
         variant="ghost"
-        class="text-text-2"
+        class="text-text-2 mt-2.5"
         :aria-label="t('deploy.provision.run.back')"
         :title="t('deploy.provision.run.back')"
         data-testid="deploy.provision.back"
@@ -89,20 +114,25 @@ const linkEnvironments = (): void =>
       >
         <ArrowLeft class="size-3.5" aria-hidden="true" />
       </CommonButton>
-      <h3 id="deploy-provision-run" class="text-sm font-semibold">
-        {{ t('deploy.provision.run.title', { server: run.serverName }) }}
-      </h3>
-      <StatusPill
-        :tone="runTone(run.state)"
-        :label="t(`deploy.provision.runState.${run.state}`)"
-        data-testid="deploy.provision.runState"
-      />
-      <span class="text-text-3 text-xs">{{ formatDateTime(run.startedAt) }}</span>
+      <CommonIconTile applet="deploy" :size="44"><Sparkles aria-hidden="true" /></CommonIconTile>
+      <div class="grid min-w-0 flex-1 gap-1">
+        <h3 id="deploy-provision-run" class="text-text text-lg font-semibold">
+          {{ t('deploy.provision.run.title', { server: run.serverName }) }}
+        </h3>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <CommonBadge :tone="runTone(run.state)" data-testid="deploy.provision.runState">{{
+            t(`deploy.provision.runState.${run.state}`)
+          }}</CommonBadge>
+          <CommonChip v-if="page.probe?.os">{{ page.probe.os.pretty }}</CommonChip>
+          <span class="text-text-3 text-xs" data-testid="deploy.provision.run.count">{{
+            t('deploy.provision.run.count', { n: finished, total: run.modules.length })
+          }}</span>
+          <span class="text-text-3 text-xs">{{ formatDateTime(run.startedAt) }}</span>
+        </div>
+      </div>
       <CommonButton
         v-if="!final"
-        size="sm"
         variant="outline"
-        class="ml-auto"
         :disabled-reason="runsOff"
         data-testid="deploy.provision.cancel"
         @click="runs.cancel()"
@@ -117,12 +147,19 @@ const linkEnvironments = (): void =>
         >{{ off }}</span
       >
     </header>
+    <CommonProgress
+      v-if="!final"
+      :model-value="progress"
+      class="h-1.5"
+      :aria-label="t('deploy.provision.run.progress', { n: progress })"
+    />
     <p
       v-if="run.state === 'waitingGuard'"
-      class="bg-warning-soft text-text rounded-[var(--suite-radius-card)] px-3 py-2 text-sm"
+      class="bg-info-soft text-info flex items-center gap-2 rounded-[10px] px-3 py-2 text-sm font-medium"
       role="status"
       data-testid="deploy.provision.guard"
     >
+      <ShieldCheck class="size-4 shrink-0" aria-hidden="true" />
       {{
         t('deploy.provision.run.guard', {
           login: page.server?.user ?? '',
@@ -225,25 +262,51 @@ const linkEnvironments = (): void =>
         >
       </div>
     </section>
-    <div class="grid min-h-0 grid-cols-[16rem_minmax(0,1fr)] gap-3">
-      <ol class="grid content-start gap-0.5" :aria-label="t('deploy.provision.modules')">
-        <li
-          v-for="module in run.modules"
-          :key="module.id"
-          class="flex items-center gap-2 rounded-md px-2 py-1 text-xs"
-          :class="module.id === run.currentModule ? 'bg-surface-3' : ''"
-          :data-state="module.state"
-          :data-testid="`deploy.provision.runModule.${module.id}`"
-        >
-          <span class="text-text min-w-0 flex-1 truncate">{{
-            t(`deploy.provision.module.${module.id}`)
-          }}</span>
-          <StatusPill
-            :tone="runModuleTone(module.state)"
-            :label="t(`deploy.provision.runModuleState.${module.state}`)"
-          />
-        </li>
-      </ol>
+    <div class="grid min-h-0 gap-3 lg:grid-cols-[18rem_minmax(0,1fr)]">
+      <CommonCard class="content-start px-2 py-2">
+        <ol class="grid content-start gap-0.5" :aria-label="t('deploy.provision.modules')">
+          <li
+            v-for="module in run.modules"
+            :key="module.id"
+            class="flex min-h-[38px] items-center gap-3 rounded-[10px] px-2.5 py-1.5 text-sm"
+            :class="module.id === run.currentModule ? 'bg-info-soft' : ''"
+            :data-state="module.state"
+            :data-testid="`deploy.provision.runModule.${module.id}`"
+          >
+            <span
+              class="grid size-[22px] shrink-0 place-items-center rounded-full"
+              :class="{
+                'bg-success-soft text-success': DONE.has(module.state),
+                'bg-danger-soft text-danger': module.state === 'failed' || module.state === 'reverted',
+                'text-info': module.state === 'running' || module.state === 'waitingGuard',
+                'border-line-strong border-[1.5px]': module.state === 'pending',
+                'bg-neutral-soft':
+                  module.state === 'off' || module.state === 'stopped' || module.state === 'cancelled',
+              }"
+              aria-hidden="true"
+            >
+              <Check v-if="DONE.has(module.state)" class="size-3" />
+              <X v-else-if="module.state === 'failed' || module.state === 'reverted'" class="size-3" />
+              <LoaderCircle
+                v-else-if="module.state === 'running' || module.state === 'waitingGuard'"
+                class="size-[18px] animate-spin motion-reduce:animate-none"
+              />
+            </span>
+            <span
+              class="min-w-0 flex-1 truncate"
+              :class="
+                module.state === 'pending' || module.state === 'off' ? 'text-text-3' : 'text-text font-medium'
+              "
+              >{{ t(`deploy.provision.module.${module.id}`) }}</span
+            >
+            <CommonBadge
+              v-if="module.state !== 'pending' && module.state !== 'running'"
+              :tone="runModuleTone(module.state)"
+              >{{ t(`deploy.provision.runModuleState.${module.state}`) }}</CommonBadge
+            >
+          </li>
+        </ol>
+      </CommonCard>
       <JobView v-if="jobs.jobId !== null" embedded />
     </div>
   </section>
