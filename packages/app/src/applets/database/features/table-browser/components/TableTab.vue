@@ -19,6 +19,7 @@ import { gridLabels } from '#app/shared/grid/labels';
 import { useShellInternal } from '#app/shell/use-shell';
 import { confirmDiscard } from '../composables/discard';
 import { setMenuSource } from '../composables/editing';
+import { enumTone } from '../composables/enum-tone';
 import { formatCount } from '../composables/format';
 import { useTableBrowserStore } from '../stores/table-tabs';
 import type { TablePayload } from '../types';
@@ -78,6 +79,10 @@ const labels = computed<GridLabels>(() =>
 // Foreign-key columns get the picker as their editor (database 1.x §3.1).
 const pickerColumns = computed(() => [...foreignKeys.pickerColumns.value]);
 const pickerLabels = computed(() => foreignKeyLabels(t, 'tableBrowser.foreignKeys.picker'));
+// UI-21 (board NebTable): an enum column's values show as status badges.
+const enumColumns = computed(() =>
+  controller.gridColumns.value.filter((column) => (column.enumValues?.length ?? 0) > 0).map((c) => c.key),
+);
 
 const pending = computed(() => edits.pending.value);
 const hasStructure = computed(() => shell.commands.exists('structure.open'));
@@ -265,6 +270,19 @@ onBeforeUnmount(() => {
           @follow-fk="editing.onFollowFk"
           @open-cell="shell.commands.exists('rowDetail.toggle') && shell.commands.execute('rowDetail.toggle')"
         >
+          <template v-for="key in enumColumns" :key="key" #[`cell-${key}`]="{ value }">
+            <CommonBadge
+              v-if="typeof value === 'string' && value !== ''"
+              :tone="enumTone(value)"
+              class="max-w-full"
+              translate="no"
+              data-testid="tableBrowser.enumBadge"
+              ><span class="truncate">{{ value }}</span></CommonBadge
+            >
+            <span v-else-if="value === null" data-cell class="grid-value is-null">{{
+              settings.get('grid.nullText')
+            }}</span>
+          </template>
           <template v-for="key in pickerColumns" :key="key" #[`editor-${key}`]="editor">
             <FkCellEditor :editor="editor" :foreign-keys="foreignKeys" :labels="pickerLabels" />
           </template>
