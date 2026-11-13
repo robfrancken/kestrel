@@ -102,7 +102,7 @@ const id = (change: ImportChange): string =>
         </ul>
       </section>
       <CommonDialogFooter>
-        <CommonButton variant="outline" data-testid="settings.import.cancel" @click="emit('cancel')">{{
+        <CommonButton variant="secondary" data-testid="settings.import.cancel" @click="emit('cancel')">{{
           t('settings.import.preview.cancel')
         }}</CommonButton>
         <CommonButton data-testid="settings.import.apply" @click="emit('apply')">{{

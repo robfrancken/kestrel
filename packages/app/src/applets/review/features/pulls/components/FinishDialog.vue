@@ -455,7 +455,7 @@ const links = computed(() => {
           }}
           <template v-if="preview.unapprove">{{ t('review.finish.unapprove') }}</template>
         </p>
-        <CommonButton variant="outline" data-testid="review.finish.close" @click="open = false">{{
+        <CommonButton variant="secondary" data-testid="review.finish.close" @click="open = false">{{
           submission?.state === 'posted' ? t('review.finish.done') : t('review.finish.cancel')
         }}</CommonButton>
         <CommonButton

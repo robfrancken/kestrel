@@ -167,7 +167,7 @@ async function save(overwrite: boolean): Promise<void> {
           {{ busyReason }}
         </p>
         <CommonButton
-          variant="outline"
+          variant="secondary"
           data-testid="settings.themes.importDialog.cancel"
           @click="emit('close')"
         >

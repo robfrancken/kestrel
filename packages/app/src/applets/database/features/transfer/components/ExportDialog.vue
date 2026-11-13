@@ -220,7 +220,7 @@ async function start(): Promise<void> {
           </p>
           <CommonButton
             type="button"
-            variant="outline"
+            variant="secondary"
             data-testid="transfer.export.cancel"
             @click="ui.close()"
             >{{ t('transfer.cancel') }}</CommonButton

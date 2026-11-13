@@ -39,7 +39,8 @@ const busy = computed(() => service.value !== null && store.busy.has(service.val
 const why = computed(() => {
   const shown = service.value;
   if (shown === null) return undefined;
-  if (data.value && typed.value !== shown.id) return t('sites.native.removeDialog.why.typed', { id: shown.id });
+  if (data.value && typed.value !== shown.id)
+    return t('sites.native.removeDialog.why.typed', { id: shown.id });
   return busy.value ? t('sites.native.why.busy') : undefined;
 });
 
@@ -84,7 +85,7 @@ function submit(): void {
       </form>
       <CommonDialogFooter>
         <CommonButton
-          variant="ghost"
+          variant="secondary"
           data-testid="sites.native.remove.cancel"
           @click="store.removing = null"
           >{{ t('sites.native.removeDialog.cancel') }}</CommonButton

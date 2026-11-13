@@ -361,7 +361,7 @@ const toolAlert = computed(() => {
           </p>
           <CommonButton
             type="button"
-            variant="outline"
+            variant="secondary"
             data-testid="transfer.restore.cancel"
             @click="ui.close()"
             >{{ t('transfer.cancel') }}</CommonButton

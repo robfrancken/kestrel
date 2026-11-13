@@ -360,7 +360,7 @@ async function copy(): Promise<void> {
 
       <CommonDialogFooter>
         <template v-if="live">
-          <CommonButton variant="ghost" data-testid="sites.share.close" @click="store.close()">{{
+          <CommonButton variant="secondary" data-testid="sites.share.close" @click="store.close()">{{
             t('sites.share.close')
           }}</CommonButton>
           <CommonButton variant="destructive" data-testid="sites.share.stop" @click="store.stop(site.id)">{{
@@ -368,7 +368,7 @@ async function copy(): Promise<void> {
           }}</CommonButton>
         </template>
         <template v-else>
-          <CommonButton variant="ghost" data-testid="sites.share.cancel" @click="store.close()">{{
+          <CommonButton variant="secondary" data-testid="sites.share.cancel" @click="store.close()">{{
             t('sites.share.cancel')
           }}</CommonButton>
           <CommonButton :disabled-reason="startWhy" data-testid="sites.share.start" @click="start">{{

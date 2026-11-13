@@ -381,12 +381,10 @@
       "folderPath": "Folder path",
       "noFolder": "Choose the folder the site lives in.",
       "detecting": "Looking at the folder…",
-      "found": "{brand} found: {what}",
       "docroot": "serves {docroot}",
-      "constraint": "PHP {constraint}",
       "name": "Name",
       "php": "PHP",
-      "processes": "Processes",
+      "processes": "Starts with the site",
       "noProcesses": "{brand} can’t tell how to serve this folder yet.",
       "cancel": "Cancel",
       "submit": "Add site",
@@ -396,7 +394,10 @@
         "noName": "Give the site a name of 1 to 200 characters.",
         "saving": "Wait while the site is added.",
         "noProcesses": "Nothing to start: no process was found for this folder. Add the site, then add its processes."
-      }
+      },
+      "foundTitle": "What {applet.sites} found",
+      "phpFound": "PHP",
+      "viteFound": "Vite"
     },
     "error": {
       "load": "Sites couldn’t be loaded",

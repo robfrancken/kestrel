@@ -75,7 +75,7 @@ function onOpenChange(open: boolean): void {
         <CommonDialogFooter>
           <CommonButton
             type="button"
-            variant="outline"
+            variant="secondary"
             data-testid="snippets.import.cancel"
             @click="emit('cancel')"
           >

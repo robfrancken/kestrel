@@ -313,7 +313,7 @@ const portText = (port: SiteServicePort): string =>
         </ul>
         <CommonDialogFooter>
           <CommonButton
-            variant="ghost"
+            variant="secondary"
             data-testid="sites.services.lanConfirm.cancel"
             @click="store.lanConfirm = null"
             >{{ t('sites.services.lan.cancel') }}</CommonButton
