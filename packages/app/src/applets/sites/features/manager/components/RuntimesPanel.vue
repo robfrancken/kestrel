@@ -1,17 +1,6 @@
 <script setup lang="ts">
-import type { ManagedRuntime, ManagedRuntimeKind } from '@suite/contracts';
-import {
-  Cloud,
-  Cpu,
-  Database,
-  Download,
-  Layers,
-  Mail,
-  ShieldCheck,
-  Trash2,
-  Zap,
-  type LucideIcon,
-} from '@lucide/vue';
+import type { ManagedRuntime } from '@suite/contracts';
+import { Cpu, Download, ShieldCheck, Trash2 } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
@@ -23,7 +12,6 @@ import {
   CommonDialogTitle,
   CommonIconTile,
   CommonProgress,
-  type CommonStatusTone,
 } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -33,6 +21,7 @@ import {
   installPercent,
   installText,
   megabytes,
+  RUNTIME_TILES,
   runtimeGroups,
   runtimeKey,
   runtimeName,
@@ -59,18 +48,6 @@ function removeWhy(runtime: ManagedRuntime): string | undefined {
   if (runtime.inUse) return t('sites.runtimes.inUseHint');
   return store.removing === runtimeKey(runtime) ? t('sites.runtimes.why.removing') : undefined;
 }
-
-/** Each kind's tile (UI design pass v2, board OutRuntimes). */
-const KIND_TILES: Readonly<Record<ManagedRuntimeKind, { icon: LucideIcon; tone: CommonStatusTone }>> = {
-  php: { icon: Cpu, tone: 'info' },
-  node: { icon: Zap, tone: 'success' },
-  mysql: { icon: Database, tone: 'warning' },
-  mariadb: { icon: Database, tone: 'warning' },
-  postgres: { icon: Database, tone: 'info' },
-  redis: { icon: Layers, tone: 'danger' },
-  mailpit: { icon: Mail, tone: 'info' },
-  cloudflared: { icon: Cloud, tone: 'warning' },
-};
 
 /** Its size on disk, or where a download comes from; whether it's installed or in use is the badge. */
 function details(runtime: ManagedRuntime): string {
@@ -114,8 +91,8 @@ function update(runtime: ManagedRuntime): void {
               :data-testid="id(runtime)"
             >
               <div class="flex items-center gap-3">
-                <CommonIconTile :size="32" :tone="KIND_TILES[runtime.kind].tone"
-                  ><component :is="KIND_TILES[runtime.kind].icon" aria-hidden="true"
+                <CommonIconTile :size="32" :tone="RUNTIME_TILES[runtime.kind].tone"
+                  ><component :is="RUNTIME_TILES[runtime.kind].icon" aria-hidden="true"
                 /></CommonIconTile>
                 <div class="grid min-w-0 flex-1 justify-items-start gap-1">
                   <p class="text-text text-sm font-medium">{{ runtimeName(t, runtime) }}</p>
