@@ -85,7 +85,7 @@ function create(): void {
         <CommonDialogFooter>
           <CommonButton
             type="button"
-            variant="outline"
+            variant="secondary"
             data-testid="users.new.cancel"
             @click="emit('close')"
             >{{ t('users.cancel') }}</CommonButton

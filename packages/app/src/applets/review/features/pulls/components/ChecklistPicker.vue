@@ -179,7 +179,7 @@ function useCustom(): void {
         </div>
       </div>
       <CommonDialogFooter>
-        <CommonButton variant="outline" data-testid="review.explore.cancel" @click="exploreOpen = false">{{
+        <CommonButton variant="secondary" data-testid="review.explore.cancel" @click="exploreOpen = false">{{
           t('review.explore.cancel')
         }}</CommonButton>
         <CommonButton :disabled-reason="exploreWhy" data-testid="review.explore.use" @click="useExplore">{{
@@ -217,7 +217,7 @@ function useCustom(): void {
       </div>
       <CommonDialogFooter>
         <CommonButton
-          variant="outline"
+          variant="secondary"
           data-testid="review.checklist.customCancel"
           @click="customOpen = false"
           >{{ t('review.checklist.customCancel') }}</CommonButton

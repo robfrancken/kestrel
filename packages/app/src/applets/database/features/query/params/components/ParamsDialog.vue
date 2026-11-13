@@ -219,7 +219,7 @@ function focusFirst(event: Event): void {
           >
             {{ runBlocked }}
           </p>
-          <CommonButton type="button" variant="outline" data-testid="query.params.cancel" @click="cancel">{{
+          <CommonButton type="button" variant="secondary" data-testid="query.params.cancel" @click="cancel">{{
             t('query.params.cancel')
           }}</CommonButton>
           <CommonButton

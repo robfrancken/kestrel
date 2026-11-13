@@ -273,7 +273,7 @@ async function submit(andStart: boolean): Promise<void> {
         </template>
       </form>
       <CommonDialogFooter>
-        <CommonButton variant="ghost" data-testid="sites.add.cancel" @click="close">{{
+        <CommonButton variant="secondary" data-testid="sites.add.cancel" @click="close">{{
           t('sites.add.cancel')
         }}</CommonButton>
         <CommonButton
@@ -283,12 +283,9 @@ async function submit(andStart: boolean): Promise<void> {
           @click="submit(true)"
           >{{ t('sites.add.submitAndStart') }}</CommonButton
         >
-        <CommonButton
-          :disabled-reason="why.submit"
-          data-testid="sites.add.submit"
-          @click="submit(false)"
-          >{{ t('sites.add.submit') }}</CommonButton
-        >
+        <CommonButton :disabled-reason="why.submit" data-testid="sites.add.submit" @click="submit(false)">{{
+          t('sites.add.submit')
+        }}</CommonButton>
       </CommonDialogFooter>
     </CommonDialogContent>
   </CommonDialog>

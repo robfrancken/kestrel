@@ -130,7 +130,7 @@ function edit(): void {
       </div>
       <CommonDialogFooter v-if="!ui.opening.error">
         <CommonButton
-          variant="outline"
+          variant="secondary"
           data-testid="connections.opening.cancel"
           @click="cancelOpening(ctx)"
           >{{ t('connections.opening.cancel') }}</CommonButton

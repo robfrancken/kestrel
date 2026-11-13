@@ -248,7 +248,7 @@ async function save(): Promise<void> {
         {{ t('code.targetDialog.unread') }}
       </p>
       <CommonDialogFooter>
-        <CommonButton variant="outline" data-testid="code.targetDialog.cancel" @click="close">{{
+        <CommonButton variant="secondary" data-testid="code.targetDialog.cancel" @click="close">{{
           t('code.targetDialog.cancel')
         }}</CommonButton>
         <CommonButton :disabled-reason="saveWhy" data-testid="code.targetDialog.save" @click="save">{{

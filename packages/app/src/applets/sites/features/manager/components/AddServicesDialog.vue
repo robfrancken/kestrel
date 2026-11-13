@@ -115,15 +115,12 @@ async function copy(): Promise<void> {
       </dl>
       <CommonDialogFooter>
         <template v-if="env === null">
-          <CommonButton variant="ghost" data-testid="sites.services.add.cancel" @click="open = false">{{
+          <CommonButton variant="secondary" data-testid="sites.services.add.cancel" @click="open = false">{{
             t('sites.services.add.cancel')
           }}</CommonButton>
-          <CommonButton
-            :disabled-reason="why"
-            data-testid="sites.services.add.submit"
-            @click="submit"
-            >{{ t('sites.services.add.submit') }}</CommonButton
-          >
+          <CommonButton :disabled-reason="why" data-testid="sites.services.add.submit" @click="submit">{{
+            t('sites.services.add.submit')
+          }}</CommonButton>
         </template>
         <template v-else>
           <CommonButton variant="outline" data-testid="sites.services.env.copy" @click="copy">

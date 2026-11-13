@@ -110,7 +110,7 @@ describe('import wizard', () => {
     // Step 2: candidates with checkboxes, engine, host and warnings; unsupported ones disabled with the reason.
     await waitFor('import-connections.candidate.tp-1');
     expect(primaries()).toEqual(['import-connections.next']);
-    expect(byTestId('import-connections.cancel')?.getAttribute('data-variant')).toBe('outline');
+    expect(byTestId('import-connections.cancel')?.getAttribute('data-variant')).toBe('secondary');
     expect(byTestId('import-connections.candidate.tp-1')?.textContent).toContain('analytics.example.com');
     expect(byTestId('import-connections.candidate.tp-2')?.textContent).toContain('keychain');
     expect(byTestId('import-connections.candidate.tp-2')?.querySelector('ul.text-warning')).not.toBeNull();

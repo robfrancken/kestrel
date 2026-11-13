@@ -53,14 +53,14 @@ describe('the scratchpad header', () => {
   it('labels the level "Changes to data", with the three answers', async () => {
     app = await mountCode();
     await openScratchpad(app, 'users');
-    const group = await waitFor('code.level.group');
+    const group = (await waitFor('code.level.group')).querySelector('[role="radiogroup"]')!;
     const label = group.getAttribute('aria-labelledby') ?? '';
     expect(document.getElementById(label)?.textContent?.trim()).toBe('Changes to data');
     const segments = [...group.querySelectorAll<HTMLElement>('[role="radio"]')];
-    expect(segments.map((segment) => [segment.dataset['level'], segment.textContent?.trim()])).toEqual([
-      ['write', 'Kept'],
-      ['dryRun', 'Rolled back'],
-      ['readOnly', 'Blocked'],
+    expect(segments.map((segment) => [segment.dataset['testid'], segment.textContent?.trim()])).toEqual([
+      ['code.level.write', 'Kept'],
+      ['code.level.dryRun', 'Rolled back'],
+      ['code.level.readOnly', 'Blocked'],
     ]);
     await chooseLevel('dryRun');
     await until(() => shownLevel() === 'dryRun');
