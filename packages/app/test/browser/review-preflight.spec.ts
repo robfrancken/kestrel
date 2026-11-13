@@ -67,7 +67,7 @@ test("tests #134's own checkboxes under their heading, and says it's your own pu
   await expect(page.getByTestId('review.preflight.rules')).toBeHidden();
   const toggle = page.getByTestId('review.checklist.pullSteps');
   await expect(toggle).toHaveAttribute('data-state', 'checked');
-  await expect(page.getByTestId('review.session.startCard')).toContainText('Add its 2 checkboxes as steps');
+  await expect(page.getByTestId('review.session.pullSteps')).toContainText('2 checkboxes in its description');
   await expect(page.getByTestId('review.session.startCard')).toContainText(
     'Out-of-stock products say Back soon',
   );
