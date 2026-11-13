@@ -8,14 +8,18 @@ import {
   type SyncSecretsMode,
 } from '@suite/contracts';
 import {
+  CommonBadge,
   CommonButton,
-  CommonCheckbox,
+  CommonCard,
+  CommonChip,
+  CommonIconTile,
   CommonInput,
   CommonLabel,
   CommonRadioGroup,
   CommonRadioGroupItem,
+  CommonSwitch,
 } from '@suite/ui-kit';
-import { FolderOpen, GitBranch, RefreshCw } from '@lucide/vue';
+import { Cloud, FolderOpen, GitBranch, KeyRound, RefreshCw } from '@lucide/vue';
 import { computed, onMounted, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -28,7 +32,9 @@ import SyncReview from './SyncReview.vue';
 
 // Settings → Sync (WP 5.20 plan §3.9): where sync goes and what that transport may do, what syncs, the secrets mode and
 // a write-only passphrase, the status with Sync now and Turn off, and the review list. The path, host and branch come
-// from the core and show as text only.
+// from the core and show as text only. Settings v2 (board SetSync): the status is a card (a cloud tile, when it last
+// synced, the folder as a chip, an On badge, Sync now); what syncs is switch rows in a card; where it goes and the
+// passwords are cards of their own.
 
 const shell = useShell();
 const { t } = useI18n();
@@ -184,21 +190,33 @@ const sentence = computed(() => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-8" data-testid="sync.section">
-    <p class="text-text-2 text-sm" data-testid="sync.intro">{{ t('sync.intro') }}</p>
+  <div class="flex flex-col gap-4" data-testid="sync.section">
     <ErrorBlock v-if="sync.error.value" :error="sync.error.value" />
 
-    <section class="flex flex-col gap-2" data-testid="sync.status">
-      <h4 class="text-text text-sm font-medium">{{ t('sync.state.label') }}</h4>
-      <p class="text-sm" role="status" data-testid="sync.state">{{ stateLabel }}</p>
+    <CommonCard class="gap-3 p-4" data-testid="sync.status">
+      <div class="flex flex-wrap items-center gap-3.5">
+        <CommonIconTile :tone="on ? 'info' : undefined" :size="40"
+          ><Cloud aria-hidden="true"
+        /></CommonIconTile>
+        <div class="min-w-0 flex-1">
+          <p v-if="on && status" class="text-text m-0 font-semibold" data-testid="sync.lastSync">
+            {{
+              status.lastSyncAt
+                ? t('sync.status.lastSync', { at: formatDateTime(status.lastSyncAt) })
+                : t('sync.status.never')
+            }}
+          </p>
+          <div class="mt-1 flex flex-wrap items-center gap-1.5">
+            <CommonChip v-if="on && status?.target" mono class="max-w-full" translate="no"
+              ><span class="truncate">{{ status.target.path }}</span></CommonChip
+            >
+            <CommonBadge :tone="on ? 'success' : 'neutral'" role="status" data-testid="sync.state">{{
+              stateLabel
+            }}</CommonBadge>
+          </div>
+        </div>
+      </div>
       <template v-if="on && status">
-        <p class="text-text-2 text-sm" data-testid="sync.lastSync">
-          {{
-            status.lastSyncAt
-              ? t('sync.status.lastSync', { at: formatDateTime(status.lastSyncAt) })
-              : t('sync.status.never')
-          }}
-        </p>
         <p v-if="status.skipped > 0" class="text-text-2 text-sm" data-testid="sync.skipped">
           {{ t('sync.status.skipped', { count: status.skipped }, status.skipped) }}
         </p>
@@ -212,12 +230,12 @@ const sentence = computed(() => {
           >
             <RefreshCw />{{ sync.running.value ? t('sync.nowRunning') : t('sync.now') }}
           </CommonButton>
-          <CommonButton variant="outline" data-testid="sync.turnOff" @click="turnOff">{{
+          <CommonButton variant="ghost" data-testid="sync.turnOff" @click="turnOff">{{
             t('sync.turnOff.button')
           }}</CommonButton>
         </div>
       </template>
-    </section>
+    </CommonCard>
 
     <section v-if="!on" class="flex flex-wrap gap-2" data-testid="sync.choose">
       <CommonButton variant="outline" data-testid="sync.chooseFolder" @click="choose('folder')">
@@ -229,8 +247,10 @@ const sentence = computed(() => {
     </section>
 
     <template v-if="on && status?.target">
-      <section class="flex flex-col gap-1" data-testid="sync.target">
-        <h4 class="text-text text-sm font-medium">{{ t('sync.target.heading') }}</h4>
+      <CommonCard class="gap-1 p-4" data-testid="sync.target">
+        <h4 class="text-text m-0 flex items-center gap-2 text-sm font-semibold">
+          <FolderOpen class="text-text-3 size-4 shrink-0" aria-hidden="true" />{{ t('sync.target.heading') }}
+        </h4>
         <p class="text-text-2 text-xs">{{ t(`sync.target.${status.target.kind}`) }}</p>
         <p class="font-mono text-sm break-all" translate="no" data-testid="sync.target.path">
           {{ status.target.path }}
@@ -244,23 +264,33 @@ const sentence = computed(() => {
           {{ t('sync.target.gitBranch', { branch: status.git.branch }) }}
         </p>
         <p class="text-text-2 text-sm" data-testid="sync.target.sentence">{{ sentence }}</p>
-      </section>
+      </CommonCard>
 
-      <section class="flex flex-col gap-2" data-testid="sync.scopes">
-        <h4 class="text-text text-sm font-medium">{{ t('sync.scopes.heading') }}</h4>
-        <div v-for="scope in SYNC_SCOPES" :key="scope" class="flex items-center gap-2">
-          <CommonCheckbox
+      <CommonCard class="gap-0 px-4 py-1" data-testid="sync.scopes">
+        <h4 class="text-text m-0 flex items-center gap-2 pt-3 pb-1 text-sm font-semibold">
+          <RefreshCw class="text-text-3 size-4 shrink-0" aria-hidden="true" />{{ t('sync.scopes.heading') }}
+        </h4>
+        <div
+          v-for="scope in SYNC_SCOPES"
+          :key="scope"
+          class="border-line-faint flex items-center gap-3 border-b py-3 last:border-b-0"
+        >
+          <CommonLabel :for="`sync-scope-${scope}`" class="flex-1">{{
+            t(`sync.scopes.${scope}`)
+          }}</CommonLabel>
+          <CommonSwitch
             :id="`sync-scope-${scope}`"
             :model-value="status.scopes.includes(scope)"
             :data-testid="`sync.scope.${scope}`"
-            @update:model-value="(value: boolean | 'indeterminate') => toggleScope(scope, value === true)"
+            @update:model-value="(value: boolean) => toggleScope(scope, value)"
           />
-          <CommonLabel :for="`sync-scope-${scope}`">{{ t(`sync.scopes.${scope}`) }}</CommonLabel>
         </div>
-      </section>
+      </CommonCard>
 
-      <section class="flex flex-col gap-3" data-testid="sync.secrets">
-        <h4 class="text-text text-sm font-medium">{{ t('sync.secrets.heading') }}</h4>
+      <CommonCard class="gap-3 p-4" data-testid="sync.secrets">
+        <h4 class="text-text m-0 flex items-center gap-2 text-sm font-semibold">
+          <KeyRound class="text-text-3 size-4 shrink-0" aria-hidden="true" />{{ t('sync.secrets.heading') }}
+        </h4>
         <CommonRadioGroup
           :model-value="status.secrets"
           class="grid gap-2"
@@ -317,7 +347,7 @@ const sentence = computed(() => {
             >
           </div>
         </div>
-      </section>
+      </CommonCard>
 
       <SyncReview
         :items="sync.items.value"
