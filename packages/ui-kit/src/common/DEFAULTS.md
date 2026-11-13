@@ -32,7 +32,10 @@ test checks them (`expectWrapperDefaults`). Pass the prop, or a class, to overri
 
 The customized `CommonButton` and `CommonBadge` (marked `// customized`) draw their variants on the ladder: outline,
 secondary and ghost on `surface-3` and `line-strong`, and destructive as a soft danger fill (`src/lib/variants.ts`),
-never white on red. Colours shadcn-vue hard-codes inside `src/ui` (the dialog, alert-dialog, sheet and drawer scrims,
+never white on red. The customized `CommonCard` draws the v2 card of the UI design pass (§1b: radius 14 px, a
+hairline ring and a soft shadow; `CARD_V2` in `src/lib/variants.ts`), and `CommonTabsList` takes `variant="segmented"`
+(a grey track with the current tab raised), which its `CommonTabsTrigger`s follow; without it, tabs keep the defaults
+above. Colours shadcn-vue hard-codes inside `src/ui` (the dialog, alert-dialog, sheet and drawer scrims,
 the slider thumb) and @unovis's chart greys are mapped onto tokens in `styles.css`; `test/raw-colors.e2e.ts` checks
 that nothing else draws a colour outside the theme.
 

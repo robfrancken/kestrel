@@ -16,6 +16,7 @@
 @source './ui';
 @source './common';
 @source './gallery';
+@source './lib';
 
 :root {
   /* UI tokens: shadcn's names, then the design language's (§2.2). Ladder rungs are aliased in @theme inline. */
@@ -64,7 +65,17 @@
   --danger-soft: #fdeaea;
   --neutral: #52525b;
   --neutral-soft: #f0f0f2;
+  --info: #1d4ed8;
+  --info-soft: #eff6ff;
+  --warning-inverse: #fbbf24; /* amber on the primary fill: the action pill's icon */
   --shadow: #0a0a0c1f;
+
+  /* Applet accents (UI design pass, principle 8): only for an applet's icon tiles, its charts and its selected icon. */
+  --applet-database: #4f46e5;
+  --applet-code: #7c3aed;
+  --applet-sites: #0d9488;
+  --applet-review: #0284c7;
+  --applet-deploy: #c026d3;
 
   /* Environment colours and cues (§3 item 5): badges draw -foreground on the colour; pills, washes, outlines. */
   --env-local: #71717a;
@@ -216,7 +227,17 @@
   --danger-soft: #f871711a;
   --neutral: #d4d4d8;
   --neutral-soft: #a1a1aa24;
+  --info: #93c5fd;
+  --info-soft: #60a5fa1a;
+  --warning-inverse: #b45309;
   --shadow: #00000099;
+
+  /* Applet accents (UI design pass, principle 8), lifted for the dark surface. */
+  --applet-database: #818cf8;
+  --applet-code: #a78bfa;
+  --applet-sites: #2dd4bf;
+  --applet-review: #38bdf8;
+  --applet-deploy: #e879f9;
 
   /* Environment colours and cues (§3 item 5): badges draw -foreground on the colour; pills, washes, outlines. */
   --env-local: #a1a1aa;
@@ -315,6 +336,14 @@
   --color-danger-soft: var(--danger-soft);
   --color-neutral: var(--neutral);
   --color-neutral-soft: var(--neutral-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-warning-inverse: var(--warning-inverse);
+  --color-applet-database: var(--applet-database);
+  --color-applet-code: var(--applet-code);
+  --color-applet-sites: var(--applet-sites);
+  --color-applet-review: var(--applet-review);
+  --color-applet-deploy: var(--applet-deploy);
   --color-shadow: var(--shadow);
   /*
    * The ladder's rungs (design-language design §2.2) that live on a shadcn token (THEME_LADDER), so bg-frame,

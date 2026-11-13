@@ -5,20 +5,19 @@ import { h } from 'vue';
 import { CommonButton } from '../button';
 import { CommonNotice } from '.';
 
-// UI design pass (UI-1b): at most one notice at the top of a page, a soft tint with a status dot, one sentence and at
-// most one button. No border, no icon.
+// UI design pass (UI-1b, the v2 alert strip of §1b): at most one notice at the top of a page, a soft tint with an icon
+// and one line in the tone's colour, and at most one button. No border.
 
 describe('CommonNotice', () => {
   it.each([
-    ['needsYou', 'bg-warning-soft', 'warning'],
-    ['failed', 'bg-danger-soft', 'danger'],
-    ['info', 'bg-neutral-soft', 'neutral'],
-  ] as const)('tints a %s notice and gives its dot the matching tone', (tone, tint, dotTone) => {
+    ['needsYou', 'bg-warning-soft', 'text-warning'],
+    ['failed', 'bg-danger-soft', 'text-danger'],
+    ['info', 'bg-neutral-soft', 'text-text-2'],
+  ] as const)('tints a %s notice and draws its icon and line in the tone', (tone, tint, text) => {
     const notice = mount(CommonNotice, { props: { tone }, slots: { default: () => 'The deploy failed.' } });
-    expect(notice.classes()).toContain(tint);
+    expect(notice.classes()).toEqual(expect.arrayContaining([tint, text]));
     expect(notice.classes().some((name) => name.startsWith('border'))).toBe(false);
-    expect(notice.get('[data-slot="status-line"]').attributes('data-tone')).toBe(dotTone);
-    expect(notice.find('svg').exists()).toBe(false);
+    expect(notice.get('[data-slot="notice-icon"]').attributes('aria-hidden')).toBe('true');
   });
 
   it('is an info notice by default, announced politely', () => {
