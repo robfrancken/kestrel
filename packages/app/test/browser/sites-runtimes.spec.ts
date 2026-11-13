@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
 import { openApp, test, type MockApp } from './_harness';
-import { siteTab } from './_harness/sites';
+import { openSitesPanel, siteTab } from './_harness/sites';
 
 // WP 13.15c (local sites Phase 3 plan §3.1, PR 4): the runtimes panel and the install actions, on the mock's `sites`
 // scenario (PHP 8.4, Node 22.21 and Postgres 18 installed, Postgres running) and `sites-nophp` (no PHP anywhere, so
@@ -36,7 +36,7 @@ async function openSites(
 }
 
 async function openRuntimes(page: Page): Promise<void> {
-  await page.getByTestId('sites.runtimes.open').click();
+  await openSitesPanel(page, 'runtimes');
   await expect(page.getByTestId('sites.runtimes.panel')).toBeVisible();
 }
 
@@ -174,8 +174,7 @@ test('Settings’ Get PHP opens the runtimes panel', async ({ page }) => {
 
 test('works from the keyboard alone', async ({ page }) => {
   await openSites(page);
-  await page.getByTestId('sites.runtimes.open').focus();
-  await page.keyboard.press('Enter');
+  await openSitesPanel(page, 'runtimes');
   await expect(page.getByTestId('sites.runtimes.panel')).toBeVisible();
   await row(page, 'php-8.5.8.install').focus();
   await page.keyboard.press('Enter');

@@ -117,6 +117,12 @@ export async function openMenu(testId = 'sites.header.more'): Promise<void> {
   await flushPromises();
 }
 
+/** Picks one of the sidebar's ··· menu items: Runtimes, Native services or System integration (UI-12 item 5). */
+export async function sidebarMenuItem(testId: string): Promise<void> {
+  await openMenu('sites.sidebar.more');
+  await click(testId);
+}
+
 /** Picks one of the shown site's ··· menu items (Restart, Share…, Run a branch…, …). */
 export async function menuItem(testId: string): Promise<void> {
   await openMenu();

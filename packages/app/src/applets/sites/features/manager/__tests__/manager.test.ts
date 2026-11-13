@@ -93,8 +93,11 @@ describe('the site view', () => {
     await showSites(app);
     await click(`sites.sidebar.site.${SITE_IDS.api}`);
     await until(() => textOf('sites.process.web.state') === 'Crashed', 15_000);
-    await until(() => textOf('sites.process.web.lastLines').includes('Fatal error'));
     expect(textOf('sites.process.web')).toContain('Keeps crashing');
+    // UI-12 item 7: the last lines wait under the row's Details.
+    expect(byTestId('sites.process.web.lastLines')).toBeNull();
+    await click('sites.process.web.details.toggle');
+    await until(() => textOf('sites.process.web.lastLines').includes('Fatal error'));
     expect(byTestId('sites.process.web.restart')).not.toBeNull();
   });
 

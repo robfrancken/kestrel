@@ -2,7 +2,17 @@ import { X509Certificate } from 'node:crypto';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { byTestId, click, mountSites, showSites, textOf, until, waitFor, type TestApp } from './helpers';
+import {
+  byTestId,
+  click,
+  mountSites,
+  showSites,
+  sidebarMenuItem,
+  textOf,
+  until,
+  waitFor,
+  type TestApp,
+} from './helpers';
 
 // WP 13.16e (local sites Phase 3 plan §3.2, PR 9): the System integration panel on the mock's `sites` scenario, where
 // `.test` names go through macOS's resolver file, the CA into the login keychain, and Linux's ports through a sysctl
@@ -31,7 +41,7 @@ function watchParams(target: TestApp, method: string): unknown[] {
 
 async function openPanel(target: TestApp): Promise<void> {
   await showSites(target);
-  await click('sites.system.open');
+  await sidebarMenuItem('sites.system.open');
   await waitFor('sites.system.panel');
   await until(() => byTestId('sites.system.testNames.state') !== null);
 }
