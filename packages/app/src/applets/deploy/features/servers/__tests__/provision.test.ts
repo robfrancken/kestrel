@@ -187,6 +187,11 @@ describe('the plan', () => {
     await click('deploy.provision.plan');
     await waitFor('deploy.provision.planView');
     const shown = useProvisionStore().plan;
+    // UI design pass v2 (board OrbProvision): one Run on <server>; the firewall's step warns it can lock you out.
+    expect(textOf('deploy.provision.apply')).toBe(`Run on ${shown?.serverName}`);
+    if (shown?.modules.find((module) => module.id === 'firewall')?.state === 'apply')
+      expect(textOf('deploy.provision.module.firewall.lockout')).toBe('Could lock you out');
+    expect(textOf('deploy.provision.applyHint')).toContain(shown?.serverName ?? '');
     const applied = watchParams(app, 'deploy.provision.apply');
     await click('deploy.provision.apply');
     await click('projects.confirm.run');

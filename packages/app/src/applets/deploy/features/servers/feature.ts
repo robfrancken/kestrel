@@ -19,6 +19,10 @@ export interface ServerPagePayload {
   jobId?: string | null;
   /** Opens the Provision tab at this run (a provisioning run's notification): read only, never continued. */
   provisionId?: string | null;
+  /** `backups`: the environment's Backups and heartbeats page (board OrbBackups), with "← <environment>" back. */
+  section?: 'backups' | null;
+  /** The environment the page was opened from. */
+  from?: { environmentKey: string; name: string } | null;
 }
 
 export default defineFeature({

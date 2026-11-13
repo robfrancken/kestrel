@@ -13,8 +13,8 @@ import { useDeployUiStore } from '../stores/ui';
 
 // The environment's page header (deploy applet design §4.1; UI design pass, board OrbEnv): its name, what is live in
 // a sentence (the live release's commit or branch, who deployed it and when), Deploy <branch> as the one main button,
-// and a ··· menu for Roll back…, Run checks and the .env page (board OrbEnvFile). While they're off, a line under the status says why (UI clarity, pass
-// 2).
+// and a ··· menu for Roll back…, Run checks, the .env page (board OrbEnvFile) and Backups and heartbeats
+// (OrbBackups). While they're off, a line under the status says why (UI clarity, pass 2).
 const props = defineProps<{
   target: DeployTarget;
   releases: ServerReleases | null;
@@ -45,6 +45,16 @@ const liveText = computed(() => {
   return release.by ? t('deploy.toolbar.liveBy', params) : t('deploy.toolbar.live', params);
 });
 const branch = computed(() => props.target.settings?.branch ?? null);
+
+/** The Backups and heartbeats page of the environment's Server (board OrbBackups). */
+function openBackups(): void {
+  const server = props.target.server;
+  if (server === null) return;
+  ui.openServer(server.id, {
+    section: 'backups',
+    from: { environmentKey: props.target.environmentKey, name: envName.value },
+  });
+}
 
 /** Runs a command on this environment, as a hand-off envelope (deploy.deploy is a catalogue hand-off). */
 const run = (id: string): void =>
@@ -90,6 +100,12 @@ const run = (id: string): void =>
         data-testid="deploy.toolbar.envFile"
         @select="ui.select(target.environmentKey, 'environment')"
         >{{ t('deploy.toolbar.envFile') }}</CommonDropdownMenuItem
+      >
+      <CommonDropdownMenuItem
+        v-if="target.server"
+        data-testid="deploy.toolbar.backups"
+        @select="openBackups"
+        >{{ t('deploy.toolbar.backups') }}</CommonDropdownMenuItem
       >
     </template>
   </CommonPageHeader>

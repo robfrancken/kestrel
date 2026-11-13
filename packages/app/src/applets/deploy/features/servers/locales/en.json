@@ -15,7 +15,7 @@
         "audit": "Audit",
         "activity": "Activity"
       },
-      "refresh": "Refresh",
+      "refresh": "Run checks",
       "probedAt": "Read {time}",
       "missing": "This server is no longer saved.",
       "notRead": "This server hasn’t been read yet. Refresh reads it.",
@@ -44,19 +44,32 @@
         "memoryLabel": "Memory",
         "diskLabel": "Disk",
         "privilegeLabel": "Access",
-        "phpLabel": "PHP",
-        "servicesLabel": "Services",
-        "toolsLabel": "Tools",
         "unknownOs": "Unknown system",
         "free": "{free} free of {total}",
         "phpVersion": "PHP {version}",
         "cliDefault": "CLI default",
         "noPhp": "No PHP installed.",
         "noServices": "No services installed.",
-        "notInstalled": "{tool}: not installed",
         "reading": "Reading the server…",
         "failed": "Couldn’t read the server",
-        "unsupported": "This system isn’t supported: changes need Ubuntu 24.04 or 26.04, or Debian 12."
+        "unsupported": "This system isn’t supported: changes need Ubuntu 24.04 or 26.04, or Debian 12.",
+        "runsHere": "What runs here",
+        "running": "Running",
+        "stopped": "Stopped",
+        "installed": "Installed",
+        "absent": "Not installed",
+        "tool": {
+          "nginx": "nginx",
+          "supervisor": "Supervisor",
+          "ufw": "Firewall",
+          "certbot": "Certificates"
+        },
+        "serves": "Serves",
+        "open": "Open",
+        "setUp": "Set up by {applet.deploy}",
+        "provisioned": "{applet.deploy} provisioned this server; its profile is on the server.",
+        "provisionAgain": "Provision again",
+        "machine": "The machine"
       },
       "sites": {
         "tls": "TLS",
@@ -366,6 +379,26 @@
         "noServer": "Reading the server record first…",
         "cliDefault": "Pick a PHP version above first.",
         "loading": "Reading more…"
+      },
+      "menu": "More for {server}",
+      "edit": "Edit in Settings…",
+      "reach": {
+        "ok": "Reachable",
+        "failed": "Can’t be reached",
+        "reading": "Checking…"
+      },
+      "backupsPage": {
+        "title": "Backups and heartbeats",
+        "now": "Back up now",
+        "never": "Not yet",
+        "last": "Last backup",
+        "lastFailed": "Last backup failed",
+        "size": "Size",
+        "kept": "Kept",
+        "keptOf": "{n} of {keep}",
+        "backups": "Database backups",
+        "heartbeats": "Heartbeats",
+        "urlKept": "A heartbeat’s URL is never shown here, only its host."
       }
     },
     "changes": {
@@ -634,7 +667,7 @@
         "hint": "The run shows in that environment’s history and asks for its approval. Planning for another environment makes a new plan to approve."
       },
       "planAction": "Plan",
-      "planTitle": "Provisioning plan for {server}",
+      "planTitle": "Set up {server}",
       "modules": "Modules",
       "module": {
         "base": "Base packages",
@@ -681,7 +714,6 @@
       "changed": "This plan is out of date. Plan again before provisioning.",
       "discard": "Discard",
       "again": "Plan again",
-      "apply": "Apply {n} change set to {server} | Apply {n} change sets to {server}",
       "run": {
         "title": "Provisioning {server}",
         "back": "Back to provisioning",
@@ -745,7 +777,11 @@
         "save": "Couldn’t save the server"
       },
       "fromAudit": "From the audit: {finding}. {module} fixes it: review the profile, then Plan. Nothing changes on the server until you apply the plan’s change sets.",
-      "applyHint": "Changes {server} now, one module at a time. Modules that finish stay applied, even if a later one fails."
+      "applyHint": "Runs {n} change set on {server}, one step at a time. Steps that finish stay applied, even if a later one fails. | Runs {n} change sets on {server}, one step at a time. Steps that finish stay applied, even if a later one fails.",
+      "nothingYet": "Nothing runs until you approve",
+      "lockout": "Could lock you out",
+      "lockoutHint": "Reach this server on another port? Add that port to the rules first, or you’ll lock yourself out.",
+      "runOn": "Run on {server}"
     },
     "audit": {
       "intro": "A read-only look at sshd, the firewall, updates, sudo and the listening ports. It changes nothing: a fix opens Provision for you to review.",
