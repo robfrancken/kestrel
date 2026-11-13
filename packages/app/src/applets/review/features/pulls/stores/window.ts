@@ -3,6 +3,7 @@ import {
   toSuiteError,
   type BrowserChangeReason,
   type BrowserHost,
+  type OverlayBlend,
   type ReviewBrowser,
   type ReviewCapture,
   type ReviewCaptureSummary,
@@ -28,6 +29,9 @@ export interface OverlayState {
   opacity: number;
   offset: { x: number; y: number };
   follow: boolean;
+  blend: OverlayBlend;
+  /** Hidden, the mock-up keeps its place and stays on. */
+  visible: boolean;
 }
 
 /** The furthest a mock-up is nudged, as OverlayFields allows, and how long a change waits before it is sent. */
@@ -239,11 +243,11 @@ export const useReviewWindowStore = defineStore('review.window', () => {
       return;
     }
     overlayImage = await toBase64(file);
-    overlay.value = { opacity: 0.5, offset: { x: 0, y: 0 }, follow: true };
+    overlay.value = { opacity: 0.5, offset: { x: 0, y: 0 }, follow: true, blend: 'normal', visible: true };
     await sendOverlay();
   }
 
-  /** Opacity, nudge or Follow: shown at once here, sent once the tester pauses (the image goes with each). */
+  /** Opacity, nudge, Follow, Difference or show/hide: shown at once here, sent once the tester pauses (the image goes with each). */
   function adjustOverlay(change: Partial<OverlayState>): void {
     const state = overlay.value;
     if (!state) return;
@@ -253,6 +257,8 @@ export const useReviewWindowStore = defineStore('review.window', () => {
       opacity: Math.round(clamp(change.opacity ?? state.opacity, 0.1, 0.9) * 100) / 100,
       offset: { x: clamp(offset.x, -OFFSET_MAX, OFFSET_MAX), y: clamp(offset.y, -OFFSET_MAX, OFFSET_MAX) },
       follow: change.follow ?? state.follow,
+      blend: change.blend ?? state.blend,
+      visible: change.visible ?? state.visible,
     };
     if (overlayTimer !== null) clearTimeout(overlayTimer);
     overlayTimer = setTimeout(() => {
