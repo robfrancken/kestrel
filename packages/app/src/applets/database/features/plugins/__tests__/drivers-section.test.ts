@@ -66,6 +66,14 @@ describe('the lists', () => {
     expect(textOf('plugins.tab.installed')).toBe('Installed · 1 update');
     expect(rowIds()).toEqual(['csv-files', 'evil']);
     expect(textOf('plugins.row.csv-files.update')).toBe('Update to 0.2.0');
+    // Settings v2 (board SetDrivers): segmented tabs, and each driver a card with an engine tile and a version chip.
+    expect(byTestId('plugins.tab.installed')?.closest('[data-variant]')?.getAttribute('data-variant')).toBe(
+      'segmented',
+    );
+    expect(
+      byTestId('plugins.row.csv-files')?.querySelector('[data-slot="card"] [data-slot="icon-tile"]'),
+    ).not.toBeNull();
+    expect(byTestId('plugins.row.csv-files.version')?.getAttribute('data-slot')).toBe('chip');
     await showTab('available');
     expect(rowIds()).toEqual(['csv-files', 'decline-me', 'duck-tales', 'evil', 'old-proto']);
     expect(textOf('plugins.row.old-proto.notInstallable')).toContain('protocol 2.0');
