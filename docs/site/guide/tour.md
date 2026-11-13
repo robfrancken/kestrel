@@ -72,7 +72,7 @@ The top of the sidebar now shows **tour-site**, with **Local** under it: that li
 
 Connect to the test MySQL, make a table, and change a row.
 
-1. Click **{applet.database}** in the sidebar, then **Add a database**. Choose the **MySQL** card, and paste `mysql://root@127.0.0.1:33080` into **Host**: {brand} fills in the host, the port and the user. Type the `SUITE_MYSQL_PASSWORD` value from `test/env/.env` into **Password**, name the connection `test-mysql`, and under **Environment** pick **Testing**.
+1. Click **{applet.database.descriptor}** in the sidebar, then **Add a database**. Choose the **MySQL** card, and paste `mysql://root@127.0.0.1:33080` into **Host**: {brand} fills in the host, the port and the user. Type the `SUITE_MYSQL_PASSWORD` value from `test/env/.env` into **Password**, name the connection `test-mysql`, and under **Environment** pick **Testing**.
 2. Click **Test**: it says **Connected**, and each step of the connection is ticked. Click **Save and open**. The list on the left shows the server's databases.
 3. Press <kbd>⌘T</kbd> / <kbd>Ctrl+T</kbd> for a new query tab and paste these lines. Then run them all: press <kbd>⇧⌘↩</kbd> / <kbd>Ctrl+Shift+Enter</kbd>, or choose **Run all** from the **···** menu beside **Run** (**Run** alone runs only the statement at the cursor):
 
@@ -93,7 +93,7 @@ More: [{applet.database}](../database/index.md), and [Data grid and editing](../
 
 Run PHP against the app, and see what it did to the database.
 
-1. Click **{applet.code}** in the sidebar, then **New scratchpad**. Beside **Runs in**, it says where it runs: tour-site, Local, Laravel, on this computer.
+1. Click **{applet.code.descriptor}** in the sidebar, then **New scratchpad**. Beside **Runs in**, it says where it runs: tour-site, Local, Laravel, on this computer.
 2. Type these two lines:
 
    ```php
@@ -113,7 +113,7 @@ More: [{applet.code}](../code/index.md), and [Run levels](../code/query-lens.md#
 
 Run the app, open it, and look at what a request did.
 
-1. Click **{applet.sites}** in the sidebar. It says tour-site has no site yet: click **Add tour-site as a site**. The **Add a site** dialog shows what {brand} found in the folder, and under **Starts with the site**, the processes it will run. Click **Add and start**.
+1. Click **{applet.sites.descriptor}** in the sidebar. It says tour-site has no site yet: click **Add tour-site as a site**. The **Add a site** dialog shows what {brand} found in the folder, and under **Starts with the site**, the processes it will run. Click **Add and start**.
 2. The site's page says **Running**, with its address, `http://tour-site.localhost:8180`. Click **Open in browser**: Laravel's welcome page opens.
 3. Back in {brand}, open the **Requests** tab. Click **Record queries, logs and mail**, then **Record and restart**.
 4. In your browser, go to `http://tour-site.localhost:8180/users`: it lists the user {applet.code} saved. In {brand}, click the `GET /users` request, then its **Queries** tab. Each query shows its time and the line of code it came from.
@@ -128,7 +128,7 @@ More: [{applet.sites}](../sites/index.md), and [The request inspector](../sites/
 Test a pull request, record what worked and what didn't, and finish. Use a pull request you may comment on, such as one in a repository of your own.
 
 1. Sign in: click **Settings** at the bottom of the sidebar, then **Accounts**, then **Add an account**. In the **Sign in to GitHub** dialog, click **Use a token instead**, paste a GitHub personal access token (the dialog lists what it needs), and click **Sign in with the token**.
-2. Click **{applet.review}** in the sidebar, then **Choose a repository**, and **Choose a repository…**. Type the repository as `owner/name` and click **Choose**. Click a pull request in the list.
+2. Click **{applet.review.descriptor}** in the sidebar, then **Choose a repository**, and **Choose a repository…**. Type the repository as `owner/name` and click **Choose**. Click a pull request in the list.
 3. Click **Start testing** (it names the commit, such as **Start testing 3f2a1c0**). Under **Where are you testing?**, click **Test at a URL…**, type `http://tour-site.localhost:8180`, and click **Save**.
 4. On the first step of the checklist, click **Pass**: its circle turns into a green tick. On the next, click **Fail**, and type what you saw in the box that opens, **What did you see?**.
 5. Click **Finish testing**. Under **Your verdict**, a failed step rules out **It works**: choose **Just a note**. **See exactly what's posted** unfolds exactly what GitHub will get. Click **Post to GitHub**, or **Keep testing** to leave without posting anything.
@@ -142,7 +142,7 @@ More: [{applet.review}](../review/index.md), and [Testing a pull request](../rev
 Link the test server to Staging, check it, and prepare a deploy without making it live.
 
 1. Link a Server: on Home, click **Project**. On the **Staging** card, where it says **No server yet**, click **Link one**, then **Create new…**. Name it `php-app`, with **Host** `127.0.0.1`, **Port** `22023` and **User** `suite`. Set **Sign in with** to **Key file**, with the **Key file** `~/.suite-test-env/ssh/id_ed25519`, and **Environment** to Staging. Click **Save**. The first time {brand} reaches the server, it asks whether to trust its key: accept it.
-2. Click **{applet.deploy}** in the sidebar, then **Staging**. It says tour-site has no deploy recipe yet: click **Create recipe**. The form starts from what {brand} found in the folder. Change it for the test server:
+2. Click **{applet.deploy.descriptor}** in the sidebar, then **Staging**. It says tour-site has no deploy recipe yet: click **Create recipe**. The form starts from what {brand} found in the folder. Change it for the test server:
    - **Repository**: `/srv/git/app.git`, the sample repository on the server;
    - **PHP version**: clear it, as the test server has a plain `php`;
    - **Build**: delete the `npm ci && npm run build` line, as the test server has no Node.js;
