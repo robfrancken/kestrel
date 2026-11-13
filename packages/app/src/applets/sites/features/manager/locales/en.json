@@ -45,6 +45,18 @@
       "title": "{applet.sites}",
       "requestsTitle": "Recorded requests"
     },
+    "list": {
+      "title": "Sites",
+      "noProject": "No project",
+      "count": "No sites | 1 site | {n} sites",
+      "php": "PHP {version}",
+      "today": "requests today | request today | requests today",
+      "crashed": "{process} crashed",
+      "seeWhy": "See why",
+      "stoppedAgo": "Stopped {age}",
+      "idle": "Idle sites sleep after {n} min and wake on the next request.",
+      "all": "All sites"
+    },
     "sidebar": {
       "runBranch": "Run a branch",
       "label": "Sites",

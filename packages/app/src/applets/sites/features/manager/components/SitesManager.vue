@@ -17,6 +17,7 @@ import ParityView from './ParityView.vue';
 import ShareDialog from './ShareDialog.vue';
 import NativeServicesPanel from './NativeServicesPanel.vue';
 import SitesEmpty from './SitesEmpty.vue';
+import SitesList from './SitesList.vue';
 import SitesSidebar from './SitesSidebar.vue';
 import SiteView from './SiteView.vue';
 import SystemPanel from './SystemPanel.vue';
@@ -24,7 +25,7 @@ import SystemPreviewDialog from './SystemPreviewDialog.vue';
 
 // The sites applet's whole view (local sites design §11.1): the shell renders a later applet only through its welcome
 // view, so the manager lays out its own sidebar (sized and toggled like the shell's, ⌘B, in the applet's saved layout),
-// the shown site, or the empty state, the Add site dialog and the Run branch dialog; the runtimes, native services and
+// the shown site, the list of sites under No project (board OutSites v2), or the empty state, the Add site dialog and the Run branch dialog; the runtimes, native services and
 // System integration panels. The system changes are read once it shows: a site's header says when the hosts file
 // lacks its name.
 const { t } = useI18n();
@@ -70,6 +71,7 @@ function onResize(size: number): void {
             :retry="store.refresh"
             data-testid="sites.empty.loadFailed"
           />
+          <SitesList v-else-if="store.loaded && store.projectId === null && store.shown.length > 0" />
           <SitesEmpty v-else-if="store.loaded" />
         </div>
       </CommonResizablePanel>

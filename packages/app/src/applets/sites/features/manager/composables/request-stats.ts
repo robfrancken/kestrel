@@ -23,6 +23,24 @@ export function perMinute(
   return { count: trend[TREND_MINUTES - 1] ?? 0, trend };
 }
 
+/** Requests since local midnight, and one count an hour so far today for the trend, oldest first. */
+export function today(
+  items: readonly CapturedRequestSummary[],
+  now: Date,
+): { count: number; trend: number[] } {
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const trend = new Array<number>(now.getHours() + 1).fill(0);
+  let count = 0;
+  for (const item of items) {
+    const at = Date.parse(item.startedAt);
+    if (at < midnight || at > now.getTime()) continue;
+    count++;
+    const hour = new Date(at).getHours();
+    trend[hour] = (trend[hour] ?? 0) + 1;
+  }
+  return { count, trend };
+}
+
 /** The server errors (5xx) since local midnight, and the most common one as "500 on /checkout"'s parts. */
 export function errorsToday(
   items: readonly CapturedRequestSummary[],
