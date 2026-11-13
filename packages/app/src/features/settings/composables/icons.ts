@@ -1,6 +1,13 @@
+import type { SettingKey } from '@suite/contracts';
 import {
+  Bell,
   Bot,
   Code,
+  Download,
+  Flag,
+  History,
+  Play,
+  RotateCw,
   Globe,
   Keyboard,
   Lock,
@@ -12,6 +19,7 @@ import {
   Shield,
   SlidersHorizontal,
   Sparkles,
+  SquareCode,
   UserRound,
 } from '@lucide/vue';
 import type { Component } from 'vue';
@@ -34,6 +42,30 @@ const PAGES: Readonly<Record<string, Component>> = {
   mcp: Bot,
   language: Globe,
 };
+
+/** A row's own icon (boards Set*), by setting key; a row without one takes its page's. */
+const ROWS: Partial<Readonly<Record<SettingKey, Component>>> = {
+  'general.language': Globe,
+  'startup.restoreTabs': RotateCw,
+  'query.confirmCloseWithTransaction': History,
+  'updates.autoCheck': Download,
+  'updates.channel': Flag,
+  'shell.editorCommand': SquareCode,
+  'notifications.os': Bell,
+  'timeline.retention': History,
+};
+
+/** A group's icon, by its heading's locale key; a group without one takes its page's. */
+const GROUPS: Readonly<Record<string, Component>> = {
+  'settings.heading.language': Globe,
+  'settings.heading.startup': Play,
+  'settings.heading.updates': Download,
+  'settings.heading.editorCommand': SquareCode,
+  'settings.heading.notifications': Bell,
+};
+
+export const rowIcon = (key: SettingKey): Component | undefined => ROWS[key];
+export const groupIcon = (heading: string): Component | undefined => GROUPS[heading];
 
 /** A suite-wide page's icon; a page without one (a test's, a later feature's) gets the sliders. */
 export function pageIcon(id: string): Component {
