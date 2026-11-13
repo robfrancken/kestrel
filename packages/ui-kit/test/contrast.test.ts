@@ -1,11 +1,21 @@
 // @vitest-environment node
+import { BUILTIN_THEME_IDS } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { contrastRatio, over, parseColor, type Rgba } from '../src/themes';
+import {
+  BUILTIN_THEMES,
+  BUILTIN_VALIDATION,
+  contrastRatio,
+  mix,
+  over,
+  parseColor,
+  type Rgba,
+} from '../src/themes';
 import { declarations } from './css';
 
 // The contrast of styles.css as the first paint shows it (WP 0.3, WP 3.6). The themes' validator covers the same
-// pairs for every built-in (src/themes/__tests__/builtins.test.ts); this pins the CSS itself.
+// pairs for every built-in (src/themes/__tests__/builtins.test.ts); this pins the CSS itself. The title bar's
+// production tint is CSS derived from each theme's tokens, so it is measured here for every built-in.
 
 const ENVIRONMENTS = ['local', 'development', 'testing', 'staging', 'production'] as const;
 
@@ -100,4 +110,57 @@ describe('changed grid cells', () => {
       expect(ratio(tokens, '--grid-null', '--grid-dirty')).toBeGreaterThanOrEqual(4.5);
     });
   }
+});
+
+// Design-language design §3 item 5: production tints the whole title bar red (staging has the top line only), and
+// every text on it keeps WCAG AA (the high-contrast themes their 7:1) in every built-in theme. The tint is a
+// color-mix() rule in styles.css, evaluated here as the browser does.
+describe('the production tint on the title bar', () => {
+  const tinted = declarations('[data-env-tint]');
+
+  const parse = (value: string): Rgba => {
+    const parsed = parseColor(value);
+    if (!parsed) throw new Error(`"${value}" is not a theme colour`);
+    return parsed;
+  };
+  /** How much of the cue colour goes into the frame, 0–1, in light (`:root`) or dark (`.dark`) themes. */
+  const amount = (tokens: Map<string, string>): number => {
+    const found = /^(\d+)%$/.exec(tokens.get('--env-tint-amount') ?? '');
+    if (!found) throw new Error(`--env-tint-amount isn't a percentage: "${tokens.get('--env-tint-amount')}"`);
+    return Number(found[1]) / 100;
+  };
+
+  it('mixes about a third of the cue colour into the frame', () => {
+    expect(tinted.get('--env-tint')).toBe(
+      'color-mix(in oklab, var(--env-tint-color) var(--env-tint-amount), var(--sidebar))',
+    );
+    for (const tokens of [light, dark]) {
+      expect(amount(tokens)).toBeGreaterThanOrEqual(0.3);
+      expect(amount(tokens)).toBeLessThanOrEqual(0.35);
+    }
+  });
+
+  // The breadcrumb's tiers (the current crumb, the connection, the separators), the chip's chevron and every focus
+  // ring in the bar.
+  it.each(['--accent-strong', '--muted-foreground', '--text-3', '--ring'])(
+    'draws %s in the text colour',
+    (token) => {
+      expect(tinted.get(token)).toBe('var(--foreground)');
+    },
+  );
+
+  it.each(BUILTIN_THEME_IDS)('keeps the title-bar text readable on the red in the %s theme', (id) => {
+    const theme = BUILTIN_THEMES[id];
+    const required = BUILTIN_VALIDATION[id].textRatio ?? 4.5;
+    const tint = mix(
+      parse(theme.env.production),
+      parse(theme.tokens.sidebar),
+      amount(theme.kind === 'dark' ? dark : light),
+    );
+    const text = parse(theme.tokens.foreground);
+    expect(contrastRatio(text, tint), 'on the tint').toBeGreaterThanOrEqual(required);
+    // The connection chip keeps its own soft surface over the tint.
+    const chip = over(parse(theme.tokens['neutral-soft']), tint);
+    expect(contrastRatio(text, chip), 'on the chip').toBeGreaterThanOrEqual(required);
+  });
 });
