@@ -18,7 +18,7 @@ import type { OriginPort } from '#core/services';
 import type { AppStore } from '#core/store/types';
 import { liveOf, readFirewall, type FirewallRead } from '../changes/areas/firewall';
 import { rootOf } from '../provision/check';
-import { withSession } from '../remote';
+import { withSession } from '#core/servers/remote';
 
 // deploy.audit.run and deploy.audit.last (deploy Phase 4 plan §3.3, Q6; DEPLOY-40): a read-only security audit of a
 // saved Server, on the user's press, over one session. The probe says whether the login may read as root; the audit's

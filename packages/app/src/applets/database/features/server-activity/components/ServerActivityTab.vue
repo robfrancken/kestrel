@@ -266,7 +266,6 @@ onMounted(() => {
           :value="pool.current"
           :max="pool.max"
           :size="44"
-          applet="database"
           :label="t('serverActivity.stat.connectionsOf', { current: pool.current, max: pool.max })"
         />
         <span class="grid min-w-0">

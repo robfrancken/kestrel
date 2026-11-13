@@ -4,22 +4,25 @@ import { h } from 'vue';
 
 import { CommonIconTile } from '.';
 
-// UI design pass §1b: a rounded square tinted with its colour, holding the icon in that colour.
+// UI design pass §1b: a rounded square tinted with its colour, holding the icon in that colour; else the neutral grey
+// tile with the icon in the text colour. No colour per applet (principle 8, option C).
 
 const styleOf = (props: Record<string, unknown>) =>
   mount(CommonIconTile, { props, slots: { default: () => h('svg') } }).attributes('style') ?? '';
 
 describe('CommonIconTile', () => {
-  it('takes the applet accent for an applet', () => {
-    const tile = mount(CommonIconTile, { props: { applet: 'database' }, attrs: { 'data-testid': 't' } });
-    expect(tile.attributes('style')).toContain('--tile: var(--applet-database)');
-    expect(tile.attributes('data-applet')).toBe('database');
+  it('is the grey tile with its icon in the text colour by default', () => {
+    const tile = mount(CommonIconTile, { attrs: { 'data-testid': 't' } });
+    expect(tile.attributes('style')).toContain('--tile: var(--muted-foreground)');
+    expect(tile.attributes('style')).toContain('--tile-ink: var(--foreground)');
+    expect(tile.attributes('data-tone')).toBe('neutral');
+    expect(tile.attributes('data-applet')).toBeUndefined();
     expect(tile.attributes('data-testid')).toBe('t');
   });
 
-  it('takes a status tone, else grey', () => {
+  it('takes a status tone, its icon in that colour', () => {
     expect(styleOf({ tone: 'danger' })).toContain('--tile: var(--danger)');
-    expect(styleOf({})).toContain('--tile: var(--muted-foreground)');
+    expect(styleOf({ tone: 'danger' })).toContain('--tile-ink: var(--danger)');
   });
 
   it.each([

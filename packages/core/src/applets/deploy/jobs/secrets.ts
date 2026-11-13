@@ -6,7 +6,7 @@ import { shellQuote } from '#core/util/shell-quote';
 import type { SecretFile } from '../changes/area';
 import { secretFileArgv } from '../changes/script';
 import { refusal } from '../refusals';
-import { runRemote, runWithInput, withSignal } from '../remote';
+import { runRemote, runWithInput, withSignal } from '#core/servers/remote';
 import type { RootPrivilege } from './privilege';
 
 // A change set's secret files, written before its job (deploy Phase 4 plan §3.5, review focus 5): a heartbeat's URL

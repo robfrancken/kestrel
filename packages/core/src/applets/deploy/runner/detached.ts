@@ -2,7 +2,7 @@ import { suiteError } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
 import { shellQuote } from '#core/util/shell-quote';
-import { bashCommand, runRemote, runWithInput } from '../remote';
+import { bashCommand, runRemote, runWithInput } from '#core/servers/remote';
 import type { MarkedStreamParser, OutputEvent } from './stream';
 
 // Detached scripts on a Server (deploy applet design §3.4 and §3.7, D2; deploy Phase 2 plan §2 choice 7): a deploy's

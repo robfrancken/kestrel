@@ -14,7 +14,7 @@ import {
 import type { SshSession } from '@suite/ssh';
 
 import type { RootPrivilege } from '#core/applets/deploy/jobs/privilege';
-import { framedLines, newMarker, runRemote, withSignal } from '#core/applets/deploy/remote';
+import { framedLines, newMarker, runRemote, withSignal } from '#core/servers/remote';
 import { shellQuote } from '#core/util/shell-quote';
 import { pingedBy } from './heartbeat-read';
 
@@ -159,7 +159,8 @@ export function backupChecksScript(
 
 const isBackupFolder = (path: string): boolean =>
   path.startsWith(`${BACKUPS}/`) && BACKUP_SLUG_PATTERN.test(path.slice(BACKUPS.length + 1));
-const isCheckedFolder = (path: string): boolean => path === SCRIPTS || path === BACKUPS || isBackupFolder(path);
+const isCheckedFolder = (path: string): boolean =>
+  path === SCRIPTS || path === BACKUPS || isBackupFolder(path);
 const KIB_OR_BYTES = /^\d{1,15}$/;
 
 /** The checks script's output; a line that doesn't parse, or names another folder or engine, is left out. */

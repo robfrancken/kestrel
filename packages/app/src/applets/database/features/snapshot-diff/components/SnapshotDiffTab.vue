@@ -91,7 +91,6 @@ const STATS = [
         <CommonStatTile
           :value="tables.length"
           :label="t('snapshotDiff.stat.tables')"
-          applet="database"
           data-testid="snapshotDiff.stat.tables"
         >
           <template #icon><Table2 aria-hidden="true" /></template>

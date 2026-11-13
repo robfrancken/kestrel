@@ -8,7 +8,7 @@ import {
 import type { SshSession } from '@suite/ssh';
 
 import { redact } from '#core/server/logger';
-import { assign, runRemote } from './remote';
+import { assign, runRemote } from '#core/servers/remote';
 import type { ServerDeployState } from './runner/types';
 import { isContinuation } from './text';
 

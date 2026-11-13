@@ -9,8 +9,8 @@ import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import { formatDateTime } from '#app/shared/dates';
 import { appletLabel } from '../composables/labels';
 
-// One timeline entry (suite principles §6; UI design pass v2, board ProjTimeline): the time, an icon tile in its
-// applet's accent with the line down to the next entry, the summary as plain text, then chips for who, what, the rung
+// One timeline entry (suite principles §6; UI design pass v2, board ProjTimeline): the time, its applet's icon in a grey
+// tile with the line down to the next entry, the summary as plain text, then chips for who, what, the rung
 // and where it came from, its outcome as a badge, and on the right the environment. The first entry of a day carries
 // the day's label above it. An entry with a link opens it as an in-app link.
 const props = defineProps<{ event: TimelineEvent; project: Project; day?: string | null; last?: boolean }>();
@@ -65,7 +65,7 @@ const actor = computed(() =>
         time
       }}</time>
       <div class="flex flex-col items-center">
-        <CommonIconTile :applet="event.applet" :size="30">
+        <CommonIconTile :size="30">
           <component :is="ICONS[event.applet] ?? Clock" aria-hidden="true" />
         </CommonIconTile>
         <span v-if="!last" class="bg-line my-1 w-px flex-1" aria-hidden="true" />

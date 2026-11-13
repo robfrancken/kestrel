@@ -213,10 +213,10 @@ describe('console panel', () => {
     expect(shown[1]?.textContent).toContain('1.5 s');
     expect(shown[1]?.getAttribute('data-status')).toBe('error');
     expect(shown[1]?.textContent).toContain('syntax error');
-    // UI-27 (board NebConsole): a failed row is tinted red, and each origin has its coloured dot.
+    // UI-27 (board NebConsole): a failed row is tinted red, and each origin has its dot: grey, amber where data comes in.
     expect(shown[1]?.className).toContain('bg-danger-soft');
     expect(shown[1]?.querySelector('[data-testid="console-log.entry.dot"]')?.className).toContain(
-      'bg-applet-database',
+      'bg-text-3',
     );
     expect(byTestId('console-log.count')?.getAttribute('data-slot')).toBe('chip');
   });

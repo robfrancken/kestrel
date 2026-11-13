@@ -24,7 +24,6 @@ const box = computed(() => props.session.explore?.minutes ?? 0);
       :value="Math.min(minutes, box)"
       :max="box"
       :size="40"
-      applet="review"
       :label="t('review.explore.ring', { spent: minutes, box })"
       :aria-label="t('review.explore.timerLabel')"
     />

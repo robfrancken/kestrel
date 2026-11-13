@@ -24,7 +24,7 @@ import { summaryLine } from '#core/timeline/text';
 import { serverLink, stale } from '../changes/plan';
 import { recipeApproved, recipeUse } from '../recipe-approval';
 import { refusal } from '../refusals';
-import { withSession } from '../remote';
+import { withSession } from '#core/servers/remote';
 import { buildCiScript } from '../runner/script';
 import { onOneServer, rungInfo, type UsableTarget } from '../targets';
 import { ciKeyPair, fingerprintOf } from './keys';

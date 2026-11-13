@@ -36,9 +36,7 @@ const when = computed(() =>
       <CommonAvatarFallback
         class="text-[10px] font-semibold"
         :class="
-          event.actor.kind === 'user'
-            ? 'bg-primary text-primary-foreground'
-            : 'bg-applet-code text-primary-foreground'
+          event.actor.kind === 'user' ? 'bg-primary text-primary-foreground' : 'bg-neutral-soft text-text'
         "
         >{{ initials }}</CommonAvatarFallback
       >

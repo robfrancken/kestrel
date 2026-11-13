@@ -47,7 +47,7 @@ const saveLabel = computed(() =>
 <template>
   <CommonPageHeader :menu-label="t('query.header.menu')" class="px-8 pt-7 pb-4" data-testid="query.header">
     <template #lead>
-      <CommonIconTile :size="44" applet="database"><FileText aria-hidden="true" /></CommonIconTile>
+      <CommonIconTile :size="44"><FileText aria-hidden="true" /></CommonIconTile>
     </template>
     <template #title>
       <span :translate="titleIsName ? 'no' : undefined" data-testid="query.header.title">{{ title }}</span>

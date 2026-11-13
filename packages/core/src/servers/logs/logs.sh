@@ -1,7 +1,8 @@
-# The deploy applet's log reads (deploy Phase 4 plan §3.2, DEPLOY-39), run on the Server as the SSH login with
-# `bash -c`, after the core's shellQuote'd LOGS_* assignments. Nothing here runs as root but the core's own argv
-# (LOGS_STAT, LOGS_READ, LOGS_FOLLOW), each one of the shapes changes/script.ts allows, run as `sudo -n -- <argv>`, or as
-# it is when the login is root. Everything after it in the pipe (the window, the cut and the mask) runs as the login.
+# The log reads every applet shares (deploy Phase 4 plan §3.2, DEPLOY-39; monitor applet design §3), run on the Server
+# as the SSH login with `bash -c`, after the core's shellQuote'd LOGS_* assignments. Nothing here runs as root but the
+# core's own argv (LOGS_STAT, LOGS_READ, LOGS_FOLLOW), each one of the shapes shapes.ts allows, run as
+# `sudo -n -- <argv>`, or as it is when the login is root. Everything after it in the pipe (the window, the cut and
+# the mask) runs as the login.
 # Lines are cut on their bytes before awk masks them, so a 2 GB line never sits whole in memory, and the mask is
 # mask.awk with the values of the app's .env, which never leave the Server (DEPLOY-14).
 

@@ -93,7 +93,7 @@ const stoppedAge = computed(() =>
           >
           <span class="text-text-3 mt-1 block text-xs">{{ t('sites.list.today', counted.count) }}</span>
         </span>
-        <CommonSparkline :values="counted.trend" applet="sites" :width="96" :height="24" />
+        <CommonSparkline :values="counted.trend" :width="96" :height="24" />
       </div>
       <div class="border-line-faint flex min-h-8 items-center gap-2 border-t pt-3 text-xs">
         <template v-if="crashed !== null">

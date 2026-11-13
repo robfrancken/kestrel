@@ -10,6 +10,7 @@ import {
   isDeployRepository,
 } from '@suite/contracts';
 
+import { MASK_PROGRAM } from '#core/servers/logs/scripts';
 import { shellQuote } from '#core/util/shell-quote';
 import {
   ABANDONED_AFTER_MINUTES,
@@ -32,7 +33,6 @@ import type { ResolvedRecipe, StageInput, StageName, StageScript, StageUpload } 
 // `'; rm -rf / #` stays that step's text. pretend.php goes in through a quoted here-document.
 
 const STAGE_LIBRARY = loadText('./stage.sh');
-const MASK_PROGRAM = loadText('./mask.awk');
 /** The `.env` parser (deploy Phase 2 plan §3.6): the stage's snapshot and the key editor's scripts both run it. */
 export const ENV_KEYS_PROGRAM = loadText('./env-keys.awk');
 /** The key editor's own functions on the server (env.ts). */
@@ -45,11 +45,11 @@ const PRETEND_HELPER = loadText('../php/pretend.php');
 const PRETEND_END = 'DEPLOY_PRETEND_PHP_END';
 
 function loadText(
-  path: './stage.sh' | './mask.awk' | './env-keys.awk' | './env.sh' | './repo-key.sh' | '../php/pretend.php',
+  path: './stage.sh' | './env-keys.awk' | './env.sh' | './repo-key.sh' | '../php/pretend.php',
 ): string {
   // Bundled as text through Vite's `?raw`, like the code applet's PHP loader.
   const files = {
-    ...import.meta.glob<string>(['./stage.sh', './mask.awk', './env-keys.awk', './env.sh', './repo-key.sh'], {
+    ...import.meta.glob<string>(['./stage.sh', './env-keys.awk', './env.sh', './repo-key.sh'], {
       eager: true,
       query: '?raw',
       import: 'default',

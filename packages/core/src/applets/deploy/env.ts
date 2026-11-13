@@ -27,7 +27,7 @@ import {
   runWithInput,
   withSession,
   withSignal,
-} from './remote';
+} from '#core/servers/remote';
 import { deployEnvFile, deployMetaDir } from './runner/layout';
 import { ENV_KEYS_PROGRAM, ENV_LIBRARY } from './runner/script';
 import { targetInfos, type TargetDeps, type UsableTarget } from './targets';

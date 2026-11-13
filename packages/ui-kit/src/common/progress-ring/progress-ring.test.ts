@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { CommonProgressRing } from '.';
 
-// UI design pass §1b: a ring with "3/7" in the middle, in the applet accent or green.
+// UI design pass §1b: a ring with "3/7" in the middle, green or in another status tone.
 
 describe('CommonProgressRing', () => {
   it('is a progressbar the consumer names, with "3/7" in the middle', () => {
@@ -19,14 +19,14 @@ describe('CommonProgressRing', () => {
     expect(ring.get('text').text()).toBe('3/7');
   });
 
-  it('fills its share of the circle in green by default, or the applet accent', () => {
+  it('fills its share of the circle in green by default, or its tone', () => {
     const half = mount(CommonProgressRing, { props: { value: 1, max: 2 } }).get(
       '[data-slot="progress-ring-value"]',
     );
     expect(half.attributes('stroke')).toBe('var(--success)');
     expect(half.attributes('stroke-dasharray')).toBe('56.5 113.1');
-    const review = mount(CommonProgressRing, { props: { value: 1, max: 2, applet: 'review' } });
-    expect(review.get('[data-slot="progress-ring-value"]').attributes('stroke')).toBe('var(--applet-review)');
+    const warning = mount(CommonProgressRing, { props: { value: 1, max: 2, tone: 'warning' } });
+    expect(warning.get('[data-slot="progress-ring-value"]').attributes('stroke')).toBe('var(--warning)');
   });
 
   it('draws only the track at zero, and clamps past the end', () => {

@@ -164,7 +164,7 @@ async function exportLedger(): Promise<void> {
         <li v-for="row in group.rows" :key="rowKey(row)">
           <CommonListRow :class="row.blocked > 0 ? 'bg-warning-soft' : undefined" data-testid="network.row">
             <template #lead>
-              <CommonIconTile :applet="appletOf(group.id)?.id">
+              <CommonIconTile>
                 <component :is="appletOf(group.id)?.icon ?? Globe" aria-hidden="true" />
               </CommonIconTile>
             </template>

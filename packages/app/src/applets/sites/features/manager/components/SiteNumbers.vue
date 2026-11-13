@@ -29,11 +29,10 @@ const slow = computed(() => slowest(items.value));
       class="min-w-[200px] flex-1"
       :value="minute.count"
       :label="t('sites.overview.numbers.perMinute')"
-      applet="sites"
       data-testid="sites.overview.numbers.perMinute"
     >
       <template #icon><Gauge aria-hidden="true" /></template>
-      <CommonSparkline :values="minute.trend" applet="sites" :width="96" />
+      <CommonSparkline :values="minute.trend" :width="96" />
     </CommonStatTile>
     <CommonStatTile
       class="min-w-[200px] flex-1"
@@ -52,7 +51,6 @@ const slow = computed(() => slowest(items.value));
       class="min-w-[200px] flex-1"
       :value="t('sites.overview.numbers.ms', { n: slow.ms })"
       :label="t('sites.overview.numbers.slowest')"
-      applet="sites"
       data-testid="sites.overview.numbers.slowest"
     >
       <template #icon><Timer aria-hidden="true" /></template>

@@ -24,7 +24,7 @@ import type { TimelineService } from '#core/timeline/service';
 import { summaryLine } from '#core/timeline/text';
 import type { DeployBackend } from '../backend';
 import { refusal } from '../refusals';
-import { withSession } from '../remote';
+import { withSession } from '#core/servers/remote';
 import { usableTarget, type TargetDeps, type UsableTarget } from '../targets';
 import { runChecks, SMOKE_TIMING, type SmokeTiming } from './checks';
 import { blankResult, codeCheckResult, runState } from './evaluate';

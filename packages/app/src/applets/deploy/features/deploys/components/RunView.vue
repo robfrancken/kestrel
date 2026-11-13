@@ -152,7 +152,7 @@ const revision = computed(() => {
       <div class="mx-auto grid w-full max-w-[1000px] gap-4 px-6 pt-8 pb-12 sm:px-10">
         <CommonPageHeader :title="title" :menu-label="title">
           <template #lead>
-            <CommonIconTile applet="deploy" :size="44"><Rocket aria-hidden="true" /></CommonIconTile>
+            <CommonIconTile :size="44"><Rocket aria-hidden="true" /></CommonIconTile>
           </template>
           <template #breadcrumb>
             <CommonButton
