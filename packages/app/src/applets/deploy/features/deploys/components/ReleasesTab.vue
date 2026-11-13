@@ -93,7 +93,7 @@ async function rollBack(release: DeployRelease): Promise<void> {
     </p>
     <template v-else-if="releases.data.value">
       <div class="grid grid-cols-2 gap-3" data-testid="deploy.releases.stats">
-        <CommonStatTile :value="kept ?? count" :label="t('deploy.releases.kept')" applet="deploy">
+        <CommonStatTile :value="kept ?? count" :label="t('deploy.releases.kept')">
           <template #icon><Layers aria-hidden="true" /></template>
           <CommonChip v-if="target.server">{{
             t('deploy.releases.onServer', { server: target.server.name })

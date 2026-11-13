@@ -54,8 +54,8 @@ const TONE: Partial<Record<CodeValueNode['type'], string>> = {
   null: 'text-[var(--editor-keyword)]',
   date: 'text-[var(--editor-string)]',
   truncated: 'text-text-3 italic',
-  // UI design pass v2, board "ComRun": an object's class in the code accent.
-  object: 'text-applet-code font-semibold',
+  // UI design pass v2, board "ComRun": an object's class in bold ink (no colour per applet, principle 8).
+  object: 'text-text font-semibold',
 };
 
 function toggleTable(): void {

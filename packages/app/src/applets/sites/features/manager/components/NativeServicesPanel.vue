@@ -63,7 +63,7 @@ const logOf = computed(() => {
           <CommonStatTile :value="onDisk" :label="t('sites.native.onDisk')" tone="neutral">
             <template #icon><Layers aria-hidden="true" /></template>
           </CommonStatTile>
-          <CommonStatTile :value="siteCount" :label="t('sites.native.sites')" applet="sites">
+          <CommonStatTile :value="siteCount" :label="t('sites.native.sites')">
             <template #icon><Globe aria-hidden="true" /></template>
           </CommonStatTile>
         </div>

@@ -79,7 +79,7 @@ const choices = computed(() => {
     <div class="flex w-full max-w-[980px] flex-col gap-5">
       <div class="flex flex-col items-center text-center">
         <div class="flex gap-2.5" aria-hidden="true">
-          <CommonIconTile v-for="applet in applets" :key="applet.id" :applet="applet.id" :size="44">
+          <CommonIconTile v-for="applet in applets" :key="applet.id" :size="44">
             <component :is="applet.icon" />
           </CommonIconTile>
         </div>

@@ -12,18 +12,18 @@ import { useProjectsStore } from '../stores/projects';
 
 // "All projects" (UI design pass v2, board ProjList; principle 3, lists first): every Project as a card, opening its
 // page: the name and folder, a dot per environment in its tag's colour, and how many databases, sites and
-// servers its environments link, as pills in those applets' accents. The footer says the window has it open, its folder
+// servers its environments link, as grey pills with each applet's icon. The footer says the window has it open, its folder
 // is missing, or its project file has an error (Fix it, on its page); else Open. Under them, the grey line on where
 // the settings live. With none, the one way in is Open folder as Project… (UI clarity audit 2, item 18).
 const ctx = useShell();
 const { t } = useI18n();
 const store = useProjectsStore();
 
-/** The links counted on each card, each with its applet's accent and icon. */
-const COUNTED: readonly { key: string; applet: string; kind: string; accent: string; icon: Component }[] = [
-  { key: 'databases', applet: 'database', kind: 'connection', accent: 'database', icon: Database },
-  { key: 'sites', applet: 'sites', kind: 'site', accent: 'sites', icon: Globe },
-  { key: 'servers', applet: 'shared', kind: 'server', accent: 'deploy', icon: Server },
+/** The links counted on each card, each with its applet's icon. */
+const COUNTED: readonly { key: string; applet: string; kind: string; icon: Component }[] = [
+  { key: 'databases', applet: 'database', kind: 'connection', icon: Database },
+  { key: 'sites', applet: 'sites', kind: 'site', icon: Globe },
+  { key: 'servers', applet: 'shared', kind: 'server', icon: Server },
 ];
 const counts = shallowRef<ReadonlyMap<string, Record<string, number>>>(new Map());
 async function countOf(project: Project): Promise<Record<string, number>> {
@@ -107,11 +107,7 @@ watch(
               <template v-for="counted in COUNTED" :key="counted.key">
                 <span
                   v-if="(counts.get(item.id)?.[counted.key] ?? 0) > 0"
-                  class="inline-flex h-[22px] items-center gap-1 rounded-[6px] px-1.5 text-xs font-medium tabular-nums"
-                  :style="{
-                    color: `var(--applet-${counted.accent})`,
-                    backgroundColor: `color-mix(in srgb, var(--applet-${counted.accent}) 10%, transparent)`,
-                  }"
+                  class="bg-neutral-soft text-text-2 inline-flex h-[22px] items-center gap-1 rounded-[6px] px-1.5 text-xs font-medium tabular-nums"
                   :title="
                     t(
                       `projects.page.counted.${counted.key}`,

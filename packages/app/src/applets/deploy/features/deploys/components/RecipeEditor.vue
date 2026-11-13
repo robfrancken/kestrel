@@ -145,7 +145,7 @@ async function save(): Promise<void> {
   >
     <CommonCard class="gap-4 px-5 py-4" role="group" aria-labelledby="deploy-recipe-code">
       <h3 id="deploy-recipe-code" class="text-text flex items-center gap-2 text-sm font-semibold">
-        <GitBranch class="text-applet-deploy size-4" aria-hidden="true" />
+        <GitBranch class="text-text-3 size-4" aria-hidden="true" />
         {{ t('deploy.recipe.group.code') }}
       </h3>
       <div class="grid gap-1">
@@ -227,7 +227,7 @@ async function save(): Promise<void> {
 
     <CommonCard class="gap-4 px-5 py-4" role="group" aria-labelledby="deploy-recipe-build">
       <h3 id="deploy-recipe-build" class="text-text flex items-center gap-2 text-sm font-semibold">
-        <Layers class="text-applet-deploy size-4" aria-hidden="true" />
+        <Layers class="text-text-3 size-4" aria-hidden="true" />
         {{ t('deploy.recipe.group.build') }}
       </h3>
       <RecipeField
@@ -260,7 +260,7 @@ async function save(): Promise<void> {
 
     <CommonCard class="gap-4 px-5 py-4" role="group" aria-labelledby="deploy-recipe-live">
       <h3 id="deploy-recipe-live" class="text-text flex items-center gap-2 text-sm font-semibold">
-        <Zap class="text-applet-deploy size-4" aria-hidden="true" />
+        <Zap class="text-text-3 size-4" aria-hidden="true" />
         {{ t('deploy.recipe.group.live') }}
       </h3>
       <template v-if="releases">
@@ -340,7 +340,7 @@ async function save(): Promise<void> {
 
     <CommonCard class="gap-4 px-5 py-4" role="group" aria-labelledby="deploy-recipe-environments">
       <h3 id="deploy-recipe-environments" class="text-text flex items-center gap-2 text-sm font-semibold">
-        <CircleMinus class="text-applet-deploy size-4" aria-hidden="true" />
+        <CircleMinus class="text-text-3 size-4" aria-hidden="true" />
         {{ t('deploy.recipe.environments') }}
       </h3>
       <p class="text-text-3 text-xs">{{ t('deploy.recipe.environmentsHint') }}</p>

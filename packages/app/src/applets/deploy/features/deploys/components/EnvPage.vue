@@ -54,7 +54,7 @@ const server = computed(
         </CommonButton>
       </template>
       <template #lead>
-        <CommonIconTile applet="deploy" :size="44"><Lock aria-hidden="true" /></CommonIconTile>
+        <CommonIconTile :size="44"><Lock aria-hidden="true" /></CommonIconTile>
       </template>
       <template #status>
         <CommonBadge tone="neutral" class="mt-0.5" data-testid="deploy.envPage.never">

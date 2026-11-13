@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Written by hand (UI design pass §1b): a count or a measure on an overview. A v2 card holding an icon tile (the `icon`
-// slot, in the applet's accent or a status tone), a big number (`value`), a short grey label (`label`), and under them
+// slot, grey or in a status tone), a big number (`value`), a short grey label (`label`), and under them
 // an optional badge, chip or sparkline (the default slot). `interactive` makes the whole tile a button with a chevron,
 // for a tile that opens what it counts; listen for `click`.
 import { ChevronRight } from '@lucide/vue';
@@ -12,13 +12,11 @@ import { CommonIconTile } from '../icon-tile';
 const {
   value,
   label,
-  applet,
   tone,
   interactive = false,
 } = defineProps<{
   value: string | number;
   label: string;
-  applet?: string;
   tone?: StatusTone;
   interactive?: boolean;
 }>();
@@ -37,7 +35,7 @@ const {
     ]"
   >
     <span class="flex items-center justify-between">
-      <CommonIconTile :size="32" :applet="applet" :tone="tone"><slot name="icon" /></CommonIconTile>
+      <CommonIconTile :size="32" :tone="tone"><slot name="icon" /></CommonIconTile>
       <ChevronRight v-if="interactive" class="text-text-3 size-4" aria-hidden="true" />
     </span>
     <span

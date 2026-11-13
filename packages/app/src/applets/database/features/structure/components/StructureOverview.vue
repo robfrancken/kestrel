@@ -19,7 +19,7 @@ import InfoSection from './sections/InfoSection.vue';
 import TriggersSection from './sections/TriggersSection.vue';
 
 // A table's structure (UI-15; UI-27, board NebStructure): a Columns card as a table (a small key or link icon on key columns,
-// the type in mono in the code accent, a "Primary key" badge or a chip for what a foreign key points at, a tick where
+// the type in grey mono, a "Primary key" badge or a chip for what a foreign key points at, a tick where
 // empty is allowed, the default as a mono chip), then two list cards: Indexes (their columns as chips, Unique as a
 // badge) and the tables pointing here. Checks, triggers, the CREATE statement and the engine's details fold under
 // "More". Views show their columns, with the definition and details in the fold. Changing anything is "Change the
@@ -84,7 +84,7 @@ const columns = computed(() =>
               </span>
             </th>
             <td
-              class="text-applet-code truncate px-3 py-2 font-mono text-xs"
+              class="text-text-2 truncate px-3 py-2 font-mono text-xs"
               translate="no"
               :title="column.dataType"
             >

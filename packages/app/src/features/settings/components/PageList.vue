@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { commonAppletAccent } from '@suite/ui-kit';
 import { useI18n } from 'vue-i18n';
 
 import { useShellInternal } from '#app/shell/use-shell';
@@ -7,7 +6,7 @@ import { pageIconOf } from '../composables/icons';
 import { groupedPages, type SettingsPage } from '../composables/pages';
 
 // The index of settings pages on the left (UI design pass §2, Settings v2), in its five groups, each page with a grey
-// icon; the selected page is raised in white with its icon in colour, an applet's in its accent. Up and Down move
+// icon; the selected page is raised in white with its icon in the text colour. Up and Down move
 // between pages. Each entry lists the ids of the sections its page holds (`data-sections`), so a test can find a
 // section's page.
 const props = defineProps<{
@@ -52,12 +51,8 @@ function move(event: KeyboardEvent, delta: number): void {
       >
         <component
           :is="iconOf(page)"
-          class="text-text-3 size-4 shrink-0"
-          :style="
-            page.id === active
-              ? { color: page.applet ? commonAppletAccent(page.applet) : 'var(--foreground)' }
-              : undefined
-          "
+          class="size-4 shrink-0"
+          :class="page.id === active ? 'text-text' : 'text-text-3'"
           aria-hidden="true"
         />
         <span class="min-w-0 truncate">{{ title(page) }}</span>

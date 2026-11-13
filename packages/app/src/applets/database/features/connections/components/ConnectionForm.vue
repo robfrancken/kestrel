@@ -287,7 +287,7 @@ async function save(restore = true): Promise<string | null> {
   >
     <CommonPageHeader :menu-label="t('connections.form.more')">
       <template #lead>
-        <CommonIconTile :size="44" applet="database"><Plus aria-hidden="true" /></CommonIconTile>
+        <CommonIconTile :size="44"><Plus aria-hidden="true" /></CommonIconTile>
       </template>
       <template #breadcrumb>
         <CommonButton

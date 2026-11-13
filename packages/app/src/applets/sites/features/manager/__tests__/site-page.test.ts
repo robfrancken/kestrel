@@ -35,8 +35,8 @@ describe('the site page', () => {
     expect(textOf('sites.header.url')).toBe('http://shop.localhost:8180');
     expect(byTestId('sites.header.kind')?.getAttribute('data-slot')).toBe('chip');
     expect(
-      byTestId('sites.header')?.querySelector('[data-slot="icon-tile"]')?.getAttribute('data-applet'),
-    ).toBe('sites');
+      byTestId('sites.header')?.querySelector('[data-slot="icon-tile"]')?.getAttribute('data-tone'),
+    ).toBe('neutral');
     expect(textOf('sites.process.web')).toContain('The web server');
     expect(textOf('sites.process.web.state')).toBe('Running');
     await waitFor('sites.overview.uses');

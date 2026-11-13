@@ -114,7 +114,7 @@ const linkEnvironments = (): void =>
       >
         <ArrowLeft class="size-3.5" aria-hidden="true" />
       </CommonButton>
-      <CommonIconTile applet="deploy" :size="44"><Sparkles aria-hidden="true" /></CommonIconTile>
+      <CommonIconTile :size="44"><Sparkles aria-hidden="true" /></CommonIconTile>
       <div class="grid min-w-0 flex-1 gap-1">
         <h3 id="deploy-provision-run" class="text-text text-lg font-semibold">
           {{ t('deploy.provision.run.title', { server: run.serverName }) }}

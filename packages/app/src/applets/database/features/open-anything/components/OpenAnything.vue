@@ -46,8 +46,8 @@ import type { PaletteState } from '../feature';
 // default action, Mod+Enter opens a table in a new tab or a connection in a new window, `>` switches to the command
 // palette. Enter waits for the objects that match the current text, so a fast typist never opens a row left over from
 // earlier text. It draws on the shared palette frame (design-language design §3 item 6), with the window's environment
-// cue as its scope pill and footer keycaps for what the highlighted item does. v2 (board ShellOpen): each row's tile in
-// the applet's accent, and where the item lives and what it is on the right.
+// cue as its scope pill and footer keycaps for what the highlighted item does. v2 (board ShellOpen): each row's grey
+// tile, and where the item lives and what it is on the right.
 const props = defineProps<{ state: PaletteState }>();
 // The palette's state lives in the feature (commands set it); these are its refs, not copies.
 const { open, query: text, focused, enter } = props.state;
@@ -440,7 +440,6 @@ watch(
         :key="item.key"
         :selected="index === highlighted"
         :icon="item.icon"
-        applet="database"
         :data-testid="`openAnything.item.${item.key}`"
         @highlight="highlighted = index"
         @choose="runAt(index, false)"

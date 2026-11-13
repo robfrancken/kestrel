@@ -197,7 +197,6 @@ const stats = computed(() => {
         <CommonStatTile
           :value="stats.waiting"
           :label="t('review.pulls.stat.waiting')"
-          applet="review"
           data-testid="review.pulls.stat.waiting"
         >
           <template #icon><Clock aria-hidden="true" /></template>
