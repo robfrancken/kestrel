@@ -13,32 +13,29 @@ import { useI18n } from 'vue-i18n';
 
 import { useShell } from '#app/shell/use-shell';
 import { liveRelease, useReleases } from '../composables/releases';
-import { liveDeployId } from '../composables/smoke-view';
 import { projectFilePath, stepName, targetWhere } from '../composables/view';
 import { useTargetsStore } from '../stores/targets';
-import { isTargetTab, TARGET_TABS, useDeployUiStore } from '../stores/ui';
+import { PAGE_TABS, targetTabOf, useDeployUiStore } from '../stores/ui';
 import ActivityTab from './ActivityTab.vue';
 import ChecksTab from './ChecksTab.vue';
 import CiTab from './CiTab.vue';
 import DeployEmpty from './DeployEmpty.vue';
-import EnvironmentTab from './EnvironmentTab.vue';
+import EnvPage from './EnvPage.vue';
 import LogsTab from './LogsTab.vue';
 import PendingCommits from './PendingCommits.vue';
 import RecipeApproval from './RecipeApproval.vue';
 import RecipeTab from './RecipeTab.vue';
 import ReleasesTab from './ReleasesTab.vue';
-import SmokeChecks from './SmokeChecks.vue';
 import TargetToolbar from './TargetToolbar.vue';
 
-// One environment as a deploy target (deploy applet design §4.1 "Target tab", §4.2; UI design pass, board OrbEnv). Its
-// page: the header (what is live, Deploy), then what stops it (one sentence and one action), or at most one notice
-// (the recipe waits to be allowed, or the last deploy failed, with See what happened), Waiting to go out
-// (deploy.pending), Recent deploys (Activity), and a footer line naming the Server, the rung and "Releases, recipe, logs
-// and checks". That link opens the details page, under the same header, with the tabs (the environment's row in the
-// list comes back; a "← <environment>" over its own name would point at itself): Releases, Recipe, Checks, Environment (its .env keys and deploy key, deploy Phase 2
-// plan §3.6), Smoke checks (deploy Phase 4 plan §3.1.2: against the live release), Logs (deploy Phase 4 plan §3.2) and
-// CI (push-to-deploy, §3.6). Without a recipe, or without this environment's entry in it, the Recipe tab is where the
-// fix happens, so it shows once the user asks for it.
+// One environment as a deploy target (deploy applet design §4.1 "Target tab", §4.2; UI design pass, boards OrbEnv,
+// OrbReleases, OrbRecipe, OrbChecks, OrbLogs, OrbCI). Its page: the header (what is live, Deploy), then what stops it
+// (one sentence and one action), or the tabs. Overview holds at most one notice (the recipe waits to be allowed, or
+// the last deploy failed, with See what happened), Waiting to go out (deploy.pending), Recent deploys and a facts line
+// naming the Server and the rung; then Releases, Recipe, Checks (with the smoke checks against the live release,
+// deploy Phase 4 plan §3.1.2), Logs (§3.2) and Push to deploy (§3.6). The `.env` page (deploy Phase 2 plan §3.6) opens
+// from the header's ··· menu, with "← <environment>" back. Without a recipe, or without this environment's entry in
+// it, the Recipe tab is where the fix happens, so it shows once the user asks for it.
 const props = defineProps<{ target: DeployTarget }>();
 const { t } = useI18n();
 const ctx = useShell();
@@ -53,15 +50,11 @@ const environment = computed(() => store.environment(props.target.environmentKey
 const envName = computed(() => environment.value?.name ?? props.target.environmentKey);
 const problem = computed(() => props.target.problem);
 const recipeFixable = computed(() => problem.value === 'noRecipe' || problem.value === 'noSettings');
-/** The details page's tabs: every one but Activity, which is the environment's own page. */
-const DETAIL_TABS = TARGET_TABS.filter((tab) => tab !== 'activity');
-const details = computed(() => ui.tab !== 'activity');
 const showTabs = computed(
   () =>
-    details.value &&
-    (problem.value === null ||
-      problem.value === 'recipeNotApproved' ||
-      (recipeFixable.value && ui.tab === 'recipe')),
+    problem.value === null ||
+    problem.value === 'recipeNotApproved' ||
+    (recipeFixable.value && ui.tab === 'recipe'),
 );
 
 /** The last run, when it failed: the page's notice says so, with See what happened. */
@@ -83,7 +76,8 @@ const liveSubject = computed(() => {
 const where = computed(() => targetWhere(props.target, t));
 
 function onTab(value: string | number): void {
-  if (isTargetTab(value)) ui.tab = value;
+  const tab = targetTabOf(value);
+  if (tab !== null) ui.tab = tab;
 }
 
 async function createRecipe(): Promise<void> {
@@ -122,10 +116,8 @@ const invalidText = computed(() => {
 
 <template>
   <div class="flex min-h-0 flex-1 overflow-auto" :data-testid="`deploy.target.${target.environmentKey}`">
-    <div
-      class="mx-auto flex w-full flex-col gap-7 px-6 pt-10 pb-12 sm:px-10"
-      :class="details ? 'max-w-[960px]' : 'max-w-[680px]'"
-    >
+    <EnvPage v-if="ui.tab === 'environment' && showTabs" :target="target" />
+    <div v-else class="mx-auto flex w-full max-w-[760px] flex-col gap-7 px-6 pt-10 pb-12 sm:px-10">
       <TargetToolbar :target="target" :releases="releases.data.value" :subject="liveSubject" />
       <DeployEmpty
         v-if="problem === 'folderMissing'"
@@ -170,83 +162,67 @@ const invalidText = computed(() => {
         :action="t('deploy.empty.addSettings', { environment: envName })"
         @action="createRecipe"
       />
-      <template v-else-if="showTabs">
-        <RecipeApproval v-if="problem === 'recipeNotApproved'" :target="target" />
-        <CommonTabs
-          :model-value="ui.tab"
-          class="flex min-h-0 flex-1 flex-col gap-3"
-          @update:model-value="onTab"
-        >
-          <CommonTabsList class="self-start">
-            <CommonTabsTrigger
-              v-for="tab in DETAIL_TABS"
-              :key="tab"
-              :value="tab"
-              :data-testid="`deploy.tabs.${tab}`"
-              >{{ t(`deploy.tabs.${tab}`) }}</CommonTabsTrigger
-            >
-          </CommonTabsList>
-          <CommonTabsContent value="releases">
-            <ReleasesTab :target="target" :releases="releases" />
-          </CommonTabsContent>
-          <CommonTabsContent value="recipe">
-            <RecipeTab />
-          </CommonTabsContent>
-          <CommonTabsContent value="checks">
-            <ChecksTab :target="target" />
-          </CommonTabsContent>
-          <CommonTabsContent value="environment">
-            <EnvironmentTab :target="target" />
-          </CommonTabsContent>
-          <CommonTabsContent value="smoke">
-            <SmokeChecks
-              history
-              :environment-key="target.environmentKey"
-              :deploy-id="liveDeployId(releases.data.value)"
-            />
-          </CommonTabsContent>
-          <CommonTabsContent value="logs" class="flex min-h-[28rem] flex-col">
-            <LogsTab :target="target" :releases="releases" />
-          </CommonTabsContent>
-          <CommonTabsContent value="ci">
-            <CiTab :target="target" />
-          </CommonTabsContent>
-        </CommonTabs>
-      </template>
-      <template v-else>
-        <RecipeApproval v-if="problem === 'recipeNotApproved'" :target="target" />
-        <CommonNotice v-else-if="failed" tone="failed" data-testid="deploy.target.failed">
-          {{ failedText }}
-          <template #action>
-            <CommonButton
-              variant="outline"
-              size="sm"
-              data-testid="deploy.target.failed.open"
-              @click="ui.openRun(failed.deployId, failed.environmentKey)"
-              >{{ t('deploy.page.seeWhat') }}</CommonButton
-            >
-          </template>
-        </CommonNotice>
-        <PendingCommits :target="target" />
-        <ActivityTab :target="target" />
-        <p
-          class="text-text-3 flex flex-wrap items-center text-xs [&>*+*]:before:mx-1.5 [&>*+*]:before:content-['·']"
-          data-testid="deploy.target.footer"
-        >
-          <span data-testid="deploy.toolbar.where">{{ where }}</span>
-          <span data-testid="deploy.toolbar.rung">{{
-            t('deploy.toolbar.rung', { rung: t(`deploy.rung.${target.rung.rung}`) })
-          }}</span>
-          <CommonButton
-            variant="link"
-            size="xs"
-            class="text-text-2 h-auto p-0 text-xs underline"
-            data-testid="deploy.target.details"
-            @click="ui.tab = 'releases'"
-            >{{ t('deploy.page.details') }}</CommonButton
+      <CommonTabs
+        v-else
+        :model-value="ui.tab"
+        class="flex min-h-0 flex-1 flex-col gap-6"
+        @update:model-value="onTab"
+      >
+        <CommonTabsList class="self-start">
+          <CommonTabsTrigger
+            v-for="tab in PAGE_TABS"
+            :key="tab"
+            :value="tab"
+            :data-testid="`deploy.tabs.${tab}`"
+            >{{ t(`deploy.tabs.${tab}`) }}</CommonTabsTrigger
           >
-        </p>
-      </template>
+        </CommonTabsList>
+        <RecipeApproval v-if="problem === 'recipeNotApproved'" :target="target" />
+        <CommonTabsContent value="activity" class="flex flex-col gap-7">
+          <CommonNotice
+            v-if="failed && problem !== 'recipeNotApproved'"
+            tone="failed"
+            data-testid="deploy.target.failed"
+          >
+            {{ failedText }}
+            <template #action>
+              <CommonButton
+                variant="outline"
+                size="sm"
+                data-testid="deploy.target.failed.open"
+                @click="ui.openRun(failed.deployId, failed.environmentKey)"
+                >{{ t('deploy.page.seeWhat') }}</CommonButton
+              >
+            </template>
+          </CommonNotice>
+          <PendingCommits :target="target" />
+          <ActivityTab :target="target" />
+          <p
+            class="text-text-3 flex flex-wrap items-center text-xs [&>*+*]:before:mx-1.5 [&>*+*]:before:content-['·']"
+            data-testid="deploy.target.footer"
+          >
+            <span data-testid="deploy.toolbar.where">{{ where }}</span>
+            <span data-testid="deploy.toolbar.rung">{{
+              t('deploy.toolbar.rung', { rung: t(`deploy.rung.${target.rung.rung}`) })
+            }}</span>
+          </p>
+        </CommonTabsContent>
+        <CommonTabsContent value="releases">
+          <ReleasesTab :target="target" :releases="releases" />
+        </CommonTabsContent>
+        <CommonTabsContent value="recipe">
+          <RecipeTab />
+        </CommonTabsContent>
+        <CommonTabsContent value="checks">
+          <ChecksTab :target="target" :releases="releases.data.value" />
+        </CommonTabsContent>
+        <CommonTabsContent value="logs" class="flex min-h-[28rem] flex-col">
+          <LogsTab :target="target" :releases="releases" />
+        </CommonTabsContent>
+        <CommonTabsContent value="ci">
+          <CiTab :target="target" />
+        </CommonTabsContent>
+      </CommonTabs>
     </div>
   </div>
 </template>

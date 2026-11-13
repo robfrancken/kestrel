@@ -47,14 +47,14 @@ async function prepare(page: Page): Promise<void> {
   await expect(page.getByTestId('deploy.plan')).toBeVisible();
 }
 
-/**
- * Shows a sub-tab of the environment's details page (UI design pass, board OrbEnv), opened from the environment page's
- * "Releases, recipe, logs and checks" when it isn't open.
- */
+/** Shows a tab of the environment's page (UI design pass, board OrbEnv), or the .env page from its ··· menu. */
 async function showTab(page: Page, tab: 'releases' | 'recipe' | 'environment'): Promise<void> {
-  const trigger = page.getByTestId(`deploy.tabs.${tab}`);
-  if (!(await trigger.isVisible())) await page.getByTestId('deploy.target.details').click();
-  await trigger.click();
+  if (tab === 'environment') {
+    await page.getByTestId('deploy.toolbar.more').click();
+    await page.getByTestId('deploy.toolbar.envFile').click();
+    return;
+  }
+  await page.getByTestId(`deploy.tabs.${tab}`).click();
 }
 
 /** The personal ladder with the deploy rung of staging set to `rung`. */
@@ -89,23 +89,19 @@ test('the empty states say what belongs here, with one action', async ({ page })
   expect(await serious(page)).toEqual([]);
 });
 
-test('the list of environments names each one’s Server, and the page says what is live and the rung', async ({
+test('the list of environments says each one’s state, and the page says what is live, where and the rung', async ({
   page,
 }) => {
   await openDeploy(page);
-  await expect(page.getByTestId('deploy.sidebar.target.staging')).toContainText(
-    'shop-staging · /var/www/shop-staging',
-  );
-  await expect(page.getByTestId('deploy.sidebar.target.production')).toContainText(
-    'shop-prod · /var/www/shop',
-  );
+  await expect(page.getByTestId('deploy.sidebar.target.staging.state')).toHaveText('Last deploy failed');
+  await expect(page.getByTestId('deploy.toolbar.where')).toHaveText('shop-staging · /var/www/shop-staging');
   await expect(page.getByTestId('deploy.toolbar.rung')).toHaveText('Deploys: confirm');
   await expect(page.getByTestId('deploy.toolbar.live')).toContainText('develop');
 });
 
 // UI-8 follow-up (board OrbEnv, deploy.pending): what waits on develop, the destructive migration flagged on its
-// commit; then the details page, with no "← Staging" over Staging's own name, and back by Staging's row.
-test('the environment page lists what waits to go out, and its row in the list comes back from the details', async ({
+// commit, on the Overview tab; no "← Staging" over Staging's own name.
+test('the environment page lists what waits to go out on its Overview, and its tabs leave and come back', async ({
   page,
 }) => {
   await openDeploy(page);
@@ -119,10 +115,10 @@ test('the environment page lists what waits to go out, and its row in the list c
     'Listed from this computer’s copy of develop.',
   );
   expect(await serious(page)).toEqual([]);
-  await page.getByTestId('deploy.target.details').click();
-  await expect(page.getByTestId('deploy.tabs.releases')).toBeVisible();
+  await page.getByTestId('deploy.tabs.releases').click();
+  await expect(pending).toBeHidden();
   await expect(page.getByTestId('deploy.target.back')).toHaveCount(0);
-  await page.getByTestId('deploy.sidebar.target.staging').click();
+  await page.getByTestId('deploy.tabs.activity').click();
   await expect(pending).toBeVisible();
 });
 
@@ -254,6 +250,7 @@ test('rolls back to a kept release through its own plan and approval', async ({ 
   const rollback = page.locator('[data-testid^="deploy.releases.rollback."]').first();
   await expect(rollback).toBeVisible();
   await expect(page.getByTestId('deploy.releases.current')).toHaveCount(1);
+  await page.getByTestId('deploy.releases.historyFold.toggle').click();
   await expect(page.getByTestId('deploy.releases.history')).toContainText('sam');
   expect(await serious(page)).toEqual([]);
   await rollback.click();
@@ -361,9 +358,9 @@ test('works from the keyboard alone', async ({ page }) => {
   await expect(page.getByTestId('deploy.plan')).toBeVisible();
   await page.keyboard.press(`${mod}+.`);
   await expect(page.getByTestId('deploy.run.state')).toHaveText('Discarded');
-  // The details page's sub-tabs are a tablist: arrows move between them.
+  // The environment page's tabs are a tablist: arrows move between them.
   await page.getByTestId('deploy.run.back').press('Enter');
-  await page.getByTestId('deploy.target.details').press('Enter');
+  await page.getByTestId('deploy.tabs.releases').click();
   await page.getByTestId('deploy.tabs.releases').focus();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByTestId('deploy.tabs.recipe')).toHaveAttribute('data-state', 'active');
@@ -395,7 +392,7 @@ for (const [theme, kind] of [
         path: testInfo.outputPath(`deploy-recipe-${theme}-${shape}.png`),
         fullPage: true,
       });
-      await page.getByTestId('deploy.tabs.environment').click();
+      await showTab(page, 'environment');
       await expect(page.getByTestId('deploy.repoKey.host')).toBeVisible();
       await page.getByTestId('deploy.env.key.APP_KEY.set').click();
       await page.getByTestId('deploy.env.add').click();

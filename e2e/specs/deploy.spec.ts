@@ -111,8 +111,9 @@ test(
     // The first connection asks to trust php-app's host key; the read-only checks then pass.
     await deploy.runChecks();
     await prompts.answerHostKey('acceptAndSave');
-    for (const id of ['ssh', 'git', 'repository', 'lock'])
-      await expect(deploy.check(id)).toContainText('OK', { timeout: 60_000 });
+    // The checks that pass fold into one line (UI design pass, board OrbChecks).
+    await deploy.showPassingChecks();
+    for (const id of ['ssh', 'git', 'repository', 'lock']) await expect(deploy.check(id)).toBeVisible();
 
     // Deploy: prepare streams its steps to a plan, staging confirms, and the release goes live.
     await deploy.startDeploy();
@@ -222,7 +223,8 @@ test(
     expect(rollback.kind).toBe('rollback');
     await deploy.back();
     await deploy.tab('releases');
-    await expect(deploy.release(first.releaseId ?? '')).toContainText('Current');
+    await expect(deploy.release(first.releaseId ?? '')).toContainText('Live');
+    await deploy.showHistory();
     await expect(deploy.historyEntry(rollback.deployId)).toContainText('Rollback');
   },
 );

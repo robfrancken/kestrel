@@ -169,6 +169,7 @@ describe('the Logs tab', () => {
     app = await mountDeploy();
     await showDeploy(app, 'deploy.target.staging');
     await showTab('logs');
+    await click('deploy.logs.segment.app');
     await until(() => byTestId('deploy.logs.source.app')?.getAttribute('aria-checked') === 'true');
     await click('deploy.logs.source.app');
     await until(() => disabled('deploy.logs.follow'));

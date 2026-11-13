@@ -4,7 +4,7 @@ import { gate } from '#app/shell/gate';
 import type { CommandDefinition, HandoffArgs } from '#app/shell/types';
 import { useRunStore } from '../stores/run';
 import { useTargetsStore } from '../stores/targets';
-import { isTargetTab, useDeployUiStore, type TargetTab } from '../stores/ui';
+import { targetTabOf, useDeployUiStore, type TargetTab } from '../stores/ui';
 import { isFinal } from './view';
 
 // The deploys feature's commands (deploy applet design §4.3) and its hand-offs (§3.10). Keys are the applet's own:
@@ -128,7 +128,7 @@ export function deploysCommands(): CommandDefinition<unknown>[] {
       verb: { phrase: 'deploy.verb.open' },
       run: (args) => {
         const tab = (args as Envelope<{ tab?: unknown }>)?.payload?.tab;
-        showTarget(args as Envelope, isTargetTab(tab) ? tab : 'activity');
+        showTarget(args as Envelope, targetTabOf(tab) ?? 'activity');
       },
     },
     {

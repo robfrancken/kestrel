@@ -23,6 +23,7 @@ import {
   recipeCommands,
   runTone,
   shortSha,
+  targetState,
   targetWhere,
   stepName,
 } from '../composables/view';
@@ -266,5 +267,58 @@ describe('where a target deploys to', () => {
     );
     expect(targetWhere({ server, settings: null }, t)).toBe('shop-prod');
     expect(targetWhere({ server: null, settings: null }, t)).toBe('deploy.sidebar.noServer{}');
+  });
+});
+
+// UI design pass (board OrbEnv): the list of environments says each one's state in words, in its tone.
+describe('an environment’s state in the list', () => {
+  const t = (key: string, params?: Record<string, unknown>): string =>
+    `${key}${JSON.stringify(params ?? {})}`;
+  const now = Date.parse('2026-11-13T12:00:00Z');
+  const server = { id: 's', name: 'shop-prod' };
+  const run = (state: string, finishedAt: string | null = '2026-11-13T10:00:00Z') =>
+    ({ state, finishedAt }) as never;
+
+  it('says no server is linked before anything else', () => {
+    expect(targetState({ server, problem: 'noServer', lastRun: run('failed') }, t, now)).toEqual({
+      text: 'deploy.sidebar.state.noServer{}',
+      tone: 'neutral',
+    });
+    expect(targetState({ server: null, problem: 'noRecipe', lastRun: null }, t, now).text).toBe(
+      'deploy.sidebar.state.noServer{}',
+    );
+  });
+
+  it('says another problem needs setting up', () => {
+    expect(targetState({ server, problem: 'noRecipe', lastRun: null }, t, now).text).toBe(
+      'deploy.sidebar.state.setUp{}',
+    );
+    expect(targetState({ server, problem: 'recipeNotApproved', lastRun: null }, t, now).text).toBe(
+      'deploy.sidebar.state.setUp{}',
+    );
+  });
+
+  it('says the last deploy failed, in red', () => {
+    expect(targetState({ server, problem: null, lastRun: run('failed') }, t, now)).toEqual({
+      text: 'deploy.sidebar.state.failed{}',
+      tone: 'danger',
+    });
+  });
+
+  it('says how long ago the last deploy went out', () => {
+    expect(targetState({ server, problem: null, lastRun: run('succeeded') }, t, now)).toEqual({
+      text: 'deploy.sidebar.state.deployed{"age":"deploy.age.hours{\\"n\\":2}"}',
+      tone: 'neutral',
+    });
+  });
+
+  it('names a run that hasn’t finished by its state, and an environment never deployed', () => {
+    expect(targetState({ server, problem: null, lastRun: run('running', null) }, t, now)).toEqual({
+      text: 'deploy.state.running{}',
+      tone: 'warning',
+    });
+    expect(targetState({ server, problem: null, lastRun: null }, t, now).text).toBe(
+      'deploy.sidebar.state.never{}',
+    );
   });
 });

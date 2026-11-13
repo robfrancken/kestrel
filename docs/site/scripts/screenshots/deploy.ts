@@ -25,10 +25,14 @@ async function openDeploy(page: Page, environment: Environment): Promise<void> {
   await page.getByTestId(`deploy.target.${environment}`).waitFor();
 }
 
-/** Opens a tab of the shown environment's details page, from its "Releases, recipe, logs and checks". */
+/** Opens a tab of the shown environment's page, or the .env page (`environment`) from its ··· menu. */
 async function showTab(page: Page, tab: string): Promise<void> {
-  await page.getByTestId('deploy.target.details').click();
-  await page.getByTestId(`deploy.tabs.${tab}`).click();
+  if (tab === 'environment') {
+    await page.getByTestId('deploy.toolbar.more').click();
+    await page.getByTestId('deploy.toolbar.envFile').click();
+    return;
+  }
+  await page.getByTestId(`deploy.tabs.${tab === 'smoke' ? 'checks' : tab}`).click();
 }
 
 /**
@@ -109,13 +113,14 @@ export const SCENES: Scene[] = [
         await page.setViewportSize({ width: 1280, height: 960 });
         await openDeploy(page, 'production');
         // Review and allow… (the mock answers main's box with yes), then Run checks from the header's ··· menu, which
-        // opens the details page's Checks tab.
+        // opens the Checks tab; the checks that pass fold into one line, opened here.
         await page.getByTestId('deploy.approval.review').click();
         await page.getByTestId('deploy.approval').waitFor({ state: 'detached' });
         await page.getByTestId('deploy.toolbar.more').click();
         await page.getByTestId('deploy.toolbar.checks').click();
-        await page.getByTestId('deploy.checks.row.current').waitFor();
         await page.getByTestId('deploy.checks.breakLock').waitFor();
+        await page.getByTestId('deploy.checks.passed.toggle').click();
+        await page.getByTestId('deploy.checks.row.current').waitFor();
         await settle(page);
       },
     },
@@ -129,6 +134,7 @@ export const SCENES: Scene[] = [
       await openDeploy(page, 'staging');
       await showTab(page, 'releases');
       await page.getByTestId('deploy.releases.current').waitFor();
+      await page.getByTestId('deploy.releases.historyFold.toggle').click();
       await page.getByTestId('deploy.releases.history').waitFor();
       await settle(page);
     },
@@ -178,10 +184,12 @@ export const SCENES: Scene[] = [
     async run(page) {
       await openDeploy(page, 'staging');
       await showTab(page, 'logs');
+      // The app's logs, then PHP-FPM's beside them (board OrbLogs: Deploys, The app and nginx are separate views).
+      await page.getByTestId('deploy.logs.segment.app').click();
       const view = page.getByTestId('deploy.logs.view');
       await view.getByText('Order 1043 paid').first().waitFor();
-      await page.getByTestId('deploy.logs.source.nginxError').click();
-      await view.getByText('upstream timed out').first().waitFor();
+      await page.getByTestId('deploy.logs.source.phpFpm').click();
+      await view.getByText('pm.max_children').first().waitFor();
       // Following, each followed log sends the mock's one new line, at once.
       await page.getByTestId('deploy.logs.follow').click();
       await view.getByText('Order 1044 paid').first().waitFor();

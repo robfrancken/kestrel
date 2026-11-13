@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type { Server } from '@suite/contracts';
+import { Plus } from '@lucide/vue';
+import { CommonButton } from '@suite/ui-kit';
 import { computed, onBeforeUnmount, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -10,11 +12,12 @@ import { useTargetsStore } from '../stores/targets';
 import { useDeployUiStore } from '../stores/ui';
 import TargetItem from './TargetItem.vue';
 
-// The list of environments (deploy applet design §4.1; UI design pass, board OrbEnv): "Environments", one row per
-// environment with its last run and its linked Server and path; then, at the foot, "Servers", by name with its SSH
-// address, each opening its Server page (deploy.openServer). A Project is a workspace (UI design pass principle 9,
-// UI-19): the Servers are the window's Project's, or under No project those in no Project (Settings → Servers lists
-// every one). Saved Servers aren't secret: the list has no password or passphrase.
+// The list of environments (deploy applet design §4.1; UI design pass, boards OrbEnv and OrbServer): "Environments",
+// one row per environment with its state in words; then "Servers", by name (its SSH address as the tooltip), each
+// opening its Server page (deploy.openServer); and at the foot "Add a server", which opens Settings at Servers, where
+// they're added. A Project is a workspace (UI design pass principle 9, UI-19): the Servers are the window's Project's,
+// or under No project those in no Project (Settings → Servers lists every one). Saved Servers aren't secret: the list
+// has no password or passphrase.
 const { t } = useI18n();
 const ctx = useShell();
 const store = useTargetsStore();
@@ -35,6 +38,8 @@ onBeforeUnmount(ctx.core.on('servers.changed', () => void loadServers()));
 
 const openServer = (serverId: string): void =>
   void ctx.commands.execute('deploy.openServer', { payload: { serverId } }).catch(() => undefined);
+const addServer = (): void =>
+  void ctx.commands.execute('settings.open', { section: 'servers' }).catch(() => undefined);
 </script>
 
 <template>
@@ -48,7 +53,7 @@ const openServer = (serverId: string): void =>
         {{ t('deploy.sidebar.title') }}
       </h2>
     </div>
-    <div class="flex min-h-0 flex-1 flex-col overflow-auto px-2 pb-3">
+    <div class="flex min-h-0 flex-1 flex-col overflow-auto px-2 pb-4">
       <section
         v-if="store.projectId !== null"
         :aria-label="store.project?.name ?? t('deploy.sidebar.thisProject')"
@@ -63,32 +68,39 @@ const openServer = (serverId: string): void =>
           />
         </ul>
       </section>
-      <section v-if="servers.length > 0" class="mt-auto pt-6" data-testid="deploy.sidebar.section.servers">
+      <section v-if="servers.length > 0" class="pt-6" data-testid="deploy.sidebar.section.servers">
         <h3 class="text-text-3 px-2 pb-1 text-xs font-medium">{{ t('deploy.sidebar.servers') }}</h3>
-        <ul>
+        <ul class="grid gap-0.5">
           <li v-for="server in servers" :key="server.id" class="relative">
             <button
               type="button"
-              class="focus-visible:ring-ring grid w-full gap-0.5 rounded-[var(--suite-radius-control)] px-2 py-1.5 text-left text-xs outline-none focus-visible:ring-2"
+              class="focus-visible:ring-ring flex min-h-8 w-full items-center rounded-[var(--suite-radius-control)] px-2 py-1 text-left text-sm outline-none focus-visible:ring-2"
               :class="
                 ui.server?.serverId === server.id
-                  ? 'bg-surface-3 text-text'
+                  ? 'bg-surface-3 text-text font-medium'
                   : 'text-text-2 hover:bg-surface-3 hover:text-text'
               "
+              :title="`${server.user}@${server.host}`"
               :aria-current="ui.server?.serverId === server.id ? 'true' : undefined"
               :data-testid="`deploy.sidebar.server.${server.id}`"
               @click="openServer(server.id)"
             >
-              <span class="truncate font-medium">{{ server.name }}</span>
-              <span
-                class="truncate font-mono text-[11px]"
-                :class="ui.server?.serverId === server.id ? 'text-text-2' : 'text-text-3'"
-                >{{ `${server.user}@${server.host}` }}</span
-              >
+              <span class="truncate">{{ server.name }}</span>
             </button>
           </li>
         </ul>
       </section>
+      <CommonButton
+        v-if="ctx.commands.exists('settings.open')"
+        variant="secondary"
+        size="sm"
+        class="mt-auto self-start"
+        data-testid="deploy.sidebar.addServer"
+        @click="addServer"
+      >
+        <Plus class="size-3.5" aria-hidden="true" />
+        {{ t('deploy.sidebar.addServer') }}
+      </CommonButton>
     </div>
   </aside>
 </template>

@@ -50,6 +50,8 @@ async function showLogs(environment = 'staging'): Promise<TestApp> {
   await showDeploy(mounted, `deploy.target.${environment}`);
   await showTab('logs');
   await waitFor('deploy.logs');
+  // UI design pass (board OrbLogs): Deploys first; The app's view holds the app's, PHP-FPM's and the workers' logs.
+  await click('deploy.logs.segment.app');
   return mounted;
 }
 
@@ -69,11 +71,28 @@ const send = (mounted: TestApp, payload: Record<string, unknown>): void =>
     ...payload,
   } as never);
 
+describe('the Logs tab’s Deploys view', () => {
+  it('shows the newest deploy step by step, its failed step tinted with its first line, and opens it', async () => {
+    app = await mountDeploy();
+    await showDeploy(app, 'deploy.target.staging');
+    await showTab('logs');
+    const steps = await waitFor('deploy.logs.deploys.steps');
+    const failed = steps.querySelector<HTMLElement>('[data-state="failed"]');
+    expect(failed?.className).toContain('bg-danger-soft');
+    expect(failed?.querySelector('svg')).not.toBeNull();
+    const last = useTargetsStore().target('staging')?.lastRun;
+    expect((byTestId('deploy.logs.deploys.pick') as HTMLSelectElement).value).toBe(last?.deployId);
+    await click('deploy.logs.deploys.open');
+    await waitFor('deploy.run');
+  });
+});
+
 describe('the Logs tab', () => {
   it('reads the app log from the end as text, after the deploy that was live when its first line was written', async () => {
     const reads = watchParams((app = await mountDeploy()), 'deploy.logs.read');
     await showDeploy(app, 'deploy.target.staging');
     await showTab('logs');
+    await click('deploy.logs.segment.app');
     await until(() => lines().some((text) => text.includes('Order 1043 paid')));
     expect(reads).toEqual([{ ...staging, source: 'app' }]);
     expect(lines().join('\n')).toContain('DB_PASSWORD=[masked]');
@@ -94,8 +113,9 @@ describe('the Logs tab', () => {
     });
     const unavailable = sources.filter((source) => !source.available);
     expect(unavailable.length).toBeGreaterThan(0);
-    await waitFor(`deploy.logs.source.${unavailable[0]!.id}`);
     for (const source of unavailable) {
+      await click(`deploy.logs.segment.${source.kind.startsWith('nginx') ? 'nginx' : 'app'}`);
+      await waitFor(`deploy.logs.source.${source.id}`);
       expect(byTestId(`deploy.logs.source.${source.id}`)?.hasAttribute('disabled')).toBe(true);
       expect(textOf(`deploy.logs.reason.${source.id}`)).toBe(en.deploy.logs.unavailable[source.reason!]);
     }
@@ -105,13 +125,23 @@ describe('the Logs tab', () => {
     app = await showLogs();
     await until(() => lines().length > 0);
     const reads = watchParams(app, 'deploy.logs.read');
-    await click('deploy.logs.source.nginxAccess');
+    await click('deploy.logs.source.phpFpm');
+    await until(() => lines().some((text) => text.includes('pm.max_children')));
+    expect(reads).toEqual([{ ...staging, source: 'phpFpm' }]);
+    const named = lines().find((text) => text.includes('pm.max_children'));
+    expect(named).toContain(en.deploy.logs.source.phpFpm);
+    await click('deploy.logs.source.phpFpm');
+    await until(() => !lines().some((text) => text.includes('pm.max_children')));
+  });
+
+  it('switches to nginx’s logs, hiding the app’s, and lists only nginx’s there', async () => {
+    app = await showLogs();
+    await until(() => lines().length > 0);
+    await click('deploy.logs.segment.nginx');
     await until(() => lines().some((text) => text.includes('POST /checkout')));
-    expect(reads).toEqual([{ ...staging, source: 'nginxAccess' }]);
-    const named = lines().find((text) => text.includes('POST /checkout'));
-    expect(named).toContain(en.deploy.logs.source.nginxAccess);
-    await click('deploy.logs.source.nginxAccess');
-    await until(() => !lines().some((text) => text.includes('POST /checkout')));
+    expect(lines().some((text) => text.includes('Order 1043 paid'))).toBe(false);
+    expect(byTestId('deploy.logs.source.app')).toBeNull();
+    expect(byTestId('deploy.logs.source.nginxError')).not.toBeNull();
   });
 
   it('follows, appends new lines as text, counts dropped lines, and offers to keep following after 30 minutes', async () => {
@@ -161,7 +191,7 @@ describe('the Logs tab', () => {
     // The window's other follows use up the limit: the next is refused, in words.
     for (let n = 0; n < DEPLOY_LOG_FOLLOWS_MAX; n++)
       await app.shell.core.client.deploy.logs.follow({ ...staging, source: 'app' });
-    await click('deploy.logs.source.nginxError');
+    await click('deploy.logs.source.phpFpm');
     await until(() => textOf('deploy.logs.failure') === en.deploy.reason.followLimit);
   });
 
@@ -211,6 +241,7 @@ describe('the Logs tab', () => {
     const sources = watchParams((app = await mountDeploy({ environment: 'fleet' })), 'deploy.logs.sources');
     await showDeploy(app, 'deploy.target.fleet');
     await showTab('logs');
+    await click('deploy.logs.segment.app');
     const select = (await waitFor('deploy.logs.server')) as HTMLSelectElement;
     const fleet = { projectId: PROJECT_IDS.shop, environmentKey: 'fleet' };
     await until(() => sources.length > 0);

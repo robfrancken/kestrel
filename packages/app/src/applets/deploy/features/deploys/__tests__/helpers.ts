@@ -82,21 +82,16 @@ export const textOf = (testId: string): string => byTestId(testId)?.textContent?
 export async function showTab(
   tab: 'activity' | 'releases' | 'recipe' | 'checks' | 'environment' | 'smoke' | 'logs' | 'ci',
 ): Promise<void> {
-  // UI design pass (board OrbEnv): Activity is the environment's own page; the rest are on its details page, opened by
-  // "Releases, recipe, logs and checks", and the environment's row in the list comes back.
-  if (tab === 'activity') {
-    const shown = document.querySelector<HTMLElement>(
-      '[data-testid^="deploy.sidebar.target."][aria-current="true"]',
-    );
-    if (!byTestId('deploy.activity') && shown) {
-      shown.click();
-      await flushPromises();
-    }
+  // UI design pass (boards OrbEnv, OrbEnvFile): the environment's page has its tabs, Overview (`activity`) first; the
+  // smoke checks are on Checks, and the .env page opens from the header's ··· menu.
+  if (tab === 'environment') {
+    if (byTestId('deploy.environment')) return;
+    await click('deploy.toolbar.more');
+    await click('deploy.toolbar.envFile');
+    await waitFor('deploy.environment');
     return;
   }
-  if (!byTestId(`deploy.tabs.${tab}`) && byTestId('deploy.target.details'))
-    await click('deploy.target.details');
-  const trigger = await waitFor(`deploy.tabs.${tab}`);
+  const trigger = await waitFor(`deploy.tabs.${tab === 'smoke' ? 'checks' : tab}`);
   trigger.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
   await flushPromises();
 }

@@ -3,6 +3,7 @@ import type { DeployProjectSection } from '@suite/contracts';
 import {
   CommonButton,
   CommonLabel,
+  CommonMoreFold,
   CommonSwitch,
   CommonToggleGroup,
   CommonToggleGroupItem,
@@ -19,8 +20,10 @@ import RecipeEnvironment from './RecipeEnvironment.vue';
 import RecipeField from './RecipeField.vue';
 import RecipeSmokeChecks from './RecipeSmokeChecks.vue';
 
-// The Recipe tab (deploy applet design §3.2, §4.1 "Recipe"): the project file's `deploy` key as a form, validated inline
-// by the contract's schema, and Save to project file, which names the file it writes. Create recipe starts from the
+// The Recipe tab (deploy applet design §3.2, §4.1 "Recipe"; UI design pass, board OrbRecipe): the project file's
+// `deploy` key as a form, grouped as Getting the code, Building, Going live and each environment, with the shared paths
+// and the commands before and after the switch folded under "More" (which opens while one of them is wrong), validated
+// inline by the contract's schema, and Save to project file, which names the file it writes. Create recipe starts from the
 // core's suggestion (detected facts only). The recipe is the team's: a saved change needs this machine's approval again
 // before it runs (review of #147); so do its smoke checks and each environment's overrides.
 const { t } = useI18n();
@@ -78,6 +81,15 @@ const saveOff = computed(() => {
   return touched.value && n > 0 ? t('deploy.off.recipe.invalid', { n }, n) : null;
 });
 const releases = computed(() => form.strategy === 'releases');
+/** The fields under "More": it opens when one of them shows an error, so the error is never hidden. */
+const FOLDED = ['shared', 'beforeSwitch', 'afterSwitch'] as const;
+const moreOpen = shallowRef(false);
+watch(
+  () => FOLDED.some((field) => shownError(field) !== undefined),
+  (wrong) => {
+    if (wrong) moreOpen.value = true;
+  },
+);
 const detectedRemote = computed(() => store.project?.detected.gitRemote ?? '');
 
 function onStrategy(value: unknown): void {
@@ -115,209 +127,215 @@ async function save(): Promise<void> {
 
 <template>
   <form
-    class="grid max-w-3xl gap-4 px-4 py-3"
+    class="grid gap-8"
     data-testid="deploy.recipe"
     novalidate
     @submit.prevent="save"
     @input="touched = true"
   >
-    <p v-if="ui.draft" class="text-text-2 text-xs" data-testid="deploy.recipe.suggested">
-      {{ t('deploy.recipe.suggested') }}
-    </p>
-
     <div class="grid gap-1">
-      <CommonLabel id="deploy-recipe-strategy" class="text-text-2 text-xs font-medium">{{
-        t('deploy.recipe.strategy')
-      }}</CommonLabel>
-      <CommonToggleGroup
-        type="single"
-        variant="outline"
-        size="sm"
-        :spacing="0"
-        :model-value="form.strategy"
-        aria-labelledby="deploy-recipe-strategy"
-        class="justify-self-start"
-        data-testid="deploy.recipe.strategy"
-        @update:model-value="onStrategy"
-      >
-        <CommonToggleGroupItem
-          v-for="strategy in ['releases', 'script']"
-          :key="strategy"
-          :value="strategy"
-          class="px-3 text-xs"
-          :data-testid="`deploy.recipe.strategy.${strategy}`"
-          >{{ t(`deploy.recipe.strategyName.${strategy}`) }}</CommonToggleGroupItem
-        >
-      </CommonToggleGroup>
-      <p class="text-text-3 text-xs">{{ t(`deploy.recipe.strategyHint.${form.strategy}`) }}</p>
+      <p class="text-text-2">{{ t('deploy.recipe.intro', { project: store.project?.name ?? '' }) }}</p>
+      <p v-if="ui.draft" class="text-text-2 text-xs" data-testid="deploy.recipe.suggested">
+        {{ t('deploy.recipe.suggested') }}
+      </p>
     </div>
 
-    <template v-if="releases">
+    <section class="grid gap-4" aria-labelledby="deploy-recipe-code">
+      <h3 id="deploy-recipe-code" class="text-text-3 text-xs font-medium">
+        {{ t('deploy.recipe.group.code') }}
+      </h3>
       <div class="grid gap-1">
-        <CommonLabel id="deploy-recipe-source" class="text-text-2 text-xs font-medium">{{
-          t('deploy.recipe.source')
+        <CommonLabel id="deploy-recipe-strategy" class="text-text text-sm font-medium">{{
+          t('deploy.recipe.strategy')
         }}</CommonLabel>
         <CommonToggleGroup
           type="single"
           variant="outline"
           size="sm"
           :spacing="0"
-          :model-value="form.source"
-          aria-labelledby="deploy-recipe-source"
+          :model-value="form.strategy"
+          aria-labelledby="deploy-recipe-strategy"
           class="justify-self-start"
-          data-testid="deploy.recipe.source"
-          @update:model-value="onSource"
+          data-testid="deploy.recipe.strategy"
+          @update:model-value="onStrategy"
         >
           <CommonToggleGroupItem
-            v-for="source in ['fetch', 'upload']"
-            :key="source"
-            :value="source"
+            v-for="strategy in ['releases', 'script']"
+            :key="strategy"
+            :value="strategy"
             class="px-3 text-xs"
-            :data-testid="`deploy.recipe.source.${source}`"
-            >{{ t(`deploy.recipe.sourceName.${source}`) }}</CommonToggleGroupItem
+            :data-testid="`deploy.recipe.strategy.${strategy}`"
+            >{{ t(`deploy.recipe.strategyName.${strategy}`) }}</CommonToggleGroupItem
           >
         </CommonToggleGroup>
-        <p class="text-text-3 text-xs">{{ t(`deploy.recipe.sourceHint.${form.source}`) }}</p>
-        <p v-if="shownError('source')" class="text-danger text-xs" data-testid="deploy.recipe.source.error">
-          {{ t(shownError('source') ?? '') }}
-        </p>
+        <p class="text-text-3 text-xs">{{ t(`deploy.recipe.strategyHint.${form.strategy}`) }}</p>
       </div>
-      <div class="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <RecipeField
-          v-if="!uploading"
-          v-model="form.repository"
-          field="repository"
-          :label="t('deploy.recipe.repository')"
-          :hint="t('deploy.recipe.repositoryHint')"
-          :placeholder="detectedRemote"
-          :error="shownError('repository')"
-        />
-        <RecipeField
-          v-model="form.php"
-          field="php"
-          :label="t('deploy.recipe.php')"
-          :placeholder="t('deploy.recipe.phpPlaceholder')"
-          :error="shownError('php')"
-        />
-      </div>
-      <RecipeField
-        v-model="form.shared"
-        field="shared"
-        kind="lines"
-        :label="t('deploy.recipe.shared')"
-        :hint="t('deploy.recipe.sharedHint')"
-        :error="shownError('shared')"
-      />
-      <RecipeField
-        v-for="list in ['build', 'beforeSwitch', 'afterSwitch'] as const"
-        :key="list"
-        v-model="form[list]"
-        :field="list"
-        kind="lines"
-        :label="t(`deploy.recipe.${list}`)"
-        :hint="t('deploy.recipe.linesHint')"
-        :error="shownError(list)"
-      />
-
-      <fieldset class="border-line grid gap-2 rounded-[var(--suite-radius-card)] border px-3 py-2.5">
-        <legend class="text-text-2 px-1 text-xs font-medium">{{ t('deploy.recipe.migrate') }}</legend>
-        <label class="flex items-center gap-2 text-xs">
-          <CommonSwitch
-            v-model="form.migrateOn"
-            data-testid="deploy.recipe.migrate"
-            @update:model-value="touched = true"
-          />
-          {{ t('deploy.recipe.migrateOn') }}
-        </label>
-        <template v-if="form.migrateOn">
+      <template v-if="releases">
+        <div class="grid gap-1">
+          <CommonLabel id="deploy-recipe-source" class="text-text text-sm font-medium">{{
+            t('deploy.recipe.source')
+          }}</CommonLabel>
+          <CommonToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            :spacing="0"
+            :model-value="form.source"
+            aria-labelledby="deploy-recipe-source"
+            class="justify-self-start"
+            data-testid="deploy.recipe.source"
+            @update:model-value="onSource"
+          >
+            <CommonToggleGroupItem
+              v-for="source in ['fetch', 'upload']"
+              :key="source"
+              :value="source"
+              class="px-3 text-xs"
+              :data-testid="`deploy.recipe.source.${source}`"
+              >{{ t(`deploy.recipe.sourceName.${source}`) }}</CommonToggleGroupItem
+            >
+          </CommonToggleGroup>
+          <p class="text-text-3 text-xs">{{ t(`deploy.recipe.sourceHint.${form.source}`) }}</p>
+          <p v-if="shownError('source')" class="text-danger text-xs" data-testid="deploy.recipe.source.error">
+            {{ t(shownError('source') ?? '') }}
+          </p>
+        </div>
+        <div class="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <RecipeField
-            v-model="form.migrateRun"
-            field="migrateRun"
-            :label="t('deploy.recipe.migrateRun')"
-            :hint="t('deploy.recipe.migrateRunHint')"
-            :placeholder="t('deploy.recipe.migratePlaceholder')"
-            :error="shownError('migrateRun')"
-          />
-          <label class="flex items-center gap-2 text-xs">
-            <CommonSwitch
-              :model-value="form.migratePreview === 'laravel'"
-              data-testid="deploy.recipe.migratePreview"
-              @update:model-value="setPreview"
-            />
-            {{ t('deploy.recipe.migratePreview') }}
-          </label>
-        </template>
-      </fieldset>
-
-      <fieldset class="border-line grid gap-2 rounded-[var(--suite-radius-card)] border px-3 py-2.5">
-        <legend class="text-text-2 px-1 text-xs font-medium">{{ t('deploy.recipe.health') }}</legend>
-        <label class="flex items-center gap-2 text-xs">
-          <CommonSwitch
-            v-model="form.healthOn"
-            data-testid="deploy.recipe.health"
-            @update:model-value="touched = true"
-          />
-          {{ t('deploy.recipe.healthOn') }}
-        </label>
-        <div v-if="form.healthOn" class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_7rem_9rem]">
-          <RecipeField
-            v-model="form.healthUrl"
-            field="healthUrl"
-            :label="t('deploy.recipe.healthUrl')"
-            :hint="t('deploy.recipe.healthUrlHint')"
-            :error="shownError('healthUrl')"
+            v-if="!uploading"
+            v-model="form.repository"
+            field="repository"
+            :label="t('deploy.recipe.repository')"
+            :hint="t('deploy.recipe.repositoryHint')"
+            :placeholder="detectedRemote"
+            :error="shownError('repository')"
           />
           <RecipeField
-            v-model="form.healthStatus"
-            field="healthStatus"
-            kind="number"
-            :label="t('deploy.recipe.healthStatus')"
-            :error="shownError('healthStatus')"
-          />
-          <RecipeField
-            v-model="form.healthTimeout"
-            field="healthTimeout"
-            kind="number"
-            :label="t('deploy.recipe.healthTimeout')"
-            :error="shownError('healthTimeout')"
+            v-model="form.php"
+            field="php"
+            :label="t('deploy.recipe.php')"
+            :placeholder="t('deploy.recipe.phpPlaceholder')"
+            :error="shownError('php')"
           />
         </div>
-      </fieldset>
-    </template>
+      </template>
+    </section>
 
-    <RecipeField
-      v-else
-      v-model="form.steps"
-      field="steps"
-      kind="lines"
-      :label="t('deploy.recipe.steps')"
-      :hint="t('deploy.recipe.stepsHint')"
-      :error="shownError('steps')"
-    />
-
-    <div class="grid gap-4 sm:grid-cols-2">
+    <section class="grid gap-4" aria-labelledby="deploy-recipe-build">
+      <h3 id="deploy-recipe-build" class="text-text-3 text-xs font-medium">
+        {{ t('deploy.recipe.group.build') }}
+      </h3>
       <RecipeField
         v-if="releases"
-        v-model="form.keepReleases"
-        field="keepReleases"
-        kind="number"
-        :label="t('deploy.recipe.keepReleases')"
-        :hint="t('deploy.recipe.keepReleasesHint')"
-        :error="shownError('keepReleases')"
+        v-model="form.build"
+        field="build"
+        kind="lines"
+        :label="t('deploy.recipe.build')"
+        :hint="t('deploy.recipe.linesHint')"
+        :error="shownError('build')"
+      />
+      <RecipeField
+        v-else
+        v-model="form.steps"
+        field="steps"
+        kind="lines"
+        :label="t('deploy.recipe.steps')"
+        :hint="t('deploy.recipe.stepsHint')"
+        :error="shownError('steps')"
       />
       <RecipeField
         v-model="form.timeoutMinutes"
         field="timeoutMinutes"
         kind="number"
+        class="sm:max-w-[50%]"
         :label="t('deploy.recipe.timeoutMinutes')"
         :error="shownError('timeoutMinutes')"
       />
-    </div>
+    </section>
 
-    <RecipeSmokeChecks v-model:checks="form.smoke" :error-of="shownError" @touched="touched = true" />
+    <section class="grid gap-4" aria-labelledby="deploy-recipe-live">
+      <h3 id="deploy-recipe-live" class="text-text-3 text-xs font-medium">
+        {{ t('deploy.recipe.group.live') }}
+      </h3>
+      <template v-if="releases">
+        <div class="grid gap-2">
+          <label class="flex items-center gap-2 text-sm font-medium">
+            <CommonSwitch
+              v-model="form.migrateOn"
+              data-testid="deploy.recipe.migrate"
+              @update:model-value="touched = true"
+            />
+            {{ t('deploy.recipe.migrateOn') }}
+          </label>
+          <template v-if="form.migrateOn">
+            <RecipeField
+              v-model="form.migrateRun"
+              field="migrateRun"
+              :label="t('deploy.recipe.migrateRun')"
+              :hint="t('deploy.recipe.migrateRunHint')"
+              :placeholder="t('deploy.recipe.migratePlaceholder')"
+              :error="shownError('migrateRun')"
+            />
+            <label class="flex items-center gap-2 text-xs">
+              <CommonSwitch
+                :model-value="form.migratePreview === 'laravel'"
+                data-testid="deploy.recipe.migratePreview"
+                @update:model-value="setPreview"
+              />
+              {{ t('deploy.recipe.migratePreview') }}
+            </label>
+          </template>
+        </div>
+        <RecipeField
+          v-model="form.keepReleases"
+          field="keepReleases"
+          kind="number"
+          class="sm:max-w-[50%]"
+          :label="t('deploy.recipe.keepReleases')"
+          :hint="t('deploy.recipe.keepReleasesHint')"
+          :error="shownError('keepReleases')"
+        />
+        <div class="grid gap-2">
+          <label class="flex items-center gap-2 text-sm font-medium">
+            <CommonSwitch
+              v-model="form.healthOn"
+              data-testid="deploy.recipe.health"
+              @update:model-value="touched = true"
+            />
+            {{ t('deploy.recipe.healthOn') }}
+          </label>
+          <div v-if="form.healthOn" class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_7rem_9rem]">
+            <RecipeField
+              v-model="form.healthUrl"
+              field="healthUrl"
+              :label="t('deploy.recipe.healthUrl')"
+              :hint="t('deploy.recipe.healthUrlHint')"
+              :error="shownError('healthUrl')"
+            />
+            <RecipeField
+              v-model="form.healthStatus"
+              field="healthStatus"
+              kind="number"
+              :label="t('deploy.recipe.healthStatus')"
+              :error="shownError('healthStatus')"
+            />
+            <RecipeField
+              v-model="form.healthTimeout"
+              field="healthTimeout"
+              kind="number"
+              :label="t('deploy.recipe.healthTimeout')"
+              :error="shownError('healthTimeout')"
+            />
+          </div>
+        </div>
+      </template>
+      <RecipeSmokeChecks v-model:checks="form.smoke" :error-of="shownError" @touched="touched = true" />
+    </section>
 
-    <fieldset class="border-line grid gap-3 rounded-[var(--suite-radius-card)] border px-3 py-2.5">
-      <legend class="text-text-2 px-1 text-xs font-medium">{{ t('deploy.recipe.environments') }}</legend>
+    <section class="grid gap-3" aria-labelledby="deploy-recipe-environments">
+      <h3 id="deploy-recipe-environments" class="text-text-3 text-xs font-medium">
+        {{ t('deploy.recipe.environments') }}
+      </h3>
       <p class="text-text-3 text-xs">{{ t('deploy.recipe.environmentsHint') }}</p>
       <template v-for="env in store.project?.environments ?? []" :key="env.key">
         <RecipeEnvironment
@@ -330,27 +348,57 @@ async function save(): Promise<void> {
           @touched="touched = true"
         />
       </template>
-    </fieldset>
+    </section>
 
-    <div class="flex flex-wrap items-center gap-2">
-      <CommonButton type="submit" size="sm" :disabled-reason="saveOff" data-testid="deploy.recipe.save">{{
-        t('deploy.recipe.save')
-      }}</CommonButton>
-      <CommonButton
-        v-if="touched"
-        type="button"
-        size="sm"
-        variant="ghost"
-        data-testid="deploy.recipe.reset"
-        @click="reset(base)"
-        >{{ t('deploy.recipe.reset') }}</CommonButton
-      >
-      <span class="text-text-3 text-xs" data-testid="deploy.recipe.file">{{
-        t('deploy.recipe.writes', { file: PROJECT_FILE })
-      }}</span>
+    <CommonMoreFold
+      v-if="releases"
+      v-model:open="moreOpen"
+      :label="t('deploy.recipe.more')"
+      data-testid="deploy.recipe.more"
+    >
+      <div class="grid gap-4 pt-2">
+        <RecipeField
+          v-model="form.shared"
+          field="shared"
+          kind="lines"
+          :label="t('deploy.recipe.shared')"
+          :hint="t('deploy.recipe.sharedHint')"
+          :error="shownError('shared')"
+        />
+        <RecipeField
+          v-for="list in ['beforeSwitch', 'afterSwitch'] as const"
+          :key="list"
+          v-model="form[list]"
+          :field="list"
+          kind="lines"
+          :label="t(`deploy.recipe.${list}`)"
+          :hint="t('deploy.recipe.linesHint')"
+          :error="shownError(list)"
+        />
+      </div>
+    </CommonMoreFold>
+
+    <div class="grid gap-1">
+      <div class="flex flex-wrap items-center gap-2">
+        <CommonButton type="submit" size="sm" :disabled-reason="saveOff" data-testid="deploy.recipe.save">{{
+          t('deploy.recipe.save')
+        }}</CommonButton>
+        <CommonButton
+          v-if="touched"
+          type="button"
+          size="sm"
+          variant="ghost"
+          data-testid="deploy.recipe.reset"
+          @click="reset(base)"
+          >{{ t('deploy.recipe.reset') }}</CommonButton
+        >
+        <span class="text-text-3 text-xs" data-testid="deploy.recipe.file">{{
+          t('deploy.recipe.writes', { file: PROJECT_FILE })
+        }}</span>
+      </div>
+      <p v-if="saveOff" class="text-text-3 text-xs" data-testid="deploy.recipe.save.disabledReason">
+        {{ saveOff }}
+      </p>
     </div>
-    <p v-if="saveOff" class="text-text-3 text-xs" data-testid="deploy.recipe.save.disabledReason">
-      {{ saveOff }}
-    </p>
   </form>
 </template>
