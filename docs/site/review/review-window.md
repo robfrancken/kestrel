@@ -4,7 +4,7 @@ The review window shows the site you test inside {brand}, kept apart from everyt
 
 ## Open it
 
-When a session has somewhere to test, the target bar shows **Open in review window**:
+When a session has somewhere to test, the **Testing on** card shows **Review window**:
 
 - a branch site that serves, from [Run locally](./testing.md#run-locally);
 - an address from [Test at a URL](./testing.md#test-at-a-url) that starts with `https://`, or one on your own computer with a port, such as `http://127.0.0.1:8200`.
@@ -15,7 +15,7 @@ The window opens beside the app window, titled after the pull request, such as *
 
 ## The strip
 
-While the window is open, a strip under the target bar drives it:
+While the window is open, a strip above the checklist drives it:
 
 - **Back**, **Forward**, **Reload**, and the address with **Go** (or <kbd>↩</kbd> / <kbd>Enter</kbd>). The address shows each query value as `…`.
 - **Capture**: see [Captures](#captures).

@@ -107,7 +107,7 @@ export class ReviewApplet {
     const buttons = this.page.locator(`[data-testid^="review.step."][data-testid$=".${result}"]`);
     const count = await buttons.count();
     for (let i = 0; i < count; i++) await buttons.nth(i).click();
-    await expect(this.progress).toHaveText(`${count} of ${count} steps done.`);
+    await expect(this.progress).toHaveText(`${count} of ${count} done`);
   }
 
   /** Opens the finish dialog and waits for its preview, unfolded under "See exactly what's posted". */
