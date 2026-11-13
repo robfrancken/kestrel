@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Site, SitesProjectSection } from '@suite/contracts';
-import { CommonButton } from '@suite/ui-kit';
-import { X } from '@lucide/vue';
+import { Check, Container, Cpu, Plus, Share2, X } from '@lucide/vue';
+import { CommonButton, CommonCard, CommonListCard } from '@suite/ui-kit';
 import { computed, onMounted, reactive, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -14,8 +14,10 @@ import RecipeInput from './RecipeInput.vue';
 import RecipeProcessRow from './RecipeProcessRow.vue';
 import RecipeStatus from './RecipeStatus.vue';
 
-// The Recipe tab (local sites design §4.3, §10.1, §11.1, SITES-11): the project file's `sites` section as a form,
-// validated inline by the contract's schema, and Write project file, which names the file it writes and never commits.
+// The Recipe tab (local sites design §4.3, §10.1, §11.1, SITES-11; UI design pass v2, board OutRecipe): under a blue
+// "saved in the project file" strip, the project file's `sites` section as a form in cards (runtimes, processes,
+// services, a branch's database), validated inline by the contract's schema, and Write project file, which names the
+// file it writes and never commits.
 // Without a section the form starts from the suggestion, with the files it came from. The commands main's box will
 // ask about show as text above the form. A site without a Project has no recipe: its own processes are in Settings.
 const props = defineProps<{ site: Site }>();
@@ -113,16 +115,64 @@ async function save(): Promise<void> {
 </script>
 
 <template>
-  <div class="grid max-w-3xl content-start gap-4 px-4 py-3" data-testid="sites.recipe">
+  <div class="grid max-w-3xl content-start gap-4 px-4 py-4" data-testid="sites.recipe">
+    <p
+      v-if="editable"
+      class="bg-info-soft text-info inline-flex items-center gap-2 justify-self-start rounded-[10px] px-3 py-2 text-xs font-medium"
+      data-testid="sites.recipe.intro"
+    >
+      <Share2 class="size-3.5 shrink-0" aria-hidden="true" />
+      {{ t('sites.recipe.intro', { site: site.name }) }}
+    </p>
     <RecipeStatus :state="state" :suggestion="suggestion" />
 
-    <form v-if="editable" class="grid gap-5" novalidate @submit.prevent="save" @input="edited">
-      <section class="grid gap-1" :aria-label="t('sites.recipe.processes')">
-        <h3 class="text-text-3 text-caption font-medium tracking-wide uppercase">
-          {{ t('sites.recipe.processes') }}
+    <form v-if="editable" class="grid gap-4" novalidate @submit.prevent="save" @input="edited">
+      <CommonCard class="gap-3 px-5 py-4" role="group" aria-labelledby="sites-recipe-runtime">
+        <h3 id="sites-recipe-runtime" class="text-text flex items-center gap-2 text-sm font-semibold">
+          <Cpu class="text-applet-sites size-4" aria-hidden="true" />
+          {{ t('sites.recipe.runtime') }}
         </h3>
-        <p class="text-text-3 text-xs">{{ t('sites.recipe.processesHint') }}</p>
-        <ul class="divide-line-faint grid divide-y">
+        <div class="grid gap-3 sm:grid-cols-3">
+          <RecipeInput
+            v-model="form.php"
+            field="php"
+            :label="t('sites.recipe.php')"
+            :placeholder="t('sites.recipe.phpPlaceholder')"
+            :error="shownError('php')"
+          />
+          <RecipeInput
+            v-model="form.node"
+            field="node"
+            :label="t('sites.recipe.node')"
+            :placeholder="t('sites.recipe.nodePlaceholder')"
+            :error="shownError('node')"
+          />
+          <RecipeInput
+            v-model="form.docroot"
+            field="docroot"
+            :label="t('sites.recipe.docroot')"
+            :placeholder="t('sites.recipe.docrootPlaceholder')"
+            :error="shownError('docroot')"
+          />
+        </div>
+      </CommonCard>
+
+      <CommonListCard :title="t('sites.recipe.processes')" :count="form.processes.length + unnamed.length">
+        <template v-if="!adding" #action>
+          <CommonButton
+            type="button"
+            size="xs"
+            variant="ghost"
+            class="text-text-2"
+            data-testid="sites.recipe.addProcess"
+            @click="adding = true"
+          >
+            <Plus class="size-3.5" aria-hidden="true" />
+            {{ t('sites.process.addTitle') }}
+          </CommonButton>
+        </template>
+        <p class="text-text-3 px-3 pb-1 text-xs">{{ t('sites.recipe.processesHint') }}</p>
+        <ul class="divide-line-faint grid divide-y px-3">
           <RecipeProcessRow
             v-for="(row, index) in form.processes"
             :key="row.key"
@@ -165,55 +215,17 @@ async function save(): Promise<void> {
         </ul>
         <AddProcessForm
           v-if="adding"
-          class="mt-2"
+          class="mx-3 mt-2"
           test-prefix="sites.recipe"
           :taken="form.processes.map((row) => row.key)"
           @add="addProcess"
           @cancel="adding = false"
         />
-        <CommonButton
-          v-else
-          type="button"
-          size="sm"
-          variant="outline"
-          class="mt-2 justify-self-start"
-          data-testid="sites.recipe.addProcess"
-          @click="adding = true"
-          >{{ t('sites.process.addTitle') }}</CommonButton
-        >
-      </section>
+      </CommonListCard>
 
-      <section class="grid gap-3" :aria-label="t('sites.recipe.runtime')">
-        <h3 class="text-text-3 text-caption font-medium tracking-wide uppercase">
-          {{ t('sites.recipe.runtime') }}
-        </h3>
-        <div class="grid gap-3 sm:grid-cols-3">
-          <RecipeInput
-            v-model="form.php"
-            field="php"
-            :label="t('sites.recipe.php')"
-            :placeholder="t('sites.recipe.phpPlaceholder')"
-            :error="shownError('php')"
-          />
-          <RecipeInput
-            v-model="form.node"
-            field="node"
-            :label="t('sites.recipe.node')"
-            :placeholder="t('sites.recipe.nodePlaceholder')"
-            :error="shownError('node')"
-          />
-          <RecipeInput
-            v-model="form.docroot"
-            field="docroot"
-            :label="t('sites.recipe.docroot')"
-            :placeholder="t('sites.recipe.docrootPlaceholder')"
-            :error="shownError('docroot')"
-          />
-        </div>
-      </section>
-
-      <section class="grid gap-3" :aria-label="t('sites.recipe.services.title')">
-        <h3 class="text-text-3 text-caption font-medium tracking-wide uppercase">
+      <CommonCard class="gap-3 px-5 py-4" role="group" aria-labelledby="sites-recipe-services">
+        <h3 id="sites-recipe-services" class="text-text flex items-center gap-2 text-sm font-semibold">
+          <Container class="text-applet-sites size-4" aria-hidden="true" />
           {{ t('sites.recipe.services.title') }}
         </h3>
         <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
@@ -232,28 +244,27 @@ async function save(): Promise<void> {
             :error="shownError('services.start')"
           />
         </div>
-      </section>
+      </CommonCard>
 
-      <RecipeBranchFields
-        v-model:database="form.database"
-        v-model:setup="form.setup"
-        v-model:build="form.build"
-        v-model:env="form.env"
-        :error="shownError"
-        @edited="edited"
-      />
+      <CommonCard class="px-5 py-4">
+        <RecipeBranchFields
+          v-model:database="form.database"
+          v-model:setup="form.setup"
+          v-model:build="form.build"
+          v-model:env="form.env"
+          :error="shownError"
+          @edited="edited"
+        />
+      </CommonCard>
 
       <p v-if="shownError('section')" class="text-danger text-xs" data-testid="sites.recipe.section.error">
         {{ t(shownError('section') ?? '') }}
       </p>
       <div class="flex flex-wrap items-center gap-2">
-        <CommonButton
-          type="submit"
-          size="sm"
-          :disabled-reason="saveWhy"
-          data-testid="sites.recipe.save"
-          >{{ t('sites.recipe.save') }}</CommonButton
-        >
+        <CommonButton type="submit" :disabled-reason="saveWhy" data-testid="sites.recipe.save">
+          <Check class="size-3.5" aria-hidden="true" />
+          {{ t('sites.recipe.save') }}
+        </CommonButton>
         <CommonButton
           v-if="touched"
           type="button"
