@@ -678,6 +678,34 @@
       "phpPlain": "PHP",
       "mine": "Mine",
       "shared": "Shared"
+    },
+    "pastRuns": {
+      "title": "Past runs",
+      "kept": "Last {n} kept per scratchpad",
+      "timeline": "Project timeline",
+      "stat": {
+        "today": "Runs today",
+        "errors": "Errors",
+        "rolledBack": "Rolled back"
+      },
+      "filter": "Which runs",
+      "filters": {
+        "all": "All",
+        "errors": "Errors",
+        "changed": "Changed data"
+      },
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "queries": "{n} query | {n} queries",
+      "result": {
+        "error": "Error",
+        "readOnly": "Read only",
+        "rolledBack": "Rolled back {n}",
+        "kept": "Changed {n}",
+        "unchanged": "Nothing changed"
+      },
+      "none": "No runs kept yet. Run a scratchpad and it shows here.",
+      "noneHere": "No runs of this kind."
     }
   },
   "settings": {

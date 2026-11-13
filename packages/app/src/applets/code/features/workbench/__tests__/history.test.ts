@@ -330,23 +330,42 @@ describe('the run view', () => {
   });
 });
 
-describe('Run log', () => {
-  it("opens the Project timeline's code entries", async () => {
+// UI design pass v2, board ComHistory: Past runs is a page of the window's runs; its header keeps the timeline.
+describe('Past runs', () => {
+  it('lists the window’s runs, opens a stored run, and opens the Project timeline’s code entries', async () => {
     app = await mountCode();
     const execute = vi.spyOn(app.shell.commands, 'execute');
     await openScratchpad(app, 'users');
+    await click('code.toolbar.run');
+    const tabId = useWorkbenchTabsStore().activeId ?? '';
+    await until(() => useRunsStore().current(tabId)?.finished != null);
     await click('code.sidebar.runLog');
+    await waitFor('code.pastRuns');
+    expect(byTestId('code.sidebar.runLog')?.getAttribute('aria-current')).toBe('true');
+    await until(() => document.querySelector('[data-testid^="code.pastRuns.run."]') !== null);
+    expect(
+      Number(
+        byTestId('code.pastRuns.stat.today')?.querySelector('[data-slot="stat-tile-value"]')?.textContent,
+      ),
+    ).toBeGreaterThan(0);
+
+    await click('code.pastRuns.timeline');
     await until(() => execute.mock.calls.some(([id]) => id === 'shell.openTimeline'));
     expect(execute).toHaveBeenCalledWith('shell.openTimeline', {
       projectId: PROJECT_IDS.shop,
       payload: { filter: { applet: 'code' } },
     });
+
+    document.querySelector<HTMLElement>('[data-testid^="code.pastRuns.run."]')?.click();
+    await until(() => byTestId('code.pastRuns') === null && useWorkbenchTabsStore().activeRun !== null);
   });
 
-  it('is hidden without the shell timeline', async () => {
+  it('has no timeline button without the shell timeline', async () => {
     app = await mountCode({ without: ['projects'] });
     await openScratchpad(app, 'users');
-    expect(byTestId('code.sidebar.runLog')).toBeNull();
+    await click('code.sidebar.runLog');
+    await waitFor('code.pastRuns');
+    expect(byTestId('code.pastRuns.timeline')).toBeNull();
   });
 });
 
