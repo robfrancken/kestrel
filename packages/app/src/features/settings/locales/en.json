@@ -24,11 +24,16 @@
     "more": "More: {names}",
     "details": "Details",
     "pageDescription": {
-      "general": "How {brand} starts, updates and talks to you. These apply to this computer.",
-      "appearance": "How {brand} looks on this computer.",
-      "editor": "The SQL and PHP editors in {applet.database} and {applet.code}.",
-      "keymap": "Click a shortcut to change it. Your changes apply in every window.",
-      "database": "How databases connect, how queries and results look, and what {applet.database} keeps."
+      "general": "This computer",
+      "appearance": "How it looks on this computer",
+      "editor": "{applet.database} and {applet.code} editors",
+      "keymap": "Click one to change it",
+      "database": "Databases, queries, results",
+      "protection": "A project can ask for more care, never less",
+      "servers": "Every server, in every project",
+      "sync": "Through a folder you already sync",
+      "network": "Every host it talked to, and why",
+      "ai": "Nothing is sent until you ask"
     },
     "reset": "Reset to default",
     "resetLabel": "Reset {name} to its default",
