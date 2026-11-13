@@ -88,3 +88,16 @@ describe('v2 parts contrast', () => {
     });
   }
 });
+
+// Board NebTable v2: a changed cell is tinted amber (#fef3c7 in light); its text and NULL still read on it.
+describe('changed grid cells', () => {
+  for (const [theme, tokens] of [
+    ['Graphite Light', light],
+    ['Graphite', dark],
+  ] as const) {
+    it(`--foreground and --grid-null meet 4.5:1 on --grid-dirty in the ${theme} theme`, () => {
+      expect(ratio(tokens, '--foreground', '--grid-dirty')).toBeGreaterThanOrEqual(4.5);
+      expect(ratio(tokens, '--grid-null', '--grid-dirty')).toBeGreaterThanOrEqual(4.5);
+    });
+  }
+});
