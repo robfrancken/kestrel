@@ -239,6 +239,7 @@ const {
   scaled: rowsScaled,
   offset: rowsOffset,
   scrollToOffset,
+  viewportHeight: rowsViewportHeight,
 } = useRowVirtualizer(viewport, {
   count: () => totalRows.value,
   rowHeight: () => rowHeight.value,
@@ -422,11 +423,12 @@ const platform = detectPlatform();
 const displayColumns = computed<LaidColumn[]>(() => [...layout.value.pinned, ...layout.value.scrolling]);
 const selection = shallowRef<SelectionState>(EMPTY_SELECTION);
 
+/** The viewport's inside; its height to the fraction of a pixel, so the last row scrolls fully into view. */
 function viewportSize(): { width: number; height: number } {
   const el = viewport.value;
   return {
     width: el ? el.clientWidth || el.offsetWidth : 0,
-    height: el ? el.clientHeight || el.offsetHeight : 0,
+    height: rowsViewportHeight(),
   };
 }
 

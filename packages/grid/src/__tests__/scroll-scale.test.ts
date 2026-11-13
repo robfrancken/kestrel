@@ -6,6 +6,7 @@ import {
   isScaled,
   lastVisibleRow,
   MAX_SCROLL_HEIGHT,
+  rowShift,
   rowsHeight,
   scrollTopFor,
   virtualOffset,
@@ -110,6 +111,29 @@ describe('scaled scrolling', () => {
       const end = maxScrollTop(g);
       expect(virtualOffset(g, end - 0.4)).toBe(virtualOffset(g, end));
       expect(lastVisibleRow(g, end - 0.6)).toBe(rowCount - 1);
+    }
+  });
+
+  // Daily run of 2026-11-14: at device scale 2 the scroll position moves in half pixels, and rounding the shift
+  // itself left the last row half a pixel below the viewport.
+  it('places rows on whole pixels, and the last one flush with the bottom, at half-pixel scroll positions', () => {
+    for (const rowCount of [1_000_000, 30_000_000]) {
+      const g = geometry(rowCount);
+      const end = maxScrollTop(g) - 0.5;
+      const offset = virtualOffset(g, end);
+      const lastTop = g.headerHeight + (rowCount - 1) * g.rowHeight;
+      const shown = lastTop + rowShift(end, offset) - end;
+      expect(shown + g.rowHeight).toBe(g.viewportHeight);
+      // A viewport of 318.5 px (clientHeight reads 319): the last row ends inside it, at most half a pixel short.
+      const half = { ...g, viewportHeight: 318.5 };
+      const halfEnd = maxScrollTop(half) - 0.5;
+      const bottom = lastTop + rowShift(halfEnd, virtualOffset(half, halfEnd)) - halfEnd + g.rowHeight;
+      expect(bottom).toBeLessThanOrEqual(318.5);
+      expect(bottom).toBeGreaterThanOrEqual(318);
+      for (const top of [1234.5, 4_000_000.5]) {
+        const placed = g.headerHeight + 7 * g.rowHeight + rowShift(top, virtualOffset(g, top)) - top;
+        expect(Number.isInteger(placed)).toBe(true);
+      }
     }
   });
 
