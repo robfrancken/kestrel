@@ -56,7 +56,7 @@ describe('the sites scenario', () => {
     expect(crashed).toMatchObject({
       applet: 'sites',
       level: 'error',
-      title: 'api’s web process keeps crashing',
+      title: 'api’s web server stopped',
     });
     expect(crashed?.body).toContain('Logs tab');
     expect(crashed?.link).toBeNull();

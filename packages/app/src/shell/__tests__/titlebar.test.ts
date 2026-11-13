@@ -2,8 +2,10 @@ import type { PreloadApi } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { shallowRef } from 'vue';
 
+import databaseApplet from '#app/applets/database/applet';
 import { defineFeature } from '../types';
-import { fixtureFeature } from './fixtures/everything';
+import { fixtureCatalog, fixtureFeature } from './fixtures/everything';
+import { labsApplet, labsCatalog, labsFeature } from './fixtures/labs';
 import { byTestId, CONNECTION_IDS, mountTestApp, openConnection, settle, type TestApp } from './harness';
 
 // Suite integration §5.1 and design language D3 (§3 items 1 and 5): the title bar is always shown, with the breadcrumb
@@ -110,8 +112,35 @@ describe('title bar', () => {
     app.shell.featureContext.pages.open('somewhere');
     await settle();
     expect(byTestId('shell.titlebar.crumb.page')?.textContent?.trim()).toBe('Settings');
+    // The page names the part on screen, which becomes the last part (board PatTitleBar: "Settings / Appearance").
+    app.shell.featureContext.pages.section('Appearance');
+    await settle();
+    expect(crumbTexts()).toEqual(['Settings', 'Appearance']);
+    expect(currentCrumbs()).toEqual(['Appearance']);
+    // Opening a page again starts without a part.
+    app.shell.featureContext.pages.open('somewhere');
+    await settle();
+    expect(crumbTexts()).toEqual(['Settings']);
+  });
+
+  it('marks only the last part as the current one (board PatTitleBar)', async () => {
+    app = await mountTestApp();
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    expect(crumbTexts()).toHaveLength(2);
+    expect(currentCrumbs()).toEqual(['local.sqlite']);
   });
 });
+
+const crumbs = (): HTMLElement[] => [
+  ...(byTestId('shell.titlebar.breadcrumb')?.querySelectorAll<HTMLElement>(
+    '[data-testid^="shell.titlebar.crumb."] > span',
+  ) ?? []),
+];
+const crumbTexts = (): string[] => crumbs().map((el) => el.textContent?.trim() ?? '');
+const currentCrumbs = (): string[] =>
+  crumbs()
+    .filter((el) => el.getAttribute('aria-current') === 'page')
+    .map((el) => el.textContent?.trim() ?? '');
 
 describe('environment cue', () => {
   const line = (): HTMLElement | null => byTestId('shell.envCue.hairline');
@@ -149,8 +178,34 @@ describe('environment cue', () => {
     expect(untinted()).toBe(true);
     await save({ environment: 'local', color: null });
     expect(line()).toBeNull();
-    expect(pill()).toBeNull();
+    // Local has no line; the chip still names the connection, with a grey dot (board PatTitleBar).
+    expect(pill()?.textContent).toContain(`${config.name} · Local`);
     expect(untinted()).toBe(true);
+  });
+
+  it('puts the chip right of the centred breadcrumb, only while the connected applet is on screen', async () => {
+    app = await mountTestApp({
+      applets: [databaseApplet, labsApplet],
+      features: [fixtureFeature, labsFeature],
+      catalogs: [fixtureCatalog, labsCatalog],
+    });
+    expect(pill()).toBeNull();
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    const chip = pill();
+    expect(chip).not.toBeNull();
+    const breadcrumb = byTestId('shell.titlebar.breadcrumb');
+    expect(breadcrumb?.compareDocumentPosition(chip as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // Home and pages aren't connected: no chip.
+    app.shell.workspace.home = true;
+    await settle();
+    expect(pill()).toBeNull();
+    app.shell.workspace.home = false;
+    await settle();
+    expect(pill()).not.toBeNull();
+    // Another applet isn't pointed at the database connection.
+    await app.shell.commands.execute('app.switchApplet', { appletId: 'labs' });
+    await settle();
+    expect(pill()).toBeNull();
   });
 
   it("opens the Project's environment menu from the chip while there is one to switch", async () => {

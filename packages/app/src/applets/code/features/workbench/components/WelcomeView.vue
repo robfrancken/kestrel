@@ -8,7 +8,7 @@ import { useShell } from '#app/shell/use-shell';
 import { personalRef, useScratchpadsStore } from '../stores/scratchpads';
 
 // What the workbench shows with nothing open (run-code design §6): one sentence, New scratchpad, and the scratchpads
-// changed last.
+// changed last. With none yet, it is the board's empty state (UI-14, "Empty states": No scratchpads yet).
 const RECENT = 5;
 const { t } = useI18n();
 const shell = useShell();
@@ -22,27 +22,28 @@ function open(id: string): void {
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col" data-testid="code.welcome">
+  <div class="flex min-h-0 flex-1 flex-col justify-center" data-testid="code.welcome">
     <EmptyState
-      :title="t('code.welcome.title')"
-      :description="t('code.welcome.description')"
+      class="h-auto"
+      size="page"
+      :title="t(recent.length > 0 ? 'code.welcome.title' : 'code.welcome.none')"
+      :description="t(recent.length > 0 ? 'code.welcome.description' : 'code.welcome.noneHelp')"
       :action="{ label: t('code.command.newScratchpad'), commandId: 'code.newScratchpad' }"
-    >
-      <section v-if="recent.length > 0" class="mt-4 grid w-full max-w-xs gap-1">
-        <h2 class="text-text-3 px-3 text-left text-xs font-medium">{{ t('code.welcome.recent') }}</h2>
-        <ul class="grid gap-0.5">
-          <li v-for="pad in recent" :key="pad.id">
-            <CommonButton
-              variant="ghost"
-              size="sm"
-              class="text-text-2 w-full justify-start"
-              :data-testid="`code.welcome.recent.${pad.id}`"
-              @click="open(pad.id)"
-              >{{ pad.name }}</CommonButton
-            >
-          </li>
-        </ul>
-      </section>
-    </EmptyState>
+    />
+    <section v-if="recent.length > 0" class="grid w-full max-w-xs gap-1 px-5">
+      <h2 class="text-text-3 px-2 text-xs font-medium">{{ t('code.welcome.recent') }}</h2>
+      <ul class="grid gap-0.5">
+        <li v-for="pad in recent" :key="pad.id">
+          <CommonButton
+            variant="ghost"
+            size="sm"
+            class="text-text-2 w-full justify-start"
+            :data-testid="`code.welcome.recent.${pad.id}`"
+            @click="open(pad.id)"
+            >{{ pad.name }}</CommonButton
+          >
+        </li>
+      </ul>
+    </section>
   </div>
 </template>

@@ -8,12 +8,15 @@ import {
   byTestId,
   click,
   mountSites,
+  openMenu,
   settle,
   showSites,
   showTab,
+  sidebarMenuItem,
   SITE_IDS,
   inert,
   reasonOf,
+  textOf,
   type,
   until,
   waitFor,
@@ -32,18 +35,20 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const titleOf = (testId: string): string | null => byTestId(testId)?.getAttribute('title') ?? null;
-
-describe('icon-only buttons', () => {
-  it('the sidebar’s buttons name what they open', async () => {
+describe('the sidebar header', () => {
+  // UI-12 item 5: one worded main action, Add a site, and the rest in a ··· menu that says what each opens.
+  it('has one worded Add a site and a ··· menu with words', async () => {
     app = await mountSites();
     // The file's first mount loads every applet: on a busy machine it takes longer than showSites waits.
     await app.shell.commands.execute('app.switchApplet', { appletId: 'sites' });
     await waitFor('sites.sidebar', 60_000);
-    expect(titleOf('sites.runtimes.open')).toContain('Open Runtimes');
-    expect(titleOf('sites.native.open')).toContain('Open Native services');
-    expect(titleOf('sites.system.open')).toContain('Open System integration');
-    expect(byTestId('sites.runtimes.open')?.getAttribute('aria-label')).toBe(titleOf('sites.runtimes.open'));
+    expect(textOf('sites.sidebar.add')).toBe('Add a site');
+    expect(byTestId('sites.sidebar.more')?.getAttribute('aria-label')).toBe('More for sites');
+    expect(byTestId('sites.runtimes.open')).toBeNull();
+    await openMenu('sites.sidebar.more');
+    expect(textOf('sites.runtimes.open')).toBe('Runtimes');
+    expect(textOf('sites.native.open')).toBe('Native services');
+    expect(textOf('sites.system.open')).toBe('System integration');
   });
 });
 
@@ -51,7 +56,7 @@ describe('disabled buttons say why', () => {
   it('System integration: Preview says a change is in progress, and stops saying so after it', async () => {
     app = await mountSites();
     await showSites(app);
-    await click('sites.system.open');
+    await sidebarMenuItem('sites.system.open');
     await waitFor('sites.system.testNames.preview');
     expect(reasonOf('sites.system.testNames.preview')).toBeNull();
     const store = useSystemStore();
@@ -67,7 +72,7 @@ describe('disabled buttons say why', () => {
   it('a native service: Stop says its change is in progress', async () => {
     app = await mountSites();
     await showSites(app);
-    await click('sites.native.open');
+    await sidebarMenuItem('sites.native.open');
     await waitFor('sites.native.postgres-18.stop');
     const store = useNativeStore();
     store.busy = new Set(['postgres-18']);
@@ -84,7 +89,7 @@ describe('disabled buttons say why', () => {
   it('Remove and delete data asks for the id first, then says nothing once it is typed', async () => {
     app = await mountSites();
     await showSites(app);
-    await click('sites.native.open');
+    await sidebarMenuItem('sites.native.open');
     await click('sites.native.postgres-18.remove');
     await waitFor('sites.native.remove.dialog');
     expect(reasonOf('sites.native.remove.confirm')).toBeNull();
@@ -109,7 +114,7 @@ describe('disabled buttons say why', () => {
   it('keeps Preview focusable while a change runs, ignores presses and announces why', async () => {
     app = await mountSites();
     await showSites(app);
-    await click('sites.system.open');
+    await sidebarMenuItem('sites.system.open');
     await waitFor('sites.system.testNames.preview');
     const store = useSystemStore();
     const look = vi.spyOn(store, 'look').mockResolvedValue();

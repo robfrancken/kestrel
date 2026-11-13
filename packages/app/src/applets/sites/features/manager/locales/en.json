@@ -56,15 +56,11 @@
       "stop": "Stop {name}",
       "branch": "Branch site of {name}",
       "shared": "Shared",
-      "open": {
-        "runtimes": "Open Runtimes: the PHP and database builds {brand} downloads",
-        "native": "Open Native services: databases and mail that run without containers",
-        "system": "Open System integration: .test names, HTTPS and low ports"
-      }
+      "more": "More for sites"
     },
     "empty": {
-      "none": "Run a project’s site from {brand}.",
-      "noneHelp": "Sites you add are listed in the sidebar. Pick one to see it here, with its logs and requests.",
+      "none": "No sites yet",
+      "noneHelp": "Open a project folder and {applet.sites} runs it at a .localhost address.",
       "project": "{name} has no site yet.",
       "projectHelp": "Add it to run it from {brand}, then see it here with its logs and requests.",
       "loadFailed": "The sites couldn’t be listed.",
@@ -151,6 +147,7 @@
       "port": ":{port}",
       "restarts": "Restarted once | Restarted {n} times",
       "lastLines": "Last lines of {key}",
+      "processDetails": "Details",
       "start": "Start {key}",
       "stop": "Stop {key}",
       "restart": "Restart {key}",
@@ -354,7 +351,7 @@
       "getPhp": "Get PHP…"
     },
     "add": {
-      "title": "Add site",
+      "title": "Add a site",
       "description": "{brand} runs the folder’s own development servers on this machine, on loopback ports.",
       "folder": "Folder",
       "chooseFolder": "Choose folder…",

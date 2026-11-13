@@ -136,6 +136,7 @@ test(
         .toBe(before.restarts + 1);
       await expect.poll(running, { timeout: 30_000 }).not.toBeNull();
       await sites.expectState('Running');
+      await sites.showProcessDetails('web');
       await expect(sites.process('web', 'restarts')).toBeVisible();
 
       const port = (await webProcess(core, site.id))?.port ?? 0;

@@ -343,6 +343,8 @@ export interface PageDefinition {
 export interface OpenPage {
   id: string;
   params: unknown;
+  /** The part of the page on screen, named by the page (`pages.section`); the breadcrumb's last part. */
+  section?: string;
 }
 
 export interface PageService {
@@ -355,6 +357,11 @@ export interface PageService {
   back(): void;
   /** Reactive: the page on screen, or null. */
   current(): OpenPage | null;
+  /**
+   * Names the part of the page on screen, already translated ("Appearance"), so the title bar reads "Settings /
+   * Appearance"; null drops it. Opening a page starts without one. Does nothing without a page.
+   */
+  section(title: string | null): void;
 }
 
 export interface SettingsSectionDefinition {
