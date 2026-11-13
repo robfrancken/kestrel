@@ -142,6 +142,11 @@ describe('the Sessions view', () => {
     expect(tab.selectedId.value).toBe('4102');
     expect(tree().getAttribute('aria-activedescendant')).toBe(rowOf('4102')?.id);
     expect(byTestId('serverActivity.detail.query')?.textContent).toContain("SET status = 'shipped'");
+    // UI-27 (board NebActivity): the detail is a card titled with the session, and the row's doing is a badge.
+    expect(byTestId('serverActivity.detail')?.querySelector('h3')?.textContent?.trim()).toBe('Session 4102');
+    expect(
+      rowOf('4102')?.querySelector('[data-testid="serverActivity.sessions.doing"] [data-slot="badge"]'),
+    ).not.toBeNull();
     await press('ArrowLeft');
     expect(tab.selectedId.value).toBe('4101');
     await press('ArrowLeft');

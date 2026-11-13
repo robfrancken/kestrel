@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { Activity, Clock, RefreshCw, TriangleAlert } from '@lucide/vue';
+import { Activity, Check, Clock, RefreshCw, TriangleAlert } from '@lucide/vue';
 import type { ObjectRef, ServerProcess } from '@suite/contracts';
 import {
   CommonButton,
   CommonCard,
-  CommonCheckbox,
   CommonIconTile,
   CommonInput,
   CommonLabel,
@@ -18,6 +17,7 @@ import {
   CommonTabsContent,
   CommonTabsList,
   CommonTabsTrigger,
+  CommonToggle,
 } from '@suite/ui-kit';
 import { computed, onMounted, useId, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -303,17 +303,19 @@ onMounted(() => {
         >
       </CommonNativeSelect>
       <template v-if="payload.view === 'sessions'">
-        <div v-for="filter in FILTERS" :key="filter" class="flex items-center gap-1.5">
-          <CommonCheckbox
-            :id="`${uid}-${filter}`"
-            :model-value="payload[filter]"
-            :data-testid="`serverActivity.toolbar.${filter}`"
-            @update:model-value="(value) => setFilter(filter, value === true)"
-          />
-          <CommonLabel :for="`${uid}-${filter}`" class="text-text-2 text-sm font-normal">{{
-            t(`serverActivity.toolbar.${filter}`)
-          }}</CommonLabel>
-        </div>
+        <!-- UI-27 (board NebActivity): the filters are pills, ticked while on. -->
+        <CommonToggle
+          v-for="filter in FILTERS"
+          :key="filter"
+          variant="outline"
+          :model-value="payload[filter]"
+          class="h-7 rounded-full px-3 text-xs data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+          :data-testid="`serverActivity.toolbar.${filter}`"
+          @update:model-value="(value: boolean) => setFilter(filter, value)"
+        >
+          <Check v-if="payload[filter]" aria-hidden="true" />
+          {{ t(`serverActivity.toolbar.${filter}`) }}
+        </CommonToggle>
         <CommonInput
           v-model="activity.search.value"
           class="ml-auto h-8 w-56"
