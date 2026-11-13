@@ -6,7 +6,7 @@ import { useI18n } from 'vue-i18n';
 
 import LazyFeatureComponent from '#app/shell/components/LazyFeatureComponent.vue';
 import type { SettingsSectionDefinition } from '#app/shell/types';
-import { useGroupHeadings } from '../composables/headings';
+import { groupKeys, useGroupHeadings } from '../composables/headings';
 import { groupIcon, rowIcon } from '../composables/icons';
 import { useSettingText } from '../composables/search';
 import SettingRow from './controls/SettingRow.vue';
@@ -38,16 +38,7 @@ const groupHeading = useGroupHeadings(
   () => searching.value,
 );
 /** The section's groups, each from the key its heading starts at; the keys before the first heading, unnamed. */
-const groups = computed(() => {
-  const found: { heading: string | null; start: SettingKey; keys: SettingKey[] }[] = [];
-  for (const key of main.value) {
-    const heading = groupHeading(key);
-    const last = found.at(-1);
-    if (heading !== null || !last) found.push({ heading, start: key, keys: [key] });
-    else last.keys.push(key);
-  }
-  return found;
-});
+const groups = computed(() => groupKeys(main.value, groupHeading));
 const moreLabel = computed(() =>
   t('settings.more', { names: folded.value.map((key) => text.label(key)).join(', ') }),
 );

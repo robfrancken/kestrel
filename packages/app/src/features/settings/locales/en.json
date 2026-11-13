@@ -129,23 +129,23 @@
       "appearance": {
         "theme": {
           "label": "Light or dark",
-          "description": "Follows your computer unless you pick one."
+          "description": "Follows your computer by default"
         },
         "density": {
           "label": "Density",
-          "description": "Compact fits more rows in lists and grids."
+          "description": "Compact fits more rows"
         },
         "shape": {
           "label": "Corners",
-          "description": "Crisp edges, or softer ones."
+          "description": "Crisp or softer edges"
         },
         "uiFontSize": {
           "label": "Text size",
-          "description": "The size of menus, labels and messages; editors and grids have their own."
+          "description": "Menus and labels; not editors"
         },
         "reducedMotion": {
           "label": "Reduce motion",
-          "description": "Fewer animations; off follows your computer."
+          "description": "Fewer animations"
         },
         "lightTheme": {
           "label": "Light theme",
