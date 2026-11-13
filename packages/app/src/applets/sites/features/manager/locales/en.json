@@ -692,7 +692,8 @@
       "why": {
         "saving": "Wait while the recipe is saved.",
         "invalid": "Fix the fields marked in red first."
-      }
+      },
+      "intro": "Saved in the project file, so the whole team runs {site} the same way."
     },
     "verb": {
       "startSite": "start site",
