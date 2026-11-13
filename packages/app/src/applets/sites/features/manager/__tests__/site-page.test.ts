@@ -88,13 +88,34 @@ describe('the site page', () => {
     expect(reveal).toHaveBeenCalledWith(useManagerUiStore().shown?.rootPath);
   });
 
+  it('counts its recorded requests on the Overview and the Requests tab (board OutSite v2)', async () => {
+    app = await mountSites();
+    await showSites(app);
+    await waitFor('sites.overview.numbers');
+    expect(textOf('sites.overview.numbers.perMinute')).toContain('Requests a minute');
+    expect(
+      byTestId('sites.overview.numbers.perMinute')?.querySelector('[data-slot="sparkline"]'),
+    ).not.toBeNull();
+    expect(textOf('sites.overview.numbers.errors')).toContain('Errors today');
+    expect(textOf('sites.overview.numbers.slowest')).toMatch(/\d+ ms/);
+    expect(textOf('sites.tabs.requests.count')).toMatch(/^\d+\+?$/);
+  });
+
+  it('runs a branch from the sidebar, under the sites', async () => {
+    app = await mountSites();
+    await showSites(app);
+    await click('sites.sidebar.runBranch');
+    await waitFor('sites.branch.dialog');
+    expect(textOf('sites.branch.dialog')).toContain('Run a branch of shop');
+  });
+
   it('shows its tabs as a segmented control, the Overview first', async () => {
     app = await mountSites();
     await showSites(app);
     await waitFor('sites.overview');
     const list = (await waitFor('sites.tabs.overview')).closest('[data-variant]');
     expect(list?.getAttribute('data-variant')).toBe('segmented');
-    const tabs = [...(list?.querySelectorAll<HTMLElement>('[data-testid^="sites.tabs."]') ?? [])].map(
+    const tabs = [...(list?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])].map(
       (tab) => tab.dataset['testid'],
     );
     expect(tabs.slice(0, 5)).toEqual([

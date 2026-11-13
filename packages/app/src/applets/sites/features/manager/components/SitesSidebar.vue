@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { MoreHorizontal } from '@lucide/vue';
+import { GitBranch, MoreHorizontal } from '@lucide/vue';
 import {
   CommonButton,
   CommonDropdownMenu,
@@ -7,9 +7,10 @@ import {
   CommonDropdownMenuItem,
   CommonDropdownMenuTrigger,
 } from '@suite/ui-kit';
-import { watch } from 'vue';
+import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { runBranchOf } from '../composables/commands';
 import { useManagedStore } from '../stores/managed';
 import { useNativeStore } from '../stores/native';
 import { useSitesStore } from '../stores/sites';
@@ -21,8 +22,8 @@ import SiteItem from './SiteItem.vue';
 // The sites sidebar (local sites design §4.5, §11.1): a Project is a workspace (UI design pass principle 9, UI-19), so
 // it lists the window's Project's sites, or under No project the sites in no Project; with the Projects lab off, every
 // site. Branch sites sit under their main site. Its header is the word "Sites" and a ··· menu of what the whole applet
-// keeps (Runtimes, Native services, System integration); its one worded action, Add a site, sits at the bottom, as on
-// the UI-6 board "OutSite" (UI-12 item 5).
+// keeps (Runtimes, Native services, System integration). At the bottom, as on board OutSite v2, Run a branch of the
+// Project's main site, when it has one, then Add a site (UI-12 item 5).
 const { t } = useI18n();
 const store = useSitesStore();
 const ui = useManagerUiStore();
@@ -35,6 +36,10 @@ watch(
   () => [store.projectId, store.shown.length] as const,
   ([projectId]) => void worktrees.load(projectId),
   { immediate: true },
+);
+/** The Project's main site, whose branches Run a branch starts. */
+const main = computed(() =>
+  store.projectId === null ? null : (store.shown.find((site) => site.branch === null) ?? null),
 );
 const folderOf = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 
@@ -129,9 +134,19 @@ const EMPTY = 'text-text-3 px-3 py-1 text-xs';
         </p>
       </section>
     </div>
-    <div class="shrink-0 px-3 pt-1 pb-3">
+    <div class="grid shrink-0 gap-1 px-3 pt-1 pb-3">
       <CommonButton
-        variant="secondary"
+        v-if="main"
+        variant="outline"
+        size="sm"
+        class="w-full"
+        data-testid="sites.sidebar.runBranch"
+        @click="runBranchOf(main)"
+      >
+        <GitBranch aria-hidden="true" />{{ t('sites.sidebar.runBranch') }}
+      </CommonButton>
+      <CommonButton
+        :variant="main ? 'ghost' : 'secondary'"
         size="sm"
         class="w-full"
         data-testid="sites.sidebar.add"

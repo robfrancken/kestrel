@@ -46,6 +46,7 @@
       "requestsTitle": "Recorded requests"
     },
     "sidebar": {
+      "runBranch": "Run a branch",
       "label": "Sites",
       "projectEmpty": "No site yet",
       "empty": "No sites yet",
@@ -168,7 +169,15 @@
       "branchDatabase": "Its own database, “{name}”",
       "node": "Node {version}",
       "checksPass": "{n} check passes | {n} checks pass",
-      "checksSome": "{ok} of {total} checks pass"
+      "checksSome": "{ok} of {total} checks pass",
+      "numbers": {
+        "perMinute": "Requests a minute",
+        "errorsToday": "Errors today",
+        "errorOn": "{status} on {path}",
+        "slowest": "Slowest request",
+        "ms": "{n} ms",
+        "slowQueries": "1 slow query | {n} slow queries"
+      }
     },
     "uptime": {
       "seconds": "{n} s",

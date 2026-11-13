@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import type { Site } from '@suite/contracts';
-import { CommonTabs, CommonTabsContent, CommonTabsList, CommonTabsTrigger } from '@suite/ui-kit';
-import { computed, shallowRef, watch } from 'vue';
+import { CommonBadge, CommonTabs, CommonTabsContent, CommonTabsList, CommonTabsTrigger } from '@suite/ui-kit';
+import { computed, onBeforeUnmount, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useSettingsStore } from '#app/shell/stores/settings';
 import { useProject } from '../composables/project';
 import { useRecipeStore } from '../stores/recipe';
+import { useRequestStatsStore } from '../stores/request-stats';
 import { SITE_TABS, useManagerUiStore, type SiteTab } from '../stores/ui';
 import BranchLine from './BranchLine.vue';
 import SimpleSiteView from './SimpleSiteView.vue';
@@ -28,6 +29,7 @@ const props = defineProps<{ site: Site }>();
 const { t } = useI18n();
 const ui = useManagerUiStore();
 const recipe = useRecipeStore();
+const stats = useRequestStatsStore();
 const project = useProject(() => props.site.projectId);
 const settings = useSettingsStore();
 // Phase 3 plan §3.6: simple mode shows one Start, the URL and one sentence; Details shows this view for the site.
@@ -39,9 +41,18 @@ watch(
 const simple = computed(() => settings.settings['sites.simpleMode'] && !showAll.value);
 watch(
   () => props.site.id,
-  (siteId) => void recipe.load(siteId),
+  (siteId) => {
+    void recipe.load(siteId);
+    void stats.load(siteId);
+  },
   { immediate: true },
 );
+onBeforeUnmount(() => stats.hide());
+/** The Requests tab's count: the requests recorded, "200+" past one page. */
+const requestCount = computed(() => {
+  if (stats.siteId !== props.site.id || stats.items.length === 0) return null;
+  return stats.more ? `${stats.items.length}+` : String(stats.items.length);
+});
 
 /** The board's order: the Overview, then what you look at most. */
 const ORDER: readonly SiteTab[] = [
@@ -77,12 +88,16 @@ function onTab(value: string | number): void {
     </div>
     <CommonTabs :model-value="tab" class="flex min-h-0 flex-1 flex-col gap-0" @update:model-value="onTab">
       <CommonTabsList variant="segmented" class="mx-8 mt-5">
-        <CommonTabsTrigger
-          v-for="each in tabs"
-          :key="each"
-          :value="each"
-          :data-testid="`sites.tabs.${each}`"
-          >{{ t(`sites.tabs.${each}`) }}</CommonTabsTrigger
+        <CommonTabsTrigger v-for="each in tabs" :key="each" :value="each" :data-testid="`sites.tabs.${each}`"
+          >{{ t(`sites.tabs.${each}`)
+          }}<CommonBadge
+            v-if="each === 'requests' && requestCount !== null"
+            tone="neutral"
+            :dot="false"
+            class="ml-1.5 h-[18px] px-1.5"
+            data-testid="sites.tabs.requests.count"
+            >{{ requestCount }}</CommonBadge
+          ></CommonTabsTrigger
         >
       </CommonTabsList>
       <CommonTabsContent value="overview" class="min-h-0 flex-1 overflow-auto px-8 pt-5 pb-10">

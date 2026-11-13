@@ -10,10 +10,11 @@ import { useHealthStore } from '../stores/health';
 import { useManagerUiStore } from '../stores/ui';
 import ProcessRow from './ProcessRow.vue';
 import SiteHealth from './SiteHealth.vue';
+import SiteNumbers from './SiteNumbers.vue';
 import SiteUses from './SiteUses.vue';
 
-// The site's Overview (local sites design §11.1, SITES-6, SITES-13; board OutSite v2): its processes as a grid of
-// cards, then what it uses as a row of pills, then one quiet line: the direct loopback address (click to copy, §7.2) and
+// The site's Overview (local sites design §11.1, SITES-6, SITES-13; board OutSite v2): its request numbers, its
+// processes as a grid of cards, then what it uses as a row of pills, then one quiet line: the direct loopback address (click to copy, §7.2) and
 // "N checks pass", which shows the health ladder. A folder {brand} can't serve yet, with no process of the user's own
 // either, says so instead of listing processes, and offers Add a process (§11.2).
 const props = defineProps<{ site: Site }>();
@@ -42,6 +43,7 @@ const LINK =
 
 <template>
   <div class="grid max-w-[980px] content-start gap-5" data-testid="sites.overview">
+    <SiteNumbers :site="site" />
     <div
       v-if="site.kind === 'unknown' && site.processes.length === 0"
       class="grid justify-items-start gap-2"
