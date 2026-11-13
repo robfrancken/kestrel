@@ -70,8 +70,9 @@
       "started": "Connected",
       "since": "In this state for",
       "wait": "Waiting on",
-      "blockedBy": "Blocked by",
-      "blocking": "Blocking"
+      "title": "Session {id}",
+      "blocks": "Blocks session {id}",
+      "waitsOn": "Waits on session {id}"
     },
     "action": {
       "copy": "Copy statement",

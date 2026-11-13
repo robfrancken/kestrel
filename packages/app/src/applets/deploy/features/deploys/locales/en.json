@@ -328,7 +328,28 @@
         "build": "Building",
         "live": "Going live"
       },
-      "more": "More: shared paths, commands before and after the switch"
+      "more": "More: shared paths, commands before and after the switch",
+      "cancel": "Cancel",
+      "summary": {
+        "edit": "Edit recipe",
+        "addStep": "Add a step",
+        "projectRemote": "The Project’s git remote",
+        "branchFor": "Branch for {environment}",
+        "step": "Step {n}",
+        "noSteps": "No build commands",
+        "timeout": "Timeout per stage",
+        "minutes": "{n} min",
+        "migrate": "Run migrations",
+        "off": "Off",
+        "flagged": "Destructive ones flagged",
+        "keepReleases": "Keep releases",
+        "theLast": "The last {n}",
+        "health": "Check the site answers",
+        "rollsBack": "Rolls back if not",
+        "smoke": "Smoke checks",
+        "checks": "{n} check | {n} checks",
+        "more": "More: {items}"
+      }
     },
     "checks": {
       "run": "Run checks",

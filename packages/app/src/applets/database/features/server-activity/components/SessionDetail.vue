@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ServerProcess } from '@suite/contracts';
-import { CommonButton } from '@suite/ui-kit';
+import { CommonBadge, CommonButton, CommonCard, CommonIconTile } from '@suite/ui-kit';
+import { Activity, Copy, ExternalLink, Gauge, Square, X } from '@lucide/vue';
 import { computed, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -12,7 +13,9 @@ import type { RowAction } from '../composables/actions';
 // The selected session's details (WP 5.10 plan §2.9): its whole statement, the actions, and the facts, with each
 // blocker and each session it blocks a button that selects that row. Another session wrote all of it: text only,
 // bidi and control characters shown as escapes, the statement in an isolated left-to-right block. Escape returns focus
-// to the row.
+// to the row. UI-27 (board NebActivity): a card with a tile in the state's tone, "Session N", its user and client and
+// how long it has run as a badge; the statement on a soft block; who it blocks and waits on as amber badges that select
+// that session; the facts; then the actions with their icons, End session in red.
 
 const props = defineProps<{
   process: ServerProcess | null;
@@ -28,18 +31,37 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const pane = useTemplateRef<HTMLElement>('pane');
 
-const ACTIONS: { action: RowAction; label: string; help?: string; destructive?: boolean }[] = [
-  { action: 'copy', label: 'serverActivity.action.copy' },
-  { action: 'open', label: 'serverActivity.action.open' },
-  { action: 'explain', label: 'serverActivity.action.explain' },
+const ACTIONS: {
+  action: RowAction;
+  label: string;
+  icon: typeof Copy;
+  help?: string;
+  variant: 'outline' | 'destructive';
+}[] = [
+  { action: 'explain', label: 'serverActivity.action.explain', icon: Gauge, variant: 'outline' },
+  { action: 'open', label: 'serverActivity.action.open', icon: ExternalLink, variant: 'outline' },
+  { action: 'copy', label: 'serverActivity.action.copy', icon: Copy, variant: 'outline' },
   {
     action: 'cancelQuery',
     label: 'serverActivity.action.cancelQuery',
+    icon: Square,
     help: 'serverActivity.action.cancelQueryHelp',
-    destructive: true,
+    variant: 'outline',
   },
-  { action: 'endSession', label: 'serverActivity.action.endSessionOnServer', destructive: true },
+  {
+    action: 'endSession',
+    label: 'serverActivity.action.endSessionOnServer',
+    icon: X,
+    variant: 'destructive',
+  },
 ];
+const TONE = {
+  active: 'success',
+  waiting: 'warning',
+  idleInTransaction: 'neutral',
+  idle: 'neutral',
+  other: 'neutral',
+} as const;
 
 const shown = (text: string | null): string => (text === null ? '—' : visibleControls(text));
 
@@ -59,7 +81,7 @@ const facts = computed(() => {
 
 /** Focuses the pane's first action (Enter on a row). */
 function focus(): void {
-  pane.value?.querySelector<HTMLElement>('button:not([disabled])')?.focus();
+  pane.value?.querySelector<HTMLElement>('[data-action]:not([disabled])')?.focus();
 }
 defineExpose({ focus });
 </script>
@@ -67,7 +89,7 @@ defineExpose({ focus });
 <template>
   <section
     ref="pane"
-    class="border-line flex min-h-0 w-96 shrink-0 flex-col gap-3 overflow-auto border-l p-3"
+    class="flex min-h-0 w-96 shrink-0 flex-col overflow-auto p-3"
     :aria-label="t('serverActivity.detail.label')"
     data-testid="serverActivity.detail"
     @keydown.escape.stop.prevent="emit('back')"
@@ -75,81 +97,103 @@ defineExpose({ focus });
     <p v-if="!process" class="text-text-2 text-sm" data-testid="serverActivity.detail.none">
       {{ t('serverActivity.detail.none') }}
     </p>
-    <template v-else>
-      <div class="flex flex-wrap gap-1.5">
-        <CommonButton
-          v-for="entry in ACTIONS"
-          :key="entry.action"
-          size="sm"
-          :variant="entry.destructive ? 'outline' : 'secondary'"
-          :disabled-reason="why(entry.action, process)"
-          :title="why(entry.action, process) ? undefined : entry.help ? t(entry.help) : undefined"
-          :data-testid="`serverActivity.detail.${entry.action}`"
-          @click="emit('action', entry.action, process)"
-          >{{ t(entry.label) }}</CommonButton
+    <CommonCard v-else class="gap-3 px-4 py-4">
+      <div class="flex items-start gap-3">
+        <CommonIconTile :size="36" :tone="TONE[process.state]"
+          ><Activity aria-hidden="true"
+        /></CommonIconTile>
+        <div class="flex min-w-0 flex-1 flex-col">
+          <h3 class="m-0 text-sm font-semibold" translate="no">
+            {{ t('serverActivity.detail.title', { id: shown(process.id) }) }}
+          </h3>
+          <span class="text-text-2 truncate text-xs" translate="no">{{
+            [process.user, process.clientAddress]
+              .filter((v) => v !== null)
+              .map(shown)
+              .join(' · ')
+          }}</span>
+        </div>
+        <CommonBadge
+          v-if="process.durationMs !== null"
+          :tone="TONE[process.state]"
+          :dot="false"
+          class="font-mono"
+          >{{ formatDuration(process.durationMs, t) }}</CommonBadge
         >
       </div>
       <div class="grid gap-1">
-        <h3 class="text-text-3 text-xs">{{ t('serverActivity.detail.query') }}</h3>
         <pre
           v-if="process.query !== null"
           dir="ltr"
-          class="bg-surface-1 border-line max-h-64 overflow-auto rounded-md border p-2 font-mono text-xs whitespace-pre-wrap"
+          class="bg-neutral-soft m-0 max-h-64 overflow-auto rounded-[10px] p-3 font-mono text-xs whitespace-pre-wrap"
           style="unicode-bidi: isolate"
+          :aria-label="t('serverActivity.detail.query')"
           data-testid="serverActivity.detail.query"
           >{{ visibleControls(process.query) }}</pre>
-        <p v-else class="text-text-2 text-sm" data-testid="serverActivity.detail.noQuery">
+        <p v-else class="text-text-2 m-0 text-sm" data-testid="serverActivity.detail.noQuery">
           {{ t('serverActivity.detail.noQuery') }}
         </p>
         <p
           v-if="process.queryTruncated"
-          class="text-text-2 text-xs"
+          class="text-text-2 m-0 text-xs"
           data-testid="serverActivity.detail.truncated"
         >
           {{ t('serverActivity.detail.truncated') }}
         </p>
       </div>
-      <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+      <div v-if="blocking.length > 0 || process.blockedBy.length > 0" class="flex flex-wrap gap-1.5">
+        <CommonButton
+          v-for="id in blocking"
+          :key="`blocks-${id}`"
+          size="sm"
+          variant="ghost"
+          class="h-auto p-0 hover:bg-transparent"
+          data-testid="serverActivity.detail.blocked"
+          @click="emit('select', id)"
+          ><CommonBadge tone="warning">{{
+            t('serverActivity.detail.blocks', { id: shown(id) })
+          }}</CommonBadge></CommonButton
+        >
+        <CommonButton
+          v-for="id in process.blockedBy"
+          :key="`waits-${id}`"
+          size="sm"
+          variant="ghost"
+          class="h-auto p-0 hover:bg-transparent"
+          data-testid="serverActivity.detail.blocker"
+          @click="emit('select', id)"
+          ><CommonBadge tone="warning">{{
+            t('serverActivity.detail.waitsOn', { id: shown(id) })
+          }}</CommonBadge></CommonButton
+        >
+      </div>
+      <dl class="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
         <template v-for="fact in facts" :key="fact.key">
           <dt class="text-text-3">{{ t(`serverActivity.detail.${fact.key}`) }}</dt>
           <!-- The server's own values; how long it has run is the app's. -->
           <dd
-            class="min-w-0 truncate"
+            class="m-0 min-w-0 truncate"
             :translate="fact.key === 'since' ? undefined : 'no'"
             :data-testid="`serverActivity.detail.fact.${fact.key}`"
           >
             {{ fact.value }}
           </dd>
         </template>
-        <dt class="text-text-3">{{ t('serverActivity.detail.blockedBy') }}</dt>
-        <dd class="flex flex-wrap gap-1">
-          <template v-if="process.blockedBy.length === 0">{{ t('serverActivity.none') }}</template>
-          <CommonButton
-            v-for="id in process.blockedBy"
-            :key="id"
-            size="sm"
-            variant="ghost"
-            class="h-6 px-1.5 font-mono"
-            data-testid="serverActivity.detail.blocker"
-            @click="emit('select', id)"
-            >{{ shown(id) }}</CommonButton
-          >
-        </dd>
-        <dt class="text-text-3">{{ t('serverActivity.detail.blocking') }}</dt>
-        <dd class="flex flex-wrap gap-1">
-          <template v-if="blocking.length === 0">{{ t('serverActivity.none') }}</template>
-          <CommonButton
-            v-for="id in blocking"
-            :key="id"
-            size="sm"
-            variant="ghost"
-            class="h-6 px-1.5 font-mono"
-            data-testid="serverActivity.detail.blocked"
-            @click="emit('select', id)"
-            >{{ shown(id) }}</CommonButton
-          >
-        </dd>
       </dl>
-    </template>
+      <div class="flex flex-wrap gap-1.5">
+        <CommonButton
+          v-for="entry in ACTIONS"
+          :key="entry.action"
+          size="sm"
+          :variant="entry.variant"
+          :disabled-reason="why(entry.action, process)"
+          :title="why(entry.action, process) ? undefined : entry.help ? t(entry.help) : undefined"
+          data-action
+          :data-testid="`serverActivity.detail.${entry.action}`"
+          @click="emit('action', entry.action, process)"
+          ><component :is="entry.icon" aria-hidden="true" />{{ t(entry.label) }}</CommonButton
+        >
+      </div>
+    </CommonCard>
   </section>
 </template>

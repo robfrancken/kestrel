@@ -83,6 +83,8 @@ export const useDeployUiStore = defineStore('deploy.ui', () => {
   const sheet = shallowRef<{ environmentKey: string; ref: string } | null>(null);
   /** Create recipe's suggestion, shown in the Recipe tab until saved. */
   const draft = shallowRef<DeployProjectSection | null>(null);
+  /** The Recipe tab shows its form instead of the saved recipe's summary (UI design pass v2, board OrbRecipe). */
+  const editingRecipe = shallowRef(false);
   /** The environment deploy.runChecks asked to check: its Checks tab runs them, then clears this. */
   const checksAsked = shallowRef<string | null>(null);
   /**
@@ -168,6 +170,7 @@ export const useDeployUiStore = defineStore('deploy.ui', () => {
           chosenKey.value = null;
           runId.value = null;
           draft.value = null;
+          editingRecipe.value = false;
           checkResults.value = {};
         },
       ),
@@ -184,6 +187,7 @@ export const useDeployUiStore = defineStore('deploy.ui', () => {
     server,
     sheet,
     draft,
+    editingRecipe,
     checksAsked,
     smokeAsked,
     checkResults,
