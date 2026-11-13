@@ -226,7 +226,7 @@ describe('validation and saving', () => {
     await fillPostgres();
     await openMore();
     await type(input('connections.form.group'), GROUP_IDS.shop);
-    await type(input('connections.form.environment'), 'staging');
+    await click('connections.form.environment.staging');
     await type(input('connections.form.safeMode'), 'confirmWrites');
     await click('connections.form.color.#7c3aed');
     await click('connections.form.save');
@@ -314,10 +314,15 @@ describe('the page', () => {
     app = await mountConnections();
     await openNew();
     const hint = (): string => byTestId('connections.form.environmentHint')?.textContent?.trim() ?? '';
-    await type(input('connections.form.environment'), 'production');
+    await click('connections.form.environment.production');
     expect(hint()).toMatch(/^Production /);
-    await type(input('connections.form.environment'), 'staging');
+    await click('connections.form.environment.staging');
     expect(hint()).toBe('Staging asks before changing data.');
+    // UI-27 (board NebAdd): each environment is a pick card with its protection in a few words.
+    expect(byTestId('connections.form.environment.staging')?.getAttribute('aria-checked')).toBe('true');
+    expect(byTestId('connections.form.environment.staging.help')?.textContent?.trim()).toBe(
+      'Asks before changes',
+    );
     await openMore();
     await type(input('connections.form.safeMode'), 'readOnly');
     expect(hint()).toBe('This connection is read-only until you allow writes.');

@@ -53,12 +53,16 @@ export class ConnectionForm {
   async environments(): Promise<string[]> {
     return this.page
       .getByTestId('connections.form.environment')
-      .getByRole('option')
-      .evaluateAll((options) => options.map((option) => (option as HTMLOptionElement).value));
+      .getByRole('radio')
+      .evaluateAll((radios) =>
+        radios.map((radio) =>
+          (radio.getAttribute('data-testid') ?? '').replace('connections.form.environment.', ''),
+        ),
+      );
   }
 
   async environment(environment: string): Promise<void> {
-    await this.page.getByTestId('connections.form.environment').selectOption(environment);
+    await this.page.getByTestId(`connections.form.environment.${environment}`).click();
   }
 
   /** A driver field by its descriptor key: `host`, `port`, `file`, `options.create`… */

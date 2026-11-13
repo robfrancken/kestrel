@@ -63,7 +63,7 @@ test('creates, tests, edits, duplicates, moves and deletes a connection with two
   // The colour folds under "More" (UI-4a).
   await press(page, 'connections.form.more.toggle');
   await press(page, 'connections.form.color.#7c3aed');
-  await page.getByTestId('connections.form.environment').selectOption('production');
+  await page.getByTestId('connections.form.environment.production').click();
   await typeInto(page, 'connections.form.field.host', 'db-eu-private.internal');
   await typeInto(page, 'connections.form.field.database', 'shop');
   await typeInto(page, 'connections.form.field.user', 'shop_rw');

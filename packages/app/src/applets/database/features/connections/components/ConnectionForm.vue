@@ -8,12 +8,15 @@ import {
 } from '@suite/contracts';
 import {
   CommonButton,
+  CommonCard,
+  CommonIconTile,
   CommonInput,
   CommonLabel,
   CommonMoreFold,
   CommonNotice,
   CommonPageHeader,
 } from '@suite/ui-kit';
+import { Check, Lock, Plus, Zap } from '@lucide/vue';
 import { computed, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -47,7 +50,8 @@ import TestSteps from './TestSteps.vue';
 // The connection form, for creating and editing (WP 1.11 scope item 2), as a page of the start page (UI-4a, board
 // NebAdd): "← Databases", the title, the kind of database, the fields people fill in, SSH, the environment, and the
 // rest under "More"; then the test's outcome and Test, Save and the main action, Save and open. Save goes through
-// connections.save and the result goes into the shell's connections store.
+// connections.save and the result goes into the shell's connections store. UI-27 (board NebAdd): a 760px column, a
+// tile in the header, the engines as cards, the fields in one card, and the footer's buttons with their icons.
 const ui = useConnectionsUiStore();
 const store = useConnectionDraftStore();
 const connections = useConnectionsStore();
@@ -277,11 +281,14 @@ async function save(restore = true): Promise<string | null> {
   <div
     ref="page"
     tabindex="-1"
-    class="mx-auto flex w-full max-w-[600px] flex-col gap-7 self-start px-6 pt-9 pb-12 outline-none sm:px-12"
+    class="mx-auto flex w-full max-w-[760px] flex-col gap-5 self-start px-6 pt-7 pb-12 outline-none sm:px-8"
     data-testid="connections.form"
     @keydown.esc="(event: KeyboardEvent) => !event.defaultPrevented && ui.closeForm()"
   >
     <CommonPageHeader :menu-label="t('connections.form.more')">
+      <template #lead>
+        <CommonIconTile :size="44" applet="database"><Plus aria-hidden="true" /></CommonIconTile>
+      </template>
       <template #breadcrumb>
         <CommonButton
           type="button"
@@ -315,7 +322,7 @@ async function save(restore = true): Promise<string | null> {
     <ErrorBlock v-if="loadError" :error="loadError" />
     <form
       v-else-if="store.draft"
-      class="grid gap-6"
+      class="grid gap-5"
       data-testid="connections.form.body"
       @submit.prevent="save()"
       @input="edit"
@@ -351,73 +358,75 @@ async function save(restore = true): Promise<string | null> {
         </ul>
       </CommonNotice>
       <EnginePicker />
-      <div class="grid gap-4 sm:grid-cols-2">
-        <div class="grid gap-1.5 sm:col-span-2">
-          <CommonLabel for="connections-form-name"
-            >{{ t('connections.form.name')
-            }}<span aria-hidden="true"> {{ t('connections.form.requiredMark') }}</span></CommonLabel
-          >
-          <CommonInput
-            id="connections-form-name"
-            v-model="store.draft.name"
-            :aria-invalid="shownErrors['name'] !== undefined || undefined"
-            data-testid="connections.form.name"
-          />
-          <p
-            v-if="shownErrors['name']"
-            class="text-destructive text-xs"
-            data-testid="connections.form.error.name"
-          >
-            {{ t(shownErrors['name'] ?? '') }}
-          </p>
-        </div>
-        <DriverFields part="main" :errors="shownErrors" @import-url="applyUrl" />
-      </div>
-      <SignInSection :errors="shownErrors" />
-      <template v-if="usesTls">
-        <SshSection :errors="shownErrors" />
-        <CloudTunnelSection v-if="tunnelAllowed(store.draft, store.driver)" :errors="shownErrors" />
-      </template>
-      <ToolStatus :tools="cloud.tools.value" />
-      <EnvironmentField />
-      <CommonMoreFold
-        v-model:open="moreShown"
-        :label="usesTls ? t('connections.form.moreFold') : t('connections.form.moreFoldFile')"
-        data-testid="connections.form.more"
-      >
-        <div class="grid gap-6 pt-3">
-          <div class="grid gap-4 sm:grid-cols-2">
-            <DriverFields part="more" :errors="shownErrors" />
+      <CommonCard class="gap-5 px-5 py-5">
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div class="grid gap-1.5 sm:col-span-2">
+            <CommonLabel for="connections-form-name"
+              >{{ t('connections.form.name')
+              }}<span aria-hidden="true"> {{ t('connections.form.requiredMark') }}</span></CommonLabel
+            >
+            <CommonInput
+              id="connections-form-name"
+              v-model="store.draft.name"
+              :aria-invalid="shownErrors['name'] !== undefined || undefined"
+              data-testid="connections.form.name"
+            />
+            <p
+              v-if="shownErrors['name']"
+              class="text-destructive text-xs"
+              data-testid="connections.form.error.name"
+            >
+              {{ t(shownErrors['name'] ?? '') }}
+            </p>
           </div>
-          <TlsSection v-if="usesTls" />
-          <IdentitySection />
-          <StartupSection :errors="shownErrors" />
+          <DriverFields part="main" :errors="shownErrors" @import-url="applyUrl" />
         </div>
-      </CommonMoreFold>
+        <SignInSection :errors="shownErrors" />
+        <template v-if="usesTls">
+          <SshSection :errors="shownErrors" />
+          <CloudTunnelSection v-if="tunnelAllowed(store.draft, store.driver)" :errors="shownErrors" />
+        </template>
+        <ToolStatus :tools="cloud.tools.value" />
+        <EnvironmentField />
+        <CommonMoreFold
+          v-model:open="moreShown"
+          :label="usesTls ? t('connections.form.moreFold') : t('connections.form.moreFoldFile')"
+          data-testid="connections.form.more"
+        >
+          <div class="grid gap-6 pt-3">
+            <div class="grid gap-4 sm:grid-cols-2">
+              <DriverFields part="more" :errors="shownErrors" />
+            </div>
+            <TlsSection v-if="usesTls" />
+            <IdentitySection />
+            <StartupSection :errors="shownErrors" />
+          </div>
+        </CommonMoreFold>
+      </CommonCard>
       <TestSteps :result="testResult" :error="testError" />
       <ErrorBlock v-if="saveError" :error="saveError" data-testid="connections.form.saveError" />
       <div class="grid gap-2">
         <div class="flex flex-wrap items-center gap-2.5">
           <p
-            v-if="formBlocked"
-            class="text-text-2 m-0 flex-1 text-xs"
-            data-testid="connections.form.disabledReason"
+            class="text-text-3 m-0 flex flex-1 items-center gap-1.5 text-xs"
+            data-testid="connections.form.passwordNote"
           >
-            {{ formBlocked }}
+            <Lock class="size-3.5 shrink-0" aria-hidden="true" />{{ t('connections.form.passwordNote') }}
           </p>
-          <span v-else class="flex-1" />
           <CommonButton
             type="button"
-            variant="secondary"
+            variant="outline"
             :disabled="!valid || testing"
             :disabled-reason="formBlocked"
             data-testid="connections.form.test"
             @click="test"
-            >{{ testing ? t('connections.form.testing') : t('connections.form.test') }}</CommonButton
+            ><Zap aria-hidden="true" />{{
+              testing ? t('connections.form.testing') : t('connections.form.test')
+            }}</CommonButton
           >
           <CommonButton
             type="button"
-            variant="secondary"
+            variant="outline"
             :disabled="!valid || saving"
             :disabled-reason="formBlocked"
             data-testid="connections.form.save"
@@ -430,11 +439,15 @@ async function save(restore = true): Promise<string | null> {
             :disabled-reason="formBlocked"
             data-testid="connections.form.saveAndConnect"
             @click="saveAndConnect"
-            >{{ t('connections.form.saveAndConnect') }}</CommonButton
+            ><Check aria-hidden="true" />{{ t('connections.form.saveAndConnect') }}</CommonButton
           >
         </div>
-        <p class="text-text-3 m-0 text-xs" data-testid="connections.form.passwordNote">
-          {{ t('connections.form.passwordNote') }}
+        <p
+          v-if="formBlocked"
+          class="text-text-2 m-0 text-right text-xs"
+          data-testid="connections.form.disabledReason"
+        >
+          {{ formBlocked }}
         </p>
       </div>
     </form>
