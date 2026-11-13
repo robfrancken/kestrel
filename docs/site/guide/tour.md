@@ -101,9 +101,9 @@ Run PHP against the app, and see what it did to the database.
    App\Models\User::factory()->create();
    ```
 
-3. Set **Changes to data** to **Are rolled back**, and click **Run** (<kbd>⌘↩</kbd> / <kbd>Ctrl+Enter</kbd>). The tabs on the right show what came back: **Result** has the new user, **Dumps** has the count, **Queries** has the SQL, and **Writes** lists the row the run would insert. The status line says the changes to data were rolled back.
-4. Set **Changes to data** to **Aren't allowed**, and run it again. This time the database refuses the write, and {applet.code} says so.
-5. Set **Changes to data** to **Are kept**, and run it once more. The user is saved: {applet.sites} shows it next.
+3. Set **Changes to data** to **Rolled back**, and click **Run** (<kbd>⌘↩</kbd> / <kbd>Ctrl+Enter</kbd>). The tabs under the code show what came back: **Result** has the new user, **Dumps** has the count, **Queries** has the SQL, and **Writes** lists the row the run would insert. The status line says the changes to data were rolled back.
+4. Set **Changes to data** to **Blocked**, and run it again. This time the database refuses the write, and {applet.code} says so.
+5. Set **Changes to data** to **Kept**, and run it once more. The user is saved: {applet.sites} shows it next.
 
 <DocsScreenshot name="code-writes" alt="A users scratchpad with Changes to data set to Are rolled back, and the Writes tab: Dry run, rolled back, would delete 1 row in users" caption="A run whose changes were rolled back" light-only />
 

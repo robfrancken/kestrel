@@ -4,7 +4,7 @@ A scratchpad's target is where it runs: in one of the Project's environments, wh
 
 ## Where it runs
 
-Under the scratchpad's name, a sentence says where **Run** will run the code: the environment's name in its colour, the Project, and where that environment runs code, such as "Runs in Docker (laravel.test), in Local for shop." Click **Change** to choose somewhere else. The dialog, **Where should** and the scratchpad's name, offers one card for each place, with one sentence about it:
+Under the scratchpad's name, **Runs in** says where **Run** will run the code: a pill with the Project's name, then the environment, "Laravel" for a Laravel app, and how that environment runs code, such as "shop Local · Laravel · Docker". A screen reader reads the whole sentence, such as "Runs in Docker (laravel.test), in Local for shop." Click the pill to choose somewhere else. The dialog, **Where should** and the scratchpad's name, offers one card for each place, with one sentence about it:
 
 - **Plain PHP on this computer** runs the code as plain PHP, with this computer's PHP, in a folder of {brand}'s own.
 - **The Project's environments**, each with where it runs code, and "Changes to data ask first." for a [protected one](#protected-environments).
@@ -14,7 +14,7 @@ Pick one and click **Choose**; **Cancel** keeps the place you had. **Set up wher
 
 <DocsScreenshot name="code-target-place" alt="The Where should users run? dialog for the shop Project: Plain PHP on this computer; shop Local, in Docker, in the laravel.test container, chosen; shop Staging, on this computer, in the project folder, changes to data ask first; shop Production, on shop-prod over SSH, changes to data ask first; A folder on this computer; then Set up where Local runs…, Cancel and Choose" caption="Where the scratchpad runs" />
 
-A scratchpad of the Project you're in starts on the environment chosen in the title bar; change the environment there and the scratchpad follows, until you choose a place with **Change**. A scratchpad of another Project starts on the environment it was created in, and a global one on plain PHP. What you choose holds for that tab.
+A scratchpad of the Project you're in starts on the environment chosen in the title bar; change the environment there and the scratchpad follows, until you choose a place with the **Runs in** pill. A scratchpad of another Project starts on the environment it was created in, and a global one on plain PHP. What you choose holds for that tab.
 
 When the environment can't run code as it's set up, a notice under the scratchpad's name says why, such as "Link a Server to this environment to run on it.", with **Change**.
 
@@ -32,7 +32,7 @@ An environment that hasn't been set up runs locally, in the Project folder.
 
 ## Configure a target
 
-Choose **Set up where … runs…** in the **Change** dialog, or run **Configure target…** from the [command palette](../guide/command-palette.md), to change where the scratchpad's environment runs code. The dialog, **Target for** and the environment's name, asks:
+Choose **Set up where … runs…** in the **Runs in** dialog, or run **Configure target…** from the [command palette](../guide/command-palette.md), to change where the scratchpad's environment runs code. The dialog, **Target for** and the environment's name, asks:
 
 - **Runs**: **Locally, in the Project folder**, **In a Docker Compose service** or **On the linked Server, over SSH**. An environment whose code runs in its local site shows **In the environment’s local site ({applet.sites})**: the site's folder and PHP. Choosing another and saving replaces it for everyone on the Project; saving without choosing another keeps it.
 - For Docker: the **Service** (a list of the Compose file's services, when {brand} can read it), the **Folder in the container** where the app is, such as `/var/www/html`, and the **Compose file (optional)**, when it isn't the folder's default one.
@@ -57,7 +57,7 @@ A Project without a project file can't keep targets yet: the dialog says so and 
 
 ## A local folder
 
-**A folder on this computer**, in the **Change** dialog, runs the scratchpad in a folder on this computer, with this computer's PHP. Use it for a global scratchpad, or for code that isn't a Project. The sentence under the scratchpad's name names the folder. A Laravel app in the folder boots as it does for a Project; any other folder runs as plain PHP.
+**A folder on this computer**, in the **Runs in** dialog, runs the scratchpad in a folder on this computer, with this computer's PHP. Use it for a global scratchpad, or for code that isn't a Project. The **Runs in** pill names the folder. A Laravel app in the folder boots as it does for a Project; any other folder runs as plain PHP.
 
 A run in a local folder never asks first: it isn't in a Project's environment.
 

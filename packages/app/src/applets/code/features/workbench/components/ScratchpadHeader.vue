@@ -6,9 +6,13 @@ import type {
   Project,
   ProjectEnvironment,
 } from '@suite/contracts';
-import { CopyPlus, Save, TriangleAlert } from '@lucide/vue';
+import { CopyPlus, Play, Save, SquareTerminal, TriangleAlert } from '@lucide/vue';
 import {
   CommonButton,
+  CommonChip,
+  CommonDropdownMenuItem,
+  CommonDropdownMenuSeparator,
+  CommonIconTile,
   CommonNotice,
   CommonPageHeader,
   CommonPopover,
@@ -34,13 +38,14 @@ import LevelControl from './LevelControl.vue';
 import PlaceDialog from './PlaceDialog.vue';
 import TargetLine from './TargetLine.vue';
 
-// The scratchpad's header (run-code design §6 "Toolbar", query-lens design §8; UI design pass, UI-5 board "ComRun"):
-// the scratchpad's name, where it runs as a sentence with Change (the place dialog), and on the right the lint's
-// findings (⚠ n, listed on click), "Changes to data" (the safety level) and Run, the one main button, which Cancel
-// replaces while a run is going. A shared scratchpad says it saves only on request; once edited, Save shared file (it
-// writes the Project folder's file) and Save as personal copy follow. What keeps the environment from running shows
-// once, under the header, with Change. The actions stay on one line: in a narrow pane (container queries on the
-// workbench) the level's label and the keycaps go.
+// The scratchpad's header (run-code design §6 "Toolbar", query-lens design §8; UI design pass v2, board "ComRun"): the
+// code tile, the scratchpad's name, and chips for its language (with the PHP version of its latest run) and whose it is;
+// on the right the lint's findings (⚠ n, listed on click), the ··· menu (a personal scratchpad's Rename…, Save to the
+// Project folder and Delete…) and Run, the one main button, which Cancel replaces while a run is going. Under it, one
+// line: "Runs in" (the place dialog) and "Changes to data" (the safety level). A shared scratchpad says it saves only on
+// request; once edited, Save shared file (it writes the Project folder's file) and Save as personal copy follow. What
+// keeps the environment from running shows once, under that line, with Change. In a narrow pane (container queries on
+// the workbench) the level's label and the keycaps go.
 const props = defineProps<{
   tab: WorkbenchTab;
   target: TargetChoice;
@@ -52,6 +57,8 @@ const props = defineProps<{
   levels: readonly CodeRunLevel[];
   isProtected: boolean;
   findings: readonly CodeLintFinding[];
+  /** Whether the target is a Laravel app; null while unknown. */
+  laravel: boolean | null;
 }>();
 const { t } = useI18n();
 const shell = useShell();
@@ -81,10 +88,18 @@ const dangers = computed(() => props.findings.some((finding) => finding.severity
 const problem = computed(() => (props.info?.problem ? t(`code.target.problem.${props.info.problem}`) : null));
 /** Run's name says what happens to data, for screen readers and its tooltip (UI clarity audit item 58). */
 const runName = computed(() => t(`code.toolbar.runAt.${props.level}`));
+/** The PHP version the latest run used, for the language chip. */
+const php = computed(() => runs.current(props.tab.id)?.finished?.php?.version ?? null);
+/** A personal scratchpad's id, for its ··· menu; a shared file has none. */
+const personalId = computed(() => (props.tab.ref.source === 'personal' ? props.tab.ref.scratchpadId : null));
+const inProject = computed(
+  () => personalId.value !== null && scratchpads.personal(personalId.value)?.projectId != null,
+);
 
-function run(commandId: string): void {
-  void shell.commands.execute(commandId, { tabId: props.tab.id }).catch(() => undefined);
+function command(commandId: string, args: unknown): void {
+  void shell.commands.execute(commandId, args).catch(() => undefined);
 }
+const run = (commandId: string): void => command(commandId, { tabId: props.tab.id });
 
 async function save(): Promise<void> {
   const ref = shared.value;
@@ -100,21 +115,30 @@ async function saveCopy(): Promise<void> {
 </script>
 
 <template>
-  <div class="grid gap-4">
-    <CommonPageHeader :menu-label="t('code.toolbar.label')" data-testid="code.header">
+  <div class="grid gap-5">
+    <CommonPageHeader :menu-label="t('code.toolbar.more')" class="items-center" data-testid="code.header">
+      <template #lead>
+        <CommonIconTile applet="code" :size="40">
+          <SquareTerminal aria-hidden="true" />
+        </CommonIconTile>
+      </template>
       <template #title>
-        <span class="block truncate" data-testid="code.header.name">{{ tab.title }}</span>
+        <span
+          class="block truncate text-[calc(var(--suite-ui-font-size)*22/14)]"
+          data-testid="code.header.name"
+          >{{ tab.title }}</span
+        >
       </template>
       <template #status>
-        <TargetLine
-          :tab="tab"
-          :target="target"
-          :project="project"
-          :environment="environment"
-          :info="info"
-          @change="placeOpen = true"
-        />
-        <div v-if="shared" class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div class="mt-1 flex flex-wrap items-center gap-2">
+          <CommonChip data-testid="code.header.language">{{
+            php ? t('code.header.php', { version: php }) : t('code.header.phpPlain')
+          }}</CommonChip>
+          <CommonChip data-testid="code.header.owner">{{
+            t(shared ? 'code.header.shared' : 'code.header.mine')
+          }}</CommonChip>
+        </div>
+        <div v-if="shared" class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
           <p class="text-text-3 text-sm" role="status" data-testid="code.scratchpad.readOnly">
             {{ t('code.scratchpad.sharedBanner') }}
           </p>
@@ -140,7 +164,7 @@ async function saveCopy(): Promise<void> {
         <CommonTooltipProvider :delay-duration="400">
           <div
             ref="root"
-            class="flex items-center gap-2 @xl:gap-2.5"
+            class="flex items-center gap-2"
             role="toolbar"
             :aria-label="t('code.toolbar.label')"
             data-testid="code.toolbar"
@@ -185,14 +209,6 @@ async function saveCopy(): Promise<void> {
                 </ul>
               </CommonPopoverContent>
             </CommonPopover>
-            <LevelControl
-              :tab="tab"
-              :target="target"
-              :level="level"
-              :levels="levels"
-              :is-protected="isProtected"
-              :environment="environment"
-            />
             <CommonTooltip>
               <CommonTooltipTrigger as-child>
                 <CommonButton
@@ -202,8 +218,9 @@ async function saveCopy(): Promise<void> {
                   data-testid="code.toolbar.run"
                   @click="run('code.run')"
                 >
+                  <Play aria-hidden="true" />
                   {{ t('code.toolbar.run') }}
-                  <ShortcutHint command-id="code.run" class="ml-1 @max-xl:hidden" aria-hidden="true" />
+                  <ShortcutHint command-id="code.run" class="@max-xl:hidden" aria-hidden="true" />
                 </CommonButton>
                 <CommonButton
                   v-else
@@ -213,7 +230,7 @@ async function saveCopy(): Promise<void> {
                   @click="run('code.cancel')"
                 >
                   {{ t('code.toolbar.cancel') }}
-                  <ShortcutHint command-id="code.cancel" class="ml-1 @max-xl:hidden" aria-hidden="true" />
+                  <ShortcutHint command-id="code.cancel" class="@max-xl:hidden" aria-hidden="true" />
                 </CommonButton>
               </CommonTooltipTrigger>
               <CommonTooltipContent class="flex items-center gap-2">
@@ -224,7 +241,47 @@ async function saveCopy(): Promise<void> {
           </div>
         </CommonTooltipProvider>
       </template>
+      <template v-if="personalId" #menu>
+        <CommonDropdownMenuItem
+          data-testid="code.header.rename"
+          @select="command('code.renameScratchpad', { id: personalId })"
+          >{{ t('code.sidebar.rename') }}</CommonDropdownMenuItem
+        >
+        <CommonDropdownMenuItem
+          v-if="inProject"
+          :title="t('code.sidebar.shareHint')"
+          data-testid="code.header.saveToRepository"
+          @select="command('code.saveToRepository', { id: personalId })"
+          >{{ t('code.command.saveToRepository') }}</CommonDropdownMenuItem
+        >
+        <CommonDropdownMenuSeparator />
+        <CommonDropdownMenuItem
+          variant="destructive"
+          data-testid="code.header.delete"
+          @select="command('code.deleteScratchpad', { id: personalId })"
+          >{{ t('code.sidebar.delete') }}</CommonDropdownMenuItem
+        >
+      </template>
     </CommonPageHeader>
+    <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
+      <TargetLine
+        :tab="tab"
+        :target="target"
+        :project="project"
+        :environment="environment"
+        :info="info"
+        :laravel="laravel"
+        @change="placeOpen = true"
+      />
+      <LevelControl
+        :tab="tab"
+        :target="target"
+        :level="level"
+        :levels="levels"
+        :is-protected="isProtected"
+        :environment="environment"
+      />
+    </div>
     <CommonNotice v-if="problem" tone="needsYou" data-testid="code.target.warning">
       {{ problem }}
       <template #action>

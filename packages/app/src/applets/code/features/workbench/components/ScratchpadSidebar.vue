@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { CodeScratchpadRef } from '@suite/contracts';
+import { History, Plus } from '@lucide/vue';
 import { CommonButton } from '@suite/ui-kit';
-import { computed } from 'vue';
+import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useShell } from '#app/shell/use-shell';
@@ -9,10 +10,10 @@ import { refKey, useScratchpadsStore } from '../stores/scratchpads';
 import { useWorkbenchTabsStore } from '../stores/tabs';
 import ScratchpadItem from './ScratchpadItem.vue';
 
-// The scratchpads sidebar (run-code design §6; UI design pass, UI-5 board "ComRun"): with a Project on screen, Mine
-// (its personal scratchpads), Shared in the project folder, then those in no Project; without one, those are Mine. At
-// the bottom, Past runs opens the Project timeline's code entries (query-lens design amendment 4), when there is one,
-// above New scratchpad.
+// The scratchpads sidebar (run-code design §6; UI design pass v2, board "ComRun"): with a Project on screen, Mine (its
+// personal scratchpads) and Shared in <the Project> (the files in its folder); without one, Mine is those in no Project.
+// Then History, whose Past runs opens the Project timeline's code entries (query-lens design amendment 4), when there is
+// one, and at the foot New scratchpad.
 const { t } = useI18n();
 const shell = useShell();
 const scratchpads = useScratchpadsStore();
@@ -24,8 +25,21 @@ const globalPads = computed(() => scratchpads.listed.filter((pad) => pad.project
 const shownKey = computed(() => (tabs.active ? refKey(tabs.active.ref) : null));
 const isShown = (ref: CodeScratchpadRef): boolean => refKey(ref) === shownKey.value;
 
-const HEADING = 'text-text-3 px-2 pt-3 pb-1 text-xs font-normal';
-const EMPTY = 'text-text-3 px-2 py-1 text-xs';
+/** The Project's name, for "Shared in <the Project>". */
+const projectName = shallowRef<string | null>(null);
+watch(
+  project,
+  async (id) => {
+    projectName.value = null;
+    if (id === null) return;
+    const found = await shell.core.projects.get({ projectId: id }).catch(() => null);
+    if (project.value === id) projectName.value = found?.name ?? null;
+  },
+  { immediate: true },
+);
+
+const HEADING = 'text-text-3 mx-2.5 mt-3 mb-1 text-[calc(var(--suite-ui-font-size)*11.5/14)] font-medium';
+const EMPTY = 'text-text-3 px-2.5 py-1 text-xs';
 
 function newScratchpad(): void {
   void shell.commands.execute('code.newScratchpad').catch(() => undefined);
@@ -44,11 +58,11 @@ function runLog(): void {
     :aria-label="t('code.sidebar.label')"
     data-testid="code.sidebar"
   >
-    <h2 class="shrink-0 px-5 pt-5 pb-1 font-semibold">{{ t('code.sidebar.label') }}</h2>
-    <div class="min-h-0 flex-1 overflow-auto px-3 pb-2">
+    <h2 class="shrink-0 px-[22px] pt-5 pb-2.5 font-semibold">{{ t('code.sidebar.label') }}</h2>
+    <div class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-auto px-3 pb-2">
       <section v-if="project !== null" data-testid="code.sidebar.section.project">
         <h3 :class="HEADING">{{ t('code.sidebar.project') }}</h3>
-        <ul>
+        <ul class="grid gap-0.5">
           <ScratchpadItem
             v-for="pad in projectPads"
             :key="pad.id"
@@ -62,8 +76,10 @@ function runLog(): void {
         <p v-if="projectPads.length === 0" :class="EMPTY">{{ t('code.sidebar.projectEmpty') }}</p>
       </section>
       <section v-if="project !== null" data-testid="code.sidebar.section.shared">
-        <h3 :class="HEADING">{{ t('code.sidebar.shared') }}</h3>
-        <ul>
+        <h3 :class="HEADING">
+          {{ projectName ? t('code.sidebar.sharedIn', { project: projectName }) : t('code.sidebar.shared') }}
+        </h3>
+        <ul class="grid gap-0.5">
           <ScratchpadItem
             v-for="file in scratchpads.list.shared"
             :key="file.fileName"
@@ -78,7 +94,7 @@ function runLog(): void {
       <!-- A Project is a workspace (UI design pass principle 9, UI-19): scratchpads in no Project show only there. -->
       <section v-if="project === null" data-testid="code.sidebar.section.global">
         <h3 :class="HEADING">{{ t('code.sidebar.globalAlone') }}</h3>
-        <ul>
+        <ul class="grid gap-0.5">
           <ScratchpadItem
             v-for="pad in globalPads"
             :key="pad.id"
@@ -90,20 +106,30 @@ function runLog(): void {
         </ul>
         <p v-if="globalPads.length === 0" :class="EMPTY">{{ t('code.sidebar.globalEmpty') }}</p>
       </section>
+      <section v-if="project !== null && hasRunLog" data-testid="code.sidebar.section.history">
+        <h3 :class="HEADING">{{ t('code.sidebar.history') }}</h3>
+        <button
+          type="button"
+          class="focus-visible:ring-ring text-text-2 hover:bg-surface-3 hover:text-text flex h-[34px] w-full items-center gap-[9px] rounded-[9px] px-2.5 text-left outline-none focus-visible:ring-2"
+          data-testid="code.sidebar.runLog"
+          @click="runLog"
+        >
+          <History class="text-text-3 size-[15px] shrink-0" aria-hidden="true" />
+          <span class="min-w-0 flex-1 truncate">{{ t('code.sidebar.runLog') }}</span>
+        </button>
+      </section>
     </div>
-    <div class="grid shrink-0 gap-2 px-3 pt-2 pb-3">
-      <button
-        v-if="project !== null && hasRunLog"
-        type="button"
-        class="focus-visible:ring-ring text-text-2 decoration-text-2/25 hover:decoration-text-2 justify-self-start rounded-sm px-2 text-[calc(var(--suite-ui-font-size)*13/14)] underline underline-offset-3 outline-none focus-visible:ring-2"
-        data-testid="code.sidebar.runLog"
-        @click="runLog"
+    <div class="shrink-0 px-3 pt-2 pb-5">
+      <CommonButton
+        variant="outline"
+        size="sm"
+        class="w-full"
+        data-testid="code.sidebar.new"
+        @click="newScratchpad"
       >
-        {{ t('code.sidebar.runLog') }}
-      </button>
-      <CommonButton variant="secondary" size="sm" data-testid="code.sidebar.new" @click="newScratchpad">{{
-        t('code.command.newScratchpad')
-      }}</CommonButton>
+        <Plus aria-hidden="true" />
+        {{ t('code.command.newScratchpad') }}
+      </CommonButton>
     </div>
   </aside>
 </template>
