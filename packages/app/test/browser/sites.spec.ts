@@ -2,7 +2,14 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
 import { openApp, openPalette, test, type MockApp } from './_harness';
-import { openSiteDetails, openSiteMenu, showBranchPlan, showSiteChecks, siteTab } from './_harness/sites';
+import {
+  openSiteDetails,
+  openSiteMenu,
+  showBranchPlan,
+  showProcessDetails,
+  showSiteChecks,
+  siteTab,
+} from './_harness/sites';
 
 // WP 13.5 (local sites design §12, "Browser"): the sites applet on the mock's `sites` scenario. The empty states; Add
 // site from the active Project and from a chosen folder; Start → running → URL; the Logs tab following and pausing on
@@ -113,6 +120,7 @@ test('starts a stopped site: starting, running, then its URL and Open in browser
   await page.getByTestId('sites.header.start').click();
   await expect(page.getByTestId('sites.header.state')).toHaveText('Running');
   await expect(page.getByTestId('sites.header.url')).toHaveText(/^http:\/\/[a-z0-9-]+\.localhost:8180$/);
+  await showProcessDetails(page, 'web');
   await expect(page.getByTestId('sites.process.web.port')).toHaveText(/^:\d+$/);
   await expect(page.getByTestId('sites.header.open')).toBeVisible();
   await expect(page.getByTestId('sites.header.start')).toHaveCount(0);
@@ -154,6 +162,8 @@ test('a crash-looping site shows its last lines and Restart', async ({ page }) =
   await showSite(page, SITES.api, 'api');
   await expect(page.getByTestId('sites.process.web.state')).toHaveText('Crashed');
   await expect(page.getByTestId('sites.process.web.problem')).toContainText('Keeps crashing');
+  // UI-12 item 7: the last lines wait under the row's Details.
+  await showProcessDetails(page, 'web');
   await expect(page.getByTestId('sites.process.web.lastLines')).toContainText('PHP Fatal error');
   await expect(page.getByTestId('sites.notice')).toContainText('vendor/ is missing');
   expect(await serious(page)).toEqual([]);
@@ -312,6 +322,7 @@ for (const [theme, kind] of [
     await page.screenshot({ path: testInfo.outputPath(`sites-settings-${theme}.png`) });
     await showSite(page, SITES.api, 'api');
     await siteTab(page, 'overview');
+    await showProcessDetails(page, 'web');
     await expect(page.getByTestId('sites.process.web.lastLines')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`sites-crashed-${theme}.png`) });
     await page.getByTestId('sites.sidebar.add').click();

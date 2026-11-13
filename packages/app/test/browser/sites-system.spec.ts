@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
 import { openApp, test, type MockApp } from './_harness';
+import { openSitesPanel } from './_harness/sites';
 
 // WP 13.16e (local sites Phase 3 plan §3.2, PR 9): the System integration panel on the mock's `sites` scenario, where
 // `.test` names go through macOS's resolver file, the CA into the login keychain, and Linux's ports through a sysctl
@@ -30,7 +31,7 @@ async function openSites(
 }
 
 async function openPanel(page: Page): Promise<void> {
-  await page.getByTestId('sites.system.open').click();
+  await openSitesPanel(page, 'system');
   await expect(page.getByTestId('sites.system.panel')).toBeVisible();
   await expect(page.getByTestId('sites.system.testNames.state')).toBeVisible();
 }
@@ -127,8 +128,7 @@ test('a shared site with .test names and HTTPS on shows its https://shop.test UR
 
 test('works from the keyboard alone', async ({ page }) => {
   await openSites(page);
-  await page.getByTestId('sites.system.open').focus();
-  await page.keyboard.press('Enter');
+  await openSitesPanel(page, 'system');
   await expect(page.getByTestId('sites.system.panel')).toBeVisible();
   await page.getByTestId('sites.system.caTrust.apply').focus();
   await page.keyboard.press('Enter');
