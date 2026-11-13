@@ -9,7 +9,8 @@ import { useShellInternal } from '../use-shell';
 
 // One pane (WP 5.14, plan §2.10–§3): its strip and its content. A pointer going down in it, or focus entering it,
 // makes it the active pane, so commands act on its front tab. Both listen in the capture phase: a tab may stop focusin
-// from bubbling (the table tab reports the grid's focus itself). With two or more panes it is a labelled group.
+// from bubbling (the table tab reports the grid's focus itself). With two or more panes it is a labelled group, drawn
+// as its own card (v2, board ShellSplit).
 const props = defineProps<{ paneId: string; number: number; count: number }>();
 const shell = useShellInternal();
 const { t } = useI18n();
@@ -25,6 +26,7 @@ function enter(event: Event): void {
 <template>
   <div
     class="flex h-full min-h-0 flex-col"
+    :class="count > 1 ? 'bg-surface-1 border-line overflow-hidden rounded-[12px] border' : ''"
     :role="count > 1 ? 'group' : undefined"
     :aria-label="count > 1 ? t('shell.split.pane', { n: number, count }) : undefined"
     :data-pane-id="paneId"

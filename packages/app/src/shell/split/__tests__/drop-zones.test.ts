@@ -98,6 +98,18 @@ describe('drop zones', () => {
     expect([zonesOf(1), zonesOf(2)]).toEqual([[], []]);
   });
 
+  // v2 (board ShellSplit): the zone under the pointer is tinted, with a tile and what dropping there does.
+  it('says what a drop does in the zone under the pointer', async () => {
+    const { x } = await twoPanes();
+    await fire(tab(x), 'dragstart');
+    await fire(byTestId('shell.pane.2.drop.center'), 'dragover');
+    const fill = byTestId('shell.pane.2.drop.fill');
+    expect(fill?.textContent?.trim()).toBe('Drop to open here');
+    expect(fill?.querySelector('[data-slot="icon-tile"]')).not.toBeNull();
+    await fire(byTestId('shell.pane.2.drop.left'), 'dragover');
+    expect(byTestId('shell.pane.2.drop.fill')?.textContent?.trim()).toBe('Drop to split here');
+  });
+
   it("an edge splits that pane with the tab; the middle moves the tab to the end of that pane's tabs", async () => {
     const { app: mounted, a, x } = await twoPanes();
     await fire(tab(x), 'dragstart');

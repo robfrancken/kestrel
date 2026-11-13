@@ -328,6 +328,8 @@
       "tabsIn": "Tabs in pane {n}",
       "resize": "Resize panes",
       "empty": "Nothing open in this pane.",
+      "dropOpen": "Drop to open here",
+      "dropSplit": "Drop to split here",
       "limit": "A window shows at most {max} panes.",
       "panes": "Pane {n} of {count}",
       "panesTip": "This window is too small to show its panes side by side. Choose the pane to show.",

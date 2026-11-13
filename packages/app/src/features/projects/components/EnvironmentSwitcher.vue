@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import type { EffectiveSafetyPolicy } from '@suite/contracts';
 import {
+  CommonBadge,
   CommonDropdownMenu,
   CommonDropdownMenuContent,
   CommonDropdownMenuItem,
+  CommonDropdownMenuLabel,
   CommonDropdownMenuSeparator,
   CommonDropdownMenuTrigger,
+  CommonIconTile,
 } from '@suite/ui-kit';
-import { Check, ChevronDown } from '@lucide/vue';
+import { Check, ChevronDown, Settings2 } from '@lucide/vue';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -15,7 +18,7 @@ import ConnectionColorDot from '#app/shared/components/ConnectionColorDot.vue';
 import { useShell } from '#app/shell/use-shell';
 import { useProjectsFlag } from '../composables/flag';
 import { showProject } from '../composables/page';
-import { protectionSentence } from '../composables/protection';
+import { LEVEL_BADGE, protectionLevel, protectionSentence } from '../composables/protection';
 import { useProjectsStore } from '../stores/projects';
 import { useProjectsUiStore } from '../stores/ui';
 import SwitcherTrigger from './SwitcherTrigger.vue';
@@ -25,7 +28,9 @@ import SwitcherTrigger from './SwitcherTrigger.vue';
 // one environment is Local. Its menu lists the Project's environments, each with its dot, its name and one quiet line
 // saying what its protection does (the Projects page's sentence), a check on the current one, then Edit environments….
 // The title bar's environment chip opens the same menu (projects.switchEnvironment). Collapsed, it is the dot alone,
-// with the environment in its tooltip.
+// with the environment in its tooltip. v2 (board ShellEnv): the menu opens with "Environments of <project>"; each row
+// has a tile tinted in the environment's colour, its name, its protection as a badge (icon and two words, the sentence
+// in its tooltip and for screen readers) and a tick on the current one.
 const props = defineProps<{ collapsed?: boolean }>();
 const ctx = useShell();
 const flag = useProjectsFlag();
@@ -63,10 +68,20 @@ watch(
     policies.value = new Map(found.filter((entry) => entry !== null));
   },
 );
-const protection = (key: string): string => {
-  const policy = policies.value.get(key);
-  return policy ? protectionSentence(policy, t, locale.value) : '';
-};
+/** The menu's rows: each environment with its protection badge, once its policy has loaded. */
+const rows = computed(() =>
+  environments.value.map((environment) => {
+    const policy = policies.value.get(environment.key);
+    const level = policy ? protectionLevel(policy) : null;
+    return {
+      environment,
+      badge:
+        policy && level
+          ? { level, ...LEVEL_BADGE[level], sentence: protectionSentence(policy, t, locale.value) }
+          : null,
+    };
+  }),
+);
 </script>
 
 <template>
@@ -98,35 +113,46 @@ const protection = (key: string): string => {
       class="w-72 max-w-80"
       data-testid="projects.environment.menu"
     >
+      <CommonDropdownMenuLabel
+        class="text-text-3 text-xs font-medium"
+        data-testid="projects.environment.heading"
+      >
+        {{ t('projects.picker.environmentsOf', { project: store.active?.project.name ?? '' }) }}
+      </CommonDropdownMenuLabel>
       <CommonDropdownMenuItem
-        v-for="item in environments"
+        v-for="{ environment: item, badge } in rows"
         :key="item.key"
-        class="items-start"
+        class="gap-2.5"
         :data-testid="`projects.environment.${item.key}`"
         @select="store.selectEnvironment(item.key)"
       >
+        <CommonIconTile :size="30" :style="{ '--tile': `var(--env-${item.tag})` }">
+          <ConnectionColorDot class="size-2.5" :color="null" :environment="item.tag" />
+        </CommonIconTile>
+        <span class="min-w-0 flex-1 truncate font-medium" translate="no">{{ item.name }}</span>
+        <CommonBadge
+          v-if="badge"
+          :tone="badge.tone"
+          :dot="false"
+          class="shrink-0"
+          :title="badge.sentence"
+          :data-testid="`projects.environment.${item.key}.protection`"
+        >
+          <component :is="badge.icon" aria-hidden="true" />{{ t(`projects.protection.level.${badge.level}`) }}
+          <span class="sr-only">{{ badge.sentence }}</span>
+        </CommonBadge>
         <Check
-          class="mt-0.5 size-3.5 shrink-0"
+          class="size-3.5 shrink-0"
           :class="current.key === item.key ? '' : 'invisible'"
           aria-hidden="true"
         />
-        <ConnectionColorDot class="mt-1.5 size-2 shrink-0" :color="null" :environment="item.tag" />
-        <span class="grid min-w-0 gap-0.5">
-          <span class="truncate" translate="no">{{ item.name }}</span>
-          <span
-            v-if="protection(item.key)"
-            class="text-text-3 text-xs"
-            :data-testid="`projects.environment.${item.key}.protection`"
-            >{{ protection(item.key) }}</span
-          >
-        </span>
       </CommonDropdownMenuItem>
       <CommonDropdownMenuSeparator />
       <CommonDropdownMenuItem
         data-testid="projects.environment.edit"
         @select="store.active && showProject(ctx.pages, store.active.project.id, { environments: true })"
       >
-        {{ t('projects.command.editEnvironments') }}
+        <Settings2 aria-hidden="true" />{{ t('projects.command.editEnvironments') }}
       </CommonDropdownMenuItem>
     </CommonDropdownMenuContent>
   </CommonDropdownMenu>

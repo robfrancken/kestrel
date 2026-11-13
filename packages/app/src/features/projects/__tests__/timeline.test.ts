@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   byTestId,
+  click,
   mountProjects,
   openMenu,
   PROJECT_IDS,
@@ -83,12 +84,12 @@ describe('the Timeline tab', () => {
     expect(entryIds()).toEqual(SEEDED);
   });
 
-  it('filters by environment from its select', async () => {
+  // UI design pass v2, board ProjTimeline: the environment filter is a segmented control.
+  it('filters by environment from its segments', async () => {
     app = await mountProjects();
     await openTimeline(app, { projectId: PROJECT_IDS.shop, payload: {} });
-    const select = byTestId('projects.timeline.filter.environment') as HTMLSelectElement;
-    select.value = 'staging';
-    select.dispatchEvent(new Event('change'));
+    await click('projects.timeline.filter.env.staging');
+    expect(byTestId('projects.timeline.filter.environment')?.getAttribute('data-value')).toBe('staging');
     await until(() => entryIds().length === 1);
     expect(entryIds()).toEqual(['tl_seed_180']);
   });

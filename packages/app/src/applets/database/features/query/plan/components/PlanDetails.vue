@@ -92,7 +92,12 @@ function description(highlight: ExplainHighlight): string {
         <PanelRightClose class="size-3.5" aria-hidden="true" />
       </CommonButton>
     </div>
-    <div class="min-h-0 flex-1 overflow-auto p-3 text-xs">
+    <!-- It scrolls, so the keyboard can reach it (axe scrollable-region-focusable), as the raw plan's does. -->
+    <div
+      tabindex="0"
+      class="focus-visible:ring-ring min-h-0 flex-1 overflow-auto p-3 text-xs outline-none focus-visible:ring-1 focus-visible:ring-inset"
+      data-testid="query.plan.details.body"
+    >
       <p v-if="!node" class="text-text-3">{{ t('query.plan.details.empty') }}</p>
       <template v-else>
         <section v-if="highlights.length > 0" class="mb-3 grid gap-2">

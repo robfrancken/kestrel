@@ -21,6 +21,14 @@ const classesOf = (props: Record<string, unknown> = {}, attrs: Record<string, un
 };
 
 describe('CommonButton variants', () => {
+  // A link reads as text on the page, in the accent every theme checks for text (axe on Indigo night, dev run of
+  // 2026-11-14): never the primary fill's colour.
+  it('draws a link in the text accent, not the primary', () => {
+    const classes = classesOf({ variant: 'link' });
+    expect(classes).toContain('text-accent-strong');
+    expect(classes).not.toContain('text-primary');
+  });
+
   it('keeps the flat primary fill by default', () => {
     expect(classesOf()).toEqual(expect.arrayContaining(['bg-primary', 'text-primary-foreground']));
   });
@@ -255,7 +263,9 @@ describe('CommonButton disabledReason', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       mountButton({ disabledReason: REASON });
-      expect(warn.mock.calls.filter((call) => String(call[0]).includes('inside another tooltip'))).toHaveLength(0);
+      expect(
+        warn.mock.calls.filter((call) => String(call[0]).includes('inside another tooltip')),
+      ).toHaveLength(0);
     } finally {
       warn.mockRestore();
     }
