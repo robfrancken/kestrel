@@ -107,6 +107,9 @@ describe('Settings → Accounts', () => {
     expect(text).toContain('github.com');
     expect(text).toContain('Signed in with a code');
     expect(byTestId(`accounts.list.expiry.${accountId()}`)?.textContent).toMatch(/^Signed in until /);
+    // Settings v2 (board SetAccounts): one card per sign-in, with its state as a badge.
+    expect(byTestId(`accounts.list.item.${accountId()}`)?.querySelector('[data-slot="card"]')).not.toBeNull();
+    expect(byTestId(`accounts.list.state.${accountId()}`)?.textContent?.trim()).toBe('Working');
     // Review Phase 3 plan §3.3.2: a pasted GitLab token's own expiry, as GitLab says it.
     expect(byTestId(`accounts.list.host.${accountId('gitlab')}`)?.textContent).toBe('gitlab.com');
     expect(byTestId(`accounts.list.expiry.${accountId('gitlab')}`)?.textContent).toMatch(

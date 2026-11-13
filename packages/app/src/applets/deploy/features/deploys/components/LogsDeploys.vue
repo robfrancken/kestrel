@@ -1,21 +1,30 @@
 <script setup lang="ts">
 import type { DeployRun, DeployRunSummary, DeployStep, DeployTarget } from '@suite/contracts';
 import { Check, X } from '@lucide/vue';
-import { CommonButton, CommonLabel, CommonNativeSelect, CommonNativeSelectOption } from '@suite/ui-kit';
+import {
+  CommonButton,
+  CommonCard,
+  CommonChip,
+  CommonIconTile,
+  CommonLabel,
+  CommonNativeSelect,
+  CommonNativeSelectOption,
+  type CommonStatusTone,
+} from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { formatDateTime } from '#app/shared/dates';
 import { useShell } from '#app/shell/use-shell';
 import { tryCore } from '../composables/context';
-import { isFinal, stepLabel } from '../composables/view';
+import { formatDuration, isFinal, stepLabel } from '../composables/view';
 import { useTargetsStore } from '../stores/targets';
 import { useDeployUiStore } from '../stores/ui';
 
-// The Logs tab's Deploys view (UI design pass, board OrbLogs): this computer's recent deploys of the environment
-// (deploy.runs.list), the newest picked, and the picked one's steps as lines (when each started, its name, ✓ or ✗),
-// the failed step tinted with the first line of what it printed. Only a finished run is read (deploy.runs.get
-// re-attaches a detached one, which only opening the run does); one still going offers Open. The step lines and the
+// The Logs tab's Deploys view (UI design pass v2, board OrbLogs): this computer's recent deploys of the environment
+// (deploy.runs.list), the newest picked, and the picked one's steps as a card (a tick or cross tile, its name, when it
+// started and how long it took, Skipped greyed), the failed step tinted with the first line it printed. Only a finished
+// run is read (deploy.runs.get re-attaches a detached one, which only opening the run does); one still going offers Open. The step lines and the
 // failed tail are the Server's own text: text nodes, never HTML.
 const props = defineProps<{ target: DeployTarget }>();
 const { t } = useI18n();
@@ -56,7 +65,17 @@ watch(
   { immediate: true },
 );
 
-const time = (iso: string | null): string => (iso === null ? '' : formatDateTime(iso));
+/** A step's start as the time of day. */
+const clock = (iso: string | null): string => (iso === null ? '' : new Date(iso).toLocaleTimeString());
+function took(step: DeployStep): string {
+  const d = formatDuration(step.durationMs);
+  return d === null ? '' : t('deploy.duration', d);
+}
+const TILE: Partial<Record<DeployStep['state'], CommonStatusTone>> = {
+  ok: 'success',
+  failed: 'danger',
+  running: 'info',
+};
 const optionText = (each: DeployRunSummary): string =>
   `${formatDateTime(each.startedAt)} · ${t(`deploy.state.${each.state}`)}`;
 const label = (step: DeployStep): string => stepLabel(step, t);
@@ -96,30 +115,45 @@ const firstLine = computed(
       <p v-if="!isFinal(picked.state)" class="text-text-2 text-sm" data-testid="deploy.logs.deploys.going">
         {{ t('deploy.logs.stillGoing') }}
       </p>
-      <ol
-        v-else-if="run"
-        class="bg-surface-2 grid gap-0.5 rounded-md p-2 font-mono text-xs"
-        :aria-label="t('deploy.run.steps')"
-        data-testid="deploy.logs.deploys.steps"
-      >
-        <li
-          v-for="step in run.steps"
-          :key="step.id"
-          class="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-3 rounded px-2 py-1"
-          :class="step.state === 'failed' ? 'bg-danger-soft text-danger' : 'text-text-2'"
-          :data-state="step.state"
-          :data-testid="`deploy.logs.deploys.step.${step.id}`"
-        >
-          <span class="text-text-3 tabular-nums">{{ time(step.startedAt) }}</span>
-          <span class="min-w-0 break-words">
-            {{ label(step) }}
-            <Check v-if="step.state === 'ok'" class="inline size-3.5 align-[-2px]" aria-hidden="true" />
-            <X v-else-if="step.state === 'failed'" class="inline size-3.5 align-[-2px]" aria-hidden="true" />
-            <span class="sr-only">{{ t(`deploy.stepState.${step.state}`) }}</span>
-            <span v-if="step.state === 'failed' && firstLine" class="block" v-text="firstLine" />
-          </span>
-        </li>
-      </ol>
+      <CommonCard v-else-if="run" class="px-2 py-2">
+        <ol class="grid gap-0.5" :aria-label="t('deploy.run.steps')" data-testid="deploy.logs.deploys.steps">
+          <li
+            v-for="step in run.steps"
+            :key="step.id"
+            class="grid gap-2 rounded-[10px] px-2.5 py-2 text-sm"
+            :class="step.state === 'failed' ? 'bg-danger-soft' : ''"
+            :data-state="step.state"
+            :data-testid="`deploy.logs.deploys.step.${step.id}`"
+          >
+            <span class="flex items-center gap-3">
+              <CommonIconTile :size="30" :tone="TILE[step.state] ?? 'neutral'">
+                <Check v-if="step.state === 'ok'" aria-hidden="true" />
+                <X v-else-if="step.state === 'failed'" aria-hidden="true" />
+              </CommonIconTile>
+              <span
+                class="min-w-0 flex-1 truncate"
+                :class="[
+                  step.command === null ? 'font-medium' : 'font-mono text-xs',
+                  step.state === 'skipped' || step.state === 'pending' ? 'text-text-3' : 'text-text',
+                ]"
+                :title="label(step)"
+                >{{ label(step)
+                }}<span class="sr-only"> {{ t(`deploy.stepState.${step.state}`) }}</span></span
+              >
+              <CommonChip v-if="step.state === 'skipped'">{{ t('deploy.run.skipped') }}</CommonChip>
+              <span v-else class="text-text-3 font-mono text-xs tabular-nums">{{
+                clock(step.startedAt)
+              }}</span>
+              <CommonChip v-if="took(step)" class="tabular-nums">{{ took(step) }}</CommonChip>
+            </span>
+            <span
+              v-if="step.state === 'failed' && firstLine"
+              class="bg-surface-1 text-danger border-danger/30 ml-[42px] rounded-[8px] border px-3 py-2 font-mono text-xs break-words"
+              v-text="firstLine"
+            />
+          </li>
+        </ol>
+      </CommonCard>
     </template>
   </div>
 </template>
