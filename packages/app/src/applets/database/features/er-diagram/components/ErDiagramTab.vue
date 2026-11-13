@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   CommonButton,
+  CommonCard,
   CommonNotice,
   CommonResizableHandle,
   CommonResizablePanel,
@@ -140,8 +141,10 @@ function createTable(): void {
         <TableList :session="session" />
       </CommonResizablePanel>
       <CommonResizableHandle />
-      <CommonResizablePanel :default-size="60" :min-size="30">
-        <DiagramCanvas :session="session" />
+      <CommonResizablePanel :default-size="60" :min-size="30" class="p-3">
+        <CommonCard class="h-full gap-0 overflow-hidden py-0">
+          <DiagramCanvas :session="session" />
+        </CommonCard>
       </CommonResizablePanel>
       <CommonResizableHandle />
       <CommonResizablePanel :default-size="22" :min-size="12" class="border-l">
