@@ -4,6 +4,7 @@ import { CommonRadioGroup, CommonSettingRow } from '@suite/ui-kit';
 import { SHAPE_RADII, type Shape } from '@suite/ui-kit/themes';
 import { computed } from 'vue';
 
+import { useGroupHeadings } from '../composables/headings';
 import { searchSettings, useSettingText } from '../composables/search';
 import { useSetting } from '../composables/setting';
 import { useSettingsUi } from '../composables/state';
@@ -11,6 +12,7 @@ import { useThemeActions } from '../composables/theme-actions';
 import { useThemeOptions } from '../composables/themes';
 import { appearanceSection } from '../sections/appearance';
 import SettingRow from './controls/SettingRow.vue';
+import GroupHeading from './GroupHeading.vue';
 import ImportThemeDialog from './ImportThemeDialog.vue';
 import ShapeCard from './ShapeCard.vue';
 import ThemeActions from './ThemeActions.vue';
@@ -18,8 +20,9 @@ import ThemeCard from './ThemeCard.vue';
 
 // Appearance (WP 2.7 item 3, moved from General by D4) with the theme cards (theming design §3, §5, §10): the light and dark picks follow the
 // system/light/dark control, custom themes sit with the built-ins of their kind, and the custom-theme actions follow.
-// Design-language D5: the shape setting is a Crisp and a Soft card between the theme row and the theme cards. While
-// searching, only the matching rows show, the theme cards with the theme row and the shape cards with the shape one.
+// Design-language D5: the shape setting is a Crisp and a Soft card. UI-13 (board SetAppearance): the theme cards follow
+// the theme row under "Theme", then "Layout" (corners, density, text size) and "Motion". While searching, only the
+// matching rows show, with no headings, the theme cards with the theme row and the shape cards with the shape one.
 const ui = useSettingsUi();
 const text = useSettingText();
 const options = useThemeOptions();
@@ -41,19 +44,20 @@ const groups = GROUPS.map((group) => ({
 
 const SHAPES = Object.keys(SHAPE_RADII) as Shape[];
 const shape = useSetting('appearance.shape');
-/**
- * The row the theme cards follow: the shape cards when both show (appearanceSection lists them right after the theme
- * row), else the theme row; none when the search leaves the theme row out.
- */
-const cardsAfter = computed<SettingKey | null>(() => {
-  if (!keys.value.includes('appearance.theme')) return null;
-  return keys.value.includes('appearance.shape') ? 'appearance.shape' : 'appearance.theme';
-});
+const groupHeading = useGroupHeadings(
+  () => appearanceSection,
+  () => ui.query.value.trim() !== '',
+);
 </script>
 
 <template>
   <div class="flex flex-col">
     <template v-for="key in keys" :key="key">
+      <GroupHeading
+        v-if="groupHeading(key)"
+        :text="groupHeading(key) ?? ''"
+        :data-testid="`settings.section.appearance.heading.${key}`"
+      />
       <CommonSettingRow
         v-if="key === 'appearance.shape'"
         stacked
@@ -76,7 +80,7 @@ const cardsAfter = computed<SettingKey | null>(() => {
         </template>
       </CommonSettingRow>
       <SettingRow v-else :setting-key="key" />
-      <template v-if="key === cardsAfter">
+      <template v-if="key === 'appearance.theme'">
         <CommonSettingRow
           v-for="group in groups"
           :key="group.kind"

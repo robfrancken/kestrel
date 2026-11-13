@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { TestApp } from '#app/shell/__tests__/harness';
+import { openMenu, type TestApp } from '#app/shell/__tests__/harness';
 import { reasonOf, tooltipOf } from '#app/shell/__tests__/tooltip';
 import { byTestId, mountSettingsApp, openSettings, resetDocument, settle, waitFor } from './helpers';
 
@@ -39,17 +39,22 @@ describe('Settings, what each button does before you press it', () => {
   it('Reset all shortcuts says why it is off, then how many it resets; pressed twice, it asks once', async () => {
     app = await mountSettingsApp();
     await openSettings(app, 'keymap');
-    await waitFor('settings.keymap.resetAll');
-    expect(await tooltipOf('settings.keymap.resetAll')).toBe('Every shortcut is already its default');
+    // UI-13 (board SetShortcuts): it is in the page header's ··· menu, its line under it saying what it does.
+    await openMenu('settings.keymap.more');
+    expect(byTestId('settings.keymap.resetAll')?.hasAttribute('data-disabled')).toBe(true);
+    expect(byTestId('settings.keymap.resetAll.hint')?.textContent).toBe(
+      'Every shortcut is already its default',
+    );
 
     await app.shell.settings.set('keymap.overrides', { 'app.toggleSidebar': null });
     await settle();
-    expect(await tooltipOf('settings.keymap.resetAll')).toBe(
+    expect(byTestId('settings.keymap.resetAll.hint')?.textContent).toBe(
       'Put your 1 changed shortcut back to its default',
     );
 
     const confirms = holdConfirms(app);
     byTestId('settings.keymap.resetAll')?.click();
+    await openMenu('settings.keymap.more');
     byTestId('settings.keymap.resetAll')?.click();
     await settle();
     expect(confirms.count()).toBe(1);

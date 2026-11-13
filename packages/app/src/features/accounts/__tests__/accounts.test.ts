@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   byTestId,
   mountTestApp,
+  openMenu,
   settle,
   waitFor as waitForElement,
   type TestApp,
@@ -90,9 +91,16 @@ const accountId = (kind: 'github' | 'gitlab' = 'github'): string =>
   useAccountsStore().accounts.find((a) => a.kind === kind)?.id ?? '';
 
 describe('Settings → Accounts', () => {
-  it('lists each sign-in with its host, login, kind and expiry', async () => {
+  it('lists each sign-in with its host, login, kind and expiry (UI-13, board SetAccounts)', async () => {
     await openAccounts('review');
     expect(items()).toHaveLength(2);
+    // The page's main action sits in its header; the list ends with where the tokens are kept.
+    expect(byTestId('settings.page.actions')?.contains(byTestId('accounts.list.signIn'))).toBe(true);
+    expect(byTestId('accounts.list.signIn')?.textContent?.trim()).toBe('Add an account');
+    expect(byTestId('accounts.list.footnote')?.textContent).toContain('secret storage');
+    expect(byTestId(`accounts.list.title.${accountId()}`)?.textContent?.trim()).toBe(
+      'GitHub · @ana · Ana Lima',
+    );
     const text = byTestId(`accounts.list.item.${accountId()}`)?.textContent ?? '';
     expect(text).toContain('@ana');
     expect(text).toContain('Ana Lima');
@@ -106,7 +114,7 @@ describe('Settings → Accounts', () => {
     );
   });
 
-  it('says when there is no sign-in, and opens the dialog from Sign in', async () => {
+  it('says when there is no sign-in, and opens the dialog from Add an account', async () => {
     await openAccounts('review-empty');
     expect(byTestId('accounts.list.empty')?.textContent).toContain(
       'You aren’t signed in to GitHub or GitLab.',
@@ -117,6 +125,7 @@ describe('Settings → Accounts', () => {
 
   it('tests a sign-in: who GitHub says it is and the requests left', async () => {
     await openAccounts('review');
+    await openMenu(`accounts.list.more.${accountId()}`, WAIT_MS);
     await click(`accounts.list.test.${accountId()}`);
     const ok = await waitFor(`accounts.list.testOk.${accountId()}`);
     expect(ok.textContent).toContain('Signed in as @ana.');
@@ -128,6 +137,7 @@ describe('Settings → Accounts', () => {
     const openExternal = vi
       .spyOn(opened.shell.featureContext.platform, 'openExternal')
       .mockResolvedValue(undefined);
+    await openMenu(`accounts.list.more.${accountId()}`, WAIT_MS);
     void click(`accounts.list.signOut.${accountId()}`);
     const dialog = await waitFor('shell.dialog');
     expect(dialog.textContent).toContain('Sign out of github.com?');
@@ -149,12 +159,13 @@ describe('Settings → Accounts', () => {
       if (message.t === 'req' && message.method === 'accounts.remove') release = () => send(message);
       else send(message);
     };
+    await openMenu(`accounts.list.more.${id}`, WAIT_MS);
     void click(`accounts.list.signOut.${id}`);
     await waitFor('shell.dialog');
     await click('shell.dialog.confirm');
     const busy = await waitFor(`accounts.list.signingOut.${id}`);
     expect(busy.textContent).toContain('Signing out');
-    expect(byTestId(`accounts.list.signOut.${id}`)?.hasAttribute('disabled')).toBe(true);
+    expect(byTestId(`accounts.list.more.${id}`)?.hasAttribute('disabled')).toBe(true);
     release();
     await waitFor('accounts.list.signedOut');
     expect(byTestId(`accounts.list.signingOut.${id}`)).toBeNull();
@@ -163,6 +174,7 @@ describe('Settings → Accounts', () => {
   it('keeps the sign-in when the user doesn’t confirm', async () => {
     const opened = await openAccounts('review');
     const methods = watchMethods(opened);
+    await openMenu(`accounts.list.more.${accountId()}`, WAIT_MS);
     void click(`accounts.list.signOut.${accountId()}`);
     await waitFor('shell.dialog');
     await click('shell.dialog.cancel');

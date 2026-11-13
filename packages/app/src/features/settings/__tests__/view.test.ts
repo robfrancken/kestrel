@@ -1,3 +1,4 @@
+import { brand } from '@suite/brand';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TestApp } from '#app/shell/__tests__/harness';
@@ -118,6 +119,31 @@ describe('settings view', () => {
     toggle?.click();
     await settle();
     expect(byTestId('settings.setting.grid.nullText')).not.toBeNull();
+  });
+
+  it("groups a page's settings under small headings, which a search leaves out (UI-13, board SetGeneral)", async () => {
+    app = await mountSettingsApp();
+    await openSettings(app, 'general');
+    const headings = (): string[] =>
+      [...document.querySelectorAll<HTMLElement>('[data-testid^="settings.section.general.heading."]')].map(
+        (el) => el.textContent?.trim() ?? '',
+      );
+    expect(headings()).toEqual([
+      'Language',
+      `When ${brand.name} opens`,
+      'Updates',
+      'Your code editor',
+      'Notifications',
+    ]);
+    // Each heading sits right above the first row of its group.
+    const heading = byTestId('settings.section.general.heading.updates.autoCheck');
+    expect(heading?.nextElementSibling?.getAttribute('data-testid')).toBe(
+      'settings.setting.updates.autoCheck',
+    );
+
+    await typeInto(byTestId('settings.search'), 'updates', false);
+    expect(byTestId('settings.setting.updates.autoCheck')).not.toBeNull();
+    expect(headings()).toEqual([]);
   });
 
   it('filters settings by label and by key across pages, folded ones included', async () => {
