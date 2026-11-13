@@ -403,7 +403,7 @@ describe('ErrorNotice', () => {
     );
     const box = wrapper.get('[data-slot="notice"]');
     expect(box.attributes('data-tone')).toBe('failed');
-    expect(box.get('[data-slot="status-line"]').text()).toBe(
+    expect(box.get('[data-slot="notice-text"]').text()).toBe(
       "Couldn't reach staging-db. The database refused the connection.",
     );
     expect(box.get('[data-slot="notice-action"]').text()).toBe('Try again');

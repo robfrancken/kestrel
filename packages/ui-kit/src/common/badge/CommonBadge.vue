@@ -3,12 +3,16 @@
 // customized
 // Design-language design DL2: a destructive badge is a soft danger pill, like the destructive button. The other
 // variants already draw from tokens. The consumer's class wins (cn).
+// UI design pass §1b: with a `tone`, the badge is a status badge instead: a 22px soft pill in the tone's tint, a 6px
+// dot (decoration: the word says it; `:dot="false"` leaves it out) and a short word.
 import type { PrimitiveProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import type { BadgeVariants } from '#ui-kit/ui/badge';
+import { reactiveOmit } from '@vueuse/core';
 import { useForwardProps } from 'reka-ui';
 import { computed } from 'vue';
 
+import type { StatusTone } from '#ui-kit/common/status-line/tones';
 import { cn } from '#ui-kit/lib/utils';
 import { SOFT_DANGER } from '#ui-kit/lib/variants';
 import Inner from '#ui-kit/ui/badge/Badge.vue';
@@ -18,23 +22,51 @@ const VARIANTS: Partial<Record<NonNullable<BadgeVariants['variant']>, string>> =
   destructive: `${SOFT_DANGER} [a&]:hover:bg-danger-soft/80`,
 };
 
+const STATUS =
+  'h-[22px] gap-1.5 rounded-full border-transparent px-2 text-[calc(var(--suite-ui-font-size)*12/14)]';
+const TONES: Record<StatusTone, string> = {
+  neutral: 'bg-neutral-soft text-text-2',
+  success: 'bg-success-soft text-success',
+  warning: 'bg-warning-soft text-warning',
+  danger: 'bg-danger-soft text-danger',
+  info: 'bg-info-soft text-info',
+};
+
 defineOptions({ name: 'CommonBadge', inheritAttrs: false });
-const props = defineProps<
-  PrimitiveProps & {
-    variant?: BadgeVariants['variant'];
-    class?: HTMLAttributes['class'];
-  }
->();
-const forwarded = useForwardProps(props);
-const bound = computed(() => ({
-  ...forwarded.value,
-  class: cn(VARIANTS[props.variant ?? 'default'], props.class),
-}));
+const props = withDefaults(
+  defineProps<
+    PrimitiveProps & {
+      variant?: BadgeVariants['variant'];
+      class?: HTMLAttributes['class'];
+      tone?: StatusTone;
+      dot?: boolean;
+    }
+  >(),
+  { dot: true },
+);
+const forwarded = useForwardProps(reactiveOmit(props, 'tone', 'dot'));
+const bound = computed(() => {
+  const { tone } = props;
+  return tone
+    ? {
+        ...forwarded.value,
+        variant: 'outline' as const,
+        'data-tone': tone,
+        class: cn(STATUS, TONES[tone], props.class),
+      }
+    : { ...forwarded.value, class: cn(VARIANTS[props.variant ?? 'default'], props.class) };
+});
 </script>
 
 <template>
   <Inner v-bind="{ ...$attrs, ...bound }">
-    <template v-for="(_, slotName) in $slots" #[slotName]="slotProps">
+    <template v-for="(_, slotName) in $slots" :key="slotName" #[slotName]="slotProps">
+      <span
+        v-if="slotName === 'default' && props.tone && props.dot"
+        data-slot="badge-dot"
+        aria-hidden="true"
+        class="size-1.5 shrink-0 rounded-full bg-current"
+      />
       <slot :name="slotName" v-bind="slotProps ?? {}" />
     </template>
   </Inner>

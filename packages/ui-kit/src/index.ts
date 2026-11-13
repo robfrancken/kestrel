@@ -12,4 +12,17 @@ export * from './common/page-header';
 export * from './common/radio-card';
 export * from './common/setting-row';
 export * from './common/status-line';
+// Written by hand: the parts of the UI design pass's v2 language (§1b).
+export * from './common/action-pill';
+export * from './common/chip';
+export * from './common/icon-tile';
+export * from './common/list-card';
+export * from './common/progress-ring';
+export * from './common/sparkline';
+export * from './common/stat-tile';
+export {
+  ACCENTED_APPLETS as COMMON_ACCENTED_APPLETS,
+  appletAccent as commonAppletAccent,
+  type AccentedApplet as CommonAccentedApplet,
+} from './lib/accents';
 export { cn } from './lib/utils';

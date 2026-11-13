@@ -19,6 +19,7 @@ describe('CommonStatusLine', () => {
     ['success', 'bg-success'],
     ['warning', 'bg-warning'],
     ['danger', 'bg-danger'],
+    ['info', 'bg-info'],
   ] as const)('colours the dot for the %s tone', (tone, colour) => {
     const line = mount(CommonStatusLine, { props: { tone }, slots: { default: () => 'x' } });
     expect(line.attributes('data-tone')).toBe(tone);

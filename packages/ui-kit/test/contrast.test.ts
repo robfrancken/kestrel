@@ -60,3 +60,31 @@ describe('muted text contrast', () => {
     });
   }
 });
+
+// UI design pass §1b: a status badge's word sits on its tone's soft tint, and an icon tile draws an applet's accent on
+// 8% (light) or 14% (dark) of itself. Badge text needs 4.5:1; an icon is a graphic, so 3:1 (WCAG 1.4.11).
+const APPLETS = ['database', 'code', 'sites', 'review', 'deploy'] as const;
+
+describe('v2 parts contrast', () => {
+  for (const [theme, tokens, tint] of [
+    ['Graphite Light', light, 0.08],
+    ['Graphite', dark, 0.14],
+  ] as const) {
+    it.each(['success', 'warning', 'danger', 'info'] as const)(
+      `--%s meets 4.5:1 on its soft tint in the ${theme} theme`,
+      (tone) => {
+        expect(ratio(tokens, `--${tone}`, `--${tone}-soft`)).toBeGreaterThanOrEqual(4.5);
+      },
+    );
+
+    it(`the action pill's amber icon meets 3:1 on --primary in the ${theme} theme`, () => {
+      expect(ratio(tokens, '--warning-inverse', '--primary')).toBeGreaterThanOrEqual(3);
+    });
+
+    it.each(APPLETS)(`the %s accent meets 3:1 on its icon tile in the ${theme} theme`, (applet) => {
+      const accent = color(tokens, `--applet-${applet}`);
+      const tile = over({ ...accent, a: tint }, color(tokens, '--background'));
+      expect(contrastRatio(accent, tile)).toBeGreaterThanOrEqual(3);
+    });
+  }
+});

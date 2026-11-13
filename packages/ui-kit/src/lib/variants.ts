@@ -1,3 +1,14 @@
 // The design language's destructive look (design-language design DL2): a soft danger fill, danger text and a faint
 // danger outline, never white on red. CommonButton and CommonBadge draw their destructive variant with it.
 export const SOFT_DANGER = 'border-danger/30 bg-danger-soft text-danger dark:bg-danger-soft';
+
+// The v2 card (UI design pass §1b): white, radius 14px, a hairline ring and a soft shadow; in dark mode it sits on
+// --card with the ring and no shadow. CommonCard, the stat tile and the list card draw it.
+export const CARD_V2 =
+  'rounded-[14px] border-0 bg-background shadow-[0_0_0_1px_var(--border),0_1px_3px_var(--line-faint)] dark:bg-card dark:shadow-[0_0_0_1px_var(--border)]';
+
+// The secondary text step of the v2 parts: 12px at the default 14px body size (badges, chips, the action pill's count).
+export const TEXT_SMALL = 'text-[calc(var(--suite-ui-font-size)*12/14)]';
+
+// The keyboard focus of a v2 part that is itself a button (an interactive stat tile or list row).
+export const FOCUS_RING = 'focus-visible:ring-ring/50 focus-visible:ring-3 focus-visible:outline-none';
