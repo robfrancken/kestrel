@@ -14,6 +14,8 @@ describe('CommonLoadingRows', () => {
   it('shows the rows’ shape, busy and named, with no spinner', () => {
     const rows = mount(CommonLoadingRows, { props: { label: 'Loading databases', rows: 4 } });
     expect(rows.findAll('[data-slot="loading-row"]')).toHaveLength(4);
+    // v2 (board PatLoading): each row has a tile's shape.
+    expect(rows.findAll('[data-slot="loading-row-tile"]')).toHaveLength(4);
     expect(rows.attributes('aria-busy')).toBe('true');
     expect(rows.attributes('aria-label')).toBe('Loading databases');
     expect(rows.find('[data-slot="spinner"]').exists()).toBe(false);
