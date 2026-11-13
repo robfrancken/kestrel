@@ -2,11 +2,14 @@
 import { ChevronRight } from '@lucide/vue';
 import type { ServerProcess } from '@suite/contracts';
 import {
+  CommonBadge,
+  CommonChip,
   CommonContextMenu,
   CommonContextMenuContent,
   CommonContextMenuItem,
   CommonContextMenuSeparator,
   CommonContextMenuTrigger,
+  type CommonStatusTone,
 } from '@suite/ui-kit';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 import { computed, useId, useTemplateRef, watch } from 'vue';
@@ -198,15 +201,17 @@ function doing(process: ServerProcess): string {
   return t('serverActivity.sessions.doing.for', { state, duration: long });
 }
 /** Amber when it waits or holds a transaction open, red when it has run far too long; words, not colour alone. */
-function doingClass(process: ServerProcess): string {
-  if (longRunning(process) === 'danger') return 'text-danger';
+/** The doing badge's tone (UI-27, board NebActivity): red when it has run too long, amber when it waits, sits in a
+ * transaction or runs long, green while it runs, grey otherwise. */
+function doingTone(process: ServerProcess): CommonStatusTone {
+  if (longRunning(process) === 'danger') return 'danger';
   if (
     process.state === 'waiting' ||
     process.state === 'idleInTransaction' ||
     longRunning(process) === 'warning'
   )
-    return 'text-warning';
-  return 'text-text-2';
+    return 'warning';
+  return process.state === 'active' ? 'success' : 'neutral';
 }
 
 const shown = (text: string | null): string => (text === null ? '—' : visibleControls(text));
@@ -306,7 +311,7 @@ function blockedNote(row: SessionRow): string {
                 aria-hidden="true"
                 @click.stop="emit('toggle', row.process.id)"
               />
-              <span class="truncate">{{ shown(row.process.id) }}</span>
+              <CommonChip mono class="max-w-full truncate">{{ shown(row.process.id) }}</CommonChip>
               <span
                 v-if="row.process.own"
                 class="border-line-strong text-text-3 shrink-0 rounded border px-1 font-sans text-[10px]"
@@ -317,12 +322,13 @@ function blockedNote(row: SessionRow): string {
             <div role="gridcell" class="text-text truncate font-medium">{{ shown(row.process.user) }}</div>
             <div
               role="gridcell"
-              class="truncate"
-              :class="doingClass(row.process)"
+              class="min-w-0"
               :data-state="row.process.state"
               data-testid="serverActivity.sessions.doing"
             >
-              {{ doing(row.process) }}
+              <CommonBadge :tone="doingTone(row.process)" class="max-w-full"
+                ><span class="truncate">{{ doing(row.process) }}</span></CommonBadge
+              >
             </div>
             <div role="gridcell" class="flex min-w-0 items-center gap-2">
               <span class="truncate font-mono text-xs">{{ oneLine(row.process.query) }}</span>
