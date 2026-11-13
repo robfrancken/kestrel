@@ -9,11 +9,11 @@
 // `--codesign` (macOS) also prints `codesign -dv` for each darwin-arm64 binary, from a copy unpacked into that folder:
 // codesign reads the signature, it doesn't run the binary.
 //
-// Usage: node scripts/runtimes-pin.mjs [--write] [--codesign] <kind>@<version>[:<os>,…]…
-//   e.g. php@8.4.23:darwin,linux php@8.4.20:win32 node@24.22.1
-// A version pins every build upstream has for it, or only those for the OSes named: static-php-cli's Windows builds
-// trail by a few patches. A target upstream lacks is reported and skipped. --write merges the entries into the
-// manifest; without it they are printed.
+// Usage: node scripts/runtimes-pin.mjs [--write] [--codesign] <kind>@<version>[:<os>[-<arch>],…]…
+//   e.g. php@8.4.23:darwin,linux php@8.4.20:win32 node@24.22.1 mysql@8.4.11:darwin-x64
+// A version pins every build upstream has for it, or only those for the OSes (or OS and CPU) named: static-php-cli's
+// Windows builds trail by a few patches, and MySQL's last macOS x64 build is 8.4.11. A target upstream lacks is
+// reported and skipped. --write merges the entries into the manifest; without it they are printed.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
@@ -65,11 +65,13 @@ const MAILPIT_TARGETS = /** @type {const} */ ([
   ['win32', 'x64', 'windows-amd64', 'zip'],
   ['win32', 'arm64', 'windows-arm64', 'zip'],
 ]);
-// MySQL's CDN (plan §3.1.2): macOS 15 on arm64 only (8.4 has no Intel build any more), Linux's minimal glibc 2.28 tar.xz
-// on x64 (arm64 has only the full 800 MB build, so it uses a Compose service), and the Windows zip.
+// MySQL's CDN (plan §3.1.2): macOS 15 (Intel builds stop after 8.4.11), Linux's glibc 2.28 tar.xz (minimal on x64;
+// arm64 has only the full 800 MB build), and the Windows zip.
 const MYSQL = 'https://cdn.mysql.com/Downloads';
 const MYSQL_TARGETS = /** @type {const} */ ([
   ['darwin', 'arm64', 'macos15-arm64', 'tar.gz'],
+  ['darwin', 'x64', 'macos15-x86_64', 'tar.gz'],
+  ['linux', 'arm64', 'linux-glibc2.28-aarch64', 'tar.xz'],
   ['linux', 'x64', 'linux-glibc2.28-x86_64-minimal', 'tar.xz'],
   ['win32', 'x64', 'winx64', 'zip'],
 ]);
@@ -112,11 +114,17 @@ const NODE_TARGETS = /** @type {const} */ ([
  * @typedef {Target & { hosts: string[], size: number, sha256: string, unpackedMax: number }} Entry
  */
 
-/** `php@8.4.20:win32` as its kind, version and OSes (null: every OS). */
+/** `php@8.4.20:win32` or `mysql@8.4.11:darwin-x64` as its kind, version and builds (null: every build). */
 export function parseSpec(spec) {
-  const match = /^([a-z]+)@([0-9.]+)(?::((?:darwin|linux|win32)(?:,(?:darwin|linux|win32))*))?$/.exec(spec);
-  if (!match) throw new Error(`Not a pin spec: ${spec} (kind@version[:os,…])`);
-  return { kind: match[1], version: match[2], oses: match[3] ? match[3].split(',') : null };
+  const build = '(?:darwin|linux|win32)(?:-(?:arm64|x64))?';
+  const match = new RegExp(`^([a-z]+)@([0-9.]+)(?::(${build}(?:,${build})*))?$`).exec(spec);
+  if (!match) throw new Error(`Not a pin spec: ${spec} (kind@version[:os[-arch],…])`);
+  return { kind: match[1], version: match[2], builds: match[3] ? match[3].split(',') : null };
+}
+
+/** Whether a spec's builds (an OS, or an OS and CPU) take `target`; null takes every one. */
+export function isWanted(target, builds) {
+  return builds === null || builds.includes(target.os) || builds.includes(`${target.os}-${target.arch}`);
 }
 
 /** Every build upstream may have of `kind` at `version` (static-php-cli's `common` builds; Node's release files). */
@@ -509,14 +517,16 @@ async function main(argv) {
   const codesign = argv.includes('--codesign');
   const specs = argv.filter((arg) => !arg.startsWith('--'));
   if (specs.length === 0) {
-    console.error('Usage: node scripts/runtimes-pin.mjs [--write] [--codesign] <kind>@<version>[:<os>,…]…');
+    console.error(
+      'Usage: node scripts/runtimes-pin.mjs [--write] [--codesign] <kind>@<version>[:<os>[-<arch>],…]…',
+    );
     process.exit(2);
   }
   const log = (line) => console.error(line);
   const pinned = [];
   for (const spec of specs) {
-    const { kind, version, oses } = parseSpec(spec);
-    const targets = targetsFor(kind, version).filter((target) => oses === null || oses.includes(target.os));
+    const { kind, version, builds } = parseSpec(spec);
+    const targets = targetsFor(kind, version).filter((target) => isWanted(target, builds));
     const checked = targets[0]?.upstream.checksums !== null;
     log(
       `${kind} ${version}${checked ? ' (sizes by HEAD, hashes from upstream’s checksums)' : ' (downloaded to hash)'}`,

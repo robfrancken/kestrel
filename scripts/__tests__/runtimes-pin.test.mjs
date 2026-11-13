@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   entryProblem,
   hashesTheBinary,
+  isWanted,
   mergeEntries,
   parseShasums,
   parseSpec,
@@ -105,10 +106,12 @@ describe('targetsFor', () => {
     expect(targets[5]).toMatchObject({ archive: 'zip', bin: 'mailpit.exe' });
   });
 
-  it('names MySQL’s builds on its CDN: macOS 15 on arm64, the minimal Linux x64 tar.xz, the Windows zip', () => {
+  it('names MySQL’s builds on its CDN: macOS 15, the Linux glibc 2.28 tar.xz builds, the Windows zip', () => {
     const targets = targetsFor('mysql', '8.4.13');
     expect(targets.map((t) => `${t.os}-${t.arch}:${t.archive}`)).toEqual([
       'darwin-arm64:tar.gz',
+      'darwin-x64:tar.gz',
+      'linux-arm64:tar.xz',
       'linux-x64:tar.xz',
       'win32-x64:zip',
     ]);
@@ -123,9 +126,16 @@ describe('targetsFor', () => {
       upstream: { checksums: null, signature: 'gpg' },
     });
     expect(targets[1]?.url).toBe(
+      'https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.13-macos15-x86_64.tar.gz',
+    );
+    // arm64 has no minimal build: only the full one.
+    expect(targets[2]?.url).toBe(
+      'https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.13-linux-glibc2.28-aarch64.tar.xz',
+    );
+    expect(targets[3]?.url).toBe(
       'https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.13-linux-glibc2.28-x86_64-minimal.tar.xz',
     );
-    expect(targets[2]).toMatchObject({ bin: 'bin/mysqld.exe' });
+    expect(targets[4]).toMatchObject({ bin: 'bin/mysqld.exe' });
   });
 
   it('names MariaDB’s Linux and Windows builds, each checked against its folder’s sha256sums.txt', () => {
@@ -217,19 +227,37 @@ describe('targetsFor', () => {
 });
 
 describe('parseSpec', () => {
-  it('reads a kind, a version and the OSes to pin', () => {
-    expect(parseSpec('php@8.4.20:win32')).toEqual({ kind: 'php', version: '8.4.20', oses: ['win32'] });
+  it('reads a kind, a version and the builds to pin, by OS or by OS and CPU', () => {
+    expect(parseSpec('php@8.4.20:win32')).toEqual({ kind: 'php', version: '8.4.20', builds: ['win32'] });
     expect(parseSpec('php@8.4.23:darwin,linux')).toEqual({
       kind: 'php',
       version: '8.4.23',
-      oses: ['darwin', 'linux'],
+      builds: ['darwin', 'linux'],
     });
-    expect(parseSpec('node@24.22.1')).toEqual({ kind: 'node', version: '24.22.1', oses: null });
+    expect(parseSpec('mysql@8.4.11:darwin-x64')).toEqual({
+      kind: 'mysql',
+      version: '8.4.11',
+      builds: ['darwin-x64'],
+    });
+    expect(parseSpec('node@24.22.1')).toEqual({ kind: 'node', version: '24.22.1', builds: null });
   });
 
-  it('refuses an OS it doesn’t know, or anything else after the version', () => {
+  it('refuses an OS or CPU it doesn’t know, or anything else after the version', () => {
     expect(() => parseSpec('php@8.4.20:windows')).toThrow(/Not a pin spec/);
+    expect(() => parseSpec('php@8.4.20:darwin-ia32')).toThrow(/Not a pin spec/);
     expect(() => parseSpec('php@8.4.20;rm')).toThrow(/Not a pin spec/);
+  });
+});
+
+describe('isWanted', () => {
+  const target = { os: 'darwin', arch: 'x64' };
+
+  it('takes every build without a list, or one whose OS or OS and CPU the list names', () => {
+    expect(isWanted(target, null)).toBe(true);
+    expect(isWanted(target, ['darwin'])).toBe(true);
+    expect(isWanted(target, ['linux', 'darwin-x64'])).toBe(true);
+    expect(isWanted(target, ['darwin-arm64'])).toBe(false);
+    expect(isWanted(target, ['win32'])).toBe(false);
   });
 });
 
