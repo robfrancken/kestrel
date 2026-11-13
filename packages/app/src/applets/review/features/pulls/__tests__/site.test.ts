@@ -268,14 +268,16 @@ describe('Run locally', () => {
     expect(await waitFor('review.target.runLocally')).not.toBeNull();
   });
 
-  it("is the page's main action while there's no address yet, with Finish testing quiet; an address makes Finish main again", async () => {
+  // UI design pass v2, board AirRunLocal: "Where are you testing?" across the page, Run locally one of its pick cards.
+  it("is a pick card of Where are you testing? while there's no address yet, with Finish testing quiet; an address makes Finish main again", async () => {
     app = await mountReview();
     await startSession(128);
     const run = await waitFor('review.target.runLocally');
-    expect(byTestId('review.session.header')?.contains(run)).toBe(true);
-    expect(byTestId('review.target')?.querySelector('[data-testid="review.target.runLocally"]')).toBeNull();
-    // No variant is the default one: the near-black main button.
-    expect(run.getAttribute('data-variant') ?? 'default').toBe('default');
+    expect(byTestId('review.target')?.contains(run)).toBe(true);
+    expect(
+      byTestId('review.session.header')?.querySelector('[data-testid="review.target.runLocally"]'),
+    ).toBeNull();
+    expect(byTestId('review.target.choose')?.textContent?.trim()).toBe('Where are you testing?');
     expect(byTestId('review.finish')?.getAttribute('data-variant')).toBe('outline');
 
     await useSessionStore().setTarget({ kind: 'url', url: 'https://staging.acme.test' });

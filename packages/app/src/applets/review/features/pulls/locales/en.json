@@ -225,7 +225,24 @@
       "openDatabase": "Open database",
       "openWindow": "Review window",
       "keepsServing": "The branch site keeps serving {served} until you update it.",
-      "heading": "Testing on"
+      "heading": "Testing on",
+      "runLocallyHint": "As a branch site in {applet.sites}",
+      "testAtUrlHint": "Staging, a preview, or any address",
+      "settingUp": "Setting up {branch}",
+      "serving": "Running",
+      "short": {
+        "fetch": "Fetch",
+        "worktree": "Worktree",
+        "env": ".env",
+        "vendor": "Composer",
+        "nodeModules": "npm",
+        "database": "Database",
+        "migrate": "Migrate",
+        "seed": "Seed",
+        "setup": "Setup",
+        "build": "Build assets",
+        "start": "Start"
+      }
     },
     "checklist": {
       "label": "Checklist",
