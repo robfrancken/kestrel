@@ -19,6 +19,7 @@ import { defineFeature, type FeatureContext, type HandoffArgs, type MenuContext 
 import { connectionActions } from './composables/actions';
 import { closeConnection } from './composables/close';
 import { registerHomeTool } from './composables/home';
+import { registerSearch } from './composables/search';
 import { openConnection } from './composables/open';
 import { listenForPrompts } from './composables/prompts';
 import { quickConnect } from './composables/quick-connect';
@@ -355,7 +356,10 @@ export default defineFeature({
     const stopPrompts = listenForPrompts(ctx);
     // Home's row for the database applet (UI design pass §3).
     const removeTool = registerHomeTool(ctx);
+    // Search's connections (UI-19).
+    const removeSearch = registerSearch(ctx);
     return () => {
+      removeSearch();
       removeTool();
       stopPrompts();
       if (shared === ctx) shared = null;

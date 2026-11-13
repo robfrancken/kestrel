@@ -77,9 +77,13 @@
       "linkStep": "Link a {kind} to {project} · {environment}…",
       "argument": "{phrase} ‹{placeholder}›",
       "group": {
-        "actions": "Actions"
+        "goTo": "Go to",
+        "actions": "Actions",
+        "otherProjects": "In other projects"
       },
-      "esc": "esc"
+      "esc": "esc",
+      "switchesProject": "Switches project",
+      "noProject": "No project"
     },
     "tabs": {
       "label": "Open tabs",

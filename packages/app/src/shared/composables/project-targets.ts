@@ -35,6 +35,17 @@ async function targetsOf(
   return { id: project.id, name: project.name, targetIds: [...new Set(ids)] };
 }
 
+/** Every Project, by name, with the things of `applet`'s `kind` linked to it, read once. */
+export async function loadProjectTargets(
+  core: CoreClient,
+  applet: string,
+  kind: string,
+): Promise<ProjectTargets[]> {
+  const all = await core.projects.list();
+  const loaded = await Promise.all(all.map((project) => targetsOf(core, project, applet, kind)));
+  return loaded.sort((a, b) => a.name.localeCompare(b.name));
+}
+
 /** Every Project, by name, with the things of `applet`'s `kind` linked to it. */
 export function useProjectTargets(
   core: CoreClient,
@@ -52,13 +63,8 @@ export function useProjectTargets(
     () => [settings.settings['labs.projects'], revision.value] as const,
     async ([enabled]) => {
       const turn = ++latest;
-      const next = enabled
-        ? await core.projects
-            .list()
-            .then((all) => Promise.all(all.map((project) => targetsOf(core, project, applet, kind))))
-            .catch(() => [])
-        : [];
-      if (turn === latest) projects.value = next.sort((a, b) => a.name.localeCompare(b.name));
+      const next = enabled ? await loadProjectTargets(core, applet, kind).catch(() => []) : [];
+      if (turn === latest) projects.value = next;
     },
     { immediate: true },
   );

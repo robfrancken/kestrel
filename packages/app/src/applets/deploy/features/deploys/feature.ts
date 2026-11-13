@@ -4,6 +4,7 @@ import { defineFeature } from '#app/shell/types';
 import { deploysCommands } from './composables/commands';
 import { attachDeploys } from './composables/context';
 import { registerHomeTool } from './composables/home';
+import { registerSearch } from './composables/search';
 import { useRecentDeploysStore } from './stores/recent';
 import { useRunStore } from './stores/run';
 import { useTargetsStore } from './stores/targets';
@@ -39,6 +40,8 @@ export default defineFeature({
       recent.listen(ctx),
       // Home's row for the deploy applet (UI design pass §3).
       registerHomeTool(ctx),
+      // Search's Servers (UI-19).
+      registerSearch(ctx),
     ];
     return () => {
       for (const stop of stops.reverse()) stop();

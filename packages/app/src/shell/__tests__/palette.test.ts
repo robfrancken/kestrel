@@ -50,7 +50,7 @@ describe('command palette', () => {
   });
 
   // UI design pass v2, board ShellPalette: the applets' commands are one group, Actions, with their category on the
-  // right; the shell's own keep their groups, alphabetically after it.
+  // right, after Go to; the shell's own keep their groups, alphabetically after it.
   it('puts the applets’ commands under Actions first, then the shell’s groups alphabetically, each named', async () => {
     app = await mountTestApp({ features: [{ feature: fixtureFeature, applet: 'database' }] });
     await open(app);
@@ -58,12 +58,14 @@ describe('command palette', () => {
       ...document.querySelectorAll<HTMLElement>('[data-testid="shell.palette.list"] [role="group"]'),
     ];
     const labels = groups.map((g) => g.getAttribute('aria-label') ?? '');
-    expect(labels[0]).toBe('Actions');
-    const rest = labels.slice(1);
+    // Go to (the shell's places, and with a query the things Search finds) may come first; then Actions.
+    const at = labels.indexOf('Actions');
+    expect(labels.slice(0, at).every((label) => label === 'Go to')).toBe(true);
+    const rest = labels.slice(at + 1);
     expect(rest.length).toBeGreaterThan(0);
     expect(rest).toEqual([...rest].sort((a, b) => a.localeCompare(b)));
     for (const group of groups) expect(group.textContent).toContain(group.getAttribute('aria-label'));
-    const actions = groups[0]?.querySelectorAll('[role="option"]') ?? [];
+    const actions = groups[at]?.querySelectorAll('[role="option"]') ?? [];
     for (const option of actions)
       expect(option.querySelector<HTMLElement>('[data-testid="shared.palette.icon"]')?.style.color).toContain(
         '--applet-',
