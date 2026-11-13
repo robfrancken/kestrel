@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { CommonButton } from '@suite/ui-kit';
-import { RotateCw } from '@lucide/vue';
+import { CommonButton, CommonCard } from '@suite/ui-kit';
+import { RotateCw, Gauge, KeyRound } from '@lucide/vue';
 import { computed, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -46,12 +46,12 @@ const rotate = (): Promise<void> =>
 </script>
 
 <template>
-  <div class="flex flex-col gap-8" data-testid="mcp.section">
-    <p class="text-text-2 text-sm" data-testid="mcp.intro">{{ t('mcp.intro') }}</p>
+  <div class="flex flex-col gap-4" data-testid="mcp.section">
     <ErrorBlock v-if="agents.error.value" :error="agents.error.value" :title="t('mcp.loadFailed')" />
 
     <template v-if="agents.status.value">
       <BridgeStatus
+        :title="t('mcp.intro')"
         :status="agents.status.value"
         @update:enabled="(enabled: boolean) => change(() => agents.setEnabled(enabled))"
       />
@@ -63,8 +63,10 @@ const rotate = (): Promise<void> =>
       />
     </template>
 
-    <section class="flex flex-col items-start gap-2" data-testid="mcp.token">
-      <h4 class="text-text text-sm font-medium">{{ t('mcp.token.heading') }}</h4>
+    <CommonCard class="items-start gap-2 p-4" data-testid="mcp.token">
+      <h4 class="text-text m-0 flex items-center gap-2 text-sm font-semibold">
+        <KeyRound class="text-text-3 size-4 shrink-0" aria-hidden="true" />{{ t('mcp.token.heading') }}
+      </h4>
       <p class="text-text-2 text-sm">{{ t('mcp.token.description') }}</p>
       <CommonButton
         variant="outline"
@@ -77,10 +79,12 @@ const rotate = (): Promise<void> =>
       <p v-if="rotateBlocked" class="text-text-2 text-xs" data-testid="mcp.rotateBlocked">
         {{ rotateBlocked }}
       </p>
-    </section>
+    </CommonCard>
 
-    <section class="flex flex-col gap-4" data-testid="mcp.limits">
-      <h4 class="text-text text-sm font-medium">{{ t('mcp.limits.heading') }}</h4>
+    <CommonCard class="gap-4 p-4" data-testid="mcp.limits">
+      <h4 class="text-text m-0 flex items-center gap-2 text-sm font-semibold">
+        <Gauge class="text-text-3 size-4 shrink-0" aria-hidden="true" />{{ t('mcp.limits.heading') }}
+      </h4>
       <SettingNumberField
         v-for="limit in LIMITS"
         :key="limit.key"
@@ -90,7 +94,7 @@ const rotate = (): Promise<void> =>
         :max="limit.max"
         :invalid-text="t('mcp.limits.invalid', { min: limit.min, max: limit.max })"
       />
-    </section>
+    </CommonCard>
 
     <ActivityLog :activity="agents.activity.value" />
   </div>

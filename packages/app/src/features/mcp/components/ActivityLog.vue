@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { History } from '@lucide/vue';
 import type { McpActivity } from '@suite/contracts';
 import {
   CommonTable,
@@ -7,6 +8,7 @@ import {
   CommonTableHead,
   CommonTableHeader,
   CommonTableRow,
+  CommonCard,
 } from '@suite/ui-kit';
 import { useI18n } from 'vue-i18n';
 
@@ -28,8 +30,10 @@ const reasonLabel = (reason: string | null): string =>
 </script>
 
 <template>
-  <section class="flex flex-col gap-2" data-testid="mcp.activity">
-    <h4 class="text-text text-sm font-medium">{{ t('mcp.activity.heading') }}</h4>
+  <CommonCard class="gap-2 p-4" data-testid="mcp.activity">
+    <h4 class="text-text m-0 flex items-center gap-2 text-sm font-semibold">
+      <History class="text-text-3 size-4 shrink-0" aria-hidden="true" />{{ t('mcp.activity.heading') }}
+    </h4>
     <p class="text-text-2 text-sm">{{ t('mcp.activity.description') }}</p>
     <p v-if="activity.length === 0" class="text-text-2 text-sm" data-testid="mcp.activity.empty">
       {{ t('mcp.activity.empty') }}
@@ -60,5 +64,5 @@ const reasonLabel = (reason: string | null): string =>
         </CommonTableBody>
       </CommonTable>
     </div>
-  </section>
+  </CommonCard>
 </template>
