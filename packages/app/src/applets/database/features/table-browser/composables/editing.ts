@@ -169,7 +169,7 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
           title: t(errors.length === 1 ? 'tableBrowser.paste.skippedOne' : 'tableBrowser.paste.skippedMany', {
             count: errors.length,
           }),
-          description: errors
+          reason: errors
             .slice(0, 3)
             .map((e) =>
               t('tableBrowser.paste.error', {
@@ -203,7 +203,7 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
         ctx.toasts.show({
           kind: 'error',
           title: t('tableBrowser.copy.failed'),
-          description:
+          reason:
             cause instanceof Error
               ? cause.message
               : String((cause as { message?: unknown }).message ?? cause),

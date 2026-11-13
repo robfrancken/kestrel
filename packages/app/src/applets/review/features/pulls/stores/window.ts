@@ -238,7 +238,7 @@ export const useReviewWindowStore = defineStore('review.window', () => {
       ctx().toasts.show({
         kind: 'error',
         title: ctx().i18n.t(`review.evidence.refused.${refused}`),
-        description: file.name,
+        reason: file.name,
       });
       return;
     }

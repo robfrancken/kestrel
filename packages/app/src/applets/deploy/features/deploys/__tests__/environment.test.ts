@@ -106,8 +106,8 @@ describe('the .env keys', () => {
     expect(textOf('deploy.env.summary')).toBe('Set STRIPE_KEY');
     await click('deploy.env.save');
     await until(() => toasts.length > 0);
-    expect(toasts[0]?.description).toContain('read it back exactly');
-    expect(toasts[0]?.description).not.toContain('${HOME}');
+    expect(toasts[0]?.reason).toContain('read it back exactly');
+    expect(toasts[0]?.reason).not.toContain('${HOME}');
     expect(((await waitFor('deploy.env.new.value')) as HTMLInputElement).value).toBe('');
     expect(stores()).not.toContain("it's");
   });

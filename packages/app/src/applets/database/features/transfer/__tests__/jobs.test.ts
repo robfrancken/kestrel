@@ -225,6 +225,6 @@ describe('finish toasts', () => {
     const kinds = show.mock.calls.map((c) => c[0].kind);
     expect(kinds).toContain('error');
     expect(kinds).toContain('info');
-    expect(show.mock.calls.find((c) => c[0].kind === 'error')?.[0].description).toContain('disk full');
+    expect(show.mock.calls.find((c) => c[0].kind === 'error')?.[0].reason).toContain('disk full');
   });
 });

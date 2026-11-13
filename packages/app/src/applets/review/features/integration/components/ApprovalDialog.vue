@@ -97,7 +97,7 @@ async function openLink(url: string): Promise<void> {
     ctx.toasts.show({
       kind: 'error',
       title: t('review.approval.openFailed'),
-      description: errorText(toSuiteError(error), ctx.i18n),
+      reason: errorText(toSuiteError(error), ctx.i18n),
     });
   }
 }

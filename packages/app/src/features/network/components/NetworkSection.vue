@@ -87,7 +87,7 @@ async function exportLedger(): Promise<void> {
     shell.toasts.show({
       kind: 'error',
       title: t('network.exportFailed'),
-      ...(cause instanceof Error ? { description: errorText(cause, shell.i18n) } : {}),
+      ...(cause instanceof Error ? { reason: errorText(cause, shell.i18n) } : {}),
     });
   }
 }

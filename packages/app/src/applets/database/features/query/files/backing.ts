@@ -33,6 +33,11 @@ export interface QueryFile {
 }
 
 export type { FileBanner };
+/** Why a read or a save failed (the banners readFailed and saveFailed), with the file it was about. */
+export interface FileFailure {
+  name: string;
+  reason: string;
+}
 export type SaveOutcome = 'saved' | 'conflict' | 'failed';
 
 /** A version of the file and the text it holds: after a read, or after a write of that text. */
@@ -59,6 +64,8 @@ export interface FileBacking {
   /** Reactive. Whether the text differs from the disk's (always, while the file is gone). */
   readonly modified: ComputedRef<boolean>;
   readonly banner: ShallowRef<FileBanner>;
+  /** Reactive. The failure the readFailed or saveFailed banner names; null under any other banner. */
+  readonly failure: ShallowRef<FileFailure | null>;
   current(): QueryFile | null;
   /** The tab opened with the file's text (`query.openFile`): that text is the disk's. */
   opened(text: string): void;
@@ -111,6 +118,7 @@ export function createFileBacking(deps: FileBackingDeps): FileBacking {
   /** False until the tab's text and the disk have been compared (open, restore). */
   const known = shallowRef(false);
   const banner = shallowRef<FileBanner>(null);
+  const failure = shallowRef<FileFailure | null>(null);
   /** "Keep my version" or Overwrite: the next save replaces whatever is there. */
   let overwrite = false;
   /** The latest outside version seen, and the one the user chose to keep their text over. */
@@ -121,6 +129,14 @@ export function createFileBacking(deps: FileBackingDeps): FileBacking {
 
   const current = (): QueryFile | null => deps.file() ?? null;
   const name = (): string => fileName(current()?.path ?? '');
+
+  function showBanner(value: FileBanner, failed: FileFailure | null = null): void {
+    banner.value = value;
+    failure.value = failed;
+  }
+  /** A read or a save that failed leaves the tab's text as it is and needs a decision: the tab's banner says why. */
+  const failed = (value: 'readFailed' | 'saveFailed', name: string, error: unknown): void =>
+    showBanner(value, { name, reason: errorMessage(error) });
 
   const modified = computed(() => {
     const file = deps.file();
@@ -141,7 +157,7 @@ export function createFileBacking(deps: FileBackingDeps): FileBacking {
     base.value = text;
     missing.value = false;
     known.value = true;
-    banner.value = banners;
+    showBanner(banners);
     overwrite = false;
     keptOver = null;
   }
@@ -162,7 +178,7 @@ export function createFileBacking(deps: FileBackingDeps): FileBacking {
   function goneFound(): void {
     missing.value = true;
     known.value = true;
-    banner.value = 'deleted';
+    showBanner('deleted');
   }
 
   async function reload(): Promise<boolean> {
@@ -175,12 +191,7 @@ export function createFileBacking(deps: FileBackingDeps): FileBacking {
       return true;
     } catch (error) {
       if (isGone(error)) goneFound();
-      else
-        ctx.toasts.show({
-          kind: 'error',
-          title: t('query.file.toast.readFailed', { name: name() }),
-          description: errorMessage(error),
-        });
+      else failed('readFailed', name(), error);
       return false;
     }
   }
@@ -199,11 +210,7 @@ export function createFileBacking(deps: FileBackingDeps): FileBacking {
     try {
       result = await core.sqlFiles.write({ ...target, text: written, expect });
     } catch (error) {
-      ctx.toasts.show({
-        kind: 'error',
-        title: t('query.file.toast.saveFailed', { name: fileName(target.path) }),
-        description: errorMessage(error),
-      });
+      failed('saveFailed', fileName(target.path), error);
       return 'failed';
     } finally {
       saving = false;
@@ -226,6 +233,7 @@ export function createFileBacking(deps: FileBackingDeps): FileBacking {
   return {
     modified,
     banner,
+    failure,
     current,
     opened: (value) => settle(value),
     attach,
@@ -257,7 +265,7 @@ export function createFileBacking(deps: FileBackingDeps): FileBacking {
         ctx.toasts.show({
           kind: 'info',
           title: t('query.file.toast.reloaded', { name: name() }),
-          description: t('query.file.toast.reloadedHint'),
+          reason: t('query.file.toast.reloadedHint'),
         });
     },
     async check(stat) {
@@ -271,7 +279,7 @@ export function createFileBacking(deps: FileBackingDeps): FileBacking {
       if (stat.hash === file.diskHash) {
         if (missing.value) {
           missing.value = false;
-          if (banner.value === 'deleted') banner.value = null;
+          if (banner.value === 'deleted') showBanner(null);
         }
         return;
       }
@@ -281,12 +289,12 @@ export function createFileBacking(deps: FileBackingDeps): FileBacking {
           ctx.toasts.show({
             kind: 'info',
             title: t('query.file.toast.reloaded', { name: name() }),
-            description: t('query.file.toast.reloadedHint'),
+            reason: t('query.file.toast.reloadedHint'),
           });
         return;
       }
       missing.value = false;
-      if (banner.value !== 'saveConflict') banner.value = 'changedOnDisk';
+      if (banner.value !== 'saveConflict') showBanner('changedOnDisk');
     },
     async save(options = {}) {
       const file = current();
@@ -297,7 +305,7 @@ export function createFileBacking(deps: FileBackingDeps): FileBacking {
       if (result === 'failed' || result === 'saved') return result;
       seenHash = result.current?.hash ?? null;
       if (result.current === null) goneFound();
-      else banner.value = 'saveConflict';
+      else showBanner('saveConflict');
       return 'conflict';
     },
     async saveAs(target, expect) {
@@ -308,10 +316,10 @@ export function createFileBacking(deps: FileBackingDeps): FileBacking {
     keepMine() {
       overwrite = true;
       keptOver = seenHash;
-      banner.value = null;
+      showBanner(null);
     },
     dismiss() {
-      banner.value = null;
+      showBanner(null);
     },
     dispose: () => scope.stop(),
   };

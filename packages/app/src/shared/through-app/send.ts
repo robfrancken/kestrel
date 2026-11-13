@@ -46,7 +46,7 @@ export function failed(ctx: Pick<FeatureContext, 'toasts' | 'i18n'>, cause: unkn
   ctx.toasts.show({
     kind: 'error',
     title: ctx.i18n.t('database.throughApp.error.failed'),
-    description: errorText(toSuiteError(cause), ctx.i18n),
+    reason: errorText(toSuiteError(cause), ctx.i18n),
   });
 }
 

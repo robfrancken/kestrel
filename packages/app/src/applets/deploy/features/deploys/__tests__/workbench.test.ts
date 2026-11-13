@@ -179,7 +179,7 @@ describe('the recipe approval', () => {
     expect(asked).toHaveLength(1);
     // Allowed, the second try meets the teammate's abandoned lock: worded from the refusal's data, the sheet stays.
     await until(() => toasts.length === 1);
-    expect(toasts[0]?.description).toMatch(/^Another deploy holds the server lock: sam,/);
+    expect(toasts[0]?.reason).toMatch(/^Another deploy holds the server lock: sam,/);
     expect(byTestId('deploy.sheet')).not.toBeNull();
   });
 });

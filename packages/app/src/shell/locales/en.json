@@ -244,6 +244,9 @@
     "envCue": {
       "tooltip": "{label}: this window has a connection open in that environment. Its colour shows in every applet."
     },
+    "toast": {
+      "reason": "{title}: {reason}"
+    },
     "riskClass": {
       "write": "Write",
       "destructive": "Destructive",

@@ -315,7 +315,7 @@ describe('the Requests tab', () => {
     expect((sent[0] as { requestIds: string[] }).requestIds).toHaveLength(shown);
     expect(toast.mock.calls[0]?.[0]).toMatchObject({
       kind: 'success',
-      description: expect.stringMatching(/^\/Users\/dev\/Exports\/.*\.ndjson$/) as string,
+      reason: expect.stringMatching(/^\/Users\/dev\/Exports\/.*\.ndjson$/) as string,
     });
   });
 

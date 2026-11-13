@@ -34,7 +34,7 @@ function pull(number: number, headRef: string, updatedAt: string): PullSummary {
 /** A feature context with the calls the verb makes, recording what it ran and showed. */
 function stub(options: { repository?: RepoRef | null; pulls?: PullSummary[] } = {}) {
   const executed: { id: string; args: unknown }[] = [];
-  const toasts: { kind: string; title: string; description?: string }[] = [];
+  const toasts: { kind: string; title: string; reason?: string }[] = [];
   const resolve = vi.fn(() =>
     options.repository === null
       ? Promise.reject(suiteError('NOT_FOUND', 'This Project has no repository on a code host'))
@@ -54,7 +54,7 @@ function stub(options: { repository?: RepoRef | null; pulls?: PullSummary[] } = 
         return Promise.resolve();
       }),
     },
-    toasts: { show: (toast: { kind: string; title: string; description?: string }) => toasts.push(toast) },
+    toasts: { show: (toast: { kind: string; title: string; reason?: string }) => toasts.push(toast) },
     i18n: {
       t: (key: string, params?: Record<string, unknown>) =>
         params ? `${key} ${JSON.stringify(params)}` : key,
@@ -183,7 +183,7 @@ describe('the test verb', () => {
       {
         kind: 'error',
         title: 'review.verb.noRepository',
-        description: 'This Project has no repository on a code host',
+        reason: 'This Project has no repository on a code host',
       },
     ]);
   });

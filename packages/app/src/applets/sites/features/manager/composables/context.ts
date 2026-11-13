@@ -40,7 +40,7 @@ export async function tryCore<T>(
     ctx.toasts.show({
       kind: 'error',
       title: ctx.i18n.t(title),
-      description: errorText(failure, ctx.i18n),
+      reason: errorText(failure, ctx.i18n),
     });
     return undefined;
   }

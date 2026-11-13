@@ -129,7 +129,7 @@ function readFailed(ctx: FeatureContext, path: string, error: unknown): void {
   ctx.toasts.show({
     kind: 'error',
     title: t('query.file.toast.readFailed', { name: fileName(path) }),
-    description:
+    reason:
       typeof reason === 'string'
         ? t(`query.file.invalid.${reason}`)
         : isSuiteError(error) || error instanceof Error

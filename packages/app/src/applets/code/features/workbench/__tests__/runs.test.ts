@@ -1,3 +1,4 @@
+import type { RpcMessage } from '@suite/rpc';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { runParams } from '../composables/target';
@@ -208,6 +209,32 @@ describe('what Run sends', () => {
       level: 'write',
     });
     expect(sent[0]).not.toHaveProperty('scratchpadId');
+  });
+});
+
+describe('a run that couldn’t start', () => {
+  it('says why in the tab’s notice, not a toast, until the next run (UI-14)', async () => {
+    app = await mountCode();
+    const toasts = watchToasts(app);
+    await openScratchpad(app, 'orders');
+    // The core refuses the next code.run: its params arrive broken, so it fails validation.
+    const transport = app.transport();
+    const send = transport.send.bind(transport);
+    let broken = false;
+    transport.send = (message: RpcMessage) => {
+      if (!broken && message.t === 'req' && message.method === 'code.run') {
+        broken = true;
+        send({ ...message, params: { level: 'nope' } });
+      } else send(message);
+    };
+    await click('code.toolbar.run');
+    const notice = await waitFor('code.refusal');
+    expect(notice.textContent).toContain('The run couldn’t start: ');
+    expect(notice.closest('[data-slot="notice"]')?.getAttribute('data-tone')).toBe('failed');
+    expect(byTestId('code.refusal.dryRun')).toBeNull();
+    expect(toasts).toEqual([]);
+    await click('code.toolbar.run');
+    await until(() => byTestId('code.refusal') === null);
   });
 });
 

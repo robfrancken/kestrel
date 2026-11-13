@@ -136,7 +136,7 @@ describe('the form', () => {
     await choose('deploy.server.backups.form.engine', 'postgresql');
     await click('deploy.server.backups.form.review');
     await until(() => toasts.length > 0);
-    expect(toasts[0]?.description).toBe('PostgreSQL isn’t installed on this server');
+    expect(toasts[0]?.reason).toBe('PostgreSQL isn’t installed on this server');
     const install = { area: 'backup', action: 'install', slug: 'hourly', database: 'shop', keep: 7 };
     expect(requests(planned)).toEqual([
       { ...install, engine: 'mysql', schedule: 'hourly' },
@@ -151,7 +151,7 @@ describe('the form', () => {
     await fill({ slug: 'gone', database: 'missing' });
     await click('deploy.server.backups.form.review');
     await until(() => toasts.length > 0);
-    expect(toasts[0]?.description).toBe('That database doesn’t exist on the server.');
+    expect(toasts[0]?.reason).toBe('That database doesn’t exist on the server.');
     expect(byTestId('deploy.changes')).toBeNull();
     // The form keeps its values, to fix.
     expect((byTestId('deploy.server.backups.form.database') as HTMLInputElement).value).toBe('missing');

@@ -21,7 +21,7 @@ export async function attempt<T>(
   } catch (error) {
     const e = toSuiteError(error);
     if (e.code !== 'PROMPT_CANCELLED' && e.code !== 'CANCELLED')
-      ctx.toasts.show({ kind: 'error', title: ctx.i18n.t(title), description: errorText(e, ctx.i18n) });
+      ctx.toasts.show({ kind: 'error', title: ctx.i18n.t(title), reason: errorText(e, ctx.i18n) });
     return undefined;
   }
 }

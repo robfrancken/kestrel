@@ -168,7 +168,7 @@ describe('tab context menu', () => {
     );
     (await waitFor(`shell.tab.${id}.menu.fileFixture.fail`)).click();
     await settle();
-    expect(shown).toEqual([{ kind: 'error', title: "Couldn't run Save", description: 'disk full' }]);
+    expect(shown).toEqual([{ kind: 'error', title: "Couldn't run Save", reason: 'disk full' }]);
   });
 });
 

@@ -240,8 +240,8 @@ describe('Firewall', () => {
     await click('deploy.server.firewall.rule.0.remove');
     await click('deploy.server.firewall.apply');
     await until(() => toasts.length > 0);
-    expect(toasts[0]?.description).toContain('203.0.113.7');
-    expect(toasts[0]?.description).toContain('port 22');
+    expect(toasts[0]?.reason).toContain('203.0.113.7');
+    expect(toasts[0]?.reason).toContain('port 22');
     expect(byTestId('deploy.changes')).toBeNull();
   });
 

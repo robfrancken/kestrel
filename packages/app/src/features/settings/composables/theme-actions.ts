@@ -74,7 +74,7 @@ export function useThemeActions(): ThemeActions {
   const draft = shallowRef<ImportDraft | null>(null);
 
   const failed = (title: string, error: unknown): void =>
-    toasts.show({ kind: 'error', title, description: describeThemeError(error, t) });
+    toasts.show({ kind: 'error', title, reason: describeThemeError(error, t) });
 
   /** A file path in the themes folder, with the separator the OS uses. */
   const inFolder = (folder: string, id: ThemeSummary['id']): string =>

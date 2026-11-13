@@ -507,7 +507,8 @@ export interface ToastService {
   show(opts: {
     kind: 'info' | 'success' | 'warning' | 'error';
     title: string;
-    description?: string;
+    /** Why, in words: it joins the title on the toast's one line ("title: reason"). */
+    reason?: string;
     action?: { label: string; run(): void };
   }): void;
 }

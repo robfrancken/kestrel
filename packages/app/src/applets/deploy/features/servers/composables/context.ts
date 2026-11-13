@@ -120,7 +120,7 @@ export async function attempt<T>(
     const error = toSuiteError(caught);
     if (error.code === 'PROMPT_CANCELLED' || error.code === 'CANCELLED' || handle(error)) return undefined;
     const { toasts, i18n } = servers();
-    toasts.show({ kind: 'error', title: i18n.t(title), description: refusalText(error, i18n, area) });
+    toasts.show({ kind: 'error', title: i18n.t(title), reason: refusalText(error, i18n, area) });
     return undefined;
   }
 }

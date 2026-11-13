@@ -37,20 +37,20 @@ const CI_REFUSALS: Partial<Record<DeployReason, string>> = {
   severalServers: 'deploy.ci.several',
 };
 
-/** Toasts a refusal the CI tab words itself (`environment` is the environment's name); false for any other. */
-export function ciRefusal(title: string, environment: () => string): (error: SuiteError) => boolean {
-  return (error) => {
-    const reason = reasonOf(error);
-    const line = reason === null ? undefined : CI_REFUSALS[reason];
-    if (line === undefined) return false;
-    const ctx = deploys();
-    ctx.toasts.show({
-      kind: 'error',
-      title: ctx.i18n.t(title),
-      description: ctx.i18n.t(line, { environment: environment() }),
-    });
-    return true;
-  };
+/** The tab's own line for a refusal it words itself (`environment` is the environment's name); null for any other. */
+export function ciRefusal(error: SuiteError, environment: string): string | null {
+  const reason = reasonOf(error);
+  const line = reason === null ? undefined : CI_REFUSALS[reason];
+  return line === undefined ? null : deploys().i18n.t(line, { environment });
+}
+
+/**
+ * A problem the tab shows as its notice, until the next press or switch (UI-14: it needs a decision, so it is the
+ * page's notice, not a toast): a refusal it words itself (failed), or a workflow that changed since it was read.
+ */
+export interface CiNotice {
+  tone: 'failed' | 'needsYou';
+  text: string;
 }
 
 export function useCi(projectId: () => string | null, target: () => DeployTarget, environment: () => string) {
@@ -65,6 +65,7 @@ export function useCi(projectId: () => string | null, target: () => DeployTarget
   /** The workflow the last applied plan held: its text and hash. */
   const applied = shallowRef<{ text: string; hash: string } | null>(null);
   const busy = shallowRef(false);
+  const notice = shallowRef<CiNotice | null>(null);
   /** Counts Project and environment switches: an answer for an earlier one is dropped. */
   let shown = 0;
   /** Counts status reads: only the latest one's answer is kept. */
@@ -89,9 +90,14 @@ export function useCi(projectId: () => string | null, target: () => DeployTarget
   ): Promise<T | undefined> {
     if (busy.value) return undefined;
     busy.value = true;
+    notice.value = null;
     try {
-      const refusal = ciRefusal(title, environment);
-      return await tryCore(title, call, (error) => onError?.(error) === true || refusal(error));
+      return await tryCore(title, call, (error) => {
+        if (onError?.(error) === true) return true;
+        const line = ciRefusal(error, environment());
+        if (line !== null) notice.value = { tone: 'failed', text: line };
+        return line !== null;
+      });
     } finally {
       busy.value = false;
     }
@@ -166,11 +172,7 @@ export function useCi(projectId: () => string | null, target: () => DeployTarget
       () => ctx.core.deploy.ci.writeWorkflow({ ...where(), hash }),
       (error) => {
         if (error.code !== 'PREVIEW_REQUIRED') return false;
-        ctx.toasts.show({
-          kind: 'warning',
-          title: ctx.i18n.t('deploy.ci.workflow.changed'),
-          description: ctx.i18n.t('deploy.ci.workflow.changedBody'),
-        });
+        notice.value = { tone: 'needsYou', text: ctx.i18n.t('deploy.ci.workflow.changed') };
         void load();
         return true;
       },
@@ -190,6 +192,7 @@ export function useCi(projectId: () => string | null, target: () => DeployTarget
   watch([projectId, () => target().environmentKey], () => {
     shown++;
     cancel();
+    notice.value = null;
     status.value = null;
     failed.value = false;
     replan.value = null;
@@ -206,6 +209,7 @@ export function useCi(projectId: () => string | null, target: () => DeployTarget
     outcome,
     applied,
     busy,
+    notice,
     load,
     propose,
     planAgain,

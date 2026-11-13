@@ -34,7 +34,7 @@ async function openHost(url: string, failed: string): Promise<void> {
     ctx.toasts.show({
       kind: 'error',
       title: failed,
-      ...(cause instanceof Error ? { description: errorText(cause, ctx.i18n) } : {}),
+      ...(cause instanceof Error ? { reason: errorText(cause, ctx.i18n) } : {}),
     });
   }
 }

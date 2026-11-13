@@ -206,7 +206,7 @@ describe('the plan', () => {
     await click('deploy.provision.apply');
     await until(() => toasts.length > 0);
     expect(toasts[0]).toMatchObject({ kind: 'error', title: 'Couldn’t start provisioning' });
-    expect(toasts[0]?.description).toContain('already being provisioned');
+    expect(toasts[0]?.reason).toContain('already being provisioned');
   });
 
   it('Discard drops the plan on the core and returns to the form as it was', async () => {

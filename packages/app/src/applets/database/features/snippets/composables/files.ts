@@ -39,7 +39,7 @@ export async function readSnippetFile(ctx: FilesContext): Promise<SnippetFileRea
     ctx.toasts.show({
       kind: 'error',
       title: ctx.i18n.t('snippets.import.failed'),
-      description: errorText(toSuiteError(cause), ctx.i18n),
+      reason: errorText(toSuiteError(cause), ctx.i18n),
     });
     return null;
   }
@@ -65,7 +65,7 @@ export async function exportSnippets(ctx: FilesContext, snippets: readonly Snipp
     ctx.toasts.show({
       kind: 'error',
       title: ctx.i18n.t('snippets.export.failed'),
-      description: errorText(toSuiteError(cause), ctx.i18n),
+      reason: errorText(toSuiteError(cause), ctx.i18n),
     });
     return false;
   }

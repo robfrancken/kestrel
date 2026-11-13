@@ -90,7 +90,7 @@ export async function saveDiagram(
     ctx.toasts.show({
       kind: 'error',
       title: t('erDiagram.export.failed'),
-      description: errorText(toSuiteError(cause), ctx.i18n),
+      reason: errorText(toSuiteError(cause), ctx.i18n),
     });
     return false;
   }
@@ -114,7 +114,7 @@ export async function copyImage(ctx: ExportContext, source: Source, whole: boole
     ctx.toasts.show({
       kind: 'error',
       title: ctx.i18n.t('erDiagram.copy.failed'),
-      description: errorText(toSuiteError(cause), ctx.i18n),
+      reason: errorText(toSuiteError(cause), ctx.i18n),
     });
     return false;
   }

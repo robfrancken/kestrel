@@ -28,8 +28,8 @@ export async function openInEditor(ctx: FeatureContext, args: HandoffArgs<Editor
     if (isSuiteError(error) && error.code === 'UNSUPPORTED') {
       ctx.toasts.show({
         kind: 'info',
+        // One line: its action opens the setting (UI-14).
         title: t('handoffs.editor.notSet'),
-        description: t('handoffs.editor.notSetHint'),
         action: {
           label: t('handoffs.editor.set'),
           run: () =>
@@ -42,7 +42,7 @@ export async function openInEditor(ctx: FeatureContext, args: HandoffArgs<Editor
       kind: 'error',
       // Named by its file name: the toast has no room for a long path.
       title: t('handoffs.editor.failed', { file: path.split(/[\\/]/).pop() || path }),
-      ...(error instanceof Error ? { description: errorText(error, ctx.i18n) } : {}),
+      ...(error instanceof Error ? { reason: errorText(error, ctx.i18n) } : {}),
     });
   }
 }

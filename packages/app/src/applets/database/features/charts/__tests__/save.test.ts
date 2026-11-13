@@ -28,7 +28,10 @@ afterEach(() => {
 function t(key: string, params: Record<string, unknown> = {}): string {
   const text = key
     .split('.')
-    .reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], { ...en, ...shellEn });
+    .reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], {
+      ...en,
+      ...shellEn,
+    });
   const fill = (name: string): string => {
     const value = params[name];
     return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
@@ -60,7 +63,7 @@ function sessionOf(
 
 function context(options: { path?: string | null; fail?: boolean } = {}) {
   const exported: { path: string; format: string; data: string }[] = [];
-  const toasts: { kind: string; title: string; description?: string }[] = [];
+  const toasts: { kind: string; title: string; reason?: string }[] = [];
   const images: Blob[] = [];
   const texts: string[] = [];
   const saveFile = vi.fn(() =>
@@ -86,7 +89,7 @@ function context(options: { path?: string | null; fail?: boolean } = {}) {
     },
     dialogs: { prompt: () => Promise.resolve(null) },
     toasts: {
-      show: (toast: { kind: string; title: string; description?: string }) => void toasts.push(toast),
+      show: (toast: { kind: string; title: string; reason?: string }) => void toasts.push(toast),
     },
     i18n: { t },
   } as unknown as Pick<FeatureContext, 'core' | 'platform' | 'dialogs' | 'toasts' | 'i18n'>;
@@ -159,7 +162,7 @@ describe('saveChart', () => {
       {
         kind: 'error',
         title: 'The chart couldn’t be exported',
-        description: `disk full ${shellEn.shell.error.next.INTERNAL}`,
+        reason: `disk full ${shellEn.shell.error.next.INTERNAL}`,
       },
     ]);
   });

@@ -151,7 +151,7 @@ async function onCopy(event: {
     shell.toasts.show({
       kind: 'error',
       title: t('query.result.copyFailed'),
-      description: t('query.result.copyRerun'),
+      reason: t('query.result.copyRerun'),
     });
     return;
   }
@@ -166,7 +166,7 @@ async function onCopy(event: {
     });
     await shell.platform.clipboard.writeText(text);
   } catch (error) {
-    shell.toasts.show({ kind: 'error', title: t('query.result.copyFailed'), description: String(error) });
+    shell.toasts.show({ kind: 'error', title: t('query.result.copyFailed'), reason: String(error) });
   }
 }
 
