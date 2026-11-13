@@ -37,6 +37,13 @@ export interface Script {
 
 const PHASE: Record<Step, number> = { drop: 0, alter: 5, add: 8 };
 const PINNING = new Set<TableChange['kind']>(['alterColumn', 'dropColumn', 'renameColumn']);
+/**
+ * Drops of a table's indexes, keys and checks: they go before its other changes, because dropping a column also drops
+ * those on it (a SQLite rebuild, Postgres), and their own drop would then find nothing.
+ */
+const PART_DROPS = new Set<TableChange['kind']>(['dropIndex', 'dropForeignKey', 'dropUnique', 'dropCheck']);
+const partDropsFirst = (changes: TableChange[]): TableChange[] =>
+  changes.toSorted((a, b) => Number(!PART_DROPS.has(a.kind)) - Number(!PART_DROPS.has(b.kind)));
 
 export async function scriptSelection(
   held: ScriptSource,
@@ -79,7 +86,7 @@ export async function scriptSelection(
     for (const { itemIds, step, changes } of groups.values())
       await b.structure(
         { phase: PHASE[step], rank: 2, itemIds },
-        { kind: 'alterTable', ref: table.ref, changes },
+        { kind: 'alterTable', ref: table.ref, changes: partDropsFirst(changes) },
         table.current,
       );
   }

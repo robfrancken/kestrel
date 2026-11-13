@@ -133,6 +133,25 @@ describe('phases', () => {
       at(statements, 'DROP TABLE "public"."parent"'),
     );
   });
+
+  // SQLite writes a new table's keys inside its CREATE TABLE (no ALTER adds one later), so the table a key references
+  // is created first, whatever the names' order ("suite_note_tags" sorts before "suite_notes").
+  it('creates a SQLite table after the new table its key references', async () => {
+    const notes = table('suite_notes', [id], { schema: null });
+    const tags = table('suite_note_tags', [id, col('suite_notes_id', 'integer')], {
+      schema: null,
+      foreignKeys: [fk('suite_note_tags_fk_1', 'suite_notes')],
+    });
+    const { statements } = await script(
+      scope(null, { tables: [notes, tags] }, 'sqlite'),
+      scope(null, {}, 'sqlite'),
+    );
+    const created = statements.filter((s) => s.startsWith('CREATE TABLE'));
+    expect(created).toHaveLength(2);
+    expect(created[0]).toContain('suite_notes');
+    expect(created[1]).toContain('suite_note_tags');
+    expect(created[1]).toContain('FOREIGN KEY suite_note_tags_fk_1');
+  });
 });
 
 describe('dependencies', () => {
