@@ -61,7 +61,7 @@ describe('the health ladder', () => {
     await until(() => fixes.length === 1);
     expect(fixes[0]).toEqual({ siteId: SITE_IDS.api, action: 'composerInstall' });
     await waitFor('sites.logs.view');
-    await until(() => (byTestId('sites.logs.process') as HTMLSelectElement | null)?.value === 'task-vendor');
+    await until(() => byTestId('sites.logs.process.task-vendor')?.getAttribute('data-state') === 'on');
     expect(useSiteLogsStore().target).toEqual({ siteId: SITE_IDS.api, process: 'task-vendor' });
     await until(() => logText().includes('Installing dependencies from lock file'));
   });
@@ -137,10 +137,9 @@ describe('the Logs tab and the header', () => {
     app = await mountSites();
     await showSites(app);
     await showTab('logs');
-    const picker = (await waitFor('sites.logs.process')) as HTMLSelectElement;
-    expect([...picker.options].map((option) => option.value)).toContain('app');
-    picker.value = 'app';
-    picker.dispatchEvent(new Event('change', { bubbles: true }));
+    // UI design pass v2 (board OutLogs): the processes are a segmented switch.
+    await waitFor('sites.logs.process');
+    await click('sites.logs.process.app');
     await until(() => logText().includes('Order 1042 paid'));
     expect(byTestId('sites.logs.clear')).toBeNull();
   });

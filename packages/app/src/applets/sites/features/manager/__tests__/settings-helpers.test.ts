@@ -16,7 +16,9 @@ const textOf = (key: string): { label?: string; description?: string } | undefin
   const [group = '', ...rest] = key.split('.');
   return settingText[group]?.[rest.join('.')];
 };
-const keys = (feature.settingsSections ?? []).flatMap((s) => (s.keys ?? []).map((key) => [s.id, key] as const));
+const keys = (feature.settingsSections ?? []).flatMap((s) =>
+  (s.keys ?? []).map((key) => [s.id, key] as const),
+);
 
 describe('sites settings entry helpers', () => {
   it('finds the entries', () => {
