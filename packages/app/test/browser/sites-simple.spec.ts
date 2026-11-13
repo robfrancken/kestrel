@@ -88,6 +88,8 @@ test('works from the keyboard alone', async ({ page }) => {
   await page.getByTestId('sites.simple.details').focus();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('sites.overview')).toBeVisible();
+  // The worktree is shop's, so it shows with shop open (UI-19).
+  await chooseProject(page, SHOP_PROJECT);
   await page.getByTestId('sites.worktree.hotfix-login.adopt').focus();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('sites.worktrees')).toHaveCount(0);
@@ -102,6 +104,7 @@ for (const [theme, kind] of [
     await page.emulateMedia({ colorScheme: kind, reducedMotion: 'reduce' });
     const pick = kind === 'dark' ? 'appearance.darkTheme' : 'appearance.lightTheme';
     await openSites(page, { 'appearance.theme': kind, [pick]: theme }, 'sites-nophp');
+    await chooseProject(page, null);
     await page.getByTestId(`sites.sidebar.site.${BLOG}`).click();
     await expect(page.getByTestId('sites.simple.problem')).toBeVisible();
     expect(await serious(page)).toEqual([]);
