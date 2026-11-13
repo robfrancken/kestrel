@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { PreloadApi } from '@suite/contracts';
 
 import { freshDataDir, launch, mainHook, removeDataDir } from './launch';
+import { BUILTIN_ENGINES } from './renderer-checks';
 
 // WP 1.8 item 5 and acceptance criteria 1, 2, 3 (window side) and 8: the preload exposes exactly PreloadApi as
 // window.suite, the shell runs in the window, and windows reach the core over their own ports.
@@ -134,12 +135,7 @@ test('the renderer reaches the core: drivers.list over the real port', async () 
   try {
     const page = await app.firstWindow();
     await ready(page);
-    expect((await page.evaluate(() => window.suiteTest?.drivers()))?.sort()).toEqual([
-      'mariadb',
-      'mysql',
-      'postgres',
-      'sqlite',
-    ]);
+    expect((await page.evaluate(() => window.suiteTest?.drivers()))?.sort()).toEqual(BUILTIN_ENGINES);
   } finally {
     await app.close();
     removeDataDir(dataDir);
@@ -179,7 +175,7 @@ test('two windows each get their own port and call the core at the same time', a
     const results = await Promise.all(
       [first, second, first, second].map((page) => page.evaluate(() => window.suiteTest?.drivers())),
     );
-    for (const drivers of results) expect(drivers).toHaveLength(6);
+    for (const drivers of results) expect(drivers).toHaveLength(BUILTIN_ENGINES.length);
   } finally {
     await app.close();
     removeDataDir(dataDir);
@@ -202,7 +198,7 @@ test('after a core crash every window gets onCoreRestart, re-handshakes and keep
     await expect.poll(() => page.evaluate(() => window.restarts)).toBe(1);
     // The window was not reloaded: page state (and with it the shell's tabs) survives.
     expect(await page.evaluate(() => window.marker)).toBe('kept');
-    expect(await page.evaluate(() => window.suiteTest?.drivers())).toHaveLength(6);
+    expect(await page.evaluate(() => window.suiteTest?.drivers())).toHaveLength(BUILTIN_ENGINES.length);
     if (!blocked) await expect.poll(() => page.evaluate(() => window.suiteTest?.coreStatus())).toBe('ready');
   } finally {
     await app.close();

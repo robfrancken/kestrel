@@ -65,7 +65,8 @@ test(
       'only reads and writes files in this folder',
     );
     await expect(page.getByTestId('sync.state')).toHaveText('Up to date', { timeout: 30_000 });
-    await expect(page.getByTestId('sync.statusItem')).toBeVisible();
+    // The status bar item isn't checked here: the status bar shows only under an open connection, and Settings is a
+    // page that covers it (UI-1, UI-2). The browser spec (packages/app/test/browser/sync-settings.spec.ts) checks it.
 
     // The connection's file, named by its id, beside the manifest; the password is in no file.
     const file = `connections/${saved.id}.json`;
@@ -94,7 +95,6 @@ test(
     await expect(row).toHaveCount(1, { timeout: 30_000 });
     await expect(row).toContainText('Sends a saved password to a new address');
     await expect(row).toContainText('db2.example.com');
-    await expect(page.getByTestId('sync.statusItem.count')).toHaveText('1');
     expect((await core.connections.get({ id: saved.id })).host).toBe('db.example.com');
     await page.locator('[data-testid^="sync.item."][data-testid$=".apply"]').click();
     await expect(row).toHaveCount(0);
