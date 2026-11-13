@@ -31,6 +31,18 @@ export const isTargetTab = (value: unknown): value is TargetTab =>
 export const targetTabOf = (value: unknown): TargetTab | null =>
   value === 'smoke' ? 'checks' : isTargetTab(value) ? value : null;
 
+/**
+ * The Server page shown: at a job, at a provisioning run, or as an environment's Backups and heartbeats page (board
+ * OrbBackups), which names the environment it came from for its "← <environment>".
+ */
+interface ServerShown {
+  serverId: string;
+  jobId: string | null;
+  provisionId: string | null;
+  section?: 'backups' | null;
+  from?: { environmentKey: string; name: string } | null;
+}
+
 interface Saved {
   environmentKey: string | null;
   tab: TargetTab;
@@ -65,9 +77,7 @@ export const useDeployUiStore = defineStore('deploy.ui', () => {
    * The Server page shown instead; a hand-off's job opens its Activity there, and a provisioning run its Provision tab.
    * Each opening is a new object.
    */
-  const server = shallowRef<{ serverId: string; jobId: string | null; provisionId: string | null } | null>(
-    null,
-  );
+  const server = shallowRef<ServerShown | null>(null);
   /** The Deploy sheet (the `deploy.deploy` hand-off): it never starts a deploy on arrival. */
   const sheet = shallowRef<{ environmentKey: string; ref: string } | null>(null);
   /** Create recipe's suggestion, shown in the Recipe tab until saved. */
@@ -101,12 +111,15 @@ export const useDeployUiStore = defineStore('deploy.ui', () => {
     server.value = null;
   }
 
-  function openServer(
-    serverId: string,
-    at: { jobId?: string | null; provisionId?: string | null } = {},
-  ): void {
+  function openServer(serverId: string, at: Partial<Omit<ServerShown, 'serverId'>> = {}): void {
     runId.value = null;
-    server.value = { serverId, jobId: at.jobId ?? null, provisionId: at.provisionId ?? null };
+    server.value = {
+      serverId,
+      jobId: at.jobId ?? null,
+      provisionId: at.provisionId ?? null,
+      section: at.section ?? null,
+      from: at.from ?? null,
+    };
   }
 
   function closeRun(): void {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DeployTarget } from '@suite/contracts';
-import { CommonButton, CommonPageHeader, CommonStatusLine } from '@suite/ui-kit';
-import { ArrowLeft } from '@lucide/vue';
+import { ArrowLeft, Lock } from '@lucide/vue';
+import { CommonBadge, CommonButton, CommonPageHeader } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -13,8 +13,8 @@ import RepoKeyPanel from './RepoKeyPanel.vue';
 import ServerPicker from './ServerPicker.vue';
 
 // The environment's `.env` page (deploy applet design §4.1, deploy Phase 2 plan §3.6; UI design pass, board
-// OrbEnvFile), opened from the environment's ··· menu: "← <environment>", ".env on <server>", then its keys and the
-// deploy key. With several Servers, a picker chooses which one, the migrate Server first; each has its own .env and key.
+// OrbEnvFile, v2), opened from the environment's ··· menu: "← <environment>", ".env on <server>" with "Values never
+// shown or kept", then its keys and the deploy key. With several Servers, a picker chooses which one, the migrate Server first; each has its own .env and key.
 const props = defineProps<{ target: DeployTarget }>();
 const { t } = useI18n();
 const store = useTargetsStore();
@@ -54,7 +54,10 @@ const server = computed(
         </CommonButton>
       </template>
       <template #status>
-        <CommonStatusLine>{{ t('deploy.envPage.status') }}</CommonStatusLine>
+        <CommonBadge variant="secondary" class="font-normal" data-testid="deploy.envPage.never">
+          <Lock aria-hidden="true" />
+          {{ t('deploy.envPage.status') }}
+        </CommonBadge>
       </template>
     </CommonPageHeader>
     <ServerPicker v-model="serverId" :servers="target.servers" tab="env" />

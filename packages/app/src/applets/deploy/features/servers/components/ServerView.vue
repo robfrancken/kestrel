@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { RotateCw } from '@lucide/vue';
 import {
+  CommonBadge,
   CommonButton,
+  CommonDropdownMenuItem,
+  CommonPageHeader,
+  CommonStatusLine,
   CommonTabs,
   CommonTabsContent,
   CommonTabsList,
@@ -24,8 +28,10 @@ import { useJobsStore } from '../stores/jobs';
 import { useProvisionStore } from '../stores/provision';
 import { SERVER_TABS, useServerPageStore, type ServerTab } from '../stores/page';
 import { useProvisionRunsStore } from '../stores/runs';
+import { servers } from '../composables/context';
 import ActivityTab from './ActivityTab.vue';
 import AuditTab from './AuditTab.vue';
+import BackupsPage from './BackupsPage.vue';
 import BackupsTab from './BackupsTab.vue';
 import ChangeSetSheet from './ChangeSetSheet.vue';
 import CronTab from './CronTab.vue';
@@ -38,10 +44,13 @@ import ServicesTab from './ServicesTab.vue';
 import SitesTab from './SitesTab.vue';
 import WorkersTab from './WorkersTab.vue';
 
-// The Server page (tab type `deploy.server`; design §4.1, plan PR 14): the Server's name, environment pill and address,
-// Refresh (the probe and the managed state again), then Overview, Provision (deploy Phase 3), Sites, PHP, Services,
-// Workers, Cron, Firewall, Backups, Heartbeats and Audit (deploy Phase 4), and Activity. The deploys workbench mounts it once per Server; a payload with a job opens
-// Activity at that job, and one with a provisioning run opens the Provision tab at that run, which it only reads.
+// The Server page (tab type `deploy.server`; design §4.1, plan PR 14; UI design pass v2, board OrbServer): the header
+// names the Server, whether it answered in a status line, its login and system as chips, and Run checks (the probe and
+// the managed state again) as the main action, with Edit in Settings in its ··· menu. Then Overview, Provision (deploy
+// Phase 3), Sites, PHP, Services, Workers, Cron, Firewall, Backups, Heartbeats and Audit (deploy Phase 4), and
+// Activity. The deploys workbench mounts it once per Server; a payload with a job opens Activity at that job, and one
+// with a provisioning run opens the Provision tab at that run, which it only reads. A payload with `section: 'backups'`
+// is an environment's Backups and heartbeats page instead (board OrbBackups).
 const props = defineProps<{ tab: TabOf<ServerPagePayload> }>();
 const { t } = useI18n();
 const page = useServerPageStore();
@@ -98,6 +107,18 @@ onBeforeUnmount(() => {
 });
 
 const server = computed(() => page.server);
+const backupsPage = computed(() => props.tab.payload.section === 'backups');
+/** Whether the Server answered its last read, in words and a tone. */
+const reach = computed(() => {
+  if (page.probeError) return { tone: 'danger' as const, text: t('deploy.server.reach.failed') };
+  if (page.probe) return { tone: 'success' as const, text: t('deploy.server.reach.ok') };
+  return { tone: 'neutral' as const, text: t('deploy.server.reach.reading') };
+});
+const canEdit = servers().commands.exists('settings.open');
+const editInSettings = (): void =>
+  void servers()
+    .commands.execute('settings.open', { section: 'servers' })
+    .catch(() => undefined);
 const address = computed(() =>
   server.value ? `${server.value.user}@${server.value.host}:${server.value.port}` : '',
 );
@@ -121,40 +142,71 @@ function refresh(): void {
 <template>
   <div class="flex min-h-0 flex-1 flex-col" data-testid="deploy.server">
     <EmptyState v-if="page.missing" :title="t('deploy.server.missing')" data-testid="deploy.server.missing" />
+    <BackupsPage v-else-if="backupsPage" :from="tab.payload.from ?? null" />
     <template v-else>
-      <header class="border-line flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-4 py-3">
-        <h2 class="text-title font-semibold" data-testid="deploy.server.name">{{ server?.name ?? '' }}</h2>
-        <EnvironmentBadge v-if="server" :environment="server.environment" :color="server.color" />
-        <span class="text-text-2 font-mono text-xs" data-testid="deploy.server.address">{{ address }}</span>
-        <span class="ml-auto flex items-center gap-2">
-          <span
-            v-if="probeOff"
-            class="text-text-3 text-xs"
-            data-testid="deploy.server.probe.disabledReason"
-            >{{ probeOff }}</span
-          >
-          <span v-if="page.probe" class="text-text-3 text-xs" data-testid="deploy.server.probedAt">{{
-            t('deploy.server.probedAt', { time: formatDateTime(page.probe.probedAt) })
-          }}</span>
-          <CommonButton
-            size="sm"
-            variant="outline"
-            :disabled-reason="probeOff"
-            data-testid="deploy.server.probe.refresh"
-            @click="refresh"
-          >
-            <RotateCw
-              class="size-3.5"
-              :class="page.probing ? 'animate-spin motion-reduce:animate-none' : ''"
-              aria-hidden="true"
-            />
-            {{ t('deploy.server.refresh') }}
-          </CommonButton>
-        </span>
-      </header>
+      <div class="shrink-0 px-6 pt-8 pb-2 sm:px-10">
+        <CommonPageHeader
+          :title="server?.name ?? ''"
+          :menu-label="t('deploy.server.menu', { server: server?.name ?? '' })"
+          data-testid="deploy.server.header"
+        >
+          <template #title>
+            <span data-testid="deploy.server.name">{{ server?.name ?? '' }}</span>
+          </template>
+          <template #status>
+            <div class="flex flex-wrap items-center gap-2">
+              <CommonStatusLine :tone="reach.tone" data-testid="deploy.server.reach">{{
+                reach.text
+              }}</CommonStatusLine>
+              <CommonBadge
+                variant="secondary"
+                class="font-mono font-normal"
+                data-testid="deploy.server.address"
+                >{{ address }}</CommonBadge
+              >
+              <CommonBadge v-if="page.probe?.os" variant="secondary" class="font-normal">{{
+                page.probe.os.pretty
+              }}</CommonBadge>
+              <EnvironmentBadge v-if="server" :environment="server.environment" :color="server.color" />
+              <span v-if="page.probe" class="text-text-3 text-xs" data-testid="deploy.server.probedAt">{{
+                t('deploy.server.probedAt', { time: formatDateTime(page.probe.probedAt) })
+              }}</span>
+            </div>
+            <p
+              v-if="probeOff"
+              class="text-text-3 mt-1 text-xs"
+              data-testid="deploy.server.probe.disabledReason"
+            >
+              {{ probeOff }}
+            </p>
+          </template>
+          <template #actions>
+            <CommonButton
+              :disabled-reason="probeOff"
+              data-testid="deploy.server.probe.refresh"
+              @click="refresh"
+            >
+              <RotateCw
+                class="size-3.5"
+                :class="page.probing ? 'animate-spin motion-reduce:animate-none' : ''"
+                aria-hidden="true"
+              />
+              {{ t('deploy.server.refresh') }}
+            </CommonButton>
+          </template>
+          <template #menu>
+            <CommonDropdownMenuItem
+              v-if="canEdit"
+              data-testid="deploy.server.edit"
+              @select="editInSettings"
+              >{{ t('deploy.server.edit') }}</CommonDropdownMenuItem
+            >
+          </template>
+        </CommonPageHeader>
+      </div>
       <p
         v-if="changesOff"
-        class="text-text-3 border-line shrink-0 border-b px-4 py-1.5 text-xs"
+        class="text-text-3 shrink-0 px-6 py-1.5 text-xs sm:px-10"
         role="status"
         data-testid="deploy.server.changes.disabledReason"
       >
@@ -165,7 +217,7 @@ function refresh(): void {
         class="flex min-h-0 flex-1 flex-col gap-0"
         @update:model-value="onTab"
       >
-        <CommonTabsList class="mx-4 mt-2 self-start">
+        <CommonTabsList class="mx-6 mt-2 self-start sm:mx-10">
           <CommonTabsTrigger
             v-for="name in SERVER_TABS"
             :key="name"
@@ -178,7 +230,7 @@ function refresh(): void {
           v-for="name in SERVER_TABS"
           :key="name"
           :value="name"
-          class="flex min-h-0 flex-1 flex-col overflow-auto"
+          class="flex min-h-0 flex-1 flex-col overflow-auto sm:px-6"
         >
           <component :is="SECTIONS[name]" />
         </CommonTabsContent>
