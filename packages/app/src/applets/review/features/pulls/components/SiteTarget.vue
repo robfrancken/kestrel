@@ -1,7 +1,16 @@
 <script setup lang="ts">
 import type { ReviewSession } from '@suite/contracts';
-import { Copy, Database, DatabaseBackup, ExternalLink, RefreshCw, RotateCcw } from '@lucide/vue';
-import { CommonButton, CommonProgress } from '@suite/ui-kit';
+import {
+  Check,
+  Copy,
+  Database,
+  DatabaseBackup,
+  ExternalLink,
+  GitBranch,
+  RefreshCw,
+  RotateCcw,
+} from '@lucide/vue';
+import { CommonBadge, CommonButton, CommonChip, CommonIconTile, CommonSpinner } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -12,8 +21,10 @@ import { useReviewStore } from '../stores/review';
 import { useSessionStore } from '../stores/session';
 import { useBranchSiteStore } from '../stores/site';
 
-// The target bar's branch site (review design §3.4, §4.1; WP 14.7): until the user presses Run in sites' dialog, a
-// line saying so; while sites sets the branch up, the step being run with its progress; a failed step's name with
+// The target card's branch site (review design §3.4, §4.1; WP 14.7; UI design pass v2, board AirRunLocal): until the
+// user presses Run in sites' dialog, a line saying so; while sites sets the branch up, "Setting up <branch>" with a bar
+// (done green, the step being run blue) and a dot per step (a tick done, a ring for the one running, grey to come), the
+// step in words for screen readers; a failed step's name with
 // Open in {applet.sites}, where its log is; once it serves, the URL with Open site. When the site serves another
 // commit than the tested one, Start over at the pull request's head (it asks first; the site goes on serving its
 // commit, which the helper says when that isn't the head), or (Phase 2 plan §3.4 item 4) Update the branch site to the
@@ -39,6 +50,16 @@ function openOrCopy(): void {
   else void store.copy(shown);
 }
 
+/** The create steps as dots: done before the running one, then it, then the rest. */
+const dots = computed(() => {
+  const shown = view.value;
+  if (shown.kind !== 'running') return [];
+  const at = CREATE_STEPS.indexOf(stepKind(shown.step));
+  return CREATE_STEPS.map((step, index) => ({
+    step,
+    state: at < 0 ? 'todo' : index < at ? 'done' : index === at ? 'now' : 'todo',
+  }));
+});
 const stepLabel = (step: string): string => {
   const kind = stepKind(step);
   return CREATE_STEPS.includes(kind)
@@ -62,17 +83,56 @@ const stepLabel = (step: string): string => {
         >{{ t('review.target.runLocally') }}</CommonButton
       >
     </template>
-    <template v-else-if="view.kind === 'running'">
-      <span class="text-text min-w-0 text-xs" role="status" data-testid="review.target.step">{{
+    <div v-else-if="view.kind === 'running'" class="grid w-full gap-3">
+      <div class="flex items-center gap-3">
+        <CommonIconTile applet="sites" :size="36"><GitBranch aria-hidden="true" /></CommonIconTile>
+        <div class="grid min-w-0 flex-1 gap-2">
+          <span class="text-text truncate text-sm font-semibold">{{
+            t('review.target.settingUp', { branch })
+          }}</span>
+          <div
+            class="bg-neutral-soft flex h-1.5 overflow-hidden rounded-full"
+            role="progressbar"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            :aria-valuenow="view.percent"
+            :aria-label="t('review.target.progress', { branch })"
+            data-testid="review.target.progress"
+          >
+            <span class="bg-success h-full" :style="{ width: `${view.percent}%` }" />
+            <span
+              v-if="view.percent < 100"
+              class="bg-info h-full"
+              :style="{ width: `${Math.max(4, Math.round(100 / CREATE_STEPS.length))}%` }"
+            />
+          </div>
+        </div>
+      </div>
+      <span class="sr-only" role="status" data-testid="review.target.step">{{
         t('review.target.running', { step: stepLabel(view.step) })
       }}</span>
-      <CommonProgress
-        class="h-1.5 min-w-24 flex-1"
-        :model-value="view.percent"
-        :aria-label="t('review.target.progress', { branch })"
-        data-testid="review.target.progress"
-      />
-    </template>
+      <ol class="flex flex-wrap items-center gap-x-4 gap-y-2" aria-hidden="true">
+        <li v-for="dot in dots" :key="dot.step" class="flex items-center gap-1.5 text-xs">
+          <span
+            v-if="dot.state === 'done'"
+            class="bg-success-soft text-success grid size-[18px] place-items-center rounded-full"
+            ><Check class="size-3" stroke-width="2.5"
+          /></span>
+          <CommonSpinner v-else-if="dot.state === 'now'" class="text-info size-[18px]" />
+          <span v-else class="border-line-strong size-[18px] rounded-full border-2" />
+          <span
+            :class="
+              dot.state === 'now'
+                ? 'text-text font-medium'
+                : dot.state === 'done'
+                  ? 'text-text-2'
+                  : 'text-text-3'
+            "
+            >{{ t(`review.target.short.${dot.step}`) }}</span
+          >
+        </li>
+      </ol>
+    </div>
     <span
       v-else-if="view.kind === 'failed' || view.kind === 'cancelled'"
       class="text-danger grid min-w-0 flex-1 gap-0.5 text-xs"
@@ -84,24 +144,32 @@ const stepLabel = (step: string): string => {
         view.detail
       }}</span>
     </span>
-    <template v-else-if="url !== null">
-      <span class="text-text min-w-0 flex-1 truncate font-mono text-xs" data-testid="review.target.value">{{
-        url
-      }}</span>
+    <div v-else-if="url !== null" class="flex w-full min-w-0 flex-wrap items-center gap-3">
+      <CommonIconTile tone="success" :size="36"><Check aria-hidden="true" /></CommonIconTile>
+      <div class="grid min-w-0 flex-1 gap-1">
+        <span class="flex min-w-0 items-center gap-2">
+          <span class="text-text truncate text-sm font-semibold" translate="no">{{ branch }}</span>
+          <CommonBadge tone="success" data-testid="review.target.serving">{{
+            t('review.target.serving')
+          }}</CommonBadge>
+        </span>
+        <CommonChip mono class="justify-self-start" :title="url" data-testid="review.target.value"
+          ><span class="truncate">{{ url }}</span></CommonChip
+        >
+      </div>
       <CommonButton
         v-if="targetAction(url) === 'open'"
-        size="xs"
         data-testid="review.target.openSite"
         @click="openOrCopy"
       >
         <ExternalLink class="size-3.5" aria-hidden="true" />
         {{ t('review.target.openSite') }}
       </CommonButton>
-      <CommonButton v-else variant="outline" size="xs" data-testid="review.target.copy" @click="openOrCopy">
+      <CommonButton v-else variant="outline" data-testid="review.target.copy" @click="openOrCopy">
         <Copy class="size-3.5" aria-hidden="true" />
         {{ t('review.target.copy') }}
       </CommonButton>
-    </template>
+    </div>
     <span
       v-else-if="view.kind === 'idle'"
       class="text-text-2 min-w-0 flex-1 text-xs"
@@ -111,7 +179,7 @@ const stepLabel = (step: string): string => {
     <CommonButton
       v-if="sites.site"
       variant="ghost"
-      size="xs"
+      size="sm"
       data-testid="review.target.openInSites"
       @click="sites.openInSites()"
       >{{ t('review.target.openInSites') }}</CommonButton
@@ -119,7 +187,7 @@ const stepLabel = (step: string): string => {
     <CommonButton
       v-if="!readOnly && sites.canReset() && view.kind !== 'running'"
       variant="ghost"
-      size="xs"
+      size="sm"
       data-testid="review.target.reset"
       @click="sites.resetDatabase()"
     >
@@ -128,8 +196,8 @@ const stepLabel = (step: string): string => {
     </CommonButton>
     <CommonButton
       v-if="sites.canOpenDatabase() && view.kind !== 'running'"
-      variant="ghost"
-      size="xs"
+      variant="outline"
+      size="sm"
       data-testid="review.target.openDatabase"
       @click="sites.openDatabase()"
     >
@@ -139,7 +207,7 @@ const stepLabel = (step: string): string => {
     <CommonButton
       v-if="!readOnly && view.kind !== 'running'"
       variant="ghost"
-      size="xs"
+      size="sm"
       data-testid="review.target.change"
       @click="emit('change')"
       >{{ t('review.target.change') }}</CommonButton

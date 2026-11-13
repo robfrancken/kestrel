@@ -66,8 +66,8 @@ import WindowStrip from './WindowStrip.vue';
 // the tester's Approve is on the head), new commits came (Phase 2 plan §3.1–§3.2, PR 9: what changed, and Update,
 // which keeps the results that still hold; Start over, which asks first, is in the menu), the checklist file is
 // invalid, or a preflight warning needs the tester.
-// While the session has nowhere to test yet and sites can run the pull request, Run locally is the main button and
-// Finish testing waits beside it, quiet; once there's an address, Finish testing is the main button again.
+// While the session has nowhere to test yet and sites can run the pull request, Run locally (a pick card across the
+// page) is the main thing to do and Finish testing waits, quiet; once there's an address, it's the main button again.
 const { t, locale } = useI18n();
 const shell = useShell();
 const ht = useHostText();
@@ -85,6 +85,11 @@ const readOnly = computed(() => session.value?.state === 'superseded');
 const plain = computed(() => session.value?.mode === 'product');
 /** No address to test at yet, and Run locally can give it one: the page's main action. */
 const runFirst = computed(() => session.value?.target.kind === 'none' && !readOnly.value && sites.canRun());
+/**
+ * Where it's tested goes across the page while there's nothing to test at yet or it's a branch site (board AirRunLocal),
+ * and beside the checklist once it's an address (board AirSession).
+ */
+const targetWide = computed(() => session.value?.target.kind !== 'url');
 
 /** The comparison with the session's head, once it is in. */
 const compared = computed(() => {
@@ -287,9 +292,6 @@ const finish = (): void => store.runCommand('review.finish');
             {{ session.explore ? t('review.explore.wrapUpOpen') : t('review.finish.open') }}
             <ShortcutHint command-id="review.finish" />
           </CommonButton>
-          <CommonButton v-if="runFirst" data-testid="review.target.runLocally" @click="sites.runLocally()">{{
-            t('review.target.runLocally')
-          }}</CommonButton>
         </template>
         <template #menu>
           <CommonDropdownMenuItem data-testid="review.session.copyLink" @select="sessions.copyLink()">{{
@@ -403,6 +405,7 @@ const finish = (): void => store.runCommand('review.finish');
           :counts="counts"
           data-testid="review.checklist.bar"
         />
+        <TargetBar v-if="targetWide" :session="session" />
         <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
           <div class="grid min-w-0 gap-4">
             <WindowStrip />
@@ -431,7 +434,7 @@ const finish = (): void => store.runCommand('review.finish');
                 <ResultBadges :counts="counts" prefix="review.session.count" />
               </div>
             </CommonCard>
-            <TargetBar :session="session" />
+            <TargetBar v-if="!targetWide" :session="session" />
             <FindingsSection :session="session" />
           </div>
         </div>

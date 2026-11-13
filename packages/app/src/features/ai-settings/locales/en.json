@@ -8,7 +8,7 @@
     "saveFailed": "Couldn't change the AI settings",
     "switch": {
       "label": "Use AI",
-      "description": "Off stops every request and network access; providers, keys and connections stay."
+      "description": "Off stops every request; keys stay"
     },
     "policy": {
       "heading": "What is sent",
@@ -134,6 +134,13 @@
     "limits": {
       "heading": "Limits",
       "invalid": "Enter a whole number from {min} to {max}."
+    },
+    "sees": {
+      "title": "AI sees only what you send",
+      "query": "a query",
+      "plan": "its plan",
+      "rows": "rows you pick",
+      "noPasswords": "never passwords"
     }
   },
   "settings": {
