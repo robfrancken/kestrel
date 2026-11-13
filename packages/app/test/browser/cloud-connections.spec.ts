@@ -41,7 +41,7 @@ test('fills, tests and saves a connection through an AWS SSM tunnel with AWS IAM
   await openApp(page, app, { errors });
   await newPostgres(page, 'orders-ssm');
 
-  await page.getByTestId('connections.cloud.tunnel.kind').selectOption('awsSsm');
+  await page.getByTestId('connections.cloud.tunnel.kind.awsSsm').click();
   await expect(page.getByTestId('connections.form.ssh.enabled')).toBeDisabled();
   await expect(page.getByTestId('connections.form.ssh.cloudNote')).toBeVisible();
   await expect(page.getByTestId('connections.cloud.ssm.remoteHost')).toHaveValue('db.internal');
@@ -51,7 +51,7 @@ test('fills, tests and saves a connection through an AWS SSM tunnel with AWS IAM
   await expect(page.getByTestId('connections.cloud.tools.aws')).toContainText('/opt/homebrew/bin/aws');
   await expect(page.getByTestId('connections.cloud.tools.sessionManagerPlugin')).toContainText('1.2.707.0');
 
-  await page.getByTestId('connections.cloud.signIn.kind').selectOption('awsRdsIam');
+  await page.getByTestId('connections.cloud.signIn.kind.awsRdsIam').click();
   await expect(page.getByTestId('connections.form.secret.dbPassword')).toHaveCount(0);
   await page.getByTestId('connections.form.more.toggle').click();
   await expect(page.getByTestId('connections.form.tls.mode')).toHaveValue('require');
@@ -81,7 +81,7 @@ test('fills a Kubernetes connection through the context, namespace and target pi
   await openApp(page, app, { errors });
   await newPostgres(page, 'orders-kube');
 
-  await page.getByTestId('connections.cloud.tunnel.kind').selectOption('kubernetes');
+  await page.getByTestId('connections.cloud.tunnel.kind.kubernetes').click();
   await expect(page.getByTestId('connections.cloud.kube.context')).toHaveValue('kind-dev');
   await expect(page.getByTestId('connections.cloud.tools.kubectl')).toContainText('1.34.1');
   await page.getByTestId('connections.cloud.kube.namespace').selectOption('data');
@@ -109,7 +109,7 @@ test('says how to get a missing Session Manager plugin', async ({ page }, testIn
   const errors: string[] = [];
   await openApp(page, app, { scenario: 'cloudToolsMissing', errors });
   await newPostgres(page, 'no-plugin');
-  await page.getByTestId('connections.cloud.tunnel.kind').selectOption('awsSsm');
+  await page.getByTestId('connections.cloud.tunnel.kind.awsSsm').click();
   const plugin = page.getByTestId('connections.cloud.tools.sessionManagerPlugin');
   await expect(plugin).toContainText("isn't installed");
   await expect(page.getByTestId('connections.cloud.tools.sessionManagerPlugin.install')).toBeVisible();

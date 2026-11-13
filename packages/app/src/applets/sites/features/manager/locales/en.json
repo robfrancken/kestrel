@@ -798,6 +798,10 @@
     "system": {
       "title": "System integration",
       "description": "Changes to this computer that {applet.sites} makes only when you turn them on. Each shows exactly what it writes and runs first, asks before it starts, and can be undone.",
+      "badge": {
+        "optIn": "Opt-in",
+        "undoable": "Every change can be undone"
+      },
       "loading": "Reading what is turned on…",
       "separator": " · ",
       "kind": {
@@ -829,9 +833,18 @@
         "systemStore": "Trusted in the system’s certificate store and the browsers’ own databases",
         "sysctl": "A system setting that lets programs use ports from 80"
       },
+      "chip": {
+        "resolverFile": "/etc/resolver/test",
+        "resolvedDropIn": "systemd-resolved",
+        "hostsBlock": "hosts file",
+        "userKeychain": "login keychain",
+        "userRootStore": "Windows certificate store",
+        "systemStore": "system certificate store",
+        "sysctl": "sysctl"
+      },
       "detail": {
         "names": "{names} | {n} names: {names}",
-        "fingerprint": "Certificate SHA-256 {fingerprint}",
+        "fingerprint": "SHA-256 {fingerprint}",
         "nss": "{n} browser database | {n} browser databases"
       },
       "problem": {

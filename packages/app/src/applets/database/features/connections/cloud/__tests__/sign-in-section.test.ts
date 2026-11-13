@@ -8,7 +8,7 @@ import {
   type,
   type TestApp,
 } from '#app/applets/database/features/connections/__tests__/helpers';
-import { chooseTunnel, input, newPostgres, optionValues, savedNamed } from './helpers';
+import { chooseTunnel, input, newPostgres, offered, savedNamed } from './helpers';
 import { off } from '#app/shell/__tests__/tooltip';
 
 // WP 5.19 PR 7 (plan §3.10): "Sign in with" a cloud identity instead of a password, and the field errors the core
@@ -23,7 +23,7 @@ afterEach(() => {
 const saveDisabled = (): boolean => off('connections.form.save');
 
 async function chooseSignIn(kind: 'password' | 'awsRdsIam' | 'azureEntra'): Promise<void> {
-  await type(input('connections.cloud.signIn.kind'), kind);
+  await click(`connections.cloud.signIn.kind.${kind}`);
   await settle(20);
 }
 
@@ -32,7 +32,7 @@ describe('the sign-in section', () => {
     app = await mountConnections();
     await newPostgres('iam-db');
     expect(input('connections.form.tls.mode').value).toBe('prefer');
-    expect(optionValues('connections.cloud.signIn.kind')).toEqual(['password', 'awsRdsIam', 'azureEntra']);
+    expect(offered('connections.cloud.signIn.kind')).toEqual(['password', 'awsRdsIam', 'azureEntra']);
     await chooseSignIn('awsRdsIam');
     expect(byTestId('connections.form.secret.dbPassword')).toBeNull();
     expect(byTestId('connections.form.passwordBySignIn')?.textContent).toContain('AWS IAM');
@@ -56,7 +56,7 @@ describe('the sign-in section', () => {
     await click('connections.form.engine.sqlite');
     expect(byTestId('connections.cloud.signIn.kind')).toBeNull();
     await click('connections.form.engine.mariadb');
-    expect(optionValues('connections.cloud.signIn.kind')).toEqual(['password', 'awsRdsIam']);
+    expect(offered('connections.cloud.signIn.kind')).toEqual(['password', 'awsRdsIam']);
   });
 
   it('Azure Entra ID moves TLS to verify-full', async () => {
