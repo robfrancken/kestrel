@@ -65,9 +65,12 @@
   --danger-soft: #fdeaea;
   --neutral: #52525b;
   --neutral-soft: #f0f0f2;
-  --info: #1d4ed8;
-  --info-soft: #eff6ff;
-  --warning-inverse: #fbbf24; /* amber on the primary fill: the action pill's icon */
+  /* Derived from the theme's own tokens, so every theme (and the raw-colour probe) colours them: information in the
+     theme's blue (chart-1, #1d4ed8 in Graphite Light) on 8% of itself, and the action pill's amber icon on the primary
+     fill, the theme's warning halfway to the primary's own text colour. */
+  --info: var(--chart-1);
+  --info-soft: color-mix(in srgb, var(--chart-1) 8%, transparent);
+  --warning-inverse: color-mix(in srgb, var(--warning) 50%, var(--primary-foreground));
   --shadow: #0a0a0c1f;
 
   /* Applet accents (UI design pass, principle 8): only for an applet's icon tiles, its charts and its selected icon. */
@@ -227,9 +230,7 @@
   --danger-soft: #f871711a;
   --neutral: #d4d4d8;
   --neutral-soft: #a1a1aa24;
-  --info: #93c5fd;
-  --info-soft: #60a5fa1a;
-  --warning-inverse: #b45309;
+  --info-soft: color-mix(in srgb, var(--chart-1) 12%, transparent);
   --shadow: #00000099;
 
   /* Applet accents (UI design pass, principle 8), lifted for the dark surface. */

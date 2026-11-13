@@ -32,7 +32,7 @@ test checks them (`expectWrapperDefaults`). Pass the prop, or a class, to overri
 
 The customized `CommonButton` and `CommonBadge` (marked `// customized`) draw their variants on the ladder: outline,
 secondary and ghost on `surface-3` and `line-strong`, and destructive as a soft danger fill (`src/lib/variants.ts`),
-never white on red. The customized `CommonCard` draws the v2 card of the UI design pass (§1b: radius 14 px, a
+never white on red. The customized `CommonCard` draws the v2 card of the UI design pass (§1b: the shape's card radius, a
 hairline ring and a soft shadow; `CARD_V2` in `src/lib/variants.ts`), and `CommonTabsList` takes `variant="segmented"`
 (a grey track with the current tab raised), which its `CommonTabsTrigger`s follow; without it, tabs keep the defaults
 above. The customized `CommonAlertDialogCancel` is the secondary soft-grey button at the small size, the look every
