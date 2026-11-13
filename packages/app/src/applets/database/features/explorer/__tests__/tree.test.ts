@@ -478,3 +478,31 @@ describe('group rows', () => {
     expect(count?.className).toContain('text-[calc(var(--suite-ui-font-size)*11.5/13)]');
   });
 });
+
+// UI design pass v2, board NebTable: with one schema or database, a kind's group is a "Tables · 27" heading over flat
+// rows; with several schemas the tree nests as before. Either way it stays the same tree, with the same keys.
+describe('the flat tree', () => {
+  it('heads one database’s tables "Tables · N" and lines them up with it', async () => {
+    app = await mountExplorer();
+    await openInExplorer(app, CONNECTION_IDS.localSqlite);
+    await eventually(() =>
+      expect(
+        document.querySelector('[data-testid$=".table"][data-testid^="explorer.node.group."]'),
+      ).not.toBeNull(),
+    );
+    const group = document.querySelector<HTMLElement>(
+      '[data-testid^="explorer.node.group."][data-testid$=".table"]',
+    )!;
+    expect(group.textContent?.trim()).toMatch(/^Tables · \d+$/);
+    expect(group.getAttribute('role')).toBe('treeitem');
+    const table = document.querySelector<HTMLElement>('[data-testid^="explorer.node.table."]')!;
+    expect(table.style.paddingLeft).toBe('8px');
+  });
+
+  it('keeps the nesting with several schemas', async () => {
+    app = await mountExplorer();
+    await openInExplorer(app, CONNECTION_IDS.prodEu);
+    await waitFor('explorer.node.group.public.table');
+    expect(byTestId('explorer.node.group.public.table')?.textContent).not.toContain('·');
+  });
+});

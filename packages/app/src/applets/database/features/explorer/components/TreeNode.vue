@@ -23,8 +23,10 @@ import { highlightRuns } from '../composables/filter';
 import { moreLabel, type TreeRow } from '../composables/tree-model';
 
 // One row of the object tree (WAI-ARIA treeitem). A plain component: the tree passes everything in, so rows hold
-// no watchers of their own (spec 03 §12).
-const props = defineProps<{ row: TreeRow; selected: boolean; size: number }>();
+// no watchers of their own (spec 03 §12). In a flat tree (one schema or database, so no scope rows; UI design pass
+// v2, board NebTable) a kind's group is a small grey heading ("Tables · 27") and its objects are flat rows under it,
+// the selected one raised in white; with several schemas the tree nests as before.
+const props = defineProps<{ row: TreeRow; selected: boolean; size: number; flat?: boolean }>();
 const { t } = useI18n();
 
 const ICONS: Partial<Record<ObjectKind, Component>> = {
@@ -58,6 +60,10 @@ const expandable = computed(
     (props.row.type === 'object' && props.row.expandable),
 );
 const open = computed(() => ('open' in props.row ? props.row.open : false));
+/** A top-level kind group in a flat tree: drawn as a section heading. */
+const heading = computed(() => props.flat === true && props.row.type === 'group' && props.row.depth === 0);
+/** How far the row is indented: in a flat tree its objects line up with the heading. */
+const indent = computed(() => 8 + Math.max(0, props.row.depth - (props.flat ? 1 : 0)) * 12);
 const runs = computed(() =>
   props.row.type === 'object' ? highlightRuns(props.row.node.ref.name, props.row.highlights) : [],
 );
@@ -73,26 +79,46 @@ const runs = computed(() =>
     :aria-disabled="kind === null && row.type !== 'error' && row.type !== 'more' ? true : undefined"
     class="flex cursor-default items-center gap-1.5 pr-2 text-sm select-none"
     :class="
-      selected
-        ? 'bg-accent text-text font-semibold'
-        : [row.type === 'scope' ? 'text-text-2 font-medium' : 'text-text-2', 'hover:bg-accent']
+      heading
+        ? 'group text-text-3 hover:text-text-2 text-[calc(var(--suite-ui-font-size)*11.5/14)] font-medium'
+        : flat
+          ? [
+              'mx-1 rounded-[9px]',
+              selected
+                ? 'bg-background text-text font-medium shadow-[0_0_0_1px_var(--border),0_1px_2px_var(--line-faint)] dark:bg-surface-3'
+                : 'text-text-2 hover:bg-surface-3 hover:text-text',
+            ]
+          : selected
+            ? 'bg-accent text-text font-semibold'
+            : [row.type === 'scope' ? 'text-text-2 font-medium' : 'text-text-2', 'hover:bg-accent']
     "
-    :style="{ height: `${size}px`, paddingLeft: `${8 + row.depth * 12}px` }"
+    :style="{ height: `${size}px`, paddingLeft: `${indent}px` }"
     :data-testid="`explorer.node.${row.id}`"
   >
     <ChevronRight
+      v-if="!heading && !(flat && !expandable)"
       class="size-3.5 shrink-0 transition-transform motion-reduce:transition-none"
       :class="[expandable ? '' : 'invisible', open ? 'rotate-90' : '']"
     />
     <component
       :is="ICONS[kind]"
-      v-if="kind && ICONS[kind]"
+      v-if="!heading && kind && ICONS[kind]"
       class="size-[13px] shrink-0"
       :class="selected ? 'text-accent-strong' : 'text-text-2'"
     />
     <template v-if="row.type === 'scope'">
       <span class="truncate">{{ row.scope.label }}</span>
       <CommonSpinner v-if="row.loading" class="ml-auto size-3" />
+    </template>
+    <template v-else-if="heading && row.type === 'group'">
+      <span class="truncate">{{
+        t('explorer.groupHeading', { kind: t(`explorer.kind.${row.kind}`), n: numbers.format(row.count) })
+      }}</span>
+      <ChevronRight
+        class="ml-auto size-3 shrink-0 opacity-0 transition-transform group-hover:opacity-100 motion-reduce:transition-none"
+        :class="open ? 'rotate-90' : ''"
+        aria-hidden="true"
+      />
     </template>
     <template v-else-if="row.type === 'group'">
       <span class="truncate">{{ t(`explorer.kind.${row.kind}`) }}</span>

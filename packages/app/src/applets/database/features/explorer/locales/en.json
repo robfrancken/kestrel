@@ -107,6 +107,7 @@
       "title": "Open",
       "label": "Open tabs",
       "unsaved": "{title}, {count} unsaved change | {title}, {count} unsaved changes"
-    }
+    },
+    "groupHeading": "{kind} · {n}"
   }
 }

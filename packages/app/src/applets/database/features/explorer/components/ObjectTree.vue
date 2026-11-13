@@ -44,6 +44,8 @@ const rows = computed<TreeRow[]>(() =>
     extra: store.searchHits,
   }),
 );
+/** One schema or database, so no scope rows: its kinds draw as headings over flat rows (UI design pass v2, NebTable). */
+const flat = computed(() => !rows.value.some((row) => row.type === 'scope'));
 // A filter that matches nothing leaves at most the rows of scopes it hasn't loaded: say so, and offer to clear it.
 const noMatch = computed(
   () =>
@@ -356,6 +358,7 @@ function runEntry(command: string, args: unknown): void {
               :row="rows[item.index] as TreeRow"
               :selected="isSelected(rows[item.index])"
               :size="rowHeight"
+              :flat="flat"
             />
           </div>
         </div>
