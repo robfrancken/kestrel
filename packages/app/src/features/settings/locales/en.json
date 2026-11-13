@@ -177,35 +177,37 @@
       "editor": {
         "fontFamily": {
           "label": "Font",
-          "description": "Any monospaced font on this computer; empty uses Geist Mono."
+          "description": "Empty uses Geist Mono"
         },
         "fontSize": {
           "label": "Size",
-          "description": "In pixels."
+          "description": "",
+          "unit": "px"
         },
         "tabSize": {
           "label": "Tab width",
-          "description": "Spaces per tab, and how far Format SQL indents."
+          "description": "Also how Format SQL indents",
+          "unit": "spaces"
         },
         "lineNumbers": {
           "label": "Line numbers",
-          "description": "A number beside each line, for errors that name one."
+          "description": "For errors that name one"
         },
         "wordWrap": {
           "label": "Wrap long lines",
-          "description": "Instead of scrolling sideways."
+          "description": "Instead of scrolling sideways"
         },
         "autocomplete": {
           "label": "Suggestions",
-          "description": "Tables, columns and keywords as you type."
+          "description": "Tables, columns, keywords"
         },
         "keyBindings": {
           "label": "Keys",
-          "description": "Standard, or Vim keys in the SQL editor."
+          "description": "In the SQL editor"
         },
         "formatKeywordCase": {
-          "label": "Format keywords as",
-          "description": "When you format SQL."
+          "label": "Keywords",
+          "description": "When formatting SQL"
         }
       },
       "grid": {
@@ -242,11 +244,12 @@
         },
         "stopOnError": {
           "label": "Stop at the first error",
-          "description": "Otherwise the rest of the script still runs."
+          "description": "Else the rest still runs"
         },
         "statementTimeoutSeconds": {
           "label": "Time limit",
-          "description": "Seconds before a statement is cancelled; 0 means never.",
+          "description": "0 means never",
+          "unit": "seconds",
           "details": "Applies to every connection. With 0, statements run until they finish or the server stops them. A lower limit applies from the next statement; a higher one, or 0, applies to sessions opened after the change."
         },
         "confirmCloseWithTransaction": {

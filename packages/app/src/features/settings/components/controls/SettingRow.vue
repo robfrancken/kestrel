@@ -39,6 +39,8 @@ const PICKERS: Partial<Record<SettingKey, Component>> = { 'shell.editorCommand':
 const INLINE: Partial<Record<SettingKey, Component>> = {
   'appearance.theme': SegmentedControl,
   'appearance.density': SegmentedControl,
+  'editor.keyBindings': SegmentedControl,
+  'editor.formatKeywordCase': SegmentedControl,
 };
 const picker = PICKERS[props.settingKey];
 const inline = INLINE[props.settingKey];
@@ -77,6 +79,7 @@ const resetTip = computed(() =>
           :invalid="setting.error.value !== null"
           :aria-labelledby="inline ? labelId : undefined"
           :aria-describedby="describedBy"
+          :unit="inline ? undefined : text.unit(settingKey) || undefined"
           @update="setting.apply($event)"
         />
         <div

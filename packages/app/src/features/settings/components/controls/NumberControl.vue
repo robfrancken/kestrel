@@ -2,7 +2,7 @@
 import { CommonInput } from '@suite/ui-kit';
 import { shallowRef, watch } from 'vue';
 
-// number → number input with its range (WP 2.7 item 2). Applies on change (Enter or leaving the field); a rejected
+// number → number input with its range (WP 2.7 item 2), and its unit after it when it has one (Settings v2). Applies on change (Enter or leaving the field); a rejected
 // value stays in the field so it can be corrected.
 const props = defineProps<{
   id: string;
@@ -11,6 +11,8 @@ const props = defineProps<{
   min: number | null;
   max: number | null;
   invalid?: boolean;
+  /** Its unit, in grey after it (Settings v2: "13 px"). */
+  unit?: string;
 }>();
 const emit = defineEmits<{ update: [value: string] }>();
 const text = shallowRef('');
@@ -30,17 +32,20 @@ watch(
 </script>
 
 <template>
-  <CommonInput
-    :id="id"
-    :model-value="text"
-    type="number"
-    inputmode="numeric"
-    :min="min ?? undefined"
-    :max="max ?? undefined"
-    :aria-invalid="invalid ? 'true' : undefined"
-    :data-testid="testid"
-    class="w-36"
-    @update:model-value="onInput"
-    @change="onChange"
-  />
+  <span class="inline-flex items-center gap-2">
+    <CommonInput
+      :id="id"
+      :model-value="text"
+      type="number"
+      inputmode="numeric"
+      :min="min ?? undefined"
+      :max="max ?? undefined"
+      :aria-invalid="invalid ? 'true' : undefined"
+      :data-testid="testid"
+      :class="unit ? 'w-24' : 'w-36'"
+      @update:model-value="onInput"
+      @change="onChange"
+    />
+    <span v-if="unit" class="text-text-3 text-xs" data-slot="number-unit">{{ unit }}</span>
+  </span>
 </template>
