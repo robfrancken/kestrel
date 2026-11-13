@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { isUntrustedBranchRun, type BranchDatabaseMode } from '@suite/contracts';
+import { GitBranch, Play } from '@lucide/vue';
 import {
   CommonButton,
   CommonDialog,
@@ -8,6 +9,7 @@ import {
   CommonDialogFooter,
   CommonDialogHeader,
   CommonDialogTitle,
+  CommonIconTile,
   CommonInput,
   CommonLabel,
   CommonMoreFold,
@@ -27,9 +29,9 @@ import BranchDatabaseCard from './BranchDatabaseCard.vue';
 import BranchPlanView from './BranchPlanView.vue';
 import BranchProgress from './BranchProgress.vue';
 
-// The Run branch dialog (local sites design §9, §11.1; WP 13.12a; UI-6 board "OutBranch"), also for a branch site's
-// Reset database and Remove, and for an update when the branch runs already (it keeps its database, so there is no
-// database choice): the ref field (a branch, origin/<branch> or a pull request, with the Project's branches
+// The Run branch dialog (local sites design §9, §11.1; WP 13.12a; UI-6 board "OutBranch", v2: its tile, grey section
+// labels, the database cards with their tiles), also for a branch site's Reset database and Remove, and for an
+// update when the branch runs already (it keeps its database, so there is no database choice): the ref field (a branch, origin/<branch> or a pull request, with the Project's branches
 // suggested), the database as two cards with the rest under More, where it will open, the plan the core built, and
 // Run, the one primary button, which applies that plan by its id. Opening it runs nothing. Once Run is pressed the
 // dialog follows the run; closing it leaves the run going.
@@ -131,14 +133,21 @@ function showSite(): void {
 <template>
   <CommonDialog :open="branch.open" @update:open="(next: boolean) => !next && branch.close()">
     <CommonDialogContent v-if="branch.open" class="sm:max-w-[540px]" data-testid="sites.branch.dialog">
-      <CommonDialogHeader>
-        <CommonDialogTitle>{{ title }}</CommonDialogTitle>
-        <CommonDialogDescription>{{ description }}</CommonDialogDescription>
+      <CommonDialogHeader class="flex-row items-start gap-3 text-left">
+        <CommonIconTile applet="sites" :size="40"><GitBranch aria-hidden="true" /></CommonIconTile>
+        <div class="grid min-w-0 gap-1">
+          <CommonDialogTitle>{{ title }}</CommonDialogTitle>
+          <CommonDialogDescription>{{ description }}</CommonDialogDescription>
+        </div>
       </CommonDialogHeader>
       <div class="-mx-1 grid max-h-[60vh] min-w-0 gap-5 overflow-auto px-1">
         <form v-if="form && branch.run === null" class="grid gap-5" @submit.prevent>
           <div class="grid gap-2">
-            <CommonLabel for="sites-branch-branch">{{ t('sites.branch.branch') }}</CommonLabel>
+            <CommonLabel
+              for="sites-branch-branch"
+              class="text-text-3 text-xs font-medium tracking-wide uppercase"
+              >{{ t('sites.branch.branch') }}</CommonLabel
+            >
             <CommonInput
               id="sites-branch-branch"
               :model-value="form.text"
@@ -183,7 +192,9 @@ function showSite(): void {
             </p>
           </div>
           <div v-if="kind !== 'update'" class="grid gap-2">
-            <p id="sites-branch-database" class="text-sm font-medium">{{ t('sites.branch.database') }}</p>
+            <p id="sites-branch-database" class="text-text-3 text-xs font-medium tracking-wide uppercase">
+              {{ t('sites.branch.database') }}
+            </p>
             <CommonRadioCardGroup
               :model-value="form.database"
               aria-labelledby="sites-branch-database"
@@ -236,6 +247,7 @@ function showSite(): void {
             @click="branch.apply()"
           >
             <CommonSpinner v-if="branch.applying" class="size-3.5" aria-hidden="true" />
+            <Play v-else-if="kind === 'create' || kind === 'update'" class="size-3.5" aria-hidden="true" />
             {{ runLabel }}
           </CommonButton>
         </template>

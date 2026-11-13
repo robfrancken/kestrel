@@ -9,6 +9,7 @@ import {
   CommonAlertDialogHeader,
   CommonAlertDialogTitle,
   CommonButton,
+  CommonIconTile,
   CommonRadioGroup,
   CommonRadioGroupItem,
 } from '@suite/ui-kit';
@@ -55,7 +56,7 @@ function confirmRemove(): void {
       </p>
       <CommonRadioGroup
         :model-value="defaultProviderId ?? undefined"
-        class="border-line divide-line gap-0 divide-y rounded-lg border"
+        class="divide-line-faint bg-background dark:bg-card gap-0 divide-y rounded-[14px] shadow-[0_0_0_1px_var(--border)]"
         @update:model-value="(id) => typeof id === 'string' && emit('setDefault', id)"
       >
         <div
@@ -118,16 +119,22 @@ function confirmRemove(): void {
     </template>
     <div class="flex flex-col gap-2">
       <h5 class="text-text-2 text-xs font-medium">{{ t('ai-settings.providers.add') }}</h5>
-      <div class="flex flex-wrap gap-2">
+      <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <CommonButton
           v-for="preset in PRESETS"
           :key="preset.id"
-          size="sm"
           variant="outline"
+          class="h-auto justify-start gap-2.5 px-3 py-2.5"
           :data-testid="`ai-settings.add.${preset.id}`"
           @click="emit('add', preset.id)"
         >
-          <Plus />{{ t(`ai-settings.preset.${preset.id}.name`) }}
+          <CommonIconTile :size="30"
+            ><span class="text-xs font-semibold" aria-hidden="true">{{
+              t(`ai-settings.preset.${preset.id}.name`).charAt(0)
+            }}</span></CommonIconTile
+          >
+          <span class="min-w-0 truncate">{{ t(`ai-settings.preset.${preset.id}.name`) }}</span>
+          <Plus class="text-text-3 ml-auto" aria-hidden="true" />
         </CommonButton>
       </div>
     </div>

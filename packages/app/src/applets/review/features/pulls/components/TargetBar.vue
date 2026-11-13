@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { repoSlug, TargetUrlSchema, type ReviewSession } from '@suite/contracts';
-import { Copy, ExternalLink, Eye, Globe } from '@lucide/vue';
-import { CommonButton, CommonCard, CommonInput } from '@suite/ui-kit';
+import { Copy, ExternalLink, Eye, FolderOpen, Globe, Link } from '@lucide/vue';
+import { CommonButton, CommonCard, CommonIconTile, CommonInput } from '@suite/ui-kit';
 import { computed, nextTick, shallowRef, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -13,7 +13,9 @@ import { useBranchSiteStore } from '../stores/site';
 import { useReviewWindowStore } from '../stores/window';
 import SiteTarget from './SiteTarget.vue';
 
-// The target card (review design §4.1; UI design pass v2, board AirSession): "Testing on", where the tester tests. Run locally (WP 14.7) is the page header's main button
+// The target card (review design §4.1; UI design pass v2, boards AirSession and AirRunLocal): "Testing on", where the
+// tester tests; with none yet, "Where are you testing?" and the ways to answer as pick cards (Run locally, or Open a
+// project folder… without a Project, and Test at a URL…). Run locally (WP 14.7) is the page header's main button
 // while there's no target (SessionPanel); it needs sites to register sites.runBranch and a Project for the
 // repository: without one the bar offers Open folder as Project….
 // Test at a URL… is the standalone path (§2.1): the URL, Open (what main opens: https, or a local site over http;
@@ -38,6 +40,11 @@ const openProjectTip = computed(() =>
     ? t('review.target.openProjectTip', { repository: repoSlug(store.repository) })
     : t('review.target.openProjectTipAny'),
 );
+/** No target yet and not typing one: "Where are you testing?" with the ways to answer. */
+const choosing = computed(() => !editing.value && props.session.target.kind === 'none');
+// A way to answer it: a card with a tile, a title and one line, as the board's pick cards.
+const PICK =
+  'focus-visible:ring-ring bg-background hover:bg-surface-2 flex items-center gap-3 rounded-[12px] p-3.5 text-left shadow-[0_0_0_1px_var(--border)] outline-none focus-visible:ring-2 dark:bg-card';
 const canOpenWindow = computed(
   () =>
     !editing.value && windows.browser === null && opensInWindow(props.session, sites.view.kind === 'serving'),
@@ -70,8 +77,21 @@ function onKeydown(event: KeyboardEvent): void {
 
 <template>
   <CommonCard class="flex-row flex-wrap items-center gap-2 px-4 py-4" data-testid="review.target">
-    <h3 class="text-text w-full pb-1 font-semibold">{{ t('review.target.heading') }}</h3>
-    <Globe class="text-text-3 size-3.5 shrink-0" aria-hidden="true" />
+    <h3
+      v-if="choosing"
+      class="text-text-3 w-full pb-1 text-xs font-medium tracking-[0.04em] uppercase"
+      data-testid="review.target.choose"
+    >
+      {{ t('review.target.none') }}
+    </h3>
+    <h3 v-else-if="session.target.kind !== 'site' || editing" class="text-text w-full pb-1 font-semibold">
+      {{ t('review.target.heading') }}
+    </h3>
+    <Globe
+      v-if="!choosing && session.target.kind !== 'site'"
+      class="text-text-3 size-3.5 shrink-0"
+      aria-hidden="true"
+    />
     <template v-if="editing">
       <label for="review-target-url" class="sr-only">{{ t('review.target.urlLabel') }}</label>
       <CommonInput
@@ -145,23 +165,44 @@ function onKeydown(event: KeyboardEvent): void {
       :read-only="readOnly"
       @change="edit"
     />
-    <template v-else>
-      <span class="text-text-2 min-w-0 flex-1 text-xs">{{ t('review.target.none') }}</span>
+    <div v-else class="grid w-full gap-3 sm:grid-cols-2">
       <template v-if="!readOnly">
-        <CommonButton
-          v-if="!sites.canRun() && sites.available()"
-          variant="outline"
-          size="sm"
+        <button
+          v-if="sites.canRun()"
+          type="button"
+          :class="PICK"
+          data-testid="review.target.runLocally"
+          @click="sites.runLocally()"
+        >
+          <CommonIconTile applet="sites" :size="36"><Globe aria-hidden="true" /></CommonIconTile>
+          <span class="grid min-w-0 gap-0.5">
+            <span class="text-text text-sm font-medium">{{ t('review.target.runLocally') }}</span>
+            <span class="text-text-3 text-xs">{{ t('review.target.runLocallyHint') }}</span>
+          </span>
+        </button>
+        <button
+          v-else-if="sites.available()"
+          type="button"
+          :class="PICK"
           :title="openProjectTip"
           data-testid="review.target.openProject"
           @click="sites.openProject()"
-          >{{ t('review.target.openProject') }}</CommonButton
         >
-        <CommonButton variant="outline" size="sm" data-testid="review.target.url" @click="edit">{{
-          t('review.target.testAtUrl')
-        }}</CommonButton>
+          <CommonIconTile applet="sites" :size="36"><FolderOpen aria-hidden="true" /></CommonIconTile>
+          <span class="grid min-w-0 gap-0.5">
+            <span class="text-text text-sm font-medium">{{ t('review.target.openProject') }}</span>
+            <span class="text-text-3 text-xs">{{ openProjectTip }}</span>
+          </span>
+        </button>
+        <button type="button" :class="PICK" data-testid="review.target.url" @click="edit">
+          <CommonIconTile :size="36"><Link aria-hidden="true" /></CommonIconTile>
+          <span class="grid min-w-0 gap-0.5">
+            <span class="text-text text-sm font-medium">{{ t('review.target.testAtUrl') }}</span>
+            <span class="text-text-3 text-xs">{{ t('review.target.testAtUrlHint') }}</span>
+          </span>
+        </button>
       </template>
-    </template>
+    </div>
     <CommonButton
       v-if="canOpenWindow"
       variant="outline"
