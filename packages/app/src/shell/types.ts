@@ -493,7 +493,7 @@ export interface SearchItem {
 export interface SearchSourceDefinition {
   /** Unique, such as `database.connections`. */
   id: string;
-  /** The applet it belongs to: its accent tints the rows and its name labels them. */
+  /** The applet it belongs to: its name labels the rows. */
   applet: string;
   icon: Component;
   /** The things, read each time the palette opens. A source that fails lists nothing. */

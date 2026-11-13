@@ -55,7 +55,7 @@ const lists = computed(() => {
   <CommonListCard :title="t('deploy.run.investigate.title')" data-testid="deploy.run.investigate">
     <CommonListRow v-if="database" :title="t('deploy.run.investigate.databaseRow')">
       <template #lead>
-        <CommonIconTile :size="32" applet="database"><Database aria-hidden="true" /></CommonIconTile>
+        <CommonIconTile :size="32"><Database aria-hidden="true" /></CommonIconTile>
       </template>
       <template #trailing>
         <CommonButton
@@ -69,7 +69,7 @@ const lists = computed(() => {
     </CommonListRow>
     <CommonListRow v-if="scratchpad" :title="t('deploy.run.investigate.scratchpadRow')">
       <template #lead>
-        <CommonIconTile :size="32" applet="code"><SquareTerminal aria-hidden="true" /></CommonIconTile>
+        <CommonIconTile :size="32"><SquareTerminal aria-hidden="true" /></CommonIconTile>
       </template>
       <template #trailing>
         <CommonButton

@@ -9,7 +9,7 @@ import { CommonStatTile } from '.';
 describe('CommonStatTile', () => {
   it('shows the number, the label and what goes under them, with the icon in its tile', () => {
     const tile = mount(CommonStatTile, {
-      props: { value: 3, label: 'Databases', applet: 'database' },
+      props: { value: 3, label: 'Databases' },
       attrs: { 'data-testid': 'home.stat.database' },
       slots: { icon: () => h('svg', { class: 'probe' }), default: () => 'All reachable' },
     });
@@ -19,7 +19,7 @@ describe('CommonStatTile', () => {
     expect(tile.get('[data-slot="stat-tile-label"]').text()).toBe('Databases');
     expect(tile.get('[data-slot="stat-tile-extra"]').text()).toBe('All reachable');
     const iconTile = tile.get('[data-slot="icon-tile"]');
-    expect(iconTile.attributes('data-applet')).toBe('database');
+    expect(iconTile.attributes('data-tone')).toBe('neutral');
     expect(iconTile.find('svg.probe').exists()).toBe(true);
   });
 

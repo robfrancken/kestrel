@@ -74,7 +74,7 @@ const tinker = computed(() => available(tinkerOf(props.site), (id) => ctx.comman
   <div class="grid gap-4">
     <CommonPageHeader :menu-label="t('sites.header.more', { name: site.name })" data-testid="sites.header">
       <template #lead>
-        <CommonIconTile applet="sites" :size="44"><Globe aria-hidden="true" /></CommonIconTile>
+        <CommonIconTile :size="44"><Globe aria-hidden="true" /></CommonIconTile>
       </template>
       <template #title>
         <span

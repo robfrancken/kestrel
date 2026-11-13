@@ -282,7 +282,6 @@ const links = computed(() => {
             :value="counts.total - counts.left"
             :max="counts.total"
             :size="52"
-            applet="review"
             :aria-label="resultsLabel(counts, t, locale)"
           />
           <div class="grid min-w-0 flex-1 gap-2.5">

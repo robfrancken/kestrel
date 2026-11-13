@@ -52,14 +52,14 @@ describe('CommonEmptyState', () => {
     expect(panel.get('h3').classes()).toContain('text-title');
   });
 
-  // Board PatEmpty v2: a 52px tile in the applet's accent and the applet's name lead it.
+  // Board PatEmpty v2: a 52px grey tile and the applet's name lead it (no colour per applet, principle 8).
   it('leads with the tile and the applet name when given', () => {
     const empty = mount(CommonEmptyState, {
-      props: { title: 'No databases yet', applet: 'database', eyebrow: 'Databases' },
+      props: { title: 'No databases yet', eyebrow: 'Databases' },
       slots: { icon: () => h('svg') },
     });
     const tile = empty.get('[data-slot="icon-tile"]');
-    expect(tile.attributes('data-applet')).toBe('database');
+    expect(tile.attributes('data-tone')).toBe('neutral');
     expect(tile.attributes('style')).toContain('width: 52px');
     expect(empty.get('[data-slot="empty-state-eyebrow"]').text()).toBe('Databases');
     expect(

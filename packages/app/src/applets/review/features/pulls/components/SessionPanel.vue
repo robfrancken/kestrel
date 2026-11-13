@@ -205,7 +205,7 @@ const finish = (): void => store.runCommand('review.finish');
         data-testid="review.session.header"
       >
         <template #lead>
-          <CommonIconTile applet="review" :size="44">
+          <CommonIconTile :size="44">
             <Search v-if="session?.explore" aria-hidden="true" />
             <GitPullRequest v-else aria-hidden="true" />
           </CommonIconTile>
@@ -424,7 +424,6 @@ const finish = (): void => store.runCommand('review.finish');
                 :value="counts.total - counts.left"
                 :max="counts.total"
                 :size="52"
-                applet="review"
                 :aria-label="resultsLabel(counts, t, locale)"
               />
               <div class="grid min-w-0 gap-1.5">

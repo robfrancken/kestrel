@@ -206,7 +206,7 @@ describe('the notifications list', () => {
     await openList();
     expect(byTestId('notifications.popover')?.className).toContain('w-[400px]');
     const row = byTestId(`notifications.item.${failed.id}`);
-    expect(row?.querySelector('[data-slot="icon-tile"]')?.getAttribute('data-applet')).toBe('database');
+    expect(row?.querySelector('[data-slot="icon-tile"]')?.getAttribute('data-tone')).toBe('neutral');
     expect(byTestId(`notifications.item.${failed.id}.unread`)).not.toBeNull();
     expect(byTestId(`notifications.item.${failed.id}.level`)?.textContent?.trim()).toBe('Failed');
     expect(row?.querySelector('.font-mono')?.textContent).toBe('pg_dump: timeout');

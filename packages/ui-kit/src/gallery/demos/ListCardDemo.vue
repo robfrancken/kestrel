@@ -15,7 +15,7 @@ import { CommonProgressRing } from '#ui-kit/common/progress-ring';
       <li>
         <CommonListRow title="orders" interactive>
           <template #lead>
-            <CommonIconTile applet="database"><Database aria-hidden="true" /></CommonIconTile>
+            <CommonIconTile><Database aria-hidden="true" /></CommonIconTile>
           </template>
           <template #meta>
             <CommonChip>staging-shop</CommonChip>
@@ -26,11 +26,11 @@ import { CommonProgressRing } from '#ui-kit/common/progress-ring';
       <li>
         <CommonListRow title="#128 Add bulk refunds">
           <template #lead
-            ><CommonIconTile applet="review"><Database aria-hidden="true" /></CommonIconTile
+            ><CommonIconTile><Database aria-hidden="true" /></CommonIconTile
           ></template>
           <template #meta><CommonBadge tone="success">Passed</CommonBadge></template>
           <template #trailing>
-            <CommonProgressRing :value="3" :max="7" applet="review" aria-label="3 of 7 steps" />
+            <CommonProgressRing :value="3" :max="7" aria-label="3 of 7 steps" />
           </template>
         </CommonListRow>
       </li>

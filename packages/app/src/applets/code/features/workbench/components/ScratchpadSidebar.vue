@@ -118,7 +118,7 @@ function newScratchpad(): void {
         >
           <History
             class="size-[15px] shrink-0"
-            :class="ui.pastRuns ? 'text-applet-code' : 'text-text-3'"
+            :class="ui.pastRuns ? 'text-accent-strong' : 'text-text-3'"
             aria-hidden="true"
           />
           <span class="min-w-0 flex-1 truncate">{{ t('code.sidebar.runLog') }}</span>

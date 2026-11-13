@@ -9,17 +9,17 @@ import { CommonStatTile } from '#ui-kit/common/stat-tile';
 
 <template>
   <div class="flex max-w-[720px] flex-wrap gap-3 [&>*]:min-w-[150px] [&>*]:flex-1">
-    <CommonStatTile :value="3" label="Databases" applet="database" interactive>
+    <CommonStatTile :value="3" label="Databases" interactive>
       <template #icon><Database aria-hidden="true" /></template>
       <CommonBadge tone="success">All reachable</CommonBadge>
     </CommonStatTile>
-    <CommonStatTile :value="2" label="Pull requests" applet="review">
+    <CommonStatTile :value="2" label="Pull requests">
       <template #icon><GitPullRequest aria-hidden="true" /></template>
       <CommonChip mono>shop.localhost</CommonChip>
     </CommonStatTile>
-    <CommonStatTile :value="42" label="Requests a minute" applet="sites">
+    <CommonStatTile :value="42" label="Requests a minute">
       <template #icon><Database aria-hidden="true" /></template>
-      <CommonSparkline :values="[4, 6, 5, 9, 7, 11, 10]" applet="sites" />
+      <CommonSparkline :values="[4, 6, 5, 9, 7, 11, 10]" />
     </CommonStatTile>
   </div>
 </template>

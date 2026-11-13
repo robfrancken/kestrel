@@ -66,7 +66,7 @@ const id = (snapshot: Snapshot, part?: string): string =>
     </p>
     <template v-else>
       <div class="grid grid-cols-2 gap-3">
-        <CommonStatTile :value="store.snapshots.length" :label="t('sites.snapshots.count')" applet="sites">
+        <CommonStatTile :value="store.snapshots.length" :label="t('sites.snapshots.count')">
           <template #icon><Camera aria-hidden="true" /></template>
         </CommonStatTile>
         <CommonStatTile :value="onDisk" :label="t('sites.snapshots.onDisk')" tone="neutral">

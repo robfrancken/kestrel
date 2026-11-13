@@ -62,12 +62,10 @@ describe('ExecutionConfirmHead', () => {
     expect(order.indexOf('probe.title')).toBeLessThan(order.indexOf('probe.badges'));
   });
 
-  it('is quiet otherwise: no Destructive badge, and the tile in the given applet accent, else blue', () => {
-    const quiet = head({ environment: 'staging', statements: [statement(false)], applet: 'database' });
-    expect(quiet.get('[data-testid="probe.tile"]').attributes('data-applet')).toBe('database');
+  it('is quiet otherwise: no Destructive badge, and the tile blue (no colour per applet, principle 8)', () => {
+    const quiet = head({ environment: 'staging', statements: [statement(false)] });
+    expect(quiet.get('[data-testid="probe.tile"]').attributes('data-tone')).toBe('info');
     expect(quiet.get('[data-testid="probe.count"]').text()).toBe('1 statement');
     expect(quiet.find('[data-testid="probe.destructiveBadge"]').exists()).toBe(false);
-    const info = head({ environment: 'staging', statements: [statement(false)] });
-    expect(info.get('[data-testid="probe.tile"]').attributes('data-tone')).toBe('info');
   });
 });
