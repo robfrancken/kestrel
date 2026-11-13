@@ -2,7 +2,6 @@ import { brand } from '@suite/brand';
 import {
   BACKUP_SLUG_PATTERN,
   DEPLOY_ID_PATTERN,
-  DEPLOY_LOG_FOLLOW_MAX_SECONDS,
   DEPLOY_PROCESS_NAME_PATTERN,
   isCidr,
   ProvisionDeployUserSchema,
@@ -279,59 +278,13 @@ const SHAPES: ReadonlyMap<string, (args: readonly string[]) => boolean> = new Ma
 ]);
 
 /**
- * `stat`'s format for a log read's check (deploy Phase 4 plan §3.2): the name, owner, group, mode, link count, size
- * and type of each file and folder, links not followed, so the core reads only a regular file with one name, in
- * folders from /var/log down that only root (or Ubuntu's syslog group) can write.
+ * Where root reads a deploy log (deploy Phase 4 plan §3.2): a site's nginx logs, a PHP version's FPM log, and a worker's
+ * under its site's folder. The shapes root runs to read them are the shared ones (servers/logs/shapes.ts).
  */
-export const LOG_STAT_FORMAT = '%n %U %G %a %h %s %F';
-const LOG_ROOT = '/var/log';
-
-/** The folders from /var/log down to a log's own, which the check stats before the log (#405's review, item 3). */
-export function logFolders(path: string): string[] {
-  const parts = path
-    .slice(LOG_ROOT.length + 1)
-    .split('/')
-    .slice(0, -1);
-  return [LOG_ROOT, ...parts.map((_part, n) => `${LOG_ROOT}/${parts.slice(0, n + 1).join('/')}`)];
-}
-
-/** Where root reads a log: a site's nginx logs, a PHP version's FPM log, and a worker's under its site's folder. */
-const ROOT_LOG = new RegExp(
+export const DEPLOY_ROOT_LOGS = new RegExp(
   `^(?:/var/log/nginx/[A-Za-z0-9_-]{1,120}\\.(?:access|error)\\.log|/var/log/php\\d{1,2}\\.\\d{1,2}-fpm\\.log|` +
     `${WORKER_LOGS.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[A-Za-z0-9_-]{1,60}/${DEPLOY_PROCESS_NAME_PATTERN.source.slice(1, -1)}\\.log)$`,
 );
-const LOG_FROM_BYTE = /^\+[1-9]\d{0,15}$/;
-const LOG_FOLLOW = ['timeout', String(DEPLOY_LOG_FOLLOW_MAX_SECONDS), 'tail', '-n', '0', '-F', '--'];
-
-/**
- * The argv root runs to read a log (deploy Phase 4 plan §3.2, review focus 3), each of a path in `paths` (the source
- * list the core resolved from the environment) inside root's log folders: `stat` of each file after every folder from
- * /var/log down to it, `tail` from a byte, and a follow that `timeout` ends. Each runs as `sudo -n -- <argv>`; the cut
- * and the mask after it run as the login, never as root. No change set runs them.
- */
-export function isLogRead(argv: readonly string[], paths: ReadonlySet<string>): boolean {
-  const log = (path: string | undefined): boolean =>
-    path !== undefined && paths.has(path) && ROOT_LOG.test(path);
-  const [program = '', ...args] = argv;
-  if (program === 'tail')
-    return (
-      args.length === 4 &&
-      args[0] === '-c' &&
-      LOG_FROM_BYTE.test(args[1] ?? '') &&
-      args[2] === '--' &&
-      log(args[3])
-    );
-  if (program === 'timeout')
-    return argv.length === LOG_FOLLOW.length + 1 && same(argv.slice(0, -1), LOG_FOLLOW) && log(argv.at(-1));
-  if (program !== 'stat' || !same(args.slice(0, 3), ['-c', LOG_STAT_FORMAT, '--'])) return false;
-  const files = args.slice(3);
-  for (let n = 0; n < files.length;) {
-    const end = files.findIndex((file, at) => at >= n && log(file));
-    if (end === -1 || !same(files.slice(n, end + 1), [...logFolders(files[end]!), files[end]!])) return false;
-    n = end + 1;
-  }
-  return files.length > 0;
-}
 
 /** Managed files are root's, readable by all; the renewal hook is a script, 0755 (§3.4). */
 const MODES: ReadonlySet<string> = new Set(['0644', '0755']);

@@ -8,6 +8,7 @@ import type {
 
 import { siteNames } from '#core/applets/deploy/changes/areas/site';
 import { deployPath, slug } from '#core/applets/deploy/changes/templates';
+import type { LogSource as ServerLogSource } from '#core/servers/logs/scripts';
 import type { UsableTarget } from '../targets';
 
 // An environment's logs (deploy Phase 4 plan §3.2, DEPLOY-39), from its project file and never from a path a window
@@ -19,15 +20,10 @@ import type { UsableTarget } from '../targets';
 const exe = brand.executableName;
 const PHP_VERSION = /^\d{1,2}\.\d{1,2}$/;
 
-export interface LogSource {
+/** A deploy log: one of the shared kind of source, whose reason is that the environment has no site, or no PHP version. */
+export interface LogSource extends ServerLogSource<Extract<DeployLogUnavailableReason, 'noSite' | 'noPhp'>> {
   id: DeployLogSourceId;
   kind: DeployLogSourceKind;
-  /** The file; for the app, laravel.log until the check names the newest of it and the daily files. */
-  path: string;
-  /** Read as root (`sudo -n`), or as the login. */
-  root: boolean;
-  /** Why it can't be read whatever the Server holds: the environment has no site, or no PHP version. */
-  reason: Extract<DeployLogUnavailableReason, 'noSite' | 'noPhp'> | null;
 }
 
 /** Where Laravel writes its log: in the live release, or in the script strategy's checkout. */

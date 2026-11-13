@@ -5,9 +5,10 @@ import type { SshSession } from '@suite/ssh';
 
 import { shellQuote } from '#core/util/shell-quote';
 
-// The deploy service's own commands on a Server (checks and log reads; the runner has its own): each is a bash script
-// whose values are shellQuote'd assignments, run with `bash -c` whatever the account's login shell is. Their output is
-// framed with a random marker per call, so a login banner or a profile's echo is never read as a result.
+// The core's own commands on a Server (deploy's checks and its jobs' helpers, and the log reads every applet shares; the
+// deploy runner has its own): each is a bash script whose values are shellQuote'd assignments, run with `bash -c`
+// whatever the account's login shell is. Their output is framed with a random marker per call, so a login banner or a
+// profile's echo is never read as a result.
 
 /** `bash -c '<script>'`. */
 export const bashCommand = (script: string): string => `bash -c ${shellQuote(script)}`;
@@ -22,7 +23,7 @@ export const withSignal = (signal?: AbortSignal): { signal?: AbortSignal } =>
   signal === undefined ? {} : { signal };
 
 /**
- * A script made of a static library: its header line (which the deploy applet's fake server tells it by), the
+ * A script made of a static library: its header line (which the applets' fake servers tell it by), the
  * shellQuote'd assignments the library reads, the library's text, and the one function it calls.
  */
 export const libraryScript = (header: string, assignments: string[], library: string, call: string): string =>

@@ -12,7 +12,7 @@ import type { SshSession } from '@suite/ssh';
 import { redact } from '#core/server/logger';
 import { abandoned } from './active';
 import { recipeCommands } from './recipe';
-import { assign, framedLines, newMarker, runRemote } from './remote';
+import { assign, framedLines, newMarker, runRemote } from '#core/servers/remote';
 import {
   deployGitDir,
   deployKeyFile,

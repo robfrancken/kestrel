@@ -30,7 +30,7 @@ import type {
 import { BACKUP_CHECKS_HEADER, BACKUP_LIST_HEADER } from '#core/applets/deploy/changes/areas/backup-read';
 import { HEARTBEAT_LIST_HEADER } from '#core/applets/deploy/changes/areas/heartbeat-read';
 import { READ_HEADER } from '#core/applets/deploy/changes/read';
-import { LOGS_HEADER } from '#core/applets/deploy/logs/scripts';
+import { LOGS_HEADER } from '#core/servers/logs/scripts';
 import { LOG_HEADER } from '#core/applets/deploy/server';
 import { AUDIT_HEADER } from '#core/servers/audit';
 import { PROBE_HEADER } from '#core/servers/probe';
