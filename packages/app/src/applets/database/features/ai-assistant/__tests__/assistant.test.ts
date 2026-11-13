@@ -155,6 +155,9 @@ describe('the AI assistant (WP 5.17)', () => {
     await app.shell.commands.execute('ai.ask', { tabId: 'tab-1' });
     await waitFor('aiAssistant.ask');
     expect(assistant().ask.value?.phase).toBe('editing');
+    // UI-27 (board NebAI): the Ask box leads with a sparkle tile, and Cancel is secondary.
+    expect(byTestId('aiAssistant.ask')?.querySelector('[data-slot="icon-tile"]')).not.toBeNull();
+    expect(byTestId('aiAssistant.ask.cancel')?.getAttribute('data-variant')).toBe('secondary');
     assistant().setPrompt('customers with two orders');
     const sent = assistant().sendAsk();
     await until(() => assistant().review.value !== null);
