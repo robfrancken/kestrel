@@ -383,17 +383,39 @@ describe('the recipe', () => {
     app = await mountDeploy();
     await showDeploy(app, 'deploy.target.staging');
     await showTab('recipe');
+    await click('deploy.recipe.edit');
     await type('deploy.recipe.php', 'eight');
     expect(textOf('deploy.recipe.php.error')).toBe('A PHP version such as 8.3.');
     expect(inert('deploy.recipe.save')).toBe(true);
     await type('deploy.recipe.php', '8.4');
     expect(byTestId('deploy.recipe.php.error')).toBeNull();
+    expect(textOf('deploy.recipe.file')).toContain('project.json');
     const saved = watchParams(app, 'deploy.recipe.save');
     await click('deploy.recipe.save');
     await until(() => saved.length === 1);
     const section = (saved[0] as { section: { recipe: { php: string; site?: unknown } } }).section;
     expect(section.recipe.php).toBe('8.4');
-    expect(textOf('deploy.recipe.file')).toContain('project.json');
+    // Saved, the tab goes back to the summary.
+    await waitFor('deploy.recipe.summary');
+  });
+
+  // UI design pass v2 (board OrbRecipe): the saved recipe reads as a summary first, and the form is behind Edit recipe.
+  it('shows the saved recipe as a read-only summary, and Edit recipe opens the form; Cancel goes back', async () => {
+    app = await mountDeploy();
+    await showDeploy(app, 'deploy.target.staging');
+    await showTab('recipe');
+    await waitFor('deploy.recipe.summary');
+    expect(byTestId('deploy.recipe.form')).toBeNull();
+    expect(textOf('deploy.recipe.summary.code')).toContain('Getting the code');
+    expect(textOf('deploy.recipe.summary.live')).toContain('Going live');
+    expect(textOf('deploy.recipe.summary.smoke')).toMatch(/\d+ checks?/);
+
+    await click('deploy.recipe.edit');
+    await waitFor('deploy.recipe.php');
+    await click('deploy.recipe.cancel');
+    await waitFor('deploy.recipe.summary');
+    await click('deploy.recipe.addStep');
+    await waitFor('deploy.recipe.form');
   });
 });
 
@@ -402,6 +424,7 @@ describe('the recipe’s smoke checks', () => {
     app = await mountDeploy();
     await showDeploy(app, 'deploy.target.staging');
     await showTab('recipe');
+    await click('deploy.recipe.edit');
     expect(((await waitFor('deploy.recipe.smoke.0.name')) as HTMLInputElement).value).toBe(
       'Users table answers',
     );
@@ -437,6 +460,7 @@ describe('the recipe’s smoke checks', () => {
     app = await mountDeploy();
     await showDeploy(app, 'deploy.target.staging');
     await showTab('recipe');
+    await click('deploy.recipe.edit');
     for (let i = 3; i < 20; i++) await click('deploy.recipe.smoke.add');
     expect(inert('deploy.recipe.smoke.add')).toBe(true);
     expect(reasonOf('deploy.recipe.smoke.add')).toContain('20');
@@ -448,6 +472,7 @@ describe('the recipe’s environment overrides', () => {
     app = await mountDeploy();
     await showDeploy(app, 'deploy.target.staging');
     await showTab('recipe');
+    await click('deploy.recipe.edit');
     expect(textOf('deploy.recipe.env.staging.overrides')).toBe('Overrides for Staging');
     expect(((await waitFor('deploy.recipe.overrides.staging.health')) as HTMLSelectElement).value).toBe('on');
     expect(((await waitFor('deploy.recipe.overrides.staging.healthUrl')) as HTMLInputElement).value).toBe(

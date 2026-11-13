@@ -89,6 +89,7 @@ async function createRecipe(): Promise<void> {
     if (!suggested) return;
     ui.draft = suggested;
   }
+  ui.editingRecipe = true;
   ui.tab = 'recipe';
 }
 
