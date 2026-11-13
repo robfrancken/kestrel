@@ -14,7 +14,7 @@ const { t } = useI18n();
 const shell = useShell();
 const scratchpads = useScratchpadsStore();
 // The core lists them most recently changed first.
-const recent = computed(() => scratchpads.list.personal.slice(0, RECENT));
+const recent = computed(() => scratchpads.listed.slice(0, RECENT));
 
 function open(id: string): void {
   void shell.commands.execute('code.openScratchpad', { ref: personalRef(id) }).catch(() => undefined);

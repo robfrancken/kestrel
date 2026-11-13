@@ -26,17 +26,15 @@ const HALF = '0191f0a0-0000-7000-8000-00000000c202';
 const OLD = '0191f0a0-0000-7000-8000-00000000c203';
 const CI_KEY = 'AAAAC3NzaC1lZDI1NTE5AAAAIGEDq2YwdpoRK1h056y8Ht/n9Ws4/heeS0NPElT0W3Rw';
 const LOCKOUT = '0191f0a0-0000-7000-8000-00000000c204';
-const SHOP = '0191f0a0-0000-7000-8000-00000000b001';
 const SEEDED = 'prov_seed_half_1';
 const RUN_MS = 60_000;
 
-/** Opens the app on the `deploy` scenario with shop's staging active, and a Server's page. */
+/**
+ * Opens the app on the `deploy` scenario and a Server's page. The provisioning Servers are in no Project, so their
+ * page opens under No project (UI-19).
+ */
 async function openServer(page: Page, serverId: string, settings: Partial<Settings> = {}): Promise<void> {
   await openApp(page, app, { scenario: 'deploy', settings });
-  await page.getByTestId('projects.picker.trigger').click();
-  await page.getByTestId(`projects.picker.project.${SHOP}`).click();
-  await page.getByTestId('projects.environment.trigger').click();
-  await page.getByTestId('projects.environment.staging').click();
   await page.getByTestId('shell.switcher.deploy').click();
   await page.getByTestId(`deploy.sidebar.server.${serverId}`).click();
   await expect(page.getByTestId('deploy.server')).toBeVisible();

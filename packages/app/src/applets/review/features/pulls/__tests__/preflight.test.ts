@@ -76,7 +76,7 @@ describe('preflight', () => {
 
   it('shows no branch rules to someone who isn’t an admin', async () => {
     app = await mountReview({ project: false });
-    useReviewStore().chooseRepository({ host: 'github.com', owner: 'acme', name: 'docs' });
+    await useReviewStore().chooseRepository({ host: 'github.com', owner: 'acme', name: 'docs' });
     await openPull(12);
     await waitFor('review.preflight.noWriteAccess');
     expect(text('review.preflight.noWriteAccess')).toContain(
@@ -226,7 +226,7 @@ describe('Deploy this…', () => {
 
   it('is not offered without a Project, or without the deploy applet', async () => {
     app = await mountReview({ project: false });
-    useReviewStore().chooseRepository({ host: 'github.com', owner: 'acme', name: 'shop' });
+    await useReviewStore().chooseRepository({ host: 'github.com', owner: 'acme', name: 'shop' });
     await startSession(128);
     await approve();
     expect(byTestId('review.finish.deploy')).toBeNull();

@@ -1,6 +1,7 @@
 import {
   DEFAULT_GITLAB_HOST,
   parsePullText,
+  repoSlug,
   suiteError,
   toSuiteError,
   type Account,
@@ -13,6 +14,8 @@ import {
 import { defineStore } from 'pinia';
 import { computed, shallowRef, watch } from 'vue';
 
+import { scopedProjectId, useProjectScope } from '#app/shared/composables/project-scope';
+import { switchProjectFirst } from '#app/shared/composables/switch-project';
 import { errorText } from '#app/shared/error-text';
 import { useSettingsStore } from '#app/shell/stores/settings';
 import { DEFAULT_LAYOUT, plain, useWorkspaceStore } from '#app/shell/stores/workspace';
@@ -100,12 +103,15 @@ export const useReviewStore = defineStore('review.pulls', () => {
     accounts.value = await context().core.accounts.list();
   }
 
+  const scope = useProjectScope();
   /** The window's Project, while the Projects UI is on. */
-  const projectId = computed(() =>
-    settings.settings['labs.projects'] ? (workspace.activeProject?.projectId ?? null) : null,
-  );
+  const projectId = computed(() => scopedProjectId(scope.value));
   const projectRepo = shallowRef<RepoRef | null>(null);
-  const repository = computed(() => saved.value.repository ?? projectRepo.value);
+  /**
+   * The repository whose pull requests the page lists. A Project is a workspace (UI design pass principle 9, UI-19):
+   * with one open, its repository; under No project (or without Projects), the one the user chose.
+   */
+  const repository = computed(() => (projectId.value !== null ? projectRepo.value : saved.value.repository));
   const filter = computed(() => saved.value.filter);
   const recent = computed(() => saved.value.recent);
   const browser = computed(() => saved.value.browser);
@@ -162,14 +168,31 @@ export const useReviewStore = defineStore('review.pulls', () => {
   // The repository and the filter.
   const chooseOpen = shallowRef(false);
 
-  function chooseRepository(repo: RepoRef): void {
-    const following = sameRepo(repo, projectRepo.value);
-    if (sameRepo(repo, repository.value) && following === (saved.value.repository === null)) return;
-    save({
-      repository: following ? null : repo,
-      recent: withRecent(saved.value.recent, repo),
-      selected: null,
-    });
+  /**
+   * Shows `repo`'s pull requests. Another repository than the open Project's opens in the Project it belongs to, else
+   * under No project, and the window switches there first (UI-19).
+   */
+  async function chooseRepository(repo: RepoRef): Promise<void> {
+    const recent = withRecent(saved.value.recent, repo);
+    if (projectId.value !== null && sameRepo(repo, projectRepo.value)) {
+      save({ recent });
+      return;
+    }
+    const owner = projectId.value === null ? null : await projectOf(repo);
+    if (projectId.value !== null) await switchProjectFirst(context(), owner, repoSlug(repo));
+    if (sameRepo(repo, repository.value) && owner === null && sameRepo(repo, saved.value.repository)) return;
+    save({ repository: owner === null ? repo : saved.value.repository, recent, selected: null });
+  }
+
+  /** The Project whose repository `repo` is, or null: each Project's repository comes from the core. */
+  async function projectOf(repo: RepoRef): Promise<string | null> {
+    const core = context().core;
+    const projects = await core.projects.list().catch(() => []);
+    for (const project of projects) {
+      const resolved = await core.review.repositories.resolve({ projectId: project.id }).catch(() => null);
+      if (resolved && sameRepo(resolved.repository, repo)) return project.id;
+    }
+    return null;
   }
 
   function setFilter(next: PullFilter): void {
@@ -219,7 +242,7 @@ export const useReviewStore = defineStore('review.pulls', () => {
         : (await c.core.review.repositories.resolve({ projectId: args.projectId })).repository);
     if (repo === null) throw suiteError('INVALID_INPUT', c.i18n.t('review.error.noRepository'));
     await c.commands.execute('app.switchApplet', { appletId: APPLET });
-    chooseRepository(repo);
+    await chooseRepository(repo);
     await loadPulls();
     await sessions().open(parsed.number);
   }

@@ -35,7 +35,7 @@ async function showApplet(target: TestApp): Promise<void> {
 }
 
 describe('the sidebar’s Servers', () => {
-  it('lists every saved Server, and one opens its page in place of the environment', async () => {
+  it("lists the Project's Servers, and one opens its page in place of the environment", async () => {
     app = await mountServers();
     await showApplet(app);
     await waitFor(`deploy.sidebar.server.${STAGING}`);
@@ -56,6 +56,22 @@ describe('the sidebar’s Servers', () => {
     await waitFor('deploy.target.staging');
     expect(byTestId('deploy.server')).toBeNull();
     expect(byTestId(`deploy.sidebar.server.${STAGING}`)?.getAttribute('aria-current')).toBeNull();
+  });
+
+  // UI design pass principle 9 (UI-19): a Project is a workspace, so its sidebar lists only its Servers; under No
+  // project the sidebar lists those in no Project, and the main area says deploys need a Project.
+  it('lists only the Servers in no Project under No project', async () => {
+    app = await mountServers();
+    await showApplet(app);
+    await waitFor(`deploy.sidebar.server.${STAGING}`);
+    expect(byTestId(`deploy.sidebar.server.${SAVED_SERVER_IDS.fresh1}`)).toBeNull();
+    app.shell.workspace.setActiveProject(null);
+    await waitFor(`deploy.sidebar.server.${SAVED_SERVER_IDS.fresh1}`);
+    expect(byTestId(`deploy.sidebar.server.${STAGING}`)).toBeNull();
+    expect(byTestId('deploy.sidebar.section.project')).toBeNull();
+    expect(await waitFor('deploy.empty.noProject.action')).not.toBeNull();
+    await click(`deploy.sidebar.server.${SAVED_SERVER_IDS.fresh1}`);
+    expect(await waitFor('deploy.server')).not.toBeNull();
   });
 
   it('deploy.openServer shows the deploy applet at the Server from anywhere', async () => {

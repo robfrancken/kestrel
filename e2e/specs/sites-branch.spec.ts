@@ -70,7 +70,7 @@ async function seedProject(core: CoreClient, pick: PickPaths, root: string): Pro
 async function activateProject(page: Page, projectId: string): Promise<void> {
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${projectId}`).click();
-  await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/environment: Local/);
+  await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/^Project: (?!No Project$)/);
 }
 
 /** Confirms what the ladder asks this client (remove is destructive: confirm on Local), as a person would. */

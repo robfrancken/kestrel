@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
-import { openApp, openPalette, test, type MockApp } from './_harness';
+import { chooseProject, type MockApp, openApp, openPalette, test } from './_harness';
 import { openSiteDetails, openSiteMenu, showBranchPlan, showSiteChecks, siteTab } from './_harness/sites';
 
 // WP 13.5 (local sites design §12, "Browser"): the sites applet on the mock's `sites` scenario. The empty states; Add
@@ -21,6 +21,7 @@ const PROJECTS = {
   shop: '0191f0a0-0000-7000-8000-00000000b001',
   broken: '0191f0a0-0000-7000-8000-00000000b002',
 };
+const SHOP_PROJECT_ID = '0191f0a0-0000-7000-8000-00000000b001';
 const SITES = {
   shop: '0191f0a0-0000-7000-8000-00000000e001',
   blog: '0191f0a0-0000-7000-8000-00000000e002',
@@ -37,13 +38,18 @@ async function openSites(
   if (options.project) {
     await page.getByTestId('projects.picker.trigger').click();
     await page.getByTestId(`projects.picker.project.${options.project}`).click();
-    await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/environment: Local/);
+    await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(
+      /^Project: (?!No Project$)/,
+    );
   }
   await page.getByTestId('shell.switcher.sites').click();
   await expect(page.getByTestId('sites.sidebar')).toBeVisible();
 }
 
+/** Shows a site from the sidebar, in its Project (UI-19): shop and feature-x are shop's, api and blog in none. */
 async function showSite(page: Page, siteId: string, name: string): Promise<void> {
+  await chooseProject(page, siteId === SITES.shop || siteId === SITES.featureX ? SHOP_PROJECT_ID : null);
+  await page.getByTestId('shell.switcher.sites').click();
   await page.getByTestId(`sites.sidebar.site.${siteId}`).click();
   await expect(page.getByTestId('sites.header.name')).toHaveText(name);
 }

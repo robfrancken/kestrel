@@ -19,10 +19,8 @@ const scratchpads = useScratchpadsStore();
 const tabs = useWorkbenchTabsStore();
 
 const project = computed(() => scratchpads.projectId);
-const projectPads = computed(() =>
-  project.value === null ? [] : scratchpads.list.personal.filter((pad) => pad.projectId === project.value),
-);
-const globalPads = computed(() => scratchpads.list.personal.filter((pad) => pad.projectId === null));
+const projectPads = computed(() => (project.value === null ? [] : scratchpads.listed));
+const globalPads = computed(() => scratchpads.listed.filter((pad) => pad.projectId === null));
 const shownKey = computed(() => (tabs.active ? refKey(tabs.active.ref) : null));
 const isShown = (ref: CodeScratchpadRef): boolean => refKey(ref) === shownKey.value;
 
@@ -77,10 +75,9 @@ function runLog(): void {
         </ul>
         <p v-if="scratchpads.list.shared.length === 0" :class="EMPTY">{{ t('code.sidebar.sharedEmpty') }}</p>
       </section>
-      <section data-testid="code.sidebar.section.global">
-        <h3 :class="HEADING">
-          {{ t(project === null ? 'code.sidebar.globalAlone' : 'code.sidebar.global') }}
-        </h3>
+      <!-- A Project is a workspace (UI design pass principle 9, UI-19): scratchpads in no Project show only there. -->
+      <section v-if="project === null" data-testid="code.sidebar.section.global">
+        <h3 :class="HEADING">{{ t('code.sidebar.globalAlone') }}</h3>
         <ul>
           <ScratchpadItem
             v-for="pad in globalPads"

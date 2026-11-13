@@ -29,7 +29,9 @@ async function openSites(
   if (options.project) {
     await page.getByTestId('projects.picker.trigger').click();
     await page.getByTestId(`projects.picker.project.${SHOP_PROJECT}`).click();
-    await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/environment: Local/);
+    await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(
+      /^Project: (?!No Project$)/,
+    );
   }
   await page.getByTestId('shell.switcher.sites').click();
   await expect(page.getByTestId('sites.sidebar')).toBeVisible();

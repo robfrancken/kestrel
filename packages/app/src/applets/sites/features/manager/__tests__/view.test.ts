@@ -14,7 +14,6 @@ import {
   primaryAction,
   processActions,
   processNameKey,
-  sidebarGroups,
   stateTone,
   uptime,
   validName,
@@ -109,18 +108,6 @@ describe('the sidebar', () => {
     site('feature-x', { projectId: SHOP, mainSiteId: 'shop' }),
     site('api'),
   ];
-
-  it('lists the active Project’s sites first, branch sites with their main site, then the others', () => {
-    const groups = sidebarGroups(sites, SHOP);
-    expect(groups.project.map((s) => s.id)).toEqual(['shop', 'feature-x']);
-    expect(groups.other.map((s) => s.id)).toEqual(['blog', 'api']);
-  });
-
-  it('puts every site under Other sites without an active Project', () => {
-    const groups = sidebarGroups(sites, null);
-    expect(groups.project).toEqual([]);
-    expect(groups.other.map((s) => s.id)).toEqual(['blog', 'shop', 'feature-x', 'api']);
-  });
 
   it("shows the active Project's first site, its empty state when it has none, else the first site", () => {
     expect(defaultSiteId(sites, SHOP)).toBe('shop');

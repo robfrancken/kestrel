@@ -10,11 +10,11 @@ With no scratchpad open, {applet.code} shows its start page: **New scratchpad**,
 
 ## The scratchpads list
 
-The **Scratchpads** list on the left has your scratchpads in three groups:
+The **Scratchpads** list on the left has the window's Project's scratchpads:
 
-- **Mine**: your scratchpads in the Project chosen in the title bar. Choose another Project and the list follows.
+- **Mine**: your scratchpads in the Project chosen in the sidebar. Choose another Project and the list follows.
 - **Shared in the project folder**: the scratchpads saved as files in the Project's folder, for everyone on the Project. They're marked **shared**: a file in the Project folder, whose edits stay in {brand} until you choose **Save shared file**. See [Shared scratchpads](#shared-scratchpads).
-- **Not in a project**: scratchpads that belong to no Project. They're there whichever Project you're in.
+- With **No Project** chosen, **Mine** lists the scratchpads that belong to no Project instead. A Project is a workspace, so they don't show in a Project.
 
 At the bottom, **Past runs** opens the Project timeline's runs (see [History](./runs.md#history)), and **New scratchpad** starts one. With **No Project** chosen, the scratchpads in no Project show as **Mine**. Show or hide the sidebar with <kbd>⌘B</kbd> / <kbd>Ctrl+B</kbd>, and drag its edge to make it wider.
 

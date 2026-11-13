@@ -285,7 +285,7 @@ describe('Run locally', () => {
 
   it('without a Project for the repository offers Open a project folder…', async () => {
     app = await mountWithSites([], { project: false });
-    useReviewStore().chooseRepository({ host: 'github.com', owner: 'acme', name: 'shop' });
+    await useReviewStore().chooseRepository({ host: 'github.com', owner: 'acme', name: 'shop' });
     await waitFor('review.pulls.item.128');
     await startSession(128);
     expect(byTestId('review.target.runLocally')).toBeNull();

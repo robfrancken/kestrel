@@ -171,6 +171,13 @@ export async function chooseShop(
   await page.getByTestId('projects.environment.menu').waitFor({ state: 'detached' });
 }
 
+/** Makes No project the window's Project: a Project is a workspace (UI-19), so what is in none shows only then. */
+export async function chooseNoProject(page: Page): Promise<void> {
+  await page.getByTestId('projects.picker.trigger').click();
+  await page.getByTestId('projects.picker.none').click();
+  await page.getByTestId('projects.picker.menu').waitFor({ state: 'detached' });
+}
+
 /** Runs a command by typing its title into the command palette. */
 export async function runCommand(page: Page, title: string): Promise<void> {
   await page.keyboard.press('ControlOrMeta+K');

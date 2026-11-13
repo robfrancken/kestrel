@@ -1,6 +1,6 @@
 import type { Page } from 'playwright';
 
-import { chooseShop, framed, settle, stepUntil, type Scene } from './harness.ts';
+import { chooseNoProject, chooseShop, framed, settle, stepUntil, type Scene } from './harness.ts';
 
 // The sites applet (the sites/ pages). Every scene starts on the mock's `sites` scenario, as
 // packages/app/test/browser/sites*.spec.ts do: shop is shop's running Laravel site (a web, vite and queue process),
@@ -30,8 +30,10 @@ async function openSites(page: Page, project = false): Promise<void> {
   await page.getByTestId('sites.sidebar').waitFor();
 }
 
-/** Shows a site from the sidebar. */
+/** Shows a site from the sidebar, in its Project (UI-19): shop and feature-x are shop's, api and blog in none. */
 async function showSite(page: Page, id: string, name: string): Promise<void> {
+  if (id === SHOP || id === FEATURE_X) await chooseShop(page);
+  else await chooseNoProject(page);
   await page.getByTestId(`sites.sidebar.site.${id}`).click();
   await page
     .getByTestId('sites.header.name')
@@ -246,7 +248,9 @@ export const SCENES: Scene[] = [
       lightOnly: true,
       settings: { 'sites.simpleMode': true },
       async run(page) {
-        await openSites(page, true);
+        // api is in no Project (UI-19); simple mode shows no header, so this clicks its row.
+        await openSites(page);
+        await chooseNoProject(page);
         await page.getByTestId(`sites.sidebar.site.${API}`).click();
         await page.getByTestId('sites.simple').filter({ hasText: 'Crashed' }).waitFor();
         await page.getByTestId('sites.simple.problem').filter({ hasText: 'vendor/' }).waitFor();

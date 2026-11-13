@@ -28,7 +28,7 @@ async function openSites(page: Page, settings: Record<string, unknown> = {}): Pr
   await openApp(page, app, { scenario: 'sites', settings });
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${SHOP}`).click();
-  await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/environment: Local/);
+  await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/^Project: (?!No Project$)/);
   await page.getByTestId('shell.switcher.sites').click();
   await expect(page.getByTestId('sites.header.name')).toHaveText('shop');
 }
@@ -71,8 +71,7 @@ test('a sites.runBranch link opens the dialog pre-filled with its plan, and runs
   await expect(progress(page)).toHaveCount(0);
   await page.getByTestId('sites.branch.close').click();
   await expect(dialog).toBeHidden();
-  // Nothing ran: the scenario's four sites, and no pr-7 among them.
-  await expect(page.locator('[data-testid^="sites.sidebar.site."]')).toHaveCount(4);
+  // Nothing ran: no pr-7 site.
   await expect(page.getByTestId('sites.sidebar')).not.toContainText('pr-7');
 });
 

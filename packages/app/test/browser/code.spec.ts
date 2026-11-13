@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
-import { openApp, runFromPalette, test, type MockApp } from './_harness';
+import { chooseProject, type MockApp, openApp, runFromPalette, test } from './_harness';
 
 // Run-code C4 task 7 (run-code design §6, §7 "Mock core"): the code applet on the mock's `code` scenario. The showcase
 // run renders the model tree, three queries and a dump; the toolbar stays on one line at 640 px; Run and Cancel work
@@ -31,7 +31,7 @@ async function openCode(page: Page, settings: Record<string, unknown> = {}): Pro
   await openApp(page, app, { scenario: 'code', settings });
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${SHOP}`).click();
-  await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/environment: Local/);
+  await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/^Project: (?!No Project$)/);
   await page.getByTestId('shell.switcher.code').click();
   await expect(page.getByTestId('code.sidebar.section.project')).toBeVisible();
 }
@@ -147,6 +147,8 @@ test('at 640 px the header keeps its actions on one line, under the title', asyn
 
 test('runs and cancels from the keyboard alone', async ({ page }) => {
   await openCode(page);
+  // scratch is in no Project, so it shows under No project (UI-19).
+  await chooseProject(page, null);
   await openScratchpad(page, SCRATCH);
   await page.locator('[data-testid="code.editor"] .cm-content').click();
   await page.keyboard.press('ControlOrMeta+A');
@@ -404,6 +406,8 @@ for (const [theme, kind] of [
     await page.screenshot({ path: testInfo.outputPath(`code-diff-${theme}.png`) });
     await page.getByTestId('code.diff.close').click();
     await page.getByTestId('code.history.close').click();
+    // scratch is in no Project, so it shows under No project (UI-19).
+    await chooseProject(page, null);
     await openScratchpad(page, SCRATCH);
     await setCode(page, N_PLUS_ONE);
     await page.getByTestId('code.toolbar.run').click();

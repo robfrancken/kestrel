@@ -48,7 +48,7 @@ async function seedProject(core: CoreClient, pick: PickPaths, root: string): Pro
 async function activateProject(page: Page, projectId: string): Promise<void> {
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${projectId}`).click();
-  await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/environment: Local/);
+  await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/^Project: (?!No Project$)/);
 }
 
 /** Whether anything accepts a TCP connection on 127.0.0.1:port. */

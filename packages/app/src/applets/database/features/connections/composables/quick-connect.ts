@@ -6,6 +6,7 @@ import type { FeatureContext } from '#app/shell/types';
 import { blankDraft } from '../stores/draft';
 import { useConnectionsUiStore } from '../stores/ui';
 import { openConnection } from './open';
+import { linkToWindowProject } from './project-link';
 
 // Quick connect (WP 1.11 scope item 7, CONN-10): a connection URL opens the form with an unsaved draft, which
 // connects once the user confirms; a SQLite file opens its saved connection, or a new one for it (opening a local
@@ -41,6 +42,7 @@ export async function quickConnect(ctx: FeatureContext, url?: string): Promise<v
         draft: { ...blankDraft(driver), environment: 'local', name: baseName(file), file },
       });
       connections.upsert(saved);
+      await linkToWindowProject(ctx.core, saved);
       await openConnection(ctx, saved.id);
       return;
     }

@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 import { brand } from '@suite/brand';
 
-import { openApp, test, type MockApp } from './_harness';
+import { chooseProject, type MockApp, openApp, test } from './_harness';
 import { siteMenu } from './_harness/sites';
 
 // WP 13.21b (local sites Phase 3 plan §3.5, workflow 12, PR 17): the parity view on the mock. A
@@ -19,10 +19,12 @@ test.beforeAll(({ mockApp }) => {
 });
 
 const SHOP = '0191f0a0-0000-7000-8000-00000000e001';
+const SHOP_PROJECT = '0191f0a0-0000-7000-8000-00000000b001';
 const STATES = ['set', 'empty', 'missing', 'not read'];
 
 async function openShop(page: Page, settings: Record<string, unknown> = {}): Promise<void> {
   await openApp(page, app, { scenario: 'sites', settings });
+  await chooseProject(page, SHOP_PROJECT);
   await page.getByTestId('shell.switcher.sites').click();
   await page.getByTestId(`sites.sidebar.site.${SHOP}`).click();
   await expect(page.getByTestId('sites.header')).toBeVisible();
