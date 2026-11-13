@@ -148,7 +148,7 @@
       "back": "← Databases",
       "backTo": "← {name}",
       "more": "More actions",
-      "moreEngines": "More…",
+      "moreEngines": "+{count} more",
       "moreFold": "More: port, TLS, safe mode, group, colour and startup",
       "moreFoldFile": "More: options, safe mode, group, colour and startup",
       "passwordNote": "The password is kept in your system's secret storage.",
@@ -159,6 +159,13 @@
         "confirmWrites": "{subject} asks before changing data.",
         "confirmAll": "{subject} asks before running anything.",
         "readOnly": "{subject} is read-only until you allow writes."
+      },
+      "protectionShort": {
+        "off": "Runs freely",
+        "confirmDestructive": "Asks before deletes",
+        "confirmWrites": "Asks before changes",
+        "confirmAll": "Asks before everything",
+        "readOnly": "Read-only"
       }
     },
     "field": {
