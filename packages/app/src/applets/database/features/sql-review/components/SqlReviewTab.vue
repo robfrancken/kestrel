@@ -4,12 +4,11 @@ import {
   CommonButton,
   CommonCard,
   CommonChip,
-  CommonIconTile,
   CommonNotice,
   CommonPageHeader,
   CommonStatTile,
 } from '@suite/ui-kit';
-import { ClipboardCheck, ClipboardCopy, List, SquareTerminal, TriangleAlert } from '@lucide/vue';
+import { ClipboardCopy, List, SquareTerminal, TriangleAlert } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -24,7 +23,7 @@ import type { SqlReviewPayload } from '../types';
 
 // The SQL review tab (deploy Phase 2 plan §3.8): the banner that says where this SQL runs, each statement read-only
 // with its flags, and Copy and Open as a query. There is no Run. The SQL is text in a read-only editor, never HTML.
-// UI-27 (board NebSqlReview): a page header (a tile, where it comes from as a chip, the environment), the blue
+// UI-27 (board NebSqlReview): a page header (where it comes from as a chip, the environment), the blue
 // "runs on deploy" strip, stat tiles for the statements and the flagged ones, and a numbered card per statement, a
 // flagged one ringed red with its flags as badges.
 const props = defineProps<{ tab: { id: string; payload: SqlReviewPayload } }>();
@@ -64,9 +63,6 @@ async function openAsQuery(): Promise<void> {
 <template>
   <div class="flex h-full min-h-0 flex-col gap-4 overflow-auto px-8 pt-7 pb-8" data-testid="sqlReview.tab">
     <CommonPageHeader :menu-label="t('sqlReview.tab.title')">
-      <template #lead>
-        <CommonIconTile :size="44" applet="database"><ClipboardCheck aria-hidden="true" /></CommonIconTile>
-      </template>
       <template #title>{{ t('sqlReview.tab.title') }}</template>
       <template #status>
         <div class="flex flex-wrap items-center gap-2">
