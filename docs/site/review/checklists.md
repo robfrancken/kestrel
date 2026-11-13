@@ -74,7 +74,7 @@ Many pull requests list what to check as task-list boxes in their description, o
 - [ ] The badge reads well on a phone
 ```
 
-{applet.review} offers them as steps too. Before you start, the session card says **Add its 2 checkboxes as steps**, on by default; untick it to leave them out. They come after the checklist's steps, under **From the pull request**, and before the steps you add.
+{applet.review} offers them as steps too. Before you start, a card says **From the pull request: 2 checkboxes in its description** with **Add as steps**, on by default; turn it off to leave them out. They come after the checklist's steps, under **From the pull request**, and before the steps you add.
 
 - A ticked box counts the same as an empty one: the author's tick isn't a test result.
 - Boxes inside a code block, or inside an HTML comment (`<!-- … -->`, where templates keep their instructions), are skipped.

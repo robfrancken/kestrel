@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import { BUILT_IN_CHECKLIST, type ChecklistChoice } from '@suite/contracts';
-import { ArrowLeft, Check, GitPullRequest, Search } from '@lucide/vue';
+import { ArrowLeft, Check, GitPullRequest, ListChecks, Search } from '@lucide/vue';
 import {
   CommonAvatar,
   CommonAvatarFallback,
   CommonBadge,
   CommonButton,
   CommonCard,
-  CommonCheckbox,
   CommonChip,
   CommonDropdownMenuItem,
   CommonIconTile,
@@ -16,6 +15,7 @@ import {
   CommonPageHeader,
   CommonProgressRing,
   CommonSkeleton,
+  CommonSwitch,
 } from '@suite/ui-kit';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -48,6 +48,7 @@ import ExploreTimer from './ExploreTimer.vue';
 import FindingsSection from './FindingsSection.vue';
 import ModePicker from './ModePicker.vue';
 import PreflightBanners from './PreflightBanners.vue';
+import PreflightCard from './PreflightCard.vue';
 import ResultBadges from './ResultBadges.vue';
 import ResultsBar from './ResultsBar.vue';
 import SessionMore from './SessionMore.vue';
@@ -132,7 +133,8 @@ const notice = computed(() => {
   if (retargeted.value) return 'baseChanged';
   if (moved.value) return 'headMoved';
   if (problem.value) return 'invalidChecklist';
-  return preflightWarning.value === null ? null : 'preflight';
+  // Before a session starts, the preflight card says it (board AirPreflight).
+  return preflightWarning.value === null || session.value === null ? null : 'preflight';
 });
 
 const latest = computed(() => session.value?.submissions.at(-1) ?? null);
@@ -436,45 +438,50 @@ const finish = (): void => store.runCommand('review.finish');
           </div>
         </div>
       </template>
-      <div
-        v-else
-        class="bg-surface-3/50 grid justify-items-start gap-4 rounded-[var(--suite-radius-card)] p-5"
-        data-testid="review.session.startCard"
-      >
-        <p class="text-text text-sm">
-          {{ t('review.session.startIntro', { sha: sha7(sessions.detail.headSha) }) }}
-        </p>
-        <ModePicker v-if="sessions.choice.kind !== 'explore'" v-model="sessions.mode" />
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="text-text-2 text-xs">{{ t('review.checklist.label') }}</span>
-          <ChecklistPicker
-            :label="choiceLabel(sessions.choice)"
-            @choose="(choice) => (sessions.choice = choice)"
-          />
-        </div>
-        <div v-if="sessions.detail.checkboxes.length > 0" class="grid gap-1">
-          <div class="flex items-center gap-2">
-            <CommonCheckbox
-              id="review-pull-steps"
-              :model-value="sessions.pullSteps"
-              data-testid="review.checklist.pullSteps"
-              @update:model-value="(value) => (sessions.pullSteps = value === true)"
-            />
-            <CommonLabel for="review-pull-steps" class="text-text text-sm font-normal">{{
+      <div v-else class="grid gap-4" data-testid="review.session.before">
+        <PreflightCard v-if="sessions.preflight" :pull="sessions.detail" :preflight="sessions.preflight" />
+        <CommonCard
+          v-if="sessions.detail.checkboxes.length > 0"
+          class="flex-row items-center gap-3 px-4 py-3.5"
+          data-testid="review.session.pullSteps"
+        >
+          <CommonIconTile applet="review" :size="32"><ListChecks aria-hidden="true" /></CommonIconTile>
+          <div class="grid min-w-0 flex-1">
+            <span class="text-text text-sm font-semibold">{{ ht('review.checklist.fromPullTitle') }}</span>
+            <span class="text-text-3 text-xs">{{
               t(
-                'review.checklist.pullSteps',
+                'review.checklist.pullCheckboxes',
                 { n: sessions.detail.checkboxes.length },
                 sessions.detail.checkboxes.length,
               )
-            }}</CommonLabel>
+            }}</span>
           </div>
-          <ul class="text-text-2 grid list-disc gap-0.5 pl-10 text-xs">
-            <li v-for="title in sessions.detail.checkboxes" :key="title">{{ title }}</li>
-          </ul>
-        </div>
-        <CommonButton data-testid="review.session.start" @click="sessions.start()">{{
-          t('review.session.start', { sha: sha7(sessions.detail.headSha) })
-        }}</CommonButton>
+          <CommonLabel for="review-pull-steps" class="text-text-2 text-sm font-normal">{{
+            t('review.checklist.addAsSteps')
+          }}</CommonLabel>
+          <CommonSwitch
+            id="review-pull-steps"
+            :model-value="sessions.pullSteps"
+            data-testid="review.checklist.pullSteps"
+            @update:model-value="(value: boolean) => (sessions.pullSteps = value)"
+          />
+        </CommonCard>
+        <CommonCard class="justify-items-start gap-4 px-4 py-4" data-testid="review.session.startCard">
+          <p class="text-text text-sm">
+            {{ t('review.session.startIntro', { sha: sha7(sessions.detail.headSha) }) }}
+          </p>
+          <ModePicker v-if="sessions.choice.kind !== 'explore'" v-model="sessions.mode" />
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-text-2 text-xs">{{ t('review.checklist.label') }}</span>
+            <ChecklistPicker
+              :label="choiceLabel(sessions.choice)"
+              @choose="(choice) => (sessions.choice = choice)"
+            />
+          </div>
+          <CommonButton data-testid="review.session.start" @click="sessions.start()">{{
+            t('review.session.start', { sha: sha7(sessions.detail.headSha) })
+          }}</CommonButton>
+        </CommonCard>
       </div>
 
       <SessionMore :pull="sessions.detail" :session="session" :plain="plain" />
@@ -482,7 +489,7 @@ const finish = (): void => store.runCommand('review.finish');
       <p class="text-text-3 text-xs" data-testid="review.session.footer">
         {{ ht('review.session.footer') }}
         <PreflightBanners
-          v-if="sessions.preflight"
+          v-if="sessions.preflight && session"
           part="footer"
           :pull="sessions.detail"
           :preflight="sessions.preflight"
