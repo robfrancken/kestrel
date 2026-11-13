@@ -163,7 +163,7 @@ export const SCENES: Scene[] = [
         target: { connectionId: PROD_EU, database: 'shop', schema: 'public' },
       });
       await page.getByTestId('schemaDiff.compare').click();
-      await page.getByTestId('schemaDiff.script.text').waitFor();
+      await page.getByTestId('schemaDiff.changes').waitFor();
       await settle(page);
     },
   },
