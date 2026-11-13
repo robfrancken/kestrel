@@ -124,7 +124,7 @@ async function submit(): Promise<void> {
         <p v-if="truncated" class="text-text-3 text-xs">{{ t('review.choose.truncated') }}</p>
       </div>
       <CommonDialogFooter>
-        <CommonButton variant="outline" data-testid="review.choose.cancel" @click="open = false">{{
+        <CommonButton variant="secondary" data-testid="review.choose.cancel" @click="open = false">{{
           t('review.choose.cancel')
         }}</CommonButton>
         <CommonButton

@@ -38,7 +38,7 @@ const { t } = useI18n();
       <p class="text-muted-foreground text-xs">{{ t('connections.prompt.hostKey.verify') }}</p>
       <CommonDialogFooter>
         <CommonButton
-          variant="outline"
+          variant="secondary"
           data-testid="connections.prompt.hostKey.cancel"
           @click="emit('answer', 'reject')"
           >{{ t('connections.prompt.cancel') }}</CommonButton

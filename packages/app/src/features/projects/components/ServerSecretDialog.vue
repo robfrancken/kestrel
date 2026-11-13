@@ -53,7 +53,7 @@ function submit(): void {
       </form>
       <CommonDialogFooter>
         <CommonButton
-          variant="outline"
+          variant="secondary"
           data-testid="projects.prompt.secret.cancel"
           @click="emit('answer', null, false)"
           >{{ t('projects.prompt.cancel') }}</CommonButton

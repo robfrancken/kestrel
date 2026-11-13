@@ -135,7 +135,7 @@ function onOpenChange(open: boolean): void {
           >
             {{ nextBlocked }}
           </p>
-          <CommonButton variant="outline" data-testid="import-connections.cancel" @click="emit('close')">
+          <CommonButton variant="secondary" data-testid="import-connections.cancel" @click="emit('close')">
             {{ t('import-connections.cancel') }}
           </CommonButton>
           <CommonButton

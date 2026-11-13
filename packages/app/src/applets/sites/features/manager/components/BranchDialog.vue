@@ -254,7 +254,7 @@ function showSite(): void {
         <template v-else>
           <CommonButton
             v-if="branch.running"
-            variant="outline"
+            variant="secondary"
             data-testid="sites.branch.cancel"
             @click="branch.cancel()"
             >{{ t('sites.branch.cancel') }}</CommonButton

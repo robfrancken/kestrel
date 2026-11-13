@@ -132,7 +132,7 @@ const url = computed(() => posted.value?.record.url ?? null);
           <ExternalLink class="size-3.5" aria-hidden="true" />
           {{ ht('review.withdraw.open') }}
         </CommonButton>
-        <CommonButton variant="outline" data-testid="review.withdraw.close" @click="open = false">{{
+        <CommonButton variant="secondary" data-testid="review.withdraw.close" @click="open = false">{{
           posted ? t('review.withdraw.done') : t('review.withdraw.cancel')
         }}</CommonButton>
         <CommonButton

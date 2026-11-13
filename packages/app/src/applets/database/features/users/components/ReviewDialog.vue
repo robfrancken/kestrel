@@ -188,7 +188,7 @@ async function apply(): Promise<void> {
           t('users.review.copy')
         }}</CommonButton>
         <CommonButton
-          variant="outline"
+          variant="secondary"
           :disabled="busy"
           data-testid="users.review.cancel"
           @click="emit('close')"

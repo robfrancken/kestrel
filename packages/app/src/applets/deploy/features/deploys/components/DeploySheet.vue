@@ -94,7 +94,7 @@ async function start(): Promise<void> {
           {{ startOff }}
         </p>
         <CommonDialogFooter class="pt-3">
-          <CommonButton type="button" variant="outline" data-testid="deploy.sheet.cancel" @click="close">{{
+          <CommonButton type="button" variant="secondary" data-testid="deploy.sheet.cancel" @click="close">{{
             t('deploy.sheet.cancel')
           }}</CommonButton>
           <CommonButton

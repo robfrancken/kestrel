@@ -197,7 +197,7 @@ function stage(): void {
         <CommonDialogFooter>
           <CommonButton
             type="button"
-            variant="outline"
+            variant="secondary"
             data-testid="users.template.cancel"
             @click="emit('close')"
             >{{ t('users.cancel') }}</CommonButton

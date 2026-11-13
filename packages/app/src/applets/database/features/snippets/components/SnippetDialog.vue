@@ -269,7 +269,7 @@ const describedBy = (field: Field, hint?: string): string | undefined =>
           </p>
           <CommonButton
             type="button"
-            variant="outline"
+            variant="secondary"
             data-testid="snippets.dialog.cancel"
             @click="emit('close')"
           >
