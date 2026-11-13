@@ -1,4 +1,5 @@
 import {
+  suiteError,
   MONITOR_LOG_SOURCES_MAX,
   MONITOR_SWITCHABLE_RULES,
   MonitorIdSchema,
@@ -38,7 +39,9 @@ export function parseMonitorPrefs(value: unknown): MonitorServerPrefs {
   return parsed.success ? parsed.data : defaultMonitorPrefs();
 }
 
-/** Checks prefs before they are stored: INVALID_INPUT-worthy values throw a ZodError. */
+/** Checks prefs before they are stored: INVALID_INPUT when they don't fit (too many, or a unit or path refused). */
 export function checkMonitorPrefs(prefs: MonitorServerPrefs): MonitorServerPrefs {
-  return MonitorServerPrefsSchema.parse(prefs);
+  const parsed = MonitorServerPrefsSchema.safeParse(prefs);
+  if (!parsed.success) throw suiteError('INVALID_INPUT', 'These monitor settings don’t fit');
+  return parsed.data;
 }
