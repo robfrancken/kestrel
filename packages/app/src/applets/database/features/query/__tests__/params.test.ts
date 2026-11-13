@@ -53,6 +53,22 @@ describe('query parameters', () => {
     expect(tab.run.value?.messages[0]?.status).toBe('ok');
   });
 
+  it('draws as the board: a tile, "Sent apart from the SQL", names as chips and NULL as a switch (UI-27, NebParams)', async () => {
+    app = await mountQuery();
+    const tab = await newTab(app, { sql: 'SELECT :name AS a' });
+    void tab.flow.runAll();
+    await waitFor('query.params.dialog');
+    const dialog = byTestId('query.params.dialog');
+    expect(dialog?.querySelector('[data-slot="icon-tile"]')).not.toBeNull();
+    expect(byTestId('query.params.apart')?.textContent?.trim()).toBe('Sent apart from the SQL');
+    expect(byTestId('query.params.row.name')?.querySelector('[data-slot="chip"]')?.textContent?.trim()).toBe(
+      ':name',
+    );
+    expect(byTestId('query.params.null.name')?.getAttribute('role')).toBe('switch');
+    expect(byTestId('query.params.remembered')).not.toBeNull();
+    (byTestId('query.params.cancel') as HTMLElement).click();
+  });
+
   it('a cancelled dialog runs nothing', async () => {
     app = await mountQuery();
     const requests = watchRequests(app, 'query.run');
