@@ -7,7 +7,7 @@ A scratchpad's target is where it runs: in one of the Project's environments, wh
 Under the scratchpad's name, **Runs in** says where **Run** will run the code: a pill with the Project's name, then the environment, "Laravel" for a Laravel app, and how that environment runs code, such as "shop Local · Laravel · Docker". A screen reader reads the whole sentence, such as "Runs in Docker (laravel.test), in Local for shop." Click the pill to choose somewhere else. The dialog, **Where should** and the scratchpad's name, offers one card for each place, with one sentence about it:
 
 - **Plain PHP on this computer** runs the code as plain PHP, with this computer's PHP, in a folder of {brand}'s own.
-- **The Project's environments**, each with where it runs code, and "Changes to data ask first." for a [protected one](#protected-environments).
+- **The Project's environments**, each with where it runs code, and an **Asks before changes** badge for a [protected one](#protected-environments).
 - **A folder on this computer** asks for a folder when you choose it (see [A local folder](#a-local-folder)).
 
 Pick one and click **Choose**; **Cancel** keeps the place you had. **Set up where … runs…**, at the bottom left, changes where the current environment runs code (see [Configure a target](#configure-a-target)).
