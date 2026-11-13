@@ -3,7 +3,8 @@
 // starting state, as the app's settings do (design-language design §2.3, §2.4: data-shape, data-reduced-motion);
 // the theme select applies any of the thirteen built-ins the way the app does (theming design §3). ?probe=1 applies a
 // probe theme in which every token is magenta, so a colour that doesn't come from a token stands out
-// (test/raw-colors.e2e.ts).
+// (test/raw-colors.e2e.ts). The applet accents count as tokens too (UI design pass, principle 8): the same in every
+// theme, so no theme sets them, but the probe paints them magenta like the rest.
 import { EDITOR_TOKENS, ENV_TOKENS, GRID_TOKENS, UI_TOKENS, type ResolvedTheme } from '@suite/contracts';
 import { ref, watchEffect } from 'vue';
 
@@ -15,6 +16,7 @@ import {
   CommonToggleGroupItem,
 } from '../src';
 import { UiGallery } from '../src/gallery';
+import { ACCENTED_APPLETS } from '../src/lib/accents';
 import { applyThemeToElement, BUILTIN_THEMES, isBuiltinThemeId } from '../src/themes';
 
 const params = new URLSearchParams(window.location.search);
@@ -44,6 +46,9 @@ const probe: ResolvedTheme | null =
 
 watchEffect(() => {
   applyThemeToElement(document.documentElement, probe ?? BUILTIN_THEMES[theme.value]);
+  if (probe)
+    for (const applet of ACCENTED_APPLETS)
+      document.documentElement.style.setProperty(`--applet-${applet}`, PROBE);
   document.documentElement.dataset['density'] = density.value;
   document.documentElement.dataset['shape'] = shape.value;
   document.documentElement.toggleAttribute('data-reduced-motion', reducedMotion.value);
