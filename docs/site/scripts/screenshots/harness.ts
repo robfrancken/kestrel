@@ -164,11 +164,11 @@ export async function chooseShop(
 ): Promise<void> {
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${SHOP_PROJECT}`).click();
-  await page.getByTestId('projects.switcher.environment').waitFor();
+  await page.getByTestId('projects.environment.trigger').waitFor();
   if (!environment) return;
-  await page.getByTestId('projects.picker.trigger').click();
+  await page.getByTestId('projects.environment.trigger').click();
   await page.getByTestId(`projects.environment.${environment}`).click();
-  await page.getByTestId('projects.picker.menu').waitFor({ state: 'detached' });
+  await page.getByTestId('projects.environment.menu').waitFor({ state: 'detached' });
 }
 
 /** Runs a command by typing its title into the command palette. */

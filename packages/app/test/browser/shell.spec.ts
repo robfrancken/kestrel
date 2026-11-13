@@ -126,7 +126,7 @@ test('at 1280 px the sidebar has words, Search its palette shortcut, and the tit
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await openApp(page, app);
-  expect((await page.getByTestId('shell.switcher').boundingBox())?.width).toBe(210);
+  expect((await page.getByTestId('shell.switcher').boundingBox())?.width).toBe(232);
   const search = page.getByTestId('shell.nav.search');
   await expect(search).toContainText('Search');
   await expect(search.getByTestId('shared.shortcut.app.commandPalette')).toHaveText(/^(⌘K|Ctrl\+K)$/);

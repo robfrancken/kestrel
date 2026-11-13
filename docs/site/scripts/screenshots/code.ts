@@ -47,7 +47,7 @@ const WIDE_OUTPUT = { x: WIDE_SPLIT + 4, y: 202, width: 1262 - WIDE_SPLIT - 4 };
 /** On the `code` scenario: makes shop · Local the window's Project and switches to the code applet. */
 async function openCode(page: Page): Promise<void> {
   await chooseShop(page);
-  await page.getByTestId('projects.switcher.environment').filter({ hasText: 'Local' }).waitFor();
+  await page.getByTestId('projects.environment.name').filter({ hasText: 'Local' }).waitFor();
   await page.getByTestId('shell.switcher.code').click();
   await page.getByTestId('code.sidebar.section.project').waitFor();
 }

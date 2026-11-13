@@ -18,15 +18,18 @@ Projects are personal: they live on your computer. A team can share a Project's 
 
 ## The Project switcher
 
-The button at the top of the sidebar shows the window's Project and environment, such as **shop · Local**, with a small dot in the environment's colour. Click it to change them. Each window has its own, so you can work on production in one window and on your local copy in another.
+The button at the top of the sidebar shows the window's Project, such as **shop**. Click it to change it. Each window has its own, so you can work on production in one window and on your local copy in another.
 
 <DocsScreenshot name="project-picker" alt="The Project switcher open, with No Project, the Projects shop, broken and old-shop (Folder missing), Open a project folder… and Manage Projects…" caption="The Project switcher" light-only />
 
-- **Projects** lists **No Project** and your Projects. A Project whose folder has gone shows **Folder missing** and can't be chosen until you [locate it](#when-a-folder-moves). Press <kbd>⌥⌘P</kbd> / <kbd>Ctrl+Alt+P</kbd> to open the switcher from the keyboard.
-- **Environments** shows once a Project is chosen: the Project's environments, each with its tag, and **Edit environments…**. The status bar's pill in {applet.database} is the open connection's environment, and the window colour follows the connection while one is open. <kbd>⌥⌘N</kbd> / <kbd>Ctrl+Alt+N</kbd> opens the switcher too.
+- **Projects** lists **No Project** and your Projects, with a check on the window's. A Project whose folder has gone shows **Folder missing** and can't be chosen until you [locate it](#when-a-folder-moves). Press <kbd>⌥⌘P</kbd> / <kbd>Ctrl+Alt+P</kbd> to open the switcher from the keyboard.
 - **Open a project folder…** and **Manage Projects…** close the menu.
 
-<DocsScreenshot name="environment-picker" alt="The Project switcher open on shop, listing the Projects, then Local, Staging and Production with their tags, and Edit environments…" caption="The Project switcher with a Project chosen" light-only />
+### The environment switcher
+
+Just under it, a slim line shows the window's environment, such as **Local**, with a small dot in its colour. It shows once a Project is chosen, unless the Project's only environment is Local. Click it, or press <kbd>⌥⌘N</kbd> / <kbd>Ctrl+Alt+N</kbd>, to see the Project's environments, each with one line saying what its protection does, a check on the window's, and **Edit environments…**. While a connection in another environment is open, the title bar's environment chip opens the same menu. The status bar's pill in {applet.database} is the open connection's environment, and the window colour follows the connection while one is open.
+
+<DocsScreenshot name="environment-picker" alt="The environment switcher open on shop · Staging, listing Local, Staging and Production, each with what its protection does, and Edit environments…" caption="The environment switcher" light-only />
 
 The environment you choose decides:
 
@@ -74,7 +77,7 @@ If a Project's folder is moved or deleted, the switcher says **Folder missing** 
 
 ## Editing environments
 
-Click **Edit environments** on the Project's page, or **Edit environments…** in the environment picker. Each environment has a name and a tag; change them, **Add environment**, or remove one with its bin button. Then click **Save**.
+Click **Edit environments** on the Project's page, or **Edit environments…** in the environment switcher. Each environment has a name and a tag; change them, **Add environment**, or remove one with its bin button. Then click **Save**.
 
 <DocsScreenshot name="projects-environments" alt="The Environments editor on the Projects overview, with Local, Staging and Production rows, each with a name, a tag and a remove button, and Add environment" caption="Editing environments" light-only />
 

@@ -44,6 +44,11 @@ export default defineFeature({
   id: 'projects',
   sidebarItems: [
     { id: 'projects.switcher', order: 10, component: () => import('./components/ProjectSwitcher.vue') },
+    {
+      id: 'projects.environment',
+      order: 11,
+      component: () => import('./components/EnvironmentSwitcher.vue'),
+    },
   ],
   pages: [
     {
@@ -83,10 +88,11 @@ export default defineFeature({
       category: 'projects.category',
       icon: Layers,
       keybinding: { key: 'Mod+Alt+N' },
-      when: hasActive,
+      // Only while there's an environment to switch to: the sidebar's environment switcher shows then (UI-1).
+      when: () => hasActive() && useProjectsStore().environmentSwitchable,
       run: (args) => {
         const environmentKey = (args as { environmentKey?: string } | undefined)?.environmentKey;
-        if (environmentKey === undefined) useProjectsUiStore().switcherMenu = true;
+        if (environmentKey === undefined) useProjectsUiStore().environmentMenu = true;
         else useProjectsStore().selectEnvironment(environmentKey);
       },
     },

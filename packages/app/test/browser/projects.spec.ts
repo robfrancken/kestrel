@@ -139,7 +139,7 @@ test('switching environment changes the accent; the start page lists the Project
   // The menu anchors under the sidebar's switcher, on screen.
   await expect(page.getByTestId('projects.picker.menu')).toBeInViewport({ ratio: 1 });
   await page.getByTestId('projects.picker.project.0191f0a0-0000-7000-8000-00000000b001').click();
-  await page.getByTestId('projects.picker.trigger').click();
+  await page.getByTestId('projects.environment.trigger').click();
   await page.getByTestId('projects.environment.staging').click();
   await expect
     .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--accent-window')))
@@ -154,7 +154,7 @@ test('palette verbs act on the Project and environment (suite principles §5.4)'
   await withProjects(page);
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId('projects.picker.project.0191f0a0-0000-7000-8000-00000000b001').click();
-  await page.getByTestId('projects.picker.trigger').click();
+  await page.getByTestId('projects.environment.trigger').click();
   await page.getByTestId('projects.environment.staging').click();
   await openPalette(page);
   await expect(page.getByTestId('shell.palette.scope')).toContainText('shop · Staging');
