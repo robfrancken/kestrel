@@ -60,7 +60,7 @@ import { processTemplates, withCaptureHook } from './detect';
 import { localhostNamesCheck } from './health/localhost';
 import { MIGRATE_STATUS, migrationStatus, type MigrationsOutcome } from './health/migrations';
 import { runsUnderWsl, wslPath } from './health/wsl';
-import { processIdentity } from '#core/jobs/identity';
+import { processIdentity, processIdentityNow } from '#core/jobs/identity';
 import { ensureRecipeApproved, recipeApproval } from './recipe/approval';
 import { readSitesSection, saveSitesSection } from './recipe/section';
 import { suggestRecipe } from './recipe/suggest';
@@ -356,6 +356,7 @@ export function sitesService(core: CoreServices): SitesService {
     probe,
     answers: (port) => answersOnLoopback(gate, LOOPBACK_PURPOSE, port),
     identity: (pid) => processIdentity(pid, platform),
+    identityNow: (pid) => processIdentityNow(pid, platform),
     changed: broadcastState,
     crashLoop,
     platform,

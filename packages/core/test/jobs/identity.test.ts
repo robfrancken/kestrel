@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { parsePs, parseTasklist, processIdentity, sameProcess } from '#core/jobs/identity';
+import {
+  parsePs,
+  parseTasklist,
+  processIdentity,
+  processIdentityNow,
+  sameProcess,
+} from '#core/jobs/identity';
 
 // Local sites design §5.3: a recorded pid is re-adopted (or stopped) only while it is the same program, started within
 // 2 s of the recorded time; anything else is someone else's process now.
@@ -108,6 +114,33 @@ describe('processIdentity', () => {
 
   it.skipIf(process.platform === 'win32')('reads this process', async () => {
     const identity = await processIdentity(process.pid, process.platform);
+    expect(identity?.program).toMatch(/node/i);
+    expect(identity!.startedAt.getTime()).toBeLessThanOrEqual(Date.now());
+  });
+});
+
+// Quitting with sites.stopOnQuit (sites design §5.3): the core exits right after its close hooks, so a re-adopted
+// process's identity is read before close returns.
+describe('processIdentityNow', () => {
+  it('asks the same commands as processIdentity, and waits for each', () => {
+    const calls: string[] = [];
+    const identity = processIdentityNow(4242, 'win32', (command) => {
+      calls.push(command);
+      return command.endsWith('tasklist.exe')
+        ? '"php.exe","4242","Console","1","1 K"'
+        : '2026-10-21T12:00:00.0000000Z\r\n';
+    });
+    expect(calls).toEqual([
+      expect.stringMatching(/\\System32\\tasklist\.exe$/),
+      expect.stringMatching(/\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe$/),
+    ]);
+    expect(identity).toEqual({ program: 'php.exe', startedAt: new Date('2026-10-21T12:00:00Z') });
+    expect(processIdentityNow(4242, 'linux', () => null)).toBeNull();
+    expect(processIdentityNow(-1, 'linux', () => 'Wed Oct 21 14:03:11 2026 /usr/bin/php')).toBeNull();
+  });
+
+  it.skipIf(process.platform === 'win32')('reads this process', () => {
+    const identity = processIdentityNow(process.pid, process.platform);
     expect(identity?.program).toMatch(/node/i);
     expect(identity!.startedAt.getTime()).toBeLessThanOrEqual(Date.now());
   });
