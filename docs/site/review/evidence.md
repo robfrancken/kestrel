@@ -37,6 +37,10 @@ Click a thumbnail, or press <kbd>↩</kbd> / <kbd>Enter</kbd> on it, to open the
 - **Copy image** puts the screenshot on the clipboard, as a PNG, to paste into an issue or a chat.
 - **Delete** removes it, after asking. Screenshots are never uploaded, so there's no other copy.
 
+## The evidence page
+
+**Evidence**, in the pull request page's **···** menu, shows every screenshot and [capture](./review-window.md#captures) of the session on one page, newest first. **All**, **Screenshots** and **Captures** narrow it, each with its count. Each card names its step, such as **Step 2 · Refund two orders at once**, its kind (a capture with how many requests it saw) and the time; click one to open it. The header says how many there are and how long screenshots are kept (see [Settings](../guide/settings.md#review)), with **Export…**. The pull request's number, at the top, goes back to the session.
+
 ## Export evidence
 
 **Export evidence…**, in the pull request page's **···** menu (also in the command palette), saves the session's screenshots and a report into a folder you choose. {applet.review} makes a new folder there, named after the pull request and the commit, such as `acme-shop-128-3f2a1c0`, and never writes into one that exists: a second export of the same session goes to `acme-shop-128-3f2a1c0-2`.

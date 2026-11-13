@@ -6,7 +6,7 @@ import {
   type ShareKind,
   type ShareTool,
 } from '@suite/contracts';
-import { Copy, Download } from '@lucide/vue';
+import { Cloud, Copy, Download, Share2, Wifi } from '@lucide/vue';
 import {
   CommonButton,
   CommonCheckbox,
@@ -16,11 +16,14 @@ import {
   CommonDialogFooter,
   CommonDialogHeader,
   CommonDialogTitle,
+  CommonIconTile,
   CommonLabel,
   CommonNativeSelect,
   CommonNativeSelectOption,
-  CommonRadioGroup,
-  CommonRadioGroupItem,
+  CommonRadioCard,
+  CommonRadioCardGroup,
+  CommonToggleGroup,
+  CommonToggleGroupItem,
 } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -34,8 +37,9 @@ import { useSitesStore } from '../stores/sites';
 import ShareQr from './ShareQr.vue';
 import ShareTokens from './ShareTokens.vue';
 
-// The Share dialog (local sites Phase 3 plan §3.4, PR 15). Before a share, it picks the way (the LAN, with the private
-// address and its interface named, or a Cloudflare, ngrok or Expose tunnel), how long (60 minutes by default), the
+// The Share dialog (local sites Phase 3 plan §3.4, PR 15; UI design pass v2, board OutShare). Before a share, it picks
+// the way as radio cards (the LAN, with the private address and its interface named, or a Cloudflare, ngrok or Expose
+// tunnel), how long as a segmented switch (60 minutes by default), the
 // share key (on by default; off warns that anyone with the URL gets in) and Record visitors (capture and snapshot design
 // §5.4: off, and unticked again at every new share). It says that a tunnel is public, what each tool keeps, and when
 // Vite's dev server won't reach the other device. Nothing is shared until Start is pressed, and the core then asks.
@@ -164,9 +168,12 @@ async function copy(): Promise<void> {
 <template>
   <CommonDialog :open="site !== null" @update:open="(open: boolean) => !open && store.close()">
     <CommonDialogContent v-if="site" class="sm:max-w-lg" data-testid="sites.share.dialog">
-      <CommonDialogHeader>
-        <CommonDialogTitle>{{ t('sites.share.title', { name: site.name }) }}</CommonDialogTitle>
-        <CommonDialogDescription>{{ t('sites.share.description') }}</CommonDialogDescription>
+      <CommonDialogHeader class="flex-row items-start gap-3 text-left">
+        <CommonIconTile applet="sites" :size="40"><Share2 aria-hidden="true" /></CommonIconTile>
+        <div class="grid min-w-0 gap-1">
+          <CommonDialogTitle>{{ t('sites.share.title', { name: site.name }) }}</CommonDialogTitle>
+          <CommonDialogDescription>{{ t('sites.share.description') }}</CommonDialogDescription>
+        </div>
       </CommonDialogHeader>
 
       <div v-if="live" class="grid gap-3" data-testid="sites.share.live">
@@ -206,50 +213,62 @@ async function copy(): Promise<void> {
         <p v-if="share?.problem" class="text-danger text-xs" role="alert" data-testid="sites.share.problem">
           {{ t(`sites.share.problem.${share.problem}`) }}
         </p>
-        <CommonRadioGroup v-model="kind" class="grid gap-2" :aria-label="t('sites.share.way')">
-          <div v-for="each in SHARE_KINDS" :key="each" class="grid gap-0.5">
-            <div class="flex items-center gap-2">
-              <CommonRadioGroupItem
-                :id="`sites-share-kind-${each}`"
-                :value="each"
-                :data-testid="`sites.share.kind.${each}`"
-              />
-              <CommonLabel :for="`sites-share-kind-${each}`">{{ t(`sites.share.kind.${each}`) }}</CommonLabel>
-            </div>
-            <p
-              v-if="blocked(each)"
-              class="text-text-3 pl-6 text-xs"
-              :data-testid="each === 'cloudflare' && cloudflared ? 'sites.share.cloudflaredNote' : undefined"
-            >
-              {{ blocked(each) }}
+        <CommonRadioCardGroup v-model="kind" :aria-label="t('sites.share.way')">
+          <CommonRadioCard
+            v-for="each in SHARE_KINDS"
+            :id="`sites-share-kind-${each}`"
+            :key="each"
+            :value="each"
+            :data-testid="`sites.share.kind.${each}`"
+          >
+            <template #title>
+              <CommonIconTile :size="30" :tone="each === 'lan' ? 'info' : 'warning'"
+                ><component :is="each === 'lan' ? Wifi : Cloud" aria-hidden="true"
+              /></CommonIconTile>
+              {{ t(`sites.share.kind.${each}`) }}
+            </template>
+            {{ t(`sites.share.kindHelp.${each}`) }}
+          </CommonRadioCard>
+        </CommonRadioCardGroup>
+        <p
+          v-if="kind !== 'cloudflare' && blocked(kind)"
+          class="bg-warning-soft text-warning rounded-[10px] px-3 py-2 text-xs"
+        >
+          {{ blocked(kind) }}
+        </p>
+        <p
+          v-if="cloudflared && blocked('cloudflare')"
+          class="bg-warning-soft text-warning flex items-center gap-2 rounded-[10px] px-3 py-2 text-xs"
+          data-testid="sites.share.cloudflaredNote"
+        >
+          <Download class="size-3.5 shrink-0" aria-hidden="true" />
+          <span class="min-w-0 flex-1">{{ blocked('cloudflare') }}</span>
+        </p>
+        <div v-if="cloudflared" class="grid justify-items-start gap-1">
+          <p
+            v-if="cloudflaredInstall"
+            class="text-text-2 text-xs"
+            role="status"
+            data-testid="sites.share.cloudflaredProgress"
+          >
+            {{ installText(t, cloudflaredInstall) }}
+          </p>
+          <template v-else>
+            <p v-if="cloudflaredFailure" class="text-danger text-xs" role="alert">
+              {{ failureText(t, cloudflaredFailure) }}
             </p>
-            <div v-if="each === 'cloudflare' && cloudflared" class="grid justify-items-start gap-1 pl-6">
-              <p
-                v-if="cloudflaredInstall"
-                class="text-text-2 text-xs"
-                role="status"
-                data-testid="sites.share.cloudflaredProgress"
-              >
-                {{ installText(t, cloudflaredInstall) }}
-              </p>
-              <template v-else>
-                <p v-if="cloudflaredFailure" class="text-danger text-xs" role="alert">
-                  {{ failureText(t, cloudflaredFailure) }}
-                </p>
-                <CommonButton
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  data-testid="sites.share.cloudflaredDownload"
-                  @click="downloadCloudflared"
-                >
-                  <Download class="size-3.5" aria-hidden="true" />
-                  {{ t('sites.share.cloudflaredDownload') }}
-                </CommonButton>
-              </template>
-            </div>
-          </div>
-        </CommonRadioGroup>
+            <CommonButton
+              type="button"
+              size="sm"
+              variant="outline"
+              data-testid="sites.share.cloudflaredDownload"
+              @click="downloadCloudflared"
+            >
+              <Download class="size-3.5" aria-hidden="true" />
+              {{ t('sites.share.cloudflaredDownload') }}
+            </CommonButton>
+          </template>
+        </div>
 
         <div v-if="kind === 'lan' && addresses.length > 0" class="grid gap-1.5">
           <CommonLabel for="sites-share-address">{{ t('sites.share.address') }}</CommonLabel>
@@ -271,18 +290,29 @@ async function copy(): Promise<void> {
         </div>
         <ShareTokens v-if="tokenKind" :key="tokenKind" :kind="tokenKind" />
 
-        <div class="grid gap-1.5">
-          <CommonLabel for="sites-share-minutes">{{ t('sites.share.minutes') }}</CommonLabel>
-          <CommonNativeSelect
-            id="sites-share-minutes"
-            v-model="minutes"
-            class="w-40"
+        <div class="flex flex-wrap items-center gap-3">
+          <span id="sites-share-minutes" class="text-text-2 text-sm">{{ t('sites.share.minutes') }}</span>
+          <CommonToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            :spacing="0"
+            :model-value="minutes"
+            aria-labelledby="sites-share-minutes"
             data-testid="sites.share.minutes"
+            @update:model-value="
+              (value: unknown) => typeof value === 'string' && value !== '' && (minutes = value)
+            "
           >
-            <CommonNativeSelectOption v-for="each in SHARE_MINUTES" :key="each" :value="String(each)">{{
-              t(`sites.share.duration.${each}`)
-            }}</CommonNativeSelectOption>
-          </CommonNativeSelect>
+            <CommonToggleGroupItem
+              v-for="each in SHARE_MINUTES"
+              :key="each"
+              :value="String(each)"
+              class="px-3 text-xs"
+              :data-testid="`sites.share.minutes.${each}`"
+              >{{ t(`sites.share.duration.${each}`) }}</CommonToggleGroupItem
+            >
+          </CommonToggleGroup>
         </div>
 
         <div class="grid gap-1">
