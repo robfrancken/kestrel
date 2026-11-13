@@ -262,7 +262,7 @@ export class DeployApplet {
     await this.page.getByTestId('deploy.env.add').click();
     await this.page.getByTestId('deploy.env.new.name').fill(name);
     await this.page.getByTestId('deploy.env.new.value').fill(value);
-    await this.page.getByTestId('deploy.env.save').click();
+    await this.page.getByTestId('deploy.env.bar.action').click();
     await this.confirm(typed);
   }
 

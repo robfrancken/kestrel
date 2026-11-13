@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DeployTarget } from '@suite/contracts';
 import { ArrowLeft, Lock } from '@lucide/vue';
-import { CommonBadge, CommonButton, CommonPageHeader } from '@suite/ui-kit';
+import { CommonBadge, CommonButton, CommonIconTile, CommonPageHeader } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -53,9 +53,11 @@ const server = computed(
           <span translate="no">{{ envName }}</span>
         </CommonButton>
       </template>
+      <template #lead>
+        <CommonIconTile applet="deploy" :size="44"><Lock aria-hidden="true" /></CommonIconTile>
+      </template>
       <template #status>
-        <CommonBadge variant="secondary" class="font-normal" data-testid="deploy.envPage.never">
-          <Lock aria-hidden="true" />
+        <CommonBadge tone="neutral" class="mt-0.5" data-testid="deploy.envPage.never">
           {{ t('deploy.envPage.status') }}
         </CommonBadge>
       </template>
