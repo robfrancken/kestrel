@@ -191,9 +191,12 @@ describe('the panel', () => {
 });
 
 describe('the .test DNS port setting', () => {
-  /** Opens Settings at the sites section and commits a new port, as the number control does on change. */
+  /** Opens Settings at the sites section, opens its More fold, and commits a new port, as the number control does on change. */
   async function changePort(target: TestApp, port: number): Promise<void> {
     await target.shell.commands.execute('settings.open', { section: 'sites' });
+    // Settings v2 (board SetOutpost): the ports fold under More.
+    if (byTestId('settings.setting.sites.dnsPort.control') === null)
+      (await waitFor('settings.section.sites.more.toggle', 10_000)).click();
     const input = await waitFor('settings.setting.sites.dnsPort.control', 10_000);
     if (!(input instanceof HTMLInputElement)) throw new Error('not an input');
     input.value = String(port);

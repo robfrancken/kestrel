@@ -42,6 +42,7 @@ const INLINE: Partial<Record<SettingKey, Component>> = {
   'appearance.density': SegmentedControl,
   'editor.keyBindings': SegmentedControl,
   'editor.formatKeywordCase': SegmentedControl,
+  'sites.containerRuntime': SegmentedControl,
 };
 const picker = PICKERS[props.settingKey];
 /** The row's tile: the icon it is given, else its own from the map (a custom section's rows, such as History). */

@@ -1,5 +1,11 @@
 import type { SettingKey } from '@suite/contracts';
 import {
+  ScrollText,
+  Box,
+  Hash,
+  GitBranch,
+  Power,
+  Moon,
   Activity,
   Bell,
   CaseUpper,
@@ -19,7 +25,6 @@ import {
   Play,
   RotateCw,
   Rows3,
-  ScrollText,
   Globe,
   HardDrive,
   Keyboard,
@@ -110,6 +115,19 @@ const ROWS: Partial<Readonly<Record<SettingKey, Component>>> = {
   'code.history.maxRuns': History,
   'code.history.keepOutput': ScrollText,
   'code.lens.slowQueryMs': Gauge,
+  'sites.autoRestart': RotateCw,
+  'sites.idleMinutes': Moon,
+  'sites.stopOnQuit': Power,
+  'sites.simpleMode': Sparkles,
+  'sites.worktreesFolder': GitBranch,
+  'sites.basePort': Hash,
+  'sites.routerPort': Hash,
+  'sites.httpsPort': Lock,
+  'sites.dnsPort': Globe,
+  'sites.containerRuntime': Box,
+  'capture.retentionHours': History,
+  'capture.siteMiB': HardDrive,
+  'capture.bodyKiB': ScrollText,
 };
 
 /** A group's icon, by its heading's locale key; a group without one takes its page's. */
@@ -128,6 +146,8 @@ const GROUPS: Readonly<Record<string, Component>> = {
   'code.settings.heading.running': Play,
   'code.settings.heading.history': History,
   'code.settings.heading.queries': Gauge,
+  'sites.settings.heading.sites': Globe,
+  'sites.settings.heading.branches': GitBranch,
 };
 
 export const rowIcon = (key: SettingKey): Component | undefined => ROWS[key];
