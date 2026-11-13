@@ -8,4 +8,5 @@ export const serversSection: SettingsSectionDefinition = {
   group: 'projects',
   when: (settings) => settings['labs.projects'],
   component: () => import('../components/ServersSection.vue'),
+  actions: () => import('../components/ServersActions.vue'),
 };
