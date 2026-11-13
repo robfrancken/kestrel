@@ -863,7 +863,7 @@
     },
     {
       "id": "ai.explainPlan",
-      "title": "Why is this slow? (AI)",
+      "title": "Ask AI why the plan is slow",
       "category": "AI",
       "applet": "database",
       "keys": {
@@ -1759,7 +1759,7 @@
     },
     {
       "id": "query.commitEdits",
-      "title": "Review and commit result changes",
+      "title": "Review and save result changes",
       "category": "Query",
       "applet": "database",
       "keys": {
@@ -3237,7 +3237,7 @@
     },
     {
       "id": "review.chooseRepository",
-      "title": "Choose repository…",
+      "title": "Choose a repository…",
       "category": "{applet.review}",
       "applet": "review",
       "keys": {
@@ -3585,7 +3585,7 @@
     },
     {
       "id": "projects.open",
-      "title": "Open folder as Project…",
+      "title": "Open a project folder…",
       "category": "Projects",
       "applet": null,
       "keys": {
@@ -3622,6 +3622,18 @@
     {
       "id": "projects.manage",
       "title": "Manage Projects…",
+      "category": "Projects",
+      "applet": null,
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "projects.newServer",
+      "title": "New server…",
       "category": "Projects",
       "applet": null,
       "keys": {

@@ -42,6 +42,7 @@ import { useSessionStore } from '../stores/session';
 import { useBranchSiteStore } from '../stores/site';
 import ChecklistPicker from './ChecklistPicker.vue';
 import ChecklistSection from './ChecklistSection.vue';
+import EvidenceGallery from './EvidenceGallery.vue';
 import ExplorePanel from './ExplorePanel.vue';
 import ExploreTimer from './ExploreTimer.vue';
 import FindingsSection from './FindingsSection.vue';
@@ -192,6 +193,7 @@ const finish = (): void => store.runCommand('review.finish');
       <CommonSkeleton class="h-7 w-2/3" />
       <CommonSkeleton class="h-4 w-1/2" />
     </div>
+    <EvidenceGallery v-else-if="session && evidence.gallery" :session="session" />
     <template v-else>
       <CommonPageHeader
         :menu-label="
@@ -299,6 +301,12 @@ const finish = (): void => store.runCommand('review.finish');
             data-testid="review.session.openOnGitHub"
             @select="store.openLink(sessions.detail.url)"
             >{{ ht('review.command.openOnGitHub') }}</CommonDropdownMenuItem
+          >
+          <CommonDropdownMenuItem
+            v-if="session"
+            data-testid="review.session.evidence"
+            @select="evidence.gallery = true"
+            >{{ t('review.evidence.page.open.menu') }}</CommonDropdownMenuItem
           >
           <CommonDropdownMenuItem
             v-if="session"

@@ -3,6 +3,7 @@ import { flushPromises } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { toPng } from '../composables/evidence';
+import { useEvidenceStore } from '../stores/evidence';
 import { useSessionStore } from '../stores/session';
 import {
   byTestId,
@@ -277,5 +278,29 @@ describe('Export evidence…', () => {
     const choose = vi.spyOn(app!.shell.platform, 'openDirectory').mockResolvedValue(null);
     await app!.shell.commands.execute('review.exportEvidence');
     expect(choose).toHaveBeenCalledWith(expect.objectContaining({ grant: true }));
+  });
+});
+
+// UI design pass v2, board AirEvidence: the session's evidence on one page, from the ··· menu, in place of the session.
+describe('the evidence page', () => {
+  it('lists the session’s screenshots as cards, opens one in the viewer, and goes back to the session', async () => {
+    await mount();
+    await pick('refunds', [png()]);
+    await until(() => thumbs('refunds').length === 1);
+    const evidence = useEvidenceStore();
+    evidence.gallery = true;
+    await waitFor('review.evidence.page');
+    expect(byTestId('review.session.header')).toBeNull();
+    expect(byTestId('review.evidence.page.count')?.textContent?.trim()).toBe('1 item');
+    const [shot] = evidence.items;
+    const card = await waitFor(`review.evidence.page.screenshot.${shot?.id}`);
+    expect(card.textContent).toContain('Step 2 · Refund two orders at once');
+    expect(card.textContent).toContain('Screenshot');
+    await click(`review.evidence.page.screenshot.${shot?.id}.open`);
+    await until(() => evidence.viewing === shot?.id);
+    evidence.view(null);
+    await click('review.evidence.back');
+    await waitFor('review.session.header');
+    expect(evidence.gallery).toBe(false);
   });
 });
