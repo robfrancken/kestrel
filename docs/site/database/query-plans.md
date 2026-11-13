@@ -8,22 +8,22 @@ Put the cursor on a statement in a query tab, then choose **Explain**: press <kb
 
 <DocsScreenshot name="query-plan" alt="A query tab on prod-eu with a join of orders and customers, and its Plan tab: the tree of Sort, Nested Loop, Seq Scan and Index Scan steps with their tables and estimated rows, the Seq Scan on public.orders marked Full scan and selected, and its Step details beside the tree" caption="A query plan" light-only />
 
-The summary above the plan says whether it is **Plan only** or **Analyzed**, how many steps it has, and how long planning took.
+The line above the plan says whether it is an estimate (**Estimated, without running it**) or **Measured**, with the total time, and how many steps it has. One notice under it says where most of the time goes, in words; when that's a full scan, it says an index would help.
 
 ## Read the plan
 
-- **Diagram** shows the steps as a **Tree**, with each step's operation, table, estimated rows and cost, or as a **Flame graph**. **Bars by** sizes the bars by **Time** or **Cost**.
+- **Plan** shows the steps as a **Tree**, with each step's operation, table, estimated rows and cost, or as a **Flame graph**. **Bars by** sizes the bars by **Time** or **Cost**; the step that costs most has an amber bar. The layout and the bars are in the plan's **···** menu.
 - Steps with a likely problem are marked: **Full scan**, **Estimate off ×**_n_ (after **Run and time it**: the real row count was far from the database's guess), **Spilled to disk** and **Many loops**.
 - Select a step to see everything about it in **Step details**, and **Open table** to open its table.
-- **Raw** shows the engine's own plan. **By step type** and **By table** add up the steps.
+- **Text** shows the engine's own plan. **Steps by type** and **Steps by table**, in the **···** menu, add up the steps.
 
-**Copy** and **Export** keep the plan as JSON, or the flame graph as an SVG or PNG image. The default layout, and how far off an estimate must be to be marked, are in **Settings → Query plans**.
+The **···** menu also copies and exports the plan as JSON, or the flame graph as an SVG or PNG image. The default layout, and how far off an estimate must be to be marked, are in **Settings → Query plans**.
 
 ## Run and time it
 
-**Run and time it (ANALYZE)** runs the statement for real, then shows the actual rows and time of each step next to the estimates. {brand} runs it through the connection's [safe mode](./safety.md) like the statement itself, and rolls it back afterwards. Sequences, tables that don't support transactions, and anything outside the database keep their changes.
+**Run and time it** (the database's `ANALYZE`) runs the statement for real, then shows the actual rows and time of each step next to the estimates. {brand} runs it through the connection's [safe mode](./safety.md) like the statement itself, and rolls it back afterwards. Sequences, tables that don't support transactions, and anything outside the database keep their changes.
 
-With [AI](../guide/ai.md) on, **Why is this slow?** sends the statement and the plan on show to your AI provider, and says where the time goes and what to try. It runs nothing.
+With [AI](../guide/ai.md) on, **Ask AI why** on the plan's notice sends the statement and the plan on show to your AI provider, and says where the time goes and what to try. It runs nothing.
 
 ## Engines
 

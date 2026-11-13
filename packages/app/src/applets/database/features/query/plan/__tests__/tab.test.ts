@@ -57,13 +57,17 @@ function mounted(): TestApp {
 const text = (id: string): string => byTestId(id)?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 
 describe('the Plan sub-tab', () => {
-  it('shows planning and execution times in the summary', async () => {
+  it('says in words how long it took, and where the time goes (UI-15)', async () => {
     await planned(CONNECTION_IDS.prodEu, true);
-    const summary = text('query.plan.summary');
-    expect(summary).toContain(catalog.query.plan.summary.analyzed);
-    expect(summary).toContain('0.4 ms');
-    expect(summary).toContain('61.5 ms');
-    expect(summary).toContain('4 steps');
+    expect(text('query.plan.summary')).toBe('Measured: 61.5 ms in total · 4 steps');
+    expect(text('query.plan.notice')).toMatch(/^Most of the time \(\d+%\) goes to /);
+    expect(document.querySelectorAll('[data-hottest="true"]')).toHaveLength(1);
+  });
+
+  it('says a plan without ANALYZE is an estimate, and names the full scan that costs most', async () => {
+    await planned(CONNECTION_IDS.localSqlite);
+    expect(text('query.plan.summary')).toContain(catalog.query.plan.summary.planned);
+    expect(text('query.plan.notice')).toMatch(/reading every row of/);
   });
 
   it('offers ANALYZE only where the driver has it, and runs it on the shown statement', async () => {
@@ -105,7 +109,7 @@ describe('the Plan sub-tab', () => {
       copied.push(value);
       return Promise.resolve();
     });
-    await openMenu('query.plan.toolbar.copy');
+    await openMenu('query.plan.toolbar.more');
     (await waitFor('query.plan.copy.json')).click();
     await until(() => copied.length === 1);
     expect(JSON.parse(copied[0] ?? '')).toEqual(tab.plan.value?.plan);
@@ -114,17 +118,19 @@ describe('the Plan sub-tab', () => {
   it('exports the plan as JSON through explain.export, to the path the save dialog gave', async () => {
     const tab = await planned(CONNECTION_IDS.localSqlite);
     const saveFile = vi.spyOn(mounted().shell.platform, 'saveFile').mockResolvedValue('/home/me/plan.json');
-    await openMenu('query.plan.toolbar.export');
+    await openMenu('query.plan.toolbar.more');
     (await waitFor('query.plan.export.json')).click();
     await until(() => app?.mock.state.files.has('/home/me/plan.json') === true);
     expect(saveFile).toHaveBeenCalledWith(expect.objectContaining({ grant: true }));
     expect(JSON.parse(app?.mock.state.files.get('/home/me/plan.json') ?? '')).toEqual(tab.plan.value?.plan);
   });
 
-  it('writes the layout and width settings from its toggles', async () => {
+  it('writes the layout and width settings from its ··· menu', async () => {
     await planned(CONNECTION_IDS.localSqlite);
+    await openMenu('query.plan.toolbar.more');
     (await waitFor('query.plan.toolbar.layout.flame')).click();
     await until(() => app?.shell.settings.get('explain.layout') === 'flame');
+    await openMenu('query.plan.toolbar.more');
     (await waitFor('query.plan.toolbar.widthBy.cost')).click();
     await until(() => app?.shell.settings.get('explain.widthBy') === 'cost');
   });

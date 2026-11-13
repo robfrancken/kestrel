@@ -97,10 +97,10 @@ test(
     await explained.type('SELECT count(*) FROM range(1000000) t(i) WHERE i % 7 = 0');
     await page.keyboard.press('ControlOrMeta+Alt+E');
     await plan.shown();
-    await expect(plan.summary).toContainText('Plan only');
+    await expect(plan.summary).toContainText('Estimated, without running it');
     await expect(plan.rows().first()).toBeVisible();
     await plan.analyze();
-    await expect(plan.summary).not.toContainText('Plan only');
+    await expect(plan.summary).not.toContainText('Estimated, without running it');
     await expect(plan.rows().first()).toBeVisible();
 
     // Far longer than the test: every thread busy until the cancel interrupts it.

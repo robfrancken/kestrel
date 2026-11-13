@@ -52,14 +52,17 @@ export class Charts {
     await expect(this.table).toBeVisible();
   }
 
-  /** Export ▾, then SVG or PNG: the save dialog (stubbed in the spec) picks the file. */
+  /** ···, then Save as SVG or as an image: the save dialog (stubbed in the spec) picks the file. */
   async export(format: 'svg' | 'png'): Promise<void> {
-    await this.page.getByTestId('charts.toolbar.export').click();
+    await this.page.getByTestId('charts.toolbar.more').click();
     await this.page.getByTestId(`charts.export.${format}`).click();
   }
 
   async save(): Promise<void> {
+    await this.page.getByTestId('charts.toolbar.more').click();
     await this.page.getByTestId('charts.toolbar.save').click();
+    await this.page.getByTestId('charts.toolbar.more').click();
     await expect(this.page.getByTestId('charts.toolbar.save')).toHaveCount(0);
+    await this.page.keyboard.press('Escape');
   }
 }

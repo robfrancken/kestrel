@@ -91,7 +91,7 @@ test('exports the chart as SVG through the browser prompt, and copies its data a
   await expect(plot(page)).toHaveAttribute('aria-label', /^Bar chart of sum of total by status/);
 
   // A browser has no save dialog, so a prompt asks for the path; the mock core keeps the file.
-  await page.getByTestId('charts.toolbar.export').click();
+  await page.getByTestId('charts.toolbar.more').click();
   await page.getByTestId('charts.export.svg').click();
   const input = page.getByTestId('shell.dialog.input');
   await expect(input).toHaveValue('chart.svg');
@@ -100,14 +100,14 @@ test('exports the chart as SVG through the browser prompt, and copies its data a
   await expect(page.getByText('Exported the chart to /home/me/chart.svg')).toBeVisible();
 
   // The data table as tab-separated text: a header, then each status with its sum, written as a plain number.
-  await page.getByTestId('charts.toolbar.copy').click();
+  await page.getByTestId('charts.toolbar.more').click();
   await page.getByTestId('charts.copy.data').click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/^status\tsum of total\n/);
   const rows = (await page.evaluate(() => navigator.clipboard.readText())).split('\n').slice(1);
   expect(rows.length).toBeGreaterThan(1);
   for (const row of rows) expect(row).toMatch(/^[^\t]+\t-?\d+(\.\d+)?(e[+-]\d+)?$/);
 
-  await page.getByTestId('charts.toolbar.copy').click();
+  await page.getByTestId('charts.toolbar.more').click();
   await page.getByTestId('charts.copy.image').click();
   await expect(page.getByText('Copied the chart as an image')).toBeVisible();
   expect(errors).toEqual([]);

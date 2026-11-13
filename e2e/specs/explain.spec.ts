@@ -37,7 +37,7 @@ test.describe('on SQLite', () => {
     const scan = plan.row('suite_big').filter({ hasText: /SCAN/ });
     await expect(scan).toBeVisible();
     await expect(plan.highlight(scan, 'seqScanLarge')).toBeVisible();
-    await expect(plan.summary).toContainText('Plan only');
+    await expect(plan.summary).toContainText('Estimated, without running it');
 
     const file = path.join(userFolder(), 'plan.json');
     await stubFileDialogs(app, { save: file });
@@ -76,7 +76,7 @@ test.describe('on Postgres', () => {
     await page.keyboard.press('ControlOrMeta+Alt+E');
     // Planning a write runs nothing, so it asks nothing.
     await plan.shown();
-    await expect(plan.summary).toContainText('Plan only');
+    await expect(plan.summary).toContainText('Estimated, without running it');
     await expect(reviewSql.root).toHaveCount(0);
 
     await plan.analyze();

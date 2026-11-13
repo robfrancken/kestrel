@@ -13,6 +13,7 @@ import { useI18n } from 'vue-i18n';
 
 import { formatCount } from '#app/applets/database/features/query/composables/display';
 import {
+  costliest,
   flatten,
   formatCost,
   formatMs,
@@ -151,6 +152,8 @@ function time(node: ExplainNode): string {
     ? dash
     : `${formatMs(self)} / ${formatMs(node.actualTimeMs)}`;
 }
+/** The costliest step's bar is amber (UI-15, board NebPlan); every other bar is ink. */
+const hottest = computed(() => costliest(props.plan, props.widthBy)?.node.id ?? null);
 const percent = (node: ExplainNode): string => `${Math.round(share(node, measure.value, props.plan) * 100)}%`;
 </script>
 
@@ -258,7 +261,9 @@ const percent = (node: ExplainNode): string => `${Math.round(share(node, measure
             <div role="gridcell" class="flex items-center gap-1.5">
               <span class="bg-surface-2 h-1.5 min-w-0 flex-1 overflow-hidden rounded-full" aria-hidden="true">
                 <span
-                  class="bg-accent-strong block h-full rounded-full"
+                  class="block h-full rounded-full"
+                  :class="row.node.id === hottest ? 'bg-warning' : 'bg-text'"
+                  :data-hottest="row.node.id === hottest ? 'true' : undefined"
                   :style="{ width: percent(row.node) }"
                 />
               </span>

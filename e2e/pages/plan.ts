@@ -44,9 +44,9 @@ export class PlanView {
     await this.page.getByTestId('query.plan.toolbar.analyze').click();
   }
 
-  /** Export ▾ → Export as JSON…: the save dialog opens. */
+  /** ··· → Export plan as JSON…: the save dialog opens. */
   async exportJson(): Promise<void> {
-    await this.page.getByTestId('query.plan.toolbar.export').click();
+    await this.page.getByTestId('query.plan.toolbar.more').click();
     await this.page.getByTestId('query.plan.export.json').click();
   }
 }
