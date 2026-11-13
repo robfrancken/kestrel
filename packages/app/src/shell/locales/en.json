@@ -136,7 +136,8 @@
         "message": "These statements will run on {connection} ({environment}).",
         "typeName": "Type {name} to confirm",
         "confirm": "Run",
-        "count": "{count} statement | {count} statements",
+        "countOne": "1 statement",
+        "count": "{count} statements",
         "destructive": "Destructive"
       }
     },

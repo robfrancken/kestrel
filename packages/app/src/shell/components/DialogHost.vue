@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, CircleHelp, ShieldAlert, ShieldCheck, Trash2 } from '@lucide/vue';
+import { Check, CircleHelp, Trash2 } from '@lucide/vue';
 import {
   CommonAlertDialog,
   CommonAlertDialogAction,
@@ -9,8 +9,6 @@ import {
   CommonAlertDialogFooter,
   CommonAlertDialogHeader,
   CommonAlertDialogTitle,
-  CommonBadge,
-  CommonChip,
   CommonIconTile,
   CommonInput,
   CommonLabel,
@@ -21,7 +19,8 @@ import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import type { DialogRequest } from '#app/services/dialogs';
-import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
+import ExecutionConfirmHead from '#app/shared/components/ExecutionConfirmHead.vue';
+import { executionDanger } from '#app/shared/execution-danger';
 import { useShellInternal } from '../use-shell';
 
 // Shows the DialogService's requests one at a time (spec 02 §9.3), including the default execution confirmation. A
@@ -40,12 +39,10 @@ watch(current, (request) => {
   shell.context.set('focus', request ? 'dialog' : 'other');
 });
 
-/** The execution confirm's danger: production, or a statement that destroys data. */
+/** The execution confirm's danger: the shared rule (production, or a statement that destroys data). */
 const execution = computed(() => {
   const request = current.value;
-  if (request?.kind !== 'execution') return null;
-  const destructive = request.request.statements.some((statement) => statement.classification.destructive);
-  return { destructive, danger: destructive || request.request.environment === 'production' };
+  return request?.kind === 'execution' ? executionDanger(request.request) : null;
 });
 
 const typedNameOk = computed(() => {
@@ -83,35 +80,19 @@ function dismissed(): void {
     <CommonAlertDialogContent v-if="current" data-testid="shell.dialog">
       <template v-if="current.kind === 'execution' && execution">
         <CommonAlertDialogHeader class="text-left">
-          <CommonIconTile
-            :size="40"
-            :tone="execution.danger ? 'danger' : 'info'"
-            class="mb-1 self-start"
-            data-testid="shell.dialog.tile"
+          <ExecutionConfirmHead
+            :environment="current.request.environment"
+            :statements="current.request.statements"
+            test-id-prefix="shell.dialog"
           >
-            <ShieldAlert v-if="execution.danger" aria-hidden="true" />
-            <ShieldCheck v-else aria-hidden="true" />
-          </CommonIconTile>
-          <CommonAlertDialogTitle>{{
-            t(
-              'shell.dialog.execution.title',
-              { count: current.request.statements.length },
-              current.request.statements.length,
-            )
-          }}</CommonAlertDialogTitle>
-          <div class="flex flex-wrap items-center gap-1.5" data-testid="shell.dialog.badges">
-            <EnvironmentBadge :environment="current.request.environment" />
-            <CommonChip>{{
+            <CommonAlertDialogTitle>{{
               t(
-                'shell.dialog.execution.count',
+                'shell.dialog.execution.title',
                 { count: current.request.statements.length },
                 current.request.statements.length,
               )
-            }}</CommonChip>
-            <CommonBadge v-if="execution.destructive" tone="danger" :dot="false">{{
-              t('shell.dialog.execution.destructive')
-            }}</CommonBadge>
-          </div>
+            }}</CommonAlertDialogTitle>
+          </ExecutionConfirmHead>
           <CommonAlertDialogDescription>
             {{
               t('shell.dialog.execution.message', {
