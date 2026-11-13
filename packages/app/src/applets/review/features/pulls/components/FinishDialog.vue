@@ -10,19 +10,25 @@ import {
   type SuiteError,
   type Verdict,
 } from '@suite/contracts';
-import { ExternalLink, Rocket } from '@lucide/vue';
+import { Check, ClipboardCheck, ExternalLink, Mail, Rocket, X } from '@lucide/vue';
 import {
+  CommonAvatar,
+  CommonAvatarFallback,
   CommonButton,
+  CommonCard,
+  CommonChip,
   CommonDialog,
   CommonDialogContent,
   CommonDialogDescription,
   CommonDialogFooter,
   CommonDialogHeader,
   CommonDialogTitle,
+  CommonIconTile,
   CommonLabel,
   CommonMoreFold,
-  CommonRadioCard,
+  CommonProgressRing,
   CommonRadioCardGroup,
+  CommonRadioGroupItem,
   CommonSpinner,
   CommonStatusLine,
   CommonTabs,
@@ -37,15 +43,18 @@ import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import { useHostText } from '../composables/nouns';
-import { defaultVerdict, resultCounts, sha7 } from '../composables/model';
+import { defaultVerdict, resultCounts, resultsLabel, sha7 } from '../composables/model';
 import { useReviewStore } from '../stores/review';
 import { useSessionStore } from '../stores/session';
 import { PREVIEW_TEXT } from './preview';
 import RecordText from './RecordText.vue';
+import ResultBadges from './ResultBadges.vue';
+import ResultsBar from './ResultsBar.vue';
 
-// The finish dialog (review design §3.5, §4.1; UI design pass, board AirFinish): how the steps went in one sentence,
-// three verdicts in plain words (choices that can't be made say why), a note for the author, the preview's warnings,
-// and one line on where it is posted, as whom, who sees it, and that it replaces the earlier summary comment or
+// The finish dialog (review design §3.5, §4.1; UI design pass v2, board AirFinish): the review tile, the pull request
+// and its author and branch; how the steps went as a card (a ring, the bar, a badge per result, and the sentence for
+// screen readers); three verdicts as pick cards in plain words, Needs changes in red once picked (choices that can't
+// be made say why); a note for the author in its own card; the preview's warnings; and one line on where it is posted, as whom, who sees it, and that it replaces the earlier summary comment or
 // withdraws an approval when it does (UI clarity audit items 50–51). Exactly what will be posted (review, check run or
 // status, comment) folds under "See exactly what's posted". Post sends that preview by its hash; when the head moved
 // it reads "Post for <tested> anyway" and acknowledges it. After posting: links to what was posted, or Retry the rest
@@ -132,6 +141,7 @@ const postLabel = computed(() =>
     : ht('review.finish.post'),
 );
 /** How the steps went: "Of 7 steps, 2 passed, 1 failed and 4 weren't tested." */
+const counts = computed(() => resultCounts(session.value?.steps ?? []));
 const tally = computed(() => {
   const counts = resultCounts(session.value?.steps ?? []);
   const parts = (['pass', 'fail', 'blocked', 'na'] as const)
@@ -145,6 +155,15 @@ const previewShown = shallowRef(false);
 const recordLabel = computed(() =>
   preview.value?.record.kind === 'status' ? t('review.finish.tab.status') : t('review.finish.tab.checkRun'),
 );
+/** Each verdict's tile: its icon and tone. */
+const VERDICT_TILE = {
+  approve: { icon: Check, tone: 'success' },
+  requestChanges: { icon: X, tone: 'danger' },
+  comment: { icon: Mail, tone: 'neutral' },
+} as const;
+/** The initials of a login, for an avatar: the login is the name the host gives. */
+const initials = (login: string): string => login.slice(0, 2).toUpperCase();
+
 function choose(value: unknown): void {
   if (typeof value === 'string' && (VERDICTS as readonly string[]).includes(value))
     verdict.value = value as Verdict;
@@ -202,16 +221,30 @@ const links = computed(() => {
 <template>
   <CommonDialog v-model:open="open">
     <CommonDialogContent
-      class="flex max-h-[90vh] flex-col gap-5 sm:max-w-[540px]"
+      class="bg-surface-2 flex max-h-[90vh] flex-col gap-4 sm:max-w-[820px]"
       data-testid="review.finish.dialog"
     >
-      <CommonDialogHeader>
-        <CommonDialogTitle v-if="session">{{
-          t('review.finish.title', { number: ht('review.pull.number', { n: session.number }) })
-        }}</CommonDialogTitle>
-        <CommonDialogDescription v-if="session" data-testid="review.finish.tally">{{
-          tally
-        }}</CommonDialogDescription>
+      <CommonDialogHeader class="flex-row items-center gap-3.5 text-left">
+        <CommonIconTile applet="review" :size="44"><ClipboardCheck aria-hidden="true" /></CommonIconTile>
+        <div class="grid min-w-0 gap-1.5">
+          <CommonDialogTitle v-if="session" class="text-[calc(var(--suite-ui-font-size)*22/14)]">{{
+            t('review.finish.title', { number: ht('review.pull.number', { n: session.number }) })
+          }}</CommonDialogTitle>
+          <div v-if="session" class="text-text-2 flex flex-wrap items-center gap-2 text-xs">
+            <span class="flex items-center gap-1.5">
+              <CommonAvatar class="size-[18px] shrink-0" aria-hidden="true">
+                <CommonAvatarFallback class="bg-info text-background text-[8px] font-semibold">{{
+                  initials(session.author)
+                }}</CommonAvatarFallback>
+              </CommonAvatar>
+              <span class="font-mono" translate="no">{{ session.author }}</span>
+            </span>
+            <CommonChip v-if="sessions.detail" mono translate="no">{{ sessions.detail.headRef }}</CommonChip>
+          </div>
+          <CommonDialogDescription v-if="session" class="sr-only" data-testid="review.finish.tally">{{
+            tally
+          }}</CommonDialogDescription>
+        </div>
       </CommonDialogHeader>
 
       <div v-if="submission && session" class="grid gap-3" data-testid="review.finish.result">
@@ -247,48 +280,103 @@ const links = computed(() => {
         <ErrorBlock v-if="postError" :error="postError" :title="t('review.finish.postError')" />
       </div>
 
-      <div v-else-if="session && blocks" class="-mx-1 grid min-h-0 gap-5 overflow-y-auto px-1">
+      <div v-else-if="session && blocks" class="-mx-1 grid min-h-0 gap-4 overflow-y-auto px-1 pb-1">
+        <CommonCard
+          v-if="counts.total > 0"
+          class="flex-row items-center gap-4 px-4 py-4"
+          data-testid="review.finish.summaryCard"
+        >
+          <CommonProgressRing
+            :value="counts.total - counts.left"
+            :max="counts.total"
+            :size="52"
+            applet="review"
+            :aria-label="resultsLabel(counts, t, locale)"
+          />
+          <div class="grid min-w-0 flex-1 gap-2.5">
+            <ResultsBar :counts="counts" />
+            <ResultBadges :counts="counts" untested prefix="review.finish.count" />
+          </div>
+        </CommonCard>
+
         <div class="grid gap-2">
-          <span id="review-verdict-label" class="text-text text-sm font-medium">{{
-            t('review.finish.verdictLabel')
-          }}</span>
+          <span
+            id="review-verdict-label"
+            class="text-text-3 text-xs font-medium tracking-[0.04em] uppercase"
+            >{{ t('review.finish.verdictLabel') }}</span
+          >
           <CommonRadioCardGroup
             :model-value="verdict"
             aria-labelledby="review-verdict-label"
+            class="grid gap-3 sm:grid-cols-3"
             @update:model-value="choose"
           >
-            <CommonRadioCard
+            <label
               v-for="value in VERDICTS"
               :key="value"
-              :value="value"
-              :disabled="blocks[value] !== null"
-              :data-testid="`review.finish.verdict.${value}`"
+              :for="`review-verdict-${value}`"
+              class="bg-background flex cursor-pointer items-start gap-3 rounded-[12px] p-3.5 shadow-[0_0_0_1px_var(--border)] has-disabled:cursor-default has-disabled:opacity-60 dark:bg-card"
+              :class="
+                value === 'requestChanges'
+                  ? 'has-[[role=radio][aria-checked=true]]:bg-danger-soft has-[[role=radio][aria-checked=true]]:shadow-[0_0_0_1.5px_var(--danger)]'
+                  : 'has-[[role=radio][aria-checked=true]]:shadow-[0_0_0_1.5px_var(--text)]'
+              "
             >
-              <template #title>{{ t(`review.finish.choice.${value}`) }}</template>
-              <span class="block" :data-testid="`review.finish.verdict.${value}.hint`">{{
-                ht(`review.finish.verdictHint.${value}`)
-              }}</span>
-              <span v-if="blocks[value]" class="block" :data-testid="`review.finish.verdict.${value}.why`">{{
-                ht(`review.finish.block.${blocks[value]}`)
-              }}</span>
-            </CommonRadioCard>
+              <CommonIconTile :size="36" :tone="VERDICT_TILE[value].tone">
+                <component :is="VERDICT_TILE[value].icon" aria-hidden="true" />
+              </CommonIconTile>
+              <span class="grid min-w-0 flex-1 gap-0.5">
+                <span class="text-text text-sm font-medium">{{ t(`review.finish.choice.${value}`) }}</span>
+                <span
+                  :id="`review-verdict-${value}-hint`"
+                  class="text-text-3 text-xs"
+                  :data-testid="`review.finish.verdict.${value}.hint`"
+                  >{{ ht(`review.finish.verdictHint.${value}`) }}</span
+                >
+                <span
+                  v-if="blocks[value]"
+                  class="text-text-3 text-xs"
+                  :data-testid="`review.finish.verdict.${value}.why`"
+                  >{{ ht(`review.finish.block.${blocks[value]}`) }}</span
+                >
+              </span>
+              <CommonRadioGroupItem
+                :id="`review-verdict-${value}`"
+                :value="value"
+                :disabled="blocks[value] !== null"
+                :aria-describedby="`review-verdict-${value}-hint`"
+                :class="
+                  value === 'requestChanges'
+                    ? 'data-[state=checked]:border-danger data-[state=checked]:text-danger'
+                    : ''
+                "
+                :data-testid="`review.finish.verdict.${value}`"
+              />
+            </label>
           </CommonRadioCardGroup>
         </div>
 
-        <div class="grid gap-2">
-          <CommonLabel for="review-finish-summary" class="font-medium">{{
-            t('review.finish.summaryLabel', { author: session.author })
-          }}</CommonLabel>
+        <CommonCard class="gap-3 px-4 py-4" data-testid="review.finish.noteCard">
+          <div class="flex items-center gap-2">
+            <CommonAvatar class="size-[22px] shrink-0" aria-hidden="true">
+              <CommonAvatarFallback class="bg-text text-background text-[9px] font-semibold">{{
+                initials(store.account?.login ?? '')
+              }}</CommonAvatarFallback>
+            </CommonAvatar>
+            <CommonLabel for="review-finish-summary" class="font-semibold">{{
+              t('review.finish.summaryLabel', { author: session.author })
+            }}</CommonLabel>
+          </div>
           <CommonTextarea
             id="review-finish-summary"
             v-model="summary"
             rows="3"
             :maxlength="SUMMARY_MAX"
-            class="text-sm"
+            class="bg-surface-2 dark:bg-surface-2 border-0 text-sm shadow-none"
             :placeholder="t('review.finish.summaryPlaceholder')"
             data-testid="review.finish.summary"
           />
-        </div>
+        </CommonCard>
 
         <ul
           v-if="preview && preview.warnings.length > 0"
@@ -316,16 +404,6 @@ const links = computed(() => {
         </p>
         <ErrorBlock v-if="previewError" :error="previewError" :title="t('review.finish.previewError')" />
         <ErrorBlock v-if="postError" :error="postError" :title="t('review.finish.postError')" />
-
-        <p v-if="preview" class="text-text-2 text-xs" data-testid="review.finish.postHint">
-          {{
-            ht(`review.finish.postHint.${preview.comment.mode}`, {
-              login: store.account?.login ?? '',
-              repository: repoSlug(session.repository),
-            })
-          }}
-          <template v-if="preview.unapprove">{{ t('review.finish.unapprove') }}</template>
-        </p>
 
         <CommonMoreFold
           v-model:open="previewShown"
@@ -363,8 +441,21 @@ const links = computed(() => {
         </CommonMoreFold>
       </div>
 
-      <CommonDialogFooter>
-        <CommonButton variant="secondary" data-testid="review.finish.close" @click="open = false">{{
+      <CommonDialogFooter class="items-center">
+        <p
+          v-if="preview && !submission && session"
+          class="text-text-3 mr-auto max-w-[460px] self-center text-xs"
+          data-testid="review.finish.postHint"
+        >
+          {{
+            ht(`review.finish.postHint.${preview.comment.mode}`, {
+              login: store.account?.login ?? '',
+              repository: repoSlug(session.repository),
+            })
+          }}
+          <template v-if="preview.unapprove">{{ t('review.finish.unapprove') }}</template>
+        </p>
+        <CommonButton variant="outline" data-testid="review.finish.close" @click="open = false">{{
           submission?.state === 'posted' ? t('review.finish.done') : t('review.finish.cancel')
         }}</CommonButton>
         <CommonButton
@@ -387,8 +478,10 @@ const links = computed(() => {
           :disabled-reason="postWhy"
           data-testid="review.finish.post"
           @click="post"
-          >{{ postLabel }}</CommonButton
         >
+          <ExternalLink class="size-3.5" aria-hidden="true" />
+          {{ postLabel }}
+        </CommonButton>
       </CommonDialogFooter>
     </CommonDialogContent>
   </CommonDialog>

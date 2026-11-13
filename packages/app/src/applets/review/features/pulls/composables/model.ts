@@ -122,6 +122,21 @@ export function resultCounts(steps: readonly Pick<ReviewStep, 'result'>[]): Retu
   return { ...counts, left: counts.total - counts.pass - counts.fail - counts.blocked - counts.na };
 }
 
+/** The order results are drawn and said in: passed, failed, blocked, not applicable, then to do. */
+export const RESULT_ORDER = ['pass', 'fail', 'blocked', 'na', 'left'] as const;
+
+/** How far a checklist got, in words for screen readers: "2 passed, 1 failed, 4 to go". */
+export function resultsLabel(
+  counts: ReturnType<typeof resultCounts>,
+  t: (key: string, params: Record<string, unknown>) => string,
+  locale: string,
+): string {
+  const parts = RESULT_ORDER.filter((key) => counts[key] > 0).map((key) =>
+    t(`review.steps.${key}`, { n: counts[key] }),
+  );
+  return new Intl.ListFormat(locale, { type: 'unit' }).format(parts);
+}
+
 /** What a key does while a step row (not its note) has the focus (§4.1). */
 export type StepKey =
   { kind: 'result'; result: StepResult } | { kind: 'move'; by: 1 | -1 } | { kind: 'note' };

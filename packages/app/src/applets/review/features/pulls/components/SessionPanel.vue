@@ -32,6 +32,7 @@ import {
   headMoved,
   preflightNotice,
   resultCounts,
+  resultsLabel,
   sha7,
 } from '../composables/model';
 import { useEvidenceStore } from '../stores/evidence';
@@ -44,6 +45,8 @@ import ExplorePanel from './ExplorePanel.vue';
 import FindingsSection from './FindingsSection.vue';
 import ModePicker from './ModePicker.vue';
 import PreflightBanners from './PreflightBanners.vue';
+import ResultBadges from './ResultBadges.vue';
+import ResultsBar from './ResultsBar.vue';
 import SessionMore from './SessionMore.vue';
 import TargetBar from './TargetBar.vue';
 import WindowStrip from './WindowStrip.vue';
@@ -129,29 +132,8 @@ const notice = computed(() => {
 });
 
 const latest = computed(() => session.value?.submissions.at(-1) ?? null);
-/** How far the checklist got, as a sentence and as the bar's label. */
+/** How far the checklist got. */
 const counts = computed(() => resultCounts(session.value?.steps ?? []));
-const barLabel = computed(() => {
-  const parts = (['pass', 'fail', 'blocked', 'na', 'left'] as const)
-    .filter((key) => counts.value[key] > 0)
-    .map((key) => t(`review.steps.${key}`, { n: counts.value[key] }));
-  return new Intl.ListFormat(locale.value, { type: 'unit' }).format(parts);
-});
-/** The bar's segments, in the order the board draws them: passed, failed, blocked, not applicable, then to do. */
-const SEGMENTS = [
-  { key: 'pass', colour: 'bg-success' },
-  { key: 'fail', colour: 'bg-danger' },
-  { key: 'blocked', colour: 'bg-warning' },
-  { key: 'na', colour: 'bg-text-3' },
-  { key: 'left', colour: 'bg-neutral-soft' },
-] as const;
-/** The tested results as badges beside the ring. */
-const BADGES = [
-  { key: 'pass', tone: 'success' },
-  { key: 'fail', tone: 'danger' },
-  { key: 'blocked', tone: 'warning' },
-  { key: 'na', tone: 'neutral' },
-] as const;
 /** The author's initials, for the avatar: the login is the name the host gives. */
 const initials = (login: string): string => login.slice(0, 2).toUpperCase();
 
@@ -399,21 +381,11 @@ const finish = (): void => store.runCommand('review.finish');
       />
 
       <template v-if="session">
-        <div
+        <ResultsBar
           v-if="!session.explore && counts.total > 0"
-          role="img"
-          :aria-label="barLabel"
-          class="bg-neutral-soft flex h-1 gap-0.5 overflow-hidden rounded-full"
+          :counts="counts"
           data-testid="review.checklist.bar"
-        >
-          <span
-            v-for="segment in SEGMENTS.filter((s) => counts[s.key] > 0)"
-            :key="segment.key"
-            class="h-full"
-            :class="segment.colour"
-            :style="{ flexGrow: counts[segment.key] }"
-          />
-        </div>
+        />
         <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
           <div class="grid min-w-0 gap-4">
             <WindowStrip />
@@ -431,7 +403,7 @@ const finish = (): void => store.runCommand('review.finish');
                 :max="counts.total"
                 :size="52"
                 applet="review"
-                :aria-label="barLabel"
+                :aria-label="resultsLabel(counts, t, locale)"
               />
               <div class="grid min-w-0 gap-1.5">
                 <p class="text-text font-semibold" data-testid="review.checklist.progress">
@@ -439,16 +411,7 @@ const finish = (): void => store.runCommand('review.finish');
                     t('review.checklist.progress', { done: counts.total - counts.left, total: counts.total })
                   }}
                 </p>
-                <div class="flex flex-wrap gap-1.5">
-                  <template v-for="badge in BADGES" :key="badge.key">
-                    <CommonBadge
-                      v-if="counts[badge.key] > 0"
-                      :tone="badge.tone"
-                      :data-testid="`review.session.count.${badge.key}`"
-                      >{{ t(`review.steps.${badge.key}`, { n: counts[badge.key] }) }}</CommonBadge
-                    >
-                  </template>
-                </div>
+                <ResultBadges :counts="counts" prefix="review.session.count" />
               </div>
             </CommonCard>
             <TargetBar :session="session" />
