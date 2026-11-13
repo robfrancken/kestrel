@@ -80,7 +80,7 @@ async function openHost(url: string, failed: string): Promise<void> {
       {{ t('accounts.signIn.expires', { time: formatTime(flow.expiresAt) }) }}
     </p>
     <CommonDialogFooter>
-      <CommonButton variant="outline" data-testid="accounts.signIn.cancel" @click="emit('cancel')">{{
+      <CommonButton variant="secondary" data-testid="accounts.signIn.cancel" @click="emit('cancel')">{{
         t('accounts.signIn.cancel')
       }}</CommonButton>
     </CommonDialogFooter>

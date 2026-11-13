@@ -127,7 +127,7 @@ const postWhy = computed(() => {
         </p>
       </div>
       <CommonDialogFooter class="gap-2">
-        <CommonButton variant="outline" data-testid="review.explore.close" @click="open = false">{{
+        <CommonButton variant="secondary" data-testid="review.explore.close" @click="open = false">{{
           t('review.explore.close')
         }}</CommonButton>
         <CommonButton

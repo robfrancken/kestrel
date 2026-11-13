@@ -18,7 +18,7 @@ import { injectTooltipRootContext, useForwardProps } from 'reka-ui';
 import { computed, mergeProps, nextTick, useAttrs, useId, useTemplateRef, warn, watch } from 'vue';
 
 import { cn } from '#ui-kit/lib/utils';
-import { SOFT_DANGER } from '#ui-kit/lib/variants';
+import { SECONDARY, SOFT_DANGER } from '#ui-kit/lib/variants';
 import Inner from '#ui-kit/ui/button/Button.vue';
 import CommonTooltip from '../tooltip/CommonTooltip.vue';
 import CommonTooltipContent from '../tooltip/CommonTooltipContent.vue';
@@ -39,7 +39,7 @@ type Variant = NonNullable<ButtonVariants['variant']>;
 const VARIANTS: Partial<Record<Variant, string>> = {
   outline:
     'border-line-strong bg-transparent hover:bg-surface-3 dark:border-line-strong dark:bg-transparent dark:hover:bg-surface-3',
-  secondary: 'bg-surface-3 text-text hover:bg-surface-3/80',
+  secondary: SECONDARY,
   ghost: 'hover:bg-surface-3 dark:hover:bg-surface-3',
   destructive: `border ${SOFT_DANGER} hover:bg-danger-soft/80`,
 };
@@ -101,7 +101,9 @@ watch(
   (value) => {
     if (!value || !outerTooltip || warnedNested) return;
     warnedNested = true;
-    warn('CommonButton with a disabledReason sits inside another tooltip, so two tooltips show. Drop the outer one.');
+    warn(
+      'CommonButton with a disabledReason sits inside another tooltip, so two tooltips show. Drop the outer one.',
+    );
   },
   { immediate: true },
 );

@@ -93,7 +93,7 @@ function drop(): void {
         }}</template>
       </p>
       <CommonDialogFooter>
-        <CommonButton variant="outline" data-testid="users.drop.cancel" @click="emit('close')">{{
+        <CommonButton variant="secondary" data-testid="users.drop.cancel" @click="emit('close')">{{
           t('users.cancel')
         }}</CommonButton>
         <CommonButton variant="destructive" data-testid="users.drop.confirm" @click="drop">{{

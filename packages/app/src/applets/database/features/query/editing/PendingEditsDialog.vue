@@ -32,7 +32,7 @@ function choose(choice: PendingChoice): void {
         <CommonAlertDialogDescription>{{ t('query.edits.leave.message') }}</CommonAlertDialogDescription>
       </CommonAlertDialogHeader>
       <CommonAlertDialogFooter>
-        <CommonButton variant="ghost" data-testid="query.edits.pending.cancel" @click="choose('cancel')">
+        <CommonButton variant="secondary" data-testid="query.edits.pending.cancel" @click="choose('cancel')">
           {{ t('query.edits.leave.cancel') }}
         </CommonButton>
         <CommonButton

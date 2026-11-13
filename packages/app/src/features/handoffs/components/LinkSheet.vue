@@ -164,7 +164,7 @@ const preview = computed(() => {
       </div>
       <CommonAlertDialogFooter>
         <template v-if="sheet.view.kind === 'ready'">
-          <CommonButton variant="outline" data-testid="handoffs.sheet.cancel" @click="sheet.close()">{{
+          <CommonButton variant="secondary" data-testid="handoffs.sheet.cancel" @click="sheet.close()">{{
             t('handoffs.sheet.cancel')
           }}</CommonButton>
           <CommonButton data-testid="handoffs.sheet.open" @click="sheet.confirm()">{{
@@ -173,7 +173,7 @@ const preview = computed(() => {
         </template>
         <CommonButton
           v-else-if="sheet.view.kind === 'pickProject' || sheet.view.kind === 'pickTarget'"
-          variant="outline"
+          variant="secondary"
           data-testid="handoffs.sheet.cancel"
           @click="sheet.close()"
           >{{ t('handoffs.sheet.cancel') }}</CommonButton

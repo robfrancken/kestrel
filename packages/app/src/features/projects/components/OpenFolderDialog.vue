@@ -184,7 +184,7 @@ async function create(): Promise<void> {
         >
           {{ createBlocked }}
         </p>
-        <CommonButton variant="outline" data-testid="projects.openFolder.cancel" @click="close">{{
+        <CommonButton variant="secondary" data-testid="projects.openFolder.cancel" @click="close">{{
           t('projects.action.cancel')
         }}</CommonButton>
         <CommonButton

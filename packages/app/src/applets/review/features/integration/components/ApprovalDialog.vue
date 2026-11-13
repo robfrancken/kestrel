@@ -290,7 +290,7 @@ async function testPull(): Promise<void> {
         </template>
       </div>
       <CommonDialogFooter>
-        <CommonButton variant="outline" data-testid="review.approval.close" @click="open = false">{{
+        <CommonButton variant="secondary" data-testid="review.approval.close" @click="open = false">{{
           t('review.approval.close')
         }}</CommonButton>
         <CommonButton
