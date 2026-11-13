@@ -25,9 +25,9 @@
     "details": "Details",
     "pageDescription": {
       "general": "How {brand} starts, updates and talks to you. These apply to this computer.",
-      "appearance": "Themes, colours and how dense things look.",
-      "editor": "How code looks and behaves as you type, in {applet.database} and {applet.code}.",
-      "keymap": "Change the keys for any command. Your changes apply in every window.",
+      "appearance": "How {brand} looks on this computer.",
+      "editor": "The SQL and PHP editors in {applet.database} and {applet.code}.",
+      "keymap": "Click a shortcut to change it. Your changes apply in every window.",
       "database": "How databases connect, how queries and results look, and what {applet.database} keeps."
     },
     "reset": "Reset to default",
@@ -52,7 +52,7 @@
       "protection": "Protected environments"
     },
     "option": {
-      "system": "System",
+      "system": "Match my computer",
       "light": "Light",
       "dark": "Dark",
       "compact": "Compact",
@@ -114,90 +114,90 @@
     "setting": {
       "general": {
         "language": {
-          "label": "Language",
-          "description": "Menus, dialogs and messages; your data is never translated."
+          "label": "Interface language",
+          "description": "Menus and messages; your data is never translated."
         }
       },
       "appearance": {
         "theme": {
-          "label": "Theme",
-          "description": "Light, dark, or the same as your operating system."
+          "label": "Light or dark",
+          "description": "Follows your computer unless you pick one."
         },
         "density": {
           "label": "Density",
-          "description": "How much room rows, lists and controls get."
+          "description": "Compact fits more rows in lists and grids."
         },
         "shape": {
-          "label": "Shape",
-          "description": "How round the corners of controls, menus and dialogs are."
+          "label": "Corners",
+          "description": "Crisp edges, or softer ones."
         },
         "uiFontSize": {
-          "label": "Interface font size",
-          "description": "Text size of menus, lists and dialogs; editors and grids have their own."
+          "label": "Text size",
+          "description": "The size of menus, labels and messages; editors and grids have their own."
         },
         "reducedMotion": {
           "label": "Reduce motion",
-          "description": "Turn off animations; off follows your operating system's setting."
+          "description": "Fewer animations; off follows your computer."
         },
         "lightTheme": {
           "label": "Light theme",
-          "description": "Used in light mode, and in system mode while your operating system is light."
+          "description": "Used when {brand} is light."
         },
         "darkTheme": {
           "label": "Dark theme",
-          "description": "Used in dark mode, and in system mode while your operating system is dark."
+          "description": "Used when {brand} is dark."
         }
       },
       "startup": {
         "restoreTabs": {
-          "label": "Restore tabs on startup",
+          "label": "Reopen my tabs",
           "description": "Pick up where you left off in each window."
         }
       },
       "updates": {
         "autoCheck": {
           "label": "Check for updates",
-          "description": "Look for a new version when {brand} starts and every 6 hours.",
+          "description": "When one is ready, {brand} asks before it restarts.",
           "details": "It asks GitHub. Where {brand} can update itself, it downloads the new version in the background and offers a restart; other installs get a notification with a link to the release. Flatpak and AUR installs never check: their package manager updates them."
         },
         "channel": {
-          "label": "Update channel",
-          "description": "Beta gets new versions sooner, with more rough edges.",
+          "label": "Which versions",
+          "description": "Beta gets new things sooner, with more rough edges.",
           "details": "Applies to this computer only. Going back to Stable keeps the beta you have until a newer stable version comes out."
         }
       },
       "editor": {
         "fontFamily": {
-          "label": "Editor font family",
-          "description": "A font on this computer for the code editors; empty uses Geist Mono."
+          "label": "Font",
+          "description": "Any monospaced font on this computer; empty uses Geist Mono."
         },
         "fontSize": {
-          "label": "Editor font size",
-          "description": "Text size in the SQL editor, DDL views and PHP editor, in pixels."
+          "label": "Size",
+          "description": "In pixels."
         },
         "tabSize": {
-          "label": "Tab size",
-          "description": "Spaces per indent in the code editors, and how far Format SQL indents."
+          "label": "Tab width",
+          "description": "Spaces per tab, and how far Format SQL indents."
         },
         "lineNumbers": {
           "label": "Line numbers",
-          "description": "Show line numbers in the SQL editor, DDL views and PHP editor."
+          "description": "A number beside each line, for errors that name one."
         },
         "wordWrap": {
-          "label": "Word wrap",
-          "description": "Wrap long lines in the code editors instead of scrolling sideways."
+          "label": "Wrap long lines",
+          "description": "Instead of scrolling sideways."
         },
         "autocomplete": {
-          "label": "Autocomplete",
-          "description": "Suggest keywords, tables, columns and classes as you type."
+          "label": "Suggestions",
+          "description": "Tables, columns and keywords as you type."
         },
         "keyBindings": {
-          "label": "Key bindings",
-          "description": "Vim adds normal, insert and visual modes to the SQL editor."
+          "label": "Keys",
+          "description": "Standard, or Vim keys in the SQL editor."
         },
         "formatKeywordCase": {
-          "label": "Keyword case when formatting",
-          "description": "How Format SQL writes keywords such as SELECT."
+          "label": "Format keywords as",
+          "description": "When you format SQL."
         }
       },
       "grid": {
@@ -233,12 +233,12 @@
           "details": "Applies to every connection, and the rest stays on the server. No limit can use a lot of memory on a large result."
         },
         "stopOnError": {
-          "label": "Stop on error",
-          "description": "When you run several statements, stop at the first that fails."
+          "label": "Stop at the first error",
+          "description": "Otherwise the rest of the script still runs."
         },
         "statementTimeoutSeconds": {
-          "label": "Statement timeout",
-          "description": "A long statement is cancelled so it can't lock things up; 0 never cancels.",
+          "label": "Time limit",
+          "description": "Seconds before a statement is cancelled; 0 means never.",
           "details": "Applies to every connection. With 0, statements run until they finish or the server stops them. A lower limit applies from the next statement; a higher one, or 0, applies to sessions opened after the change."
         },
         "confirmCloseWithTransaction": {
@@ -315,15 +315,15 @@
       },
       "shell": {
         "editorCommand": {
-          "label": "Editor command",
+          "label": "Open files in",
           "description": "The command that opens a file from a link, an error or a log.",
           "details": "It runs without a shell, and {'{'}path{'}'}, {'{'}line{'}'} and {'{'}column{'}'} are replaced.\nVS Code: code -g {'{'}path{'}'}:{'{'}line{'}'}:{'{'}column{'}'}\nPhpStorm: phpstorm --line {'{'}line{'}'} {'{'}path{'}'}\nSublime Text: subl {'{'}path{'}'}:{'{'}line{'}'}\nWhile it's empty, links that open a file in your editor don't work. Applies to this computer only."
         }
       },
       "notifications": {
         "os": {
-          "label": "System notifications",
-          "description": "Tell me when a long job finishes while I'm in another app."
+          "label": "Tell me when a long job finishes",
+          "description": "A backup, a deploy or a test run, while you're in another app."
         }
       },
       "timeline": {
@@ -350,7 +350,7 @@
       }
     },
     "keymap": {
-      "search": "Search by command or shortcut",
+      "search": "Find a command or a key",
       "resetAll": "Reset all shortcuts",
       "resetAllTitle": "Reset all keyboard shortcuts?",
       "resetAllMessage": "Every shortcut goes back to its default. Your changes are removed.",
@@ -359,24 +359,23 @@
       "resetAllNone": "Every shortcut is already its default",
       "notBound": "Not bound",
       "source": {
-        "default": "Default",
         "user": "Custom"
       },
-      "record": "Change",
       "recordLabel": "Change the shortcut of {command}",
-      "recorderLabel": "Press the new shortcut",
-      "recorderHint": "Press the new shortcut, or Escape to cancel",
+      "recorderLabel": "Press the new keys, or Escape to cancel",
+      "recorderHint": "Press the new keys…",
       "unbind": "Remove shortcut",
       "unbindLabel": "Remove the shortcut of {command}",
       "resetLabel": "Reset the shortcut of {command}",
-      "conflict": "{key} is already used by {others}. Give it to {command} instead?",
-      "reassign": "Use it for {command}",
+      "conflict": "{key} already runs {others}. Pressing it again here moves it to {command}.",
       "cancel": "Cancel",
       "alsoBound": "Same shortcut as {others}, at the same time: the key runs only one of them.",
       "keep": "Keep it for {command}",
       "shared": "Also {key} for {others}. They don’t clash: each runs in its own applet or at other times.",
       "empty": "No commands match.",
-      "category": "{category}:"
+      "more": "More for shortcuts",
+      "rowMore": "More for {command}",
+      "otherCategory": "Other"
     },
     "export": {
       "button": "Export settings",
@@ -571,6 +570,19 @@
         },
         "cell": "{rung} · {source}"
       }
+    },
+    "heading": {
+      "language": "Language",
+      "startup": "When {brand} opens",
+      "updates": "Updates",
+      "editorCommand": "Your code editor",
+      "notifications": "Notifications",
+      "text": "Text",
+      "typing": "While you type",
+      "runSql": "When you run SQL",
+      "theme": "Theme",
+      "layout": "Layout",
+      "motion": "Motion"
     }
   }
 }

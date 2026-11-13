@@ -350,6 +350,45 @@
         "charset": "Character set",
         "collate": "Collation"
       }
+    },
+    "words": {
+      "primaryKey": "{type} · primary key",
+      "references": "{type} → {target}",
+      "nextNumber": "next number",
+      "unique": "{columns} · unique",
+      "referencedBy": "{tables} point here.",
+      "referencedByOne": "{tables} points here.",
+      "referencedByNone": "No other table points here."
+    },
+    "header": {
+      "menu": "More for {name}",
+      "status": "{columns} columns · {indexes} indexes",
+      "statusView": "{columns} columns",
+      "staged": "You've changed the structure; nothing runs until you review it.",
+      "change": "Change the structure…",
+      "done": "Done",
+      "undo": "Undo changes",
+      "copyDdl": "Copy CREATE TABLE",
+      "copied": "Copied the CREATE TABLE",
+      "showEr": "Show in the ER diagram"
+    },
+    "overview": {
+      "columns": "Columns",
+      "column": "Column",
+      "type": "Type",
+      "emptyAllowed": "Empty allowed",
+      "default": "Default",
+      "indexes": "Indexes",
+      "noIndexes": "No indexes.",
+      "referencedBy": "Referenced by",
+      "noTriggers": "No triggers.",
+      "triggers": "{count} triggers run on changes to this table.",
+      "triggersOne": "1 trigger runs on changes to this table.",
+      "more": "More: checks, triggers, the CREATE TABLE and details",
+      "moreView": "More: the definition and details",
+      "checks": "Checks and unique rules",
+      "definition": "The CREATE statement",
+      "details": "Details"
     }
   }
 }

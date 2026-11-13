@@ -11,10 +11,10 @@
     "login": "{'@'}{login}",
     "separator": "·",
     "section": {
-      "intro": "Sign-ins {brand} uses to read pull and merge requests and post your sign-offs. Tokens stay encrypted on this computer.",
-      "signIn": "Sign in",
+      "signIn": "Add an account",
       "empty": "You aren’t signed in to GitHub or GitLab.",
-      "loadFailed": "Couldn’t load your accounts"
+      "loadFailed": "Couldn’t load your accounts",
+      "footnote": "Tokens stay encrypted in your system’s secret storage. AI keys are on the AI provider page."
     },
     "auth": {
       "app": "Signed in with a code",
@@ -127,6 +127,16 @@
       "tokenScope": "A personal access token with the api scope: read_api can’t post sign-offs. A project or group access token signs in as a bot, whose approval never counts.",
       "tokenChecking": "Checking the token with GitLab…",
       "openFailed": "Couldn’t open GitLab"
+    },
+    "mark": {
+      "github": "GH",
+      "gitlab": "GL"
+    },
+    "more": "More for {name}"
+  },
+  "settings": {
+    "pageDescription": {
+      "accounts": "Where {brand} signs in for you. {applet.review} uses them to read pull requests and post results."
     }
   }
 }

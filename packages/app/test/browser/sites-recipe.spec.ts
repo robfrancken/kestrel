@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
 import { openApp, test, type MockApp } from './_harness';
-import { openSiteDetails, siteTab } from './_harness/sites';
+import { openSiteDetails, showProcessDetails, siteTab } from './_harness/sites';
 
 // WP 13.12b (local sites design §4.3, §10.1, §11.1, SITES-11): the sites applet's Recipe tab and personal processes on
 // the mock's `sites` scenario. shop's project file has a recipe with a manual horizon that main's box hasn't approved
@@ -30,10 +30,11 @@ async function openSites(
   await openApp(page, app, { scenario: 'sites', settings: options.settings ?? {} });
   if (options.project) {
     await page.getByTestId('projects.picker.trigger').click();
-    await page.getByTestId(`projects.picker.project.${options.project}`).click();
-    await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(
-      /^Project: (?!No Project$)/,
-    );
+    const item = page.getByTestId(`projects.picker.project.${options.project}`);
+    const name = (await item.innerText()).trim();
+    await item.click();
+    // The environment switcher shows only when there is a choice (not for broken), so the Project's name says the pick took.
+    await expect(page.getByTestId('projects.switcher.name')).toHaveText(name);
   }
   await page.getByTestId('shell.switcher.sites').click();
   await expect(page.getByTestId('sites.sidebar')).toBeVisible();
@@ -176,7 +177,8 @@ test('a site without a Project keeps its own processes in Settings; they show wi
   );
   await siteTab(page, 'overview');
   await expect(page.getByTestId('sites.process.tail.origin')).toHaveText('Yours');
-  await expect(page.getByTestId('sites.process.tail')).toContainText('tail -f storage/logs/app.log');
+  await showProcessDetails(page, 'tail');
+  await expect(page.getByTestId('sites.process.tail.details')).toContainText('tail -f storage/logs/app.log');
 
   // Editing the command saves it (a command the contract refuses says why and isn't saved); Remove drops it again.
   await siteTab(page, 'settings');
@@ -188,7 +190,10 @@ test('a site without a Project keeps its own processes in Settings; they show wi
   await run.press('Enter');
   await expect(page.getByTestId('sites.settings.process.tail.run.error')).toHaveCount(0);
   await siteTab(page, 'overview');
-  await expect(page.getByTestId('sites.process.tail')).toContainText('tail -n 50 -f storage/logs/app.log');
+  await showProcessDetails(page, 'tail');
+  await expect(page.getByTestId('sites.process.tail.details')).toContainText(
+    'tail -n 50 -f storage/logs/app.log',
+  );
   await siteTab(page, 'settings');
   await page.getByTestId('sites.settings.process.tail.remove').click();
   await expect(page.getByTestId('sites.settings.process.tail.run')).toHaveCount(0);

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DeployTarget } from '@suite/contracts';
 import { FileCode } from '@lucide/vue';
-import { CommonBadge, CommonButton } from '@suite/ui-kit';
+import { CommonBadge, CommonButton, CommonNotice } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -99,6 +99,10 @@ const canWrite = computed(
         {{ t('deploy.ci.gate') }}
       </p>
     </section>
+
+    <CommonNotice v-if="ci.notice.value" :tone="ci.notice.value.tone" data-testid="deploy.ci.notice">
+      {{ ci.notice.value.text }}
+    </CommonNotice>
 
     <section v-if="ci.failed.value" class="grid gap-2" data-testid="deploy.ci.loadFailed">
       <p class="text-text-2 text-xs">{{ t('deploy.ci.loadFailed') }}</p>

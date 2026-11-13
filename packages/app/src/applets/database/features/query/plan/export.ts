@@ -48,7 +48,7 @@ export async function savePlan(
     ctx.toasts.show({
       kind: 'error',
       title: t('query.plan.export.failed'),
-      description: errorText(toSuiteError(cause), ctx.i18n),
+      reason: errorText(toSuiteError(cause), ctx.i18n),
     });
     return false;
   }

@@ -51,7 +51,7 @@ export const useEvidenceStore = defineStore('review.evidence', () => {
   const forStep = (stepId: string): ReviewEvidence[] => items.value.filter((e) => e.stepId === stepId);
 
   function refuse(title: string, name?: string): void {
-    ctx().toasts.show({ kind: 'error', title: ctx().i18n.t(title), ...(name ? { description: name } : {}) });
+    ctx().toasts.show({ kind: 'error', title: ctx().i18n.t(title), ...(name ? { reason: name } : {}) });
   }
 
   /** Adds each file to the step, one at a time; each refusal is a toast. */

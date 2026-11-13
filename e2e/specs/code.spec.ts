@@ -159,7 +159,9 @@ test('runs code on a Project environment, asks and dry-runs in production, cance
   await reloadApp(page);
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${projectId}`).click();
-  await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/^Project: (?!No Project$)/);
+  await expect(page.getByTestId('projects.environment.trigger')).toHaveAccessibleName(
+    'Environment: Local (Local)',
+  );
 
   const { code } = pagesFor(page);
   await code.show();
@@ -222,7 +224,9 @@ test('the query lens and graded safety on the fixture app', async ({ page, core 
   await reloadApp(page);
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${projectId}`).click();
-  await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/^Project: (?!No Project$)/);
+  await expect(page.getByTestId('projects.environment.trigger')).toHaveAccessibleName(
+    'Environment: Local (Local)',
+  );
 
   const { code } = pagesFor(page);
   await code.show();
@@ -334,7 +338,9 @@ test('explains a captured query, opens failing SQL, and compares and exports run
   await reloadApp(page);
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${projectId}`).click();
-  await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/^Project: (?!No Project$)/);
+  await expect(page.getByTestId('projects.environment.trigger')).toHaveAccessibleName(
+    'Environment: Local (Local)',
+  );
 
   const { code } = pagesFor(page);
   await code.show();
@@ -354,7 +360,7 @@ test('explains a captured query, opens failing SQL, and compares and exports run
   const { plan } = pagesFor(page);
   await plan.shown();
   await expect(plan.rows().first()).toBeVisible();
-  await expect(plan.summary).toContainText('Plan only');
+  await expect(plan.summary).toContainText('Estimated, without running it');
 
   // After unlinking, Explain shows the picker, which links the connection and opens the tab.
   await core.projects.unlink(link);

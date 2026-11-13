@@ -14,6 +14,7 @@ import { computed, useId, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { visibleControls } from '#app/shared/controls';
+import { useShell } from '#app/shell/use-shell';
 import type { ChartSession } from '../composables/session';
 import {
   allowedTypes,
@@ -24,13 +25,16 @@ import {
   type ChartType,
 } from '../model/fit';
 
-// The chart's settings (WP 5.15 plan §2.6): its type, the x axis, the series and one aggregation for them all, and
-// Suggest. Each control has a label; a type the chart can't take is disabled and says why. Every change is a chart the
+// The chart's settings (WP 5.15 plan §2.6; UI-15, board NebCharts, at the right of the plot): its type, the x axis
+// ("Along the bottom"), the series ("Height") and one aggregation for them all, Suggest, and "Save as an image…"
+// (charts.exportPng). Each control has a label; a type the chart can't take is disabled and says why. Every change is a chart the
 // result can draw (the core's own rules), and the session asks for its points 100 ms after the last one.
 const props = defineProps<{ session: ChartSession }>();
 const { t } = useI18n();
 const id = useId();
 const { spec, source } = props.session;
+const shell = useShell();
+const saveImage = (): void => void shell.commands.execute('charts.exportPng').catch(() => undefined);
 
 const ICONS: Record<ChartType, Component> = {
   bar: ChartColumn,
@@ -115,7 +119,7 @@ const seriesModels = computed(() =>
     data-testid="charts.config"
   >
     <div class="flex flex-col gap-1.5">
-      <span :id="`${id}-type`" class="text-xs font-medium">{{ t('charts.type.label') }}</span>
+      <span :id="`${id}-type`" class="text-text-3 text-xs">{{ t('charts.type.label') }}</span>
       <CommonToggleGroup
         type="single"
         variant="outline"
@@ -142,7 +146,9 @@ const seriesModels = computed(() =>
     </div>
 
     <div class="flex flex-col gap-1.5">
-      <CommonLabel :for="`${id}-x`" class="text-xs">{{ t('charts.config.x') }}</CommonLabel>
+      <CommonLabel :for="`${id}-x`" class="text-text-3 text-xs font-normal">{{
+        t('charts.config.x')
+      }}</CommonLabel>
       <CommonNativeSelect :id="`${id}-x`" v-model="xModel" data-testid="charts.config.x">
         <CommonNativeSelectOption
           v-for="name in xChoices"
@@ -155,7 +161,9 @@ const seriesModels = computed(() =>
     </div>
 
     <div class="flex flex-col gap-1.5">
-      <CommonLabel :for="`${id}-aggregate`" class="text-xs">{{ t('charts.config.aggregate') }}</CommonLabel>
+      <CommonLabel :for="`${id}-aggregate`" class="text-text-3 text-xs font-normal">{{
+        t('charts.config.aggregate')
+      }}</CommonLabel>
       <CommonNativeSelect
         :id="`${id}-aggregate`"
         v-model="aggregateModel"
@@ -168,7 +176,7 @@ const seriesModels = computed(() =>
     </div>
 
     <fieldset class="flex flex-col gap-1.5">
-      <legend class="mb-1.5 text-xs font-medium">{{ t('charts.config.seriesHeading') }}</legend>
+      <legend class="text-text-3 mb-1.5 text-xs">{{ t('charts.config.seriesHeading') }}</legend>
       <div v-for="(model, i) in seriesModels" :key="i" class="flex items-center gap-1">
         <CommonLabel :for="`${id}-series-${i}`" class="sr-only">{{
           t('charts.config.series', { n: i + 1 })
@@ -219,6 +227,17 @@ const seriesModels = computed(() =>
       @click="session.suggest()"
     >
       {{ t('charts.config.suggest') }}
+    </CommonButton>
+
+    <CommonButton
+      variant="secondary"
+      size="sm"
+      class="self-start"
+      :disabled-reason="session.status.value === 'ready' ? null : t('charts.toolbar.noChart')"
+      data-testid="charts.config.saveImage"
+      @click="saveImage"
+    >
+      {{ t('charts.config.saveImage') }}
     </CommonButton>
   </section>
 </template>

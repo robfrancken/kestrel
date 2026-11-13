@@ -33,6 +33,8 @@ async function needManagedCore(core: CoreClient): Promise<void> {
 }
 
 async function openRuntimes(page: Page): Promise<void> {
+  // UI-12 item 5: the sidebar's ··· menu holds Runtimes, Native services and System integration.
+  await page.getByTestId('sites.sidebar.more').click();
   await page.getByTestId('sites.runtimes.open').click();
   await expect(page.getByTestId('sites.runtimes.panel')).toBeVisible();
 }
@@ -75,10 +77,11 @@ test(
     const projectId = (await core.projects.create({ rootPath: root })).id;
     await reloadApp(page);
     await page.getByTestId('projects.picker.trigger').click();
-    await page.getByTestId(`projects.picker.project.${projectId}`).click();
-    await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(
-      /^Project: (?!No Project$)/,
-    );
+    const item = page.getByTestId(`projects.picker.project.${projectId}`);
+    const name = (await item.innerText()).trim();
+    await item.click();
+    // A Local-only Project has no environment switcher, so the Project's name says the pick took.
+    await expect(page.getByTestId('projects.switcher.name')).toHaveText(name);
     const { sites } = pagesFor(page);
     await sites.show();
     await sites.addActiveProject('PHP');

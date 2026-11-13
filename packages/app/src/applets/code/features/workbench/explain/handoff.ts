@@ -106,7 +106,7 @@ async function inline(connectionId: string, statement: Statement, position: numb
   const ctx = workbench();
   const at = position === null ? {} : { position };
   const kept = (reason: string): Filled => {
-    ctx.toasts.show({ kind: 'warning', title: ctx.i18n.t('code.explain.notInlined'), description: reason });
+    ctx.toasts.show({ kind: 'warning', title: ctx.i18n.t('code.explain.notInlined'), reason: reason });
     return { sql: statement.sql, inlined: false, ...at };
   };
   // A value the loader cut or replaced would go in wrong, so its statement keeps its placeholders (§4.5).

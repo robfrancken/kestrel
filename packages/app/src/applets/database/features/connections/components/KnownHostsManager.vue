@@ -57,7 +57,7 @@ async function remove(host: KnownHost): Promise<void> {
     ctx.toasts.show({
       kind: 'error',
       title: t('connections.knownHosts.removeFailed'),
-      description: errorText(toSuiteError(e), ctx.i18n),
+      reason: errorText(toSuiteError(e), ctx.i18n),
     });
   }
   await load();

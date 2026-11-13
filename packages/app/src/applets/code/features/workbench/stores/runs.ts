@@ -67,12 +67,14 @@ export interface RunRecord {
   output: RunOutput;
 }
 
-/** Why code.run started nothing, when the tab has something to say about it: the environment needs a dry run first. */
-export interface RunRefusal {
-  reason: 'previewRequired';
+/**
+ * Why code.run or code.apply started nothing, which the tab shows as its notice (UI-14: a problem to act on is the
+ * page's notice, not a toast): the environment needs a dry run first, or the run failed to start, with why.
+ */
+export type RunRefusal = {
   /** Where the refused run was to happen. */
   target: TargetChoice;
-}
+} & ({ reason: 'previewRequired' } | { reason: 'failed'; text: string });
 
 const EMPTY: RunOutput = Object.freeze({
   result: null,
@@ -236,10 +238,13 @@ export const useRunsStore = defineStore('code.runs', () => {
     else if (e.code === 'PREVIEW_REQUIRED' && init.level === 'write')
       refusals.set(key, { reason: 'previewRequired', target: init.target });
     else
-      ctx.toasts.show({
-        kind: 'error',
-        title: ctx.i18n.t(init.level === 'apply' ? 'code.toast.applyFailed' : 'code.toast.runFailed'),
-        description: errorText(e, ctx.i18n),
+      refusals.set(key, {
+        reason: 'failed',
+        target: init.target,
+        text: ctx.i18n.t('code.refusal.failed', {
+          title: ctx.i18n.t(init.level === 'apply' ? 'code.toast.applyFailed' : 'code.toast.runFailed'),
+          reason: errorText(e, ctx.i18n),
+        }),
       });
   }
 

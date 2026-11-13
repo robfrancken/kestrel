@@ -186,7 +186,7 @@ test.describe('on Postgres', () => {
       await activity.row("SET name = 'waiter'").click();
       await activity.action('explain').click();
       await plan.shown();
-      await expect(plan.summary).toContainText('Plan only');
+      await expect(plan.summary).toContainText('Estimated, without running it');
 
       // The query tab took the screen; the palette brings the activity tab back.
       await activity.open();

@@ -162,7 +162,7 @@ export const useScratchpadsStore = defineStore('code.scratchpads', () => {
         ctx.toasts.show({
           kind: 'error',
           title: ctx.i18n.t('code.toast.saveFailed'),
-          description: errorText(toSuiteError(error), ctx.i18n),
+          reason: errorText(toSuiteError(error), ctx.i18n),
         });
       });
     saving.set(key, work);
@@ -250,7 +250,7 @@ export const useScratchpadsStore = defineStore('code.scratchpads', () => {
       if (!overwrite) return;
       result = await ctx.core.code.scratchpads.saveToRepository({ id, overwrite: true });
     }
-    ctx.toasts.show({ kind: 'success', title: t('code.toast.savedToRepository'), description: result.path });
+    ctx.toasts.show({ kind: 'success', title: t('code.toast.savedToRepository'), reason: result.path });
     await refreshQuietly();
   }
 

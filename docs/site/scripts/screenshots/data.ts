@@ -117,8 +117,15 @@ async function openStructure(page: Page): Promise<void> {
   await page.getByTestId('structure.column.email').waitFor();
 }
 
+/** Opens the structure editor ("Change the structure…", UI-15) of the open structure tab. */
+async function editStructure(page: Page): Promise<void> {
+  await page.getByTestId('structure.edit').click();
+  await page.getByTestId('structure.columns.add').waitFor();
+}
+
 /** Stages three changes in the open structure tab: rename phone, drop preferences, add nickname (text). */
 async function stageStructureChanges(page: Page): Promise<void> {
+  await editStructure(page);
   await page.getByTestId('structure.column.phone.name').fill('mobile');
   await page.getByTestId('structure.column.preferences.drop').click();
   await page.getByTestId('structure.columns.add').click();
@@ -412,6 +419,12 @@ export const SCENES: Scene[] = [
 
   // database/structure.md
   {
+    name: 'structure-overview',
+    async run(page) {
+      await openStructure(page);
+    },
+  },
+  {
     name: 'structure',
     async run(page) {
       await openStructure(page);
@@ -449,7 +462,7 @@ export const SCENES: Scene[] = [
     async run(page) {
       await openProdEu(page);
       await runCommand(page, 'Import CSV');
-      await page.getByTestId('transfer.import.dialog').waitFor();
+      await page.getByTestId('transfer.import.page').waitFor();
       await typeInto(page, 'transfer.import.file', '/data/people.csv');
       await press(page, 'transfer.import.next');
       await page.getByTestId('transfer.import.sample.row').first().waitFor();

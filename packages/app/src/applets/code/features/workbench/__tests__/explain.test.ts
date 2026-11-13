@@ -239,7 +239,7 @@ describe('values, honestly', () => {
     expect(callsOf(execute, 'query.newTab')).toEqual([
       { sql: 'select * from users where id = ?', connectionId: CONNECTION_IDS.localSqlite },
     ]);
-    expect(toasts.map((toast) => toast.description)).toContain(
+    expect(toasts.map((toast) => toast.reason)).toContain(
       'A value was cut or changed when it was captured, so the query keeps its placeholders.',
     );
   });

@@ -37,7 +37,7 @@ Exports stream straight to the file, so even millions of rows don't fill up memo
 
 ## Import a CSV file
 
-Choose **Import CSV…** from a table's right-click menu to import into that table, or run **Import CSV…** from the command palette to import into any table or a new one. The import takes five steps:
+Choose **Import CSV…** from a table's right-click menu to import into that table, or run **Import CSV…** from the command palette to import into any table or a new one. The import opens as a page in its own tab, in three steps: **Choose the file**, **Match the columns**, and **Check and import**. Nothing is written until the last one. Each step that's done is summed up at the top, such as the file's name and its number of rows.
 
 1. **File.** Pick the CSV or TSV file.
 2. **Preview.** {brand} detects the **Encoding**, the **Delimiter** and whether the **First row** holds column names, and estimates the number of rows. Check the first rows, and change any of these if the guess is wrong.
@@ -48,7 +48,7 @@ Choose **Import CSV…** from a table's right-click menu to import into that tab
    - **On a bad row:** **Stop and undo the whole import** (with **In one transaction** on; with it off, **Stop (rows already imported stay)**), or **Skip the row**. Skipped rows are written to an `.errors.csv` file next to your CSV.
    - **Rows per batch**, what to read as NULL (**NULL as**), **Empty as NULL** and **Trim spaces**.
 
-<DocsScreenshot name="import-csv" alt="Import CSV, step 2 of 5: Preview, with Encoding, Delimiter and First row set to Detect, the line Detected UTF-8, Comma (,), first row: Column names · about 1,200 rows, and the first rows of the file, with Cancel, Back and Next" caption="Import CSV: the preview" light-only />
+<DocsScreenshot name="import-csv" alt="The Import page, on Choose the file: Encoding, Delimiter and First row set to Detect, the line Detected UTF-8, Comma (,), first row: Column names · about 1,200 rows, and the first rows of the file, with Cancel, Back and Next: match the columns" caption="Import CSV: the preview" light-only />
 
 **Import** then shows **Review the import**: the statements it sends, and the batch size. Imports go through safe mode like any other write, so on production you confirm them too. On a read-only connection, {brand} tells you why it can't import.
 

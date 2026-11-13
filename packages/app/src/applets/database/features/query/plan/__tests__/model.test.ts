@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { flatten, planJson, selfTimeMs, share } from '../model';
+import { costliest, flatten, planJson, selfTimeMs, share } from '../model';
 import { analyzedPlan, node, plan } from './fixtures';
 
 // WP 5.9 plan Task F1b: the plan view's model, its rows in tree order, self time and the share bars.
@@ -62,5 +62,22 @@ describe('planJson', () => {
     const json = planJson(p);
     expect(JSON.parse(json)).toEqual(p);
     expect(json).toContain('\n  "raw"');
+  });
+});
+
+// UI-15 (board NebPlan): the step where the time goes, for the plan's notice and its amber bar.
+describe('costliest', () => {
+  it('is the step with the largest own share, by time or by cost', () => {
+    const p = analyzedPlan();
+    expect(costliest(p, 'time')?.node.id).toBe('n4');
+    expect(costliest(p, 'time')?.share).toBeCloseTo(30.1 / 61.2);
+    expect(costliest(p, 'cost')?.node.id).toBe('n3');
+    expect(costliest(p, 'cost')?.share).toBeCloseTo(1_100 / 1_520);
+  });
+
+  it('uses cost without ANALYZE, and is null without numbers', () => {
+    const planned = plan(node('a', { totalCost: 100 }, [node('b', { totalCost: 70 })]));
+    expect(costliest(planned, 'time')?.node.id).toBe('b');
+    expect(costliest(plan(node('a', {}, [node('b')])), 'cost')).toBeNull();
   });
 });

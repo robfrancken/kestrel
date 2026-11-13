@@ -57,7 +57,6 @@
     "applyReplace": "Replace {database}",
     "applyCreate": "Create {database}",
     "cancel": "Cancel",
-    "started": "Cloning into {database}",
-    "startedDescription": "It runs as a job. Every masked column is checked before {database} is touched."
+    "started": "Cloning into {database}"
   }
 }

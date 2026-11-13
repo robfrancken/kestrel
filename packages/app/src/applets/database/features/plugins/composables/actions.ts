@@ -26,7 +26,7 @@ export function useDriverActions(ctx: FeatureContext, drivers: Drivers) {
     ctx.toasts.show({
       kind: 'error',
       title: t('plugins.failed'),
-      ...(cause instanceof Error ? { description: errorText(cause, ctx.i18n) } : {}),
+      ...(cause instanceof Error ? { reason: errorText(cause, ctx.i18n) } : {}),
     });
 
   /** This window's open connections to any of the driver's engines. */

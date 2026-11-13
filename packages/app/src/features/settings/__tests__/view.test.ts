@@ -1,3 +1,4 @@
+import { brand } from '@suite/brand';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TestApp } from '#app/shell/__tests__/harness';
@@ -27,6 +28,21 @@ const sectionIds = (): string[] =>
   );
 
 describe('settings view', () => {
+  it("names the page on screen in the title bar's breadcrumb (board PatTitleBar)", async () => {
+    app = await mountSettingsApp();
+    await openSettings(app, 'appearance');
+    const crumbs = (): string[] =>
+      [
+        ...(byTestId('shell.titlebar.breadcrumb')?.querySelectorAll(
+          '[data-testid^="shell.titlebar.crumb."]',
+        ) ?? []),
+      ].map((el) => el.textContent?.trim() ?? '');
+    expect(crumbs()).toEqual(['Settings', 'Appearance']);
+    byTestId('settings.sections.general')?.click();
+    await settle();
+    expect(crumbs()).toEqual(['Settings', 'General']);
+  });
+
   it('lists its pages in groups: a page per suite-wide section, one per applet (UI design pass §2)', async () => {
     app = await mountSettingsApp();
     await openSettings(app);
@@ -103,6 +119,31 @@ describe('settings view', () => {
     toggle?.click();
     await settle();
     expect(byTestId('settings.setting.grid.nullText')).not.toBeNull();
+  });
+
+  it("groups a page's settings under small headings, which a search leaves out (UI-13, board SetGeneral)", async () => {
+    app = await mountSettingsApp();
+    await openSettings(app, 'general');
+    const headings = (): string[] =>
+      [...document.querySelectorAll<HTMLElement>('[data-testid^="settings.section.general.heading."]')].map(
+        (el) => el.textContent?.trim() ?? '',
+      );
+    expect(headings()).toEqual([
+      'Language',
+      `When ${brand.name} opens`,
+      'Updates',
+      'Your code editor',
+      'Notifications',
+    ]);
+    // Each heading sits right above the first row of its group.
+    const heading = byTestId('settings.section.general.heading.updates.autoCheck');
+    expect(heading?.nextElementSibling?.getAttribute('data-testid')).toBe(
+      'settings.setting.updates.autoCheck',
+    );
+
+    await typeInto(byTestId('settings.search'), 'updates', false);
+    expect(byTestId('settings.setting.updates.autoCheck')).not.toBeNull();
+    expect(headings()).toEqual([]);
   });
 
   it('filters settings by label and by key across pages, folded ones included', async () => {

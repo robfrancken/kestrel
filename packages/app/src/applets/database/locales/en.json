@@ -24,6 +24,11 @@
         "where": "The rows' keys couldn't be written as SQL",
         "failed": "The scratchpad couldn't open"
       }
+    },
+    "tableView": {
+      "label": "Data or structure",
+      "data": "Data",
+      "structure": "Structure"
     }
   }
 }

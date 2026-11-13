@@ -15,8 +15,11 @@ test.use({ requires: ['php-local'] });
 
 async function activateProject(page: Page, projectId: string): Promise<void> {
   await page.getByTestId('projects.picker.trigger').click();
-  await page.getByTestId(`projects.picker.project.${projectId}`).click();
-  await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/^Project: (?!No Project$)/);
+  const item = page.getByTestId(`projects.picker.project.${projectId}`);
+  const name = (await item.innerText()).trim();
+  await item.click();
+  // A Local-only Project has no environment switcher, so the Project's name says the pick took.
+  await expect(page.getByTestId('projects.switcher.name')).toHaveText(name);
 }
 
 test(

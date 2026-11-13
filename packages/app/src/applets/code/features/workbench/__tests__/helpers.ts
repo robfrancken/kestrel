@@ -81,14 +81,14 @@ export async function openMenu(testId: string): Promise<void> {
 }
 
 /** The toasts the app showed, by kind and title. */
-export function watchToasts(app: TestApp): { kind: string; title: string; description?: string }[] {
-  const shown: { kind: string; title: string; description?: string }[] = [];
+export function watchToasts(app: TestApp): { kind: string; title: string; reason?: string }[] {
+  const shown: { kind: string; title: string; reason?: string }[] = [];
   const show = app.shell.toasts.show.bind(app.shell.toasts);
   vi.spyOn(app.shell.toasts, 'show').mockImplementation((options) => {
     shown.push({
       kind: options.kind,
       title: options.title,
-      ...(options.description === undefined ? {} : { description: options.description }),
+      ...(options.reason === undefined ? {} : { reason: options.reason }),
     });
     show(options);
   });

@@ -7,6 +7,7 @@ import {
   mountSites,
   showSites,
   showTab,
+  sidebarMenuItem,
   SITE_IDS,
   textOf,
   type,
@@ -31,7 +32,7 @@ afterEach(() => {
 
 async function openPanel(target: TestApp): Promise<void> {
   await showSites(target);
-  await click('sites.native.open');
+  await sidebarMenuItem('sites.native.open');
   await waitFor('sites.native.panel');
   await until(() => byTestId('sites.native.postgres-18.state') !== null);
 }

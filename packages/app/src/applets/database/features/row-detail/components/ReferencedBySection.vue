@@ -62,15 +62,15 @@ const rows = (n: number) => t('rowDetail.referencedBy.rows', { count: new Intl.N
 <template>
   <section
     v-if="references.length > 0"
-    class="flex flex-col gap-1 px-3 py-2"
+    class="flex flex-col gap-1 px-4 py-3"
     data-testid="rowDetail.referencedBy"
   >
-    <h3 class="text-text-2 text-xs font-medium">{{ t('rowDetail.referencedBy.title') }}</h3>
+    <h3 class="text-text-3 text-xs">{{ t('rowDetail.referencedBy.title') }}</h3>
     <ul class="flex flex-col gap-1">
       <li
         v-for="{ reference, state } in entries"
         :key="reference.constraint"
-        class="flex min-w-0 items-center gap-2 text-xs"
+        class="text-text-2 flex min-w-0 items-center gap-2 text-sm"
         :data-testid="testId(reference)"
       >
         <span class="min-w-0 flex-1 truncate" :title="reference.constraint">{{

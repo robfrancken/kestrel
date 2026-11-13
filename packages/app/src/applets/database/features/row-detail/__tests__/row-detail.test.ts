@@ -319,7 +319,7 @@ describe('row detail', () => {
     expect(inert('rowDetail.field.thumbnail.save')).toBe(true);
     expect(byTestId('rowDetail.field.thumbnail.save.reason')?.textContent?.trim()).toBe(reason);
     expect(byTestId('rowDetail.field.code.null.reason')?.getAttribute('title')).toBe(
-      "This column can't be NULL",
+      "This column can't be empty",
     );
     expect(byTestId('rowDetail.field.name.null.reason')?.hasAttribute('title')).toBe(false);
     publish(app, { ...row, resultId: 'r1' });

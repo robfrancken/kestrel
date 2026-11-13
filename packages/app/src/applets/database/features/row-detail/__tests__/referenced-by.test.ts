@@ -79,7 +79,7 @@ describe('Referenced by in row detail', () => {
     const invoices = reference('invoices_billed_to_fkey', 'invoices', () => Promise.resolve(1));
     publish(app, 0, [orders, invoices]);
     const line = await waitFor('rowDetail.referencedBy.orders_customer_id_fkey');
-    expect(line.textContent).toContain('orders · customer_id');
+    expect(line.textContent).toContain('orders.customer_id points here');
     expect(line.querySelector('[title="orders_customer_id_fkey"]')).not.toBeNull();
     expect(byTestId('rowDetail.referencedBy.invoices_billed_to_fkey')).not.toBeNull();
     await settle();

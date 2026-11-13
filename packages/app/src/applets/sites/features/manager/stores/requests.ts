@@ -130,7 +130,7 @@ export const useRequestsStore = defineStore('sites.manager.requests', () => {
     ctx.toasts.show({
       kind: 'success',
       title: ctx.i18n.t('sites.requests.export.done'),
-      description: done.file,
+      reason: done.file,
       ...(ctx.platform.isElectron
         ? {
             action: {
@@ -158,7 +158,7 @@ export const useRequestsStore = defineStore('sites.manager.requests', () => {
       ctx.toasts.show({
         kind: 'info',
         title: ctx.i18n.t('sites.requests.notFound'),
-        description: ctx.i18n.t('sites.requests.notFoundHint'),
+        reason: ctx.i18n.t('sites.requests.notFoundHint'),
       });
     if (!isRequestId(requestId)) return notFound();
     const found = await tryCore(

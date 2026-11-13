@@ -11,6 +11,6 @@ export function useFailedToast(): (cause: unknown) => void {
     shell.toasts.show({
       kind: 'error',
       title: t('mcp.saveFailed'),
-      ...(cause instanceof Error ? { description: errorText(cause, shell.i18n) } : {}),
+      ...(cause instanceof Error ? { reason: errorText(cause, shell.i18n) } : {}),
     });
 }

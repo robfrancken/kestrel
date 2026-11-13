@@ -56,15 +56,15 @@ AI reads nothing from a connection until you opt it in, in **Settings → AI →
 
 You see the exact text before the first send to each provider for each connection, and before every request with rows: **View context** shows it, part by part, with its size. What it shows is what is sent, byte for byte.
 
-| Action                   | Where                                                                                     | What it sends                                                                    |
-| ------------------------ | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| **Ask AI** (⌘L / Ctrl+L) | the query's **···** menu, the palette                                                     | your prompt; the selection, if any; the schema                                   |
-| **Ask about these rows** | a result's toolbar                                                                        | the same, and up to 20 rows you attach                                           |
-| **Explain with AI**      | the query's **···** menu, the palette                                                     | the statement; the tables it names                                               |
-| **Fix with AI**          | each failed statement in Messages                                                         | the statement; the error's message, hint, code and position; the tables it names |
-| **Why is this slow?**    | the plan's toolbar, the palette, with a [visual plan](../database/query-plans.md) on show | the statement; the plan, without the engine's raw text; the tables in the plan   |
+| Action                   | Where                                                                                    | What it sends                                                                    |
+| ------------------------ | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| **Ask AI** (⌘L / Ctrl+L) | the query's **···** menu, the palette                                                    | your prompt; the selection, if any; the schema                                   |
+| **Ask about these rows** | a result's toolbar                                                                       | the same, and up to 20 rows you attach                                           |
+| **Explain with AI**      | the query's **···** menu, the palette                                                    | the statement; the tables it names                                               |
+| **Fix with AI**          | each failed statement in Messages                                                        | the statement; the error's message, hint, code and position; the tables it names |
+| **Ask AI why**           | the plan's notice, the palette, with a [visual plan](../database/query-plans.md) on show | the statement; the plan, without the engine's raw text; the tables in the plan   |
 
-**Why is this slow?** explains the plan on show, so choose **Explain** (<kbd>⌥⌘E</kbd> / <kbd>Ctrl+Alt+E</kbd>) first. **Explain as text** gives it no plan to read. With **Run and time it (ANALYZE)** first, the plan it sends has real times too.
+**Ask AI why** explains the plan on show, so choose **Explain** (<kbd>⌥⌘E</kbd> / <kbd>Ctrl+Alt+E</kbd>) first. **Explain as text** gives it no plan to read. With **Run and time it** first, the plan it sends has real times too.
 
 - **The schema** is table and column names, types, comments, enum values and keys. Tables your SQL names, or that share a word with your prompt, go in full; the others by name only. Never routine bodies, view definitions, triggers, defaults, statistics or row counts.
 - **Never rows unless you ask:** rows go only when you attach them from a result, at most 20, the first ones as stored, each cell cut at 1 KiB. Columns whose name looks secret (`password`, `api_key`, `token`…) are always `[redacted]`.

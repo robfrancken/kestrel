@@ -155,16 +155,19 @@ describe('theme cards', () => {
 });
 
 describe('shape cards', () => {
-  it('sit between the theme setting and the theme cards, and pick Crisp by default', async () => {
+  it('lead Layout, after the theme setting and its cards (UI-13), and pick Crisp by default', async () => {
     app = await openAppearance();
     const group = byTestId('settings.shape');
     expect(group?.dataset['settingKey']).toBe('appearance.shape');
     expect(group?.querySelector('[role="radiogroup"]')?.getAttribute('aria-labelledby')).toBeTruthy();
-    expect(group?.textContent).toContain('Shape');
+    expect(group?.textContent).toContain('Corners');
     // The select row is gone: the cards are the control.
     expect(byTestId('settings.setting.appearance.shape')).toBeNull();
-    expect(precedes('settings.setting.appearance.theme', 'settings.shape')).toBe(true);
-    expect(precedes('settings.shape', 'settings.themes.light')).toBe(true);
+    expect(precedes('settings.setting.appearance.theme', 'settings.themes.light')).toBe(true);
+    expect(precedes('settings.themes.dark', 'settings.section.appearance.heading.appearance.shape')).toBe(
+      true,
+    );
+    expect(precedes('settings.section.appearance.heading.appearance.shape', 'settings.shape')).toBe(true);
     expect(byTestId('settings.shape.crisp')?.getAttribute('aria-checked')).toBe('true');
     expect(byTestId('settings.shape.soft')?.getAttribute('aria-checked')).toBe('false');
     expect(

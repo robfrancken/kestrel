@@ -47,8 +47,11 @@ async function seedProject(core: CoreClient, pick: PickPaths, root: string): Pro
 
 async function activateProject(page: Page, projectId: string): Promise<void> {
   await page.getByTestId('projects.picker.trigger').click();
-  await page.getByTestId(`projects.picker.project.${projectId}`).click();
-  await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/^Project: (?!No Project$)/);
+  const item = page.getByTestId(`projects.picker.project.${projectId}`);
+  const name = (await item.innerText()).trim();
+  await item.click();
+  // A Local-only Project has no environment switcher, so the Project's name says the pick took.
+  await expect(page.getByTestId('projects.switcher.name')).toHaveText(name);
 }
 
 /** Whether anything accepts a TCP connection on 127.0.0.1:port. */
@@ -136,6 +139,7 @@ test(
         .toBe(before.restarts + 1);
       await expect.poll(running, { timeout: 30_000 }).not.toBeNull();
       await sites.expectState('Running');
+      await sites.showProcessDetails('web');
       await expect(sites.process('web', 'restarts')).toBeVisible();
 
       const port = (await webProcess(core, site.id))?.port ?? 0;

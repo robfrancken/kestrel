@@ -39,7 +39,7 @@ async function copyDiagnostics(): Promise<void> {
     ctx.toasts.show({
       kind: 'error',
       title: ctx.i18n.t('settings.privacy.copyFailed'),
-      ...(cause instanceof Error ? { description: errorText(cause, ctx.i18n) } : {}),
+      ...(cause instanceof Error ? { reason: errorText(cause, ctx.i18n) } : {}),
     });
   }
 }

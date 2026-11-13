@@ -81,11 +81,8 @@ export const useSiteSnapshotsStore = defineStore('sites.manager.snapshots', () =
         const reason = (error.data as { reason?: unknown } | undefined)?.reason;
         if (error.code !== 'NOT_FOUND' && reason !== 'targetNotLocal') return false;
         const ctx = manager();
-        ctx.toasts.show({
-          kind: 'warning',
-          title: ctx.i18n.t('sites.snapshots.error.unreachable'),
-          description: error.message,
-        });
+        // One line: it already says why, and the list follows (UI-14).
+        ctx.toasts.show({ kind: 'warning', title: ctx.i18n.t('sites.snapshots.error.unreachable') });
         if (site.value !== null) void load(site.value);
         return true;
       },

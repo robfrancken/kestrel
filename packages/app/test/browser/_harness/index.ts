@@ -65,6 +65,14 @@ export async function openApp(
     });
     page.on('pageerror', (error) => errors.push(error.message));
   }
+  // The sites scenario's crash-looping process raises an error notification, and an error toast stays until it is
+  // closed (UI-14): close it whenever it shows. The click goes straight to its close button, which a modal dialog's
+  // overlay would otherwise catch, and leaves the focus where the test put it. A closed toast counts as gone: a test's
+  // fake clock may keep it on the page.
+  await page.addLocatorHandler(
+    page.locator('[data-sonner-toast]:not([data-removed="true"])', { hasText: 'no longer restarted' }),
+    (toast) => toast.getByRole('button', { name: 'Close toast' }).dispatchEvent('click'),
+  );
   const scenario = options.scenario ?? 'default';
   await page.goto(`${app.url}?scenario=${scenario}`);
   await page.evaluate(

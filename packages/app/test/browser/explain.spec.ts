@@ -64,16 +64,17 @@ test('⌥⌘E shows the plan in three levels, and the keyboard alone walks it, i
   await expect(page.getByTestId('query.plan.details.highlight.seqScanLarge')).toBeVisible();
   await expect(page.getByTestId('query.plan.details')).toContainText('orders');
 
-  // Raw, through the view switch.
+  // Raw, through the Plan / Text switch.
   await page.getByTestId('query.plan.view.raw').focus();
   await page.keyboard.press('Space');
   await expect(page.getByTestId('query.plan.raw')).toContainText('SCAN');
   await expect(tree(page)).toHaveCount(0);
 
-  // Copy as JSON, from its menu.
-  await page.getByTestId('query.plan.toolbar.copy').focus();
+  // Copy as JSON, from the ··· menu.
+  await page.getByTestId('query.plan.toolbar.more').focus();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('query.plan.copy.json')).toBeVisible();
+  await page.getByTestId('query.plan.copy.json').focus();
   await page.keyboard.press('Enter');
   await expect
     .poll(
@@ -99,6 +100,7 @@ test('the flame graph walks from the keyboard, the statistics list steps and tab
   await explain(page, 'SELECT * FROM orders ORDER BY id');
 
   // The flame layout: a rect per step (or a "+N" rect for those too narrow), the highlighted scan in the warning fill.
+  await page.getByTestId('query.plan.toolbar.more').click();
   await page.getByTestId('query.plan.toolbar.layout.flame').click();
   const flame = page.getByTestId('query.plan.flame');
   await expect(flame).toBeVisible();
@@ -116,14 +118,16 @@ test('the flame graph walks from the keyboard, the statistics list steps and tab
   await page.screenshot({ path: testInfo.outputPath('flame-dark.png') });
 
   // Statistics, by step type and by table.
+  await page.getByTestId('query.plan.toolbar.more').click();
   await page.getByTestId('query.plan.view.byType').click();
   await expect(page.getByTestId('query.plan.stats.byType')).toContainText('Seq Scan');
+  await page.getByTestId('query.plan.toolbar.more').click();
   await page.getByTestId('query.plan.view.byTable').click();
   await expect(page.getByTestId('query.plan.stats.byTable')).toContainText('public.orders');
   await page.screenshot({ path: testInfo.outputPath('stats-dark.png') });
 
   // Export the flame graph as SVG: a browser has no save dialog, so a prompt asks for the path.
-  await page.getByTestId('query.plan.toolbar.export').click();
+  await page.getByTestId('query.plan.toolbar.more').click();
   await page.getByTestId('query.plan.export.svg').click();
   const input = page.getByTestId('shell.dialog.input');
   await expect(input).toBeVisible();
@@ -140,7 +144,7 @@ test('ANALYZE of a write asks with the note, and Cancel keeps the plan-only view
   await explain(page, "UPDATE orders SET status = 'paid' WHERE id = 1");
   // A plan-only explain of a write asks nothing.
   await expect(page.getByTestId('safety.confirm.dialog')).toHaveCount(0);
-  await expect(page.getByTestId('query.plan.summary')).toContainText('Plan only');
+  await expect(page.getByTestId('query.plan.summary')).toContainText('Estimated, without running it');
 
   await page.getByTestId('query.plan.toolbar.analyze').click();
   const dialog = page.getByTestId('safety.confirm.dialog');
@@ -148,7 +152,7 @@ test('ANALYZE of a write asks with the note, and Cancel keeps the plan-only view
   await expect(page.getByTestId('safety.confirm.note')).toContainText('EXPLAIN ANALYZE runs the statement');
   await page.getByTestId('safety.confirm.cancel').click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByTestId('query.plan.summary')).toContainText('Plan only');
+  await expect(page.getByTestId('query.plan.summary')).toContainText('Estimated, without running it');
   await expect(rows(page).first()).toBeVisible();
   expect(errors).toEqual([]);
 });

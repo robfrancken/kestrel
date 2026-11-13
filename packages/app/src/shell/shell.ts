@@ -102,11 +102,11 @@ export function createShell(options: ShellOptions): Shell {
   const palette = shallowRef(false);
   const paneUi = createPaneUi();
   const dialogs = createDialogs();
-  const toasts = createToasts();
   const languages = availableLanguages(import.meta.env.DEV);
   const i18n = createShellI18n(options.catalogs ?? [], withBrand, languages);
   const t = (key: string, params?: Record<string, unknown>, plural?: number): string =>
     plural === undefined ? i18n.global.t(key, params ?? {}) : i18n.global.t(key, params ?? {}, plural);
+  const toasts = createToasts(t);
   const core = createCoreConnection(options.connector, {
     windowId: platform.windowId,
     ...(options.validateResults ? { validateResults: true } : {}),

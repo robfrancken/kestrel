@@ -52,7 +52,9 @@ test('a Project: environments, links, the accent, the project file and a missing
   await page.getByTestId('projects.environments.tag.new-environment').selectOption('production');
   await page.getByTestId('projects.openFolder.create').click();
   await expect(page.getByTestId('projects.picker.trigger')).toContainText('shop');
-  await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/^Project: (?!No Project$)/);
+  await expect(page.getByTestId('projects.environment.trigger')).toHaveAccessibleName(
+    'Environment: Local (Local)',
+  );
   await expect.poll(() => accent(page)).toBe('var(--env-local)');
 
   // Link the connection to Local on the Project page, from the environment's ··· menu.

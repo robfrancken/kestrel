@@ -74,7 +74,9 @@
     "welcome": {
       "title": "Write PHP and run it.",
       "description": "The scratchpad you open shows here, with what its code returns. It runs as plain PHP until you choose a Project environment, a folder or a site in Runs in.",
-      "recent": "Recent"
+      "recent": "Recent",
+      "none": "No scratchpads yet",
+      "noneHelp": "A scratchpad runs PHP or SQL against your app and its database."
     },
     "rename": {
       "title": "Rename scratchpad",
@@ -460,7 +462,8 @@
     },
     "refusal": {
       "previewRequired": "This environment needs a dry run first.",
-      "previewRequiredPlain": "This environment needs a dry run before a write, and plain PHP has no dry run, so this code can’t write here."
+      "previewRequiredPlain": "This environment needs a dry run before a write, and plain PHP has no dry run, so this code can’t write here.",
+      "failed": "{title}: {reason}"
     },
     "hint": {
       "readOnlyBlocked": "The database refused a write because this run is read-only. Use Dry run to see what it would change.",

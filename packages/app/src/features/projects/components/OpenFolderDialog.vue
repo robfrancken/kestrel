@@ -16,6 +16,7 @@ import {
   CommonDialogTitle,
   CommonInput,
   CommonLabel,
+  CommonNotice,
 } from '@suite/ui-kit';
 import { computed, onBeforeUnmount, onMounted, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -109,17 +110,12 @@ async function create(): Promise<void> {
     else if (project.fileState === 'ok')
       ctx.toasts.show({
         kind: 'info',
-        title: t('projects.openFolder.fromFile'),
-        description: t('projects.openFolder.fromFileHelp', {
+        title: t('projects.openFolder.fromFile', {
           names: project.environments.map((e) => e.name).join(', '),
         }),
       });
-    else
-      ctx.toasts.show({
-        kind: 'warning',
-        title: t('projects.file.invalid'),
-        description: t('projects.openFolder.invalidFileHelp'),
-      });
+    // An invalid file needs fixing: the dialog's notice said so before Create, and the Project overview shows what's
+    // wrong (UI-14: not a toast).
     await store.refresh(ctx.core);
     store.select(project.id);
     close();
@@ -154,16 +150,17 @@ async function create(): Promise<void> {
         <div v-if="!checking" class="grid gap-1.5">
           <span class="text-text text-sm font-semibold">{{ t('projects.environments.title') }}</span>
           <p
-            v-if="!editsEnvironments"
+            v-if="!editsEnvironments && fileState === 'ok'"
             class="text-text-2 text-xs"
             data-testid="projects.openFolder.fileState"
           >
-            {{
-              t(fileState === 'ok' ? 'projects.openFolder.fileOk' : 'projects.openFolder.fileInvalid', {
-                file: PROJECT_FILE,
-              })
-            }}
+            {{ t('projects.openFolder.fileOk', { file: PROJECT_FILE }) }}
           </p>
+          <CommonNotice v-else-if="!editsEnvironments" tone="needsYou">
+            <span data-testid="projects.openFolder.fileState">{{
+              t('projects.openFolder.fileInvalid', { file: PROJECT_FILE })
+            }}</span>
+          </CommonNotice>
           <template v-else>
             <p class="text-text-2 text-xs" data-testid="projects.openFolder.environmentsHint">
               {{

@@ -24,7 +24,9 @@ async function openChart(page: Page): Promise<void> {
 
 const plot = (page: Page) => page.getByTestId('charts.plot');
 
-test('orders: the suggested line, bars by status, a pie, the grid’s filter, a rerun and a reload', async ({ page }) => {
+test('orders: the suggested line, bars by status, a pie, the grid’s filter, a rerun and a reload', async ({
+  page,
+}) => {
   const errors: string[] = [];
   await openApp(page, app, { errors });
   await openSqlite(page);
@@ -73,12 +75,16 @@ test('a hostile label shows as text', async ({ page }) => {
   await runQuery(page, "SELECT '</text><script>window.hacked = 1</script>' AS label, 1 AS n");
   await openChart(page);
   await page.getByTestId('charts.toolbar.mode.data').click();
-  await expect(page.getByTestId('charts.table.row.0')).toContainText('</text><script>window.hacked = 1</script>');
+  await expect(page.getByTestId('charts.table.row.0')).toContainText(
+    '</text><script>window.hacked = 1</script>',
+  );
   expect(await page.evaluate(() => (window as unknown as { hacked?: number }).hacked)).toBeUndefined();
   expect(await page.locator('[data-testid="charts.view"] script').count()).toBe(0);
 });
 
-test('exports the chart as SVG through the browser prompt, and copies its data and its image', async ({ page }) => {
+test('exports the chart as SVG through the browser prompt, and copies its data and its image', async ({
+  page,
+}) => {
   const errors: string[] = [];
   await openApp(page, app, { errors });
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -91,7 +97,7 @@ test('exports the chart as SVG through the browser prompt, and copies its data a
   await expect(plot(page)).toHaveAttribute('aria-label', /^Bar chart of sum of total by status/);
 
   // A browser has no save dialog, so a prompt asks for the path; the mock core keeps the file.
-  await page.getByTestId('charts.toolbar.export').click();
+  await page.getByTestId('charts.toolbar.more').click();
   await page.getByTestId('charts.export.svg').click();
   const input = page.getByTestId('shell.dialog.input');
   await expect(input).toHaveValue('chart.svg');
@@ -100,14 +106,16 @@ test('exports the chart as SVG through the browser prompt, and copies its data a
   await expect(page.getByText('Exported the chart to /home/me/chart.svg')).toBeVisible();
 
   // The data table as tab-separated text: a header, then each status with its sum, written as a plain number.
-  await page.getByTestId('charts.toolbar.copy').click();
+  await page.getByTestId('charts.toolbar.more').click();
   await page.getByTestId('charts.copy.data').click();
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/^status\tsum of total\n/);
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toMatch(/^status\tsum of total\n/);
   const rows = (await page.evaluate(() => navigator.clipboard.readText())).split('\n').slice(1);
   expect(rows.length).toBeGreaterThan(1);
   for (const row of rows) expect(row).toMatch(/^[^\t]+\t-?\d+(\.\d+)?(e[+-]\d+)?$/);
 
-  await page.getByTestId('charts.toolbar.copy').click();
+  await page.getByTestId('charts.toolbar.more').click();
   await page.getByTestId('charts.copy.image').click();
   await expect(page.getByText('Copied the chart as an image')).toBeVisible();
   expect(errors).toEqual([]);
@@ -122,14 +130,18 @@ test('every chart type in light and dark', async ({ page }, testInfo) => {
     await page.emulateMedia({ colorScheme: scheme });
     for (const type of ['bar', 'line', 'area', 'scatter', 'pie'] as const) {
       if (type === 'scatter') await page.getByTestId('charts.config.x').selectOption('customer_id');
-      else if (type === 'pie' || type === 'bar') await page.getByTestId('charts.config.x').selectOption('status');
+      else if (type === 'pie' || type === 'bar')
+        await page.getByTestId('charts.config.x').selectOption('status');
       else await page.getByTestId('charts.config.x').selectOption('ordered_at');
-      if (type === 'bar' || type === 'pie') await page.getByTestId('charts.config.aggregate').selectOption('sum');
+      if (type === 'bar' || type === 'pie')
+        await page.getByTestId('charts.config.aggregate').selectOption('sum');
       else await page.getByTestId('charts.config.aggregate').selectOption('none');
       await page.getByTestId(`charts.config.type.${type}`).click();
       await expect(plot(page)).toHaveAttribute('data-type', type);
       await expect(page.getByTestId('charts.view')).toHaveAttribute('data-status', 'ready');
-      await page.getByTestId('charts.view').screenshot({ path: testInfo.outputPath(`chart-${type}-${scheme}.png`) });
+      await page
+        .getByTestId('charts.view')
+        .screenshot({ path: testInfo.outputPath(`chart-${type}-${scheme}.png`) });
     }
   }
 });

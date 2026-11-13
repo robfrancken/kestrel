@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 
 import { openApp, test, type MockApp } from '../_harness';
-import { activate, activateMenuItem, openByKeyboard, openTableByKeyboard, tabTo } from './keyboard';
+import { activate, openByKeyboard, openTableByKeyboard, tabTo } from './keyboard';
 
 test.describe.configure({ timeout: 150_000 });
 
@@ -16,8 +16,13 @@ test('keyboard only: add a column from the structure editor and apply it', async
   await openApp(page, app);
   await openByKeyboard(page, 'local.sqlite');
   await openTableByKeyboard(page, 'customers');
-  await activateMenuItem(page, 'tableBrowser.header.more', 'tableBrowser.toolbar.structure');
+  // The Data / Structure switch is one tab stop (roving focus): Tab to Data, then the arrow key to Structure.
+  await tabTo(page, 'tableBrowser.header.view.data');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId('tableBrowser.header.view.structure')).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(page.getByTestId('structure.loaded')).toHaveAttribute('data-ref', 'customers');
+  await activate(page, 'structure.edit');
   await tabTo(page, 'structure.columns.add', { max: 250 });
   await page.keyboard.press('Enter');
   await tabTo(page, 'structure.column.new1.name', { back: true });

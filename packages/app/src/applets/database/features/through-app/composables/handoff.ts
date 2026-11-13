@@ -48,7 +48,7 @@ async function handOver(
     ctx.toasts.show({
       kind: 'error',
       title: ctx.i18n.t('throughApp.error.place'),
-      description: ctx.i18n.t(`database.throughApp.reason.${block ?? 'noProject'}`),
+      reason: ctx.i18n.t(`database.throughApp.reason.${block ?? 'noProject'}`),
     });
     return;
   }

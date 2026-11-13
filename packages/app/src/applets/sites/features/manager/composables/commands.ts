@@ -66,7 +66,7 @@ async function environmentSite(siteId: string, { projectId, environmentKey }: Ha
     ctx.toasts.show({
       kind: 'info',
       title: ctx.i18n.t('sites.handoff.siteNotFound'),
-      description: ctx.i18n.t('sites.handoff.siteNotFoundHint'),
+      reason: ctx.i18n.t('sites.handoff.siteNotFoundHint'),
     });
   const site = await tryCore(
     'sites.error.load',
@@ -387,7 +387,14 @@ export function managerCommands(): CommandDefinition<unknown>[] {
           return;
         }
         const ctx = manager();
-        ctx.toasts.show({ kind: 'info', title: ctx.i18n.t('sites.verb.notRunning', { name: site.name }) });
+        ctx.toasts.show({
+          kind: 'info',
+          title: ctx.i18n.t('sites.verb.notRunning', { name: site.name }),
+          action: {
+            label: ctx.i18n.t('sites.overview.action.start'),
+            run: () => void ctx.commands.execute('sites.startSite', args).catch(() => undefined),
+          },
+        });
       },
     },
     {

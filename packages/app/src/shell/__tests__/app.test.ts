@@ -288,9 +288,7 @@ describe('closing a tab whose canClose throws', () => {
     byTestId(`shell.tab.${id}.close`)?.click();
     await settle();
     expect(app.shell.workspace.tabs.map((t) => t.id)).toEqual([id]);
-    expect(shown).toEqual([
-      { kind: 'error', title: "Couldn't close the tab", description: 'canClose failed' },
-    ]);
+    expect(shown).toEqual([{ kind: 'error', title: "Couldn't close the tab", reason: 'canClose failed' }]);
   });
 });
 

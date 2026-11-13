@@ -73,7 +73,7 @@ export async function saveScript(ctx: SaveContext, text: string, format: ScriptF
     ctx.toasts.show({
       kind: 'error',
       title: t('schemaDiff.save.failed'),
-      description: errorText(toSuiteError(cause), ctx.i18n),
+      reason: errorText(toSuiteError(cause), ctx.i18n),
     });
     return false;
   }

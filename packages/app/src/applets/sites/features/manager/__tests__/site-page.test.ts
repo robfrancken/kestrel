@@ -40,6 +40,24 @@ describe('the site page', () => {
     expect(textOf('sites.overview.footer')).toContain('Logs, requests and details');
   });
 
+  // UI-12 item 7: a process row reads as a sentence with its action; the command, port, uptime and last lines fold
+  // under its Details.
+  it('says each process as a sentence, with its command under Details', async () => {
+    app = await mountSites();
+    await showSites(app);
+    await until(() => textOf('sites.process.web.state') === 'Running');
+    expect(textOf('sites.process.web.summary')).toMatch(/^The web server\s*·\s*Running$/);
+    expect(byTestId('sites.process.web')?.querySelector('code')).toBeNull();
+    expect(byTestId('sites.process.web.port')).toBeNull();
+    const toggle = await waitFor('sites.process.web.details.toggle');
+    expect(toggle.textContent?.trim()).toBe('Details');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    await click('sites.process.web.details.toggle');
+    await waitFor('sites.process.web.details');
+    expect(byTestId('sites.process.web.details')?.querySelector('code')?.textContent).toContain('artisan');
+    expect(textOf('sites.process.web.port')).toMatch(/^:\d+$/);
+  });
+
   it('shows one notice, the first issue with its fix, and counts the checks in the footer', async () => {
     app = await mountSites();
     await showSites(app);

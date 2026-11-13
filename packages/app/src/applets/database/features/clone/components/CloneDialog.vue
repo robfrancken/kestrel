@@ -115,11 +115,8 @@ async function apply(): Promise<void> {
       planId: shown.planId,
       ...(shown.confirmation ? { confirmationToken: shown.confirmation.token } : {}),
     });
-    shell.toasts.show({
-      kind: 'info',
-      title: t('clone.started', { database: plannedFor.value }),
-      description: t('clone.startedDescription', { database: plannedFor.value }),
-    });
+    // One line (UI-14).
+    shell.toasts.show({ kind: 'info', title: t('clone.started', { database: plannedFor.value }) });
     ui.close();
   } catch (failure) {
     // A plan is taken by its first apply: what was shown can't run again.

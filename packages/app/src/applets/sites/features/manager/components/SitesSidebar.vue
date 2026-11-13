@@ -1,6 +1,12 @@
 <script setup lang="ts">
-import { Package, Plus, Server, ShieldCheck } from '@lucide/vue';
-import { CommonButton } from '@suite/ui-kit';
+import { MoreHorizontal } from '@lucide/vue';
+import {
+  CommonButton,
+  CommonDropdownMenu,
+  CommonDropdownMenuContent,
+  CommonDropdownMenuItem,
+  CommonDropdownMenuTrigger,
+} from '@suite/ui-kit';
 import { watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -14,7 +20,9 @@ import SiteItem from './SiteItem.vue';
 
 // The sites sidebar (local sites design §4.5, §11.1): a Project is a workspace (UI design pass principle 9, UI-19), so
 // it lists the window's Project's sites, or under No project the sites in no Project; with the Projects lab off, every
-// site. Branch sites sit under their main site.
+// site. Branch sites sit under their main site. Its header is the word "Sites" and a ··· menu of what the whole applet
+// keeps (Runtimes, Native services, System integration); its one worded action, Add a site, sits at the bottom, as on
+// the UI-6 board "OutSite" (UI-12 item 5).
 const { t } = useI18n();
 const store = useSitesStore();
 const ui = useManagerUiStore();
@@ -42,51 +50,30 @@ const EMPTY = 'text-text-3 px-3 py-1 text-xs';
   >
     <div class="flex h-[40px] shrink-0 items-center justify-between pr-1.5 pl-3">
       <h2 class="text-text-3 text-xs font-medium">{{ t('sites.sidebar.label') }}</h2>
-      <span class="flex-1" />
-      <CommonButton
-        size="icon-xs"
-        variant="ghost"
-        class="text-text-2"
-        :aria-label="t('sites.sidebar.open.runtimes')"
-        :title="t('sites.sidebar.open.runtimes')"
-        data-testid="sites.runtimes.open"
-        @click="managed.show()"
-      >
-        <Package class="size-3.5" aria-hidden="true" />
-      </CommonButton>
-      <CommonButton
-        size="icon-xs"
-        variant="ghost"
-        class="text-text-2"
-        :aria-label="t('sites.sidebar.open.native')"
-        :title="t('sites.sidebar.open.native')"
-        data-testid="sites.native.open"
-        @click="native.show()"
-      >
-        <Server class="size-3.5" aria-hidden="true" />
-      </CommonButton>
-      <CommonButton
-        size="icon-xs"
-        variant="ghost"
-        class="text-text-2"
-        :aria-label="t('sites.sidebar.open.system')"
-        :title="t('sites.sidebar.open.system')"
-        data-testid="sites.system.open"
-        @click="system.show()"
-      >
-        <ShieldCheck class="size-3.5" aria-hidden="true" />
-      </CommonButton>
-      <CommonButton
-        size="icon-xs"
-        variant="ghost"
-        class="text-text-2"
-        :aria-label="t('sites.add.title')"
-        :title="t('sites.add.title')"
-        data-testid="sites.sidebar.add"
-        @click="ui.openAdd()"
-      >
-        <Plus class="size-3.5" aria-hidden="true" />
-      </CommonButton>
+      <CommonDropdownMenu>
+        <CommonDropdownMenuTrigger as-child>
+          <CommonButton
+            size="icon-xs"
+            variant="ghost"
+            class="text-text-2"
+            :aria-label="t('sites.sidebar.more')"
+            data-testid="sites.sidebar.more"
+          >
+            <MoreHorizontal class="size-3.5" aria-hidden="true" />
+          </CommonButton>
+        </CommonDropdownMenuTrigger>
+        <CommonDropdownMenuContent align="end">
+          <CommonDropdownMenuItem data-testid="sites.runtimes.open" @select="managed.show()">{{
+            t('sites.runtimes.title')
+          }}</CommonDropdownMenuItem>
+          <CommonDropdownMenuItem data-testid="sites.native.open" @select="native.show()">{{
+            t('sites.native.title')
+          }}</CommonDropdownMenuItem>
+          <CommonDropdownMenuItem data-testid="sites.system.open" @select="system.show()">{{
+            t('sites.system.title')
+          }}</CommonDropdownMenuItem>
+        </CommonDropdownMenuContent>
+      </CommonDropdownMenu>
     </div>
     <div class="min-h-0 flex-1 overflow-auto px-1.5 pb-2">
       <section v-if="store.projectId !== null" data-testid="sites.sidebar.section.project">
@@ -141,6 +128,16 @@ const EMPTY = 'text-text-3 px-3 py-1 text-xs';
           {{ t('sites.sidebar.empty') }}
         </p>
       </section>
+    </div>
+    <div class="shrink-0 px-3 pt-1 pb-3">
+      <CommonButton
+        variant="secondary"
+        size="sm"
+        class="w-full"
+        data-testid="sites.sidebar.add"
+        @click="ui.openAdd()"
+        >{{ t('sites.add.title') }}</CommonButton
+      >
     </div>
   </aside>
 </template>

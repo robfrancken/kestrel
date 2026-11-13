@@ -812,8 +812,7 @@
         "body": "Writes {path} into the Project folder. Nothing is written before you press it.",
         "write": "Write workflow file",
         "written": "Wrote {path}. Commit it and push to {branch}.",
-        "changed": "The workflow changed",
-        "changedBody": "It changed since this tab read it, so nothing was written. Press Write workflow file again to write the current one."
+        "changed": "The workflow changed since this tab read it, so nothing was written. Press Write workflow file again to write the current one."
       },
       "rotateConfirm": {
         "title": "Replace the deploy key on {server}?",

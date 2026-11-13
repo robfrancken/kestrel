@@ -22,7 +22,7 @@ export async function closeConnection(ctx: FeatureContext, connectionId: string)
     ctx.toasts.show({
       kind: 'error',
       title: ctx.i18n.t('connections.closeFailed'),
-      description: errorText(toSuiteError(error), ctx.i18n),
+      reason: errorText(toSuiteError(error), ctx.i18n),
     });
   }
   return true;

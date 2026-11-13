@@ -7,4 +7,5 @@ export const accountsSection: SettingsSectionDefinition = {
   order: 62,
   group: 'you',
   component: () => import('../components/AccountsSection.vue'),
+  actions: () => import('../components/AccountsActions.vue'),
 };

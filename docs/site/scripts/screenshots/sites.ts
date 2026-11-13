@@ -172,6 +172,8 @@ export const SCENES: Scene[] = [
       liveClock: true,
       async run(page) {
         await openSites(page);
+        // UI-12 item 5: the sidebar's ··· menu holds Runtimes, Native services and System integration.
+        await page.getByTestId('sites.sidebar.more').click();
         await page.getByTestId('sites.runtimes.open').click();
         await page.getByTestId('sites.runtimes.row.php-8.5.8.install').waitFor();
         await page.getByTestId('sites.runtimes.row.node-24.11.0.install').click();
@@ -216,6 +218,8 @@ export const SCENES: Scene[] = [
       lightOnly: true,
       async run(page) {
         await openSites(page);
+        // UI-12 item 5: the sidebar's ··· menu holds Runtimes, Native services and System integration.
+        await page.getByTestId('sites.sidebar.more').click();
         await page.getByTestId('sites.system.open').click();
         await page.getByTestId('sites.system.testNames.state').waitFor();
         await page.getByTestId('sites.system.lowPorts.preview').waitFor();
@@ -311,6 +315,8 @@ export const SCENES: Scene[] = [
       lightOnly: true,
       async run(page) {
         await openSites(page);
+        // UI-12 item 5: the sidebar's ··· menu holds Runtimes, Native services and System integration.
+        await page.getByTestId('sites.sidebar.more').click();
         await page.getByTestId('sites.native.open').click();
         await page.getByTestId('sites.native.postgres-18.state').waitFor();
         await page.getByTestId('sites.native.mailpit-1.install').click();

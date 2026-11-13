@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
 import { chooseProject, type MockApp, openApp, test } from './_harness';
-import { siteTab } from './_harness/sites';
+import { openSitesPanel, siteTab } from './_harness/sites';
 
 // WP 13.17c (local sites Phase 3 plan §3.3, PR 12): the native services panel on the mock's `sites` scenario, a Mac
 // where Postgres 18 is installed and running, MySQL and Mailpit can be installed, and MariaDB and Redis have no build.
@@ -28,7 +28,7 @@ async function openSites(page: Page, settings: Record<string, unknown> = {}): Pr
 }
 
 async function openPanel(page: Page): Promise<void> {
-  await page.getByTestId('sites.native.open').click();
+  await openSitesPanel(page, 'native');
   await expect(page.getByTestId('sites.native.panel')).toBeVisible();
   await expect(page.getByTestId('sites.native.postgres-18.state')).toBeVisible();
 }
@@ -117,8 +117,7 @@ test('shop’s Services tab lists the native MySQL its .env points at', async ({
 
 test('works from the keyboard alone', async ({ page }) => {
   await openSites(page);
-  await page.getByTestId('sites.native.open').focus();
-  await page.keyboard.press('Enter');
+  await openSitesPanel(page, 'native');
   await expect(page.getByTestId('sites.native.panel')).toBeVisible();
   await page.getByTestId('sites.native.postgres-18.logs').focus();
   await page.keyboard.press('Enter');
