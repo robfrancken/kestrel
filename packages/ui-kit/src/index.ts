@@ -21,9 +21,14 @@ export * from './common/progress-ring';
 export * from './common/segmented';
 export * from './common/sparkline';
 export * from './common/stat-tile';
+export * from './common/type-to-confirm';
 export {
   ACCENTED_APPLETS as COMMON_ACCENTED_APPLETS,
   appletAccent as commonAppletAccent,
   type AccentedApplet as CommonAccentedApplet,
 } from './lib/accents';
 export { cn } from './lib/utils';
+export {
+  SEGMENTED_ITEM as COMMON_SEGMENTED_ITEM,
+  SEGMENTED_TRACK as COMMON_SEGMENTED_TRACK,
+} from './lib/variants';

@@ -8,7 +8,8 @@ import { RadioGroupItem, RadioGroupRoot } from 'reka-ui';
 import { useAttrs } from 'vue';
 
 import { TONE_COLOR, type StatusTone } from '#ui-kit/common/status-line/tones';
-import { TEXT_SMALL } from '#ui-kit/lib/variants';
+import { cn } from '#ui-kit/lib/utils';
+import { SEGMENTED_ITEM, SEGMENTED_TRACK, TEXT_SMALL } from '#ui-kit/lib/variants';
 import { childTestId } from '../child-test-id';
 
 defineOptions({ inheritAttrs: false });
@@ -26,7 +27,7 @@ const attrs = useAttrs();
     data-slot="segmented"
     orientation="horizontal"
     :model-value="modelValue"
-    class="bg-neutral-soft inline-flex w-fit gap-0.5 rounded-[12px] p-[3px]"
+    :class="['inline-flex w-fit', SEGMENTED_TRACK]"
     @update:model-value="(value) => emit('update:modelValue', String(value))"
   >
     <RadioGroupItem
@@ -36,12 +37,15 @@ const attrs = useAttrs();
       :data-testid="childTestId(attrs, option.value)"
       :data-tone="option.tone"
       :style="option.tone ? { '--segment': TONE_COLOR[option.tone] } : undefined"
-      class="text-text-2 hover:text-text data-[state=checked]:bg-background data-[state=checked]:text-text dark:data-[state=checked]:bg-surface-3 focus-visible:ring-ring/50 h-[28px] rounded-[9px] px-3 font-medium whitespace-nowrap outline-none focus-visible:ring-3 data-[state=checked]:shadow-[0_0_0_1px_var(--border),0_1px_2px_var(--line-faint)]"
-      :class="[
-        TEXT_SMALL,
-        option.tone &&
-          'data-[state=checked]:bg-(--segment) data-[state=checked]:text-background dark:data-[state=checked]:bg-(--segment) data-[state=checked]:shadow-none',
-      ]"
+      :class="
+        cn(
+          'focus-visible:ring-ring/50 h-[28px] font-medium whitespace-nowrap outline-none focus-visible:ring-3',
+          TEXT_SMALL,
+          SEGMENTED_ITEM,
+          option.tone &&
+            'segment-chosen:bg-(--segment) segment-chosen:text-background segment-chosen:shadow-none dark:segment-chosen:bg-(--segment) dark:segment-chosen:text-background',
+        )
+      "
       >{{ option.label }}</RadioGroupItem
     >
   </RadioGroupRoot>
