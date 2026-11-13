@@ -7,7 +7,7 @@ import type { Page } from '@playwright/test';
 import { expect, reloadApp, test } from '../fixtures/app';
 import type { PickPaths } from '../fixtures/dialogs';
 import { pagesFor } from '../pages';
-import { userFolder } from './helpers';
+import { ownRouterPort, userFolder } from './helpers';
 
 // Local sites Phase 3 plan §3.4 (WP 13.18c, SITES-18): sharing a running plain PHP site on the LAN through the real
 // core. Cancel shares nothing; Share asks first, then the dialog shows the URL with the key and its QR code. A visitor
@@ -47,6 +47,8 @@ async function activateProject(page: Page, projectId: string): Promise<void> {
 }
 
 async function runningSite(page: Page, core: CoreClient, pick: PickPaths): Promise<string> {
+  // A LAN share listens through the router, which can't take 8180 while the developer's own app holds it.
+  await ownRouterPort(core);
   const root = plainSite('shared-blog');
   await pick('project', [root]);
   const projectId = (await core.projects.create({ rootPath: root })).id;
