@@ -12,13 +12,13 @@ Your results and notes are saved on your computer as you go. Quit {brand}, come 
 
 ## Run locally
 
-With the pull request's repository open as a [Project](../guide/projects.md) and [{applet.sites}](../sites/index.md) there, **Run locally** runs the pull request on your computer as a branch site of that Project. While the session has nowhere to test yet, it's the page's main button, and **Finish testing** waits beside it:
+With the pull request's repository open as a [Project](../guide/projects.md) and [{applet.sites}](../sites/index.md) there, **Run locally** runs the pull request on your computer as a branch site of that Project. While the session has nowhere to test yet, the page asks **Where are you testing?** with two cards, **Run locally** and **Test at a URL…**, and **Finish testing** waits, quiet.
 
 1. **Run locally** opens {applet.sites}'s **Run branch** dialog, filled in with the pull request: a branch such as `pr-128`, fetched from GitHub's `refs/pull/128/head`. The dialog shows what it will do, and warns first when the pull request comes from a fork, whose code you haven't seen.
-2. Nothing runs until you press **Run** there. While {applet.sites} sets the branch up, the **Testing on** card shows the step it's on, such as **Installing Composer packages…**, with its progress.
-3. When the site is ready, the **Testing on** card shows its address, **Open site**, and a menu with **Open in {applet.sites}**, **Reset database…** (a fresh copy of the branch's database), **Open database**, and **Update the branch site** when the site serves an older commit than the one you test. **Start over at** _head_ **without results…** there starts a new session at the pull request's head; when the branch site serves another commit, a note says it keeps serving that one until you update it.
+2. Nothing runs until you press **Run** there. While {applet.sites} sets the branch up, a card across the page says **Setting up pr-128**, with a bar and a dot for each step: a tick for those done, a ring on the one running.
+3. When the site is ready, the card shows the branch with **Running**, its address, **Open site**, and **Open in {applet.sites}**, **Reset database…** (a fresh copy of the branch's database), **Open database**, and **Update the branch site** when the site serves an older commit than the one you test. **Start over at** _head_ **without results…** there starts a new session at the pull request's head; when the branch site serves another commit, a note says it keeps serving that one until you update it.
 
-If a step fails, the **Testing on** card names it, with **Open in {applet.sites}**, where its log is. Without a Project for the repository, **Run locally** offers **Open a project folder…** instead.
+If a step fails, the card names it, with **Open in {applet.sites}**, where its log is. Without a Project for the repository, the first card is **Open a project folder…** instead.
 
 ## Test at a URL
 
