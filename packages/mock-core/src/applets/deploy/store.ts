@@ -231,7 +231,10 @@ export interface DeployStore {
   readonly timers: Map<string, ServerTimers>;
   /** The heartbeat URLs set per Server and slug: the mock's only copy, never sent back. */
   readonly heartbeatUrls: Map<string, string>;
-  /** Push-to-deploy's plans (with the key pair they made), and the keys installed per Project environment and Server. */
+  /**
+   * Push-to-deploy's plans (with the key pair they made), and the keys installed per Project environment and Server or
+   * jump host login (`jump:<user>@<host>:<port>`).
+   */
   readonly ciPlans: Map<string, CiPlanRecord>;
   readonly ciKeys: Map<string, CiKeyRecord>;
 }
@@ -275,6 +278,8 @@ export interface CiPlanRecord {
   plan: DeployCiPlan;
   privateKey: string | null;
   recipeHash: string;
+  /** The approval's target: the environment's Servers and path. */
+  label: string;
 }
 
 export interface CiKeyRecord {

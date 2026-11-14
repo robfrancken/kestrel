@@ -535,6 +535,11 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.ServerHeartbeatSchema>>().toEqualTypeOf<c.ServerHeartbeat>();
     expectTypeOf<Out<typeof c.DeployCiStatusSchema>>().toEqualTypeOf<c.DeployCiStatus>();
     expectTypeOf<Out<typeof c.DeployCiPlanSchema>>().toEqualTypeOf<c.DeployCiPlan>();
+    expectTypeOf<Out<typeof c.DeployCiServerStatusSchema>>().toEqualTypeOf<c.DeployCiServerStatus>();
+    expectTypeOf<Out<typeof c.DeployCiJumpStatusSchema>>().toEqualTypeOf<c.DeployCiJumpStatus>();
+    expectTypeOf<Out<typeof c.DeployCiPlanServerSchema>>().toEqualTypeOf<c.DeployCiPlanServer>();
+    expectTypeOf<Out<typeof c.DeployCiPlanJumpSchema>>().toEqualTypeOf<c.DeployCiPlanJump>();
+    expectTypeOf<Out<typeof c.DeployCiProviderSchema>>().toEqualTypeOf<c.DeployCiProvider>();
     expectTypeOf<(typeof c.AUDIT_FINDING_IDS)[number]>().toEqualTypeOf<c.AuditFindingId>();
   });
 
