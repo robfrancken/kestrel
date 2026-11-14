@@ -219,6 +219,52 @@ describe('native services', () => {
       { id: 'mysql-8.4', kind: 'mysql', state: 'notInstalled', port: 3306 },
     ]);
   });
+
+  it('keeps an S3 instance’s buckets: listed while it runs, created, emptied and removed by typed name (B8)', async () => {
+    const { core } = sites();
+    confirmAll(core);
+    const s3 = (await core.sites.native.list({})).find((s) => s.id === 's3-1');
+    expect(s3).toMatchObject({ kind: 's3', available: true, port: 9000, uiPort: 9001 });
+    // 2.78.0: this computer's pair; its secret key is a hidden line, copied only through the core.
+    expect(s3?.env).toContainEqual({ key: 'AWS_SECRET_ACCESS_KEY', value: '', hidden: true });
+    expect(await core.sites.services.copyEnv({ lines: s3?.env ?? [] })).toEqual({ copied: true });
+    expect(
+      await failure(
+        core.sites.services.copyEnv({ lines: [{ key: 'DB_PASSWORD', value: '', hidden: true }] }),
+      ),
+    ).toMatchObject({ code: 'INVALID_INPUT' });
+    await core.sites.managed.install({ kind: 's3', version: '1.0.5' });
+    await eventually(async () =>
+      (await core.sites.managed.list({})).some((r) => r.kind === 's3' && r.state === 'installed'),
+    );
+    expect(await failure(core.sites.native.entities.list({ id: 's3-1' }))).toMatchObject({
+      data: { reason: 'serviceNotRunning' },
+    });
+    await core.sites.native.start({ id: 's3-1' });
+    await eventually(async () =>
+      (await core.sites.native.list({})).some((s) => s.id === 's3-1' && s.state === 'running'),
+    );
+    const bucket = { id: 's3-1', kind: 'bucket', name: 'shop-uploads' } as const;
+    expect((await core.sites.native.entities.list({ id: 's3-1' })).map((b) => b.name)).toEqual([
+      'shop-uploads',
+    ]);
+    expect(await failure(core.sites.native.entities.create(bucket))).toMatchObject({
+      data: { reason: 'entityExists' },
+    });
+    await core.sites.native.entities.create({ ...bucket, name: 'media' });
+    expect(await failure(core.sites.native.entities.remove({ ...bucket, typed: 'shop' }))).toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    await core.sites.native.entities.empty({ ...bucket, typed: 'shop-uploads' });
+    await core.sites.native.entities.remove({ ...bucket, typed: 'shop-uploads' });
+    expect((await core.sites.native.entities.list({ id: 's3-1' })).map((b) => b.name)).toEqual(['media']);
+    expect(
+      await failure(core.sites.native.entities.empty({ ...bucket, typed: 'shop-uploads' })),
+    ).toMatchObject({ code: 'NOT_FOUND', data: { reason: 'entityNotFound' } });
+    expect(await failure(core.sites.native.entities.list({ id: 'mailpit-1' }))).toMatchObject({
+      code: 'UNSUPPORTED',
+    });
+  });
 });
 
 describe('shares', () => {

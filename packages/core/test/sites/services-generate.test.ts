@@ -19,6 +19,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { draftRecord } from '#core/applets/sites/records';
 import { GENERATED_IMAGES, readGenerated } from '#core/applets/sites/services/generate';
+import { envLines } from '#core/applets/sites/services/env-lines';
 import { sitesServices, type ServicesDeps } from '#core/applets/sites/services/service';
 import type { SiteRecord } from '#core/store/types';
 import { CONFIG_HELP, fakeDocker, readyDocker, type FakeAnswer } from './fakes/docker';
@@ -207,6 +208,27 @@ describe('sites.services.add', () => {
       origin,
       signal,
     );
+  });
+
+  it('refuses S3 storage until the core makes its key pair (WP 13.25), and writes nothing (B8, 2.78.0)', async () => {
+    const { file, approve, services } = setup();
+    await expect(services.add('site-1', ['s3'], origin, signal)).rejects.toMatchObject({
+      code: 'UNSUPPORTED',
+    });
+    expect(approve).not.toHaveBeenCalled();
+    expect(existsSync(file)).toBe(false);
+    expect(GENERATED_IMAGES.s3).toMatch(/^rustfs\/rustfs:1\.0\.5@sha256:[0-9a-f]{64}$/);
+  });
+
+  it('shows S3’s access key id and hides its secret key, which never leaves the core (B8, 2.78.0)', () => {
+    expect(envLines('s3', 9000, null, 'AKLOCALS3ABCDEFGHIJK')).toEqual([
+      { key: 'AWS_ACCESS_KEY_ID', value: 'AKLOCALS3ABCDEFGHIJK' },
+      { key: 'AWS_SECRET_ACCESS_KEY', value: '', hidden: true },
+      { key: 'AWS_DEFAULT_REGION', value: 'us-east-1' },
+      { key: 'AWS_BUCKET', value: '' },
+      { key: 'AWS_ENDPOINT', value: 'http://127.0.0.1:9000' },
+      { key: 'AWS_USE_PATH_STYLE_ENDPOINT', value: 'true' },
+    ]);
   });
 
   it('asks nothing and writes nothing for kinds the file has already', async () => {

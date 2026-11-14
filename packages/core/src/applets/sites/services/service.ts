@@ -11,6 +11,7 @@ import {
   suiteError,
   type ContainerTool,
   type RiskClass,
+  type ServiceEnvLine,
   type ServiceKind,
   type Settings,
   type SiteServiceNative,
@@ -123,7 +124,7 @@ export interface SitesServices {
     kinds: readonly ServiceKind[],
     origin: OriginPort,
     signal: AbortSignal,
-  ): Promise<{ services: SiteServices; env: { key: string; value: string }[] }>;
+  ): Promise<{ services: SiteServices; env: ServiceEnvLine[] }>;
   /** The core is closing: with sites.stopOnQuit, stops what was started here. */
   close(): void;
 }
@@ -480,6 +481,9 @@ export function sitesServices(deps: ServicesDeps): SitesServices {
     },
 
     add(siteId, kinds, origin, signal) {
+      // B8 (2.78.0): S3 storage signs with the key pair the core makes per computer, which WP 13.25 brings.
+      if (kinds.includes('s3'))
+        return Promise.reject(suiteError('UNSUPPORTED', 'S3 storage is not implemented yet (WP 13.25)'));
       const run = adding.then(async () => {
         const inspection = await inspect(siteId);
         requireReady(inspection.runtime);

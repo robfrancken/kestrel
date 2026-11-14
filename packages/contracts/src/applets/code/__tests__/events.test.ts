@@ -153,6 +153,8 @@ describe('status codes', () => {
         'sshFailed',
         'bootFailed',
         'targetInvalid',
+        // 2.77.0: Lerd's container can't reach the folder.
+        'folderUnreachable',
         // Query-lens design §7.
         'readOnlyUnavailable',
         'applyMismatch',

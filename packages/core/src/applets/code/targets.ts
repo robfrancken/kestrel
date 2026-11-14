@@ -1,4 +1,5 @@
 import { mkdir } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 
 import {
@@ -20,7 +21,14 @@ import { programApprover, type ProgramContext } from '#core/programs/approve';
 import { projectSection } from '#core/projects/file';
 import { isFolder } from '#core/projects/service';
 import { runtimeInternals } from '#core/runtime/internals';
-import { findPhp, phpVersionId, resolveSiteTarget, type PhpBinary, type SiteTarget } from '#core/runtimes';
+import {
+  findPhp,
+  isInsideDir,
+  phpVersionId,
+  resolveSiteTarget,
+  type PhpBinary,
+  type SiteTarget,
+} from '#core/runtimes';
 import type { CoreServices } from '#core/services';
 import { projectRecord } from './project';
 import type { ResolvedTarget } from './runners/types';
@@ -28,7 +36,8 @@ import type { ResolvedTarget } from './runners/types';
 // Run-code design §3.3 and §10: where a run happens. An environment's target comes from the `code` section of the
 // project file (the last good file when the current one is invalid; { target: 'local' } when absent); a server
 // target needs exactly one linked Server, and a `sites` target the site linked to the environment (local sites design
-// §6.3), which the sites applet's resolver answers with the site's folder, PHP and environment.
+// §6.3), which the sites applet's resolver answers with the site's folder, PHP and environment. B9: the PHP setting may
+// name Lerd's wrapper, which runs the run in its container, in the same folder: home is shared at its own path.
 
 export type CodeRunParams = ParsedParamsOf<typeof CORE_METHODS, 'code.run'>;
 
@@ -118,6 +127,8 @@ export async function environmentTarget(
 /** What planRun needs: the core's services, and the asking window for the PHP setting's "Run a program?" box. */
 export interface PlanDeps extends ProgramContext {
   services: CoreServices;
+  /** Test seam: the home folder, which Lerd shares with its container (os.homedir()). */
+  home?: string;
 }
 
 /**
@@ -137,7 +148,11 @@ async function localTarget(
     return { target: { kind: 'failed', status: 'phpNotFound', detail: error.message }, php: null };
   }
   if (php === null) return { target: { kind: 'failed', status: 'phpNotFound' }, php: null };
-  return withPhp(php, cwd);
+  const planned = withPhp(php, cwd);
+  if (php.wrapper !== 'lerd' || planned.target.kind !== 'local') return planned;
+  const home = deps.home ?? os.homedir();
+  const shared = cwd === home || isInsideDir(home, cwd);
+  return { ...planned, target: { ...planned.target, lerd: { shared } } };
 }
 
 /** A local target with `php` in `cwd` (and the site's environment), or phpTooOld for one the loader can't run on. */

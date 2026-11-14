@@ -13,6 +13,7 @@ export const MANAGED_RUNTIME_KINDS = [
   'redis',
   'mailpit',
   'cloudflared',
+  's3', // B8 (2.76.0): RustFS, the S3 service's server
 ] as const;
 export type ManagedRuntimeKind = (typeof MANAGED_RUNTIME_KINDS)[number];
 

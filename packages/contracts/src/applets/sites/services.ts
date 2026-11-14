@@ -8,12 +8,13 @@ import { ComposeServiceSchema } from './recipe';
 // installed by {brand}. A missing runtime is a normal state with a message, not an error. Published ports are moved to
 // 127.0.0.1 by an override file {brand} writes; a generated compose file binds 127.0.0.1 and holds no credentials.
 
-export const SERVICE_KINDS = ['mysql', 'postgres', 'redis', 'mailpit'] as const;
+// B8 (2.76.0): `s3`, S3-compatible storage from RustFS, as a generated Compose service (the native one's fallback).
+export const SERVICE_KINDS = ['mysql', 'postgres', 'redis', 'mailpit', 's3'] as const;
 export type ServiceKind = (typeof SERVICE_KINDS)[number];
 
 // Phase 3 (2.32.0): native services, one instance per kind and line for the whole user (native.ts). Their kinds, states
-// and ids live here because a site's Services tab lists the instances it uses.
-export const NATIVE_SERVICE_KINDS = ['mysql', 'mariadb', 'postgres', 'redis', 'mailpit'] as const;
+// and ids live here because a site's Services tab lists the instances it uses. B8 (2.76.0): `s3`, from RustFS.
+export const NATIVE_SERVICE_KINDS = ['mysql', 'mariadb', 'postgres', 'redis', 'mailpit', 's3'] as const;
 export type NativeServiceKind = (typeof NATIVE_SERVICE_KINDS)[number];
 
 export const NATIVE_SERVICE_STATES = [
@@ -26,8 +27,18 @@ export const NATIVE_SERVICE_STATES = [
 ] as const;
 export type NativeServiceState = (typeof NATIVE_SERVICE_STATES)[number];
 
-/** `<kind>-<line>`: mysql-8.4, postgres-18. */
-export const NATIVE_SERVICE_ID_PATTERN = /^(?:mysql|mariadb|postgres|redis|mailpit)-\d{1,2}(?:\.\d{1,2})?$/;
+/** `<kind>-<line>`: mysql-8.4, postgres-18, s3-1. */
+export const NATIVE_SERVICE_ID_PATTERN =
+  /^(?:mysql|mariadb|postgres|redis|mailpit|s3)-\d{1,2}(?:\.\d{1,2})?$/;
+
+/**
+ * B8: the S3 service's region. Its key pair is no longer a public constant (2.78.0, replacing 2.76.0's
+ * LOCAL_S3_CREDENTIALS): a page that rebinds its DNS to 127.0.0.1 could sign requests with a pair everyone knows. The
+ * core makes a random pair per computer the first time an S3 instance is set up, keeps it, and uses it for the native
+ * instance and the generated Compose service alike. The access key id shows in the `.env` lines; the secret key is a
+ * `hidden` line (ServiceEnvLine), which only sites.services.copyEnv puts anywhere: on main's clipboard.
+ */
+export const LOCAL_S3_REGION = 'us-east-1';
 
 /** A native instance a site uses (its .env points at it), as the site's Services tab lists it. */
 export interface SiteServiceNative {
@@ -133,7 +144,18 @@ export const SiteServicesSchema = z.object({
   native: z.array(SiteServiceNativeSchema).max(16).default([]),
 });
 
-/** The `.env` lines a generated service needs: shown with Copy, never written by {brand}. Never a secret. */
+/**
+ * A `.env` line a service needs: shown with Copy, never written by {brand}. Never a secret: a secret-looking key is
+ * empty. B8 (2.78.0): `hidden` marks a value the core holds and never sends, the local S3 secret key: the line comes
+ * empty, a window shows it masked, and its Copy goes through sites.services.copyEnv.
+ */
+export interface ServiceEnvLine {
+  key: string;
+  value: string;
+  hidden?: true;
+}
+
+/** The `.env` lines a generated service or a native instance needs (ServiceEnvLine). */
 export const ServiceEnvLineSchema = z
   .object({
     key: z
@@ -141,8 +163,10 @@ export const ServiceEnvLineSchema = z
       .regex(/^[A-Z_][A-Z0-9_]*$/)
       .max(128),
     value: z.string().max(4096),
+    hidden: z.literal(true).optional(),
   })
-  .refine((line) => line.value === '' || !isSecretKeyName(line.key), 'A secret-looking key is shown empty');
+  .refine((line) => line.value === '' || !isSecretKeyName(line.key), 'A secret-looking key is shown empty')
+  .refine((line) => line.hidden !== true || line.value === '', 'A hidden line comes without its value');
 
 /** One-shot `docker compose logs --tail`: container output stays in the window that asked, never on disk. */
 export const SiteServiceLogsSchema = z.object({

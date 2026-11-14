@@ -24,6 +24,9 @@ export const CODE_STATUS_CODES = [
   'bootFailed',
   // Beyond spec §3.3: no Server linked, several linked, an invalid code section, the reserved 'sites' target.
   'targetInvalid',
+  // 2.77.0: the PHP is Lerd's wrapper (code.runtimes), and its container can't reach the run's folder; detail: the
+  // folder.
+  'folderUnreachable',
   // Information.
   'started', // detail: PHP_VERSION (fills code.run.finished's php for every target)
   'rolledBack', // the rollback toggle's outcome …
@@ -52,6 +55,7 @@ export const CODE_FAILURE_STATUSES: ReadonlySet<CodeStatusCode> = new Set<CodeSt
   'sshFailed',
   'bootFailed',
   'targetInvalid',
+  'folderUnreachable',
   'readOnlyUnavailable',
   'applyMismatch',
   'applyFailed',

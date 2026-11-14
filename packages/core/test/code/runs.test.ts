@@ -126,6 +126,36 @@ describe('code runs', () => {
     expect(t.eventsOf(runId)).toContainEqual({ type: 'status', code: 'phpNotFound' });
   });
 
+  // B9: through Lerd's wrapper, an exit before PHP started is the wrapper's: a folder its container can't reach, outside
+  // the home folder it shares, or else a PHP it couldn't start. PHP's own fatal exit, and the run's exit through a
+  // binary, keep their stderr and nothing more.
+  it('reports why Lerd’s wrapper failed before PHP started', async () => {
+    const lerd = (shared: boolean) =>
+      localPlan({
+        target: { kind: 'local', binary: '/u/.local/share/lerd/bin/php', cwd: '/srv/shop', lerd: { shared } },
+      });
+    const cases = [
+      {
+        plan: lerd(false),
+        exit: 126,
+        status: { type: 'status', code: 'folderUnreachable', detail: '/srv/shop' },
+      },
+      { plan: lerd(true), exit: 1, status: { type: 'status', code: 'phpNotFound' } },
+      { plan: lerd(false), exit: 255, status: null },
+      { plan: localPlan(), exit: 127, status: null },
+    ];
+    for (const { plan, exit, status } of cases) {
+      const t = setup({ plan });
+      const { runId } = await t.runs.start(params, W1, signal);
+      const process = await t.nextProcess();
+      process.out('Error: crun: chdir to `/srv/shop`: No such file or directory\n', 'stderr');
+      process.exit(exit);
+      expect(await t.finished(runId)).toMatchObject({ outcome: 'failed' });
+      const statuses = t.eventsOf(runId).filter((event) => event.type === 'status');
+      expect(statuses, `exit ${exit}`).toEqual(status === null ? [] : [status]);
+    }
+  });
+
   it('finishes failed with the status of a target that cannot run, without starting anything', async () => {
     const t = setup({
       plan: localPlan({ target: { kind: 'failed', status: 'targetInvalid', detail: 'noServer' } }),
