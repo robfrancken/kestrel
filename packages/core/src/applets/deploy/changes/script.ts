@@ -192,8 +192,10 @@ export const REBOOT_ARGV: readonly string[] = [
 /** The units a restart never takes: sshd's, D-Bus, systemd's own, the logins' and the network's. */
 const KEEP_RUNNING =
   /^(?:sshd?(?:@.*)?|dbus|dbus-broker|networking|NetworkManager|emergency|rescue|systemd-.+|(?:serial-|container-)?getty@.*|user@.*|user-runtime-dir@.*)\.service$/;
+/** {brand}'s own units (a backup, a heartbeat, the swap, the watcher): only their own areas run them. */
+const isOwnUnit = (unit: string): boolean => unit.startsWith(`${exe}-`);
 export const isRestartable = (unit: string): boolean =>
-  RESTART_UNIT_PATTERN.test(unit) && !KEEP_RUNNING.test(unit);
+  RESTART_UNIT_PATTERN.test(unit) && !KEEP_RUNNING.test(unit) && !isOwnUnit(unit);
 /**
  * A timer area's unit of this kind (deploy Phase 4 plan §3.4, §3.5): `<exe>-backup-<slug>.<kind>`, or
  * `<exe>-heartbeat-<slug>.<kind>`. No slug ends in `-fail`, so a heartbeat's failure unit is never one: only systemd
