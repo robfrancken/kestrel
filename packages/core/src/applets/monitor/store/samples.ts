@@ -48,6 +48,15 @@ export interface SamplesStore {
   sweepSamples(now: number): void;
   /** When the newest sample was taken (epoch seconds), or null with none. */
   latestSampleAt(): number | null;
+  /** One series' raw values taken in [from, to) (epoch seconds): a site check's times, for its p95. */
+  values(metric: MonitorMetric, series: string | null, from: number, to: number): number[];
+  /** A metric's points in a rolled-up tier in [from, to), by series ('' for none), oldest first: a disk's hours. */
+  rolled(
+    tier: Exclude<MonitorTier, 'raw'>,
+    metric: MonitorMetric,
+    from: number,
+    to: number,
+  ): Map<string, { at: number; avg: number }[]>;
   /**
    * The monitor watcher's samples, taken while the app was closed (§4.10, WP 16.20; epoch seconds, oldest first): kept
    * beside the app's own and never over one, the buckets already rolled up rolled again with them, and the "not
@@ -80,6 +89,15 @@ export function createSamplesStore(db: Database.Database): SamplesStore {
   );
   const latest = db.prepare<[], { at: number | null }>(
     "SELECT MAX(at) AS at FROM samples WHERE tier = 'raw'",
+  );
+  const rawValues = db.prepare<[string, string, number, number], { avg: number }>(
+    "SELECT avg FROM samples WHERE tier = 'raw' AND metric = ? AND series = ? AND at >= ? AND at < ?",
+  );
+  const rolledPoints = db.prepare<
+    [string, string, number, number],
+    { series: string; at: number; avg: number }
+  >(
+    'SELECT series, at, avg FROM samples WHERE tier = ? AND metric = ? AND at >= ? AND at < ? ORDER BY series, at',
   );
   const filled = db.prepare<[number, number]>(
     "DELETE FROM gaps WHERE reason = 'notChecked' AND from_at >= ? AND to_at <= ?",
@@ -173,6 +191,18 @@ export function createSamplesStore(db: Database.Database): SamplesStore {
     },
     latestSampleAt() {
       return latest.get()?.at ?? null;
+    },
+    values(metric, series, from, to) {
+      return rawValues.all(metric, series ?? '', from, to).map((row) => row.avg);
+    },
+    rolled(tier, metric, from, to) {
+      const bySeries = new Map<string, { at: number; avg: number }[]>();
+      for (const { series, at, avg } of rolledPoints.all(tier, metric, from, to)) {
+        const points = bySeries.get(series) ?? [];
+        points.push({ at, avg });
+        bySeries.set(series, points);
+      }
+      return bySeries;
     },
     backfillSamples(points) {
       const first = points[0]?.at;

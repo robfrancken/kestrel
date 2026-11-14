@@ -58,9 +58,17 @@ export interface DiscoveredApp {
   liveRelease: string | null;
 }
 
+/** A site nginx serves (server observability: site checks): its name, and how it is reached on the Server. */
+export interface DiscoveredSite {
+  name: string;
+  tls: boolean;
+  port: number;
+}
+
 export interface Discovery {
   files: DiscoveredFile[];
   apps: DiscoveredApp[];
+  sites: DiscoveredSite[];
   /** Installed units worth watching: the known services (KNOWN_UNITS), and any that failed. */
   units: string[];
 }

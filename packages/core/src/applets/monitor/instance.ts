@@ -15,7 +15,7 @@ import { resolveServerApps } from '#core/servers/server-apps';
 import type { CoreServices } from '#core/services';
 import { monitorApi, type MonitorApi } from './api';
 import { monitorRemote, setMonitorRemote } from './parts';
-import { expectedPorts, privateRules, projectRoot } from './projects';
+import { expectedPorts, privateRules, projectRoot, siteChecks } from './projects';
 import { readHardening } from './remote/hardening';
 import { createMonitorRemote } from './remote/remote';
 import { createMonitorService } from './service';
@@ -70,6 +70,7 @@ export function monitorService(core: CoreServices): MonitorApi {
       }),
     },
     apps: (serverId) => resolveServerApps(core, serverId),
+    siteChecks: (serverId) => siteChecks(core.store, serverId),
     projectRoot: (projectId) => projectRoot(core.store, projectId),
     privateRules: (target) => privateRules(core.store, target),
     vulns: {

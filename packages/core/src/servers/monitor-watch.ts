@@ -77,7 +77,7 @@ export const watchScriptBody = (): string => LIBRARY;
  * takes.
  */
 export function watchConfigBody(config: MonitorWatcherConfig): string {
-  const { rules, units, sources, channels, perHour } = MonitorWatcherConfigSchema.parse(config);
+  const { rules, units, sources, sites = [], channels, perHour } = MonitorWatcherConfigSchema.parse(config);
   const lines = ['version\t1', `perhour\t${perHour}`];
   if (channels.webhook !== null) lines.push(`webhook\t${channels.webhook}`);
   if (channels.email) lines.push('email\ton');
@@ -85,11 +85,14 @@ export function watchConfigBody(config: MonitorWatcherConfig): string {
     for (const [field, value] of Object.entries(rules[id]))
       lines.push(`rule\t${id}\t${field}\t${String(value)}`);
   for (const unit of units) lines.push(`unit\t${unit}`);
+  // `-` for no expected status: a tab-separated field bash reads is never empty.
+  for (const { name, path, tls, port, expect } of sites)
+    lines.push(`site\t${name}\t${path}\t${tls ? 1 : 0}\t${port}\t${expect ?? '-'}`);
   for (const source of sources) lines.push(`source\t${source.id}\t${source.kind}\t${source.path}`);
   return `${lines.join('\n')}\n`;
 }
 
-const FIELD = /^[A-Za-z]{1,32}$/;
+const FIELD = /^[A-Za-z][A-Za-z0-9]{0,31}$/;
 const RULE_IDS: ReadonlySet<string> = new Set(MONITOR_SWITCHABLE_RULES);
 
 /** A rule field's value as the config writes it: `true`, `false` or a number. */
@@ -103,6 +106,7 @@ export function parseWatchConfig(text: string): MonitorWatcherConfig | null {
   const rules = new Map<string, Map<string, boolean | number>>();
   const units: string[] = [];
   const sources: { id: string; kind: string; path: string }[] = [];
+  const sites: { name: string; path: string; tls: boolean; port: number; expect: number | null }[] = [];
   let webhook: string | null = null;
   let email = false;
   let perHour: number | null = null;
@@ -113,7 +117,10 @@ export function parseWatchConfig(text: string): MonitorWatcherConfig | null {
     else if (key === 'email') email = a === 'on';
     else if (key === 'unit') units.push(a);
     else if (key === 'source' && rest.length === 0) sources.push({ id: a, kind: b, path: c });
-    else if (key === 'rule' && RULE_IDS.has(a) && FIELD.test(b)) {
+    else if (key === 'site' && rest.length === 2 && /^[01]$/.test(c) && /^\d{1,5}$/.test(rest[0] ?? '')) {
+      const expect = rest[1] === '-' ? null : Number(rest[1]);
+      sites.push({ name: a, path: b, tls: c === '1', port: Number(rest[0]), expect });
+    } else if (key === 'rule' && RULE_IDS.has(a) && FIELD.test(b)) {
       const value = valueOf(c);
       if (value === null) return null;
       const fields = rules.get(a) ?? new Map<string, boolean | number>();
@@ -125,6 +132,7 @@ export function parseWatchConfig(text: string): MonitorWatcherConfig | null {
     rules: Object.fromEntries([...rules].map(([id, fields]) => [id, Object.fromEntries(fields)])),
     units,
     sources,
+    ...(sites.length > 0 ? { sites } : {}),
     channels: { webhook, email },
     perHour,
   });

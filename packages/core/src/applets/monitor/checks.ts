@@ -14,6 +14,8 @@ import type { Logger } from '#core/services';
 import type { MonitorServerPrefs } from '#core/store/types';
 import type { HardeningContext } from './hardening';
 import { healthSample, type HealthCounters } from './health';
+import { diskForecasts } from './forecast';
+import type { ProjectSiteCheck } from './projects';
 import type { RuleFacts } from './rules';
 import { releaseChanged } from './scans';
 import type { CheckKind } from './scheduler';
@@ -21,6 +23,7 @@ import type { LogPipeline, ParsedEntry, ParserCarry } from '#core/logs';
 import type { HardeningApp, HardeningRead } from './remote/hardening';
 import type { AccessRead, LogChunk, MonitorRemote, WatcherRead } from './seams';
 import { readSecurity } from './security';
+import { nextSiteStates, parseSiteStates, parseSiteTargets, siteKey, siteP95, siteTargets } from './sites';
 import type { DiscoveredLogSource, ErrorSighting, MonitorStore, NewLogEntry, StoredLogSource } from './store';
 
 // Monitor applet design §4.4–§4.5: one Server's checks over one session. Each reads through the remote, parses log
@@ -71,6 +74,8 @@ export interface CheckDeps {
   /** Lets other work run between slices. */
   yieldTo: () => Promise<void>;
   apps: (serverId: string) => Promise<ServerApp[]>;
+  /** The site checks the Server's linked Projects set (`monitor.checks`): read with discovery, not every cycle. */
+  siteChecks: (serverId: string) => Promise<ProjectSiteCheck[]>;
 }
 
 export interface CheckInput {
@@ -156,6 +161,7 @@ export async function runChecks(rt: ServerRuntime, input: CheckInput, deps: Chec
       for (const source of added) rt.store.putSource(source);
       rt.store.setFact('releases', read.releases, deps.now());
     });
+    rt.store.setFact('siteTargets', siteTargets(read.sites, await deps.siteChecks(rt.serverId)), deps.now());
     rt.appRoots = new Map(read.sources.map((s) => [s.id, s.appRoot]));
     rt.knownUnits = new Set(read.knownUnits);
   }
@@ -188,6 +194,8 @@ export async function runChecks(rt: ServerRuntime, input: CheckInput, deps: Chec
 
   if (kinds.has('cycle') || kinds.has('logs')) {
     const sources = rt.store.sources().filter((s) => s.available && !prefs.disabledSources.includes(s.id));
+    // A cycle asks the sites too; a logs-only read doesn't.
+    const targets = kinds.has('cycle') ? parseSiteTargets(rt.store.fact('siteTargets')?.value) : [];
     const read = await remote.cycle(
       {
         session,
@@ -195,6 +203,7 @@ export async function runChecks(rt: ServerRuntime, input: CheckInput, deps: Chec
         sources: sources.map((s) => ({ source: s, cursor: s.cursor })),
         budgetBytes: input.shown || kinds.has('logs') ? 4 * MIB : MIB,
         pinned: prefs.pinnedUnits,
+        sites: targets,
       },
       signal,
     );
@@ -226,7 +235,11 @@ export async function runChecks(rt: ServerRuntime, input: CheckInput, deps: Chec
         rt.store.putSource({ id, kind, origin, label, locator, root, maskedBy, available: false, reason });
       }
       const seconds = Math.floor(now / 1000);
-      rt.store.writeSamples(seconds, [...parsed.metrics, ...(sample?.values ?? [])]);
+      const sites = (read.sites ?? []).flatMap((answer): MonitorSampleValue[] => [
+        { metric: 'site.status', series: siteKey(answer), value: answer.status },
+        { metric: 'site.ms', series: siteKey(answer), value: answer.ms },
+      ]);
+      rt.store.writeSamples(seconds, [...parsed.metrics, ...(sample?.values ?? []), ...sites]);
       if (sample) {
         const pinned = new Set(prefs.pinnedUnits);
         rt.store.writeServices(
@@ -276,6 +289,23 @@ export async function runChecks(rt: ServerRuntime, input: CheckInput, deps: Chec
       facts.services = rt.store.services();
       facts.disks = read.health.disks;
       facts.memoryLowSamples = rt.memoryLow;
+      facts.forecasts = diskForecasts(rt.store, Math.floor(now / 1000));
+    }
+    if (kinds.has('cycle')) {
+      const states = nextSiteStates(
+        targets,
+        parseSiteStates(rt.store.fact('siteStates')?.value),
+        read.sites ?? [],
+        now,
+      );
+      rt.store.setFact('siteStates', Object.fromEntries(states), now);
+      const minutes = settings['monitor.rules'].siteSlow.minutes;
+      facts.sites = [...states].map(([key, state]) => ({
+        key,
+        status: state.status,
+        bad: state.bad,
+        p95Ms: siteP95(rt.store, key, now, minutes),
+      }));
     }
   }
   return facts;

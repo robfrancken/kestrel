@@ -6,7 +6,8 @@
 # Its checks are a subset of the app's rules, judged alike so the two never alert twice for one thing: serviceDown (a
 # configured unit not running in 2 checks in a row), disk (a mount or its inodes at the rule's percentage), kernel (the
 # Server asks for a reboot), securityUpdates (a security update waiting longer than the rule's days; apt's simulation
-# once a day) and certificate (a name nginx serves whose certificate expires within the rule's days; once a day).
+# once a day), certificate (a name nginx serves whose certificate expires within the rule's days; once a day) and
+# siteDown (a site check, asked on the Server as the app asks it, not answered as expected in 2 runs in a row).
 #
 # State ($STATE_DIRECTORY, 0755, its files 0644: facts only, which the app reads whichever login it uses):
 #   samples.tsv   <epoch> TAB <metric> TAB <series> TAB <value>, 7 days, at most 20 MiB
@@ -43,6 +44,8 @@ URL_RE='^https://[^[:space:]"\\]+$'
 MAIL_RE="^[A-Za-z0-9._%+'-]{1,64}@[A-Za-z0-9.-]{1,253}\$"
 HOST_RE='^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$'
 PKG_RE='^[a-z0-9][a-z0-9+.-]{0,99}$'
+SITE_NAME_RE='^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$'
+SITE_PATH_RE='^/[A-Za-z0-9._~/-]{0,255}$'
 
 # t <seconds> <command…>: cut off where coreutils' timeout is there.
 t() {
@@ -63,17 +66,37 @@ PERHOUR=6
 WEBHOOK=''
 EMAIL=0
 UNITS=()
-while IFS=$'\t' read -r k a b c _; do
+SITE_NAME=()
+SITE_PATH=()
+SITE_TLS=()
+SITE_PORT=()
+SITE_EXPECT=()
+while IFS=$'\t' read -r k a b c d e _; do
   case $k in
     perhour) if [[ $a =~ ^[0-9]{1,2}$ ]]; then PERHOUR=$a; fi ;;
     webhook) case $a in json | slack | discord | ntfy) WEBHOOK=$a ;; esac ;;
     email) if [ "$a" = on ]; then EMAIL=1; fi ;;
     rule)
-      if [[ $a =~ ^[A-Za-z]{1,32}$ && $b =~ ^[A-Za-z]{1,32}$ && $c =~ ^(true|false|[0-9]{1,6})$ ]]; then
+      if [[ $a =~ ^[A-Za-z]{1,32}$ && $b =~ ^[A-Za-z][A-Za-z0-9]{0,31}$ && $c =~ ^(true|false|[0-9]{1,6})$ ]]; then
         printf -v "R_${a}_$b" '%s' "$c"
       fi
       ;;
     unit) if [[ $a =~ $UNIT_RE ]] && [ "${#UNITS[@]}" -lt 100 ]; then UNITS+=("$a"); fi ;;
+    site)
+      if [[ $a =~ $SITE_NAME_RE && $b =~ $SITE_PATH_RE && $c =~ ^[01]$ && $d =~ ^[0-9]{1,5}$ && $e =~ ^([0-9]{3}|-)$ ]] &&
+        [ "${#SITE_NAME[@]}" -lt 40 ]; then
+        case "$b/" in
+          */../* | */./*) ;;
+          *)
+            SITE_NAME+=("$a")
+            SITE_PATH+=("$b")
+            SITE_TLS+=("$c")
+            SITE_PORT+=("$d")
+            SITE_EXPECT+=("$e")
+            ;;
+        esac
+      fi
+      ;;
   esac
 done <"$CONF"
 # rule <id> <field> <default>; on <id>: the rule is switched on.
@@ -132,6 +155,31 @@ while IFS=$'\t' read -r m u n; do
 done <<<"$DISKS"
 # A mount df gave no inodes for (btrfs) is judged on its use alone.
 num_or_zero() { if [[ $1 =~ ^[0-9]+$ ]]; then printf '%s' "$1"; else printf 0; fi; }
+
+# Site checks (server observability): each site as the app asks it, on the Server itself (curl's --resolve to
+# 127.0.0.1), all at once, each within 10 s, without following a redirect; status 0 when nothing answered.
+SITE_ANSWERS=()
+if [ "${#SITE_NAME[@]}" -gt 0 ] && command -v curl >/dev/null 2>&1 && sitedir=$(mktemp -d 2>/dev/null); then
+  pids=()
+  for i in "${!SITE_NAME[@]}"; do
+    scheme=http
+    if [ "${SITE_TLS[$i]}" = 1 ]; then scheme=https; fi
+    curl -s -o /dev/null -w '%{http_code} %{time_total}' --max-time 10 --proto =http,https --max-redirs 0 \
+      --resolve "${SITE_NAME[$i]}:${SITE_PORT[$i]}:127.0.0.1" -- "$scheme://${SITE_NAME[$i]}:${SITE_PORT[$i]}${SITE_PATH[$i]}" \
+      >"$sitedir/$i" 2>/dev/null </dev/null &
+    pids+=("$!")
+  done
+  wait "${pids[@]}" 2>/dev/null
+  for i in "${!SITE_NAME[@]}"; do
+    code='' secs=''
+    read -r code secs _ 2>/dev/null <"$sitedir/$i"
+    [[ $code =~ ^[0-9]{3}$ && $secs =~ ^[0-9]{1,3}(\.[0-9]{1,6})?$ ]] || continue
+    SITE_ANSWERS[$i]=$((10#$code))
+    sample site.status "${SITE_NAME[$i]}${SITE_PATH[$i]}" "${SITE_ANSWERS[$i]}"
+    sample site.ms "${SITE_NAME[$i]}${SITE_PATH[$i]}" "$(awk -v s="$secs" 'BEGIN { printf "%d", s * 1000 + 0.5 }')"
+  done
+  rm -rf -- "$sitedir"
+fi
 
 printf '%s' "$NEW_SAMPLES" >>"$SAMPLES"
 # Seven days, at most 20 MiB: kept to the newest whole lines.
@@ -255,8 +303,32 @@ if on certificate && command -v openssl >/dev/null 2>&1; then
   done <"$STATE/certs.tsv"
 fi
 
+if on siteDown && [ "${#SITE_ANSWERS[@]}" -gt 0 ]; then
+  EVALUATED+='siteDown '
+  touch "$STATE/sites.tsv"
+  : >"$STATE/sites.tsv.new"
+  for i in "${!SITE_NAME[@]}"; do
+    [ -n "${SITE_ANSWERS[$i]-}" ] || continue
+    code=${SITE_ANSWERS[$i]}
+    key="${SITE_NAME[$i]}${SITE_PATH[$i]}"
+    # As expected: that status, else any 2xx or 3xx.
+    if [ "${SITE_EXPECT[$i]}" != - ]; then
+      [ "$code" -eq "$((10#${SITE_EXPECT[$i]}))" ] && bad=0 || bad=1
+    else
+      [ "$code" -ge 200 ] && [ "$code" -lt 400 ] && bad=0 || bad=1
+    fi
+    if [ "$bad" = 1 ]; then bad=$(($(K=$key awk -F'\t' '$1 == ENVIRON["K"] { print $2 + 0; exit }' "$STATE/sites.tsv") + 1)); fi
+    printf '%s\t%s\n' "$key" "$bad" >>"$STATE/sites.tsv.new"
+    if [ "$bad" -ge 2 ]; then
+      if [ "$code" = 0 ]; then what="It didn’t answer in $bad checks in a row."; else what="It answered $code in $bad checks in a row."; fi
+      cond siteDown "$key" high 1 "$key is down" "$what"
+    fi
+  done
+  mv -f "$STATE/sites.tsv.new" "$STATE/sites.tsv"
+fi
+
 # A rule switched off holds nothing: its alerts resolve as for a rule that ran.
-for r in serviceDown disk kernel securityUpdates certificate; do
+for r in serviceDown disk kernel securityUpdates certificate siteDown; do
   on "$r" || EVALUATED+="$r "
 done
 
