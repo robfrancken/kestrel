@@ -2,9 +2,10 @@ import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 
 import { withBrand } from '@suite/brand';
-import { SERVICE_KINDS, type ServiceKind } from '@suite/contracts';
+import { SERVICE_KINDS, suiteError, type ServiceKind } from '@suite/contracts';
 
 import { MAX_COMPOSE_BYTES } from '#core/containers/compose';
+import type { LocalS3Keys } from '../native/s3-keys';
 import { readTextNoFollow } from '#core/files/read';
 import { parseEnv } from '#core/projects/detect';
 import { freePortFrom, PORT_RANGE, type PortProbe } from '../ports';
@@ -16,6 +17,8 @@ import { envLines, type EnvLine } from './env-lines';
 // in <dataDir>/sites/<siteId>/compose/, never in the repository. Official images at pinned tags, each with a named
 // volume; every port on 127.0.0.1; no credentials (MySQL with an empty root password, Postgres with `trust`), so no
 // .env secret is ever copied: the database name is the one value from .env, and only when it is a plain identifier.
+// B8 (WP 13.25): S3 storage signs with the key pair the core made for this computer, so its service carries that pair
+// in its environment: the file is the user's alone (0600 in a 0700 folder), and its comment says so.
 // Each service is one line of JSON-quoted flow style, so the file needs no YAML library to write or to read back.
 
 /**
@@ -35,8 +38,8 @@ interface Kind {
   targets: readonly number[];
   /** Where the named volume mounts. */
   data: string;
-  /** Without a database, a MySQL or Postgres creates none of its own. */
-  environment(database: string | null): Record<string, string>;
+  /** Without a database, a MySQL or Postgres creates none of its own; S3 storage needs this computer's key pair. */
+  environment(database: string | null, keys: LocalS3Keys | null): Record<string, string>;
 }
 
 const KINDS: Readonly<Record<ServiceKind, Kind>> = {
@@ -60,12 +63,20 @@ const KINDS: Readonly<Record<ServiceKind, Kind>> = {
   redis: { targets: [6379], data: '/data', environment: () => ({}) },
   // SMTP, then the web UI.
   mailpit: { targets: [1025, 8025], data: '/data', environment: () => ({ MP_DATABASE: '/data/mailpit.db' }) },
-  // B8: S3, then the console. No update check, and the console's CORS back to same-origin only (the image allows every
-  // origin). The key pair the core makes per computer arrives with WP 13.25; until then add refuses s3.
+  // B8: S3, then the console. This computer's key pair, no update check, and the console's CORS back to same-origin
+  // only (the image allows every origin).
   s3: {
     targets: [9000, 9001],
     data: '/data',
-    environment: () => ({ RUSTFS_CHECK_UPDATE: 'false', RUSTFS_CONSOLE_CORS_ALLOWED_ORIGINS: '' }),
+    environment: (_database, keys) => {
+      if (keys === null) throw suiteError('INTERNAL', 'S3 storage is written with this computer’s key pair');
+      return {
+        RUSTFS_ACCESS_KEY: keys.accessKeyId,
+        RUSTFS_SECRET_KEY: keys.secretAccessKey,
+        RUSTFS_CHECK_UPDATE: 'false',
+        RUSTFS_CONSOLE_CORS_ALLOWED_ORIGINS: '',
+      };
+    },
   },
 };
 
@@ -96,11 +107,14 @@ function flow(value: unknown): string {
 const inKindOrder = (services: readonly GeneratedService[]): GeneratedService[] =>
   SERVICE_KINDS.flatMap((kind) => services.filter((service) => service.kind === kind));
 
-/** The generated file's text: the services in SERVICE_KINDS order, each with its own named volume. */
-export function generatedCompose(services: readonly GeneratedService[]): string {
+/**
+ * The generated file's text: the services in SERVICE_KINDS order, each with its own named volume. `keys`: this
+ * computer's S3 pair, needed when the file holds S3 storage.
+ */
+export function generatedCompose(services: readonly GeneratedService[], keys: LocalS3Keys | null = null): string {
   const ordered = inKindOrder(services);
   const lines = ordered.map(({ kind, ports, database }) => {
-    const environment = KINDS[kind].environment(database);
+    const environment = KINDS[kind].environment(database, keys);
     const model = {
       image: GENERATED_IMAGES[kind],
       ...(Object.keys(environment).length === 0 ? {} : { environment }),
@@ -113,6 +127,9 @@ export function generatedCompose(services: readonly GeneratedService[]): string 
     withBrand(
       '# Written by {brand}: the site’s services, on 127.0.0.1 only and with no passwords. Adding services rewrites it.',
     ),
+    ...(ordered.some((service) => service.kind === 's3')
+      ? ['# S3 storage signs with the key pair made for this computer: keep this file to yourself.']
+      : []),
     'services:',
     ...lines,
     'volumes:',
@@ -213,13 +230,17 @@ export async function everyGenerated(dataDir: string): Promise<Map<string, Gener
   return found;
 }
 
-/** The `.env` lines a generated service needs: its host and port, and never a password (it has none). */
-export function generatedEnvLines(service: GeneratedService): EnvLine[] {
+/**
+ * The `.env` lines a generated service needs: its host and port, and never a password (it has none). S3 storage's
+ * secret key is a hidden line; its access key id is `accessKeyId`.
+ */
+export function generatedEnvLines(service: GeneratedService, accessKeyId: string | null = null): EnvLine[] {
   const port = service.ports[0]?.published ?? KINDS[service.kind].targets[0]!;
   return envLines(
     service.kind,
     port,
     service.kind === 'mysql' || service.kind === 'postgres' ? (service.database ?? '') : null,
+    accessKeyId,
   );
 }
 

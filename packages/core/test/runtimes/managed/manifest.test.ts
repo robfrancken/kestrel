@@ -101,6 +101,8 @@ describe('the manifest', () => {
     ['postgres', '18', ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-x64']],
     ['redis', '9', ['linux-arm64', 'linux-x64']],
     ['mailpit', '1', ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-arm64', 'win32-x64']],
+    // B8 (WP 13.25): RustFS builds no Intel Mac or Windows arm64 binary.
+    ['s3', '1', ['darwin-arm64', 'linux-arm64', 'linux-x64', 'win32-x64']],
   ])('pins native %s %s for every build the design names', (kind, line, builds) => {
     const pinned = MANIFEST.filter((each) => each.kind === kind && each.line === line);
     expect([...new Set(pinned.map((each) => `${each.os}-${each.arch}`))].sort()).toEqual(builds);
@@ -117,6 +119,25 @@ describe('the manifest', () => {
       archive: 'tar.gz',
       bin: 'bin/mysqld',
     });
+  });
+
+  // B8 (WP 13.25): the S3 service's RustFS 1.0.5, from its GitHub release, each zip holding the bare binary; Linux's are
+  // the static musl builds, so no glibc version stands in the way. The checksums file cross-checked every SHA-256.
+  it('pins RustFS 1.0.5 from its GitHub release, the static builds on Linux', () => {
+    const builds = MANIFEST.filter((each) => each.kind === 's3');
+    for (const build of builds) {
+      expect(build.url).toMatch(/^https:\/\/github\.com\/rustfs\/rustfs\/releases\/download\/1\.0\.5\/rustfs-/);
+      expect(build).toMatchObject({
+        version: '1.0.5',
+        archive: 'zip',
+        strip: 0,
+        bin: build.os === 'win32' ? 'rustfs.exe' : 'rustfs',
+        licence: 'Apache-2.0',
+        hosts: ['github.com', 'release-assets.githubusercontent.com'],
+        upstream: { checksums: 'https://github.com/rustfs/rustfs/releases/download/1.0.5/SHA256SUMS' },
+      });
+      if (build.os === 'linux') expect(build.url).toContain('-musl-');
+    }
   });
 
   // Round 6 (sites 13.18, Q13): Share's cloudflared, from Cloudflare's GitHub releases, for every OS {brand} ships on.

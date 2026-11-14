@@ -1243,5 +1243,85 @@
     "size": 38115760,
     "sha256": "b79800f433bc4f26177b437f63fc9e0b4a02b73049e927407fb1269d0d59d41b",
     "unpackedMax": 268435456
+  },
+  {
+    "kind": "s3",
+    "version": "1.0.5",
+    "line": "1",
+    "os": "darwin",
+    "arch": "arm64",
+    "url": "https://github.com/rustfs/rustfs/releases/download/1.0.5/rustfs-macos-aarch64-v1.0.5.zip",
+    "archive": "zip",
+    "strip": 0,
+    "bin": "rustfs",
+    "licence": "Apache-2.0",
+    "upstream": {
+      "checksums": "https://github.com/rustfs/rustfs/releases/download/1.0.5/SHA256SUMS",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 97090032,
+    "sha256": "7c568946ab86df54bb3a7fffee66b4d05896219bec6629f0f7e6366aa69a26ac",
+    "unpackedMax": 805306368
+  },
+  {
+    "kind": "s3",
+    "version": "1.0.5",
+    "line": "1",
+    "os": "linux",
+    "arch": "arm64",
+    "url": "https://github.com/rustfs/rustfs/releases/download/1.0.5/rustfs-linux-aarch64-musl-v1.0.5.zip",
+    "archive": "zip",
+    "strip": 0,
+    "bin": "rustfs",
+    "licence": "Apache-2.0",
+    "upstream": {
+      "checksums": "https://github.com/rustfs/rustfs/releases/download/1.0.5/SHA256SUMS",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 99986524,
+    "sha256": "082834d38167f2fa581e98d14a7126e3e203153e38ae5882eca8d02a4207d12f",
+    "unpackedMax": 805306368
+  },
+  {
+    "kind": "s3",
+    "version": "1.0.5",
+    "line": "1",
+    "os": "linux",
+    "arch": "x64",
+    "url": "https://github.com/rustfs/rustfs/releases/download/1.0.5/rustfs-linux-x86_64-musl-v1.0.5.zip",
+    "archive": "zip",
+    "strip": 0,
+    "bin": "rustfs",
+    "licence": "Apache-2.0",
+    "upstream": {
+      "checksums": "https://github.com/rustfs/rustfs/releases/download/1.0.5/SHA256SUMS",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 108471605,
+    "sha256": "3d9d42bb4cb7a1589266090d4f9f8238465506cdd9d5e897193377dd6f610aac",
+    "unpackedMax": 805306368
+  },
+  {
+    "kind": "s3",
+    "version": "1.0.5",
+    "line": "1",
+    "os": "win32",
+    "arch": "x64",
+    "url": "https://github.com/rustfs/rustfs/releases/download/1.0.5/rustfs-windows-x86_64-v1.0.5.zip",
+    "archive": "zip",
+    "strip": 0,
+    "bin": "rustfs.exe",
+    "licence": "Apache-2.0",
+    "upstream": {
+      "checksums": "https://github.com/rustfs/rustfs/releases/download/1.0.5/SHA256SUMS",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 117223006,
+    "sha256": "4df180336d9774ab63eeb86b99935e697967018962bbba876e67f2932fd05dff",
+    "unpackedMax": 805306368
   }
 ]

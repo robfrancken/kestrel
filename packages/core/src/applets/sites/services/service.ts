@@ -48,6 +48,7 @@ import { writeAtomically } from '#core/util/atomic-write';
 import { spawn } from '#core/util/host';
 import { redactTexts } from '#core/util/redact';
 import { cutUtf8 } from '#core/util/utf8';
+import { localS3KeysOf, type LocalS3KeyStore } from '../native/s3-keys';
 import { nativeServiceOf } from '../native/service';
 import { LOOPBACK_PURPOSE, loopbackProbe, type PortProbe } from '../ports';
 import { projectSitesSection } from '../recipe/section';
@@ -101,6 +102,8 @@ export interface ServicesDeps {
   probe: PortProbe;
   /** Phase 3 (§3.3): the native instances the site's `.env` points at, for its Services tab. */
   native?(site: SiteRecord): Promise<SiteServiceNative[]>;
+  /** B8 (WP 13.25): this computer's S3 key pair, made the first time S3 storage is set up. */
+  s3Keys: Pick<LocalS3KeyStore, 'ensure'>;
   logger: Pick<Logger, 'warn'>;
   now(): number;
   platform: NodeJS.Platform;
@@ -481,9 +484,6 @@ export function sitesServices(deps: ServicesDeps): SitesServices {
     },
 
     add(siteId, kinds, origin, signal) {
-      // B8 (2.78.0): S3 storage signs with the key pair the core makes per computer, which WP 13.25 brings.
-      if (kinds.includes('s3'))
-        return Promise.reject(suiteError('UNSUPPORTED', 'S3 storage is not implemented yet (WP 13.25)'));
       const run = adding.then(async () => {
         const inspection = await inspect(siteId);
         requireReady(inspection.runtime);
@@ -515,10 +515,19 @@ export function sitesServices(deps: ServicesDeps): SitesServices {
           probe: deps.probe,
         });
         const what = withBrand('in {brand}’s own compose file, outside the repository and with no passwords');
-        const summary = `Add services for ${site.name} ${what}: ${added.map(describeGenerated).join('; ')}`;
+        const s3 = [...ours, ...added].some((service) => service.kind === 's3');
+        const signs = added.some((service) => service.kind === 's3')
+          ? '. S3 storage signs with a key pair made for this computer, kept in the file'
+          : '';
+        const summary = `Add services for ${site.name} ${what}: ${added.map(describeGenerated).join('; ')}${signs}`;
         await deps.approve(site, 'provision', summary.slice(0, 1000), origin, signal);
-        await writeOwn(main, GENERATED_COMPOSE, generatedCompose([...ours, ...added]));
-        return { services: view(await inspect(siteId)), env: added.flatMap(generatedEnvLines) };
+        // B8: the pair is made the first time S3 storage is set up, once the box allowed it.
+        const keys = s3 ? await deps.s3Keys.ensure() : null;
+        await writeOwn(main, GENERATED_COMPOSE, generatedCompose([...ours, ...added], keys));
+        return {
+          services: view(await inspect(siteId)),
+          env: added.flatMap((service) => generatedEnvLines(service, keys?.accessKeyId ?? null)),
+        };
       });
       adding = run.catch(() => undefined);
       return run;
@@ -578,6 +587,7 @@ export function siteServicesOf(core: CoreServices): SitesServices {
     },
     probe: loopbackProbe(internals.egress, LOOPBACK_PURPOSE),
     native: (site) => nativeServiceOf(core).usedBy(site),
+    s3Keys: localS3KeysOf(core),
     logger,
     now: () => Date.now(),
     platform: process.platform,

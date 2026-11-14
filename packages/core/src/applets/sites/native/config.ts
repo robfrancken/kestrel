@@ -26,6 +26,8 @@ export interface NativeContext {
   port: number;
   uiPort: number | null;
   platform: NodeJS.Platform;
+  /** An S3 service's key pair (B8, WP 13.25), for its environment only: no other kind gets one. */
+  keys?: { accessKeyId: string; secretAccessKey: string };
 }
 
 /** A command: the program, then its arguments. */
@@ -47,8 +49,11 @@ export interface NativeKind {
   run(ctx: NativeContext): Argv;
   /** The command that stops it; null: SIGTERM to its group. */
   stop(ctx: NativeContext): Argv | null;
-  /** The environment its commands get, from {brand}'s child environment: without what it reads to change itself. */
-  env?(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv;
+  /**
+   * The environment its commands get, from {brand}'s child environment: without what it reads to change itself, and
+   * with what it must be told there (an S3 service's keys).
+   */
+  env?(base: NodeJS.ProcessEnv, ctx: NativeContext): NodeJS.ProcessEnv;
   /** Folders of its own besides data/ and run/, made the user's alone before every start (MySQL's file folder). */
   folders?(ctx: NativeContext): string[];
 }
