@@ -45,9 +45,17 @@ function parsed(format: LockfileFormat, text: string, file: string): FoundPackag
   }
 }
 
-/** A lockfile read whole (at most 16 MiB), as the inventory lists it. */
+/**
+ * A lockfile read whole (at most 16 MiB), as the inventory lists it. A parser that throws on a hostile file makes it
+ * `unparsable` too, never the whole inventory's failure (security review).
+ */
 export function lockfileOf(format: LockfileFormat, file: string, text: string): InventoryFile {
-  const found = parsed(format, text.replace(/^\uFEFF/, ''), file);
+  let found: FoundPackage[] | null;
+  try {
+    found = parsed(format, text.replace(/^\uFEFF/, ''), file);
+  } catch {
+    found = null;
+  }
   return {
     scope: scopeOf(format),
     format,

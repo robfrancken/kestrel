@@ -36,6 +36,10 @@ describe('redactSecretShapes', () => {
     expect(redactSecretShapes('{"api_key": "abc", "name": "shop"}')).toBe(
       '{"api_key": "[redacted]", "name": "shop"}',
     );
+    // MySQL quotes its column names with backticks (Laravel's QueryException).
+    expect(redactSecretShapes("update `users` set `password` = 'hunter2' where `id` = 5")).toBe(
+      "update `users` set `password` = '[redacted]' where `id` = 5",
+    );
   });
 
   it('replaces a long run of base64 or hex, and leaves ordinary text alone', () => {

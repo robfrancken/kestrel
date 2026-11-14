@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { mkdir, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -150,7 +151,8 @@ async function eachRecord(
 export function createDumps(deps: DumpsDeps): Dumps {
   async function download(dump: string, signal: AbortSignal): Promise<string> {
     const file = fileOf(deps.dataDir, dump);
-    const part = `${file}.part`;
+    // A name of its own: two downloads never write one file (security review).
+    const part = `${file}.${randomUUID()}.part`;
     await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
     try {
       const response = await deps.download(
@@ -208,12 +210,25 @@ export function createDumps(deps: DumpsDeps): Dumps {
     deps.cache.putOfflineIndex(dump, rows, deps.now());
   }
 
+  /** The download and index running for each dump: scans that need the same dump wait for the one already going. */
+  const running = new Map<string, Promise<void>>();
+  function fetchDump(dump: string, signal: AbortSignal): Promise<void> {
+    let run = running.get(dump);
+    if (!run) {
+      run = (async () => index(dump, await download(dump, signal), signal))().finally(() =>
+        running.delete(dump),
+      );
+      running.set(dump, run);
+    }
+    return run;
+  }
+
   return {
     async ensure(dumps, signal, force = false) {
       for (const dump of new Set(dumps)) {
         const at = deps.cache.dumpFetchedAt(dump);
-        if (!force && at !== null && at > deps.now() - DUMP_TTL_MS) continue;
-        await index(dump, await download(dump, signal), signal);
+        if (!force && at !== null && at > deps.now() - DUMP_TTL_MS && !running.has(dump)) continue;
+        await fetchDump(dump, signal);
       }
     },
     async records(dump, ids, signal) {

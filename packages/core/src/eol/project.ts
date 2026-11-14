@@ -100,7 +100,8 @@ export function toolVersions(text: string): Partial<Record<MonitorEolProduct, st
 export function nvmrc(text: string): string | null {
   const first = text.split('\n')[0]?.trim().toLowerCase() ?? '';
   const lts = /^lts\/([a-z]+)$/.exec(first)?.[1];
-  return lts !== undefined ? (NODE_LTS[lts] ?? null) : versionOf(first);
+  if (lts === undefined) return versionOf(first);
+  return Object.hasOwn(NODE_LTS, lts) ? (NODE_LTS[lts] ?? null) : null;
 }
 
 /** composer.json's `require.php` constraint, or null. */

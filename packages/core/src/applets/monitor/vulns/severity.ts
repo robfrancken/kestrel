@@ -49,7 +49,9 @@ function distroRating(match: Match): MonitorVulnSeverity | null {
     (entry) => entry.type === 'Ubuntu',
   );
   const rating = ubuntu?.score ?? debianUrgency(match.affected);
-  return rating === null || rating === undefined ? null : (DISTRO[rating.toLowerCase()] ?? null);
+  const key = rating?.toLowerCase();
+  // Own keys only: OSV's text can name a prototype's property (`constructor`).
+  return key === undefined || !Object.hasOwn(DISTRO, key) ? null : (DISTRO[key] ?? null);
 }
 
 /** The best CVSS score among the vectors of `records`: 4.0 first, then 3.x. */
@@ -83,7 +85,7 @@ function rated(
   if (cvss) return { severity: BANDS[cvssBand(cvss.score)], source: cvss.source, score: cvss.score };
   const github = records
     .map(githubSeverity)
-    .find((rating) => rating !== null && GITHUB[rating] !== undefined);
+    .find((rating) => rating !== null && Object.hasOwn(GITHUB, rating));
   return github ? { severity: GITHUB[github]!, source: 'ghsa', score: null } : null;
 }
 

@@ -62,6 +62,8 @@ describe('a Project’s runtimes', () => {
       nodejs: '22.11.0',
     });
     expect(toolVersions('node 20\nphp system\n')).toEqual({ nodejs: '20' });
+    // A codename a prototype answers to is none (security review).
+    expect(nvmrc('lts/constructor')).toBeNull();
     expect([nvmrc('v20.11.1\n'), nvmrc('22'), nvmrc('lts/iron'), nvmrc('lts/*'), nvmrc('node')]).toEqual([
       '20.11.1',
       '22',

@@ -108,6 +108,22 @@ describe('severity (step 7)', () => {
     expect(rate('backend', [bare], [])).toEqual({ severity: 'unknown', score: null, scoreSource: null });
   });
 
+  it('reads only real rating names: one a prototype answers to is no rating (security review)', () => {
+    const bare = { ...matchOf('GHSA-q559-8m2m-g699', GUZZLE), record: built('GHSA-xxxx-xxxx-xxxx') };
+    const hostile = built('GHSA-xxxx-xxxx-xxxx', { database_specific: { severity: 'constructor' } });
+    expect(rate('backend', [{ ...bare, record: hostile }], [])).toEqual({
+      severity: 'unknown',
+      score: null,
+      scoreSource: null,
+    });
+    const ubuntu = matchOf('UBUNTU-CVE-2024-2511');
+    const forged = {
+      ...ubuntu,
+      record: { ...ubuntu.record, severity: [{ type: 'Ubuntu', score: 'constructor' }] },
+    };
+    expect(typeof rate('os', [forged], []).severity).toBe('string');
+  });
+
   it('ignores a vector it can’t read', () => {
     const odd = built('GHSA-xxxx-xxxx-xxxx', { severity: [{ type: 'CVSS_V3', score: 'CVSS:3.1/AV:Z' }] });
     const bare = { ...matchOf('GHSA-q559-8m2m-g699', GUZZLE), record: odd };

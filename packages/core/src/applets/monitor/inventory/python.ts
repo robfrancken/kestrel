@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { splitLines, withoutHashComment } from '#core/util/lines';
 import { tomlPackages, tomlString } from './toml';
 import { INVENTORY_PACKAGES_MAX, type FoundPackage } from './types';
 
@@ -75,19 +76,20 @@ const INDEX_OPTION = /^(?:-i|--index-url|--extra-index-url|-f|--find-links)(?:\s
 /** A requirements file's pins; `requirements-dev.txt` and the like (dev, test) are dev. */
 export function parseRequirements(text: string, file: string): FoundPackage[] {
   const dev = /(?:^|[-_.])(?:dev|test|tests)(?:[-_.]|$)/.test(file.replace(/^requirements/, ''));
-  const lines = text.replace(/\\\r?\n/g, ' ').split(/\r?\n/);
+  const lines = splitLines(text.replace(/\\\r?\n/g, ' '));
   let otherIndex = false;
   const pins: { name: string; version: string }[] = [];
   for (const raw of lines) {
-    const line = raw.replace(/(?:^|\s)#.*$/, '').trim();
+    const line = withoutHashComment(raw).trim();
     if (line === '') continue;
     const option = INDEX_OPTION.exec(line);
     if (option) {
       if (!PYPI.test(option[1] ?? '')) otherIndex = true;
       continue;
     }
-    // Hashes after the pin don't change it.
-    const pin = PIN.exec(line.replace(/\s+--hash=\S+/g, ''));
+    // Hashes after the pin don't change it: dropped word by word, linear however many spaces separate them.
+    const words = line.split(/\s+/).filter((word) => !word.startsWith('--hash='));
+    const pin = PIN.exec(words.join(' '));
     if (pin && NAME.test(pin[1] ?? '')) pins.push({ name: pin[1] ?? '', version: pin[2] ?? '' });
   }
   return pins.map(({ name, version }) => pypi(name, version, dev, otherIndex));

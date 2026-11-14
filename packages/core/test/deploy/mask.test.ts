@@ -67,6 +67,20 @@ describe.runIf(process.platform !== 'win32')('the output mask', () => {
     expect(mask('API_KEY=a.b*c[d]e\n', 'axbbbcde a.b*c[d]e\n')).toBe('axbbbcde ****\n');
   });
 
+  it('keeps masking after a quoted value with a comment, which never opens a value spanning lines', () => {
+    const env = [
+      'APP_NAME="Shop" # shown in mails',
+      'APP_KEY=base64:Zm9vYmFyYmF6cXV4',
+      'DB_PASSWORD=hunter22secret',
+      "MAIL_FROM_NAME='${APP_NAME}' # the name",
+      'STRIPE_SECRET="sk_test_abcdef" # test mode',
+      'STRIPE_KEY=sk_test_ghijkl',
+    ].join('\n');
+    expect(
+      mask(env, 'pw=hunter22secret key=base64:Zm9vYmFyYmF6cXV4 s=sk_test_abcdef k=sk_test_ghijkl Shop\n'),
+    ).toBe('pw=**** key=**** s=**** k=**** Shop\n');
+  });
+
   it('passes input through when no value qualifies', () => {
     expect(mask('APP_NAME=Shop\n', 'line one\nline two\n')).toBe('line one\nline two\n');
   });

@@ -11,6 +11,9 @@ export interface TomlPackage {
 }
 
 const KEY_VALUE = /^([A-Za-z0-9_-]+)\s*=\s*(.*)$/;
+/** Names a plain object's prototype answers to: never a field or table name (security review: `[package.__proto__]`). */
+const FORBIDDEN: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+const record = <T>(): Record<string, T> => Object.create(null) as Record<string, T>;
 /** A longer line holds no field the inventory reads, and is skipped before any pattern sees it. */
 const LINE_MAX = 4096;
 const BASIC = /^"((?:[^"\\]|\\.)*)"$/;
@@ -23,8 +26,15 @@ function stringOf(text: string): string | null {
   return literal ? (literal[1] ?? '') : null;
 }
 
+/** A comment after the value: a `#` after whitespace, past the value's last quote. Linear, at any line length. */
+function withoutComment(text: string): string {
+  const quoted = Math.max(text.lastIndexOf('"'), text.lastIndexOf("'")) + 1;
+  const at = text.slice(quoted).search(/\s#/);
+  return at < 0 ? text : text.slice(0, quoted + at);
+}
+
 function valueOf(text: string): TomlValue | null {
-  const value = text.replace(/\s+#[^"']*$/, '').trim();
+  const value = withoutComment(text).trim();
   if (value === 'true' || value === 'false') return value === 'true';
   const array = /^\[(.*)\]$/.exec(value);
   if (array) {
@@ -54,7 +64,7 @@ export function tomlPackages(text: string, max: number): TomlPackage[] {
     if (line === '' || line.startsWith('#')) continue;
     if (line === '[[package]]') {
       if (packages.length >= max) break;
-      current = { fields: {}, tables: {} };
+      current = { fields: record(), tables: record() };
       packages.push(current);
       table = current.fields;
       continue;
@@ -62,7 +72,10 @@ export function tomlPackages(text: string, max: number): TomlPackage[] {
     const header = /^\[([A-Za-z0-9_.-]+)\]$/.exec(line);
     if (header || line.startsWith('[')) {
       const sub = header?.[1]?.startsWith('package.') ? header[1].slice('package.'.length) : null;
-      table = current && sub !== null && !sub.includes('.') ? (current.tables[sub] ??= {}) : null;
+      table =
+        current && sub !== null && !sub.includes('.') && !FORBIDDEN.has(sub)
+          ? (current.tables[sub] ??= record())
+          : null;
       continue;
     }
     const pair = KEY_VALUE.exec(line);
@@ -77,7 +90,8 @@ export function tomlPackages(text: string, max: number): TomlPackage[] {
       continue;
     }
     const value = valueOf(text);
-    if (table && value !== null) table[pair[1] ?? ''] = value;
+    const key = pair[1] ?? '';
+    if (table && value !== null && !FORBIDDEN.has(key)) table[key] = value;
   }
   return packages;
 }
