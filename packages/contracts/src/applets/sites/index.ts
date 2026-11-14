@@ -2,6 +2,8 @@
 // CORE_EVENTS.
 export * from './branches';
 export * from './events';
+export * from './image-runs';
+export * from './images';
 export * from './logs';
 export * from './managed';
 export * from './methods';

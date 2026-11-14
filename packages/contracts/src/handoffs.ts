@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { FINDING_ID_PATTERN } from './applets/review/findings';
 import { GitRefNameSchema, GitShaSchema } from './applets/review/repos';
 import { BranchNameSchema, BranchPullRequestSchema } from './applets/sites/branches';
+import { SiteImageDigestSchema, SiteImageReferenceSchema } from './applets/sites/images';
 import { SITE_VIEW_TABS } from './applets/sites/sites';
 import { DeployRefSchema } from './applets/deploy/recipe';
 import { ProvisionModuleIdSchema } from './applets/deploy/provision';
@@ -172,6 +173,17 @@ const ENTRIES: readonly HandoffSpec[] = [
     payload: z.strictObject({
       branch: BranchNameSchema,
       remoteRef: BranchNameSchema.optional(),
+      pullRequest: BranchPullRequestSchema.optional(),
+    }),
+  }),
+  // 2.73.0: opens the Run image dialog with its plan for a pull request's image, by digest only (images.ts); the user
+  // presses Run. The envelope's projectId is the Project it runs in. Nothing runs on arrival.
+  handoff('sites.runImage', {
+    workflows: [7],
+    link: true,
+    payload: z.strictObject({
+      reference: SiteImageReferenceSchema,
+      digest: SiteImageDigestSchema,
       pullRequest: BranchPullRequestSchema.optional(),
     }),
   }),

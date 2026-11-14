@@ -82,6 +82,7 @@ function laravelSite(states: Record<string, SiteProcessRuntime['state']> = {}): 
     },
     recipe: { state: 'absent', approval: 'notNeeded' },
     share: null,
+    image: null,
   };
 }
 

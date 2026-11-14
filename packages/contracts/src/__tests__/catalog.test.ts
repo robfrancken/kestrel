@@ -27,6 +27,7 @@ const SPEC_METHODS = [
   'connections.list',
   'connections.get',
   'connections.save',
+  'connections.fromEnv',
   'connections.delete',
   'connections.duplicate',
   'connections.move',
@@ -215,6 +216,9 @@ const SPEC_METHODS = [
   'sites.branches.plan',
   'sites.branches.apply',
   'sites.branches.cancel',
+  'sites.images.plan',
+  'sites.images.apply',
+  'sites.images.cancel',
   'sites.branches.get',
   'sites.branches.refs', // beyond spec §9.1: the Run branch dialog's suggestions (2.21.0)
   // Local sites design §4.3, §8 and §10 (WP 13.6, 2.28.0)
@@ -552,6 +556,8 @@ const ORIGIN_ROUTED = [
   'sites.log',
   'sites.branches.progress',
   'sites.branches.finished',
+  'sites.images.progress',
+  'sites.images.finished',
   'accounts.signIn.changed',
   'review.browser.changed',
   'deploy.run.output',
@@ -568,7 +574,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(444);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(448);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
