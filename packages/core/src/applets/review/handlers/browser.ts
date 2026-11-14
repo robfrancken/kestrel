@@ -5,7 +5,7 @@ import { reviewBrowsers } from '../browser';
 
 // The review window (review Phase 3 plan §3.1, WP 14.15, REVIEW-18): open, navigate, capture, the allowed hosts and
 // the design overlay. Only the app window that opened a review window drives it (NOT_FOUND otherwise). Personas and
-// base vs branch side by side (§3.6, 2.69.0) are WP 14.16's: until then open refuses them UNSUPPORTED, so a window
+// base vs branch side by side (§3.6, 2.65.0) are WP 14.16's: until then open refuses them UNSUPPORTED, so a window
 // never claims a persona it didn't sign in as.
 
 export default defineHandlers({

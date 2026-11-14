@@ -46,7 +46,7 @@ export interface CaptureRequest {
 }
 
 /**
- * Review Phase 3 plan §3.6 (2.69.0): the two views of a side-by-side window. `branch` is the session's target, `base`
+ * Review Phase 3 plan §3.6 (2.65.0): the two views of a side-by-side window. `branch` is the session's target, `base`
  * the base branch run as its own site (`pr-<n>-base`). Each view has its own partition.
  */
 export const COMPARE_SIDES = ['base', 'branch'] as const;
@@ -64,7 +64,7 @@ export interface ReviewCapture {
   network: CaptureRequest[];
   dropped: { console: number; network: number };
   createdAt: string;
-  side?: CompareSide; // 2.69.0: which view of a side-by-side window; absent for a window with one view
+  side?: CompareSide; // 2.65.0: which view of a side-by-side window; absent for a window with one view
 }
 
 /** A capture without its entries, for lists. */
