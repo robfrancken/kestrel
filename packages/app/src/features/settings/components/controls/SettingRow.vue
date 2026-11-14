@@ -16,6 +16,7 @@ import { useSettingText } from '#app/features/settings/composables/search';
 import { useSetting } from '#app/features/settings/composables/setting';
 import CardChoiceControl from './CardChoiceControl.vue';
 import EditorCommandControl from './EditorCommandControl.vue';
+import PhpBinaryControl from './PhpBinaryControl.vue';
 import SegmentedControl from './SegmentedControl.vue';
 import SettingControl from './SettingControl.vue';
 import ToolPathControl from './ToolPathControl.vue';
@@ -35,8 +36,8 @@ const label = computed(() => text.label(props.settingKey));
 const description = computed(() => text.description(props.settingKey));
 const details = computed(() => text.details(props.settingKey));
 /**
- * Settings v2's visual pickers, in place of the schema's control (board SetGeneral: "Your code editor"), and a cloud
- * tool's path with Choose… and Detect.
+ * Settings v2's visual pickers, in place of the schema's control (board SetGeneral: "Your code editor"), a cloud
+ * tool's path with Choose… and Detect, and {applet.code}'s PHP with the PHPs found (B9).
  */
 const PICKERS: Partial<Record<SettingKey, Component>> = {
   'shell.editorCommand': EditorCommandControl,
@@ -46,6 +47,7 @@ const PICKERS: Partial<Record<SettingKey, Component>> = {
   'connections.kubectlPath': ToolPathControl,
   'connections.azCliPath': ToolPathControl,
   'connections.cloudSqlProxyPath': ToolPathControl,
+  'code.phpBinary': PhpBinaryControl,
 };
 /** Settings v2's controls for a choice of two or three, beside the label (boards SetAppearance and on). */
 const INLINE: Partial<Record<SettingKey, Component>> = {

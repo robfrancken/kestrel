@@ -72,6 +72,9 @@ Which confirmation a run gets also depends on its [run level](./query-lens.md#ru
 ## Which PHP runs
 
 - **Locally**, {applet.code} uses the PHP set in **PHP binary**, in **Settings → {applet.code}**. Leave it empty to find one on your `PATH`, in Laravel Herd, in Homebrew, or at `/usr/bin/php`. See [Settings](../guide/settings.md).
+- **Through Lerd**, when **PHP binary** is Lerd's `php`: pick it from **Found PHP**, beside the field. Lerd runs your code with its PHP, in its container, in the same folder as on this computer. Its container reaches only the folders Lerd shares with it, such as your home folder. Anywhere else, the run stops and says **Lerd’s PHP can’t reach this folder**, with the folder.
 - **In Docker or on a Server**, it runs the `php` found in the container or on the Server.
+
+**Found PHP** lists every PHP on this computer, with its version. It also lists Laravel Sail's and other containers' `php`, greyed out: code can't run through them here. To run code in a Sail container, use **In a Docker Compose service**.
 
 Every target needs PHP 8.1 or later. Point at the status line to see the version each run used.

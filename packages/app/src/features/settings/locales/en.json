@@ -647,6 +647,17 @@
       "notApproved": "{path} wasn’t allowed to run. {brand} asks again once you change the path or restart.",
       "outdated": "{path} is version {version}, which gets the session’s token on its command line. Update the plugin.",
       "failed": "Couldn’t check: {message}"
+    },
+    "phpBinary": {
+      "placeholder": "Found for you",
+      "found": "Found PHP",
+      "looking": "Looking for PHP…",
+      "none": "No PHP found on this computer",
+      "failed": "Couldn’t look: {message}",
+      "version": "PHP {version}",
+      "lerd": "Lerd’s PHP, in its container",
+      "container": "Runs PHP in a container, which can’t run code here",
+      "lerdNote": "Runs code in Lerd’s container, which reaches only the folders Lerd shares, such as your home folder."
     }
   }
 }

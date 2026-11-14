@@ -125,6 +125,33 @@ describe('findPhp', () => {
     });
   });
 
+  // B9: Lerd's wrapper, picked as code's PHP, runs as asked; it answers through its container, so it gets longer.
+  it('runs a wrapper the setting names, with longer for its version, and says which it is', async () => {
+    const approve = approving();
+    const fs = {
+      ...fakeFs(['/Users/ada/.local/share/lerd/bin/php']),
+      head: () => Buffer.from('#!/bin/sh\nexec "$LERD" php "$@"\n'),
+    };
+    const run = vi.fn<typeof phpVersion>(() => Promise.resolve('8.4.15'));
+    const found = await findPhp('/Users/ada/.local/share/lerd/bin/php', approve, {
+      run,
+      search: { pathEnv: '', platform: 'darwin', home: '/Users/ada', fs },
+    });
+    expect(found).toEqual({
+      binary: '/Users/ada/.local/share/lerd/bin/php',
+      version: '8.4.15',
+      wrapper: 'lerd',
+    });
+    expect(approve.asked).toEqual([
+      { use: 'php', name: '', program: '/Users/ada/.local/share/lerd/bin/php', args: [] },
+    ]);
+    expect(run).toHaveBeenCalledWith('/Users/ada/.local/share/lerd/bin/php', 20_000);
+    // PHP itself keeps the 5 s.
+    const binary = vi.fn<typeof phpVersion>(() => Promise.resolve('8.2.0'));
+    await findPhp('/opt/php', approve, { run: binary, search: search('linux', ['/opt/php']) });
+    expect(binary).toHaveBeenCalledWith('/opt/php');
+  });
+
   it('runs nothing the user declined', async () => {
     const run = vi.fn(() => Promise.resolve('8.2.0'));
     const declined: ApproveProgram = () => Promise.reject(suiteError('PROMPT_CANCELLED', 'declined'));
