@@ -33,6 +33,7 @@ const DOCKER = '/usr/local/bin/docker';
 const origin = { id: 1, windowId: 'w1' } as unknown as OriginPort;
 const signal = new AbortController().signal;
 const DOT_ENV_SECRET = 'hunter2-from-dot-env';
+const KEYS = { accessKeyId: 'AKLOCALS3ABCDEFGHIJK', secretAccessKey: 'SecretKey'.padEnd(40, '0') };
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -80,6 +81,10 @@ function setup(
     seen.push(existsSync(file) ? readFileSync(file, 'utf8') : null);
     return Promise.resolve();
   });
+  const ensureKeys = vi.fn(() => {
+    seen.push('keys made');
+    return Promise.resolve(KEYS);
+  });
   const deps: ServicesDeps = {
     dataDir,
     sites(siteId) {
@@ -100,11 +105,12 @@ function setup(
     detached: vi.fn(),
     approve,
     probe,
+    s3Keys: { ensure: ensureKeys },
     logger: { warn: vi.fn() },
     now: () => 1_000_000,
     platform: process.platform,
   };
-  return { root, dataDir, file, docker, approve, seen, probe, services: sitesServices(deps) };
+  return { root, dataDir, file, docker, approve, seen, probe, ensureKeys, services: sitesServices(deps) };
 }
 
 /** The file for MySQL on 3307 (3306 is busy) with database shop_db, and Mailpit on its own ports. */
@@ -210,14 +216,44 @@ describe('sites.services.add', () => {
     );
   });
 
-  it('refuses S3 storage until the core makes its key pair (WP 13.25), and writes nothing (B8, 2.78.0)', async () => {
-    const { file, approve, services } = setup();
-    await expect(services.add('site-1', ['s3'], origin, signal)).rejects.toMatchObject({
-      code: 'UNSUPPORTED',
-    });
-    expect(approve).not.toHaveBeenCalled();
-    expect(existsSync(file)).toBe(false);
+  it('writes S3 storage as RustFS by digest, with the pair made once the box allowed it (B8, WP 13.25)', async () => {
+    const { file, seen, ensureKeys, services } = setup();
+    const added = await services.add('site-1', ['s3'], origin, signal);
+    // The box first, then the pair: a declined box makes none.
+    expect(seen).toEqual([null, 'keys made']);
+    expect(ensureKeys).toHaveBeenCalledTimes(1);
+    const text = readFileSync(file, 'utf8');
     expect(GENERATED_IMAGES.s3).toMatch(/^rustfs\/rustfs:1\.0\.5@sha256:[0-9a-f]{64}$/);
+    expect(text).toContain(
+      '# S3 storage signs with the key pair made for this computer: keep this file to yourself.',
+    );
+    expect(text).toContain(
+      `  "s3": { "image": "${GENERATED_IMAGES.s3}", "environment": { "RUSTFS_ACCESS_KEY": "${KEYS.accessKeyId}", "RUSTFS_SECRET_KEY": "${KEYS.secretAccessKey}", "RUSTFS_CHECK_UPDATE": "false", "RUSTFS_CONSOLE_CORS_ALLOWED_ORIGINS": "" }, "ports": ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"], "volumes": ["s3:/data"] }`,
+    );
+    if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(readGenerated(text)).toEqual([
+      {
+        kind: 's3',
+        ports: [
+          { published: 9000, target: 9000 },
+          { published: 9001, target: 9001 },
+        ],
+        database: null,
+      },
+    ]);
+    // The answer names the access key id and hides the secret key.
+    expect(added.env).toContainEqual({ key: 'AWS_ACCESS_KEY_ID', value: KEYS.accessKeyId });
+    expect(added.env).toContainEqual({ key: 'AWS_SECRET_ACCESS_KEY', value: '', hidden: true });
+    expect(JSON.stringify(added)).not.toContain(KEYS.secretAccessKey);
+  });
+
+  it('keeps the pair in the file when it adds more services, and makes none without S3 storage', async () => {
+    const { file, ensureKeys, services } = setup({ busy: [3306] });
+    await services.add('site-1', ['mysql'], origin, signal);
+    expect(ensureKeys).not.toHaveBeenCalled();
+    await services.add('site-1', ['s3'], origin, signal);
+    await services.add('site-1', ['redis'], origin, signal);
+    expect(readFileSync(file, 'utf8')).toContain(`"RUSTFS_SECRET_KEY": "${KEYS.secretAccessKey}"`);
   });
 
   it('shows S3’s access key id and hides its secret key, which never leaves the core (B8, 2.78.0)', () => {

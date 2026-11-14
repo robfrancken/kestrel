@@ -501,7 +501,8 @@ export function createNativeSupervisor(deps: NativeSupervisorDeps): NativeSuperv
         const running = instance.running;
         if (running === null || running.adopted) continue;
         const stop = instance.kind.stop(instance.ctx);
-        if (stop !== null) deps.detached(stop, { cwd: instance.ctx.dir, env: envOf(instance.kind, instance.ctx) });
+        if (stop !== null)
+          deps.detached(stop, { cwd: instance.ctx.dir, env: envOf(instance.kind, instance.ctx) });
         else deps.stopTree(running.pid, KILL_GRACE_MS);
       }
     },

@@ -124,6 +124,7 @@ function setup(
     detached,
     approve,
     probe: () => Promise.resolve(true),
+    s3Keys: { ensure: () => Promise.reject(new Error('No S3 storage here')) },
     logger,
     now: () => now,
     platform: process.platform,

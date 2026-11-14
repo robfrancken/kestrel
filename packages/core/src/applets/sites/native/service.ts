@@ -12,6 +12,7 @@ import { isLoopback } from '@suite/egress';
 import type { OriginPort } from '@suite/rpc';
 
 import { readTextNoFollow } from '#core/files/read';
+import { redactTexts } from '#core/util/redact';
 import { killPidTree, spawnInGroup } from '#core/jobs/process-tree';
 import { parseEnv } from '#core/projects/detect';
 import { runtimeInternals } from '#core/runtime/internals';
@@ -105,7 +106,7 @@ export interface NativeServiceDeps {
   /** Mailpit's unread count on its UI port, or null. */
   unread(uiPort: number): Promise<number | null>;
   /** B8: this computer's S3 key pair, made the first time an S3 instance starts. */
-  s3Keys: Pick<LocalS3KeyStore, 'accessKeyId' | 'ensure'>;
+  s3Keys: Pick<LocalS3KeyStore, 'accessKeyId' | 'ensure' | 'secretKey'>;
   /** The service keys of a site's `.env`. */
   siteEnv(rootPath: string): Promise<ServiceEnv>;
   changed(id: string): void;
@@ -453,9 +454,15 @@ export function createNativeService(deps: NativeServiceDeps): NativeServices {
         return view(id);
       }),
 
-    logs(id, tail = 200) {
-      definitionOf(id);
-      return logTail(nativeFolders(dataDir, id).log, tail);
+    async logs(id, tail = 200) {
+      const definition = definitionOf(id);
+      const read = await logTail(nativeFolders(dataDir, id).log, tail);
+      // B8: RustFS doesn't print its key, but its log reaches a window, so the key is taken out all the same.
+      if (definition.kind !== s3) return read;
+      const secret = await deps.s3Keys.secretKey().catch(() => null);
+      return secret === null
+        ? read
+        : { ...read, lines: read.lines.map((line) => redactTexts(line, [secret])) };
     },
 
     async remove(id, data, typed, origin, signal) {

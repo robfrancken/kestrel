@@ -126,7 +126,9 @@ describe('the manifest', () => {
   it('pins RustFS 1.0.5 from its GitHub release, the static builds on Linux', () => {
     const builds = MANIFEST.filter((each) => each.kind === 's3');
     for (const build of builds) {
-      expect(build.url).toMatch(/^https:\/\/github\.com\/rustfs\/rustfs\/releases\/download\/1\.0\.5\/rustfs-/);
+      expect(build.url).toMatch(
+        /^https:\/\/github\.com\/rustfs\/rustfs\/releases\/download\/1\.0\.5\/rustfs-/,
+      );
       expect(build).toMatchObject({
         version: '1.0.5',
         archive: 'zip',

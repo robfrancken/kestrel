@@ -7,7 +7,6 @@ import { nativeServiceOf } from '../native/service';
 // An S3 service's buckets (B8, WP 13.25): listed, created, emptied and removed through its own listener.
 
 export default defineHandlers({
-
   'sites.native.list': (_params, { services }) => nativeServiceOf(services).list(),
   'sites.native.start': ({ id }, { services, origin, signal }) =>
     nativeServiceOf(services).start(id, origin, signal),

@@ -24,7 +24,7 @@ export const s3: NativeKind = {
   env: (base, ctx) => ({
     ...withoutEnv(base, ['RUSTFS_', 'MINIO_']),
     RUSTFS_CHECK_UPDATE: 'false',
-    ...(ctx.keys
+    ...(ctx?.keys
       ? { RUSTFS_ACCESS_KEY: ctx.keys.accessKeyId, RUSTFS_SECRET_KEY: ctx.keys.secretAccessKey }
       : {}),
   }),

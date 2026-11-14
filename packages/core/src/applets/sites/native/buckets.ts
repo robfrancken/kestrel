@@ -33,7 +33,7 @@ export interface NativeEntitiesDeps {
   keys(): Promise<LocalS3Keys>;
   fetch: LoopbackFetch;
   approve(request: NativeApproval, origin: OriginPort, signal: AbortSignal): Promise<void>;
-  now?(): Date;
+  now?: () => Date;
 }
 
 export interface NativeEntities {

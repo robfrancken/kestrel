@@ -53,7 +53,7 @@ export interface NativeKind {
    * The environment its commands get, from {brand}'s child environment: without what it reads to change itself, and
    * with what it must be told there (an S3 service's keys).
    */
-  env?(base: NodeJS.ProcessEnv, ctx: NativeContext): NodeJS.ProcessEnv;
+  env?(base: NodeJS.ProcessEnv, ctx?: NativeContext): NodeJS.ProcessEnv;
   /** Folders of its own besides data/ and run/, made the user's alone before every start (MySQL's file folder). */
   folders?(ctx: NativeContext): string[];
 }

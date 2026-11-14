@@ -16,7 +16,7 @@ export interface S3Target {
   keys: LocalS3Keys;
   fetch: LoopbackFetch;
   /** The signing time; default now. */
-  now?(): Date;
+  now?: () => Date;
 }
 
 export interface S3Bucket {
@@ -32,7 +32,8 @@ const MAX_PAGES = 10_000;
 const EMPTY_SHA256 = createHash('sha256').update('').digest('hex');
 
 const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
-const hmac = (key: Buffer | string, text: string): Buffer => createHmac('sha256', key).update(text, 'utf8').digest();
+const hmac = (key: Buffer | string, text: string): Buffer =>
+  createHmac('sha256', key).update(text, 'utf8').digest();
 
 /** RFC 3986 encoding, as SigV4 wants it (encodeURIComponent leaves !'()* alone). */
 const encode = (text: string): string =>
@@ -52,11 +53,16 @@ export interface SignInput {
 
 /** The request's headers with SigV4's `x-amz-date`, `x-amz-content-sha256` and `authorization` added. */
 export function signV4(input: SignInput): Record<string, string> {
-  const amzDate = input.now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const amzDate = input.now
+    .toISOString()
+    .replace(/[-:]/g, '')
+    .replace(/\.\d{3}/, '');
   const day = amzDate.slice(0, 8);
   const payload = input.body === '' ? EMPTY_SHA256 : sha256(input.body);
   const headers: Record<string, string> = {
-    ...Object.fromEntries(Object.entries(input.headers).map(([key, value]) => [key.toLowerCase(), value.trim()])),
+    ...Object.fromEntries(
+      Object.entries(input.headers).map(([key, value]) => [key.toLowerCase(), value.trim()]),
+    ),
     host: input.host,
     'x-amz-content-sha256': payload,
     'x-amz-date': amzDate,
@@ -76,7 +82,10 @@ export function signV4(input: SignInput): Record<string, string> {
   ].join('\n');
   const scope = `${day}/${input.region}/s3/aws4_request`;
   const toSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256(canonical)].join('\n');
-  const key = hmac(hmac(hmac(hmac(`AWS4${input.keys.secretAccessKey}`, day), input.region), 's3'), 'aws4_request');
+  const key = hmac(
+    hmac(hmac(hmac(`AWS4${input.keys.secretAccessKey}`, day), input.region), 's3'),
+    'aws4_request',
+  );
   const signature = createHmac('sha256', key).update(toSign, 'utf8').digest('hex');
   const { host: _host, ...sent } = headers;
   void _host;
@@ -181,13 +190,22 @@ export async function createBucket(target: S3Target, name: string, signal: Abort
 
 /**
  * Deletes every object in the bucket, each version and delete marker of a versioned one: a page of versions, then one
- * DeleteObjects for it, until a page comes back empty. An object version S3 refuses to delete stops it.
+ * DeleteObjects for it, until a page comes back empty. An object version S3 refuses to delete stops it, and so does a
+ * page that comes back as it was: what was deleted is still there.
  */
 export async function emptyBucket(target: S3Target, name: string, signal: AbortSignal): Promise<void> {
+  let previous: string | null = null;
   for (let page = 0; page < MAX_PAGES; page++) {
     const xml = await call(
       target,
-      { method: 'GET', path: `/${name}`, query: [['versions', ''], ['max-keys', '1000']] },
+      {
+        method: 'GET',
+        path: `/${name}`,
+        query: [
+          ['versions', ''],
+          ['max-keys', '1000'],
+        ],
+      },
       signal,
     );
     const objects = [...elements(xml, 'Version'), ...elements(xml, 'DeleteMarker')].flatMap((entry) => {
@@ -196,6 +214,10 @@ export async function emptyBucket(target: S3Target, name: string, signal: AbortS
       return key === null ? [] : [{ key, version: version === null || version === 'null' ? null : version }];
     });
     if (objects.length === 0) return;
+    const listed = JSON.stringify(objects);
+    if (listed === previous)
+      throw sitesError('IO_ERROR', `RustFS kept what it deleted from ${name}`, 'serviceRefused');
+    previous = listed;
     const body = `<Delete><Quiet>true</Quiet>${objects
       .map(
         ({ key, version }) =>

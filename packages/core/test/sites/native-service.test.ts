@@ -419,6 +419,11 @@ describe('the service', () => {
       },
       probe: () => Promise.resolve(true),
       unread: () => Promise.resolve(null),
+      s3Keys: {
+        accessKeyId: () => null,
+        ensure: () => Promise.reject(new Error('No S3 storage here')),
+        secretKey: () => Promise.resolve(null),
+      },
       siteEnv: () => Promise.resolve(env),
       changed: () => undefined,
     };
@@ -438,7 +443,10 @@ describe('the service', () => {
       ['postgres-18', 'stopped', null],
       ['redis-9', 'notInstalled', null],
       ['mailpit-1', 'notInstalled', 'serviceNotInstalled'],
+      ['s3-1', 'notInstalled', 'serviceNotInstalled'],
     ]);
+    // B8: no .env lines for S3 storage before this computer has its pair: they would name no key.
+    expect(list.find((s) => s.id === 's3-1')).toMatchObject({ port: 9000, uiPort: 9001, env: [] });
     const pg = list.find((s) => s.id === 'postgres-18');
     expect(pg).toMatchObject({ version: '18.6', available: true, port: 5432 });
     expect(pg?.env).toEqual([
@@ -461,7 +469,11 @@ describe('the service', () => {
       'mysql-8.4': true,
       'mariadb-11.8': false,
       'redis-9': false,
+      's3-1': true,
     });
+    // B8: RustFS builds nothing for Intel Macs or Windows on Arm.
+    expect(await availability('darwin', 'x64')).toMatchObject({ 's3-1': false });
+    expect(await availability('win32', 'arm64')).toMatchObject({ 's3-1': false });
     expect(await availability('win32', 'x64')).toMatchObject({
       'mysql-8.4': true,
       'mariadb-11.8': true,
@@ -578,6 +590,18 @@ describe('the service', () => {
     const [site] = f.deps.store.sites.list();
     await service.ensureFor(site!, origin, signal);
     expect(f.starts).toEqual([]);
+  });
+
+  it('takes this computer’s S3 secret key out of an S3 instance’s log before it reaches a window (B8)', async () => {
+    const f = serviceHarness();
+    const secret = 'SecretKey'.padEnd(40, '7');
+    f.deps = { ...f.deps, s3Keys: { ...f.deps.s3Keys, secretKey: () => Promise.resolve(secret) } };
+    const { log } = nativeFolders(f.deps.dataDir, 's3-1');
+    mkdirSync(path.dirname(log), { recursive: true });
+    writeFileSync(log, `RustFS Http API: http://127.0.0.1:9000\nkey=${secret}\n`);
+    const read = await createNativeService(f.deps).logs('s3-1');
+    expect(read.lines.join('\n')).not.toContain(secret);
+    expect(read.lines[0]).toBe('RustFS Http API: http://127.0.0.1:9000');
   });
 
   it('deletes data only with the id typed, after the destructive rung; without data it keeps the folder', async () => {

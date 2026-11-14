@@ -28,7 +28,7 @@ export interface LocalS3KeyDeps {
   encrypt(plaintext: string): Promise<StoredSecret>;
   decrypt(stored: StoredSecret): Promise<string>;
   /** A uniform integer below `max`: node:crypto's randomInt, or a fake. */
-  random?(max: number): number;
+  random?: (max: number) => number;
 }
 
 export interface LocalS3KeyStore {
@@ -49,7 +49,10 @@ export function localS3Keys(deps: LocalS3KeyDeps): LocalS3KeyStore {
     try {
       return await deps.decrypt(row.secret);
     } catch {
-      throw suiteError('SECRET_UNAVAILABLE', 'The S3 service’s secret key couldn’t be read from the keychain.');
+      throw suiteError(
+        'SECRET_UNAVAILABLE',
+        'The S3 service’s secret key couldn’t be read from the keychain.',
+      );
     }
   }
 

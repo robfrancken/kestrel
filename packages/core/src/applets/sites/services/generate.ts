@@ -111,7 +111,10 @@ const inKindOrder = (services: readonly GeneratedService[]): GeneratedService[] 
  * The generated file's text: the services in SERVICE_KINDS order, each with its own named volume. `keys`: this
  * computer's S3 pair, needed when the file holds S3 storage.
  */
-export function generatedCompose(services: readonly GeneratedService[], keys: LocalS3Keys | null = null): string {
+export function generatedCompose(
+  services: readonly GeneratedService[],
+  keys: LocalS3Keys | null = null,
+): string {
   const ordered = inKindOrder(services);
   const lines = ordered.map(({ kind, ports, database }) => {
     const environment = KINDS[kind].environment(database, keys);

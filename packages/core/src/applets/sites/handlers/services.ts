@@ -9,7 +9,8 @@ import { siteServicesOf } from '../services/service';
 // value goes through main's clipboard (B8, WP 13.25).
 
 export default defineHandlers({
-  'sites.services.copyEnv': ({ lines }, { services, signal }) => copyEnvLines(lines, copyEnvOf(services), signal),
+  'sites.services.copyEnv': ({ lines }, { services, signal }) =>
+    copyEnvLines(lines, copyEnvOf(services), signal),
   'sites.services.list': ({ siteId }, { services }) => siteServicesOf(services).list(siteId),
   'sites.services.start': ({ siteId, services: names, allowLan }, { services, origin, signal }) =>
     siteServicesOf(services).start(siteId, names, allowLan === true, origin, signal),
