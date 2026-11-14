@@ -370,6 +370,7 @@ const SPEC_METHODS = [
   'deploy.audit.run',
   'deploy.audit.last',
   'deploy.backups.list',
+  'deploy.backups.download',
   'deploy.heartbeats.list',
   'deploy.heartbeats.setUrl',
   'deploy.ci.status',
@@ -391,6 +392,7 @@ const SPEC_METHODS = [
   'monitor.health.series',
   'monitor.services.list',
   'monitor.services.pin',
+  'monitor.sites.list',
   'monitor.logs.sources',
   'monitor.logs.setSource',
   'monitor.logs.addSource',
@@ -560,7 +562,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(439);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(441);
   });
 
   it('has exactly the events in the spec, with their routing', () => {

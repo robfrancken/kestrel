@@ -121,7 +121,7 @@ export type ServerChangeRequest =
 
 /**
  * Every action a request names; a keepLive or provision job's is `apply`, an `updates` job's `install`, a `reboot`
- * job's `reboot` and a `restart` job's `restart`.
+ * job's `reboot`, a `restart` job's `restart` and a backup's restore `restore`.
  */
 export const SERVER_CHANGE_ACTIONS = [
   'apply',
@@ -135,6 +135,7 @@ export const SERVER_CHANGE_ACTIONS = [
   'enable',
   'disable',
   'reboot',
+  'restore', // a backup's dump into its database (2.65.0)
 ] as const;
 export type ServerChangeAction = (typeof SERVER_CHANGE_ACTIONS)[number];
 

@@ -317,7 +317,7 @@ describe('the backup area', () => {
     ['slug', { slug: 'nightly-fail' }],
     ['slug', { slug: 'Nightly' }],
     ['slug', { slug: '../etc' }],
-    ['engine', { engine: 'sqlite' }],
+    ['engine', { engine: 'oracle' }],
     ['database', { database: 'shop; rm -rf /' }],
     ['database', { database: 'shop\nExecStartPre=/bin/sh' }],
     ['schedule', { schedule: 'weekly' }],
@@ -331,6 +331,23 @@ describe('the backup area', () => {
       reason: 'unsafeValue',
       field,
     });
+  });
+
+  it('leaves SQLite backups and restores to WP 15.28 (2.65.0)', () => {
+    for (const request of [
+      { ...INSTALL, engine: 'sqlite', path: '/var/www/shop/shared/database/database.sqlite' },
+      {
+        area: 'backup',
+        action: 'restore',
+        slug: 'nightly',
+        dump: 'shop-20261028-033012.sql.gz',
+        beforeRestore: false,
+        projectId: 'p1',
+        environmentKey: 'production',
+        olderAnyway: false,
+      },
+    ] as BackupChangeRequest[])
+      expect(() => plan(request)).toThrow(expect.objectContaining({ code: 'UNSUPPORTED' }));
   });
 
   it.each([
@@ -761,6 +778,8 @@ describe('the backups listing', () => {
           { name: 'shop-20261028-033012.sql.gz', bytes: 48_213_999, at: '2026-10-28T03:30:12.250Z' },
           { name: 'shop-20261027-033012.sql.gz', bytes: 48_213_504, at: '2026-10-27T03:30:12.500Z' },
         ],
+        path: null,
+        beforeRestore: [],
       },
       {
         slug: 'hourly',
@@ -772,6 +791,8 @@ describe('the backups listing', () => {
         lastRun: { at: '2026-10-28T02:53:20.000Z', ok: false },
         heartbeat: null,
         dumps: [],
+        path: null,
+        beforeRestore: [],
       },
     ]);
   });
