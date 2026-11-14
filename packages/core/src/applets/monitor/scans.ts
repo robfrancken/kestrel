@@ -23,12 +23,15 @@ import {
   type ScansStore,
 } from './store';
 import type { RuntimeStatus } from './views';
+import type { VulnsService } from './vulns/service';
+import type { VulnsStore } from './vulns/store';
 
 // Monitor applet design §4.6 and MON-21, MON-23 (WP 16.10): a scan, the same for a Server and a local Project. It
 // starts at the inventory step: the OS's packages and the live releases' lockfiles (a Server), or the Project's
-// lockfiles, each package checked against the private filter and written as the target's inventory. WPs 16.11 to 16.13
-// add their steps after it (matching, hardening, certificates, end of life). A scan never prompts; its `error` is a
-// code only. A Server's runs as one of its checks, over its session (the service's run); a Project's in the core.
+// lockfiles, each package checked against the private filter and written as the target's inventory. Then matching
+// (WP 16.11): the inventory's public packages against OSV, while vulnerability data is on, and the scan's counts and
+// diff from it. WPs 16.12 and 16.13 add their steps after it. A scan never prompts; its `error` is a code only. A
+// Server's runs as one of its checks, over its session (the service's run); a Project's in the core.
 
 /** A daily scan waits this long after the last one began, so a restart doesn't scan again. */
 export const SCAN_EVERY_MS = 24 * 3_600_000;
@@ -172,12 +175,14 @@ export interface ScanRunnerDeps {
   runtime: (serverId: string) => ScanRuntime;
   /** Runs the Server's scan as its next check. */
   runNow: (serverId: string) => void;
+  /** The matching step (WP 16.11). */
+  vulns: Pick<VulnsService, 'matchInventory'>;
 }
 
 export type ScanRunner = ReturnType<typeof createScanRunner>;
 
 export function createScanRunner(deps: ScanRunnerDeps) {
-  const projectScans = new Map<string, ScansStore & { close(): void }>();
+  const projectScans = new Map<string, ScansStore & VulnsStore & { close(): void }>();
   const projectRunning = new Map<string, MonitorScan>();
   let closed = false;
 
@@ -191,6 +196,22 @@ export function createScanRunner(deps: ScanRunnerDeps) {
     deps.events.broadcast('monitor.scan.changed', { scan: structuredClone(scan) });
   }
 
+  /** The inventory written, then matched: the scan's counts and diff come from the findings. */
+  async function inventoryThenMatch(
+    store: ScansStore,
+    scan: MonitorScan,
+    inventory: ReturnType<typeof inventoryOf>,
+    signal: AbortSignal,
+  ): Promise<void> {
+    writeInventory(store, scan, inventory);
+    scan.step = 'matching';
+    save(store, scan);
+    const matched = await deps.vulns.matchInventory(scan.target, inventory.items, signal);
+    scan.counts = matched.counts;
+    scan.newFindings = matched.newFindings;
+    scan.fixedFindings = matched.fixedFindings;
+  }
+
   /** A scan left running when the core stopped is cancelled. */
   function cancelStale(scans: ScansStore): void {
     for (const scan of scans.scans())
@@ -200,7 +221,7 @@ export function createScanRunner(deps: ScanRunnerDeps) {
       }
   }
 
-  function projectStore(projectId: string, create: boolean): ScansStore | null {
+  function projectStore(projectId: string, create: boolean): (ScansStore & VulnsStore) | null {
     const open = projectScans.get(projectId);
     if (open) return open;
     const opened = openProjectScans(deps.dataDir, projectId, create);
@@ -242,14 +263,12 @@ export function createScanRunner(deps: ScanRunnerDeps) {
         const rules = await deps.privateRules({ projectId });
         if (closed) return;
         const where = { kind: 'project', projectId } as const;
-        writeInventory(
-          scans,
-          scan,
-          inventoryOf(
-            files.map((file) => ({ where, file })),
-            rules,
-          ),
+        const inventory = inventoryOf(
+          files.map((file) => ({ where, file })),
+          rules,
         );
+        await inventoryThenMatch(scans, scan, inventory, new AbortController().signal);
+        if (closed) return;
         endScan(scan, deps.now());
       } catch (error) {
         endScan(scan, deps.now(), codeOf(error));
@@ -291,7 +310,7 @@ export function createScanRunner(deps: ScanRunnerDeps) {
         signal,
       );
       const rules = await deps.privateRules({ serverId: rt.serverId });
-      writeInventory(rt.store, scan, inventoryOf(serverFiles(read), rules));
+      await inventoryThenMatch(rt.store, scan, inventoryOf(serverFiles(read), rules), signal);
       endScan(scan, deps.now());
       save(rt.store, scan);
     },
@@ -302,7 +321,7 @@ export function createScanRunner(deps: ScanRunnerDeps) {
       save(rt.store, scan);
     },
     /** The target's scans: NOT_FOUND for a Server not watched or an unknown Project; null for one never scanned. */
-    store(target: MonitorScanTarget): ScansStore | null {
+    store(target: MonitorScanTarget): (ScansStore & VulnsStore) | null {
       if ('serverId' in target) return deps.runtime(target.serverId).store;
       deps.projectRoot(target.projectId);
       return projectStore(target.projectId, false);

@@ -527,6 +527,10 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.ServerAuditSchema>>().toEqualTypeOf<c.ServerAudit>();
     expectTypeOf<Out<typeof c.BackupChangeRequestSchema>>().toEqualTypeOf<c.BackupChangeRequest>();
     expectTypeOf<Out<typeof c.HeartbeatChangeRequestSchema>>().toEqualTypeOf<c.HeartbeatChangeRequest>();
+    expectTypeOf<
+      Out<typeof c.MonitorAccessChangeRequestSchema>
+    >().toEqualTypeOf<c.MonitorAccessChangeRequest>();
+    expectTypeOf<Out<typeof c.MonitorAccessSourceSchema>>().toEqualTypeOf<c.MonitorAccessSource>();
     expectTypeOf<Out<typeof c.ServerBackupSchema>>().toEqualTypeOf<c.ServerBackup>();
     expectTypeOf<Out<typeof c.ServerHeartbeatSchema>>().toEqualTypeOf<c.ServerHeartbeat>();
     expectTypeOf<Out<typeof c.DeployCiStatusSchema>>().toEqualTypeOf<c.DeployCiStatus>();

@@ -129,6 +129,15 @@ describe('the monitor service', () => {
         return project.rootPath;
       },
       privateRules: () => Promise.resolve(rules),
+      vulns: {
+        matchInventory: () =>
+          Promise.resolve({
+            counts: { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 },
+            newFindings: 0,
+            fixedFindings: 0,
+          }),
+        findingsByPackage: () => Promise.resolve(new Map()),
+      },
       expectedPorts: (id) => expectedPorts(store, id),
       now: () => Date.now(),
       random: () => 0.5,
@@ -570,13 +579,15 @@ describe('the monitor service', () => {
           packages: 3,
         },
       ]);
-      expect(scanEvents().map((s) => [s.scanId, s.state])).toEqual([
-        [scanId, 'running'],
-        [scanId, 'done'],
+      // Inventory, then matching (WP 16.11), then done.
+      expect(scanEvents().map((s) => [s.scanId, s.state, s.step])).toEqual([
+        [scanId, 'running', 'inventory'],
+        [scanId, 'running', 'matching'],
+        [scanId, 'done', null],
       ]);
       expect(api.scans({ serverId }).scans.map((s) => s.scanId)).toEqual([scanId]);
 
-      const { items, nextCursor } = api.inventory({ serverId });
+      const { items, nextCursor } = await api.inventory({ serverId });
       expect(nextCursor).toBeNull();
       expect(items.map((i) => [i.package.name, i.scope, i.check])).toEqual([
         ['openssl', 'os', 'unchecked'],
@@ -590,10 +601,10 @@ describe('the monitor service', () => {
         file: 'package-lock.json',
         dev: true,
       });
-      expect(api.inventory({ serverId, check: 'private' }).items.map((i) => i.package.name)).toEqual([
+      expect((await api.inventory({ serverId, check: 'private' })).items.map((i) => i.package.name)).toEqual([
         '@acme/ui',
       ]);
-      expect(api.inventory({ serverId, scope: 'os', query: 'ssl' }).items).toHaveLength(1);
+      expect((await api.inventory({ serverId, scope: 'os', query: 'ssl' })).items).toHaveLength(1);
     });
 
     it('runs one through Check now, and fails it at once while the Server needs the user', async () => {
@@ -681,7 +692,12 @@ describe('the monitor service', () => {
         await vi.waitFor(() => expect(api.scan({ scanId }).state).toBe('done'));
         expect(api.scan({ scanId })).toMatchObject({ target: { projectId }, packages: 2, private: 1 });
         expect(
-          api.inventory({ projectId }).items.map((i) => [i.package.name, i.scope, i.check, i.location]),
+          (await api.inventory({ projectId })).items.map((i) => [
+            i.package.name,
+            i.scope,
+            i.check,
+            i.location,
+          ]),
         ).toEqual([
           [
             '@acme/ui',
@@ -701,19 +717,20 @@ describe('the monitor service', () => {
       }
     });
 
-    it('refuses a target it doesn’t know, and a scan id that isn’t one', () => {
+    it('refuses a target it doesn’t know, and a scan id that isn’t one', async () => {
       expect(() => api.runScan({ projectId: 'no-such-project' })).toThrow(
         expect.objectContaining({ code: 'NOT_FOUND' }),
       );
       expect(() => api.scans({ serverId })).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
       expect(() => api.scan({ scanId: 'scan_0' })).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
-      expect(() => api.inventory({ serverId, cursor: 'garbage' })).toThrow(
-        expect.objectContaining({ code: 'NOT_FOUND' }),
-      );
+      await expect(api.inventory({ serverId, cursor: 'garbage' })).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      });
       api.watch({ serverId }, WINDOW);
-      expect(() => api.inventory({ serverId, cursor: 'garbage' })).toThrow(
-        expect.objectContaining({ code: 'INVALID_INPUT', data: { reason: 'invalidRange' } }),
-      );
+      await expect(api.inventory({ serverId, cursor: 'garbage' })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'invalidRange' },
+      });
     });
   });
 

@@ -29,6 +29,8 @@ import { createScanRunner } from './scans';
 import { createScheduler, type CheckKind, type CheckOutcome, type Scheduler } from './scheduler';
 import type { MonitorRemote } from './seams';
 import { openMonitorStore, removeMonitorServerDir, type ScansStore } from './store';
+import type { VulnsService } from './vulns/service';
+import type { VulnsStore } from './vulns/store';
 import { serverView, type RuntimeStatus } from './views';
 
 // Monitor applet design §4.1–§4.3 and §4.11: the monitor service, one per core. It keeps a runtime for each watched
@@ -72,6 +74,8 @@ export interface MonitorDeps {
   projectRoot: (projectId: string) => string;
   /** The project file's private-package rules for a scan of the target (§4.6 step 2). */
   privateRules: (target: MonitorScanTarget) => Promise<PrivateRules>;
+  /** Vulnerability data (WP 16.11): a scan's matching step, and the inventory's counts of open findings. */
+  vulns: Pick<VulnsService, 'matchInventory' | 'findingsByPackage'>;
   now: () => number;
   random: () => number;
   yieldTo: () => Promise<void>;
@@ -119,7 +123,7 @@ export interface MonitorInternals {
   /** Starts a scan of the target, or joins the one running; its id. NOT_FOUND for an unknown target. */
   scan(target: MonitorScanTarget, trigger: MonitorScan['trigger']): string;
   /** The target's scans: NOT_FOUND for a Server not watched or an unknown Project; null for one never scanned. */
-  scans(target: MonitorScanTarget): ScansStore | null;
+  scans(target: MonitorScanTarget): (ScansStore & VulnsStore) | null;
   close(): void;
 }
 
