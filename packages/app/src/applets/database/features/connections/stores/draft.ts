@@ -4,6 +4,7 @@ import {
   type ConnectionDraft,
   type ConnectionFieldSpec,
   type DriverInfo,
+  type EnvPasswordSource,
   type PreConnectCommand,
   type SecretKey,
   type SecretPolicy,
@@ -207,10 +208,13 @@ export const useConnectionDraftStore = defineStore('connections.draft', () => {
   const envRows = ref<EnvRow[]>([]);
   /** The command's output signs in, so the password field has nothing to do (§7.1). */
   const passwordFromCommand = computed(() => (draft.value?.preConnect?.output ?? 'none') !== 'none');
+  /** B7: the password is the site's `.env`'s, which the core reads on Test and Save; null once the user types one. */
+  const passwordFromEnv = shallowRef<EnvPasswordSource | null>(null);
 
   async function start(core: CoreClient, request: FormRequest): Promise<void> {
     draft.value = null;
     original.value = null;
+    passwordFromEnv.value = request.fromEnv?.form.passwordFrom ?? null;
     // Listed each time the form opens: a driver installed or removed since (WP 5.2) shows as it is now.
     const [list, info, hosts, saved] = await Promise.all([
       core.drivers.list(),
@@ -347,6 +351,7 @@ export const useConnectionDraftStore = defineStore('connections.draft', () => {
   function reset(): void {
     draft.value = null;
     original.value = null;
+    passwordFromEnv.value = null;
     hopOrigins.value = [];
     envRows.value = [];
   }
@@ -363,6 +368,7 @@ export const useConnectionDraftStore = defineStore('connections.draft', () => {
     hopOrigins,
     envRows,
     passwordFromCommand,
+    passwordFromEnv,
     start,
     setEngine,
     reset,

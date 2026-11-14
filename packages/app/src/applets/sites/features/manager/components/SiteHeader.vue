@@ -23,6 +23,7 @@ import {
   runHandoff,
   tinkerOf,
 } from '../composables/commands';
+import { connectionFromEnvHandoff } from '../composables/handoffs';
 import { shareActive } from '../composables/shares';
 import { isActive, primaryAction, stateTone } from '../composables/view';
 import { useParityStore } from '../stores/parity';
@@ -68,6 +69,11 @@ const primary = computed(() => primaryAction(props.site));
 const canShare = computed(() => !live.value && state.value === 'running' && props.site.directUrl !== null);
 const canRunBranch = computed(() => props.site.branch === null && props.site.projectId !== null);
 const tinker = computed(() => available(tinkerOf(props.site), (id) => ctx.commands.exists(id)));
+const fromEnv = computed(() =>
+  props.site.missing
+    ? null
+    : available(connectionFromEnvHandoff(props.site), (id) => ctx.commands.exists(id)),
+);
 </script>
 
 <template>
@@ -181,6 +187,12 @@ const tinker = computed(() => available(tinkerOf(props.site), (id) => ctx.comman
           data-testid="sites.header.tinker"
           @select="runHandoff(tinker)"
           >{{ t('sites.header.tinker') }}</CommonDropdownMenuItem
+        >
+        <CommonDropdownMenuItem
+          v-if="fromEnv"
+          data-testid="sites.header.connectionFromEnv"
+          @select="runHandoff(fromEnv)"
+          >{{ t('sites.header.connectionFromEnv') }}</CommonDropdownMenuItem
         >
         <CommonDropdownMenuItem
           :disabled="site.missing"

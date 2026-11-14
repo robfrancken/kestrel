@@ -247,12 +247,21 @@ export function createCommands(
       [...registry.commands.values()].filter(
         (c) => c.verb !== undefined && appletPresent(c) && (c.when?.(context) ?? true),
       ),
+    // The target's own applet's hand-offs first, in the order they were registered, then the others': a link's Open
+    // runs the first one, so it always opens the thing in its own applet (B7: the database applet's "from .env" acts on
+    // a site, and is listed after the sites applet's own).
     handoffsFor: (target) =>
-      [...registry.commands.values()].filter((c) => {
-        const kinds = c.handoff?.kinds;
-        if (kinds === undefined || !appletPresent(c)) return false;
-        if (target === 'environment' || kinds === 'environment') return kinds === target;
-        return kinds.some((k) => k.applet === target.applet && k.kind === target.kind);
-      }),
+      [...registry.commands.values()]
+        .filter((c) => {
+          const kinds = c.handoff?.kinds;
+          if (kinds === undefined || !appletPresent(c)) return false;
+          if (target === 'environment' || kinds === 'environment') return kinds === target;
+          return kinds.some((k) => k.applet === target.applet && k.kind === target.kind);
+        })
+        .sort((a, b) =>
+          target === 'environment'
+            ? 0
+            : Number(!a.id.startsWith(`${target.applet}.`)) - Number(!b.id.startsWith(`${target.applet}.`)),
+        ),
   };
 }
