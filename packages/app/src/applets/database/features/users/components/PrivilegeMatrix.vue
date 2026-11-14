@@ -220,7 +220,7 @@ const activeId = computed(() =>
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col gap-2" data-testid="users.matrix">
+  <div class="flex flex-1 flex-col gap-2" data-testid="users.matrix">
     <div class="flex flex-wrap items-center gap-2">
       <template v-if="mode === 'byAccount'">
         <CommonLabel :for="`${prefix}-database`" class="text-text-2 text-xs">{{
@@ -280,7 +280,7 @@ const activeId = computed(() =>
       ref="scroller"
       role="grid"
       tabindex="0"
-      class="focus-visible:ring-ring min-h-0 flex-1 overflow-auto rounded-md outline-none focus-visible:ring-2"
+      class="focus-visible:ring-ring min-h-40 flex-1 overflow-auto rounded-md outline-none focus-visible:ring-2"
       :aria-label="t('users.matrix.label')"
       :aria-rowcount="rows.length"
       :aria-multiselectable="true"

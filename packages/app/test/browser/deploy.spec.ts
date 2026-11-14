@@ -57,6 +57,12 @@ async function showTab(page: Page, tab: 'releases' | 'recipe' | 'environment'): 
   await page.getByTestId(`deploy.tabs.${tab}`).click();
 }
 
+/** The recipe's form: the tab opens on its summary, and Edit opens the form. */
+async function editRecipe(page: Page): Promise<void> {
+  await showTab(page, 'recipe');
+  await page.getByTestId('deploy.recipe.edit').click();
+}
+
 /** The personal ladder with the deploy rung of staging set to `rung`. */
 function stagingDeploy(rung: 'typed' | 'confirm'): Partial<Settings> {
   const ladder = structuredClone(DEFAULT_SAFETY_LADDER) as Settings['safety.ladder'];
@@ -136,7 +142,7 @@ test('a recipe this machine hasn’t allowed lists its commands, and Review and 
 
 test('the recipe validates inline and saves to the project file', async ({ page }) => {
   await openDeploy(page);
-  await showTab(page, 'recipe');
+  await editRecipe(page);
   await page.getByTestId('deploy.recipe.php').fill('eight');
   await expect(page.getByTestId('deploy.recipe.php.error')).toHaveText('A PHP version such as 8.3.');
   await expect(page.getByTestId('deploy.recipe.php')).toHaveAttribute('aria-invalid', 'true');
@@ -154,7 +160,7 @@ test('the recipe can upload from this machine instead of a fetch on the server (
   page,
 }) => {
   await openDeploy(page);
-  await showTab(page, 'recipe');
+  await editRecipe(page);
   await expect(page.getByTestId('deploy.recipe.repository')).toBeVisible();
   await page.getByTestId('deploy.recipe.source.upload').click();
   // The server fetches nothing then: no repository to name, and the hint says what goes up.
@@ -275,7 +281,7 @@ test('checks run on the server and offer Break lock… for an abandoned lock', a
 
 test('the recipe refuses a worker or cron line its file would read as something else', async ({ page }) => {
   await openDeploy(page);
-  await showTab(page, 'recipe');
+  await editRecipe(page);
   await page
     .getByTestId('deploy.recipe.workers.staging')
     .fill('queue 2 php artisan queue:work --queue=high #fast');

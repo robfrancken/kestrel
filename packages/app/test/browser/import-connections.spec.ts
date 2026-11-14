@@ -73,23 +73,21 @@ test('imports TablePlus connections with the keyboard alone', async ({ page }, t
 });
 
 // ROB-130: an app kept where the system asks first is imported from a file the user chooses, and an app found but
-// unreadable says why. The first run lists the apps; once there are connections, the start page's ··· menu opens the
-// wizard, which lists them (UI-4a).
+// unreadable says why. The first run's Bring them in opens the wizard, which lists the apps (UI-12); once there are
+// connections, the start page's ··· menu opens it (UI-4a).
 test('the first run imports from Sequel Ace through a chosen file, and the wizard says why Beekeeper Studio is unavailable', async ({
   page,
 }, testInfo) => {
   const errors: string[] = [];
   await openApp(page, app, { scenario: 'empty', errors });
-  const chooseFile = page.getByTestId('connections.import.app.sequelAce.chooseFile');
+  await page.getByTestId('connections.firstRun.import').click();
+  const chooseFile = page.getByTestId('import-connections.source.sequelAce');
   await expect(chooseFile).toHaveText('Import from Sequel Ace…');
-  // The panel shows all its rows: squeezed by the page, it clipped them and their buttons took no clicks.
-  const panel = page.getByTestId('connections.import');
-  expect(await panel.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
-  await chooseFile.click();
-  // In the browser the import dialog is a path prompt; the wizard behind it says where the file usually is.
+  // The wizard says where the file usually is; in the browser the import dialog is a path prompt.
   await expect(page.getByTestId('import-connections.source.sequelAce.hint')).toContainText(
     'com.sequel-ace.sequel-ace',
   );
+  await chooseFile.click();
   await page.getByTestId('shell.dialog.input').fill('/Users/ada/Favorites.plist');
   await page.screenshot({ path: testInfo.outputPath('import-choose-file.png') });
   await page.getByTestId('shell.dialog.confirm').click();

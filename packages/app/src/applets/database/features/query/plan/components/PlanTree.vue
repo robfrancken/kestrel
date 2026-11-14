@@ -172,6 +172,7 @@ const percent = (node: ExplainNode): string => `${Math.round(share(node, measure
         tabindex="0"
         class="focus-visible:ring-ring h-full min-h-0 overflow-auto text-sm outline-none focus-visible:ring-1 focus-visible:ring-inset"
         :aria-label="t('query.plan.tree.label')"
+        :style="{ scrollPaddingTop: `${ROW}px` }"
         :aria-rowcount="rows.length + 1"
         :aria-activedescendant="cursorRow ? rowId(cursorRow.node.id) : undefined"
         data-testid="query.plan.tree"

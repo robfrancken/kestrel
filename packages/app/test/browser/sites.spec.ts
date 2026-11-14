@@ -45,7 +45,8 @@ async function openSites(
   if (options.project) {
     await page.getByTestId('projects.picker.trigger').click();
     const item = page.getByTestId(`projects.picker.project.${options.project}`);
-    const name = (await item.innerText()).trim();
+    // The item's name, not the badge beside it (a broken project file says so).
+    const name = (await item.locator('[translate="no"]').innerText()).trim();
     await item.click();
     // The environment switcher shows only when there is a choice (not for broken), so the Project's name says the pick took.
     await expect(page.getByTestId('projects.switcher.name')).toHaveText(name);

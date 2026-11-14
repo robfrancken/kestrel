@@ -141,7 +141,8 @@ function pick(value: unknown): void {
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col gap-3 px-4 py-3" data-testid="sites.logs">
+  <!-- The log keeps room for a few lines: a window too short for them scrolls the tab instead. -->
+  <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3" data-testid="sites.logs">
     <div class="flex shrink-0 flex-wrap items-center gap-2">
       <CommonToggleGroup
         type="single"
@@ -223,7 +224,7 @@ function pick(value: unknown): void {
         </CommonButton>
       </span>
     </div>
-    <CommonCard class="flex min-h-0 flex-1 flex-col gap-0 overflow-hidden p-0">
+    <CommonCard class="flex min-h-40 flex-1 flex-col gap-0 overflow-hidden p-0">
       <div
         ref="scroller"
         role="log"

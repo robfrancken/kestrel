@@ -240,7 +240,8 @@ async function rename(account: DbPrincipal): Promise<void> {
           @set="(parameter, value) => stageSetting(tab, refOf(principal!), parameter, value)"
         />
       </CommonTabsContent>
-      <CommonTabsContent value="privileges" class="flex min-h-0 flex-1 flex-col p-3">
+      <!-- The matrix keeps room for a few rows: a window too short for them scrolls the tab instead. -->
+      <CommonTabsContent value="privileges" class="flex min-h-0 flex-1 flex-col overflow-y-auto p-3">
         <ErrorBlock
           v-if="tab.scopeError.value"
           :error="tab.scopeError.value"
