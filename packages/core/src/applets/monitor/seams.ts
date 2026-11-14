@@ -1,8 +1,6 @@
 import type {
   MonitorAccess,
   MonitorDisk,
-  MonitorLogKind,
-  MonitorLogLevel,
   MonitorPackageFamily,
   MonitorPendingUpdate,
   MonitorService,
@@ -13,10 +11,11 @@ import type { SshSession } from '@suite/ssh';
 import type { ServerApp } from '#core/servers/server-apps';
 import type { DiscoveredLogSource } from './store';
 
-// Monitor applet design §7: the seams between 16.3 (the remote reads), 16.4 (the log parsers) and 16.5 (this service),
-// so the three are built in parallel. §7 fixes the methods; the data shapes below are what this service consumes,
-// written as close to the contract's types as the reads allow. 16.3 and 16.4 implement them; the service's tests use
-// fakes. Every value here is already checked and capped by the reader: the service stores it as it comes.
+// Monitor applet design §7: the seam between 16.3 (the remote reads) and 16.5 (this service), so the two are built in
+// parallel. §7 fixes the methods; the data shapes below are what this service consumes, written as close to the
+// contract's types as the reads allow. 16.3 implements them; the service's tests use fakes. Every value here is
+// already checked and capped by the reader: the service stores it as it comes. The log pipeline's seam (16.4) is
+// packages/core/src/logs/types.ts, which the service imports.
 
 /** What the login can read (§4.2), from the access check. */
 export interface AccessRead extends Omit<MonitorAccess, 'helper'> {
@@ -101,44 +100,4 @@ export interface MonitorRemote {
     signal?: AbortSignal,
   ): Promise<UpdatesRead>;
   discover(session: SshSession, apps: ServerApp[], signal?: AbortSignal): Promise<DiscoveryRead>;
-}
-
-/** One parsed line (§4.5), before redaction. `at` null: the line had no readable time. */
-export interface ParsedEntry {
-  at: number | null;
-  level: MonitorLogLevel;
-  message: string;
-  detail: string | null;
-  /** An access line: its status and response time, for the request metrics. */
-  http?: { status: number; seconds: number | null };
-  /** An sshd login (auth.log): for newLoginAddress. */
-  login?: { user: string; address: string; accepted: boolean };
-}
-
-/** A parser's state across chunks: an entry still open at the end of one (a stack trace). Opaque to the service. */
-export type ParserCarry = Readonly<Record<string, unknown>>;
-
-export interface ParseContext {
-  year: number;
-  offsetMinutes: number;
-  appRoot: string | null;
-}
-
-/** An error line's group (§4.5): `key` is 32 hex characters. */
-export interface Fingerprint {
-  key: string;
-  title: string;
-  culprit: string | null;
-  release: string | null;
-}
-
-export interface LogPipeline {
-  parse(
-    kind: MonitorLogKind,
-    text: string,
-    carry: ParserCarry | null,
-    ctx: ParseContext,
-  ): { entries: ParsedEntry[]; carry: ParserCarry | null };
-  redact(entry: ParsedEntry, kind: MonitorLogKind): ParsedEntry;
-  fingerprint(entry: ParsedEntry, kind: MonitorLogKind, appRoot: string | null): Fingerprint | null;
 }
