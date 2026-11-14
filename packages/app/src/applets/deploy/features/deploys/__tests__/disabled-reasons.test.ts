@@ -165,23 +165,6 @@ describe('the Recipe tab', () => {
   });
 });
 
-describe('the Logs tab', () => {
-  it('asks for a log to show once none is, and stops asking when one is', async () => {
-    app = await mountDeploy();
-    await showDeploy(app, 'deploy.target.staging');
-    await showTab('logs');
-    await click('deploy.logs.segment.app');
-    await until(() => byTestId('deploy.logs.source.app')?.getAttribute('aria-checked') === 'true');
-    await click('deploy.logs.source.app');
-    await until(() => disabled('deploy.logs.follow'));
-    expect(reason('deploy.logs.disabledReason')).toContain('Pick a log below to follow it');
-    expect(reasonOf('deploy.logs.follow')).toBe('Pick a log below to follow it or load its earlier lines.');
-    await click('deploy.logs.source.app');
-    await until(() => !disabled('deploy.logs.follow'));
-    expect(reason('deploy.logs.disabledReason') ?? '').not.toContain('Pick a log');
-  });
-});
-
 describe('the .env editor', () => {
   it('says there is nothing to save until a key changes', async () => {
     app = await mountDeploy();

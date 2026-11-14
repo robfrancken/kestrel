@@ -5,14 +5,13 @@ import {
   type ProvisionModuleId,
   type ProvisionPlan,
   type ProvisionProfile,
-  type ServerAuditFinding,
   type SshPublicKeyIssue,
   type SuiteError,
 } from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { ref, shallowRef } from 'vue';
 
-import { modulePatch, type FixPatch } from '../composables/audit';
+import { modulePatch, type FixPatch } from '../composables/fix';
 import { attempt, servers } from '../composables/context';
 import {
   draftOf,
@@ -30,16 +29,11 @@ import { useProvisionRunsStore } from './runs';
 // lives while the tab shows it: Discard, or leaving the Server, drops it on the core, and the form stays as it was.
 // Provision sends the hash of the plan on screen, the `provision` rung asks, and the run then shows in the tab; a
 // PREVIEW_REQUIRED answer, or a plan past its 15 minutes, swaps Provision for Plan again. A run that stopped plans its
-// profile again from the run view. Nothing here starts a job by itself. The Audit tab's Fix (deploy Phase 4 plan §3.3)
-// sets the finding's fields in the form, once it is there, and names the finding above it; the user plans as ever.
+// profile again from the run view. Nothing here starts a job by itself. A finding's Fix in {applet.monitor}
+// (deploy.openServer's `fix`) sets its module's fields in the form, once it is there, and names the module above it;
+// the user plans as ever.
 // A Server linked to Project environments plans in the one chosen (WP 15.19), else in its own tag: the plan's hash
 // covers that context, so a plan for another choice is another plan, approved again.
-
-/** A finding's fix from the Audit tab: the fields it sets in the form. */
-export interface AuditFix {
-  finding: ServerAuditFinding;
-  patch: FixPatch;
-}
 
 export const useProvisionStore = defineStore('deploy.server.provision', () => {
   const serverId = shallowRef<string | null>(null);
@@ -62,9 +56,10 @@ export const useProvisionStore = defineStore('deploy.server.provision', () => {
   const busy = shallowRef(false);
   /** The profile the plan on screen was made from, for Plan again. */
   let planned: ProvisionProfile | null = null;
-  /** The audit finding whose fix the form shows, and the fields still to set once the check made the form. */
-  const fromAudit = shallowRef<ServerAuditFinding | null>(null);
-  /** The module a finding's Fix in {applet.monitor} names (deploy.openServer's `fix`), shown above the form. */
+  /**
+   * The module a finding's Fix in {applet.monitor} names (deploy.openServer's `fix`), shown above the form, and the
+   * fields still to set once the check made the form.
+   */
   const fromMonitor = shallowRef<ProvisionModuleId | null>(null);
   let pending: FixPatch | null = null;
 
@@ -98,20 +93,11 @@ export const useProvisionStore = defineStore('deploy.server.provision', () => {
     pending = null;
   }
 
-  /** The Audit tab's Fix: the form, with `found`'s fields set. A plan on screen goes; nothing is planned or applied. */
-  function fix(id: string, found: AuditFix): void {
-    if (!shows(id)) void show(id);
-    discard();
-    [fromAudit.value, fromMonitor.value] = [found.finding, null];
-    pending = { ...pending, ...found.patch };
-    setPending();
-  }
-
-  /** A finding's Fix in {applet.monitor}: the form, with `module`'s fields set, as the Audit tab's Fix does. */
+  /** A finding's Fix in {applet.monitor}: the form, with `module`'s fields set. A plan goes; nothing is applied. */
   function fixModule(id: string, module: ProvisionModuleId): void {
     if (!shows(id)) void show(id);
     discard();
-    [fromAudit.value, fromMonitor.value] = [null, module];
+    fromMonitor.value = module;
     pending = { ...pending, ...modulePatch(module) };
     setPending();
   }
@@ -216,7 +202,7 @@ export const useProvisionStore = defineStore('deploy.server.provision', () => {
     serverId.value = null;
     [check.value, checkError.value, draft.value, invalid.value] = [null, null, null, null];
     [paste.value, keyIssue.value, checking.value, busy.value] = ['', null, false, false];
-    [fromAudit.value, fromMonitor.value, pending, context.value] = [null, null, null, null];
+    [fromMonitor.value, pending, context.value] = [null, null, null];
   }
 
   return {
@@ -232,7 +218,6 @@ export const useProvisionStore = defineStore('deploy.server.provision', () => {
     context,
     stale,
     busy,
-    fromAudit,
     fromMonitor,
     show,
     recheck,
@@ -243,7 +228,6 @@ export const useProvisionStore = defineStore('deploy.server.provision', () => {
     planFrom,
     apply,
     discard,
-    fix,
     fixModule,
     hide,
   };

@@ -4,8 +4,9 @@ Deploy Phase 2 plan §3.1–§3.5, PRs 14 and 15 (WP 15.15a, 15.15b): a saved Se
 read-only probe, each section shows what {applet.deploy} manages there with its drift, Activity lists the Server's
 jobs, and every change goes through Review changes. Deploy Phase 3 plan §3.8, PR 7 (WP 15.19a) adds the Provision tab,
 and PR 8 (WP 15.19b) its runs, their history and the deploy user's Server. Deploy Phase 4 plan §3.3, PR 6 (WP 15.24)
-adds the Audit tab, and §3.4, PR 8 (WP 15.25) the Backups tab. It talks only to `deploy.servers.*`, `deploy.changes.*`,
-`deploy.jobs.*`, `deploy.provision.*`, `deploy.audit.*`, `deploy.backups.list`, `deploy.recipe.get` (read-only),
+adds the Audit tab, now a link card into {applet.monitor}'s Security tab (MON-30, D16), and §3.4, PR 8 (WP 15.25) the
+Backups tab. It talks only to `deploy.servers.*`, `deploy.changes.*`, `deploy.jobs.*`, `deploy.provision.*`,
+`deploy.backups.list`, `deploy.recipe.get` (read-only),
 `servers.get`,
 `servers.list` and `servers.create` (the deploy user's record, with nothing secret). It never sees a secret, never
 takes a sudo password, and starts nothing on arrival: Apply and Provision change a Server only after their rung asks,
@@ -42,10 +43,9 @@ the navigation: the sidebar's Servers group runs `deploy.openServer`, its UI sto
   `context` (its timeline and rung); the default is the Server's own tag, sent as no context. The hash covers the
   context, so another choice is another plan to approve.
   Discard, or leaving the Server, discards the plan on the core.
-- `stores/audit.ts`: the Audit tab. `deploy.audit.last` when the tab first shows; `deploy.audit.run` only on Run audit
-  (read-only, on the Server and here). Fix closes a provisioning run on screen, sets the finding's fields in the
-  Provision form (`stores/provision.ts`'s `fix`, which names the finding above the form) and shows the Provision tab.
-  Nothing is planned or applied: the user does that there.
+- A finding's Fix in {applet.monitor} runs `deploy.openServer { serverId, fix }`: `ServerView` closes a provisioning
+  run on screen, sets the module's fields in the Provision form (`stores/provision.ts`'s `fixModule`, which names the
+  module above the form) and shows the Provision tab. Nothing is planned or applied: the user does that there.
 - `stores/backups.ts`: the Backups tab's listing (`deploy.backups.list`, read-only), read when the tab shows and again
   when a job on the Server ends. Its changes go through `stores/changes.ts` like every other section's.
 - `stores/runs.ts`: the Server's provisioning runs from this machine (`deploy.provision.list`, kept current by
@@ -55,8 +55,8 @@ the navigation: the sidebar's Servers group runs `deploy.openServer`, its UI sto
   **Save a server** creates the deploy user's record from the provisioning login's (`servers.create`).
 - `stores/page.ts` also keeps the other saved Servers on the same machine (`servers.list`, `isSameMachine`, another
   user, root's first), so a deploy user's page names the record to use for server changes instead of the sudo hint.
-- `composables/audit.ts`: the fields each finding's Fix sets (root login off, or keys only when root is the login;
-  unattended upgrades; fail2ban; none for the ssh and firewall modules, which every plan runs) and each severity's tone.
+- `composables/fix.ts`: the fields a module's Fix sets (unattended upgrades; fail2ban; none for the ssh, firewall and
+  other modules, which every plan runs as they are).
 - `composables/backups.ts`: the backup form as typed, the install request it makes (read with the contract's
   `BackupChangeRequestSchema`, so each bad field is named, and a new backup can't take another's name), the form for a
   backup the Server has, the engine the probe found, and a dump's size.
@@ -112,10 +112,7 @@ the navigation: the sidebar's Servers group runs `deploy.openServer`, its UI sto
   destructive rung), each through Review changes. `BackupForm` adds or edits one (the name stays when editing): each
   value is checked on its field once changed or on Review, and there is no field for a password, since dumps log in by
   socket or peer authentication. Without root or passwordless sudo the section says what to add and reads nothing.
-- `AuditTab`: Run audit, the last audit's time, what a partial audit left out (with the sudoers hint), each finding with
-  its severity, what it means and **Fix in <module>** when a provisioning module fixes it, then the listening ports,
-  the admin groups' members and whether sudo asks them for a password, and the security updates waiting. Subjects,
-  addresses, process and user names are the Server's own text: they render as text nodes.
+- `AuditTab`: a link card into {applet.monitor}'s Security tab, the audit's one home (`deploy.audit.*` stays served).
 
 ## Not yet
 

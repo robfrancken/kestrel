@@ -52,18 +52,14 @@ window keeps its choice (environment, sub-tab, open run) in `applets.deploy.data
   on screen.
   A `PREVIEW_REQUIRED` apply drops the plan for Plan again; a `PREVIEW_REQUIRED` workflow write reads the status again.
   `composables/frames.ts`: the failed tail's PHP stack frames (`…/releases/<id>/app/X.php:42`, `… line 42`), matched
-  by a strict pattern and linked only under the run's own release folder. `composables/logs.ts`: the Logs tab's lines
-  (deploy Phase 4 plan §3.2), at most 5,000 a source, ANSI codes, control and bidi characters stripped once more, and
-  the shown sources merged by time with the deploy markers from the Server's history (each deploy's start and finish
-  after the first line, and the one live when it was written). `composables/logs-view.ts`: the tab's sources, the
-  ones on screen (at most four) and their follows, which start only on Follow and stop when the tab goes away, a
-  source is hidden or Follow is pressed again; a follow that ran out of time offers Keep following.
+  by a strict pattern and linked only under the run's own release folder.
 - `components/`: the workbench, sidebar (environments with their state in words, then saved Servers, then Add a
   server), target view (toolbar, empty states, recipe approval, and the tabs Overview, Releases, Recipe, Checks, Logs
   and Push to deploy; UI design pass, boards OrbEnv to OrbCI), the `.env` page its ··· menu opens (`EnvPage.vue`),
   run view (step list, each Server's leg with Roll back all, smoke checks for a run that succeeded, plan panel, log),
-  the Deploy sheet. The Logs tab switches between Deploys (`LogsDeploys.vue`: a finished run's steps, read only),
-  The app and nginx. `SmokeChecks.vue` is the run view's section and part of the Checks tab (with the environment's
+  the Deploy sheet. The Logs tab shows Deploys (`LogsDeploys.vue`: a finished run's steps, read only); the app's and
+  nginx's logs have one home, {applet.monitor}'s Logs tab (MON-30, D16), and a link card leads there (`deploy.logs.*`
+  stays served). `SmokeChecks.vue` is the run view's section and part of the Checks tab (with the environment's
   recent runs): the
   recipe's checks, Run on the press only, each result as text, and Roll back… after a failure, which opens Releases.
   Server text (log lines, SQL, check details, the failed

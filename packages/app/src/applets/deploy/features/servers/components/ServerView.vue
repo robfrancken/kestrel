@@ -21,7 +21,6 @@ import { formatDateTime } from '#app/shared/dates';
 import type { TabOf } from '#app/shell/types';
 import type { ServerPagePayload } from '../feature';
 import { useChangesOff } from '../composables/changes-off';
-import { useAuditStore } from '../stores/audit';
 import { useBackupsStore } from '../stores/backups';
 import { useChangesStore } from '../stores/changes';
 import { useHeartbeatsStore } from '../stores/heartbeats';
@@ -59,7 +58,6 @@ const jobs = useJobsStore();
 const changes = useChangesStore();
 const provision = useProvisionStore();
 const runs = useProvisionRunsStore();
-const audit = useAuditStore();
 const backups = useBackupsStore();
 const heartbeats = useHeartbeatsStore();
 
@@ -103,7 +101,6 @@ watch(
 onBeforeUnmount(() => {
   changes.discard();
   provision.hide();
-  audit.hide();
   backups.hide();
   heartbeats.hide();
   runs.reset();

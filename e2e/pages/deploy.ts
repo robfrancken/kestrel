@@ -128,10 +128,19 @@ export class DeployApplet {
     await this.page.getByTestId('deploy.checks.passed.toggle').click({ timeout: 60_000 });
   }
 
-  /** Logs → The app or nginx (board OrbLogs); the tab opens on Deploys. */
-  async logs(view: 'app' | 'nginx' = 'app'): Promise<void> {
+  /**
+   * Logs → the link card into {applet.monitor}'s Logs tab, the server logs' one home (MON-30): the tab itself shows
+   * this computer's deploys, step by step.
+   */
+  async openLogsInMonitor(): Promise<void> {
     await this.tab('logs');
-    await this.page.getByTestId(`deploy.logs.segment.${view}`).click();
+    await this.page.getByTestId('deploy.logs.openMonitor').click();
+  }
+
+  /** The Server page's Audit tab → the link card into {applet.monitor}'s Security tab, the audit's one home (MON-30). */
+  async openAuditInMonitor(): Promise<void> {
+    await this.serverTab('audit');
+    await this.page.getByTestId('deploy.audit.openMonitor').click();
   }
 
   /**

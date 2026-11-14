@@ -1,6 +1,4 @@
 import { brand } from '@suite/brand';
-import { DEPLOY_FINAL_STATES, type DeployRunState } from '@suite/contracts';
-import type { CoreClient } from '@suite/rpc';
 
 import { test as base, expect, reloadApp } from '../fixtures/app';
 import { pagesFor } from '../pages';
@@ -11,6 +9,7 @@ import {
   releasesSection,
   seedDeployProject,
 } from '../seed/deploy';
+import { firstCheckDone } from '../seed/monitor';
 import { stubMessageBoxes } from './helpers';
 
 // Deploy Phase 4's cross-feature e2e scenarios (deploy Phase 4 plan §6 PR 12), each a flow that crosses two features
@@ -19,10 +18,10 @@ import { stubMessageBoxes } from './helpers';
 //
 // - Smoke checks (DEPLOY-38): a failing check's Roll back… leads into the rollback of the release before, which only
 //   its own approval runs.
-// - Logs (DEPLOY-39): Follow keeps following while a deploy started elsewhere changes the environment's run.
-// - The audit (DEPLOY-40): it reads server-lab as root and changes nothing; Fix opens the Provision tab, which plans
-//   nothing by itself. server-lab has no systemd, so Provision stops at that precondition and the form Fix fills isn't
-//   shown there.
+// - The audit (DEPLOY-40, MON-30): deploy.audit.* still reads server-lab as root and changes nothing; its one home is
+//   {applet.monitor}'s Security tab, which the Audit tab's link card opens, and a hardening finding's Fix there opens the
+//   Provision tab, which plans nothing by itself. server-lab has no systemd, so Provision stops at that precondition
+//   and the form Fix fills isn't shown there. The server logs' one home is {applet.monitor} too: deploy-logs.spec.ts.
 //
 // - Heartbeats (DEPLOY-42): a URL set again after Review changes refuses Apply until the change set is reviewed again,
 //   and only the URL's host is ever shown. Planning an install checks no systemd and no curl on the server (only root
@@ -65,8 +64,6 @@ const test = base.extend<{ server: DeployServer; lab: DeployServer }>({
   },
 });
 
-const quote = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`;
-
 /** A Project whose staging is server-lab, deployed to by no test here: for the Server page's tabs. */
 const labProject = (lab: DeployServer): Parameters<typeof seedDeployProject>[2] => ({
   deploy: {
@@ -75,25 +72,6 @@ const labProject = (lab: DeployServer): Parameters<typeof seedDeployProject>[2] 
   },
   servers: ['server-lab'],
 });
-
-/** Appends `text` to the live release's laravel.log, as `[<now, UTC>] production.<text>`. */
-async function log(server: DeployServer, text: string): Promise<void> {
-  const folder = `${server.path('staging')}/current/storage/logs`;
-  await server.sh(
-    `mkdir -p ${quote(folder)} && printf '[%s] production.%s\\n' "$(date -u '+%Y-%m-%d %H:%M:%S')" ${quote(text)} ` +
-      `>> ${quote(`${folder}/laravel.log`)}`,
-  );
-}
-
-/** Waits for a run the test started through the core to reach `state`. */
-async function runReaches(core: CoreClient, deployId: string, state: DeployRunState): Promise<void> {
-  await expect
-    .poll(async () => (await core.deploy.runs.get({ deployId })).state, {
-      timeout: 180_000,
-      intervals: [1000],
-    })
-    .toBe(state);
-}
 
 test.describe('smoke checks and the rollback on php-app', () => {
   test.use({ requires: ['php-app'] });
@@ -166,107 +144,49 @@ test.describe('smoke checks and the rollback on php-app', () => {
   );
 });
 
-test.describe('logs on php-app', () => {
-  test.use({ requires: ['php-app'] });
-
-  test(
-    'Follow keeps following the app log while a deploy started elsewhere runs its steps',
-    { tag: ['@DEPLOY-39'] },
-    async ({ page, core, pick, server }) => {
-      test.setTimeout(420_000);
-      await server.prepareShared('staging');
-      const project = await seedDeployProject(core, pick, { deploy: releasesSection(server, {}) });
-      const staging = { projectId: project.projectId, environmentKey: 'staging' };
-      await reloadApp(page);
-      const { deploy } = pagesFor(page);
-      await deploy.show(project.projectId);
-      await deploy.openTarget('staging');
-      await deploy.allowRecipe();
-      await deploy.startDeploy();
-      await deploy.expectPlan();
-      await deploy.approve();
-      await deploy.expectState('Succeeded');
-      await deploy.back();
-      await deploy.logs();
-
-      const view = page.getByTestId('deploy.logs.view');
-      const follow = page.getByTestId('deploy.logs.follow');
-      /** Appends `text` until the view shows it: a follow that has stopped never does. */
-      const followed = async (text: string) =>
-        expect
-          .poll(
-            async () => {
-              await log(server, text);
-              return (await view.textContent()) ?? '';
-            },
-            { timeout: 30_000, intervals: [1000] },
-          )
-          .toContain(`production.${text}`);
-      await follow.click();
-      await expect(follow).toHaveAttribute('aria-pressed', 'true');
-      await followed('INFO: before the deploy');
-
-      // Another window (the test's own client) deploys again: each of its steps changes the environment's run, which
-      // this window hears (the sidebar says so), and none of them reloads the tab or stops its follow.
-      const { deployId } = await core.deploy.start(staging);
-      await runReaches(core, deployId, 'awaitingApproval');
-      await expect(deploy.sidebarTarget('staging')).toContainText('Waiting for approval');
-      await expect(follow).toHaveAttribute('aria-pressed', 'true');
-      await followed('INFO: after the deploy’s steps');
-
-      // Its end changes the run once more: still following.
-      await core.deploy.cancel({ deployId });
-      await expect
-        .poll(async () => DEPLOY_FINAL_STATES.includes((await core.deploy.runs.get({ deployId })).state), {
-          timeout: 60_000,
-        })
-        .toBe(true);
-      await expect(follow).toHaveAttribute('aria-pressed', 'true');
-      await followed('INFO: after the deploy ended');
-    },
-  );
-});
-
 test.describe('the audit on server-lab', () => {
   test.use({ requires: ['server-lab'] });
 
   test(
-    'reads server-lab as root and changes nothing; Fix opens the Provision tab, which plans nothing by itself',
-    { tag: ['@DEPLOY-40'] },
+    'deploy.audit.* reads server-lab and changes nothing; the Audit tab leads to {applet.monitor}, whose Fix plans nothing',
+    { tag: ['@DEPLOY-40', '@MON-30'] },
     async ({ page, core, pick, lab }) => {
-      test.setTimeout(180_000);
+      test.setTimeout(240_000);
       const project = await seedDeployProject(core, pick, labProject(lab));
-      await reloadApp(page);
-      const { deploy } = pagesFor(page);
-      await deploy.show(project.projectId);
-      await deploy.openServer(project.serverId);
-      await deploy.serverTab('audit');
+      const serverId = project.serverId;
 
-      // Nothing runs when the tab opens: there is no audit until Run audit.
-      await expect(page.getByTestId('deploy.audit.empty')).toBeVisible({ timeout: 30_000 });
-      expect(await core.deploy.audit.last({ serverId: project.serverId })).toBeNull();
-      await page.getByTestId('deploy.audit.run').click();
-      await expect(page.getByTestId('deploy.audit.at')).toBeVisible({ timeout: 90_000 });
-
-      // The login has passwordless sudo, so nothing was left out: sshd's own settings were read (server-lab takes
-      // passwords and refuses root), and so was what isn't installed (no ufw, unattended upgrades or fail2ban).
-      const finding = (id: string) =>
-        page.locator(`[data-testid^="deploy.audit.finding."][data-finding="${id}"]`);
-      await expect(page.getByTestId('deploy.audit.partial')).toHaveCount(0);
-      await expect(finding('passwordLogin')).toHaveAttribute('data-severity', 'high');
-      await expect(finding('firewallOff')).toHaveAttribute('data-severity', 'high');
-      await expect(finding('noUnattendedUpgrades')).toHaveAttribute('data-severity', 'medium');
-      await expect(finding('noFail2ban')).toHaveAttribute('data-severity', 'low');
-      await expect(finding('rootLogin')).toHaveCount(0);
-      const kept = await core.deploy.audit.last({ serverId: project.serverId });
-      expect(kept?.partial).toBe(false);
-      expect(kept?.findings.map((found) => found.id)).toEqual(
+      // deploy.audit.* stays served. The login has passwordless sudo, so nothing was left out: sshd's own settings
+      // were read (server-lab takes passwords and refuses root), and so was what isn't installed (no ufw, unattended
+      // upgrades or fail2ban).
+      expect(await core.deploy.audit.last({ serverId })).toBeNull();
+      const audit = await core.deploy.audit.run({ serverId });
+      expect(audit.partial).toBe(false);
+      expect(audit.findings.map((found) => found.id)).toEqual(
         expect.arrayContaining(['passwordLogin', 'firewallOff', 'noUnattendedUpgrades', 'noFail2ban']),
       );
+      expect(audit.findings.map((found) => found.id)).not.toContain('rootLogin');
+      expect((await core.deploy.audit.last({ serverId }))?.auditedAt).toBe(audit.auditedAt);
 
-      // Fix opens Provision for the user to plan there. It plans and applies nothing: here Provision stops at its
-      // systemd precondition, and nothing was installed.
-      await finding('noFail2ban').locator('[data-testid$=".fix"]').click();
+      // The audit's one home is {applet.monitor}'s Security tab, for a watched server: its hardening, read with the first
+      // check's updates.
+      await core.monitor.servers.watch({ serverId });
+      await firstCheckDone(core, serverId);
+      await expect
+        .poll(async () => (await core.monitor.hardening.list({ serverId })).checkedAt, { timeout: 120_000 })
+        .not.toBeNull();
+      await reloadApp(page);
+      const { deploy, monitor } = pagesFor(page);
+      await deploy.show(project.projectId);
+      await deploy.openServer(serverId);
+      await deploy.openAuditInMonitor();
+      await expect(monitor.header).toBeVisible();
+      await monitor.tab('security');
+      await expect(monitor.hardeningRow('noFail2ban')).toBeVisible();
+      await expect(monitor.hardeningRow('firewallOff')).toBeVisible();
+
+      // Fix opens {applet.deploy}'s Provision tab for the user to plan there. It plans and applies nothing: here
+      // Provision stops at its systemd precondition, and nothing was installed.
+      await monitor.fixHardening('noFail2ban');
       await expect(page.getByTestId('deploy.server.tabs.provision')).toHaveAttribute('data-state', 'active');
       await expect(deploy.precondition('systemd')).toHaveAttribute('data-status', 'fail', {
         timeout: 30_000,
