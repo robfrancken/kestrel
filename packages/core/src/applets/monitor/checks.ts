@@ -158,6 +158,7 @@ export async function runChecks(rt: ServerRuntime, input: CheckInput, deps: Chec
         access,
         sources: sources.map((s) => ({ source: s, cursor: s.cursor })),
         budgetBytes: input.shown || kinds.has('logs') ? 4 * MIB : MIB,
+        pinned: prefs.pinnedUnits,
       },
       signal,
     );

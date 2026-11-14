@@ -109,6 +109,7 @@ describe('the remote reads', () => {
         source('odd', 'file', '/etc/app/../shadow'),
       ],
       budgetBytes: 1024 * 1024,
+      pinned: [],
     });
     expect(read.health).toMatchObject({ load1: 0.52, procs: 311, serverTime: 1_794_124_800_000 });
     expect(read.services[0]).toMatchObject({ id: 'nginx.service', state: 'running' });
@@ -145,6 +146,7 @@ describe('the remote reads', () => {
       access: read,
       sources: [source('j', 'journal', 'nginx.service')],
       budgetBytes: 1024,
+      pinned: [],
     });
     await remote.updates(session, 'apt', read);
     await remote.discover(session, []);
