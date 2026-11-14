@@ -20,6 +20,8 @@ import { useI18n } from 'vue-i18n';
 import { useNow } from '#app/shell/components/home/age';
 import { useShell } from '#app/shell/use-shell';
 import { ago, bytes } from '#app/applets/monitor/shared/look';
+import PlanDialog from '#app/applets/monitor/shared/PlanDialog.vue';
+import { unitOf, useUpkeep } from '../composables/upkeep';
 import { useMonitorServerStore } from '../stores/server';
 
 // A server's Services tab (monitor applet design §5.3, MON-6; board PulsarServices): one list card per group (Web,
@@ -112,6 +114,19 @@ async function unpin(service: MonitorService): Promise<void> {
   await ctx.core.monitor.services.pin({ serverId: props.server.serverId, unit: service.id, pinned: false });
   open.value = null;
   await store.refresh();
+}
+
+// Restart… (§4.9, MON-34): a systemd service needrestart lists as running an old library, as a plan behind the confirm
+// gate; the core refuses any other (`unitNotRestartable`), so only those offer it.
+const upkeep = useUpkeep(() => props.server.serverId);
+const { planOpen, make, apply, onStarted } = upkeep;
+function restartable(service: MonitorService): boolean {
+  const listed = store.updates?.needsRestart.services ?? [];
+  return service.kind === 'systemd' && listed.some((name) => unitOf(name) === unitOf(service.id));
+}
+function restart(service: MonitorService): void {
+  open.value = null;
+  upkeep.open({ area: 'restart', units: [unitOf(service.id)] });
 }
 </script>
 
@@ -217,6 +232,13 @@ async function unpin(service: MonitorService): Promise<void> {
             {{ t(open.watched ? 'monitor.services.watchedYes' : 'monitor.services.watchedNo') }}
           </dd>
         </dl>
+        <p
+          v-if="restartable(open)"
+          class="text-text-2 m-0 px-4 text-sm"
+          data-testid="monitor.services.sheet.oldLibraries"
+        >
+          {{ t('monitor.services.oldLibraries') }}
+        </p>
         <CommonSheetFooter class="flex-row justify-end gap-2">
           <CommonButton
             v-if="open.pinned"
@@ -224,6 +246,13 @@ async function unpin(service: MonitorService): Promise<void> {
             data-testid="monitor.services.sheet.unpin"
             @click="unpin(open)"
             >{{ t('monitor.services.unpin') }}</CommonButton
+          >
+          <CommonButton
+            v-if="restartable(open)"
+            variant="secondary"
+            data-testid="monitor.services.sheet.restart"
+            @click="restart(open)"
+            >{{ t('monitor.services.restart') }}</CommonButton
           >
           <CommonButton
             :disabled="open.logSourceIds.length === 0"
@@ -235,5 +264,14 @@ async function unpin(service: MonitorService): Promise<void> {
         </CommonSheetFooter>
       </CommonSheetContent>
     </CommonSheet>
+    <PlanDialog
+      v-model:open="planOpen"
+      area="restart"
+      :server-id="server.serverId"
+      :server-name="server.name"
+      :make="make"
+      :apply="apply"
+      @started="onStarted"
+    />
   </div>
 </template>

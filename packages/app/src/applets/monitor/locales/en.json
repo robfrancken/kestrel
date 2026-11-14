@@ -50,6 +50,109 @@
       "endOfLife": "Past its end of life",
       "hardening": "A new hardening finding",
       "rebootFailed": "A reboot didn’t come back cleanly"
+    },
+    "plan": {
+      "title": {
+        "updates": "Apply security updates on {server}",
+        "reboot": "Reboot {server}",
+        "restart": "Restart services on {server}",
+        "watcher": "The watcher on {server}"
+      },
+      "description": {
+        "updates": "Exactly what will install, at the versions apt simulated. Hand-edited config files are kept.",
+        "reboot": "The server restarts a minute after you approve, and you can cancel it until then. {brand} then waits for it to come back and checks it.",
+        "restart": "Each service restarts so it loads the updated libraries.",
+        "watcher": "The watcher keeps checking while {brand} is closed. It runs as the monitor login, never as root."
+      },
+      "planning": "Planning on the server",
+      "new": "new",
+      "security": "Security",
+      "refreshed": "Package lists refreshed {ago}",
+      "kernel": "Comes back with kernel",
+      "stops": "Stops",
+      "siblings": "{servers} serve the same environment: reboot them one at a time.",
+      "units": "Restarts",
+      "watcherAction": {
+        "install": "Installs the watcher, its timer and its config.",
+        "apply": "Updates the watcher’s config to the app’s rules and channels.",
+        "remove": "Removes the watcher, its timer and its config. Its channel secrets go too."
+      },
+      "approve": {
+        "updates": "Apply updates…",
+        "reboot": "Reboot…",
+        "restart": "Restart…",
+        "watcher": {
+          "install": "Install…",
+          "apply": "Update…",
+          "remove": "Remove…"
+        }
+      },
+      "discard": "Discard",
+      "again": "Plan again",
+      "close": "Close",
+      "showJob": "Show job",
+      "expired": "This plan expired. Plan again to see it as it is now.",
+      "changed": "The server changed since this plan. Plan again to see it as it is now.",
+      "started": "It runs as a job in {applet.deploy}’s engine.",
+      "job": "Job",
+      "jobState": {
+        "started": "Started",
+        "running": "Running",
+        "waitingGuard": "Waiting",
+        "succeeded": "Done",
+        "failed": "Failed",
+        "reverted": "Reverted",
+        "cancelled": "Cancelled",
+        "detached": "Detached"
+      }
+    },
+    "watcher": {
+      "title": "Watcher on {server}",
+      "description": "Checks the server every 5 minutes while {brand} is closed, and sends alerts through the channels you set.",
+      "notInstalled": "Not installed",
+      "lastRan": "Installed · last ran {ago}",
+      "notRunYet": "Installed · hasn’t run yet",
+      "drift": {
+        "none": "Up to date",
+        "handEdited": "Edited on the server",
+        "outOfDate": "Out of date",
+        "missing": "Missing",
+        "foreign": "Not {brand}’s"
+      },
+      "needsAccess": "The watcher runs as the monitor login, which this server doesn’t have yet.",
+      "setUpAccess": "Set it up in {applet.deploy}",
+      "channels": "Alert channels",
+      "writeOnly": "Write-only: {brand} keeps each address encrypted and never shows it again.",
+      "webhook": "Webhook",
+      "email": "E-mail",
+      "set": "Set",
+      "notSet": "Not set",
+      "sendBy": {
+        "webhook": "Send alerts by webhook",
+        "email": "Send alerts by e-mail"
+      },
+      "webhookUrl": "Webhook URL",
+      "webhookPlaceholder": "https://",
+      "formatLabel": "Format",
+      "format": {
+        "json": "JSON",
+        "slack": "Slack",
+        "discord": "Discord",
+        "ntfy": "ntfy"
+      },
+      "onMyNetwork": "It’s on my network (an address or localhost)",
+      "emailAddress": "E-mail address",
+      "noSendmail": "The server has no /usr/sbin/sendmail, so it can’t send e-mail.",
+      "sendmailUnknown": "Not checked yet",
+      "save": "Save",
+      "cancel": "Cancel",
+      "replace": "Replace…",
+      "clear": "Clear",
+      "setWebhook": "Set a webhook…",
+      "setEmail": "Set an address…",
+      "install": "Install…",
+      "update": "Update…",
+      "remove": "Remove…"
     }
   }
 }

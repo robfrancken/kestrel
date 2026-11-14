@@ -67,7 +67,14 @@
           "api": "OSV’s API",
           "offline": "Offline"
         }
-      }
+      },
+      "channels": "Alert channels",
+      "channelsNoServers": "No server is watched yet.",
+      "channelsUnknown": "Watcher not read yet",
+      "channelsNone": "no channel set",
+      "watcherOn": "Watcher installed · {channels}",
+      "watcherOff": "Watcher not installed · {channels}",
+      "manage": "Manage…"
     }
   },
   "settings": {

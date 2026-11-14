@@ -16,7 +16,7 @@ import VulnDetail from './VulnDetail.vue';
 // title, the package as the description, and the finding's page.
 const props = defineProps<{ findings: readonly MonitorVulnFinding[]; server: MonitorServerDetail | null }>();
 const findingId = defineModel<string | null>('findingId', { required: true });
-const emit = defineEmits<{ changed: [] }>();
+const emit = defineEmits<{ changed: []; applyUpdates: [] }>();
 const { t } = useI18n();
 const shown = computed(() => props.findings.find((f) => f.findingId === findingId.value) ?? null);
 const packageLine = computed(() =>
@@ -37,7 +37,12 @@ const packageLine = computed(() =>
         <CommonSheetDescription v-if="shown" translate="no">{{ packageLine }}</CommonSheetDescription>
       </CommonSheetHeader>
       <div class="px-4 pb-6">
-        <VulnDetail :finding-id="findingId" :server="server" @changed="emit('changed')" />
+        <VulnDetail
+          :finding-id="findingId"
+          :server="server"
+          @changed="emit('changed')"
+          @apply-updates="emit('applyUpdates')"
+        />
       </div>
     </CommonSheetContent>
   </CommonSheet>

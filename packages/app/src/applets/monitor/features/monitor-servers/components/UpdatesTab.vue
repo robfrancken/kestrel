@@ -17,7 +17,10 @@ import { useI18n } from 'vue-i18n';
 import { useNow } from '#app/shell/components/home/age';
 import { useShell } from '#app/shell/use-shell';
 import { ago, daysSince } from '#app/applets/monitor/shared/look';
+import PlanDialog from '#app/applets/monitor/shared/PlanDialog.vue';
+import { unitOf, useUpkeep } from '../composables/upkeep';
 import { useMonitorServerStore } from '../stores/server';
+import RebootStatus from './RebootStatus.vue';
 
 // A server's Updates tab (monitor applet design §5.3, MON-13 to MON-15; board PulsarUpdates): what the server's own
 // tools say is pending. Four stat tiles (security updates with the oldest one's wait, other updates, the kernel, and
@@ -70,6 +73,14 @@ const turnOnAutomatic = (): void =>
   void ctx.commands
     .execute('deploy.openServer', { payload: { serverId: props.server.serverId, fix: 'unattendedUpgrades' } })
     .catch(() => undefined);
+// Phase 3 (§4.9; MON-32 to MON-34): apply the security updates, reboot, or restart what needrestart lists, each as a
+// plan behind the confirm gate (PlanDialog). A reboot then shows its state in the Kernel card.
+const upkeep = useUpkeep(() => props.server.serverId);
+const { area, planOpen, make, apply, onStarted } = upkeep;
+const restartListed = (): void =>
+  upkeep.open({ area: 'restart', units: (updates.value?.needsRestart.services ?? []).map(unitOf) });
+const REBOOT_UNDER_WAY = new Set(['scheduled', 'goingDown', 'returning', 'verifying']);
+const rebooting = computed(() => store.reboot !== null && REBOOT_UNDER_WAY.has(store.reboot.state));
 const waited = (update: MonitorPendingUpdate): string => {
   const days = daysSince(update.firstSeenAt, now.value);
   return t('monitor.updates.waiting', { count: days }, days);
@@ -135,6 +146,14 @@ const waited = (update: MonitorPendingUpdate): string => {
       :count="security.length"
       data-testid="monitor.updates.securityList"
     >
+      <template v-if="updates.family === 'apt'" #action>
+        <CommonButton
+          size="sm"
+          data-testid="monitor.updates.apply"
+          @click="upkeep.open({ area: 'updates' })"
+          >{{ t('monitor.updates.applySecurity') }}</CommonButton
+        >
+      </template>
       <ul role="list" class="m-0 flex list-none flex-col p-0">
         <li
           v-for="update in security"
@@ -226,12 +245,24 @@ const waited = (update: MonitorPendingUpdate): string => {
             <dd class="m-0">{{ t(`monitor.updates.livepatchState.${updates.kernel.livepatch}`) }}</dd>
           </template>
         </dl>
+        <div class="border-line-faint mt-4 flex flex-col gap-3 border-t pt-3">
+          <RebootStatus v-if="store.reboot" :reboot="store.reboot" :server-name="server.name" />
+          <CommonButton
+            v-if="!rebooting"
+            :variant="updates.kernel.rebootRequired ? 'default' : 'secondary'"
+            size="sm"
+            class="self-start"
+            data-testid="monitor.updates.reboot"
+            @click="upkeep.open({ area: 'reboot' })"
+            >{{ t('monitor.updates.rebootAction') }}</CommonButton
+          >
+        </div>
       </CommonCard>
       <CommonCard
         role="region"
         class="gap-0 p-5"
         :aria-label="t('monitor.updates.oldLibraries')"
-        data-testid="monitor.updates.restart"
+        data-testid="monitor.updates.oldLibraries"
       >
         <h2 class="text-text m-0 mb-3 text-sm font-semibold">
           {{ t('monitor.updates.oldLibraries')
@@ -269,11 +300,28 @@ const waited = (update: MonitorPendingUpdate): string => {
             }}</CommonChip>
           </div>
           <p class="text-text-3 m-0 mt-2 text-xs">{{ t('monitor.updates.fromNeedrestart') }}</p>
+          <CommonButton
+            variant="secondary"
+            size="sm"
+            class="mt-3 self-start"
+            data-testid="monitor.updates.restart"
+            @click="restartListed"
+            >{{ t('monitor.updates.restartAction') }}</CommonButton
+          >
         </template>
       </CommonCard>
     </div>
     <p v-if="updates.listsUpdatedAt" class="text-text-3 m-0 text-xs" data-testid="monitor.updates.lists">
       {{ t('monitor.updates.listsUpdated', { ago: ago(updates.listsUpdatedAt, now, tr) }) }}
     </p>
+    <PlanDialog
+      v-model:open="planOpen"
+      :area="area"
+      :server-id="server.serverId"
+      :server-name="server.name"
+      :make="make"
+      :apply="apply"
+      @started="onStarted"
+    />
   </div>
 </template>

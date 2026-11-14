@@ -3,6 +3,7 @@ import {
   type MonitorAlert,
   type MonitorErrorGroupSummary,
   type MonitorLogSource,
+  type MonitorReboot,
   type MonitorServerDetail,
   type MonitorService,
   type MonitorUpdates,
@@ -20,6 +21,9 @@ import { serversContext } from '../composables/context';
 // A window that shows a server focuses it, so the core samples it every monitor.focusedSeconds and sends this window
 // its samples (the Health tab's).
 
+/** A reboot's last states: the server is back (or isn't), and was checked. */
+const REBOOT_ENDED: ReadonlySet<MonitorReboot['state']> = new Set(['done', 'notBack', 'checkFailed']);
+
 export const useMonitorServerStore = defineStore('monitor.server', () => {
   const serverId = shallowRef<string | null>(null);
   const detail = shallowRef<MonitorServerDetail | null>(null);
@@ -28,6 +32,8 @@ export const useMonitorServerStore = defineStore('monitor.server', () => {
   const groups = shallowRef<MonitorErrorGroupSummary[]>([]);
   const updates = shallowRef<MonitorUpdates | null>(null);
   const alerts = shallowRef<MonitorAlert[]>([]);
+  /** The latest reboot (Phase 3, MON-33): scheduled, under way or how it ended; null when there was none. */
+  const reboot = shallowRef<MonitorReboot | null>(null);
   /** Open findings by severity, for the Security tab's pill (null until read, or while the core can't say). */
   const vulnCounts = shallowRef<MonitorVulnCounts | null>(null);
   const loadError = shallowRef<SuiteError | null>(null);
@@ -64,7 +70,7 @@ export const useMonitorServerStore = defineStore('monitor.server', () => {
     }
     // Before the first check there is nothing else to read yet.
     if (detail.value.state === 'checking' && detail.value.lastCheckedAt === null) return;
-    const [s, l, g, u, a, v] = await Promise.all([
+    const [s, l, g, u, a, v, r] = await Promise.all([
       core.monitor.services.list({ serverId: id }).catch(() => []),
       core.monitor.logs.sources({ serverId: id }).catch(() => []),
       core.monitor.errors.list({ serverId: id }).catch(() => ({ groups: [], nextCursor: null })),
@@ -75,6 +81,7 @@ export const useMonitorServerStore = defineStore('monitor.server', () => {
         .list({ serverId: id, minSeverity: 'critical' })
         .then((page) => page.counts)
         .catch(() => null),
+      core.monitor.reboot.get({ serverId: id }).catch(() => null),
     ]);
     if (serverId.value !== id) return;
     services.value = s;
@@ -83,6 +90,7 @@ export const useMonitorServerStore = defineStore('monitor.server', () => {
     updates.value = u;
     alerts.value = a.alerts;
     vulnCounts.value = v;
+    reboot.value = r;
   }
 
   /** Leaves the page: unfocused, so the core stops sampling it for this window. */
@@ -116,6 +124,12 @@ export const useMonitorServerStore = defineStore('monitor.server', () => {
         if (alert.serverId !== serverId.value) return;
         alerts.value = [alert, ...alerts.value.filter((a) => a.alertId !== alert.alertId)];
       }),
+      // A reboot moves on whichever window started it; one that ended has changed the kernel and the services.
+      ctx.core.on('monitor.reboot.changed', ({ reboot: changed }) => {
+        if (changed.serverId !== serverId.value) return;
+        reboot.value = changed;
+        if (REBOOT_ENDED.has(changed.state)) void refresh();
+      }),
     ];
     return () => {
       for (const stop of stops) stop();
@@ -131,6 +145,7 @@ export const useMonitorServerStore = defineStore('monitor.server', () => {
     updates,
     alerts,
     vulnCounts,
+    reboot,
     loadError,
     logSources,
     open,

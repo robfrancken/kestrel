@@ -58,7 +58,8 @@
         "reviewHostKey": "Review host key",
         "signInAndCheck": "Sign in and check",
         "tryAgain": "Try again"
-      }
+      },
+      "watcherMenu": "Watcher and alerts…"
     },
     "health": {
       "tile": {
@@ -162,7 +163,9 @@
       },
       "watchedYes": "Yes: down after two failed checks in a row",
       "watchedNo": "No: listed only",
-      "unknown": "—"
+      "unknown": "—",
+      "restart": "Restart…",
+      "oldLibraries": "It still runs an old library, as needrestart says: restart it to load the updated one."
     },
     "logs": {
       "sources": "Sources",
@@ -312,7 +315,10 @@
       "needrestartMissing": "needrestart isn’t installed, so this isn’t known.",
       "fromNeedrestart": "From needrestart",
       "listsUpdated": "Package lists updated {ago}",
-      "needrestartOld": "needrestart is older than 3.8 (CVE-2024-48990), so {brand} doesn’t run it as root and this isn’t known. Upgrade it:"
+      "needrestartOld": "needrestart is older than 3.8 (CVE-2024-48990), so {brand} doesn’t run it as root and this isn’t known. Upgrade it:",
+      "applySecurity": "Apply security updates…",
+      "rebootAction": "Reboot…",
+      "restartAction": "Restart…"
     },
     "alert": {
       "missing": "This alert is gone: its data was deleted.",
@@ -345,7 +351,12 @@
       "rule": "The rule",
       "ruleOn": "On for {server}",
       "ruleOff": "Off in Settings",
-      "ruleReminder": "On for {server} | On for {server} · a reminder every day | On for {server} · a reminder every {count} days"
+      "ruleReminder": "On for {server} | On for {server} · a reminder every day | On for {server} · a reminder every {count} days",
+      "sentByWatcher": "Sent by the server at {time} by {via}",
+      "via": {
+        "webhook": "webhook",
+        "email": "e-mail"
+      }
     },
     "mute": {
       "title": "Mute {server}’s notifications",
@@ -426,7 +437,8 @@
         "endOfLife": "Also check end-of-life dates: {host} is asked for the release dates of the OS and runtimes. Nothing about your servers is sent.",
         "local": "On this computer only. Settings → {applet.monitor} turns either off again.",
         "action": "Turn on vulnerability checks"
-      }
+      },
+      "applyUpdates": "Apply security updates…"
     },
     "vulns": {
       "title": "Vulnerabilities",
@@ -479,7 +491,6 @@
         "fixedIn": "Fixed in {version}, once the distro ships it.",
         "none": "No fixed version is known yet."
       },
-      "seeUpdates": "See updates",
       "copyCommand": "Copy command",
       "copied": "Copied",
       "deploy": "Deploy…",
@@ -495,7 +506,8 @@
         "untilDate": "until {date}",
         "forTeam": "for the team",
         "unignore": "Stop ignoring"
-      }
+      },
+      "applyUpdates": "Apply security updates…"
     },
     "hardening": {
       "title": "Hardening",
@@ -647,6 +659,25 @@
         "checked": "No known vulnerabilities",
         "private": "Not checked (private)",
         "unchecked": "Not checked"
+      }
+    },
+    "reboot": {
+      "scheduled": "Rebooting at {time} | Rebooting at {time} · in 1 s | Rebooting at {time} · in {count} s",
+      "goingDown": "Waiting for {server} to go down",
+      "returning": "Waiting for {server} to come back",
+      "verifying": "Checking the kernel and the watched services",
+      "done": "Back, with every watched service running",
+      "doneOn": "Back on kernel {kernel}, with every watched service running",
+      "notBack": "{server} didn’t come back after the reboot",
+      "otherKernel": "{server} came back on kernel {kernel}, not {expected}",
+      "servicesDown": "{server} came back, but these services aren’t running: {services}",
+      "cancelled": "Reboot cancelled",
+      "cancel": "Cancel",
+      "badge": {
+        "done": "Back",
+        "notBack": "Not back",
+        "checkFailed": "Check failed",
+        "cancelled": "Cancelled"
       }
     }
   }

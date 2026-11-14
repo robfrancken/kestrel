@@ -1,12 +1,21 @@
 <script setup lang="ts">
 import type { MonitorScope, MonitorServerDetail } from '@suite/contracts';
-import { CommonBadge, CommonChip, CommonNotice, CommonSegmented, CommonStatTile } from '@suite/ui-kit';
+import {
+  CommonBadge,
+  CommonButton,
+  CommonChip,
+  CommonNotice,
+  CommonSegmented,
+  CommonStatTile,
+} from '@suite/ui-kit';
 import { computed, onUnmounted, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { errorText } from '#app/shared/error-text';
 import { useNow } from '#app/shell/components/home/age';
 import { useShell } from '#app/shell/use-shell';
+import PlanDialog from '#app/applets/monitor/shared/PlanDialog.vue';
+import { useUpkeep } from '../composables/upkeep';
 import { useMonitorSecurityStore } from '../stores/security';
 import { useMonitorServerStore } from '../stores/server';
 import CertificatesCard from './CertificatesCard.vue';
@@ -82,6 +91,16 @@ const soonest = computed((): number | null => {
     .map((at) => Math.floor((Date.parse(at) - now.value.getTime()) / 86_400_000));
   return dates.length === 0 ? null : Math.min(...dates);
 });
+
+// Phase 3 (§4.9, MON-32): open OS findings a pending update fixes offer Apply security updates…, the Updates tab's plan
+// behind the confirm gate; a finding's sheet offers it too, and closes for it.
+const upkeep = useUpkeep(() => props.server.serverId);
+const { planOpen, make, apply, onStarted } = upkeep;
+const installable = computed(() => open.value.filter((f) => f.fixRoute === 'applyUpdates').length);
+function applyUpdates(): void {
+  openFinding.value = null;
+  upkeep.open({ area: 'updates' });
+}
 </script>
 
 <template>
@@ -135,14 +154,23 @@ const soonest = computed((): number | null => {
           data-testid="monitor.security.tile.certs"
         />
       </div>
-      <CommonSegmented
-        :model-value="filter"
-        :options="filters"
-        class="self-start"
-        :aria-label="t('monitor.security.filter.label')"
-        data-testid="monitor.security.filter"
-        @update:model-value="(value: string) => (filter = value as Filter)"
-      />
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <CommonSegmented
+          :model-value="filter"
+          :options="filters"
+          class="self-start"
+          :aria-label="t('monitor.security.filter.label')"
+          data-testid="monitor.security.filter"
+          @update:model-value="(value: string) => (filter = value as Filter)"
+        />
+        <CommonButton
+          v-if="installable > 0"
+          size="sm"
+          data-testid="monitor.security.apply"
+          @click="applyUpdates"
+          >{{ t('monitor.security.applyUpdates') }}</CommonButton
+        >
+      </div>
       <VulnList :findings="shown" @open="(id) => (openFinding = id)" />
     </template>
 
@@ -156,6 +184,16 @@ const soonest = computed((): number | null => {
       :findings="store.findings"
       :server="server"
       @changed="store.refresh()"
+      @apply-updates="applyUpdates"
+    />
+    <PlanDialog
+      v-model:open="planOpen"
+      area="updates"
+      :server-id="server.serverId"
+      :server-name="server.name"
+      :make="make"
+      :apply="apply"
+      @started="onStarted"
     />
   </div>
 </template>

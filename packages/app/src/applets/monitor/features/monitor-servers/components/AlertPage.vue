@@ -68,6 +68,8 @@ const ruleOn = computed(() => {
   return settings.settings['monitor.rules'][id].enabled;
 });
 const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+/** What the watcher already sent while {brand} was closed (MON-37): it isn't notified again. */
+const TIME = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
 const updates = computed(() => store.updates);
 </script>
 
@@ -102,6 +104,18 @@ const updates = computed(() => store.updates);
               server: server.name,
               open: lasted(alert.openedAt, now, tr),
               changed: ago(alert.changedAt, now, tr),
+            })
+          }}
+        </p>
+        <p
+          v-if="alert.sentByWatcher"
+          class="text-text-2 m-0 text-sm"
+          data-testid="monitor.alert.sentByWatcher"
+        >
+          {{
+            t('monitor.alert.sentByWatcher', {
+              time: TIME.format(new Date(alert.sentByWatcher.at)),
+              via: t(`monitor.alert.via.${alert.sentByWatcher.via}`),
             })
           }}
         </p>

@@ -39,7 +39,7 @@ describe('a watched server’s page', () => {
     );
     expect(byTestId('monitor.updates.row.libssl3t64')?.textContent).toContain('3.0.13-0ubuntu3.5');
     expect(textOf('monitor.updates.tile.kernel')).toContain('Reboot to load');
-    expect(textOf('monitor.updates.restart')).toContain('php8.3-fpm');
+    expect(textOf('monitor.updates.oldLibraries')).toContain('php8.3-fpm');
   });
 
   it('Health: four tiles, the history with the app’s closed hours as a gap, disks, processes and facts', async () => {
@@ -153,7 +153,9 @@ describe('a watched server’s page', () => {
     await until(() => textOf('monitor.server.notice').includes('needrestart is older than 3.8'));
     await click('monitor.server.notice.action');
     await waitFor('monitor.updates.needrestartOld');
-    expect(textOf('monitor.updates.restart')).toContain('sudo apt-get install --only-upgrade needrestart');
+    expect(textOf('monitor.updates.oldLibraries')).toContain(
+      'sudo apt-get install --only-upgrade needrestart',
+    );
     expect(byTestId('monitor.updates.copyNeedrestartFix')).not.toBeNull();
   });
 

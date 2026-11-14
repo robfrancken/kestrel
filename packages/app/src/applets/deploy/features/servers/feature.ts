@@ -1,5 +1,10 @@
 import { Server } from '@lucide/vue';
-import type { ProvisionModuleId } from '@suite/contracts';
+import type {
+  DeployRungInfo,
+  ProvisionModuleId,
+  ServerChangeWarning,
+  ServerOperation,
+} from '@suite/contracts';
 
 import { defineFeature, type TabOf } from '#app/shell/types';
 import { attachServers } from './composables/context';
@@ -28,6 +33,18 @@ export interface ServerPagePayload {
   from?: { environmentKey: string; name: string } | null;
 }
 
+/**
+ * A change set another applet planned through the core's server-changes seam (monitor applet design §4.9), for
+ * `deploy.changePlan`: its operations, warnings, the hosts the Server reaches and its rung; `prefix` starts every test id.
+ */
+export interface ChangePlanPayload {
+  operations: ServerOperation[];
+  warnings: ServerChangeWarning[];
+  serverReaches: string[];
+  rung: DeployRungInfo;
+  prefix: string;
+}
+
 export default defineFeature({
   id: 'servers',
   tabTypes: [
@@ -36,6 +53,13 @@ export default defineFeature({
       component: () => import('./components/ServerView.vue'),
       icon: Server,
       title: (tab: TabOf<ServerPagePayload>) => tab.title,
+    },
+    {
+      // Review changes' body for another applet's plan, drawn through the registry ({applet.monitor}'s upkeep).
+      type: 'deploy.changePlan',
+      component: () => import('./components/ChangePlanView.vue'),
+      icon: Server,
+      title: (tab: TabOf<ChangePlanPayload>) => tab.title,
     },
   ],
   setup(ctx) {
