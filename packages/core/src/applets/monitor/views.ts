@@ -3,6 +3,7 @@ import {
   MonitorServerDetailSchema,
   MonitorUpdatesSchema,
   type MonitorAccess,
+  type MonitorEolList,
   type MonitoredServer,
   type MonitorServerDetail,
   type MonitorServerState,
@@ -12,6 +13,7 @@ import {
   type SuiteErrorCode,
 } from '@suite/contracts';
 
+import { EolReadSchema, judgeServer, type EolData } from '#core/eol';
 import type { MonitorAlertRecord, MonitorServerRecord } from '#core/store/types';
 import { DOWN_CHECKS } from './rules';
 import type { MonitorStore } from './store';
@@ -124,4 +126,12 @@ export function serverDetail(view: MonitoredServer, store: MonitorStore): Monito
 export function updatesView(store: MonitorStore): MonitorUpdates | null {
   const parsed = MonitorUpdatesSchema.omit({ pending: true }).safeParse(store.fact('updates')?.value);
   return parsed.success ? { ...parsed.data, pending: store.pendingUpdates() } : null;
+}
+
+/** End of life (§4.7): the last version read, judged against `data` on `now`; null before the first read. */
+export function eolView(store: MonitorStore, data: EolData | null, now: number): MonitorEolList | null {
+  const parsed = EolReadSchema.safeParse(store.fact('eol')?.value);
+  return parsed.success
+    ? { items: judgeServer(parsed.data, data, now), dataAt: data?.fetchedAt ?? null }
+    : null;
 }
