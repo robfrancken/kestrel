@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { fingerprintOf } from '#core/applets/deploy/ci/keys';
 import { keyLineEnvironment, workflowHeader, workflowPath } from '#core/applets/deploy/ci/render';
-import { buildCiScript } from '#core/applets/deploy/runner/script';
+import { buildCiScript, buildCiStageScript } from '#core/applets/deploy/runner/script';
 import { serverDraft, SECTION, useDeployCore, type DeployTestCore } from '../service/core';
 
 // Deploy Phase 4 plan §3.6 (DEPLOY-43; review focus 6): deploy.ci.* on a core, against the fake Server. A plan shows the
@@ -50,7 +50,7 @@ describe('a push-to-deploy plan', () => {
       state: 'none',
       fingerprint: null,
       keyPlace: null,
-      workflow: { path: workflowPath('dev'), state: 'absent' },
+      workflow: { path: workflowPath('github', 'dev'), state: 'absent' },
       ciVariable: `${exe.toUpperCase().replace(/[^A-Z0-9]/g, '_')}_DEPLOY_KEY`,
       problems: [],
     });
@@ -86,14 +86,12 @@ describe('a push-to-deploy plan', () => {
     expect(t.secrets).toEqual([]);
   });
 
-  it('refuses a Server behind a jump host, a branch the workflow can’t name, and a recipe nobody approved', async () => {
+  it('refuses a jump host saved by its ssh config name alone, a branch the workflow can’t name, and a recipe nobody approved', async () => {
     const t = await ready();
     await t.client.servers.update({
       id: t.serverId,
       draft: serverDraft({
-        jumpHosts: [
-          { alias: null, host: 'bastion.example.com', port: 22, user: 'ops', auth: 'agent', keyFile: null },
-        ],
+        jumpHosts: [{ alias: 'bastion', host: null, port: null, user: null, auth: 'agent', keyFile: null }],
       }),
     });
     expect((await t.client.deploy.ci.status(dev(t.projectId))).problems).toEqual(['ciNeedsDirectSsh']);
@@ -127,7 +125,8 @@ describe('a push-to-deploy plan', () => {
     });
   });
 
-  it('refuses an environment with several Servers for now, and still answers its status', async () => {
+  // 2.69.0 (brief 2026-11-14, B3): every Server, one key for all, deployed stage by stage as the app deploys them.
+  it('plans every Server of the environment, the migrate one first and alone migrating, and installs it on each', async () => {
     const t = await ready();
     const { id: secondId } = await t.client.servers.create({
       draft: serverDraft({ name: 'web-2', host: 'web-2.example.com' }),
@@ -148,15 +147,95 @@ describe('a push-to-deploy plan', () => {
       },
     });
     await t.client.deploy.recipe.approve(dev(t.projectId));
-    expect((await t.client.deploy.ci.status(dev(t.projectId))).state).toBe('none');
-    await expect(t.client.deploy.ci.plan({ ...dev(t.projectId), action: 'install' })).rejects.toMatchObject({
-      code: 'DEPLOY_TARGET_INVALID',
-      data: { reason: 'severalServers' },
+    const plan = await t.client.deploy.ci.plan({
+      ...dev(t.projectId),
+      action: 'install',
+      provider: 'gitlab',
     });
-    const status = await t.client.deploy.ci.status(dev(t.projectId));
-    await expect(
-      t.client.deploy.ci.writeWorkflow({ ...dev(t.projectId), hash: status.workflow.hash }),
-    ).rejects.toMatchObject({ data: { reason: 'severalServers' } });
+    expect(plan.servers.map((s) => [s.serverId, s.migrate])).toEqual([
+      [t.serverId, true],
+      [secondId, false],
+    ]);
+    expect(plan).toMatchObject({
+      serverId: t.serverId,
+      keyLine: plan.servers[0]!.keyLine,
+      provider: 'gitlab',
+    });
+    const { strategy, repository, ...recipe } = SECTION.recipe;
+    void strategy;
+    const input = {
+      path: '/var/www/app-dev',
+      environmentKey: 'dev',
+      branch: 'main',
+      recipe: { php: null, ...recipe, repository: repository! } as never,
+    };
+    expect(plan.servers.map((s) => s.script)).toEqual([
+      buildCiStageScript({ ...input, migrate: true }),
+      buildCiStageScript({ ...input, migrate: false }),
+    ]);
+    expect(plan.workflow).toMatchObject({ path: workflowPath('gitlab', 'dev') });
+    expect(plan.workflow!.text).toContain('all prepare || fail');
+    // One key for both: the same blob on each line.
+    expect(new Set(plan.servers.map((s) => s.keyLine!.split(' ')[2]))).toHaveProperty('size', 1);
+    await t.client.deploy.ci.apply({ planId: plan.planId, hash: plan.hash });
+    for (const [serverId, line] of [
+      [t.serverId, plan.servers[0]!.keyLine],
+      [secondId, plan.servers[1]!.keyLine],
+    ])
+      expect(t.server.ci(serverId!).keys).toEqual([line]);
+    const status = await t.client.deploy.ci.status({ ...dev(t.projectId), provider: 'gitlab' });
+    expect(status.servers.map((s) => s.state)).toEqual(['installed', 'installed']);
+    const { events } = await t.client.timeline.list({ projectId: t.projectId, filter: { kind: 'ciKey' } });
+    expect(events.map((e) => e.targetRef).sort()).toEqual([t.serverId, secondId].sort());
+    expect(
+      await t.client.deploy.ci.writeWorkflow({
+        ...dev(t.projectId),
+        provider: 'gitlab',
+        hash: status.workflow.hash,
+      }),
+    ).toEqual({ path: workflowPath('gitlab', 'dev') });
+    expect(readFileSync(path.join(t.root, workflowPath('gitlab', 'dev')), 'utf8')).toBe(status.workflow.text);
+  });
+
+  it('gives a jump host’s login a line that only opens a tunnel, written in its own session, and pins its key', async () => {
+    const t = await ready();
+    const bastion = {
+      alias: null,
+      host: 'bastion.example.com',
+      port: 2222,
+      user: 'ops',
+      auth: 'agent' as const,
+    };
+    await t.client.servers.update({
+      id: t.serverId,
+      draft: serverDraft({ jumpHosts: [{ ...bastion, keyFile: null }] }),
+    });
+    expect((await t.client.deploy.ci.status(dev(t.projectId))).problems).toEqual([]);
+    const plan = await t.client.deploy.ci.plan({ ...dev(t.projectId), action: 'install' });
+    const blob = plan.keyLine!.split(' ')[2];
+    expect(plan.jumps).toEqual([
+      {
+        host: 'bastion.example.com',
+        port: 2222,
+        user: 'ops',
+        keyPlace: 'jump',
+        keyLine:
+          'restrict,port-forwarding,permitopen="web-1.example.com:22",command="/bin/false" ' +
+          `ssh-ed25519 ${blob} ${exe}-cijump-dev`,
+      },
+    ]);
+    expect(plan.workflow!.text).toContain(`-J 'ops@bastion.example.com:2222'`);
+    expect(plan.workflow!.text).toContain(`'[bastion.example.com]:2222 `);
+    await t.client.deploy.ci.apply({ planId: plan.planId, hash: plan.hash });
+    expect(t.server.ci(`${t.serverId}~hop0`).keys).toEqual([plan.jumps[0]!.keyLine]);
+    expect(t.server.ci(t.serverId).keys).toEqual([plan.keyLine]);
+    expect((await t.client.deploy.ci.status(dev(t.projectId))).jumps).toMatchObject([
+      { host: 'bastion.example.com', state: 'installed', keyPlace: 'jump' },
+    ]);
+    const revoke = await t.client.deploy.ci.plan({ ...dev(t.projectId), action: 'revoke' });
+    expect(revoke.jumps).toMatchObject([{ keyLine: null }]);
+    await t.client.deploy.ci.apply({ planId: revoke.planId, hash: revoke.hash });
+    expect(t.server.ci(`${t.serverId}~hop0`).keys).toEqual([]);
   });
 
   it('rotates and revokes only what is installed', async () => {
@@ -324,7 +403,7 @@ describe('the private key in memory', () => {
 describe('the workflow file', () => {
   it('is written only once the key is on the Server, for the text the user saw, and never over another file', async () => {
     const t = await ready();
-    const file = path.join(t.root, workflowPath('dev'));
+    const file = path.join(t.root, workflowPath('github', 'dev'));
     const before = await t.client.deploy.ci.status(dev(t.projectId));
     await expect(
       t.client.deploy.ci.writeWorkflow({ ...dev(t.projectId), hash: before.workflow.hash }),
@@ -338,7 +417,7 @@ describe('the workflow file', () => {
     expect(
       await t.client.deploy.ci.writeWorkflow({ ...dev(t.projectId), hash: plan.workflow!.hash }),
     ).toEqual({
-      path: workflowPath('dev'),
+      path: workflowPath('github', 'dev'),
     });
     expect(readFileSync(file, 'utf8')).toBe(plan.workflow?.text);
     expect((await t.client.deploy.ci.status(dev(t.projectId))).workflow.state).toBe('ours');

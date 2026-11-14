@@ -1,14 +1,5 @@
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -16,6 +7,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 
 import { deployMetaDir } from '#core/applets/deploy/runner/layout';
 import { buildCiScript, type CiScriptInput } from '#core/applets/deploy/runner/script';
+import { ciSandbox, history, until } from './sandbox';
 
 // Deploy Phase 4 plan §3.6 (DEPLOY-43; review focus 6): the push-to-deploy script, the forced command of the CI's key.
 // It is the same stage library a deploy from the app runs, in one stage: fetch, the check that the commit is on the
@@ -131,58 +123,9 @@ describe('the push-to-deploy script', () => {
 
   // Review of #411, items 1 and 2: the deploy itself, here on this machine's bash, from a repository on disk.
   describe.skipIf(process.platform === 'win32')('a deploy it runs', () => {
-    const git = (cwd: string, ...args: string[]) =>
-      execFileSync('git', ['-c', 'user.name=Ada', '-c', 'user.email=ada@example.com', ...args], {
-        cwd,
-        encoding: 'utf8',
-      }).trim();
-
-    /**
-     * A repository with one commit on main, the script for it, and stand-ins for what this machine may lack (setsid,
-     * and GNU tail's --pid and mv's -T, as on a Mac), and a php whose migration preview finds two pending migrations.
-     */
+    /** The sandbox's repository, and the script for it. */
     function setUp(recipe: Partial<CiScriptInput['recipe']>) {
-      const base = mkdtempSync(path.join(runs, 'run-'));
-      const work = path.join(base, 'work');
-      mkdirSync(work);
-      git(work, 'init', '-q', '-b', 'main');
-      writeFileSync(path.join(work, 'index.php'), '<?php echo 1;\n');
-      git(work, 'add', '.');
-      git(work, 'commit', '-q', '-m', 'one');
-      const sha = git(work, 'rev-parse', 'HEAD');
-      const bin = path.join(base, 'bin');
-      mkdirSync(bin);
-      const shim = (name: string, text: string) => {
-        writeFileSync(path.join(bin, name), `#!/bin/bash\n${text}\n`);
-        chmodSync(path.join(bin, name), 0o755);
-      };
-      if (spawnSync('setsid', ['true']).error !== undefined)
-        shim('setsid', `exec perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV or die' "$@"`);
-      if (spawnSync('mv', ['--version']).status !== 0)
-        shim(
-          'mv',
-          'if [ "$1" = -fT ]; then shift; [ "$1" = -- ] && shift; exec /bin/mv -fh -- "$@"; fi\nexec /bin/mv "$@"',
-        );
-      if (spawnSync('tail', ['--pid=1', '-n', '0', '/dev/null']).status !== 0)
-        shim(
-          'tail',
-          [
-            'pid=; args=()',
-            'for a in "$@"; do case $a in --pid=*) pid=${a#--pid=} ;; *) args+=("$a") ;; esac; done',
-            '/usr/bin/tail "${args[@]}" & t=$!',
-            'while kill -0 "$pid" 2>/dev/null; do sleep 0.1; done',
-            'sleep 0.5; kill "$t" 2>/dev/null; exit 0',
-          ].join('\n'),
-        );
-      // `php artisan …` succeeds; the preview helper (on stdin) prints its event with two pending migrations.
-      shim(
-        'php',
-        [
-          'if [ "${1-}" = artisan ]; then echo "migrated"; exit 0; fi',
-          'cat > /dev/null',
-          `printf '\\036%s\\037%s\\n' "$4" '{"type":"migrations","driver":"sqlite","pending":[{"name":"a","statements":["create table secret_sql"]},{"name":"b","statements":[]}],"tableMissing":false,"error":null}'`,
-        ].join('\n'),
-      );
+      const { base, work, sha, env } = ciSandbox(runs);
       const deployPath = path.join(base, 'app');
       const file = path.join(base, 'deploy-production.sh');
       writeFileSync(
@@ -207,25 +150,8 @@ describe('the push-to-deploy script', () => {
         { mode: 0o700 },
       );
       const meta = deployMetaDir(deployPath, 'releases');
-      const env = {
-        PATH: `${bin}:${path.dirname(execFileSync('which', ['git'], { encoding: 'utf8' }).trim())}:/usr/bin:/bin`,
-        HOME: base,
-        SSH_ORIGINAL_COMMAND: sha,
-      };
-      return { file, env, meta, deployPath };
+      return { file, env: { ...env, SSH_ORIGINAL_COMMAND: sha }, meta, deployPath };
     }
-
-    const until = async (check: () => boolean, timeoutMs = 20_000) => {
-      const started = Date.now();
-      while (!check()) {
-        if (Date.now() - started > timeoutMs) throw new Error('timed out');
-        await new Promise((resolve) => setTimeout(resolve, 50));
-      }
-    };
-    const history = (meta: string) =>
-      existsSync(path.join(meta, 'history.jsonl'))
-        ? readFileSync(path.join(meta, 'history.jsonl'), 'utf8')
-        : '';
 
     it('goes on when the CI stops following it, and frees the lock', async () => {
       const { file, env, meta } = setUp({ build: ['sleep 2', 'echo built'] });
