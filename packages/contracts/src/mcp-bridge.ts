@@ -52,7 +52,7 @@ export const MCP_FINDING_REQUESTS_MAX = 20;
 export const MCP_SCREENSHOT_MAX_BYTES = 1024 * 1024;
 export const MCP_REQUESTS_PAGE_MAX = 50;
 export const MCP_DEPLOYS_MAX = 20;
-/** Server observability (2.67.0): the monitor tools' pages. */
+/** Server observability (2.68.0): the monitor tools' pages. */
 export const MCP_MONITOR_SERVERS_MAX = 50;
 export const MCP_MONITOR_ALERTS_MAX = 50;
 export const MCP_MONITOR_ERROR_GROUPS_MAX = 50;
@@ -226,7 +226,7 @@ export const McpDeploySchema = z.strictObject(
 );
 export type McpDeploy = z.infer<typeof McpDeploySchema>;
 
-// Server observability (2.67.0): the monitor's records as agents get them. Allow-listed fields of what the app shows,
+// Server observability (2.68.0): the monitor's records as agents get them. Allow-listed fields of what the app shows,
 // its text the stored, redacted text: no host, login, address, path, access or log source.
 
 const watched = MonitoredServerSchema.shape;
@@ -385,7 +385,7 @@ export const MCP_BRIDGE_METHODS = {
     z.array(McpDeploySchema).max(MCP_DEPLOYS_MAX),
     '5.18',
   ),
-  // Server observability (2.67.0; WP 16.25): only while the setting `mcp.monitor` is on (`sourceOff` otherwise), and only
+  // Server observability (2.68.0; WP 16.25): only while the setting `mcp.monitor` is on (`sourceOff` otherwise), and only
   // the watched Servers linked to the agent's Project; an agent in no Project has none. A Server it can't see, unknown
   // or not, is one NOT_FOUND. Each call reads what this computer stored and connects to no Server.
   'bridge.monitor.servers': method(

@@ -12,7 +12,7 @@ import {
   McpMonitorServerSchema,
 } from '../index';
 
-// Server observability (2.67.0): the suite MCP server's read-only monitor tools and their bridge methods. Results are
+// Server observability (2.68.0): the suite MCP server's read-only monitor tools and their bridge methods. Results are
 // strict objects of allow-listed fields, so a host, a login, a path or a log source fails validation rather than reach
 // an agent.
 
@@ -70,7 +70,7 @@ const entry = {
   kind: 'laravel',
 };
 
-describe('the monitor tools (2.67.0)', () => {
+describe('the monitor tools (2.68.0)', () => {
   it('lists four read-only tools, each one the activity log can name', () => {
     const tools = MCP_TOOLS.filter((tool) => tool.startsWith('monitor_'));
     expect(tools).toEqual([
@@ -84,7 +84,7 @@ describe('the monitor tools (2.67.0)', () => {
       expect(McpActivitySchema.safeParse({ ...activity, tool, reason: null, ms: 3 }).success, tool).toBe(
         true,
       );
-    expect(CONTRACT_VERSION).toBe('2.67.0');
+    expect(CONTRACT_VERSION).toBe('2.68.0');
   });
 
   it('gives a server without its host, login, access or vulnerability counts', () => {
