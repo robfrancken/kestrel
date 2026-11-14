@@ -2,10 +2,11 @@ import { expect, type Locator, type Page } from '@playwright/test';
 
 // The monitor applet (monitor applet design §5; boards PulsarOverview to PulsarUpdates): the overview with its servers
 // and their states, Watch a server, a server's page (its header with Check now and the ··· menu's Stop watching…) and
-// its tabs (Health, Services, Logs, Errors and Updates), an alert's page, and the shell's notification list that links
-// to it. A log source's id is its path, a service's its unit (`nginx.service`) or `supervisor:<name>`.
+// its tabs (Health, Services, Logs, Errors, Updates and Security, with its hardening findings and their Fix), an alert's
+// page, and the shell's notification list that links to it. A log source's id is its path, a service's its unit
+// (`nginx.service`) or `supervisor:<name>`.
 
-export type MonitorTab = 'health' | 'services' | 'logs' | 'errors' | 'updates';
+export type MonitorTab = 'health' | 'services' | 'logs' | 'errors' | 'updates' | 'security';
 
 export class MonitorApplet {
   readonly view: Locator;
@@ -147,6 +148,16 @@ export class MonitorApplet {
   async resolveErrorGroup(): Promise<void> {
     await this.page.getByTestId('monitor.errors.resolve').click();
     await expect(this.page.getByTestId('monitor.errors.reopen')).toBeVisible();
+  }
+
+  /** A hardening finding's row, by check id (`noFail2ban`, `firewallOff`…). */
+  hardeningRow(id: string): Locator {
+    return this.page.getByTestId(`monitor.hardening.row.${id}`);
+  }
+
+  /** Fix in {applet.deploy}: its Provision tab with the module set, nothing planned or applied. */
+  async fixHardening(id: string): Promise<void> {
+    await this.page.getByTestId(`monitor.hardening.fix.${id}`).click();
   }
 
   /** A pending update's row, by package name. */

@@ -387,51 +387,12 @@
       "checkedNow": "Checked just now."
     },
     "logs": {
-      "sources": "Logs to show",
-      "source": {
-        "app": "App log",
-        "nginxAccess": "nginx access",
-        "nginxError": "nginx errors",
-        "phpFpm": "PHP-FPM",
-        "worker": "Worker {name}"
-      },
-      "unavailable": {
-        "missing": "The file isn’t there yet.",
-        "sudoRequired": "Needs root, and this login’s sudo asks for a password.",
-        "unsafeLogPath": "Not read: it’s a link, its folder isn’t root’s alone, or this login is root.",
-        "noSite": "This environment has no site.",
-        "noPhp": "This environment has no PHP version."
-      },
-      "limit": "Up to {n} logs at once.",
-      "follow": "Follow",
-      "earlier": "Load earlier lines",
-      "refresh": "Refresh",
-      "dropped": "{n} line skipped to keep up | {n} lines skipped to keep up",
-      "cut": "cut",
-      "pick": "Pick a log to show.",
-      "empty": "No lines yet.",
-      "view": "Log lines from the server",
-      "ended": {
-        "timeout": "Following {source} stopped after 30 minutes.",
-        "gone": "{source} went away, or its folder is no longer safe to read."
-      },
-      "keepFollowing": "Keep following",
-      "marker": {
-        "started": "{at} · {kind} started · {ref} {sha} · {by}",
-        "finished": "{at} · {kind} · {outcome} · release {release}",
-        "finishedWithout": "{at} · {kind} · {outcome}"
-      },
-      "views": "Which logs",
-      "segments": {
-        "deploys": "Deploys",
-        "app": "The app",
-        "nginx": "nginx"
-      },
       "deploysNone": "No deploys from this computer yet.",
       "deployPick": "Deploy",
       "openRun": "Open the deploy",
       "stillGoing": "This deploy hasn’t finished. Open it to follow along.",
-      "readHint": "The app’s and nginx’s logs are read from the server when you open them; nothing is kept here."
+      "monitorLink": "The app’s, PHP-FPM’s, the workers’ and nginx’s logs live in {applet.monitor}, with every other source on the server, search and errors grouped, while you watch the server there.",
+      "openMonitor": "Open Logs in {applet.monitor}"
     },
     "lockState": {
       "preparing": "preparing",
@@ -944,11 +905,6 @@
       "recipe": {
         "saving": "Saving to {file}…",
         "invalid": "Fix the highlighted field first. | Fix the {n} highlighted fields first."
-      },
-      "logs": {
-        "loading": "Reading the logs…",
-        "pick": "Pick a log below to follow it or load its earlier lines.",
-        "atStart": "Every log on screen already starts at its first line."
       },
       "runLog": "Nothing to copy yet: the log has no lines.",
       "investigate": "Comparing the .env keys with the last release…",

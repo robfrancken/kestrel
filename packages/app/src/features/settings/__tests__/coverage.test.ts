@@ -13,16 +13,6 @@ const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
   'labs.projects': 'on by default since C1b and still listed in no section: no toggle for the Projects UI',
   'protection.confirmTags':
     'retired by 11.3 (suite principles F3), migrated into safety.ladder; kept so old settings files load',
-  'monitor.vulnerabilityData':
-    'the monitor applet’s Phase 2 settings arrive with WP 16.15 (monitor applet design §5.4)',
-  'monitor.endOfLifeData':
-    'the monitor applet’s Phase 2 settings arrive with WP 16.15 (monitor applet design §5.4)',
-  'monitor.vulns.source':
-    'the monitor applet’s Phase 2 settings arrive with WP 16.15 (monitor applet design §5.4)',
-  'monitor.vulns.osFixableOnly':
-    'the monitor applet’s Phase 2 settings arrive with WP 16.15 (monitor applet design §5.4)',
-  'monitor.vulns.alertDev':
-    'the monitor applet’s Phase 2 settings arrive with WP 16.15 (monitor applet design §5.4)',
 };
 
 // Each section loads lazily: in a busy full run that takes longer than the harness's 2 s wait. (The helpers set the

@@ -33,7 +33,8 @@
         "services": "Services",
         "logs": "Logs",
         "errors": "Errors",
-        "updates": "Updates"
+        "updates": "Updates",
+        "security": "Security"
       },
       "strip": {
         "kernel": "A new kernel is installed. Reboot {server} to load it.",
@@ -377,6 +378,275 @@
       },
       "upToDate": {
         "title": "Everything is up to date."
+      }
+    },
+    "security": {
+      "filter": {
+        "label": "Show findings from",
+        "all": "All",
+        "os": "Server",
+        "backend": "Backend",
+        "frontend": "Front-end",
+        "project": "Project"
+      },
+      "tile": {
+        "vulns": "Vulnerabilities",
+        "hardening": "Hardening findings",
+        "eol": "Past end of life",
+        "certs": "Soonest certificate expiry"
+      },
+      "critical": "{count} critical",
+      "high": "{count} high",
+      "fixable": "{count} fixable now",
+      "endingSoon": "{count} ending soon",
+      "days": "today | 1 day | {count} days",
+      "loadFailed": "Couldn’t read the security data: {reason}",
+      "scan": {
+        "never": "Not scanned yet",
+        "running": "Scanning: {step}…",
+        "done": "Scanned {ago} · no packages | Scanned {ago} · 1 package | Scanned {ago} · {count} packages",
+        "failed": "The last scan didn’t finish, {ago}",
+        "cancelled": "The last scan was cancelled, {ago}",
+        "private": "none private | 1 private, never sent | {count} private, never sent",
+        "data": "vulnerability data from {ago}",
+        "dataNever": "vulnerability data not fetched yet",
+        "now": "Scan now"
+      },
+      "step": {
+        "inventory": "reading what is installed",
+        "matching": "matching against vulnerability data",
+        "hardening": "checking hardening",
+        "certificates": "reading certificates",
+        "endOfLife": "checking end of life"
+      },
+      "optIn": {
+        "title": "Check for known vulnerabilities",
+        "what": "{applet.monitor} sends {host} the ecosystem, name and version of each public package it finds on your servers and in your Projects, merged into one list.",
+        "never": "It never sends a host name, an address, a path, a private package, or which server runs what.",
+        "endOfLife": "Also check end-of-life dates: {host} is asked for the release dates of the OS and runtimes. Nothing about your servers is sent.",
+        "local": "On this computer only. Settings → {applet.monitor} turns either off again.",
+        "action": "Turn on vulnerability checks"
+      }
+    },
+    "vulns": {
+      "title": "Vulnerabilities",
+      "pageTitle": "Vulnerability",
+      "none": "No known vulnerabilities in what was scanned.",
+      "more": "+{count} more",
+      "scope": {
+        "os": "Server",
+        "backend": "Backend",
+        "frontend": "Front-end",
+        "project": "Project"
+      },
+      "fix": {
+        "applyUpdates": "fix {version} available",
+        "notInArchive": "not fixed in the archive yet",
+        "proOnly": "Ubuntu Pro only",
+        "deploy": "fixed in your Project",
+        "fixedIn": "fixed in {version}",
+        "none": "no fix yet"
+      },
+      "ignoredBadge": "Ignored",
+      "ignoredCount": "Ignored ({count})",
+      "fixedCount": "Fixed in the last 90 days ({count})",
+      "fixedOn": "fixed {date}",
+      "dev": "dev",
+      "package": "Package",
+      "installed": "Installed",
+      "fixedIn": "Fixed in",
+      "noFixedVersion": "No fixed version yet",
+      "where": "Where",
+      "whereOs": "The server’s OS packages",
+      "aliases": "Also known as",
+      "firstSeen": "First seen",
+      "details": "Details",
+      "references": "References",
+      "rating": {
+        "distro": "{distro}: {severity}",
+        "distroAndScore": "{distro}: {severity} · CVSS {score}",
+        "cvss4": "CVSS 4.0 {score}",
+        "cvss3": "CVSS 3.x {score}",
+        "ghsa": "GitHub: {severity}",
+        "none": "Not rated"
+      },
+      "route": {
+        "applyUpdates": "A pending update installs the fix: apply the security updates to fix it.",
+        "notInArchive": "The fix isn’t in the server’s archive yet. It arrives with the distro’s next update.",
+        "proOnly": "The fix ships only through Ubuntu Pro.",
+        "deploy": "Your Project’s lockfile already has a fixed version: deploy to fix it.",
+        "update": "Update it to {version} or later in your Project, then deploy.",
+        "fixedIn": "Fixed in {version}, once the distro ships it.",
+        "none": "No fixed version is known yet."
+      },
+      "seeUpdates": "See updates",
+      "copyCommand": "Copy command",
+      "copied": "Copied",
+      "deploy": "Deploy…",
+      "loadFailed": "Couldn’t read this finding: {reason}",
+      "ignore": {
+        "action": "Ignore…",
+        "reason": "Why",
+        "until": "Until (optional)",
+        "team": "For the team, in the project file",
+        "confirm": "Ignore",
+        "cancel": "Cancel",
+        "shown": "Ignored: {reason}",
+        "untilDate": "until {date}",
+        "forTeam": "for the team",
+        "unignore": "Stop ignoring"
+      }
+    },
+    "hardening": {
+      "title": "Hardening",
+      "none": "Not checked yet.",
+      "passing": "No checks pass | 1 check passes | {count} checks pass",
+      "unread": "Not checked without root or the read helper: {checks}.",
+      "fix": "Fix in {applet.deploy}",
+      "howTo": "How to fix",
+      "openEnvironment": "Open environment",
+      "check": {
+        "sshPasswordLogin": {
+          "name": "SSH password login",
+          "title": "SSH takes passwords",
+          "howTo": "Turn password login off with {applet.deploy}’s SSH settings."
+        },
+        "sshRootLogin": {
+          "name": "Root login over SSH",
+          "title": "Root can log in over SSH",
+          "howTo": "Turn root login off with {applet.deploy}’s SSH settings."
+        },
+        "firewallOff": {
+          "name": "Firewall",
+          "title": "The firewall is off",
+          "howTo": "Turn the firewall on with {applet.deploy}’s firewall settings."
+        },
+        "publicPort": {
+          "name": "Ports open to everyone",
+          "title": "A port is open to everyone",
+          "howTo": "Close the port in the firewall, or list it in the project file’s monitor.expectedPorts."
+        },
+        "noFail2ban": {
+          "name": "fail2ban",
+          "title": "fail2ban isn’t running",
+          "howTo": "Install fail2ban with {applet.deploy}’s provisioning."
+        },
+        "noUnattendedUpgrades": {
+          "name": "Automatic security updates",
+          "title": "Automatic security updates are off",
+          "howTo": "Turn them on with {applet.deploy}’s provisioning."
+        },
+        "sudoNoPassword": {
+          "name": "Passwordless sudo",
+          "title": "A user has sudo without a password",
+          "howTo": "Check that this user really needs sudo without a password: see the files in /etc/sudoers.d."
+        },
+        "timeNotSynced": {
+          "name": "Clock sync",
+          "title": "The clock isn’t synchronised",
+          "howTo": "Turn time sync on with {applet.deploy}’s provisioning."
+        },
+        "appDebugInProduction": {
+          "name": "Debug mode in production",
+          "title": "Debug mode is on in production",
+          "howTo": "Set APP_DEBUG=false in the app’s environment, then reload PHP-FPM."
+        },
+        "envReadable": {
+          "name": "The app’s .env permissions",
+          "title": "Everyone can read the app’s .env",
+          "howTo": "Run chmod 640 on the .env, owned by the app’s user and the web server’s group."
+        },
+        "gitInWebRoot": {
+          "name": "The .git folder",
+          "title": "The .git folder is served",
+          "howTo": "Point nginx’s root at the app’s public folder, or deny /.git in its site."
+        },
+        "phpDisplayErrors": {
+          "name": "PHP’s display_errors",
+          "title": "PHP shows errors to visitors",
+          "howTo": "Set display_errors = Off in PHP-FPM’s php.ini, then reload PHP-FPM."
+        },
+        "weakTlsProtocols": {
+          "name": "TLS protocols",
+          "title": "nginx allows TLS 1.0 or 1.1",
+          "howTo": "List only TLSv1.2 and TLSv1.3 in ssl_protocols, then reload nginx."
+        }
+      }
+    },
+    "eol": {
+      "title": "End of life",
+      "none": "Nothing to check yet.",
+      "off": "End-of-life dates are off. Turning them on asks {host} for release dates; nothing about your servers is sent.",
+      "turnOn": "Turn on",
+      "until": "supported until {date}",
+      "ended": "ended {date}",
+      "latest": "latest patch {latest}; you have {version}",
+      "product": {
+        "ubuntu": "Ubuntu",
+        "debian": "Debian",
+        "almalinux": "AlmaLinux",
+        "rocky-linux": "Rocky Linux",
+        "php": "PHP",
+        "nodejs": "Node.js",
+        "nginx": "nginx",
+        "mysql": "MySQL",
+        "mariadb": "MariaDB",
+        "postgresql": "PostgreSQL",
+        "redis": "Redis",
+        "laravel": "Laravel"
+      },
+      "origin": {
+        "distro": "from the distro: follows the OS release",
+        "distroUniverse": "from Ubuntu’s universe: no guaranteed security updates without Ubuntu Pro",
+        "ppa": "from a PPA: follows upstream",
+        "nodesource": "from NodeSource: follows upstream",
+        "nginxOrg": "from nginx.org: follows upstream",
+        "upstream": "from upstream",
+        "unknown": "source unknown"
+      },
+      "status": {
+        "supported": "Supported",
+        "securityOnly": "Security fixes only",
+        "endingSoon": "Ending soon",
+        "ended": "Ended",
+        "unknown": "Unknown"
+      }
+    },
+    "certs": {
+      "title": "Certificates",
+      "none": "nginx serves no TLS certificate.",
+      "notRead": "Not read yet.",
+      "expired": "Expired",
+      "expiresIn": "Expires today | Expires tomorrow | Expires in {count} days",
+      "expiresOn": "Expires {date}",
+      "issuer": "issued by {issuer}",
+      "moreNames": "+{count} more",
+      "renewal": {
+        "ok": "{timer} renewal ran {ago}",
+        "failed": "{timer} renewal failed {ago}",
+        "never": "{timer} renewal hasn’t run yet",
+        "none": "No renewal timer found"
+      },
+      "error": {
+        "noAnswer": "nginx didn’t answer for this name",
+        "timeout": "Reading it timed out",
+        "unreadable": "Couldn’t read the certificate"
+      }
+    },
+    "dependencies": {
+      "title": "Dependencies",
+      "line": "What {project}’s lockfiles install, checked on this computer"
+    },
+    "inventory": {
+      "title": "Installed packages",
+      "search": "Find a package",
+      "empty": "No packages found.",
+      "more": "Show more",
+      "findings": "no vulnerabilities | 1 vulnerability | {count} vulnerabilities",
+      "check": {
+        "checked": "No known vulnerabilities",
+        "private": "Not checked (private)",
+        "unchecked": "Not checked"
       }
     }
   }

@@ -4,6 +4,7 @@ import {
   DeployRecordIdSchema,
   ENVIRONMENT_KEY_PATTERN,
   type DeployProjectSection,
+  type ProvisionModuleId,
 } from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { computed, shallowRef, watch } from 'vue';
@@ -40,6 +41,8 @@ interface ServerShown {
   serverId: string;
   jobId: string | null;
   provisionId: string | null;
+  /** A finding's Fix from {applet.monitor}: the Provision tab, with this module's fields set. */
+  fix?: ProvisionModuleId | null;
   section?: 'backups' | null;
   from?: { environmentKey: string; name: string } | null;
 }
@@ -131,6 +134,7 @@ export const useDeployUiStore = defineStore('deploy.ui', () => {
       serverId,
       jobId: at.jobId ?? null,
       provisionId: at.provisionId ?? null,
+      fix: at.fix ?? null,
       section: at.section ?? null,
       from: at.from ?? null,
     };

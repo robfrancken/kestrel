@@ -140,16 +140,6 @@ describe('a watched server’s page', () => {
     expect(await alertsOfWeb1()).toEqual([]);
   });
 
-  it('a tab it doesn’t draw yet (Phase 2’s Security) shows Health', async () => {
-    app = await mountMonitor();
-    await app.shell.commands.execute('monitor.openServer', {
-      payload: { serverId: SERVERS.web1, tab: 'security' },
-    });
-    await waitFor('monitor.health');
-    expect(byTestId('monitor.server.tabs.security')).toBeNull();
-    expect(byTestId('monitor.server.tabs.health')?.getAttribute('aria-selected')).toBe('true');
-  });
-
   it('names a needrestart too old to run as root, and How to fix leads to its upgrade on Updates', async () => {
     app = await mountMonitor();
     // db-1 is healthy: nothing firing, so the strip names its first access gap (contract 2.62.0).

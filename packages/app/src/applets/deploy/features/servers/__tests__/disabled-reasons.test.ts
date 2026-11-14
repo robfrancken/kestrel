@@ -97,29 +97,6 @@ describe('the Server page', () => {
   });
 });
 
-describe('the Audit tab', () => {
-  it('says the audit is running while Run audit is off, and pressing it again runs nothing', async () => {
-    app = await staging('audit');
-    await waitFor('deploy.server.audit');
-    await until(() => !inert('deploy.audit.run'));
-    const held = hold(app, 'deploy.audit.run');
-    const runs = watchParams(app, 'deploy.audit.run');
-    await click('deploy.audit.run');
-    expect(reason('deploy.audit.running')).toBe('Auditing the server…');
-    const button = byTestId('deploy.audit.run')!;
-    expect(inert('deploy.audit.run')).toBe(true);
-    button.focus();
-    expect(document.activeElement).toBe(button);
-    expect(reasonOf('deploy.audit.run')).toBe('Auditing the server…');
-    button.click();
-    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-    expect(runs).toHaveLength(1);
-    held.release();
-    await gone('deploy.audit.running');
-    expect(inert('deploy.audit.run')).toBe(false);
-  });
-});
-
 describe('the firewall rules', () => {
   it('says to change a rule first, and nothing once one changed', async () => {
     app = await staging('firewall');

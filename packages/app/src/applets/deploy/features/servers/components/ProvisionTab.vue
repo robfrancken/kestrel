@@ -128,17 +128,14 @@ const failed = computed(() => check.value?.preconditions.some((p) => p.status ==
       </div>
       <template v-else-if="check">
         <p
-          v-if="provision.fromAudit?.fix && !provision.plan"
+          v-if="provision.fromMonitor && !provision.plan"
           class="bg-neutral-soft rounded-[var(--suite-radius-card)] px-3 py-2 text-sm"
           role="status"
-          data-testid="deploy.provision.fromAudit"
+          data-testid="deploy.provision.fromMonitor"
         >
           {{
-            t('deploy.provision.fromAudit', {
-              finding: t(`deploy.audit.finding.${provision.fromAudit.id}.title`, {
-                subject: provision.fromAudit.subject ?? '',
-              }),
-              module: t(`deploy.provision.module.${provision.fromAudit.fix}`),
+            t('deploy.provision.fromMonitor', {
+              module: t(`deploy.provision.module.${provision.fromMonitor}`),
             })
           }}
         </p>

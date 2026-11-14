@@ -3,7 +3,8 @@ import { defineFeature } from '#app/shell/types';
 // Settings → Tools → {applet.monitor} (monitor applet design §5.4): one page, its sections in the "On this page" line.
 // Checking is schema-driven, with the rarely changed limits under More; Notifications writes the rules as sentences
 // with their thresholds, and the rate limit under More; Logs names its access-line choices in its own words (the
-// generic option words read "Always" and "Never" for `all` and `none`); Data deletes every server's local data.
+// generic option words read "Always" and "Never" for `all` and `none`); Vulnerability data (Phase 2) names each feed's
+// host and what it sends; Data deletes every server's local data.
 
 export default defineFeature({
   id: 'monitor-settings',
@@ -33,6 +34,19 @@ export default defineFeature({
       order: 88,
       keys: ['monitor.logs.retentionDays', 'monitor.logs.maxMiB', 'monitor.logs.accessLines'],
       component: () => import('./components/LogsSection.vue'),
+    },
+    {
+      id: 'monitor-vulns',
+      title: 'monitor.settings.vulnerabilityData',
+      order: 88.5,
+      keys: [
+        'monitor.vulnerabilityData',
+        'monitor.endOfLifeData',
+        'monitor.vulns.source',
+        'monitor.vulns.osFixableOnly',
+        'monitor.vulns.alertDev',
+      ],
+      component: () => import('./components/VulnDataSection.vue'),
     },
     {
       id: 'monitor-data',

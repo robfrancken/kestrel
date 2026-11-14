@@ -1,4 +1,4 @@
-import { Activity, Plus, RefreshCw } from '@lucide/vue';
+import { Activity, Package, Plus, RefreshCw, ShieldCheck } from '@lucide/vue';
 import type { MonitorServerTab } from '@suite/contracts';
 
 import type { CommandDefinition, HandoffArgs } from '#app/shell/types';
@@ -36,6 +36,37 @@ async function openErrorGroup(args: Envelope<{ groupId: string }>): Promise<void
   if (groupId === undefined) return;
   const group = await overviewContext().core.monitor.errors.get({ groupId });
   useMonitorUiStore().openGroup(group.serverId, groupId);
+}
+
+/** A finding's page: the hand-off names only the finding, which knows its package but not its server. */
+function openVulnerability(args: Envelope<{ findingId: string }>): void {
+  const findingId = args?.payload?.findingId;
+  if (findingId !== undefined) useMonitorUiStore().openVulnerability(findingId);
+}
+
+/** The envelope's Project's dependencies, else the open Project's; without one, the overview says why. */
+function openDependencies(args: Envelope<Record<string, never>>): void {
+  const projectId = args?.projectId ?? useMonitorServersStore().projectId;
+  if (projectId) {
+    useMonitorUiStore().openDependencies(projectId);
+    return;
+  }
+  const { toasts, i18n } = overviewContext();
+  toasts.show({ kind: 'info', title: i18n.t('monitor.dependencies.noProject') });
+}
+
+/** Scan now: the server or the Project on screen, else every watched server this window shows. */
+async function scanNow(): Promise<void> {
+  const { core } = overviewContext();
+  const ui = useMonitorUiStore();
+  if (ui.page?.kind === 'dependencies') {
+    await core.monitor.scans.run({ projectId: ui.page.projectId });
+    return;
+  }
+  const ids = ui.shown
+    ? [ui.shown.serverId]
+    : useMonitorServersStore().watched.map((server) => server.serverId);
+  await Promise.all(ids.map((serverId) => core.monitor.scans.run({ serverId })));
 }
 
 /** Check now: the server on screen, else every watched one this window shows. */
@@ -100,6 +131,32 @@ export function overviewCommands(): CommandDefinition<unknown>[] {
       palette: false,
       handoff: { kinds: [], describe: (_payload, t) => t('monitor.handoff.openErrorGroup') },
       run: (args) => openErrorGroup(args as Envelope<{ groupId: string }>),
+    },
+    {
+      id: 'monitor.openVulnerability',
+      title: 'monitor.command.openVulnerability',
+      category: 'monitor.category',
+      icon: ShieldCheck,
+      palette: false,
+      handoff: { kinds: [], describe: (_payload, t) => t('monitor.handoff.openVulnerability') },
+      run: (args) => openVulnerability(args as Envelope<{ findingId: string }>),
+    },
+    {
+      id: 'monitor.openDependencies',
+      title: 'monitor.command.openDependencies',
+      category: 'monitor.category',
+      icon: Package,
+      handoff: { kinds: [], describe: (_payload, t) => t('monitor.handoff.openDependencies') },
+      run: (args) => openDependencies(args as Envelope<Record<string, never>>),
+    },
+    {
+      // "check vulnerabilities" in the palette (§4.14); no default shortcut.
+      id: 'monitor.scanNow',
+      title: 'monitor.command.scanNow',
+      category: 'monitor.category',
+      icon: ShieldCheck,
+      keywords: 'monitor.command.scanNowKeywords',
+      run: () => scanNow(),
     },
   ];
 }

@@ -230,7 +230,7 @@ const invalidText = computed(() => {
           <ChecksTab :target="target" :releases="releases.data.value" />
         </CommonTabsContent>
         <CommonTabsContent value="logs" class="flex min-h-[28rem] flex-col">
-          <LogsTab :target="target" :releases="releases" />
+          <LogsTab :target="target" />
         </CommonTabsContent>
         <CommonTabsContent value="ci">
           <CiTab :target="target" />
