@@ -5,6 +5,7 @@ import {
   defineFeature,
   type ContextKeys,
   type FeatureContext,
+  type HandoffArgs,
   type MenuContext,
   type TabOf,
 } from '#app/shell/types';
@@ -50,6 +51,23 @@ async function openActivity(
   });
 }
 
+/**
+ * The hand-off database.openServerActivity (server observability, contract 2.64.0): the monitor applet's way here from a
+ * database service it found on a server. The connection the link names, else the one linked to the envelope's Project
+ * environment; without exactly one, the Project overview there, to pick or link one, as database.openEnvironmentConnection
+ * does. It opens the tab, which reads the process list, and nothing else runs.
+ */
+async function openFromHandoff(ctx: FeatureContext, args: HandoffArgs): Promise<unknown> {
+  const { projectId, environmentKey, targetId } = args;
+  if (targetId !== undefined) return openActivity(ctx, { connectionId: targetId });
+  if (projectId === undefined || environmentKey === undefined) return null;
+  const { links } = await ctx.core.projects.resolve({ projectId, environmentKey });
+  const linked = links.filter((link) => link.applet === 'database' && link.kind === 'connection');
+  const [only] = linked;
+  if (linked.length === 1 && only !== undefined) return openActivity(ctx, { connectionId: only.targetId });
+  return ctx.commands.execute('projects.showOverview', { projectId, environmentKey });
+}
+
 /** The selected session of the Server activity tab on screen, for the palette's row actions. */
 function selectedSession(): { ctx: FeatureContext; connectionId: string; process: ServerProcess } | null {
   const tab = feature?.tabs.active();
@@ -91,6 +109,18 @@ export default defineFeature({
       icon: Activity,
       when: canOpen,
       run: (args: { connectionId?: string } | undefined) => (feature ? openActivity(feature, args) : null),
+    },
+    {
+      id: 'database.openServerActivity',
+      title: 'serverActivity.command.open',
+      category: 'serverActivity.category',
+      icon: Activity,
+      palette: false,
+      handoff: {
+        kinds: [{ applet: 'database', kind: 'connection' }],
+        describe: (_payload, t) => t('serverActivity.handoff.open'),
+      },
+      run: (args) => (feature ? openFromHandoff(feature, (args ?? { payload: {} }) as HandoffArgs) : null),
     },
     {
       id: 'serverActivity.refresh',

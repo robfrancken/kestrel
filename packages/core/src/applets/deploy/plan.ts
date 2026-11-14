@@ -16,7 +16,7 @@ import {
   type DeployWarning,
   type SafetyReason,
 } from '@suite/contracts';
-import { classify, type SqlDialect } from '@suite/sql-tools';
+import { classify, splitStatements, type SqlDialect } from '@suite/sql-tools';
 
 import { redact } from '#core/server/logger';
 import { lineDiff } from '#core/util/line-diff';
@@ -45,7 +45,7 @@ export function prepareSteps(recipe: ResolvedDeployRecipe): DeployPlanStep[] {
       : [builtIn('upload', 'prepare')]),
     builtIn('shared', 'prepare'),
     ...lines('build', recipe.build, 'prepare'),
-    ...(recipe.migrate?.preview === 'laravel' ? [builtIn('pretend', 'prepare')] : []),
+    ...(recipe.migrate && recipe.migrate.preview !== 'none' ? [builtIn('pretend', 'prepare')] : []),
   ];
 }
 
@@ -92,13 +92,25 @@ const FLAGS: ReadonlySet<SafetyReason> = new Set([
   'missingWhere',
 ]);
 
-/** Laravel's driver names, as the SQL tools' dialects. */
+/** The previews' driver names (Laravel's, which Doctrine's and Prisma's helpers report too), as the SQL tools' dialects. */
 const DIALECTS: Record<string, SqlDialect> = {
   mysql: 'mysql',
   mariadb: 'mariadb',
   pgsql: 'postgres',
   sqlite: 'sqlite',
 };
+
+/**
+ * A preview's statement as the plan shows it: a SQL file that holds several (Prisma's migration.sql) split by the SQL
+ * tools' own splitter; one statement, or one with bindings, exactly as the preview sent it.
+ */
+function statementsOf(
+  statement: StageMigrations['pending'][number]['statements'][number],
+  dialect: SqlDialect,
+) {
+  const parts = statement.bindings.length === 0 ? splitStatements(statement.sql, dialect) : [];
+  return parts.length > 1 ? parts.map((part) => ({ sql: part.text, bindings: [] })) : [statement];
+}
 
 const unpreviewed = (status: DeployMigrations['status']): DeployMigrations => ({
   status,
@@ -137,11 +149,13 @@ export function planMigrations(
     driver: stage.driver,
     pending: stage.pending.map((migration) => ({
       name: migration.name,
-      statements: migration.statements.map((statement) => ({
-        sql: statement.sql,
-        bindings: statement.bindings,
-        flags: classify(statement.sql, dialect).reasons.filter((reason) => FLAGS.has(reason)),
-      })),
+      statements: migration.statements
+        .flatMap((sent) => statementsOf(sent, dialect))
+        .map((statement) => ({
+          sql: statement.sql,
+          bindings: statement.bindings,
+          flags: classify(statement.sql, dialect).reasons.filter((reason) => FLAGS.has(reason)),
+        })),
     })),
     tableMissing: stage.tableMissing,
     error: null,

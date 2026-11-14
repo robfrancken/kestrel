@@ -13,6 +13,9 @@
     "keywords": {
       "open": "processes, process list, sessions, locks, kill, server status, variables"
     },
+    "handoff": {
+      "open": "what runs on its database server now"
+    },
     "tab": {
       "title": "Server activity"
     },

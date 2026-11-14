@@ -180,7 +180,10 @@ describe('the review window in the mock', () => {
       sessionId: vat.id,
       patch: { target: { kind: 'site', branch: 'pr-131', siteId: null } },
     });
+    const plain = await core.review.browser.open({ sessionId: vat.id });
     const window = await core.review.browser.open({ sessionId: vat.id, baseSiteId: 'base' });
+    // Side by side is a window of its own beside the plain one.
+    expect(window.id).not.toBe(plain.id);
     expect(window).toMatchObject({
       url: 'http://pr-131.shop.localhost:8180/',
       loopback: ['pr-131.shop.localhost:8180', 'pr-131-base.shop.localhost:8180'],
@@ -193,7 +196,7 @@ describe('the review window in the mock', () => {
       to: { url: 'http://pr-131.shop.localhost:8180/orders?page=2' },
     });
     await core.review.browser.sync({ browserId: window.id, from: 'branch' });
-    expect((await core.review.browser.list())[0]?.base?.url).toBe(
+    expect((await core.review.browser.list()).find((b) => b.id === window.id)?.base?.url).toBe(
       'http://pr-131-base.shop.localhost:8180/orders?page=…',
     );
     expect(changes).toContainEqual(

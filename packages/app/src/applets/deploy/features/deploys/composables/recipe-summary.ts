@@ -135,7 +135,8 @@ function liveRows(t: T, section: DeployProjectSection): SummaryRow[] {
         kind: 'migrate',
         label: t('deploy.recipe.summary.migrate'),
         values: [migrate ? mono(migrate.run) : plain(t('deploy.recipe.summary.off'))],
-        ...(migrate?.preview === 'laravel' ? { badge: 'flagged' as const } : {}),
+        // Every preview (Laravel's, Doctrine's, Prisma's: 2.66.0) shows its SQL, flagged, in the plan.
+        ...(migrate && migrate.preview !== 'none' ? { badge: 'flagged' as const } : {}),
       },
       {
         id: 'keepReleases',

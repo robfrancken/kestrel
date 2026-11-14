@@ -86,6 +86,28 @@ describe('planMigrations', () => {
     expect(migrations.pending[0]?.statements.map((s) => s.flags)).toEqual([['alterDrop'], ['missingWhere']]);
   });
 
+  // 2.66.0: Prisma's preview sends each migration's file whole; Doctrine's and Laravel's, one statement at a time.
+  it('splits a whole migration file into its statements before flagging them, and leaves single statements as sent', () => {
+    const prisma = { ...recipe, migrate: { run: 'npx prisma migrate deploy', preview: 'prisma' as const } };
+    const file =
+      '-- CreateTable\nCREATE TABLE "coupons" ("id" SERIAL NOT NULL);\n\n-- DropColumn\nALTER TABLE "posts" DROP COLUMN "title";\n';
+    const migrations = planMigrations(prisma, 'deploy', {
+      ...preview,
+      pending: [{ name: '20261114093000_add_coupons', statements: [{ sql: file, bindings: [] }] }],
+    });
+    const statements = migrations.pending[0]?.statements ?? [];
+    expect(statements.map((statement) => statement.flags)).toEqual([[], ['alterDrop']]);
+    expect(statements[0]?.sql).toContain('CREATE TABLE "coupons"');
+    expect(statements[1]?.sql).toContain('ALTER TABLE "posts" DROP COLUMN "title"');
+    // A statement with bindings, or one alone, stays exactly as sent.
+    const one = { sql: 'delete from "carts" where "id" = ?', bindings: [1] };
+    const alone = planMigrations(recipe, 'deploy', {
+      ...preview,
+      pending: [{ name: 'm', statements: [one] }],
+    });
+    expect(alone.pending[0]?.statements).toEqual([{ ...one, flags: [] }]);
+  });
+
   it('says what wasn’t previewed, and fails a preview that errored or is too large to show', () => {
     expect(planMigrations(recipe, 'rollback', preview).status).toBe('none');
     expect(planMigrations({ ...recipe, migrate: null }, 'deploy', null).status).toBe('none');
