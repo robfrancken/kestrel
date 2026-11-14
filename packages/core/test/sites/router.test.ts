@@ -154,6 +154,34 @@ describe('the site router', () => {
     expect(lost).toBe(2);
   });
 
+  // A site's URL is the router's only while it listens: each change of state is told, so the sites' views follow it
+  // (dev run 2026-11-15, SITES-5: a window that loaded a site before the router listened kept its direct URL).
+  it('says each time its state changes, and nothing at close', async () => {
+    let busy = 0;
+    const refused = (port: number) =>
+      port === busy
+        ? suiteError('IO_ERROR', 'in use', { data: { reason: 'routerPortInUse', port, code: 'EADDRINUSE' } })
+        : null;
+    const { router, started, state } = setup({ refuse: refused });
+    const seen: string[] = [];
+    router.onState(() => seen.push(router.state().state));
+    router.refresh();
+    await settle();
+    expect(seen).toEqual(['listening']);
+    router.refresh(); // new routes, the same state: nothing to tell
+    await settle();
+    started[0]!.exit(new Error('boom'));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(seen).toEqual(['listening', 'stopped', 'listening']);
+    busy = 8280;
+    state.port = 8280;
+    router.refresh();
+    await settle();
+    expect(seen).toEqual(['listening', 'stopped', 'listening', 'stopped', 'portInUse']);
+    await router.close();
+    expect(seen).toHaveLength(5);
+  });
+
   it('restarts on a new sites.routerPort', async () => {
     const { router, started, state } = setup();
     router.refresh();
