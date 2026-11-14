@@ -1,11 +1,11 @@
 import { isSuiteError } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
-import type { RootPrivilege } from '#core/servers/probe';
 import { certificatesOf } from './certificates';
 import type { CheckDeps, ServerRuntime } from './checks';
 import { hardeningFindings, mergeHardening } from './hardening';
 import type { HardeningApp } from './remote/hardening';
+import { rootReads } from './remote/values';
 import type { AccessRead } from './seams';
 import { hardeningView } from './views';
 
@@ -18,10 +18,6 @@ type SecurityDeps = Pick<
   CheckDeps,
   'readEol' | 'readHardening' | 'hardeningContext' | 'logger' | 'apps' | 'now'
 >;
-
-/** The privilege root's reads run with: the login is root, or has passwordless sudo. */
-const rootOf = (access: AccessRead): RootPrivilege | null =>
-  access.privilege === 'root' || access.privilege === 'sudo' ? access.privilege : null;
 
 /** The apps the per-app checks read: deploy's, with their Project environment, then those discovery found. */
 async function hardeningApps(rt: ServerRuntime, deps: SecurityDeps): Promise<HardeningApp[]> {
@@ -77,7 +73,7 @@ export async function readSecurity(
   });
   await guarded(rt, deps, signal, 'hardening', async () => {
     const apps = await hardeningApps(rt, deps);
-    const read = await deps.readHardening(session, rootOf(access), apps, signal);
+    const read = await deps.readHardening(session, rootReads(access), apps, signal);
     const at = deps.now();
     const found = hardeningFindings(read, {
       login: access.login,

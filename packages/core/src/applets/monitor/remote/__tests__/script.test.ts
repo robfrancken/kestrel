@@ -1,3 +1,4 @@
+import { brand } from '@suite/brand';
 import { describe, expect, it } from 'vitest';
 
 import { LOG_STAT_FORMAT } from '#core/servers/logs/shapes';
@@ -258,14 +259,14 @@ describe('the read scripts', () => {
 
   it('runs needrestart and Livepatch as root only when it can', () => {
     expect(updatesScript(MARKER, 'apt', 'sudo', true)).toContain("MON_NEEDRESTART=('needrestart' '-b')");
-    expect(updatesScript(MARKER, 'apt', 'none', true)).toContain('MON_NEEDRESTART=()');
-    expect(updatesScript(MARKER, 'apt', 'none', true)).toContain('MON_LIVEPATCH=()');
+    expect(updatesScript(MARKER, 'apt', null, true)).toContain('MON_NEEDRESTART=()');
+    expect(updatesScript(MARKER, 'apt', null, true)).toContain('MON_LIVEPATCH=()');
     // needrestart too old to run safely (CVE-2024-48990) runs neither as root nor as the login.
     const old = updatesScript(MARKER, 'apt', 'sudo', false);
     expect(old).toContain('MON_NEEDRESTART=()');
     expect(old).toContain('MON_NR=0');
     expect(updatesScript(MARKER, 'apt', 'sudo', true)).toContain('MON_NR=1');
-    expect(updatesScript(MARKER, 'apt', 'root')).toContain('MON_TIMEOUT=60');
+    expect(updatesScript(MARKER, 'apt', 'root', true)).toContain('MON_TIMEOUT=60');
   });
 
   it('discovers only apps whose paths are plain, and checks only root’s logs', () => {
@@ -281,5 +282,47 @@ describe('the read scripts', () => {
     expect(check).toContain(`'${NGINX}'`);
     expect(check).not.toContain(APP);
     expect(check).not.toContain('/etc/shadow');
+  });
+});
+
+// WP 16.14: a login with no sudo of its own reads as root through the monitor login's read helper, by subcommand.
+describe('through the read helper', () => {
+  const HELPER_PATH = `/usr/local/lib/${brand.executableName}/monitor-read`;
+  const helper = { sources: [{ id: NGINX, path: NGINX }] };
+  const viaHelper = access('none', { helper });
+
+  it('asks mon_access to look for it, and runs root’s reads by its subcommands', () => {
+    expect(accessScript(MARKER)).toContain(`MON_HELPER_AT='${HELPER_PATH}'`);
+    const plan = planCycle([
+      source(NGINX, 'file', NGINX, { root: true, kind: 'nginxAccess' }),
+      source('/var/log/auth.log', 'file', '/var/log/auth.log', { root: true, kind: 'auth' }),
+      source('docker:redis', 'docker', 'redis'),
+    ]);
+    const script = cycleScript(MARKER, { plan, access: viaHelper, budgetBytes: 1024 * 1024 });
+    expect(script).toContain(`MON_HELPER='${HELPER_PATH}'`);
+    expect(script).toContain('MON_SUDO=0');
+    expect(script).toContain("MON_SUPERVISOR=('supervisor')");
+    expect(script).toContain("MON_DOCKER=('docker-ps')");
+    // Only a listed log, by its id; root's argv never.
+    expect(script).toContain(`MON_CHECK=('stat' '${NGINX}')`);
+    expect(script).toContain('MON_INODES=()');
+    expect(script).toContain(`MON_F_ID=('${NGINX}')`);
+    expect(script).not.toContain("'/var/log/auth.log'");
+    expect(script).not.toContain(`'${LOG_STAT_FORMAT}'`);
+    expect(updatesScript(MARKER, 'apt', 'helper', true)).toContain("MON_NEEDRESTART=('needrestart')");
+    expect(updatesScript(MARKER, 'apt', 'helper', true)).toContain("MON_LIVEPATCH=('livepatch')");
+    expect(updatesScript(MARKER, 'apt', 'helper', false)).toContain('MON_NEEDRESTART=()');
+    // Its own sudo wins over the helper.
+    expect(cycleScript(MARKER, { plan, access: access('sudo', { helper }), budgetBytes: 1024 })).toContain(
+      "MON_HELPER=''",
+    );
+  });
+
+  it('gives discovery’s check both, so the script reads with sudo when it has it, else the helper’s stat', () => {
+    const script = checkScript(MARKER, [NGINX, '/var/log/auth.log'], helper);
+    expect(script).toContain(`MON_HELPER='${HELPER_PATH}'`);
+    expect(script).toContain(`MON_HCHECK=('stat' '${NGINX}')`);
+    expect(script).toContain(`'${LOG_STAT_FORMAT}'`);
+    expect(checkScript(MARKER, [NGINX])).toContain("MON_HELPER=''");
   });
 });
