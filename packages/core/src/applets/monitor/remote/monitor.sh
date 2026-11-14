@@ -393,7 +393,9 @@ mon_sites_end() {
     answer=$(head -c 64 -- "$f" | tr -cd '0-9. ')
     say site "${f##*/}" ${answer}
   done
-  rm -rf -- "$MON_SITE_DIR"
+  # Its answers, then the folder, one by one: a read never removes recursively.
+  rm -f -- "$MON_SITE_DIR"/* 2>/dev/null
+  rmdir -- "$MON_SITE_DIR" 2>/dev/null
 }
 
 mon_cycle() {
