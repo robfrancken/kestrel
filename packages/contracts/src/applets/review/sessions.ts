@@ -24,6 +24,7 @@ import {
   type ExploreState,
 } from './explore';
 import { GitRefNameSchema, GitShaSchema, PullNumberSchema, RepoRefSchema, type RepoRef } from './repos';
+import { ExtraStepSchema } from './suggest';
 
 // Review design §3.3 and §3.5: a test session pins the pull request's head as the tested commit, snapshots its
 // checklist, and records a result and a note per step. Sessions are the tester's working copy; once posted, GitHub is
@@ -113,6 +114,8 @@ export interface ReviewStep extends ReviewChecklistStep {
   captures: number;
   result: StepResult | null;
   note: string;
+  /** Plan §3.2.4 (2.71.0): a tester's step added from an AI suggestion, posted "(suggested)". Absent otherwise. */
+  suggested?: boolean;
 }
 
 export interface StepCounts {
@@ -313,6 +316,7 @@ export const ReviewStepSchema = z.object({
   captures: z.number().int().min(0).max(CAPTURE_LIMITS.perSession).default(0),
   result: StepResultSchema.nullable(),
   note: z.string().max(NOTE_MAX),
+  suggested: z.boolean().optional(),
 });
 
 const count = z.number().int().nonnegative();
@@ -404,9 +408,12 @@ export const ReviewSessionSummarySchema = z.object({
   updatedAt: z.string(),
 });
 
-/** review.sessions.update's patch. `extraSteps` replaces the tester's own steps (titles; ids from the titles). */
+/**
+ * review.sessions.update's patch. `extraSteps` replaces the tester's own steps (ids from the titles): titles they
+ * typed, or (2.71.0) suggestions they added, each with its detail and marked `suggested`.
+ */
 export const SessionPatchSchema = z.strictObject({
   target: ReviewTargetSchema.optional(),
   environment: z.strictObject({ browser: label.nullable() }).optional(),
-  extraSteps: z.array(StepTitleSchema).max(REVIEW_LIMITS.steps).optional(),
+  extraSteps: z.array(ExtraStepSchema).max(REVIEW_LIMITS.steps).optional(),
 });

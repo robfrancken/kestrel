@@ -15,3 +15,4 @@ export * from './pulls';
 export * from './repos';
 export * from './sessions';
 export * from './submit';
+export * from './suggest';

@@ -19,8 +19,22 @@ export type AiProviderKind = (typeof AI_PROVIDER_KINDS)[number];
 export const AI_TASKS = ['generate', 'explainQuery', 'fixError', 'explainPlan'] as const;
 export type AiTask = (typeof AI_TASKS)[number];
 
-/** The parts of a context, each listed in the preview with its size. */
-export const AI_PART_KINDS = ['instructions', 'prompt', 'sql', 'error', 'plan', 'schema', 'rows'] as const;
+/**
+ * The parts of a context, each listed in the preview with its size. 2.71.0: a pull request's title and body, its changed
+ * file names and a session's step titles, which review.steps.suggest sends (review Phase 3 plan §3.2.4).
+ */
+export const AI_PART_KINDS = [
+  'instructions',
+  'prompt',
+  'sql',
+  'error',
+  'plan',
+  'schema',
+  'rows',
+  'pullRequest',
+  'files',
+  'steps',
+] as const;
 export type AiPartKind = (typeof AI_PART_KINDS)[number];
 
 /**

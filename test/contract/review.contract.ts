@@ -698,6 +698,41 @@ contract('review', ({ test }) => {
   );
 
   test(
+    'shows what suggesting steps would send, then adds a suggestion as a suggested step (2.71.0)',
+    async ({ core }) => {
+      await signIn(core, 'token');
+      const session = await passedSession(core);
+      expect((await core.review.steps.suggest({ sessionId: session.id })).blocked).toBe('aiDisabled');
+      await core.ai.setEnabled({ enabled: true });
+      const provider = await core.ai.providers.save({
+        provider: {
+          kind: 'anthropic',
+          name: 'Anthropic',
+          baseUrl: 'https://api.anthropic.com',
+          model: 'claude',
+        },
+      });
+      await core.ai.providers.setKey({ id: provider.id, key: 'sk-ant-contract' });
+      const preview = await core.review.steps.suggest({ sessionId: session.id });
+      expect(preview).toMatchObject({ blocked: null, needsReview: true });
+      expect(preview.parts.map((part) => part.kind)).toEqual(
+        expect.arrayContaining(['pullRequest', 'files', 'steps']),
+      );
+      const updated = await core.review.sessions.update({
+        sessionId: session.id,
+        patch: { extraSteps: [{ title: 'Refund twice', detail: 'From two tabs.', suggested: true }] },
+      });
+      expect(updated.steps.at(-1)).toMatchObject({
+        title: 'Refund twice',
+        addedByTester: true,
+        suggested: true,
+      });
+      await core.ai.setEnabled({ enabled: false });
+    },
+    { ...SLOW, mockOnly: '5.16' },
+  );
+
+  test(
     'files a finding from a captured step, previews it, and posts exactly what was previewed',
     async ({ core }) => {
       await signIn(core, 'token');

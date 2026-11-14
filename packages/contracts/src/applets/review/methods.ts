@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { AiContextPreviewSchema } from '#contracts/ai';
 import { boundedList } from '#contracts/bounded';
 import { method, NoParams, VoidResult } from '#contracts/catalog';
 import { PERSONAS_MAX, PersonaSchema } from '#contracts/personas';
@@ -209,6 +210,12 @@ export const REVIEW_METHODS = {
   // Rejects INVALID_INPUT (data.reason 'superseded' or 'headUnchanged'), NOT_FOUND for a file checklist gone from the
   // base.
   'review.sessions.updateHead': method(session, ReviewSessionSchema, '14.9'),
+  // Phase 3 plan §3.2.4 (2.71.0): what asking AI for steps would send, as ai.context answers it: the pull request's
+  // title and body (cut at STEP_SUGGEST_LIMITS.body), its changed file names (the first STEP_SUGGEST_LIMITS.files) and
+  // the session's step titles, through the default AI provider. `needsReview` is always true: the user reads it, then
+  // ai.complete sends exactly that by its hash. `blocked` says why it can't go (AI off, no provider …). NOT_FOUND for
+  // an unknown session; ACCOUNT_REQUIRED as the other reads.
+  'review.steps.suggest': method(session, AiContextPreviewSchema, '5.16'),
   // Phase 2 plan §3.2: after a retarget, a failure record on the head the tester's Approve was posted on; INVALID_INPUT
   // (data.reason 'nothingToWithdraw') when there is none. Post refuses PREVIEW_REQUIRED as review.submit.post does.
   'review.withdraw.preview': method(session, WithdrawPreviewSchema, '14.9'),

@@ -971,6 +971,8 @@ describe('every RPC method', () => {
           seeded.core.review.captures.remove({ captureId: capture.id }),
         );
         await call('review.browser.close', () => seeded.core.review.browser.close({ browserId: window.id }));
+        // Phase 3 plan §3.2.4 (2.71.0): what suggesting steps would send; with AI off here, why it can't.
+        await call('review.steps.suggest', () => seeded.core.review.steps.suggest({ sessionId: updated.id }));
         // Plan §3.6 (2.65.0): #131's branch site, signed in as a persona, beside the base site.
         await seeded.core.review.sessions.update({
           sessionId: updated.id,
