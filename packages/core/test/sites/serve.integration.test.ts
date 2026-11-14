@@ -124,12 +124,22 @@ describe.skipIf(!hasPhp)('local sites with real processes', () => {
     const routerPort = port + 99;
     const { core, client } = boot(temp('suite-sites-data-'), { basePort: port });
     const site = await client.sites.create({ rootPath: await siteFolder(core, 'plain') });
+    // As a window: it reads the site again only when told it changed, so it must be told when the router starts
+    // listening after the site does (dev run 2026-11-15, SITES-5: the header kept the direct URL).
+    let shown: string | null = null;
+    client.on('sites.changed', ({ siteId }) => {
+      if (siteId === site.id) void client.sites.get({ siteId }).then((current) => (shown = current.url));
+    });
     await client.sites.start({ siteId: site.id });
     const served = await until(
       () => client.sites.get({ siteId: site.id }),
       (current: Site) => current.url?.endsWith(`.localhost:${routerPort}`) ?? false,
     );
     expect(served.url).toBe(`http://${site.slug}.localhost:${routerPort}`);
+    await until(
+      () => Promise.resolve(shown),
+      (url) => url === served.url,
+    );
     expect(served.directUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
     const viaRouter = (host: string) =>
       new Promise<{ status: number; body: string }>((resolve, reject) => {

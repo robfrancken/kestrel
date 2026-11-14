@@ -85,6 +85,8 @@ export interface SiteRouter {
    * listener went with it.
    */
   onWorkerLost(listener: () => void): void;
+  /** Its state changed: a site's URL is the router's only while it listens, so the sites' views change with it. */
+  onState(listener: () => void): void;
   close(): Promise<void>;
 }
 
@@ -188,6 +190,13 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
   let certsSent = 0;
   let starting: Promise<void> | null = null;
   let state: SiteRouterState = 'stopped';
+  const stateListeners: (() => void)[] = [];
+  /** Every change of state but the core's close is told. */
+  function setState(next: SiteRouterState): void {
+    if (state === next) return;
+    state = next;
+    for (const listener of stateListeners) listener();
+  }
   /** The port the router last failed on: a refresh doesn't try it again by itself. */
   let failedPort: number | null = null;
   let crashes: number[] = [];
@@ -227,7 +236,7 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
       if (closed) return await started.close();
       router = started;
       askedHttps = httpsPort;
-      state = 'listening';
+      setState('listening');
       failedPort = null;
       started.onExit(() => crashed(started));
       started.onActivity((hosts) => {
@@ -258,7 +267,7 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
     } catch (error) {
       if (closed) return;
       const inUse = isSuiteError(error) && error.data?.['reason'] === 'routerPortInUse';
-      state = inUse ? 'portInUse' : 'failed';
+      setState(inUse ? 'portInUse' : 'failed');
       failedPort = port;
       deps.logger.warn('The site router could not start', {
         code: isSuiteError(error) ? error.code : undefined,
@@ -280,14 +289,14 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
   function crashed(which: LoopbackRouter): void {
     if (closed || router !== which) return;
     router = null;
-    state = 'stopped';
+    setState('stopped');
     stopRenewing();
     workerLost();
     const now = Date.now();
     crashes = [...crashes.filter((at) => now - at < CRASH_WINDOW_MS), now];
     deps.logger.warn('The site router stopped', { crashes: crashes.length });
     if (crashes.length >= MAX_CRASHES) {
-      state = 'failed';
+      setState('failed');
       failedPort = deps.port();
       return;
     }
@@ -308,7 +317,7 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
         return sendCerts(current);
       }
       router = null;
-      state = 'stopped';
+      setState('stopped');
       stopRenewing();
       workerLost();
       return launch(() => current.close());
@@ -328,7 +337,7 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
       failedPort = null;
       crashes = [];
       if (router === null) {
-        state = 'stopped';
+        setState('stopped');
         launch();
       }
     },
@@ -354,6 +363,7 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
     },
     onCaptured: (listener) => void capturedListeners.push(listener),
     onWorkerLost: (listener) => void lostListeners.push(listener),
+    onState: (listener) => void stateListeners.push(listener),
 
     urlFor(host, test = null) {
       // A changed sites.routerPort, or the CA turned on or off, shows here first when no site event came since.
@@ -372,6 +382,7 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
       await starting;
       const current = router;
       router = null;
+      // The core is closing: nothing to tell.
       state = 'stopped';
       await current?.close();
     },

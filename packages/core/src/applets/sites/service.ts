@@ -389,13 +389,7 @@ export function sitesService(core: CoreServices): SitesService {
         : null,
     certs: () => leaves.certs(leafSlugs(store)),
     pages: routerPages,
-    routes: () =>
-      siteRoutes(
-        store,
-        (siteId) => imagePort(siteId) ?? servedPort(runtimeOf(siteId)),
-        testNames(),
-        (siteId) => idle.wakes(siteId),
-      ),
+    routes: () => siteRoutes(store, servingPort, testNames(), (siteId) => idle.wakes(siteId)),
     logger,
   });
   // Idle-suspend (Phase 3 plan §3.6, Q16): a site the router served nothing for sites.idleMinutes is stopped, and a
@@ -477,6 +471,18 @@ export function sitesService(core: CoreServices): SitesService {
     const record = store.sites.get(siteId);
     return record?.image ? imagesOf(core).portOf(record) : null;
   }
+  /** The port a site serves on 127.0.0.1, its container's or its web process's; hoisted, as the router reads it. */
+  function servingPort(siteId: string): number | null {
+    return imagePort(siteId) ?? servedPort(runtimeOf(siteId));
+  }
+  // A serving site's URL is the router's while it listens, else its direct one: each change of the router's state
+  // changes theirs (dev run 2026-11-15, SITES-5: a window that loaded a site before the router listened kept its
+  // direct URL).
+  router.onState(() => {
+    for (const record of store.sites.list())
+      if (servingPort(record.id) !== null)
+        events.broadcast('sites.changed', { siteId: record.id, reason: 'updated' });
+  });
   /** A site's URL on the router, or null while the router doesn't listen. */
   const routedUrl = (record: SiteRecord): string | null =>
     router.urlFor(siteHost(record, store), siteNames(record, store, testNames()).test[0] ?? null);
