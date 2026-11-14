@@ -82,7 +82,7 @@ export async function readSecurity(
     const found = hardeningFindings(read, {
       login: access.login,
       apps,
-      ...deps.hardeningContext(rt.serverId),
+      ...(await deps.hardeningContext(rt.serverId)),
     });
     rt.store.transaction(() => {
       rt.store.setFact(

@@ -1,11 +1,12 @@
 import {
   MONITOR_SAMPLE_VALUES_MAX,
-  MonitorProjectSectionSchema,
   isSameMachine,
   isSuiteError,
   suiteError,
   type MonitoredServer,
   type MonitorLogEntry,
+  type MonitorScan,
+  type MonitorScanTarget,
   type ProjectLinkRef,
   type Server,
   type SuiteErrorCode,
@@ -22,17 +23,20 @@ import type { EventBus, Logger } from '#core/services';
 import type { AppStore, MonitorAlertRecord, MonitorServerPrefs } from '#core/store/types';
 import { createAlerts, type AlertNotice, type Alerts } from './alerts';
 import { runChecks, type CheckDeps, type ServerRuntime } from './checks';
+import type { PrivateRules } from './inventory/private';
 import { evaluateRules, type RuleFacts } from './rules';
+import { createScanRunner } from './scans';
 import { createScheduler, type CheckKind, type CheckOutcome, type Scheduler } from './scheduler';
 import type { MonitorRemote } from './seams';
-import { openMonitorStore, removeMonitorServerDir } from './store';
+import { openMonitorStore, removeMonitorServerDir, type ScansStore } from './store';
 import { serverView, type RuntimeStatus } from './views';
 
 // Monitor applet design §4.1–§4.3 and §4.11: the monitor service, one per core. It keeps a runtime for each watched
 // Server (its monitor.db, its session, what the last checks found), runs the scheduler's checks over one long-lived
 // session per Server (at most monitor.maxSessions stay open), feeds the rules and alerts, and sends the events. Checks
 // nobody started run under a window-less origin, so they never prompt: one that would marks the Server needsSignIn,
-// a changed host key hostKeyChanged, and both stop background checks until a window acts.
+// a changed host key hostKeyChanged, and both stop background checks until a window acts. A scan (Phase 2, WP 16.10)
+// runs as one of a Server's checks, over its session, and never prompts; a Project's runs in the core on its own.
 
 const SIGN_IN: ReadonlySet<string> = new Set([
   'PROMPT_CANCELLED',
@@ -60,9 +64,14 @@ export interface MonitorDeps {
   parts: () => { remote: MonitorRemote; pipeline: LogPipeline };
   /** End of life (WP 16.12): the Server's versions, read with its updates, and endoflife.date's data behind its opt-in. */
   eol: { read: (session: SshSession, signal: AbortSignal) => Promise<EolRead>; feed: EolFeed };
-  /** Hardening and certificates (WP 16.13). */
+  /** Hardening and certificates (WP 16.13), and the ports the Server's linked Projects expect to be public. */
   readHardening: CheckDeps['readHardening'];
+  expectedPorts: (serverId: string) => Promise<number[]>;
   apps: (serverId: string) => Promise<ServerApp[]>;
+  /** A local Project's folder; NOT_FOUND for an unknown Project. */
+  projectRoot: (projectId: string) => string;
+  /** The project file's private-package rules for a scan of the target (§4.6 step 2). */
+  privateRules: (target: MonitorScanTarget) => Promise<PrivateRules>;
   now: () => number;
   random: () => number;
   yieldTo: () => Promise<void>;
@@ -79,6 +88,8 @@ interface Watched extends ServerRuntime {
   askedBy: OriginPort | null;
   /** The next check opens a new session (Check now: access read afresh). */
   reconnect: boolean;
+  /** The scan asked for or running, until it ends. */
+  scan: MonitorScan | null;
   serverEvents: Throttle<null>;
   errorEvents: Throttle<null>;
 }
@@ -105,6 +116,10 @@ export interface MonitorInternals {
   releaseOrigin(origin: OriginPort): void;
   alertView(alert: MonitorAlertRecord): ReturnType<Alerts['view']>;
   linksOf(serverId: string): ProjectLinkRef[];
+  /** Starts a scan of the target, or joins the one running; its id. NOT_FOUND for an unknown target. */
+  scan(target: MonitorScanTarget, trigger: MonitorScan['trigger']): string;
+  /** The target's scans: NOT_FOUND for a Server not watched or an unknown Project; null for one never scanned. */
+  scans(target: MonitorScanTarget): ScansStore | null;
   close(): void;
 }
 
@@ -138,17 +153,11 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
   const linksOf = (serverId: string): ProjectLinkRef[] =>
     store.projectLinks.forTarget('shared', 'server', serverId);
 
-  /** What hardening reads from the Server record and its linked Projects' files (the last that validated). */
-  const hardeningContext: CheckDeps['hardeningContext'] = (serverId) => {
-    const expected = new Set<number>();
-    for (const link of linksOf(serverId)) {
-      const file = store.projects.get(link.projectId)?.data.lastGoodFile as
-        Record<string, unknown> | null | undefined;
-      const section = MonitorProjectSectionSchema.safeParse(file?.['monitor'] ?? {});
-      for (const port of section.success ? (section.data.expectedPorts ?? []) : []) expected.add(port);
-    }
-    return { environment: server(serverId).environment, expectedPorts: [...expected] };
-  };
+  /** What hardening reads from the Server record and its linked Projects. */
+  const hardeningContext: CheckDeps['hardeningContext'] = async (serverId) => ({
+    environment: server(serverId).environment,
+    expectedPorts: await deps.expectedPorts(serverId),
+  });
 
   const alerts = createAlerts({
     store,
@@ -198,6 +207,13 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
     });
   }
 
+  const scans = createScanRunner({
+    ...deps,
+    runtime,
+    // The scheduler comes after; a scan is asked for only once the service runs.
+    runNow: (serverId) => scheduler.runNow(serverId, ['scan']),
+  });
+
   function open(serverId: string): Watched {
     const existing = watched.get(serverId);
     if (existing) return existing;
@@ -218,6 +234,7 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
       hostKeyChanged: false,
       askedBy: null,
       reconnect: false,
+      scan: null,
       serverEvents: createThrottle(SERVER_EVENT_MS, () => {
         if (watched.has(serverId))
           deps.events.broadcast('monitor.server.changed', { server: view(serverId) });
@@ -230,6 +247,7 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
       }),
     };
     watched.set(serverId, created);
+    scans.cancelStale(created.store);
     return created;
   }
 
@@ -274,7 +292,9 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
   ): Promise<CheckOutcome> {
     const rt = watched.get(serverId);
     if (!rt) return 'ok';
-    const origin = shown ? (rt.askedBy ?? deps.background) : deps.background;
+    // A scan never prompts: alone, it runs as the background does.
+    const origin =
+      shown && kinds.some((kind) => kind !== 'scan') ? (rt.askedBy ?? deps.background) : deps.background;
     const settings = store.settings.get();
     const prefs = store.monitorServers.get(serverId)?.prefs;
     if (!prefs) {
@@ -285,6 +305,7 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
     let session: SshSession | null = null;
     let outcome: CheckOutcome = 'ok';
     let appended: MonitorLogEntry[] = [];
+    const scan = kinds.includes('scan') ? scans.pending(rt) : null;
     try {
       session = await sessionOf(rt, origin, signal);
       const parts = deps.parts();
@@ -303,6 +324,9 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
         },
       );
       appended = facts.entries;
+      if (scan) await scans.read(rt, scan, session, parts.remote, signal);
+      // A new live release: its lockfiles are read again (MON-23).
+      if (facts.releaseChanged && !scan) scans.server(serverId, 'release');
       const first = !rt.status.checked;
       rt.unreachableChecks = 0;
       rt.hostKeyChanged = false;
@@ -326,6 +350,7 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
           });
     } catch (error) {
       const code = codeOf(error);
+      if (scan) scans.fail(rt, scan, signal.aborted ? 'CANCELLED' : code);
       if (code === 'CANCELLED' || signal.aborted) return 'ok';
       if (rt.session) {
         void rt.session.close().catch(() => undefined);
@@ -347,6 +372,7 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
       outcome = stopped ? 'stopped' : 'failed';
     } finally {
       if (session && session !== rt.session) void session.close().catch(() => undefined);
+      if (scan && rt.scan === scan) rt.scan = null;
     }
     if (appended.length > 0)
       for (const window of live.get(serverId)?.values() ?? []) {
@@ -502,7 +528,9 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
       // Access is read again over a new session: a group the user just added applies only to sessions opened after it.
       // The next check reconnects, so one already running keeps its session.
       if (kinds === undefined || kinds.includes('access')) rt.reconnect = true;
-      scheduler.runNow(serverId, kinds);
+      if (kinds?.includes('scan')) scans.server(serverId, 'manual');
+      const rest = kinds?.filter((kind) => kind !== 'scan');
+      if (rest === undefined || rest.length > 0) scheduler.runNow(serverId, rest);
     },
     setFocus(serverId, origin, on) {
       const rt = runtime(serverId);
@@ -529,7 +557,11 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
     },
     alertView,
     linksOf,
+    scan: (target, trigger) =>
+      'serverId' in target ? scans.server(target.serverId, trigger) : scans.project(target.projectId),
+    scans: (target) => scans.store(target),
     close() {
+      scans.close();
       clearInterval(upkeep);
       scheduler.close();
       for (const rt of watched.values()) close(rt);

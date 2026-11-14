@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 
 import {
   isSameMachine,
+  MONITOR_INVENTORY_PAGE_MAX,
   suiteError,
   type CORE_METHODS,
   type MonitorErrorGroupSummary,
@@ -15,7 +16,7 @@ import type { OriginPort } from '@suite/rpc';
 
 import { addedSource } from './checks';
 import type { MonitorInternals } from './service';
-import { parseMonitorGroupId, timeMs, type StoredLogSource } from './store';
+import { parseMonitorGroupId, parseMonitorScanId, timeMs, type StoredLogSource } from './store';
 import { certificatesView, eolView, hardeningView, serverDetail, updatesView } from './views';
 
 // Monitor applet design §4.13: the operations behind the monitor.* handlers. Unwatched or unknown ids are NOT_FOUND;
@@ -55,6 +56,7 @@ const isErrorCursor = (v: unknown): v is { value: number; groupId: string } =>
   isRecord(v) && typeof v['value'] === 'number' && typeof v['groupId'] === 'string';
 const isAlertCursor = (v: unknown): v is { openedAt: string; alertId: string } =>
   isRecord(v) && typeof v['openedAt'] === 'string' && typeof v['alertId'] === 'string';
+const isInventoryCursor = (v: unknown): v is { id: number } => isRecord(v) && Number.isSafeInteger(v['id']);
 
 const sortValue = (group: MonitorErrorGroupSummary, sort: MonitorErrorSort): number =>
   sort === 'count' ? group.count : Date.parse(sort === 'lastSeen' ? group.lastSeen : group.firstSeen);
@@ -325,6 +327,37 @@ export function monitorApi(m: MonitorInternals) {
     },
     setRule({ serverId, ruleId, enabled }: Params<'monitor.rules.setForServer'>): void {
       m.setPrefs(serverId, (prefs) => ({ ...prefs, rules: { ...prefs.rules, [ruleId]: enabled } }));
+    },
+    // Phase 2 (WP 16.10): scans and the inventory, of a watched Server or a local Project.
+    runScan(target: Params<'monitor.scans.run'>): Result<'monitor.scans.run'> {
+      return { scanId: m.scan(target, 'manual') };
+    },
+    scan({ scanId }: Params<'monitor.scans.get'>): Result<'monitor.scans.get'> {
+      const target = parseMonitorScanId(scanId);
+      const scan = target === null ? null : m.scans(target)?.scan(scanId);
+      if (!scan) throw suiteError('NOT_FOUND', `No scan ${scanId}`);
+      return scan;
+    },
+    scans(target: Params<'monitor.scans.list'>): Result<'monitor.scans.list'> {
+      return { scans: m.scans(target)?.scans() ?? [] };
+    },
+    inventory({
+      scope,
+      query,
+      check,
+      cursor,
+      ...target
+    }: Params<'monitor.inventory.list'>): Result<'monitor.inventory.list'> {
+      const scans = m.scans(target);
+      const after = decode(cursor, isInventoryCursor);
+      const page = scans?.inventory({
+        scope,
+        query,
+        check,
+        after: after?.id,
+        limit: MONITOR_INVENTORY_PAGE_MAX,
+      }) ?? { items: [], after: null };
+      return { items: page.items, nextCursor: page.after === null ? null : encode({ id: page.after }) };
     },
   };
 }

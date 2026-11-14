@@ -6,7 +6,15 @@ import type { SshSession } from '@suite/ssh';
 import type { LogPipeline, ParsedEntry } from '#core/logs';
 import { nginxServers } from '../remote/discover';
 import type { HardeningRead } from '../remote/hardening';
-import type { AccessRead, CycleRead, DiscoveryRead, HealthRead, MonitorRemote, UpdatesRead } from '../seams';
+import type {
+  AccessRead,
+  CycleRead,
+  DiscoveryRead,
+  HealthRead,
+  InventoryRead,
+  MonitorRemote,
+  UpdatesRead,
+} from '../seams';
 
 // Fakes of the §7 seams for the service's tests: a remote whose reads the test sets, and a pipeline that reads one
 // entry per line, `ERROR` lines at level 4, and fingerprints by the line's words.
@@ -105,6 +113,7 @@ export interface FakeRemote extends MonitorRemote {
     cycle: Omit<CycleRead, 'health'> & { health?: HealthRead };
     updates: UpdatesRead;
     discovery: DiscoveryRead;
+    inventory: InventoryRead;
   };
   calls: string[];
 }
@@ -116,6 +125,7 @@ export function fakeRemote(): FakeRemote {
       cycle: { services: [], chunks: [] },
       updates: updates(),
       discovery: discovery(),
+      inventory: { os: null, apps: [] },
     },
     calls: [],
     access: () => {
@@ -129,6 +139,10 @@ export function fakeRemote(): FakeRemote {
     updates: () => {
       remote.calls.push('updates');
       return Promise.resolve(remote.next.updates);
+    },
+    inventory: () => {
+      remote.calls.push('inventory');
+      return Promise.resolve(remote.next.inventory);
     },
     cycle: () => {
       remote.calls.push('cycle');

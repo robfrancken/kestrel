@@ -9,6 +9,7 @@ import type { MonitorServerPrefs } from '#core/store/types';
 import type { HardeningContext } from './hardening';
 import { healthSample, type HealthCounters } from './health';
 import type { RuleFacts } from './rules';
+import { releaseChanged } from './scans';
 import type { CheckKind } from './scheduler';
 import type { LogPipeline, ParsedEntry, ParserCarry } from '#core/logs';
 import type { HardeningApp, HardeningRead } from './remote/hardening';
@@ -56,7 +57,7 @@ export interface CheckDeps {
     apps: readonly HardeningApp[],
     signal: AbortSignal,
   ) => Promise<HardeningRead>;
-  hardeningContext: (serverId: string) => Pick<HardeningContext, 'environment' | 'expectedPorts'>;
+  hardeningContext: (serverId: string) => Promise<Pick<HardeningContext, 'environment' | 'expectedPorts'>>;
   logger: Pick<Logger, 'warn'>;
   now: () => number;
   /** Lets other work run between slices. */
@@ -75,12 +76,14 @@ export interface CheckInput {
 
 /**
  * What the checks found for the rules; whether it must stay quiet (a backfill); the lines stored, for windows that
- * follow them; and the cycle's health sample, for windows that show the Server.
+ * follow them; the cycle's health sample, for windows that show the Server; and whether discovery found a new live
+ * release (its lockfiles are scanned again).
  */
 export type CheckFacts = Omit<RuleFacts, 'serverName' | 'now' | 'unreachableChecks' | 'hostKeyChanged'> & {
   backfill: boolean;
   entries: MonitorLogEntry[];
   sample: MonitorSampleValue[] | null;
+  releaseChanged?: boolean;
 };
 
 /** A file source the user added, as discovery would list it: read as the login, masked by shape. */
@@ -128,8 +131,10 @@ export async function runChecks(rt: ServerRuntime, input: CheckInput, deps: Chec
   }
   const access = rt.access;
 
-  if (kinds.has('discovery')) {
+  // A scan reads the live releases discovery found: before discovery ever ran, it runs first.
+  if (kinds.has('discovery') || (kinds.has('scan') && rt.store.fact('releases') === null)) {
     const read = await remote.discover(session, await deps.apps(rt.serverId), signal);
+    facts.releaseChanged = releaseChanged(rt.store.fact('releases'), read.releases);
     const added = prefs.addedSources.map(addedSource);
     rt.store.transaction(() => {
       rt.store.syncSources(

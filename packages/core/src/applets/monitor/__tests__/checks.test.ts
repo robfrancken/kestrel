@@ -102,7 +102,7 @@ describe('monitor checks', () => {
       pipeline,
       readEol: () => Promise.resolve({ os: null, installed: [] }),
       readHardening: () => Promise.reject(new Error('not read in these checks')),
-      hardeningContext: () => ({ environment: 'production', expectedPorts: [] }),
+      hardeningContext: () => Promise.resolve({ environment: 'production', expectedPorts: [] }),
       logger: { warn: () => undefined },
       now: () => now,
       yieldTo: () => Promise.resolve(),

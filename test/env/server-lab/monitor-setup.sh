@@ -39,6 +39,8 @@ chmod 0640 "$app/.env"
 
 # Lockfiles for Phase 2's vulnerability scan: laravel/framework 8.0.0 and lodash 4.17.15 both have published advisories.
 # They are written here, not committed as files, so no repository scanner reports them as this project's dependencies.
+# Each names where it came from, Packagist and npm's registry, as Composer and npm write them: the inventory sends only
+# a package that came from its ecosystem's public registry (monitor applet design §4.6 step 2).
 cat > "$app/vendor/composer/installed.json" <<'JSON'
 {
     "packages": [
@@ -47,6 +49,7 @@ cat > "$app/vendor/composer/installed.json" <<'JSON'
             "version": "v8.0.0",
             "version_normalized": "8.0.0.0",
             "type": "library",
+            "notification-url": "https://packagist.org/downloads/",
             "install-path": "../laravel/framework"
         }
     ],

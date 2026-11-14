@@ -1,0 +1,65 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      react-dom:
+        specifier: ^18.3.1
+        version: 18.3.1(react@18.3.1)
+      lib:
+        specifier: workspace:*
+        version: link:packages/lib
+    devDependencies:
+      typescript:
+        specifier: ^5.4.0
+        version: 5.4.5
+
+packages:
+
+  js-tokens@4.0.0:
+    resolution: {integrity: sha512-a}
+
+  loose-envify@1.4.0:
+    resolution: {integrity: sha512-b}
+    hasBin: true
+
+  react-dom@18.3.1:
+    resolution: {integrity: sha512-c}
+    peerDependencies:
+      react: ^18.3.1
+
+  react@18.3.1:
+    resolution: {integrity: sha512-d}
+
+  typescript@5.4.5:
+    resolution: {integrity: sha512-e}
+
+  private-thing@1.0.0:
+    resolution: {tarball: https://npm.acme.example/private-thing-1.0.0.tgz}
+
+snapshots:
+
+  js-tokens@4.0.0: {}
+
+  loose-envify@1.4.0:
+    dependencies:
+      js-tokens: 4.0.0
+
+  react-dom@18.3.1(react@18.3.1):
+    dependencies:
+      loose-envify: 1.4.0
+      react: 18.3.1
+      private-thing: 1.0.0
+
+  react@18.3.1:
+    dependencies:
+      loose-envify: 1.4.0
+
+  typescript@5.4.5: {}
+
+  private-thing@1.0.0: {}
