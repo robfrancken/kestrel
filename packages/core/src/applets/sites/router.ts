@@ -3,6 +3,8 @@ import { formatDeepLink, isSuiteError, TEST_NAME_PATTERN, type SiteViewTab } fro
 import type {
   CaptureBatch,
   CaptureSite,
+  LocalUiEvent,
+  LocalUiRoute,
   LoopbackRouter,
   RouterCert,
   RouterPages,
@@ -30,6 +32,10 @@ import { routerUrl, siteHost } from './branches/names';
 //
 // Capture (capture and snapshot design §4.2): each site's capture mode goes to every worker it starts, a restarted one
 // included, so capture never stops silently after a crash; each worker's batches go to onCaptured's listeners.
+//
+// #886's follow-up: the local web UIs (Mailpit's, RustFS's console) go behind the router too, each on its advertised
+// port with a Host check, in front of a port only the core knows. They go to every worker it starts, and a UI route
+// alone starts the router, as a running site does.
 
 export type SiteRouterState = 'stopped' | 'listening' | 'portInUse' | 'failed';
 
@@ -66,6 +72,10 @@ export interface SiteRouter {
   setShares(routes: readonly ShareRoute[]): void;
   /** A share's listener opened, couldn't, or closed at its expiry. */
   onShare(listener: (event: ShareEvent) => void): void;
+  /** Replaces every local web UI's listener; every worker started later gets them too, and one alone starts it. */
+  setLocalUis(routes: readonly LocalUiRoute[]): void;
+  /** A local UI's listener opened, or couldn't. */
+  onLocalUi(listener: (event: LocalUiEvent) => void): void;
   /** Replaces every site's capture mode, and how much of a body is kept; every worker started later gets it too. */
   setCapture(sites: readonly CaptureSite[], bodyBytes: number): void;
   /** Each batch of records the router's worker took, raw: the listener redacts before anything is stored. */
@@ -163,6 +173,8 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
   const wakeListeners: ((host: string) => void)[] = [];
   let shares: ShareRoute[] = [];
   const shareListeners: ((event: ShareEvent) => void)[] = [];
+  let localUis: LocalUiRoute[] = [];
+  const localUiListeners: ((event: LocalUiEvent) => void)[] = [];
   /** The capture modes, sent to every worker started; null until the core sets them. */
   let capture: { sites: CaptureSite[]; bodyBytes: number } | null = null;
   const capturedListeners: ((batch: Omit<CaptureBatch, 'seq'>) => void)[] = [];
@@ -227,12 +239,16 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
       started.onShare((event) => {
         for (const listener of shareListeners) listener(event);
       });
+      started.onLocalUi((event) => {
+        for (const listener of localUiListeners) listener(event);
+      });
       started.onCaptured((batch) => {
         for (const listener of capturedListeners) listener(batch);
       });
       if (capture !== null) started.setCapture(capture.sites, capture.bodyBytes);
       // Shares set while no worker ran (a lost one ended its own).
       if (shares.length > 0) started.setShares(shares);
+      if (localUis.length > 0) started.setLocalUis(localUis);
       started.setRoutes(deps.routes());
       sendCerts(started);
       stopRenewing();
@@ -299,7 +315,7 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
     }
     if (failedPort === port && (state === 'portInUse' || state === 'failed')) return;
     if (state === 'failed') crashes = [];
-    if (deps.routes().some((route) => route.port !== null)) launch();
+    if (localUis.length > 0 || deps.routes().some((route) => route.port !== null)) launch();
   }
 
   return {
@@ -326,6 +342,12 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
       router?.setShares(shares);
     },
     onShare: (listener) => void shareListeners.push(listener),
+    setLocalUis(routes) {
+      localUis = [...routes];
+      if (router) router.setLocalUis(localUis);
+      else refresh();
+    },
+    onLocalUi: (listener) => void localUiListeners.push(listener),
     setCapture(sites, bodyBytes) {
       capture = { sites: [...sites], bodyBytes };
       router?.setCapture(capture.sites, bodyBytes);

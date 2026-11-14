@@ -291,6 +291,7 @@ interface NativeRow {
   version: string;
   port: number;
   ui_port: number | null;
+  ui_target: number | null;
   pid: number | null;
   started_at: string | null;
   program: string | null;
@@ -305,6 +306,7 @@ const toNative = (row: NativeRow): NativeServiceRow => ({
   version: row.version,
   port: row.port,
   uiPort: row.ui_port,
+  uiTarget: row.ui_target,
   pid: row.pid,
   startedAt: row.started_at,
   program: row.program,
@@ -314,10 +316,10 @@ const toNative = (row: NativeRow): NativeServiceRow => ({
 
 export function createNativeServicesRepo({ db, open }: RepoContext): AppStore['nativeServices'] {
   const columns =
-    'id, kind, line, version, port, ui_port, pid, started_at, program, stop_requested, created_at';
+    'id, kind, line, version, port, ui_port, ui_target, pid, started_at, program, stop_requested, created_at';
   const list = db.prepare<[], NativeRow>(`SELECT ${columns} FROM native_services ORDER BY id`);
   const put = db.prepare(
-    `INSERT OR REPLACE INTO native_services (${columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT OR REPLACE INTO native_services (${columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   const remove = db.prepare<[string]>('DELETE FROM native_services WHERE id = ?');
   return {
@@ -334,6 +336,7 @@ export function createNativeServicesRepo({ db, open }: RepoContext): AppStore['n
         row.version,
         row.port,
         row.uiPort,
+        row.uiTarget,
         row.pid,
         row.startedAt,
         row.program,

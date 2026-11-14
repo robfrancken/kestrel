@@ -8,7 +8,7 @@ import {
   type RiskClass,
   type SiteServiceNative,
 } from '@suite/contracts';
-import { isLoopback } from '@suite/egress';
+import { isLoopback, type LocalUiRoute } from '@suite/egress';
 import type { OriginPort } from '@suite/rpc';
 
 import { readTextNoFollow } from '#core/files/read';
@@ -35,7 +35,15 @@ import { envLines } from '../services/env-lines';
 import { logLines } from '../services/view';
 import { isAlive, spawnSiteProcess } from '../spawn';
 import { sitesError } from '../view';
-import { choosePorts, nativeFolders, type Argv, type NativeContext, type NativeKind } from './config';
+import { localUisOf } from '../local-uis';
+import {
+  choosePorts,
+  chooseUiTarget,
+  nativeFolders,
+  type Argv,
+  type NativeContext,
+  type NativeKind,
+} from './config';
 import { ownerUid, runFolder } from './folders';
 import { mailpit, mailpitUnread } from './mailpit';
 import { mariadb } from './mariadb';
@@ -53,6 +61,10 @@ import { createNativeSupervisor, type NativeSupervisor } from './supervise';
 // themselves. Remove forgets it and keeps its data; with its data, it is `destructive` and needs the id typed. The
 // `.env` lines are shown with Copy, never written, and carry no password (there is none). A site's `.env` is read for
 // its service hosts and ports only: never DB_PASSWORD or any other value.
+//
+// #886's follow-up: a kind's web UI (Mailpit's, RustFS's console) listens on a hidden loopback port, chosen afresh at
+// every start and kept on the record, and the router serves the advertised `uiPort` in front of it with a Host check
+// while the instance is up. An instance last started before this listens on `uiPort` itself until its next start.
 
 /** The kinds this core runs; MySQL, MariaDB and Redis arrive with WP 13.17b, S3 storage with WP 13.25 (B8). */
 const KINDS: readonly NativeKind[] = [mysql, mariadb, postgres, redis, mailpit, s3];
@@ -103,8 +115,10 @@ export interface NativeServiceDeps {
   approve(request: NativeApproval, origin: OriginPort, signal: AbortSignal): Promise<void>;
   /** True when a loopback port is free. */
   probe: PortProbe;
-  /** Mailpit's unread count on its UI port, or null. */
+  /** Mailpit's unread count on the port its UI listens on, or null. */
   unread(uiPort: number): Promise<number | null>;
+  /** #886's follow-up: the router's routes to the web UIs of the instances that are up, each time they change. */
+  uis?(routes: LocalUiRoute[]): void;
   /** B8: this computer's S3 key pair, made the first time an S3 instance starts. */
   s3Keys: Pick<LocalS3KeyStore, 'accessKeyId' | 'ensure' | 'secretKey'>;
   /** The service keys of a site's `.env`. */
@@ -260,10 +274,19 @@ export function createNativeService(deps: NativeServiceDeps): NativeServices {
       // Short enough for a socket path, or a private folder under /tmp (folders.ts).
       run: runFolder(folders.run, deps.platform, ownerUid()),
       port: row.port,
-      uiPort: row.uiPort,
+      // Where the UI listens: its hidden port, which the router fronts on `row.uiPort`.
+      uiPort: row.uiTarget ?? row.uiPort,
       platform: deps.platform,
     };
   };
+
+  /** Every port the instances hold: their own, their UIs' advertised ones and the hidden ones behind them. */
+  const heldPorts = (rows: readonly NativeServiceRow[]): Set<number> =>
+    new Set(
+      rows.flatMap((row) =>
+        [row.port, row.uiPort, row.uiTarget].filter((port): port is number => port !== null),
+      ),
+    );
 
   /**
    * The instance's record, made at its first start with its ports. One per kind and line (the #329 note): the records
@@ -278,10 +301,12 @@ export function createNativeService(deps: NativeServiceDeps): NativeServices {
       store.nativeServices.put(row);
       return row;
     }
-    const taken = new Set(
-      store.nativeServices.list().flatMap((row) => [row.port, ...(row.uiPort === null ? [] : [row.uiPort])]),
+    const ports = await choosePorts(
+      definition.kind,
+      store.settings.get(),
+      heldPorts(store.nativeServices.list()),
+      deps.probe,
     );
-    const ports = await choosePorts(definition.kind, store.settings.get(), taken, deps.probe);
     const rows = store.nativeServices.list();
     for (const stray of rows)
       if (stray.kind === definition.kind.kind && stray.line === definition.line && stray.id !== definition.id)
@@ -295,6 +320,7 @@ export function createNativeService(deps: NativeServiceDeps): NativeServices {
       version: runtime.version,
       port: ports.port,
       uiPort: ports.uiPort,
+      uiTarget: null,
       pid: null,
       startedAt: null,
       program: null,
@@ -303,6 +329,29 @@ export function createNativeService(deps: NativeServiceDeps): NativeServices {
     };
     store.nativeServices.put(row);
     return row;
+  }
+
+  /** #886's follow-up: a fresh hidden port for the instance's web UI, past every port the instances hold. */
+  async function withUiTarget(row: NativeServiceRow): Promise<NativeServiceRow> {
+    if (row.uiPort === null) return row;
+    const others = store.nativeServices.list().filter((other) => other.id !== row.id);
+    const taken = heldPorts([...others, { ...row, uiTarget: null }]);
+    const next = { ...row, uiTarget: await chooseUiTarget(store.settings.get(), taken, deps.probe) };
+    store.nativeServices.put(next);
+    return next;
+  }
+
+  /** Sends the router a route to each up instance's web UI, from its advertised port to the hidden one. */
+  function publishUis(): void {
+    deps.uis?.(
+      store.nativeServices
+        .list()
+        .flatMap((row) =>
+          row.uiPort !== null && row.uiTarget !== null && isUp(row.id)
+            ? [{ id: `native:${row.id}`, port: row.uiPort, target: row.uiTarget }]
+            : [],
+        ),
+    );
   }
 
   const portOf = (definition: Definition): { port: number; uiPort: number | null } => {
@@ -333,7 +382,10 @@ export function createNativeService(deps: NativeServiceDeps): NativeServices {
       problem: definition.available && runtime === null ? 'serviceNotInstalled' : live.problem,
       usedBy,
       env: envOf(kind, port),
-      unread: kind === 'mailpit' && state === 'running' && uiPort !== null ? await deps.unread(uiPort) : null,
+      unread:
+        kind === 'mailpit' && state === 'running' && uiPort !== null
+          ? await deps.unread(rowOf(definition.id)?.uiTarget ?? uiPort)
+          : null,
     };
   }
 
@@ -412,13 +464,14 @@ export function createNativeService(deps: NativeServiceDeps): NativeServices {
         origin,
         signal,
       );
-      const row = await serialized(CLAIMS, () => claim(definition, runtime));
+      const row = await serialized(CLAIMS, async () => withUiTarget(await claim(definition, runtime)));
       // B8: an S3 instance's first start sets up this computer's pair, which only its environment carries.
       const keys = definition.kind === s3 ? await deps.s3Keys.ensure() : undefined;
       await supervisor.start(
         { ...contextOf(definition, row, runtime), ...(keys ? { keys } : {}) },
         definition.kind,
       );
+      publishUis();
       deps.changed(id);
       return view(id);
     });
@@ -450,6 +503,7 @@ export function createNativeService(deps: NativeServiceDeps): NativeServices {
         await adopted;
         definitionOf(id);
         await supervisor.stop(id);
+        publishUis();
         deps.changed(id);
         return view(id);
       }),
@@ -491,6 +545,7 @@ export function createNativeService(deps: NativeServiceDeps): NativeServices {
         if (found?.isDirectory() && found.uid === ownerUid())
           await rm(short, { recursive: true, force: true });
       });
+      publishUis();
       deps.changed(id);
     },
 
@@ -537,6 +592,7 @@ export function createNativeService(deps: NativeServiceDeps): NativeServices {
             ? { ctx: contextOf(definition, row, runtime), kind: definition.kind }
             : null;
         });
+        publishUis();
       })();
       // A failed re-adoption is reported by the caller; it never fails the calls that wait for it.
       adopted = run.catch(() => undefined);
@@ -632,6 +688,7 @@ export function nativeServiceOf(core: CoreServices): NativeServices {
     approve: nativeApprover(core),
     probe: loopbackProbe(gate, LOOPBACK_PURPOSE),
     unread: (uiPort) => mailpitUnread((url, init) => gate.fetch(url, init, LOOPBACK_PURPOSE), uiPort),
+    uis: (routes) => localUisOf(core).set('native', routes),
     s3Keys: localS3KeysOf(core),
     siteEnv: readServiceEnv,
     changed,

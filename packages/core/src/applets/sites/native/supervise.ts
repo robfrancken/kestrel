@@ -217,6 +217,7 @@ export function createNativeSupervisor(deps: NativeSupervisorDeps): NativeSuperv
       version: ctx.version,
       port: ctx.port,
       uiPort: ctx.uiPort,
+      uiTarget: null,
       stopRequested: false,
       createdAt: row?.createdAt ?? new Date().toISOString(),
       ...(row ?? {}),

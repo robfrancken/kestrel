@@ -2,7 +2,7 @@ import path from 'node:path';
 
 import type { NativeServiceKind, Settings } from '@suite/contracts';
 
-import { freePortFrom, PORT_RANGE, type PortProbe } from '../ports';
+import { freePortFrom, hiddenPort, PORT_RANGE, type PortProbe } from '../ports';
 import { sitesError } from '../view';
 
 // Native services (local sites Phase 3 plan §3.3): one instance per kind and line for the whole user, from a managed
@@ -24,6 +24,10 @@ export interface NativeContext {
   run: string;
   log: string;
   port: number;
+  /**
+   * The port the web UI listens on (Mailpit's, RustFS's console): since #886's follow-up a hidden one, which the router
+   * fronts on the instance's advertised port. `run` binds the UI here.
+   */
   uiPort: number | null;
   platform: NodeJS.Platform;
   /** An S3 service's key pair (B8, WP 13.25), for its environment only: no other kind gets one. */
@@ -123,14 +127,7 @@ export async function choosePorts(
   taken: ReadonlySet<number>,
   probe: PortProbe,
 ): Promise<{ port: number; uiPort: number | null }> {
-  const base = settings['sites.basePort'];
-  const sitesOwn = new Set([
-    settings['sites.routerPort'],
-    settings['sites.httpsPort'],
-    settings['sites.dnsPort'],
-  ]);
-  const avoid = (port: number) =>
-    taken.has(port) || sitesOwn.has(port) || (port >= base && port < base + PORT_RANGE);
+  const avoid = avoiding(settings, taken);
   const busy = (port: number) =>
     sitesError('IO_ERROR', `No port near ${port} is free for ${kind.kind}`, 'portInUse');
   const port = await freePortFrom(kind.standard.port, avoid, probe);
@@ -139,4 +136,26 @@ export async function choosePorts(
   const uiPort = await freePortFrom(kind.standard.uiPort, (other) => other === port || avoid(other), probe);
   if (uiPort === null) throw busy(kind.standard.uiPort);
   return { port, uiPort };
+}
+
+/** The ports an instance never takes: `taken` (the other instances'), sites.basePort's range, and sites' own. */
+function avoiding(settings: PortSettings, taken: ReadonlySet<number>): (port: number) => boolean {
+  const base = settings['sites.basePort'];
+  const sitesOwn = new Set([
+    settings['sites.routerPort'],
+    settings['sites.httpsPort'],
+    settings['sites.dnsPort'],
+  ]);
+  return (port) => taken.has(port) || sitesOwn.has(port) || (port >= base && port < base + PORT_RANGE);
+}
+
+/** #886's follow-up: the hidden port a kind's web UI listens on for this start, past the same ports choosePorts avoids. */
+export async function chooseUiTarget(
+  settings: PortSettings,
+  taken: ReadonlySet<number>,
+  probe: PortProbe,
+): Promise<number> {
+  const port = await hiddenPort(avoiding(settings, taken), probe);
+  if (port === null) throw sitesError('IO_ERROR', 'No loopback port is free for the web UI', 'portInUse');
+  return port;
 }

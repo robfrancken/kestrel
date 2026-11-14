@@ -10,8 +10,9 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import type { LocalUiRoute } from '@suite/egress';
 import type { OriginPort } from '@suite/rpc';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { choosePorts, nativeFolders, type Argv, type NativeContext } from '#core/applets/sites/native/config';
 import { runFolder } from '#core/applets/sites/native/folders';
@@ -304,6 +305,7 @@ function row(id: string, patch: Partial<Omit<NativeServiceRow, 'startedAt'>> & {
     version: kind === 'postgres' ? '18.6' : '1.32.0',
     port: kind === 'postgres' ? 5432 : 1025,
     uiPort: kind === 'mailpit' ? 8025 : null,
+    uiTarget: null,
     pid: null,
     startedAt: startedAt?.toISOString() ?? null,
     program: null,
@@ -518,6 +520,44 @@ describe('the service', () => {
     expect(f.deps.store.nativeServices.list()).toEqual([
       expect.objectContaining({ id: 'postgres-18', port: 5432 }),
     ]);
+  });
+
+  // #886's follow-up: Mailpit's UI listens on a hidden port, new at each start, and the router serves the instance's kept
+  // port in front of it while it is up. The unread count reads the hidden port, as only the core knows it.
+  it('starts a web UI on a hidden port behind the router, and drops its route when it stops', async () => {
+    const f = serviceHarness();
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+    onTestFinished(() => random.mockRestore());
+    const bin = path.join(f.deps.dataDir, 'runtimes', 'mailpit', '1.32.0', 'mailpit');
+    f.deps.installed = () =>
+      Promise.resolve([{ kind: 'mailpit', version: '1.32.0', path: path.dirname(bin), bin }]);
+    const contexts: NativeContext[] = [];
+    const supervisor = f.deps.supervisor;
+    f.deps.supervisor = {
+      ...supervisor,
+      start: (ctx, kind) => {
+        contexts.push(ctx);
+        return supervisor.start(ctx, kind);
+      },
+    };
+    const routes: LocalUiRoute[][] = [];
+    f.deps.uis = (next) => void routes.push(next);
+    const read: number[] = [];
+    f.deps.unread = (port) => {
+      read.push(port);
+      return Promise.resolve(3);
+    };
+    const service = createNativeService(f.deps);
+    const view = await service.start('mailpit-1', origin, signal);
+    expect(view).toMatchObject({ port: 1025, uiPort: 8025, unread: 3 });
+    expect(contexts.map((ctx) => ctx.uiPort)).toEqual([49_152]);
+    expect(f.deps.store.nativeServices.list()).toEqual([
+      expect.objectContaining({ id: 'mailpit-1', uiPort: 8025, uiTarget: 49_152 }),
+    ]);
+    expect(routes.at(-1)).toEqual([{ id: 'native:mailpit-1', port: 8025, target: 49_152 }]);
+    expect(read).toEqual([49_152]);
+    await service.stop('mailpit-1');
+    expect(routes.at(-1)).toEqual([]);
   });
 
   it('refuses an instance whose runtime isn’t installed', async () => {
