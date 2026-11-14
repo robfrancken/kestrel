@@ -1,0 +1,3 @@
+2026-11-14T11:00:00.123456+01:00 web-1 sshd[901]: Accepted password for deploy from 203.0.113.9 port 51515 ssh2
+2026-11-14T11:00:01.000000+01:00 web-1 sshd-session[905]: Failed publickey for git from 198.51.100.7 port 4244 ssh2: RSA SHA256:abc
+2026-11-14T11:00:02.000000+01:00 web-1 systemd-logind[600]: New session 12 of user deploy.

@@ -1,0 +1,11 @@
+2026-11-14 10:00:00.000 UTC [1] LOG:  database system is ready to accept connections
+2026-11-14 10:00:01.120 UTC [4321] shop@shop ERROR:  duplicate key value violates unique constraint "users_email_key"
+2026-11-14 10:00:01.120 UTC [4321] shop@shop DETAIL:  Key (email)=(ada@example.com) already exists.
+2026-11-14 10:00:01.120 UTC [4321] shop@shop STATEMENT:  INSERT INTO users (email, password_hash) VALUES ('ada@example.com', '$2y$10$abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQ')
+2026-11-14 10:00:02.500 UTC [4322] postgres@postgres LOG:  statement: ALTER ROLE app WITH PASSWORD 'hunter2-hunter2';
+2026-11-14 10:00:03.000 UTC [4323] [unknown]@[unknown] LOG:  connection received: host=203.0.113.9 port=51515
+2026-11-14 10:00:03.010 UTC [4323] shop@shop FATAL:  password authentication failed for user "shop"
+2026-11-14 10:00:03.010 UTC [4323] shop@shop DETAIL:  Connection matched file "/etc/postgresql/16/main/pg_hba.conf" line 118: "host all all 0.0.0.0/0 scram-sha-256"
+2026-11-14 11:00:04.000 CET [4324] shop@shop LOG:  duration: 1532.004 ms  statement: SELECT *
+	FROM orders
+	WHERE email = 'ada@example.com'

@@ -1,0 +1,5 @@
+2026-11-14 11:00:00 INFO  started worker
+ERROR could not reach https://api.example.com/v1/charge?key=sk_live_5f2b9c7e1a2b3c4d5e6f7a8b
+level=warn msg="disk 91% full"
+plain line without a level
+panic: runtime error: index out of range [3] with length 3

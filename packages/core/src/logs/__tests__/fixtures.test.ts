@@ -42,21 +42,32 @@ function run(kind: MonitorLogKind, text: string, image: string | null) {
   });
 }
 
-const kinds = readdirSync(FIXTURES);
+const kinds = readdirSync(FIXTURES) as MonitorLogKind[];
+const filesOf = (kind: MonitorLogKind, extension: string): string[] =>
+  readdirSync(path.join(FIXTURES, kind)).filter((name) => name.endsWith(extension));
+const cases = kinds.flatMap((kind) => filesOf(kind, '.log').map((file) => ({ kind, file })));
 
 describe('the fixtures', () => {
   it('cover every log kind, each in its own folder', () => {
     expect([...kinds].sort()).toEqual([...MONITOR_LOG_KINDS].sort());
   });
 
-  for (const kind of kinds as MonitorLogKind[])
-    for (const file of readdirSync(path.join(FIXTURES, kind)).filter((name) => name.endsWith('.log')))
-      it(`${kind}/${file}`, async () => {
-        const text = readFileSync(path.join(FIXTURES, kind, file), 'utf8');
-        const out = run(kind, text, kind === 'docker' ? path.basename(file, '.log') : null);
-        expect(out.length).toBeGreaterThan(0);
-        const json = `${JSON.stringify(out, null, 2)}\n`;
-        for (const secret of PLANTED) expect(json, secret).not.toContain(secret);
-        await expect(json).toMatchFileSnapshot(path.join(FIXTURES, kind, file.replace(/\.log$/, '.json')));
-      });
+  // The inputs are the test: a folder with only goldens (a `.log` left out of a commit) must fail, never pass empty.
+  it('give every kind an input, and every golden its input', () => {
+    for (const kind of kinds) {
+      expect(filesOf(kind, '.log'), kind).not.toEqual([]);
+      for (const golden of filesOf(kind, '.json'))
+        expect(filesOf(kind, '.log'), `${kind}/${golden}`).toContain(golden.replace(/\.json$/, '.log'));
+    }
+  });
+
+  for (const { kind, file } of cases)
+    it(`${kind}/${file}`, async () => {
+      const text = readFileSync(path.join(FIXTURES, kind, file), 'utf8');
+      const out = run(kind, text, kind === 'docker' ? path.basename(file, '.log') : null);
+      expect(out.length).toBeGreaterThan(0);
+      const json = `${JSON.stringify(out, null, 2)}\n`;
+      for (const secret of PLANTED) expect(json, secret).not.toContain(secret);
+      await expect(json).toMatchFileSnapshot(path.join(FIXTURES, kind, file.replace(/\.log$/, '.json')));
+    });
 });
