@@ -1033,6 +1033,30 @@
       ]
     },
     {
+      "id": "database.newConnection",
+      "title": "New connection…",
+      "category": "Connections",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "database.connectionFromEnv",
+      "title": "New connection from .env",
+      "category": "Connections",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
       "id": "connections.edit",
       "title": "Edit connection…",
       "category": "Connections",
@@ -2394,6 +2418,18 @@
       ]
     },
     {
+      "id": "database.openServerActivity",
+      "title": "Server activity",
+      "category": "Server activity",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
       "id": "serverActivity.refresh",
       "title": "Refresh server activity",
       "category": "Server activity",
@@ -3418,6 +3454,18 @@
     {
       "id": "sites.runBranch",
       "title": "Run a branch",
+      "category": "{applet.sites}",
+      "applet": "sites",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "sites.runImage",
+      "title": "Run an image",
       "category": "{applet.sites}",
       "applet": "sites",
       "keys": {
