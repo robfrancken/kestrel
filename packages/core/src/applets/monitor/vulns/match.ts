@@ -2,6 +2,7 @@ import type { MonitorPackage } from '@suite/contracts';
 
 import { compareVersions } from '../versions/ecosystems';
 import { fixedBinaries, type OsvAffected, type OsvEvent, type OsvRecord } from './osv/schema';
+import { coversEcosystem } from './streams';
 
 // Monitor applet design §4.6 step 6: OSV already matched the version (through its API), so the core re-checks that an
 // affected entry names the package, then finds the fixed version: the first `fixed` event above the installed version,
@@ -25,7 +26,10 @@ const VERSION_RANGES = new Set(['ECOSYSTEM', 'SEMVER']);
 /** The entries of `record` that name the package in its ecosystem. */
 const entriesFor = (record: OsvRecord, pkg: MonitorPackage): OsvAffected[] =>
   (record.affected ?? []).filter(
-    (entry) => entry.package?.ecosystem === pkg.ecosystem && entry.package.name === pkg.name,
+    (entry) =>
+      entry.package !== undefined &&
+      coversEcosystem(entry.package.ecosystem, pkg.ecosystem) &&
+      entry.package.name === pkg.name,
   );
 
 const eventsOf = (entry: OsvAffected): OsvEvent[] =>

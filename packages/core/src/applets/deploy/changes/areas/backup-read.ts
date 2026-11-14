@@ -2,12 +2,12 @@ import { brand } from '@suite/brand';
 import {
   BACKUP_DATABASE_PATTERN,
   BACKUP_DUMP_NAME_PATTERN,
-  BACKUP_ENGINES,
+  BACKUP_SQL_ENGINES,
   BACKUP_KEEP_MAX,
   BACKUP_SLUG_PATTERN,
   BACKUPS_MAX,
   ServerBackupSchema,
-  type BackupEngine,
+  type BackupSqlEngine,
   type ServerBackup,
   type ServerBackupDump,
 } from '@suite/contracts';
@@ -54,7 +54,7 @@ export function pathsOf(slug: string) {
  * though the timer's unit can't read root's home (`ProtectHome=yes`), so its dump would fail (review of #403).
  */
 export const ENGINES: Record<
-  BackupEngine,
+  BackupSqlEngine,
   { name: string; tool: string; dump: (database: string) => string; login: string }
 > = {
   mysql: {
@@ -83,7 +83,7 @@ export const ENGINES: Record<
 export type FolderState = { kind: 'absent' | 'link' | 'other' } | { kind: 'dir'; uid: number; mode: number };
 
 export interface BackupChecks {
-  engines: Record<BackupEngine, { tool: boolean; auth: boolean; databases: Set<string> }>;
+  engines: Record<BackupSqlEngine, { tool: boolean; auth: boolean; databases: Set<string> }>;
   /** {brand}'s scripts folder, its backups folder, and the backup folders in it. */
   folders: Map<string, FolderState>;
   /**
@@ -116,7 +116,7 @@ const PLAIN = `tr -d '\\000-\\011\\013-\\036\\177'`;
 export function backupChecksScript(
   marker: string,
   root: RootPrivilege,
-  engines: readonly BackupEngine[],
+  engines: readonly BackupSqlEngine[],
 ): string {
   return [
     BACKUP_CHECKS_HEADER,
@@ -168,7 +168,7 @@ const KIB_OR_BYTES = /^\d{1,15}$/;
 /** The checks script's output; a line that doesn't parse, or names another folder or engine, is left out. */
 export function parseBackupChecks(output: string, marker: string): BackupChecks {
   const engines = Object.fromEntries(
-    BACKUP_ENGINES.map((engine) => [engine, { tool: false, auth: false, databases: new Set<string>() }]),
+    BACKUP_SQL_ENGINES.map((engine) => [engine, { tool: false, auth: false, databases: new Set<string>() }]),
   ) as BackupChecks['engines'];
   const folders = new Map<string, FolderState>();
   let listed: BackupChecks['listed'] = null;
@@ -197,7 +197,7 @@ export function parseBackupChecks(output: string, marker: string): BackupChecks 
       if (stat) folders.set(first, { kind: 'dir', uid: Number(stat[1]), mode: parseInt(stat[2] ?? '', 8) });
       continue;
     }
-    const engine = BACKUP_ENGINES.find((id) => id === first);
+    const engine = BACKUP_SQL_ENGINES.find((id) => id === first);
     if (engine === undefined) continue;
     const found = engines[engine];
     if (key === 'tool') found.tool = second === 'yes';
@@ -293,6 +293,9 @@ export function parseBackupList(output: string, marker: string): ServerBackup[] 
       // The heartbeat its service pings after each run (deploy Phase 4 plan §3.5).
       heartbeat: pingedBy(entry.ping),
       dumps: entry.dumps.sort((a, b) => b.at.localeCompare(a.at)).slice(0, BACKUP_KEEP_MAX),
+      // SQLite backups and the dumps restores take first arrive with WP 15.28.
+      path: null,
+      beforeRestore: [],
     });
     return parsed.success ? [parsed.data] : [];
   });

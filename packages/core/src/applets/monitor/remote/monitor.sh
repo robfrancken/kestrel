@@ -393,7 +393,9 @@ mon_sites_end() {
     answer=$(head -c 64 -- "$f" | tr -cd '0-9. ')
     say site "${f##*/}" ${answer}
   done
-  rm -rf -- "$MON_SITE_DIR"
+  # Its answers, then the folder, one by one: a read never removes recursively.
+  rm -f -- "$MON_SITE_DIR"/* 2>/dev/null
+  rmdir -- "$MON_SITE_DIR" 2>/dev/null
 }
 
 mon_cycle() {
@@ -629,6 +631,8 @@ mon_inventory() {
       t rpm -qa --qf '%{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\t%{SOURCERPM}\t%{VENDOR}\n' 2>/dev/null </dev/null |
         lines pkg 1024 50000
       say pkg.exit "${PIPESTATUS[0]}"
+      # RHEL's product, which its OSV ecosystem names (the core checks it against a CPE's shape).
+      say os.cpe "$(sed -n 's/^CPE_NAME=//p' /etc/os-release 2>/dev/null | head -n 1 | tr -d "\"'" | one 256)"
       ;;
   esac
   local i d f n

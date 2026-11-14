@@ -206,6 +206,52 @@ contract('deploy-phase4', ({ test }) => {
     });
   });
 
+  test(
+    'restores only a dump a backup has, copies one only to a .gz path, and backs up a SQLite file only by its path (2.67.0)',
+    async ({ core }) => {
+      const { serverId, dev } = await linked(core);
+      const restore = {
+        area: 'backup',
+        action: 'restore',
+        slug: 'nightly',
+        dump: 'app-20261114-031500.sql.gz',
+        beforeRestore: false,
+        ...dev,
+        olderAnyway: false,
+      } as const;
+      // A dump name is checked before anything reaches the Server.
+      await expect(
+        core.deploy.changes.plan({ serverId, request: { ...restore, dump: '../../etc/shadow' } }),
+      ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+      await expect(core.deploy.changes.plan({ serverId, request: restore })).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      });
+      const download = { serverId, slug: 'nightly', dump: restore.dump, path: '/tmp/app.sql.gz' };
+      await expect(core.deploy.backups.download({ ...download, path: '/tmp/app.sql' })).rejects.toMatchObject(
+        {
+          code: 'INVALID_INPUT',
+        },
+      );
+      await expect(core.deploy.backups.download(download)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      const sqlite = {
+        area: 'backup',
+        action: 'install',
+        slug: 'app',
+        engine: 'sqlite',
+        database: 'database',
+        schedule: 'daily',
+        keep: 7,
+      } as const;
+      await expect(core.deploy.changes.plan({ serverId, request: sqlite })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+      });
+      await expect(
+        core.deploy.changes.plan({ serverId, request: { ...sqlite, path: '/etc/shadow.db' } }),
+      ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    },
+    { mockOnly: '15.28' },
+  );
+
   test('takes a heartbeat’s URL write-only, and plans its timer with the host it reaches but never the URL', async ({
     core,
   }) => {
