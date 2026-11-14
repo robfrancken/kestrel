@@ -72,6 +72,12 @@ export const MANAGED_PATH_PATTERNS: readonly RegExp[] = [
 /** A Debian package's name, as apt takes it: what a `packages` operation and a monitor `updates` plan name. */
 export const APT_PACKAGE_PATTERN = /^[a-z0-9][a-z0-9+.-]{1,62}$/;
 
+/**
+ * 2.70.0: an RPM package's name, as dnf takes it (`NetworkManager`, `perl-Text-Tabs+Wrap`): what a monitor `updates`
+ * plan names on the RHEL family. Every apt name fits it too.
+ */
+export const RPM_PACKAGE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.+-]{0,127}$/;
+
 export const SERVER_COMMAND_PURPOSES = [
   'validate',
   'reload',
