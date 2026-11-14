@@ -34,6 +34,6 @@ describe('chartHeadline', () => {
   it('has no change with one category, a missing value, or a numeric axis', () => {
     expect(chartHeadline(spec('count'), data([5]))?.change).toBeNull();
     expect(chartHeadline(spec('count'), data([5, null]))?.change).toBeNull();
-    expect(chartHeadline(spec('count'), data([5, 6], 'number' as ChartData['axis']))?.change).toBeNull();
+    expect(chartHeadline(spec('count'), data([5, 6], 'number'))?.change).toBeNull();
   });
 });
