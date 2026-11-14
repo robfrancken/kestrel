@@ -1,12 +1,21 @@
 import { z } from 'zod';
 
 import { method, VoidResult } from '#contracts/catalog';
+import { RestartUnitsSchema, UpdatesSelectionSchema } from '#contracts/server-changes/maintenance';
+import { withServerEmailSecret, withServerUrlSecret } from '#contracts/server-changes/secrets';
+import { MonitorWebhookFormatSchema } from '#contracts/server-changes/watcher';
 import {
   MonitorAlertSchema,
   MonitorAlertStateSchema,
   MONITOR_ALERTS_PAGE_MAX,
   MONITOR_SWITCHABLE_RULES,
 } from './alerts';
+import {
+  MonitorApplySchema,
+  MonitorChangePlanSchema,
+  MonitorJobStartedSchema,
+  MonitorRebootSchema,
+} from './changes';
 import {
   MONITOR_ERROR_PAGE_MAX,
   MONITOR_ERROR_SORTS,
@@ -62,11 +71,13 @@ import {
   MonitorVulnSeveritySchema,
 } from './vulns';
 
-// Monitor applet design §4.13: the methods, Phase 1's (WP 16.1, built in WP 16.5) and Phase 2's (WP 16.9, built in WPs
-// 16.10–16.13). The core answers UNSUPPORTED until each is built; the mock answers them all. Unwatched or unknown ids
-// are NOT_FOUND; refusals are INVALID_INPUT with a `data.reason` from MONITOR_REFUSALS; a feed turned off is
-// EGRESS_DENIED; checks fail with SSH_*, TIMEOUT, CANCELLED, TOOL_FAILED (never the server's stderr) or
-// PROMPT_CANCELLED. No method prompts: a check that would is `needsSignIn`.
+import { MonitorChannelSchema, MonitorWatcherSchema } from './watcher';
+// Monitor applet design §4.13: the methods, Phase 1's (WP 16.1, built in WP 16.5), Phase 2's (WP 16.9, built in WPs
+// 16.10–16.13) and Phase 3's (WP 16.17, built in WPs 16.18–16.20). The core answers UNSUPPORTED until each is built;
+// the mock answers them all. Unwatched or unknown ids are NOT_FOUND; refusals are INVALID_INPUT with a `data.reason`
+// from MONITOR_REFUSALS; a feed turned off is EGRESS_DENIED; checks fail with SSH_*, TIMEOUT, CANCELLED, TOOL_FAILED
+// (never the server's stderr) or PROMPT_CANCELLED; an apply whose plan changed or expired is PREVIEW_REQUIRED. No
+// method prompts: a check that would is `needsSignIn`.
 
 const IMPL = '16.5';
 const serverId = MonitorIdSchema;
@@ -268,4 +279,56 @@ export const MONITOR_METHODS = {
   'monitor.certificates.list': method(byServer, MonitorCertificatesSchema, '16.13'),
   // The OS release and the runtimes of a server, or the local Project's runtimes (MON-25).
   'monitor.eol.list': method(MonitorScanTargetSchema, MonitorEolListSchema, '16.12'),
+
+  // ── Phase 3 (2.61.0): upkeep through {applet.deploy}'s engine, the watcher and its channels (§4.9, §4.10) ──────────
+  // Each `plan` reads the server, plans {applet.deploy}'s change set through the server-changes seam and registers it
+  // as the approval's preview; each `apply` walks its rung for the plan the user saw (PREVIEW_REQUIRED `mismatch` or
+  // `expired`), then starts the engine's job. A plan is made by a login with root or passwordless sudo: the watched
+  // record, else another saved record of the same machine, else INVALID_INPUT `sudoRequired`.
+  // Updates (MON-32): every pending security update, every update, or these packages, pinned to the simulated
+  // versions; INVALID_INPUT `noApt`, `noUpdates` or `updatesWouldRemove`. The job simulates again before installing.
+  'monitor.updates.plan': method(
+    z.object({ serverId, packages: UpdatesSelectionSchema }),
+    MonitorChangePlanSchema,
+    '16.19',
+  ),
+  'monitor.updates.apply': method(MonitorApplySchema, MonitorJobStartedSchema, '16.19'),
+  // A reboot (MON-33), a minute ahead; the core then waits for it and checks it, as monitor.reboot.changed says.
+  // `cancel` runs within that minute (INVALID_INPUT `noRebootScheduled` otherwise); `get` is the latest, or null.
+  'monitor.reboot.plan': method(byServer, MonitorChangePlanSchema, '16.19'),
+  'monitor.reboot.apply': method(MonitorApplySchema, MonitorJobStartedSchema, '16.19'),
+  'monitor.reboot.cancel': method(byServer, VoidResult, '16.19'),
+  'monitor.reboot.get': method(byServer, MonitorRebootSchema.nullable(), '16.19'),
+  // Restart services needrestart lists (MON-34): INVALID_INPUT `unitNotRestartable` for one the server doesn't.
+  'monitor.restart.plan': method(
+    z.object({ serverId, units: RestartUnitsSchema }),
+    MonitorChangePlanSchema,
+    '16.19',
+  ),
+  'monitor.restart.apply': method(MonitorApplySchema, MonitorJobStartedSchema, '16.19'),
+  // The watcher (MON-35): `plan` installs it, or rewrites its config, with the app's rules and these channels on;
+  // `remove` plans taking it away. INVALID_INPUT `watcherNeedsAccess` without the monitor login, `channelMissing` for
+  // a channel on without its address, `sendmailMissing` for e-mail without sendmail.
+  'monitor.watcher.get': method(byServer, MonitorWatcherSchema, '16.20'),
+  'monitor.watcher.plan': method(
+    z.object({ serverId, channels: z.strictObject({ webhook: z.boolean(), email: z.boolean() }) }),
+    MonitorChangePlanSchema,
+    '16.20',
+  ),
+  'monitor.watcher.remove': method(byServer, MonitorChangePlanSchema, '16.20'),
+  'monitor.watcher.apply': method(MonitorApplySchema, MonitorJobStartedSchema, '16.20'),
+  // Write-only (MON-36): the core encrypts the address and answers nothing; the watcher's next change set writes it
+  // on the Server, and its hash binds a salted digest of it, so a set after the plan makes the apply PREVIEW_REQUIRED
+  // `mismatch`. `clear` forgets one; a watcher with that channel on then needs a new plan.
+  'monitor.channels.setWebhook': method(
+    withServerUrlSecret({ serverId, format: MonitorWebhookFormatSchema }),
+    VoidResult,
+    '16.20',
+  ),
+  'monitor.channels.setEmail': method(withServerEmailSecret({ serverId }), VoidResult, '16.20'),
+  'monitor.channels.clear': method(
+    z.object({ serverId, channel: MonitorChannelSchema }),
+    VoidResult,
+    '16.20',
+  ),
 } as const;

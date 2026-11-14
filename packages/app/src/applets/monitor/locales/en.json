@@ -48,7 +48,8 @@
       "vulnerability": "A critical or high vulnerability",
       "certificate": "A certificate is expiring",
       "endOfLife": "Past its end of life",
-      "hardening": "A new hardening finding"
+      "hardening": "A new hardening finding",
+      "rebootFailed": "A reboot didn’t come back cleanly"
     }
   }
 }

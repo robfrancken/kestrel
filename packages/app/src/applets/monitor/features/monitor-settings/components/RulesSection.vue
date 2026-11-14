@@ -15,7 +15,9 @@ const { t } = useI18n();
 const settings = useSettingsStore();
 const rules = computed(() => settings.settings['monitor.rules']);
 
-type Rule = keyof MonitorRules;
+/** Phase 3's rules, whose sentences arrive with its settings (after WP 16.15). */
+type LaterRule = 'rebootFailed';
+type Rule = Exclude<keyof MonitorRules, LaterRule>;
 /** Each rule's thresholds, in the page's order (Phase 1's, then Phase 2's): its field and range, as the schema bounds it. */
 const FIELDS: { [R in Rule]: { field: string; min: number; max: number }[] } = {
   securityUpdates: [

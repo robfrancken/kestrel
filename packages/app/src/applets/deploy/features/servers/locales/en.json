@@ -414,7 +414,9 @@
         "appUserSudo": "The app’s user has passwordless sudo: a bug in the app can run commands as root.",
         "sshRestricted": "SSH is allowed only from some addresses: teammates elsewhere may lose access.",
         "firewallInactive": "ufw is off: these rules apply once it is on.",
-        "backupDiskLow": "The backup folder’s disk has less free space than twice the last dump: the next dump may fill it."
+        "backupDiskLow": "The backup folder’s disk has less free space than twice the last dump: the next dump may fill it.",
+        "rebootAfter": "A kernel or the C library is among these updates: the server needs a reboot afterwards.",
+        "rebootOneAtATime": "Other servers serve the same environment: reboot them one at a time."
       },
       "operations": "Changes",
       "nothing": "Nothing to change.",
@@ -492,7 +494,12 @@
         "keepLive": "Keep live",
         "provision": "Provisioning",
         "backup": "Backup",
-        "heartbeat": "Heartbeat"
+        "heartbeat": "Heartbeat",
+        "monitorAccess": "Monitoring login",
+        "updates": "Updates",
+        "reboot": "Reboot",
+        "restart": "Restart services",
+        "monitorWatcher": "Watcher"
       },
       "action": {
         "apply": "apply",
@@ -504,7 +511,8 @@
         "stop": "stop",
         "restart": "restart",
         "enable": "enable",
-        "disable": "disable"
+        "disable": "disable",
+        "reboot": "reboot"
       },
       "error": {
         "plan": "Couldn’t review the changes",

@@ -1,7 +1,6 @@
-import { open, readdir } from 'node:fs/promises';
-import path from 'node:path';
+import { readdir } from 'node:fs/promises';
 
-import { resolveInside } from '#core/util/inside-root';
+import { readFileInside } from '#core/util/inside-root';
 import { lockfileOf, unreadLockfile } from './parse';
 import {
   INVENTORY_FILE_MAX_BYTES,
@@ -17,43 +16,13 @@ import {
 
 const errorCode = (error: unknown): string | undefined => (error as NodeJS.ErrnoException | null)?.code;
 
-/** The file's text, or why it wasn't read: over the cap, or not a regular file the user can read. */
-async function readCapped(real: string): Promise<{ text: string } | { state: 'tooLarge' | 'unreadable' }> {
-  const unreadable = { state: 'unreadable' } as const;
-  let handle;
-  try {
-    handle = await open(real, 'r');
-  } catch {
-    return unreadable;
-  }
-  try {
-    if (!(await handle.stat()).isFile()) return unreadable;
-    // One byte past the cap tells a file that grew since apart from one that fits.
-    const buffer = Buffer.alloc(INVENTORY_FILE_MAX_BYTES + 1);
-    let length = 0;
-    for (;;) {
-      const { bytesRead } = await handle.read(buffer, length, buffer.length - length, length);
-      if (bytesRead === 0) break;
-      length += bytesRead;
-      if (length > INVENTORY_FILE_MAX_BYTES) return { state: 'tooLarge' };
-    }
-    return { text: buffer.subarray(0, length).toString('utf8') };
-  } catch {
-    return unreadable;
-  } finally {
-    await handle.close();
-  }
-}
-
 async function readOne(
   rootPath: string,
   file: string,
   format: LockfileFormat,
 ): Promise<InventoryFile | null> {
-  const where = await resolveInside(rootPath, path.join(rootPath, ...file.split('/'))).catch(() => null);
-  if (where === null || where.state === 'outside') return unreadLockfile(format, file, 'unreadable');
-  if (where.state === 'missing') return null;
-  const read = await readCapped(where.real);
+  const read = await readFileInside(rootPath, file, INVENTORY_FILE_MAX_BYTES);
+  if (read === null) return null;
   return 'text' in read ? lockfileOf(format, file, read.text) : unreadLockfile(format, file, read.state);
 }
 
