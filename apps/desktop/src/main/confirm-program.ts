@@ -35,6 +35,7 @@ const MESSAGES: Record<ProgramParams['use'], StringKey> = {
   awsCli: 'program.message.awsCli',
   kubectl: 'program.message.kubectl',
   azCli: 'program.message.azCli',
+  cloudSqlProxy: 'program.message.cloudSqlProxy',
   deployRecipe: 'program.message.deployRecipe',
   siteCommand: 'program.message.siteCommand',
   siteRecipe: 'program.message.siteRecipe',

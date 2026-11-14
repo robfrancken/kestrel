@@ -22,7 +22,10 @@ export type AwsOwner = 'tunnel' | 'auth';
 export const TUNNEL_KINDS: readonly TunnelKind[] = ['awsSsm', 'kubernetes'];
 
 /** The engines each sign-in signs in to (the core's IAM_ENGINES and ENTRA_ENGINES). */
-const SIGN_IN_ENGINES: Record<Exclude<SignInKind, 'gcpCloudSqlIam'>, ReadonlySet<string>> = {
+const SIGN_IN_ENGINES: Record<
+  Exclude<SignInKind, 'gcpCloudSqlIam' | 'awsRedshiftIam'>,
+  ReadonlySet<string>
+> = {
   awsRdsIam: new Set(['postgres', 'mysql', 'mariadb']),
   azureEntra: new Set(['postgres', 'mysql']),
 };
@@ -95,7 +98,10 @@ export function blankTunnel(kind: TunnelKind, draft: FormDraft, driver: DriverIn
 }
 
 /** A new sign-in of this kind. AWS IAM starts with an SSM tunnel's credentials, which it shares. */
-export function blankAuth(kind: Exclude<SignInKind, 'gcpCloudSqlIam'>, draft: FormDraft): AuthConfig {
+export function blankAuth(
+  kind: Exclude<SignInKind, 'gcpCloudSqlIam' | 'awsRedshiftIam'>,
+  draft: FormDraft,
+): AuthConfig {
   if (kind === 'azureEntra') return { kind, tenantId: null, clientId: null, method: 'default' };
   const tunnel = draft.tunnel?.kind === 'awsSsm' ? draft.tunnel : null;
   return {

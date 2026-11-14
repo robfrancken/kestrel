@@ -22,6 +22,7 @@ function start(confirmProgram: boolean) {
   const store = createMemoryStore();
   store.settings.set('connections.kubectlPath', path.join(BIN, 'kubectl'));
   store.settings.set('connections.azCliPath', path.join(BIN, 'az'));
+  store.settings.set('connections.cloudSqlProxyPath', path.join(BIN, 'cloud-sql-proxy'));
   const core = startCore({
     parentPort: null,
     paths: { dataDir: '/nowhere/data', tempDir: '/nowhere/tmp', logsDir: '/nowhere/logs' },
@@ -41,10 +42,16 @@ function start(confirmProgram: boolean) {
 }
 
 describe.skipIf(process.platform === 'win32')('connections.cloud.tools', () => {
-  it('lists the four tools, asking for each configured one on the calling window', async () => {
+  it('lists the five tools, asking for each configured one on the calling window', async () => {
     const { client, programs } = start(true);
     const { tools } = await client.connections.cloud.tools();
-    expect(tools.map((t) => t.tool)).toEqual(['aws', 'sessionManagerPlugin', 'kubectl', 'az']);
+    expect(tools.map((t) => t.tool)).toEqual([
+      'aws',
+      'sessionManagerPlugin',
+      'kubectl',
+      'az',
+      'cloudSqlProxy',
+    ]);
     expect(tools[2]).toEqual({
       tool: 'kubectl',
       path: path.join(BIN, 'kubectl'),
@@ -53,10 +60,25 @@ describe.skipIf(process.platform === 'win32')('connections.cloud.tools', () => {
       problem: null,
     });
     expect(tools[3]).toMatchObject({ tool: 'az', version: '2.66.0', configured: true, problem: null });
+    // B10 (2.74.0): Google's Cloud SQL Auth Proxy, its version from `--version`.
+    expect(tools[4]).toEqual({
+      tool: 'cloudSqlProxy',
+      path: path.join(BIN, 'cloud-sql-proxy'),
+      version: '2.14.1',
+      configured: true,
+      problem: null,
+    });
     for (const tool of tools) expect(tool.path === null).toBe(tool.problem === 'missing');
     expect(programs).toEqual([
       { windowId: 'w1', use: 'kubectl', name: 'kubectl', program: path.join(BIN, 'kubectl'), args: [] },
       { windowId: 'w1', use: 'azCli', name: 'az', program: path.join(BIN, 'az'), args: [] },
+      {
+        windowId: 'w1',
+        use: 'cloudSqlProxy',
+        name: 'cloud-sql-proxy',
+        program: path.join(BIN, 'cloud-sql-proxy'),
+        args: [],
+      },
     ]);
   });
 

@@ -103,7 +103,8 @@ export function cloudProblems(
     if (!ENTRA_ENGINES.has(draft.engine)) add('auth', 'engine');
     if (!draft.user) add('user', 'missing');
   }
-  // gcpCloudSqlIam is saved as it is: open and test refuse it as UNSUPPORTED.
+  // gcpCloudSqlIam and awsRedshiftIam (2.74.0) are saved as they are: open and test refuse them as UNSUPPORTED until
+  // B10's implementation.
   return problems;
 }
 

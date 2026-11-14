@@ -47,7 +47,7 @@ function choose(next: string): void {
     draft.auth = null;
     return;
   }
-  const chosen = next as Exclude<SignInKind, 'gcpCloudSqlIam'>;
+  const chosen = next as Exclude<SignInKind, 'gcpCloudSqlIam' | 'awsRedshiftIam'>;
   draft.auth = blankAuth(chosen, draft);
   if (chosen === 'awsRdsIam' && shared.value) cloud.accessKey.auth = cloud.accessKey.tunnel;
   const to = tlsForSignIn(chosen, draft.ssl.mode);

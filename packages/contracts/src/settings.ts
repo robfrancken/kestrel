@@ -85,6 +85,8 @@ export const SettingsSchema = z.object({
   'connections.awsCliPath': z.string().max(1000).default(''),
   'connections.kubectlPath': z.string().max(1000).default(''),
   'connections.azCliPath': z.string().max(1000).default(''),
+  // B10 (2.74.0): '' = detect Google's Cloud SQL Auth Proxy (`cloud-sql-proxy`).
+  'connections.cloudSqlProxyPath': z.string().max(1000).default(''),
   'safety.defaultLevels': z
     .object({
       local: SafeModeLevelSchema,
@@ -232,6 +234,7 @@ export const NON_PORTABLE_SETTINGS: readonly SettingKey[] = [
   'connections.awsCliPath',
   'connections.kubectlPath',
   'connections.azCliPath',
+  'connections.cloudSqlProxyPath',
   'privacy.logLevel',
   'sites.worktreesFolder',
   'sites.basePort',

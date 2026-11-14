@@ -31,7 +31,7 @@ const draftOf = (config: ConnectionConfig, changes: Partial<ConnectionDraft>): C
 });
 
 describe('the cloud pickers', () => {
-  it('lists aws and kubectl found, and the plugin and az missing', async () => {
+  it('lists aws, the plugin, kubectl and the Cloud SQL Auth Proxy found, and az missing', async () => {
     const { core } = start();
     const { tools } = await core.connections.cloud.tools();
     expect(tools.map((t) => [t.tool, t.problem])).toEqual([
@@ -39,6 +39,7 @@ describe('the cloud pickers', () => {
       ['sessionManagerPlugin', null],
       ['kubectl', null],
       ['az', 'missing'],
+      ['cloudSqlProxy', null],
     ]);
   });
 
