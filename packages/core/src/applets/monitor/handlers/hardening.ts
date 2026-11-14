@@ -1,5 +1,7 @@
-import { pendingHandlers } from '#core/server/handlers';
+import { defineHandlers } from '#core/server/handlers';
+import { monitorService } from '../instance';
 
-// Monitor applet design §4.8 (2.59.0): hardening checks and certificates. WP 16.13 builds them; until then they reject
-// UNSUPPORTED.
-export default pendingHandlers('16.13', ['monitor.hardening.list', 'monitor.certificates.list']);
+export default defineHandlers({
+  'monitor.hardening.list': (params, { services }) => monitorService(services).hardening(params),
+  'monitor.certificates.list': (params, { services }) => monitorService(services).certificates(params),
+});

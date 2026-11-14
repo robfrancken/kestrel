@@ -6,7 +6,13 @@ import type { MonitorRemote } from './seams';
 // The log pipeline (WP 16.4) needs no registration: it is shared core (packages/core/src/logs/), imported directly.
 
 const unread = (): Promise<never> => Promise.reject(notImplemented('Monitor reads', '16.3'));
-const PENDING_REMOTE: MonitorRemote = { access: unread, cycle: unread, updates: unread, discover: unread };
+const PENDING_REMOTE: MonitorRemote = {
+  access: unread,
+  cycle: unread,
+  updates: unread,
+  discover: unread,
+  inventory: unread,
+};
 
 let remote: MonitorRemote = PENDING_REMOTE;
 

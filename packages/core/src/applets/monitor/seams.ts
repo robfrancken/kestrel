@@ -10,6 +10,7 @@ import type {
 import type { SshSession } from '@suite/ssh';
 
 import type { ServerApp } from '#core/servers/server-apps';
+import type { InventoryFile } from './inventory/types';
 import type { DiscoveredLogSource } from './store';
 
 // Monitor applet design §7: the seam between 16.3 (the remote reads) and 16.5 (this service), so the two are built in
@@ -86,11 +87,29 @@ export interface UpdatesRead extends Omit<MonitorUpdates, 'checkedAt' | 'pending
   copyCommand: string | null;
 }
 
-/** Discovery (§4.4): the log sources, the units worth watching, and each app's live release. */
+/**
+ * Discovery (§4.4): the log sources, the units worth watching, and each app's live release: its folder, where the
+ * release runs (`<path>/current`, or the folder), and where `current` points (a change triggers a lockfile rescan).
+ */
 export interface DiscoveryRead {
   sources: (DiscoveredLogSource & { appRoot: string | null })[];
   knownUnits: string[];
-  releases: { appPath: string; release: string | null }[];
+  releases: { appPath: string; livePath: string; release: string | null }[];
+}
+
+/** An app whose live release the inventory reads: its folder, and where the release runs. */
+export interface InventoryApp {
+  appPath: string;
+  livePath: string;
+}
+
+/**
+ * The inventory (§4.6 step 1, Phase 2): the OS's packages (null on a system OSV can't be asked about by name), and
+ * the lockfiles at the top of each app's live release, by the app's name, each parsed.
+ */
+export interface InventoryRead {
+  os: InventoryFile | null;
+  apps: { app: string; files: InventoryFile[] }[];
 }
 
 export interface MonitorRemote {
@@ -113,4 +132,9 @@ export interface MonitorRemote {
     signal?: AbortSignal,
   ): Promise<UpdatesRead>;
   discover(session: SshSession, apps: ServerApp[], signal?: AbortSignal): Promise<DiscoveryRead>;
+  inventory(
+    session: SshSession,
+    input: { access: AccessRead; apps: readonly InventoryApp[] },
+    signal?: AbortSignal,
+  ): Promise<InventoryRead>;
 }

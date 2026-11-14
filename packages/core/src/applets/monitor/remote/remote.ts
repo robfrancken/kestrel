@@ -4,14 +4,26 @@ import { probeServer } from '#core/servers/probe';
 import { runRead } from '#core/servers/read';
 import { newMarker } from '#core/servers/remote';
 import type { ServerApp } from '#core/servers/server-apps';
-import type { MonitorRemote } from '../seams';
+import { osEcosystem } from '../inventory/os';
+import { unreadLockfile } from '../inventory/parse';
+import { INVENTORY_FILE_MAX_BYTES, type InventoryFile } from '../inventory/types';
+import type { InventoryRead, MonitorRemote } from '../seams';
 import { accessRead, parseLogin } from './access';
 import { discoveryRead, parseDiscovery, type RootCheck } from './discover';
 import { Framed } from './frame';
 import { parseHealth } from './health';
+import { appName, parseLockfileList, parseLockfileRead, parseOsPackages } from './inventory';
 import { parseChunks, rootVerdicts } from './logs';
 import { planCycle } from './plan';
-import { checkScript, cycleScript, discoverScript, updatesScript } from './script';
+import {
+  checkScript,
+  cycleScript,
+  discoverScript,
+  inventoryApps,
+  inventoryScript,
+  lockfileScript,
+  updatesScript,
+} from './script';
 import { parseServices } from './services';
 import type { Discovery, LoginRead } from './types';
 import { parseUpdates } from './updates';
@@ -25,7 +37,8 @@ import { parseUpdates } from './updates';
 //
 // Discovery is a scan (os-release, units, nginx's sites, the logs and apps, and the login's groups and tools) and the
 // shared safe-read check of the logs only root can read; access is the shared probe and the same scan, without the
-// seam's apps. The cycle is one read.
+// seam's apps. The cycle is one read. The inventory (Phase 2) is a list of the OS's packages and the lockfiles each
+// live release holds, then one read per lockfile, whole up to 16 MiB.
 
 /** Deadlines (§4.4): a cycle 30 s, updates 90 s (the apt simulation), the rest 30 s. */
 export const CYCLE_TIMEOUT_MS = 30_000;
@@ -36,6 +49,10 @@ const CYCLE_EXTRA_BYTES = 4 * 1024 * 1024;
 const UPDATES_OUTPUT_MAX = 8 * 1024 * 1024;
 const SCAN_OUTPUT_MAX = 24 * 1024 * 1024;
 const CHECK_OUTPUT_MAX = 256 * 1024;
+/** The inventory's list (up to 50,000 packages), and one lockfile as base64 (4/3 of its bytes) with its frame. */
+export const INVENTORY_TIMEOUT_MS = 60_000;
+const INVENTORY_OUTPUT_MAX = 16 * 1024 * 1024;
+const LOCKFILE_OUTPUT_MAX = Math.ceil(((INVENTORY_FILE_MAX_BYTES + 1) * 4) / 3) + 64 * 1024;
 
 async function scan(
   session: SshSession,
@@ -119,6 +136,39 @@ export function createMonitorRemote(): MonitorRemote {
         signal,
       );
       return parseUpdates(new Framed(output, marker), family);
+    },
+
+    async inventory(session, { access, apps }, signal) {
+      const ecosystem = osEcosystem(access.os);
+      const plain = inventoryApps(apps);
+      const marker = newMarker();
+      const output = await runRead(
+        session,
+        inventoryScript(marker, { packages: ecosystem?.family ?? null, apps: plain }),
+        { name: 'scan', timeoutMs: INVENTORY_TIMEOUT_MS, maxOutputBytes: INVENTORY_OUTPUT_MAX },
+        signal,
+      );
+      const framed = new Framed(output, marker);
+      const read: InventoryRead = {
+        os: parseOsPackages(framed, ecosystem),
+        apps: plain.map((app) => ({ app: appName(app.appPath), files: [] as InventoryFile[] })),
+      };
+      for (const lockfile of parseLockfileList(framed, plain.length)) {
+        let file: InventoryFile;
+        if (lockfile.state !== 'ok') file = unreadLockfile(lockfile.format, lockfile.file, lockfile.state);
+        else {
+          const one = newMarker();
+          const text = await runRead(
+            session,
+            lockfileScript(one, plain[lockfile.app]!, lockfile.file),
+            { name: 'scan', timeoutMs: INVENTORY_TIMEOUT_MS, maxOutputBytes: LOCKFILE_OUTPUT_MAX },
+            signal,
+          );
+          file = parseLockfileRead(new Framed(text, one), lockfile);
+        }
+        read.apps[lockfile.app]!.files.push(file);
+      }
+      return read;
     },
 
     async discover(session, apps, signal) {

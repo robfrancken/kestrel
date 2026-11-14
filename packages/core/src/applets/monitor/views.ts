@@ -1,8 +1,13 @@
 import {
   MonitorAccessSchema,
   MonitorServerDetailSchema,
+  MonitorCertificatesSchema,
+  MonitorHardeningSchema,
   MonitorUpdatesSchema,
   type MonitorAccess,
+  type MonitorCertificates,
+  type MonitorHardening,
+  type MonitorEolList,
   type MonitoredServer,
   type MonitorServerDetail,
   type MonitorServerState,
@@ -12,6 +17,7 @@ import {
   type SuiteErrorCode,
 } from '@suite/contracts';
 
+import { EolReadSchema, judgeServer, type EolData } from '#core/eol';
 import type { MonitorAlertRecord, MonitorServerRecord } from '#core/store/types';
 import { DOWN_CHECKS } from './rules';
 import type { MonitorStore } from './store';
@@ -124,4 +130,24 @@ export function serverDetail(view: MonitoredServer, store: MonitorStore): Monito
 export function updatesView(store: MonitorStore): MonitorUpdates | null {
   const parsed = MonitorUpdatesSchema.omit({ pending: true }).safeParse(store.fact('updates')?.value);
   return parsed.success ? { ...parsed.data, pending: store.pendingUpdates() } : null;
+}
+
+/** End of life (§4.7): the last version read, judged against `data` on `now`; null before the first read. */
+export function eolView(store: MonitorStore, data: EolData | null, now: number): MonitorEolList | null {
+  const parsed = EolReadSchema.safeParse(store.fact('eol')?.value);
+  return parsed.success
+    ? { items: judgeServer(parsed.data, data, now), dataAt: data?.fetchedAt ?? null }
+    : null;
+}
+
+/** Hardening (§4.8): the last read's findings and the checks it couldn't run; nothing before the first. */
+export function hardeningView(store: MonitorStore): MonitorHardening {
+  const parsed = MonitorHardeningSchema.safeParse(store.fact('hardening')?.value);
+  return parsed.success ? parsed.data : { checkedAt: null, findings: [], unread: [] };
+}
+
+/** The certificates nginx serves (§4.8), as the last read found them; none before the first. */
+export function certificatesView(store: MonitorStore): MonitorCertificates {
+  const parsed = MonitorCertificatesSchema.safeParse(store.fact('certificates')?.value);
+  return parsed.success ? parsed.data : { checkedAt: null, certificates: [] };
 }

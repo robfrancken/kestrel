@@ -33,6 +33,7 @@ export const MANAGED_FILE_AREAS = [
   'provision',
   'backup',
   'heartbeat',
+  'monitorAccess',
 ] as const;
 export type ManagedFileArea = (typeof MANAGED_FILE_AREAS)[number];
 
@@ -103,8 +104,8 @@ export interface ServerManagedState {
 
 /**
  * The folders {applet.deploy} writes managed files into (§3.4; deploy Phase 3 plan §3.2 for the next six, deploy
- * Phase 4 plan §3.4 for the last three), in an order the core maps to areas, one area per pattern; the core also
- * checks the `<exe>-` name. sshd keeps the first value it reads, and cloud images ship `50-cloud-init.conf`, so
+ * Phase 4 plan §3.4 for the next three, monitor applet design §4.8 for the last three), in an order the core maps to
+ * areas, one area per pattern; the core also checks the `<exe>-` name. sshd keeps the first value it reads, and cloud images ship `50-cloud-init.conf`, so
  * provisioning's drop-ins start `00-`.
  */
 export const MANAGED_PATH_PATTERNS: readonly RegExp[] = [
@@ -126,6 +127,12 @@ export const MANAGED_PATH_PATTERNS: readonly RegExp[] = [
   /^\/etc\/systemd\/system\/[A-Za-z0-9_-]{1,60}-backup-[a-z0-9][a-z0-9-]{0,31}\.timer$/,
   /^\/usr\/local\/lib\/[A-Za-z0-9_-]{1,60}\/backup-[a-z0-9][a-z0-9-]{0,31}\.sh$/,
   /^\/etc\/systemd\/system\/[A-Za-z0-9_-]{1,60}-heartbeat-[a-z0-9][a-z0-9-]{0,31}\.timer$/,
+  // Monitor applet design §4.8 (2.60.0): the monitor login's sudoers file (no `.` in the name: sudo skips those), its
+  // read helper, and the list of root-only logs the helper may read (`monitorAccess`). The login's keys file is the
+  // keys folder's pattern above.
+  /^\/etc\/sudoers\.d\/[A-Za-z0-9_-]{1,60}-monitor$/,
+  /^\/usr\/local\/lib\/[A-Za-z0-9_-]{1,60}\/monitor-read$/,
+  /^\/etc\/[A-Za-z0-9_-]{1,60}\/monitor-sources\.conf$/,
 ];
 
 // ── Schemas ──────────────────────────────────────────────────────────────────────────────────────────────────────

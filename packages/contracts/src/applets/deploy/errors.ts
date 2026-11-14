@@ -74,6 +74,8 @@ export const DEPLOY_SERVER_REASONS = [
   'ciNeedsDirectSsh', // the Server is behind a jump host, which the CI's ssh can't take
   'ciNotInstalled', // a workflow file before the key and script are on the Server
   'workflowForeign', // a file {brand} didn't write is at the workflow's path: it is never overwritten
+  // Monitor applet design §4.8 (2.60.0): the monitor login.
+  'monitorUserExists', // a user named <exe>-monitor is there, and the monitorAccess area didn't make it
 ] as const;
 
 export type DeployServerReason = (typeof DEPLOY_SERVER_REASONS)[number];

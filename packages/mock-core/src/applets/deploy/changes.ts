@@ -17,6 +17,7 @@ import { sha256Hex } from '#mock-core/runtime/hash';
 import { effective, registerPreview, requireApproval } from '#mock-core/runtime/protection';
 import type { MockState } from '#mock-core/runtime/state';
 import { planFirewall } from './areas-firewall';
+import { planMonitorAccess } from './areas-monitor-access';
 import { planBackup, planHeartbeat } from './areas-timers';
 import { planProvisionStep } from './areas-provision';
 import { planPhp, planService } from './areas-packages';
@@ -62,6 +63,8 @@ function planArea(
       return planBackup(mock, server.id, machine, request);
     case 'heartbeat':
       return planHeartbeat(mock, server.id, machine, request);
+    case 'monitorAccess':
+      return planMonitorAccess(mock, server, machine, request);
   }
 }
 

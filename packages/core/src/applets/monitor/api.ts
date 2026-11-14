@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 
 import {
   isSameMachine,
+  MONITOR_INVENTORY_PAGE_MAX,
   suiteError,
   type CORE_METHODS,
   type MonitorErrorGroupSummary,
@@ -14,9 +15,11 @@ import {
 import type { OriginPort } from '@suite/rpc';
 
 import { addedSource } from './checks';
+import { decodeCursor, encodeCursor, isRecord } from './cursor';
+import { placeKey } from './vulns/findings';
 import type { MonitorInternals } from './service';
-import { parseMonitorGroupId, timeMs, type StoredLogSource } from './store';
-import { serverDetail, updatesView } from './views';
+import { parseMonitorGroupId, parseMonitorScanId, timeMs, type StoredLogSource } from './store';
+import { certificatesView, eolView, hardeningView, serverDetail, updatesView } from './views';
 
 // Monitor applet design §4.13: the operations behind the monitor.* handlers. Unwatched or unknown ids are NOT_FOUND;
 // refusals are INVALID_INPUT with a data.reason from MONITOR_REFUSALS. Pages carry an opaque cursor: the last row's
@@ -36,25 +39,13 @@ const refuse = (reason: MonitorRefusal, message: string, serverId?: string): nev
   });
 };
 
-const encode = (value: unknown): string => Buffer.from(JSON.stringify(value)).toString('base64url');
-function decode<T>(cursor: string | undefined, check: (value: unknown) => value is T): T | undefined {
-  if (cursor === undefined) return undefined;
-  try {
-    const value = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as unknown;
-    if (check(value)) return value;
-  } catch {
-    // falls through
-  }
-  return refuse('invalidRange', 'Not a cursor from this list');
-}
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null;
 const isLogCursor = (v: unknown): v is { at: number; id: number } =>
   isRecord(v) && typeof v['at'] === 'number' && typeof v['id'] === 'number';
 const isErrorCursor = (v: unknown): v is { value: number; groupId: string } =>
   isRecord(v) && typeof v['value'] === 'number' && typeof v['groupId'] === 'string';
 const isAlertCursor = (v: unknown): v is { openedAt: string; alertId: string } =>
   isRecord(v) && typeof v['openedAt'] === 'string' && typeof v['alertId'] === 'string';
+const isInventoryCursor = (v: unknown): v is { id: number } => isRecord(v) && Number.isSafeInteger(v['id']);
 
 const sortValue = (group: MonitorErrorGroupSummary, sort: MonitorErrorSort): number =>
   sort === 'count' ? group.count : Date.parse(sort === 'lastSeen' ? group.lastSeen : group.firstSeen);
@@ -239,12 +230,12 @@ export function monitorApi(m: MonitorInternals) {
       cursor,
       limit,
     }: Params<'monitor.logs.search'>): Result<'monitor.logs.search'> {
-      const before = decode(cursor, isLogCursor);
+      const before = decodeCursor(cursor, isLogCursor);
       const page = m.runtime(serverId).store.search(filter, limit ?? LOG_PAGE, before);
       const last = page.entries.at(-1);
       return {
         entries: page.entries,
-        nextCursor: page.more && last ? encode({ at: Date.parse(last.at), id: Number(last.id) }) : null,
+        nextCursor: page.more && last ? encodeCursor({ at: Date.parse(last.at), id: Number(last.id) }) : null,
       };
     },
     live({ serverId, on }: Params<'monitor.logs.live'>, origin: OriginPort): void {
@@ -256,7 +247,7 @@ export function monitorApi(m: MonitorInternals) {
       sort = 'lastSeen',
       cursor,
     }: Params<'monitor.errors.list'>): Result<'monitor.errors.list'> {
-      const before = decode(cursor, isErrorCursor);
+      const before = decodeCursor(cursor, isErrorCursor);
       const runtimes = serverId === undefined ? [...m.watched.values()] : [m.runtime(serverId)];
       let more = false;
       const groups = runtimes.flatMap((rt) => {
@@ -270,7 +261,8 @@ export function monitorApi(m: MonitorInternals) {
       more ||= groups.length > ERROR_PAGE;
       return {
         groups: page,
-        nextCursor: more && last ? encode({ value: sortValue(last, sort), groupId: last.groupId }) : null,
+        nextCursor:
+          more && last ? encodeCursor({ value: sortValue(last, sort), groupId: last.groupId }) : null,
       };
     },
     errorGroup({ groupId }: Params<'monitor.errors.get'>): Result<'monitor.errors.get'> {
@@ -291,14 +283,31 @@ export function monitorApi(m: MonitorInternals) {
       if (!updates) throw suiteError('NOT_FOUND', 'Updates weren’t checked yet');
       return updates;
     },
+    async eol(target: Params<'monitor.eol.list'>): Promise<Result<'monitor.eol.list'>> {
+      // A Project's local runtimes and its Laravel come with its scans and inventory (WP 16.10).
+      if (!('serverId' in target))
+        throw suiteError('UNSUPPORTED', 'End of life for a Project is not implemented yet (WP 16.10)');
+      m.runtime(target.serverId);
+      const data = await m.deps.eol.feed.ready();
+      const list = eolView(m.runtime(target.serverId).store, data, now());
+      if (!list) throw suiteError('NOT_FOUND', 'Versions weren’t read yet');
+      return list;
+    },
+    hardening({ serverId }: Params<'monitor.hardening.list'>): Result<'monitor.hardening.list'> {
+      return hardeningView(m.runtime(serverId).store);
+    },
+    certificates({ serverId }: Params<'monitor.certificates.list'>): Result<'monitor.certificates.list'> {
+      return certificatesView(m.runtime(serverId).store);
+    },
     alerts({ serverId, state, cursor }: Params<'monitor.alerts.list'>): Result<'monitor.alerts.list'> {
       if (serverId !== undefined) m.runtime(serverId);
-      const before = decode(cursor, isAlertCursor);
+      const before = decodeCursor(cursor, isAlertCursor);
       const page = store.monitorAlerts.list({ serverId, state, limit: ALERT_PAGE, before });
       const last = page.alerts.at(-1);
       return {
         alerts: page.alerts.map((alert) => m.alertView(alert)),
-        nextCursor: page.more && last ? encode({ openedAt: last.openedAt, alertId: last.alertId }) : null,
+        nextCursor:
+          page.more && last ? encodeCursor({ openedAt: last.openedAt, alertId: last.alertId }) : null,
       };
     },
     snooze({ alertId, until }: Params<'monitor.alerts.snooze'>): void {
@@ -309,6 +318,46 @@ export function monitorApi(m: MonitorInternals) {
     },
     setRule({ serverId, ruleId, enabled }: Params<'monitor.rules.setForServer'>): void {
       m.setPrefs(serverId, (prefs) => ({ ...prefs, rules: { ...prefs.rules, [ruleId]: enabled } }));
+    },
+    // Phase 2 (WP 16.10): scans and the inventory, of a watched Server or a local Project.
+    runScan(target: Params<'monitor.scans.run'>): Result<'monitor.scans.run'> {
+      return { scanId: m.scan(target, 'manual') };
+    },
+    scan({ scanId }: Params<'monitor.scans.get'>): Result<'monitor.scans.get'> {
+      const target = parseMonitorScanId(scanId);
+      const scan = target === null ? null : m.scans(target)?.scan(scanId);
+      if (!scan) throw suiteError('NOT_FOUND', `No scan ${scanId}`);
+      return scan;
+    },
+    scans(target: Params<'monitor.scans.list'>): Result<'monitor.scans.list'> {
+      return { scans: m.scans(target)?.scans() ?? [] };
+    },
+    async inventory({
+      scope,
+      query,
+      check,
+      cursor,
+      ...target
+    }: Params<'monitor.inventory.list'>): Promise<Result<'monitor.inventory.list'>> {
+      const scans = m.scans(target);
+      const after = decodeCursor(cursor, isInventoryCursor);
+      const page = scans?.inventory({
+        scope,
+        query,
+        check,
+        after: after?.id,
+        limit: MONITOR_INVENTORY_PAGE_MAX,
+      }) ?? { items: [], after: null };
+      // Each package's open findings (WP 16.11), ignored ones left out.
+      const findings =
+        page.items.length === 0 ? new Map<string, number>() : await m.deps.vulns.findingsByPackage(target);
+      return {
+        items: page.items.map((item) => ({
+          ...item,
+          findings: findings.get(placeKey(item.package, item.location)) ?? 0,
+        })),
+        nextCursor: page.after === null ? null : encodeCursor({ id: page.after }),
+      };
     },
   };
 }

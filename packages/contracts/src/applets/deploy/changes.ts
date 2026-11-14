@@ -26,6 +26,7 @@ import {
   type BackupChangeRequest,
   type HeartbeatChangeRequest,
 } from './backups';
+import { MonitorAccessChangeRequestSchema, type MonitorAccessChangeRequest } from './monitor-access';
 import { ProvisionStepRequestSchema, type ProvisionStepRequest } from './provision-profile';
 import {
   FIREWALL_RULES_MAX,
@@ -43,7 +44,8 @@ import {
 // restores the files on failure. No field carries a sudo password: privileged commands run as `sudo -n` or not at all.
 // Deploy Phase 3 plan §3.4 and §5.3 (2.31.0): the `provision` area's steps, and a firewall `apply` that also turns ufw
 // on, so a fresh server's rules and its switch are one guarded change set. Deploy Phase 4 plan §3.4 and §3.5 (2.36.0):
-// the `backup` and `heartbeat` areas' timers (backups.ts); a heartbeat's request never holds its URL.
+// the `backup` and `heartbeat` areas' timers (backups.ts); a heartbeat's request never holds its URL. Monitor applet
+// design §4.8 (2.60.0): the `monitorAccess` area, the monitor applet's login and read helper (monitor-access.ts).
 
 /**
  * The areas a change request names. `keepLive` re-stamps a hand-edited file's header without changing its body;
@@ -61,6 +63,7 @@ export const SERVER_AREAS = [
   'provision',
   'backup',
   'heartbeat',
+  'monitorAccess',
 ] as const;
 export type ServerArea = (typeof SERVER_AREAS)[number];
 
@@ -82,7 +85,8 @@ export type ServerChangeRequest =
   | { area: 'keepLive'; path: string }
   | ProvisionStepRequest
   | BackupChangeRequest
-  | HeartbeatChangeRequest;
+  | HeartbeatChangeRequest
+  | MonitorAccessChangeRequest;
 
 /** Every action a request names; a keepLive or provision job's is `apply`. */
 export const SERVER_CHANGE_ACTIONS = [
@@ -318,6 +322,7 @@ export const ServerChangeRequestSchema = z.discriminatedUnion('area', [
   ProvisionStepRequestSchema,
   BackupChangeRequestSchema,
   HeartbeatChangeRequestSchema,
+  MonitorAccessChangeRequestSchema,
 ]);
 
 const fileText = utf8Text(SERVER_FILE_MAX_BYTES, 'A managed file');

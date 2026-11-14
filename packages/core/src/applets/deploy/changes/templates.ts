@@ -64,7 +64,8 @@ export const managedName = (path: string): string => `${PREFIX}${slug(path)}`;
 
 /**
  * The area whose change set writes each of MANAGED_PATH_PATTERNS, in its order: provisioning's six, then a backup's
- * timer and script and a heartbeat's timer (deploy Phase 4 plan §3.4, §3.5).
+ * timer and script and a heartbeat's timer (deploy Phase 4 plan §3.4, §3.5), then the monitor login's sudoers file,
+ * read helper and sources (monitor applet design §4.8; WP 16.14 builds the area that writes them).
  */
 const AREAS: readonly ManagedFileArea[] = [
   'site',
@@ -76,6 +77,7 @@ const AREAS: readonly ManagedFileArea[] = [
   'backup',
   'backup',
   'heartbeat',
+  ...Array<ManagedFileArea>(3).fill('monitorAccess'),
 ];
 
 const UNITS = '/etc/systemd/system/';
