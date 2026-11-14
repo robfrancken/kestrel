@@ -403,13 +403,14 @@ deploy_link_php() {
 
 # The bundled helper, piped to php in the release: it prints one `migrations` event.
 # The migration preview's helper (§3.5), piped to its runtime in the release: php for Laravel's and Doctrine's, node for
-# Prisma's. It prints one `migrations` event.
+# Prisma's, ruby for Rails'. It prints one `migrations` event.
 deploy_pretend_run() {
   DEPLOY_PRETEND_RUNTIME=$DEPLOY_PRETEND_RUNTIME bash -lc '[ -z "${DEPLOY_BIN:-}" ] || PATH="$DEPLOY_BIN:$PATH"
     cd -- "$DEPLOY_WORKDIR" || exit 1
     case $DEPLOY_PRETEND_RUNTIME in
       php) exec php -d display_errors=stderr -- "$DEPLOY_MARKER" "$DEPLOY_EVENT_MAX_BYTES" ;;
       node) exec node --input-type=module - "$DEPLOY_MARKER" "$DEPLOY_EVENT_MAX_BYTES" ;;
+      ruby) exec ruby - "$DEPLOY_MARKER" "$DEPLOY_EVENT_MAX_BYTES" ;;
     esac
     exit 127' < "$DEPLOY_RUN/pretend"
 }

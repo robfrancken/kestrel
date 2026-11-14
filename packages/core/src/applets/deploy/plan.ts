@@ -92,7 +92,7 @@ const FLAGS: ReadonlySet<SafetyReason> = new Set([
   'missingWhere',
 ]);
 
-/** The previews' driver names (Laravel's, which Doctrine's and Prisma's helpers report too), as the SQL tools' dialects. */
+/** The previews' driver names (Laravel's, which Doctrine's, Prisma's and Rails' helpers report too), as the SQL tools' dialects. */
 const DIALECTS: Record<string, SqlDialect> = {
   mysql: 'mysql',
   mariadb: 'mariadb',

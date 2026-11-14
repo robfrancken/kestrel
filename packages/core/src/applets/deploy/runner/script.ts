@@ -8,7 +8,6 @@ import {
   DeployReleaseIdSchema,
   DeploySharedPathSchema,
   isDeployRepository,
-  suiteError,
   type DeployMigratePreview,
 } from '@suite/contracts';
 
@@ -46,9 +45,13 @@ export const REPO_KEY_LIBRARY = loadText('./repo-key.sh');
 const PRETEND_END = 'DEPLOY_PRETEND_END';
 
 type PreviewKind = Exclude<DeployMigratePreview, 'none'>;
-type Preview = { runtime: 'php' | 'node'; text: string };
+type Preview = { runtime: 'php' | 'node' | 'ruby'; text: string };
 type Helper =
-  '../php/preview-event.php' | '../php/pretend.php' | '../php/doctrine.php' | '../node/prisma.mjs';
+  | '../php/preview-event.php'
+  | '../php/pretend.php'
+  | '../php/doctrine.php'
+  | '../node/prisma.mjs'
+  | '../ruby/rails.rb';
 
 function loadText(path: './stage.sh' | './env-keys.awk' | './env.sh' | './repo-key.sh' | Helper): string {
   // Bundled as text through Vite's `?raw`, like the code applet's PHP loader.
@@ -58,7 +61,7 @@ function loadText(path: './stage.sh' | './env-keys.awk' | './env.sh' | './repo-k
       query: '?raw',
       import: 'default',
     }),
-    ...import.meta.glob<string>(['../php/*.php', '../node/*.mjs'], {
+    ...import.meta.glob<string>(['../php/*.php', '../node/*.mjs', '../ruby/*.rb'], {
       eager: true,
       query: '?raw',
       import: 'default',
@@ -76,22 +79,43 @@ const phpPreview = (helper: Helper): string =>
 /**
  * Each migration preview (deploy applet design §3.5; 2.66.0): the helper the prepare stage writes into the run folder
  * and pipes to its runtime in the new release, which prints one `migrations` event. Laravel's pretend mode, Doctrine's
- * dry run (a Symfony app) and Prisma's own migration files.
+ * dry run (a Symfony app), Prisma's own migration files and Rails' recorded statements (2.81.0).
  */
-const PREVIEWS: Readonly<Record<PreviewKind, Preview | null>> = {
+const PREVIEWS: Readonly<Record<PreviewKind, Preview>> = {
   laravel: { runtime: 'php', text: phpPreview('../php/pretend.php') },
   doctrine: { runtime: 'php', text: phpPreview('../php/doctrine.php') },
   prisma: { runtime: 'node', text: loadText('../node/prisma.mjs') },
-  // Rails' (2.81.0): in the contract before its helper is here, so a Rails recipe's stage is refused until then.
-  rails: null,
+  rails: { runtime: 'ruby', text: loadText('../ruby/rails.rb') },
 };
 
 /** A preview kind's helper as the stage runs it: its runtime and the script piped to it. */
-export function previewHelper(kind: PreviewKind): Preview {
-  const preview = PREVIEWS[kind];
-  if (preview === null)
-    throw suiteError('UNSUPPORTED', `The ${kind} migration preview is not implemented yet`);
-  return preview;
+export const previewHelper = (kind: PreviewKind): Preview => PREVIEWS[kind];
+
+/** The line of Rails' helper that the core writes the migrate command's environment into. */
+const RAILS_ENV_LINE = 'RAILS_ENV_FROM_MIGRATE = nil';
+
+/**
+ * RAILS_ENV, else RACK_ENV, as the migrate command sets it: before it (`RAILS_ENV=production bin/rails db:migrate`) or
+ * after it, as rake takes it. Null when it sets neither, or sets one to anything but a plain name.
+ */
+export function railsEnvOf(run: string): string | null {
+  for (const name of ['RAILS_ENV', 'RACK_ENV']) {
+    const found = new RegExp(`(?:^|\\s)${name}=(['"]?)([A-Za-z0-9_-]{1,64})\\1(?=[\\s;&|]|$)`).exec(run);
+    if (found?.[2] !== undefined) return found[2];
+  }
+  return null;
+}
+
+/**
+ * The script the stage pipes to the preview's runtime: the helper, and for Rails' the migrate command's environment
+ * written in, so the preview boots the app the migrate step will.
+ */
+export function previewScript(kind: PreviewKind, run: string): string {
+  const { text } = previewHelper(kind);
+  const environment = kind === 'rails' ? railsEnvOf(run) : null;
+  return environment === null
+    ? text
+    : text.replace(RAILS_ENV_LINE, `RAILS_ENV_FROM_MIGRATE = '${environment}'`);
 }
 
 /** An upload's size as a stage takes it: far above the core's own bound, below what bash's integers hold. */
@@ -146,17 +170,23 @@ const FROM_SWITCH = [
   'deploy_unlock',
 ];
 
+interface StagePreview {
+  kind: PreviewKind;
+  run: string; // the migrate command
+}
+
 /** The recipe's preview, when it has one and runs its migrations here. */
-const previewOf = (input: StageInput): PreviewKind | null => {
-  const preview = migrations(input)?.preview ?? 'none';
-  return preview === 'none' ? null : preview;
+const previewOf = (input: StageInput): StagePreview | null => {
+  const migrate = migrations(input);
+  return migrate === null || migrate.preview === 'none' ? null : { kind: migrate.preview, run: migrate.run };
 };
 
-const runtimeOf = (kind: PreviewKind | null): string => (kind === null ? '' : previewHelper(kind).runtime);
+const runtimeOf = (preview: StagePreview | null): string =>
+  preview === null ? '' : previewHelper(preview.kind).runtime;
 
 /** Writes the preview's helper into the run folder, through a quoted here-document. */
-function writePretend(kind: PreviewKind): string[] {
-  const { text } = previewHelper(kind);
+function writePretend({ kind, run }: StagePreview): string[] {
+  const text = previewScript(kind, run);
   if (text.split('\n').some((line) => line.trim() === PRETEND_END))
     throw new Error(`The ${kind} preview contains its here-document terminator`);
   return [`cat > "$DEPLOY_RUN/pretend" <<'${PRETEND_END}'`, text.trimEnd(), PRETEND_END];

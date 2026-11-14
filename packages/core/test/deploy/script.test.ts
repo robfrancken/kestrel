@@ -4,7 +4,12 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { buildStageScript, previewHelper } from '#core/applets/deploy/runner/script';
+import {
+  buildStageScript,
+  previewHelper,
+  previewScript,
+  railsEnvOf,
+} from '#core/applets/deploy/runner/script';
 import { shellQuote } from '#core/util/shell-quote';
 import type { StageInput } from '#core/applets/deploy/runner/types';
 
@@ -151,11 +156,12 @@ describe('buildStageScript', () => {
     );
   });
 
-  // 2.66.0: Doctrine's dry run (a Symfony app) and Prisma's own files, beside Laravel's pretend mode.
+  // 2.66.0: Doctrine's dry run (a Symfony app) and Prisma's own files, beside Laravel's pretend mode; Rails' in 2.81.0.
   it.runIf(posix).each([
     ['laravel', 'php', 'php artisan migrate --force'],
     ['doctrine', 'php', 'php bin/console doctrine:migrations:migrate --no-interaction'],
     ['prisma', 'node', 'npx prisma migrate deploy'],
+    ['rails', 'ruby', 'bin/rails db:migrate'],
   ] as const)(
     'writes the %s preview’s helper for %s, and nothing else of the others',
     (preview, runtime, run) => {
@@ -165,18 +171,40 @@ describe('buildStageScript', () => {
       expect(text).toContain(
         `cat > "$DEPLOY_RUN/pretend" <<'DEPLOY_PRETEND_END'\n${helper}\nDEPLOY_PRETEND_END\ndeploy_pretend\n`,
       );
-      for (const other of (['laravel', 'doctrine', 'prisma'] as const).filter((kind) => kind !== preview))
+      for (const other of (['laravel', 'doctrine', 'prisma', 'rails'] as const).filter(
+        (kind) => kind !== preview,
+      ))
         expect(text).not.toContain(previewHelper(other).text.trimEnd());
     },
   );
 
-  // 2.81.0: Rails' preview is in the contract before its helper is in the core (the feature PR replaces this).
-  it('refuses a Rails preview as not implemented yet, for a stage and for the helper alike', () => {
-    const rails = input({
-      recipe: { ...input().recipe, migrate: { run: 'bin/rails db:migrate', preview: 'rails' } },
-    });
-    for (const build of [() => buildStageScript(rails), () => previewHelper('rails')])
-      expect(build).toThrow(expect.objectContaining({ code: 'UNSUPPORTED' }));
+  // 2.81.0: Rails' preview boots the app in the environment its migrate command names.
+  it('reads the migrate command’s RAILS_ENV, else its RACK_ENV, as a plain name', () => {
+    for (const [run, environment] of [
+      ['RAILS_ENV=production bin/rails db:migrate', 'production'],
+      ['bundle exec rake db:migrate RAILS_ENV=staging', 'staging'],
+      ['RAILS_ENV="production" bin/rails db:migrate', 'production'],
+      ['RACK_ENV=qa bin/rails db:migrate', 'qa'],
+      ['RACK_ENV=qa RAILS_ENV=staging bin/rails db:migrate', 'staging'],
+      ['bin/rails db:migrate', null],
+      ["RAILS_ENV='prod;x' bin/rails db:migrate", null],
+      ['MY_RAILS_ENV=production bin/rails db:migrate', null],
+    ] as const)
+      expect(railsEnvOf(run), run).toBe(environment);
+    const helper = previewHelper('rails').text;
+    expect(helper.match(/^RAILS_ENV_FROM_MIGRATE = nil$/gm)).toHaveLength(1);
+    expect(previewScript('rails', 'bin/rails db:migrate')).toBe(helper);
+    const named = previewScript('rails', 'RAILS_ENV=staging bin/rails db:migrate');
+    expect(named).toBe(helper.replace('RAILS_ENV_FROM_MIGRATE = nil', "RAILS_ENV_FROM_MIGRATE = 'staging'"));
+    const { text } = buildStageScript(
+      input({
+        recipe: {
+          ...input().recipe,
+          migrate: { run: 'RAILS_ENV=staging bin/rails db:migrate', preview: 'rails' },
+        },
+      }),
+    );
+    expect(text).toContain("\nRAILS_ENV_FROM_MIGRATE = 'staging'\n");
   });
 
   it('gives each PHP preview the shared event code once, as one script', () => {

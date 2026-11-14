@@ -46,6 +46,10 @@ With a migration preview on (see [The recipe](./recipe.md#zero-downtime)), the m
 - **Laravel**: as Laravel's pretend mode records it. The migration runs against your database with every statement held back.
 - **Doctrine (Symfony)**: as Doctrine Migrations' dry run collects it, in a read-only session. A migration whose own code writes through the connection fails the preview instead of writing.
 - **Prisma**: each `migration.sql` Prisma hasn't applied, exactly as it runs it. The release needs the Prisma CLI in `node_modules`.
+- **Rails** (PostgreSQL and SQLite): as each migration would send it, recorded instead of sent. The app boots in the environment your migrate command sets (`RAILS_ENV=production bin/rails db:migrate`), or the server's own. Its reads still reach the database, in a read-only session inside a transaction that's always rolled back, so a migration that writes some other way fails the preview instead of writing. The server needs `ruby`, as the migrate command does. Where it can't be exact:
+  - A statement that depends on an earlier pending migration sees the database as it is now. A lookup of a table or column that migration adds fails the preview, and a read of rows it adds or changes finds them missing or unchanged.
+  - On SQLite, Rails changes or removes a column by copying its table, which the preview can't show: the preview fails.
+  - On MySQL and MariaDB, a schema change commits on its own and no rollback can undo it, so with migrations pending the preview refuses. So does SQL Server, which has no read-only session, and an app that migrates more than one database.
 
 Statements that lose data come first, marked **drop**, **drops a column**, **truncate**, **deletes every row** or **no WHERE**, and the plan warns **Some migrations drop or delete data.** When the environment has a linked database connection, **Open in {applet.database}** shows the SQL there, read-only. Nothing runs there: the migrations run on deploy.
 
