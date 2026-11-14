@@ -278,7 +278,11 @@ const SAMPLE_TIME = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', ti
           >
         </div>
       </div>
-      <p class="text-text m-0 font-mono text-[12.5px] break-words" translate="no" data-testid="monitor.errors.sample">
+      <p
+        class="text-text m-0 font-mono text-[12.5px] break-words"
+        translate="no"
+        data-testid="monitor.errors.sample"
+      >
         {{ group.sample.message }}
       </p>
       <p class="text-text-2 m-0 flex flex-wrap items-center gap-2 text-sm">

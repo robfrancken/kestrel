@@ -60,7 +60,9 @@ export async function sourcesRead(core: CoreClient, serverId: string): Promise<v
   await expect
     .poll(
       async () => {
-        const sources = (await core.monitor.logs.sources({ serverId })).filter((s) => s.available && s.enabled);
+        const sources = (await core.monitor.logs.sources({ serverId })).filter(
+          (s) => s.available && s.enabled,
+        );
         return sources.some((s) => s.id === APP_LOG) && sources.every((s) => s.lastReadAt !== null);
       },
       { timeout: 120_000, intervals: [1_000] },

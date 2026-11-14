@@ -230,7 +230,9 @@ test.describe('watching server-lab', () => {
       await monitor.stopWatching({ deleteData: true });
       await expect(monitor.serverRow(serverId)).toHaveCount(0);
       await expect(monitor.watchButton(serverId)).toBeVisible();
-      expect((await core.monitor.servers.list({})).watched.map((server) => server.serverId)).not.toContain(serverId);
+      expect((await core.monitor.servers.list({})).watched.map((server) => server.serverId)).not.toContain(
+        serverId,
+      );
       expect((await core.monitor.alerts.list({})).alerts.filter((a) => a.serverId === serverId)).toEqual([]);
       expect(existsSync(folder)).toBe(false);
     },

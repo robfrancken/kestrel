@@ -89,7 +89,11 @@ export async function createTestServer(
 }
 
 /** Tests each Server, as Test in Settings would, accepting and saving the generated host keys of `targets` only. */
-export async function testServers(core: CoreClient, serverIds: string[], targets: DeployHost[]): Promise<void> {
+export async function testServers(
+  core: CoreClient,
+  serverIds: string[],
+  targets: DeployHost[],
+): Promise<void> {
   const expected = new Map<string, string[]>();
   for (const target of targets) {
     const { host, port } = await endpointOf(target);

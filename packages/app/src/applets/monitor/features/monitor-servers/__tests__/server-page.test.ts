@@ -125,7 +125,9 @@ describe('a watched server’s page', () => {
     app = await mountMonitor();
     await openServer(app, SERVERS.web1);
     const alertsOfWeb1 = async () =>
-      (await app!.shell.core.client.monitor.alerts.list({})).alerts.filter((a) => a.serverId === SERVERS.web1);
+      (await app!.shell.core.client.monitor.alerts.list({})).alerts.filter(
+        (a) => a.serverId === SERVERS.web1,
+      );
     expect((await alertsOfWeb1()).length).toBeGreaterThan(0);
     await openMenu('monitor.server.header.more');
     await click('monitor.server.unwatch');
@@ -139,7 +141,9 @@ describe('a watched server’s page', () => {
 
   it('a tab it doesn’t draw yet (Phase 2’s Security) shows Health', async () => {
     app = await mountMonitor();
-    await app.shell.commands.execute('monitor.openServer', { payload: { serverId: SERVERS.web1, tab: 'security' } });
+    await app.shell.commands.execute('monitor.openServer', {
+      payload: { serverId: SERVERS.web1, tab: 'security' },
+    });
     await waitFor('monitor.health');
     expect(byTestId('monitor.server.tabs.security')).toBeNull();
     expect(byTestId('monitor.server.tabs.health')?.getAttribute('aria-selected')).toBe('true');

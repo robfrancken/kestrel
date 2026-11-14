@@ -46,7 +46,9 @@ async function stop(): Promise<void> {
   <CommonDialog v-model:open="open">
     <CommonDialogContent class="sm:max-w-md" data-testid="monitor.unwatch.dialog">
       <CommonDialogHeader>
-        <CommonDialogTitle>{{ t('monitor.server.unwatch.title', { server: server.name }) }}</CommonDialogTitle>
+        <CommonDialogTitle>{{
+          t('monitor.server.unwatch.title', { server: server.name })
+        }}</CommonDialogTitle>
         <CommonDialogDescription>{{ t('monitor.server.unwatch.message') }}</CommonDialogDescription>
       </CommonDialogHeader>
       <label class="text-text flex cursor-pointer items-start gap-2.5 text-sm">
