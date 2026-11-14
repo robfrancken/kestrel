@@ -226,6 +226,20 @@ describe('the read scripts', () => {
     expect(() => cycleScript(MARKER, { plan, access: access(), budgetBytes: -1 })).toThrow(/whole number/);
   });
 
+  it('reads the user’s pins in detail, each checked again against the contract’s unit pattern', () => {
+    const script = cycleScript(MARKER, {
+      plan: planCycle([]),
+      access: access(),
+      budgetBytes: 1024,
+      pinned: ['nginx.service', 'docker.socket', '-x.service', `cron.service${HOSTILE}`, 'x.device'],
+    });
+    expect(script).toContain("MON_PINNED=('nginx.service' 'docker.socket')");
+    expect(script).not.toContain(HOSTILE);
+    expect(cycleScript(MARKER, { plan: planCycle([]), access: access(), budgetBytes: 1024 })).toContain(
+      'MON_PINNED=()',
+    );
+  });
+
   it('runs needrestart and Livepatch as root only when it can', () => {
     expect(updatesScript(MARKER, 'apt', 'sudo')).toContain("MON_NEEDRESTART=('needrestart' '-b')");
     expect(updatesScript(MARKER, 'apt', 'none')).toContain('MON_NEEDRESTART=()');

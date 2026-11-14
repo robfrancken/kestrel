@@ -144,6 +144,31 @@ describe('services', () => {
     expect(docker.every((s) => s.id === `docker:${s.name}`)).toBe(true);
   });
 
+  it('reads a pin systemd didn’t list from its details', () => {
+    const read = parseServices(
+      framed([
+        frame('unit', 'nginx.service loaded active running A high performance web server'),
+        frame('show', 'Id=docker.socket'),
+        frame('show', 'ActiveState=active'),
+        frame('show', 'SubState=listening'),
+        frame('show', 'NRestarts=0'),
+        frame('show', 'ActiveEnterTimestamp=Thu 2026-11-12 08:14:03 UTC'),
+        frame('show', ''),
+        frame('show', 'Id=nginx.service'),
+        frame('show', 'ActiveState=active'),
+      ]),
+      0,
+    );
+    expect(read.map((s) => s.id)).toEqual(['nginx.service', 'docker.socket']);
+    expect(read[1]).toMatchObject({
+      kind: 'systemd',
+      name: 'docker',
+      state: 'running',
+      since: '2026-11-12T08:14:03.000Z',
+      restarts: 0,
+    });
+  });
+
   it('reads the known services one by one where systemd has no list (a container’s shim)', () => {
     const read = parseServices(
       framed([

@@ -3,7 +3,7 @@ import { brand } from '@suite/brand';
 import { MASK_PROGRAM } from '#core/servers/logs/scripts';
 import { assign, libraryScript } from '#core/servers/remote';
 import { shellQuote } from '#core/util/shell-quote';
-import type { MonitorPrivilege } from '@suite/contracts';
+import { MONITOR_UNIT_PATTERN, type MonitorPrivilege } from '@suite/contracts';
 
 import type { AccessRead } from '../seams';
 import type { CyclePlan } from './plan';
@@ -49,6 +49,8 @@ export const SOURCE_MAX_BYTES = 1024 * 1024;
 export const JUMP_BYTES = 256 * 1024;
 /** A line with no newline over this is cut and consumed. */
 export const LINE_CUT_BYTES = 64 * 1024;
+/** The units read in detail (`systemctl show`) a cycle: the pins first, then the known and failed ones. */
+const WATCHED_MAX = 64;
 
 const exe = brand.executableName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** The units watched whether or not they failed (§4.4 "Watched units"), as a bash ERE. */
@@ -110,9 +112,14 @@ const units = (): string[] => [
 /** The cycle (§4.4): health, services, the journal, file chunks and Docker's logs, in one read. */
 export function cycleScript(
   marker: string,
-  input: { plan: CyclePlan; access: Pick<AccessRead, 'privilege' | 'tools'>; budgetBytes: number },
+  input: {
+    plan: CyclePlan;
+    access: Pick<AccessRead, 'privilege' | 'tools'>;
+    budgetBytes: number;
+    pinned?: readonly string[];
+  },
 ): string {
-  const { plan, access, budgetBytes } = input;
+  const { plan, access, budgetBytes, pinned = [] } = input;
   const root = canRoot(access.privilege);
   const rootPaths = [
     ...new Set(plan.files.filter((file) => file.root).flatMap((file) => [file.path, `${file.path}.1`])),
@@ -132,6 +139,8 @@ export function cycleScript(
       sudo(access.privilege),
       assign('MON_MASK_PROGRAM', MASK_PROGRAM),
       ...units(),
+      // The user's pins, checked again where they meet bash (the API checked them on the way in).
+      list('MON_PINNED', pinned.filter((unit) => MONITOR_UNIT_PATTERN.test(unit)).slice(0, WATCHED_MAX)),
       list('MON_SUPERVISOR', access.tools.supervisorctl ? rootArgv(SUPERVISOR_ARGV) : []),
       list('MON_DOCKER', access.tools.docker ? rootArgv(DOCKER_ARGV) : []),
       list('MON_JOURNAL', access.tools.journalctl ? plan.journal.units : []),

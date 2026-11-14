@@ -13,7 +13,8 @@ import { KEY, labSession, sh, SSH_USER } from './deploy-lab';
 // test/env/README.md, "server-lab" and "server-rocky"): health; nginx's and PHP-FPM's states through server-lab's
 // systemctl shim and Supervisor as root; the monitor app's nginx logs after a real request and its Laravel log with
 // the test secret masked on the Server; a rotation by renaming; the pending security update from the local apt
-// repository; the read-only login's access gaps; php-app's Debian apt simulation; server-rocky's dnf reads. Runs in
+// repository; the read-only login's access gaps; php-app's Debian apt simulation; server-rocky's dnf reads; and a
+// health cycle and a log read through bastion-a. Runs in
 // the dev run only (`pnpm test:integration`).
 
 const remote = createMonitorRemote();
@@ -23,22 +24,34 @@ const APP = '/srv/monitor-app';
 const APP_LOG = `${APP}/storage/logs/laravel.log`;
 
 const gate = createEgressGate({ sink: memoryLedgerSink() });
-/** A session to a lab server's published port as `user`, accepting only the host keys `pnpm test:env:up` made. */
-function session(server: string, port: number, user: string): Promise<SshSession> {
-  const keys = ['ssh_host_ed25519_key.pub', 'ssh_host_rsa_key.pub'].map(
+/** A lab server and where to reach it: its published port from here, or its name and port 22 from a bastion. */
+interface Hop {
+  server: string;
+  host: string;
+  port: number;
+}
+const published = (server: string, port: number): Hop => ({ server, host: '127.0.0.1', port });
+
+const hostKeys = (server: string): string[] =>
+  ['ssh_host_ed25519_key.pub', 'ssh_host_rsa_key.pub'].map(
     (file) =>
       readFileSync(path.join(GENERATED_DIR, 'hostkeys', server, file), 'utf8')
         .trim()
         .split(/\s+/)[1] ?? '',
   );
+
+/** A session as `user` over `route`'s hops, each accepting only the host keys `pnpm test:env:up` made for it. */
+function session(user: string, route: readonly Hop[]): Promise<SshSession> {
+  const server = route.at(-1)?.server ?? '';
   return openSshSession({
-    hops: [{ host: '127.0.0.1', port, user, auth: 'key', keyFiles: [KEY], agent: null }],
+    hops: route.map(({ host, port }) => ({ host, port, user, auth: 'key', keyFiles: [KEY], agent: null })),
     keepaliveIntervalMs: 10_000,
     keepaliveCountMax: 3,
     readyTimeoutMs: 20_000,
-    verifyHostKey: (_index, key) =>
+    verifyHostKey: (index, key) =>
       Promise.resolve(
-        keys.includes(key.keyBase64) && key.fingerprintSha256 === fingerprintSha256(key.keyBase64)
+        hostKeys(route[index]?.server ?? '').includes(key.keyBase64) &&
+          key.fingerprintSha256 === fingerprintSha256(key.keyBase64)
           ? 'accept'
           : 'reject',
       ),
@@ -81,7 +94,13 @@ describe('against server-lab', () => {
 
   it('reads the login’s access and the server’s health', async () => {
     expect(access).toMatchObject({ login: SSH_USER, privilege: 'sudo', family: 'apt' });
-    const { health } = await remote.cycle({ session: lab, access, sources: [], budgetBytes: 1024 * 1024 });
+    const { health } = await remote.cycle({
+      session: lab,
+      access,
+      sources: [],
+      budgetBytes: 1024 * 1024,
+      pinned: [],
+    });
     expect(health.load1).not.toBeNull();
     expect(health.memoryBytes).toBeGreaterThan(0);
     expect(health.disks.length).toBeGreaterThan(0);
@@ -91,7 +110,13 @@ describe('against server-lab', () => {
   });
 
   it('reads nginx through the systemctl shim, and Supervisor’s programs as root', async () => {
-    const { services } = await remote.cycle({ session: lab, access, sources: [], budgetBytes: 1024 });
+    const { services } = await remote.cycle({
+      session: lab,
+      access,
+      sources: [],
+      budgetBytes: 1024,
+      pinned: [],
+    });
     // The shim answers is-active only: list-units runs on the VMs (§6).
     expect(services.find((service) => service.id === 'nginx.service')?.state).toBe('running');
     expect(services.some((service) => service.kind === 'supervisor' && service.state === 'running')).toBe(
@@ -118,6 +143,7 @@ describe('against server-lab', () => {
       access,
       sources: [appSource()],
       budgetBytes: 1024 * 1024,
+      pinned: [],
     });
     const chunk = first.chunks.find((c) => c.sourceId === 'app');
     expect(chunk?.backfill).toBe(true);
@@ -135,6 +161,7 @@ describe('against server-lab', () => {
       access,
       sources: [appSource(chunk?.cursor)],
       budgetBytes: 1024 * 1024,
+      pinned: [],
     });
     const rotated = next.chunks.find((c) => c.sourceId === 'app');
     expect(rotated?.backfill).toBe(false);
@@ -148,6 +175,7 @@ describe('against server-lab', () => {
       access,
       sources: [nginxSource()],
       budgetBytes: 1024 * 1024,
+      pinned: [],
     });
     const cursor = first.chunks.find((c) => c.sourceId === 'nginx')?.cursor;
     expect(cursor).toBeDefined();
@@ -157,6 +185,7 @@ describe('against server-lab', () => {
       access,
       sources: [nginxSource(cursor)],
       budgetBytes: 1024 * 1024,
+      pinned: [],
     });
     expect(read.chunks.find((c) => c.sourceId === 'nginx')?.text).toMatch(/"GET \/fail HTTP\/1\.[01]" 500 /);
   });
@@ -171,7 +200,7 @@ describe('against server-lab', () => {
   });
 
   it('shows the read-only login’s gaps: not in adm, no sudo', async () => {
-    const ro = await session('server-lab', 22024, 'suite-ro');
+    const ro = await session('suite-ro', [published('server-lab', 22024)]);
     try {
       const roAccess = await remote.access(ro);
       expect(roAccess).toMatchObject({ privilege: 'none', groups: { adm: false, systemdJournal: false } });
@@ -199,7 +228,7 @@ describe('against php-app (Debian)', () => {
 
 describe('against server-rocky (dnf)', () => {
   it('lists the pending security update from the local dnf repository, and the kernels', async () => {
-    const rocky = await session('server-rocky', 22025, SSH_USER);
+    const rocky = await session(SSH_USER, [published('server-rocky', 22025)]);
     try {
       const access = await remote.access(rocky);
       expect(access.family).toBe('dnf');
@@ -210,6 +239,36 @@ describe('against server-rocky (dnf)', () => {
       expect(updates.kernel.running).not.toBe('');
     } finally {
       await rocky.close();
+    }
+  });
+});
+
+// §6: a watched server reached through bastion-a (a jump host on the public and dmz networks), as a Server record with
+// a jump host reaches it: the same reads over a session whose last hop is server-lab, by its name, from the bastion.
+describe('against server-lab through bastion-a', () => {
+  it('runs a health cycle and reads the app’s log through the jump host', async () => {
+    const through = await session(SSH_USER, [
+      published('bastion-a', 22022),
+      { server: 'server-lab', host: 'server-lab', port: 22 },
+    ]);
+    try {
+      const access = await remote.access(through);
+      expect(access).toMatchObject({ login: SSH_USER, privilege: 'sudo', family: 'apt' });
+      await sh(through, '/usr/local/bin/suite-monitor-exception');
+      const read = await remote.cycle({
+        session: through,
+        access,
+        sources: [appSource()],
+        budgetBytes: 1024 * 1024,
+        pinned: [],
+      });
+      expect(read.health.load1).not.toBeNull();
+      expect(read.health.memoryBytes).toBeGreaterThan(0);
+      const chunk = read.chunks.find((c) => c.sourceId === 'app');
+      expect(chunk?.text).toContain('Undefined variable $order');
+      expect(chunk?.text).not.toContain(SECRET);
+    } finally {
+      await through.close();
     }
   });
 });

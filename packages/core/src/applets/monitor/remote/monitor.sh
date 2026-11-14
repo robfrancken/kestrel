@@ -44,7 +44,8 @@ as_root() {
   fi
 }
 
-# The same patterns as the core's (remote/values.ts).
+# The same patterns as the core's (remote/values.ts), and a pin's (the contract's MONITOR_UNIT_PATTERN).
+PIN_RE='^[A-Za-z0-9:_.\\@][A-Za-z0-9:_.\\@-]{0,239}\.(service|timer|socket|target|mount|path)$'
 UNIT_RE='^[A-Za-z0-9@:._\\][A-Za-z0-9@:._\\-]{0,199}\.(service|timer)$'
 PATH_RE='^/[A-Za-z0-9._/@+-]{1,1023}$'
 # A path the core may read: plain, no `..`, under the usual roots or one of the apps' deploy paths.
@@ -97,22 +98,27 @@ mon_health() {
 
 # ── Services ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-# The units, and the known (or failed) ones to look at closer; without systemd's list (a container's shim), the known
-# services one by one.
+# The units, and those to look at closer: the user's pins first, then the known and failed ones, 64 at most; without
+# systemd's list (a container's shim), the known services and the pins one by one.
 WATCHED=()
 list_units() {
   local out u load active sub _
+  for u in ${MON_PINNED[@]+"${MON_PINNED[@]}"}; do
+    [[ $u =~ $PIN_RE ]] || continue
+    case " ${WATCHED[*]} " in *" $u "*) ;; *) [ "${#WATCHED[@]}" -lt 64 ] && WATCHED+=("$u") ;; esac
+  done
   if out=$(t systemctl list-units --type=service,timer --all --plain --no-legend --no-pager 2>/dev/null </dev/null) &&
     [ -n "$out" ]; then
     printf '%s\n' "$out" | lines unit 512 1000
     while read -r u load active sub _; do
       [[ $u =~ $UNIT_RE ]] || continue
       [ "${#WATCHED[@]}" -lt 64 ] || break
+      case " ${WATCHED[*]} " in *" $u "*) continue ;; esac
       if [[ $u =~ $MON_KNOWN ]] || [ "$active" = failed ]; then WATCHED+=("$u"); fi
     done <<<"$out"
   else
     say units none
-    for u in ${MON_KNOWN_UNITS[@]+"${MON_KNOWN_UNITS[@]}"}; do
+    for u in ${MON_KNOWN_UNITS[@]+"${MON_KNOWN_UNITS[@]}"} ${WATCHED[@]+"${WATCHED[@]}"}; do
       say active "$u" "$(t systemctl is-active -- "$u" 2>/dev/null </dev/null | one 64)"
     done
   fi
