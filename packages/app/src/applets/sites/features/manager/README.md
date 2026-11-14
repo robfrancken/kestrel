@@ -98,8 +98,8 @@ window's selected site, its tab and the process its Logs tab shows are kept in t
   envelope's environment).
 - `composables/handoffs.ts`: the site view's hand-offs as plain functions: Open database (a branch's server database
   by name on its connection, a branch's SQLite file in Quick connect, a main site's environment connection), Tinker here
-  (`code.newScratchpad`, with the branch site's id) and a branch's runs on the timeline. Each shows only while its
-  command exists.
+  (`code.newScratchpad`, with the branch site's id), a branch's runs on the timeline, and New {applet.database}
+  connection from .env (`database.connectionFromEnv`, B7). Each shows only while its command exists.
 - `composables/log-buffer.ts`: the Logs tab's lines as values (newest page, older pages, followed lines, a 20,000-line
   cap that drops the oldest) and Follow's "at the end" test.
 - `composables/health.ts`, `composables/services.ts`: the ladder's and the Services tab's rules as plain functions: the

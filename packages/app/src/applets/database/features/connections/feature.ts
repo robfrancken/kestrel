@@ -2,6 +2,7 @@ import { suiteError } from '@suite/contracts';
 import {
   Copy,
   Download,
+  FileCode,
   FolderInput,
   FolderPlus,
   KeyRound,
@@ -17,6 +18,7 @@ import { gate } from '#app/shell/gate';
 import { useConnectionsStore } from '#app/shell/stores/connections';
 import { defineFeature, type FeatureContext, type HandoffArgs, type MenuContext } from '#app/shell/types';
 import { connectionActions } from './composables/actions';
+import { fillFromEnv } from './composables/env-fill';
 import { closeConnection } from './composables/close';
 import { registerHomeTool } from './composables/home';
 import { registerSearch } from './composables/search';
@@ -156,6 +158,23 @@ export default defineFeature({
       handoff: { kinds: [], describe: (_payload, t) => t('connections.handoff.new') },
       run: () => {
         useConnectionsUiStore().openForm({ connectionId: null, groupId: null });
+      },
+    },
+    {
+      // B7 (2.72.0): the form filled from the target site's `.env`, from a site's page or its Project environment's.
+      // The core reads the file and keeps the password; nothing is saved until the user presses Save.
+      id: 'database.connectionFromEnv',
+      title: 'connections.command.fromEnv',
+      category: 'connections.category',
+      icon: FileCode,
+      palette: false,
+      handoff: {
+        kinds: [{ applet: 'sites', kind: 'site' }],
+        describe: (_payload, t) => t('connections.handoff.fromEnv'),
+      },
+      run: async (args) => {
+        const { targetId } = args as HandoffArgs;
+        if (targetId !== undefined) await fillFromEnv(feature(), targetId);
       },
     },
     {

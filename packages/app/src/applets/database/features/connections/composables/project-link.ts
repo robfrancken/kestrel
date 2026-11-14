@@ -16,7 +16,16 @@ export async function linkToWindowProject(core: CoreClient, connection: Connecti
   const environmentKey =
     project?.environments.find((environment) => environment.tag === connection.environment)?.key ??
     active.environmentKey;
+  await linkConnection(core, connection, { projectId, environmentKey });
+}
+
+/** Links the connection to a Project environment (B7: a site's, for one made from its `.env`); a failure is left be. */
+export async function linkConnection(
+  core: CoreClient,
+  connection: ConnectionConfig,
+  to: { projectId: string; environmentKey: string },
+): Promise<void> {
   await core.projects
-    .link({ projectId, environmentKey, applet: 'database', kind: 'connection', targetId: connection.id })
+    .link({ ...to, applet: 'database', kind: 'connection', targetId: connection.id })
     .catch(() => undefined);
 }

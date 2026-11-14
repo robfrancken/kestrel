@@ -1,12 +1,8 @@
-import { suiteError, type EnvPasswordSource } from '@suite/contracts';
+import { defineHandlers } from '../server/handlers';
+import { connectionFromEnv } from '../importers/site-env';
 
-import { pendingHandlers } from '../server/handlers';
-
-// B7 (2.72.0): a connection form filled from a site's `.env`, which WP 13.23 builds; until then it is UNSUPPORTED, and
-// so is a save or test that takes its password from `.env`: never one that goes on without it.
-export function refuseEnvPassword(passwordFrom: EnvPasswordSource | undefined): void {
-  if (passwordFrom !== undefined)
-    throw suiteError('UNSUPPORTED', 'A password from .env is not implemented yet (WP 13.23)');
-}
-
-export default pendingHandlers('13.23', ['connections.fromEnv']);
+// B7 (2.72.0; WP 13.23): the connection form filled from a site's `.env` (importers/site-env.ts). A save or test that
+// takes its password from `.env` goes through withEnvPassword in connections.store.ts and connections.runtime.ts.
+export default defineHandlers({
+  'connections.fromEnv': ({ siteId }, { services }) => connectionFromEnv(services, siteId),
+});

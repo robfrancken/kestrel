@@ -140,7 +140,8 @@
         "only": "Also served by {tool}"
       },
       "more": "More for {name}",
-      "openFolder": "Open the folder"
+      "openFolder": "Open the folder",
+      "connectionFromEnv": "New {applet.database} connection from .env"
     },
     "tabs": {
       "overview": "Overview",

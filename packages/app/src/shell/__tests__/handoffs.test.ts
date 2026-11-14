@@ -142,6 +142,46 @@ describe('hand-offs bound to the catalogue', () => {
   });
 });
 
+// A link's Open runs its first hand-off, so a target's own applet's come first, whatever order the features registered
+// them in (B7: the database applet's "from .env" acts on a site, after the sites applet's own).
+describe('the hand-offs for a link', () => {
+  it('lists the target’s own applet’s first, then the others’, each in the order registered', async () => {
+    const acting = defineFeature({
+      id: 'acting',
+      commands: [
+        {
+          id: 'database.fromThing',
+          title: 'labs.run',
+          handoff: { kinds: [{ applet: 'labs', kind: 'thing' }] },
+          run: () => undefined,
+        },
+        {
+          id: 'labs.openThing',
+          title: 'labs.run',
+          handoff: { kinds: [{ applet: 'labs', kind: 'thing' }] },
+          run: () => undefined,
+        },
+        {
+          id: 'labs.editThing',
+          title: 'labs.run',
+          handoff: { kinds: [{ applet: 'labs', kind: 'thing' }] },
+          run: () => undefined,
+        },
+      ],
+    });
+    app = await mountTestApp({
+      applets: [databaseApplet, labsApplet],
+      features: [labsFeature, acting],
+      catalogs: [labsCatalog],
+    });
+    expect(app.shell.commands.handoffsFor({ applet: 'labs', kind: 'thing' }).map((c) => c.id)).toEqual([
+      'labs.openThing',
+      'labs.editThing',
+      'database.fromThing',
+    ]);
+  });
+});
+
 // UI design pass principle 9 (UI-19): a Project is a workspace, so a hand-off for another Project's thing switches the
 // window to that Project first, whoever ran it (a link, Search, another applet); one for the window's own Project, or
 // with the Projects lab off, just runs. The Project is where the thing lives: its applet's answer when it has one, else

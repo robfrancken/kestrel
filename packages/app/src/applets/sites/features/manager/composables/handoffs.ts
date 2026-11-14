@@ -55,6 +55,17 @@ export function tinkerHandoff(site: Site, name: string): Handoff | null {
   };
 }
 
+/**
+ * B7 (2.72.0): a {applet.database} connection made from the site's `.env`, its form filled by the core; nothing is saved
+ * until the user presses Save there. The connection joins the site's Project environment.
+ */
+export function connectionFromEnvHandoff(site: Site): Handoff {
+  return {
+    command: 'database.connectionFromEnv',
+    args: { ...envelopeOf(site), targetId: site.id, payload: {} },
+  };
+}
+
 export const EXPLAIN_COMMAND = 'database.openSqlWithPlan';
 
 /**

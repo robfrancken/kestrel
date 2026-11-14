@@ -28,7 +28,8 @@ import { openConnection } from '../composables/open';
 import { createSecretBag, provideSecretBag } from '../composables/secrets';
 import { importUrl } from '../composables/url-paste';
 import { fieldKeyOf, validateDraft } from '../composables/validation';
-import { linkToWindowProject } from '../composables/project-link';
+import { fillFromEnv } from '../composables/env-fill';
+import { linkConnection, linkToWindowProject } from '../composables/project-link';
 import { sendable, useConnectionDraftStore } from '../stores/draft';
 import { useConnectionsUiStore } from '../stores/ui';
 import CloudTunnelSection from '../cloud/CloudTunnelSection.vue';
@@ -40,6 +41,7 @@ import { tunnelAllowed } from '../cloud/rules';
 import { CLOUD_ERRORS_SHOWN_AT_ONCE, cloudFieldKeyOf } from '../cloud/validation';
 import DriverFields from './form/DriverFields.vue';
 import EnginePicker from './form/EnginePicker.vue';
+import EnvFillNotice from './form/EnvFillNotice.vue';
 import EnvironmentField from './form/EnvironmentField.vue';
 import IdentitySection from './form/IdentitySection.vue';
 import SshSection from './form/SshSection.vue';
@@ -195,14 +197,28 @@ function outgoing(): ConnectionDraft {
     policyOf: (key) => store.policyOf(key),
     stillValid: (key) => store.stillValid(key),
   });
-  // Database 1.x §7.1: while the command provides the password, the stored one is kept, whatever the field says.
-  if (store.passwordFromCommand) delete secrets.dbPassword;
+  // Database 1.x §7.1: while the command provides the password, the stored one is kept, whatever the field says. B7:
+  // while it comes from `.env`, the core reads it there.
+  if (store.passwordFromCommand || store.passwordFromEnv) delete secrets.dbPassword;
   return {
     ...plain(sendable(store.draft as NonNullable<typeof store.draft>)),
     ...(original ? { id: original.id, order: original.order } : {}),
     ...(Object.keys(secrets).length > 0 ? { secrets } : {}),
   };
 }
+
+/** B7: the password the core reads from the site's `.env`, while the form takes it from there. */
+const envPassword = () => (store.passwordFromEnv ? { passwordFrom: store.passwordFromEnv } : {});
+const fromEnv = computed(() => ui.form?.fromEnv ?? null);
+/** The core says `.env` changed since the form was filled: it can be filled again. */
+const envChanged = computed(() =>
+  [saveError.value, testError.value].some(
+    (error) => (error?.data as { reason?: unknown } | undefined)?.reason === 'envChanged',
+  ),
+);
+const refill = (): void => {
+  if (fromEnv.value) void fillFromEnv(ctx, fromEnv.value.siteId);
+};
 
 /** Tries the form as it is, with the secrets typed so far (WP 1.11 scope item 3). Nothing is saved. */
 async function test(): Promise<void> {
@@ -220,6 +236,7 @@ async function test(): Promise<void> {
         ...(original ? { id: original.id, order: original.order } : {}),
         ...(Object.keys(typed).length > 0 ? { secrets: typed } : {}),
       },
+      ...envPassword(),
     });
   } catch (error) {
     cloudStore.refuse(error);
@@ -260,10 +277,13 @@ async function save(restore = true): Promise<string | null> {
     saveError.value = null;
     cloudStore.forget();
     const created = !editing.value;
-    const config = await core.connections.save({ draft });
+    const config = await core.connections.save({ draft, ...envPassword() });
     bag.reset();
     connections.upsert(config);
-    if (created) await linkToWindowProject(core, config);
+    // B7: one made from a site's `.env` joins the site's Project environment; else the window's Project, if any.
+    const link = fromEnv.value?.form.link;
+    if (created && link) await linkConnection(core, config, link);
+    else if (created) await linkToWindowProject(core, config);
     ctx.toasts.show({ kind: 'success', title: t('connections.form.saved', { name: config.name }) });
     ui.closeForm(restore);
     return config.id;
@@ -352,6 +372,13 @@ async function save(restore = true): Promise<string | null> {
       <CommonNotice v-if="store.weak" tone="needsYou" data-testid="connections.form.weakSecrets">{{
         t('connections.form.weakSecrets')
       }}</CommonNotice>
+      <EnvFillNotice
+        v-if="fromEnv"
+        :site-name="fromEnv.siteName"
+        :notes="fromEnv.form.notes"
+        :changed="envChanged"
+        @refill="refill"
+      />
       <CommonNotice v-if="warnings.length > 0" data-testid="connections.form.warnings">
         <ul class="m-0 list-none p-0">
           <li v-for="warning in warnings" :key="warning">{{ warning }}</li>

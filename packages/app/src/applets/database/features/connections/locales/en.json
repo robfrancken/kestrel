@@ -17,7 +17,8 @@
       "exportFile": "Export connections…",
       "importFile": "Import a {brand} connections file…",
       "openEnvironmentConnection": "Connect",
-      "openConnection": "Open connection"
+      "openConnection": "Open connection",
+      "fromEnv": "New connection from .env"
     },
     "whyNot": {
       "noConnection": "No connection is open"
@@ -464,7 +465,8 @@
     "handoff": {
       "new": "a new connection's form, empty",
       "open": "the connection",
-      "openDatabase": "the connection, on the {database} database"
+      "openDatabase": "the connection, on the {database} database",
+      "fromEnv": "a new connection's form, filled from the site's .env"
     },
     "cloud": {
       "httpPort": "Through a tunnel, {engine} uses plain HTTP: enter the server's HTTP port ({port}).",
@@ -608,6 +610,26 @@
       "found": "{connections} found",
       "foundIn": "in {apps}",
       "action": "Bring them in"
+    },
+    "env": {
+      "failed": "Couldn't fill the form from .env",
+      "filled": "Filled from {site}'s .env. Nothing is saved until you press Save.",
+      "password": "From .env",
+      "typeInstead": "Type a password instead",
+      "changed": "The .env file changed since the form was filled.",
+      "refill": "Fill again from .env",
+      "note": {
+        "reference": "{field} was left blank: .env sets it from another variable.",
+        "invalid": "{field} was left blank: its value in .env doesn't fit."
+      },
+      "field": {
+        "host": "Host",
+        "port": "Port",
+        "database": "Database",
+        "user": "User",
+        "password": "Password",
+        "file": "File"
+      }
     }
   }
 }
