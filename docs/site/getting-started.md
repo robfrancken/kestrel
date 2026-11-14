@@ -54,7 +54,7 @@ Set the connection's **Environment** to **production**. That changes three thing
 
 - **Safe mode.** Unless you choose otherwise, production connections use **Confirm writes**: {brand} shows you the exact statements and asks before anything that changes data. Local, development and testing connections confirm only destructive statements, such as `DROP` or a `DELETE` without a `WHERE`.
 - **Typed confirmation.** Before a destructive statement runs on production, you type the connection's name to confirm.
-- **Visible cues.** The status bar shows a red **PRODUCTION** badge, the title bar names the connection with a red dot, and a solid red line runs along the top of the window. You can't mistake it for your local copy.
+- **Visible cues.** The status bar shows a red **PRODUCTION** badge, and the title bar names the connection with a red dot, its whole bar tinted red. You can't mistake it for your local copy.
 
 You can pick another level under **Safe mode**, including **Read-only**, which refuses anything that isn't a read, in the app and in the database itself. [Safe mode](./database/safety.md) explains every level.
 

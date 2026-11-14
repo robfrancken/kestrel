@@ -15,18 +15,18 @@ import TitleBreadcrumb from './TitleBreadcrumb.vue';
 // naming what the applet on screen is connected to ("prod-eu · Production"), with the environment's dot. Home, pages and
 // applets that aren't connected show no chip. It is the window's drag region except for its controls; on macOS it
 // starts 28 px after the traffic lights (at x 16, three 12 px lights 8 px apart end at 68 px). On Windows and Linux it
-// sits under the native frame. Production and staging draw the 2 px line along the top (EnvironmentHairline), and
-// production also tints the whole bar red (data-env-tint and --env-tint-color, which the ui-kit's styles.css turns into
-// the tint and text that stays readable on it); staging and the quiet environments keep the frame. The Project's
-// environment switcher in the sidebar names a Project environment; while a Project has one to switch, the chip opens
-// that switcher's menu (projects.switchEnvironment, #637).
+// sits under the native frame. Production and staging tint the whole bar in the cue colour, production always red
+// (data-env-tint and --env-tint-color, which the ui-kit's styles.css turns into the tint and text that stays readable
+// on it); the quiet environments keep the frame. The Project's
+// environment switcher in the sidebar names a Project environment; while a Project is open, the chip opens that
+// switcher's menu (projects.switchEnvironment, #637).
 const shell = useShellInternal();
 const { t } = useI18n();
 const cue = useEnvironmentCue();
 const insetForTrafficLights = computed(
   () => shell.platform.isElectron && shell.platform.platform === 'darwin',
 );
-const tint = computed(() => (cue.value?.tag === 'production' ? cue.value.color : null));
+const tint = computed(() => (cue.value?.loud ? cue.value.color : null));
 // Only the database applet connects today: its connection is the cue's when it has one.
 const chip = computed(() =>
   !shell.workspace.covered && shell.workspace.activeApplet === DATABASE_APPLET && cue.value?.fromConnection

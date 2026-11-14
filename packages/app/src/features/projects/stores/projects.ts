@@ -26,15 +26,6 @@ export const useProjectsStore = defineStore('projects', () => {
     return project && environment && !project.missing ? { project, environment } : null;
   });
 
-  /**
-   * The active Project has an environment worth naming and switching: not when its one environment is Local. The
-   * sidebar's environment switcher shows only then, and projects.switchEnvironment opens its menu only then.
-   */
-  const environmentSwitchable = computed(() => {
-    const environments = active.value?.project.environments ?? [];
-    return environments.length > 1 || (environments.length === 1 && environments[0]?.tag !== 'local');
-  });
-
   async function refresh(core: CoreClient): Promise<void> {
     projects.value = await core.projects.list();
   }
@@ -91,7 +82,6 @@ export const useProjectsStore = defineStore('projects', () => {
     resolved,
     revision,
     active,
-    environmentSwitchable,
     byId,
     refresh,
     resolve,

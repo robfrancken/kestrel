@@ -88,8 +88,9 @@ export default defineFeature({
       category: 'projects.category',
       icon: Layers,
       keybinding: { key: 'Mod+Alt+N' },
-      // Only while there's an environment to switch to: the sidebar's environment switcher shows then (UI-1).
-      when: () => hasActive() && useProjectsStore().environmentSwitchable,
+      // Whenever a Project is open, as the sidebar's environment switcher shows: with one environment too, whose menu
+      // adds another.
+      when: () => hasActive(),
       run: (args) => {
         const environmentKey = (args as { environmentKey?: string } | undefined)?.environmentKey;
         if (environmentKey === undefined) useProjectsUiStore().environmentMenu = true;

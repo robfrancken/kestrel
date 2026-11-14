@@ -264,7 +264,7 @@
       "none": "Switched to No Project to show {what}."
     },
     "envCue": {
-      "tooltip": "{label}: this window has a connection open in that environment. Its colour shows in every applet."
+      "tooltip": "{label}: this window has a connection open in that environment."
     },
     "toast": {
       "reason": "{title}: {reason}"

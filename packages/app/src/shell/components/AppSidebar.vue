@@ -17,7 +17,8 @@ import SidebarLink from './SidebarLink.vue';
 // it does, in plain words (brand.json's descriptor: "Databases"; the applet's name shows in the title bar and its own
 // header); Search (the command palette), features' bottom items (Notifications, UI-10) and Settings at the bottom. The current line (a page, else Home, else the active applet) has a soft grey
 // fill; colour shows only on the environment switcher's dot. It is 232 px wide at the default 14 px text and grows with
-// the text size, so every line stays on one line. Below 900 px the sidebar collapses to icons, with
+// the text size, so every line stays on one line. Its top starts 14 px under the title bar, the gap between its groups.
+// Below 900 px the sidebar collapses to icons, with
 // the names in tooltips. It keeps the rail's test ids.
 const shell = useShellInternal();
 const { t } = useI18n();
@@ -45,7 +46,7 @@ function run(commandId: string, args?: unknown): void {
 
 <template>
   <nav
-    class="bg-frame flex shrink-0 flex-col gap-0.5 pt-1 pb-3"
+    class="bg-frame flex shrink-0 flex-col gap-0.5 pt-3.5 pb-3"
     :class="collapsed ? 'w-[56px] px-2' : 'w-[calc(var(--suite-ui-font-size)*232/14)] px-3'"
     :aria-label="t('shell.switcher.label')"
     :data-collapsed="collapsed ? '' : undefined"

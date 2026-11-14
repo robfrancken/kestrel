@@ -239,7 +239,7 @@ test.describe('on Postgres', () => {
 });
 
 test(
-  'environment cues: the top line uses the connection colour, else the environment colour, over an untinted title bar; the pill uses its tag tokens; production is always red, its whole title bar tinted',
+  'environment cues: staging tints the title bar in the connection colour, else the environment colour; the pill uses its tag tokens; production is always red',
   { tag: ['@SAFE-4'] },
   async ({ page, app, core, pick }) => {
     await sqliteWith(core, pick, 'violet', { environment: 'staging', safeMode: 'off', color: '#7c3aed' });
@@ -249,10 +249,10 @@ test(
     await reloadApp(page);
     await openSaved(page, 'violet');
     const violet = pagesFor(page).safety;
-    await expect.poll(() => violet.lineColor()).toBe('rgb(124, 58, 237)');
-    await expect(violet.titleBar).toHaveCSS('background-color', await violet.cssColor('var(--sidebar)'));
-    await expect(violet.titleBar).not.toHaveAttribute('data-env-tint');
-    // Staging's pill is always in the staging tokens (amber); the connection's violet stays on the line.
+    // The tint alone carries production and staging, no line along the top (the maintainer, 2026-11-15).
+    await expect(violet.titleBar).toHaveAttribute('data-env-tint', '');
+    await expect(violet.titleBar).toHaveCSS('background-color', await violet.tintOf('#7c3aed'));
+    // Staging's pill is always in the staging tokens (amber); the connection's violet stays on the tint.
     await expect(violet.badge).toHaveCSS(
       'background-color',
       await violet.cssColor('var(--env-staging-soft)'),
@@ -262,32 +262,29 @@ test(
       await violet.cssColor('var(--env-staging)'),
     );
 
-    // Development is quiet: no line, and each window keeps its own cue.
+    // Development is quiet: no tint, and each window keeps its own cue.
     const devWindow = await openNewWindow(app);
     await openSaved(devWindow, 'dev');
-    await expect(pagesFor(devWindow).safety.hairline).toHaveCount(0);
-    // The quiet pill's dot takes the connection colour, else the tag's (dev has none).
     const devSafety = pagesFor(devWindow).safety;
+    await expect(devSafety.titleBar).not.toHaveAttribute('data-env-tint');
+    await expect(devSafety.titleBar).toHaveCSS(
+      'background-color',
+      await devSafety.cssColor('var(--sidebar)'),
+    );
+    // The quiet pill's dot takes the connection colour, else the tag's (dev has none).
     await expect(devSafety.badge.getByTestId('shared.environmentBadge.dot')).toHaveCSS(
       'background-color',
       await devSafety.cssColor('var(--env-development)'),
     );
-    await expect.poll(() => violet.lineColor()).toBe('rgb(124, 58, 237)');
+    await expect(violet.titleBar).toHaveCSS('background-color', await violet.tintOf('#7c3aed'));
 
-    // Production ignores its own green: the line is the production red, and the whole title bar is tinted red over the
-    // frame (maintainer, 2026-11-14; #859), as the ui-kit's [data-env-tint] mixes it.
+    // Production ignores its own green: the whole title bar is tinted the production red over the frame (maintainer,
+    // 2026-11-14; #859), as the ui-kit's [data-env-tint] mixes it.
     const prodWindow = await openNewWindow(app);
     await openSaved(prodWindow, 'prod');
     const { safety } = pagesFor(prodWindow);
-    const red = await safety.cssColor('var(--env-production)');
-    await expect.poll(() => safety.lineColor()).toBe(red);
     await expect(safety.titleBar).toHaveAttribute('data-env-tint', '');
-    await expect(safety.titleBar).toHaveCSS(
-      'background-color',
-      await safety.cssColor(
-        'color-mix(in oklab, var(--env-production) var(--env-tint-amount), var(--sidebar))',
-      ),
-    );
+    await expect(safety.titleBar).toHaveCSS('background-color', await safety.tintOf('var(--env-production)'));
     await expect(safety.badge).toHaveAttribute('data-emphasis', 'production');
     await expect(safety.badge).toContainText(/production/i);
   },
