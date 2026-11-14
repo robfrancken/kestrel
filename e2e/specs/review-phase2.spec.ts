@@ -338,7 +338,10 @@ test(
     await review.chooseRepository('acme/shop');
     await review.open(134);
     await expect(page.getByTestId('review.checklist.pullSteps')).toHaveAttribute('data-state', 'checked');
-    await expect(page.getByTestId('review.session.startCard')).toContainText('Add its 2 checkboxes as steps');
+    // The offer is its own card beside the start card since the v2 session page (board AirSession).
+    const offer = page.getByTestId('review.session.pullSteps');
+    await expect(offer).toContainText('2 checkboxes in its description');
+    await expect(offer).toContainText('Add as steps');
     await review.start();
     await expect(page.getByTestId('review.checklist.fromPull')).toHaveText('From the pull request');
     await expect(review.step('pr-out-of-stock-products-say-back-soon')).toBeVisible();

@@ -233,7 +233,7 @@ export class Shell {
   }
 
   /** Opens the query header's ··· menu (UI-4b) and returns one of its items: `runAll`, `explain`, `askAi`,
-   *  `explainAi`, `format`, `save`, `saveAs`. The menu renders outside the tab. */
+   *  `explainAi`, `format`, `saveAs`. The menu renders outside the tab. Save is the header's own button (UI-21). */
   async queryMenuItem(control: string): Promise<Locator> {
     await this.queryTab().getByTestId('query.header.more').click();
     const item = this.page.getByTestId(`query.toolbar.${control}`);
@@ -290,7 +290,8 @@ export class Shell {
     name: string,
     options: { folder?: string; scope?: 'global' | 'connection' } = {},
   ): Promise<void> {
-    await (await this.queryMenuItem('save')).click();
+    // Save is a button in the query header since UI-21, beside Run; Save as… stays in the ··· menu.
+    await this.queryToolbar('save').click();
     const dialog = this.page.getByTestId('saved-queries.save');
     await expect(dialog).toBeVisible();
     await this.page.getByTestId('saved-queries.save.name').fill(name);

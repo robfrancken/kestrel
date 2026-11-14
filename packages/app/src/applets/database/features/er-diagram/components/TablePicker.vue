@@ -7,6 +7,7 @@ import { createLatestSearch } from '#app/shared/composables/latest-search';
 import { useShell } from '#app/shell/use-shell';
 import { shown } from '../composables/labels';
 import type { DiagramSession } from '../composables/session';
+import { inScope } from '../model/model';
 
 // A scope too big to draw whole (WP 5.8 plan §2.10): search its tables (schema.search, 100 ms after the last key) and
 // pick one to see with its related tables. Nothing reads the whole scope.
@@ -25,7 +26,7 @@ const search = createLatestSearch(
     );
     return items
       .map((item) => item.ref)
-      .filter((ref) => (p.database === null || ref.database === p.database) && ref.schema === p.schema)
+      .filter((ref) => inScope(ref, p))
       .map((ref) => ref.name);
   },
   (names) => (found.value = names),
