@@ -258,10 +258,15 @@ describe('the read scripts', () => {
   });
 
   it('runs needrestart and Livepatch as root only when it can', () => {
-    expect(updatesScript(MARKER, 'apt', 'sudo')).toContain("MON_NEEDRESTART=('needrestart' '-b')");
-    expect(updatesScript(MARKER, 'apt', null)).toContain('MON_NEEDRESTART=()');
-    expect(updatesScript(MARKER, 'apt', null)).toContain('MON_LIVEPATCH=()');
-    expect(updatesScript(MARKER, 'apt', 'root')).toContain('MON_TIMEOUT=60');
+    expect(updatesScript(MARKER, 'apt', 'sudo', true)).toContain("MON_NEEDRESTART=('needrestart' '-b')");
+    expect(updatesScript(MARKER, 'apt', null, true)).toContain('MON_NEEDRESTART=()');
+    expect(updatesScript(MARKER, 'apt', null, true)).toContain('MON_LIVEPATCH=()');
+    // needrestart too old to run safely (CVE-2024-48990) runs neither as root nor as the login.
+    const old = updatesScript(MARKER, 'apt', 'sudo', false);
+    expect(old).toContain('MON_NEEDRESTART=()');
+    expect(old).toContain('MON_NR=0');
+    expect(updatesScript(MARKER, 'apt', 'sudo', true)).toContain('MON_NR=1');
+    expect(updatesScript(MARKER, 'apt', 'root', true)).toContain('MON_TIMEOUT=60');
   });
 
   it('discovers only apps whose paths are plain, and checks only root’s logs', () => {
@@ -304,8 +309,9 @@ describe('through the read helper', () => {
     expect(script).toContain(`MON_F_ID=('${NGINX}')`);
     expect(script).not.toContain("'/var/log/auth.log'");
     expect(script).not.toContain(`'${LOG_STAT_FORMAT}'`);
-    expect(updatesScript(MARKER, 'apt', 'helper')).toContain("MON_NEEDRESTART=('needrestart')");
-    expect(updatesScript(MARKER, 'apt', 'helper')).toContain("MON_LIVEPATCH=('livepatch')");
+    expect(updatesScript(MARKER, 'apt', 'helper', true)).toContain("MON_NEEDRESTART=('needrestart')");
+    expect(updatesScript(MARKER, 'apt', 'helper', true)).toContain("MON_LIVEPATCH=('livepatch')");
+    expect(updatesScript(MARKER, 'apt', 'helper', false)).toContain('MON_NEEDRESTART=()');
     // Its own sudo wins over the helper.
     expect(cycleScript(MARKER, { plan, access: access('sudo', { helper }), budgetBytes: 1024 })).toContain(
       "MON_HELPER=''",

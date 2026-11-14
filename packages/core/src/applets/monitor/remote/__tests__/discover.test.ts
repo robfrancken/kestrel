@@ -150,6 +150,39 @@ describe('discovery', () => {
     });
   });
 
+  it('runs needrestart only at 3.8 or the distro’s patched build, and names an older one (CVE-2024-48990)', () => {
+    const found = parseDiscovery(scan(), []);
+    const login = (version: string | null) =>
+      parseLogin(
+        framed([
+          frame('login', 'root'),
+          frame('tool', 'apt-get'),
+          frame('tool', 'needrestart'),
+          ...(version === null ? [] : [frame('needrestart.version', version)]),
+        ]),
+      );
+    const debian = { ...probe('root'), os: { id: 'debian', version: '12', pretty: 'Debian 12' } };
+    for (const [server, version, safe] of [
+      [probe('root'), '3.6-7ubuntu4.1', false],
+      [probe('root'), '3.6-7ubuntu4.3', true],
+      [probe('root'), '3.6-7ubuntu4.5', true],
+      // 22.04's patched build is still older than 24.04's.
+      [probe('root'), '3.5-5ubuntu2.2', false],
+      [probe('root'), '3.8-1', true],
+      [probe('root'), '1:3.11-1', true],
+      [probe('root'), null, false],
+      [debian, '3.6-4+deb12u1', false],
+      [debian, '3.6-4+deb12u2', true],
+    ] as const) {
+      const access = accessRead(server, login(version), found);
+      expect(access.tools.needrestart, `${version}`).toBe(safe);
+      expect(
+        access.gaps.find((gap) => gap.gap === 'needrestartOld'),
+        `${version}`,
+      ).toEqual(safe ? undefined : { gap: 'needrestartOld', affects: ['updates'] });
+    }
+  });
+
   it('reads, for a root login, only root’s own logs and those through the safe-read check, never an app’s', () => {
     const asRoot = scan('root', { nginx: true, laravel: true, env: true });
     const read = discoveryRead(

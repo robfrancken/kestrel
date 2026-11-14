@@ -91,9 +91,8 @@ export function openProjectScans(
   return { ...createScansStore(db), ...createVulnsStore(db), close: () => db.close() };
 }
 
-/** Removes the Server's folder; only a real folder, never what a symlink points to. */
-export function removeMonitorServerDir(dataDir: string, serverId: string): void {
-  const dir = monitorServerDir(dataDir, serverId);
+/** Removes a folder; only a real folder, never what a symlink points to. */
+function removeRealDir(dir: string): void {
   try {
     if (!lstatSync(dir).isDirectory()) return;
   } catch {
@@ -102,21 +101,39 @@ export function removeMonitorServerDir(dataDir: string, serverId: string): void 
   rmSync(dir, { recursive: true, force: true });
 }
 
-/** A Server's id as the store makes them: a UUID. The monitor folder holds other things too (`osv`, `feeds.db`). */
-const SERVER_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Removes the Server's folder; only a real folder, never what a symlink points to. */
+export function removeMonitorServerDir(dataDir: string, serverId: string): void {
+  removeRealDir(monitorServerDir(dataDir, serverId));
+}
+
+/** A Server's or Project's id as the store makes them: a UUID. The monitor folder holds other things too (`osv`, `feeds.db`). */
+const RECORD_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Removes each folder in `root` named by a record id that `exists` no longer knows. Real folders only. */
+function sweepRecordDirs(root: string, exists: (id: string) => boolean): void {
+  let entries;
+  try {
+    entries = readdirSync(root, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const entry of entries)
+    if (entry.isDirectory() && RECORD_UUID.test(entry.name) && !exists(entry.name))
+      removeRealDir(path.join(root, entry.name));
+}
 
 /**
  * Removes the folder of every Server `exists` no longer knows (security review: a Server removed while unwatched with
  * its data kept, or before its next check, left its logs behind). Real folders only, never through a link.
  */
 export function sweepMonitorServerDirs(dataDir: string, exists: (serverId: string) => boolean): void {
-  let entries;
-  try {
-    entries = readdirSync(path.join(dataDir, 'monitor'), { withFileTypes: true });
-  } catch {
-    return;
-  }
-  for (const entry of entries)
-    if (entry.isDirectory() && SERVER_UUID.test(entry.name) && !exists(entry.name))
-      removeMonitorServerDir(dataDir, entry.name);
+  sweepRecordDirs(path.join(dataDir, 'monitor'), exists);
+}
+
+/**
+ * Removes the scans.db folder of every Project `exists` no longer knows (security review of #834: a removed Project's
+ * scans stayed). Real folders only, never through a link.
+ */
+export function sweepMonitorProjectDirs(dataDir: string, exists: (projectId: string) => boolean): void {
+  sweepRecordDirs(path.join(dataDir, 'monitor-projects'), exists);
 }

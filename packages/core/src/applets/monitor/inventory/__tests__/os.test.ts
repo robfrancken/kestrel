@@ -39,7 +39,7 @@ describe('the OS’s ecosystem', () => {
 
 describe('dpkg', () => {
   it('lists installed source packages once, by source name and version, `+esm` under Ubuntu Pro', () => {
-    const found = parseDpkg(lines('ubuntu-24.04/dpkg-query.txt'), ecosystem('ubuntu', '24.04'));
+    const found = parseDpkg(lines('ubuntu-24.04/dpkg-query.txt'), ecosystem('ubuntu', '24.04'), () => true);
     expect(found.map((pkg) => [pkg.ecosystem, pkg.name, pkg.version])).toEqual([
       ['Ubuntu:24.04:LTS', 'adduser', '3.137ubuntu1'],
       ['Ubuntu:24.04:LTS', 'glibc', '2.39-0ubuntu8.3'],
@@ -51,8 +51,23 @@ describe('dpkg', () => {
     expect(found.some((pkg) => pkg.name.startsWith('linux') || pkg.name.includes(';'))).toBe(false);
   });
 
+  it('keeps a source package private when any of its installed binaries isn’t the archives’', () => {
+    const found = parseDpkg(
+      lines('ubuntu-24.04/dpkg-query.txt'),
+      ecosystem('ubuntu', '24.04'),
+      (binary) => binary !== 'libc-bin' && binary !== 'suite-dummy',
+    );
+    expect(Object.fromEntries(found.map((pkg) => [pkg.name, pkg.privateSource]))).toEqual({
+      adduser: false,
+      glibc: true,
+      openssl: false,
+      'python-urllib3': false,
+      'suite-dummy': true,
+    });
+  });
+
   it('reads Debian’s', () => {
-    const found = parseDpkg(lines('debian-12/dpkg-query.txt'), ecosystem('debian', '12'));
+    const found = parseDpkg(lines('debian-12/dpkg-query.txt'), ecosystem('debian', '12'), () => true);
     expect(found.map((pkg) => `${pkg.ecosystem} ${pkg.name} ${pkg.version}`)).toEqual([
       'Debian:12 nginx 1.22.1-9',
       'Debian:12 openssl 3.0.15-1~deb12u1',
@@ -61,12 +76,13 @@ describe('dpkg', () => {
 });
 
 describe('rpm', () => {
-  it('lists each package with its epoch, rpm’s keys left out', () => {
+  it('lists each package with its epoch, rpm’s keys left out, another vendor’s private', () => {
     const found = parseRpm(lines('rocky-9/rpm-qa.txt'), ecosystem('rocky', '9.7'));
-    expect(found.map((pkg) => `${pkg.name} ${pkg.version}`)).toEqual([
-      'bash 0:5.1.8-9.el9',
-      'openssl 1:3.0.7-27.el9',
-      'openssl-libs 1:3.0.7-27.el9',
+    expect(found.map((pkg) => `${pkg.name} ${pkg.version} ${pkg.privateSource}`)).toEqual([
+      'bash 0:5.1.8-9.el9 false',
+      'htop 0:3.3.0-1.el9 true',
+      'openssl 1:3.0.7-27.el9 false',
+      'openssl-libs 1:3.0.7-27.el9 false',
     ]);
     expect(found.every((pkg) => pkg.ecosystem === 'Rocky Linux:9')).toBe(true);
   });

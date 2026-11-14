@@ -18,6 +18,7 @@ import type { AccessRead, InventoryApp, InventoryRead, MonitorRemote } from './s
 import {
   monitorScanId,
   openProjectScans,
+  sweepMonitorProjectDirs,
   type MonitorStore,
   type NewInventoryItem,
   type ScansStore,
@@ -325,6 +326,16 @@ export function createScanRunner(deps: ScanRunnerDeps) {
       if ('serverId' in target) return deps.runtime(target.serverId).store;
       deps.projectRoot(target.projectId);
       return projectStore(target.projectId, false);
+    },
+    /** Closes and removes the scans of every Project `exists` no longer knows; one still scanning waits. */
+    sweepProjects(exists: (projectId: string) => boolean): void {
+      const kept = (projectId: string) => exists(projectId) || projectRunning.has(projectId);
+      for (const [projectId, scans] of projectScans)
+        if (!kept(projectId)) {
+          scans.close();
+          projectScans.delete(projectId);
+        }
+      sweepMonitorProjectDirs(deps.dataDir, kept);
     },
     close(): void {
       closed = true;

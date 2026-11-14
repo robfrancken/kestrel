@@ -6,7 +6,7 @@ import { EMAIL_NOT_STORED, endState, jobError, withoutEmail } from '#core/applet
 // How a job's end is worded (review of #284, PR 9b): a revert that couldn't restore the files, or restored them but
 // failed their check or the reload, says so; "nothing was written" only when nothing was.
 
-const job = { serverName: 'web-1' };
+const job = { serverName: 'web-1', area: 'site' } as const;
 const outcome = (fields: Partial<JobOutcome>): JobOutcome => ({
   result: 'failed',
   failedStep: 'validate',
@@ -102,5 +102,18 @@ describe('a job’s outcome', () => {
     expect(unrestored?.message).toBe(
       'A file changed on web-1 while these changes were written, and restoring the files failed: some may still hold the new text',
     );
+  });
+
+  // Monitor applet design §4.9: an upgrade's job simulates it again first, and stops on any difference.
+  it('says the updates changed since the plan, and nothing was installed', () => {
+    const error = jobError(
+      { serverName: 'web-1', area: 'updates' },
+      outcome({ failedStep: 'verify', reason: 'changedSincePlan' }),
+    );
+    expect(error).toMatchObject({
+      code: 'INVALID_INPUT',
+      message: 'The updates apt would install on web-1 changed since the plan: nothing was installed',
+      data: { reason: 'changedSincePlan' },
+    });
   });
 });

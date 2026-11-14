@@ -1,5 +1,6 @@
 import { brand } from '@suite/brand';
 
+import { RELEASE_AWK } from '#core/eol/read';
 import { checkMarker } from '#core/servers/frame';
 import { MASK_PROGRAM, SAFE_READ_CHECK } from '#core/servers/logs/scripts';
 import { MONITOR_READ, MONITOR_READ_IDS_MAX } from '#core/servers/monitor-read';
@@ -231,9 +232,15 @@ export function cycleScript(
 
 /**
  * Updates and the kernel (§4.4), with apt or dnf. Root runs needrestart and Livepatch when it can: `mode` is
- * values.ts's rootReads.
+ * values.ts's rootReads. needrestart runs only when the access read found it safe to run (`needrestart`: 3.8 or the
+ * distro's patched build, remote/needrestart.ts).
  */
-export function updatesScript(marker: string, family: PackageFamily, mode: RootReads | null): string {
+export function updatesScript(
+  marker: string,
+  family: PackageFamily,
+  mode: RootReads | null,
+  needrestart: boolean,
+): string {
   for (const argv of [NEEDRESTART_ARGV, LIVEPATCH_ARGV])
     if (!isRootRead(argv, new Set()))
       throw new Error('Root reads only in the shapes remote/values.ts allows');
@@ -245,7 +252,8 @@ export function updatesScript(marker: string, family: PackageFamily, mode: RootR
       whole('MON_TIMEOUT', family === 'apt' ? SIMULATION_TIMEOUT_SECONDS : COMMAND_TIMEOUT_SECONDS * 3),
       ...rootAssignments(mode),
       assign('MON_FAMILY', family),
-      list('MON_NEEDRESTART', read(NEEDRESTART_ARGV, 'needrestart')),
+      whole('MON_NR', needrestart ? 1 : 0),
+      list('MON_NEEDRESTART', needrestart ? read(NEEDRESTART_ARGV, 'needrestart') : []),
       list('MON_LIVEPATCH', read(LIVEPATCH_ARGV, 'livepatch')),
     ],
     'mon_updates',
@@ -348,6 +356,8 @@ export function inventoryScript(
     [
       whole('MON_TIMEOUT', INVENTORY_TIMEOUT_SECONDS),
       assign('MON_PKG', input.packages ?? ''),
+      // Where each installed package came from: only the official archives' go to OSV (inventory/os.ts).
+      assign('MON_REL_AWK', RELEASE_AWK),
       list(
         'MON_APP_PATH',
         apps.map((app) => app.appPath),

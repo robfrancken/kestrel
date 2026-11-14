@@ -363,6 +363,8 @@ export function createVulnsService(deps: VulnsDeps): VulnsService {
     async match(target, packages, facts, signal) {
       const store = storeOf(target);
       const feed = osvFeedOn(deps.settings());
+      // Each scan keeps the dumps to what offline matching still needs (security review of #834: retention).
+      await deps.dumps.prune(feed === 'osvDumps');
       if (feed === null)
         return {
           matched: false,

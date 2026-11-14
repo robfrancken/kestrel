@@ -1,4 +1,7 @@
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
@@ -78,6 +81,37 @@ describe('the read helper', () => {
     expect(text).toBe('/var/log/auth.log\t/var/log/auth.log\nnginx:shop\t/var/log/nginx/shop.access.log\n');
     expect(parseSources(`# header\n${text}x\t/etc/shadow\na\tb\tc\n`)).toEqual(sources);
     expect(() => sourcesBody([{ id: 'x', path: '/etc/shadow' }])).toThrow();
+  });
+
+  it('runs needrestart only at 3.8 or the release’s patched build, read on the server (CVE-2024-48990)', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'suite-monitor-read-'));
+    const osRelease = path.join(dir, 'os-release');
+    // dpkg-query and dpkg stood in for by functions: dpkg's order through sort -V, which agrees on these versions.
+    const stubs = [
+      'dpkg-query() { [ -n "$NR_VERSION" ] && printf %s "$NR_VERSION"; }',
+      'dpkg() { [ "$1" = --compare-versions ] && [ "$3" = ge ] || return 2',
+      '  [ "$2" = "$4" ] || [ "$(printf \'%s\\n%s\\n\' "$2" "$4" | sort -V | head -n 1)" = "$4" ]; }',
+    ].join('\n');
+    const helper = `${stubs}\n${helperBody().replaceAll('/etc/os-release', osRelease)}`;
+    const code = (version: string, release: string) => {
+      writeFileSync(osRelease, release);
+      return spawnSync('bash', ['-s', 'needrestart'], { input: helper, env: { NR_VERSION: version } }).status;
+    };
+    try {
+      const noble = 'ID=ubuntu\nVERSION_ID="24.04"\n';
+      // Refused (2) or run (0; needrestart isn't here, so it prints nothing either way).
+      expect(code('3.6-7ubuntu4.3', noble)).toBe(0);
+      expect(code('3.8-1', 'ID=debian\nVERSION_ID="13"\n')).toBe(0);
+      expect(code('1:3.9', 'ID=rocky\n')).toBe(0);
+      expect(code('3.6-7ubuntu4.1', noble)).toBe(2);
+      // Debian 12's build isn't patched on Ubuntu 24.04, nor a release the table doesn't name.
+      expect(code('3.6-4+deb12u2', noble)).toBe(2);
+      expect(code('3.6-4', 'ID=debian\nVERSION_ID="13"\n')).toBe(2);
+      expect(code('', noble)).toBe(2);
+      expect(code('3.9;id', noble)).toBe(2);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('stands in for root in the shared audit and ufw reads, by its subcommands only', () => {

@@ -148,3 +148,13 @@ Two things from that review stay open, for the maintainer:
 - **Phase 2's PHP install** fetches the ondrej PPA's key from Launchpad over https (`add-apt-repository`) instead of pinning it, as NodeSource's is. Decide whether to pin it.
 
 Until the tests have passed on 26.04, the docs call it a preview.
+
+### Monitor Phase 3
+
+`monitor.vm.test.ts` (MON-32–MON-34), a server's upkeep through the change-set engine, as the monitor applet reaches it through the core's server-changes seam. It needs no provisioning: it adds a flat apt repository, `/srv/vm-upkeep`, with a `vm-upkeep-dummy` package (its one config file `/etc/vm-upkeep-dummy.conf`) in a `-security` suite, and removes it after. The last scenario reboots the VM.
+
+1. Updates by name: the plan pins `vm-upkeep-dummy=1.1`, the job installs exactly that, and a hand-edited config file stays.
+2. A newer version published and fetched after the plan: the job stops in `verify` with `changedSincePlan`, and nothing installs.
+3. A version that conflicts with an installed package: the plan refuses `updatesWouldRemove`.
+4. A restart of `cron.service` restarts it. `ssh.service` is refused (`unitNotRestartable`).
+5. A reboot is scheduled a minute out. While it is, another change refuses `serverLocked`. Cancel removes it, and a second cancel refuses `noRebootScheduled`. Applied again, the VM goes down and comes back with the kernel the plan named, and `cron` and `ssh` running.

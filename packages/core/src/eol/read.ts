@@ -53,8 +53,11 @@ const RPM_PACKAGES: Readonly<Record<string, MonitorEolProduct>> = {
   'postgresql-server': 'postgresql',
   redis: 'redis',
 };
-/** `apt-cache policy`'s package files, each with its Release line: `<uri> <suite> <arch> Packages<TAB><fields>`. */
-const RELEASE_AWK =
+/**
+ * `apt-cache policy`'s package files, each with its Release line: `<uri> <suite> <arch> Packages<TAB><fields>`. The
+ * monitor's inventory sends the same (its OS packages' origins, §4.15).
+ */
+export const RELEASE_AWK =
   '/^ *-?[0-9]+ /{ sub(/^ *-?[0-9]+ /, ""); s = $0; next } ' +
   '/^ +release /{ sub(/^ +release /, ""); if (s != "") print s "\\t" $0; s = "" }';
 
