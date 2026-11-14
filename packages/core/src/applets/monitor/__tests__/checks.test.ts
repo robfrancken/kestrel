@@ -145,6 +145,25 @@ describe('monitor checks', () => {
     expect(rt.store.errorGroups({ sort: 'count', limit: 10 }, now).groups[0]?.count).toBe(2);
   });
 
+  it('stops reading a source the cycle couldn’t read, its cursor kept, until discovery lists it again', async () => {
+    await run(['access', 'discovery']);
+    chunk('500 0.1\n');
+    await run(['cycle']);
+    remote.next.cycle.unavailable = [{ sourceId: 'nginx-access', reason: 'unsafeLogPath' }];
+    await run(['cycle']);
+    expect(rt.store.sources().find((s) => s.id === 'nginx-access')).toMatchObject({
+      available: false,
+      reason: 'unsafeLogPath',
+      cursor: { offset: 8 },
+    });
+    remote.next.cycle.unavailable = [];
+    await run(['discovery']);
+    expect(rt.store.sources().find((s) => s.id === 'nginx-access')).toMatchObject({
+      available: true,
+      reason: null,
+    });
+  });
+
   it('stores every access line with accessLines all', async () => {
     settings = { ...settings, 'monitor.logs.accessLines': 'all' };
     await run(['access', 'discovery']);

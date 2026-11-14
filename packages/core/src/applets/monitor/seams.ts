@@ -3,6 +3,7 @@ import type {
   MonitorDisk,
   MonitorLogKind,
   MonitorLogLevel,
+  MonitorLogSourceReason,
   MonitorPackageFamily,
   MonitorPendingUpdate,
   MonitorService,
@@ -73,6 +74,11 @@ export interface CycleRead {
   health: HealthRead;
   services: ServiceRead[];
   chunks: LogChunk[];
+  /**
+   * Sources the cycle couldn't read, and why (16.3): a file gone, root's that failed the safe-read check this cycle, a
+   * locator the reader refuses. Each stays unavailable, its cursor kept, until discovery lists it readable again.
+   */
+  unavailable?: { sourceId: string; reason: MonitorLogSourceReason }[];
 }
 
 /** The updates check (§4.4): MonitorUpdates without what the service adds. */

@@ -21,9 +21,13 @@ say() { local IFS="$US"; printf '\036%s\037%s\n' "$MON_MARKER" "$*"; }
 one() { head -c "${1:-512}" | head -n 1 | tr -d '\000-\037\177'; }
 # lines <key> <max bytes> <max lines>: each line of stdin as a framed line, tabs kept, at most <max lines> of them, and
 # how many were left out after them.
+# The key comes through the environment, not `-v`, which would turn a backslash in a file's name into a newline.
 lines() {
+  local key
+  key=$(printf '%s' "$1" | tr -d '\000-\036\177')
   tr -d '\000-\010\013-\037\177' |
-    awk -v k="$MON_MARKER" -v key="$1" -v max="$2" -v lim="$3" '
+    MON_KEY=$key awk -v k="$MON_MARKER" -v max="$2" -v lim="$3" '
+      BEGIN { key = ENVIRON["MON_KEY"] }
       NR <= lim { printf "\036%s\037%s\037%s\n", k, key, substr($0, 1, max) }
       END { if (NR > lim) printf "\036%s\037%s\037more\037%d\n", k, key, NR - lim }'
 }
@@ -41,7 +45,7 @@ as_root() {
 }
 
 # The same patterns as the core's (remote/values.ts).
-UNIT_RE='^[A-Za-z0-9@:._\\-]{1,200}\.(service|timer)$'
+UNIT_RE='^[A-Za-z0-9@:._\\][A-Za-z0-9@:._\\-]{0,199}\.(service|timer)$'
 PATH_RE='^/[A-Za-z0-9._/@+-]{1,1023}$'
 # A path the core may read: plain, no `..`, under the usual roots or one of the apps' deploy paths.
 plain_path() {
@@ -87,12 +91,16 @@ mon_health() {
   say date "$(date +%s%z | one)"
   ps -eo comm=,pcpu=,pmem=,rss= --sort=-pcpu 2>/dev/null | head -n 6 | lines ps 256 6
   say kernel "$(uname -r | one)"
+  say virt "$(t systemd-detect-virt 2>/dev/null </dev/null | one 64)"
+  say ntp "$(t timedatectl show -p NTPSynchronized --value 2>/dev/null </dev/null | one 16)"
 }
 
 # ── Services ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+# The units, and the known (or failed) ones to look at closer; without systemd's list (a container's shim), the known
+# services one by one.
 WATCHED=()
-mon_services() {
+list_units() {
   local out u load active sub _
   if out=$(t systemctl list-units --type=service,timer --all --plain --no-legend --no-pager 2>/dev/null </dev/null) &&
     [ -n "$out" ]; then
@@ -103,16 +111,15 @@ mon_services() {
       if [[ $u =~ $MON_KNOWN ]] || [ "$active" = failed ]; then WATCHED+=("$u"); fi
     done <<<"$out"
   else
-    # No systemd to list units (a container's shim): the known services one by one.
     say units none
     for u in ${MON_KNOWN_UNITS[@]+"${MON_KNOWN_UNITS[@]}"}; do
       say active "$u" "$(t systemctl is-active -- "$u" 2>/dev/null </dev/null | one 64)"
     done
   fi
-  for u in ${MON_PINNED[@]+"${MON_PINNED[@]}"}; do
-    [[ $u =~ $UNIT_RE ]] || continue
-    case " ${WATCHED[*]} " in *" $u "*) ;; *) [ "${#WATCHED[@]}" -lt 64 ] && WATCHED+=("$u") ;; esac
-  done
+}
+
+mon_services() {
+  list_units
   if [ "${#WATCHED[@]}" -gt 0 ]; then
     t systemctl show -p Id,ActiveState,SubState,Result,NRestarts,ActiveEnterTimestamp,MemoryCurrent \
       -- "${WATCHED[@]}" 2>/dev/null </dev/null | lines show 512 1024
@@ -130,25 +137,24 @@ mon_services() {
 
 # The journal of the watched units after the cursor, or the last ten minutes when there is none or the units changed;
 # then the kernel's warnings.
+# The journal of the core's journal sources' units (MON_JOURNAL, checked there) after the cursor the core kept with that
+# same set of units, else the last ten minutes; then the kernel's warnings after their own cursor.
 mon_journal() {
   has journalctl || return 0
   local fields=--output-fields=MESSAGE,PRIORITY,_SYSTEMD_UNIT,SYSLOG_IDENTIFIER,_PID
-  if [ "${#WATCHED[@]}" -gt 0 ]; then
+  if [ "${#MON_JOURNAL[@]}" -gt 0 ]; then
     local args=(--no-pager -o json "$fields" -n 5000) u
-    say junits "${WATCHED[*]}"
-    if [ -n "$MON_JCURSOR" ] && [ "${WATCHED[*]}" = "$MON_JUNITS" ]; then
-      args+=("--after-cursor=$MON_JCURSOR")
-    else
-      args+=(--since=-10min)
-    fi
-    for u in "${WATCHED[@]}"; do args+=(-u "$u"); done
+    if [ -n "$MON_JCURSOR" ]; then args+=("--after-cursor=$MON_JCURSOR"); else args+=(--since=-10min); fi
+    for u in "${MON_JOURNAL[@]}"; do args+=(-u "$u"); done
     t journalctl "${args[@]}" 2>/dev/null </dev/null | lines j 65536 5000
     say jstatus "${PIPESTATUS[0]}"
   fi
-  local kargs=(--no-pager -o json "$fields" -k -p warning -n 500)
-  if [ -n "$MON_KCURSOR" ]; then kargs+=("--after-cursor=$MON_KCURSOR"); else kargs+=(--since=-10min); fi
-  t journalctl "${kargs[@]}" 2>/dev/null </dev/null | lines k 65536 500
-  say kstatus "${PIPESTATUS[0]}"
+  if [ "$MON_KERNEL" = 1 ]; then
+    local kargs=(--no-pager -o json "$fields" -k -p warning -n 500)
+    if [ -n "$MON_KCURSOR" ]; then kargs+=("--after-cursor=$MON_KCURSOR"); else kargs+=(--since=-10min); fi
+    t journalctl "${kargs[@]}" 2>/dev/null </dev/null | lines k 65536 500
+    say kstatus "${PIPESTATUS[0]}"
+  fi
 }
 
 # A window's whole lines: everything up to its last newline, and a last line over MON_CUT bytes, cut, though it has
@@ -198,22 +204,43 @@ window() {
   say chunk "$1" "$3" "$4" "$used" "$b64"
 }
 
+# The shared safe-read check (servers/logs): who may write each folder down to each of MON_CHECK's files, their type
+# and links, and whether the kernel protects hard links. ROOT_OK when root's reads can run.
+ROOT_OK=0
+root_check() {
+  local name
+  if as_root true; then
+    ROOT_OK=1
+    say root 1
+    if [ "${#MON_CHECK[@]}" -gt 0 ]; then
+      say hardlinks "$(head -c 4 /proc/sys/fs/protected_hardlinks 2>/dev/null | tr -cd 0-9)"
+      while IFS= read -r name; do say stat "$name"; done < <(as_root "${MON_CHECK[@]}" 2>/dev/null </dev/null |
+        head -c 65536)
+    fi
+  else
+    say root 0
+  fi
+}
+
+# The check alone, for discovery's root sources (whether this login has passwordless root is found here), and
+# Docker's containers when root can list them.
+mon_check() {
+  if [ "$(id -u)" != 0 ] && has sudo && t sudo -n true </dev/null >/dev/null 2>&1; then MON_SUDO=1; fi
+  root_check
+  if [ "$ROOT_OK" = 1 ] && [ "${#MON_DOCKER[@]}" -gt 0 ] && has docker; then
+    as_root "${MON_DOCKER[@]}" 2>/dev/null </dev/null | lines docker 1024 200
+  fi
+}
+
 declare -A ROOT_STAT
 mon_files() {
   LEFT=$MON_BUDGET
   local ino size name i
-  if [ "${#MON_CHECK[@]}" -gt 0 ]; then
-    # The shared safe-read check (servers/logs): who may write each folder down to the file, its type and links.
-    if as_root true; then
-      say root 1
-      say hardlinks "$(head -c 4 /proc/sys/fs/protected_hardlinks 2>/dev/null | tr -cd 0-9)"
-      while IFS= read -r name; do say stat "$name"; done < <(as_root "${MON_CHECK[@]}" 2>/dev/null </dev/null | head -c 65536)
-      while read -r ino size name; do
-        [[ $ino =~ ^[0-9]{1,20}$ && $size =~ ^[0-9]{1,15}$ ]] && ROOT_STAT[$name]="$ino $size"
-      done < <(as_root "${MON_INODES[@]}" 2>/dev/null </dev/null | head -c 65536)
-    else
-      say root 0
-    fi
+  if [ "${#MON_CHECK[@]}" -gt 0 ]; then root_check; fi
+  if [ "$ROOT_OK" = 1 ] && [ "${#MON_INODES[@]}" -gt 0 ]; then
+    while read -r ino size name; do
+      [[ $ino =~ ^[0-9]{1,20}$ && $size =~ ^[0-9]{1,15}$ ]] && ROOT_STAT[$name]="$ino $size"
+    done < <(as_root "${MON_INODES[@]}" 2>/dev/null </dev/null | head -c 65536)
   fi
   for i in "${!MON_F_ID[@]}"; do source_file "$i"; done
 }
@@ -227,7 +254,7 @@ stat_of() {
 source_file() {
   local id=${MON_F_ID[$1]} path=${MON_F_PATH[$1]} root=${MON_F_ROOT[$1]} off=${MON_F_OFF[$1]} ino=${MON_F_INO[$1]}
   local max=${MON_F_MAX[$1]} env=${MON_F_ENV[$1]} st st1 cur size behind
-  if [ "$root" = 1 ] && [ "${MON_F_SAFE[$1]}" != 1 ]; then return 0; fi
+  if [ "$root" = 1 ] && [ "$ROOT_OK" != 1 ]; then return 0; fi
   st=$(stat_of "$root" "$path")
   if [ -z "$st" ]; then
     say gone "$id"
@@ -236,7 +263,10 @@ source_file() {
   cur=${st% *}
   size=${st#* }
   say fstat "$id" "$cur" "$size"
-  if [ -n "$ino" ] && [ "$ino" != "$cur" ]; then
+  if [ "${MON_F_NEW[$1]}" = 1 ]; then
+    # A first read is a backfill of the file's last MON_JUMP bytes.
+    off=$((size > MON_JUMP ? size - MON_JUMP : 0))
+  elif [ -n "$ino" ] && [ "$ino" != "$cur" ]; then
     # Rotated: the rest of <path>.1 first when it is the file read so far, then the new file from its start.
     st1=$(stat_of "$root" "$path.1")
     if [ -n "$st1" ] && [ "${st1% *}" = "$ino" ]; then
@@ -308,7 +338,11 @@ mon_apt() {
 mon_dnf() {
   t dnf -C -q check-update 2>/dev/null </dev/null | lines dnf 1024 6000
   say dnf.status "${PIPESTATUS[0]}"
-  if [ "$MON_DNF5" = 1 ]; then
+  # dnf 5 (RHEL 10, Fedora) moved updateinfo to `advisory`; its --version starts `dnf5` or `5.`.
+  local version
+  version=$(t dnf --version 2>/dev/null </dev/null | one 64)
+  say dnf.version "$version"
+  if [[ $version =~ ^(dnf5|5\.) ]]; then
     t dnf -C -q advisory list --security --updates 2>/dev/null </dev/null | lines sec 512 6000
   else
     t dnf -C -q updateinfo list --security --available 2>/dev/null </dev/null | lines sec 512 6000
@@ -369,7 +403,9 @@ fpm_log() {
 }
 
 mon_discover() {
+  mon_access
   if [ -r /etc/os-release ]; then lines os 512 64 </etc/os-release; fi
+  list_units
   local f n=0 v d p root
   for f in /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf; do
     [ "$n" -lt 64 ] || break

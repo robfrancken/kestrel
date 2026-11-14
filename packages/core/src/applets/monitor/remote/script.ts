@@ -3,11 +3,13 @@ import { brand } from '@suite/brand';
 import { MASK_PROGRAM } from '#core/servers/logs/scripts';
 import { assign, libraryScript } from '#core/servers/remote';
 import { shellQuote } from '#core/util/shell-quote';
-import type { AccessRead, CycleInput, PackageFamily, SourceCursor } from './types';
+import type { MonitorPrivilege } from '@suite/contracts';
+
+import type { AccessRead } from '../seams';
+import type { CyclePlan } from './plan';
+import type { PackageFamily } from './types';
 import {
   checkArgv,
-  CONTAINER_PATTERN,
-  CURSOR_PATTERN,
   DOCKER_ARGV,
   inodeArgv,
   isPlainAbsolute,
@@ -16,9 +18,7 @@ import {
   LIVEPATCH_ARGV,
   MONITOR_ROOT_LOGS,
   NEEDRESTART_ARGV,
-  SOURCE_ID_PATTERN,
   SUPERVISOR_ARGV,
-  UNIT_PATTERN,
 } from './values';
 
 // The read scripts' named builders (monitor applet design §4.4, MON-17): monitor.sh, the static library, after
@@ -49,7 +49,6 @@ export const SOURCE_MAX_BYTES = 1024 * 1024;
 export const JUMP_BYTES = 256 * 1024;
 /** A line with no newline over this is cut and consumed. */
 export const LINE_CUT_BYTES = 64 * 1024;
-const WATCHED_MAX = 64;
 
 const exe = brand.executableName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** The units watched whether or not they failed (§4.4 "Watched units"), as a bash ERE. */
@@ -94,115 +93,80 @@ function script(marker: string, assignments: string[], call: string): string {
   return libraryScript(MONITOR_HEADER, [assign('MON_MARKER', marker), ...assignments], LIBRARY, call);
 }
 
-/** Root's argv, after the applet's shapes allow it; an empty list when the login has no passwordless root. */
-function rootArgv(access: AccessRead, argv: string[], paths: ReadonlySet<string> = new Set()): string[] {
-  if (access.privilege !== 'root' && access.privilege !== 'sudo') return [];
-  if (!isRootRead(argv, paths)) throw new Error('Root reads only in the shapes remote/values.ts allows');
-  return argv;
-}
-
-const sudo = (access: AccessRead): string => `MON_SUDO=${access.privilege === 'sudo' ? 1 : 0}`;
+const sudo = (privilege: MonitorPrivilege): string => `MON_SUDO=${privilege === 'sudo' ? 1 : 0}`;
+const canRoot = (privilege: MonitorPrivilege): boolean => privilege === 'root' || privilege === 'sudo';
 
 /** The access script: the login, its groups, the tools there, dnf's version and the kernel's hard link protection. */
 export function accessScript(marker: string): string {
   return script(marker, [whole('MON_TIMEOUT', COMMAND_TIMEOUT_SECONDS)], 'mon_access');
 }
 
-type FileCursor = Extract<SourceCursor, { origin: 'file' }>;
-type JournalCursor = Extract<SourceCursor, { origin: 'journal' }>;
-type DockerCursor = Extract<SourceCursor, { origin: 'docker' }>;
-
-/** Whether a file source may go into the script: its id, path and `.env` plain, and root's only in root's folders. */
-export function isUsableFile(source: FileCursor, appPaths: readonly string[]): boolean {
-  return (
-    SOURCE_ID_PATTERN.test(source.id) &&
-    isPlainPath(source.path, appPaths) &&
-    (source.envFile === null || isPlainPath(source.envFile, appPaths)) &&
-    (!source.root || MONITOR_ROOT_LOGS.test(source.path)) &&
-    Number.isSafeInteger(source.offset) &&
-    source.offset >= 0 &&
-    (source.inode === null || /^\d{1,20}$/.test(source.inode))
-  );
-}
-
-/** A journal cursor's unit set, when every unit in it is one. */
-const unitSet = (units: string): string =>
-  units.split(' ').every((unit) => UNIT_PATTERN.test(unit)) ? units : '';
+/** The units the cycle and discovery list, and the known services they ask one by one without systemd's list. */
+const units = (): string[] => [
+  assign('MON_KNOWN', KNOWN_UNITS),
+  list('MON_KNOWN_UNITS', KNOWN_SERVICE_NAMES),
+];
 
 /** The cycle (§4.4): health, services, the journal, file chunks and Docker's logs, in one read. */
-export function cycleScript(marker: string, input: Omit<CycleInput, 'session'>): string {
-  const { access, sources, budgetBytes, pinned = [], appPaths = [] } = input;
-  const files = sources.filter(
-    (source): source is FileCursor => source.origin === 'file' && isUsableFile(source, appPaths),
-  );
-  const rooted = files.filter((source) => source.root);
-  const rootPaths = [...new Set(rooted.flatMap((source) => [source.path, `${source.path}.1`]))];
+export function cycleScript(
+  marker: string,
+  input: { plan: CyclePlan; access: Pick<AccessRead, 'privilege' | 'tools'>; budgetBytes: number },
+): string {
+  const { plan, access, budgetBytes } = input;
+  const root = canRoot(access.privilege);
+  const rootPaths = [
+    ...new Set(plan.files.filter((file) => file.root).flatMap((file) => [file.path, `${file.path}.1`])),
+  ];
   const allowed = new Set(rootPaths);
-  const units = sources.find(
-    (source): source is JournalCursor => source.origin === 'journal' && !source.kernel,
-  );
-  const kernel = sources.find(
-    (source): source is JournalCursor => source.origin === 'journal' && source.kernel,
-  );
-  const containers = sources.filter(
-    (source): source is DockerCursor =>
-      source.origin === 'docker' &&
-      SOURCE_ID_PATTERN.test(source.id) &&
-      CONTAINER_PATTERN.test(source.container) &&
-      Number.isSafeInteger(source.since) &&
-      source.since >= 0,
-  );
-  const canRoot = access.privilege === 'root' || access.privilege === 'sudo';
+  const rootArgv = (argv: string[], paths: ReadonlySet<string> = new Set()): string[] => {
+    if (!root) return [];
+    if (!isRootRead(argv, paths)) throw new Error('Root reads only in the shapes remote/values.ts allows');
+    return argv;
+  };
+  const files = plan.files.filter((file) => !file.root || root);
+  const docker = root ? plan.docker : [];
   return script(
     marker,
     [
       whole('MON_TIMEOUT', COMMAND_TIMEOUT_SECONDS),
-      sudo(access),
+      sudo(access.privilege),
       assign('MON_MASK_PROGRAM', MASK_PROGRAM),
-      assign('MON_KNOWN', KNOWN_UNITS),
-      list('MON_KNOWN_UNITS', KNOWN_SERVICE_NAMES),
-      list('MON_PINNED', pinned.filter((unit) => UNIT_PATTERN.test(unit)).slice(0, WATCHED_MAX)),
-      list('MON_SUPERVISOR', access.tools.supervisorctl ? rootArgv(access, SUPERVISOR_ARGV) : []),
-      list('MON_DOCKER', access.tools.docker ? rootArgv(access, DOCKER_ARGV) : []),
-      assign('MON_JCURSOR', units?.cursor && CURSOR_PATTERN.test(units.cursor) ? units.cursor : ''),
-      assign('MON_JUNITS', units ? unitSet(units.units) : ''),
-      assign('MON_KCURSOR', kernel?.cursor && CURSOR_PATTERN.test(kernel.cursor) ? kernel.cursor : ''),
+      ...units(),
+      list('MON_SUPERVISOR', access.tools.supervisorctl ? rootArgv(SUPERVISOR_ARGV) : []),
+      list('MON_DOCKER', access.tools.docker ? rootArgv(DOCKER_ARGV) : []),
+      list('MON_JOURNAL', access.tools.journalctl ? plan.journal.units : []),
+      assign('MON_JCURSOR', plan.journal.cursor ?? ''),
+      `MON_KERNEL=${plan.kernel && access.tools.journalctl ? 1 : 0}`,
+      assign('MON_KCURSOR', plan.kernel?.cursor ?? ''),
       whole('MON_BUDGET', budgetBytes),
       whole('MON_BEHIND', SOURCE_MAX_BYTES),
       whole('MON_JUMP', JUMP_BYTES),
       whole('MON_CUT', LINE_CUT_BYTES),
-      list(
-        'MON_CHECK',
-        canRoot && rootPaths.length > 0 ? rootArgv(access, checkArgv(rootPaths), allowed) : [],
-      ),
-      list(
-        'MON_INODES',
-        canRoot && rootPaths.length > 0 ? rootArgv(access, inodeArgv(rootPaths), allowed) : [],
-      ),
-      list('MON_APP_PATH', appPaths.filter(isPlainAbsolute)),
+      list('MON_CHECK', rootPaths.length > 0 ? rootArgv(checkArgv(rootPaths), allowed) : []),
+      list('MON_INODES', rootPaths.length > 0 ? rootArgv(inodeArgv(rootPaths), allowed) : []),
       list(
         'MON_F_ID',
-        files.map((source) => source.id),
+        files.map((file) => file.id),
       ),
       list(
         'MON_F_PATH',
-        files.map((source) => source.path),
+        files.map((file) => file.path),
       ),
       list(
         'MON_F_ROOT',
-        files.map((source) => (source.root ? 1 : 0)),
+        files.map((file) => (file.root ? 1 : 0)),
       ),
       list(
-        'MON_F_SAFE',
-        files.map((source) => (source.root && source.safe && canRoot ? 1 : 0)),
+        'MON_F_NEW',
+        files.map((file) => (file.fresh ? 1 : 0)),
       ),
       list(
         'MON_F_OFF',
-        files.map((source) => source.offset),
+        files.map((file) => file.offset),
       ),
       list(
         'MON_F_INO',
-        files.map((source) => source.inode ?? ''),
+        files.map((file) => file.inode),
       ),
       list(
         'MON_F_MAX',
@@ -210,33 +174,45 @@ export function cycleScript(marker: string, input: Omit<CycleInput, 'session'>):
       ),
       list(
         'MON_F_ENV',
-        files.map((source) => source.envFile ?? ''),
+        files.map((file) => file.envFile ?? ''),
       ),
-      list('MON_D_ID', canRoot ? containers.map((source) => source.id) : []),
-      list('MON_D_NAME', canRoot ? containers.map((source) => source.container) : []),
-      list('MON_D_SINCE', canRoot ? containers.map((source) => source.since) : []),
+      list(
+        'MON_D_ID',
+        docker.map((source) => source.id),
+      ),
+      list(
+        'MON_D_NAME',
+        docker.map((source) => source.container),
+      ),
+      list(
+        'MON_D_SINCE',
+        docker.map((source) => source.since ?? 0),
+      ),
     ],
     'mon_cycle',
   );
 }
 
 /** Updates and the kernel (§4.4), with apt or dnf. Root runs needrestart and Livepatch when it can. */
-export function updatesScript(marker: string, family: PackageFamily, access: AccessRead): string {
+export function updatesScript(marker: string, family: PackageFamily, privilege: MonitorPrivilege): string {
+  const root = canRoot(privilege);
+  for (const argv of [NEEDRESTART_ARGV, LIVEPATCH_ARGV])
+    if (!isRootRead(argv, new Set()))
+      throw new Error('Root reads only in the shapes remote/values.ts allows');
   return script(
     marker,
     [
       whole('MON_TIMEOUT', family === 'apt' ? SIMULATION_TIMEOUT_SECONDS : COMMAND_TIMEOUT_SECONDS * 3),
-      sudo(access),
+      sudo(privilege),
       assign('MON_FAMILY', family),
-      `MON_DNF5=${access.dnf5 ? 1 : 0}`,
-      list('MON_NEEDRESTART', access.tools.needrestart ? rootArgv(access, NEEDRESTART_ARGV) : []),
-      list('MON_LIVEPATCH', access.tools.livepatch ? rootArgv(access, LIVEPATCH_ARGV) : []),
+      list('MON_NEEDRESTART', root ? NEEDRESTART_ARGV : []),
+      list('MON_LIVEPATCH', root ? LIVEPATCH_ARGV : []),
     ],
     'mon_updates',
   );
 }
 
-/** Discovery (§4.4): os-release, nginx's sites, PHP-FPM, the databases', Redis's and auth's logs, Supervisor's, apps. */
+/** Discovery (§4.4): os-release, the units, nginx's sites, PHP-FPM, the databases', Redis's, auth's and Supervisor's logs, apps. */
 export function discoverScript(
   marker: string,
   apps: readonly { path: string; livePath: string; envFile: string | null }[],
@@ -251,6 +227,7 @@ export function discoverScript(
     marker,
     [
       whole('MON_TIMEOUT', COMMAND_TIMEOUT_SECONDS),
+      ...units(),
       list(
         'MON_APP_PATH',
         plain.map((app) => app.path),
@@ -265,5 +242,26 @@ export function discoverScript(
       ),
     ],
     'mon_discover',
+  );
+}
+
+/**
+ * The shared safe-read check (servers/logs) of discovery's root sources, and Docker's containers: whether root can
+ * read them, the script finds itself (`sudo -n true`, which never prompts).
+ */
+export function checkScript(marker: string, paths: readonly string[]): string {
+  const rooted = paths.filter((path) => MONITOR_ROOT_LOGS.test(path));
+  const argv = checkArgv(rooted);
+  if (rooted.length > 0 && !isRootRead(argv, new Set(rooted)))
+    throw new Error('Root reads only in the shapes remote/values.ts allows');
+  return script(
+    marker,
+    [
+      whole('MON_TIMEOUT', COMMAND_TIMEOUT_SECONDS),
+      'MON_SUDO=0',
+      list('MON_CHECK', rooted.length > 0 ? argv : []),
+      list('MON_DOCKER', DOCKER_ARGV),
+    ],
+    'mon_check',
   );
 }

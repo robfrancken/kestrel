@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
 import { LOG_STAT_FORMAT } from '#core/servers/logs/shapes';
+import { envFor, planCycle } from '../plan';
 import {
   accessScript,
+  checkScript,
   cycleScript,
   discoverScript,
-  isUsableFile,
   MONITOR_HEADER,
   updatesScript,
 } from '../script';
-import type { SourceCursor } from '../types';
 import {
   checkArgv,
   CONTAINER_PATTERN,
@@ -22,35 +22,25 @@ import {
   SUPERVISOR_ARGV,
   UNIT_PATTERN,
 } from '../values';
-import { access, MARKER } from './framing';
+import { access, MARKER, source } from './framing';
 
 // Monitor applet design §4.4 and MON-17: every value a read script inserts is checked against its pattern and
 // shellQuote'd; a value from the Server that would go back into a command is checked first; root runs only the
-// applet's shapes. That they parse as bash is test/monitor/scripts.test.ts's.
+// applet's shapes; a cursor this reader didn't write starts its source again. That the scripts parse as bash is
+// test/monitor/scripts.test.ts's.
 
 const HOSTILE = "'; rm -rf / #";
-type FileCursor = Extract<SourceCursor, { origin: 'file' }>;
-const file = (extra: Partial<FileCursor> = {}): FileCursor => ({
-  id: 'nginx:shop.access',
-  origin: 'file',
-  kind: 'nginxAccess',
-  path: '/var/log/nginx/shop.access.log',
-  root: true,
-  envFile: null,
-  offset: 120,
-  inode: '4242',
-  safe: true,
-  ...extra,
-});
+const NGINX = '/var/log/nginx/shop.access.log';
+const APP = '/var/www/shop/current/storage/logs/laravel.log';
 
 describe('values', () => {
   it('reads only plain paths under the usual roots or an app’s deploy path', () => {
     for (const path of [
-      '/var/log/nginx/shop.access.log',
-      '/var/www/shop/current/storage/logs/laravel.log',
-      '/srv/app/storage/logs/laravel-2026-11-14.log',
+      NGINX,
+      APP,
+      '/srv/app/x.log',
       '/home/deploy/shop/storage/logs/laravel.log',
-      '/opt/app/log/app.log',
+      '/opt/app/a.log',
     ])
       expect(isPlainPath(path), path).toBe(true);
     for (const path of [
@@ -73,7 +63,7 @@ describe('values', () => {
     expect(UNIT_PATTERN.test('php8.3-fpm.service')).toBe(true);
     expect(UNIT_PATTERN.test('postgresql@16-main.service')).toBe(true);
     expect(UNIT_PATTERN.test('nginx.service; reboot')).toBe(false);
-    expect(UNIT_PATTERN.test('nginx')).toBe(false);
+    expect(UNIT_PATTERN.test('--root.service')).toBe(false);
     expect(CONTAINER_PATTERN.test('shop-redis-1')).toBe(true);
     expect(CONTAINER_PATTERN.test('-v')).toBe(false);
     expect(CURSOR_PATTERN.test('s=0a1b;i=2c3;b=4d5;m=6e;t=7f;x=8a')).toBe(true);
@@ -83,7 +73,7 @@ describe('values', () => {
   it('lets root read only logs in root’s fixed folders, and their .1', () => {
     for (const path of [
       '/var/log/nginx/shop.error.log',
-      '/var/log/nginx/shop.error.log.1',
+      `${NGINX}.1`,
       '/var/log/php8.3-fpm.log',
       '/var/log/auth.log',
       '/var/log/secure',
@@ -93,34 +83,28 @@ describe('values', () => {
       '/var/log/supervisor/shop-worker.log',
     ])
       expect(MONITOR_ROOT_LOGS.test(path), path).toBe(true);
-    for (const path of [
-      '/var/log/nginx/../../etc/shadow',
-      '/var/log/syslog',
-      '/var/www/shop/storage/logs/laravel.log',
-      '/var/log/nginx/shop.access.log.2.gz',
-    ])
+    for (const path of ['/var/log/nginx/../../etc/shadow', '/var/log/syslog', APP, `${NGINX}.2.gz`])
       expect(MONITOR_ROOT_LOGS.test(path), path).toBe(false);
   });
 
   it('allows root’s argv only in the applet’s shapes, of listed paths', () => {
-    const path = '/var/log/nginx/shop.access.log';
-    const listed = new Set([path, `${path}.1`]);
+    const listed = new Set([NGINX, `${NGINX}.1`]);
     expect(isRootRead(SUPERVISOR_ARGV, listed)).toBe(true);
     expect(isRootRead(DOCKER_ARGV, listed)).toBe(true);
-    expect(isRootRead(checkArgv([path]), listed)).toBe(true);
-    expect(isRootRead(inodeArgv([path, `${path}.1`]), listed)).toBe(true);
-    expect(isRootRead(['tail', '-c', '+1', '--', path], listed)).toBe(true);
-    expect(checkArgv([path])).toEqual([
+    expect(isRootRead(checkArgv([NGINX]), listed)).toBe(true);
+    expect(isRootRead(inodeArgv([NGINX, `${NGINX}.1`]), listed)).toBe(true);
+    expect(isRootRead(['tail', '-c', '+1', '--', NGINX], listed)).toBe(true);
+    expect(checkArgv([NGINX])).toEqual([
       'stat',
       '-c',
       LOG_STAT_FORMAT,
       '--',
       '/var/log',
       '/var/log/nginx',
-      path,
+      NGINX,
     ]);
     for (const argv of [
-      ['cat', path],
+      ['cat', NGINX],
       ['supervisorctl', 'stop', 'all'],
       ['docker', 'ps'],
       ['tail', '-c', '+1', '--', '/etc/shadow'],
@@ -129,6 +113,57 @@ describe('values', () => {
       ['bash', '-c', 'id'],
     ])
       expect(isRootRead(argv, listed), argv.join(' ')).toBe(false);
+  });
+});
+
+describe('the cycle’s plan', () => {
+  it('refuses a source whose id or locator fails its pattern, and root’s outside root’s folders', () => {
+    const plan = planCycle([
+      source('nginx', 'file', NGINX, { root: true }),
+      source('evil', 'file', `/var/log/nginx/${HOSTILE}.log`),
+      source('up', 'file', '/var/log/nginx/../../etc/shadow'),
+      source('app-as-root', 'file', APP, { root: true }),
+      source(`id${HOSTILE}`, 'file', APP),
+      source('journal:x', 'journal', `x.service${HOSTILE}`),
+      source('docker:evil', 'docker', '--privileged'),
+    ]);
+    expect(plan.files.map((file) => file.id)).toEqual(['nginx']);
+    expect(plan.refused).toEqual(['evil', 'up', 'app-as-root', `id${HOSTILE}`, 'journal:x', 'docker:evil']);
+  });
+
+  it('starts a source again from a cursor it didn’t write, as a backfill', () => {
+    const plan = planCycle([
+      source('a', 'file', APP, { cursor: { offset: 120, inode: '42' } }),
+      source('b', 'file', APP, { cursor: { offset: -1, inode: '42' } }),
+      source('c', 'file', APP, { cursor: 'junk' }),
+    ]);
+    expect(plan.files.map((file) => [file.id, file.fresh, file.offset, file.inode])).toEqual([
+      ['a', false, 120, '42'],
+      ['b', true, 0, ''],
+      ['c', true, 0, ''],
+    ]);
+    expect(plan.files[0]?.envFile).toBe('/var/www/shop/current/.env');
+    expect(envFor('/var/log/nginx/x.log')).toBeNull();
+  });
+
+  it('keeps the journal cursor only for the unit set it was taken for', () => {
+    const at = (units: string) => ({ cursor: 's=1;i=2', units });
+    const same = planCycle([
+      source('j:n', 'journal', 'nginx.service', { cursor: at('nginx.service php8.3-fpm.service') }),
+      source('j:p', 'journal', 'php8.3-fpm.service', { cursor: at('nginx.service php8.3-fpm.service') }),
+      source('k', 'journal', 'kernel', { cursor: { cursor: 's=9', units: '' } }),
+    ]);
+    expect(same.journal).toMatchObject({ units: ['nginx.service', 'php8.3-fpm.service'], cursor: 's=1;i=2' });
+    expect(same.kernel).toEqual({ id: 'k', cursor: 's=9' });
+    const added = planCycle([
+      source('j:n', 'journal', 'nginx.service', { cursor: at('nginx.service') }),
+      source('j:r', 'journal', 'redis-server.service'),
+    ]);
+    expect(added.journal.cursor).toBeNull();
+    const forged = planCycle([
+      source('j:n', 'journal', 'nginx.service', { cursor: { cursor: "x'; id", units: '' } }),
+    ]);
+    expect(forged.journal.cursor).toBeNull();
   });
 });
 
@@ -141,114 +176,75 @@ describe('the read scripts', () => {
     expect(() => accessScript(`${MARKER}'`)).toThrow(/32 hex/);
   });
 
-  it('leaves out a source, unit, cursor or container that fails its pattern', () => {
-    const script = cycleScript(MARKER, {
-      access: access(),
-      budgetBytes: 1_048_576,
-      pinned: ['nginx.service', `x.service${HOSTILE}`],
-      sources: [
-        file(),
-        file({ id: 'evil', path: `/var/log/nginx/${HOSTILE}.log` }),
-        file({ id: 'shadow', path: '/etc/shadow', root: true }),
-        file({ id: 'up', path: '/var/log/nginx/../../etc/shadow' }),
-        // The app's own log is the login's: root never reads a path outside root's folders.
-        file({ id: 'app-as-root', path: '/var/www/shop/current/storage/logs/laravel.log', root: true }),
-        file({ id: 'bad-env', root: false, envFile: `/var/www/shop/${HOSTILE}` }),
-        {
-          id: 'journal',
-          origin: 'journal',
-          kind: 'journal',
-          kernel: false,
-          cursor: `s=1${HOSTILE}`,
-          units: 'nginx.service',
-        },
-        { id: 'docker:evil', origin: 'docker', kind: 'docker', container: '--privileged', since: 0 },
-        {
-          id: 'docker:redis',
-          origin: 'docker',
-          kind: 'docker',
-          container: 'shop-redis-1',
-          since: 1_794_000_000,
-        },
-      ],
-    });
+  it('puts only checked values in the cycle, each quoted', () => {
+    const plan = planCycle([
+      source('nginx', 'file', NGINX, { root: true }),
+      source('evil', 'file', `/var/log/nginx/${HOSTILE}.log`),
+      source('j:n', 'journal', 'nginx.service'),
+      source('docker:redis', 'docker', 'shop-redis-1', { cursor: { since: 1_794_000_000 } }),
+    ]);
+    const script = cycleScript(MARKER, { plan, access: access(), budgetBytes: 1_048_576 });
     expect(script).not.toContain(HOSTILE);
-    expect(script).not.toContain('/etc/shadow');
-    expect(script).not.toContain('--privileged');
-    expect(script).toContain("MON_F_ID=('nginx:shop.access')");
-    expect(script).toContain("MON_PINNED=('nginx.service')");
-    expect(script).toContain("MON_JCURSOR=''");
+    expect(script).toContain("MON_F_ID=('nginx')");
+    expect(script).toContain("MON_JOURNAL=('nginx.service')");
     expect(script).toContain("MON_D_NAME=('shop-redis-1')");
-    expect(isUsableFile(file({ offset: -1 }), [])).toBe(false);
-    expect(isUsableFile(file({ inode: '12a' }), [])).toBe(false);
+    expect(script).toContain("MON_D_SINCE=('1794000000')");
   });
 
-  it('gives root its argv only with passwordless root, and reads root’s sources only after a passing check', () => {
-    const rooted = cycleScript(MARKER, { access: access('sudo'), sources: [file()], budgetBytes: 1_048_576 });
+  it('gives root its argv only with passwordless root', () => {
+    const plan = planCycle([
+      source('nginx', 'file', NGINX, { root: true, cursor: { offset: 1, inode: '2' } }),
+    ]);
+    const rooted = cycleScript(MARKER, { plan, access: access('sudo'), budgetBytes: 1_048_576 });
     expect(rooted).toContain('MON_SUDO=1');
     expect(rooted).toContain("MON_SUPERVISOR=('supervisorctl' 'status')");
     expect(rooted).toContain(
-      `MON_CHECK=('stat' '-c' '${LOG_STAT_FORMAT}' '--' '/var/log' '/var/log/nginx' '/var/log/nginx/shop.access.log' '/var/log' '/var/log/nginx' '/var/log/nginx/shop.access.log.1')`,
+      `MON_CHECK=('stat' '-c' '${LOG_STAT_FORMAT}' '--' '/var/log' '/var/log/nginx' '${NGINX}' '/var/log' '/var/log/nginx' '${NGINX}.1')`,
     );
-    expect(rooted).toContain(
-      "MON_INODES=('stat' '-c' '%i %s %n' '--' '/var/log/nginx/shop.access.log' '/var/log/nginx/shop.access.log.1')",
-    );
-    expect(rooted).toContain("MON_F_SAFE=('1')");
-
-    const first = cycleScript(MARKER, {
-      access: access('sudo'),
-      sources: [file({ safe: false })],
-      budgetBytes: 1,
-    });
-    expect(first).toContain("MON_F_SAFE=('0')");
-
+    expect(rooted).toContain(`MON_INODES=('stat' '-c' '%i %s %n' '--' '${NGINX}' '${NGINX}.1')`);
     for (const privilege of ['none', 'sudoPassword'] as const) {
-      const plain = cycleScript(MARKER, {
-        access: access(privilege),
-        sources: [file()],
-        budgetBytes: 1_048_576,
-      });
+      const plain = cycleScript(MARKER, { plan, access: access(privilege), budgetBytes: 1_048_576 });
       expect(plain).toContain('MON_SUDO=0');
       expect(plain).toContain('MON_SUPERVISOR=()');
       expect(plain).toContain('MON_DOCKER=()');
       expect(plain).toContain('MON_CHECK=()');
-      expect(plain).toContain("MON_F_SAFE=('0')");
+      expect(plain).toContain('MON_F_ID=()');
     }
   });
 
-  it('reads at most 1 MiB a source, within the cycle’s budget', () => {
-    const script = cycleScript(MARKER, {
-      access: access(),
-      sources: [
-        file(),
-        file({ id: 'b', root: false, path: '/var/www/shop/current/storage/logs/laravel.log' }),
-      ],
-      budgetBytes: 4 * 1024 * 1024,
-    });
+  it('reads at most 1 MiB a source, within the cycle’s budget, and a first read is a backfill', () => {
+    const plan = planCycle([
+      source('nginx', 'file', NGINX, { root: true }),
+      source('app', 'file', APP, { cursor: { offset: 5, inode: '7' } }),
+    ]);
+    const script = cycleScript(MARKER, { plan, access: access(), budgetBytes: 4 * 1024 * 1024 });
     expect(script).toContain("MON_F_MAX=('1048576' '1048576')");
+    expect(script).toContain("MON_F_NEW=('1' '0')");
+    expect(script).toContain("MON_F_ENV=('' '/var/www/shop/current/.env')");
     expect(script).toContain('MON_BUDGET=4194304');
     expect(script).toContain('MON_JUMP=262144');
-    expect(() => cycleScript(MARKER, { access: access(), sources: [], budgetBytes: -1 })).toThrow(
-      /whole number/,
-    );
+    expect(() => cycleScript(MARKER, { plan, access: access(), budgetBytes: -1 })).toThrow(/whole number/);
   });
 
-  it('runs needrestart and Livepatch as root only when it can, and picks dnf 5’s subcommands by its version', () => {
-    expect(updatesScript(MARKER, 'apt', access('sudo'))).toContain("MON_NEEDRESTART=('needrestart' '-b')");
-    expect(updatesScript(MARKER, 'apt', access('none'))).toContain('MON_NEEDRESTART=()');
-    expect(updatesScript(MARKER, 'dnf', access('none', { dnf5: true }))).toContain('MON_DNF5=1');
-    expect(updatesScript(MARKER, 'apt', access())).toContain('MON_TIMEOUT=60');
+  it('runs needrestart and Livepatch as root only when it can', () => {
+    expect(updatesScript(MARKER, 'apt', 'sudo')).toContain("MON_NEEDRESTART=('needrestart' '-b')");
+    expect(updatesScript(MARKER, 'apt', 'none')).toContain('MON_NEEDRESTART=()');
+    expect(updatesScript(MARKER, 'apt', 'none')).toContain('MON_LIVEPATCH=()');
+    expect(updatesScript(MARKER, 'apt', 'root')).toContain('MON_TIMEOUT=60');
   });
 
-  it('discovers only apps whose paths are plain', () => {
+  it('discovers only apps whose paths are plain, and checks only root’s logs', () => {
     const script = discoverScript(MARKER, [
       { path: '/data/shop', livePath: '/data/shop/current', envFile: '/data/shop/shared/.env' },
       { path: '/data/../etc', livePath: '/data/../etc/current', envFile: null },
       { path: `/srv/${HOSTILE}`, livePath: '/srv/x', envFile: null },
     ]);
     expect(script).toContain("MON_APP_PATH=('/data/shop')");
-    expect(script).toContain("MON_APP_ENV=('/data/shop/shared/.env')");
     expect(script).not.toContain(HOSTILE);
     expect(script).not.toContain('/data/../etc');
+    const check = checkScript(MARKER, [NGINX, APP, '/etc/shadow']);
+    expect(check).toContain(`'${NGINX}'`);
+    expect(check).not.toContain(APP);
+    expect(check).not.toContain('/etc/shadow');
   });
 });

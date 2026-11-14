@@ -5,9 +5,8 @@ import { createEgressGate, memoryLedgerSink } from '@suite/egress';
 import { fingerprintSha256, openSshSession, type SshSession } from '@suite/ssh';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { monitorAccess } from '#core/applets/monitor/remote/access';
 import { createMonitorRemote } from '#core/applets/monitor/remote/remote';
-import type { AccessRead, SourceCursor } from '#core/applets/monitor/remote/types';
+import type { AccessRead, SourceCursor } from '#core/applets/monitor/seams';
 import { KEY, labSession, sh, SSH_USER } from './deploy-lab';
 
 // The monitor applet's remote reads against the test environment (monitor applet design §6, WP 16.3;
@@ -54,17 +53,19 @@ function session(server: string, port: number, user: string): Promise<SshSession
   });
 }
 
-const appSource = (extra: Partial<Extract<SourceCursor, { origin: 'file' }>> = {}): SourceCursor => ({
-  id: 'app',
-  origin: 'file',
-  kind: 'laravel',
-  path: APP_LOG,
-  root: false,
-  envFile: `${APP}/.env`,
-  offset: 0,
-  inode: null,
-  safe: false,
-  ...extra,
+const appSource = (cursor: unknown = null): SourceCursor => ({
+  source: { id: 'app', kind: 'laravel', origin: 'file', locator: APP_LOG, root: false },
+  cursor,
+});
+const nginxSource = (cursor: unknown = null): SourceCursor => ({
+  source: {
+    id: 'nginx',
+    kind: 'nginxAccess',
+    origin: 'file',
+    locator: '/var/log/nginx/monitor.access.log',
+    root: true,
+  },
+  cursor,
 });
 
 describe('against server-lab', () => {
@@ -80,34 +81,34 @@ describe('against server-lab', () => {
 
   it('reads the login’s access and the server’s health', async () => {
     expect(access).toMatchObject({ login: SSH_USER, privilege: 'sudo', family: 'apt' });
-    const cycle = await remote.cycle({ session: lab, access, sources: [], budgetBytes: 1024 * 1024 });
-    expect(cycle.health.load).not.toBeNull();
-    expect(cycle.health.memory?.totalKb).toBeGreaterThan(0);
-    expect(cycle.health.disks.length).toBeGreaterThan(0);
-    expect(cycle.health.cpu).toHaveLength(8);
-    expect(cycle.health.clock?.epochSeconds).toBeGreaterThan(1_700_000_000);
-    expect(cycle.health.topProcesses.length).toBeGreaterThan(0);
+    const { health } = await remote.cycle({ session: lab, access, sources: [], budgetBytes: 1024 * 1024 });
+    expect(health.load1).not.toBeNull();
+    expect(health.memoryBytes).toBeGreaterThan(0);
+    expect(health.disks.length).toBeGreaterThan(0);
+    expect(health.cpu?.total).toBeGreaterThan(0);
+    expect(health.serverTime).toBeGreaterThan(1_700_000_000_000);
+    expect(health.topProcesses.length).toBeGreaterThan(0);
   });
 
-  it('reads nginx and PHP-FPM through the systemctl shim, and Supervisor’s programs as root', async () => {
+  it('reads nginx through the systemctl shim, and Supervisor’s programs as root', async () => {
     const { services } = await remote.cycle({ session: lab, access, sources: [], budgetBytes: 1024 });
     // The shim answers is-active only: list-units runs on the VMs (§6).
-    expect(services.listed).toBe(false);
-    expect(services.units.find((unit) => unit.unit === 'nginx.service')?.state).toBe('running');
-    expect(services.supervisor?.some((program) => program.state === 'running')).toBe(true);
+    expect(services.find((service) => service.id === 'nginx.service')?.state).toBe('running');
+    expect(services.some((service) => service.kind === 'supervisor' && service.state === 'running')).toBe(
+      true,
+    );
   });
 
-  it('discovers the monitor app and its logs without deploy', async () => {
+  it('discovers the monitor app and its logs without deploy, nginx’s as root after the check', async () => {
     const discovery = await remote.discover(lab, []);
-    expect(discovery.os).toMatchObject({ id: 'ubuntu', version: '24.04' });
-    expect(discovery.apps.find((app) => app.path === APP)).toMatchObject({
-      from: 'nginx',
-      envReadable: true,
-    });
-    expect(discovery.files.find((file) => file.path === '/var/log/nginx/monitor.access.log')).toMatchObject({
+    const byId = new Map(discovery.sources.map((source) => [source.id, source]));
+    expect(byId.get('/var/log/nginx/monitor.access.log')).toMatchObject({
       kind: 'nginxAccess',
-      exists: true,
+      root: true,
+      available: true,
     });
+    expect(byId.get(APP_LOG)).toMatchObject({ kind: 'laravel', maskedBy: 'env', appRoot: APP });
+    expect(discovery.releases.map((release) => release.appPath)).toContain(APP);
   });
 
   it('reads the app’s exception with the test secret masked on the server, then through a rotation', async () => {
@@ -118,12 +119,13 @@ describe('against server-lab', () => {
       sources: [appSource()],
       budgetBytes: 1024 * 1024,
     });
-    const chunk = first.files.find((file) => file.id === 'app');
+    const chunk = first.chunks.find((c) => c.sourceId === 'app');
+    expect(chunk?.backfill).toBe(true);
     expect(chunk?.text).toContain('Undefined variable $order');
     expect(chunk?.text).not.toContain(SECRET);
     expect(chunk?.text).toContain('****');
 
-    // Rotate by renaming: the rest of .1, then the new file from its start.
+    // Rotate by renaming: the rest of .1, then the new file from its start, in one chunk.
     await sh(
       lab,
       `/usr/local/bin/suite-monitor-exception; mv ${APP_LOG} ${APP_LOG}.1; /usr/local/bin/suite-monitor-exception`,
@@ -131,50 +133,40 @@ describe('against server-lab', () => {
     const next = await remote.cycle({
       session: lab,
       access,
-      sources: [appSource({ offset: chunk!.offset, inode: chunk!.inode })],
+      sources: [appSource(chunk?.cursor)],
       budgetBytes: 1024 * 1024,
     });
-    const chunks = next.files.filter((file) => file.id === 'app');
-    expect(chunks.map((c) => c.rotated)).toEqual([true, false]);
-    expect(chunks.every((c) => c.text.includes('Undefined variable $order'))).toBe(true);
+    const rotated = next.chunks.find((c) => c.sourceId === 'app');
+    expect(rotated?.backfill).toBe(false);
+    expect(rotated?.text.split('Undefined variable $order').length).toBe(3);
     await sh(lab, `rm -f ${APP_LOG}.1`);
   });
 
-  it('reads nginx’s access log as root after the safe-read check, with a real request’s 500', async () => {
-    const access_ = '/var/log/nginx/monitor.access.log';
-    const nginx: SourceCursor = {
-      id: 'nginx',
-      origin: 'file',
-      kind: 'nginxAccess',
-      path: access_,
-      root: true,
-      envFile: null,
-      offset: 0,
-      inode: null,
-      safe: false,
-    };
-    // The first cycle only checks the source; the next reads it.
-    const checked = await remote.cycle({ session: lab, access, sources: [nginx], budgetBytes: 1024 * 1024 });
-    expect(checked.safe).toEqual(['nginx']);
-    await sh(
-      lab,
-      `curl -s -o /dev/null -H 'Host: monitor.test' http://127.0.0.1:${process.env['SUITE_MONITOR_APP_PORT'] ?? '8080'}/fail || true`,
-    );
+  it('reads nginx’s access log as root, with a real request’s 500', async () => {
+    const first = await remote.cycle({
+      session: lab,
+      access,
+      sources: [nginxSource()],
+      budgetBytes: 1024 * 1024,
+    });
+    const cursor = first.chunks.find((c) => c.sourceId === 'nginx')?.cursor;
+    expect(cursor).toBeDefined();
+    await sh(lab, "curl -s -o /dev/null -H 'Host: monitor.test' http://127.0.0.1:8080/fail || true");
     const read = await remote.cycle({
       session: lab,
       access,
-      sources: [{ ...nginx, safe: true }],
+      sources: [nginxSource(cursor)],
       budgetBytes: 1024 * 1024,
     });
-    expect(read.files.find((file) => file.id === 'nginx')?.text).toMatch(/"GET \/fail HTTP\/1\.[01]" 500 /);
+    expect(read.chunks.find((c) => c.sourceId === 'nginx')?.text).toMatch(/"GET \/fail HTTP\/1\.[01]" 500 /);
   });
 
   it('lists the pending security update from the local apt repository', async () => {
     const updates = await remote.updates(lab, 'apt', access);
-    expect(updates.failed).toBe(false);
     expect(updates.pending).toContainEqual(
       expect.objectContaining({ name: 'suite-dummy', from: '1.0', to: '1.1', security: true }),
     );
+    expect(updates.copyCommand).toContain('suite-dummy');
     expect(updates.kernel.running).not.toBe('');
   });
 
@@ -183,11 +175,9 @@ describe('against server-lab', () => {
     try {
       const roAccess = await remote.access(ro);
       expect(roAccess).toMatchObject({ privilege: 'none', groups: { adm: false, systemdJournal: false } });
-      const gaps = monitorAccess(roAccess, await remote.discover(ro, []));
-      expect(gaps.gaps.find((gap) => gap.gap === 'admGroup')?.affects).toContain(
-        '/var/log/nginx/monitor.access.log',
-      );
-      expect(gaps.gaps.map((gap) => gap.gap)).toContain('supervisor');
+      const gaps = Object.fromEntries(roAccess.gaps.map((gap) => [gap.gap, gap.affects]));
+      expect(gaps['admGroup']).toContain('/var/log/nginx/monitor.access.log');
+      expect(gaps['supervisor']).toEqual(['supervisor']);
     } finally {
       await ro.close();
     }
@@ -200,9 +190,7 @@ describe('against php-app (Debian)', () => {
     try {
       const access = await remote.access(app);
       expect(access.family).toBe('apt');
-      const updates = await remote.updates(app, 'apt', access);
-      expect(updates.family).toBe('apt');
-      expect(updates.failed).toBe(false);
+      expect((await remote.updates(app, 'apt', access)).family).toBe('apt');
     } finally {
       await app.close();
     }
@@ -214,7 +202,7 @@ describe('against server-rocky (dnf)', () => {
     const rocky = await session('server-rocky', 22025, SSH_USER);
     try {
       const access = await remote.access(rocky);
-      expect(access).toMatchObject({ family: 'dnf', dnf5: false });
+      expect(access.family).toBe('dnf');
       const updates = await remote.updates(rocky, 'dnf', access);
       expect(updates.pending).toContainEqual(
         expect.objectContaining({ name: 'suite-dummy', security: true }),

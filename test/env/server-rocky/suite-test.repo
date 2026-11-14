@@ -1,0 +1,8 @@
+# server-rocky's local repository (test/env/server-rocky): suite-dummy 1.1 and its security advisory, unsigned and
+# read from the image itself. Test-only: never add it to a real server.
+[suite-test]
+name=Suite test repository
+baseurl=file:///srv/dnf-test
+enabled=1
+gpgcheck=0
+repo_gpgcheck=0

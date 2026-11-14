@@ -1,4 +1,5 @@
 import {
+  suiteError,
   MONITOR_COPY_COMMAND_MAX,
   MONITOR_HELD_MAX,
   MONITOR_PENDING_MAX,
@@ -7,11 +8,11 @@ import {
   type MonitorKernel,
 } from '@suite/contracts';
 
+import type { UpdatesRead } from '../seams';
 import { compareDpkgVersions, isDpkgVersion } from '../versions/dpkg';
 import { compareRpmVersions, isRpmVersion } from '../versions/rpm';
 import { count, type Framed } from './frame';
 import { serverTime } from './services';
-import type { UpdatesRead } from './types';
 import { DPKG_PACKAGE_PATTERN, RPM_PACKAGE_PATTERN, UNIT_PATTERN } from './values';
 
 // Updates and the kernel (monitor applet design §4.4): what apt's simulation (or dnf's cache) says is pending and
@@ -89,7 +90,6 @@ function apt(framed: Framed): UpdatesRead {
   const pending: UpdatesRead['pending'] = [];
   let removals = 0;
   let phasing = false;
-  let truncated = framed.rows('apt').some((row) => row.length === 2 && row[0] === 'more');
   let kernelPending: string | null = null;
   for (const line of framed.lines('apt')) {
     if (PHASING.test(line)) {
@@ -111,10 +111,7 @@ function apt(framed: Framed): UpdatesRead {
     const [, name = '', from = '', to = '', origin = ''] = found;
     if (!DPKG_PACKAGE_PATTERN.test(name) || !isDpkgVersion(to) || (from !== '' && !isDpkgVersion(from)))
       continue;
-    if (pending.length >= MONITOR_PENDING_MAX) {
-      truncated = true;
-      continue;
-    }
+    if (pending.length >= MONITOR_PENDING_MAX) continue;
     pending.push({
       name,
       from,
@@ -149,13 +146,10 @@ function apt(framed: Framed): UpdatesRead {
   const run = unattendedRun(framed.lines('uulog'), offset);
   return {
     family: 'apt',
-    checkedAt: new Date().toISOString(),
     listsUpdatedAt:
       epochIso(stamps.get('/var/lib/apt/periodic/update-success-stamp')) ??
       epochIso(stamps.get('/var/lib/apt/lists')),
     pending,
-    truncated,
-    failed: framed.value('apt.status') !== '0',
     held: framed
       .lines('hold')
       .map((line) => line.trim())
@@ -192,6 +186,20 @@ function nevra(text: string): { name: string; evr: string } | null {
     : null;
 }
 
+/** dnf puts a name too long for its column on a line of its own, and its version and repository on the next. */
+function unwrapped(lines: readonly string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    const next = lines[i + 1];
+    if (/^\S+\s*$/.test(line) && next !== undefined && /^\s+\S/.test(next)) {
+      out.push(`${line.trim()} ${next.trim()}`);
+      i++;
+    } else out.push(line);
+  }
+  return out;
+}
+
 function dnf(framed: Framed): UpdatesRead {
   const security = new Set<string>();
   for (const line of framed.lines('sec')) {
@@ -199,17 +207,13 @@ function dnf(framed: Framed): UpdatesRead {
     if (package_) security.add(package_.name);
   }
   const pending: UpdatesRead['pending'] = [];
-  let truncated = framed.rows('dnf').some((row) => row.length === 2 && row[0] === 'more');
   let kernelPending: string | null = null;
-  for (const line of framed.lines('dnf')) {
+  for (const line of unwrapped(framed.lines('dnf'))) {
     if (/^Obsoleting Packages/.test(line)) break;
     const [nameArch = '', evr = '', repo = ''] = line.trim().split(/\s+/);
     const name = nameArch.replace(/\.[a-z0-9_]{1,16}$/, '');
     if (name === nameArch || !RPM_PACKAGE_PATTERN.test(name) || !isRpmVersion(evr)) continue;
-    if (pending.length >= MONITOR_PENDING_MAX) {
-      truncated = true;
-      continue;
-    }
+    if (pending.length >= MONITOR_PENDING_MAX) continue;
     pending.push({
       name,
       from: '',
@@ -235,20 +239,18 @@ function dnf(framed: Framed): UpdatesRead {
   const stamp = framed.rows('mtime').find(([path]) => path === '/var/cache/dnf')?.[1];
   return {
     family: 'dnf',
-    checkedAt: new Date().toISOString(),
     listsUpdatedAt: epochIso(stamp),
     pending,
-    truncated,
-    // check-update exits 100 when there are updates, 0 when there are none, 1 when it failed.
-    failed: framed.value('dnf.status') !== '0' && framed.value('dnf.status') !== '100',
     held: [],
     removals: 0,
     kernel: {
       running: KERNEL_RELEASE.test(running) ? running : '',
       newestInstalled: newest,
       pending: kernelPending,
-      // needs-restarting -r exits 1 when a reboot is needed.
-      rebootRequired: framed.value('nrr.status') === '1',
+      // needs-restarting -r exits 1 when a reboot is needed, and says so: dnf also exits 1 without the plugin.
+      rebootRequired:
+        framed.value('nrr.status') === '1' &&
+        framed.lines('nrr').some((line) => /reboot is required|updated since boot/i.test(line)),
       rebootPackages: framed
         .lines('nrr')
         .flatMap((line) => /^\s*\*\s+(\S{1,100})\s*$/.exec(line)?.[1] ?? [])
@@ -271,15 +273,27 @@ function dnf(framed: Framed): UpdatesRead {
       lastRunAt: null,
       lastOutcome: null,
     },
+    copyCommand: null,
   };
 }
 
+/**
+ * The updates read, with its copy command; TOOL_FAILED when apt's simulation or dnf's check-update failed, so the
+ * Server shows an error, never "up to date". check-update exits 100 when there are updates, 0 when there are none.
+ */
 export function parseUpdates(framed: Framed, family: 'apt' | 'dnf'): UpdatesRead {
-  return family === 'dnf' ? dnf(framed) : apt(framed);
+  const status = framed.value(family === 'dnf' ? 'dnf.status' : 'apt.status');
+  if (status !== '0' && !(family === 'dnf' && status === '100'))
+    throw suiteError(
+      'TOOL_FAILED',
+      `Could not read the pending updates on the server (${family} exit ${status ?? 'none'}).`,
+    );
+  const read = family === 'dnf' ? dnf(framed) : apt(framed);
+  return { ...read, copyCommand: copyCommand(read) };
 }
 
 /** The exact line the user runs to install the pending security updates (Phase 1 changes nothing), or null. */
-export function copyCommand(read: UpdatesRead): string | null {
+export function copyCommand(read: Pick<UpdatesRead, 'family' | 'pending'>): string | null {
   const names = read.pending
     .filter((update) => update.security && !update.phased)
     .map((update) => update.name);

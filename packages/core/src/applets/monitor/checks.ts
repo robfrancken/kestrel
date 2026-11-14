@@ -188,6 +188,13 @@ export async function runChecks(rt: ServerRuntime, input: CheckInput, deps: Chec
       facts.entries = rt.store.appendEntries(parsed.entries);
       for (const chunk of read.chunks)
         rt.store.setCursor(chunk.sourceId, chunk.cursor, now, chunk.skippedBytes);
+      // A source the cycle couldn't read stops being read, its cursor kept, until discovery lists it readable again.
+      for (const { sourceId, reason } of read.unavailable ?? []) {
+        const source = byId.get(sourceId);
+        if (!source) continue;
+        const { id, kind, origin, label, locator, root, maskedBy } = source;
+        rt.store.putSource({ id, kind, origin, label, locator, root, maskedBy, available: false, reason });
+      }
       const seconds = Math.floor(now / 1000);
       rt.store.writeSamples(seconds, [...parsed.metrics, ...(sample?.values ?? [])]);
       if (sample) {

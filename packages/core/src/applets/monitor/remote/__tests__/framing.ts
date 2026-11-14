@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import type { ServerProbe } from '@suite/contracts';
 
 import { Framed } from '../frame';
-import type { AccessRead } from '../types';
+import type { AccessRead, SourceCursor } from '#core/applets/monitor/seams';
 
 // Test helpers: framed output as monitor.sh sends it, from the per-distro fixtures (packages/core/test/monitor/
 // fixtures/<distro>/<file>, raw command output) and from single values.
@@ -65,13 +65,30 @@ export const access = (
   privilege: ServerProbe['privilege'] = 'sudo',
   extra: Partial<AccessRead> = {},
 ): AccessRead => ({
-  probe: probe(privilege),
   login: 'deploy',
   privilege,
   groups: { adm: false, systemdJournal: false },
-  tools: { journalctl: true, docker: true, supervisorctl: true, needrestart: true, livepatch: false },
+  gaps: [],
+  appUser: false,
   family: 'apt',
-  dnf5: false,
-  protectedHardlinks: true,
+  os: { id: 'ubuntu', version: '24.04', pretty: 'Ubuntu 24.04.1 LTS' },
+  tools: { journalctl: true, docker: true, supervisorctl: true, needrestart: true },
   ...extra,
+});
+
+/** A source as the service hands it to the cycle, with its cursor. */
+export const source = (
+  id: string,
+  origin: 'file' | 'journal' | 'docker',
+  locator: string,
+  extra: { root?: boolean; kind?: SourceCursor['source']['kind']; cursor?: unknown } = {},
+): SourceCursor => ({
+  source: {
+    id,
+    origin,
+    locator,
+    root: extra.root ?? false,
+    kind: extra.kind ?? (origin === 'journal' ? 'journal' : origin === 'docker' ? 'docker' : 'generic'),
+  },
+  cursor: extra.cursor ?? null,
 });

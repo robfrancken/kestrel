@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- server-rocky's local repository (test/env/server-rocky): one security advisory, for suite-dummy 1.1, so dnf's
+     security update list shows it while 1.0 is installed. Test-only. -->
+<updates>
+  <update from="test@example.com" status="final" type="security" version="2.0">
+    <id>SUITE-2026:0001</id>
+    <title>Important: suite-dummy security update</title>
+    <severity>Important</severity>
+    <issued date="2026-11-01 00:00:00"/>
+    <updated date="2026-11-01 00:00:00"/>
+    <rights>Test fixture</rights>
+    <release>Rocky Linux 9</release>
+    <description>A test-only security update for suite-dummy, offered by the test environment's local repository.</description>
+    <references>
+      <reference href="https://example.com/SUITE-2026-0001" id="SUITE-2026:0001" type="self" title="SUITE-2026:0001"/>
+    </references>
+    <pkglist>
+      <collection short="suite-test">
+        <name>suite test repository</name>
+        <package name="suite-dummy" version="1.1" release="1" epoch="0" arch="noarch" src="suite-dummy-1.1-1.src.rpm">
+          <filename>suite-dummy-1.1-1.noarch.rpm</filename>
+        </package>
+      </collection>
+    </pkglist>
+  </update>
+</updates>

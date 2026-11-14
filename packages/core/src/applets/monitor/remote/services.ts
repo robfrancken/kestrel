@@ -1,12 +1,24 @@
-import type { MonitorServiceState } from '@suite/contracts';
+import { MONITOR_SERVICES_MAX, type MonitorServiceState } from '@suite/contracts';
 
+import type { ServiceRead } from '../seams';
 import { count, type Framed } from './frame';
-import type { ServicesRead, UnitRead } from './types';
 import { CONTAINER_PATTERN, UNIT_PATTERN } from './values';
 
 // The cycle's services (monitor applet design §4.4 "Services"): systemd's units and timers, the watched ones' details,
 // Supervisor's programs and Docker's containers as root. systemd prints times in the Server's zone: they are read with
-// the offset the cycle's `date` gave.
+// the offset the cycle's `date` gave. A unit's id is its name (`nginx.service`), as the service matches its known units
+// and journal sources; Supervisor's programs and Docker's containers are `supervisor:<name>` and `docker:<name>`.
+
+interface UnitRead {
+  unit: string;
+  kind: 'systemd' | 'timer';
+  state: MonitorServiceState;
+  since: string | null;
+  restarts: number | null;
+  memoryBytes: number | null;
+  lastRunAt: string | null;
+  lastResult: 'success' | 'failed' | null;
+}
 
 const UNITS_MAX = 1000;
 const SUPERVISOR = /^(\S{1,200})\s+(RUNNING|STARTING|BACKOFF|STOPPING|STOPPED|EXITED|FATAL|UNKNOWN)\s*(.*)$/;
@@ -91,8 +103,8 @@ function timers(
   return out;
 }
 
-export function parseServices(framed: Framed, offsetMinutes: number): ServicesRead {
-  const listed = !framed.rows('units').some(([value]) => value === 'none');
+/** The units systemd listed (or, without its list, the known services' is-active answers). */
+export function unitsOf(framed: Framed, offsetMinutes: number): UnitRead[] {
   const details = showBlocks(framed.lines('show'));
   const timed = timers(framed.lines('timer'), offsetMinutes);
   const units: UnitRead[] = [];
@@ -104,7 +116,8 @@ export function parseServices(framed: Framed, offsetMinutes: number): ServicesRe
   };
   for (const line of framed.lines('unit')) {
     const [unit = '', load = '', active = '', sub = ''] = line.trim().split(/\s+/);
-    if (!UNIT_PATTERN.test(unit)) continue;
+    // A unit something names but that isn't installed.
+    if (!UNIT_PATTERN.test(unit) || load === 'not-found') continue;
     const show = details.get(unit);
     const at = /^\w{3} (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})/.exec(show?.get('ActiveEnterTimestamp') ?? '');
     const timer = unit.endsWith('.timer') ? timed.get(unit) : undefined;
@@ -112,13 +125,10 @@ export function parseServices(framed: Framed, offsetMinutes: number): ServicesRe
       unit,
       kind: unit.endsWith('.timer') ? 'timer' : 'systemd',
       state: unitState(show?.get('ActiveState') ?? active, show?.get('SubState') ?? sub),
-      load: load || null,
-      sub: show?.get('SubState') ?? (sub || null),
       since: at ? serverTime(at[1]!, at[2]!, offsetMinutes) : null,
       restarts: show ? count(show.get('NRestarts')) : null,
       memoryBytes: show ? memory(show.get('MemoryCurrent')) : null,
       lastRunAt: timer?.last ?? null,
-      nextRunAt: timer?.next ?? null,
       lastResult: null,
     });
   }
@@ -130,13 +140,10 @@ export function parseServices(framed: Framed, offsetMinutes: number): ServicesRe
       unit,
       kind: 'systemd',
       state: unitState(state, ''),
-      load: null,
-      sub: null,
       since: null,
       restarts: null,
       memoryBytes: null,
       lastRunAt: null,
-      nextRunAt: null,
       lastResult: null,
     });
   }
@@ -147,35 +154,39 @@ export function parseServices(framed: Framed, offsetMinutes: number): ServicesRe
     if (service) unit.lastResult = service.state === 'failed' ? 'failed' : 'success';
   }
 
-  const supervisorLines = framed.lines('sup');
-  const supervisor = framed.has('sup')
-    ? supervisorLines.flatMap((line) => {
-        const found = SUPERVISOR.exec(line);
-        return found
-          ? [
-              {
-                name: found[1]!,
-                state: SUPERVISOR_STATES[found[2]!] ?? 'unknown',
-                detail: found[3]!.slice(0, 256),
-              },
-            ]
-          : [];
-      })
-    : null;
-  const docker = framed.has('docker')
-    ? framed.lines('docker').flatMap((line) => {
-        const [name = '', image = '', state = '', status = ''] = line.split('\t');
-        return CONTAINER_PATTERN.test(name)
-          ? [
-              {
-                name,
-                image: image.slice(0, 256),
-                state: dockerState(state, status),
-                status: status.slice(0, 256),
-              },
-            ]
-          : [];
-      })
-    : null;
-  return { listed, units, supervisor, docker };
+  return units;
+}
+
+const bare = (unit: string): string => unit.replace(/\.(?:service|timer)$/, '');
+
+export function parseServices(framed: Framed, offsetMinutes: number): ServiceRead[] {
+  const services: ServiceRead[] = unitsOf(framed, offsetMinutes).map((unit) => ({
+    id: unit.unit,
+    kind: unit.kind,
+    name: bare(unit.unit),
+    state: unit.state,
+    since: unit.since,
+    restarts: unit.restarts,
+    memoryBytes: unit.memoryBytes,
+    lastResult: unit.lastResult,
+  }));
+  const other = (kind: 'supervisor' | 'docker', name: string, state: MonitorServiceState): ServiceRead => ({
+    id: `${kind}:${name}`,
+    kind,
+    name,
+    state,
+    since: null,
+    restarts: null,
+    memoryBytes: null,
+    lastResult: null,
+  });
+  for (const line of framed.lines('sup')) {
+    const found = SUPERVISOR.exec(line);
+    if (found) services.push(other('supervisor', found[1]!, SUPERVISOR_STATES[found[2]!] ?? 'unknown'));
+  }
+  for (const line of framed.lines('docker')) {
+    const [name = '', , state = '', status = ''] = line.split('\t');
+    if (CONTAINER_PATTERN.test(name)) services.push(other('docker', name, dockerState(state, status)));
+  }
+  return services.slice(0, MONITOR_SERVICES_MAX);
 }

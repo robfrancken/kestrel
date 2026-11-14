@@ -1,4 +1,4 @@
-import { isLogRead, LOG_STAT_FORMAT, logFolders } from '#core/servers/logs/shapes';
+import { isLogRead, LOG_STAT_FORMAT, logFolders, sameArgv } from '#core/servers/logs/shapes';
 
 // The values the monitor applet's reads put into a command (monitor applet design §4.4, MON-17): each checked against
 // its pattern before it goes into a script, as a shellQuote'd assignment. A value read from the Server that would go
@@ -10,7 +10,8 @@ import { isLogRead, LOG_STAT_FORMAT, logFolders } from '#core/servers/logs/shape
 // Livepatch), the shared log shapes (servers/logs/shapes.ts) of paths this applet's discovery finds in root's log
 // folders, and `stat` of those paths' inode and size, for rotation.
 
-export const UNIT_PATTERN = /^[A-Za-z0-9@:._\\-]{1,200}\.(?:service|timer)$/;
+/** A unit: never starting with `-`, so it can't read as an option (as the contract's MONITOR_UNIT_PATTERN). */
+export const UNIT_PATTERN = /^[A-Za-z0-9@:._\\][A-Za-z0-9@:._\\-]{0,199}\.(?:service|timer)$/;
 export const CONTAINER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 export const CURSOR_PATTERN = /^[A-Za-z0-9=;_-]{1,512}$/;
 export const HOST_PATTERN = /^(?!-)[A-Za-z0-9.-]{1,253}$/;
@@ -69,9 +70,6 @@ export const NEEDRESTART_ARGV = ['needrestart', '-b'];
 export const LIVEPATCH_ARGV = ['canonical-livepatch', 'status', '--format', 'json'];
 const CONSTANT_READS = [SUPERVISOR_ARGV, DOCKER_ARGV, NEEDRESTART_ARGV, LIVEPATCH_ARGV];
 
-const same = (args: readonly string[], expected: readonly string[]): boolean =>
-  args.length === expected.length && args.every((arg, index) => arg === expected[index]);
-
 /** The check's `stat` of root's sources, each after every folder from /var/log down to it (the shared shape). */
 export const checkArgv = (paths: readonly string[]): string[] => [
   'stat',
@@ -86,7 +84,7 @@ export const inodeArgv = (paths: readonly string[]): string[] => ['stat', '-c', 
 
 /** Whether root may run `argv` for this applet: one of the shapes above, of paths in `paths` only. */
 export function isRootRead(argv: readonly string[], paths: ReadonlySet<string>): boolean {
-  if (CONSTANT_READS.some((read) => same(argv, read))) return true;
+  if (CONSTANT_READS.some((read) => sameArgv(argv, read))) return true;
   if (argv[0] === 'stat' && argv[1] === '-c' && argv[2] === INODE_FORMAT && argv[3] === '--') {
     const files = argv.slice(4);
     return files.length > 0 && files.every((path) => paths.has(path) && MONITOR_ROOT_LOGS.test(path));

@@ -1,19 +1,24 @@
-import type { MonitorLogKind } from '@suite/contracts';
+import { MONITOR_LOG_SOURCES_MAX, type MonitorLogKind, type MonitorLogSourceReason } from '@suite/contracts';
 
-import type { ServerApp } from '#core/servers/server-apps';
 import { unquote } from '#core/servers/probe';
+import type { ServerApp } from '#core/servers/server-apps';
+import type { DiscoveryRead } from '../seams';
 import type { Framed } from './frame';
-import type { DiscoveredApp, DiscoveredFile, DiscoveryRead } from './types';
-import { HOST_PATTERN, isPlainPath, MONITOR_ROOT_LOGS } from './values';
+import { KERNEL_LOCATOR } from './plan';
+import { unitsOf } from './services';
+import type { DiscoveredApp, DiscoveredFile, Discovery, LoginRead } from './types';
+import { KNOWN_UNITS } from './script';
+import { CONTAINER_PATTERN, HOST_PATTERN, isPlainPath, MONITOR_ROOT_LOGS } from './values';
 
 // Discovery (monitor applet design §4.4 "Discovery"): the OS, nginx's sites (each server block's names, root, logs and
 // TLS), PHP-FPM's versions and logs, the databases', Redis's, auth's and Supervisor's logs, and the apps: the
 // server-apps seam's first, then any nginx root ending in /public whose folder holds `artisan`. Each log file comes
 // with whether it is there and whether the login can read it; a path nginx names that fails the pattern is listed as
-// unusual and never read.
+// unusual and never read. As DiscoveryRead, each becomes a source the service keeps: readable as the login, root's
+// when the shared safe-read check passed, or unavailable with the reason; the known units' journals and the kernel's;
+// Docker's containers when root can read them.
 
 const FILES_MAX = 200;
-const NAMES_MAX = 16;
 
 interface ServerBlock {
   names: string[];
@@ -83,7 +88,7 @@ function kindOf(path: string, hint: MonitorLogKind | null): MonitorLogKind {
 
 const fileName = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
 
-export function parseDiscovery(framed: Framed, apps: readonly ServerApp[]): DiscoveryRead {
+export function parseDiscovery(framed: Framed, apps: readonly ServerApp[]): Discovery {
   const release = new Map<string, string>();
   for (const line of framed.lines('os')) {
     const eq = line.indexOf('=');
@@ -94,7 +99,6 @@ export function parseDiscovery(framed: Framed, apps: readonly ServerApp[]): Disc
         id: release.get('ID')!.slice(0, 64),
         version: (release.get('VERSION_ID') ?? '').slice(0, 64),
         pretty: release.get('PRETTY_NAME') ?? '',
-        codename: release.get('VERSION_CODENAME')?.slice(0, 64) || null,
       }
     : null;
 
@@ -155,34 +159,118 @@ export function parseDiscovery(framed: Framed, apps: readonly ServerApp[]): Disc
     const fromSeam = apps.find((app) => app.path === path);
     if (!fromSeam && !isPlainPath(path)) continue;
     const livePath = fromSeam?.livePath ?? path;
-    const names = servers
-      .filter((server) =>
-        server.roots.some((root) => root === `${livePath}/public` || root.startsWith(`${path}/`)),
-      )
-      .flatMap((server) => server.names);
     found.set(path, {
       path,
       livePath,
       envFile: fromSeam ? fromSeam.envFile : `${path}/.env`,
       envReadable: envs.get(path) ?? false,
       from: fromSeam ? 'deploy' : 'nginx',
-      projectId: fromSeam?.projectId ?? null,
-      environmentKey: fromSeam?.environmentKey ?? null,
       owner: /^[a-z_][a-z0-9_-]{0,31}$/.test(owner) ? owner : null,
       liveRelease: live !== '' && /^[A-Za-z0-9._/@+-]{1,1024}$/.test(live) ? live : null,
-      serverNames: [...new Set(names)].slice(0, NAMES_MAX),
-      tls: servers.some(
-        (server) => server.tls && server.roots.some((root) => root.startsWith(`${livePath}/`)),
-      ),
     });
   }
   return {
     os,
     files,
     apps: [...found.values()],
-    phpFpm: framed
-      .rows('fpm')
-      .map(([version = '']) => version)
-      .filter((version) => /^\d{1,2}\.\d{1,2}$|^rhel$/.test(version)),
+    // Units worth watching: the known services installed, and any that failed (without systemd's list, those that
+    // answered is-active).
+    units: unitsOf(framed, 0)
+      .filter((unit) => new RegExp(KNOWN_UNITS).test(unit.unit) || unit.state === 'failed')
+      .map((unit) => unit.unit),
+  };
+}
+
+/** Logs Debian and Ubuntu give the `adm` group to read. */
+export const ADM_LOGS =
+  /^\/var\/log\/(?:nginx\/|auth\.log|mysql\/|postgresql\/|redis\/|unattended-upgrades\/|syslog)/;
+
+/** The check script's answer: whether root can read, its verdict on each path (null: may be read), the containers. */
+export interface RootCheck {
+  root: boolean;
+  verdicts: ReadonlyMap<string, MonitorLogSourceReason | null>;
+  containers: string[];
+}
+
+/** The app a log belongs to: under its live release's (or folder's) storage/logs. */
+const appOf = (discovery: Discovery, path: string): DiscoveredApp | undefined =>
+  discovery.apps.find(
+    (app) => path.startsWith(`${app.livePath}/storage/logs/`) || path.startsWith(`${app.path}/`),
+  );
+
+/** Discovery as the sources the service keeps, its known units and its apps' live releases. */
+export function discoveryRead(discovery: Discovery, login: LoginRead, check: RootCheck): DiscoveryRead {
+  const sources: DiscoveryRead['sources'] = [];
+  const add = (source: DiscoveryRead['sources'][number]) => {
+    if (
+      sources.length < MONITOR_LOG_SOURCES_MAX &&
+      source.id.length <= 256 &&
+      !sources.some((s) => s.id === source.id)
+    )
+      sources.push(source);
+  };
+  for (const file of discovery.files) {
+    const app = appOf(discovery, file.path);
+    let root = false;
+    let reason: MonitorLogSourceReason | null = null;
+    if (file.unusual) reason = 'unusualPath';
+    else if (!file.exists) reason = 'missing';
+    else if (!file.readable && file.rootReadable) {
+      // null is the check's "may be read"; a path it didn't answer for wasn't there.
+      const verdict = !check.root
+        ? 'sudoRequired'
+        : check.verdicts.has(file.path)
+          ? (check.verdicts.get(file.path) ?? null)
+          : 'missing';
+      root = verdict === null;
+      reason =
+        verdict === 'sudoRequired' && ADM_LOGS.test(file.path) && !login.groups.adm ? 'admGroup' : verdict;
+    } else if (!file.readable) reason = 'unreadable';
+    add({
+      id: file.path,
+      kind: file.kind,
+      origin: 'file',
+      label: file.label,
+      locator: file.path,
+      root,
+      available: reason === null,
+      reason,
+      maskedBy: app?.envReadable ? 'env' : 'shape',
+      appRoot: app ? app.livePath : null,
+    });
+  }
+  if (login.tools.journalctl) {
+    const reads = login.login === 'root' || login.groups.adm || login.groups.systemdJournal;
+    for (const locator of [...discovery.units, KERNEL_LOCATOR])
+      add({
+        id: `journal:${locator}`,
+        kind: 'journal',
+        origin: 'journal',
+        label: locator === KERNEL_LOCATOR ? 'kernel' : locator.replace(/\.(?:service|timer)$/, ''),
+        locator,
+        root: false,
+        available: reads,
+        reason: reads ? null : 'journalGroup',
+        maskedBy: 'shape',
+        appRoot: null,
+      });
+  }
+  for (const container of check.containers.filter((name) => CONTAINER_PATTERN.test(name)))
+    add({
+      id: `docker:${container}`,
+      kind: 'docker',
+      origin: 'docker',
+      label: container,
+      locator: container,
+      root: true,
+      available: true,
+      reason: null,
+      maskedBy: 'shape',
+      appRoot: null,
+    });
+  return {
+    sources,
+    knownUnits: discovery.units,
+    releases: discovery.apps.map((app) => ({ appPath: app.path, release: app.liveRelease })),
   };
 }

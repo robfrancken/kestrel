@@ -138,10 +138,15 @@ export function fakeRemote(): FakeRemote {
     },
     cycle: () => {
       remote.calls.push('cycle');
-      const { chunks, services, health: read } = remote.next.cycle;
+      const { chunks, services, unavailable, health: read } = remote.next.cycle;
       // Each chunk is read once.
       remote.next.cycle = { ...remote.next.cycle, chunks: [] };
-      return Promise.resolve({ chunks, services, health: read ?? health() });
+      return Promise.resolve({
+        chunks,
+        services,
+        health: read ?? health(),
+        ...(unavailable ? { unavailable } : {}),
+      });
     },
   };
   return remote;

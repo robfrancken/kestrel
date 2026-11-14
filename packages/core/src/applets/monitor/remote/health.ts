@@ -1,11 +1,17 @@
 import { MONITOR_DISKS_MAX, MONITOR_TOP_PROCESSES_MAX, type MonitorDisk } from '@suite/contracts';
 
+import type { HealthRead } from '../seams';
 import { count, decimal, type Framed } from './frame';
-import type { HealthRead } from './types';
 
 // The cycle's health sample (monitor applet design §4.4 "Health"): what /proc, df and ps say, as numbers. Rates (CPU %,
-// bytes a second) need the previous sample, so they are the service's (16.5); this keeps the raw counters. Process
+// bytes a second) need the previous sample, so they are the service's (16.5): this keeps the counters since boot. CPU
+// `busy` is user, nice, system, irq and softirq; idle, iowait and steal are apart, and `total` is all eight. Process
 // names only, never their arguments: a command line can hold a secret.
+
+type Memory = { totalKb: number; availableKb: number; swapTotalKb: number; swapFreeKb: number };
+type Network = { iface: string; rxBytes: number; txBytes: number }[];
+type DiskIo = { device: string; readSectors: number; writeSectors: number }[];
+type Processes = HealthRead['topProcesses'];
 
 const NETWORK_MAX = 16;
 const DISK_IO_MAX = 32;
@@ -17,11 +23,11 @@ function cpu(line: string | undefined): number[] | null {
   const fields = line?.trim().split(/\s+/) ?? [];
   if (fields[0] !== 'cpu') return null;
   const values = fields.slice(1, 9).map((value) => count(value));
-  return values.length === 8 && values.every((value) => value !== null) ? (values) : null;
+  return values.length === 8 && values.every((value) => value !== null) ? values : null;
 }
 
 /** `/proc/meminfo`'s four lines, in kB. */
-function memory(lines: string[]): HealthRead['memory'] {
+function memory(lines: string[]): Memory | null {
   const kb = new Map<string, number>();
   for (const line of lines) {
     const found = /^(MemTotal|MemAvailable|SwapTotal|SwapFree):\s+(\d{1,16}) kB$/.exec(line.trim());
@@ -72,8 +78,8 @@ function disks(blocks: string[], inodes: string[]): MonitorDisk[] {
 }
 
 /** /proc/net/dev: `iface: rx_bytes … (8 fields) tx_bytes …`. */
-function network(lines: string[]): HealthRead['network'] {
-  const out: HealthRead['network'] = [];
+function network(lines: string[]): Network {
+  const out: Network = [];
   for (const line of lines) {
     const found = /^\s*([A-Za-z0-9._@-]{1,32}):\s*(.*)$/.exec(line);
     if (!found || SKIPPED_IFACE.test(found[1]!)) continue;
@@ -88,8 +94,8 @@ function network(lines: string[]): HealthRead['network'] {
 }
 
 /** /proc/diskstats: major, minor, name, then reads … sectors read (3rd) … writes … sectors written (7th). */
-function diskIo(lines: string[]): HealthRead['diskIo'] {
-  const out: HealthRead['diskIo'] = [];
+function diskIo(lines: string[]): DiskIo {
+  const out: DiskIo = [];
   for (const line of lines) {
     const fields = line.trim().split(/\s+/);
     const device = fields[2] ?? '';
@@ -110,7 +116,7 @@ function pressure(lines: string[]): number | null {
 }
 
 /** `date +%s%z`: `1794124800+0100`. */
-function clock(text: string | null): HealthRead['clock'] {
+function clock(text: string | null): { epochSeconds: number; offsetMinutes: number } | null {
   const found = /^(\d{1,12})([+-])(\d{2})(\d{2})$/.exec(text ?? '');
   if (!found) return null;
   const minutes = Number(found[3]) * 60 + Number(found[4]);
@@ -118,8 +124,8 @@ function clock(text: string | null): HealthRead['clock'] {
 }
 
 /** `ps -eo comm=,pcpu=,pmem=,rss=`: comm may hold spaces, so the three numbers are read from the end. */
-function processes(lines: string[]): HealthRead['topProcesses'] {
-  const out: HealthRead['topProcesses'] = [];
+function processes(lines: string[]): Processes {
+  const out: Processes = [];
   for (const line of lines) {
     const found = /^\s*(.{1,64}?)\s+(\d{1,4}(?:\.\d{1,2})?)\s+(\d{1,3}(?:\.\d{1,2})?)\s+\d{1,16}\s*$/.exec(
       line,
@@ -131,32 +137,58 @@ function processes(lines: string[]): HealthRead['topProcesses'] {
   return out;
 }
 
-export function parseHealth(framed: Framed): HealthRead {
+const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
+
+export function parseHealth(framed: Framed, now = Date.now()): HealthRead {
   const load = framed.lines('load')[0]?.trim().split(/\s+/) ?? [];
-  const loads = load.slice(0, 3).map((value) => decimal(value));
-  const procs = /^(\d{1,9})\/(\d{1,9})$/.exec(load[3] ?? '');
+  const procs = /^\d{1,9}\/(\d{1,9})$/.exec(load[3] ?? '');
   const uptime = decimal(framed.value('uptime'));
   const kernel = framed.value('kernel');
+  const jiffies = cpu(framed.lines('cpu')[0]);
+  const mem = memory(framed.lines('mem'));
+  const time = clock(framed.value('date'));
+  const disksIo = diskIo(framed.lines('io'));
+  const virt = framed.value('virt') ?? '';
+  const ntp = framed.value('ntp');
+  const kb = (value: number | undefined): number | null => (value === undefined ? null : value * 1024);
   return {
-    cpu: cpu(framed.lines('cpu')[0]),
-    load:
-      loads.length === 3 && loads.every((value) => value !== null)
-        ? (loads as [number, number, number])
-        : null,
-    processes: procs ? { running: Number(procs[1]), total: Number(procs[2]) } : null,
+    serverTime: time ? time.epochSeconds * 1000 : now,
+    offsetMinutes: time?.offsetMinutes ?? 0,
+    uptimeSeconds: uptime === null ? null : Math.floor(uptime),
+    kernel: kernel && /^[A-Za-z0-9._+~-]{1,128}$/.test(kernel) ? kernel : null,
     cores: count(framed.value('cores'), 4096),
-    memory: memory(framed.lines('mem')),
-    disks: disks(framed.lines('df'), framed.lines('dfi')),
-    network: network(framed.lines('net')),
-    diskIo: diskIo(framed.lines('io')),
+    memoryBytes: kb(mem?.totalKb),
+    memAvailableBytes: kb(mem?.availableKb),
+    swapTotalBytes: kb(mem?.swapTotalKb),
+    swapFreeBytes: kb(mem?.swapFreeKb),
+    load1: decimal(load[0]),
+    procs: procs ? Number(procs[1]) : null,
     pressure: {
       cpu: pressure(framed.lines('psi.cpu')),
       memory: pressure(framed.lines('psi.memory')),
       io: pressure(framed.lines('psi.io')),
     },
-    uptimeSeconds: uptime === null ? null : Math.floor(uptime),
-    clock: clock(framed.value('date')),
+    disks: disks(framed.lines('df'), framed.lines('dfi')),
+    cpu: jiffies
+      ? {
+          // user, nice, system, idle, iowait, irq, softirq, steal
+          busy: jiffies[0]! + jiffies[1]! + jiffies[2]! + jiffies[5]! + jiffies[6]!,
+          iowait: jiffies[4]!,
+          steal: jiffies[7]!,
+          total: sum(jiffies),
+        }
+      : null,
+    net: network(framed.lines('net')).map(({ iface, rxBytes, txBytes }) => ({
+      name: iface,
+      rx: rxBytes,
+      tx: txBytes,
+    })),
+    io:
+      disksIo.length > 0
+        ? { read: sum(disksIo.map((d) => d.readSectors)), write: sum(disksIo.map((d) => d.writeSectors)) }
+        : null,
     topProcesses: processes(framed.lines('ps')),
-    kernel: kernel && /^[A-Za-z0-9._+~-]{1,128}$/.test(kernel) ? kernel : null,
+    virtualization: /^[a-z0-9-]{1,32}$/.test(virt) && virt !== 'none' ? virt : null,
+    timeSynced: ntp === 'yes' ? true : ntp === 'no' ? false : null,
   };
 }
