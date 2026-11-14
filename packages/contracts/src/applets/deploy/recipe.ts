@@ -14,9 +14,11 @@ export type DeployStrategy = 'releases' | 'script';
 
 /**
  * How the plan previews migrations, on the server in the new release: Laravel's pretend mode, Doctrine Migrations'
- * dry run (a Symfony app, 2.66.0), Prisma's own migration files with the ones not yet applied (2.66.0), or no preview.
+ * dry run (a Symfony app, 2.66.0), Prisma's own migration files with the ones not yet applied (2.66.0), Rails'
+ * migrations with the SQL they send recorded instead (2.81.0; PostgreSQL and SQLite: the preview refuses the other
+ * databases), or no preview.
  */
-export type DeployMigratePreview = 'laravel' | 'doctrine' | 'prisma' | 'none';
+export type DeployMigratePreview = 'laravel' | 'doctrine' | 'prisma' | 'rails' | 'none';
 
 export interface DeployMigrate {
   run: string; // a command line, run in the release folder before the switch
@@ -324,7 +326,7 @@ const uniqueNames = <T extends { name: string }>(items: T[]): boolean =>
 
 export const DeploySourceSchema = z.enum(['fetch', 'upload']);
 export const DeployStrategySchema = z.enum(['releases', 'script']);
-export const DeployMigratePreviewSchema = z.enum(['laravel', 'doctrine', 'prisma', 'none']);
+export const DeployMigratePreviewSchema = z.enum(['laravel', 'doctrine', 'prisma', 'rails', 'none']);
 
 export const DeployMigrateSchema = z.strictObject({
   run: DeployCommandSchema,
