@@ -4,6 +4,8 @@ import { suiteError, type MonitorLogKind, type ServerDraft } from '@suite/contra
 import type { SshSession } from '@suite/ssh';
 
 import type { LogPipeline, ParsedEntry } from '#core/logs';
+import { nginxServers } from '../remote/discover';
+import type { HardeningRead } from '../remote/hardening';
 import type {
   AccessRead,
   CycleRead,
@@ -199,3 +201,37 @@ export function fakeSession(): SshSession & { closed: boolean } {
   };
   return session;
 }
+
+/**
+ * A hardening read through a login without root: MySQL listening to everyone, no ufw, and one certificate nginx
+ * serves, which expires on 2027-02-01.
+ */
+export const hardeningRead = (): HardeningRead => ({
+  audit: {
+    sshd: null,
+    unattendedUpgrades: true,
+    sudoUsers: [],
+    ports: [{ protocol: 'tcp', address: '0.0.0.0', port: 3306, process: null, public: true }],
+    rebootRequired: false,
+    fail2ban: true,
+    securityUpdates: null,
+    foreignRules: null,
+  },
+  facts: {
+    ufw: false,
+    ntp: true,
+    php: [],
+    nginx: new Map(),
+    servers: nginxServers(
+      'server { listen 443 ssl; server_name shop.example.com; ssl_certificate /etc/ssl/shop.pem; }',
+    ),
+    timers: [],
+  },
+  firewall: null,
+  plan: { envs: [], roots: [], certificates: [{ path: '/etc/ssl/shop.pem', root: true }] },
+  apps: {
+    envs: new Map(),
+    git: new Map(),
+    certificates: new Map([['/etc/ssl/shop.pem', ['notAfter=Feb  1 12:00:00 2027 GMT', 'issuer=CN=R11']]]),
+  },
+});

@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { suiteError, type MonitorScan, type SuiteError } from '@suite/contracts';
+import { suiteError, type MonitorScan, type ProjectFile, type SuiteError } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -14,9 +14,18 @@ import type { AppStore } from '#core/store/types';
 import { monitorApi, type MonitorApi } from '../api';
 import type { PrivateRules } from '../inventory/private';
 import type { FoundPackage } from '../inventory/types';
+import { expectedPorts } from '../projects';
 import { createMonitorService, type MonitorInternals } from '../service';
 import { monitorServerDir } from '../store';
-import { discovery, draft, fakePipeline, fakeRemote, fakeSession, type FakeRemote } from './fakes';
+import {
+  discovery,
+  draft,
+  fakePipeline,
+  fakeRemote,
+  fakeSession,
+  hardeningRead,
+  type FakeRemote,
+} from './fakes';
 
 // Monitor applet design §4.1–§4.3, §4.11 and §4.13: the service through its API, with fakes of the remote, the log
 // pipeline and the SSH session, on a fake clock.
@@ -52,12 +61,16 @@ describe('the monitor service', () => {
   let rules: PrivateRules;
   let eolData: EolData | null;
   let eolReads: number;
+  let hardeningError: SuiteError | null;
+  let warnings: [string, unknown][];
 
   beforeEach(() => {
     pipeline = fakePipeline;
     rules = { patterns: [], unknown: false };
     eolData = null;
     eolReads = 0;
+    hardeningError = null;
+    warnings = [];
     vi.useFakeTimers();
     vi.setSystemTime(T0);
     store = createMemoryStore();
@@ -75,7 +88,7 @@ describe('the monitor service', () => {
         broadcast: (event, payload) => broadcasts.push([event, payload]),
         toOrigin: (origin, event, payload) => routed.push([origin.id, event, payload]),
       },
-      logger: { warn: () => undefined, info: () => undefined },
+      logger: { warn: (message, fields) => warnings.push([message, fields]), info: () => undefined },
       dataDir,
       openSession: (id, origin) => {
         opened.push({ serverId: id, origin });
@@ -86,6 +99,10 @@ describe('the monitor service', () => {
       notify: (input) => notices.push(input),
       link: (commandId, payload) => `suite://${commandId}?${JSON.stringify(payload)}`,
       parts: () => ({ remote, pipeline }),
+      readHardening: () =>
+        hardeningError
+          ? Promise.reject(suiteError(hardeningError.code, hardeningError.message))
+          : Promise.resolve(hardeningRead()),
       eol: {
         read: () => {
           eolReads += 1;
@@ -112,6 +129,7 @@ describe('the monitor service', () => {
         return project.rootPath;
       },
       privateRules: () => Promise.resolve(rules),
+      expectedPorts: (id) => expectedPorts(store, id),
       now: () => Date.now(),
       random: () => 0.5,
       yieldTo: () => Promise.resolve(),
@@ -130,6 +148,82 @@ describe('the monitor service', () => {
     api.check({ serverId, ...(kinds ? { checks: kinds } : {}) }, WINDOW);
     await settle();
   };
+
+  it('reads hardening and certificates with the updates, and keeps the last when that read fails', async () => {
+    expect(() => api.hardening({ serverId })).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
+    api.watch({ serverId }, WINDOW);
+    await settle();
+    const hardening = api.hardening({ serverId });
+    expect(hardening.checkedAt).not.toBeNull();
+    // Without root: sshd, ufw and other firewalls unread, never passed.
+    expect(hardening.unread).toEqual(['sshPasswordLogin', 'sshRootLogin', 'firewallOff']);
+    expect(hardening.findings).toEqual([
+      {
+        id: 'publicPort',
+        severity: 'high',
+        subject: '0.0.0.0:3306/tcp',
+        fix: 'firewall',
+        target: null,
+        status: 'open',
+        firstSeenAt: hardening.checkedAt,
+        fixedAt: null,
+      },
+    ]);
+    expect(api.certificates({ serverId }).certificates).toEqual([
+      expect.objectContaining({
+        serverName: 'shop.example.com',
+        expiresAt: '2027-02-01T12:00:00.000Z',
+        issuer: 'R11',
+      }),
+    ]);
+
+    // The linked Project's file expects 3306 to be public: the finding is fixed.
+    const project = store.projects.insert({
+      rootPath: '/code/shop',
+      data: {
+        name: 'shop',
+        color: null,
+        environments: [],
+        detected: {
+          laravel: true,
+          phpConstraint: null,
+          nodeEngines: null,
+          gitRemote: null,
+          defaultBranch: null,
+          envDatabase: null,
+        },
+        lastGoodFile: { monitor: { expectedPorts: [3306] } } as unknown as ProjectFile,
+      },
+    });
+    store.projectLinks.add({
+      projectId: project.id,
+      environmentKey: 'production',
+      applet: 'shared',
+      kind: 'server',
+      targetId: serverId,
+    });
+    await vi.advanceTimersByTimeAsync(60_000);
+    await checkNow(['updates']);
+    // The project file is looked for on disk, outside the fake clock.
+    await vi.waitFor(() =>
+      expect(api.hardening({ serverId }).findings).toEqual([
+        expect.objectContaining({ id: 'publicPort', status: 'fixed' }),
+      ]),
+    );
+
+    // A read that fails keeps the last facts, and the check goes on.
+    const before = api.hardening({ serverId });
+    hardeningError = { code: 'TOOL_FAILED', message: 'Could not read', retryable: false };
+    await checkNow(['updates']);
+    await vi.waitFor(() =>
+      expect(warnings).toContainEqual([
+        'A monitor read failed',
+        { serverId, read: 'hardening', code: 'TOOL_FAILED' },
+      ]),
+    );
+    expect(api.hardening({ serverId })).toEqual(before);
+    expect(api.list().watched[0]).toMatchObject({ state: 'ok', lastError: null });
+  });
 
   it('reads the versions with the updates and judges them against the end-of-life data when listed', async () => {
     await expect(api.eol({ serverId })).rejects.toMatchObject({ code: 'NOT_FOUND' });
