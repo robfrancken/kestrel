@@ -5,6 +5,7 @@ import { createMemoryStore } from '#core/store/memory';
 import type { AppStore, MonitorAlertRecord } from '#core/store/types';
 import { createAlerts, type AlertNotice, type Alerts, type ReconcileOptions } from '../alerts';
 import type { Condition, RuleResult } from '../rules';
+import type { WatcherAlert } from '../seams';
 
 // Monitor applet design §4.11: alerts open, escalate, remind, resolve, snooze, mute, stay quiet on a first check and
 // keep to the hourly limit.
@@ -176,5 +177,71 @@ describe('monitor alerts', () => {
       options({ perHour: 3 }),
     );
     expect(notices.at(-1)?.title).toBe('web-1 · g is down');
+  });
+
+  describe('what the watcher sent while the app was closed (§4.10, MON-37)', () => {
+    const sent = (overrides: Partial<WatcherAlert> = {}): WatcherAlert => ({
+      ruleId: 'serviceDown',
+      subject: 'nginx.service',
+      severity: 'high',
+      state: 'firing',
+      firedAt: T0 - 3 * 3_600_000,
+      sentAt: T0 - 3 * 3_600_000,
+      via: 'webhook',
+      size: 1,
+      title: 'nginx is down',
+      ...overrides,
+    });
+
+    it('becomes the alert, marked as sent by the server, and the rules notify nothing for it again', () => {
+      const since = alerts.fromWatcher(
+        [sent(), sent({ subject: 'php8.3-fpm.service', sentAt: null, via: null })],
+        {
+          serverId,
+          serverName: 'web-1',
+          since: 0,
+        },
+      );
+      expect(since).toBe(T0 - 3 * 3_600_000);
+      const [alert] = store.monitorAlerts.liveFor(serverId);
+      expect(alert).toMatchObject({
+        title: 'web-1 · nginx is down',
+        sentByWatcher: { at: new Date(since).toISOString(), via: 'webhook' },
+        notifiedAt: new Date(since).toISOString(),
+      });
+      // One the hourly limit held back on the Server isn't the app's: its own check tells it.
+      expect(store.monitorAlerts.liveFor(serverId)).toHaveLength(1);
+      alerts.reconcile(result(['serviceDown'], [down('nginx')]), options());
+      expect(notices).toEqual([]);
+      // Read again later: nothing sent since is taken twice.
+      expect(alerts.fromWatcher([sent()], { serverId, serverName: 'web-1', since })).toBe(since);
+      expect(store.monitorAlerts.liveFor(serverId)).toHaveLength(1);
+    });
+
+    it('marks the app’s own alert it also sent, and follows the watcher for a rule only it judges', () => {
+      alerts.reconcile(result(['serviceDown'], [down('nginx')]), options());
+      now += 3_600_000;
+      alerts.fromWatcher([sent({ sentAt: now - 60_000 })], { serverId, serverName: 'web-1', since: 0 });
+      expect(store.monitorAlerts.liveFor(serverId)[0]?.sentByWatcher?.via).toBe('webhook');
+
+      const certificate = sent({
+        ruleId: 'certificate',
+        subject: 'shop.example.com',
+        severity: 'critical',
+        title: 'The certificate for shop.example.com expires in 2 days',
+        sentAt: now - 30_000,
+      });
+      alerts.fromWatcher([certificate], { serverId, serverName: 'web-1', since: now - 60_000 });
+      expect(store.monitorAlerts.live(serverId, 'certificate', 'shop.example.com')?.state).toBe('firing');
+      alerts.fromWatcher([{ ...certificate, state: 'resolved' }], {
+        serverId,
+        serverName: 'web-1',
+        since: now,
+      });
+      expect(store.monitorAlerts.live(serverId, 'certificate', 'shop.example.com')).toBeNull();
+      // The app judges serviceDown itself: the watcher's word doesn't resolve it.
+      expect(store.monitorAlerts.live(serverId, 'serviceDown', 'nginx.service')?.state).toBe('firing');
+      expect(notices.map((n) => n.title)).toEqual(['web-1 · nginx is down']);
+    });
   });
 });

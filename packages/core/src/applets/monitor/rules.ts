@@ -42,6 +42,16 @@ export interface RuleFacts {
   hostKeyChanged?: boolean;
   /** Accepted sshd logins from an address not seen in the rule's days, not {brand}'s own. */
   newLogins?: readonly { user: string; address: string }[];
+  /**
+   * The Server's last reboot, once it ended (§4.9): `notBack` when it didn't come back, `checkFailed` when it came back
+   * on another kernel than planned or with watched services not running.
+   */
+  reboot?: {
+    state: 'done' | 'notBack' | 'checkFailed';
+    expectedKernel: string | null;
+    kernel: string | null;
+    servicesDown: readonly string[];
+  };
 }
 
 export interface Condition {
@@ -229,6 +239,31 @@ export function evaluateRules(facts: RuleFacts, rules: MonitorRules, prefs: Moni
           data: {},
         });
     }
+  }
+
+  const { reboot } = facts;
+  if (check('rebootFailed', reboot !== undefined) && reboot !== undefined && reboot.state !== 'done') {
+    const kernelWrong = reboot.expectedKernel !== null && reboot.kernel !== reboot.expectedKernel;
+    fire({
+      ruleId: 'rebootFailed',
+      subject: null,
+      severity: 'high',
+      title:
+        reboot.state === 'notBack'
+          ? 'Didn’t come back after the reboot'
+          : 'Came back from the reboot with problems',
+      body:
+        reboot.state === 'notBack'
+          ? 'It didn’t answer over SSH within 10 minutes. Look at it from its provider’s console.'
+          : [
+              ...(kernelWrong
+                ? [`Running kernel ${reboot.kernel ?? 'unknown'}, not ${reboot.expectedKernel}.`]
+                : []),
+              ...(reboot.servicesDown.length > 0 ? [`Not running: ${list(reboot.servicesDown)}.`] : []),
+            ].join(' '),
+      size: 1,
+      data: { kernel: reboot.kernel, servicesDown: reboot.servicesDown.slice(0, 100) },
+    });
   }
 
   if (check('newLoginAddress', facts.newLogins !== undefined))

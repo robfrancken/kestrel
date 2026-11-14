@@ -5,6 +5,7 @@ import {
   suiteError,
   type MonitoredServer,
   type MonitorLogEntry,
+  type MonitorReboot,
   type MonitorScan,
   type MonitorScanTarget,
   type ProjectLinkRef,
@@ -18,6 +19,8 @@ import type { EolFeed, EolRead } from '#core/eol';
 import { createThrottle, type Throttle } from '#core/jobs/throttle';
 import type { LogPipeline } from '#core/logs';
 import type { NotificationInput } from '#core/notifications/service';
+import type { ServerChangeProvider } from '#core/servers/changes';
+import { readBoot, type BootRead } from '#core/servers/reboot';
 import type { ServerApp } from '#core/servers/server-apps';
 import type { EventBus, Logger } from '#core/services';
 import type { AppStore, MonitorAlertRecord, MonitorServerPrefs } from '#core/store/types';
@@ -27,8 +30,9 @@ import type { PrivateRules } from './inventory/private';
 import { evaluateRules, type RuleFacts } from './rules';
 import { createScanRunner } from './scans';
 import { createScheduler, type CheckKind, type CheckOutcome, type Scheduler } from './scheduler';
-import type { MonitorRemote } from './seams';
+import type { MonitorRemote, WatcherAlert } from './seams';
 import { openMonitorStore, removeMonitorServerDir, sweepMonitorServerDirs, type ScansStore } from './store';
+import { createUpkeep, type Upkeep } from './upkeep';
 import type { VulnsService } from './vulns/service';
 import type { VulnsStore } from './vulns/store';
 import { serverView, type RuntimeStatus } from './views';
@@ -39,6 +43,8 @@ import { serverView, type RuntimeStatus } from './views';
 // nobody started run under a window-less origin, so they never prompt: one that would marks the Server needsSignIn,
 // a changed host key hostKeyChanged, and both stop background checks until a window acts. A scan (Phase 2, WP 16.10)
 // runs as one of a Server's checks, over its session, and never prompts; a Project's runs in the core on its own.
+// Updates, a reboot and restarts (Phase 3, WP 16.19) go through {applet.deploy}'s engine (upkeep.ts): while a reboot
+// is under way the Server's checks wait, and once it has ended the rules see how it went and every check runs again.
 
 const SIGN_IN: ReadonlySet<string> = new Set([
   'PROMPT_CANCELLED',
@@ -81,6 +87,10 @@ export interface MonitorDeps {
   yieldTo: () => Promise<void>;
   /** The origin of checks nobody started: it has no window, so a prompt is refused at once. */
   background: OriginPort;
+  /** {applet.deploy}'s engine, through the core's server-changes seam (WP 16.19). */
+  changes: () => ServerChangeProvider;
+  /** Resolves after `ms`; rejects once `signal` aborts. */
+  sleep: (ms: number, signal: AbortSignal) => Promise<void>;
 }
 
 interface Watched extends ServerRuntime {
@@ -102,6 +112,7 @@ export interface MonitorInternals {
   deps: MonitorDeps;
   scheduler: Scheduler;
   alerts: Alerts;
+  upkeep: Upkeep;
   watched: Map<string, Watched>;
   /** Windows that show each Server (focus) and follow its logs (live). */
   focus: Map<string, Map<string, OriginPort>>;
@@ -124,10 +135,30 @@ export interface MonitorInternals {
   scan(target: MonitorScanTarget, trigger: MonitorScan['trigger']): string;
   /** The target's scans: NOT_FOUND for a Server not watched or an unknown Project; null for one never scanned. */
   scans(target: MonitorScanTarget): (ScansStore & VulnsStore) | null;
+  /** One read a window asked for, over the watched Server's session: NOT_FOUND for a Server not watched. */
+  read<T>(
+    serverId: string,
+    origin: OriginPort,
+    run: (session: SshSession) => Promise<T>,
+    signal?: AbortSignal,
+  ): Promise<T>;
   close(): void;
 }
 
 const codeOf = (error: unknown): SuiteErrorCode => (isSuiteError(error) ? error.code : 'INTERNAL');
+
+/**
+ * rebootFailed's fact: the Server's last reboot once it ended. One that didn't come back counts as back once a check
+ * has reached the Server (`reached`); a cancelled one says nothing.
+ */
+function rebootFact(reboot: MonitorReboot | null, reached: boolean): Pick<RuleFacts, 'reboot'> {
+  const state = reboot?.state;
+  if (reboot === null || (state !== 'done' && state !== 'notBack' && state !== 'checkFailed')) return {};
+  const { expectedKernel, kernel, servicesDown } = reboot;
+  return {
+    reboot: { state: reached && state === 'notBack' ? 'done' : state, expectedKernel, kernel, servicesDown },
+  };
+}
 
 export function createMonitorService(deps: MonitorDeps): MonitorInternals {
   const { store } = deps;
@@ -173,6 +204,46 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
     },
   });
   const alertView = (alert: MonitorAlertRecord) => alerts.view(alert, isMuted(alert.serverId));
+
+  /** The Server's boot over a new session as its monitor login, never prompting; null when it can't be reached. */
+  async function bootOf(
+    serverId: string,
+    units: readonly string[],
+    signal: AbortSignal,
+  ): Promise<BootRead | null> {
+    const login = store.monitorServers.get(serverId)?.prefs.loginServerId ?? serverId;
+    try {
+      const session = await deps.openSession(login, deps.background, signal);
+      try {
+        return await readBoot(session, units, signal);
+      } finally {
+        void session.close().catch(() => undefined);
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  const upkeep = createUpkeep({
+    changes: deps.changes,
+    store,
+    events: deps.events,
+    logger: deps.logger,
+    now: deps.now,
+    sleep: deps.sleep,
+    monitorStore: (serverId) => runtime(serverId).store,
+    readBoot: bootOf,
+    // The scheduler comes after; a change is applied only once the service runs.
+    refresh: (serverId, kinds) => scheduler.runNow(serverId, kinds),
+    rebootEnded: (serverId, reboot) => {
+      const rt = watched.get(serverId);
+      if (!rt) return;
+      evaluate(rt, rebootFact(reboot, false), false);
+      // Its session went down with it: every check runs again, over a new one.
+      rt.reconnect = true;
+      scheduler.runNow(serverId);
+    },
+  });
 
   function post(notice: AlertNotice): void {
     const links = linksOf(notice.serverId);
@@ -255,11 +326,17 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
     return created;
   }
 
-  function forget(serverId: string): void {
+  /** Stops checking the Server and following its changes, and closes its runtime. */
+  function stop(serverId: string): void {
+    upkeep.forget(serverId);
     scheduler.remove(serverId);
     const rt = watched.get(serverId);
     if (rt) close(rt);
     watched.delete(serverId);
+  }
+
+  function forget(serverId: string): void {
+    stop(serverId);
     focus.delete(serverId);
     live.delete(serverId);
     removeMonitorServerDir(deps.dataDir, serverId);
@@ -295,7 +372,8 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
     signal: AbortSignal,
   ): Promise<CheckOutcome> {
     const rt = watched.get(serverId);
-    if (!rt) return 'ok';
+    // A reboot under way: the checks wait for it (it reconnects and runs them all once it has ended).
+    if (!rt || upkeep.rebooting(serverId)) return 'ok';
     // A scan never prompts: alone, it runs as the background does.
     const origin =
       shown && kinds.some((kind) => kind !== 'scan') ? (rt.askedBy ?? deps.background) : deps.background;
@@ -331,6 +409,8 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
       if (scan) await scans.read(rt, scan, session, parts.remote, signal);
       // A new live release: its lockfiles are read again (MON-23).
       if (facts.releaseChanged && !scan) scans.server(serverId, 'release');
+      // What the watcher sent while the app was closed is the alerts' before the rules judge this check (MON-37).
+      if (facts.watcher) fromWatcher(rt, facts.watcher.alerts);
       const first = !rt.status.checked;
       rt.unreachableChecks = 0;
       rt.hostKeyChanged = false;
@@ -341,7 +421,16 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
         stopped: null,
         unreachable: false,
       };
-      evaluate(rt, { ...facts, unreachableChecks: 0, hostKeyChanged: false }, first || facts.backfill);
+      evaluate(
+        rt,
+        {
+          ...facts,
+          unreachableChecks: 0,
+          hostKeyChanged: false,
+          ...rebootFact(upkeep.reboot(serverId), true),
+        },
+        first || facts.backfill,
+      );
       if (facts.errors?.newGroups.length || facts.entries.some((e) => e.groupId !== null))
         rt.errorEvents.push(null);
       const values = facts.sample;
@@ -389,6 +478,16 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
       }
     rt.serverEvents.push(null);
     return outcome;
+  }
+
+  function fromWatcher(rt: Watched, fired: readonly WatcherAlert[]): void {
+    const since = rt.store.fact('watcherSentAt')?.value;
+    const newest = alerts.fromWatcher(fired, {
+      serverId: rt.serverId,
+      serverName: store.servers.get(rt.serverId)?.name ?? rt.name,
+      since: typeof since === 'number' ? since : 0,
+    });
+    if (newest !== since) rt.store.setFact('watcherSentAt', newest, deps.now());
   }
 
   function evaluate(rt: Watched, facts: Omit<RuleFacts, 'serverName' | 'now'>, quiet: boolean): void {
@@ -457,8 +556,8 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
         rt.store.addGap(Math.floor(from / 1000), Math.floor(to / 1000), 'notChecked');
     },
   });
-  const upkeep = setInterval(() => void maintain(), ROLLUP_MS);
-  upkeep.unref?.();
+  const maintaining = setInterval(() => void maintain(), ROLLUP_MS);
+  maintaining.unref?.();
   for (const record of store.monitorServers.list())
     if (record.watching && store.servers.get(record.serverId)) {
       open(record.serverId);
@@ -490,6 +589,7 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
     deps,
     scheduler,
     alerts,
+    upkeep,
     watched,
     focus,
     live,
@@ -516,10 +616,7 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
     },
     unwatch(serverId, deleteData) {
       row(serverId);
-      scheduler.remove(serverId);
-      const rt = watched.get(serverId);
-      if (rt) close(rt);
-      watched.delete(serverId);
+      stop(serverId);
       focus.delete(serverId);
       live.delete(serverId);
       store.monitorServers.unwatch(serverId);
@@ -530,10 +627,7 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
     },
     deleteData(serverId) {
       row(serverId);
-      scheduler.remove(serverId);
-      const rt = watched.get(serverId);
-      if (rt) close(rt);
-      watched.delete(serverId);
+      stop(serverId);
       store.monitorAlerts.removeForServer(serverId);
       removeMonitorServerDir(deps.dataDir, serverId);
       open(serverId);
@@ -578,9 +672,19 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
     scan: (target, trigger) =>
       'serverId' in target ? scans.server(target.serverId, trigger) : scans.project(target.projectId),
     scans: (target) => scans.store(target),
+    async read(serverId, origin, run, signal = new AbortController().signal) {
+      const rt = runtime(serverId);
+      const session = await sessionOf(rt, origin, signal);
+      try {
+        return await run(session);
+      } finally {
+        if (session !== rt.session) void session.close().catch(() => undefined);
+      }
+    },
     close() {
+      upkeep.close();
       scans.close();
-      clearInterval(upkeep);
+      clearInterval(maintaining);
       scheduler.close();
       for (const rt of watched.values()) close(rt);
       watched.clear();

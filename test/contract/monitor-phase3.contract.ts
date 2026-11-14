@@ -4,9 +4,10 @@ import { contract } from './_harness';
 import { answerConfirms, eventWhere, monitorWindows, watchedId } from './_monitor';
 
 // monitor.updates.plan/apply, monitor.reboot.*, monitor.restart.* (WP 16.19) and monitor.watcher.*, monitor.channels.*
-// (WP 16.20) (monitor applet design §4.9, §4.10). Frozen by the monitor Phase 3 contract (2.61.0). The core rejects
-// them UNSUPPORTED until those WPs, so the behaviour cases run on the mock; the first runs on both: the contract refuses
-// bad input before any handler. On the mock, web-1's deploy login has sudo with a password, and its root record (saved
+// (WP 16.20) (monitor applet design §4.9, §4.10). Frozen by the monitor Phase 3 contract (2.61.0). The behaviour cases
+// need the `monitor` scenario's watched servers, so they run on the mock (the core's are unit-tested with a fake
+// engine: upkeep.test.ts); the first two run on both: the contract refuses bad input before any handler, and a plan
+// needs a watched server and an apply a plan of its own area. On the mock, web-1's deploy login has sudo with a password, and its root record (saved
 // in the `monitor` scenario) changes it; db-1 and staging-1 have no such login. Only web-1 has the monitor login.
 
 const UPKEEP = { mockOnly: '16.19' } as const;
@@ -36,6 +37,26 @@ contract('monitor Phase 3', ({ test }) => {
       () => core.monitor.watcher.plan({ serverId, channels: { webhook: true } as never }),
     ])
       await expect(call()).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
+
+  test('plans only for a watched server, and applies only a plan of its own', async (ctx) => {
+    const { core } = monitorWindows(ctx);
+    const serverId = 'srv_unwatched';
+    for (const call of [
+      () => core.monitor.updates.plan({ serverId, packages: 'security' }),
+      () => core.monitor.reboot.plan({ serverId }),
+      () => core.monitor.reboot.cancel({ serverId }),
+      () => core.monitor.reboot.get({ serverId }),
+      () => core.monitor.restart.plan({ serverId, units: ['nginx.service'] }),
+    ])
+      await expect(call()).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    const unknown = { planId: 'plan_unknown', hash: 'a'.repeat(64) };
+    for (const call of [
+      () => core.monitor.updates.apply(unknown),
+      () => core.monitor.reboot.apply(unknown),
+      () => core.monitor.restart.apply(unknown),
+    ])
+      await expect(call()).rejects.toMatchObject({ code: 'PREVIEW_REQUIRED', data: { reason: 'missing' } });
   });
 
   test(

@@ -2,6 +2,7 @@ import {
   suiteError,
   type MonitorChangeDetail,
   type ServerChangeSet,
+  type MonitorWatcherChangeRequest,
   type ServerJob,
   type ServerMaintenanceRequest,
 } from '@suite/contracts';
@@ -11,8 +12,12 @@ import type { CoreServices, OriginPort } from '#core/services';
 // Monitor applet design §4.9 (WP 16.18): how {applet.monitor} changes a server without a second engine, and without
 // importing {applet.deploy} (applets never import each other). {applet.deploy} registers its change-set engine here
 // when its module loads, as it does the server-apps resolver (server-apps.ts). Through it {applet.monitor} plans
-// updates, a reboot or a restart (each a change set, shown exactly and approved by its hash at its rung), applies one,
-// hears how its job ended, and cancels a scheduled reboot. Nothing here runs on its own.
+// updates, a reboot or a restart, and its watcher (§4.10, WP 16.20) (each a change set, shown exactly and approved by
+// its hash at its rung), applies one, hears how its job ended, and cancels a scheduled reboot. Nothing here runs on
+// its own.
+
+/** What {applet.monitor} asks the engine for: a server's upkeep, or its watcher. */
+export type MonitorChangeRequest = ServerMaintenanceRequest | MonitorWatcherChangeRequest;
 
 /** A planned change: its change set as a window may show it, and what its area adds (the packages, stops or units). */
 export interface PlannedServerChange {
@@ -24,7 +29,7 @@ export interface ServerChangeProvider {
   /** NOT_FOUND for a Server that isn't saved; INVALID_INPUT `sudoRequired` before anything is read, or the area's. */
   plan(
     serverId: string,
-    request: ServerMaintenanceRequest,
+    request: MonitorChangeRequest,
     origin: OriginPort,
     signal?: AbortSignal,
   ): Promise<PlannedServerChange>;

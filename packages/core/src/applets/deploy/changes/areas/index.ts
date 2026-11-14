@@ -5,6 +5,7 @@ import { firewall } from './firewall';
 import { heartbeat } from './heartbeat';
 import { keepLive } from './keep-live';
 import { monitorAccess } from './monitor-access';
+import { monitorWatcher } from './monitor-watcher';
 import { php } from './php';
 import { provision } from './provision';
 import { reboot } from './reboot';
@@ -31,8 +32,10 @@ export const AREAS: AreaModules = {
   backup,
   heartbeat,
   monitorAccess,
-  // A server's upkeep (monitor applet design §4.9): {applet.monitor} plans these through servers/changes.ts.
+  // A server's upkeep (monitor applet design §4.9): {applet.monitor} plans these through servers/changes.ts, and its
+  // watcher (§4.10).
   updates,
   reboot,
   restart,
+  monitorWatcher,
 };

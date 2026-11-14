@@ -178,4 +178,39 @@ describe('monitor rules', () => {
     const hostKey = evaluateRules(facts({ hostKeyChanged: true }), rules, prefs);
     expect(hostKey.conditions[0]).toMatchObject({ ruleId: 'hostKeyChanged', severity: 'critical' });
   });
+
+  // Monitor applet design §4.9 (MON-33, 2.61.0): a reboot that didn't come back, or came back wrong.
+  it('fires rebootFailed for a reboot that didn’t come back, or came back on another kernel or with services down', () => {
+    const reboot = (
+      state: 'done' | 'notBack' | 'checkFailed',
+      kernel = '6.8.0-49-generic',
+      down: string[] = [],
+    ) => facts({ reboot: { state, expectedKernel: '6.8.0-49-generic', kernel, servicesDown: down } });
+    expect(evaluateRules(reboot('notBack'), rules, prefs).conditions).toEqual([
+      expect.objectContaining({
+        ruleId: 'rebootFailed',
+        subject: null,
+        severity: 'high',
+        title: 'web-1 · Didn’t come back after the reboot',
+      }),
+    ]);
+    const wrong = evaluateRules(
+      reboot('checkFailed', '6.8.0-48-generic', ['nginx.service', 'php8.3-fpm.service']),
+      rules,
+      prefs,
+    );
+    expect(wrong.conditions).toEqual([
+      expect.objectContaining({
+        ruleId: 'rebootFailed',
+        title: 'web-1 · Came back from the reboot with problems',
+        body: 'Running kernel 6.8.0-48-generic, not 6.8.0-49-generic. Not running: nginx.service, php8.3-fpm.service.',
+        data: { kernel: '6.8.0-48-generic', servicesDown: ['nginx.service', 'php8.3-fpm.service'] },
+      }),
+    ]);
+    // Done: evaluated, so an earlier alert resolves; off: evaluated and quiet.
+    const done = evaluateRules(reboot('done'), rules, prefs);
+    expect([[...done.evaluated], done.conditions]).toEqual([['rebootFailed'], []]);
+    const off = { ...rules, rebootFailed: { enabled: false } };
+    expect(evaluateRules(reboot('notBack'), off, prefs).conditions).toEqual([]);
+  });
 });
