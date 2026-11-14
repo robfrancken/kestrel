@@ -1,0 +1,383 @@
+{
+  "monitor": {
+    "server": {
+      "menu": "More for this server",
+      "path": "Where you are",
+      "loading": "Reading the server",
+      "loadFailed": "Couldn’t read this server",
+      "checkNow": "Check now",
+      "up": "up today | up 1 day | up {count} days",
+      "checked": "checked {ago}",
+      "firstCheck": "first check under way",
+      "muteMenu": "Mute notifications…",
+      "unmuteMenu": "Muted · Change…",
+      "switchLogin": "Switch login…",
+      "openInDeploy": "Open in {applet.deploy}",
+      "unwatch": {
+        "menu": "Stop watching…",
+        "title": "Stop watching {server}?",
+        "message": "{applet.monitor} stops checking it. Unless you delete it, what it read stays on this computer, so watching it again picks up where it left off.",
+        "deleteData": "Also delete its local data: history, log lines, error groups and alerts",
+        "cancel": "Cancel",
+        "confirm": "Stop watching"
+      },
+      "deleteData": {
+        "menu": "Delete local data…",
+        "title": "Delete {server}’s local data?",
+        "message": "Its history, log lines, error groups and alerts are deleted from this computer. Watching goes on from empty. Nothing on the server changes.",
+        "confirm": "Delete data"
+      },
+      "tabs": {
+        "label": "The server’s pages",
+        "health": "Health",
+        "services": "Services",
+        "logs": "Logs",
+        "errors": "Errors",
+        "updates": "Updates"
+      },
+      "strip": {
+        "kernel": "A new kernel is installed. Reboot {server} to load it.",
+        "hostKey": "{server}’s host key changed. {brand} stopped connecting.",
+        "signIn": "{server} asks for a password or a code, so it’s only checked while you’re here.",
+        "unreachable": "Can’t reach {server}.",
+        "gap": {
+          "admGroup": "Can’t read some logs | Can’t read 1 log: {login} isn’t in the adm group | Can’t read {count} logs: {login} isn’t in the adm group",
+          "journalGroup": "Can’t read the journal | Can’t read the journal: {login} isn’t in the systemd-journal group | Can’t read the journal: {login} isn’t in the systemd-journal group",
+          "sudo": "Some checks need sudo without a password | 1 check needs sudo without a password | {count} checks need sudo without a password",
+          "docker": "{login} can’t read Docker’s containers",
+          "supervisor": "{login} can’t read Supervisor’s programs",
+          "appFiles": "{login} can’t read the app’s logs",
+          "envUnreadable": "{login} can’t read the app’s .env, so its values aren’t masked on the server",
+          "needrestartOld": "needrestart is older than 3.8, so it isn’t run as root: services on old libraries go unread"
+        },
+        "seeUpdates": "See updates",
+        "seeServices": "See services",
+        "openAlert": "Open the alert",
+        "howToFix": "How to fix",
+        "reviewHostKey": "Review host key",
+        "signInAndCheck": "Sign in and check",
+        "tryAgain": "Try again"
+      }
+    },
+    "health": {
+      "tile": {
+        "cpu": "CPU · no cores | CPU · 1 core | CPU · {count} cores",
+        "cpuSteal": "CPU · {cores} cores · steal {steal}",
+        "memory": "Memory · {used} of {total}",
+        "disk": "Disk {mount} · {free} free",
+        "diskNone": "Disk",
+        "load": "Load per core"
+      },
+      "history": "History",
+      "showTable": "Show as table",
+      "showCharts": "Show as charts",
+      "rangeLabel": "Range",
+      "range": {
+        "1h": "1 h",
+        "24h": "24 h",
+        "7d": "7 d",
+        "30d": "30 d"
+      },
+      "chart": {
+        "cpu": "CPU",
+        "memory": "Memory",
+        "load": "Load per core",
+        "requests": "Requests a minute",
+        "errors5xx": "5xx responses an hour",
+        "network": "Network"
+      },
+      "mbit": "{value} Mbit/s",
+      "gap": {
+        "notChecked": "{brand} was closed",
+        "unreachable": "Unreachable"
+      },
+      "now": "now",
+      "time": "Time",
+      "value": "Value",
+      "gapsInTable": "No gap | Times with no value are 1 gap: {brand} was closed or the server couldn’t be reached. | Times with no value are {count} gaps: {brand} was closed or the server couldn’t be reached.",
+      "disks": "Disks",
+      "diskLine": "{free} free · inodes {inodes}",
+      "processes": "Top processes",
+      "process": "Process",
+      "cpu": "CPU",
+      "memory": "Memory",
+      "fact": {
+        "kernel": "kernel {kernel}",
+        "cores": "no cores | 1 core | {count} cores",
+        "memory": "{memory} memory",
+        "inSync": "clock in sync",
+        "notInSync": "clock not in sync"
+      }
+    },
+    "services": {
+      "none": "No service read yet.",
+      "group": {
+        "web": "Web",
+        "data": "Data",
+        "workers": "Workers",
+        "containers": "Containers",
+        "other": "Timers and other units"
+      },
+      "supervisor": "Supervisor",
+      "docker": "Docker",
+      "restarted": "not restarted | restarted once | restarted {count}×",
+      "pinned": "Pinned",
+      "pinUnit": "Pin a unit…",
+      "pinTitle": "Pin a unit",
+      "pinLabel": "A systemd unit, such as cron.service",
+      "pinConfirm": "Pin",
+      "pinInvalid": "“{unit}” isn’t a systemd unit name",
+      "unpin": "Unpin",
+      "folded": "No other unit | 1 other unit is running | {count} other units are running",
+      "showAll": "Show all",
+      "showFewer": "Show fewer",
+      "showLogs": "Show logs",
+      "noLogs": "No log source belongs to this service",
+      "state": {
+        "running": "Running",
+        "stopped": "Stopped",
+        "failed": "Failed",
+        "restarting": "Restarting",
+        "unknown": "Not read yet"
+      },
+      "kind": {
+        "systemd": "A systemd service",
+        "timer": "A systemd timer",
+        "supervisor": "A Supervisor program",
+        "docker": "A Docker container"
+      },
+      "detail": {
+        "state": "State",
+        "unit": "Unit",
+        "since": "Since",
+        "restarts": "Restarts",
+        "memory": "Memory",
+        "lastRun": "Last run",
+        "watched": "Watched"
+      },
+      "lastResult": {
+        "success": "Succeeded",
+        "failed": "Failed"
+      },
+      "watchedYes": "Yes: down after two failed checks in a row",
+      "watchedNo": "No: listed only",
+      "unknown": "—"
+    },
+    "logs": {
+      "sources": "Sources",
+      "noAccess": "No access",
+      "more": "More",
+      "reason": {
+        "missing": "The file isn’t there.",
+        "admGroup": "{login} can’t read {path}. Add it to the adm group:",
+        "journalGroup": "{login} can’t read the journal. Add it to the systemd-journal group:",
+        "sudoRequired": "Reading {path} needs sudo without a password.",
+        "unsafeLogPath": "{path} isn’t a log file {applet.monitor} reads.",
+        "unusualPath": "{path} is in an unusual place, so {applet.monitor} doesn’t read it.",
+        "unreadable": "{login} can’t read {path}."
+      },
+      "copyFix": "Copy the command",
+      "copied": "Copied",
+      "addFile": "Add a file…",
+      "addTitle": "Add a log file",
+      "addLabel": "Its full path on the server, read as the login",
+      "addConfirm": "Add",
+      "addRefused": "{path} can’t be added: use a full path to a log file",
+      "lines": "Log lines",
+      "search": "Search the logs",
+      "searchPlaceholder": "Search the logs",
+      "levels": "Levels",
+      "level": {
+        "all": "All",
+        "errors": "Errors",
+        "warnings": "Warnings",
+        "info": "Info"
+      },
+      "levelWord": {
+        "debug": "Debug",
+        "info": "Info",
+        "warning": "Warning",
+        "error": "Error",
+        "critical": "Critical"
+      },
+      "range": "Time range",
+      "rangeOption": {
+        "1h": "Last hour",
+        "24h": "Last 24 hours",
+        "7d": "Last 7 days"
+      },
+      "live": "Live",
+      "liveOn": "Live",
+      "liveOff": "Paused",
+      "filteredTo": "All sources | Showing 1 source | Showing {count} sources",
+      "nothing": "No lines match.",
+      "openGroup": "Open error group",
+      "copy": "Copy",
+      "showMore": "Show more"
+    },
+    "errors": {
+      "list": "Error groups",
+      "statusLabel": "Status",
+      "status": {
+        "open": "Open {count}",
+        "resolved": "Resolved {count}",
+        "ignored": "Ignored {count}"
+      },
+      "sortLabel": "Sort",
+      "sort": {
+        "lastSeen": "Last seen",
+        "count": "Count",
+        "firstSeen": "First seen"
+      },
+      "noneHere": "No group here.",
+      "kind": {
+        "nginxAccess": "nginx access",
+        "nginxError": "nginx error",
+        "phpFpm": "PHP-FPM",
+        "laravel": "laravel",
+        "mysql": "MySQL",
+        "postgresql": "PostgreSQL",
+        "redis": "Redis",
+        "journal": "journal",
+        "auth": "auth.log",
+        "supervisor": "Supervisor",
+        "worker": "worker",
+        "docker": "Docker",
+        "generic": "log"
+      },
+      "badge": {
+        "new": "New",
+        "regressed": "Regressed",
+        "resolved": "Resolved",
+        "ignored": "Ignored"
+      },
+      "seen": "last {last} · first {first}",
+      "more": "More for this group",
+      "ignore": "Ignore",
+      "copy": "Copy",
+      "copied": "Copied",
+      "resolve": "Resolve",
+      "reopen": "Reopen",
+      "events": "{count} events · first {first} · last {last}",
+      "release": "release {release}",
+      "hourly": "Events an hour",
+      "hourlyLabel": "{count} events in the last 24 hours",
+      "dayAgo": "24 hours ago",
+      "sample": "Sample · {time}",
+      "stack": "Stack trace",
+      "openInEditor": "Open in editor",
+      "moreFrames": "+ {count} more frames"
+    },
+    "updates": {
+      "notRead": "No updates read yet.",
+      "tile": {
+        "security": "Security updates",
+        "other": "Other updates",
+        "kernel": "Kernel running",
+        "automatic": "Automatic updates",
+        "automaticRan": "Automatic updates · ran {date}"
+      },
+      "on": "On",
+      "off": "Off",
+      "turnOn": "Turn on…",
+      "kernelState": {
+        "reboot": "Reboot to load",
+        "pending": "Update pending",
+        "upToDate": "Up to date"
+      },
+      "security": "Security updates",
+      "to": "to",
+      "waiting": "waiting today | waiting 1 day | waiting {count} days",
+      "copyCommand": "Copy command",
+      "copied": "Command copied",
+      "otherCount": "Other updates ({count})",
+      "phased": "phased",
+      "kernel": "Kernel",
+      "running": "Running",
+      "installed": "Installed",
+      "pending": "Pending",
+      "noneWord": "None",
+      "reboot": "Reboot",
+      "required": "Required",
+      "notRequired": "Not needed",
+      "askedBy": "Asked by",
+      "livepatch": "Livepatch",
+      "livepatchState": {
+        "active": "Active",
+        "inactive": "Inactive"
+      },
+      "oldLibraries": "Services running old libraries",
+      "noOldLibraries": "No service runs an old library.",
+      "needrestartMissing": "needrestart isn’t installed, so this isn’t known.",
+      "fromNeedrestart": "From needrestart",
+      "listsUpdated": "Package lists updated {ago}",
+      "needrestartOld": "needrestart is older than 3.8 (CVE-2024-48990), so {brand} doesn’t run it as root and this isn’t known. Upgrade it:"
+    },
+    "alert": {
+      "missing": "This alert is gone: its data was deleted.",
+      "back": "← {server}",
+      "line": "{server} · open {open} · changed {changed}",
+      "state": {
+        "snoozed": "Snoozed",
+        "resolved": "Resolved",
+        "firing": "Firing"
+      },
+      "snooze": "Snooze",
+      "snoozeFor": {
+        "hour": "For an hour",
+        "day": "For a day",
+        "week": "For a week"
+      },
+      "found": "What the check found",
+      "server": "Server",
+      "runningKernel": "Running kernel",
+      "installedKernel": "Installed kernel",
+      "askedBy": "Reboot asked by",
+      "oldLibraries": "Old libraries in use",
+      "subject": "About",
+      "history": "History",
+      "resolved": "Resolved",
+      "snoozedUntil": "Snoozed until",
+      "changed": "Last changed",
+      "opened": "Opened, notification sent",
+      "openedMuted": "Opened while muted, nothing sent",
+      "rule": "The rule",
+      "ruleOn": "On for {server}",
+      "ruleOff": "Off in Settings",
+      "ruleReminder": "On for {server} | On for {server} · a reminder every day | On for {server} · a reminder every {count} days"
+    },
+    "mute": {
+      "title": "Mute {server}’s notifications",
+      "description": "Alerts are still kept and shown, marked Muted. Nothing is notified until the mute ends.",
+      "for": "For how long",
+      "choice": {
+        "hour": "For an hour",
+        "day": "For a day",
+        "week": "For a week",
+        "forever": "Until I unmute it"
+      },
+      "unmute": "Unmute",
+      "cancel": "Cancel",
+      "confirm": "Mute"
+    },
+    "login": {
+      "title": "Switch {server}’s login",
+      "description": "Read the server through another saved record of the same machine, such as one in the adm group, to read more logs.",
+      "label": "Login",
+      "none": "No other saved record reaches {server}. Save one in Settings → Servers with the same host.",
+      "cancel": "Cancel",
+      "confirm": "Switch"
+    },
+    "empty": {
+      "noErrors": {
+        "title": "No errors in the last 7 days."
+      },
+      "noLogs": {
+        "title": "{login} can’t read this server’s logs."
+      },
+      "upToDate": {
+        "title": "Everything is up to date."
+      }
+    }
+  }
+}

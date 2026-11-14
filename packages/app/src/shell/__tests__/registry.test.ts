@@ -189,6 +189,13 @@ describe('the feature registry', () => {
   });
 
   it('discovers every applet', () => {
-    expect(discoverApplets().map((a) => a.id)).toEqual(['code', 'database', 'deploy', 'review', 'sites']);
+    expect(discoverApplets().map((a) => a.id)).toEqual([
+      'code',
+      'database',
+      'deploy',
+      'monitor',
+      'review',
+      'sites',
+    ]);
   });
 });

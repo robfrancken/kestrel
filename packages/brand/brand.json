@@ -24,6 +24,10 @@
     "review": {
       "name": "Airlock",
       "descriptor": "Test & approve"
+    },
+    "monitor": {
+      "name": "Pulsar",
+      "descriptor": "Health & security"
     }
   },
   "icon": {

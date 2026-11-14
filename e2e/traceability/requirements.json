@@ -1692,5 +1692,245 @@
     "area": "Cloud connections",
     "title": "Test connection shows the tunnel and token steps, with each failure's hint",
     "text": "Test connection shows the tunnel and token steps, with each cloud failure's reason and hint. (v2, [WP 5.19](wp/5.19-cloud-tunnels.md))"
+  },
+  {
+    "id": "MON-1",
+    "area": "Monitor",
+    "title": "`monitor` appears in the sidebar",
+    "text": "`monitor` appears in the sidebar. Its overview lists the watched Servers; with a Project open, only those linked to its environments, grouped by environment."
+  },
+  {
+    "id": "MON-2",
+    "area": "Monitor",
+    "title": "Watching is opt-in, per machine",
+    "text": "Watching is opt-in, per machine. Two Server records of the same machine are watched once, through the login the user picks. Stop watching ends every check and offers to delete the server's local data."
+  },
+  {
+    "id": "MON-3",
+    "area": "Monitor",
+    "title": "Checks run over `servers.open`, install nothing, and never prompt in the background",
+    "text": "Checks run over `servers.open`, install nothing, and never prompt in the background. A check that would prompt marks the server `needsSignIn`. A changed host key marks it `hostKeyChanged` and stops every check until the user acts."
+  },
+  {
+    "id": "MON-4",
+    "area": "Monitor",
+    "title": "Health is sampled every 60 s while a window shows the server and every 5 min otherwise, stored with rollups and retention",
+    "text": "Health is sampled every 60 s while a window shows the server and every 5 min otherwise, stored with rollups and retention (§4.12). Gaps show as gaps, never interpolated."
+  },
+  {
+    "id": "MON-5",
+    "area": "Monitor",
+    "title": "The overview shows every watched server's state and key numbers",
+    "text": "The overview shows every watched server's state and key numbers. A server's Health tab shows stat tiles, sparklines and charts by range."
+  },
+  {
+    "id": "MON-6",
+    "area": "Monitor",
+    "title": "Services",
+    "text": "Services: systemd units (known, failed and pinned), Supervisor programs and Docker containers where readable, with state, since and restarts. A watched service is down after two failed checks in a row. Any unit can be pinned."
+  },
+  {
+    "id": "MON-7",
+    "area": "Monitor",
+    "title": "Log sources are discovered per service",
+    "text": "Log sources are discovered per service. Each is available, or names why not and its fix. Sources can be turned off, and a file source added by path (read as the login only, never as root)."
+  },
+  {
+    "id": "MON-8",
+    "area": "Monitor",
+    "title": "Reads are incremental",
+    "text": "Reads are incremental: byte offset and inode per file, a cursor for the journal, a time for Docker. Rotation is followed. Each read has a byte budget; skipped bytes are counted. A new source starts with its last 256 KiB, and that backfill never notifies."
+  },
+  {
+    "id": "MON-9",
+    "area": "Monitor",
+    "title": "Parsers for nginx access and error, PHP-FPM, Laravel and Monolog",
+    "text": "Parsers for nginx access and error, PHP-FPM, Laravel and Monolog (multi-line), MySQL and MariaDB error logs, PostgreSQL, Redis, the systemd journal, auth.log and sshd, Supervisor and queue workers, and Docker, with a generic fallback. Each has golden fixtures."
+  },
+  {
+    "id": "MON-10",
+    "area": "Monitor",
+    "title": "Lines are redacted before storage",
+    "text": "Lines are redacted before storage: the shared redactor, the app's `.env` values masked on the server, SQL literals removed, secret-looking query values removed, control characters stripped, lines capped."
+  },
+  {
+    "id": "MON-11",
+    "area": "Monitor",
+    "title": "Logs are stored locally with a retention in days and MiB per server, searchable",
+    "text": "Logs are stored locally with a retention in days and MiB per server, searchable (full text), filterable by source, level and time, and followed live while the tab is open."
+  },
+  {
+    "id": "MON-12",
+    "area": "Monitor",
+    "title": "Error lines are grouped by fingerprint",
+    "text": "Error lines are grouped by fingerprint: count, hourly counts, first and last seen, the release seen, a redacted sample; open, resolved or ignored; a resolved group that recurs is marked regressed."
+  },
+  {
+    "id": "MON-13",
+    "area": "Monitor",
+    "title": "Pending updates",
+    "text": "Pending updates (apt, and dnf on the RHEL family) with the security flag, origin, phasing, holds, how fresh the package lists are, and when each security update was first seen pending."
+  },
+  {
+    "id": "MON-14",
+    "area": "Monitor",
+    "title": "The kernel",
+    "text": "The kernel: running, newest installed, newer one pending; reboot-required with the packages that asked; services needrestart lists; Livepatch where present."
+  },
+  {
+    "id": "MON-15",
+    "area": "Monitor",
+    "title": "Unattended-upgrades",
+    "text": "Unattended-upgrades: installed, switched on, last run and its outcome. Its fix opens {applet.deploy}'s Provision tab with the `unattendedUpgrades` module set."
+  },
+  {
+    "id": "MON-16",
+    "area": "Monitor",
+    "title": "Phase 1 rules",
+    "text": "Phase 1 rules (§4.11) open, escalate and resolve alerts, with debounce, dedupe, snooze, mute per server and a rate limit. Notifications go through the shell and the OS and link to the alert."
+  },
+  {
+    "id": "MON-17",
+    "area": "Monitor",
+    "title": "Every remote command comes from a named builder; every inserted value is quoted; every value read from a server is checked against its pattern before it goes into another command; output is bounded, framed and parsed strictly, and rendered as text",
+    "text": "Every remote command comes from a named builder; every inserted value is quoted; every value read from a server is checked against its pattern before it goes into another command; output is bounded, framed and parsed strictly, and rendered as text."
+  },
+  {
+    "id": "MON-18",
+    "area": "Monitor",
+    "title": "Access is reported per check",
+    "text": "Access is reported per check. Root reads use `sudo -n -- <argv>` only when the login already has passwordless sudo, and only through the shared safe-read check. The page warns before granting groups to the app's own user."
+  },
+  {
+    "id": "MON-19",
+    "area": "Monitor",
+    "title": "Monitoring never makes the core stall",
+    "text": "Monitoring never makes the core stall: no task over 50 ms from monitoring work, store writes batched, server-side reads run under `nice` and `ionice`."
+  },
+  {
+    "id": "MON-20",
+    "area": "Monitor",
+    "title": "Vulnerability and end-of-life data are opt-in, one setting each",
+    "text": "Vulnerability and end-of-life data are opt-in, one setting each. When on, only `api.osv.dev` and `endoflife.date` are reached, listed in the ledger under `monitor`, and only public packages' ecosystem, name and version are sent. When off, no request is made.",
+    "phase": 2
+  },
+  {
+    "id": "MON-21",
+    "area": "Monitor",
+    "title": "Inventory",
+    "text": "Inventory: OS packages; the live release's `vendor/composer/installed.json` (else `composer.lock`), `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, then the PyPI, RubyGems, Go and Cargo lockfiles; the same files from the local Project. A private package is listed but never sent.",
+    "phase": 2
+  },
+  {
+    "id": "MON-22",
+    "area": "Monitor",
+    "title": "Matching through OSV with a local cache",
+    "text": "Matching through OSV with a local cache. Severity from the distro's own rating, CVSS 4.0 or 3.x computed from the vector, or GitHub's rating. Records deduped by alias. The fixed version, and whether a pending update already installs it.",
+    "phase": 2
+  },
+  {
+    "id": "MON-23",
+    "area": "Monitor",
+    "title": "A scan runs daily and on demand",
+    "text": "A scan runs daily and on demand. Vulnerability data refreshes daily. Offline, the last data is used and its age shown. A new live release triggers a lockfile rescan.",
+    "phase": 2
+  },
+  {
+    "id": "MON-24",
+    "area": "Monitor",
+    "title": "A finding can be ignored with a reason and an end date, on this computer or for the team through the project file's `monitor` key",
+    "text": "A finding can be ignored with a reason and an end date, on this computer or for the team through the project file's `monitor` key.",
+    "phase": 2
+  },
+  {
+    "id": "MON-25",
+    "area": "Monitor",
+    "title": "End of life for the OS release, PHP, Node, nginx, MySQL, MariaDB, PostgreSQL, Redis and Laravel",
+    "text": "End of life for the OS release, PHP, Node, nginx, MySQL, MariaDB, PostgreSQL, Redis and Laravel. A distro-built package follows the OS release's support; one from a PPA or upstream follows upstream.",
+    "phase": 2
+  },
+  {
+    "id": "MON-26",
+    "area": "Monitor",
+    "title": "Hardening checks",
+    "text": "Hardening checks (§4.8), each with a severity and a fix through {applet.deploy}'s provisioning or a how-to. Debug mode reads only `APP_ENV` and `APP_DEBUG`, on the server.",
+    "phase": 2
+  },
+  {
+    "id": "MON-27",
+    "area": "Monitor",
+    "title": "The certificates nginx serves are read on the server, for each TLS server name",
+    "text": "The certificates nginx serves are read on the server, for each TLS server name: expiry, issuer, names, and the renewal timer's state.",
+    "phase": 2
+  },
+  {
+    "id": "MON-28",
+    "area": "Monitor",
+    "title": "Phase 2 rules",
+    "text": "Phase 2 rules: critical or high vulnerability, certificate expiring within 14 days, end-of-life runtime, new high hardening finding.",
+    "phase": 2
+  },
+  {
+    "id": "MON-29",
+    "area": "Monitor",
+    "title": "{applet.deploy}'s provisioning gains a `monitorAccess` module",
+    "text": "{applet.deploy}'s provisioning gains a `monitorAccess` module: a key-only `<exe>-monitor` user in `adm` and `systemd-journal`, `/etc/sudoers.d/<exe>-monitor` allowing one read helper, and the helper's sources file, all managed files with drift.",
+    "phase": 2
+  },
+  {
+    "id": "MON-30",
+    "area": "Monitor",
+    "title": "One home",
+    "text": "One home: {applet.deploy}'s Audit tab and target Logs sub-tab become links to {applet.monitor}. The audit and the log reader are shared core. `deploy.audit.*` and `deploy.logs.*` stay served.",
+    "phase": 2
+  },
+  {
+    "id": "MON-31",
+    "area": "Monitor",
+    "title": "Logs and Errors show deploy markers and the release an error group was first and last seen in",
+    "text": "Logs and Errors show deploy markers and the release an error group was first and last seen in.",
+    "phase": 2
+  },
+  {
+    "id": "MON-32",
+    "area": "Monitor",
+    "title": "**Apply security updates:** a plan with the exact `package=version` list from a simulation, whose hash the approval covers at the `provision` rung",
+    "text": "**Apply security updates:** a plan with the exact `package=version` list from a simulation, whose hash the approval covers at the `provision` rung (typed on production). It runs as a job in {applet.deploy}'s engine, planned again just before it runs, with versions pinned and local config files kept. Never automatic.",
+    "phase": 3
+  },
+  {
+    "id": "MON-33",
+    "area": "Monitor",
+    "title": "**Reboot:** its own plan and approval",
+    "text": "**Reboot:** its own plan and approval. It is scheduled a minute ahead and can be cancelled. {brand} waits for the server to come back and checks the kernel and the watched services.",
+    "phase": 3
+  },
+  {
+    "id": "MON-34",
+    "area": "Monitor",
+    "title": "**Restart services** that needrestart lists, at the `execute` rung",
+    "text": "**Restart services** that needrestart lists, at the `execute` rung.",
+    "phase": 3
+  },
+  {
+    "id": "MON-35",
+    "area": "Monitor",
+    "title": "**The watcher:** a systemd timer installed through a change set",
+    "text": "**The watcher:** a systemd timer installed through a change set. It runs as the monitor login, never root, from an approved config, and keeps a sample buffer that the app backfills on connect.",
+    "phase": 3
+  },
+  {
+    "id": "MON-36",
+    "area": "Monitor",
+    "title": "**Alert channels:** a webhook",
+    "text": "**Alert channels:** a webhook (https only, the URL kept secret as heartbeat URLs are) and the server's own `sendmail`. Payloads carry facts only, never log lines.",
+    "phase": 3
+  },
+  {
+    "id": "MON-37",
+    "area": "Monitor",
+    "title": "The app and the watcher never alert twice for the same thing",
+    "text": "The app and the watcher never alert twice for the same thing. The app shows what the watcher sent, and when.",
+    "phase": 3
   }
 ]

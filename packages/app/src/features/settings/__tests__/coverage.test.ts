@@ -13,23 +13,6 @@ const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
   'labs.projects': 'on by default since C1b and still listed in no section: no toggle for the Projects UI',
   'protection.confirmTags':
     'retired by 11.3 (suite principles F3), migrated into safety.ladder; kept so old settings files load',
-  'monitor.focusedSeconds':
-    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
-  'monitor.backgroundMinutes':
-    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
-  'monitor.concurrency':
-    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
-  'monitor.maxSessions':
-    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
-  'monitor.logs.retentionDays':
-    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
-  'monitor.logs.maxMiB':
-    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
-  'monitor.logs.accessLines':
-    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
-  'monitor.notifications.perServerPerHour':
-    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
-  'monitor.rules': 'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
   'monitor.vulnerabilityData':
     'the monitor applet’s Phase 2 settings arrive with WP 16.15 (monitor applet design §5.4)',
   'monitor.endOfLifeData':

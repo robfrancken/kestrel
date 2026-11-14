@@ -1,0 +1,49 @@
+{
+  "monitor": {
+    "title": "{applet.monitor.title}",
+    "fullTitle": "{brand} {applet.monitor}",
+    "state": {
+      "checking": "Checking",
+      "ok": "Healthy",
+      "attention": "Needs you",
+      "problem": "Problem",
+      "unreachable": "Unreachable",
+      "needsSignIn": "Sign in needed",
+      "hostKeyChanged": "Host key changed",
+      "muted": "Muted"
+    },
+    "severity": {
+      "critical": "Critical",
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low",
+      "info": "Info"
+    },
+    "age": {
+      "seconds": "just now | 1 s ago | {count} s ago",
+      "now": "just now",
+      "yesterday": "yesterday",
+      "forMinutes": "for under a minute | for 1 minute | for {count} minutes",
+      "forHours": "for 0 hours | for 1 hour | for {count} hours",
+      "forDays": "for 0 days | for 1 day | for {count} days"
+    },
+    "environment": {
+      "production": "Production",
+      "staging": "Staging",
+      "development": "Development",
+      "local": "Local"
+    },
+    "rule": {
+      "securityUpdates": "Security updates",
+      "kernel": "Kernel and reboot",
+      "serviceDown": "A service is down",
+      "unreachable": "Can’t reach the server",
+      "hostKeyChanged": "The host key changed",
+      "errorSpike": "A spike in errors",
+      "newErrorGroup": "A new kind of error",
+      "disk": "A disk is filling up",
+      "memory": "Memory is low",
+      "newLoginAddress": "A login from a new address"
+    }
+  }
+}

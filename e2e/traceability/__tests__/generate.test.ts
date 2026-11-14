@@ -49,6 +49,19 @@ describe('extractRequirements', () => {
 describe('extractAppletRequirements', () => {
   const requirements = extractAppletRequirements(fixture('applet.md'), 'sites');
 
+  it('reads an applet whose IDs have a prefix of their own, as the monitor’s MON-1…', () => {
+    const markdown = '| Id | Requirement |\n|---|---|\n| MON-1 | The overview lists the watched Servers. |\n';
+    expect(extractAppletRequirements(markdown, 'monitor', 'MON')).toEqual([
+      {
+        id: 'MON-1',
+        area: 'Monitor',
+        title: 'The overview lists the watched Servers',
+        text: 'The overview lists the watched Servers.',
+      },
+    ]);
+    expect(extractAppletRequirements(markdown, 'monitor')).toEqual([]);
+  });
+
   it('lists the applet’s own bullets, table rows and phase lists, in order, and no mention or other area’s id', () => {
     expect(requirements.map((r) => r.id)).toEqual([
       'SITES-1',

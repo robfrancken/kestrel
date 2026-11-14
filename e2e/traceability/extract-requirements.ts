@@ -4,7 +4,8 @@ import { pathToFileURL } from 'node:url';
 
 // Extracts the requirement IDs from the specs (WP 3.2). From the suite's 00-product.md: the bullets of §4
 // (`- **CONN-1** …`) and the budget rows of §6 (`| PERF-1 | … |`). From each applet design
-// (`2026-10-20-<applet>-applet-design.md`): the IDs named after the applet (`SITES-1`, `DEPLOY-1`…) where the spec
+// (`2026-10-20-<applet>-applet-design.md`, the monitor's `2026-11-14-monitor-applet-design.md`): the IDs named after
+// the applet (`SITES-1`, `DEPLOY-1`…, or its own prefix: the monitor's are `MON-1`…) where the spec
 // defines them, as bullets (`- **SITES-1** …`), two-column table rows (`| DEPLOY-1 | … |`) or a phase's list
 // (`Phase 2: **SITES-8** run branch; …`), each with the phase it sits under. The spec folder isn't in git, so the result
 // is committed as requirements.json and kept in sync by hand:
@@ -27,14 +28,17 @@ export const SPECS_DIR = 'docs/superpowers/specs';
 export interface RequirementSources {
   /** The suite's 00-product.md. */
   suite: string;
-  /** Each applet's design, by applet id. */
-  applets: { id: string; file: string }[];
+  /** Each applet's design, by applet id, with its IDs' prefix when that isn't the id in capitals. */
+  applets: { id: string; file: string; prefix?: string }[];
 }
 
 /** The specs the requirements come from, relative to the specs folder. */
 export const SOURCES: RequirementSources = {
   suite: '2026-09-30-suite/00-product.md',
-  applets: ['sites', 'review', 'deploy'].map((id) => ({ id, file: `2026-10-20-${id}-applet-design.md` })),
+  applets: [
+    ...['sites', 'review', 'deploy'].map((id) => ({ id, file: `2026-10-20-${id}-applet-design.md` })),
+    { id: 'monitor', file: '2026-11-14-monitor-applet-design.md', prefix: 'MON' },
+  ],
 };
 export const REQUIREMENTS_FILE = path.join(import.meta.dirname, 'requirements.json');
 
@@ -78,12 +82,17 @@ export function extractRequirements(markdown: string): Requirement[] {
 const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 /**
- * An applet design's own requirements, in order: IDs prefixed with the applet's id in capitals, where a bullet, a
- * two-column table row or a `Phase <n>:` list defines them. A mention elsewhere (prose, a code block, a wider table)
- * is a reference. The phase is the latest `Phase <n>` heading or list; a heading without one goes back to the first.
+ * An applet design's own requirements, in order: IDs prefixed with `prefix` (the applet's id in capitals unless said),
+ * where a bullet, a two-column table row or a `Phase <n>:` list defines them. A mention elsewhere (prose, a code block,
+ * a wider table) is a reference. The phase is the latest `Phase <n>` heading or list; a heading without one goes back
+ * to the first.
  */
-export function extractAppletRequirements(markdown: string, applet: string): Requirement[] {
-  const id = `${applet.toUpperCase()}-\\d+`;
+export function extractAppletRequirements(
+  markdown: string,
+  applet: string,
+  prefix = applet.toUpperCase(),
+): Requirement[] {
+  const id = `${prefix}-\\d+`;
   const bullet = new RegExp(`^- \\*\\*(${id})\\*\\*\\s+(.+)$`);
   const row = new RegExp(`^\\|\\s*(${id})\\s*\\|\\s*([^|]+?)\\s*\\|\\s*$`);
   const listed = new RegExp(`\\*\\*(${id})\\*\\*\\s+([^;]+?)\\s*(?:;|\\.?$)`, 'g');
@@ -124,7 +133,9 @@ export function extractAllRequirements(
 ): Requirement[] {
   const requirements = [
     ...extractRequirements(read(sources.suite)),
-    ...sources.applets.flatMap((applet) => extractAppletRequirements(read(applet.file), applet.id)),
+    ...sources.applets.flatMap((applet) =>
+      extractAppletRequirements(read(applet.file), applet.id, applet.prefix),
+    ),
   ];
   const seen = new Set<string>();
   for (const { id } of requirements) {
