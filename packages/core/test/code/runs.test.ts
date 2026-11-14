@@ -151,7 +151,7 @@ describe('code runs', () => {
       process.out('Error: crun: chdir to `/srv/shop`: No such file or directory\n', 'stderr');
       process.exit(exit);
       expect(await t.finished(runId)).toMatchObject({ outcome: 'failed' });
-      const statuses = t.eventsOf(runId).filter((event) => event.type === 'status');
+      const statuses = t.runEventsOf(runId).filter((event) => event.type === 'status');
       expect(statuses, `exit ${exit}`).toEqual(status === null ? [] : [status]);
     }
   });

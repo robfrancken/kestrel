@@ -101,6 +101,7 @@ describe.skipIf(!ready)('a Kubernetes tunnel against kind (needs kind, kubectl a
         'connections.ssmPluginPath': '',
         'connections.kubectlPath': '',
         'connections.azCliPath': '',
+        'connections.cloudSqlProxyPath': '',
       }),
     );
     if (!launch) throw new Error('kubectl was not found');

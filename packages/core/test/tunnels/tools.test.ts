@@ -33,6 +33,7 @@ const NO_SETTINGS: CloudSettings = {
   'connections.ssmPluginPath': '',
   'connections.kubectlPath': '',
   'connections.azCliPath': '',
+  'connections.cloudSqlProxyPath': '',
 };
 
 const posix = (files: string[], patch: Partial<CloudToolSearch> = {}): CloudToolSearch => ({
