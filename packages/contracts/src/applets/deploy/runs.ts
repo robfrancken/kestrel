@@ -9,16 +9,9 @@ import {
   type ReleaseGateResult,
   type ReleaseGateState,
 } from '#contracts/gates';
-import {
-  Sha256HexSchema,
-  RungSchema,
-  RungSourceSchema,
-  TeamOriginSchema,
-  type Rung,
-  type RungSource,
-  type TeamOrigin,
-} from '#contracts/protection';
+import { Sha256HexSchema } from '#contracts/protection';
 import { SafetyReasonSchema, type SafetyReason } from '#contracts/safety';
+import { DeployRungInfoSchema, type DeployRungInfo } from '#contracts/server-changes/operations';
 import { utf8Text } from '#contracts/text';
 import { DEPLOY_SERVERS_MAX, DeployStrategySchema, type DeployStrategy } from './recipe';
 
@@ -121,12 +114,6 @@ export type DeployWarning =
   | 'gateNotMet'; // a `required` release gate isn't approved (WP 15.8)
 
 /** The effective `deploy` rung for the run's environment, and where it came from. */
-export interface DeployRungInfo {
-  rung: Rung;
-  source: RungSource;
-  team: TeamOrigin | null;
-}
-
 /** A step still to run, as the plan shows it: every command that runs after approval. */
 export interface DeployPlanStep {
   id: string;
@@ -394,12 +381,6 @@ export const DeployWarningSchema = z.enum([
   'migrationsNotUndone',
   'gateNotMet',
 ]);
-
-export const DeployRungInfoSchema = z.object({
-  rung: RungSchema,
-  source: RungSourceSchema,
-  team: TeamOriginSchema.nullable(),
-});
 
 export const DeployPlanStepSchema = z.object({
   id: DeployStepIdSchema,

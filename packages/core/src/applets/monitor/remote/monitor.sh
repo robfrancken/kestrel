@@ -178,11 +178,13 @@ mon_journal() {
 }
 
 # A window's whole lines: everything up to its last newline, and a last line over MON_CUT bytes, cut, though it has
-# none. The bytes it consumed go to stderr as `!<n>!`, a mark base64 never makes.
-MON_WINDOW='NR > 1 { print prev; used += length(prev) + 1 }
+# none. The bytes it consumed go to stderr as `!<n>!`, a mark base64 never makes. With `drop`, the window starts inside
+# a line (a first read's backfill, a skip): that piece is consumed but never sent, as the .env mask matches only whole
+# values (security review; the shared reader's LOGS_SKIP does the same).
+MON_WINDOW='NR > 1 { if (!(drop && NR == 2)) print prev; used += length(prev) + 1 }
 { prev = $0 }
 END {
-  if (prev != "" && length(prev) >= cut) { print prev; used += length(prev) }
+  if (prev != "" && length(prev) >= cut && !(drop && NR == 1)) { print prev; used += length(prev) }
   printf "!%d!", used > "/dev/stderr"
 }'
 
@@ -203,8 +205,9 @@ read_from() {
 }
 
 LEFT=0
-# window <id> <path> <inode> <start> <size> <max> <env> <root>: the bytes from <start>, at most <max> and what is left
-# of the budget, cut to whole lines, masked with the app's .env, as base64.
+# window <id> <path> <inode> <start> <size> <max> <env> <root> [drop]: the bytes from <start>, at most <max> and what is
+# left of the budget, cut to whole lines (the first dropped with `drop`: it starts inside a line), masked with the
+# app's .env, as base64.
 window() {
   local n=$(($5 - $4)) out used b64
   [ "$n" -le "$6" ] || n=$6
@@ -214,7 +217,7 @@ window() {
     return 0
   fi
   out=$({ read_from "$8" "$2" $(($4 + 1)) "$1" "$3" "$n" | { cat; echo; } |
-    awk -v cut="$MON_CUT" "$MON_WINDOW" 2>&3 | mask "$7" | base64 -w0; } 3>&1)
+    awk -v cut="$MON_CUT" -v drop="${9:-0}" "$MON_WINDOW" 2>&3 | mask "$7" | base64 -w0; } 3>&1)
   case "$out" in
     *!*!*)
       used=${out#*!}
@@ -308,7 +311,7 @@ stat_of() {
 # source_file <index>: one file source, from its offset, through a rotation or a truncation, within the budget.
 source_file() {
   local id=${MON_F_ID[$1]} path=${MON_F_PATH[$1]} root=${MON_F_ROOT[$1]} off=${MON_F_OFF[$1]} ino=${MON_F_INO[$1]}
-  local max=${MON_F_MAX[$1]} env=${MON_F_ENV[$1]} st st1 cur size behind
+  local max=${MON_F_MAX[$1]} env=${MON_F_ENV[$1]} st st1 cur size behind drop=0
   if [ "$root" = 1 ] && [ "$ROOT_OK" != 1 ]; then return 0; fi
   st=$(stat_of "$root" "$path")
   if [ -z "$st" ]; then
@@ -319,8 +322,9 @@ source_file() {
   size=${st#* }
   say fstat "$id" "$cur" "$size"
   if [ "${MON_F_NEW[$1]}" = 1 ]; then
-    # A first read is a backfill of the file's last MON_JUMP bytes.
+    # A first read is a backfill of the file's last MON_JUMP bytes, from inside a line when it starts past 0.
     off=$((size > MON_JUMP ? size - MON_JUMP : 0))
+    [ "$off" -eq 0 ] || drop=1
   elif [ -n "$ino" ] && [ "$ino" != "$cur" ]; then
     # Rotated: the rest of <path>.1 first when it is the file read so far, then the new file from its start.
     st1=$(stat_of "$root" "$path.1")
@@ -338,8 +342,9 @@ source_file() {
   if [ "$behind" -gt "$MON_BEHIND" ]; then
     say skip "$id" $((behind - MON_JUMP))
     off=$((size - MON_JUMP))
+    drop=1
   fi
-  window "$id" "$path" "$cur" "$off" "$size" "$max" "$env" "$root"
+  window "$id" "$path" "$cur" "$off" "$size" "$max" "$env" "$root" "$drop"
 }
 
 mon_docker_logs() {

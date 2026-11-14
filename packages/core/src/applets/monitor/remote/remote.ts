@@ -9,7 +9,7 @@ import { unreadLockfile } from '../inventory/parse';
 import { INVENTORY_FILE_MAX_BYTES, type InventoryFile } from '../inventory/types';
 import type { InventoryRead, MonitorRemote } from '../seams';
 import { accessRead, parseLogin } from './access';
-import { discoveryRead, parseDiscovery, type RootCheck } from './discover';
+import { discoveryRead, parseDiscovery, readsAsRoot, type RootCheck } from './discover';
 import { Framed } from './frame';
 import { parseHealth } from './health';
 import { appName, parseLockfileList, parseLockfileRead, parseOsPackages } from './inventory';
@@ -112,7 +112,7 @@ export function createMonitorRemote(): MonitorRemote {
 
     async cycle(input, signal) {
       const { session, access, budgetBytes, pinned } = input;
-      const plan = planCycle(input.sources);
+      const plan = planCycle(input.sources, access.privilege === 'root');
       const marker = newMarker();
       const output = await runRead(
         session,
@@ -186,8 +186,9 @@ export function createMonitorRemote(): MonitorRemote {
 
     async discover(session, apps, signal) {
       const { discovery, login } = await scan(session, apps, signal);
+      const rootLogin = login.login === 'root';
       const candidates = discovery.files
-        .filter((file) => file.exists && !file.readable && file.rootReadable)
+        .filter((file) => readsAsRoot(file, rootLogin))
         .map((file) => file.path);
       return discoveryRead(discovery, login, await rootCheck(session, candidates, login.helper, signal));
     },

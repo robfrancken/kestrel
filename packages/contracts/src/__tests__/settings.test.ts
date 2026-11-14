@@ -114,6 +114,7 @@ describe('settings (spec 02 §11)', () => {
         certificate: { enabled: true, days: 14, criticalDays: 3 },
         endOfLife: { enabled: true },
         hardening: { enabled: true },
+        rebootFailed: { enabled: true },
       },
       'monitor.vulnerabilityData': false,
       'monitor.endOfLifeData': false,

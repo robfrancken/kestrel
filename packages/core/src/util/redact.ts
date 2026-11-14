@@ -31,8 +31,11 @@ const AUTH_SCHEME = /\b(Bearer|Basic|Token)\s+(?![a-z]+(?![A-Za-z0-9._~+/=-]))[A
  * `eyJ-eyJ-…` is tried once, not at every `eyJ` in it (security review of #365: linear on a megabyte).
  */
 export const JWT = /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}/g;
-/** A key and its separator: `key=`, `key:`, `"key": ` or `'key': ` (a query string, a cookie, a log line, JSON). */
-const KEY = /(?<![A-Za-z0-9_.-])(["']?)([A-Za-z][A-Za-z0-9_.-]{0,63})\1\s{0,8}[:=]\s{0,8}/g;
+/**
+ * A key and its separator: `key=`, `key:`, `"key": `, `'key': ` or MySQL's `` `key` = `` (a query string, a cookie, a
+ * log line, JSON, a logged query).
+ */
+const KEY = /(?<![A-Za-z0-9_.-])(["'`]?)([A-Za-z][A-Za-z0-9_.-]{0,63})\1\s{0,8}[:=]\s{0,8}/g;
 /** The value after a key: quoted to its closing quote (or the line's end), else to a space or a delimiter. */
 const VALUE = /"(?:[^"\\\n]|\\.)*("?)|'(?:[^'\\\n]|\\.)*('?)|[^\s"'&,;}<>]+/y;
 /** A long run of base64 or hex with a digit in it: a token, a key, a hash. */

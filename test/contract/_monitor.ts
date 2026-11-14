@@ -70,3 +70,17 @@ export async function eventsDuring<E extends CoreEventName>(
   off();
   return seen;
 }
+
+/** Answers every confirm prompt this window gets, typed ones with their expected text; returns the unsubscribe. */
+export const answerConfirms = (core: CoreClient): (() => void) =>
+  core.on('prompt.request', (prompt) => {
+    if (prompt.kind === 'confirm')
+      void core.prompts.respond({
+        promptId: prompt.promptId,
+        response: {
+          kind: 'confirm',
+          confirmed: true,
+          ...(prompt.typed ? { typedText: prompt.typed.expected } : {}),
+        },
+      });
+  });

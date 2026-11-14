@@ -4,7 +4,8 @@ import { EnvironmentKeySchema, ENVIRONMENT_KEY_PATTERN } from '#contracts/projec
 import { RiskClassSchema, Sha256HexSchema } from '#contracts/protection';
 import { utf8Text } from '#contracts/text';
 import { DeploySshFingerprintSchema } from './env';
-import { DeployRecordIdSchema, DeployRungInfoSchema, DeployTimeSchema } from './runs';
+import { DeployRungInfoSchema } from '#contracts/server-changes/operations';
+import { DeployRecordIdSchema, DeployTimeSchema } from './runs';
 
 // Deploy Phase 4 plan §3.6 (2.36.0; DEPLOY-43): push-to-deploy through the user's own CI. The Server gets a deploy
 // script rendered from the approved recipe (the same stage script a {brand} deploy runs) and one key line whose

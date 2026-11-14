@@ -25,3 +25,15 @@ export function readLines(stream: Readable | null, onLine: (line: string) => voi
     pending = '';
   });
 }
+
+/** `text`'s lines, split at every line ending (`\r\n`, `\n`, a lone `\r`, U+2028, U+2029): no line keeps one. */
+export const splitLines = (text: string): string[] => text.split(/\r\n|[\n\r\u2028\u2029]/);
+
+/**
+ * `line` up to a `#` comment that starts it or follows whitespace. A linear search: a `(^|\s)#.*$` replace retries at
+ * every `#` and runs to the line's end each time on a line it can't match (security review of the monitor applet).
+ */
+export function withoutHashComment(line: string): string {
+  const at = line.search(/(?:^|\s)#/);
+  return at < 0 ? line : line.slice(0, at);
+}

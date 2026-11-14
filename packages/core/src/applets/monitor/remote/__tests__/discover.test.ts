@@ -152,6 +152,24 @@ describe('discovery', () => {
     });
   });
 
+  it('reads, for a root login, only root’s own logs and those through the safe-read check, never an app’s', () => {
+    const asRoot = scan('root', { nginx: true, laravel: true, env: true });
+    const read = discoveryRead(
+      parseDiscovery(asRoot, []),
+      { ...parseLogin(asRoot), login: 'root' },
+      check([
+        [ACCESS, null],
+        [ERRORS, 'unsafeLogPath'],
+      ]),
+    );
+    const of = (id: string) => read.sources.find((source) => source.id === id);
+    expect(of(ACCESS)).toMatchObject({ root: true, available: true, reason: null });
+    expect(of(ERRORS)).toMatchObject({ root: false, available: false, reason: 'unsafeLogPath' });
+    // An app's logs sit in folders the app's user owns: a link there could point at /etc/shadow.
+    for (const path of [LARAVEL, '/var/www/shop/storage/logs/worker.log'])
+      expect(of(path), path).toMatchObject({ root: false, available: false, reason: 'unsafeLogPath' });
+  });
+
   it('has no gaps for a root login, and lists an app from the server-apps seam with its release', () => {
     const rootScan = scan('root');
     const app = {

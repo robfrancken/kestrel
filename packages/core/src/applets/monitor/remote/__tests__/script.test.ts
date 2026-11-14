@@ -132,6 +132,22 @@ describe('the cycle’s plan', () => {
     expect(plan.refused).toEqual(['evil', 'up', 'app-as-root', `id${HOSTILE}`, 'journal:x', 'docker:evil']);
   });
 
+  it('refuses, for a root login, every file that isn’t one of root’s own: one a user added included', () => {
+    const plan = planCycle(
+      [
+        source('nginx', 'file', NGINX, { root: true }),
+        source('app', 'file', APP),
+        source('added', 'file', '/srv/shop/custom.log'),
+        source('journal:nginx.service', 'journal', 'nginx.service'),
+      ],
+      true,
+    );
+    expect(plan.files.map((file) => file.id)).toEqual(['nginx']);
+    expect(plan.unsafe).toEqual(['app', 'added']);
+    expect(plan.journal.units).toEqual(['nginx.service']);
+    expect(planCycle([source('app', 'file', APP)]).unsafe).toEqual([]);
+  });
+
   it('starts a source again from a cursor it didn’t write, as a backfill', () => {
     const plan = planCycle([
       source('a', 'file', APP, { cursor: { offset: 120, inode: '42' } }),

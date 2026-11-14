@@ -50,10 +50,11 @@ const server: MonitoredServer = {
 };
 
 describe('the monitor namespace (§4.13)', () => {
-  it('spreads its methods and events into the core catalogues, Phase 1’s for WP 16.5 and Phase 2’s for its own', () => {
+  it('spreads its methods and events into the core catalogues, each with the WP that builds it', () => {
     // Phase 2 (2.59.0): scans and the inventory in 16.10, the feeds and findings in 16.11, end of life in 16.12,
-    // hardening and certificates in 16.13.
-    const phase2: Record<string, string> = {
+    // hardening and certificates in 16.13. Phase 3 (2.61.0): updates' plan and apply, reboots and restarts in 16.19,
+    // the watcher and its channels in 16.20.
+    const byNamespace: Record<string, string> = {
       feeds: '16.11',
       vulns: '16.11',
       scans: '16.10',
@@ -61,17 +62,25 @@ describe('the monitor namespace (§4.13)', () => {
       eol: '16.12',
       hardening: '16.13',
       certificates: '16.13',
+      reboot: '16.19',
+      restart: '16.19',
+      watcher: '16.20',
+      channels: '16.20',
+    };
+    const byMethod: Record<string, string> = {
+      'monitor.updates.plan': '16.19',
+      'monitor.updates.apply': '16.19',
     };
     for (const [name, spec] of Object.entries(MONITOR_METHODS)) {
       expect(name.startsWith('monitor.'), name).toBe(true);
       expect(CORE_METHODS[name as keyof typeof CORE_METHODS], name).toBe(spec);
-      expect(spec.impl, name).toBe(phase2[name.split('.')[1] ?? ''] ?? '16.5');
+      expect(spec.impl, name).toBe(byMethod[name] ?? byNamespace[name.split('.')[1] ?? ''] ?? '16.5');
     }
     for (const [name, spec] of Object.entries(MONITOR_EVENTS)) {
       expect(name.startsWith('monitor.'), name).toBe(true);
       expect(CORE_EVENTS[name as keyof typeof CORE_EVENTS], name).toBe(spec);
     }
-    expect(Object.keys(MONITOR_METHODS)).toHaveLength(39);
+    expect(Object.keys(MONITOR_METHODS)).toHaveLength(54);
   });
 
   it('routes samples and live lines to the windows that asked, and the rest to every window', () => {
@@ -85,6 +94,7 @@ describe('the monitor namespace (§4.13)', () => {
       'monitor.errors.changed': 'broadcast',
       'monitor.alert.changed': 'broadcast',
       'monitor.scan.changed': 'broadcast',
+      'monitor.reboot.changed': 'broadcast',
     });
   });
 
@@ -108,6 +118,11 @@ describe('the monitor namespace (§4.13)', () => {
       MonitoredServerSchema.safeParse({ ...server, latest: { ...server.latest, cpuPct: 101 } }).success,
     ).toBe(false);
     expect(MonitoredServerSchema.safeParse({ ...server, mutedUntil: 'forever' }).success).toBe(true);
+  });
+
+  it('names needrestart too old to run safely as an access gap (2.62.0)', () => {
+    const access = { ...server.access, gaps: [{ gap: 'needrestartOld' as const, affects: ['updates'] }] };
+    expect(MonitoredServerSchema.parse({ ...server, access })).toMatchObject({ access });
   });
 
   it('adds file sources by absolute path only, with no .. segment or control character', () => {

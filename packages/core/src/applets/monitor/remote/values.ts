@@ -27,7 +27,8 @@ export const CONTAINER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 export const CURSOR_PATTERN = /^[A-Za-z0-9=;_-]{1,512}$/;
 export const HOST_PATTERN = /^(?!-)[A-Za-z0-9.-]{1,253}$/;
 export const DPKG_PACKAGE_PATTERN = /^[a-z0-9][a-z0-9+.-]{0,99}$/;
-export const RPM_PACKAGE_PATTERN = /^[A-Za-z0-9._+-]{1,100}$/;
+/** Never starting with `-` either: a name goes into the copy command's argv (`dnf upgrade --security <names>`). */
+export const RPM_PACKAGE_PATTERN = /^[A-Za-z0-9_+][A-Za-z0-9._+-]{0,99}$/;
 /** A log source's id, as the core names them (`nginx:shop.access`, `app:/var/www/shop`). */
 export const SOURCE_ID_PATTERN = /^[A-Za-z0-9:._/@+-]{1,256}$/;
 const PATH_CHARACTERS = /^\/[A-Za-z0-9._/@+-]{1,1023}$/;

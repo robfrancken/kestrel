@@ -229,7 +229,16 @@ export function createVulnsService(deps: VulnsDeps): VulnsService {
         .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
         .map(([, pkg]) => pkg);
       const asked = await deps.client.query(ask, signal);
-      cache.putHits([...asked], now);
+      const needed = new Set(missing.map(packageKey));
+      cache.putHits(
+        [...asked].filter(([key]) => needed.has(key)),
+        now,
+      );
+      cache.putHits(
+        [...asked].filter(([key]) => !needed.has(key)),
+        now,
+        false,
+      );
       for (const [key, found] of asked) hits.set(key, found);
       cache.setFeedState(OSV_STATE, { refreshedAt: now, error: null });
     }
@@ -361,7 +370,9 @@ export function createVulnsService(deps: VulnsDeps): VulnsService {
           added: [],
           fixedFindings: 0,
         };
-      // Only public packages, each a valid key, ever go further (§4.6 step 2).
+      // Only public packages, each a valid key, ever go further (§4.6 step 2); one private now is forgotten, so no
+      // later request covers it either.
+      cache.forget(packages.filter((p) => p.private).map((p) => p.package));
       const sent = packages.filter((p) => !p.private && MonitorPackageSchema.safeParse(p.package).success);
       const unique = [...new Map(sent.map((p) => [packageKey(p.package), p.package])).values()];
       const byKey = await noting(feed, () =>
@@ -423,7 +434,8 @@ export function createVulnsService(deps: VulnsDeps): VulnsService {
           await deps.dumps.ensure(dumps, signal, true);
         } else {
           const asked = await deps.client.query(packages, signal);
-          cache.putHits([...asked], deps.now());
+          // A refresh asks only keys already known: their stamps stay, so they still age out.
+          cache.putHits([...asked], deps.now(), false);
           await recordsFor(asked, signal);
         }
         cache.setFeedState(OSV_STATE, { refreshedAt: deps.now(), error: null });

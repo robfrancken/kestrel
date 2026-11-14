@@ -227,6 +227,7 @@ export function parseChunks(
     ],
     unavailable: [
       ...plan.refused.map((sourceId) => ({ sourceId, reason: 'unusualPath' as const })),
+      ...plan.unsafe.map((sourceId) => ({ sourceId, reason: 'unsafeLogPath' as const })),
       ...(options.root
         ? []
         : plan.files

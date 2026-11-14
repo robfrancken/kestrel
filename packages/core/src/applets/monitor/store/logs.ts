@@ -261,16 +261,20 @@ export function createLogsStore(db: Database.Database, serverId: string): LogsSt
       return { entries: rows.slice(0, limit).map(entryOf), more: rows.length > limit };
     },
     sweepLogs(olderThan, maxBytes, batch) {
-      let total = logBytes();
-      let removed = 0;
-      for (const row of oldestBatch.all(batch)) {
-        if (row.at >= olderThan && total <= maxBytes) break;
-        removeEntry.run(row.id);
-        total -= row.bytes;
-        removed += 1;
-      }
-      setMeta(db, BYTES_KEY, String(Math.max(0, total)));
-      return removed === batch;
+      // One transaction: the byte total moves with the rows it counts, even if the app stops halfway (security
+      // review: a total left too high would have later sweeps delete lines under the cap).
+      return db.transaction(() => {
+        let total = logBytes();
+        let removed = 0;
+        for (const row of oldestBatch.all(batch)) {
+          if (row.at >= olderThan && total <= maxBytes) break;
+          removeEntry.run(row.id);
+          total -= row.bytes;
+          removed += 1;
+        }
+        setMeta(db, BYTES_KEY, String(Math.max(0, total)));
+        return removed === batch;
+      })();
     },
     logBytes,
     errorRate(now) {

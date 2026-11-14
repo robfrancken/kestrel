@@ -180,6 +180,16 @@ describe('the end-of-life read', () => {
       ]);
     });
 
+    it('reads only the names it knows: one a prototype answers to is none (security review)', () => {
+      const output = [
+        say('os', 'constructor', '1'),
+        say('bin', 'constructor', 'v1.0'),
+        say('rpm', '__proto__', '1.0', 'AlmaLinux'),
+        say('rpm', 'constructor', '1.0', 'AlmaLinux'),
+      ].join('');
+      expect(parseEolRead(output, MARKER)).toEqual({ os: null, installed: [] });
+    });
+
     it('takes a package’s upstream version: no epoch, no revision', () => {
       expect(upstreamVersion('1:10.11.8-0ubuntu0.24.04.1')).toBe('10.11.8');
       expect(upstreamVersion('8.3.14-1+ubuntu24.04.1+deb.sury.org+1')).toBe('8.3.14');
