@@ -223,7 +223,7 @@ describe('upkeep through the engine', () => {
     });
   });
 
-  it('refuses noApt for a server apt doesn’t update, and a unit needrestart doesn’t list', async () => {
+  it('refuses noApt for a server neither apt nor dnf updates, and a unit needrestart doesn’t list', async () => {
     await expect(
       upkeep.plan(serverId, { area: 'restart', units: ['redis-server.service'] }, WINDOW),
     ).rejects.toMatchObject({ data: { reason: 'unitNotRestartable', serverId } });
@@ -238,7 +238,14 @@ describe('upkeep through the engine', () => {
     end('job_1');
     expect(refreshed).toEqual([[serverId, ['updates', 'cycle']]]);
 
-    const { pending, ...rest } = updates({ family: 'dnf' });
+    // dnf updates the RHEL family (server observability, item 6): its plan goes to the engine.
+    const { pending: dnfPending, ...dnf } = updates({ family: 'dnf' });
+    monitorDb.writeUpdates(dnfPending, now);
+    monitorDb.setFact('updates', { ...dnf, checkedAt: new Date(now).toISOString() }, now);
+    await expect(upkeep.plan(serverId, { area: 'updates', packages: 'all' }, WINDOW)).resolves.toMatchObject({
+      serverId,
+    });
+    const { pending, ...rest } = updates({ family: 'unknown' });
     monitorDb.writeUpdates(pending, now);
     monitorDb.setFact('updates', { ...rest, checkedAt: new Date(now).toISOString() }, now);
     await expect(upkeep.plan(serverId, { area: 'updates', packages: 'all' }, WINDOW)).rejects.toMatchObject({

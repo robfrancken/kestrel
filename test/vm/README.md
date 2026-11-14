@@ -21,6 +21,8 @@ Needs [Multipass](https://canonical.com/multipass), bash, `ssh-keygen` and Node 
 
 `<exe>` is `executableName` from `packages/brand/brand.json`. If Multipass doesn't know an image yet, `multipass find` lists the ones it has.
 
+**A Rocky Linux 9 VM, for dnf** (server observability, item 6), is launched only when `SUITE_VM_ROCKY_IMAGE` names a Rocky Linux 9 GenericCloud image Multipass can launch: a URL, or a `file://` path to one you downloaded. It is `<exe>-vm-rocky9`, the same size, with release `rocky9` in `vms.json`. Its cloud-init (`cloud-init-rocky.yaml`) is the same without the `ubuntu` user, which Rocky's image doesn't have. `down` and `status` cover it whether or not the variable is set. `packages/core/test/vm/monitor-dnf.vm.test.ts` runs only when it is there: updates pinned to the NEVRA dnf offers, a newer build after the plan stopping the job, and a reboot planned while other areas still refuse the system.
+
 `up` gives both VMs the same cloud-init, rendered per run:
 
 - **root logs in with the run's test key** (`disable_root: false`), as on a fresh VPS;
