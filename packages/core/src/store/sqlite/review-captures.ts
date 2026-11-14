@@ -4,7 +4,8 @@ import { captureSummary, type AppStore, type ReviewCaptureRow } from '../types';
 import { fromJson, toJson, type RepoContext } from './context';
 
 // Review Phase 3 plan §3.1.7 (WP 14.15): the review window's captures, oldest first, and the hosts remembered per
-// repository (migration 023). A capture's console and network are JSON text, already redacted and capped.
+// repository (migration 023). A capture's console and network are JSON text, already redacted and capped. §3.6: a
+// side-by-side window's captures name their side (migration 035).
 
 interface Row {
   id: string;
@@ -23,6 +24,7 @@ interface Row {
   dropped_network: number;
   bytes: number;
   created_at: string;
+  side: 'base' | 'branch' | null;
 }
 
 const toRow = (row: Row): ReviewCaptureRow => ({
@@ -43,14 +45,16 @@ const toRow = (row: Row): ReviewCaptureRow => ({
   },
   bytes: row.bytes,
   createdAt: row.created_at,
+  ...(row.side === null ? {} : { side: row.side }),
 });
 
 export function createReviewCapturesRepo({ db, open }: RepoContext): AppStore['reviewCaptures'] {
   const insert = db.prepare(
     `INSERT INTO review_captures (id, session_id, step_id, evidence_id, commit_sha, url, console, network,
-       console_count, error_count, request_count, failed_count, dropped_console, dropped_network, bytes, created_at)
+       console_count, error_count, request_count, failed_count, dropped_console, dropped_network, bytes, created_at,
+       side)
      VALUES (@id, @sessionId, @stepId, @evidenceId, @sha, @url, @console, @network, @consoleCount, @errorCount,
-       @requestCount, @failedCount, @droppedConsole, @droppedNetwork, @bytes, @createdAt)`,
+       @requestCount, @failedCount, @droppedConsole, @droppedNetwork, @bytes, @createdAt, @side)`,
   );
   const session = db.prepare<[string], { id: string }>('SELECT id FROM review_sessions WHERE id = ?');
   const list = db.prepare<[string], Row>(
@@ -61,7 +65,7 @@ export function createReviewCapturesRepo({ db, open }: RepoContext): AppStore['r
   const total = db.prepare<[], { bytes: number | null }>('SELECT sum(bytes) AS bytes FROM review_captures');
   const summaries = db.prepare<[string], Omit<Row, 'console' | 'network'>>(
     `SELECT id, session_id, step_id, evidence_id, commit_sha, url, console_count, error_count, request_count,
-       failed_count, dropped_console, dropped_network, bytes, created_at
+       failed_count, dropped_console, dropped_network, bytes, created_at, side
      FROM review_captures WHERE session_id = ? ORDER BY created_at, id`,
   );
   const removeClosedBefore = db.prepare<[string]>(
@@ -91,6 +95,7 @@ export function createReviewCapturesRepo({ db, open }: RepoContext): AppStore['r
         droppedNetwork: row.dropped.network,
         bytes: row.bytes,
         createdAt: row.createdAt,
+        side: row.side ?? null,
       });
     },
     list(sessionId) {

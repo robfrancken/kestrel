@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { APT_PACKAGE_PATTERN } from './operations';
+import { RPM_PACKAGE_PATTERN } from './operations';
 
 // Monitor applet design §4.9, MON-32–MON-34 (2.61.0; WP 16.18 builds them in {applet.deploy}'s engine): the change-set
 // areas a server's upkeep goes through. {applet.monitor} plans them through the core's server-changes seam and never
@@ -10,6 +10,7 @@ import { APT_PACKAGE_PATTERN } from './operations';
 // - `updates`: the packages to upgrade, by name, or every pending security update, or every update. The plan pins
 //   each to the exact version a simulation found (`<name>=<version>`), keeps a hand-edited config file, and refuses
 //   one that would remove a package; the job simulates again before installing and stops on a different list.
+//   2.70.0: on the RHEL family, dnf: each pinned to its NEVRA from `dnf check-update`, checked again the same way.
 //   Risk class `provision`.
 // - `reboot`: `shutdown -r +1`, so it can still be cancelled for a minute. Risk class `provision`.
 // - `restart`: `systemctl restart` for each unit, each one the server lists. Risk class `execute`.
@@ -30,8 +31,9 @@ const unique = (values: readonly string[]) => new Set(values).size === values.le
 
 export const UpdatesSelectionSchema = z.union([
   z.enum(['security', 'all']),
+  // By name as apt or dnf takes it (2.70.0); the core checks each against its Server's own package manager.
   z
-    .array(z.string().regex(APT_PACKAGE_PATTERN))
+    .array(z.string().regex(RPM_PACKAGE_PATTERN))
     .min(1)
     .max(UPDATES_PACKAGES_MAX)
     .refine(unique, 'Each package once'),

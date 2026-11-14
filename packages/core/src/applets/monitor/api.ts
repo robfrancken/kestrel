@@ -7,6 +7,7 @@ import {
   type CORE_METHODS,
   type MonitorErrorGroupSummary,
   type MonitorErrorSort,
+  type MonitorLogEntry,
   type MonitorLogSource,
   type MonitorRefusal,
   type ParsedParamsOf,
@@ -52,6 +53,16 @@ const isInventoryCursor = (v: unknown): v is { id: number } => isRecord(v) && Nu
 
 const sortValue = (group: MonitorErrorGroupSummary, sort: MonitorErrorSort): number =>
   sort === 'count' ? group.count : Date.parse(sort === 'lastSeen' ? group.lastSeen : group.firstSeen);
+
+/** Error groups in `sort`'s order, as monitor.errors.list pages them: the larger value first, then the larger id. */
+export const errorOrder =
+  (sort: MonitorErrorSort) =>
+  (a: MonitorErrorGroupSummary, b: MonitorErrorGroupSummary): number =>
+    sortValue(b, sort) - sortValue(a, sort) || (a.groupId < b.groupId ? 1 : -1);
+
+/** The cursor of the log page that goes on after `last`. */
+export const logCursor = (last: MonitorLogEntry): string =>
+  encodeCursor({ at: Date.parse(last.at), id: Number(last.id) });
 
 const sourceView = (source: StoredLogSource, disabled: readonly string[]): MonitorLogSource => ({
   id: source.id,
@@ -270,7 +281,7 @@ export function monitorApi(m: MonitorInternals) {
       const last = page.entries.at(-1);
       return {
         entries: page.entries,
-        nextCursor: page.more && last ? encodeCursor({ at: Date.parse(last.at), id: Number(last.id) }) : null,
+        nextCursor: page.more && last ? logCursor(last) : null,
       };
     },
     live({ serverId, on }: Params<'monitor.logs.live'>, origin: OriginPort): void {
@@ -290,7 +301,7 @@ export function monitorApi(m: MonitorInternals) {
         more ||= page.more;
         return page.groups;
       });
-      groups.sort((a, b) => sortValue(b, sort) - sortValue(a, sort) || (a.groupId < b.groupId ? 1 : -1));
+      groups.sort(errorOrder(sort));
       const page = groups.slice(0, ERROR_PAGE);
       const last = page.at(-1);
       more ||= groups.length > ERROR_PAGE;

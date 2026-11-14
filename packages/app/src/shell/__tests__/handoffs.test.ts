@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { PROJECT_IDS } from '@suite/mock-core/testing';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import databaseApplet from '#app/applets/database/applet';
 import { buildRegistry } from '../registry';
@@ -143,9 +144,12 @@ describe('hand-offs bound to the catalogue', () => {
 
 // UI design pass principle 9 (UI-19): a Project is a workspace, so a hand-off for another Project's thing switches the
 // window to that Project first, whoever ran it (a link, Search, another applet); one for the window's own Project, or
-// with the Projects lab off, just runs.
+// with the Projects lab off, just runs. The Project is where the thing lives: its applet's answer when it has one, else
+// the envelope's; one that isn't there leaves the window where it is.
 describe('a hand-off for another Project', () => {
   const order: string[] = [];
+  /** What labs.openWhere's applet says about where its thing lives. */
+  let where: () => Promise<string | null | undefined> = () => Promise.resolve(undefined);
   const switching = defineFeature({
     id: 'switching',
     commands: [
@@ -161,6 +165,12 @@ describe('a hand-off for another Project', () => {
         handoff: { kinds: [{ applet: 'labs', kind: 'thing' }] },
         run: (args) => void order.push(`run:${(args as HandoffArgs).projectId}`),
       },
+      {
+        id: 'labs.openWhere',
+        title: 'labs.run',
+        handoff: { kinds: [{ applet: 'labs', kind: 'thing' }], projectOf: () => where() },
+        run: (args) => void order.push(`run:${(args as HandoffArgs).projectId}`),
+      },
     ],
   });
   const envelope = (projectId: string) => ({
@@ -174,27 +184,55 @@ describe('a hand-off for another Project', () => {
       applets: [databaseApplet, labsApplet],
       features: [labsFeature, switching],
       catalogs: [labsCatalog],
+      scenario: 'projects',
       settings,
     });
 
   it('switches the window to it first, then runs', async () => {
     order.length = 0;
     app = await mountSwitching();
-    await app.shell.featureContext.commands.execute('labs.openThing', envelope('p2'));
-    expect(order).toEqual(['switch:p2', 'run:p2']);
+    await app.shell.featureContext.commands.execute('labs.openThing', envelope(PROJECT_IDS.shop));
+    expect(order).toEqual([`switch:${PROJECT_IDS.shop}`, `run:${PROJECT_IDS.shop}`]);
   });
 
   it('just runs for the window’s own Project, or with the Projects lab off', async () => {
     order.length = 0;
     app = await mountSwitching();
-    app.shell.workspace.setActiveProject({ projectId: 'p1', environmentKey: 'local' });
-    await app.shell.featureContext.commands.execute('labs.openThing', envelope('p1'));
-    expect(order).toEqual(['run:p1']);
+    app.shell.workspace.setActiveProject({ projectId: PROJECT_IDS.shop, environmentKey: 'local' });
+    await app.shell.featureContext.commands.execute('labs.openThing', envelope(PROJECT_IDS.shop));
+    expect(order).toEqual([`run:${PROJECT_IDS.shop}`]);
     app.unmount();
 
     order.length = 0;
     app = await mountSwitching({ 'labs.projects': false });
-    await app.shell.featureContext.commands.execute('labs.openThing', envelope('p2'));
-    expect(order).toEqual(['run:p2']);
+    await app.shell.featureContext.commands.execute('labs.openThing', envelope(PROJECT_IDS.broken));
+    expect(order).toEqual([`run:${PROJECT_IDS.broken}`]);
+  });
+
+  it('stays, and says nothing, for a Project that isn’t there', async () => {
+    order.length = 0;
+    app = await mountSwitching();
+    app.shell.workspace.setActiveProject({ projectId: PROJECT_IDS.shop, environmentKey: 'local' });
+    const toast = vi.spyOn(app.shell.toasts, 'show');
+    await app.shell.featureContext.commands.execute('labs.openThing', envelope('gone'));
+    expect(order).toEqual(['run:gone']);
+    expect(app.shell.workspace.activeProject?.projectId).toBe(PROJECT_IDS.shop);
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('goes where the applet says its thing lives, No project among them, else by the envelope', async () => {
+    order.length = 0;
+    app = await mountSwitching();
+    app.shell.workspace.setActiveProject({ projectId: PROJECT_IDS.shop, environmentKey: 'local' });
+    where = () => Promise.resolve(null);
+    await app.shell.featureContext.commands.execute('labs.openWhere', envelope(PROJECT_IDS.shop));
+    expect(order).toEqual(['switch:null', `run:${PROJECT_IDS.shop}`]);
+
+    // An applet that can't tell leaves it to the envelope.
+    order.length = 0;
+    where = () => Promise.reject(new Error('NOT_FOUND'));
+    await app.shell.featureContext.commands.execute('labs.openWhere', envelope(PROJECT_IDS.broken));
+    expect(order).toEqual([`switch:${PROJECT_IDS.broken}`, `run:${PROJECT_IDS.broken}`]);
+    where = () => Promise.resolve(undefined);
   });
 });

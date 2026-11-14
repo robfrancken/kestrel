@@ -56,27 +56,35 @@ function describeOpenSite(
   return t(siteId === undefined ? 'sites.handoff.openSiteTab' : 'sites.handoff.openNamedSiteTab', params);
 }
 
+/** A hand-off's site isn't there: the toast that says so. */
+function siteNotFound(): void {
+  const ctx = manager();
+  ctx.toasts.show({
+    kind: 'info',
+    title: ctx.i18n.t('sites.handoff.siteNotFound'),
+    reason: ctx.i18n.t('sites.handoff.siteNotFoundHint'),
+  });
+}
+
+/** The site a hand-off names; undefined once a toast has said it isn't there, or that it couldn't be loaded. */
+function siteNamed(siteId: string): Promise<Site | undefined> {
+  return tryCore(
+    'sites.error.load',
+    () => manager().core.sites.get({ siteId }),
+    (failure) => {
+      if (failure.code !== 'NOT_FOUND') return false;
+      siteNotFound();
+      return true;
+    },
+  );
+}
+
 /**
  * sites.openSite's named site, when it is in the envelope's Project environment; otherwise "not found", whether it
  * exists or not, and undefined.
  */
 async function environmentSite(siteId: string, { projectId, environmentKey }: HandoffArgs<OpenSitePayload>) {
-  const ctx = manager();
-  const notFound = () =>
-    ctx.toasts.show({
-      kind: 'info',
-      title: ctx.i18n.t('sites.handoff.siteNotFound'),
-      reason: ctx.i18n.t('sites.handoff.siteNotFoundHint'),
-    });
-  const site = await tryCore(
-    'sites.error.load',
-    () => ctx.core.sites.get({ siteId }),
-    (failure) => {
-      if (failure.code !== 'NOT_FOUND') return false;
-      notFound();
-      return true;
-    },
-  );
+  const site = await siteNamed(siteId);
   if (site === undefined) return undefined;
   const inEnvironment =
     projectId !== undefined &&
@@ -84,7 +92,7 @@ async function environmentSite(siteId: string, { projectId, environmentKey }: Ha
     site.projectId === projectId &&
     site.environmentKey === environmentKey;
   if (inEnvironment) return site.id;
-  notFound();
+  siteNotFound();
   return undefined;
 }
 
@@ -288,11 +296,21 @@ export function managerCommands(): CommandDefinition<unknown>[] {
       handoff: {
         kinds: [{ applet: 'sites', kind: 'site' }],
         describe: (payload, t) => describeOpenSite(payload as OpenSitePayload, t),
+        // The target site shows in its own Project, or under No project, whatever Project the envelope names (UI-19):
+        // the window switches there first. A payload's siteId is in the envelope's environment, or not opened at all.
+        projectOf: async (args) => {
+          const { targetId, payload } = args as HandoffArgs<OpenSitePayload>;
+          if (payload.siteId !== undefined || targetId === undefined) return undefined;
+          const site = await manager().core.sites.get({ siteId: targetId });
+          return site.projectId;
+        },
       },
       run: async (args) => {
         const envelope = args as HandoffArgs<OpenSitePayload>;
         const named = envelope.payload.siteId;
-        const siteId = named === undefined ? envelope.targetId : await environmentSite(named, envelope);
+        let siteId: string | undefined;
+        if (named !== undefined) siteId = await environmentSite(named, envelope);
+        else if (envelope.targetId !== undefined) siteId = (await siteNamed(envelope.targetId))?.id;
         if (siteId !== undefined) useManagerUiStore().select(siteId, envelope.payload.tab);
       },
     },

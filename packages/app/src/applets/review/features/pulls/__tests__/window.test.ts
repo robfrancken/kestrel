@@ -1,13 +1,17 @@
+import type { HandoffEnvelope } from '@suite/contracts';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { RunBranchPayload } from '../composables/site';
 import { useSessionStore } from '../stores/session';
 import { useReviewWindowStore } from '../stores/window';
 import {
   byTestId,
   click,
   mountReview,
+  mountWithSites,
   press,
+  pressRun,
   settle,
   startSession,
   type,
@@ -226,5 +230,86 @@ describe('captures', () => {
     await click('shell.dialog.confirm');
     await until(() => byTestId(`review.step.${first}.capture`) === null);
     expect(byTestId('review.capture.viewer')).toBeNull();
+  });
+});
+
+describe('personas and the base beside the branch (review Phase 3 plan §3.6)', () => {
+  /** #128 run as its branch site on the `sites` scenario, serving; `handed` records what review hands sites. */
+  async function serving(handed: HandoffEnvelope<RunBranchPayload>[] = []): Promise<void> {
+    app = await mountWithSites(handed, { scenario: 'sites' });
+    await waitFor('review.pulls.item.128');
+    await startSession(128);
+    await click('review.target.runLocally');
+    await until(() => useSessionStore().session?.target.kind === 'site');
+    await app.shell.commands.execute('app.switchApplet', { appletId: 'review' });
+    await pressRun(app, handed[0]!.payload);
+    await waitFor('review.target.openAs');
+  }
+
+  it('lists the site’s test users and opens a window signed in as one, beside the plain one', async () => {
+    await serving();
+    await click('review.target.openAs');
+    expect(byTestId('review.target.openAs.support')?.textContent).toContain(
+      'Orders and refunds, no settings',
+    );
+    await click('review.target.openAs.admin');
+    await waitFor('review.window.persona');
+    expect(byTestId('review.window.persona')?.textContent).toContain('Signed in as Admin');
+    expect(byTestId('review.window.pick')).toBeNull();
+
+    await click('review.target.openWindow');
+    await waitFor('review.window.pick');
+    const windows = useReviewWindowStore();
+    expect(windows.opened.map((shown) => shown.persona?.label ?? 'Site')).toEqual(['Admin', 'Site']);
+    expect(byTestId('review.window.persona')).toBeNull();
+    expect(byTestId('review.window.pick')?.textContent).toContain('Admin');
+    // Open as… again picks the window that is open.
+    await click('review.target.openAs');
+    await click('review.target.openAs.admin');
+    await until(() => windows.browser?.persona?.id === 'admin');
+    expect(windows.opened).toHaveLength(2);
+  });
+
+  it('runs the base branch as its own site, then shows it beside the branch, syncs and captures both', async () => {
+    const handed: HandoffEnvelope<RunBranchPayload>[] = [];
+    await serving(handed);
+    await click('review.target.runBase');
+    await until(() => handed.length === 2);
+    expect(handed[1]).toEqual({
+      projectId: handed[0]!.projectId,
+      environmentKey: 'local',
+      payload: { branch: 'pr-128-base', remoteRef: `refs/heads/${useSessionStore().detail!.baseRef}` },
+    });
+    await app!.shell.commands.execute('app.switchApplet', { appletId: 'review' });
+    await pressRun(app!, handed[1]!.payload);
+    // Disabled until the base site serves.
+    await until(() => (byTestId('review.target.compare') as HTMLButtonElement | null)?.disabled === false);
+    await click('review.target.compare');
+    await waitFor('review.window.sync');
+    const windows = useReviewWindowStore();
+    expect(windows.browser?.base?.url).toBe('http://pr-128-base.shop.localhost:8180/');
+
+    // The typed client is a proxy, so the transport is watched.
+    const synced: unknown[] = [];
+    const transport = app!.transport();
+    const send = transport.send.bind(transport);
+    transport.send = (message) => {
+      if (message.t === 'req' && message.method === 'review.browser.sync') synced.push(message.params);
+      send(message);
+    };
+    await click('review.window.syncBase');
+    await click('review.window.syncBranch');
+    expect(synced).toEqual([
+      { browserId: windows.browser!.id, from: 'branch' },
+      { browserId: windows.browser!.id, from: 'base' },
+    ]);
+
+    await click('review.window.capture');
+    await until(() => windows.captures.length === 2);
+    expect(windows.captures.map((kept) => kept.side)).toEqual(['branch', 'base']);
+    const stepId = windows.captures[0]!.stepId;
+    const badges = byTestId(`review.step.${stepId}.capture`)?.textContent ?? '';
+    expect(badges).toContain('Branch');
+    expect(badges).toContain('Base');
   });
 });

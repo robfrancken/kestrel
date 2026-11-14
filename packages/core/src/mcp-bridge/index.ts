@@ -23,6 +23,7 @@ import {
   type HostFacts,
 } from './endpoint';
 import { BRIDGE_HANDLERS, bridgeCallHandlers, type BridgeMethodHandlers } from './handlers';
+import { MONITOR_HANDLERS } from './monitor';
 import { REVIEW_HANDLERS } from './review';
 import { projectForRoot, toolsFor, visibleConnections, writable } from './scope';
 import { SITES_HANDLERS } from './sites';
@@ -127,6 +128,7 @@ function createMcpBridge(services: CoreServices, options: McpBridgeOptions): Mcp
       ...REVIEW_HANDLERS,
       ...SITES_HANDLERS,
       ...DEPLOY_HANDLERS,
+      ...MONITOR_HANDLERS,
       ...options.handlers,
     },
   });

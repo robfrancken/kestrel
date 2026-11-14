@@ -24,6 +24,7 @@ import { createRepositories, type Repositories } from './repository';
 import { createRetest, type Retest } from './retest';
 import { createSessions, type Sessions } from './sessions';
 import { createSubmit, type Submit } from './submit';
+import { createTestedAs, type TestedAs } from './tested-as';
 import { createToTest, type ToTest } from './to-test';
 import { createWatcher, scheduleTicks, type Watcher } from './watch';
 import { createWithdraw, type Withdraw } from './withdraw';
@@ -58,6 +59,8 @@ export interface ReviewService {
   approvals: Approvals;
   /** The background reader of tested pull requests, and its notifications (Phase 2 plan §3.3). */
   watch: Watcher;
+  /** Phase 3 plan §3.6: the personas each session's review windows signed in as, for its sign-off. */
+  testedAs: TestedAs;
 }
 
 export function createReviewService(deps: ReviewDeps): ReviewService {
@@ -65,6 +68,7 @@ export function createReviewService(deps: ReviewDeps): ReviewService {
   const pulls = createPulls(deps, sessions);
   const retest = createRetest(deps, sessions);
   const evidence = createEvidence(deps, sessions);
+  const testedAs = createTestedAs();
   return {
     repositories: createRepositories(deps),
     pulls: { ...pulls, ...createToTest(deps) },
@@ -73,7 +77,7 @@ export function createReviewService(deps: ReviewDeps): ReviewService {
       return baseChecklists(api, account.id, repository, baseRef, signal);
     },
     sessions: { ...sessions, ...retest },
-    submit: createSubmit(deps, sessions),
+    submit: createSubmit(deps, sessions, testedAs),
     withdraw: createWithdraw(deps, sessions),
     evidence,
     explore: createExplore(deps, sessions),
@@ -82,6 +86,7 @@ export function createReviewService(deps: ReviewDeps): ReviewService {
     preflight: createPreflight(deps),
     approvals: createApprovals(deps),
     watch: createWatcher(deps, { sessions, pulls, retest, evidence }),
+    testedAs,
   };
 }
 

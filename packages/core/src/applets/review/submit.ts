@@ -19,6 +19,7 @@ import { approvedMarker, captureCounts, checkMarker, isCarried, shortSha, signOf
 import { createPreviews, type Previewed } from './previews';
 import { approvedHead } from './sign-offs';
 import { pullSubmissions, type Sessions } from './sessions';
+import { createTestedAs, type TestedAs } from './tested-as';
 import { signOffEvent } from './timeline';
 
 // Review design §3.5: signing off. The preview returns exactly what will be posted with the SHA-256 of its JSON, the
@@ -92,7 +93,11 @@ function refuseBlocked(session: ReviewSession, verdict: Verdict, api: HostingApi
     });
 }
 
-export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
+export function createSubmit(
+  deps: ReviewDeps,
+  sessions: Sessions,
+  testedAs: Pick<TestedAs, 'labels'> = createTestedAs(),
+): Submit {
   const { store } = deps;
   const previews = createPreviews<Preview>(deps.now);
   /** Submissions being posted: a second Retry the rest while one runs waits for it instead of posting again. */
@@ -133,6 +138,7 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
       summary,
       history: history(fresh),
       capabilities: api.capabilities,
+      personas: testedAs.labels(fresh.id),
     });
     const posted = api.capabilities.requestChanges
       ? text

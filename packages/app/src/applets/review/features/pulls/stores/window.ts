@@ -3,13 +3,15 @@ import {
   toSuiteError,
   type BrowserChangeReason,
   type BrowserHost,
+  type CompareSide,
   type OverlayBlend,
+  type Persona,
   type ReviewBrowser,
   type ReviewCapture,
   type ReviewCaptureSummary,
 } from '@suite/contracts';
 import { defineStore } from 'pinia';
-import { shallowRef, watch } from 'vue';
+import { computed, shallowRef, watch } from 'vue';
 
 import type { FeatureContext } from '#app/shell/types';
 import { evidenceKey, quickRefusal, refusalOf, toBase64 } from '../composables/evidence';
@@ -23,6 +25,11 @@ import { useSessionStore } from './session';
 // takes the step whose row last had the focus, else the first unanswered one; the capture list is refreshed from
 // capture's answer, since the session's change event comes before the capture is listed (security review of #365).
 // No proxy credential or login URL ever reaches this store: the core keeps them.
+//
+// Plan §3.6 (WP 14.16): a session can have a window per persona of its site, signed in through the site's login
+// command, and a side-by-side one with the base branch's site; the strip drives the one picked (`browser`). The
+// personas come as ids and labels only. Sync sends a side-by-side window's other view to the same page; its capture
+// takes both views.
 
 /** How the mock-up is shown (OverlayFields without the image). */
 export interface OverlayState {
@@ -44,15 +51,36 @@ interface Change {
   url?: string;
   host?: string;
   port?: number;
+  side?: CompareSide;
 }
+
+/** What a window is opened as: plain, as a persona, beside the base site, or both. */
+export interface WindowKind {
+  persona?: string;
+  baseSiteId?: string;
+}
+
+/** Whether `browser` is the window opened as `kind`: one per session, persona and layout. */
+export const isKind = (browser: ReviewBrowser, kind: WindowKind): boolean =>
+  (browser.persona?.id ?? null) === (kind.persona ?? null) &&
+  (browser.base !== undefined) === (kind.baseSiteId !== undefined);
 
 export const useReviewWindowStore = defineStore('review.window', () => {
   const review = useReviewStore();
   const sessions = useSessionStore();
   const ctx = (): FeatureContext => review.context();
 
-  const browser = shallowRef<ReviewBrowser | null>(null);
-  const crashed = shallowRef(false);
+  /** The session's review windows, in the order they opened, and the one the strip drives. */
+  const opened = shallowRef<ReviewBrowser[]>([]);
+  const picked = shallowRef<string | null>(null);
+  const browser = computed(
+    () => opened.value.find((found) => found.id === picked.value) ?? opened.value[0] ?? null,
+  );
+  /** Plan §3.6: the target site's personas, ids and labels only; none for a URL target or a site not run yet. */
+  const personas = shallowRef<Persona[]>([]);
+  /** The windows main says crashed, until they navigate or reload. */
+  const crashedIds = shallowRef<ReadonlySet<string>>(new Set());
+  const crashed = computed(() => browser.value !== null && crashedIds.value.has(browser.value.id));
   /** The host a typed address needs allowed first. */
   const notCovered = shallowRef<string | null>(null);
   /** `host:port` → the https page a refused popup asked for: Open in browser sends it to the user's browser. */
@@ -73,13 +101,51 @@ export const useReviewWindowStore = defineStore('review.window', () => {
 
   function forget(): void {
     dropOverlay();
-    browser.value = null;
-    crashed.value = false;
+    opened.value = [];
+    picked.value = null;
+    crashedIds.value = new Set();
     notCovered.value = null;
     popups.value = {};
   }
 
-  /** The asking window's review window for the open session, if one is open (after a reload too). */
+  /** A window as the core answered it now: kept in its place, or added and picked. */
+  function put(next: ReviewBrowser): void {
+    const at = opened.value.findIndex((found) => found.id === next.id);
+    opened.value =
+      at < 0 ? [...opened.value, next] : opened.value.map((found) => (found.id === next.id ? next : found));
+  }
+
+  /** Fields of a window still open, as they are now (another change may have come while a call ran). */
+  function patch(browserId: string, fields: Partial<ReviewBrowser>): void {
+    const now = opened.value.find((found) => found.id === browserId);
+    if (now) put({ ...now, ...fields });
+  }
+
+  function crash(browserId: string, on: boolean): void {
+    if (crashedIds.value.has(browserId) === on) return;
+    const next = new Set(crashedIds.value);
+    if (on) next.add(browserId);
+    else next.delete(browserId);
+    crashedIds.value = next;
+  }
+
+  /** A window gone: the strip drives another of the session's, if any. */
+  function drop(browserId: string): void {
+    if (browser.value?.id === browserId) dropOverlay();
+    opened.value = opened.value.filter((found) => found.id !== browserId);
+    crash(browserId, false);
+    if (picked.value === browserId) picked.value = opened.value[0]?.id ?? null;
+    notCovered.value = null;
+  }
+
+  /** The strip drives another of the session's windows. */
+  function pick(browserId: string): void {
+    if (!opened.value.some((found) => found.id === browserId)) return;
+    picked.value = browserId;
+    notCovered.value = null;
+  }
+
+  /** The asking window's review windows for the open session, if any are open (after a reload too). */
   async function find(): Promise<void> {
     const session = sessions.session;
     forget();
@@ -87,9 +153,24 @@ export const useReviewWindowStore = defineStore('review.window', () => {
     try {
       const open = await ctx().core.review.browser.list();
       if (sessions.session?.id === session.id)
-        browser.value = open.find((found) => found.sessionId === session.id) ?? null;
+        opened.value = open.filter((found) => found.sessionId === session.id);
     } catch {
       // Nothing open: Open in review window is offered.
+    }
+  }
+
+  /** The target site's personas; none when the core can't say (no site yet, or the site's recipe lists none). */
+  async function loadPersonas(): Promise<void> {
+    const session = sessions.session;
+    if (!session || session.target.kind !== 'site' || session.target.siteId === null) {
+      personas.value = [];
+      return;
+    }
+    try {
+      const listed = await ctx().core.review.browser.personas({ sessionId: session.id });
+      if (sessions.session?.id === session.id) personas.value = listed;
+    } catch {
+      personas.value = [];
     }
   }
 
@@ -108,14 +189,44 @@ export const useReviewWindowStore = defineStore('review.window', () => {
     }
   }
 
-  async function open(): Promise<void> {
+  /** The window opened as `kind`, if one is open. */
+  const windowOf = (kind: WindowKind): ReviewBrowser | null =>
+    opened.value.find((found) => isKind(found, kind)) ?? null;
+
+  /**
+   * Opens the session's window as `kind` (§3.1.1, §3.6), or picks it when it is open. A persona signs in through the
+   * site's login command first, which may ask the recipe's "Run a program?" box.
+   */
+  async function open(kind: WindowKind = {}): Promise<void> {
     const session = sessions.session;
     if (!session) return;
+    const already = windowOf(kind);
+    if (already) {
+      pick(already.id);
+      return;
+    }
     try {
-      browser.value = await ctx().core.review.browser.open({ sessionId: session.id });
-      crashed.value = false;
+      const shown = await ctx().core.review.browser.open({ sessionId: session.id, ...kind });
+      if (sessions.session?.id !== session.id) return;
+      put(shown);
+      pick(shown.id);
+      crash(shown.id, false);
     } catch (error) {
-      review.fail('review.window.error.open', error);
+      review.fail(
+        kind.persona === undefined ? 'review.window.error.open' : 'review.window.error.signIn',
+        error,
+      );
+    }
+  }
+
+  /** Plan §3.6: a side-by-side window's other view goes to the page `from`'s view shows. */
+  async function sync(from: CompareSide): Promise<void> {
+    const shown = browser.value;
+    if (!shown?.base) return;
+    try {
+      await ctx().core.review.browser.sync({ browserId: shown.id, from });
+    } catch (error) {
+      review.fail('review.window.error.sync', error);
     }
   }
 
@@ -125,7 +236,7 @@ export const useReviewWindowStore = defineStore('review.window', () => {
     notCovered.value = null;
     try {
       await ctx().core.review.browser.navigate({ browserId: shown.id, to });
-      if (to === 'reload') crashed.value = false;
+      if (to === 'reload') crash(shown.id, false);
     } catch (error) {
       const e = toSuiteError(error);
       const host = (e.data as { reason?: unknown; host?: unknown } | undefined) ?? {};
@@ -139,12 +250,14 @@ export const useReviewWindowStore = defineStore('review.window', () => {
     const shown = browser.value;
     if (!shown) return;
     try {
-      browser.value = await ctx().core.review.browser.allow({
-        browserId: shown.id,
-        host: host.host,
-        port: host.port,
-        remember,
-      });
+      put(
+        await ctx().core.review.browser.allow({
+          browserId: shown.id,
+          host: host.host,
+          port: host.port,
+          remember,
+        }),
+      );
     } catch (error) {
       review.fail('review.window.error.allow', error);
     }
@@ -157,12 +270,20 @@ export const useReviewWindowStore = defineStore('review.window', () => {
     const stepId = captureStepId(session.steps, focusedStep.value);
     if (stepId === null) return;
     try {
-      const { capture: taken } = await ctx().core.review.browser.capture({ browserId: shown.id, stepId });
+      const answer = await ctx().core.review.browser.capture({ browserId: shown.id, stepId });
+      // Side by side, both views: the branch's, then the base's.
+      const taken = [answer.capture, ...(answer.base ? [answer.base.capture] : [])];
+      const ids = new Set(taken.map((kept) => kept.id));
       // A list already on its way was read before this capture was stored: this answer wins.
       loads++;
-      captures.value = [...captures.value.filter((kept) => kept.id !== taken.id), taken];
+      captures.value = [...captures.value.filter((kept) => !ids.has(kept.id)), ...taken];
       const title = session.steps.find((step) => step.id === stepId)?.title ?? stepId;
-      ctx().toasts.show({ kind: 'success', title: ctx().i18n.t('review.capture.taken', { step: title }) });
+      ctx().toasts.show({
+        kind: 'success',
+        title: ctx().i18n.t(answer.base ? 'review.capture.takenBoth' : 'review.capture.taken', {
+          step: title,
+        }),
+      });
     } catch (error) {
       review.fail('review.capture.error.take', error);
     }
@@ -173,7 +294,7 @@ export const useReviewWindowStore = defineStore('review.window', () => {
     if (!shown) return;
     try {
       await ctx().core.review.browser.close({ browserId: shown.id });
-      forget();
+      drop(shown.id);
     } catch (error) {
       review.fail('review.window.error.close', error);
     }
@@ -224,7 +345,7 @@ export const useReviewWindowStore = defineStore('review.window', () => {
     if (!shown || !state || overlayImage === null) return;
     try {
       await ctx().core.review.browser.overlay({ browserId: shown.id, image: overlayImage, ...state });
-      browser.value = browser.value ? { ...browser.value, overlay: true } : null;
+      patch(shown.id, { overlay: true });
     } catch (error) {
       const reason = refusalOf(error);
       dropOverlay();
@@ -277,44 +398,47 @@ export const useReviewWindowStore = defineStore('review.window', () => {
     if (!shown) return;
     try {
       await ctx().core.review.browser.overlay({ browserId: shown.id, off: true });
-      browser.value = browser.value ? { ...browser.value, overlay: false } : null;
+      patch(shown.id, { overlay: false });
     } catch (error) {
       review.fail('review.overlay.error', error);
     }
   }
 
-  /** What main says happened in the window: the strip follows it. */
+  /** What main says happened in one of the session's windows: the strip follows it. */
   function changed(change: Change): void {
-    const shown = browser.value;
-    if (!shown || shown.id !== change.browserId) return;
+    const shown = opened.value.find((found) => found.id === change.browserId);
+    if (!shown) return;
     switch (change.reason) {
       case 'navigated':
-        crashed.value = false;
-        if (change.url !== undefined) browser.value = { ...shown, url: change.url };
+        crash(shown.id, false);
+        if (change.url === undefined) return;
+        if (change.side === 'base' && shown.base) put({ ...shown, base: { ...shown.base, url: change.url } });
+        else put({ ...shown, url: change.url });
         return;
       case 'blocked': {
         if (change.host === undefined || change.port === undefined) return;
         const tried = { host: change.host, port: change.port };
         const key = hostKey(tried);
         const seen = shown.blocked.find((blocked) => hostKey(blocked) === key);
-        browser.value = {
+        put({
           ...shown,
           blocked: [
             { ...tried, count: (seen?.count ?? 0) + 1 },
             ...shown.blocked.filter((blocked) => hostKey(blocked) !== key),
           ].slice(0, BROWSER_BLOCKED_MAX),
-        };
+        });
         if (change.url?.startsWith('https:')) popups.value = { ...popups.value, [key]: change.url };
         return;
       }
       case 'captureRequested':
+        pick(shown.id);
         void capture();
         return;
       case 'crashed':
-        crashed.value = true;
+        crash(shown.id, true);
         return;
       case 'closed':
-        forget();
+        drop(shown.id);
         return;
     }
   }
@@ -336,6 +460,15 @@ export const useReviewWindowStore = defineStore('review.window', () => {
         () => void loadCaptures(),
         { immediate: true },
       ),
+      // The personas follow the session's site: none until it has run.
+      watch(
+        () => {
+          const session = sessions.session;
+          return session?.target.kind === 'site' ? `${session.id}\n${session.target.siteId ?? ''}` : null;
+        },
+        () => void loadPersonas(),
+        { immediate: true },
+      ),
       feature.core.on('review.browser.changed', (change) => changed(change)),
     ];
     return () => {
@@ -348,6 +481,8 @@ export const useReviewWindowStore = defineStore('review.window', () => {
 
   return {
     browser,
+    opened,
+    personas,
     crashed,
     notCovered,
     popups,
@@ -357,6 +492,9 @@ export const useReviewWindowStore = defineStore('review.window', () => {
     overlay,
     overlayName,
     open,
+    pick,
+    windowOf,
+    sync,
     showOverlay,
     adjustOverlay,
     removeOverlay,

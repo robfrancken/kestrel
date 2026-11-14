@@ -28,6 +28,11 @@ export const MCP_TOOLS = [
   'list_requests',
   'get_request',
   'list_deploys',
+  // Server observability (2.68.0): the monitor's records, read-only, while the setting `mcp.monitor` is on.
+  'monitor_list_servers',
+  'monitor_list_alerts',
+  'monitor_list_error_groups',
+  'monitor_search_logs',
 ] as const;
 export type McpTool = (typeof MCP_TOOLS)[number];
 

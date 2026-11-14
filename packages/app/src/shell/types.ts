@@ -156,6 +156,11 @@ export interface CommandDefinition<A> {
      * environment. Required for a catalogue command with `link: true`.
      */
     describe?(payload: unknown, t: (key: string, params?: Record<string, unknown>) => string): string;
+    /**
+     * Where the thing it names lives, when the applet knows better than the envelope (UI-19): a Project id, null for
+     * No project, or undefined to go by the envelope. The window switches there before the hand-off runs.
+     */
+    projectOf?(args: unknown): Promise<string | null | undefined>;
   };
   /** A palette verb scoped to the window's Project and environment (suite principles §5.4). */
   verb?: VerbDefinition;

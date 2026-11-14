@@ -18,6 +18,24 @@ import { headMoved } from './model';
 /** A pull request's branch site: `pr-<n>` never clashes with a local branch (sites checks it out detached). */
 export const pullBranch = (number: number): string => `pr-${number}`;
 
+/** Review Phase 3 plan §3.6: the pull request's base branch, run as its own site beside the branch's. */
+export const baseBranch = (number: number): string => `pr-${number}-base`;
+
+/**
+ * sites.runBranch's envelope for the base: the base branch's own ref, trusted as any branch of the repository is (no
+ * pull request, so no fork warning), seeded as the branch site is.
+ */
+export function runBaseArgs(
+  pull: Pick<PullDetail, 'number' | 'baseRef'>,
+  project: { projectId: string; environmentKey: string | null },
+): HandoffEnvelope<Omit<RunBranchPayload, 'pullRequest'>> {
+  return {
+    projectId: project.projectId,
+    ...(project.environmentKey === null ? {} : { environmentKey: project.environmentKey }),
+    payload: { branch: baseBranch(pull.number), remoteRef: `refs/heads/${pull.baseRef}` },
+  };
+}
+
 /**
  * What sites fetches: the host's pull request head, which works for pull requests from forks too; on GitLab (review
  * Phase 3 plan §6.6) the merge request's, which sites treats as untrusted as a fork's.

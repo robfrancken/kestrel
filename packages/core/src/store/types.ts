@@ -511,6 +511,7 @@ export const captureSummary = (row: Omit<ReviewCaptureRow, 'console' | 'network'
   url: row.url,
   counts: { ...row.counts },
   createdAt: row.createdAt,
+  ...(row.side === undefined ? {} : { side: row.side }),
 });
 
 /** WP 14.14a: a finding, with what it holds counted (the list's summary) and the bytes its JSON takes. */

@@ -1,3 +1,4 @@
+import type { BranchPullRequest, HandoffEnvelope } from '@suite/contracts';
 import { PROJECT_IDS } from '@suite/mock-core/testing';
 import { flushPromises } from '@vue/test-utils';
 import { vi } from 'vitest';
@@ -10,6 +11,7 @@ import {
   type TestApp,
 } from '#app/shell/__tests__/harness';
 import { discoverApplets, discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
+import type { RunBranchPayload } from '../composables/site';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -93,4 +95,39 @@ export function press(element: Element, key: string, init: KeyboardEventInit = {
 export function type(element: HTMLElement, value: string): void {
   (element as HTMLInputElement).value = value;
   element.dispatchEvent(new Event('input'));
+}
+
+/**
+ * The whole app, sites' Run branch hand-off with it, on the `review` scenario, or on `sites` (the shop Project's main
+ * site, so a branch site has a web process and a URL). `handed` records what review hands sites.runBranch, which still
+ * runs. The shop Project is active unless `project` is false.
+ */
+export async function mountWithSites(
+  handed: HandoffEnvelope<RunBranchPayload>[],
+  options: { scenario?: 'review' | 'sites'; project?: boolean } = {},
+): Promise<TestApp> {
+  const mounted = await mountReview(options);
+  const commands = mounted.shell.featureContext.commands;
+  const execute = commands.execute.bind(commands);
+  vi.spyOn(commands, 'execute').mockImplementation((commandId, args) => {
+    if (commandId === 'sites.runBranch') handed.push(args as HandoffEnvelope<RunBranchPayload>);
+    return execute(commandId, args);
+  });
+  return mounted;
+}
+
+/** What sites' Run branch dialog does when the user presses Run: plan the hand-off's run, then apply that plan. */
+export async function pressRun(
+  app: TestApp,
+  payload: { branch: string; remoteRef?: string; pullRequest?: BranchPullRequest },
+  environmentKey = 'local',
+): Promise<{ runId: string; siteId: string }> {
+  const core = app.shell.core.client;
+  const plan = await core.sites.branches.plan({
+    kind: 'create',
+    projectId: PROJECT_IDS.shop,
+    environmentKey,
+    ...payload,
+  });
+  return core.sites.branches.apply({ planId: plan.planId });
 }

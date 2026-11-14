@@ -9,7 +9,7 @@ When a session has somewhere to test, the **Testing on** card shows **Review win
 - a branch site that serves, from [Run locally](./testing.md#run-locally);
 - an address from [Test at a URL](./testing.md#test-at-a-url) that starts with `https://`, or one on your own computer with a port, such as `http://127.0.0.1:8200`.
 
-The window opens beside the app window, titled after the pull request, such as **acme/shop #128 · Review window**. It shows the site and nothing else. Each session has one review window; closing the app window that opened it closes it too.
+The window opens beside the app window, titled after the pull request, such as **acme/shop #128 · Review window**. It shows the site and nothing else. Each session has one review window, plus one per [test user](#sign-in-as-a-test-user) and one to [compare with base](#compare-with-base); closing the app window that opened them closes them too.
 
 <DocsScreenshot name="review-window-strip" alt="The strip under the target bar, with the address https://staging.acme.test/orders?page=…, Go, Back, Forward, Reload, Capture, Blocked (3) open on its hosts, and Close" caption="The review window's strip" light-only />
 
@@ -78,6 +78,21 @@ A capture is about what you saw, not what the site holds:
 - at most 500 console entries and 500 requests, the newest; the capture says how many earlier ones weren't kept.
 
 Captures stay on your computer. What you post counts them per step, such as `1 capture: 2 console errors, 1 failed request`, and never includes an address or a console line. [Export evidence…](./evidence.md#export-evidence) writes each capture's console and network as text files beside its screenshots. Captures are kept and deleted with the session's screenshots.
+
+## Sign in as a test user
+
+When the branch site's [recipe lists test users](../sites/recipe.md#test-users), the **Testing on** card shows **Open as…**. It lists them, such as **Admin** and **Customer**; pick one to open a review window already signed in as that user. {brand} runs the site's login command, which may first ask **Run a program?**, and gives the one-time login URL to that window alone: you never see it, and neither does anything {brand} keeps.
+
+Each test user gets a window of their own, with their own cookies, so two users are never mixed up. With more than one window open, the strip shows which one it drives (**Site**, **Admin**, …) and **Signed in as Admin** while it drives a test user's. What you post says who you tested as, such as **Tested as Admin (persona)**.
+
+## Compare with base
+
+**Compare with base** shows the pull request's base branch beside its branch, in one window: the base on the left, each with its own cookies.
+
+1. The first time, it reads **Run base to compare**. It opens the [Run branch](../sites/branches.md) dialog for the base branch, as `pr-128-base`; press **Run** there.
+2. Once that site serves, **Compare with base** opens both. When the strip drives a test user's window, both sides sign in as that user.
+
+In the strip, **Match base** opens the branch's page in the base view, and **Match branch** the other way round. **Screenshot** takes both views, and the step shows both captures, labelled **Branch** and **Base**.
 
 ## The site's DevTools
 
