@@ -937,3 +937,29 @@
   verified: not yet walked
   version: none
   os: [macOS]
+- id: MON-33
+  title: Pulsar reboots a real server into its new kernel, can cancel within the minute, and alerts when it doesn't come back
+  steps:
+    - Use a disposable Ubuntu 24.04 server (a cloud VM, or a Multipass VM) saved in Kestrel with a login that has passwordless sudo, and watch it in Pulsar. Watch nginx or cron on its Services tab.
+    - If the archive has a newer kernel than the one running, apply it from the Updates tab (Apply security updates…, or plan linux-generic). Expect Reboot afterwards in the plan, and after the job the Kernel card showing a newer kernel installed than running.
+    - Press Reboot… in the Kernel card. Expect the plan to list the services that will stop and the kernel it should come back with, and a typed confirmation if the server is tagged production.
+    - Expect Rebooting at HH:MM · Cancel. Press Cancel within the minute. On the server, expect test -e /run/systemd/shutdown/scheduled to fail and the uptime to keep counting.
+    - Reboot again without cancelling. Expect the page to show it going down, coming back and being checked, and to end done within about 5 minutes, the Kernel card running the new kernel. Expect no Can't be reached alert for the reboot.
+    - Reboot again and, within the minute, run sudo systemctl mask cron on the server. Expect web-1 · Came back from the reboot with problems, naming cron.service, with a notification. Unmask and start cron.
+    - Reboot again and, once it is going down, stop the VM from its provider's console. After about 13 minutes, expect web-1 · Didn't come back after the reboot, with a notification. Start the VM, and expect the alert to close within two checks.
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: MON-36
+  title: Pulsar's watcher alerts through a real Slack or ntfy webhook while Kestrel is closed, and never shows the URL back
+  steps:
+    - On a server watched in Pulsar through its monitor login (set up from the server's page), open Settings → Pulsar → Alert channels. Paste a real Slack incoming-webhook URL with the Slack format, then install the watcher. Expect the plan to say The server will reach hooks.slack.com, and to hold no part of the URL's path.
+    - Approve. Expect the channel to show only hooks.slack.com and set, with Replace and Clear, and the job's log to hold no part of the URL. On the server, expect /etc/kestrel/monitor-channels.conf to be root's, 0600, and kestrel-monitor-watch.timer to be active.
+    - Quit Kestrel. On the server, run sudo systemctl stop nginx (a watched service). Within 10 minutes, expect a Slack message such as web-1 · nginx is down, holding no log line.
+    - Start nginx and open Kestrel. Expect the alert marked Sent by the server at … by webhook, and no new system notification for it.
+    - Replace the webhook with https://ntfy.sh/<a random topic> in the ntfy format, subscribed to in the ntfy app, and repeat the stop. Expect the same message as an ntfy notification.
+    - Stop and start nginx more than 6 times within an hour while Kestrel is closed. Expect at most 6 messages that hour.
+    - Remove the watcher. Expect the plan to remove its script, config, units and the channels file, and after it, no kestrel-monitor-watch unit and no monitor-channels.conf on the server.
+  verified: not yet walked
+  version: none
+  os: [macOS]

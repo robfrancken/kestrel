@@ -14,16 +14,25 @@ import { asRoot, eventually, STATE, vmCore, vms, type Vm, type VmCore } from './
 //    keeping a hand-edited config file; a newer version published after the plan stops the job (`changedSincePlan`);
 //    an update that would remove a package is refused (`updatesWouldRemove`).
 // 2. A restart of a running service; never sshd's (`unitNotRestartable`).
-// 3. Through the monitor: a pending update planned and installed, then gone from its pending list.
-// 4. Through the monitor: a reboot a minute out. While it is scheduled the server is locked (`serverLocked`); it can be
-//    cancelled; applied again, monitor.reboot.changed follows it down and back to `done`, with the kernel the plan
-//    named and its services running, and no rebootFailed alert.
+// 3. Through the monitor (WPs 16.19 and 16.21): a pending update planned at its pinned version and installed, then gone
+//    from its pending list.
+// 4. Through the monitor: a service whose binary changed under it is listed by needrestart, restarted, and no longer
+//    listed; one it doesn't list is refused (`unitNotRestartable`).
+// 5. Through the monitor: the kernel's metapackage upgraded, with `rebootAfter`, so a newer kernel is installed and not
+//    running. Skipped when the archive has no newer kernel than the VM's.
+// 6. Through the monitor: a reboot a minute out. While it is scheduled the server is locked (`serverLocked`); it can be
+//    cancelled; applied again, monitor.reboot.changed follows it down and back to `done`, running the new kernel
+//    when step 5 installed one, its services running, and no rebootFailed alert.
 
 const MINUTE = 60_000;
-const REPO = '/srv/vm-upkeep';
-const LIST = '/etc/apt/sources.list.d/vm-upkeep.list';
-const PKG = 'vm-upkeep-dummy';
-const OLD = 'vm-upkeep-old';
+const REPO = '/srv/suite-vm';
+const LIST = '/etc/apt/sources.list.d/suite-vm.list';
+const PKG = 'suite-vm-dummy';
+const OLD = 'suite-vm-old';
+/** A service whose binary is replaced while it runs, so needrestart lists it (§4.9, MON-34). */
+const SLEEPER = 'suite-vm-sleeper';
+/** The kernel metapackages a cloud image may have installed: upgrading one brings a newer kernel. */
+const KERNEL_META = /^linux-(?:image-)?(?:generic|virtual|kvm)(?:-hwe-[\d.]+)?$/;
 /** The window the seam's calls come from; their prompts go to the lab's client, which answers them. */
 const origin = { windowId: 'w1' } as unknown as OriginPort;
 
@@ -38,7 +47,7 @@ const publish = (name: string, version: string, control = '') =>
       `'${name}' '${version}' '${control}' > "$d/DEBIAN/control"`,
     `dpkg-deb --build --root-owner-group "$d" ${REPO}/pool/${name}_${version}_all.deb >/dev/null; rm -rf "$d"`,
     `cd ${REPO} && apt-ftparchive packages pool > Packages && ` +
-      `apt-ftparchive -o APT::FTPArchive::Release::Origin=vm-upkeep -o APT::FTPArchive::Release::Suite=vm-security ` +
+      `apt-ftparchive -o APT::FTPArchive::Release::Origin=suite-vm -o APT::FTPArchive::Release::Suite=vm-security ` +
       'release . > Release',
   ].join('\n');
 
@@ -47,6 +56,8 @@ describe.skipIf(STATE === '')('a server’s upkeep on the VMs', () => {
     const vm = (): Vm => vms().find((found) => found.release === release)!;
     let lab: VmCore;
     let serverId = '';
+    /** The kernel the kernel scenario installed, which the reboot comes back running; null when it installed none. */
+    let newKernel: string | null = null;
 
     beforeAll(async () => {
       lab = vmCore();
@@ -76,6 +87,8 @@ describe.skipIf(STATE === '')('a server’s upkeep on the VMs', () => {
         vm(),
         [
           `DEBIAN_FRONTEND=noninteractive apt-get purge -yq ${PKG} ${OLD} >/dev/null 2>&1 || true`,
+          `systemctl stop ${SLEEPER} 2>/dev/null || true`,
+          `rm -f /etc/systemd/system/${SLEEPER}.service /usr/local/bin/${SLEEPER} && systemctl daemon-reload`,
           `rm -rf ${REPO} ${LIST} /etc/${PKG}.conf.dpkg-dist`,
           'apt-get update -q >/dev/null 2>&1 || true',
           'shutdown -c 2>/dev/null || true',
@@ -180,12 +193,99 @@ describe.skipIf(STATE === '')('a server’s upkeep on the VMs', () => {
         expect(await eventually(pending, MINUTE)).toBe(true);
         const plan = await lab.client.monitor.updates.plan({ serverId, packages: [PKG] });
         expect(plan.detail).toMatchObject({ area: 'updates', packages: [{ name: PKG, to: '1.5' }] });
+        // Pinned to the version shown, with local config files kept.
+        expect(plan.operations).toEqual([
+          expect.objectContaining({
+            argv: expect.arrayContaining(['Dpkg::Options::=--force-confold', `${PKG}=1.5`]) as unknown,
+          }),
+        ]);
         const { jobId } = await lab.client.monitor.updates.apply({ planId: plan.planId, hash: plan.hash });
         expect(await ended(jobId)).toMatchObject({ state: 'succeeded', action: 'install' });
         expect(await installed(PKG)).toBe('1.5');
         expect(await eventually(async () => !(await pending()), 2 * MINUTE)).toBe(true);
       },
       10 * MINUTE,
+    );
+
+    it(
+      'through the monitor: restarts a service needrestart lists, and nothing it doesn’t',
+      async () => {
+        const bin = `/usr/local/bin/${SLEEPER}`;
+        await asRoot(
+          vm(),
+          [
+            'set -e',
+            `install -m 0755 /bin/sleep ${bin}`,
+            `printf '[Service]\\nExecStart=${bin} infinity\\n' > /etc/systemd/system/${SLEEPER}.service`,
+            `systemctl daemon-reload && systemctl start ${SLEEPER}`,
+            // A new copy of its binary, as an update writes one: the running process keeps the deleted one.
+            `cp /bin/sleep ${bin}.new && mv -f ${bin}.new ${bin}`,
+          ].join('\n'),
+        );
+        const pid = async () => (await asRoot(vm(), `systemctl show -p MainPID --value ${SLEEPER}`)).trim();
+        const listed = async () =>
+          (await lab.client.monitor.updates.get({ serverId })).needsRestart.services.some(
+            (unit) => unit.replace(/\.service$/, '') === SLEEPER,
+          );
+        const before = await pid();
+        await lab.client.monitor.servers.check({ serverId, checks: ['updates'] });
+        expect(await eventually(listed, 2 * MINUTE)).toBe(true);
+
+        await expect(
+          lab.client.monitor.restart.plan({ serverId, units: ['ssh.service'] }),
+        ).rejects.toMatchObject({ data: { reason: 'unitNotRestartable' } });
+        const plan = await lab.client.monitor.restart.plan({ serverId, units: [`${SLEEPER}.service`] });
+        expect(plan.operations).toEqual([
+          expect.objectContaining({ argv: ['systemctl', 'restart', `${SLEEPER}.service`] }),
+        ]);
+        const { jobId } = await lab.client.monitor.restart.apply({ planId: plan.planId, hash: plan.hash });
+        expect(await ended(jobId)).toMatchObject({ state: 'succeeded', action: 'restart' });
+        expect(await pid()).not.toBe(before);
+        // The job's end reads the updates again: needrestart no longer lists it.
+        expect(await eventually(async () => !(await listed()), 2 * MINUTE)).toBe(true);
+      },
+      10 * MINUTE,
+    );
+
+    it(
+      'through the monitor: upgrades the kernel’s metapackage, so a newer kernel waits for the reboot',
+      async (ctx) => {
+        const metas = (await asRoot(vm(), "dpkg-query -W -f '${db:Status-Abbrev} ${Package}\\n' 'linux-*'"))
+          .split('\n')
+          .flatMap((line) => {
+            const [status = '', name = ''] = line.trim().split(/\s+/);
+            return status === 'ii' && KERNEL_META.test(name) ? [name] : [];
+          });
+        expect(metas.length).toBeGreaterThan(0);
+        await lab.client.monitor.servers.check({ serverId, checks: ['updates'] });
+        const running = (await lab.client.monitor.updates.get({ serverId })).kernel.running;
+        const planned = await lab.client.monitor.updates
+          .plan({ serverId, packages: metas })
+          .catch((error: unknown) => {
+            if ((error as { data?: { reason?: string } }).data?.reason === 'noUpdates') return null;
+            throw error;
+          });
+        // The VM runs the newest kernel the archive has: nothing to boot into.
+        if (planned === null) return ctx.skip();
+        expect(planned.warnings).toContain('rebootAfter');
+        const { jobId } = await lab.client.monitor.updates.apply({
+          planId: planned.planId,
+          hash: planned.hash,
+        });
+        expect(await ended(jobId)).toMatchObject({ state: 'succeeded' });
+        await lab.client.monitor.servers.check({ serverId, checks: ['updates'] });
+        expect(
+          await eventually(async () => {
+            const { kernel } = await lab.client.monitor.updates.get({ serverId });
+            newKernel =
+              kernel.newestInstalled !== null && kernel.newestInstalled !== running
+                ? kernel.newestInstalled
+                : null;
+            return newKernel !== null;
+          }, 2 * MINUTE),
+        ).toBe(true);
+      },
+      20 * MINUTE,
     );
 
     it(
@@ -222,6 +322,8 @@ describe.skipIf(STATE === '')('a server’s upkeep on the VMs', () => {
           states.length = 0;
           const second = await lab.client.monitor.reboot.plan({ serverId });
           const kernel = second.detail.area === 'reboot' ? second.detail.kernel : null;
+          // After the kernel's upgrade, the new one: it comes back running it.
+          if (newKernel !== null) expect(kernel).toBe(newKernel);
           await lab.client.monitor.reboot.apply({ planId: second.planId, hash: second.hash });
           expect(
             await eventually(
@@ -238,6 +340,13 @@ describe.skipIf(STATE === '')('a server’s upkeep on the VMs', () => {
           expect((await lab.client.monitor.alerts.list({ serverId })).alerts).not.toContainEqual(
             expect.objectContaining({ ruleId: 'rebootFailed' }),
           );
+          if (newKernel !== null)
+            expect(
+              await eventually(
+                async () => (await lab.client.monitor.updates.get({ serverId })).kernel.running === newKernel,
+                2 * MINUTE,
+              ),
+            ).toBe(true);
         } finally {
           off();
         }
