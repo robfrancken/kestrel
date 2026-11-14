@@ -46,6 +46,14 @@ export interface SamplesStore {
   addGap(from: number, to: number, reason: MonitorGapReason): void;
   /** Removes samples and gaps past their tier's age. */
   sweepSamples(now: number): void;
+  /** When the newest sample was taken (epoch seconds), or null with none. */
+  latestSampleAt(): number | null;
+  /**
+   * The monitor watcher's samples, taken while the app was closed (§4.10, WP 16.20; epoch seconds, oldest first): kept
+   * beside the app's own and never over one, the buckets already rolled up rolled again with them, and the "not
+   * checked" gaps they fill dropped.
+   */
+  backfillSamples(points: readonly { at: number; values: readonly MonitorSampleValue[] }[]): void;
 }
 
 const iso = (seconds: number): string => new Date(seconds * 1000).toISOString();
@@ -66,6 +74,15 @@ export function createSamplesStore(db: Database.Database): SamplesStore {
   );
   const gap = db.prepare<[number, number, string]>(
     'INSERT INTO gaps (from_at, to_at, reason) VALUES (?, ?, ?)',
+  );
+  const keep = db.prepare<[string, string, number, number, number, number]>(
+    `INSERT OR IGNORE INTO samples (tier, metric, series, at, min, avg, max, n) VALUES ('raw', ?, ?, ?, ?, ?, ?, 1)`,
+  );
+  const latest = db.prepare<[], { at: number | null }>(
+    "SELECT MAX(at) AS at FROM samples WHERE tier = 'raw'",
+  );
+  const filled = db.prepare<[number, number]>(
+    "DELETE FROM gaps WHERE reason = 'notChecked' AND from_at >= ? AND to_at <= ?",
   );
   const gaps = db.prepare<
     [number, number, number],
@@ -153,6 +170,29 @@ export function createSamplesStore(db: Database.Database): SamplesStore {
     sweepSamples(now) {
       for (const [tier, { keep }] of Object.entries(TIERS)) sweep.run(tier, now - keep);
       sweepGaps.run(now - TIERS['1d'].keep);
+    },
+    latestSampleAt() {
+      return latest.get()?.at ?? null;
+    },
+    backfillSamples(points) {
+      const first = points[0]?.at;
+      const last = points.at(-1)?.at;
+      if (first === undefined || last === undefined) return;
+      db.transaction(() => {
+        for (const { at, values } of points)
+          for (const { metric, series, value } of values)
+            keep.run(metric, series ?? '', Math.trunc(at), value, value, value);
+        // Rolled-up buckets they fall in are rolled again; the ones after roll as usual.
+        for (const [from, to] of ROLLUPS) {
+          const { bucket } = TIERS[to];
+          const done = Number(getMeta(db, `rollup.${to}`) ?? 0);
+          const start = Math.floor(first / bucket) * bucket;
+          const end = Math.min(done, Math.ceil((last + 1) / bucket) * bucket);
+          if (end > start) roll.run(to, bucket, from, start, end);
+        }
+        // The watcher samples every 5 minutes: a gap within that of its samples is filled.
+        filled.run(first - 10 * MINUTE, last + 10 * MINUTE);
+      })();
     },
   };
 }

@@ -143,6 +143,23 @@ describe.each(STORES)('%s store: monitor servers and alerts', (_name, make) => {
     );
   });
 
+  it('records what the watcher sent, and keeps it through later changes (monitor applet design §4.10)', () => {
+    const id = server();
+    f.store.monitorServers.watch(id, '2026-11-14T09:00:00.000Z');
+    const alert = f.store.monitorAlerts.open(alertInput(id));
+    expect(alert.sentByWatcher).toBeNull();
+    const sent = { at: '2026-11-14T03:12:00.000Z', via: 'webhook' as const };
+    f.store.monitorAlerts.update(alert.alertId, {
+      sentByWatcher: sent,
+      changedAt: '2026-11-14T10:01:00.000Z',
+    });
+    f.store.monitorAlerts.update(alert.alertId, {
+      severity: 'critical',
+      changedAt: '2026-11-14T10:02:00.000Z',
+    });
+    expect(f.store.monitorAlerts.get(alert.alertId)?.sentByWatcher).toEqual(sent);
+  });
+
   it('lists newest first in pages, across watched Servers only without a serverId', () => {
     const web = server('web-1');
     const db = server('db-1');

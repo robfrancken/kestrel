@@ -23,11 +23,13 @@ import {
   inventoryScript,
   lockfileScript,
   updatesScript,
+  watcherScript,
 } from './script';
 import { rootReads } from './values';
 import { parseServices } from './services';
 import type { Discovery, LoginRead, ReadHelper } from './types';
 import { parseUpdates } from './updates';
+import { parseWatcher } from './watcher';
 
 // The remote reads (monitor applet design §4.4, §7 "MonitorRemote"; WP 16.3), as the service consumes them
 // (../seams.ts): each a script from its named builder, run with `bash -c` through the shared read (servers/read.ts)
@@ -50,6 +52,8 @@ const CYCLE_EXTRA_BYTES = 4 * 1024 * 1024;
 const UPDATES_OUTPUT_MAX = 8 * 1024 * 1024;
 const SCAN_OUTPUT_MAX = 24 * 1024 * 1024;
 const CHECK_OUTPUT_MAX = 256 * 1024;
+/** The watcher's read: its samples at most 4 MiB, with its alerts, config and frames around them. */
+const WATCHER_OUTPUT_MAX = 6 * 1024 * 1024;
 /** The inventory's list (up to 50,000 packages), and one lockfile as base64 (4/3 of its bytes) with its frame. */
 export const INVENTORY_TIMEOUT_MS = 60_000;
 const INVENTORY_OUTPUT_MAX = 16 * 1024 * 1024;
@@ -191,6 +195,17 @@ export function createMonitorRemote(): MonitorRemote {
         .filter((file) => readsAsRoot(file, rootLogin))
         .map((file) => file.path);
       return discoveryRead(discovery, login, await rootCheck(session, candidates, login.helper, signal));
+    },
+
+    async watcher(session, since, signal) {
+      const marker = newMarker();
+      const output = await runRead(
+        session,
+        watcherScript(marker, since),
+        { name: 'check', timeoutMs: SCAN_TIMEOUT_MS, maxOutputBytes: WATCHER_OUTPUT_MAX },
+        signal,
+      );
+      return parseWatcher(new Framed(output, marker), since, Date.now());
     },
   };
 }

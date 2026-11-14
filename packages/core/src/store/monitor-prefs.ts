@@ -6,6 +6,7 @@ import {
   MonitorLogKindSchema,
   MonitorLogPathSchema,
   MonitorUnitSchema,
+  MonitorWebhookFormatSchema,
 } from '@suite/contracts';
 import { z } from 'zod';
 
@@ -27,6 +28,7 @@ const MonitorServerPrefsSchema = z.strictObject({
     .array(z.strictObject({ id: MonitorIdSchema, path: MonitorLogPathSchema, kind: MonitorLogKindSchema }))
     .max(MONITOR_ADDED_SOURCES_MAX),
   rules: z.partialRecord(z.enum(MONITOR_SWITCHABLE_RULES), z.boolean()),
+  webhookFormat: MonitorWebhookFormatSchema.optional(),
 });
 
 export function defaultMonitorPrefs(): MonitorServerPrefs {

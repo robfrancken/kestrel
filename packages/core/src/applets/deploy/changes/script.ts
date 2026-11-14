@@ -18,6 +18,7 @@ import {
 } from '@suite/contracts';
 
 import { checkMarker } from '#core/servers/frame';
+import { MONITOR_WATCH } from '#core/servers/monitor-watch';
 import { MONITOR_READ } from '#core/servers/root-reads';
 import { shellQuote } from '#core/util/shell-quote';
 import type { RootPrivilege } from '../jobs/privilege';
@@ -208,7 +209,9 @@ const isTimerUnit = (name: string, area: 'backup' | 'heartbeat', kind: 'service'
   );
 };
 const isAreaTimer = (name: string): boolean =>
-  isTimerUnit(name, 'backup', 'timer') || isTimerUnit(name, 'heartbeat', 'timer');
+  isTimerUnit(name, 'backup', 'timer') ||
+  isTimerUnit(name, 'heartbeat', 'timer') ||
+  name === `${MONITOR_WATCH.unit}.timer`;
 
 /**
  * systemctl's argv: daemon-reload, a reload of nginx, a PHP-FPM or sshd, or a unit enabled, started, stopped…; a
@@ -235,13 +238,15 @@ function isSystemctl(args: readonly string[]): boolean {
 }
 
 /**
- * A heartbeat's file, which holds its URL (deploy Phase 4 plan §3.5): `/etc/<exe>/heartbeat-<slug>[-fail].conf`, or
- * the `.new` file beside it that a write fills before moving it in place. Never a managed path, so no change set holds
- * one as an operation.
+ * A file that holds a secret: a heartbeat's, which holds its URL (deploy Phase 4 plan §3.5),
+ * `/etc/<exe>/heartbeat-<slug>[-fail].conf`, or the monitor watcher's channels file (monitor applet design §4.10); or
+ * the `.new` file beside one that a write fills before moving it in place. Never a managed path, so no change set
+ * holds one as an operation.
  */
 export function isSecretFile(path: string): boolean {
   const prefix = `/etc/${exe}/heartbeat-`;
   const file = path.endsWith('.conf.new') ? path.slice(0, -'.new'.length) : path;
+  if (file === MONITOR_WATCH.channels) return true;
   if (!file.startsWith(prefix) || !file.endsWith('.conf')) return false;
   const name = file.slice(prefix.length, -'.conf'.length);
   return BACKUP_SLUG_PATTERN.test(name.endsWith('-fail') ? name.slice(0, -'-fail'.length) : name);
@@ -255,7 +260,7 @@ export function isSecretFile(path: string): boolean {
 export function secretFileArgv(
   path: string,
 ): Record<'empty' | 'fill' | 'move' | 'discard' | 'remove', string[]> {
-  if (!isSecretFile(path) || !path.endsWith('.conf')) throw new Error(`${path} is not a heartbeat’s file`);
+  if (!isSecretFile(path) || !path.endsWith('.conf')) throw new Error(`${path} is not a secret file`);
   const fresh = `${path}.new`;
   return {
     empty: ['install', '-m', '0600', '-o', 'root', '-g', 'root', '/dev/null', fresh],
@@ -294,7 +299,8 @@ const SHAPES: ReadonlyMap<string, (args: readonly string[]) => boolean> = new Ma
     'rm',
     (args) =>
       same(args, ['-f', '--', COMPOSER_SETUP, COMPOSER_SIG]) ||
-      (isBackupFolder(args[2]) && same(args, ['-rf', '--', args[2] ?? ''])), // a backup's dumps, on purge
+      (isBackupFolder(args[2]) && same(args, ['-rf', '--', args[2] ?? ''])) || // a backup's dumps, on purge
+      same(args, ['-rf', '--', MONITOR_WATCH.stateDir]), // what the monitor watcher kept, once it is removed
   ],
   ['systemctl', isSystemctl],
   [
@@ -605,7 +611,7 @@ function check(input: JobScriptInput): Phase[] {
   if (!PLAIN_PATH.test(input.lockDir)) throw new Error('The lock folder is a plain absolute path');
   const phaseList = checkOperations(input.operations);
   for (const path of [...(input.secrets ?? []).map((secret) => secret.path), ...(input.dropSecrets ?? [])])
-    if (!isSecretFile(path)) throw new Error(`${path} is not a heartbeat’s file`);
+    if (!isSecretFile(path)) throw new Error(`${path} is not a secret file`);
   if ((input.secrets?.length ?? 0) + (input.dropSecrets?.length ?? 0) > 0 && input.guard !== undefined)
     throw new Error('A guarded change set writes no heartbeat’s file');
   const ufw = input.operations.filter((op) => op.kind === 'command' && op.why === 'firewall').length;

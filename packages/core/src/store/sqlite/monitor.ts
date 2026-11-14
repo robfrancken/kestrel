@@ -137,7 +137,7 @@ export function createMonitorAlertsRepo({ db, open, newId }: RepoContext): AppSt
   const update = db.prepare(
     `UPDATE monitor_alerts SET severity = @severity, state = @state, title = @title, body = @body,
        changed_at = @changedAt, resolved_at = @resolvedAt, notified_at = @notifiedAt, snoozed_until = @snoozedUntil,
-       data_json = @data
+       data_json = @data, sent_by_watcher = @sentByWatcher
      WHERE id = @id`,
   );
   const removeFor = db.prepare<[string]>('DELETE FROM monitor_alerts WHERE server_id = ?');
@@ -192,6 +192,7 @@ export function createMonitorAlertsRepo({ db, open, newId }: RepoContext): AppSt
         notifiedAt: next.notifiedAt,
         snoozedUntil: next.snoozedUntil,
         data: toJson(next.data),
+        sentByWatcher: next.sentByWatcher === null ? null : toJson(next.sentByWatcher),
       });
       return alertOf(get.get(alertId)!);
     },

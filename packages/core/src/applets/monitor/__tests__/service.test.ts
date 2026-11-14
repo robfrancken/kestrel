@@ -436,6 +436,45 @@ describe('the monitor service', () => {
     expect(notices.at(-1)).toMatchObject({ level: 'success', title: 'web-1 · nginx is back' });
   });
 
+  it('takes what the watcher sent while the app was closed: its samples, and its alerts, notified no second time', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    remote.next.cycle.services = [service('nginx', 'failed')];
+    remote.next.watcher = {
+      ...remote.next.watcher,
+      user: true,
+      alerts: [
+        {
+          ruleId: 'serviceDown',
+          subject: 'nginx.service',
+          severity: 'high',
+          state: 'firing',
+          firedAt: (now - 600) * 1000,
+          sentAt: (now - 600) * 1000,
+          via: 'webhook',
+          size: 1,
+          title: 'nginx is down',
+        },
+      ],
+      samples: [{ at: now - 900, values: [{ metric: 'load.1', series: null, value: 0.7 }] }],
+    };
+    api.watch({ serverId }, WINDOW);
+    await settle();
+    // A Server never sampled backfills the week the watcher keeps.
+    expect(remote.watcherSince).toEqual([now - 7 * 86_400]);
+    const [alert] = store.monitorAlerts.liveFor(serverId);
+    expect(alert).toMatchObject({ sentByWatcher: { via: 'webhook' } });
+    await checkNow(['cycle']);
+    expect(notices.filter((notice) => notice.title.includes('nginx'))).toEqual([]);
+    const load = api.series({
+      serverId,
+      metrics: ['load.1'],
+      from: new Date((now - 3600) * 1000).toISOString(),
+      to: new Date((now + 60) * 1000).toISOString(),
+      maxPoints: 100,
+    });
+    expect(load.series[0]?.points[0]).toMatchObject({ avg: 0.7 });
+  });
+
   it('stores redacted lines, groups errors, and sends lines to a window that follows them', async () => {
     api.watch({ serverId }, WINDOW);
     await settle();
