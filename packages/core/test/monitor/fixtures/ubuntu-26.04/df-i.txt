@@ -1,0 +1,5 @@
+Filesystem      Type  Inodes   IUsed   IFree IUse% Mounted on
+/dev/nvme0n1p1  ext4 2621440  287116 2334324   11% /
+/dev/nvme0n1p16 ext4   58496     641   57855    2% /boot
+/dev/nvme0n1p15 vfat       0       0       0     - /boot/efi
+/dev/nvme1n1    ext4 3276800 1952064 1324736   60% /mnt/shop media

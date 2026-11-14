@@ -1,0 +1,49 @@
+auditd.service                     loaded    active   running Security Auditing Service
+certbot-renew.service              loaded    inactive dead    This service automatically renews any certbot certificates found
+chronyd.service                    loaded    active   running NTP client/server
+cloud-config.service               loaded    active   exited  Apply the settings specified in cloud-config
+cloud-final.service                loaded    active   exited  Execute cloud user/final scripts
+cloud-init-local.service           loaded    active   exited  Initial cloud-init job (pre-networking)
+cloud-init.service                 loaded    active   exited  Initial cloud-init job (metadata service crawler)
+crond.service                      loaded    active   running Command Scheduler
+dbus-broker.service                loaded    active   running D-Bus System Message Bus
+dnf-makecache.service              loaded    inactive dead    dnf makecache
+docker.service                     loaded    active   running Docker Application Container Engine
+firewalld.service                  loaded    active   running firewalld - dynamic firewall daemon
+getty@tty1.service                 loaded    active   running Getty on tty1
+irqbalance.service                 loaded    active   running irqbalance daemon
+kdump.service                      loaded    active   exited  Crash recovery kernel arming
+logrotate.service                  loaded    inactive dead    Rotate log files
+mariadb.service                    loaded    active   running MariaDB 10.5 database server
+mlocate-updatedb.service           loaded    inactive dead    Update a database for mlocate
+NetworkManager-dispatcher.service  loaded    inactive dead    Network Manager Script Dispatcher Service
+NetworkManager-wait-online.service loaded    active   exited  Network Manager Wait Online
+NetworkManager.service             loaded    active   running Network Manager
+nginx.service                      loaded    active   running The nginx HTTP and reverse proxy server
+php-fpm.service                    loaded    active   running The PHP FastCGI Process Manager
+plymouth-quit-wait.service         not-found inactive dead    plymouth-quit-wait.service
+plymouth-start.service             not-found inactive dead    plymouth-start.service
+polkit.service                     loaded    active   running Authorization Manager
+redis.service                      loaded    active   running Redis persistent key-value database
+rsyslog.service                    loaded    active   running System Logging Service
+selinux-autorelabel-mark.service   loaded    active   exited  Mark the need to relabel after reboot
+serial-getty@ttyS0.service         loaded    active   running Serial Getty on ttyS0
+sshd-keygen@ecdsa.service          loaded    inactive dead    OpenSSH ecdsa Server Key Generation
+sshd-keygen@ed25519.service        loaded    inactive dead    OpenSSH ed25519 Server Key Generation
+sshd-keygen@rsa.service            loaded    inactive dead    OpenSSH rsa Server Key Generation
+sshd.service                       loaded    active   running OpenSSH server daemon
+suite-backup-shop.service          loaded    failed   failed  Nightly backup of shop
+supervisord.service                loaded    active   running Process Monitoring and Control Daemon
+systemd-journald.service           loaded    active   running Journal Service
+systemd-logind.service             loaded    active   running User Login Management
+systemd-tmpfiles-clean.service     loaded    inactive dead    Cleanup of Temporary Directories
+systemd-udevd.service              loaded    active   running Rule-based Manager for Device Events and Files
+tuned.service                      loaded    active   running Dynamic System Tuning Daemon
+user@1000.service                  loaded    active   running User Manager for UID 1000
+certbot-renew.timer                loaded    active   waiting This is the timer to set the schedule for automated renewals
+dnf-makecache.timer                loaded    active   waiting dnf makecache --timer
+fstrim.timer                       loaded    inactive dead    Discard unused blocks once a week
+logrotate.timer                    loaded    active   waiting Daily rotation of log files
+mlocate-updatedb.timer             loaded    active   waiting Updates mlocate database every day
+suite-backup-shop.timer            loaded    active   waiting Nightly backup of shop
+systemd-tmpfiles-clean.timer       loaded    active   waiting Daily Cleanup of Temporary Directories

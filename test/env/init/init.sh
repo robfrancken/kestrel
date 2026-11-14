@@ -62,6 +62,7 @@ make_host_keys bastion-a
 make_host_keys bastion-b
 make_host_keys php-app
 make_host_keys server-lab
+make_host_keys server-rocky
 
 # SQL Server (mssql2022) reads its TLS settings from mssql.conf. The paths are where docker-compose.yml mounts
 # tls/server.crt and tls/server.key; the server runs as the image's mssql user (uid 10001), which reads them as others.

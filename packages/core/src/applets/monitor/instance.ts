@@ -9,7 +9,8 @@ import { onLifecycle } from '#core/runtime/lifecycle';
 import { resolveServerApps } from '#core/servers/server-apps';
 import type { CoreServices } from '#core/services';
 import { monitorApi, type MonitorApi } from './api';
-import { monitorRemote } from './parts';
+import { monitorRemote, setMonitorRemote } from './parts';
+import { createMonitorRemote } from './remote/remote';
 import { createMonitorService } from './service';
 
 // The monitor service of a core (monitor applet design §4.1): created by its first monitor.* call, as the other
@@ -17,6 +18,9 @@ import { createMonitorService } from './service';
 // which the prompt manager answers at once with the error the prompt stood for.
 
 const instances = new WeakMap<CoreServices, MonitorApi>();
+
+// WP 16.3: the remote reads, registered when the applet's module loads, at the core's start (a test sets its fake).
+setMonitorRemote(createMonitorRemote());
 
 export function monitorService(core: CoreServices): MonitorApi {
   const existing = instances.get(core);
