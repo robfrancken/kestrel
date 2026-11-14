@@ -16,6 +16,7 @@ import {
   type MonitorServerDetail,
   type MonitorSite,
 } from '#contracts/index';
+import { MonitorWatcherConfigSchema } from '#contracts/server-changes/watcher';
 
 // Server observability (2.64.0): Pulsar's Later items. Site checks from the server (their project file key, their
 // metrics, the list the Health tab shows), the disk-full forecast on a disk row, their three rules, the database
@@ -62,6 +63,24 @@ describe('server observability (2.64.0)', () => {
     expect(MonitorSiteSchema.safeParse({ ...site, status: 0, state: 'down' }).success).toBe(true);
     for (const name of ['-shop.example.com', 'shop example.com', 'shop.example.com;id', '_'])
       expect(MonitorSiteSchema.safeParse({ ...site, name }).success, name).toBe(false);
+  });
+
+  it('gives the watcher the same site checks, a path of each site once, and parses a config without them', () => {
+    const config = {
+      rules: defaultMonitorRules(),
+      units: [],
+      sources: [],
+      channels: { webhook: null, email: false },
+      perHour: 6,
+    };
+    expect(MonitorWatcherConfigSchema.safeParse(config).success).toBe(true);
+    const site = { name: 'shop.example.com', path: '/health', tls: true, port: 443, expect: 204 };
+    expect(MonitorWatcherConfigSchema.parse({ ...config, sites: [site] }).sites).toEqual([site]);
+    expect(MonitorWatcherConfigSchema.safeParse({ ...config, sites: [site, site] }).success).toBe(false);
+    expect(
+      MonitorWatcherConfigSchema.safeParse({ ...config, sites: [{ ...site, name: 'shop.example.com;id' }] })
+        .success,
+    ).toBe(false);
   });
 
   it('shows a disk-full forecast on a disk row, of at most 30 days, and parses a core that sends none', () => {
