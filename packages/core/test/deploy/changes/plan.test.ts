@@ -36,7 +36,7 @@ import { SECRET_REMOVE_HEADER, SECRET_WRITE_HEADER } from '#core/applets/deploy/
 import { jobFiles, jobRunDir } from '#core/applets/deploy/jobs/protocol';
 import { projectFilePath } from '#core/projects/file';
 import { emptyFirewallRead } from '#core/applets/deploy/changes/areas/firewall';
-import { parseSshConnection } from '#core/applets/deploy/changes/guard';
+import { parseSshConnection } from '#core/servers/addresses';
 import { PROBE_HEADER, probeServer } from '#core/servers/probe';
 import { createMemoryStore } from '#core/store/memory';
 import { windowA } from '../../runtime/fakes';
