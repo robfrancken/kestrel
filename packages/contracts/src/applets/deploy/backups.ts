@@ -76,7 +76,21 @@ export interface ServerBackup {
   dumps: ServerBackupDump[];
 }
 
-/** A heartbeat: where it pings (the host only), whether the core holds its URL, and whether its timer is installed. */
+/**
+ * A heartbeat's last ping (2.63.0, DEPLOY-42), from its units' state on the Server: when the newest of its ping and its
+ * failure ping finished, whether it got through (curl's success), and whether it was the failure ping a failed backup
+ * sends to `<url>/fail`. Never where it pinged.
+ */
+export interface ServerHeartbeatPing {
+  at: string;
+  ok: boolean;
+  fail: boolean;
+}
+
+/**
+ * A heartbeat: where it pings (the host only), whether the core holds its URL, whether its timer is installed, and its
+ * last ping (2.63.0; absent before the first, or when it isn't installed).
+ */
 export interface ServerHeartbeat {
   slug: string;
   host: string | null;
@@ -84,6 +98,7 @@ export interface ServerHeartbeat {
   every: (typeof HEARTBEAT_EVERY_MINUTES)[number] | null;
   after: string | null;
   installed: boolean;
+  lastPing?: ServerHeartbeatPing;
 }
 
 // ── Schemas ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -164,6 +179,12 @@ export const ServerBackupSchema = z.object({
   dumps: z.array(ServerBackupDumpSchema).max(BACKUP_KEEP_MAX),
 });
 
+export const ServerHeartbeatPingSchema = z.object({
+  at: DeployTimeSchema,
+  ok: z.boolean(),
+  fail: z.boolean(),
+});
+
 export const ServerHeartbeatSchema = z.object({
   slug: BackupSlugSchema,
   host: z.string().max(253).nullable(),
@@ -171,4 +192,5 @@ export const ServerHeartbeatSchema = z.object({
   every: HeartbeatEverySchema.nullable(),
   after: BackupSlugSchema.nullable(),
   installed: z.boolean(),
+  lastPing: ServerHeartbeatPingSchema.optional(),
 });
