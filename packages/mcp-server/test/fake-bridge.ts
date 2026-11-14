@@ -31,12 +31,19 @@ export const READ_TOOLS: McpTool[] = DATABASE_TOOLS.filter((tool) => tool !== 'r
 export const FINDINGS_TOOLS: McpTool[] = ['list_findings', 'get_finding'];
 export const REQUESTS_TOOLS: McpTool[] = ['list_requests', 'get_request'];
 export const DEPLOYS_TOOLS: McpTool[] = ['list_deploys'];
+export const MONITOR_TOOLS: McpTool[] = [
+  'monitor_list_servers',
+  'monitor_list_alerts',
+  'monitor_list_error_groups',
+  'monitor_search_logs',
+];
 /** Every tool this server has. */
 export const ALL_TOOLS: McpTool[] = [
   ...DATABASE_TOOLS,
   ...FINDINGS_TOOLS,
   ...REQUESTS_TOOLS,
   ...DEPLOYS_TOOLS,
+  ...MONITOR_TOOLS,
 ];
 
 /**

@@ -2,6 +2,7 @@ import type { McpTool } from '@suite/contracts';
 
 import { describeTable, explainQuery, listConnections, listSchemas, runQuery, runWrite } from './database';
 import { listDeploys } from './deploy';
+import { listMonitorAlerts, listMonitorErrorGroups, listMonitorServers, searchMonitorLogs } from './monitor';
 import { getFinding, listFindings } from './review';
 import { getRequest, listRequests } from './sites';
 import type { SuiteTool } from './tool';
@@ -19,6 +20,10 @@ export const SUITE_TOOLS: readonly SuiteTool[] = [
   listRequests,
   getRequest,
   listDeploys,
+  listMonitorServers,
+  listMonitorAlerts,
+  listMonitorErrorGroups,
+  searchMonitorLogs,
 ];
 
 /** Listed while the bridge can't be reached, so the agent learns why from a call (plan §3.3). */
