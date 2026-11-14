@@ -40,7 +40,11 @@ export const MonitorCheckKindSchema = z.enum(MONITOR_CHECK_KINDS);
 export const MONITOR_SERVER_TABS = ['health', 'services', 'logs', 'errors', 'updates', 'security'] as const;
 export type MonitorServerTab = (typeof MONITOR_SERVER_TABS)[number];
 
-/** What the login can't read, each with its fix named on the page (MON-18). */
+/**
+ * What the login can't read, each with its fix named on the page (MON-18). 2.62.0: `needrestartOld`, needrestart below
+ * 3.8 without the distro's fix (CVE-2024-48990): it isn't run as root, so services on old libraries go unread; the fix
+ * is upgrading needrestart.
+ */
 export const MONITOR_ACCESS_GAPS = [
   'admGroup',
   'journalGroup',
@@ -49,6 +53,7 @@ export const MONITOR_ACCESS_GAPS = [
   'supervisor',
   'appFiles',
   'envUnreadable',
+  'needrestartOld',
 ] as const;
 export type MonitorAccessGap = (typeof MONITOR_ACCESS_GAPS)[number];
 

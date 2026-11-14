@@ -1,11 +1,13 @@
 import {
+  MONITOR_PROJECT_IGNORES_MAX,
   MonitorProjectSectionSchema,
   suiteError,
+  type MonitorProjectIgnore,
   type MonitorProjectSection,
   type MonitorScanTarget,
 } from '@suite/contracts';
 
-import { readProjectFile } from '#core/projects/file';
+import { readProjectFile, writeProjectFileSection } from '#core/projects/file';
 import { isFolder } from '#core/projects/service';
 import type { AppStore } from '#core/store/types';
 import type { PrivateRules } from './inventory/private';
@@ -27,7 +29,10 @@ export function projectRoot(store: Store, projectId: string): string {
 }
 
 /** The Project's `monitor` key: null without one, `invalid` when it fails its schema. */
-async function sectionOf(store: Store, projectId: string): Promise<MonitorProjectSection | 'invalid' | null> {
+export async function monitorSection(
+  store: Store,
+  projectId: string,
+): Promise<MonitorProjectSection | 'invalid' | null> {
   const record = store.projects.get(projectId);
   if (!record) return null;
   const file = (await isFolder(record.rootPath)) ? await readProjectFile(record.rootPath) : null;
@@ -56,7 +61,7 @@ function sectionsOf(
             store.projectLinks.forTarget('shared', 'server', target.serverId).map((link) => link.projectId),
           ),
         ];
-  return Promise.all(projectIds.map((projectId) => sectionOf(store, projectId)));
+  return Promise.all(projectIds.map((projectId) => monitorSection(store, projectId)));
 }
 
 const valid = (section: MonitorProjectSection | 'invalid' | null): section is MonitorProjectSection =>
@@ -75,4 +80,34 @@ export async function privateRules(store: Store, target: MonitorScanTarget): Pro
 export async function expectedPorts(store: Store, serverId: string): Promise<number[]> {
   const sections = await sectionsOf(store, { serverId });
   return [...new Set(sections.filter(valid).flatMap((section) => section.expectedPorts ?? []))];
+}
+
+/**
+ * Changes the project file's team ignores (`monitor.ignore`), keeping the rest of the `monitor` key as written. A key
+ * that fails its schema is refused, never replaced: its private packages and expected ports would go with it (security
+ * review). No project file: INVALID_INPUT; an invalid one: PROJECT_FILE_INVALID (writeProjectFileSection's refusals).
+ */
+export async function writeMonitorIgnores(
+  store: Store,
+  projectId: string,
+  change: (ignore: MonitorProjectIgnore[]) => MonitorProjectIgnore[],
+): Promise<void> {
+  const rootPath = projectRoot(store, projectId);
+  const read = await readProjectFile(rootPath);
+  const raw = read.state === 'ok' ? (read.file as Record<string, unknown>)['monitor'] : undefined;
+  const current = MonitorProjectSectionSchema.safeParse(raw ?? {});
+  if (!current.success)
+    throw suiteError('PROJECT_FILE_INVALID', 'The project file’s monitor key is invalid', {
+      hint: 'Fix the monitor key first, so the ignore doesn’t replace it.',
+    });
+  const ignore = change(current.data.ignore ?? []);
+  if (ignore.length > MONITOR_PROJECT_IGNORES_MAX)
+    throw suiteError(
+      'INVALID_INPUT',
+      `The project file holds at most ${MONITOR_PROJECT_IGNORES_MAX} ignores`,
+    );
+  const section = { ...((raw ?? {}) as Record<string, unknown>), ignore };
+  if (!MonitorProjectSectionSchema.safeParse(section).success)
+    throw suiteError('INVALID_INPUT', 'The project file’s monitor key wouldn’t be valid');
+  await writeProjectFileSection(rootPath, 'monitor', section);
 }

@@ -37,6 +37,8 @@ export interface CyclePlan {
   docker: { id: string; container: string; since: number | null }[];
   /** Sources this reader won't read, by id. */
   refused: string[];
+  /** Files a root login would read as root that aren't root's own: never read (a link could point anywhere). */
+  unsafe: string[];
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -74,13 +76,18 @@ export function envFor(path: string): string | null {
   return at > 0 ? `${path.slice(0, at)}/.env` : null;
 }
 
-export function planCycle(sources: readonly SourceCursor[]): CyclePlan {
+/**
+ * The cycle's reads. `rootLogin`: the login is root, so a file that isn't one of root's own logs (an app's, one a user
+ * added) would be read as root, through any link in its folders: it is refused instead, as the shared readers do.
+ */
+export function planCycle(sources: readonly SourceCursor[], rootLogin = false): CyclePlan {
   const plan: CyclePlan = {
     files: [],
     journal: { ids: new Map(), units: [], cursor: null },
     kernel: null,
     docker: [],
     refused: [],
+    unsafe: [],
   };
   const journalCursors: (JournalState | null)[] = [];
   for (const { source, cursor } of sources) {
@@ -90,6 +97,10 @@ export function planCycle(sources: readonly SourceCursor[]): CyclePlan {
       continue;
     }
     if (origin === 'file') {
+      if (rootLogin && !root) {
+        plan.unsafe.push(id);
+        continue;
+      }
       const usable = isPlainAbsolute(locator) && (!root || MONITOR_ROOT_LOGS.test(locator));
       if (!usable) {
         plan.refused.push(id);

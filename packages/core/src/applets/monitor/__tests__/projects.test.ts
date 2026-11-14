@@ -1,8 +1,13 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
 import type { ProjectFile } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
+import { projectFilePath } from '#core/projects/file';
 import { createMemoryStore } from '#core/store/memory';
-import { expectedPorts, privateRules } from '../projects';
+import { expectedPorts, privateRules, writeMonitorIgnores } from '../projects';
 
 // Monitor applet design §4.6 step 2 and §4.8 (WPs 16.10, 16.13): the project file's `monitor` key, from every Project
 // linked to a Server: its private packages and the ports it expects to be public. Projects whose folders are gone are
@@ -57,5 +62,68 @@ describe('the monitor key of a Server’s Projects', () => {
     const store = linked({ expectedPorts: [70_000] });
     expect(await privateRules(store, { serverId: 'srv' })).toEqual({ patterns: ['@blog/*'], unknown: true });
     expect(await expectedPorts(store, 'srv')).toEqual([8080, 9000]);
+  });
+});
+
+describe('a team ignore written to the project file', () => {
+  const IGNORE = { id: 'CVE-2026-1234', reason: 'Not reachable' };
+
+  function project(monitor: unknown) {
+    const root = mkdtempSync(path.join(tmpdir(), 'suite-monitor-ignores-'));
+    const file = projectFilePath(root);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify({ version: 1, name: 'shop', environments: [], monitor }));
+    const store = createMemoryStore();
+    const { id } = store.projects.insert({
+      rootPath: root,
+      data: {
+        name: 'shop',
+        color: null,
+        environments: [],
+        detected: {
+          laravel: true,
+          phpConstraint: null,
+          nodeEngines: null,
+          gitRemote: null,
+          defaultBranch: null,
+          envDatabase: null,
+        },
+        lastGoodFile: null,
+      },
+    });
+    const written = () => (JSON.parse(readFileSync(file, 'utf8')) as { monitor: unknown }).monitor;
+    return { store, id, written, done: () => rmSync(root, { recursive: true, force: true }) };
+  }
+
+  it('changes only the ignores, keeping the private packages, the expected ports and keys it doesn’t know', async () => {
+    const { store, id, written, done } = project({
+      privatePackages: ['acme/*'],
+      expectedPorts: [9000],
+      futureKey: { kept: true },
+    });
+    try {
+      await writeMonitorIgnores(store, id, (ignore) => [...ignore, IGNORE]);
+      expect(written()).toEqual({
+        privatePackages: ['acme/*'],
+        expectedPorts: [9000],
+        futureKey: { kept: true },
+        ignore: [IGNORE],
+      });
+    } finally {
+      done();
+    }
+  });
+
+  it('refuses a monitor key that fails its schema, and leaves it as it was', async () => {
+    const invalid = { privatePackages: ['acme/*'], expectedPorts: [70_000] };
+    const { store, id, written, done } = project(invalid);
+    try {
+      await expect(writeMonitorIgnores(store, id, (ignore) => [...ignore, IGNORE])).rejects.toMatchObject({
+        code: 'PROJECT_FILE_INVALID',
+      });
+      expect(written()).toEqual(invalid);
+    } finally {
+      done();
+    }
   });
 });
