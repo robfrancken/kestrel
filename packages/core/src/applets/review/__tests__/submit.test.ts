@@ -1,7 +1,6 @@
 import { PREVIEW_TTL_MS, SUMMARY_COMMENT_MARKER, type Verdict } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { createReviewService } from '../service';
 import { ana, harness, sessionEvents, sha, shop, type Harness } from './fakes';
 
 // Review design §3.5: preview, then post exactly what was previewed: the review, the summary comment, then the check
@@ -265,19 +264,7 @@ describe('review.submit.post', () => {
     expect((await h.service.sessions.get(session.id, h.signal)).state).toBe('open');
 
     // A new core over the same store: the previews are gone, the posted text isn't.
-    const restarted = createReviewService({
-      store: h.store,
-      events: { broadcast() {}, toOrigin() {} },
-      logger: { error() {}, warn() {}, info() {}, debug() {} },
-      timeline: { append: (input) => ({ ...input, id: 't', at: '', actor: { kind: 'user' } }) },
-      notifications: { post: (input) => ({ ...input, id: 'n', at: '', read: false }) },
-      accounts: h.accounts,
-      hosting: () => h.github,
-      os: 'macOS 26',
-      now: () => h.clock.now,
-      newId: () => 'other',
-      evidenceDir: h.evidenceDir,
-    });
+    const restarted = h.restarted();
     const before = h.github.posts.length;
     const retried = await restarted.submit.post({ sessionId: session.id, retry: partial.id }, h.signal);
     expect(h.github.posts.slice(before).map((p) => p.kind)).toEqual(['checkRun']);

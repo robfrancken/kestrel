@@ -59,6 +59,22 @@ describe('every kind', () => {
     expect(entry!.detail).toContain('#0 /app/x.php(10): PDO->__construct(…)');
   });
 
+  // Dev run 2026-11-14 night: every detail line is read the same way, its first one too (map's index used to pass as
+  // `anywhere`, so only the lines after the first were searched past their start).
+  it('drops a frame’s arguments anywhere in each line of the detail, its first line too', () => {
+    const [entry] = redacted(
+      'laravel',
+      [
+        '[2026-11-14 10:00:00] local.ERROR: x',
+        `wrapped: #0 /app/Db.php(12): PDO->__construct('mysql:host=db', 'app', '${SECRET}')`,
+        `again: #1 /app/x.php(3): App\\Db->open('${SECRET}')`,
+      ].join('\n'),
+    );
+    expect(entry!.detail).not.toContain(SECRET);
+    expect(entry!.detail).toContain('wrapped: #0 /app/Db.php(12): PDO->__construct(…)');
+    expect(entry!.detail).toContain('again: #1 /app/x.php(3): App\\Db->open(…)');
+  });
+
   it('drops a frame’s arguments where nginx and PHP-FPM print PHP’s stderr in a message', () => {
     for (const [kind, line] of [
       [

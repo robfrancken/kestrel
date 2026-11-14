@@ -78,6 +78,7 @@ describe('a missing aws', () => {
         'connections.ssmPluginPath': '',
         'connections.kubectlPath': '',
         'connections.azCliPath': '',
+        'connections.cloudSqlProxyPath': '',
       },
       pathEnv: temp,
       platform: 'linux',

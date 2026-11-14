@@ -156,6 +156,8 @@ describe('typed helpers', () => {
         | 'sites.log'
         | 'sites.branches.progress'
         | 'sites.branches.finished'
+        | 'sites.images.progress'
+        | 'sites.images.finished'
         | 'sites.managed.progress'
         | 'sites.native.changed'
         | 'sites.system.changed'

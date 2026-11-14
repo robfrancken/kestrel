@@ -44,12 +44,12 @@ function withoutSecretOptions(message: string): string {
 }
 
 /**
- * `#0 /app/x.php(10): PDO->__construct('…', 'root', '…')` as `#0 /app/x.php(10): PDO->__construct(…)`: a detail's line
- * that is a frame, or (`anywhere`) a frame inside a message, where nginx and PHP-FPM print PHP's stderr line by line
- * (`child 12 said into stderr: "#0 …('app', 'pw')"`). The arguments run to the line's last `)`.
+ * `#0 /app/x.php(10): PDO->__construct('…', 'root', '…')` as `#0 /app/x.php(10): PDO->__construct(…)`, wherever the
+ * frame starts in the line: a detail's own frames start it, while nginx and PHP-FPM print PHP's stderr line by line
+ * inside a message (`child 12 said into stderr: "#0 …('app', 'pw')"`). The arguments run to the line's last `)`.
  */
-function withoutFrameArgs(line: string, anywhere = false): string {
-  const start = anywhere ? line.search(/#\d{1,4} /) : /^#\d{1,4} /.test(line) ? 0 : -1;
+function withoutFrameArgs(line: string): string {
+  const start = line.search(/#\d{1,4} /);
   if (start < 0) return line;
   const call = line.indexOf('): ', start);
   const from = call >= 0 ? call : line.indexOf(']: ', start);
@@ -59,7 +59,7 @@ function withoutFrameArgs(line: string, anywhere = false): string {
 }
 
 export function redact(entry: ParsedEntry, kind: MonitorLogKind): ParsedEntry {
-  let message = withoutFrameArgs(cleanLine(entry.message), true);
+  let message = withoutFrameArgs(cleanLine(entry.message));
   let detail = entry.detail === null ? null : cleanLines(entry.detail);
   // A container may be either database: each step changes only the SQL its markers point at.
   if (kind === 'postgresql' || kind === 'docker')

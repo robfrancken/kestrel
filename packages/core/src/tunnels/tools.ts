@@ -45,7 +45,8 @@ type CloudToolSetting =
   | 'connections.awsCliPath'
   | 'connections.ssmPluginPath'
   | 'connections.kubectlPath'
-  | 'connections.azCliPath';
+  | 'connections.azCliPath'
+  | 'connections.cloudSqlProxyPath';
 
 export interface CloudToolSearch {
   settings: Pick<Settings, CloudToolSetting>;
