@@ -1,6 +1,24 @@
 import { z } from 'zod';
 
 import { DeployRunSummarySchema } from './applets/deploy/runs';
+import { MonitorAlertSchema, MonitorAlertStateSchema } from './applets/monitor/alerts';
+import {
+  MONITOR_ERROR_SORTS,
+  MonitorErrorGroupSummarySchema,
+  MonitorErrorStatusSchema,
+} from './applets/monitor/error-groups';
+import {
+  MonitorLogEntrySchema,
+  MonitorLogFilterSchema,
+  MonitorLogKindSchema,
+  MonitorLogLevelSchema,
+} from './applets/monitor/logs';
+import {
+  MONITOR_LINKS_MAX,
+  MonitoredServerSchema,
+  MonitorIdSchema,
+  MonitorNameSchema,
+} from './applets/monitor/servers';
 import { FindingIdSchema } from './applets/review/findings';
 import { CAPTURED_REQUEST_ID_PATTERN, CapturedRequestPageSchema, CapturedRequestSchema } from './capture';
 import { event, method, NoParams, type ParamsOf, type ResultOf } from './catalog';
@@ -34,6 +52,11 @@ export const MCP_FINDING_REQUESTS_MAX = 20;
 export const MCP_SCREENSHOT_MAX_BYTES = 1024 * 1024;
 export const MCP_REQUESTS_PAGE_MAX = 50;
 export const MCP_DEPLOYS_MAX = 20;
+/** Server observability (2.68.0): the monitor tools' pages. */
+export const MCP_MONITOR_SERVERS_MAX = 50;
+export const MCP_MONITOR_ALERTS_MAX = 50;
+export const MCP_MONITOR_ERROR_GROUPS_MAX = 50;
+export const MCP_MONITOR_LOGS_MAX = 100;
 /** A cell's text is cut at this many characters (plan §3.2.1). */
 export const MCP_CELL_MAX = 2048;
 /** `bridge.runQuery`'s rows, as JSON, are cut at this many bytes (plan §3.2.1). */
@@ -203,6 +226,89 @@ export const McpDeploySchema = z.strictObject(
 );
 export type McpDeploy = z.infer<typeof McpDeploySchema>;
 
+// Server observability (2.68.0): the monitor's records as agents get them. Allow-listed fields of what the app shows,
+// its text the stored, redacted text: no host, login, address, path, access or log source.
+
+const watched = MonitoredServerSchema.shape;
+/** A watched Server linked to the agent's Project, with that Project's environments on it. */
+export const McpMonitorServerSchema = z.strictObject({
+  serverId: watched.serverId,
+  name: watched.name,
+  environments: z.array(EnvironmentKeySchema).max(MONITOR_LINKS_MAX),
+  state: watched.state,
+  lastCheckedAt: watched.lastCheckedAt,
+  lastError: watched.lastError,
+  os: MonitorNameSchema.nullable(),
+  kernel: watched.kernel,
+  uptimeSeconds: watched.uptimeSeconds,
+  latest: z.strictObject(watched.latest.shape),
+  counts: z.strictObject(watched.counts.omit({ vulns: true }).shape),
+});
+export type McpMonitorServer = z.infer<typeof McpMonitorServerSchema>;
+
+export const McpMonitorAlertSchema = z.strictObject(
+  MonitorAlertSchema.pick({
+    alertId: true,
+    serverId: true,
+    ruleId: true,
+    subject: true,
+    severity: true,
+    state: true,
+    title: true,
+    body: true,
+    openedAt: true,
+    resolvedAt: true,
+  }).shape,
+);
+export type McpMonitorAlert = z.infer<typeof McpMonitorAlertSchema>;
+
+export const McpMonitorErrorGroupSchema = z.strictObject(
+  MonitorErrorGroupSummarySchema.pick({
+    groupId: true,
+    serverId: true,
+    kind: true,
+    level: true,
+    title: true,
+    culprit: true,
+    count: true,
+    firstSeen: true,
+    lastSeen: true,
+    status: true,
+    regressedAt: true,
+  }).shape,
+);
+export type McpMonitorErrorGroup = z.infer<typeof McpMonitorErrorGroupSchema>;
+
+/** A stored log line, with its source's kind in place of the source. */
+export const McpMonitorLogEntrySchema = z.strictObject({
+  ...MonitorLogEntrySchema.pick({
+    at: true,
+    approx: true,
+    level: true,
+    message: true,
+    detail: true,
+    groupId: true,
+    release: true,
+  }).shape,
+  kind: MonitorLogKindSchema,
+});
+export type McpMonitorLogEntry = z.infer<typeof McpMonitorLogEntrySchema>;
+
+const monitorCursor = z.string().min(1).max(512);
+
+/**
+ * Newest first. `truncated`: the page ended early so that it fits the bridge's line; `nextCursor` goes on from its
+ * last line, so no line is skipped.
+ */
+export const McpMonitorLogPageSchema = z.strictObject({
+  entries: z.array(McpMonitorLogEntrySchema).max(MCP_MONITOR_LOGS_MAX),
+  nextCursor: monitorCursor.nullable(),
+  truncated: z.boolean(),
+});
+export type McpMonitorLogPage = z.infer<typeof McpMonitorLogPageSchema>;
+
+const pageLimit = (max: number) => z.number().int().min(1).max(max).optional();
+
 export const MCP_BRIDGE_METHODS = {
   // Plan §3.1.2: each side proves it holds the token, and the token never crosses the socket. The client sends a nonce;
   // the server answers with its own and HMAC(token, "server" ‖ Nc ‖ Ns); the client checks it before sending anything
@@ -278,6 +384,50 @@ export const MCP_BRIDGE_METHODS = {
     }),
     z.array(McpDeploySchema).max(MCP_DEPLOYS_MAX),
     '5.18',
+  ),
+  // Server observability (2.68.0; WP 16.25): only while the setting `mcp.monitor` is on (`sourceOff` otherwise), and only
+  // the watched Servers linked to the agent's Project; an agent in no Project has none. A Server it can't see, unknown
+  // or not, is one NOT_FOUND. Each call reads what this computer stored and connects to no Server.
+  'bridge.monitor.servers': method(
+    NoParams,
+    z.array(McpMonitorServerSchema).max(MCP_MONITOR_SERVERS_MAX),
+    '16.25',
+  ),
+  // Newest first, across the Project's Servers without `serverId`.
+  'bridge.monitor.alerts': method(
+    z.strictObject({
+      serverId: MonitorIdSchema.optional(),
+      state: MonitorAlertStateSchema.optional(),
+      limit: pageLimit(MCP_MONITOR_ALERTS_MAX),
+    }),
+    z.array(McpMonitorAlertSchema).max(MCP_MONITOR_ALERTS_MAX),
+    '16.25',
+  ),
+  // By `sort` (lastSeen when none), across the Project's Servers without `serverId`.
+  'bridge.monitor.errorGroups': method(
+    z.strictObject({
+      serverId: MonitorIdSchema.optional(),
+      status: MonitorErrorStatusSchema.optional(),
+      sort: z.enum(MONITOR_ERROR_SORTS).optional(),
+      limit: pageLimit(MCP_MONITOR_ERROR_GROUPS_MAX),
+    }),
+    z.array(McpMonitorErrorGroupSchema).max(MCP_MONITOR_ERROR_GROUPS_MAX),
+    '16.25',
+  ),
+  // One Server's lines, as monitor.logs.search finds them: `text` as quoted terms, never as query syntax.
+  'bridge.monitor.logs': method(
+    z.strictObject({
+      serverId: MonitorIdSchema,
+      text: MonitorLogFilterSchema.shape.text,
+      minLevel: MonitorLogLevelSchema.optional(),
+      from: instant.optional(),
+      to: instant.optional(),
+      groupId: MonitorIdSchema.optional(),
+      cursor: monitorCursor.optional(),
+      limit: pageLimit(MCP_MONITOR_LOGS_MAX),
+    }),
+    McpMonitorLogPageSchema,
+    '16.25',
   ),
 } as const;
 
