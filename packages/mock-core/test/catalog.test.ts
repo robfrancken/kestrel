@@ -32,6 +32,7 @@ function sitesFile(method: string): string {
   if (['sites.start', 'sites.restart', 'sites.stop'].includes(method)) return 'run.ts';
   if (method.startsWith('sites.logs.')) return 'logs.ts';
   if (method.startsWith('sites.branches.')) return 'branches.ts';
+  if (method.startsWith('sites.images.')) return 'images.ts';
   if (method.startsWith('sites.recipe.')) return 'recipe.ts';
   if (method.startsWith('sites.services.')) return 'services.ts';
   if (method.startsWith('sites.managed.')) return 'managed.ts';
@@ -58,6 +59,8 @@ function reviewFile(method: string): string {
   if (method.startsWith('review.findings.')) return 'findings.ts';
   // Phase 3 plan §3.2.4 (2.71.0): steps suggested by AI.
   if (method.startsWith('review.steps.')) return 'steps.ts';
+  // Phase 3 plan §3.5 (2.74.0): a pull request's image, in the core's file (core/test/handlers.test.ts).
+  if (method.startsWith('review.images.')) return 'images.ts';
   return 'submit.ts';
 }
 

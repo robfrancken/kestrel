@@ -97,6 +97,7 @@ describe('deploy contracts', () => {
           '15.24',
           '15.25',
           '15.26',
+          '15.28',
         ],
         name,
       ).toContain(spec.impl);
