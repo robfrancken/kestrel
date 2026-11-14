@@ -40,6 +40,7 @@ export * from './mcp-bridge';
 export * from './methods';
 export * from './notifications';
 export * from './objects';
+export * from './oci-image';
 export * from './params';
 export * from './personas';
 export * from './projects';
