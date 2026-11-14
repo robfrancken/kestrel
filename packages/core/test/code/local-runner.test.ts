@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { localRunner } from '#core/applets/code/runners/local';
-import type { RunContext, RunnerProcess } from '#core/applets/code/runners/types';
+import { shellQuote, type RunContext, type RunnerProcess } from '#core/applets/code/runners/types';
 import { runtimeClaimed } from '#core/runtimes';
 
 import { NO_PHP_NOTICE, usablePhp } from './php';
@@ -116,5 +116,46 @@ describe('the runtime claim', () => {
     const missing = path.join(folder(), 'bin', 'php');
     await expect(localRunner.start({ kind: 'local', binary: missing, cwd: folder() }, ctx)).rejects.toThrow();
     expect(runtimeClaimed(path.dirname(missing))).toBe(false);
+  });
+});
+
+// B9: Lerd's wrapper as the binary. A fake one stands in, its `lerd` a shell function, so no real Lerd ever runs; it
+// execs Node (for PHP, as above) with what it was given, as Lerd's `podman exec -i -w <folder>` hands it to PHP. The
+// script on stdin, the folder and a cancel all reach what runs behind the wrapper.
+describe.skipIf(globalThis.process.platform === 'win32')('Lerd’s wrapper as the binary', () => {
+  const node = globalThis.process.execPath;
+  const wrapper = (): string => {
+    const file = path.join(folder(), 'php');
+    writeFileSync(file, `#!/bin/sh\nlerd() { shift; exec ${shellQuote(node)} "$@"; }\nlerd php "$@"\n`, {
+      mode: 0o755,
+    });
+    return file;
+  };
+  const through = (cwd: string) =>
+    localRunner.start(
+      { kind: 'local', binary: wrapper(), cwd, lerd: { shared: true } },
+      { ...ctx, interpreterArgs: [] },
+    );
+
+  it('runs the script from stdin in the run’s folder', async () => {
+    const cwd = folder();
+    const run = await through(cwd);
+    run.stdin.end('process.stdout.write(process.cwd()); process.exitCode = 3;');
+    const [out, exited] = await Promise.all([collect(run.stdout), run.exited]);
+    expect(out).toBe(realpathSync(cwd));
+    expect(exited).toEqual({ code: 3, signal: null });
+  });
+
+  it('stops what runs behind it on cancel', async () => {
+    const run = await through(folder());
+    run.stdin.end('console.log("ready"); setInterval(() => undefined, 1000);');
+    await new Promise<void>((resolve) => run.stdout.once('data', () => resolve()));
+    const started = Date.now();
+    await run.kill();
+    expect(Date.now() - started).toBeLessThan(3000);
+    expect((await run.exited).signal).not.toBeNull();
+    expect(() => globalThis.process.kill(-(run.pid ?? 0), 0)).toThrow(
+      expect.objectContaining({ code: 'ESRCH' }),
+    );
   });
 });

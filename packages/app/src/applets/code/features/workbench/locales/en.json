@@ -719,7 +719,7 @@
         "phpBinary": {
           "label": "PHP binary",
           "description": "Empty finds one for you",
-          "details": "It looks on PATH, in Herd, in Homebrew, then at /usr/bin/php."
+          "details": "It looks on PATH, in Herd, in Homebrew, then at /usr/bin/php. Found PHP lists the ones on this computer, Lerd’s among them."
         },
         "lens": {
           "slowQueryMs": {

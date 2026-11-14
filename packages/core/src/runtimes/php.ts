@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import { suiteError, toolData, type PhpRuntime } from '@suite/contracts';
+import { suiteError, toolData, type PhpRuntime, type RuntimeWrapper } from '@suite/contracts';
 
 import type { ApproveProgram } from '#core/programs/approve';
 import { configuredProgram, programPath, which } from '#core/util/which';
@@ -13,18 +13,25 @@ import {
   versionOutput,
   type RuntimeSearch,
 } from './candidates';
-import type { RuntimeFileSystem } from './wrappers';
+import { classifyScript, type RuntimeFileSystem } from './wrappers';
 
 // Run-code design §3.3: the local php binary. The code.phpBinary setting wins; '' detects: PATH, then Herd, Homebrew
 // and /usr/bin/php. Detection only asks a binary for its version (`php -r 'echo PHP_VERSION;'`). ROB-121: the setting
 // is a program the user configured, so it runs nothing, not even that, before they approved it in main's "Run a
 // program?" box; a detected php never asks. Local sites design §6.1: `sites` lists every PHP on the machine instead
 // (phpRuntimes), with the same version check. Sites Phase 3 plan §3.1.3: a managed PHP comes after all of those.
+// B9: a setting that names a wrapper (Lerd's `php`) runs it as the user asked; it answers through its container, so it
+// gets longer for its version, and says which wrapper it is.
 
 export interface PhpBinary {
   binary: string;
   version: string;
+  /** The wrapper the setting names, which runs PHP in a container; absent for PHP itself. */
+  wrapper?: RuntimeWrapper;
 }
+
+/** How long a wrapper may take for its version: it starts PHP in its container first. */
+const WRAPPER_VERSION_MS = 20_000;
 
 export interface PhpSearch {
   pathEnv: string | undefined;
@@ -57,9 +64,9 @@ export function phpCandidates(search: PhpSearch): string[] {
   return [...new Set([...onPath, ...known, ...managed])].filter((file) => search.fs.isFile(file));
 }
 
-/** The binary's PHP_VERSION, or null when it doesn't run within 5 s. */
-export async function phpVersion(binary: string): Promise<string | null> {
-  const version = await versionOutput(binary, ['-r', 'echo PHP_VERSION;']);
+/** The binary's PHP_VERSION, or null when it doesn't run within 5 s (or `timeoutMs`). */
+export async function phpVersion(binary: string, timeoutMs?: number): Promise<string | null> {
+  const version = await versionOutput(binary, ['-r', 'echo PHP_VERSION;'], timeoutMs);
   return version !== null && /^\d+\.\d+/.test(version) ? version : null;
 }
 
@@ -93,8 +100,8 @@ function configuredPhp(setting: string, search: PhpSearch): string {
 
 /**
  * The php a local run uses. A non-empty setting must be approved and run (else TOOL_NOT_FOUND, or the approval's
- * rejection); '' detects, never running a wrapper and running Herd's shim as the binary it picks (runnableCandidate),
- * and gives null when nothing is found.
+ * rejection), a wrapper too, which comes with its `wrapper`; '' detects, never running a wrapper and running Herd's shim
+ * as the binary it picks (runnableCandidate), and gives null when nothing is found.
  */
 export async function findPhp(
   setting: string,
@@ -106,9 +113,11 @@ export async function findPhp(
   if (setting !== '') {
     const binary = configuredPhp(setting, search);
     await approve({ use: 'php', name: '', program: binary, args: [] });
-    const version = await run(binary);
+    const found = classifyScript(binary, search.fs, search.platform);
+    const wrapper = found.kind === 'wrapper' ? found.wrapper : null;
+    const version = await (wrapper === null ? run(binary) : run(binary, WRAPPER_VERSION_MS));
     if (version === null) throw phpNotFound('The php binary in Settings does not run');
-    return { binary, version };
+    return wrapper === null ? { binary, version } : { binary, version, wrapper };
   }
   for (const candidate of phpCandidates(search)) {
     const runnable = runnableCandidate(candidate, search);
