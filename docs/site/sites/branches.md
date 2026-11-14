@@ -79,3 +79,16 @@ The git branch itself stays: {brand} never deletes a branch.
 - **One site per branch:** running a branch that has a site updates it.
 - **Worktrees you made yourself** run as branch sites too, but Run branch never updates, resets or removes them: see [Worktrees you made yourself](./simple-mode.md#worktrees).
 - **Without the router**, a branch site answers only on its own `127.0.0.1` port.
+
+## Image sites
+
+{applet.review}'s **Run image** runs a pull request's image, built by your CI, as a site beside the Project's main one, such as `pr-128-image.shop.localhost`. The **Run image** dialog shows the plan first: the image by its digest, the registry it's pulled from, the runtime (Docker or Podman), its port, and every value that goes into the container. Nothing runs until you press **Run image** and confirm.
+
+The image runs untrusted, like a fork's branch:
+
+- Your container runtime pulls it, by its digest only, with its own login for a private registry. {brand} keeps no registry password.
+- Its port is published on this computer only, it runs on the runtime's own network, and nothing of yours is mounted into it.
+- No secret goes in: only `APP_ENV=preview` and the non-secret values of the project file's `sites.image.env`.
+- It brings its own database, which goes with the container.
+
+The project file's `sites.image` sets the image's `port` (8080 when it names none), `env`, and the `healthPath` the run waits for. Running a newer image of the same pull request replaces the container and its data. **Remove** takes the container and its volumes away.

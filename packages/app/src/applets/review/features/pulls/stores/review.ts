@@ -231,8 +231,13 @@ export const useReviewStore = defineStore('review.pulls', () => {
    * `review.testPullRequest { pr }` (§3.9): a pull request's URL, `owner/name#n`, or a number with the envelope's
    * Project (else the repository on screen). Opens its panel; it starts no session and no run.
    */
-  async function testPullRequest(args: HandoffArgs<{ pr: string }>): Promise<void> {
+  /** A designer's link (`review.testPullRequest`'s `target: 'image'`) asked for the image first. */
+  const preferImage = shallowRef(false);
+
+  async function testPullRequest(args: HandoffArgs<{ pr: string; target?: 'image' }>): Promise<void> {
     const c = context();
+    // 2.74.0 (review Phase 3 plan §3.5): a designer's link offers Run image first; it still starts nothing.
+    preferImage.value = args.payload.target === 'image';
     const parsed = parsePullText(args.payload.pr);
     if (parsed === null) throw suiteError('INVALID_INPUT', c.i18n.t('review.error.notAPullRequest'));
     const repo =
@@ -338,6 +343,7 @@ export const useReviewStore = defineStore('review.pulls', () => {
     setFilter,
     refresh,
     testPullRequest,
+    preferImage,
     listen,
   };
 });

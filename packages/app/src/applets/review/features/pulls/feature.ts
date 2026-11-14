@@ -3,6 +3,7 @@ import { pullsCommands } from './composables/commands';
 import { useFindingsStore } from './stores/findings';
 import { useSuggestStore } from './stores/suggest';
 import { useReviewStore } from './stores/review';
+import { useImageSiteStore } from './stores/image-site';
 import { useBranchSiteStore } from './stores/site';
 import { useReviewWindowStore } from './stores/window';
 
@@ -41,6 +42,7 @@ export default defineFeature({
     const offs = [
       useReviewStore().listen(ctx),
       useBranchSiteStore().listen(ctx),
+      useImageSiteStore().listen(ctx),
       useReviewWindowStore().listen(ctx),
       useFindingsStore().listen(ctx),
       useSuggestStore().listen(ctx),
