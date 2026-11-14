@@ -122,10 +122,14 @@ export function lockView(lock: ServerLock, now: number, stageTimeoutMinutes: num
   };
 }
 
+/** The migration previews that run PHP on the server: Laravel's and Doctrine's (2.66.0). */
+const PHP_PREVIEWS: ReadonlySet<string> = new Set(['laravel', 'doctrine']);
+
 /** Whether a recipe line mentions a tool, so its absence fails rather than warns. */
 const uses = (target: UsableTarget, tool: string): boolean =>
   recipeCommands(target.recipe).some((line) => line.includes(tool)) ||
-  (tool === 'php' && (target.recipe.php !== null || target.recipe.migrate?.preview === 'laravel'));
+  (tool === 'php' &&
+    (target.recipe.php !== null || PHP_PREVIEWS.has(target.recipe.migrate?.preview ?? 'none')));
 
 function probeChecks(target: UsableTarget, facts: Map<string, [string, string]>): DeployCheck[] {
   const { recipe, settings } = target;

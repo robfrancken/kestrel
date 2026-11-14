@@ -399,6 +399,25 @@ describe('the recipe', () => {
     await waitFor('deploy.recipe.summary');
   });
 
+  // 2.66.0: migration previews beyond Laravel's, each with what it shows and its limits.
+  it('previews a Prisma or Doctrine app’s migrations too, and saves the choice with its command', async () => {
+    app = await mountDeploy();
+    await showDeploy(app, 'deploy.target.staging');
+    await showTab('recipe');
+    await click('deploy.recipe.edit');
+    await waitFor('deploy.recipe.migratePreview');
+    await click('deploy.recipe.migratePreview.doctrine');
+    expect(textOf('deploy.recipe.migratePreview.hint')).toContain('read-only session');
+    await click('deploy.recipe.migratePreview.prisma');
+    expect(textOf('deploy.recipe.migratePreview.hint')).toContain('migration.sql');
+    await type('deploy.recipe.migrateRun', 'npx prisma migrate deploy');
+    const saved = watchParams(app, 'deploy.recipe.save');
+    await click('deploy.recipe.save');
+    await until(() => saved.length === 1);
+    const { recipe } = (saved[0] as { section: { recipe: { migrate?: unknown } } }).section;
+    expect(recipe.migrate).toEqual({ run: 'npx prisma migrate deploy', preview: 'prisma' });
+  });
+
   // UI design pass v2 (board OrbRecipe): the saved recipe reads as a summary first, and the form is behind Edit recipe.
   it('shows the saved recipe as a read-only summary, and Edit recipe opens the form; Cancel goes back', async () => {
     app = await mountDeploy();

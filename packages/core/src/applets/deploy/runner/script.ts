@@ -8,6 +8,7 @@ import {
   DeployReleaseIdSchema,
   DeploySharedPathSchema,
   isDeployRepository,
+  type DeployMigratePreview,
 } from '@suite/contracts';
 
 import { checkMarker } from '#core/servers/frame';
@@ -31,7 +32,7 @@ import type { ResolvedRecipe, StageInput, StageName, StageScript, StageUpload } 
 // assignment as one shellQuote'd word (arrays as a list of them), JSON fragments are JSON.stringify'd before quoting,
 // and numbers are checked integers. stage.sh, the static library after the assignments, only reads those variables
 // inside double quotes, and passes recipe lines to `eval` in each step's own `bash -lc` as data: a line such as
-// `'; rm -rf / #` stays that step's text. pretend.php goes in through a quoted here-document.
+// `'; rm -rf / #` stays that step's text. A migration preview's helper goes in through a quoted here-document.
 
 const STAGE_LIBRARY = loadText('./stage.sh');
 /** The `.env` parser (deploy Phase 2 plan §3.6): the stage's snapshot and the key editor's scripts both run it. */
@@ -40,14 +41,14 @@ export const ENV_KEYS_PROGRAM = loadText('./env-keys.awk');
 export const ENV_LIBRARY = loadText('./env.sh');
 /** The deploy key's and the git host's functions on the server (repo-key.ts). */
 export const REPO_KEY_LIBRARY = loadText('./repo-key.sh');
-const PRETEND_HELPER = loadText('../php/pretend.php');
+/** The here-document terminator around a preview's helper; no helper may contain it as a line. */
+const PRETEND_END = 'DEPLOY_PRETEND_END';
 
-/** The here-document terminator around pretend.php; the helper must not contain it as a line. */
-const PRETEND_END = 'DEPLOY_PRETEND_PHP_END';
+type PreviewKind = Exclude<DeployMigratePreview, 'none'>;
+type Helper =
+  '../php/preview-event.php' | '../php/pretend.php' | '../php/doctrine.php' | '../node/prisma.mjs';
 
-function loadText(
-  path: './stage.sh' | './env-keys.awk' | './env.sh' | './repo-key.sh' | '../php/pretend.php',
-): string {
+function loadText(path: './stage.sh' | './env-keys.awk' | './env.sh' | './repo-key.sh' | Helper): string {
   // Bundled as text through Vite's `?raw`, like the code applet's PHP loader.
   const files = {
     ...import.meta.glob<string>(['./stage.sh', './env-keys.awk', './env.sh', './repo-key.sh'], {
@@ -55,12 +56,34 @@ function loadText(
       query: '?raw',
       import: 'default',
     }),
-    ...import.meta.glob<string>('../php/pretend.php', { eager: true, query: '?raw', import: 'default' }),
+    ...import.meta.glob<string>(['../php/*.php', '../node/*.mjs'], {
+      eager: true,
+      query: '?raw',
+      import: 'default',
+    }),
   };
   const text = files[path];
   if (text === undefined) throw new Error(`${path} is missing from the bundle`);
   return text;
 }
+
+/** A PHP preview after the shared start that gives it its event: one script, whose first line is the start's `<?php`. */
+const phpPreview = (helper: Helper): string =>
+  `${loadText('../php/preview-event.php').trimEnd()}\n\n${loadText(helper).replace(/^<\?php\s*\n/, '')}`;
+
+/**
+ * Each migration preview (deploy applet design §3.5; 2.66.0): the helper the prepare stage writes into the run folder
+ * and pipes to its runtime in the new release, which prints one `migrations` event. Laravel's pretend mode, Doctrine's
+ * dry run (a Symfony app) and Prisma's own migration files.
+ */
+const PREVIEWS: Readonly<Record<PreviewKind, { runtime: 'php' | 'node'; text: string }>> = {
+  laravel: { runtime: 'php', text: phpPreview('../php/pretend.php') },
+  doctrine: { runtime: 'php', text: phpPreview('../php/doctrine.php') },
+  prisma: { runtime: 'node', text: loadText('../node/prisma.mjs') },
+};
+
+/** A preview kind's helper as the stage runs it: its runtime and the script piped to it. */
+export const previewHelper = (kind: PreviewKind): { runtime: 'php' | 'node'; text: string } => PREVIEWS[kind];
 
 /** An upload's size as a stage takes it: far above the core's own bound, below what bash's integers hold. */
 const UPLOAD_BYTES_MAX = 2 ** 40;
@@ -114,15 +137,24 @@ const FROM_SWITCH = [
   'deploy_unlock',
 ];
 
-/** Writes pretend.php into the run folder, through a quoted here-document. */
-function writePretend(): string[] {
-  if (PRETEND_HELPER.split('\n').some((line) => line.trim() === PRETEND_END))
-    throw new Error('pretend.php contains its here-document terminator');
-  return [`cat > "$DEPLOY_RUN/pretend.php" <<'${PRETEND_END}'`, PRETEND_HELPER.trimEnd(), PRETEND_END];
+/** The recipe's preview, when it has one and runs its migrations here. */
+const previewOf = (input: StageInput): PreviewKind | null => {
+  const preview = migrations(input)?.preview ?? 'none';
+  return preview === 'none' ? null : preview;
+};
+
+const runtimeOf = (kind: PreviewKind | null): string => (kind === null ? '' : PREVIEWS[kind].runtime);
+
+/** Writes the preview's helper into the run folder, through a quoted here-document. */
+function writePretend(kind: PreviewKind): string[] {
+  const { text } = PREVIEWS[kind];
+  if (text.split('\n').some((line) => line.trim() === PRETEND_END))
+    throw new Error(`The ${kind} preview contains its here-document terminator`);
+  return [`cat > "$DEPLOY_RUN/pretend" <<'${PRETEND_END}'`, text.trimEnd(), PRETEND_END];
 }
 
 function body(input: StageInput): string[] {
-  const migrate = migrations(input);
+  const preview = previewOf(input);
   // Activate's steps, in the three parts that preswitch and switch share without copying them.
   const resume = [
     'deploy_resume_lock',
@@ -141,7 +173,7 @@ function body(input: StageInput): string[] {
       const source = input.upload === undefined ? ['deploy_fetch', 'deploy_checkout'] : ['deploy_unpack'];
       const lines = ['deploy_lock preparing', ...source, 'deploy_shared'];
       lines.push(lists('build', 'DEPLOY_BUILD'));
-      if (migrate?.preview === 'laravel') lines.push(...writePretend(), 'deploy_pretend');
+      if (preview !== null) lines.push(...writePretend(preview), 'deploy_pretend');
       return [...lines, 'DEPLOY_KEEP_LOCK=true'];
     }
     case 'activate':
@@ -256,6 +288,8 @@ function assignmentsOf(input: StageInput): string[] {
     assign('DEPLOY_RELEASE_ID', releaseId),
     assign('DEPLOY_PHP', recipe.php ?? ''),
     assign('DEPLOY_MIGRATE', migrations(input)?.run ?? ''),
+    // The runtime the preview's helper is piped to; none without a preview.
+    assign('DEPLOY_PRETEND_RUNTIME', runtimeOf(previewOf(input))),
     assign('DEPLOY_MASK_PROGRAM', MASK_PROGRAM),
     assign('DEPLOY_ENV_KEYS_PROGRAM', ENV_KEYS_PROGRAM),
     assign('DEPLOY_KEY_SSH', deployKeySsh(deployKeyFile(metaDir))),
@@ -364,7 +398,7 @@ export interface CiScriptInput {
  * starts the same script again under setsid nohup, with `detached` and the run's id as its arguments (sshd passes a
  * forced command none), its output appended to the run's log, and follows that log until it ends. A cancelled workflow
  * or a runner's timeout stops only the follow; the deploy finishes and frees the lock. The forced command exits 0 only
- * when the deploy succeeded. With the Laravel preview, the helper counts the pending migrations into the run folder,
+ * when the deploy succeeded. With a migration preview, its helper counts the pending migrations into the run folder,
  * never into the CI's log, so the release records how many ran and a rollback from it warns.
  */
 export function buildCiScript(input: CiScriptInput): string {
@@ -402,7 +436,8 @@ export function buildCiScript(input: CiScriptInput): string {
       `"$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)"'"'`,
   };
   const assignments = assignmentsOf(stage).map((line) => runtime[line.slice(0, line.indexOf('='))] ?? line);
-  const counted = migrations(stage)?.preview === 'laravel' ? [...writePretend(), 'deploy_count_pending'] : [];
+  const preview = previewOf(stage);
+  const counted = preview === null ? [] : [...writePretend(preview), 'deploy_count_pending'];
   const body = [
     'deploy_lock preparing',
     'deploy_fetch',
