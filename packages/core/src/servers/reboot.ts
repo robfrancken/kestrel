@@ -114,21 +114,28 @@ export async function waitForReboot(
   expected: { at: number; kernel: string | null; units: readonly string[] },
   timing = REBOOT_TIMING,
 ): Promise<RebootResult> {
-  wait.onState('goingDown');
   const before = await wait.read();
   const rebooted = (read: BootRead | null): read is BootRead =>
     read !== null && (before === null || read.bootId !== before.bootId);
+  // Until the shutdown's time the reboot is only scheduled (and can be cancelled); then it is going down.
+  let down = false;
+  const goingDown = () => {
+    if (!down) wait.onState('goingDown');
+    down = true;
+  };
   let back: BootRead | null = null;
   let read = before;
   // Going down: the boot it goes down from, until SSH drops or it is back on another boot.
   while (read !== null && back === null) {
     // A shutdown no longer scheduled before its time (a poll early, for the clocks' skew) was cancelled on the Server.
     if (!read.scheduled && wait.now() < expected.at - timing.pollMs) return ended('cancelled');
+    if (wait.now() >= expected.at) goingDown();
     if (wait.now() >= expected.at + timing.downMs) return ended('notBack');
     await wait.sleep(timing.pollMs);
     read = await wait.read();
     if (read !== null && rebooted(read)) back = read;
   }
+  goingDown();
   wait.onState('returning');
   const backBy = wait.now() + timing.backMs;
   while (back === null) {
@@ -140,12 +147,12 @@ export async function waitForReboot(
   wait.onState('verifying');
   const settleBy = wait.now() + timing.settleMs;
   let found = back;
-  const down = () => expected.units.filter((unit) => found.units.get(unit) !== 'active');
-  while (down().length > 0 && wait.now() < settleBy) {
+  const notRunning = () => expected.units.filter((unit) => found.units.get(unit) !== 'active');
+  while (notRunning().length > 0 && wait.now() < settleBy) {
     await wait.sleep(timing.pollMs);
     found = (await wait.read()) ?? found;
   }
-  const servicesDown = down();
+  const servicesDown = notRunning();
   const kernelOk = expected.kernel === null || found.kernel === expected.kernel;
   return {
     state: kernelOk && servicesDown.length === 0 ? 'done' : 'checkFailed',

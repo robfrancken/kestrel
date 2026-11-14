@@ -11,6 +11,7 @@ import {
   type MonitorRefusal,
   type ParsedParamsOf,
   type ResultOf,
+  type ServerMaintenanceRequest,
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 
@@ -110,6 +111,30 @@ export function monitorApi(m: MonitorInternals) {
       rt.access = null;
       m.ask(serverId, origin, ['access', 'cycle']);
       return m.view(serverId);
+    },
+    /** monitor.updates.plan, monitor.reboot.plan and monitor.restart.plan (§4.9, upkeep.ts). */
+    planChange(
+      serverId: string,
+      request: ServerMaintenanceRequest,
+      origin: OriginPort,
+      signal: AbortSignal,
+    ): Promise<Result<'monitor.updates.plan'>> {
+      return m.upkeep.plan(serverId, request, origin, signal);
+    },
+    /** monitor.updates.apply, monitor.reboot.apply and monitor.restart.apply: a plan of that area only. */
+    applyChange(
+      area: ServerMaintenanceRequest['area'],
+      params: Params<'monitor.updates.apply'>,
+      origin: OriginPort,
+      signal: AbortSignal,
+    ): Promise<Result<'monitor.updates.apply'>> {
+      return m.upkeep.apply(area, params, origin, signal);
+    },
+    cancelReboot({ serverId }: Params<'monitor.reboot.cancel'>, origin: OriginPort, signal: AbortSignal) {
+      return m.upkeep.cancelReboot(serverId, origin, signal);
+    },
+    reboot({ serverId }: Params<'monitor.reboot.get'>): Result<'monitor.reboot.get'> {
+      return m.upkeep.reboot(serverId);
     },
     get({ serverId }: Params<'monitor.servers.get'>): Result<'monitor.servers.get'> {
       return serverDetail(m.view(serverId), m.runtime(serverId).store);

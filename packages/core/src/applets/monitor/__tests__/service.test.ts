@@ -2,13 +2,22 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { suiteError, type MonitorScan, type ProjectFile, type SuiteError } from '@suite/contracts';
+import {
+  suiteError,
+  type MonitorReboot,
+  type MonitorScan,
+  type ProjectFile,
+  type ServerJob,
+  type SuiteError,
+} from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { EolData } from '#core/eol';
 import { logPipeline, type LogPipeline } from '#core/logs';
 import type { NotificationInput } from '#core/notifications/service';
+import type { ServerChangeProvider } from '#core/servers/changes';
+import { BOOT_READ_HEADER } from '#core/servers/reboot';
 import { createMemoryStore } from '#core/store/memory';
 import type { AppStore } from '#core/store/types';
 import { monitorApi, type MonitorApi } from '../api';
@@ -63,6 +72,9 @@ describe('the monitor service', () => {
   let eolReads: number;
   let hardeningError: SuiteError | null;
   let warnings: [string, unknown][];
+  /** The Server's boot as a read finds it (§4.9): null while it is down. */
+  let boot: { bootId: string; kernel: string; units: Record<string, string> } | null;
+  let jobEnds: Map<string, (job: ServerJob) => void>;
 
   beforeEach(() => {
     pipeline = fakePipeline;
@@ -71,6 +83,8 @@ describe('the monitor service', () => {
     eolReads = 0;
     hardeningError = null;
     warnings = [];
+    boot = { bootId: '1111-aaaa', kernel: '6.8.0-49-generic', units: {} };
+    jobEnds = new Map();
     vi.useFakeTimers();
     vi.setSystemTime(T0);
     store = createMemoryStore();
@@ -92,9 +106,10 @@ describe('the monitor service', () => {
       dataDir,
       openSession: (id, origin) => {
         opened.push({ serverId: id, origin });
+        if (boot === null) return Promise.reject(suiteError('CONNECTION_LOST', 'Down'));
         return openError
           ? Promise.reject(suiteError(openError.code, openError.message))
-          : Promise.resolve(fakeSession());
+          : Promise.resolve(bootSession());
       },
       notify: (input) => notices.push(input),
       link: (commandId, payload) => `suite://${commandId}?${JSON.stringify(payload)}`,
@@ -143,6 +158,14 @@ describe('the monitor service', () => {
       random: () => 0.5,
       yieldTo: () => Promise.resolve(),
       background: BACKGROUND,
+      changes: () => changes,
+      sleep: (ms, signal) =>
+        new Promise((resolve, reject) => {
+          const timer = setTimeout(resolve, ms);
+          signal.addEventListener('abort', () => (clearTimeout(timer), reject(new Error('aborted'))), {
+            once: true,
+          });
+        }),
     });
     api = monitorApi(internals);
   });
@@ -151,6 +174,58 @@ describe('the monitor service', () => {
     rmSync(dataDir, { recursive: true, force: true });
     vi.useRealTimers();
   });
+
+  /** A session that answers the boot read (servers/reboot.ts) from `boot`; the checks use the fake remote. */
+  const bootSession = () => {
+    const session = fakeSession();
+    session.exec = (command: string) => {
+      const script = command.slice("bash -c '".length, -1).replace(/'\\''/g, "'");
+      if (!script.startsWith(BOOT_READ_HEADER) || boot === null)
+        return Promise.reject(suiteError('INTERNAL', 'The fake session runs nothing else'));
+      const marker = /K='([0-9a-f]{32})'/.exec(script)?.[1] ?? '';
+      const say = (...fields: string[]) => `\u001e${marker}\u001f${fields.join('\u001f')}\n`;
+      const units = [...script.matchAll(/'([^']+\.service)'/g)].map(([, unit = '']) => unit);
+      return Promise.resolve({
+        stdout: [
+          say('boot', boot.bootId),
+          say('kernel', boot.kernel),
+          say('scheduled', Date.now() < T0 + 60_000 ? 'yes' : 'no'),
+          ...units.map((unit) => say('unit', unit, boot?.units[unit] ?? 'inactive')),
+        ].join(''),
+        stderr: '',
+        code: 0,
+      });
+    };
+    return session;
+  };
+  /** {applet.deploy}'s engine through the seam: a reboot's plan, applied as job_1. */
+  const changes: ServerChangeProvider = {
+    plan: (id, request) =>
+      Promise.resolve({
+        changeSet: {
+          changeSetId: 'cs_1',
+          serverId: id,
+          serverName: 'web-1',
+          request,
+          operations: [],
+          riskClass: 'provision',
+          createdAt: new Date(T0).toISOString(),
+          rung: { rung: 'confirm', source: 'default', team: null },
+          context: { tag: 'staging', name: 'web-1' },
+          hash: 'a'.repeat(64),
+          serverReaches: [],
+          warnings: [],
+          expiresAt: new Date(T0 + 15 * 60_000).toISOString(),
+        },
+        detail: { area: 'reboot', stops: [], environments: [], siblings: [], kernel: '6.8.0-50-generic' },
+      }),
+    apply: () => Promise.resolve({ jobId: 'job_1' }),
+    onJobEnd: (jobId, listener) => {
+      jobEnds.set(jobId, listener);
+      return () => jobEnds.delete(jobId);
+    },
+    cancelReboot: () => Promise.resolve(),
+  };
 
   const settle = () => vi.advanceTimersByTimeAsync(0);
   const checkNow = async (kinds?: ('access' | 'cycle' | 'updates' | 'discovery')[]) => {
@@ -490,6 +565,70 @@ describe('the monitor service', () => {
     const calls = remote.calls.length;
     await vi.advanceTimersByTimeAsync(60 * 60_000);
     expect(remote.calls).toHaveLength(calls);
+  });
+
+  describe('a reboot (WP 16.19)', () => {
+    const signal = new AbortController().signal;
+    const rebootStates = () =>
+      broadcasts
+        .filter(([event]) => event === 'monitor.reboot.changed')
+        .map(([, payload]) => (payload as { reboot: MonitorReboot }).reboot.state);
+    const reboot = async () => {
+      remote.next.cycle.services = [service('nginx', 'running')];
+      api.watch({ serverId }, WINDOW);
+      await settle();
+      const plan = await api.planChange(serverId, { area: 'reboot' }, WINDOW, signal);
+      await api.applyChange('reboot', { planId: plan.planId, hash: plan.hash }, WINDOW, signal);
+      remote.calls = [];
+      jobEnds.get('job_1')?.({ jobId: 'job_1', state: 'succeeded' } as ServerJob);
+    };
+
+    it('waits for the Server with its checks on hold, checks it once back, then runs every check again', async () => {
+      await reboot();
+      const start = opened.length;
+      // A minute later it goes down; nothing checks it meanwhile.
+      await vi.advanceTimersByTimeAsync(65_000);
+      boot = null;
+      await checkNow(['cycle']);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(remote.calls).toEqual([]);
+      boot = { bootId: '2222-bbbb', kernel: '6.8.0-50-generic', units: { 'nginx.service': 'active' } };
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(rebootStates()).toEqual(['scheduled', 'goingDown', 'returning', 'verifying', 'done']);
+      expect(api.reboot({ serverId })).toMatchObject({
+        state: 'done',
+        kernel: '6.8.0-50-generic',
+        servicesDown: [],
+      });
+      expect(remote.calls).toEqual(['access', 'discovery', 'updates', 'cycle']);
+      expect(store.monitorAlerts.liveFor(serverId)).toEqual([]);
+      // The boot was read over new sessions as the monitor login, never prompting; then the checks reconnected.
+      const reads = opened.slice(start, -1);
+      expect(reads.length).toBeGreaterThan(0);
+      expect(reads.every((open) => open.serverId === serverId && open.origin === BACKGROUND)).toBe(true);
+    });
+
+    it('fires rebootFailed when the Server doesn’t come back, and resolves it once checks reach it again', async () => {
+      await reboot();
+      await vi.advanceTimersByTimeAsync(65_000);
+      boot = null;
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
+      expect(rebootStates().at(-1)).toBe('notBack');
+      const [alert] = store.monitorAlerts.liveFor(serverId);
+      expect(alert).toMatchObject({
+        ruleId: 'rebootFailed',
+        title: 'web-1 · Didn’t come back after the reboot',
+      });
+      expect(notices.at(-1)).toMatchObject({
+        level: 'error',
+        title: 'web-1 · Didn’t come back after the reboot',
+      });
+
+      boot = { bootId: '2222-bbbb', kernel: '6.8.0-50-generic', units: {} };
+      await checkNow(['cycle']);
+      await checkNow(['cycle']);
+      expect(store.monitorAlerts.liveFor(serverId)).toEqual([]);
+    });
   });
 
   it('forgets a window’s focus and live logs when it goes away', async () => {
