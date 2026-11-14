@@ -16,7 +16,7 @@ import { shellQuote } from '#core/util/shell-quote';
 import { familyOf, parseSshConnection, sameFrom, type GuardClient, type IpFamily } from './addresses';
 import { unquote } from './probe';
 import { framedLines } from './frame';
-import { bashCommand, newMarker } from './remote';
+import { bashCommand, newMarker, refuseCut } from './remote';
 import { MONITOR_READ, rootFunction, type RootReads } from './root-reads';
 
 // ufw as a Server has it, read-only (moved from deploy's firewall area, monitor applet design §7, WP 16.13): its
@@ -131,6 +131,7 @@ export async function readFirewall(
   });
   if (result.code !== 0)
     throw suiteError('TOOL_FAILED', `Could not read the firewall (exit ${result.code ?? 'signal'}).`);
+  refuseCut(result, 'Could not read the firewall');
   return parseFirewallRead(result.stdout, marker);
 }
 

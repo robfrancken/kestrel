@@ -12,7 +12,7 @@ import type { SshSession } from '@suite/ssh';
 import { checkMarker, framedLines } from './frame';
 import { shellQuote } from '#core/util/shell-quote';
 import { ADMIN_GROUPS } from './probe';
-import { runRead } from './read';
+import { runReadOutput } from './read';
 import { MONITOR_READ, rootFunction, type RootReads } from './root-reads';
 
 // The read-only security audit's script (deploy Phase 4 plan §3.3, §2 choice 6; DEPLOY-40), beside the probe, which
@@ -235,8 +235,7 @@ export function parseAudit(output: string, marker: string): AuditRead {
   const periodic = new Map<string, string>();
   const sudo = new Map<string, boolean | null>();
   const lines: string[] = [];
-  // Every line the script prints ends with a newline: a last one the output cap cut short is left out.
-  for (const [key = '', a = '', b = ''] of framedLines(output, marker, { whole: true })) {
+  for (const [key = '', a = '', b = ''] of framedLines(output, marker)) {
     if (key === 'sshd') {
       if (a === 'port') sshPorts.push(b);
       else if (!sshd.has(a)) sshd.set(a, b);
@@ -287,11 +286,13 @@ export async function readAudit(
   options: AuditOptions = {},
 ): Promise<AuditRead> {
   const marker = randomBytes(16).toString('hex');
-  const output = await runRead(
+  // A Server with more to say than the cap is still audited, from the whole lines that came (security review of #402,
+  // item 3: a last line the cap cut short could read as another, `0.0.0.0:3306` as port 33).
+  const { stdout } = await runReadOutput(
     session,
     auditScript(marker, root, options),
     { name: 'audit', timeoutMs: AUDIT_TIMEOUT_MS, maxOutputBytes: AUDIT_OUTPUT_MAX_BYTES },
     signal,
   );
-  return parseAudit(output, marker);
+  return parseAudit(stdout, marker);
 }

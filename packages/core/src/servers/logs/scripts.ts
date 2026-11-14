@@ -104,14 +104,19 @@ export interface ReadWindow {
 }
 
 /**
- * The window that ends at `before` (absent, or past the file's end: at its end): at most DEPLOY_LOG_READ_MAX_BYTES,
- * read from one byte before them, so a line the window cuts in half is left out and one that starts on its first byte
- * is kept (the byte before it is its newline). A window sends whole lines only, so a `before` inside a line shows
- * none of it (#405's review, item 1); a last line still being written at the file's end shows as it is.
+ * The window that ends at `before` (absent, or past the file's end: at its end): at most `maxBytes` (fewer only when a
+ * read was cut, server.ts readSource), read from one byte before them, so a line the window cuts in half is left out
+ * and one that starts on its first byte is kept (the byte before it is its newline). A window sends whole lines only,
+ * so a `before` inside a line shows none of it (#405's review, item 1); a last line still being written at the file's
+ * end shows as it is.
  */
-export function readWindow(size: number, before: number | undefined): ReadWindow {
+export function readWindow(
+  size: number,
+  before: number | undefined,
+  maxBytes = DEPLOY_LOG_READ_MAX_BYTES,
+): ReadWindow {
   const end = Math.min(before ?? size, size);
-  const first = Math.max(0, end - DEPLOY_LOG_READ_MAX_BYTES);
+  const first = Math.max(0, end - maxBytes);
   const early = end < size;
   return first === 0
     ? { start: 0, bytes: end, skip: false, early }

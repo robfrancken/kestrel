@@ -1,8 +1,8 @@
 import type { SshSession } from '@suite/ssh';
 
 import { probeServer } from '#core/servers/probe';
-import { runRead } from '#core/servers/read';
-import { newMarker } from '#core/servers/remote';
+import { runRead, runReadOutput } from '#core/servers/read';
+import { newMarker, refuseCut } from '#core/servers/remote';
 import type { ServerApp } from '#core/servers/server-apps';
 import { osEcosystem } from '../inventory/os';
 import { unreadLockfile } from '../inventory/parse';
@@ -117,17 +117,20 @@ export function createMonitorRemote(): MonitorRemote {
     async cycle(input, signal) {
       const { session, access, budgetBytes, pinned } = input;
       const plan = planCycle(input.sources, access.privilege === 'root');
-      const marker = newMarker();
-      const output = await runRead(
-        session,
-        cycleScript(marker, { plan, access, budgetBytes, pinned }),
-        {
-          name: 'check',
-          timeoutMs: CYCLE_TIMEOUT_MS,
-          maxOutputBytes: Math.ceil((budgetBytes * 4) / 3) + CYCLE_EXTRA_BYTES,
-        },
-        signal,
-      );
+      const maxOutputBytes = Math.ceil((budgetBytes * 4) / 3) + CYCLE_EXTRA_BYTES;
+      const readCycle = async (budget: number) => {
+        const marker = newMarker();
+        const script = cycleScript(marker, { plan, access, budgetBytes: budget, pinned });
+        const options = { name: 'check', timeoutMs: CYCLE_TIMEOUT_MS, maxOutputBytes };
+        return { marker, ...(await runReadOutput(session, script, options, signal)) };
+      };
+      // A read the session cut is never parsed: a chunk it cut short would move its file's cursor past bytes that never
+      // came, and Docker's `since` past lines that didn't. It is read again from the same cursors with a quarter of the
+      // files' budget, which leaves the journal and Docker more of the same cap, and refused when that is cut too.
+      let cycle = await readCycle(budgetBytes);
+      if (cycle.truncated) cycle = await readCycle(Math.floor(budgetBytes / 4));
+      refuseCut(cycle, 'Could not check the server');
+      const { marker, stdout: output } = cycle;
       const framed = new Framed(output, marker);
       const health = parseHealth(framed);
       const mode = rootReads(access);

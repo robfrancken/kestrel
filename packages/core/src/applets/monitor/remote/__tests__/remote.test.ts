@@ -121,6 +121,76 @@ describe('the remote reads', () => {
     expect(sent[0]).not.toContain('shadow');
   });
 
+  describe('a cycle the session cut', () => {
+    const LOG = '/var/www/shop/current/storage/logs/laravel.log';
+    const line = 'GET / 200\n';
+    /** Answers each cycle in turn, with whether the session cut it. */
+    function cutting(answers: { lines: string[]; truncated: boolean }[], sent: string[]): SshSession {
+      return {
+        exec: (command) => {
+          sent.push(command);
+          const marker = /MON_MARKER=\W*([0-9a-f]{32})/.exec(command)?.[1] ?? '';
+          const { lines, truncated } = answers[sent.length - 1] ?? { lines: [], truncated: false };
+          return Promise.resolve({
+            stdout: lines.join('\n').replaceAll(MARKER, marker),
+            stderr: '',
+            code: 0,
+            truncated,
+          });
+        },
+        spawn: () => Promise.reject(new Error('no')),
+        close: () => Promise.resolve(),
+      };
+    }
+    /** The first read: its chunk says 50 bytes were used, but the cap cut its base64, so only some of them came. */
+    const cut = {
+      lines: [
+        frame('fstat', 'app', 42, 50),
+        frame('chunk', 'app', 42, 0, 50, Buffer.from(line.repeat(5)).toString('base64')).slice(0, -12),
+      ],
+      truncated: true,
+    };
+    const cycle = (session: SshSession) =>
+      createMonitorRemote().cycle({
+        session,
+        access: access('none'),
+        sources: [source('app', 'file', LOG, { kind: 'laravel' })],
+        budgetBytes: 1024 * 1024,
+        pinned: [],
+      });
+
+    it('never moves a cursor past it: reads again from the same cursors, with a quarter of the budget', async () => {
+      const sent: string[] = [];
+      const again = {
+        lines: [
+          frame('fstat', 'app', 42, 50),
+          frame('chunk', 'app', 42, 0, 10, Buffer.from(line).toString('base64')),
+          '',
+        ],
+        truncated: false,
+      };
+      const read = await cycle(cutting([cut, again], sent));
+      // The cursor is the re-read's, past the 10 bytes that came: never the cut read's 50.
+      expect(read.chunks).toEqual([
+        { sourceId: 'app', text: line, cursor: { offset: 10, inode: '42' }, skippedBytes: 0, backfill: true },
+      ]);
+      expect(sent.map((command) => /MON_BUDGET=(\d+)/.exec(command)?.[1])).toEqual(['1048576', '262144']);
+      const offsets = sent.map((command) => /MON_F_OFF=\(([^)]*)\)/.exec(command)?.[1]);
+      expect(offsets[0]).toBeDefined();
+      expect(offsets[1]).toBe(offsets[0]);
+    });
+
+    it('is refused when the re-read is cut too, so no cursor moves', async () => {
+      const sent: string[] = [];
+      const error = await cycle(cutting([cut, cut], sent)).catch((caught: unknown) => caught);
+      expect(error).toMatchObject({
+        code: 'TOOL_FAILED',
+        message: 'Could not check the server: the server’s answer was longer than the read takes.',
+      });
+      expect(sent).toHaveLength(2);
+    });
+  });
+
   it('fails with TOOL_FAILED, never the Server’s stderr', async () => {
     const failing: SshSession = {
       exec: () => Promise.resolve({ stdout: '', stderr: 'DB_PASSWORD=hunter2', code: 1 }),

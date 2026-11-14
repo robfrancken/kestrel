@@ -14,7 +14,7 @@ import { rootFunction } from '#core/servers/root-reads';
 import { shellQuote } from '#core/util/shell-quote';
 import type { RootPrivilege } from '../jobs/privilege';
 import { framedLines } from '#core/servers/frame';
-import { bashCommand, newMarker } from '#core/servers/remote';
+import { bashCommand, newMarker, refuseCut } from '#core/servers/remote';
 import { isManagedPath } from './templates';
 
 // What a change set and the Server page read before anything changes (deploy Phase 2 plan §3.1 step 1, §3.2): one
@@ -244,6 +244,8 @@ export async function readServer(
   });
   if (result.code !== 0)
     throw suiteError('TOOL_FAILED', `Could not read the server’s files (exit ${result.code ?? 'signal'}).`);
+  // A cut read could take a file's first part for the whole file.
+  refuseCut(result, 'Could not read the server’s files');
   const read = parseRead(result.stdout, marker);
   // Every path asked for is reported; one the server left out is read as unreadable, never as absent.
   for (const path of request.paths) if (!read.files.has(path)) read.files.set(path, { kind: 'unreadable' });

@@ -11,18 +11,13 @@ export function checkMarker(marker: string, subject = 'A marker'): void {
 }
 
 /**
- * The marker-framed lines of `output` (`\x1e<marker>\x1f<field>\x1f<field>…`), as their fields. `whole`: only the lines
- * that end with a newline, for a script that ends each one so: a last line the output cap cut short could read as
- * another (`0.0.0.0:3306` cut to `0.0.0.0:33`; review of #402).
+ * The marker-framed lines of `output` (`\x1e<marker>\x1f<field>\x1f<field>…`), as their fields. Every line counts:
+ * the runners never pass on a last line the session's cap cut short (servers/remote.ts readOutput, refuseCut).
  */
-export function framedLines(
-  output: string,
-  marker: string,
-  { whole = false }: { whole?: boolean } = {},
-): string[][] {
+export function framedLines(output: string, marker: string): string[][] {
   const prefix = `\x1e${marker}\x1f`;
-  const lines = output.split('\n');
-  return (whole ? lines.slice(0, -1) : lines)
+  return output
+    .split('\n')
     .filter((line) => line.startsWith(prefix))
     .map((line) => line.slice(prefix.length).split('\x1f'));
 }

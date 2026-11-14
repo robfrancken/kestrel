@@ -6,9 +6,10 @@ import {
   DEPLOY_LOG_FOLLOW_BYTES_PER_SECOND,
   DEPLOY_LOG_FOLLOW_MAX_SECONDS,
   DEPLOY_LOG_LINE_MAX_BYTES,
+  DEPLOY_LOG_READ_MAX_BYTES,
   type DeployLogLine,
 } from '@suite/contracts';
-import type { SshProcess } from '@suite/ssh';
+import type { SshProcess, SshSession } from '@suite/ssh';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DEPLOY_ROOT_LOGS } from '#core/applets/deploy/changes/script';
@@ -23,7 +24,9 @@ import {
   parseRead,
   readScript,
   readWindow,
+  type CheckedSource,
 } from '#core/servers/logs/scripts';
+import { readSource } from '#core/servers/logs/server';
 import { logSources } from '#core/applets/deploy/logs/sources';
 
 /** Root's reads of deploy's own logs: the shared shapes, of the paths deploy's pattern allows. */
@@ -673,5 +676,66 @@ describe('follows', () => {
     expect(closed.sort()).toEqual(['f1', 'f2', 'f3']);
     // A follow the window stopped, or that went with it, sends nothing more.
     expect(sent).toEqual([]);
+  });
+});
+
+describe('a log window the session cut', () => {
+  const SIZE = 10 * DEPLOY_LOG_READ_MAX_BYTES;
+  const source: CheckedSource = {
+    id: 'app',
+    kind: 'app',
+    path: '/var/www/shop/current/storage/logs/laravel.log',
+    root: false,
+    reason: null,
+    available: true,
+    size: SIZE,
+  };
+  /** Answers each read in turn, with whether the session cut it; the read itself always went well. */
+  function cutting(answers: { stdout: string; truncated: boolean }[], sent: string[]): SshSession {
+    return {
+      exec: (command) => {
+        sent.push(command);
+        const marker = /LOGS_MARKER=\W*([0-9a-f]{32})/.exec(command)?.[1] ?? '';
+        const { stdout, truncated } = answers[sent.length - 1] ?? { stdout: '', truncated: false };
+        return Promise.resolve({
+          stdout,
+          stderr: `\u001e${marker}\u001fstatus\u001f0\n`,
+          code: 0,
+          truncated,
+        });
+      },
+      spawn: () => Promise.reject(new Error('no')),
+      close: () => Promise.resolve(),
+    };
+  }
+  const cut = { stdout: 'one\ntwo\nthr', truncated: true };
+  const bytesOf = (command: string) => Number(/LOGS_BYTES=(\d+)/.exec(command)?.[1]);
+
+  it('reads it again, ending at the same place with a quarter of the bytes, so the next page loses no line', async () => {
+    const sent: string[] = [];
+    const read = await readSource(cutting([cut, { stdout: 'three\n', truncated: false }], sent), {
+      source,
+      envFile: '',
+      rootLogs: DEPLOY_ROOT_LOGS,
+    });
+    expect(read.lines.map((line) => line.text)).toEqual(['three']);
+    // The page before this one ends where the re-read's window starts, never where the cut one's did.
+    const quarter = DEPLOY_LOG_READ_MAX_BYTES / 4;
+    expect(read).toMatchObject({ from: SIZE - quarter - 1, atStart: false });
+    expect(sent.map(bytesOf)).toEqual([DEPLOY_LOG_READ_MAX_BYTES + 1, quarter + 1]);
+  });
+
+  it('is refused when the re-read is cut too, with nothing shown', async () => {
+    const sent: string[] = [];
+    const error = await readSource(cutting([cut, cut], sent), {
+      source,
+      envFile: '',
+      rootLogs: DEPLOY_ROOT_LOGS,
+    }).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({
+      code: 'TOOL_FAILED',
+      message: 'Could not read the log on the server: the server’s answer was longer than the read takes.',
+    });
+    expect(sent).toHaveLength(2);
   });
 });
