@@ -199,6 +199,30 @@ describe('against server-lab', () => {
     expect(updates.kernel.running).not.toBe('');
   });
 
+  // Phase 2 (WP 16.10): the inventory, read as the login.
+  it('reads the OS’s packages and the monitor app’s lockfiles', async () => {
+    const discovery = await remote.discover(lab, []);
+    const read = await remote.inventory(lab, { access, apps: discovery.releases });
+    expect(read.os).toMatchObject({ scope: 'os', format: 'dpkg', state: 'ok' });
+    expect(read.os?.packages).toContainEqual(
+      expect.objectContaining({ ecosystem: 'Ubuntu:24.04:LTS', name: 'suite-dummy', version: '1.0' }),
+    );
+    const app = read.apps.find((found) => found.app === 'monitor-app');
+    expect(app?.files.map((file) => [file.file, file.state])).toEqual([
+      ['vendor/composer/installed.json', 'ok'],
+      ['package-lock.json', 'ok'],
+    ]);
+    expect(app?.files.flatMap((file) => file.packages)).toEqual([
+      expect.objectContaining({
+        ecosystem: 'Packagist',
+        name: 'laravel/framework',
+        version: '8.0.0',
+        privateSource: false,
+      }),
+      expect.objectContaining({ ecosystem: 'npm', name: 'lodash', version: '4.17.15', privateSource: false }),
+    ]);
+  });
+
   it('shows the read-only login’s gaps: not in adm, no sudo', async () => {
     const ro = await session('suite-ro', [published('server-lab', 22024)]);
     try {
@@ -227,7 +251,7 @@ describe('against php-app (Debian)', () => {
 });
 
 describe('against server-rocky (dnf)', () => {
-  it('lists the pending security update from the local dnf repository, and the kernels', async () => {
+  it('lists the pending security update from the local dnf repository, the kernels and the packages', async () => {
     const rocky = await session(SSH_USER, [published('server-rocky', 22025)]);
     try {
       const access = await remote.access(rocky);
@@ -237,6 +261,12 @@ describe('against server-rocky (dnf)', () => {
         expect.objectContaining({ name: 'suite-dummy', security: true }),
       );
       expect(updates.kernel.running).not.toBe('');
+      const { os } = await remote.inventory(rocky, { access, apps: [] });
+      expect(os).toMatchObject({ format: 'rpm', state: 'ok' });
+      const bash = os?.packages.find((pkg) => pkg.name === 'bash');
+      expect(bash).toMatchObject({ ecosystem: 'Rocky Linux:9', dev: false, privateSource: false });
+      // rpm's EVR, its epoch always there.
+      expect(bash?.version).toMatch(/^\d+:/);
     } finally {
       await rocky.close();
     }

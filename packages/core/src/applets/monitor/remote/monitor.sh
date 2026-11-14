@@ -461,3 +461,61 @@ mon_discover() {
   local i
   for i in "${!MON_APP_PATH[@]}"; do app "${MON_APP_PATH[$i]}" "${MON_APP_LIVE[$i]}" "${MON_APP_ENV[$i]}"; done
 }
+
+# ── Inventory (Phase 2, WP 16.10) ────────────────────────────────────────────────────────────────────────────────────
+# The OS's packages as the login reads them, and the lockfiles at the top of each app's live release: what is there,
+# its size, and whether the login can read it as a regular file, never through a link. Each file is then read on its
+# own (mon_lockfile), whole up to the cap. `.env`, `.npmrc` and `auth.json` are never named.
+
+REQ_RE='^requirements[A-Za-z0-9._-]{0,64}\.txt$'
+
+# lock_state <app index> <folder> <file>: `lock <index> <file> <state> <size>`, or nothing when it isn't there.
+lock_state() {
+  local p="$2/$3"
+  [ -e "$p" ] || [ -L "$p" ] || return 0
+  if [ -L "$p" ] || [ ! -f "$p" ] || [ ! -r "$p" ]; then
+    say lock "$1" "$3" unreadable 0
+    return 0
+  fi
+  say lock "$1" "$3" ok "$(stat -c %s -- "$p" 2>/dev/null | one 32)"
+}
+
+mon_inventory() {
+  case "$MON_PKG" in
+    dpkg)
+      t dpkg-query -W -f '${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\t${db:Status-Abbrev}\n' \
+        2>/dev/null </dev/null | lines pkg 1024 50000
+      say pkg.exit "${PIPESTATUS[0]}"
+      ;;
+    rpm)
+      t rpm -qa --qf '%{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\t%{SOURCERPM}\n' 2>/dev/null </dev/null |
+        lines pkg 1024 50000
+      say pkg.exit "${PIPESTATUS[0]}"
+      ;;
+  esac
+  local i d f n
+  for i in "${!MON_INV_DIR[@]}"; do
+    d=${MON_INV_DIR[$i]}
+    for f in "${MON_LOCKFILES[@]}"; do lock_state "$i" "$d" "$f"; done
+    n=0
+    for f in "$d"/requirements*.txt; do
+      f=${f##*/}
+      [[ $f =~ $REQ_RE ]] || continue
+      [ "$n" -lt "$MON_REQ_MAX" ] || break
+      n=$((n + 1))
+      lock_state "$i" "$d" "$f"
+    done
+  done
+}
+
+# One lockfile, at most MON_MAX bytes and one more (so a file that grew past the cap shows), streamed as base64.
+mon_lockfile() {
+  plain_path "$MON_FILE" || return 0
+  if [ -L "$MON_FILE" ] || [ ! -f "$MON_FILE" ] || [ ! -r "$MON_FILE" ]; then
+    say lockdata unreadable
+    return 0
+  fi
+  printf '\036%s\037lockdata\037ok\037' "$MON_MARKER"
+  head -c $((MON_MAX + 1)) -- "$MON_FILE" 2>/dev/null </dev/null | base64 -w0
+  printf '\n'
+}

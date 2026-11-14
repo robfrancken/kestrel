@@ -13,6 +13,7 @@ import { resolveServerApps } from '#core/servers/server-apps';
 import type { CoreServices } from '#core/services';
 import { monitorApi, type MonitorApi } from './api';
 import { monitorRemote, setMonitorRemote } from './parts';
+import { privateRules, projectRoot } from './projects';
 import { createMonitorRemote } from './remote/remote';
 import { createMonitorService } from './service';
 
@@ -56,6 +57,8 @@ export function monitorService(core: CoreServices): MonitorApi {
       }),
     },
     apps: (serverId) => resolveServerApps(core, serverId),
+    projectRoot: (projectId) => projectRoot(core.store, projectId),
+    privateRules: (target) => privateRules(core.store, target),
     now: () => Date.now(),
     random: Math.random,
     yieldTo: () => new Promise((resolve) => setImmediate(resolve)),

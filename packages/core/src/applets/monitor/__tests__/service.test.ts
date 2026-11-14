@@ -1,8 +1,8 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { suiteError, type SuiteError } from '@suite/contracts';
+import { suiteError, type MonitorScan, type SuiteError } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -12,6 +12,8 @@ import type { NotificationInput } from '#core/notifications/service';
 import { createMemoryStore } from '#core/store/memory';
 import type { AppStore } from '#core/store/types';
 import { monitorApi, type MonitorApi } from '../api';
+import type { PrivateRules } from '../inventory/private';
+import type { FoundPackage } from '../inventory/types';
 import { createMonitorService, type MonitorInternals } from '../service';
 import { monitorServerDir } from '../store';
 import { discovery, draft, fakePipeline, fakeRemote, fakeSession, type FakeRemote } from './fakes';
@@ -47,11 +49,13 @@ describe('the monitor service', () => {
   let api: MonitorApi;
   let serverId: string;
   let pipeline: LogPipeline;
+  let rules: PrivateRules;
   let eolData: EolData | null;
   let eolReads: number;
 
   beforeEach(() => {
     pipeline = fakePipeline;
+    rules = { patterns: [], unknown: false };
     eolData = null;
     eolReads = 0;
     vi.useFakeTimers();
@@ -102,6 +106,12 @@ describe('the monitor service', () => {
         },
       },
       apps: () => Promise.resolve([]),
+      projectRoot: (projectId) => {
+        const project = store.projects.get(projectId);
+        if (!project) throw suiteError('NOT_FOUND', `No Project ${projectId}`);
+        return project.rootPath;
+      },
+      privateRules: () => Promise.resolve(rules),
       now: () => Date.now(),
       random: () => 0.5,
       yieldTo: () => Promise.resolve(),
@@ -388,6 +398,229 @@ describe('the monitor service', () => {
     remote.calls = [];
     await vi.advanceTimersByTimeAsync(60_000);
     expect(remote.calls).toEqual([]);
+  });
+
+  describe('scans (WP 16.10)', () => {
+    const pkg = (name: string, extra: Partial<FoundPackage> = {}): FoundPackage => ({
+      ecosystem: 'npm',
+      name,
+      version: '1.0.0',
+      dev: false,
+      privateSource: false,
+      ...extra,
+    });
+    const scanEvents = () =>
+      broadcasts
+        .filter(([event]) => event === 'monitor.scan.changed')
+        .map(([, payload]) => (payload as { scan: MonitorScan }).scan);
+    const release = (name: string | null) =>
+      discovery({
+        releases: [{ appPath: '/var/www/shop', livePath: '/var/www/shop/current', release: name }],
+      });
+
+    beforeEach(() => {
+      remote.next.inventory = {
+        os: {
+          scope: 'os',
+          format: 'dpkg',
+          file: null,
+          state: 'ok',
+          packages: [pkg('openssl', { ecosystem: 'Ubuntu:24.04:LTS', version: '3.0.13-0ubuntu3.4' })],
+        },
+        apps: [
+          {
+            app: 'shop',
+            files: [
+              {
+                scope: 'frontend',
+                format: 'packageLock',
+                file: 'package-lock.json',
+                state: 'ok',
+                packages: [pkg('@acme/ui'), pkg('axios', { version: '1.6.0' }), pkg('vite', { dev: true })],
+              },
+            ],
+          },
+        ],
+      };
+      rules = { patterns: ['@acme/*'], unknown: false };
+    });
+
+    it('scans a Server when asked: its inventory over the check’s session, private names by the project file', async () => {
+      api.watch({ serverId }, WINDOW);
+      await settle();
+      // The kept session closed: a scan alone opens its own as the background does, so it can't prompt.
+      internals.runtime(serverId).session = null;
+      const { scanId } = api.runScan({ serverId });
+      // One scan per target at a time: a second run joins it.
+      expect(api.runScan({ serverId })).toEqual({ scanId });
+      await settle();
+      expect(remote.calls.at(-1)).toBe('inventory');
+      expect(opened.at(-1)).toEqual({ serverId, origin: BACKGROUND });
+      const scan = api.scan({ scanId });
+      expect(scan).toMatchObject({
+        target: { serverId },
+        trigger: 'manual',
+        state: 'done',
+        step: null,
+        packages: 4,
+        private: 1,
+        error: null,
+      });
+      expect(scan.files).toEqual([
+        { scope: 'os', format: 'dpkg', location: { kind: 'os' }, state: 'ok', packages: 1 },
+        {
+          scope: 'frontend',
+          format: 'packageLock',
+          location: { kind: 'release', app: 'shop', file: 'package-lock.json', dev: false },
+          state: 'ok',
+          packages: 3,
+        },
+      ]);
+      expect(scanEvents().map((s) => [s.scanId, s.state])).toEqual([
+        [scanId, 'running'],
+        [scanId, 'done'],
+      ]);
+      expect(api.scans({ serverId }).scans.map((s) => s.scanId)).toEqual([scanId]);
+
+      const { items, nextCursor } = api.inventory({ serverId });
+      expect(nextCursor).toBeNull();
+      expect(items.map((i) => [i.package.name, i.scope, i.check])).toEqual([
+        ['openssl', 'os', 'unchecked'],
+        ['@acme/ui', 'frontend', 'private'],
+        ['axios', 'frontend', 'unchecked'],
+        ['vite', 'frontend', 'unchecked'],
+      ]);
+      expect(items.find((i) => i.package.name === 'vite')?.location).toEqual({
+        kind: 'release',
+        app: 'shop',
+        file: 'package-lock.json',
+        dev: true,
+      });
+      expect(api.inventory({ serverId, check: 'private' }).items.map((i) => i.package.name)).toEqual([
+        '@acme/ui',
+      ]);
+      expect(api.inventory({ serverId, scope: 'os', query: 'ssl' }).items).toHaveLength(1);
+    });
+
+    it('runs one through Check now, and fails it at once while the Server needs the user', async () => {
+      api.watch({ serverId }, WINDOW);
+      await settle();
+      api.check({ serverId, checks: ['scan'] }, WINDOW);
+      await settle();
+      expect(scanEvents().at(-1)).toMatchObject({ trigger: 'manual', state: 'done' });
+
+      openError = suiteError('SSH_AUTH_FAILED', 'denied');
+      internals.runtime(serverId).session = null;
+      await checkNow(['cycle']);
+      remote.calls = [];
+      const { scanId } = api.runScan({ serverId });
+      expect(api.scan({ scanId })).toMatchObject({ state: 'failed', error: 'SSH_AUTH_FAILED' });
+      await settle();
+      expect(remote.calls).toEqual([]);
+    });
+
+    it('scans daily, not again within the day, and again when a live release changes', async () => {
+      remote.next.discovery = release('/var/www/shop/releases/1');
+      api.watch({ serverId }, WINDOW);
+      await settle();
+      expect(remote.calls).not.toContain('inventory');
+      // The daily scan comes within a tenth of a day of watching.
+      await vi.advanceTimersByTimeAsync(3 * 3_600_000);
+      expect(
+        scanEvents()
+          .filter((s) => s.state === 'done')
+          .map((s) => s.trigger),
+      ).toEqual(['daily']);
+      remote.calls = [];
+      await checkNow(['discovery']);
+      expect(remote.calls).toEqual(['discovery']);
+      remote.next.discovery = release('/var/www/shop/releases/2');
+      await checkNow(['discovery']);
+      // The rescan runs as the Server's next check, once this one ends.
+      await vi.waitFor(() =>
+        expect(scanEvents().at(-1)).toMatchObject({ trigger: 'release', state: 'done' }),
+      );
+      expect(remote.calls).toEqual(['discovery', 'discovery', 'inventory']);
+    });
+
+    it('cancels a scan the core left running, and fails one whose read fails with its code only', async () => {
+      api.watch({ serverId }, WINDOW);
+      await settle();
+      const { scanId } = api.runScan({ serverId });
+      api.unwatch({ serverId, deleteData: false });
+      api.watch({ serverId }, WINDOW);
+      expect(api.scan({ scanId })).toMatchObject({ state: 'cancelled', error: null });
+      await settle();
+
+      remote.inventory = () =>
+        Promise.reject(suiteError('TOOL_FAILED', 'Could not scan the server (exit 1).'));
+      const failed = api.runScan({ serverId }).scanId;
+      await settle();
+      expect(api.scan({ scanId: failed })).toMatchObject({ state: 'failed', error: 'TOOL_FAILED' });
+    });
+
+    it('scans a local Project’s lockfiles in the core', async () => {
+      const root = mkdtempSync(path.join(tmpdir(), 'suite-monitor-project-'));
+      try {
+        writeFileSync(
+          path.join(root, 'package-lock.json'),
+          JSON.stringify({
+            lockfileVersion: 3,
+            packages: {
+              'node_modules/axios': {
+                version: '1.6.0',
+                resolved: 'https://registry.npmjs.org/axios/-/a.tgz',
+              },
+              'node_modules/@acme/ui': {
+                version: '3.0.0',
+                resolved: 'https://registry.npmjs.org/@acme/ui/-/u.tgz',
+              },
+            },
+          }),
+        );
+        const projectId = store.projects.insert({
+          rootPath: root,
+          data: { name: 'shop', color: null, environments: [], detected: {} as never, lastGoodFile: null },
+        }).id;
+        expect(api.scans({ projectId }).scans).toEqual([]);
+        const { scanId } = api.runScan({ projectId });
+        await vi.waitFor(() => expect(api.scan({ scanId }).state).toBe('done'));
+        expect(api.scan({ scanId })).toMatchObject({ target: { projectId }, packages: 2, private: 1 });
+        expect(
+          api.inventory({ projectId }).items.map((i) => [i.package.name, i.scope, i.check, i.location]),
+        ).toEqual([
+          [
+            '@acme/ui',
+            'project',
+            'private',
+            { kind: 'project', projectId, file: 'package-lock.json', dev: false },
+          ],
+          [
+            'axios',
+            'project',
+            'unchecked',
+            { kind: 'project', projectId, file: 'package-lock.json', dev: false },
+          ],
+        ]);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+
+    it('refuses a target it doesn’t know, and a scan id that isn’t one', () => {
+      expect(() => api.runScan({ projectId: 'no-such-project' })).toThrow(
+        expect.objectContaining({ code: 'NOT_FOUND' }),
+      );
+      expect(() => api.scans({ serverId })).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
+      expect(() => api.scan({ scanId: 'scan_0' })).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
+      expect(() => api.inventory({ serverId, cursor: 'garbage' })).toThrow(
+        expect.objectContaining({ code: 'NOT_FOUND' }),
+      );
+      api.watch({ serverId }, WINDOW);
+      expect(() => api.inventory({ serverId, cursor: 'garbage' })).toThrow(
+        expect.objectContaining({ code: 'INVALID_INPUT', data: { reason: 'invalidRange' } }),
+      );
+    });
   });
 
   describe('with the real log pipeline (WP 16.4)', () => {

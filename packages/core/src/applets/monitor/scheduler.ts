@@ -3,7 +3,7 @@ import type { MonitorCheckKind } from '@suite/contracts';
 // Monitor applet design §4.3: when each watched Server's checks run.
 // - Cadence: the cycle every monitor.focusedSeconds while a window shows the Server, else every
 //   monitor.backgroundMinutes; logs every 5 s while a window follows them; updates and discovery every 30 min shown,
-//   6 h otherwise; access daily. A window showing the Server brings its cycle forward.
+//   6 h otherwise; access and the scan (Phase 2) daily. A window showing the Server brings its cycle forward.
 // - No overlap: a Server runs one check at a time; the kinds due together run as one, in order.
 // - Concurrency: at most monitor.concurrency Servers check at once in the background; a shown Server goes first and
 //   isn't counted.
@@ -14,8 +14,11 @@ import type { MonitorCheckKind } from '@suite/contracts';
 //   cycle, spread over 60 s, and the time asleep is reported as a gap.
 
 export type CheckKind = MonitorCheckKind | 'logs';
-/** In the order they run when due together: access first (what the others may read), the cycle last. */
-export const CHECK_ORDER: readonly CheckKind[] = ['access', 'discovery', 'updates', 'cycle', 'logs'];
+/**
+ * In the order they run when due together: access first (what the others may read), then the cycle; a scan (Phase 2)
+ * after them, over the same session.
+ */
+export const CHECK_ORDER: readonly CheckKind[] = ['access', 'discovery', 'updates', 'cycle', 'logs', 'scan'];
 export type CheckOutcome = 'ok' | 'failed' | 'stopped';
 
 const SECOND = 1000;
@@ -82,9 +85,9 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
         return shown(slot) ? 30 * MINUTE : 6 * HOUR;
       case 'access':
         return 24 * HOUR;
-      // Phase 2's scan (2.59.0): WP 16.10 schedules it; until then it runs only when asked, and does nothing.
+      // Phase 2's scan (MON-23): daily, and when asked; the service skips one that comes early after a restart.
       case 'scan':
-        return null;
+        return 24 * HOUR;
     }
   };
   const jitter = (ms: number, spread: number): number => ms * (1 + (deps.random() * 2 - 1) * spread);

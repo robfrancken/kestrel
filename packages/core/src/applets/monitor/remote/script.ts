@@ -5,7 +5,8 @@ import { assign, libraryScript } from '#core/servers/remote';
 import { shellQuote } from '#core/util/shell-quote';
 import { MONITOR_UNIT_PATTERN, type MonitorPrivilege } from '@suite/contracts';
 
-import type { AccessRead } from '../seams';
+import { INVENTORY_FILE_MAX_BYTES, LOCKFILES, REQUIREMENTS_FILE, REQUIREMENTS_MAX } from '../inventory/types';
+import type { AccessRead, InventoryApp } from '../seams';
 import type { CyclePlan } from './plan';
 import type { PackageFamily } from './types';
 import {
@@ -272,5 +273,70 @@ export function checkScript(marker: string, paths: readonly string[]): string {
       list('MON_DOCKER', DOCKER_ARGV),
     ],
     'mon_check',
+  );
+}
+
+/** The inventory's own deadline per command: rpm's database is slow on a small Server. */
+export const INVENTORY_TIMEOUT_SECONDS = 30;
+
+/** The plain apps: a plain deploy path, and a live release under it or the usual roots. */
+export function inventoryApps(apps: readonly InventoryApp[]): InventoryApp[] {
+  const usable = apps.filter((app) => isPlainAbsolute(app.appPath));
+  const appPaths = usable.map((app) => app.appPath);
+  return usable.filter((app) => app.livePath === app.appPath || isPlainPath(app.livePath, appPaths));
+}
+
+/**
+ * The inventory's list (§4.6 step 1): the OS's packages with dpkg or rpm (none for a system OSV can't be asked
+ * about), and which of the fixed lockfiles each plain app's live release holds. `apps` must be inventoryApps'.
+ */
+export function inventoryScript(
+  marker: string,
+  input: { packages: 'dpkg' | 'rpm' | null; apps: readonly InventoryApp[] },
+): string {
+  const apps = inventoryApps(input.apps);
+  return script(
+    marker,
+    [
+      whole('MON_TIMEOUT', INVENTORY_TIMEOUT_SECONDS),
+      assign('MON_PKG', input.packages ?? ''),
+      list(
+        'MON_APP_PATH',
+        apps.map((app) => app.appPath),
+      ),
+      list(
+        'MON_INV_DIR',
+        apps.map((app) => app.livePath),
+      ),
+      list(
+        'MON_LOCKFILES',
+        LOCKFILES.map((lockfile) => lockfile.file),
+      ),
+      whole('MON_REQ_MAX', REQUIREMENTS_MAX),
+    ],
+    'mon_inventory',
+  );
+}
+
+/**
+ * One lockfile of a live release, read whole up to the cap. `file` is one of LOCKFILES or a requirements file's name
+ * the list sent, checked again here.
+ */
+export function lockfileScript(marker: string, app: InventoryApp, file: string): string {
+  const [plain] = inventoryApps([app]);
+  if (!plain || !(LOCKFILES.some((lockfile) => lockfile.file === file) || REQUIREMENTS_FILE.test(file)))
+    throw new Error('A lockfile is one of the fixed names, in a plain live release');
+  const path = `${plain.livePath}/${file}`;
+  if (!isPlainPath(path, [plain.appPath]))
+    throw new Error('A lockfile is one of the fixed names, in a plain live release');
+  return script(
+    marker,
+    [
+      whole('MON_TIMEOUT', COMMAND_TIMEOUT_SECONDS),
+      list('MON_APP_PATH', [plain.appPath]),
+      assign('MON_FILE', path),
+      whole('MON_MAX', INVENTORY_FILE_MAX_BYTES),
+    ],
+    'mon_lockfile',
   );
 }
