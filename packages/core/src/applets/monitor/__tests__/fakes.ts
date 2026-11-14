@@ -128,6 +128,7 @@ export interface FakeRemote extends MonitorRemote {
 export const noWatcher = (): WatcherRead => ({
   user: false,
   sendmail: false,
+  sendmailPrivileged: false,
   files: MONITOR_WATCH_FILES.map((path) => ({ path, state: 'absent' as const })),
   config: null,
   lastRunAt: null,

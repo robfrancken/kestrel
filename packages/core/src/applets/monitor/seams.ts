@@ -143,6 +143,8 @@ export interface WatcherAlert {
 export interface WatcherRead {
   user: boolean;
   sendmail: boolean;
+  /** The sendmail there needs privileges the watcher runs without (setuid, setgid, or Postfix's postdrop). */
+  sendmailPrivileged: boolean;
   files: { path: string; state: 'absent' | 'foreign' | { header: string; body: string } }[];
   config: MonitorWatcherConfig | null;
   lastRunAt: number | null;

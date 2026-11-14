@@ -109,6 +109,7 @@ export function parseWatcher(framed: Framed, since: number, now: number): Watche
   return {
     user: framed.value('w.user') === '1',
     sendmail: framed.value('w.sendmail') === '1',
+    sendmailPrivileged: framed.value('w.sendmail.privileged') === '1',
     files: MONITOR_WATCH_FILES.map((path) => ({ path, state: files.get(path) ?? 'foreign' })),
     config: framed.has('wconf') ? parseWatchConfig(framed.lines('wconf').join('\n')) : null,
     lastRunAt: last === null || last === 0 ? null : last * 1000,

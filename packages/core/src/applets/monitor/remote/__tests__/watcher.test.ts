@@ -44,7 +44,13 @@ describe('the watcher read', () => {
         [`${AT}\tload.1\t\t0.5`, `${AT}\tdisk.used\t/\t72`, `${AT + 300}\tmem.used\t\t61.5`].join('\n'),
       ),
     ]);
-    expect(watcher).toMatchObject({ user: true, sendmail: false, config, lastRunAt: AT * 1000 });
+    expect(watcher).toMatchObject({
+      user: true,
+      sendmail: false,
+      sendmailPrivileged: false,
+      config,
+      lastRunAt: AT * 1000,
+    });
     expect(watcher.files.map((file) => file.state)).toEqual([
       { header: H, body: H },
       { header: H, body: 'b'.repeat(64) },
@@ -107,6 +113,13 @@ describe('the watcher read', () => {
     expect(watcher.samples).toEqual([]);
     expect(watcher.config).toBeNull();
     expect(watcherDrift(watcher.files)).toEqual({ installed: true, drift: 'foreign' });
+  });
+
+  it('says when the sendmail there needs privileges the watcher runs without', () => {
+    expect(read([frame('w.sendmail', '1'), frame('w.sendmail.privileged', '1')])).toMatchObject({
+      sendmail: true,
+      sendmailPrivileged: true,
+    });
   });
 
   it('is not installed with every file absent, and missing with one gone', () => {

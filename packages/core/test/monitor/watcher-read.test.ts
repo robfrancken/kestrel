@@ -43,6 +43,8 @@ describe.runIf(process.platform !== 'win32')('the watcher read on the Server', (
         `MON_W_CONF='${at('watch.conf')}'`,
         `MON_W_STATE='${at('state')}'`,
         `MON_W_SINCE=${since}`,
+        `MON_W_SENDMAIL='${at('sbin', 'sendmail')}'`,
+        `MON_W_POSTDROP='${at('sbin', 'postdrop')}'`,
         LIBRARY,
         'mon_watcher',
       ].join('\n'),
@@ -106,5 +108,25 @@ describe.runIf(process.platform !== 'win32')('the watcher read on the Server', (
     const frames = read('0');
     expect(readFileSync(at('runuser.log'), 'utf8')).toContain(`-u ${USER} --`);
     expect(frames).toContainEqual(['w.file', at('watch.timer'), 'foreign']);
+  });
+
+  it('tells a sendmail that delivers without privileges from one that needs them (setuid, setgid, Postfix’s postdrop)', () => {
+    const sendmail = (frames: string[][]) =>
+      frames.filter(([key]) => key.startsWith('w.sendmail')).map(([key]) => key);
+    expect(sendmail(read())).toEqual([]);
+    mkdirSync(at('sbin'));
+    // msmtp-mta's: a plain program.
+    writeFileSync(at('msmtp'), '#!/bin/sh\n');
+    chmodSync(at('msmtp'), 0o755);
+    symlinkSync(at('msmtp'), at('sbin', 'sendmail'));
+    expect(sendmail(read())).toEqual(['w.sendmail']);
+    // Postfix's: its own sendmail is plain, but it hands mail to the setgid postdrop.
+    writeFileSync(at('sbin', 'postdrop'), '#!/bin/sh\n');
+    chmodSync(at('sbin', 'postdrop'), 0o2755);
+    expect(sendmail(read())).toEqual(['w.sendmail', 'w.sendmail.privileged']);
+    rmSync(at('sbin', 'postdrop'));
+    // Exim's: the link leads to a setuid program.
+    chmodSync(at('msmtp'), 0o4755);
+    expect(sendmail(read())).toEqual(['w.sendmail', 'w.sendmail.privileged']);
   });
 });
