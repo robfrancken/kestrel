@@ -339,6 +339,10 @@ describe('signOffText, Phase 2', () => {
           step('img', '![](https://evil.example/x.png) or WWW.evil.example', 'fail'),
           step('pr-ref', 'Fixes #12 and acme/shop#3, see GH-4', 'fail', { fromPullRequest: true }),
           step('mine', 'My [link](https://ok.example) #5', 'fail', { addedByTester: true }),
+          step('ai', 'Ask @bob, see [docs](https://evil.example) #9', 'fail', {
+            addedByTester: true,
+            suggested: true,
+          }),
         ],
       }),
       { verdict: 'requestChanges' },
@@ -350,6 +354,10 @@ describe('signOffText, Phase 2', () => {
       );
       // The tester's own text is theirs: posted as written.
       expect(body).toContain('My [link](https://ok.example) #5 · *Added by the tester*');
+      // Plan §3.2.4: a suggestion came from AI reading the pull request, so it mentions and links nothing.
+      expect(body).toContain(
+        `Ask @${ZWNJ}bob, see \\[docs\\](https:${ZWNJ}//evil.example) #${ZWNJ}9 · *Added by the tester (suggested)*`,
+      );
     }
     expect(posted.comment.body).toContain(`Checklist: See \\[docs\\](https:${ZWNJ}//evil.example)`);
   });

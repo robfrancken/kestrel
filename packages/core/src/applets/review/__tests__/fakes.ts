@@ -353,6 +353,8 @@ export function fakeAccounts(accounts: Account[] = [ana]): FakeAccounts {
 
 export interface Harness {
   service: ReviewService;
+  /** What the review service handed the AI layer's suggester (plan §3.2.4), call by call. */
+  suggested: { input: unknown; origin: unknown }[];
   store: AppStore;
   github: FakeGitHub;
   /** The GitLab-shaped fake, for a repository on a GitLab account's host (review Phase 3 plan §3.3.4). */
@@ -390,6 +392,8 @@ export function harness(
   const fakes = fakeAccounts(accounts);
   const timeline = createTimelineService({ store, events: bus, logger: silentLogger, now: () => clock.now });
   const notifications: NotificationInput[] = [];
+  /** What the review service handed the AI layer's suggester (plan §3.2.4). */
+  const suggested: { input: unknown; origin: unknown }[] = [];
   const deps: ReviewDeps = {
     store,
     events: bus,
@@ -407,9 +411,26 @@ export function harness(
     now: () => clock.now,
     newId: () => `id-${++ids}`,
     evidenceDir,
+    suggester: {
+      preview(input, origin) {
+        suggested.push({ input, origin });
+        return {
+          hash: 'f'.repeat(64),
+          provider: { id: 'p1', name: 'Anthropic', host: 'api.anthropic.com', local: false },
+          model: 'claude',
+          system: 'Suggest steps.',
+          user: JSON.stringify(input),
+          parts: [],
+          estimatedTokens: 1,
+          needsReview: true,
+          blocked: null,
+        };
+      },
+    },
   };
   return {
     service: createReviewService(deps),
+    suggested,
     store,
     github,
     gitlab,

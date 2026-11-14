@@ -19,6 +19,7 @@ import type { CoreServices, OriginPort } from '../services';
 import type { AiProviderRecord } from '../store/types';
 import { listAiAccess, setAiAccess } from './access';
 import { createAiContexts } from './context';
+import type { StepsContextInput } from './context/steps';
 import { createAiRuns } from './runs';
 import type { StoredContext } from './context/store';
 import { allowProvider, providerFetch, revokeProvider } from './egress';
@@ -58,6 +59,8 @@ export interface AiService {
   }): AiAccess | null;
   /** The exact text a completion would send, kept for `origin`. */
   context(request: AiRequest, origin: OriginPort, signal: AbortSignal): Promise<AiContextPreview>;
+  /** Review Phase 3 plan §3.2.4: what asking for test steps would send, kept for `origin`; always for review. */
+  stepsContext(input: StepsContextInput, origin: OriginPort): AiContextPreview;
   /** The stored context for ai.complete, once (INVALID_INPUT `staleContext` otherwise). */
   takeContext(hash: string, origin: OriginPort): StoredContext;
   /**
@@ -311,6 +314,7 @@ function createAiService(core: CoreServices): AiService {
       return access;
     },
     context: (request, origin, signal) => contexts.preview(request, origin, signal),
+    stepsContext: (input, origin) => contexts.stepsPreview(input, origin),
     takeContext: (hash, origin) => contexts.take(hash, origin),
     complete(hash, origin) {
       if (!store.ai.state().enabled) throw aiDisabled();

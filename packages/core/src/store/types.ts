@@ -419,6 +419,8 @@ export interface ReviewStepRow extends Omit<ReviewChecklistStep, 'roles'> {
   retest?: boolean;
   /** Its result at the commit Update started from; cleared once the tester sets the step again. */
   previous?: { sha: string; result: StepResult; note: string } | null;
+  /** Review Phase 3 plan §3.2.4: a tester's step added from an AI suggestion. */
+  suggested?: boolean;
 }
 
 /**

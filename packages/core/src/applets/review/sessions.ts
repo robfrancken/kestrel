@@ -151,6 +151,7 @@ export function createSessions(deps: ReviewDeps): Sessions {
         captures: captures.get(step.id) ?? 0,
         result: results.get(step.id)?.result ?? null,
         note: results.get(step.id)?.note ?? '',
+        ...(step.suggested ? { suggested: true } : {}),
       })),
       target: row.target,
       environment: row.environment,
@@ -397,11 +398,7 @@ export function createSessions(deps: ReviewDeps): Sessions {
       if (patch.target !== undefined) next.target = patch.target;
       if (patch.environment !== undefined) next.environment = { ...row.environment, ...patch.environment };
       if (patch.extraSteps !== undefined) {
-        // 2.71.0: a suggestion the tester added keeps only its title until WP 5.16 builds review.steps.suggest.
-        next.steps = withExtraSteps(
-          row.steps,
-          patch.extraSteps.map((extra) => (typeof extra === 'string' ? extra : extra.title)),
-        );
+        next.steps = withExtraSteps(row.steps, patch.extraSteps);
         store.reviewResults.retain(
           row.id,
           next.steps.map((step) => step.id),

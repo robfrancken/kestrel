@@ -218,7 +218,13 @@ defineExpose({ focus });
           >
             {{ step.title }}
           </p>
-          <p v-if="step.addedByTester" class="text-text-3 text-xs">{{ t('review.step.addedByTester') }}</p>
+          <p
+            v-if="step.addedByTester"
+            class="text-text-3 text-xs"
+            :data-testid="`review.step.${step.id}.added`"
+          >
+            {{ t(step.suggested ? 'review.step.addedSuggested' : 'review.step.addedByTester') }}
+          </p>
           <p
             v-if="mark"
             class="text-text-3 text-xs [&>span+span]:before:mx-1 [&>span+span]:before:content-['·']"
