@@ -1,6 +1,7 @@
 import type { MonitorLogEntry, MonitorLogKind, MonitorSampleValue, Settings } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
+import type { EolRead } from '#core/eol';
 import type { ServerApp } from '#core/servers/server-apps';
 import type { MonitorServerPrefs } from '#core/store/types';
 import { healthSample, type HealthCounters } from './health';
@@ -42,6 +43,8 @@ export interface ServerRuntime {
 export interface CheckDeps {
   remote: MonitorRemote;
   pipeline: LogPipeline;
+  /** End of life (WP 16.12): what the Server runs and where each came from. */
+  readEol: (session: SshSession, signal: AbortSignal) => Promise<EolRead>;
   now: () => number;
   /** Lets other work run between slices. */
   yieldTo: () => Promise<void>;
@@ -153,6 +156,8 @@ export async function runChecks(rt: ServerRuntime, input: CheckInput, deps: Chec
       return stored;
     });
     facts.updates = { pending, kernel: read.kernel };
+    // §4.7: the versions end of life judges, read with the packages they change with.
+    rt.store.setFact('eol', await deps.readEol(session, signal), deps.now());
   }
 
   if (kinds.has('cycle') || kinds.has('logs')) {

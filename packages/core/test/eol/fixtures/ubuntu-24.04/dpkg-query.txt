@@ -1,0 +1,12 @@
+ii 	php-common	2:96+ubuntu24.04.1+deb.sury.org+1
+ii 	php8.1-common	8.1.31-1+ubuntu24.04.1+deb.sury.org+1
+rc 	php8.2-common	8.2.26-1+ubuntu24.04.1+deb.sury.org+1
+ii 	php8.3-common	8.3.14-1+ubuntu24.04.1+deb.sury.org+1
+ii 	nodejs	22.11.0-1nodesource1
+ii 	nginx	1.24.0-2ubuntu7.1
+ii 	mysql-server	8.0.40-0ubuntu0.24.04.1
+ii 	mysql-server-8.0	8.0.40-0ubuntu0.24.04.1
+ii 	mysql-server-core-8.0	8.0.40-0ubuntu0.24.04.1
+ii 	postgresql-16	16.4-0ubuntu0.24.04.2
+ii 	postgresql-17	17.2-1.pgdg24.04+1
+ii 	redis-server	5:7.0.15-1build2

@@ -6,6 +6,7 @@ import { suiteError, type MonitorScan, type SuiteError } from '@suite/contracts'
 import type { OriginPort } from '@suite/rpc';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { EolData } from '#core/eol';
 import { logPipeline, type LogPipeline } from '#core/logs';
 import type { NotificationInput } from '#core/notifications/service';
 import { createMemoryStore } from '#core/store/memory';
@@ -49,10 +50,14 @@ describe('the monitor service', () => {
   let serverId: string;
   let pipeline: LogPipeline;
   let rules: PrivateRules;
+  let eolData: EolData | null;
+  let eolReads: number;
 
   beforeEach(() => {
     pipeline = fakePipeline;
     rules = { patterns: [], unknown: false };
+    eolData = null;
+    eolReads = 0;
     vi.useFakeTimers();
     vi.setSystemTime(T0);
     store = createMemoryStore();
@@ -81,6 +86,25 @@ describe('the monitor service', () => {
       notify: (input) => notices.push(input),
       link: (commandId, payload) => `suite://${commandId}?${JSON.stringify(payload)}`,
       parts: () => ({ remote, pipeline }),
+      eol: {
+        read: () => {
+          eolReads += 1;
+          return Promise.resolve({
+            os: { product: 'ubuntu', version: '24.04', origin: 'distro' },
+            installed: [{ product: 'php', version: '8.1.31', origin: 'ppa' }],
+          });
+        },
+        feed: {
+          data: () => eolData,
+          ready: () => Promise.resolve(eolData),
+          refresh: () => Promise.reject(suiteError('EGRESS_DENIED', 'Off')),
+          status: () => ({
+            enabled: eolData !== null,
+            lastRefreshAt: eolData?.fetchedAt ?? null,
+            error: null,
+          }),
+        },
+      },
       apps: () => Promise.resolve([]),
       projectRoot: (projectId) => {
         const project = store.projects.get(projectId);
@@ -106,6 +130,63 @@ describe('the monitor service', () => {
     api.check({ serverId, ...(kinds ? { checks: kinds } : {}) }, WINDOW);
     await settle();
   };
+
+  it('reads the versions with the updates and judges them against the end-of-life data when listed', async () => {
+    await expect(api.eol({ serverId })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    api.watch({ serverId }, WINDOW);
+    await settle();
+    expect(eolReads).toBe(1);
+    // The data off: what runs and where it came from, and no dates.
+    const off = await api.eol({ serverId });
+    expect(off.dataAt).toBeNull();
+    expect(off.items.map((item) => [item.product, item.origin, item.status])).toEqual([
+      ['ubuntu', 'distro', 'unknown'],
+      ['php', 'ppa', 'unknown'],
+    ]);
+    eolData = {
+      fetchedAt: '2026-11-30T00:00:00.000Z',
+      products: {
+        ubuntu: [
+          {
+            name: '24.04',
+            isEol: false,
+            eolFrom: '2029-05-31',
+            isEoas: false,
+            eoasFrom: '2029-05-31',
+            latest: '24.04.5',
+          },
+        ],
+        php: [
+          {
+            name: '8.1',
+            isEol: true,
+            eolFrom: '2025-12-31',
+            isEoas: true,
+            eoasFrom: '2023-11-25',
+            latest: '8.1.34',
+          },
+        ],
+      },
+    };
+    const on = await api.eol({ serverId });
+    expect(on.dataAt).toBe('2026-11-30T00:00:00.000Z');
+    expect(on.items).toEqual([
+      expect.objectContaining({ product: 'ubuntu', follows: 'os', status: 'supported', severity: null }),
+      expect.objectContaining({
+        product: 'php',
+        follows: 'upstream',
+        status: 'ended',
+        severity: 'high',
+        latest: '8.1.34',
+      }),
+    ]);
+    // A cycle reads no versions; an updates check does.
+    await checkNow(['cycle']);
+    expect(eolReads).toBe(1);
+    await checkNow(['updates']);
+    expect(eolReads).toBe(2);
+    await expect(api.eol({ projectId: 'shop' })).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+  });
 
   it('watches a Server: lists it, runs a first check of every kind in the asking window, and fills its page', async () => {
     expect(api.list().available).toEqual([expect.objectContaining({ serverId, sameMachineAs: null })]);

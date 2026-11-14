@@ -1,0 +1,103 @@
+php-common:
+  Installed: 2:96+ubuntu24.04.1+deb.sury.org+1
+  Candidate: 2:96+ubuntu24.04.1+deb.sury.org+1
+  Version table:
+ *** 2:96+ubuntu24.04.1+deb.sury.org+1 500
+        500 https://ppa.launchpadcontent.net/ondrej/php/ubuntu noble/main amd64 Packages
+        100 /var/lib/dpkg/status
+     2:93ubuntu2 500
+        500 http://mirror.hetzner.com/ubuntu/packages noble/main amd64 Packages
+php8.1-common:
+  Installed: 8.1.31-1+ubuntu24.04.1+deb.sury.org+1
+  Candidate: 8.1.31-1+ubuntu24.04.1+deb.sury.org+1
+  Version table:
+ *** 8.1.31-1+ubuntu24.04.1+deb.sury.org+1 500
+        500 https://ppa.launchpadcontent.net/ondrej/php/ubuntu noble/main amd64 Packages
+        100 /var/lib/dpkg/status
+php8.3-common:
+  Installed: 8.3.14-1+ubuntu24.04.1+deb.sury.org+1
+  Candidate: 8.3.14-1+ubuntu24.04.1+deb.sury.org+1
+  Version table:
+ *** 8.3.14-1+ubuntu24.04.1+deb.sury.org+1 500
+        500 https://ppa.launchpadcontent.net/ondrej/php/ubuntu noble/main amd64 Packages
+        100 /var/lib/dpkg/status
+     8.3.6-0ubuntu0.24.04.3 500
+        500 http://mirror.hetzner.com/ubuntu/packages noble-updates/main amd64 Packages
+        500 http://mirror.hetzner.com/ubuntu/security noble-security/main amd64 Packages
+     8.3.6-0ubuntu0.24.04.1 500
+        500 http://mirror.hetzner.com/ubuntu/packages noble/main amd64 Packages
+nodejs:
+  Installed: 22.11.0-1nodesource1
+  Candidate: 22.11.0-1nodesource1
+  Version table:
+ *** 22.11.0-1nodesource1 500
+        500 https://deb.nodesource.com/node_22.x nodistro/main amd64 Packages
+        100 /var/lib/dpkg/status
+     18.19.1+dfsg-6ubuntu5 500
+        500 http://mirror.hetzner.com/ubuntu/packages noble/universe amd64 Packages
+nginx:
+  Installed: 1.24.0-2ubuntu7.1
+  Candidate: 1.24.0-2ubuntu7.1
+  Version table:
+ *** 1.24.0-2ubuntu7.1 500
+        500 http://mirror.hetzner.com/ubuntu/packages noble-updates/main amd64 Packages
+        500 http://mirror.hetzner.com/ubuntu/security noble-security/main amd64 Packages
+        100 /var/lib/dpkg/status
+     1.24.0-2ubuntu7 500
+        500 http://mirror.hetzner.com/ubuntu/packages noble/main amd64 Packages
+mysql-server:
+  Installed: 8.0.40-0ubuntu0.24.04.1
+  Candidate: 8.0.40-0ubuntu0.24.04.1
+  Version table:
+ *** 8.0.40-0ubuntu0.24.04.1 500
+        500 http://mirror.hetzner.com/ubuntu/packages noble-updates/main amd64 Packages
+        500 http://mirror.hetzner.com/ubuntu/security noble-security/main amd64 Packages
+        100 /var/lib/dpkg/status
+     8.0.36-2ubuntu3 500
+        500 http://mirror.hetzner.com/ubuntu/packages noble/main amd64 Packages
+mysql-server-8.0:
+  Installed: 8.0.40-0ubuntu0.24.04.1
+  Candidate: 8.0.40-0ubuntu0.24.04.1
+  Version table:
+ *** 8.0.40-0ubuntu0.24.04.1 500
+        500 http://mirror.hetzner.com/ubuntu/packages noble-updates/main amd64 Packages
+        500 http://mirror.hetzner.com/ubuntu/security noble-security/main amd64 Packages
+        100 /var/lib/dpkg/status
+     8.0.36-2ubuntu3 500
+        500 http://mirror.hetzner.com/ubuntu/packages noble/main amd64 Packages
+mysql-server-core-8.0:
+  Installed: 8.0.40-0ubuntu0.24.04.1
+  Candidate: 8.0.40-0ubuntu0.24.04.1
+  Version table:
+ *** 8.0.40-0ubuntu0.24.04.1 500
+        500 http://mirror.hetzner.com/ubuntu/packages noble-updates/main amd64 Packages
+        500 http://mirror.hetzner.com/ubuntu/security noble-security/main amd64 Packages
+        100 /var/lib/dpkg/status
+     8.0.36-2ubuntu3 500
+        500 http://mirror.hetzner.com/ubuntu/packages noble/main amd64 Packages
+postgresql-16:
+  Installed: 16.4-0ubuntu0.24.04.2
+  Candidate: 16.6-1.pgdg24.04+1
+  Version table:
+     16.6-1.pgdg24.04+1 500
+        500 http://apt.postgresql.org/pub/repos/apt noble-pgdg/main amd64 Packages
+ *** 16.4-0ubuntu0.24.04.2 500
+        500 http://mirror.hetzner.com/ubuntu/packages noble-updates/main amd64 Packages
+        500 http://mirror.hetzner.com/ubuntu/security noble-security/main amd64 Packages
+        100 /var/lib/dpkg/status
+     16.2-1ubuntu4 500
+        500 http://mirror.hetzner.com/ubuntu/packages noble/main amd64 Packages
+postgresql-17:
+  Installed: 17.2-1.pgdg24.04+1
+  Candidate: 17.2-1.pgdg24.04+1
+  Version table:
+ *** 17.2-1.pgdg24.04+1 500
+        500 http://apt.postgresql.org/pub/repos/apt noble-pgdg/main amd64 Packages
+        100 /var/lib/dpkg/status
+redis-server:
+  Installed: 5:7.0.15-1build2
+  Candidate: 5:7.0.15-1build2
+  Version table:
+ *** 5:7.0.15-1build2 500
+        500 http://mirror.hetzner.com/ubuntu/packages noble/universe amd64 Packages
+        100 /var/lib/dpkg/status

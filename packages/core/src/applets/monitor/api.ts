@@ -17,7 +17,7 @@ import type { OriginPort } from '@suite/rpc';
 import { addedSource } from './checks';
 import type { MonitorInternals } from './service';
 import { parseMonitorGroupId, parseMonitorScanId, timeMs, type StoredLogSource } from './store';
-import { serverDetail, updatesView } from './views';
+import { eolView, serverDetail, updatesView } from './views';
 
 // Monitor applet design §4.13: the operations behind the monitor.* handlers. Unwatched or unknown ids are NOT_FOUND;
 // refusals are INVALID_INPUT with a data.reason from MONITOR_REFUSALS. Pages carry an opaque cursor: the last row's
@@ -292,6 +292,16 @@ export function monitorApi(m: MonitorInternals) {
       const updates = updatesView(m.runtime(serverId).store);
       if (!updates) throw suiteError('NOT_FOUND', 'Updates weren’t checked yet');
       return updates;
+    },
+    async eol(target: Params<'monitor.eol.list'>): Promise<Result<'monitor.eol.list'>> {
+      // A Project's local runtimes and its Laravel come with its scans and inventory (WP 16.10).
+      if (!('serverId' in target))
+        throw suiteError('UNSUPPORTED', 'End of life for a Project is not implemented yet (WP 16.10)');
+      m.runtime(target.serverId);
+      const data = await m.deps.eol.feed.ready();
+      const list = eolView(m.runtime(target.serverId).store, data, now());
+      if (!list) throw suiteError('NOT_FOUND', 'Versions weren’t read yet');
+      return list;
     },
     alerts({ serverId, state, cursor }: Params<'monitor.alerts.list'>): Result<'monitor.alerts.list'> {
       if (serverId !== undefined) m.runtime(serverId);

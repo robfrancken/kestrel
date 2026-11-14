@@ -14,6 +14,7 @@ import {
 import type { OriginPort } from '@suite/rpc';
 import type { SshSession } from '@suite/ssh';
 
+import type { EolFeed, EolRead } from '#core/eol';
 import { createThrottle, type Throttle } from '#core/jobs/throttle';
 import type { LogPipeline } from '#core/logs';
 import type { NotificationInput } from '#core/notifications/service';
@@ -61,6 +62,8 @@ export interface MonitorDeps {
   /** A deep link to a hand-off, or null. */
   link: (commandId: string, payload: unknown) => string | null;
   parts: () => { remote: MonitorRemote; pipeline: LogPipeline };
+  /** End of life (WP 16.12): the Server's versions, read with its updates, and endoflife.date's data behind its opt-in. */
+  eol: { read: (session: SshSession, signal: AbortSignal) => Promise<EolRead>; feed: EolFeed };
   apps: (serverId: string) => Promise<ServerApp[]>;
   /** A local Project's folder; NOT_FOUND for an unknown Project. */
   projectRoot: (projectId: string) => string;
@@ -300,7 +303,7 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
       const facts = await runChecks(
         rt,
         { kinds, session, prefs, settings, shown, signal },
-        { ...parts, now: deps.now, yieldTo: deps.yieldTo, apps: deps.apps },
+        { ...parts, readEol: deps.eol.read, now: deps.now, yieldTo: deps.yieldTo, apps: deps.apps },
       );
       appended = facts.entries;
       if (scan) await scans.read(rt, scan, session, parts.remote, signal);
