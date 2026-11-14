@@ -25,10 +25,10 @@ import { liveSession, mockReview, session } from './sessions';
 // The review window in the mock (review Phase 3 plan §3.1): no window opens, but its state does. The page tries three
 // hosts beyond the target, which are blocked until the tester allows them; a capture keeps a 1 × 1 screenshot and a
 // canned console and network (an error, a failed request, and a request the router's capture can join by its id).
-// Only the window that opened a review window drives it, one window per session and persona, BROWSERS_MAX in all and
-// BROWSER_HOSTS_MAX hosts each; plain http never leaves this machine. Nothing here posts anything. Plan §3.6: a site
-// target lists three personas, and no login command runs (the window opens on the site as it is); side by side, the
-// base site's view sits beside the branch's, and a capture takes both.
+// Only the window that opened a review window drives it, one window per session, persona and layout, BROWSERS_MAX in
+// all and BROWSER_HOSTS_MAX hosts each; plain http never leaves this machine. Nothing here posts anything. Plan §3.6:
+// a site target lists three personas, and no login command runs (the window opens on the site as it is); side by side,
+// the base site's view sits beside the branch's, and a capture takes both.
 
 interface MockBrowser {
   browser: ReviewBrowser;
@@ -139,12 +139,13 @@ export function openBrowser(
     throw suiteError('INVALID_INPUT', 'Run the base branch as a site first', { data: { reason: 'noBase' } });
   const baseUrl =
     s.target.kind === 'site' && params.baseSiteId !== undefined ? siteUrl(`${s.target.branch}-base`) : null;
-  // One window per session and persona: opening it again answers the one that is open.
+  // One window per session, persona and layout: opening it again answers the one that is open.
   const open = [...browsers(mock).open.values()];
   const existing = open.find(
     (found) =>
       found.browser.sessionId === s.id &&
       found.browser.persona?.id === persona?.id &&
+      (found.browser.base !== undefined) === (baseUrl !== null) &&
       found.origin === ctx.origin,
   );
   if (existing) return view(existing);

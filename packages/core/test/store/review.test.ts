@@ -500,6 +500,16 @@ describe.each(STORES)('review window captures and remembered hosts, Phase 3 (%s 
     expect(store.reviewCaptures.get('c1')).toBeNull();
   });
 
+  it('keeps the side a side-by-side window’s capture names (review Phase 3 plan §3.6, migration 035)', () => {
+    const { store } = fixture;
+    store.reviewSessions.insert(session('s1'));
+    store.reviewCaptures.insert(capture('c1', 's1', { side: 'base' }));
+    store.reviewCaptures.insert(capture('c2', 's1', { createdAt: '2026-10-02T10:02:00.000Z' }));
+    expect(store.reviewCaptures.get('c1')?.side).toBe('base');
+    expect(store.reviewCaptures.get('c2')).not.toHaveProperty('side');
+    expect(store.reviewCaptures.summaries('s1').map((c) => c.side)).toEqual(['base', undefined]);
+  });
+
   it('lists summaries without entries, and removes the captures of pull requests closed before a time', () => {
     const { store } = fixture;
     store.reviewSessions.insert(session('s1', { closedAt: '2026-06-01T00:00:00.000Z' }));

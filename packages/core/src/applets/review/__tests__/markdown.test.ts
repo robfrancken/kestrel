@@ -124,6 +124,17 @@ describe('signOffText', () => {
     ).toContain('Checklist: Quick (added by the tester)');
   });
 
+  it('says which personas the review windows signed in as, under the tester (Phase 3 plan §3.6)', () => {
+    const posted = text(session(), { personas: ['Admin'] });
+    const record = posted.record.kind === 'checkRun' ? posted.record.summary : '';
+    for (const body of [posted.review.body, record, posted.comment.body])
+      expect(body).toContain('Safari, at https://staging.acme.test/orders\nTested as Admin (persona)');
+    expect(text(session(), { personas: ['Admin', 'Support @ops'] }).review.body).toContain(
+      'Tested as Admin, Support @\u200cops (personas)',
+    );
+    expect(text(session()).review.body).not.toContain('Tested as');
+  });
+
   it("lists the failing and blocked steps with their notes in the review, after the tester's summary", () => {
     const posted = text(
       session({
