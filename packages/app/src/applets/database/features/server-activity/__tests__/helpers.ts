@@ -9,7 +9,7 @@ import {
   waitFor,
   type TestApp,
 } from '#app/shell/__tests__/harness';
-import { defineFeature } from '#app/shell/types';
+import { defineFeature, type CommandDefinition } from '#app/shell/types';
 import type { ActivityTab } from '../composables/tab';
 import feature from '../feature';
 import catalog from '../locales/en.json';
@@ -25,16 +25,15 @@ export interface ActivityApp extends TestApp {
   calls: Map<string, unknown[]>;
 }
 
-/** query.newTab and explorer.reveal, recording their arguments. */
-function standIns(calls: Map<string, unknown[]>) {
+/** query.newTab and explorer.reveal (and `more`'s ids, for a hand-off), recording their arguments. */
+function standIns(calls: Map<string, unknown[]>, more: readonly string[]) {
   const record = (id: string) => (args: unknown) => void calls.set(id, [...(calls.get(id) ?? []), args]);
-  return defineFeature({
-    id: 'stand-ins',
-    commands: [
-      { id: 'query.newTab', title: 'serverActivity.tab.title', run: record('query.newTab') },
-      { id: 'explorer.reveal', title: 'serverActivity.tab.title', run: record('explorer.reveal') },
-    ],
-  });
+  const commands: CommandDefinition<unknown>[] = ['query.newTab', 'explorer.reveal', ...more].map((id) => ({
+    id,
+    title: 'serverActivity.tab.title',
+    run: record(id),
+  }));
+  return defineFeature({ id: 'stand-ins', commands });
 }
 
 /** Opens a fixture connection, accepting SSH host keys once and typing a password when asked. */
@@ -56,7 +55,7 @@ async function openAccepting(app: TestApp, id: string): Promise<void> {
 
 export async function mountActivity(
   connectionId: string = CONNECTION_IDS.prodEu,
-  options: { scenario?: 'default' | 'slow' } = {},
+  options: { scenario?: 'default' | 'slow' | 'projects'; standIns?: readonly string[] } = {},
 ): Promise<ActivityApp> {
   // happy-dom lays nothing out: the virtualisers read their scroller's size from offsetHeight.
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600);
@@ -65,7 +64,7 @@ export async function mountActivity(
   const app = await mountTestApp({
     features: [
       { feature, applet: 'database' },
-      { feature: standIns(calls), applet: 'database' },
+      { feature: standIns(calls, options.standIns ?? []), applet: 'database' },
     ],
     catalogs: [catalog],
     ...(options.scenario ? { scenario: options.scenario } : {}),
