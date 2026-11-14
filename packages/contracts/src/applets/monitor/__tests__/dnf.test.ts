@@ -8,7 +8,7 @@ import {
   MonitorChangeDetailSchema,
   RPM_PACKAGE_PATTERN,
   UpdatesSelectionSchema,
-} from '../../../index';
+} from '#contracts/index';
 
 // 2.70.0 (server observability, item 6): updates on the RHEL family through dnf. Packages go by RPM's names, and a
 // plan pins each to its NEVRA (`name-[epoch:]version-release.arch`) from `dnf check-update`. apt's own patterns stay as
