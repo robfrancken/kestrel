@@ -1,4 +1,4 @@
-import type { CodeRunEvent, CodeScratchpad, CodeWrite } from '@suite/contracts';
+import type { CodePhpRuntime, CodeRunEvent, CodeScratchpad, CodeWrite } from '@suite/contracts';
 
 import { PROJECT_IDS } from '#mock-core/fixtures/projects';
 import type { MockState } from '#mock-core/runtime/state';
@@ -16,7 +16,30 @@ export interface FakePhp {
   version: string;
 }
 
-export const FAKE_PHP: readonly FakePhp[] = [{ binary: '/opt/homebrew/bin/php', version: '8.3.12' }];
+/** The fake home folder: the one Lerd's container shares, at the same path. */
+export const FAKE_HOME = '/Users/dev';
+
+/** Lerd's `php` wrapper (2.77.0): it runs code in Lerd's container, which reaches only folders under FAKE_HOME. */
+export const FAKE_LERD_PHP = `${FAKE_HOME}/.local/share/lerd/bin/php`;
+
+export const FAKE_PHP: readonly FakePhp[] = [
+  { binary: '/opt/homebrew/bin/php', version: '8.3.12' },
+  // Read through the wrapper, in its container.
+  { binary: FAKE_LERD_PHP, version: '8.4.15' },
+];
+
+/** code.runtimes (2.77.0): Homebrew's PHP, which serves and runs code, and Lerd's wrapper, which only runs code. */
+export const FAKE_CODE_RUNTIMES: readonly CodePhpRuntime[] = [
+  {
+    binary: '/opt/homebrew/bin/php',
+    version: '8.3.12',
+    source: 'homebrew',
+    wrapper: null,
+    usable: true,
+    runsCode: true,
+  },
+  { binary: FAKE_LERD_PHP, version: '', source: 'path', wrapper: 'lerd', usable: false, runsCode: true },
+];
 
 export interface FakeCodeFolder {
   laravel: boolean;

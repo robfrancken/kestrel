@@ -24,7 +24,7 @@ function codeFile(method: string): string {
   if (method === 'code.lint') return 'lint.ts';
   if (method.startsWith('code.queries.')) return 'queries.ts';
   if (method.startsWith('code.history.') || method === 'code.exportMarkdown') return 'history.ts';
-  return 'detect.ts'; // code.detect, code.classNames
+  return 'detect.ts'; // code.detect, code.classNames, code.runtimes
 }
 
 // Local sites design §4.1: the same files as the core's.

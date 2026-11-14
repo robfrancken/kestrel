@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { method, VoidResult } from '#contracts/catalog';
 import { EnvironmentKeySchema } from '#contracts/projects';
 import { Sha256HexSchema } from '#contracts/protection';
+import { MAX_RUNTIMES, PhpRuntimeSchema } from '#contracts/runtimes';
 import { BranchNameSchema, BranchPlanRequestSchema, BranchPlanSchema, BranchRefsSchema } from './branches';
 import { ImagePlanRequestSchema, ImagePlanSchema } from './image-runs';
 import { SITE_LOG_PAGE_LINES, SiteLogOffsetSchema, SiteLogPageSchema } from './logs';
@@ -49,11 +50,9 @@ import {
   TunnelTokenSchema,
 } from './shares';
 import {
-  MAX_RUNTIMES,
   MAX_SITES,
   NodeRuntimeSchema,
   perProcess,
-  PhpRuntimeSchema,
   isReservedProcessKey,
   ProcessKeySchema,
   SITE_CHECK_ACTIONS,

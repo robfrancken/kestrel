@@ -537,6 +537,7 @@ describe('every RPC method', () => {
     await call('code.cancel', () => core.code.cancel({ runId }));
     await call('code.detect', () => core.code.detect({ projectId: codeProject.id }));
     await call('code.classNames', () => core.code.classNames({ projectId: codeProject.id }));
+    await call('code.runtimes', () => core.code.runtimes({}));
     // The query-lens methods (WP 8.7): a dry run of the scratchpad that writes, its Apply, its history.
     const runsDone = new Set<string>();
     const offFinished = core.on('code.run.finished', (p) => runsDone.add(p.runId));

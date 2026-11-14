@@ -371,6 +371,7 @@
       "sshFailed": "The SSH connection to the Server failed.",
       "bootFailed": "The app failed to boot.",
       "targetInvalid": "This environment’s target can’t run. Check it with Configure target…",
+      "folderUnreachable": "Lerd’s PHP can’t reach this folder: its container sees only the folders Lerd shares, such as your home folder.",
       "rollbackUnavailable": "Nothing ran: a dry run needs Laravel’s database layer to roll back, and this is plain PHP.",
       "readOnlyUnavailable": "Nothing ran: Read-only needs Laravel’s database layer, and this is plain PHP.",
       "applyMismatch": "Nothing was applied: the code made other changes than its dry run. See Writes.",
