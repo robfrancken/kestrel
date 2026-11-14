@@ -979,7 +979,6 @@
       "tooLong": "Shorten it to {max} characters.",
       "noScreenshots": "There are no screenshots in this session yet.",
       "oneScreenshot": "This step has only one screenshot.",
-      "nothingBlocked": "The review window hasn’t blocked any request.",
       "noRepository": "Choose a repository first.",
       "loadingPulls": "Wait while the pull requests load.",
       "repository": "Type a repository, or its URL, first.",

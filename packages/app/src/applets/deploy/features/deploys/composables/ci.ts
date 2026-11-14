@@ -1,10 +1,12 @@
-import type {
-  DeployCiAction,
-  DeployCiPlan,
-  DeployCiStatus,
-  DeployReason,
-  DeployTarget,
-  SuiteError,
+import {
+  DEPLOY_CI_PROVIDERS,
+  type DeployCiAction,
+  type DeployCiPlan,
+  type DeployCiProvider,
+  type DeployCiStatus,
+  type DeployReason,
+  type DeployTarget,
+  type SuiteError,
 } from '@suite/contracts';
 import { shallowRef, watch } from 'vue';
 
@@ -19,6 +21,10 @@ import { serverParams } from './env';
 // Project or environment switch discards the open plan and reads the status again, and an answer for the one before is
 // dropped, so Install key and copy it can only reach the Server on screen. The applied plan's workflow text stays, to
 // show while its hash is the one the status names (review of #418): the status carries only the hash.
+//
+// 2.69.0 (brief 2026-11-14, B3): the CI is GitHub Actions or GitLab CI, chosen in the tab and remembered per Project
+// environment (uiState). Every read, plan and write names it: the workflow's path and text are the CI's. The status and
+// the plan cover every Server of the environment and every jump host on their routes.
 
 export type CiOutcome = 'copied' | 'notCopied' | 'revoked';
 
@@ -33,9 +39,20 @@ const CI_REFUSALS: Partial<Record<DeployReason, string>> = {
   // The recipe doesn't build releases the Server fetches, which the shared wording (rollbacks of the script strategy)
   // doesn't say.
   noReleases: 'deploy.ci.noReleases',
-  // The environment gained a Server since the tab read it: the line the tab shows, naming the environment.
-  severalServers: 'deploy.ci.several',
+  // A jump host became one the CI can't take since the tab read it: the line the tab shows, naming the environment.
+  ciNeedsDirectSsh: 'deploy.ci.ciNeedsDirectSsh',
 };
+
+/** A jump host login as the CI signs in: `user@host:port`. */
+export const ciLogin = (jump: { user: string; host: string; port: number }): string =>
+  `${jump.user}@${jump.host}:${jump.port}`;
+
+/** Where the tab remembers the CI chosen for a Project environment. */
+export const ciProviderKey = (projectId: string, environmentKey: string): string =>
+  `deploy.ci.provider:${projectId}:${environmentKey}`;
+
+const isProvider = (value: unknown): value is DeployCiProvider =>
+  (DEPLOY_CI_PROVIDERS as readonly unknown[]).includes(value);
 
 /** The tab's own line for a refusal it words itself (`environment` is the environment's name); null for any other. */
 export function ciRefusal(error: SuiteError, environment: string): string | null {
@@ -66,17 +83,30 @@ export function useCi(projectId: () => string | null, target: () => DeployTarget
   const applied = shallowRef<{ text: string; hash: string } | null>(null);
   const busy = shallowRef(false);
   const notice = shallowRef<CiNotice | null>(null);
+  /** The CI the workflow is for; read from uiState before the first status of each Project environment. */
+  const provider = shallowRef<DeployCiProvider>('github');
+  let providerRead = false;
   /** Counts Project and environment switches: an answer for an earlier one is dropped. */
   let shown = 0;
   /** Counts status reads: only the latest one's answer is kept. */
   let reads = 0;
 
-  /** The environment on its one Server: push-to-deploy reaches one, the migrate one. */
-  const where = () => serverParams(projectId() ?? '', target(), null);
+  /** The environment on all its Servers, for the CI chosen; the top-level fields are its migrate Server's. */
+  const where = () => ({ ...serverParams(projectId() ?? '', target(), null), provider: provider.value });
 
   async function load(): Promise<void> {
-    if (projectId() === null) return;
+    const id = projectId();
+    if (id === null) return;
     const read = ++reads;
+    if (!providerRead) {
+      const at = shown;
+      const saved = await ctx.core.uiState
+        .get({ key: ciProviderKey(id, target().environmentKey) })
+        .catch(() => ({ value: null }));
+      if (at !== shown || read !== reads) return;
+      providerRead = true;
+      if (isProvider(saved.value)) provider.value = saved.value;
+    }
     const found = await tryCore('deploy.error.ciStatus', () => ctx.core.deploy.ci.status(where()));
     if (read !== reads) return;
     failed.value = found === undefined;
@@ -159,6 +189,20 @@ export function useCi(projectId: () => string | null, target: () => DeployTarget
     if (open) discard(open.planId);
   }
 
+  /** Another CI: an open plan's workflow was the other's, so it goes, and the status is read for this one. */
+  function choose(next: DeployCiProvider): void {
+    const id = projectId();
+    if (next === provider.value || id === null) return;
+    provider.value = next;
+    cancel();
+    notice.value = null;
+    replan.value = null;
+    void ctx.core.uiState
+      .set({ key: ciProviderKey(id, target().environmentKey), value: next })
+      .catch(() => undefined);
+    void load();
+  }
+
   /**
    * Writes the workflow file the status described, by its hash; nothing is written before this. A workflow that changed
    * since (PREVIEW_REQUIRED) is read again, and the user presses again.
@@ -192,6 +236,8 @@ export function useCi(projectId: () => string | null, target: () => DeployTarget
   watch([projectId, () => target().environmentKey], () => {
     shown++;
     cancel();
+    providerRead = false;
+    provider.value = 'github';
     notice.value = null;
     status.value = null;
     failed.value = false;
@@ -210,6 +256,8 @@ export function useCi(projectId: () => string | null, target: () => DeployTarget
     applied,
     busy,
     notice,
+    provider,
+    choose,
     load,
     propose,
     planAgain,

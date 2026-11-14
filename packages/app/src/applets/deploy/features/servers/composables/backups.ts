@@ -5,6 +5,8 @@ import {
   type BackupChangeRequest,
   type BackupEngine,
   type ServerBackup,
+  type ServerBackupDump,
+  type ServerChangeRequest,
   type ServerService,
 } from '@suite/contracts';
 
@@ -12,7 +14,9 @@ import { sizeOf } from './view';
 
 // The Backups tab's rules (deploy Phase 4 plan §3.4, PR 8): the form as typed, the install request it makes, read with
 // the contract's own schema so each bad value is refused on its field before anything reaches the core, and a dump's
-// size. No field takes a credential: a backup dumps by socket or peer authentication only.
+// size. No field takes a credential: a backup dumps by socket or peer authentication only, or (WP 15.28) copies a
+// SQLite file as its owner. A restore names one of the backup's dumps and the Project environment whose app it takes
+// down; a dump older than another of the backup's needs the user to say so.
 
 export type ScheduleKind = 'hourly' | 'daily' | 'dailyAt';
 export const SCHEDULE_KINDS: readonly ScheduleKind[] = ['dailyAt', 'daily', 'hourly'];
@@ -26,6 +30,8 @@ export interface BackupDraft {
   /** `HH:MM`, for `dailyAt` only. */
   time: string;
   keep: string;
+  /** A SQLite backup's file; the other engines send none. */
+  path: string;
 }
 
 export type BackupField = Exclude<keyof BackupDraft, 'schedule'>;
@@ -42,6 +48,7 @@ export const blankBackup = (engine: BackupEngine): BackupDraft => ({
   schedule: 'dailyAt',
   time: DEFAULT_TIME,
   keep: '7',
+  path: '',
 });
 
 /** Where a backup's dumps go on the Server, as the core names its folder. */
@@ -65,6 +72,7 @@ export function draftOfBackup(backup: ServerBackup): BackupDraft {
     schedule: at ? 'dailyAt' : backup.schedule === 'hourly' ? 'hourly' : 'daily',
     time: at ?? DEFAULT_TIME,
     keep: String(backup.keep),
+    path: backup.path ?? '',
   };
 }
 
@@ -89,6 +97,7 @@ export function backupRequest(
     database: draft.database.trim(),
     schedule: scheduleOf(draft),
     keep: /^\d{1,3}$/.test(keep) ? Number(keep) : Number.NaN,
+    ...(draft.engine === 'sqlite' ? { path: draft.path.trim() } : {}),
   });
   const problems: BackupProblems = {};
   if (!parsed.success)
@@ -100,7 +109,8 @@ export function backupRequest(
         field === 'engine' ||
         field === 'database' ||
         field === 'time' ||
-        field === 'keep'
+        field === 'keep' ||
+        field === 'path'
       )
         problems[field] = 'invalid';
     }
@@ -109,6 +119,33 @@ export function backupRequest(
   if (parsed.success && Object.keys(problems).length === 0) return { request: parsed.data as BackupInstall };
   return { problems };
 }
+
+/** The newest of the backup's dumps (its own and those restores took first) newer than `dump`; null for none. */
+export function newerThan(backup: ServerBackup, dump: ServerBackupDump): ServerBackupDump | null {
+  const newer = [...backup.dumps, ...backup.beforeRestore].filter((found) => found.at > dump.at);
+  return newer.reduce<ServerBackupDump | null>(
+    (newest, found) => (newest && newest.at > found.at ? newest : found),
+    null,
+  );
+}
+
+/** The restore of `dump` into the backup's database, taking down the app of `environment` while it runs. */
+export const restoreRequest = (
+  backup: ServerBackup,
+  dump: ServerBackupDump,
+  beforeRestore: boolean,
+  environment: { projectId: string; environmentKey: string },
+  olderAnyway: boolean,
+): ServerChangeRequest => ({
+  area: 'backup',
+  action: 'restore',
+  slug: backup.slug,
+  dump: dump.name,
+  beforeRestore,
+  projectId: environment.projectId,
+  environmentKey: environment.environmentKey,
+  olderAnyway,
+});
 
 /** A dump's bytes in kilobytes below a megabyte, else as sizeOf says, to one decimal place, for Intl's unit format. */
 export function bytesOf(bytes: number): { unit: 'kilobyte' | 'megabyte' | 'gigabyte'; value: number } {

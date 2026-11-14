@@ -90,7 +90,8 @@ export const MAIN_METHODS = {
       .object({
         windowId: z.string().nullable(), // parents the dialog; a wrong id only misplaces it
         // Main words the dialog from it. ssmPlugin (WP 4.1 for 5.19): the AWS Session Manager plugin a tunnel runs.
-        // awsCli, kubectl and azCli (2.45.0): the cloud tools a tunnel or sign-in runs.
+        // awsCli, kubectl and azCli (2.45.0): the cloud tools a tunnel or sign-in runs. cloudSqlProxy (2.75.0): Google's
+        // Cloud SQL Auth Proxy, for Cloud SQL sign-in.
         use: z.enum([
           'dumpTool',
           'restoreTool',
@@ -100,6 +101,7 @@ export const MAIN_METHODS = {
           'awsCli',
           'kubectl',
           'azCli',
+          'cloudSqlProxy',
           'deployRecipe',
           'siteCommand',
           'siteRecipe',

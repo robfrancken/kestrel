@@ -9,6 +9,7 @@ export * from './events';
 export * from './evidence';
 export * from './explore';
 export * from './findings';
+export * from './images';
 export * from './methods';
 export * from './preflight';
 export * from './pulls';

@@ -613,7 +613,11 @@ describe('restores, SQLite backups and downloads (2.67.0)', () => {
     ).rejects.toMatchObject({ data: { reason: 'backupFileMissing' } });
     const plan = await core.deploy.changes.plan({ serverId: STAGING, request: sqlite });
     const script = plan.operations.find((op) => op.kind === 'file' && op.path.endsWith('/backup-app.sh'));
-    expect(script?.kind === 'file' ? script.after : '').toContain(`sqlite3 -- '${sqlite.path}' ".backup`);
+    const text = script?.kind === 'file' ? (script.after ?? '') : '';
+    expect(text).toContain(`runuser -u "$(stat -c %U -- '${sqlite.path}')" -- bash -c`);
+    expect(text).toContain('".backup $d/copy"');
+    // Root opens no file the owner can change (review of #868).
+    expect(text).not.toContain('chown');
     await finished(
       core,
       (await core.deploy.changes.apply({ changeSetId: plan.changeSetId, hash: plan.hash })).jobId,

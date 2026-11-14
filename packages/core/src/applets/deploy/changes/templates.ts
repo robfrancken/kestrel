@@ -105,14 +105,14 @@ export const SSHD_DROP_INS = [`00-${PREFIX}keys.conf`, `00-${PREFIX}hardening.co
  */
 const FOLDER_NAMES: ReadonlyMap<string, (name: string) => boolean> = new Map([
   ['/etc/ssh/sshd_config.d/', (name: string) => (SSHD_DROP_INS as readonly string[]).includes(name)],
-  // A backup's script, named for its backup in {brand}'s own folder (deploy Phase 4 plan §3.4), the monitor login's
-  // read helper (monitor applet design §4.8) and the monitor watcher's script (§4.10).
+  // A backup's script and its restore's, named for its backup in {brand}'s own folder (deploy Phase 4 plan §3.4,
+  // WP 15.28), the monitor login's read helper (monitor applet design §4.8) and the monitor watcher's script (§4.10).
   [
     `/usr/local/lib/${brand.executableName}/`,
     (name: string) =>
       name === 'monitor-read' ||
       name === 'monitor-watch.sh' ||
-      BACKUP_SLUG_PATTERN.test(/^backup-(.*)\.sh$/.exec(name)?.[1] ?? ''),
+      BACKUP_SLUG_PATTERN.test(/^(?:backup|restore)-(.*)\.sh$/.exec(name)?.[1] ?? ''),
   ],
   // Named for a deploy user, never root or a system account: sshd reads the file as that user's keys (review of #320).
   [`/etc/ssh/${PREFIX}keys/`, (name: string) => ProvisionDeployUserSchema.safeParse(name).success],
@@ -237,6 +237,7 @@ export type TemplateName =
   | 'backup.service'
   | 'backup.timer'
   | 'backup.sh'
+  | 'restore.sh'
   | 'heartbeat.service'
   | 'heartbeat.timer';
 

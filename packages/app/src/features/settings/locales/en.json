@@ -185,7 +185,6 @@
         },
         "fontSize": {
           "label": "Size",
-          "description": "",
           "unit": "px"
         },
         "tabSize": {
@@ -221,7 +220,6 @@
         },
         "fontSize": {
           "label": "Grid font size",
-          "description": "",
           "unit": "px"
         },
         "nullText": {
@@ -313,6 +311,11 @@
           "label": "Azure CLI",
           "description": "For Azure Entra ID sign-in",
           "details": "Not needed when a connection signs in with a client secret. On Windows, {brand} runs the CLI’s own python.exe beside az.cmd. A path you set must be the file itself: {brand} runs it only once you allow it, and never looks anywhere else."
+        },
+        "cloudSqlProxyPath": {
+          "label": "Cloud SQL Auth Proxy",
+          "description": "For Google Cloud SQL sign-in",
+          "details": "Google’s cloud-sql-proxy, version 2. It signs in with your Application Default Credentials (gcloud auth application-default login). A path you set must be the file itself: {brand} runs it only once you allow it, and never looks anywhere else."
         }
       },
       "safety": {

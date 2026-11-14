@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { LOGIN_MAX } from '#contracts/accounts';
 import { SuiteErrorSchema, type SuiteError } from '#contracts/errors';
+import { SiteImageDigestSchema, SiteImageReferenceSchema } from '#contracts/oci-image';
 import { EnvironmentKeySchema } from '#contracts/projects';
 import { CAPTURE_LIMITS } from './captures';
 import { PULL_CHECKBOXES_MAX } from './checkboxes';
@@ -64,10 +65,14 @@ export const URL_MAX = 2_048;
 /**
  * Where the tester tests. beyond spec §3.6: a branch site is found by its branch (`pr-<n>`) through
  * sites.branches.get, because the run is applied in sites' own dialog and review never holds its run id; `siteId` is
- * null until the run has made the site.
+ * null until the run has made the site. 2.74.0 (images.ts): or the image CI built from the tested commit, by digest,
+ * run as an image site (`siteId` null until sites.runImage's run has made it).
  */
 export type ReviewTarget =
-  { kind: 'none' } | { kind: 'url'; url: string } | { kind: 'site'; branch: string; siteId: string | null };
+  | { kind: 'none' }
+  | { kind: 'url'; url: string }
+  | { kind: 'site'; branch: string; siteId: string | null }
+  | { kind: 'image'; reference: string; digest: string; siteId: string | null };
 
 /**
  * Which checklist a session starts with: one from the base branch's file, the built-in one, or typed-in steps. Review
@@ -280,6 +285,12 @@ export const ReviewTargetSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('none') }),
   z.object({ kind: z.literal('url'), url: TargetUrlSchema }),
   z.object({ kind: z.literal('site'), branch: GitRefNameSchema, siteId: z.string().nullable() }),
+  z.object({
+    kind: z.literal('image'),
+    reference: SiteImageReferenceSchema,
+    digest: SiteImageDigestSchema,
+    siteId: z.string().nullable(),
+  }),
 ]);
 
 export const ChecklistChoiceSchema = z.discriminatedUnion('kind', [

@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { event } from '#contracts/catalog';
 import { BranchRunOutcomeSchema, BranchStepStateSchema } from './branches';
+import { ImageFinishedSchema, ImageProgressSchema } from './image-runs';
 import { SITE_LOG_EVENT_BYTES, SITE_LOG_EVENT_LINES, siteLogLines, SiteLogOffsetSchema } from './logs';
 import { ManagedProgressSchema } from './managed';
 import { NativeServiceIdSchema } from './services';
@@ -52,6 +53,9 @@ export const SITES_EVENTS = {
     }),
     'origin',
   ),
+  // 2.73.0: an image run's progress and end (image-runs.ts), to the window that applied its plan, as a branch run's.
+  'sites.images.progress': event(ImageProgressSchema, 'origin'),
+  'sites.images.finished': event(ImageFinishedSchema, 'origin'),
   // Phase 3 (2.32.0), broadcast because installs, system changes and native services belong to no window. Progress
   // at most 4 per second per install; native changes at most 4 per second per instance.
   'sites.managed.progress': event(ManagedProgressSchema, 'broadcast'),

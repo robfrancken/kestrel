@@ -44,7 +44,7 @@ async function assertWritable(file: string): Promise<void> {
  * renames it over: readers see the old or the new file, never half. A read-only file isn't replaced. The temp file is
  * removed on failure. Throws IO_ERROR "<what> could not be written (<errno>)" with `data.code`, or what `beforeRename`
  * threw: it runs once the temp file is written, so a caller can check again that the folder is still the one it
- * checked.
+ * checked, or (a stream's) that what it streamed ended well.
  *
  * A symlink at `file` is replaced, unless `followLinks`: then its target is written and the link stays. Only writes
  * to a path the user chose ask for that (SQL files, exports); a file that came from a repo, such as project.json,
@@ -52,7 +52,7 @@ async function assertWritable(file: string): Promise<void> {
  */
 export async function writeAtomically(
   file: string,
-  data: string | Uint8Array,
+  data: string | Uint8Array | AsyncIterable<Uint8Array>,
   options: {
     what?: string;
     mode?: number;

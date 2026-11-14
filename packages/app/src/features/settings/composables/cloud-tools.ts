@@ -9,6 +9,7 @@ const TOOLS: Partial<Record<SettingKey, CloudTool>> = {
   'connections.ssmPluginPath': 'sessionManagerPlugin',
   'connections.kubectlPath': 'kubectl',
   'connections.azCliPath': 'az',
+  'connections.cloudSqlProxyPath': 'cloudSqlProxy',
 };
 
 /** The cloud tool a path setting names, or null for any other setting. */

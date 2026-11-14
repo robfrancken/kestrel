@@ -87,6 +87,7 @@ describe('settings (spec 02 §11)', () => {
       'connections.awsCliPath': '',
       'connections.kubectlPath': '',
       'connections.azCliPath': '',
+      'connections.cloudSqlProxyPath': '',
       'general.language': 'system',
       'review.refreshMinutes': 5,
       'review.evidence.retentionDays': 90,
@@ -138,7 +139,7 @@ describe('settings (spec 02 §11)', () => {
       'ai.maxOutputTokens': 2048,
       'plugins.registryUrl': '',
     });
-    expect(SETTING_KEYS).toHaveLength(99);
+    expect(SETTING_KEYS).toHaveLength(100);
   });
 
   it("bounds the monitor applet's settings, fills a rule a saved value lacks, and syncs them all (monitor §4.13)", () => {
@@ -179,6 +180,7 @@ describe('settings (spec 02 §11)', () => {
       'connections.awsCliPath',
       'connections.kubectlPath',
       'connections.azCliPath',
+      'connections.cloudSqlProxyPath',
     ] as const)
       expect(NON_PORTABLE_SETTINGS).toContain(key);
     for (const key of NON_PORTABLE_SETTINGS) expect(SETTING_KEYS, key).toContain(key);

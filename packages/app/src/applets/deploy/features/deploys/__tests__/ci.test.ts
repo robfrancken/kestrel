@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderBefore } from '#app/shell/__tests__/harness';
 import CiResult from '../components/CiResult.vue';
 import CiTab from '../components/CiTab.vue';
-import { ciOutcome, ciRefusal } from '../composables/ci';
+import { ciOutcome, ciProviderKey, ciRefusal } from '../composables/ci';
 import { useTargetsStore } from '../stores/targets';
 import {
   byTestId,
@@ -13,9 +13,11 @@ import {
   mountDeploy,
   otherWindow,
   PROJECT_IDS,
+  SAVED_SERVER_IDS,
   showDeploy,
   showTab,
   textOf,
+  type,
   until,
   waitFor,
   watchParams,
@@ -31,12 +33,16 @@ import {
 // and sends the hash the user saw. `stale` offers Update. The gate note says CI deploys skip {brand}'s gate and its
 // migration preview, and `copied: false` tells the user to rotate. From #411's review: the plan says the committed
 // workflow names the host, port and login, that a public repository's Actions log shows the deploy's output, and that
-// clipboard history or sync (macOS) may keep the key. Push-to-deploy reaches one Server for now. From #418's review: a
+// clipboard history or sync (macOS) may keep the key. From #418's review: a
 // Project or environment switch discards the open plan and reads the status again; a plan the core refuses as changed
 // or expired offers Plan again; a workflow that changed since it was read is read again; a status that fails to load
-// offers Retry; and a severalServers refusal shows the tab's own line as its notice. A rotate asks first at every level, naming the
+// offers Retry; and a ciNeedsDirectSsh refusal shows the tab's own line as its notice. A rotate asks first at every level, naming the
 // Server and the CI secret (UI clarity audit 32). From #533's review: Update installs over the Server's key, so it
 // replaces that key and asks the same way, and a double click on the apply button asks once.
+//
+// 2.69.0 (brief 2026-11-14, B3), on the mock's fleet environment (web-1, the migrate one, and web-2): the plan and the
+// tab list every Server and jump host with its key line and state; GitLab CI beside GitHub Actions, remembered per
+// environment, with the include line to Copy.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -62,7 +68,7 @@ async function install(mounted: TestApp): Promise<{ fingerprint: string }> {
   const plans = watchParams(mounted, 'deploy.ci.plan');
   await click('deploy.ci.install');
   await waitFor('deploy.ci.plan');
-  expect(plans).toEqual([{ ...STAGING, action: 'install' }]);
+  expect(plans).toEqual([{ ...STAGING, provider: 'github', action: 'install' }]);
   const fingerprint = textOf('deploy.ci.plan.fingerprint');
   await click('deploy.ci.plan.apply');
   if (byTestId('projects.confirm.run')) await click('projects.confirm.run');
@@ -81,15 +87,9 @@ describe('the CI tab', () => {
     expect(byTestId('deploy.ci.workflow.write')).toBeNull();
   });
 
-  it('says push-to-deploy reaches one Server for now, on an environment with several', async () => {
-    app = await ciTab('fleet');
-    expect(textOf('deploy.ci.several')).toContain('one Server');
-    expect(byTestId('deploy.ci.install')).toBeNull();
-  });
-
-  it('says a Server behind a jump host can’t take CI deploys, and offers no Set up', async () => {
+  it('says a jump host saved by its ssh config name alone can’t be taken, and offers no Set up', async () => {
     app = await ciTab('production');
-    expect(textOf('deploy.ci.problem')).toContain('jump host');
+    expect(textOf('deploy.ci.problem')).toContain('ssh config name alone');
     expect(byTestId('deploy.ci.install')).toBeNull();
   });
 });
@@ -231,7 +231,7 @@ describe('Write workflow file', () => {
 
     button.click();
     await until(() => writes.length === 1);
-    expect(writes).toEqual([{ ...STAGING, hash: status.workflow.hash }]);
+    expect(writes).toEqual([{ ...STAGING, provider: 'github', hash: status.workflow.hash }]);
     await until(() => textOf('deploy.ci.workflow.state') === 'Up to date');
     expect(byTestId('deploy.ci.workflow.write')).toBeNull();
   });
@@ -255,7 +255,7 @@ describe('stale', () => {
     const plans = watchParams(app, 'deploy.ci.plan');
     await click('deploy.ci.update');
     await waitFor('deploy.ci.plan');
-    expect(plans).toEqual([{ ...STAGING, action: 'install' }]);
+    expect(plans).toEqual([{ ...STAGING, provider: 'github', action: 'install' }]);
 
     // The install replaces the key the Server has, so it reads and asks as a rotate does.
     expect(textOf('deploy.ci.plan.apply')).toBe('Replace key on shop-staging and copy it');
@@ -325,7 +325,9 @@ describe('a Project or environment switch', () => {
     expect(byTestId('deploy.ci.plan.apply')).toBeNull();
     expect(byTestId('deploy.ci.state')).toBeNull();
     await until(() => statuses.length === 1);
-    expect(statuses).toEqual([{ projectId: PROJECT_IDS.oldShop, environmentKey: 'staging' }]);
+    expect(statuses).toEqual([
+      { projectId: PROJECT_IDS.oldShop, environmentKey: 'staging', provider: 'github' },
+    ]);
 
     app.shell.workspace.setActiveProject({ projectId: PROJECT_IDS.shop, environmentKey: 'staging' });
     await until(() => textOf('deploy.ci.state') === 'Not set up');
@@ -343,7 +345,9 @@ describe('a Project or environment switch', () => {
     const statuses = watchParams(app, 'deploy.ci.status');
     retry.click();
     await until(() => statuses.length === 1);
-    expect(statuses).toEqual([{ projectId: PROJECT_IDS.oldShop, environmentKey: 'staging' }]);
+    expect(statuses).toEqual([
+      { projectId: PROJECT_IDS.oldShop, environmentKey: 'staging', provider: 'github' },
+    ]);
     unmount();
   });
 });
@@ -366,7 +370,7 @@ describe('a plan or workflow that changed', () => {
     const plans = watchParams(app, 'deploy.ci.plan');
     await click('deploy.ci.planAgain');
     await waitFor('deploy.ci.plan');
-    expect(plans).toEqual([{ ...STAGING, action: 'install' }]);
+    expect(plans).toEqual([{ ...STAGING, provider: 'github', action: 'install' }]);
     expect(byTestId('deploy.ci.planChanged')).toBeNull();
   });
 
@@ -409,15 +413,109 @@ describe('a plan or workflow that changed', () => {
   });
 });
 
-describe('severalServers', () => {
+describe('ciNeedsDirectSsh', () => {
   it('words the refusal with the tab’s own line, which names the environment', async () => {
     app = await mountDeploy();
     const refused = toSuiteError(
-      suiteError('DEPLOY_TARGET_INVALID', 'Push-to-deploy deploys to one Server', {
-        data: { reason: 'severalServers' },
-      }),
+      suiteError('INVALID_INPUT', 'A jump host can’t be taken', { data: { reason: 'ciNeedsDirectSsh' } }),
     );
-    expect(ciRefusal(refused, 'Fleet')).toContain('Fleet deploys to several Servers');
+    expect(ciRefusal(refused, 'Fleet')).toContain('Fleet’s Servers');
     expect(ciRefusal(toSuiteError(suiteError('IO_ERROR', 'disk')), 'Fleet')).toBeNull();
+  });
+});
+
+describe('several Servers and jump hosts (2.69.0)', () => {
+  /** Applies the plan shown: fleet's deploy rung asks to type its name. */
+  async function approveFleet(): Promise<void> {
+    await click('deploy.ci.plan.apply');
+    await type('projects.confirm.typed', 'fleet');
+    await click('projects.confirm.run');
+  }
+
+  it('plans every Server with its script and key line, the migrate one first, and lists their states', async () => {
+    app = await ciTab('fleet');
+    const planned = watchResults(app, 'deploy.ci.plan') as DeployCiPlan[];
+    await click('deploy.ci.install');
+    await waitFor('deploy.ci.plan');
+    const [plan] = planned;
+    const [web1, web2] = plan!.servers;
+    expect(textOf(`deploy.ci.plan.server.${web1!.serverId}`)).toContain('web-1');
+    expect(textOf(`deploy.ci.plan.server.${web1!.serverId}`)).toContain('runs the migrations');
+    expect(textOf(`deploy.ci.plan.server.${web2!.serverId}`)).not.toContain('migrations');
+    await click(`deploy.ci.plan.show.keyLine.${web2!.serverId}`);
+    expect(textOf(`deploy.ci.plan.keyLine.${web2!.serverId}`)).toBe(web2!.keyLine);
+    expect(textOf('deploy.ci.plan.apply')).toContain('web-1, web-2');
+    await approveFleet();
+    await waitFor('deploy.ci.result');
+    await waitFor('deploy.ci.places');
+    for (const server of [web1!, web2!])
+      expect(textOf(`deploy.ci.place.server.${server.serverId}`)).toContain('Set up');
+  });
+
+  it('offers GitLab CI beside GitHub Actions, remembers it, and shows the include line with Copy', async () => {
+    app = await ciTab('fleet');
+    const statuses = watchParams(app, 'deploy.ci.status');
+    expect(byTestId('deploy.ci.provider.github')?.getAttribute('data-state')).toBe('on');
+    await click('deploy.ci.provider.gitlab');
+    await until(() => statuses.some((params) => (params as { provider?: string }).provider === 'gitlab'));
+    expect(await otherWindow(app).uiState.get({ key: ciProviderKey(PROJECT_IDS.shop, 'fleet') })).toEqual({
+      value: 'gitlab',
+    });
+    const planned = watchResults(app, 'deploy.ci.plan') as DeployCiPlan[];
+    await click('deploy.ci.install');
+    await waitFor('deploy.ci.plan');
+    expect(planned[0]?.provider).toBe('gitlab');
+    expect(textOf('deploy.ci.plan.secret')).toContain('type File, Protected');
+    expect(textOf('deploy.ci.plan.exposure')).toContain('job log');
+    await approveFleet();
+    await waitFor('deploy.ci.include');
+    const path = planned[0]!.workflow!.path;
+    expect(path).toMatch(/^\.gitlab\/ci\//);
+    expect(textOf('deploy.ci.include.text')).toBe(`include:\n  - local: '${path}'`);
+    expect(textOf('deploy.ci.step.secret')).toContain('File-type CI/CD variable');
+    const write = vi.spyOn(app.shell.platform.clipboard, 'writeText').mockResolvedValue(undefined);
+    await click('deploy.ci.include.copy');
+    expect(write).toHaveBeenCalledWith(`include:\n  - local: '${path}'\n`);
+    // Another environment's tab reads its own remembered choice.
+    await otherWindow(app).uiState.set({ key: ciProviderKey(PROJECT_IDS.shop, 'staging'), value: 'gitlab' });
+    app.shell.workspace.setActiveProject(STAGING);
+    await until(() =>
+      statuses.some((params) => (params as { environmentKey: string }).environmentKey === 'staging'),
+    );
+    expect(statuses.at(-1)).toEqual({ ...STAGING, provider: 'gitlab' });
+  });
+
+  it('gives a jump host a line that only opens a tunnel, and lists it with its state', async () => {
+    app = await ciTab('fleet');
+    const client = otherWindow(app);
+    const web2 = (await client.servers.list()).find((server) => server.id === SAVED_SERVER_IDS.web2)!;
+    const { id, ...draft } = web2;
+    const hop = {
+      alias: null,
+      host: 'bastion.example.com',
+      port: 2222,
+      user: 'jump',
+      auth: 'agent' as const,
+    };
+    await client.servers.update({ id, draft: { ...draft, jumpHosts: [{ ...hop, keyFile: null }] } });
+    const planned = watchResults(app, 'deploy.ci.plan') as DeployCiPlan[];
+    await click('deploy.ci.install');
+    await waitFor('deploy.ci.plan.jump.0');
+    expect(textOf('deploy.ci.plan.jump.0')).toContain('jump@bastion.example.com:2222');
+    expect(textOf('deploy.ci.plan.jump.0')).toContain('never gives a shell');
+    await click('deploy.ci.plan.show.jumpLine.0');
+    const line = textOf('deploy.ci.plan.jumpLine.0');
+    expect(line).toBe(planned[0]!.jumps[0]!.keyLine);
+    for (const part of [
+      'restrict',
+      'port-forwarding',
+      'permitopen="web-2.shop.example.com:22"',
+      'command="/bin/false"',
+    ])
+      expect(line).toContain(part);
+    await approveFleet();
+    await waitFor('deploy.ci.place.jump.0');
+    expect(textOf('deploy.ci.place.jump.0')).toContain('jump@bastion.example.com:2222');
+    expect(textOf('deploy.ci.place.jump.0')).toContain('Set up');
   });
 });

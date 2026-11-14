@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import SettingNumberField from '#app/shared/components/SettingNumberField.vue';
+import { useSettingsStore } from '#app/shell/stores/settings';
 import { useCore, useShell } from '#app/shell/use-shell';
 import { useAgents } from '../composables/agents';
 import { useFailedToast } from '../composables/failed';
@@ -16,12 +17,13 @@ import ReadableSources from './ReadableSources.vue';
 import SetupSnippets from './SetupSnippets.vue';
 
 // Settings → Agents (WP 5.18 plan §3.8): the bridge's switch and clients, the setup snippets, each connection's
-// access, the other readable sources, the token, the limits and the activity. Everything an agent or a store wrote
-// (agent, connection and Project names, targets) shows as text only.
+// access, the other readable sources (the monitor's among them, a setting of this computer), the token, the limits and
+// the activity. Everything an agent or a store wrote (agent, connection and Project names, targets) shows as text only.
 
 const shell = useShell();
 const { t } = useI18n();
 const agents = useAgents(useCore());
+const settings = useSettingsStore();
 onMounted(() => void agents.load());
 /** Rotate token's reason when it's off (UI clarity, pass 2); null while the bridge listens. */
 const rotateBlocked = computed((): string | null =>
@@ -59,7 +61,9 @@ const rotate = (): Promise<void> =>
       <ConnectionAccess :groups="agents.groups.value" :set-access="agents.setAccess" />
       <ReadableSources
         :sources="agents.status.value.sources"
+        :monitor="settings.settings['mcp.monitor']"
         @update:source="(source, enabled) => change(() => agents.setSource(source, enabled))"
+        @update:monitor="(enabled: boolean) => change(() => settings.set('mcp.monitor', enabled))"
       />
     </template>
 

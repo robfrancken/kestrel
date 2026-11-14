@@ -6,7 +6,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 require_multipass
 
-for release in "${RELEASES[@]}"; do
+for release in "${ALL_RELEASES[@]}"; do
   name="$(vm_name "$release")"
   if vm_exists "$name"; then
     printf 'Deleting %s…\n' "$name"

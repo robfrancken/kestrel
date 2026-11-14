@@ -631,6 +631,21 @@ describe('every RPC method', () => {
           response: { kind: 'confirm', confirmed: true },
         });
     });
+    // 2.73.0: an image site, by digest; its apply asks, which the responder above confirms.
+    const imagesDone = new Set<string>();
+    const offImage = core.on('sites.images.finished', (p) => imagesDone.add(p.runId));
+    const image = { projectId: codeProject.id, reference: 'ghcr.io/acme/app' };
+    const imagePlan = await call('sites.images.plan', () =>
+      core.sites.images.plan({ ...image, digest: `sha256:${'a'.repeat(64)}` }),
+    );
+    const imageRun = await call('sites.images.apply', () =>
+      core.sites.images.apply({ planId: imagePlan.planId }),
+    );
+    await until(() => imagesDone.has(imageRun.runId));
+    const nextImage = await core.sites.images.plan({ ...image, digest: `sha256:${'b'.repeat(64)}` });
+    const toCancel = await core.sites.images.apply({ planId: nextImage.planId });
+    await call('sites.images.cancel', () => core.sites.images.cancel({ runId: toCancel.runId }));
+    offImage();
     await call('sites.managed.list', () => core.sites.managed.list({}));
     const installs = new Set<string>();
     const offInstall = core.on('sites.managed.progress', (p) => {
@@ -971,8 +986,12 @@ describe('every RPC method', () => {
           seeded.core.review.captures.remove({ captureId: capture.id }),
         );
         await call('review.browser.close', () => seeded.core.review.browser.close({ browserId: window.id }));
-        // Phase 3 plan §3.2.4 (2.71.0): what suggesting steps would send; with AI off here, why it can't.
+        // Phase 3 plan §3.2.4 (2.73.0): what suggesting steps would send; with AI off here, why it can't.
         await call('review.steps.suggest', () => seeded.core.review.steps.suggest({ sessionId: updated.id }));
+        // Plan §3.5 (2.74.0): the image CI built from the tested commit, or why there is none.
+        await call('review.images.forSession', () =>
+          seeded.core.review.images.forSession({ sessionId: updated.id }),
+        );
         // Plan §3.6 (2.65.0): #131's branch site, signed in as a persona, beside the base site.
         await seeded.core.review.sessions.update({
           sessionId: updated.id,
@@ -1331,6 +1350,22 @@ describe('every RPC method', () => {
       }
     }
 
+    // connections.fromEnv (B7, 2.72.0): shop's site's `.env` in the sites scenario fills the form; the save takes its
+    // password from `.env`.
+    {
+      const seeded = setup({ scenario: 'sites' });
+      try {
+        const [shopSite] = await seeded.core.sites.list({ projectId: PROJECT_IDS.shop });
+        const filled = await call('connections.fromEnv', () =>
+          seeded.core.connections.fromEnv({ siteId: shopSite!.id }),
+        );
+        await seeded.core.connections.save({ draft: filled.draft, passwordFrom: filled.passwordFrom! });
+      } finally {
+        seeded.close();
+      }
+    }
+
     expect([...called].sort()).toEqual((Object.keys(CORE_METHODS) as CoreMethodName[]).sort());
-  }, 20_000);
+    // Every method, through five scenarios: about 20 s on a loaded machine (2026-11-14), so three times that.
+  }, 60_000);
 });

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { FINDING_ID_PATTERN } from './applets/review/findings';
 import { GitRefNameSchema, GitShaSchema } from './applets/review/repos';
 import { BranchNameSchema, BranchPullRequestSchema } from './applets/sites/branches';
+import { SiteImageDigestSchema, SiteImageReferenceSchema } from './oci-image';
 import { SITE_VIEW_TABS } from './applets/sites/sites';
 import { DeployRefSchema } from './applets/deploy/recipe';
 import { ProvisionModuleIdSchema } from './applets/deploy/provision';
@@ -158,11 +159,12 @@ const ENTRIES: readonly HandoffSpec[] = [
     payload: z.strictObject({ requestId: id }),
   }),
   // A pull request's URL, or its number as text with the envelope's projectId (parsePullText). Opens the pull
-  // request's panel; it starts no session and no run (review design §3.9).
+  // request's panel; it starts no session and no run (review design §3.9). 2.74.0: `target: 'image'` (a link for
+  // designers) offers Run image first, for the image CI built from the head; it still starts nothing.
   handoff('review.testPullRequest', {
     workflows: [7],
     link: true,
-    payload: z.strictObject({ pr: z.string().min(1).max(2048) }),
+    payload: z.strictObject({ pr: z.string().min(1).max(2048), target: z.literal('image').optional() }),
   }),
   // Opens the Run branch dialog with its plan; the user presses Run (local sites design §9). A pull request's run
   // carries its ref (refs/pull/<n>/head) and the pull request, so the plan can warn about a fork (review design §3.4).
@@ -172,6 +174,17 @@ const ENTRIES: readonly HandoffSpec[] = [
     payload: z.strictObject({
       branch: BranchNameSchema,
       remoteRef: BranchNameSchema.optional(),
+      pullRequest: BranchPullRequestSchema.optional(),
+    }),
+  }),
+  // 2.73.0: opens the Run image dialog with its plan for a pull request's image, by digest only (images.ts); the user
+  // presses Run. The envelope's projectId is the Project it runs in. Nothing runs on arrival.
+  handoff('sites.runImage', {
+    workflows: [7],
+    link: true,
+    payload: z.strictObject({
+      reference: SiteImageReferenceSchema,
+      digest: SiteImageDigestSchema,
       pullRequest: BranchPullRequestSchema.optional(),
     }),
   }),
@@ -330,6 +343,14 @@ const ENTRIES: readonly HandoffSpec[] = [
   handoff('database.newConnection', {
     workflows: [],
     link: true,
+    payload: z.strictObject({}),
+  }),
+  // B7 (2.72.0; WP 13.23): {applet.database}'s connection form, filled from the site's `.env` (connections.fromEnv),
+  // from a site's page or its Project environment's. It never saves on arrival, and isn't a link: it reads a local file.
+  handoff('database.connectionFromEnv', {
+    workflows: [],
+    link: false,
+    target: siteTarget,
     payload: z.strictObject({}),
   }),
   // Monitor applet design §4.13 (2.58.0): a watched server's page at a tab, an alert (notifications link here) and an

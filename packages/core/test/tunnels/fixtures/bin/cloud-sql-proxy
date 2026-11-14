@@ -1,0 +1,10 @@
+#!/usr/bin/env node
+// A fake Cloud SQL Auth Proxy for the B10 tests (2.74.0). Commands:
+//   --version    `cloud-sql-proxy version <FAKE_CLOUD_SQL_PROXY_VERSION, default 2.14.1>+darwin.arm64`
+const args = process.argv.slice(2);
+if (args.includes('--version')) {
+  process.stdout.write(`cloud-sql-proxy version ${process.env.FAKE_CLOUD_SQL_PROXY_VERSION ?? '2.14.1'}+darwin.arm64\n`);
+  process.exit(0);
+}
+process.stderr.write('fake cloud-sql-proxy: unknown arguments\n');
+process.exit(2);
