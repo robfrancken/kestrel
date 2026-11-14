@@ -7,7 +7,8 @@ import { DeployServer, FIXTURE_REPOSITORY, seedDeployProject } from '../seed/dep
 // cover a timer that fires and keeps its dumps. Here the tab reads the server's backups as root and lists none, the
 // form refuses each bad value on its field before anything reaches the core, and a MySQL backup's plan is refused in
 // the core's words (review of #410), because MySQL isn't installed. Install, Remove and purge, each at its rung, are
-// the VM scenarios' and e2e/manual-checks.yaml's.
+// the VM scenarios' and e2e/manual-checks.yaml's, and so is a restore (WP 15.28), which needs a running engine and an
+// app with artisan; here the form refuses a SQLite file outside an app folder inline.
 
 const test = base.extend<{ lab: DeployServer }>({
   // eslint-disable-next-line no-empty-pattern -- Playwright requires the destructuring pattern.
@@ -55,6 +56,13 @@ test.describe('the Backups tab on server-lab', () => {
       await field('database').fill('app; drop');
       await field('keep').fill('91');
       for (const name of ['slug', 'database', 'keep']) await expect(field(`${name}.error`)).toBeVisible();
+      await expect(deploy.changes).toHaveCount(0);
+
+      // WP 15.28: a SQLite backup names its file, under an app folder only.
+      await field('engine').selectOption('sqlite');
+      await field('path').fill('/etc/shadow.db');
+      await field('review').click();
+      await expect(field('path.error')).toBeVisible();
       await expect(deploy.changes).toHaveCount(0);
 
       await field('slug').fill('nightly');

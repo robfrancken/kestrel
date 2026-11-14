@@ -74,13 +74,9 @@ function dumpLines(backup: FakeBackup, to: string): string[] {
   const file = backup.path ?? '';
   if (backup.engine === 'sqlite')
     return [
-      // The file's owner copies it, so sqlite3 leaves no file of root's beside it; the copy is in the unit's own /tmp.
-      'copy=$(mktemp)',
-      `owner=$(stat -c %U -- '${file}')`,
-      'chown -- "$owner" "$copy"',
-      `runuser -u "$owner" -- sqlite3 -- '${file}' ".backup '$copy'"`,
-      `gzip < "$copy" > ${to}`,
-      'rm -f -- "$copy"',
+      // As the core: the file's owner copies it into a folder of its own and writes the copy to stdout, so sqlite3 leaves
+      // no file of root's beside it, and root opens no file the owner can change (review of #868).
+      `runuser -u "$(stat -c %U -- '${file}')" -- bash -c 'd=$(mktemp -d) && sqlite3 -init /dev/null -- "$1" ".backup $d/copy" >/dev/null && cat -- "$d/copy"; s=$?; rm -rf -- "$d"; exit $s' _ '${file}' | gzip > ${to}`,
     ];
   return [
     `${
@@ -390,9 +386,7 @@ function loadOf(backup: FakeBackup): string[] {
   switch (backup.engine) {
     case 'sqlite':
       return [
-        'copy=$(mktemp); gunzip -c -- "$1" > "$copy"; chown -- "$owner" "$copy"',
-        `runuser -u "$owner" -- sqlite3 -- '${backup.path ?? ''}' ".restore '$copy'"`,
-        'rm -f -- "$copy"',
+        `gunzip -c -- "$1" | runuser -u "$(stat -c %U -- '${backup.path ?? ''}')" -- bash -c 'd=$(mktemp -d) && cat >"$d/copy" && sqlite3 -init /dev/null -- "$1" ".restore $d/copy"; s=$?; rm -rf -- "$d"; exit $s' _ '${backup.path ?? ''}'`,
       ];
     case 'postgresql':
       return [

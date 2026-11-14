@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { Plus } from '@lucide/vue';
-import { BACKUPS_MAX, type ServerBackup, type ServerChangeRequest } from '@suite/contracts';
+import {
+  BACKUPS_MAX,
+  toSuiteError,
+  type ServerBackup,
+  type ServerBackupDump,
+  type ServerChangeRequest,
+} from '@suite/contracts';
 import { CommonButton, CommonSpinner } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -9,11 +15,13 @@ import EmptyState from '#app/shared/components/EmptyState.vue';
 import { formatDateTime } from '#app/shared/dates';
 import { useChangesOff } from '../composables/changes-off';
 import { backupFolder, bytesOf, defaultEngine, scheduleTime } from '../composables/backups';
+import { refusalText, servers } from '../composables/context';
 import { canChange, facts, unitText } from '../composables/view';
 import { useBackupsStore } from '../stores/backups';
 import { useChangesStore } from '../stores/changes';
 import { useServerPageStore } from '../stores/page';
 import BackupForm from './BackupForm.vue';
+import RestoreForm from './RestoreForm.vue';
 import ServerSection from './ServerSection.vue';
 
 // The Server's backup timers (deploy Phase 4 plan §3.4, PR 8; DEPLOY-41): each with its engine, database, schedule
@@ -22,6 +30,8 @@ import ServerSection from './ServerSection.vue';
 // keeps the dumps) and Remove with dumps (the destructive rung) each plan a change set, which the sheet shows before
 // Apply asks at its rung. The dumps a plain Remove left are listed below the backups, each with Delete the dumps (the
 // destructive rung). Without root or passwordless sudo, the section says what to add and reads nothing.
+// WP 15.28: each dump, and each one a restore took first (listed apart, as no retention removes them), has Restore…,
+// which opens the restore's form under its backup, and Download, which copies it to a file the user picks.
 const { t } = useI18n();
 const page = useServerPageStore();
 const store = useBackupsStore();
@@ -49,6 +59,51 @@ const addOff = computed(() =>
 );
 /** The form on screen: a new backup (null), or the one it edits. */
 const form = shallowRef<{ backup: ServerBackup | null } | null>(null);
+/** The restore's form on screen, under its backup. */
+const restoring = shallowRef<{ backup: ServerBackup; dump: ServerBackupDump; beforeRestore: boolean } | null>(
+  null,
+);
+/** The dump being copied to this computer: one at a time. */
+const downloading = shallowRef<string | null>(null);
+
+/** A backup's dumps, then the ones restores took first, each group with its test ids. */
+const groupsOf = (backup: ServerBackup) => [
+  { id: 'dump', label: null, dumps: backup.dumps, beforeRestore: false },
+  {
+    id: 'beforeRestore',
+    label: t('deploy.server.backups.beforeRestore'),
+    dumps: backup.beforeRestore,
+    beforeRestore: true,
+  },
+];
+
+async function download(backup: ServerBackup, dump: ServerBackupDump, beforeRestore: boolean): Promise<void> {
+  if (page.serverId === null) return;
+  const ctx = servers();
+  downloading.value = dump.name;
+  try {
+    const saved = await store.download(
+      page.serverId,
+      backup.slug,
+      dump,
+      beforeRestore,
+      t('deploy.server.backups.download.title', { dump: dump.name }),
+    );
+    if (saved)
+      ctx.toasts.show({
+        kind: 'success',
+        title: t('deploy.server.backups.download.saved', { dump: dump.name, size: size(saved.bytes) }),
+      });
+  } catch (error) {
+    ctx.toasts.show({
+      kind: 'error',
+      title: t('deploy.server.backups.download.failed', { dump: dump.name }),
+      reason: refusalText(toSuiteError(error), ctx.i18n, 'backup'),
+    });
+  } finally {
+    downloading.value = null;
+  }
+}
 
 const size = (bytes: number): string => {
   const { unit, value } = bytesOf(bytes);
@@ -191,26 +246,65 @@ const actionsOf = (slug: string): { id: string; request: ServerChangeRequest }[]
             >
           </span>
         </div>
-        <ul
-          v-if="backup.dumps.length > 0"
-          class="grid gap-0.5"
-          :aria-label="t('deploy.server.backups.dumps', { slug: backup.slug })"
-          :data-testid="`deploy.server.backups.${backup.slug}.dumps`"
-        >
-          <li
-            v-for="(dump, n) in backup.dumps"
-            :key="dump.name"
-            class="flex flex-wrap gap-x-3 text-xs"
-            :data-testid="`deploy.server.backups.${backup.slug}.dump.${n}`"
+        <template v-for="group in groupsOf(backup)" :key="group.id">
+          <p v-if="group.label && group.dumps.length > 0" class="text-text-2 text-xs font-medium">
+            {{ group.label }}
+          </p>
+          <ul
+            v-if="group.dumps.length > 0"
+            class="grid gap-0.5"
+            :aria-label="group.label ?? t('deploy.server.backups.dumps', { slug: backup.slug })"
+            :data-testid="`deploy.server.backups.${backup.slug}.${group.id}s`"
           >
-            <code class="text-text font-mono break-all">{{ dump.name }}</code>
-            <span class="text-text-2 tabular-nums">{{ size(dump.bytes) }}</span>
-            <span class="text-text-3">{{ formatDateTime(dump.at) }}</span>
-          </li>
-        </ul>
-        <p v-else class="text-text-3 text-xs" :data-testid="`deploy.server.backups.${backup.slug}.noDumps`">
+            <li
+              v-for="(dump, n) in group.dumps"
+              :key="dump.name"
+              class="flex flex-wrap items-center gap-x-3 text-xs"
+              :data-testid="`deploy.server.backups.${backup.slug}.${group.id}.${n}`"
+            >
+              <code class="text-text font-mono break-all">{{ dump.name }}</code>
+              <span class="text-text-2 tabular-nums">{{ size(dump.bytes) }}</span>
+              <span class="text-text-3">{{ formatDateTime(dump.at) }}</span>
+              <span class="ms-auto flex gap-1">
+                <CommonButton
+                  size="sm"
+                  variant="ghost"
+                  :disabled-reason="changesOff"
+                  :aria-label="t('deploy.server.backups.restore.label', { dump: dump.name })"
+                  :data-testid="`deploy.server.backups.${backup.slug}.restore.${group.id}.${n}`"
+                  @click="restoring = { backup, dump, beforeRestore: group.beforeRestore }"
+                  >{{ t('deploy.server.backups.action.restore') }}</CommonButton
+                >
+                <CommonButton
+                  size="sm"
+                  variant="ghost"
+                  :disabled-reason="downloading !== null ? t('deploy.server.backups.download.busy') : null"
+                  :aria-label="t('deploy.server.backups.download.label', { dump: dump.name })"
+                  :data-testid="`deploy.server.backups.${backup.slug}.download.${group.id}.${n}`"
+                  @click="download(backup, dump, group.beforeRestore)"
+                >
+                  <CommonSpinner v-if="downloading === dump.name" class="size-3" aria-hidden="true" />
+                  {{ t('deploy.server.backups.action.download') }}
+                </CommonButton>
+              </span>
+            </li>
+          </ul>
+        </template>
+        <p
+          v-if="backup.dumps.length === 0"
+          class="text-text-3 text-xs"
+          :data-testid="`deploy.server.backups.${backup.slug}.noDumps`"
+        >
           {{ t('deploy.server.backups.noDumps') }}
         </p>
+        <RestoreForm
+          v-if="restoring && restoring.backup.slug === backup.slug"
+          :key="`${restoring.dump.name}/${restoring.beforeRestore}`"
+          :backup="backup"
+          :dump="restoring.dump"
+          :before-restore="restoring.beforeRestore"
+          @close="restoring = null"
+        />
       </li>
     </ul>
     <section

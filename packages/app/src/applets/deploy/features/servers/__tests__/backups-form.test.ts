@@ -7,6 +7,8 @@ import {
   bytesOf,
   defaultEngine,
   draftOfBackup,
+  newerThan,
+  restoreRequest,
   type BackupDraft,
 } from '../composables/backups';
 import { refusalText } from '../composables/context';
@@ -33,6 +35,8 @@ const BACKUP: ServerBackup = {
   lastRun: null,
   heartbeat: null,
   dumps: [],
+  path: null,
+  beforeRestore: [],
 };
 
 describe('the backup form', () => {
@@ -44,6 +48,7 @@ describe('the backup form', () => {
       schedule: 'dailyAt',
       time: '03:00',
       keep: '7',
+      path: '',
     });
     const service = (id: ServerService['id'], installed: boolean): ServerService => ({
       id,
@@ -64,6 +69,7 @@ describe('the backup form', () => {
       schedule: 'dailyAt',
       time: '03:15',
       keep: '7',
+      path: '',
     });
     expect(draftOfBackup({ ...BACKUP, schedule: 'hourly' })).toMatchObject({
       schedule: 'hourly',
@@ -203,5 +209,53 @@ describe('a backup’s refusal in words (review of #410)', () => {
     expect(refusalText(refused('backupNeedsSocketAuth', 'needs a password'), i18n, 'backup')).toBe(
       'deploy.server.reason.backupNeedsSocketAuth',
     );
+  });
+});
+
+describe('SQLite backups and restores (WP 15.28)', () => {
+  const FILE = '/var/www/shop/shared/database/database.sqlite';
+  const dump = (day: number, prefix = 'shop') => ({
+    name: `${prefix}-202611${day}-031500.sql.gz`,
+    bytes: 1024,
+    at: `2026-11-${day}T03:15:00.000Z`,
+  });
+
+  it('sends a SQLite backup’s file, and refuses one outside an app folder on its field', () => {
+    const sqlite = draft({ engine: 'sqlite', database: 'database', path: ` ${FILE} ` });
+    const sent = backupRequest(sqlite, []);
+    expect('request' in sent ? sent.request : sent).toMatchObject({
+      engine: 'sqlite',
+      database: 'database',
+      path: FILE,
+    });
+    for (const path of ['', '/etc/shadow.db', '/var/www/shop/../x.sqlite'])
+      expect(backupRequest({ ...sqlite, path }, []), path).toEqual({ problems: { path: 'invalid' } });
+    // The other engines send none, whatever the field held when SQLite was chosen.
+    const mysql = backupRequest({ ...sqlite, engine: 'mysql' }, []);
+    expect('request' in mysql ? Object.keys(mysql.request) : mysql).not.toContain('path');
+    expect('request' in mysql).toBe(true);
+    expect(draftOfBackup({ ...BACKUP, engine: 'sqlite', path: FILE })).toMatchObject({ path: FILE });
+  });
+
+  it('finds the newest dump newer than the one chosen, including those restores took first', () => {
+    const backup = { ...BACKUP, dumps: [dump(14), dump(12)], beforeRestore: [dump(13)] };
+    expect(newerThan(backup, dump(14))).toBeNull();
+    expect(newerThan(backup, dump(12))).toEqual(dump(14));
+    expect(newerThan({ ...backup, beforeRestore: [dump(15)] }, dump(14))).toEqual(dump(15));
+  });
+
+  it('restores a dump into the chosen environment’s app, saying whether an older one is meant', () => {
+    expect(
+      restoreRequest(BACKUP, dump(12), true, { projectId: 'p1', environmentKey: 'production' }, true),
+    ).toEqual({
+      area: 'backup',
+      action: 'restore',
+      slug: 'shop',
+      dump: dump(12).name,
+      beforeRestore: true,
+      projectId: 'p1',
+      environmentKey: 'production',
+      olderAnyway: true,
+    });
   });
 });

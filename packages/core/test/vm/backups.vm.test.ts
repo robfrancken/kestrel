@@ -1,11 +1,12 @@
 import { randomBytes } from 'node:crypto';
 
 import { brand } from '@suite/brand';
-import type { ServerBackup } from '@suite/contracts';
+import type { DeployProjectSection, ServerBackup } from '@suite/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
   asRoot,
+  ENVIRONMENT,
   eventually,
   provisioned,
   sql,
@@ -24,9 +25,12 @@ import {
 // 1. A backup installed through the change-set engine: root's files and folder, the timer enabled, no credential.
 // 2. Run now three times (`systemctl start --no-block`, so the job ends before the dump) with keep 2: two dumps, the
 //    newest kept, each root's 0600 and a whole gzip with the table in it.
-// 3. A plain remove: the timer and its files go, the dumps stay.
-// 4. The purge after it (review of #403): the folder alone, at the destructive rung.
-// 5. The admin login moved to a password, kept in /root/.my.cnf: the plan refuses `backupNeedsSocketAuth`, since the
+// 3. WP 15.28: a restore of the newest dump, with the app of the Project environment it names in maintenance mode while it
+//    runs: the order added since the dump goes, the database as it was is kept under `before-restore`, and restoring
+//    that dump brings the order back.
+// 4. A plain remove: the timer and its files go, the dumps stay.
+// 5. The purge after it (review of #403): the folder alone, at the destructive rung.
+// 6. The admin login moved to a password, kept in /root/.my.cnf: the plan refuses `backupNeedsSocketAuth`, since the
 //    timer's unit (ProtectHome=yes) can't read root's home.
 
 const exe = brand.executableName;
@@ -40,6 +44,25 @@ const FILES = {
   timer: `/etc/systemd/system/${UNIT}.timer`,
 };
 const FOLDER = `/var/backups/${exe}/${SLUG}`;
+/** The app a restore takes down: a release as a deploy leaves it, whose artisan notes each command it is given. */
+const APP = '/var/www/vmrestore';
+const section = (php: string): DeployProjectSection => ({
+  recipe: {
+    strategy: 'releases',
+    repository: '/srv/git/app.git',
+    php,
+    keepReleases: 5,
+    shared: [],
+    build: [],
+    migrate: null,
+    beforeSwitch: [],
+    afterSwitch: [],
+    healthCheck: null,
+    timeoutMinutes: 30,
+    steps: [],
+  },
+  environments: { [ENVIRONMENT.key]: { path: APP, branch: 'main' } },
+});
 
 describe.skipIf(STATE === '')('backup timers on the VMs', () => {
   describe.each(['24.04', '26.04'] as const)('Ubuntu %s', (release) => {
@@ -148,6 +171,52 @@ describe.skipIf(STATE === '')('backup timers on the VMs', () => {
         await asRoot(vm(), `gzip -t -- ${dump} && gzip -cd -- ${dump} | grep -c 'CREATE TABLE .orders.'`),
       ).toBe('1\n');
       expect((await asRoot(vm(), `ls -1 -- ${FOLDER}`)).trim().split('\n')).toHaveLength(2);
+    });
+
+    it('restores a dump with the app in maintenance mode, keeping the database as it was to undo it', async () => {
+      await asRoot(
+        vm(),
+        [
+          'set -e',
+          `install -d -o deploy -g deploy -m 0755 ${APP} ${APP}/releases ${APP}/releases/r1`,
+          `ln -sfn releases/r1 ${APP}/current && chown -h deploy:deploy ${APP}/current`,
+          `cat > ${APP}/releases/r1/artisan <<'PHP'\n<?php file_put_contents(__DIR__ . "/artisan.log", $argv[1] . "\\n", FILE_APPEND);\nPHP`,
+          `chown deploy:deploy ${APP}/releases/r1/artisan`,
+        ].join('\n'),
+      );
+      const projectId = await lab.project(section(found.php), serverId);
+      const orders = async () => asRoot(vm(), sql(found, `select count(*) from ${DATABASE}.orders`));
+      // The dumps hold one order; a second comes after them.
+      await asRoot(vm(), sql(found, `insert ignore into ${DATABASE}.orders values (2)`));
+      expect(await orders()).toBe('2\n');
+      const restore = {
+        area: 'backup',
+        action: 'restore',
+        slug: SLUG,
+        projectId,
+        environmentKey: ENVIRONMENT.key,
+        olderAnyway: false,
+      } as const;
+      const newest = (await listed())!.dumps[0]!;
+      const { changeSet, job } = await lab.change(serverId, {
+        ...restore,
+        dump: newest.name,
+        beforeRestore: false,
+      });
+      expect(changeSet.riskClass).toBe('destructive');
+      expect(changeSet.warnings).toEqual(['restoreLosesChanges', 'restoreAppDown']);
+      expect(job.state).toBe('succeeded');
+      expect(await orders()).toBe('1\n');
+      expect(await asRoot(vm(), `cat ${APP}/releases/r1/artisan.log`)).toBe('down\nup\n');
+      const [before] = (await listed())!.beforeRestore;
+      expect(before?.name).toMatch(new RegExp(`^${DATABASE}-\\d{8}-\\d{6}\\.sql\\.gz$`));
+      expect(await asRoot(vm(), `stat -c '%U:%G %a' -- ${FOLDER}/before-restore/${before!.name}`)).toBe(
+        'root:root 600\n',
+      );
+      // Undo: the dump the restore took first brings the second order back.
+      const undo = await lab.change(serverId, { ...restore, dump: before!.name, beforeRestore: true });
+      expect(undo.job.state).toBe('succeeded');
+      expect(await orders()).toBe('2\n');
     });
 
     it('keeps the dumps on a plain remove, with the timer and its files gone', async () => {
