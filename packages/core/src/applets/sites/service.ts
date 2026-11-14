@@ -43,6 +43,8 @@ import {
   nodeSatisfies,
   phpSatisfies,
   phpVersion,
+  registerPersonaLogins,
+  registerSitePersonas,
   registerSiteTargets,
   registerSiteUrls,
   versionOutput,
@@ -61,6 +63,7 @@ import { localhostNamesCheck } from './health/localhost';
 import { MIGRATE_STATUS, migrationStatus, type MigrationsOutcome } from './health/migrations';
 import { runsUnderWsl, wslPath } from './health/wsl';
 import { processIdentity, processIdentityNow } from '#core/jobs/identity';
+import { personaResolvers, runLogin } from './personas';
 import { ensureRecipeApproved, recipeApproval } from './recipe/approval';
 import { readSitesSection, saveSitesSection } from './recipe/section';
 import { suggestRecipe } from './recipe/suggest';
@@ -588,6 +591,30 @@ export function sitesService(core: CoreServices): SitesService {
     );
   // Review Phase 3 plan §3.1.1: `review`'s window opens a branch site where its view says it serves.
   onLifecycle(core, { close: registerSiteUrls(siteUrlResolver({ store, view: viewOf })) });
+  // §3.6: the personas a site lists, and a persona's login URL, run behind the same approvals as a start.
+  const personas = personaResolvers({
+    store,
+    context: contextOf,
+    servingUrl: async (record) => (await viewOf(record)).url,
+    approve: async (context, persona, origin, signal) => {
+      await approveRun(
+        context.record,
+        `Sign in to ${context.record.name} as ${persona.label}`,
+        origin,
+        signal,
+      );
+      await ensureRecipeApproved(
+        context.recipe.lines,
+        context.recipe.key,
+        { windowId: origin.windowId, signal },
+        core,
+      );
+    },
+    run: runLogin,
+    platform,
+  });
+  onLifecycle(core, { close: registerSitePersonas(personas.personas) });
+  onLifecycle(core, { close: registerPersonaLogins(personas.login) });
 
   // The health ladder's state (§10.4): the *.localhost lookup once per core, and each site's last Check migrations.
   const localhostNames = localhostNamesCheck();

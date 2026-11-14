@@ -59,6 +59,7 @@ export function serveMainRpc(
         'main.reviewWindow.allow': (params) => (reviewWindows.allow(params), null),
         'main.reviewWindow.capture': (params) => reviewWindows.capture(params),
         'main.reviewWindow.overlay': async (params) => (await reviewWindows.overlay(params), null),
+        'main.reviewWindow.sync': async (params) => (await reviewWindows.sync(params), null),
         'main.reviewWindow.close': (params) => (reviewWindows.close(params), null),
       }),
     },

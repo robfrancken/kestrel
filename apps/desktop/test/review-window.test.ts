@@ -492,6 +492,96 @@ describe('main.reviewWindow.*', () => {
   });
 });
 
+describe('the base beside the branch (review Phase 3 plan §3.6)', () => {
+  const BASE = 'http://pr-128-base.shop.localhost:8180/';
+  const LOGIN = 'http://pr-128.shop.localhost:8180/dev/login/admin?signature=s3cret';
+  const sideBySide = async () => {
+    await windows.open({
+      ...OPEN,
+      url: LOGIN,
+      base: { url: BASE },
+      loopback: ['pr-128.shop.localhost:8180', 'pr-128-base.shop.localhost:8180'],
+    });
+    const [branch, base] = fake.views.slice(-2) as [FakeView, FakeView];
+    return { branch, base, host: fake.windows.at(-1)! };
+  };
+
+  it('shows each site in a partition of its own, guarded alike, the base on the left', async () => {
+    const { branch, base, host } = await sideBySide();
+    expect([...fake.sessions.keys()]).toEqual(['review-b1', 'review-b1-base']);
+    expect(branch.options.webPreferences).toMatchObject({ partition: 'review-b1', sandbox: true });
+    expect(base.options.webPreferences).toMatchObject({ partition: 'review-b1-base', sandbox: true });
+    expect(base.options.webPreferences).not.toHaveProperty('preload');
+    expect(fake.sessions.get('review-b1-base')!.proxy).toMatchObject({ mode: 'fixed_servers' });
+    expect(host.children).toEqual([branch, base]);
+    expect(base.bounds).toEqual({ x: 0, y: 0, width: 600, height: 772 });
+    expect(branch.bounds).toEqual({ x: 600, y: 0, width: 600, height: 772 });
+    expect(branch.webContents.loaded).toEqual([LOGIN]);
+    expect(base.webContents.loaded).toEqual([BASE]);
+    expect(windows.isReviewSite(asContents(base.webContents))).toBe(true);
+  });
+
+  it('refuses a base its lists don’t cover', async () => {
+    await expect(
+      windows.open({ ...OPEN, base: { url: 'https://elsewhere.example/' } }),
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    expect(fake.sessions.size).toBe(0);
+  });
+
+  it('says which view each navigation was in', async () => {
+    const { branch, base } = await sideBySide();
+    base.webContents.emit('did-navigate', electronEvent(), 'http://pr-128-base.shop.localhost:8180/orders');
+    branch.webContents.emit('did-navigate', electronEvent(), 'http://pr-128.shop.localhost:8180/cart');
+    expect(changes.filter((c) => c.reason === 'navigated')).toEqual([
+      {
+        browserId: 'b1',
+        reason: 'navigated',
+        url: 'http://pr-128-base.shop.localhost:8180/orders',
+        side: 'base',
+      },
+      { browserId: 'b1', reason: 'navigated', url: 'http://pr-128.shop.localhost:8180/cart', side: 'branch' },
+    ]);
+  });
+
+  it('syncs the other view to the same path and query on its own origin, either way', async () => {
+    const { branch, base } = await sideBySide();
+    branch.webContents.url = 'http://pr-128.shop.localhost:8180/orders?page=2#top';
+    await windows.sync({ browserId: 'b1', from: 'branch' });
+    expect(base.webContents.loaded.at(-1)).toBe('http://pr-128-base.shop.localhost:8180/orders?page=2');
+    base.webContents.url = 'http://pr-128-base.shop.localhost:8180/settings';
+    await windows.sync({ browserId: 'b1', from: 'base' });
+    expect(branch.webContents.loaded.at(-1)).toBe('http://pr-128.shop.localhost:8180/settings');
+    await open({ browserId: 'b2' });
+    await expect(windows.sync({ browserId: 'b2', from: 'branch' })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+  });
+
+  it('captures the view a side names, the branch’s by default', async () => {
+    const { branch, base } = await sideBySide();
+    branch.webContents.url = 'http://pr-128.shop.localhost:8180/cart';
+    base.webContents.url = 'http://pr-128-base.shop.localhost:8180/cart';
+    expect((await windows.capture({ browserId: 'b1', side: 'base' })).url).toBe(base.webContents.url);
+    expect((await windows.capture({ browserId: 'b1' })).url).toBe(branch.webContents.url);
+    await open({ browserId: 'b2' });
+    await expect(windows.capture({ browserId: 'b2', side: 'base' })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+  });
+
+  it('clears both partitions when the window closes', async () => {
+    const { branch, base, host } = await sideBySide();
+    host.close();
+    expect(branch.webContents.closed && base.webContents.closed).toBe(true);
+    await vi.waitFor(() => {
+      expect(fake.sessions.get('review-b1')!.cleared).toContain('storage');
+      expect(fake.sessions.get('review-b1-base')!.cleared).toContain('storage');
+    });
+  });
+});
+
 describe('closing', () => {
   it('clears the partition, closes the site, takes the filter off and reports it once', async () => {
     const { site, session, host } = await open();

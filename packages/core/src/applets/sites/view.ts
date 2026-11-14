@@ -120,7 +120,7 @@ export async function siteContext(record: SiteRecord, deps: ContextDeps): Promis
     };
   const facts = recipeFacts(detected, read.section, read.section?.docroot ?? null);
   const templates = layeredTemplates(processTemplates(facts, deps.platform), read.section, record.processes);
-  const lines = recipeLines(templates);
+  const lines = recipeLines(templates, read.section);
   const usesNode = templates.some((template) => template.argv[0] === '{pm}');
   const node = usesNode ? pickNode(runtimes.node, facts.nodeConstraint) : null;
   return {

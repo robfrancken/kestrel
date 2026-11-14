@@ -1,4 +1,4 @@
-import type { BranchPullRequest, HandoffEnvelope, Site } from '@suite/contracts';
+import type { HandoffEnvelope, Site } from '@suite/contracts';
 import { PROJECT_IDS } from '@suite/mock-core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { watch } from 'vue';
@@ -19,7 +19,17 @@ import {
 import { useReviewStore } from '../stores/review';
 import { useSessionStore } from '../stores/session';
 import { useBranchSiteStore } from '../stores/site';
-import { byTestId, click, mountReview, startSession, until, waitFor, type TestApp } from './helpers';
+import {
+  byTestId,
+  click,
+  mountReview,
+  mountWithSites,
+  pressRun,
+  startSession,
+  until,
+  waitFor,
+  type TestApp,
+} from './helpers';
 
 // Review design §3.4 and §4.1 (WP 14.7): Run locally through sites. Its rules on their own, then the target bar on the
 // mock with sites' real Run branch hand-off (WP 13.12a), whose dialog opens pre-filled and only plans: the test records
@@ -215,42 +225,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/**
- * The whole app, sites' Run branch hand-off with it, on the `review` scenario, or on `sites` (the shop Project's main
- * site, so a branch site has a web process and a URL). `handed` records what review hands sites.runBranch, which still
- * runs. The shop Project is active unless `project` is false.
- */
-async function mountWithSites(
-  handed: HandoffEnvelope<RunBranchPayload>[],
-  options: { scenario?: 'review' | 'sites'; project?: boolean } = {},
-): Promise<TestApp> {
-  const mounted = await mountReview(options);
-  const commands = mounted.shell.featureContext.commands;
-  const execute = commands.execute.bind(commands);
-  vi.spyOn(commands, 'execute').mockImplementation((commandId, args) => {
-    if (commandId === 'sites.runBranch') handed.push(args as HandoffEnvelope<RunBranchPayload>);
-    return execute(commandId, args);
-  });
-  return mounted;
-}
-
 const showReview = (): Promise<unknown> =>
   app!.shell.commands.execute('app.switchApplet', { appletId: 'review' });
-
-/** What sites' Run branch dialog does when the user presses Run: plan the hand-off's run, then apply that plan. */
-async function pressRun(
-  payload: { branch: string; remoteRef?: string; pullRequest?: BranchPullRequest },
-  environmentKey = 'local',
-): Promise<{ runId: string; siteId: string }> {
-  const core = app!.shell.core.client;
-  const plan = await core.sites.branches.plan({
-    kind: 'create',
-    projectId: PROJECT_IDS.shop,
-    environmentKey,
-    ...payload,
-  });
-  return core.sites.branches.apply({ planId: plan.planId });
-}
 
 const text = (id: string): string => byTestId(id)?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 
@@ -351,7 +327,7 @@ describe('Run locally', () => {
       { flush: 'sync' },
     );
     try {
-      const { siteId } = await pressRun(handed[0]!.payload);
+      const { siteId } = await pressRun(app, handed[0]!.payload);
       const url = await waitFor('review.target.value');
       expect(seen.some((kind) => kind.startsWith('running:'))).toBe(true);
       expect(seen.at(-1)).toBe('serving');
@@ -380,7 +356,7 @@ describe('Run locally', () => {
     // A branch site set up without the head pinned (by an earlier run) serves the mock's own commit for a pull
     // request's ref, which isn't #128's head 3f2a1c0. A pinned run would have been refused instead.
     const { number, author, fork } = handed[0]!.payload.pullRequest;
-    const { siteId } = await pressRun({ ...handed[0]!.payload, pullRequest: { number, author, fork } });
+    const { siteId } = await pressRun(app, { ...handed[0]!.payload, pullRequest: { number, author, fork } });
     await waitFor('review.target.value');
     const served = (await app.shell.core.client.sites.branches.get({
       projectId: PROJECT_IDS.shop,
@@ -410,7 +386,7 @@ describe('Run locally', () => {
     await startSession(128);
     await useSessionStore().setTarget({ kind: 'site', branch: 'fail-migrate', siteId: null });
     await waitFor('review.target.waiting');
-    const { siteId } = await pressRun({ branch: 'fail-migrate' });
+    const { siteId } = await pressRun(app, { branch: 'fail-migrate' });
     const failed = await waitFor('review.target.failed');
     expect(failed.textContent).toContain('Migrating failed');
     expect(failed.textContent).toContain('Migrate failed');
@@ -429,7 +405,7 @@ describe('Run locally', () => {
     });
     await startSession(128);
     await useSessionStore().setTarget({ kind: 'site', branch: 'pr-128', siteId: null });
-    const { runId } = await pressRun({ branch: 'pr-128', remoteRef: 'refs/pull/128/head' });
+    const { runId } = await pressRun(app, { branch: 'pr-128', remoteRef: 'refs/pull/128/head' });
     expect((await waitFor('review.target.step')).textContent).toBe('Fetching the pull request…');
     expect(byTestId('review.target.progress')?.getAttribute('aria-label')).toBe('Setting up pr-128');
     expect(byTestId('review.target.change')).toBeNull();

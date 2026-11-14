@@ -11,6 +11,7 @@ import type {
 import {
   suiteError,
   type BrowserChangeReason,
+  type CompareSide,
   type MAIN_METHODS,
   type MainMethods,
   type ParsedParamsOf,
@@ -37,10 +38,22 @@ import {
 // cancels what the window's lists don't cover, the dev server's origin and the app's pages; every permission, device
 // and download is refused. The core drives it through main.reviewWindow.*; main.reviewWindow.changed says what
 // happened. Nothing here logs: the open call's params carry the proxy password.
+//
+// §3.6 (WP 14.16): a window opened with `base` shows the base site's view beside the branch's (base on the left), each
+// in a partition of its own (`review-<browserId>-base` for the base), each guarded alike, and each reporting its side.
+// Sync loads the other view at the same path and query on its own origin. The open URLs may be a persona's one-time
+// login URLs: loaded, never logged, and reported (as every URL) with their query values elided.
 
 // What main's server hands the calls: parsed, so the defaults are filled in.
 type Params<M extends keyof MainMethods> = ParsedParamsOf<typeof MAIN_METHODS, M>;
-type Change = { browserId: string; reason: BrowserChangeReason; url?: string; host?: string; port?: number };
+type Change = {
+  browserId: string;
+  reason: BrowserChangeReason;
+  url?: string;
+  host?: string;
+  port?: number;
+  side?: CompareSide;
+};
 
 /** The Electron objects the review window makes, behind a seam its tests fake. */
 export interface ReviewElectron {
@@ -71,6 +84,7 @@ export interface ReviewWindows {
     params: Params<'main.reviewWindow.capture'>,
   ): Promise<MainMethods['main.reviewWindow.capture']['result']>;
   overlay(params: Params<'main.reviewWindow.overlay'>): Promise<void>;
+  sync(params: Params<'main.reviewWindow.sync'>): Promise<void>;
   close(params: { browserId: string }): void;
   /** Closes every window, as when the core that opened them is gone. */
   closeAll(): void;
@@ -80,13 +94,23 @@ export interface ReviewWindows {
   listen(emit: (change: Change) => void): () => void;
 }
 
+/** One site view: the branch's (the only one, unless side by side) or the base's, with its partition and capture. */
+interface Pane {
+  /** Null for a window with one view. */
+  side: CompareSide | null;
+  view: WebContentsView;
+  session: Session;
+  capture: SiteCapture;
+  /** The origin it opened on: where Sync sends it. */
+  origin: string;
+}
+
 interface Site {
   id: string;
   host: BrowserWindow;
-  view: WebContentsView;
-  session: Session;
+  /** The branch's view first; the base's second when side by side. */
+  panes: [Pane, ...Pane[]];
   lists: SiteLists;
-  capture: SiteCapture;
   overlay: SiteOverlay;
 }
 
@@ -171,6 +195,15 @@ export function createReviewWindows(deps: ReviewWindowDeps): ReviewWindows {
     return site;
   }
 
+  /** The view on `side`; the branch's when absent. A base on a window with one view is refused. */
+  function paneOf(site: Site, side: CompareSide | undefined): Pane {
+    const pane = side === 'base' ? site.panes[1] : site.panes[0];
+    if (!pane) throw suiteError('INVALID_INPUT', 'This review window shows one site');
+    return pane;
+  }
+
+  const sideOf = (pane: Pane) => (pane.side === null ? {} : { side: pane.side });
+
   function covered(site: Pick<Site, 'lists'>, url: string): void {
     if (!judgeNavigation(url, true, site.lists, refuses).allowed)
       throw suiteError('INVALID_INPUT', 'The review window may not open that address', {
@@ -178,26 +211,38 @@ export function createReviewWindows(deps: ReviewWindowDeps): ReviewWindows {
       });
   }
 
-  /** What the site view's guards (review-site.ts) tell this window. */
-  function hooks(site: Site): SiteHooks {
+  /** What a site view's guards (review-site.ts) tell this window. */
+  function hooks(site: Site, pane: Pane): SiteHooks {
     return {
       lists: () => site.lists,
       refuses,
       blocked: (verdict, url) => blocked(site, verdict, url),
-      navigated: (url) => navigated(site, url),
-      report: (reason) => report({ browserId: site.id, reason }),
+      navigated: (url) => navigated(site, pane, url),
+      report: (reason) => report({ browserId: site.id, reason, ...sideOf(pane) }),
     };
   }
 
-  function navigated(site: Site, url: string): void {
+  function navigated(site: Site, pane: Pane, url: string): void {
     const reported = reportedUrl(url);
-    report({ browserId: site.id, reason: 'navigated', ...(reported === undefined ? {} : { url: reported }) });
-    void site.capture.attach().catch(() => undefined);
+    report({
+      browserId: site.id,
+      reason: 'navigated',
+      ...(reported === undefined ? {} : { url: reported }),
+      ...sideOf(pane),
+    });
+    void pane.capture.attach().catch(() => undefined);
   }
 
+  /** The window's content to its views: whole for one, halves side by side with the base on the left. */
   function placeView(site: Site): void {
     const [width = 0, height = 0] = site.host.getContentSize();
-    site.view.setBounds({ x: 0, y: 0, width, height });
+    const [branch, base] = site.panes;
+    if (base === undefined) branch.view.setBounds({ x: 0, y: 0, width, height });
+    else {
+      const half = Math.floor(width / 2);
+      base.view.setBounds({ x: 0, y: 0, width: half, height });
+      branch.view.setBounds({ x: half, y: 0, width: width - half, height });
+    }
     site.overlay.place();
   }
 
@@ -207,17 +252,19 @@ export function createReviewWindows(deps: ReviewWindowDeps): ReviewWindows {
     sites.delete(site.id);
     budgets.delete(site.id);
     site.overlay.close();
-    const contents = site.view.webContents;
-    siteContents.delete(contents);
-    if (!contents.isDestroyed()) contents.close();
-    site.session.webRequest.onBeforeRequest(null);
-    const ses = site.session;
-    void ses
-      .clearStorageData()
-      .then(() => ses.clearCache())
-      .then(() => ses.clearAuthCache())
-      .then(() => ses.closeAllConnections())
-      .catch(() => undefined);
+    for (const pane of site.panes) {
+      const contents = pane.view.webContents;
+      siteContents.delete(contents);
+      if (!contents.isDestroyed()) contents.close();
+      pane.session.webRequest.onBeforeRequest(null);
+      const ses = pane.session;
+      void ses
+        .clearStorageData()
+        .then(() => ses.clearCache())
+        .then(() => ses.clearAuthCache())
+        .then(() => ses.closeAllConnections())
+        .catch(() => undefined);
+    }
     if (!quiet) report({ browserId: site.id, reason: 'closed' });
   }
 
@@ -238,28 +285,41 @@ export function createReviewWindows(deps: ReviewWindowDeps): ReviewWindows {
     };
   }
 
-  /** The window, its view and its partition, registered: not yet guarded, shown or loaded. */
-  function created(params: Params<'main.reviewWindow.open'>, lists: SiteLists): Site {
-    const partition = `review-${params.browserId}`;
+  /** A site view in a partition of its own, registered as a review site: not yet guarded or loaded. */
+  function pane(partition: string, side: CompareSide | null, url: string): Pane {
     const session = deps.electron.fromPartition(partition);
-    const host = deps.electron.createWindow(hostOptions(params));
     const view = deps.electron.createView({ webPreferences: sitePreferences(partition) });
     siteContents.add(view.webContents);
-    const capture = createSiteCapture(view.webContents.debugger);
+    return {
+      side,
+      view,
+      session,
+      capture: createSiteCapture(view.webContents.debugger),
+      origin: new URL(url).origin,
+    };
+  }
+
+  /** The window, its views and their partitions, registered: not yet guarded, shown or loaded. */
+  function created(params: Params<'main.reviewWindow.open'>, lists: SiteLists): Site {
+    const partition = `review-${params.browserId}`;
+    const host = deps.electron.createWindow(hostOptions(params));
+    const branch = pane(partition, params.base ? 'branch' : null, params.url);
+    const panes: Site['panes'] = params.base
+      ? [branch, pane(`${partition}-base`, 'base', params.base.url)]
+      : [branch];
     const site: Site = {
       id: params.browserId,
       host,
-      view,
-      session,
+      panes,
       lists,
-      capture,
+      // The design overlay lies over the branch's view.
       overlay: createSiteOverlay({
         host,
-        view,
+        view: branch.view,
         createWindow: (options) => deps.electron.createWindow(options),
         preload: deps.overlayPreload,
-        readScroll: () => capture.readScroll(),
-        capturePage: () => view.webContents.capturePage(),
+        readScroll: () => branch.capture.readScroll(),
+        capturePage: () => branch.view.webContents.capturePage(),
         every,
       }),
     };
@@ -274,17 +334,20 @@ export function createReviewWindows(deps: ReviewWindowDeps): ReviewWindows {
         throw suiteError('INVALID_INPUT', 'That review window is already open');
       const lists = siteLists(params);
       covered({ lists }, params.url);
+      if (params.base) covered({ lists }, params.base.url);
       let site: Site | null = null;
       try {
         site = created(params, lists);
-        await guardSession(site.session, site.view.webContents.id, params.proxy, hooks(site));
-        guardContents(site.view.webContents, params.proxy, deps.platform, hooks(site));
         const opened = site;
-        opened.host.contentView.addChildView(opened.view);
+        for (const each of opened.panes) {
+          await guardSession(each.session, each.view.webContents.id, params.proxy, hooks(opened, each));
+          guardContents(each.view.webContents, params.proxy, deps.platform, hooks(opened, each));
+          opened.host.contentView.addChildView(each.view);
+        }
         opened.host.on('resize', () => placeView(opened));
         opened.host.on('move', () => placeView(opened));
         placeView(opened);
-        await site.capture.attach().catch(() => undefined);
+        for (const each of opened.panes) await each.capture.attach().catch(() => undefined);
         site.host.show();
       } catch {
         // Never the cause's text: nothing here may carry the proxy password into a message.
@@ -294,12 +357,14 @@ export function createReviewWindows(deps: ReviewWindowDeps): ReviewWindows {
         }
         throw suiteError('INTERNAL', 'The review window could not open');
       }
-      void site.view.webContents.loadURL(params.url).catch(() => undefined);
+      const [branch, base] = site.panes;
+      void branch.view.webContents.loadURL(params.url).catch(() => undefined);
+      if (base && params.base) void base.view.webContents.loadURL(params.base.url).catch(() => undefined);
     },
 
     async navigate({ browserId, to }) {
       const site = find(browserId);
-      const contents = site.view.webContents;
+      const contents = site.panes[0].view.webContents;
       if (to === 'back') contents.navigationHistory.goBack();
       else if (to === 'forward') contents.navigationHistory.goForward();
       else if (to === 'reload') contents.reload();
@@ -313,17 +378,28 @@ export function createReviewWindows(deps: ReviewWindowDeps): ReviewWindows {
       find(browserId).lists = siteLists({ loopback, hosts });
     },
 
-    async capture({ browserId }) {
-      const site = find(browserId);
-      const contents = site.view.webContents;
-      await site.capture.attach().catch(() => undefined);
+    async capture({ browserId, side }) {
+      const pane = paneOf(find(browserId), side);
+      const contents = pane.view.webContents;
+      await pane.capture.attach().catch(() => undefined);
       const png = fitPng(await contents.capturePage());
       return {
         png,
         url: reportedUrl(contents.getURL()) ?? '',
         title: contents.getTitle().slice(0, 1_024),
-        ...site.capture.take(),
+        ...pane.capture.take(),
       };
+    },
+
+    async sync({ browserId, from }) {
+      const site = find(browserId);
+      const source = paneOf(site, from);
+      const target = paneOf(site, from === 'base' ? 'branch' : 'base');
+      const at = URL.parse(source.view.webContents.getURL());
+      if (at === null || !['http:', 'https:'].includes(at.protocol)) return;
+      const to = new URL(`${at.pathname}${at.search}`, target.origin).href;
+      covered(site, to);
+      await target.view.webContents.loadURL(to).catch(() => undefined);
     },
 
     async overlay(params) {

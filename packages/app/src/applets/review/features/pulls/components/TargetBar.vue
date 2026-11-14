@@ -1,7 +1,16 @@
 <script setup lang="ts">
 import { repoSlug, TargetUrlSchema, type ReviewSession } from '@suite/contracts';
-import { Copy, ExternalLink, Eye, Globe } from '@lucide/vue';
-import { CommonButton, CommonCard, CommonInput } from '@suite/ui-kit';
+import { ChevronDown, Columns2, Copy, ExternalLink, Eye, Globe, UserRound } from '@lucide/vue';
+import {
+  CommonButton,
+  CommonCard,
+  CommonDropdownMenu,
+  CommonDropdownMenuContent,
+  CommonDropdownMenuItem,
+  CommonDropdownMenuLabel,
+  CommonDropdownMenuTrigger,
+  CommonInput,
+} from '@suite/ui-kit';
 import { computed, nextTick, shallowRef, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -20,7 +29,10 @@ import SiteTarget from './SiteTarget.vue';
 // repository: without one the bar offers Open folder as Project….
 // Test at a URL… is the standalone path (§2.1): the URL, Open (what main opens: https, or a local site over http;
 // Copy for any other) and Change…. A branch site is SiteTarget's. Phase 3 plan §3.1.1 (PR 10): Open in review window,
-// for a target main opens or a branch site that serves, while the session has no window open.
+// for a target main opens or a branch site that serves, while the session has no window open. §3.6 (WP 14.16): on a
+// serving branch site, Open as… lists the site's test users (personas) and opens a window signed in as one, and
+// Compare with base runs the base branch as its own site (sites' Run branch dialog), then opens both side by side,
+// signed in as the picked window's persona.
 const props = defineProps<{ session: ReviewSession }>();
 const { t } = useI18n();
 const store = useReviewStore();
@@ -47,8 +59,26 @@ const PICK =
   'focus-visible:ring-ring bg-background hover:bg-surface-2 flex items-center gap-3 rounded-[12px] p-3.5 text-left shadow-[0_0_0_1px_var(--border)] outline-none focus-visible:ring-2 dark:bg-card';
 const canOpenWindow = computed(
   () =>
-    !editing.value && windows.browser === null && opensInWindow(props.session, sites.view.kind === 'serving'),
+    !editing.value &&
+    windows.windowOf({}) === null &&
+    opensInWindow(props.session, sites.view.kind === 'serving'),
 );
+/** §3.6: a serving branch site can sign in as its personas and stand beside its base. */
+const servingSite = computed(
+  () =>
+    !editing.value &&
+    !readOnly.value &&
+    props.session.target.kind === 'site' &&
+    sites.view.kind === 'serving',
+);
+const baseRef = computed(() => sessions.detail?.baseRef ?? props.session.baseRef);
+const baseSite = computed(() => (sites.baseView.kind === 'serving' ? sites.base : null));
+
+function compare(): void {
+  const persona = windows.browser?.persona?.id;
+  if (baseSite.value)
+    void windows.open({ baseSiteId: baseSite.value.id, ...(persona === undefined ? {} : { persona }) });
+}
 
 async function edit(): Promise<void> {
   draft.value = url.value ?? 'https://';
@@ -210,5 +240,63 @@ function onKeydown(event: KeyboardEvent): void {
       <Eye class="size-3.5" aria-hidden="true" />
       {{ t('review.target.openWindow') }}
     </CommonButton>
+    <CommonDropdownMenu v-if="servingSite && windows.personas.length > 0">
+      <CommonDropdownMenuTrigger as-child>
+        <CommonButton variant="outline" size="sm" data-testid="review.target.openAs">
+          <UserRound class="size-3.5" aria-hidden="true" />
+          {{ t('review.target.openAs') }}
+          <ChevronDown class="size-3.5" aria-hidden="true" />
+        </CommonButton>
+      </CommonDropdownMenuTrigger>
+      <CommonDropdownMenuContent align="start">
+        <CommonDropdownMenuLabel>{{ t('review.target.openAsLabel') }}</CommonDropdownMenuLabel>
+        <CommonDropdownMenuItem
+          v-for="persona in windows.personas"
+          :key="persona.id"
+          :data-testid="`review.target.openAs.${persona.id}`"
+          @select="windows.open({ persona: persona.id })"
+        >
+          <span class="grid min-w-0 gap-0.5">
+            <span class="text-text truncate">{{ persona.label }}</span>
+            <span v-if="persona.detail" class="text-text-3 truncate text-xs">{{ persona.detail }}</span>
+          </span>
+        </CommonDropdownMenuItem>
+      </CommonDropdownMenuContent>
+    </CommonDropdownMenu>
+    <template v-if="servingSite">
+      <CommonButton
+        v-if="baseSite"
+        variant="outline"
+        size="sm"
+        :title="t('review.target.compareHint', { base: baseRef })"
+        data-testid="review.target.compare"
+        @click="compare"
+      >
+        <Columns2 class="size-3.5" aria-hidden="true" />
+        {{ t('review.target.compare') }}
+      </CommonButton>
+      <CommonButton
+        v-else-if="sites.base"
+        variant="outline"
+        size="sm"
+        disabled
+        :title="t('review.target.baseNotServing', { branch: sites.base.name })"
+        data-testid="review.target.compare"
+      >
+        <Columns2 class="size-3.5" aria-hidden="true" />
+        {{ t('review.target.compare') }}
+      </CommonButton>
+      <CommonButton
+        v-else-if="sites.canRun()"
+        variant="ghost"
+        size="sm"
+        :title="t('review.target.runBaseHint', { base: baseRef })"
+        data-testid="review.target.runBase"
+        @click="sites.runBase()"
+      >
+        <Columns2 class="size-3.5" aria-hidden="true" />
+        {{ t('review.target.runBase') }}
+      </CommonButton>
+    </template>
   </CommonCard>
 </template>
