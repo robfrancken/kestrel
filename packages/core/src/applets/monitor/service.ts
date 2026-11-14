@@ -1,0 +1,499 @@
+import {
+  MONITOR_SAMPLE_VALUES_MAX,
+  isSameMachine,
+  isSuiteError,
+  suiteError,
+  type MonitoredServer,
+  type MonitorLogEntry,
+  type ProjectLinkRef,
+  type Server,
+  type SuiteErrorCode,
+} from '@suite/contracts';
+import type { OriginPort } from '@suite/rpc';
+import type { SshSession } from '@suite/ssh';
+
+import { createThrottle, type Throttle } from '#core/jobs/throttle';
+import type { NotificationInput } from '#core/notifications/service';
+import type { ServerApp } from '#core/servers/server-apps';
+import type { EventBus, Logger } from '#core/services';
+import type { AppStore, MonitorAlertRecord, MonitorServerPrefs } from '#core/store/types';
+import { createAlerts, type AlertNotice, type Alerts } from './alerts';
+import { runChecks, type ServerRuntime } from './checks';
+import { evaluateRules, type RuleFacts } from './rules';
+import { createScheduler, type CheckKind, type CheckOutcome, type Scheduler } from './scheduler';
+import type { LogPipeline, MonitorRemote } from './seams';
+import { openMonitorStore, removeMonitorServerDir } from './store';
+import { serverView, type RuntimeStatus } from './views';
+
+// Monitor applet design §4.1–§4.3 and §4.11: the monitor service, one per core. It keeps a runtime for each watched
+// Server (its monitor.db, its session, what the last checks found), runs the scheduler's checks over one long-lived
+// session per Server (at most monitor.maxSessions stay open), feeds the rules and alerts, and sends the events. Checks
+// nobody started run under a window-less origin, so they never prompt: one that would marks the Server needsSignIn,
+// a changed host key hostKeyChanged, and both stop background checks until a window acts.
+
+const SIGN_IN: ReadonlySet<string> = new Set([
+  'PROMPT_CANCELLED',
+  'SECRET_UNAVAILABLE',
+  'SSH_HOST_KEY_UNKNOWN',
+  'SSH_AUTH_FAILED',
+]);
+const ERRORS_EVENT_MS = 5000;
+const SERVER_EVENT_MS = 1000;
+const ROLLUP_MS = 5 * 60_000;
+const SWEEP_MS = 3_600_000;
+const SWEEP_BATCH = 1000;
+const ALERTS_KEEP_MS = 90 * 86_400_000;
+
+export interface MonitorDeps {
+  store: AppStore;
+  events: EventBus;
+  logger: Pick<Logger, 'warn' | 'info'>;
+  dataDir: string;
+  /** servers.open for the monitor applet, through the login record. */
+  openSession: (serverId: string, origin: OriginPort, signal: AbortSignal) => Promise<SshSession>;
+  notify: (input: NotificationInput) => void;
+  /** A deep link to a hand-off, or null. */
+  link: (commandId: string, payload: unknown) => string | null;
+  parts: () => { remote: MonitorRemote; pipeline: LogPipeline };
+  apps: (serverId: string) => Promise<ServerApp[]>;
+  now: () => number;
+  random: () => number;
+  yieldTo: () => Promise<void>;
+  /** The origin of checks nobody started: it has no window, so a prompt is refused at once. */
+  background: OriginPort;
+}
+
+interface Watched extends ServerRuntime {
+  session: SshSession | null;
+  status: RuntimeStatus;
+  unreachableChecks: number;
+  hostKeyChanged: boolean;
+  /** The window that last showed or asked to check the Server: a check it started may prompt there. */
+  askedBy: OriginPort | null;
+  serverEvents: Throttle<null>;
+  errorEvents: Throttle<null>;
+}
+
+export interface MonitorInternals {
+  deps: MonitorDeps;
+  scheduler: Scheduler;
+  alerts: Alerts;
+  watched: Map<string, Watched>;
+  /** Windows that show each Server (focus) and follow its logs (live). */
+  focus: Map<string, Map<string, OriginPort>>;
+  live: Map<string, Map<string, OriginPort>>;
+  server(serverId: string): Server;
+  runtime(serverId: string): Watched;
+  view(serverId: string): MonitoredServer;
+  prefs(serverId: string): MonitorServerPrefs;
+  setPrefs(serverId: string, change: (prefs: MonitorServerPrefs) => MonitorServerPrefs): void;
+  watch(serverId: string, origin: OriginPort): void;
+  unwatch(serverId: string, deleteData: boolean): void;
+  deleteData(serverId: string): void;
+  ask(serverId: string, origin: OriginPort, kinds?: readonly CheckKind[]): void;
+  setFocus(serverId: string, origin: OriginPort, on: boolean): void;
+  setLive(serverId: string, origin: OriginPort, on: boolean): void;
+  releaseOrigin(origin: OriginPort): void;
+  alertView(alert: MonitorAlertRecord): ReturnType<Alerts['view']>;
+  linksOf(serverId: string): ProjectLinkRef[];
+  close(): void;
+}
+
+const codeOf = (error: unknown): SuiteErrorCode => (isSuiteError(error) ? error.code : 'INTERNAL');
+
+export function createMonitorService(deps: MonitorDeps): MonitorInternals {
+  const { store } = deps;
+  const watched = new Map<string, Watched>();
+  const focus = new Map<string, Map<string, OriginPort>>();
+  const live = new Map<string, Map<string, OriginPort>>();
+
+  const server = (serverId: string): Server => {
+    const found = store.servers.get(serverId);
+    if (!found) throw suiteError('NOT_FOUND', `No Server ${serverId}`);
+    return found;
+  };
+  const runtime = (serverId: string): Watched => {
+    const found = watched.get(serverId);
+    if (!found) throw suiteError('NOT_FOUND', `Server ${serverId} isn't watched`);
+    return found;
+  };
+  const row = (serverId: string) => {
+    const found = store.monitorServers.get(serverId);
+    if (!found?.watching) throw suiteError('NOT_FOUND', `Server ${serverId} isn't watched`);
+    return found;
+  };
+  const isMuted = (serverId: string): boolean => {
+    const until = store.monitorServers.get(serverId)?.mutedUntil ?? null;
+    return until === 'forever' || (until !== null && Date.parse(until) > deps.now());
+  };
+  const linksOf = (serverId: string): ProjectLinkRef[] =>
+    store.projectLinks.forTarget('shared', 'server', serverId);
+
+  const alerts = createAlerts({
+    store,
+    now: deps.now,
+    notify: (notice) => post(notice),
+    changed: (alert) => {
+      deps.events.broadcast('monitor.alert.changed', { alert: alertView(alert) });
+      watched.get(alert.serverId)?.serverEvents.push(null);
+    },
+  });
+  const alertView = (alert: MonitorAlertRecord) => alerts.view(alert, isMuted(alert.serverId));
+
+  function post(notice: AlertNotice): void {
+    const links = linksOf(notice.serverId);
+    const one = links.length === 1 ? links[0] : undefined;
+    try {
+      deps.notify({
+        applet: 'monitor',
+        level: notice.level,
+        title: notice.title,
+        body: notice.body,
+        link:
+          notice.alertId === null
+            ? deps.link('monitor.openServer', { serverId: notice.serverId })
+            : deps.link('monitor.openAlert', { alertId: notice.alertId }),
+        projectId: one?.projectId ?? null,
+        environmentKey: one?.environmentKey ?? null,
+      });
+    } catch (error) {
+      deps.logger.warn('Posting a monitor notification failed', {
+        serverId: notice.serverId,
+        code: codeOf(error),
+      });
+    }
+  }
+
+  function view(serverId: string): MonitoredServer {
+    const rt = runtime(serverId);
+    return serverView({
+      server: server(serverId),
+      row: row(serverId),
+      store: rt.store,
+      status: rt.status,
+      alerts: store.monitorAlerts.liveFor(serverId),
+      links: linksOf(serverId),
+      now: deps.now(),
+    });
+  }
+
+  function open(serverId: string): Watched {
+    const existing = watched.get(serverId);
+    if (existing) return existing;
+    const created: Watched = {
+      serverId,
+      name: server(serverId).name,
+      store: openMonitorStore(deps.dataDir, serverId),
+      access: null,
+      counters: null,
+      carries: new Map(),
+      appRoots: new Map(),
+      knownUnits: new Set(),
+      memoryLow: 0,
+      sessionOpens: [],
+      session: null,
+      status: { checked: false, lastCheckedAt: null, lastError: null, stopped: null, unreachable: false },
+      unreachableChecks: 0,
+      hostKeyChanged: false,
+      askedBy: null,
+      serverEvents: createThrottle(SERVER_EVENT_MS, () => {
+        if (watched.has(serverId))
+          deps.events.broadcast('monitor.server.changed', { server: view(serverId) });
+      }),
+      errorEvents: createThrottle(ERRORS_EVENT_MS, () => {
+        const rt = watched.get(serverId);
+        if (!rt) return;
+        const { groups } = rt.store.errorGroups({ sort: 'lastSeen', limit: 50 }, deps.now());
+        deps.events.broadcast('monitor.errors.changed', { serverId, groups });
+      }),
+    };
+    watched.set(serverId, created);
+    return created;
+  }
+
+  function forget(serverId: string): void {
+    scheduler.remove(serverId);
+    const rt = watched.get(serverId);
+    if (rt) close(rt);
+    watched.delete(serverId);
+    focus.delete(serverId);
+    live.delete(serverId);
+    removeMonitorServerDir(deps.dataDir, serverId);
+  }
+
+  function close(rt: Watched): void {
+    rt.serverEvents.cancel();
+    rt.errorEvents.cancel();
+    void rt.session?.close().catch(() => undefined);
+    rt.session = null;
+    rt.store.close();
+  }
+
+  async function sessionOf(rt: Watched, origin: OriginPort, signal: AbortSignal): Promise<SshSession> {
+    if (rt.session) return rt.session;
+    const login = store.monitorServers.get(rt.serverId)?.prefs.loginServerId ?? rt.serverId;
+    const session = await deps.openSession(login, origin, signal);
+    rt.sessionOpens = [...rt.sessionOpens.slice(-9), deps.now()];
+    const kept = [...watched.values()].filter((w) => w.session !== null).length;
+    if (kept < store.settings.get()['monitor.maxSessions']) rt.session = session;
+    return session;
+  }
+
+  async function run(
+    serverId: string,
+    kinds: CheckKind[],
+    shown: boolean,
+    signal: AbortSignal,
+  ): Promise<CheckOutcome> {
+    const rt = watched.get(serverId);
+    if (!rt) return 'ok';
+    const origin = shown ? (rt.askedBy ?? deps.background) : deps.background;
+    const settings = store.settings.get();
+    const prefs = store.monitorServers.get(serverId)?.prefs;
+    if (!prefs) {
+      // The Server went (its row cascades): forget it, folder included.
+      forget(serverId);
+      return 'ok';
+    }
+    let session: SshSession | null = null;
+    let outcome: CheckOutcome = 'ok';
+    let appended: MonitorLogEntry[] = [];
+    try {
+      session = await sessionOf(rt, origin, signal);
+      const parts = deps.parts();
+      const facts = await runChecks(
+        rt,
+        { kinds, session, prefs, settings, shown, signal },
+        { ...parts, now: deps.now, yieldTo: deps.yieldTo, apps: deps.apps },
+      );
+      appended = facts.entries;
+      const first = !rt.status.checked;
+      rt.unreachableChecks = 0;
+      rt.hostKeyChanged = false;
+      rt.status = {
+        checked: true,
+        lastCheckedAt: deps.now(),
+        lastError: null,
+        stopped: null,
+        unreachable: false,
+      };
+      evaluate(rt, { ...facts, unreachableChecks: 0, hostKeyChanged: false }, first || facts.backfill);
+      if (facts.errors?.newGroups.length || facts.entries.some((e) => e.groupId !== null))
+        rt.errorEvents.push(null);
+      const values = facts.sample;
+      if (values)
+        for (const window of focus.get(serverId)?.values() ?? [])
+          deps.events.toOrigin(window, 'monitor.health.sample', {
+            serverId,
+            at: new Date(deps.now()).toISOString(),
+            values: values.slice(0, MONITOR_SAMPLE_VALUES_MAX),
+          });
+    } catch (error) {
+      const code = codeOf(error);
+      if (code === 'CANCELLED' || signal.aborted) return 'ok';
+      if (rt.session) {
+        void rt.session.close().catch(() => undefined);
+        rt.session = null;
+      }
+      const stopped =
+        code === 'SSH_HOST_KEY_MISMATCH' ? 'hostKeyChanged' : SIGN_IN.has(code) ? 'needsSignIn' : null;
+      if (stopped === 'hostKeyChanged') rt.hostKeyChanged = true;
+      if (stopped === null && code !== 'UNSUPPORTED') rt.unreachableChecks += 1;
+      rt.status = {
+        ...rt.status,
+        checked: true,
+        lastError: code,
+        stopped,
+        unreachable: stopped === null && code !== 'UNSUPPORTED',
+      };
+      evaluate(rt, { unreachableChecks: rt.unreachableChecks, hostKeyChanged: rt.hostKeyChanged }, false);
+      deps.logger.warn('A monitor check failed', { serverId, kinds, code });
+      outcome = stopped ? 'stopped' : 'failed';
+    } finally {
+      if (session && session !== rt.session) void session.close().catch(() => undefined);
+    }
+    if (appended.length > 0)
+      for (const window of live.get(serverId)?.values() ?? []) {
+        const entries = appended.slice(-500);
+        deps.events.toOrigin(window, 'monitor.logs.appended', {
+          serverId,
+          entries,
+          dropped: appended.length - entries.length,
+        });
+      }
+    rt.serverEvents.push(null);
+    return outcome;
+  }
+
+  function evaluate(rt: Watched, facts: Omit<RuleFacts, 'serverName' | 'now'>, quiet: boolean): void {
+    const settings = store.settings.get();
+    const prefs = store.monitorServers.get(rt.serverId)?.prefs;
+    if (!prefs) return;
+    // The name as it is now: a rename shows in the next alert.
+    const serverName = store.servers.get(rt.serverId)?.name ?? rt.name;
+    const result = evaluateRules({ ...facts, serverName, now: deps.now() }, settings['monitor.rules'], prefs);
+    alerts.reconcile(result, {
+      serverId: rt.serverId,
+      serverName,
+      rules: settings['monitor.rules'],
+      perHour: settings['monitor.notifications.perServerPerHour'],
+      quiet,
+      muted: isMuted(rt.serverId),
+    });
+  }
+
+  /**
+   * Every 5 minutes: rollups over the buckets that closed. Hourly: retention, a batch of log lines at a time, and the
+   * alerts resolved 90 days ago.
+   */
+  let swept = 0;
+  async function maintain(): Promise<void> {
+    const now = deps.now();
+    const sweep = now - swept >= SWEEP_MS;
+    if (sweep) swept = now;
+    const settings = store.settings.get();
+    for (const rt of [...watched.values()]) {
+      try {
+        rt.store.rollup(Math.floor(now / 1000));
+        if (!sweep) continue;
+        rt.store.sweepSamples(Math.floor(now / 1000));
+        rt.store.sweepErrors(now);
+        rt.store.sweepState(now);
+        const olderThan = now - settings['monitor.logs.retentionDays'] * 86_400_000;
+        const maxBytes = settings['monitor.logs.maxMiB'] * 1024 * 1024;
+        while (watched.get(rt.serverId) === rt && rt.store.sweepLogs(olderThan, maxBytes, SWEEP_BATCH))
+          await deps.yieldTo();
+        rt.store.vacuum();
+      } catch (error) {
+        deps.logger.warn('Monitor upkeep failed', { serverId: rt.serverId, code: codeOf(error) });
+      }
+    }
+    if (sweep) store.monitorAlerts.pruneResolved(new Date(now - ALERTS_KEEP_MS).toISOString());
+  }
+
+  const scheduler = createScheduler({
+    now: deps.now,
+    random: deps.random,
+    settings: () => {
+      const s = store.settings.get();
+      return {
+        focusedSeconds: s['monitor.focusedSeconds'],
+        backgroundMinutes: s['monitor.backgroundMinutes'],
+        concurrency: s['monitor.concurrency'],
+      };
+    },
+    run,
+    resumed: (from, to) => {
+      for (const rt of watched.values())
+        rt.store.addGap(Math.floor(from / 1000), Math.floor(to / 1000), 'notChecked');
+    },
+  });
+  const upkeep = setInterval(() => void maintain(), ROLLUP_MS);
+  upkeep.unref?.();
+  for (const record of store.monitorServers.list())
+    if (record.watching && store.servers.get(record.serverId)) {
+      open(record.serverId);
+      scheduler.add(record.serverId);
+    }
+
+  function setPrefs(serverId: string, change: (prefs: MonitorServerPrefs) => MonitorServerPrefs): void {
+    store.monitorServers.setPrefs(serverId, change(row(serverId).prefs));
+  }
+
+  function originSet(map: Map<string, Map<string, OriginPort>>, serverId: string): Map<string, OriginPort> {
+    let set = map.get(serverId);
+    if (!set) map.set(serverId, (set = new Map<string, OriginPort>()));
+    return set;
+  }
+
+  return {
+    deps,
+    scheduler,
+    alerts,
+    watched,
+    focus,
+    live,
+    server,
+    runtime,
+    view,
+    prefs: (serverId) => row(serverId).prefs,
+    setPrefs,
+    watch(serverId, origin) {
+      const target = server(serverId);
+      for (const other of watched.keys()) {
+        if (other === serverId) continue;
+        const record = store.servers.get(other);
+        if (record && isSameMachine(record, target))
+          throw suiteError('INVALID_INPUT', `${record.name} is the same machine, and it is watched`, {
+            data: { reason: 'sameMachineWatched', serverId: other },
+          });
+      }
+      store.monitorServers.watch(serverId, new Date(deps.now()).toISOString());
+      const rt = open(serverId);
+      rt.askedBy = origin;
+      scheduler.add(serverId);
+      scheduler.runNow(serverId);
+    },
+    unwatch(serverId, deleteData) {
+      row(serverId);
+      scheduler.remove(serverId);
+      const rt = watched.get(serverId);
+      if (rt) close(rt);
+      watched.delete(serverId);
+      focus.delete(serverId);
+      live.delete(serverId);
+      store.monitorServers.unwatch(serverId);
+      if (deleteData) {
+        store.monitorAlerts.removeForServer(serverId);
+        removeMonitorServerDir(deps.dataDir, serverId);
+      }
+    },
+    deleteData(serverId) {
+      row(serverId);
+      scheduler.remove(serverId);
+      const rt = watched.get(serverId);
+      if (rt) close(rt);
+      watched.delete(serverId);
+      store.monitorAlerts.removeForServer(serverId);
+      removeMonitorServerDir(deps.dataDir, serverId);
+      open(serverId);
+      scheduler.add(serverId);
+      scheduler.runNow(serverId);
+    },
+    ask(serverId, origin, kinds) {
+      runtime(serverId).askedBy = origin;
+      scheduler.runNow(serverId, kinds);
+    },
+    setFocus(serverId, origin, on) {
+      const rt = runtime(serverId);
+      const set = originSet(focus, serverId);
+      if (on === set.has(origin.id)) return;
+      if (on) {
+        set.set(origin.id, origin);
+        rt.askedBy = origin;
+      } else set.delete(origin.id);
+      scheduler.focus(serverId, on);
+    },
+    setLive(serverId, origin, on) {
+      runtime(serverId);
+      const set = originSet(live, serverId);
+      if (on === set.has(origin.id)) return;
+      if (on) set.set(origin.id, origin);
+      else set.delete(origin.id);
+      scheduler.live(serverId, on);
+    },
+    releaseOrigin(origin) {
+      for (const [serverId, set] of focus) if (set.delete(origin.id)) scheduler.focus(serverId, false);
+      for (const [serverId, set] of live) if (set.delete(origin.id)) scheduler.live(serverId, false);
+      for (const rt of watched.values()) if (rt.askedBy?.id === origin.id) rt.askedBy = null;
+    },
+    alertView,
+    linksOf,
+    close() {
+      clearInterval(upkeep);
+      scheduler.close();
+      for (const rt of watched.values()) close(rt);
+      watched.clear();
+    },
+  };
+}
