@@ -56,6 +56,7 @@ import type { CoreServices } from '#core/services';
 import type { SiteRecord, SiteRecordPatch } from '#core/store/types';
 import { laravelLog } from './app-log';
 import { siteHost } from './branches/names';
+import { imagesOf } from './images/wire';
 import { RUN_LOG } from './branches/steps';
 import { siteChecks } from './checks';
 import { processTemplates, withCaptureHook } from './detect';
@@ -389,7 +390,7 @@ export function sitesService(core: CoreServices): SitesService {
     routes: () =>
       siteRoutes(
         store,
-        (siteId) => servedPort(runtimeOf(siteId)),
+        (siteId) => imagePort(siteId) ?? servedPort(runtimeOf(siteId)),
         testNames(),
         (siteId) => idle.wakes(siteId),
       ),
@@ -461,6 +462,11 @@ export function sitesService(core: CoreServices): SitesService {
       },
     },
   );
+  /** An image site's container port on 127.0.0.1 (2.73.0), once started; hoisted, as the router reads it. */
+  function imagePort(siteId: string): number | null {
+    const image = store.sites.get(siteId)?.image;
+    return image && image.hostPort > 0 ? image.hostPort : null;
+  }
   /** A site's URL on the router, or null while the router doesn't listen. */
   const routedUrl = (record: SiteRecord): string | null =>
     router.urlFor(siteHost(record, store), siteNames(record, store, testNames()).test[0] ?? null);
@@ -662,6 +668,11 @@ export function sitesService(core: CoreServices): SitesService {
   ): Promise<{ record: SiteRecord; keys: string[]; context: SiteContext }> {
     await ready;
     let record = recordOf(siteId);
+    if (record.image)
+      throw suiteError(
+        'INVALID_INPUT',
+        `${record.name} runs its image's container: run the image again to restart it`,
+      );
     const context = await contextOf(record);
     if (context.missing)
       throw sitesError('IO_ERROR', `The folder of ${record.name} is gone`, 'folderMissing');
@@ -891,6 +902,8 @@ export function sitesService(core: CoreServices): SitesService {
       const record = recordOf(siteId);
       if (record.branch !== null)
         throw suiteError('INVALID_INPUT', `${record.name} is a branch site: remove it with its plan`);
+      // An image site's container and its volumes go first (2.73.0).
+      if (record.image) await imagesOf(core).remove(record);
       await service.forget(siteId);
     },
 

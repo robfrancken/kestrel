@@ -8,7 +8,6 @@ import {
   isSuiteError,
   MAX_SITE_SERVICES,
   SERVICE_KINDS,
-  SitesProjectSectionSchema,
   suiteError,
   type ContainerTool,
   type RiskClass,
@@ -39,7 +38,6 @@ import {
 } from '#core/containers/runtime';
 import { readTextNoFollow } from '#core/files/read';
 import { parseEnv } from '#core/projects/detect';
-import { readProjectFile } from '#core/projects/file';
 import { runtimeInternals } from '#core/runtime/internals';
 import { onLifecycle } from '#core/runtime/lifecycle';
 import { redact } from '#core/server/logger';
@@ -51,6 +49,7 @@ import { redactTexts } from '#core/util/redact';
 import { cutUtf8 } from '#core/util/utf8';
 import { nativeServiceOf } from '../native/service';
 import { LOOPBACK_PURPOSE, loopbackProbe, type PortProbe } from '../ports';
+import { projectSitesSection } from '../recipe/section';
 import { approvalContext } from '../records';
 import { sitesError } from '../view';
 import { composeFileOf, GENERATED_COMPOSE, sailApps, type ComposeSource } from './detect';
@@ -556,16 +555,8 @@ export function siteServicesOf(core: CoreServices): SitesServices {
       if (!site) throw suiteError('NOT_FOUND', `Site ${siteId} not found`);
       return { site, main: (site.branch && store.sites.get(site.branch.mainSiteId)) ?? site };
     },
-    async section(main) {
-      const project = main.projectId === null ? null : store.projects.get(main.projectId);
-      if (!project) return null;
-      const read = await readProjectFile(project.rootPath);
-      // An invalid section is not used: the folder's own compose file still is.
-      const parsed = SitesProjectSectionSchema.safeParse(
-        (read.state === 'ok' ? read.file : project.data.lastGoodFile)?.['sites'],
-      );
-      return parsed.success ? parsed.data : null;
-    },
+    // An invalid section is not used: the folder's own compose file still is.
+    section: (main) => projectSitesSection(store, main.projectId),
     settings: () => store.settings.get(),
     locate: (tool) => containerBinary(tool),
     run: runCommand,
