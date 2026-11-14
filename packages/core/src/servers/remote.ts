@@ -76,12 +76,3 @@ export async function withSession<T>(
     await session.close();
   }
 }
-
-/** The marker-framed lines of `output` (`\x1e<marker>\x1f<field>\x1f<field>…`), as their fields. */
-export function framedLines(output: string, marker: string): string[][] {
-  const prefix = `\x1e${marker}\x1f`;
-  return output
-    .split('\n')
-    .filter((line) => line.startsWith(prefix))
-    .map((line) => line.slice(prefix.length).split('\x1f'));
-}

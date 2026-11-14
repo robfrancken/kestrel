@@ -1,8 +1,34 @@
-import { framedLines } from '#core/servers/remote';
+// Marker-framed output, which every read script on a Server prints (servers/remote.ts runs them): each line
+// `\x1e<marker>\x1f<key>\x1f<field>…`, the marker 32 hex characters fresh for each run (newMarker), so a line with
+// another marker (a login banner, a profile's echo, log text that looks like a frame) is never read as a result.
 
-// A read's framed output (monitor applet design §4.4), grouped by key in the order the Server sent it. Lines with
-// another marker (a login banner, a profile's echo, log text that looks like a frame) are never read: monitor.sh frames
-// nothing it hasn't stripped of control characters, and sends log bytes as base64.
+/** A script's marker: 32 hex characters. */
+export const MARKER_PATTERN = /^[0-9a-f]{32}$/;
+
+/** Throws unless `marker` is one; `subject` names it in the message ("A job marker"). */
+export function checkMarker(marker: string, subject = 'A marker'): void {
+  if (!MARKER_PATTERN.test(marker)) throw new Error(`${subject} is 32 hex characters`);
+}
+
+/**
+ * The marker-framed lines of `output` (`\x1e<marker>\x1f<field>\x1f<field>…`), as their fields. `whole`: only the lines
+ * that end with a newline, for a script that ends each one so: a last line the output cap cut short could read as
+ * another (`0.0.0.0:3306` cut to `0.0.0.0:33`; review of #402).
+ */
+export function framedLines(
+  output: string,
+  marker: string,
+  { whole = false }: { whole?: boolean } = {},
+): string[][] {
+  const prefix = `\x1e${marker}\x1f`;
+  const lines = output.split('\n');
+  return (whole ? lines.slice(0, -1) : lines)
+    .filter((line) => line.startsWith(prefix))
+    .map((line) => line.slice(prefix.length).split('\x1f'));
+}
+
+// A read's framed output grouped by key, in the order the Server sent it (the monitor applet's reads, monitor applet
+// design §4.4): monitor.sh frames nothing it hasn't stripped of control characters, and sends log bytes as base64.
 
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u0008\u000a-\u001f\u007f]/g;

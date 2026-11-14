@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import type { ServerProbe } from '@suite/contracts';
 
-import { Framed } from '../frame';
+import { Framed } from '#core/servers/frame';
 import type { AccessRead, SourceCursor } from '#core/applets/monitor/seams';
 
 // Test helpers: framed output as monitor.sh sends it, from the per-distro fixtures (packages/core/test/monitor/

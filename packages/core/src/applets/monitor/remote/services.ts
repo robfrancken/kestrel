@@ -1,7 +1,7 @@
 import { MONITOR_SERVICES_MAX, MONITOR_UNIT_PATTERN, type MonitorServiceState } from '@suite/contracts';
 
 import type { ServiceRead } from '../seams';
-import { count, type Framed } from './frame';
+import { count, type Framed } from '#core/servers/frame';
 import { CONTAINER_PATTERN, UNIT_PATTERN } from './values';
 
 /** A unit the cycle may read: one systemd lists (a service or timer), or a pin of any kind the contract allows. */

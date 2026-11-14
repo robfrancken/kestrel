@@ -9,7 +9,7 @@ import {
   type InventoryFile,
   type LockfileFormat,
 } from '../inventory/types';
-import { count, type Framed } from './frame';
+import { count, type Framed } from '#core/servers/frame';
 
 // The inventory's reads parsed (monitor applet design §4.6 step 1, WP 16.10): mon_inventory's OS packages and the
 // lockfiles each live release holds, then each lockfile mon_lockfile sent as base64. A file name or an app index the

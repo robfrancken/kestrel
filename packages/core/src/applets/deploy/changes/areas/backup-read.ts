@@ -13,8 +13,10 @@ import {
 } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
+import { rootFunction } from '#core/servers/root-reads';
 import type { RootPrivilege } from '#core/applets/deploy/jobs/privilege';
-import { framedLines, newMarker, runRemote, withSignal } from '#core/servers/remote';
+import { framedLines } from '#core/servers/frame';
+import { newMarker, runRemote, withSignal } from '#core/servers/remote';
 import { shellQuote } from '#core/util/shell-quote';
 import { pingedBy } from './heartbeat-read';
 
@@ -98,8 +100,7 @@ export interface BackupChecks {
 export const BACKUP_CHECKS_HEADER = '# backup checks (read-only)';
 
 const SAY = `say() { local IFS=$'\\037'; printf '\\036%s\\037%s\\n' "$K" "$*"; }`;
-const asRoot = (root: RootPrivilege): string =>
-  root === 'sudo' ? 'r() { sudo -n -- "$@"; }' : 'r() { "$@"; }';
+const asRoot = (root: RootPrivilege): string => rootFunction(root, 'kept');
 /** Drops every control character but the line break, so no value read can frame a line of its own. */
 const PLAIN = `tr -d '\\000-\\011\\013-\\036\\177'`;
 

@@ -4,14 +4,14 @@ import { unquote } from '#core/servers/probe';
 import type { ServerApp } from '#core/servers/server-apps';
 import { withoutHashComment } from '#core/util/lines';
 import type { DiscoveryRead } from '../seams';
-import type { Framed } from './frame';
+import type { Framed } from '#core/servers/frame';
 import { KERNEL_LOCATOR } from './plan';
 import { unitsOf } from './services';
 import type { DiscoveredApp, DiscoveredFile, Discovery, LoginRead } from './types';
 import { KNOWN_UNITS } from './script';
 import { CONTAINER_PATTERN, HOST_PATTERN, isPlainPath, MONITOR_ROOT_LOGS } from './values';
 
-// Discovery (monitor applet design §4.4 "Discovery"): the OS, nginx's sites (each server block's names, root, logs and
+// Discovery (monitor applet design §4.4 "Discovery"): nginx's sites (each server block's names, root, logs and
 // TLS), PHP-FPM's versions and logs, the databases', Redis's, auth's and Supervisor's logs, and the apps: the
 // server-apps seam's first, then any nginx root ending in /public whose folder holds `artisan`. Each log file comes
 // with whether it is there and whether the login can read it; a path nginx names that fails the pattern is listed as
@@ -126,19 +126,6 @@ function kindOf(path: string, hint: MonitorLogKind | null): MonitorLogKind {
 const fileName = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
 
 export function parseDiscovery(framed: Framed, apps: readonly ServerApp[]): Discovery {
-  const release = new Map<string, string>();
-  for (const line of framed.lines('os')) {
-    const eq = line.indexOf('=');
-    if (eq > 0) release.set(line.slice(0, eq), unquote(line.slice(eq + 1)).slice(0, 256));
-  }
-  const os = release.has('ID')
-    ? {
-        id: release.get('ID')!.slice(0, 64),
-        version: (release.get('VERSION_ID') ?? '').slice(0, 64),
-        pretty: release.get('PRETTY_NAME') ?? '',
-      }
-    : null;
-
   // nginx's files, each a list of lines, then its server blocks.
   const confs = new Map<string, string[]>();
   for (const row of framed.rows('ngx')) {
@@ -207,7 +194,6 @@ export function parseDiscovery(framed: Framed, apps: readonly ServerApp[]): Disc
     });
   }
   return {
-    os,
     files,
     apps: [...found.values()],
     // Units worth watching: the known services installed, and any that failed (without systemd's list, those that

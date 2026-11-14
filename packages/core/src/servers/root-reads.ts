@@ -8,6 +8,17 @@ import type { RootPrivilege } from './probe';
 
 export type RootReads = RootPrivilege | 'helper';
 
+/**
+ * The bash `r()` a script runs root's commands with: as root itself, through `sudo -n --` (which never prompts), or
+ * not at all (null, and the read helper, which runs by subcommand instead). `closed` gives each command /dev/null for
+ * stdin; `kept` leaves the script's own, for a script that hands root its input (a secret written over stdin).
+ */
+export function rootFunction(root: RootReads | null, stdin: 'closed' | 'kept'): string {
+  const input = stdin === 'closed' ? ' </dev/null' : '';
+  if (root === 'sudo') return `r() { sudo -n -- "$@"${input}; }`;
+  return root === 'root' ? `r() { "$@"${input}; }` : 'r() { return 1; }';
+}
+
 const exe = brand.executableName;
 
 /** The monitor login, its read helper, the logs the helper may read, and the sudoers line that allows it. */

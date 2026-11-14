@@ -17,7 +17,7 @@ import type { z } from 'zod';
 
 import { savedGrantsOf } from '#core/files';
 import { programApprover, type ProgramContext } from '#core/programs/approve';
-import { readProjectFile } from '#core/projects/file';
+import { projectSection } from '#core/projects/file';
 import { isFolder } from '#core/projects/service';
 import { runtimeInternals } from '#core/runtime/internals';
 import { findPhp, phpVersionId, resolveSiteTarget, type PhpBinary, type SiteTarget } from '#core/runtimes';
@@ -71,14 +71,7 @@ async function codeSection(
   services: CoreServices,
   project: Project,
 ): Promise<z.output<typeof CodeProjectSectionSchema> | 'invalid' | null> {
-  const file = project.missing ? { state: 'absent' as const } : await readProjectFile(project.rootPath);
-  const source =
-    file.state === 'ok'
-      ? file.file
-      : file.state === 'invalid' || project.missing
-        ? projectRecord(services.store, project.id).data.lastGoodFile
-        : null;
-  const raw = (source as Record<string, unknown> | null)?.['code'];
+  const raw = await projectSection(services.store, project, 'code');
   if (raw === undefined) return null;
   const parsed = CodeProjectSectionSchema.safeParse(raw);
   return parsed.success ? parsed.data : 'invalid';

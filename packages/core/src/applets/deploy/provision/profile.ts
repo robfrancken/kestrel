@@ -1,4 +1,5 @@
 import {
+  PHP_VERSION_PATTERN,
   PROVISION_PHP_MAX,
   ProvisionProfileSchema,
   type ProvisionProfile,
@@ -31,7 +32,6 @@ export function recordedProfile(file: LiveFile | undefined): {
   return parsed.success ? { profile: parsed.data, unreadable: false } : { profile: null, unreadable: true };
 }
 
-const PHP_VERSION = /^\d{1,2}\.\d{1,2}$/;
 const byVersion = (a: string, b: string): number => {
   const [aMajor = 0, aMinor = 0] = a.split('.').map(Number);
   const [bMajor = 0, bMinor = 0] = b.split('.').map(Number);
@@ -50,7 +50,7 @@ export function suggestedProfile(input: {
   keys: string[];
 }): ProvisionProfile {
   const named = [...input.probe.php.map((p) => p.version), ...input.linkedPhp].filter((v) =>
-    PHP_VERSION.test(v),
+    PHP_VERSION_PATTERN.test(v),
   );
   const php = named.length === 0 ? ['8.4'] : [...new Set(named)].sort(byVersion).slice(-PROVISION_PHP_MAX);
   const current = input.probe.php.find((p) => p.cliDefault)?.version;

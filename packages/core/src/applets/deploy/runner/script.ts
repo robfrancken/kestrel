@@ -10,6 +10,7 @@ import {
   isDeployRepository,
 } from '@suite/contracts';
 
+import { checkMarker } from '#core/servers/frame';
 import { MASK_PROGRAM } from '#core/servers/logs/scripts';
 import { shellQuote } from '#core/util/shell-quote';
 import {
@@ -61,7 +62,6 @@ function loadText(
   return text;
 }
 
-const MARKER = /^[0-9a-f]{32}$/;
 /** An upload's size as a stage takes it: far above the core's own bound, below what bash's integers hold. */
 const UPLOAD_BYTES_MAX = 2 ** 40;
 
@@ -181,7 +181,7 @@ const valid = (schema: { safeParse(value: unknown): { success: boolean } }, valu
  */
 function check(input: StageInput): void {
   const { recipe } = input;
-  if (!MARKER.test(input.marker)) throw new Error('A stage marker is 32 hex characters');
+  checkMarker(input.marker, 'A stage marker');
   // The id also names the run folder and the header comment, so it must be one plain path segment.
   if (!DEPLOY_ID_PATTERN.test(input.deployId)) throw new Error('A deploy id is one path segment');
   if (!valid(DeployPathSchema, input.path)) throw new Error('A deploy path is absolute and plain');

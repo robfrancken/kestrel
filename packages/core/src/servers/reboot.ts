@@ -2,7 +2,8 @@ import { MONITOR_UNIT_PATTERN } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
 import { shellQuote } from '#core/util/shell-quote';
-import { framedLines, newMarker, runRemote, withSignal } from './remote';
+import { framedLines } from './frame';
+import { newMarker, runRemote, withSignal } from './remote';
 
 // Monitor applet design §4.9, MON-33 (WP 16.18): once a reboot's job has scheduled it (deploy's `reboot` area, a minute
 // out), wait for the Server to go down and come back, then check it came back as planned: the kernel the plan named,

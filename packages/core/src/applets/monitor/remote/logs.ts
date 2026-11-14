@@ -2,7 +2,7 @@ import type { MonitorLogSourceReason } from '@suite/contracts';
 
 import { parseCheck, type LogSource } from '#core/servers/logs/scripts';
 import type { LogChunk } from '../seams';
-import { count, type Framed } from './frame';
+import { count, type Framed } from '#core/servers/frame';
 import type { CyclePlan, PlannedFile } from './plan';
 import type { DockerState, FileState, JournalState } from './types';
 import { CURSOR_PATTERN } from './values';

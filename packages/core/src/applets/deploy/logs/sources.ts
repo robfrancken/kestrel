@@ -1,9 +1,10 @@
 import { brand } from '@suite/brand';
-import type {
-  DeployLogSourceId,
-  DeployLogSourceKind,
-  DeployLogUnavailableReason,
-  DeployStrategy,
+import {
+  PHP_VERSION_PATTERN,
+  type DeployLogSourceId,
+  type DeployLogSourceKind,
+  type DeployLogUnavailableReason,
+  type DeployStrategy,
 } from '@suite/contracts';
 
 import { siteNames } from '#core/applets/deploy/changes/areas/site';
@@ -19,7 +20,6 @@ import type { UsableTarget } from '../targets';
 // areas/workers.ts).
 
 const exe = brand.executableName;
-const PHP_VERSION = /^\d{1,2}\.\d{1,2}$/;
 
 /** A deploy log: one of the shared kind of source, whose reason is that the environment has no site, or no PHP version. */
 export interface LogSource extends ServerLogSource<Extract<DeployLogUnavailableReason, 'noSite' | 'noPhp'>> {
@@ -53,7 +53,7 @@ export function logSources(target: Pick<UsableTarget, 'settings' | 'recipe'>): L
       kind: 'phpFpm',
       path: `/var/log/php${php}-fpm.log`,
       root: true,
-      reason: PHP_VERSION.test(php) ? null : 'noPhp',
+      reason: PHP_VERSION_PATTERN.test(php) ? null : 'noPhp',
     },
     ...workers.map((worker): LogSource => ({
       id: `worker:${worker.name}`,
