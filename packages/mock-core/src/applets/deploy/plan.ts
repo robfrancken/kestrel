@@ -35,7 +35,7 @@ export function prepareSteps(recipe: ResolvedRecipe): DeployPlanStep[] {
     builtIn('checkout', 'prepare'),
     builtIn('shared', 'prepare'),
     ...lines('build', recipe.build, 'prepare'),
-    // Every preview kind (Laravel's, Doctrine's, Prisma's: 2.65.0) runs as the pretend step.
+    // Every preview kind (Laravel's, Doctrine's, Prisma's: 2.66.0) runs as the pretend step.
     ...(recipe.migrate && recipe.migrate.preview !== 'none' ? [builtIn('pretend', 'prepare')] : []),
   ];
 }

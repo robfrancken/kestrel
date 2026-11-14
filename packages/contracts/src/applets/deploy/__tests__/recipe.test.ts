@@ -100,7 +100,7 @@ describe('the deploy recipe', () => {
     );
   });
 
-  // 2.65.0 (ROADMAP Planned): migration previews beyond Laravel's pretend mode.
+  // 2.66.0 (ROADMAP Planned): migration previews beyond Laravel's pretend mode.
   it('previews a Symfony app’s Doctrine migrations and Prisma’s, besides Laravel’s', () => {
     for (const [run, preview] of [
       ['php artisan migrate --force', 'laravel'],

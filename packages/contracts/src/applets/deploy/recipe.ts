@@ -14,7 +14,7 @@ export type DeployStrategy = 'releases' | 'script';
 
 /**
  * How the plan previews migrations, on the server in the new release: Laravel's pretend mode, Doctrine Migrations'
- * dry run (a Symfony app, 2.65.0), Prisma's own migration files with the ones not yet applied (2.65.0), or no preview.
+ * dry run (a Symfony app, 2.66.0), Prisma's own migration files with the ones not yet applied (2.66.0), or no preview.
  */
 export type DeployMigratePreview = 'laravel' | 'doctrine' | 'prisma' | 'none';
 
