@@ -8,7 +8,8 @@ const SWITCH = 'projects.switch';
 
 /**
  * Makes `projectId` the window's Project (null: No project) before `what` (its name, for the toast) is shown. Without
- * the projects feature there are no Projects to switch, so nothing happens.
+ * the projects feature there are no Projects to switch, so nothing happens. A Project that isn't there (removed, or an
+ * id nobody has) is no reason to leave this one: the window stays, says nothing, and what opens says what it can't find.
  */
 export async function switchProjectFirst(
   ctx: Pick<FeatureContext, 'core' | 'commands' | 'toasts' | 'i18n'>,
@@ -16,8 +17,9 @@ export async function switchProjectFirst(
   what: string,
 ): Promise<void> {
   if (!ctx.commands.exists(SWITCH)) return;
-  await ctx.commands.execute(SWITCH, { projectId });
   const project = projectId === null ? null : await ctx.core.projects.get({ projectId }).catch(() => null);
+  if (projectId !== null && project === null) return;
+  await ctx.commands.execute(SWITCH, { projectId });
   ctx.toasts.show({
     kind: 'info',
     title: project
