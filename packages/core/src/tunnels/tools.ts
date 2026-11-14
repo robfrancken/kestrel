@@ -22,7 +22,7 @@ import {
   which,
   type ToolFileSystem,
 } from '#core/util/which';
-import type { CloudPhase } from './errors';
+import { TOOL_SETTINGS, type CloudPhase } from './errors';
 import { cloudToolOnce } from './one-shot';
 
 export type { ToolFileSystem };
@@ -144,7 +144,6 @@ const TOOLS: Record<CloudTool, ToolInfo> = {
 
 /** The Azure CLI's module, run by its own interpreter: isolated (-I), no .pyc writes (-B), as a module (-m). */
 const AZ_PREFIX = ['-IBm', 'azure.cli'];
-const SETTINGS_PAGE = 'Settings → Connections';
 /** The first Session Manager plugin that takes the StartSession response in its environment, not argv (§3.2, Q13). */
 export const PLUGIN_ENV_VERSION = '1.2.536.0';
 const VERSION_TIMEOUT_MS = 5000;
@@ -255,7 +254,7 @@ const programUse = (found: CloudToolLaunch): ProgramUse => ({
 
 /** What to do about a missing tool. */
 function installHint(tool: CloudTool, platform: NodeJS.Platform): string {
-  const hint = `Install ${TOOLS[tool].install}, or set its path in ${SETTINGS_PAGE}.`;
+  const hint = `Install ${TOOLS[tool].install}, or set its path in ${TOOL_SETTINGS}.`;
   return tool === 'az' && platform === 'win32'
     ? withBrand(`${hint} {brand} runs the CLI's own python.exe, found two folders above its wbin\\az.cmd.`)
     : hint;
@@ -283,7 +282,7 @@ export async function ensureCloudTool(
       hint:
         refusal === null
           ? installHint(tool, ctx.search.platform)
-          : `${refusal} Fix its path in ${SETTINGS_PAGE}, or clear it to look on PATH.`,
+          : `${refusal} Fix its path in ${TOOL_SETTINGS}, or clear it to look on PATH.`,
       data: { phase: ctx.phase, tool },
     });
   }
