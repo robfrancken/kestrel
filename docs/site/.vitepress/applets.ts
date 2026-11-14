@@ -8,6 +8,8 @@ export const APPLET_SECTIONS: Partial<Record<BrandAppletId, { screenshot?: strin
   sites: {},
   review: {},
   deploy: {},
+  // Monitor applet design §5 (WP 16.8): its guide, before its screenshots.
+  monitor: {},
 };
 
 export const BUILT_APPLETS = Object.keys(APPLET_SECTIONS) as BrandAppletId[];
