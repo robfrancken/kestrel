@@ -12,8 +12,15 @@ KEY_FILE="$STATE_DIR/id_ed25519"
 PASSWORD_FILE="$STATE_DIR/root-password"
 CLOUD_INIT_FILE="$STATE_DIR/cloud-init.yaml"
 
-# The releases, each with its VM's name suffix.
+# The releases, each with its VM's name suffix. Server observability (item 6): with SUITE_VM_ROCKY_IMAGE set to a Rocky
+# Linux 9 GenericCloud image Multipass can launch (a URL, or a file:// path), a third VM, release rocky9, for the dnf
+# tests.
 RELEASES=("24.04" "26.04")
+[[ -z "${SUITE_VM_ROCKY_IMAGE:-}" ]] || RELEASES+=("rocky9")
+# Every VM a run may have launched, for down and status, whatever this shell's SUITE_VM_ROCKY_IMAGE.
+ALL_RELEASES=("24.04" "26.04" "rocky9")
+# Rocky's image has no ubuntu user, so its cloud-init sets root's password only.
+ROCKY_CLOUD_INIT_FILE="$STATE_DIR/cloud-init-rocky.yaml"
 
 die() {
   printf '%s\n' "$*" >&2
@@ -33,7 +40,7 @@ exe_name() {
   printf '%s\n' "$name"
 }
 
-# The VM for a release: <exe>-vm-2404, <exe>-vm-2604.
+# The VM for a release: <exe>-vm-2404, <exe>-vm-2604, <exe>-vm-rocky9.
 vm_name() {
   printf '%s-vm-%s\n' "$(exe_name)" "${1//./}"
 }

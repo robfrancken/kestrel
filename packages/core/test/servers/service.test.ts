@@ -369,6 +369,34 @@ describe('servers.test', () => {
     ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
   });
 
+  // 2.69.0 (brief 2026-11-14, B3): push-to-deploy writes a jump host login's line in that login's own session.
+  it('opens a session that ends at one of the jump hosts, signing in there with that hop’s own secrets', async () => {
+    const { service, ssh, store } = setup();
+    const hop = (host: string, user: string, auth: 'agent' | 'password') => ({
+      alias: null,
+      host,
+      port: 22,
+      user,
+      auth,
+      keyFile: null,
+    });
+    const jumpHosts = [hop('edge', 'a', 'agent'), hop('inner', 'b', 'password')];
+    const server = service.create(draft({ auth: 'agent', jumpHosts }));
+    store.serverSecrets.set(server.id, 'hopPassword:1', {
+      ciphertext: `enc:${PASSWORD}`,
+      backend: 'keychain',
+    });
+    const session = await service.openHop(server.id, 1, windowA);
+    await session.close();
+    const options = ssh.sessions[0]!.options;
+    expect(options.hops.map((h) => [h.host, h.user])).toEqual([
+      ['edge', 'a'],
+      ['inner', 'b'],
+    ]);
+    expect(await options.getSecret(1, 'password')).toBe(PASSWORD);
+    await expect(service.openHop(server.id, 2, windowA)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
+
   it('opens a session for applets that the caller closes', async () => {
     const { service, ssh } = setup();
     const server = service.create(draft({ auth: 'agent' }));

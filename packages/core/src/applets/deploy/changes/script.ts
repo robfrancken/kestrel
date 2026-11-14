@@ -17,6 +17,7 @@ import {
   type ServerOperation,
 } from '@suite/contracts';
 
+import { CHECK_UPDATE_AWK, NEVRA_PATTERN } from '#core/servers/dnf';
 import { checkMarker } from '#core/servers/frame';
 import { MONITOR_WATCH } from '#core/servers/monitor-watch';
 import { MONITOR_READ } from '#core/servers/root-reads';
@@ -193,6 +194,17 @@ export const PINS_PER_COMMAND = SERVER_ARGV_MAX - UPGRADE_ARGV.length;
 const PIN = new RegExp(
   `^${APT_PACKAGE_PATTERN.source.slice(1, -1)}=${MONITOR_PINNED_VERSION_PATTERN.source.slice(1, -1)}$`,
 );
+/**
+ * On the RHEL family, an upgrade's argv before its pins, each a NEVRA (apply.sh's job_dnf_check checks them first). No
+ * weak dependency comes in new: what installs is what the plan names, and the packages they require.
+ */
+export const DNF_UPGRADE_ARGV: readonly string[] = [
+  'dnf',
+  'upgrade',
+  '-y',
+  '--setopt=install_weak_deps=False',
+];
+export const DNF_PINS_PER_COMMAND = SERVER_ARGV_MAX - DNF_UPGRADE_ARGV.length;
 export const REBOOT_ARGV: readonly string[] = [
   'shutdown',
   '-r',
@@ -345,6 +357,13 @@ const SHAPES: ReadonlyMap<string, (args: readonly string[]) => boolean> = new Ma
       args.length > UPGRADE_ARGV.length - 1 &&
       same(args.slice(0, UPGRADE_ARGV.length - 1), UPGRADE_ARGV.slice(1)) &&
       args.slice(UPGRADE_ARGV.length - 1).every((pin) => PIN.test(pin)),
+  ],
+  [
+    'dnf',
+    (args) =>
+      args.length > DNF_UPGRADE_ARGV.length - 1 &&
+      same(args.slice(0, DNF_UPGRADE_ARGV.length - 1), DNF_UPGRADE_ARGV.slice(1)) &&
+      args.slice(DNF_UPGRADE_ARGV.length - 1).every((pin) => NEVRA_PATTERN.test(pin)),
   ],
   ['shutdown', (args) => same(args, REBOOT_ARGV.slice(1))],
   [
@@ -554,6 +573,15 @@ const pinsOf = (operations: readonly ServerOperation[]): string[] =>
     op.kind === 'command' && op.argv[0] === 'apt-get' ? op.argv.slice(UPGRADE_ARGV.length) : [],
   );
 
+/** Every NEVRA a dnf upgrade pins, in its commands' order. */
+const dnfPinsOf = (operations: readonly ServerOperation[]): string[] =>
+  operations.flatMap((op) =>
+    op.kind === 'command' && op.argv[0] === 'dnf' ? op.argv.slice(DNF_UPGRADE_ARGV.length) : [],
+  );
+
+/** An upgrade's program: apt's, or dnf's on the RHEL family. */
+const UPGRADES = new Set(['apt-get', 'dnf']);
+
 /**
  * An upgrade or a reboot is a change set of its own: an upgrade's are all `install` commands, which pin each package
  * once between them; a reboot is its one command.
@@ -562,10 +590,14 @@ function checkUpkeep(operations: readonly ServerOperation[]): void {
   const runs = (op: ServerOperation, program: string) => op.kind === 'command' && op.argv[0] === program;
   if (operations.some((op) => runs(op, 'shutdown')) && operations.length !== 1)
     throw new Error('A reboot is a change set of its own');
-  if (!operations.some((op) => runs(op, 'apt-get'))) return;
-  if (!operations.every((op) => runs(op, 'apt-get') && op.kind === 'command' && op.why === 'install'))
-    throw new Error('An upgrade is a change set of its own, of install commands');
-  const names = pinsOf(operations).map((pin) => pin.slice(0, pin.indexOf('=')));
+  const program = operations.find((op) => op.kind === 'command' && UPGRADES.has(op.argv[0] ?? ''));
+  if (program?.kind !== 'command') return;
+  if (!operations.every((op) => runs(op, program.argv[0]!) && op.kind === 'command' && op.why === 'install'))
+    throw new Error('An upgrade is a change set of its own, of install commands of one package manager');
+  const names = [
+    ...pinsOf(operations).map((pin) => pin.slice(0, pin.indexOf('='))),
+    ...dnfPinsOf(operations),
+  ];
   if (new Set(names).size !== names.length) throw new Error('An upgrade pins each package once');
 }
 
@@ -735,6 +767,7 @@ export function buildJobScript(input: JobScriptInput): { text: string; steps: Se
   });
   const packages = operations.find((op) => op.kind === 'packages');
   const pins = pinsOf(operations);
+  const dnfPins = dnfPinsOf(operations);
   const argv: string[] = [];
   const argvAt: Array<[number, string]> = [];
   for (const [index, op] of commands) {
@@ -808,6 +841,8 @@ export function buildJobScript(input: JobScriptInput): { text: string; steps: Se
     list('JOB_REMOVE', packages?.remove ?? []),
     list('JOB_SOURCES', packages?.sources ?? []),
     list('JOB_PINS', pins),
+    list('JOB_DNF_PINS', dnfPins),
+    assign('JOB_DNF_AWK', CHECK_UPDATE_AWK),
     list(
       'JOB_SECRETS',
       (input.secrets ?? []).map((secret) => secret.path),
@@ -848,7 +883,7 @@ export function buildJobScript(input: JobScriptInput): { text: string; steps: Se
     );
     return { text: jobText(input.jobId, assignments, body), steps };
   }
-  if (files.length > 0 || (input.secrets?.length ?? 0) > 0 || pins.length > 0) {
+  if (files.length > 0 || (input.secrets?.length ?? 0) > 0 || pins.length > 0 || dnfPins.length > 0) {
     steps.push('verify');
     body.push('job_verify');
   }
@@ -864,7 +899,7 @@ export function buildJobScript(input: JobScriptInput): { text: string; steps: Se
           ? `job_file ${index}`
           : op.kind === 'command' && op.why === 'link'
             ? `job_link ${index}`
-            : op.kind === 'command' && op.argv[0] === 'apt-get'
+            : op.kind === 'command' && UPGRADES.has(op.argv[0] ?? '')
               ? `job_upgrade ${index}`
               : `job_command ${index}`,
       );

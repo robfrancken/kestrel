@@ -279,10 +279,11 @@ export function createUpkeep(deps: UpkeepDeps): Upkeep {
           serverId,
         );
       const updates = updatesView(store);
-      if (request.area === 'updates' && updates !== null && updates.family !== 'apt')
+      // apt, or dnf on the RHEL family (server observability, item 6).
+      if (request.area === 'updates' && updates !== null && updates.family === 'unknown')
         refuse(
           'noApt',
-          `${server.name} isn’t an Ubuntu or Debian server: its updates are applied with its own tools`,
+          `${server.name} has neither apt nor dnf: its updates are applied with its own tools`,
           serverId,
         );
       if (request.area === 'restart') {

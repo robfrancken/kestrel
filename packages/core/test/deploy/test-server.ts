@@ -924,6 +924,11 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
         }
     },
 
+    // A jump host is a host of its own here: its push-to-deploy line is kept apart from the Server's (2.69.0).
+    openHop(serverId, hop, origin, signal) {
+      return this.open(`${serverId}~hop${hop}`, origin, signal);
+    },
+
     open(serverId) {
       const session: SshSession = {
         exec: (command) => {

@@ -578,6 +578,7 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
       store: core.store,
       protection,
       open: openServer,
+      openHop: (serverId, hop, origin, signal) => backend.openHop(serverId, hop, origin, signal),
       copySecret: async (secret, signal) => (await core.main.main.copySecret({ secret }, { signal })).copied,
       timeline: internals.timeline,
       logger: core.logger,
