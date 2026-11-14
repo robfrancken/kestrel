@@ -3,12 +3,13 @@ import { formatDeepLink } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 import { v7 as uuidv7 } from 'uuid';
 
+import { logPipeline } from '#core/logs';
 import { runtimeInternals } from '#core/runtime/internals';
 import { onLifecycle } from '#core/runtime/lifecycle';
 import { resolveServerApps } from '#core/servers/server-apps';
 import type { CoreServices } from '#core/services';
 import { monitorApi, type MonitorApi } from './api';
-import { logPipeline, monitorRemote, setMonitorRemote } from './parts';
+import { monitorRemote, setMonitorRemote } from './parts';
 import { createMonitorRemote } from './remote/remote';
 import { createMonitorService } from './service';
 
@@ -41,7 +42,7 @@ export function monitorService(core: CoreServices): MonitorApi {
         return null;
       }
     },
-    parts: () => ({ remote: monitorRemote(), pipeline: logPipeline() }),
+    parts: () => ({ remote: monitorRemote(), pipeline: logPipeline }),
     apps: (serverId) => resolveServerApps(core, serverId),
     now: () => Date.now(),
     random: Math.random,

@@ -6,7 +6,8 @@ import type { MonitorServerPrefs } from '#core/store/types';
 import { healthSample, type HealthCounters } from './health';
 import type { RuleFacts } from './rules';
 import type { CheckKind } from './scheduler';
-import type { AccessRead, LogChunk, LogPipeline, MonitorRemote, ParsedEntry, ParserCarry } from './seams';
+import type { LogPipeline, ParsedEntry, ParserCarry } from '#core/logs';
+import type { AccessRead, LogChunk, MonitorRemote } from './seams';
 import type { DiscoveredLogSource, ErrorSighting, MonitorStore, NewLogEntry, StoredLogSource } from './store';
 
 // Monitor applet design §4.4–§4.5: one Server's checks over one session. Each reads through the remote, parses log
@@ -162,15 +163,7 @@ export async function runChecks(rt: ServerRuntime, input: CheckInput, deps: Chec
     );
     const now = deps.now();
     const byId = new Map(sources.map((s) => [s.id, s]));
-    const parsed = await parseChunks(
-      rt,
-      read.chunks,
-      byId,
-      read.health.offsetMinutes,
-      read.health.serverTime,
-      settings,
-      deps,
-    );
+    const parsed = await parseChunks(rt, read.chunks, byId, read.health.offsetMinutes, settings, deps);
     const sample = kinds.has('cycle') ? healthSample(read.health, rt.counters) : null;
 
     const newGroups: NonNullable<CheckFacts['errors']>['newGroups'][number][] = [];
@@ -264,36 +257,56 @@ async function parseChunks(
   chunks: readonly LogChunk[],
   sources: ReadonlyMap<string, StoredLogSource>,
   offsetMinutes: number,
-  serverTime: number,
   settings: Settings,
   deps: CheckDeps,
 ): Promise<Parsed> {
   const parsed: Parsed = { entries: [], errors: [], metrics: [], logins: [] };
   const now = deps.now();
-  const year = new Date(serverTime).getUTCFullYear();
+  const readAt = new Date(now).toISOString();
   const keep = settings['monitor.logs.accessLines'];
-  for (const chunk of chunks) {
+  // A source with an entry still open and nothing new this cycle: an empty text ends the entry (logs/types.ts).
+  const quiet = [...rt.carries.entries()]
+    .filter(([id, carry]) => carry !== null && !chunks.some((c) => c.sourceId === id))
+    .map(([sourceId]): LogChunk => ({
+      sourceId,
+      text: '',
+      cursor: undefined,
+      skippedBytes: 0,
+      backfill: false,
+    }));
+  for (const chunk of [...chunks, ...quiet]) {
     const source = sources.get(chunk.sourceId);
-    if (!source) continue;
+    if (!source) {
+      rt.carries.delete(chunk.sourceId);
+      continue;
+    }
     const appRoot = rt.appRoots.get(source.id) ?? null;
     const http = { requests: 0, c4: 0, c5: 0, seconds: [] as number[] };
     let carry = rt.carries.get(source.id) ?? null;
-    for (const text of slices(chunk.text, SLICE_LINES)) {
-      const result = deps.pipeline.parse(source.kind, text, carry, { year, offsetMinutes, appRoot });
+    for (const text of chunk.text === '' ? [''] : slices(chunk.text, SLICE_LINES)) {
+      const result = deps.pipeline.parse(source.kind, text, carry, {
+        readAt,
+        offsetMinutes,
+        appRoot,
+        image: null,
+      });
       carry = result.carry;
       for (const raw of result.entries) {
         const entry = deps.pipeline.redact(raw, source.kind);
-        if (entry.http) {
+        if (entry.access) {
           http.requests += 1;
-          if (entry.http.status >= 500) http.c5 += 1;
-          else if (entry.http.status >= 400) http.c4 += 1;
-          if (entry.http.seconds !== null) http.seconds.push(entry.http.seconds);
+          if (entry.access.status >= 500) http.c5 += 1;
+          else if (entry.access.status >= 400) http.c4 += 1;
+          if (entry.access.seconds !== null) http.seconds.push(entry.access.seconds);
           if (!storesAccessLine(entry, keep)) continue;
         }
-        if (entry.login?.accepted) parsed.logins.push({ ...entry.login, at: entry.at ?? now });
+        const at = Date.parse(entry.at);
+        const when = Number.isNaN(at) ? now : at;
+        if (entry.ssh?.outcome === 'accepted')
+          parsed.logins.push({ user: entry.ssh.user, address: entry.ssh.address, at: when });
         const stored: NewLogEntry = {
-          at: entry.at ?? now,
-          approx: entry.at === null,
+          at: when,
+          approx: entry.approx || Number.isNaN(at),
           sourceId: source.id,
           level: entry.level,
           message: entry.message,
@@ -302,7 +315,7 @@ async function parseChunks(
           release: null,
         };
         parsed.entries.push(stored);
-        const fingerprinted = entry.level >= 4 || (entry.http?.status ?? 0) >= 500;
+        const fingerprinted = entry.level >= 4 || (entry.access?.status ?? 0) >= 500;
         const fingerprint = fingerprinted ? deps.pipeline.fingerprint(entry, source.kind, appRoot) : null;
         if (fingerprint) {
           stored.release = fingerprint.release;
@@ -350,7 +363,7 @@ async function parseChunks(
 
 /** monitor.logs.accessLines (D5): which access lines are stored; every line still counts in the metrics. */
 function storesAccessLine(entry: ParsedEntry, keep: Settings['monitor.logs.accessLines']): boolean {
-  const status = entry.http?.status ?? 0;
+  const status = entry.access?.status ?? 0;
   if (keep === 'all') return true;
   if (keep === '4xx') return status >= 400;
   if (keep === 'errors') return status >= 500;

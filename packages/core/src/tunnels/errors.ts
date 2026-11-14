@@ -23,7 +23,8 @@ export interface CloudFailureContext {
 /** The end of stderr kept as the detail, in characters. */
 const DETAIL_LENGTH = 2048;
 
-const SETTINGS = 'Settings → Connections';
+/** Where a cloud tool's path is set: the settings' own words, in every hint that sends you there. */
+export const TOOL_SETTINGS = 'Settings → Cloud tools';
 
 type Hint = string | ((context: CloudFailureContext) => string);
 
@@ -101,7 +102,7 @@ const AWS_ROWS: Row[] = [
   {
     patterns: [/SessionManagerPlugin is not found/i],
     reason: 'toolMissing',
-    hint: `Install the Session Manager plugin, or set its path in ${SETTINGS}.`,
+    hint: `Install the Session Manager plugin, or set its path in ${TOOL_SETTINGS}.`,
   },
   { patterns: [/bind: address already in use/i], reason: 'portInUse', hint: PORT_IN_USE },
 ];

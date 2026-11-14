@@ -13,6 +13,7 @@ import type { OriginPort } from '@suite/rpc';
 import type { SshSession } from '@suite/ssh';
 
 import { createThrottle, type Throttle } from '#core/jobs/throttle';
+import type { LogPipeline } from '#core/logs';
 import type { NotificationInput } from '#core/notifications/service';
 import type { ServerApp } from '#core/servers/server-apps';
 import type { EventBus, Logger } from '#core/services';
@@ -21,7 +22,7 @@ import { createAlerts, type AlertNotice, type Alerts } from './alerts';
 import { runChecks, type ServerRuntime } from './checks';
 import { evaluateRules, type RuleFacts } from './rules';
 import { createScheduler, type CheckKind, type CheckOutcome, type Scheduler } from './scheduler';
-import type { LogPipeline, MonitorRemote } from './seams';
+import type { MonitorRemote } from './seams';
 import { openMonitorStore, removeMonitorServerDir } from './store';
 import { serverView, type RuntimeStatus } from './views';
 

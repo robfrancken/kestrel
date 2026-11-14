@@ -10,7 +10,7 @@ import type {
 } from '@suite/contracts';
 
 import type { AreaInput, AreaPlan } from '#core/applets/deploy/changes/area';
-import type { FirewallRead } from '../firewall';
+import type { FirewallRead } from '#core/servers/firewall-read';
 import { parseManaged } from '#core/applets/deploy/changes/header';
 import type { LiveFile } from '#core/applets/deploy/changes/read';
 

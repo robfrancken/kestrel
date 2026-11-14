@@ -5,9 +5,9 @@ import path from 'node:path';
 import { defaultSettings, type Settings } from '@suite/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import type { LogPipeline, ParsedEntry } from '#core/logs';
 import { defaultMonitorPrefs } from '#core/store/monitor-prefs';
 import { runChecks, type CheckDeps, type ServerRuntime } from '../checks';
-import type { LogPipeline, ParsedEntry } from '../seams';
 import { openMonitorStore } from '../store';
 import { discovery, fakeRemote, fakeSession, type FakeRemote } from './fakes';
 
@@ -24,23 +24,31 @@ const pipeline: LogPipeline = {
       .split('\n')
       .filter((line) => line !== '')
       .map((line): ParsedEntry => {
-        const [first, second, third] = line.split(' ');
+        const [first = '', second = '', third = ''] = line.split(' ');
+        const base = {
+          at: new Date(T0).toISOString(),
+          approx: false,
+          detail: null,
+          unit: null,
+          message: line,
+        };
         if (first === 'login')
           return {
-            at: T0,
+            ...base,
             level: 1,
-            message: line,
-            detail: null,
-            login: { user: second!, address: third!, accepted: true },
+            ssh: { outcome: 'accepted', user: second, address: third, method: 'publickey' },
           };
         const status = Number(first);
-        return {
-          at: T0,
-          level: status >= 500 ? 4 : 1,
-          message: line,
-          detail: null,
-          http: { status, seconds: Number(second) },
+        const access = {
+          address: '203.0.113.9',
+          method: 'GET',
+          path: '/',
+          status,
+          bytes: null,
+          referer: null,
+          agent: null,
         };
+        return { ...base, level: status >= 500 ? 4 : 1, access: { ...access, seconds: Number(second) } };
       }),
     carry: null,
   }),

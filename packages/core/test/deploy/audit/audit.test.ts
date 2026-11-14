@@ -8,7 +8,7 @@ import type { SshExecResult, SshSession } from '@suite/ssh';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createServerAudits } from '#core/applets/deploy/audit/audit';
-import { FIREWALL_READ_HEADER } from '#core/applets/deploy/changes/areas/firewall';
+import { FIREWALL_READ_HEADER } from '#core/servers/firewall-read';
 import { AUDIT_HEADER } from '#core/servers/audit';
 import { PROBE_HEADER } from '#core/servers/probe';
 import { createMemoryStore } from '#core/store/memory';

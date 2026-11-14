@@ -279,7 +279,7 @@ describe('ensureCloudTool', () => {
     ).rejects.toMatchObject({
       code: 'TOOL_NOT_FOUND',
       message: 'The Session Manager plugin was not found',
-      hint: 'Install the Session Manager plugin, or set its path in Settings → Connections.',
+      hint: 'Install the Session Manager plugin, or set its path in Settings → Cloud tools.',
       data: { phase: 'tunnel', tool: 'sessionManagerPlugin' },
     });
     await expect(

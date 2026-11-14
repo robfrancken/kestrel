@@ -1,6 +1,7 @@
 import { withBrand } from '@suite/brand';
 import type { ServerPrivilege } from '@suite/contracts';
 
+import type { RootPrivilege } from '#core/servers/probe';
 import { refusal } from '../refusals';
 
 // What needs root (deploy Phase 2 plan §3.3, D8): each privileged command runs as `sudo -n -- <argv>`, or as it is when
@@ -8,8 +9,7 @@ import { refusal } from '../refusals';
 // sudo, every change set refuses `sudoRequired` before it plans anything. No method, prompt or record carries a sudo
 // password.
 
-/** The privileges a change set can run with. */
-export type RootPrivilege = Extract<ServerPrivilege, 'root' | 'sudo'>;
+export type { RootPrivilege };
 
 /** What to do about a user without root or passwordless sudo: the sudoers line to add. */
 export const sudoRequiredHint = (user: string): string =>

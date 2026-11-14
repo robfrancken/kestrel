@@ -3,16 +3,8 @@ import { createHash } from 'node:crypto';
 import { suiteError, type MonitorLogKind, type ServerDraft } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
-import type {
-  AccessRead,
-  CycleRead,
-  DiscoveryRead,
-  HealthRead,
-  LogPipeline,
-  MonitorRemote,
-  ParsedEntry,
-  UpdatesRead,
-} from '../seams';
+import type { LogPipeline, ParsedEntry } from '#core/logs';
+import type { AccessRead, CycleRead, DiscoveryRead, HealthRead, MonitorRemote, UpdatesRead } from '../seams';
 
 // Fakes of the §7 seams for the service's tests: a remote whose reads the test sets, and a pipeline that reads one
 // entry per line, `ERROR` lines at level 4, and fingerprints by the line's words.
@@ -158,10 +150,12 @@ export const fakePipeline: LogPipeline = {
       .split('\n')
       .filter((line) => line.trim() !== '')
       .map((line): ParsedEntry => ({
-        at: null,
+        at: new Date().toISOString(),
+        approx: true,
         level: line.startsWith('ERROR') ? 4 : 1,
         message: line,
         detail: null,
+        unit: null,
       })),
     carry: null,
   }),

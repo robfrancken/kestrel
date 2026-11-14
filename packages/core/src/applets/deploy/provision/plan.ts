@@ -46,9 +46,10 @@ import {
   type ServerBinding,
   type ServerChanges,
 } from '../changes/plan';
-import { emptyFirewallRead, readFirewall } from '../changes/areas/firewall';
+import { emptyFirewallRead } from '../changes/areas/firewall';
 import { refuseSystemAccount } from '../changes/areas/provision/user';
-import { parseSshConnection } from '../changes/guard';
+import { parseSshConnection } from '#core/servers/addresses';
+import { readFirewall } from '#core/servers/firewall-read';
 import { readServer, type LiveFile } from '../changes/read';
 import { UNIX_NAME } from '../changes/templates';
 import { rungFor, serverContext } from '../changes/rung';
