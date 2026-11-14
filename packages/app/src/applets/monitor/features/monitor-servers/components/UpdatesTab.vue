@@ -51,12 +51,20 @@ const upToDate = computed(
 );
 const DATE = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
 
-async function copyCommand(): Promise<void> {
-  const command = updates.value?.copyCommand;
-  if (!command) return;
+async function copy(command: string): Promise<void> {
   await ctx.platform.clipboard.writeText(command);
   ctx.toasts.show({ kind: 'success', title: t('monitor.updates.copied') });
 }
+async function copyCommand(): Promise<void> {
+  const command = updates.value?.copyCommand;
+  if (command) await copy(command);
+}
+/**
+ * needrestart below 3.8 without the distro's fix (CVE-2024-48990) isn't run as root, so the old libraries go unread
+ * (access gap `needrestartOld`): upgrading it from the distro's archive installs the fixed build.
+ */
+const needrestartOld = computed(() => props.server.access.gaps.some((gap) => gap.gap === 'needrestartOld'));
+const NEEDRESTART_FIX = 'sudo apt-get install --only-upgrade needrestart';
 /** Automatic updates are {applet.deploy}'s to set up: its Provision tab, with the module ticked (§5.3). */
 const turnOnAutomatic = (): void =>
   void ctx.commands
@@ -229,7 +237,26 @@ const waited = (update: MonitorPendingUpdate): string => {
           {{ t('monitor.updates.oldLibraries')
           }}<span class="text-text-3 ml-1.5 font-normal">{{ updates.needsRestart.services.length }}</span>
         </h2>
-        <p v-if="!updates.needsRestart.checked" class="text-text-2 m-0 text-sm">
+        <template v-if="needrestartOld">
+          <p class="text-text-2 m-0 text-sm" data-testid="monitor.updates.needrestartOld">
+            {{ t('monitor.updates.needrestartOld') }}
+          </p>
+          <div v-if="updates.family === 'apt'" class="mt-2 flex items-center gap-2">
+            <code
+              class="bg-neutral-soft text-text min-w-0 flex-1 truncate rounded-[8px] px-2.5 py-1.5 font-mono text-xs"
+              translate="no"
+              >{{ NEEDRESTART_FIX }}</code
+            >
+            <CommonButton
+              variant="secondary"
+              size="sm"
+              data-testid="monitor.updates.copyNeedrestartFix"
+              @click="copy(NEEDRESTART_FIX)"
+              ><Copy aria-hidden="true" />{{ t('monitor.updates.copyCommand') }}</CommonButton
+            >
+          </div>
+        </template>
+        <p v-else-if="!updates.needsRestart.checked" class="text-text-2 m-0 text-sm">
           {{ t('monitor.updates.needrestartMissing') }}
         </p>
         <p v-else-if="updates.needsRestart.services.length === 0" class="text-text-2 m-0 text-sm">

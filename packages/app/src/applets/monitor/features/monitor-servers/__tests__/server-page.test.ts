@@ -13,6 +13,7 @@ import {
   waitFor,
   type TestApp,
 } from '#app/applets/monitor/__tests__/helpers';
+import { useMonitorServerStore } from '../stores/server';
 
 // Monitor applet design §5.3 (WP 16.7; boards PulsarHealth to PulsarUpdates): a watched server's page on the mock's
 // monitor scenarios.
@@ -137,6 +138,23 @@ describe('a watched server’s page', () => {
     await waitFor('monitor.overview');
     await until(() => byTestId(`monitor.overview.server.${SERVERS.web1}`) === null);
     expect(await alertsOfWeb1()).toEqual([]);
+  });
+
+  it('names a needrestart too old to run as root, and How to fix leads to its upgrade on Updates', async () => {
+    app = await mountMonitor();
+    // db-1 is healthy: nothing firing, so the strip names its first access gap (contract 2.62.0).
+    await openServer(app, SERVERS.db1);
+    const store = useMonitorServerStore();
+    const detail = store.detail!;
+    store.detail = {
+      ...detail,
+      access: { ...detail.access, gaps: [{ gap: 'needrestartOld', affects: ['updates'] }] },
+    };
+    await until(() => textOf('monitor.server.notice').includes('needrestart is older than 3.8'));
+    await click('monitor.server.notice.action');
+    await waitFor('monitor.updates.needrestartOld');
+    expect(textOf('monitor.updates.restart')).toContain('sudo apt-get install --only-upgrade needrestart');
+    expect(byTestId('monitor.updates.copyNeedrestartFix')).not.toBeNull();
   });
 
   it('a server that needs signing in says it is only checked while you are here', async () => {

@@ -171,6 +171,29 @@ describe('the vulnerability service', () => {
     expect(asked).toEqual([[GUZZLE], [GUZZLE, OPENSSL]]);
   });
 
+  it('lets a key no target needs any more age out, and never sends one again once it is private', async () => {
+    const HOUR = 3_600_000;
+    await service.match({ serverId: SERVER }, [scanned(GUZZLE, 'backend', COMPOSER_FILE)], {}, signal);
+    now += 25 * HOUR;
+    // Guzzle goes along to cover OpenSSL, without its stamp renewed.
+    await service.match({ serverId: LONE }, [scanned(OPENSSL)], facts, signal);
+    now += 24 * HOUR;
+    await service.match({ serverId: LONE }, [scanned(OPENSSL)], facts, signal);
+    expect(asked).toEqual([[GUZZLE], [GUZZLE, OPENSSL], [OPENSSL]]);
+
+    asked.length = 0;
+    await service.match({ serverId: SERVER }, [scanned(GUZZLE, 'backend', COMPOSER_FILE)], {}, signal);
+    await service.match(
+      { serverId: SERVER },
+      [{ ...scanned(GUZZLE, 'backend', COMPOSER_FILE), private: true }],
+      {},
+      signal,
+    );
+    now += 25 * HOUR;
+    await service.match({ serverId: LONE }, [scanned(OPENSSL)], facts, signal);
+    expect(asked).toEqual([[GUZZLE, OPENSSL], [OPENSSL]]);
+  });
+
   it('matches a scan’s inventory with the target’s facts, and marks its packages checked', async () => {
     const items = server.map((p) => ({
       ...p.package,

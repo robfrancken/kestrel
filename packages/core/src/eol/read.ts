@@ -184,7 +184,9 @@ export function parseEolRead(output: string, marker: string): EolRead {
   const rowsOf = (key: string): string[][] => rows.get(key) ?? [];
 
   const [id = '', release = ''] = rowsOf('os')[0] ?? [];
-  const osProduct = EOL_OS_PRODUCTS[unquote(id)];
+  // Own keys only, for each name the server sends (security review: `constructor`).
+  const osId = unquote(id);
+  const osProduct = Object.hasOwn(EOL_OS_PRODUCTS, osId) ? EOL_OS_PRODUCTS[osId] : undefined;
   const osVersion = unquote(release);
   const os: InstalledProduct | null =
     osProduct !== undefined && EOL_VERSION.test(osVersion)
@@ -210,7 +212,7 @@ export function parseEolRead(output: string, marker: string): EolRead {
     }
   }
   for (const [name = '', version = '', vendor = ''] of rowsOf('rpm')) {
-    const product = RPM_PACKAGES[name];
+    const product = Object.hasOwn(RPM_PACKAGES, name) ? RPM_PACKAGES[name] : undefined;
     const upstream = upstreamVersion(version);
     if (product !== undefined && upstream !== null)
       add({ product, version: upstream, origin: rpmOrigin(vendor) });
@@ -218,7 +220,7 @@ export function parseEolRead(output: string, marker: string): EolRead {
   // A runtime on PATH that no package installed (or another version than the package's) was built or unpacked by
   // hand: it follows upstream.
   for (const [name = '', line = ''] of rowsOf('bin')) {
-    const binary = BINARIES[name];
+    const binary = Object.hasOwn(BINARIES, name) ? BINARIES[name] : undefined;
     const version = binary?.pattern.exec(line)?.[1];
     if (binary === undefined || version === undefined) continue;
     if (!installed.some((item) => item.product === binary.product && item.version === version))

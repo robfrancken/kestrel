@@ -109,7 +109,7 @@ export function createStateStore(db: Database.Database): StateStore {
   const clearUpdates = db.prepare('DELETE FROM updates_pending');
   const putUpdate = db.prepare(
     `INSERT INTO updates_pending (name, from_version, to_version, security, origin, phased, first_seen)
-     VALUES (@name, @from, @to, @security, @origin, @phased, @firstSeen)`,
+     VALUES (@name, @from, @to, @security, @origin, @phased, @firstSeen) ON CONFLICT (name) DO NOTHING`,
   );
   const putFact = db.prepare<[string, string, number]>(
     `INSERT INTO facts (key, value_json, at) VALUES (?, ?, ?)

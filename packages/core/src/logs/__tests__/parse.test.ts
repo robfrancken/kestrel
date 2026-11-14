@@ -20,6 +20,19 @@ function one(kind: MonitorLogKind, line: string, ctx: ParseContext = CTX): Parse
   return entries[0]!;
 }
 
+describe('a level named in the line (security review)', () => {
+  it('reads only real level names: `level=constructor` from a login attempt is an ordinary level', () => {
+    for (const [kind, line] of [
+      [
+        'auth',
+        'Nov 14 10:00:00 web-1 sshd[812]: Connection closed by invalid user level=constructor 203.0.113.9 port 22 [preauth]',
+      ],
+      ['generic', 'worker started level=__proto__ pid=7'],
+    ] as const)
+      expect(typeof one(kind, line).level, kind).toBe('number');
+  });
+});
+
 describe('nginx', () => {
   it('reads a combined access line with its request time; 5xx is an error, 4xx a warning', () => {
     const entry = one(

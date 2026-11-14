@@ -1,3 +1,4 @@
+import { MONITOR_PENDING_MAX } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { parseHealth } from '../health';
@@ -329,5 +330,36 @@ describe('updates', () => {
     // dnf exits 1 without the needs-restarting plugin too: no reboot without its own words.
     const noPlugin = parseUpdates(framed([frame('dnf.status', 0), frame('nrr.status', 1)]), 'dnf');
     expect(noPlugin.kernel.rebootRequired).toBe(false);
+  });
+
+  it('lists a multilib package once, and no name that starts with a dash (security review)', () => {
+    const read = parseUpdates(
+      framed([
+        frame('dnf', 'glibc.i686                 2.34-125.el9_5.8          baseos'),
+        frame('dnf', 'glibc.x86_64               2.34-125.el9_5.8          baseos'),
+        frame('dnf', '--nogpgcheck.noarch        1.0-1                     evil'),
+        frame('dnf.status', 100),
+        frame('sec', 'RLSA-2026:1 Important/Sec. --nogpgcheck-1.0-1.noarch'),
+      ]),
+      'dnf',
+    );
+    expect(read.pending.map((p) => p.name)).toEqual(['glibc']);
+    expect(read.copyCommand ?? '').not.toContain('--nogpgcheck');
+  });
+
+  it('keeps apt’s phased list to the cap, each name once, linear in a hostile list (security review)', () => {
+    const names = Array.from({ length: 20_000 }, (_, i) => `p${i}`);
+    const started = performance.now();
+    const read = parseUpdates(
+      framed([
+        frame('apt', 'The following upgrades have been deferred due to phasing:'),
+        frame('apt', `  ${names.join(' ')} p0 p1`),
+        frame('apt.status', 0),
+      ]),
+      'apt',
+    );
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(read.pending.length).toBe(MONITOR_PENDING_MAX);
+    expect(new Set(read.pending.map((p) => p.name)).size).toBe(MONITOR_PENDING_MAX);
   });
 });
