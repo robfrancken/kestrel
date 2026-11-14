@@ -4,7 +4,7 @@ import { MANAGED_RUNTIME_KINDS } from '../managed';
 import { SITES_METHODS } from '../methods';
 import { BucketNameSchema, NativeEntitySchema, NewBucketNameSchema } from '../native';
 import {
-  LOCAL_S3_CREDENTIALS,
+  LOCAL_S3_REGION,
   NATIVE_SERVICE_ID_PATTERN,
   NATIVE_SERVICE_KINDS,
   SERVICE_KINDS,
@@ -13,8 +13,8 @@ import {
 import { SITES_REASONS } from '../sites';
 
 // S3-compatible storage as a service (brief 2026-11-14, B8; 2.76.0): kind `s3`, from RustFS, natively where it has a
-// build and as a generated Compose service otherwise; a fixed, public local key pair the .env lines may show; buckets
-// as the service's entities.
+// build and as a generated Compose service otherwise; buckets as the service's entities. 2.78.0: a key pair per
+// computer instead of a public one, its secret a hidden .env line whose Copy goes through the core to main.
 
 const ENTITY_METHODS = [
   'sites.native.entities.list',
@@ -32,13 +32,27 @@ describe('the s3 service kind', () => {
     expect(NATIVE_SERVICE_ID_PATTERN.test('s3')).toBe(false);
   });
 
-  it('shows the public local secret access key in its .env lines, and no other secret', () => {
-    const line = (key: string, value: string) => ServiceEnvLineSchema.safeParse({ key, value }).success;
-    expect(line('AWS_ACCESS_KEY_ID', LOCAL_S3_CREDENTIALS.accessKeyId)).toBe(true);
-    expect(line('AWS_SECRET_ACCESS_KEY', LOCAL_S3_CREDENTIALS.secretAccessKey)).toBe(true);
-    expect(line('AWS_SECRET_ACCESS_KEY', 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY')).toBe(false);
-    expect(line('DB_PASSWORD', LOCAL_S3_CREDENTIALS.secretAccessKey)).toBe(false);
-    expect(line('AWS_SECRET_ACCESS_KEY', '')).toBe(true);
+  it('shows its access key id, never its secret key: that line is hidden and comes empty (2.78.0)', () => {
+    const line = (value: object) => ServiceEnvLineSchema.safeParse(value).success;
+    expect(line({ key: 'AWS_ACCESS_KEY_ID', value: 'AKLOCALS3ABCDEFGHIJK' })).toBe(true);
+    expect(line({ key: 'AWS_DEFAULT_REGION', value: LOCAL_S3_REGION })).toBe(true);
+    expect(line({ key: 'AWS_SECRET_ACCESS_KEY', value: '', hidden: true })).toBe(true);
+    // 2.76.0's public value is a secret like any other now.
+    expect(line({ key: 'AWS_SECRET_ACCESS_KEY', value: 'rustfsadmin' })).toBe(false);
+    expect(line({ key: 'AWS_SECRET_ACCESS_KEY', value: 'x'.repeat(40), hidden: true })).toBe(false);
+    expect(line({ key: 'AWS_BUCKET', value: 'shop', hidden: false })).toBe(false);
+  });
+
+  it('copies lines through the core, which fills the hidden ones and hands the text to main (2.78.0)', () => {
+    const copy = SITES_METHODS['sites.services.copyEnv'];
+    expect(copy.impl).toBe('13.25');
+    const lines = [
+      { key: 'AWS_ACCESS_KEY_ID', value: 'AKLOCALS3ABCDEFGHIJK' },
+      { key: 'AWS_SECRET_ACCESS_KEY', value: '', hidden: true },
+    ];
+    expect(copy.params.safeParse({ lines }).success).toBe(true);
+    expect(copy.params.safeParse({ lines: [] }).success).toBe(false);
+    expect(copy.result.safeParse({ copied: true }).success).toBe(true);
   });
 });
 

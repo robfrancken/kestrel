@@ -19,6 +19,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { draftRecord } from '#core/applets/sites/records';
 import { GENERATED_IMAGES, readGenerated } from '#core/applets/sites/services/generate';
+import { envLines } from '#core/applets/sites/services/env-lines';
 import { sitesServices, type ServicesDeps } from '#core/applets/sites/services/service';
 import type { SiteRecord } from '#core/store/types';
 import { CONFIG_HELP, fakeDocker, readyDocker, type FakeAnswer } from './fakes/docker';
@@ -209,28 +210,20 @@ describe('sites.services.add', () => {
     );
   });
 
-  it('writes S3 storage as RustFS by digest, its console same-origin only, and shows the public local pair (B8)', async () => {
-    const { file, services } = setup();
-    const added = await services.add('site-1', ['s3'], origin, signal);
-    const text = readFileSync(file, 'utf8');
+  it('refuses S3 storage until the core makes its key pair (WP 13.25), and writes nothing (B8, 2.78.0)', async () => {
+    const { file, approve, services } = setup();
+    await expect(services.add('site-1', ['s3'], origin, signal)).rejects.toMatchObject({
+      code: 'UNSUPPORTED',
+    });
+    expect(approve).not.toHaveBeenCalled();
+    expect(existsSync(file)).toBe(false);
     expect(GENERATED_IMAGES.s3).toMatch(/^rustfs\/rustfs:1\.0\.5@sha256:[0-9a-f]{64}$/);
-    expect(text).toContain(
-      `  "s3": { "image": "${GENERATED_IMAGES.s3}", "environment": { "RUSTFS_ACCESS_KEY": "rustfsadmin", "RUSTFS_SECRET_KEY": "rustfsadmin", "RUSTFS_CHECK_UPDATE": "false", "RUSTFS_CONSOLE_CORS_ALLOWED_ORIGINS": "" }, "ports": ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"], "volumes": ["s3:/data"] }`,
-    );
-    expect(text).not.toContain(DOT_ENV_SECRET);
-    expect(readGenerated(text)).toEqual([
-      {
-        kind: 's3',
-        ports: [
-          { published: 9000, target: 9000 },
-          { published: 9001, target: 9001 },
-        ],
-        database: null,
-      },
-    ]);
-    expect(added.env).toEqual([
-      { key: 'AWS_ACCESS_KEY_ID', value: 'rustfsadmin' },
-      { key: 'AWS_SECRET_ACCESS_KEY', value: 'rustfsadmin' },
+  });
+
+  it('shows S3’s access key id and hides its secret key, which never leaves the core (B8, 2.78.0)', () => {
+    expect(envLines('s3', 9000, null, 'AKLOCALS3ABCDEFGHIJK')).toEqual([
+      { key: 'AWS_ACCESS_KEY_ID', value: 'AKLOCALS3ABCDEFGHIJK' },
+      { key: 'AWS_SECRET_ACCESS_KEY', value: '', hidden: true },
       { key: 'AWS_DEFAULT_REGION', value: 'us-east-1' },
       { key: 'AWS_BUCKET', value: '' },
       { key: 'AWS_ENDPOINT', value: 'http://127.0.0.1:9000' },

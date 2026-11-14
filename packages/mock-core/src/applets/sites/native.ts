@@ -1,9 +1,10 @@
 import { brand } from '@suite/brand';
 import {
-  LOCAL_S3_CREDENTIALS,
+  LOCAL_S3_REGION,
   suiteError,
   type NativeService,
   type NativeServiceKind,
+  type ServiceEnvLine,
   type SiteServiceNative,
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
@@ -74,17 +75,33 @@ function definitionOf(id: string): Definition {
   return definition;
 }
 
-/** An S3 service's `.env` lines, native or generated (B8): the public local pair, and a bucket for the user to fill. */
-export const s3EnvLines = (port: number): { key: string; value: string }[] => [
-  { key: 'AWS_ACCESS_KEY_ID', value: LOCAL_S3_CREDENTIALS.accessKeyId },
-  { key: 'AWS_SECRET_ACCESS_KEY', value: LOCAL_S3_CREDENTIALS.secretAccessKey },
-  { key: 'AWS_DEFAULT_REGION', value: LOCAL_S3_CREDENTIALS.region },
+/** The access key id of the mock's own local S3 pair (B8, 2.78.0): the core makes one per computer. */
+const MOCK_S3_ACCESS_KEY_ID = 'AKMOCKLOCALS3KEY0001';
+
+/**
+ * An S3 service's `.env` lines, native or generated (B8): this computer's access key id, its secret key as a hidden
+ * line, and a bucket for the user to fill.
+ */
+export const s3EnvLines = (port: number): ServiceEnvLine[] => [
+  { key: 'AWS_ACCESS_KEY_ID', value: MOCK_S3_ACCESS_KEY_ID },
+  { key: 'AWS_SECRET_ACCESS_KEY', value: '', hidden: true },
+  { key: 'AWS_DEFAULT_REGION', value: LOCAL_S3_REGION },
   { key: 'AWS_BUCKET', value: '' },
   { key: 'AWS_ENDPOINT', value: `http://127.0.0.1:${port}` },
   { key: 'AWS_USE_PATH_STYLE_ENDPOINT', value: 'true' },
 ];
 
-function envOf(definition: Definition, port: number): { key: string; value: string }[] {
+/**
+ * sites.services.copyEnv (2.78.0): the core fills each hidden line it holds a value for, the S3 secret key, and hands
+ * the text to main's clipboard. The mock has no main, so it goes nowhere; a hidden key it holds nothing for is refused.
+ */
+export function copyEnv(lines: readonly ServiceEnvLine[]): { copied: boolean } {
+  const unknown = lines.find((line) => line.hidden === true && line.key !== 'AWS_SECRET_ACCESS_KEY');
+  if (unknown) throw suiteError('INVALID_INPUT', `There is no value to copy for ${unknown.key}`);
+  return { copied: true };
+}
+
+function envOf(definition: Definition, port: number): ServiceEnvLine[] {
   switch (definition.kind) {
     case 'mysql':
     case 'mariadb':

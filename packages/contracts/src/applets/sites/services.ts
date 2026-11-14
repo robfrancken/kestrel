@@ -32,16 +32,13 @@ export const NATIVE_SERVICE_ID_PATTERN =
   /^(?:mysql|mariadb|postgres|redis|mailpit|s3)-\d{1,2}(?:\.\d{1,2})?$/;
 
 /**
- * B8 (2.76.0): the S3 service's key pair, native or Compose: RustFS's own documented default, the same on every
- * computer, as the "no passwords" rule (Q10) allows for S3, which always signs its requests. Its listeners are
- * loopback-only, so the pair keeps out nothing that couldn't reach them anyway. It is public, not a secret: the `.env`
- * lines show it with Copy ({brand} never writes them), and the docs print it.
+ * B8: the S3 service's region. Its key pair is no longer a public constant (2.78.0, replacing 2.76.0's
+ * LOCAL_S3_CREDENTIALS): a page that rebinds its DNS to 127.0.0.1 could sign requests with a pair everyone knows. The
+ * core makes a random pair per computer the first time an S3 instance is set up, keeps it, and uses it for the native
+ * instance and the generated Compose service alike. The access key id shows in the `.env` lines; the secret key is a
+ * `hidden` line (ServiceEnvLine), which only sites.services.copyEnv puts anywhere: on main's clipboard.
  */
-export const LOCAL_S3_CREDENTIALS = {
-  accessKeyId: 'rustfsadmin',
-  secretAccessKey: 'rustfsadmin',
-  region: 'us-east-1',
-} as const;
+export const LOCAL_S3_REGION = 'us-east-1';
 
 /** A native instance a site uses (its .env points at it), as the site's Services tab lists it. */
 export interface SiteServiceNative {
@@ -148,9 +145,17 @@ export const SiteServicesSchema = z.object({
 });
 
 /**
- * The `.env` lines a generated service needs: shown with Copy, never written by {brand}. Never a secret: a
- * secret-looking key is empty, except AWS_SECRET_ACCESS_KEY holding the public LOCAL_S3_CREDENTIALS (B8, 2.76.0).
+ * A `.env` line a service needs: shown with Copy, never written by {brand}. Never a secret: a secret-looking key is
+ * empty. B8 (2.78.0): `hidden` marks a value the core holds and never sends, the local S3 secret key: the line comes
+ * empty, a window shows it masked, and its Copy goes through sites.services.copyEnv.
  */
+export interface ServiceEnvLine {
+  key: string;
+  value: string;
+  hidden?: true;
+}
+
+/** The `.env` lines a generated service or a native instance needs (ServiceEnvLine). */
 export const ServiceEnvLineSchema = z
   .object({
     key: z
@@ -158,14 +163,10 @@ export const ServiceEnvLineSchema = z
       .regex(/^[A-Z_][A-Z0-9_]*$/)
       .max(128),
     value: z.string().max(4096),
+    hidden: z.literal(true).optional(),
   })
-  .refine(
-    (line) =>
-      line.value === '' ||
-      !isSecretKeyName(line.key) ||
-      (line.key === 'AWS_SECRET_ACCESS_KEY' && line.value === LOCAL_S3_CREDENTIALS.secretAccessKey),
-    'A secret-looking key is shown empty',
-  );
+  .refine((line) => line.value === '' || !isSecretKeyName(line.key), 'A secret-looking key is shown empty')
+  .refine((line) => line.hidden !== true || line.value === '', 'A hidden line comes without its value');
 
 /** One-shot `docker compose logs --tail`: container output stays in the window that asked, never on disk. */
 export const SiteServiceLogsSchema = z.object({

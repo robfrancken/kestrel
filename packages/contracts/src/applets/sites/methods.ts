@@ -233,6 +233,15 @@ export const SITES_METHODS = {
     z.object({ services: SiteServicesSchema, env: z.array(ServiceEnvLineSchema).max(32) }),
     '13.10',
   ),
+  // B8 (2.78.0): the .env lines a native instance or a generated service shows, put on the clipboard whole. The core
+  // fills each hidden line with the value it holds (the local S3 secret key) and hands the text to main.copySecret,
+  // which clears it after 60 s, so the secret never reaches a window. A hidden key the core holds no value for is
+  // INVALID_INPUT. `copied` is false when the clipboard couldn't take it.
+  'sites.services.copyEnv': method(
+    z.object({ lines: z.array(ServiceEnvLineSchema).min(1).max(32) }),
+    z.object({ copied: z.boolean() }),
+    '13.25',
+  ),
   'sites.services.logs': method(
     z.object({
       siteId,

@@ -225,7 +225,14 @@ describe('native services', () => {
     confirmAll(core);
     const s3 = (await core.sites.native.list({})).find((s) => s.id === 's3-1');
     expect(s3).toMatchObject({ kind: 's3', available: true, port: 9000, uiPort: 9001 });
-    expect(s3?.env).toContainEqual({ key: 'AWS_SECRET_ACCESS_KEY', value: 'rustfsadmin' });
+    // 2.78.0: this computer's pair; its secret key is a hidden line, copied only through the core.
+    expect(s3?.env).toContainEqual({ key: 'AWS_SECRET_ACCESS_KEY', value: '', hidden: true });
+    expect(await core.sites.services.copyEnv({ lines: s3?.env ?? [] })).toEqual({ copied: true });
+    expect(
+      await failure(
+        core.sites.services.copyEnv({ lines: [{ key: 'DB_PASSWORD', value: '', hidden: true }] }),
+      ),
+    ).toMatchObject({ code: 'INVALID_INPUT' });
     await core.sites.managed.install({ kind: 's3', version: '1.0.5' });
     await eventually(async () =>
       (await core.sites.managed.list({})).some((r) => r.kind === 's3' && r.state === 'installed'),

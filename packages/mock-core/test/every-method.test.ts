@@ -672,6 +672,8 @@ describe('every RPC method', () => {
     await until(() => s3Running);
     offS3();
     await call('sites.native.entities.list', () => core.sites.native.entities.list({ id: 's3-1' }));
+    const s3Lines = (await core.sites.native.list({})).find((s) => s.id === 's3-1')?.env ?? [];
+    await call('sites.services.copyEnv', () => core.sites.services.copyEnv({ lines: s3Lines }));
     const bucket = { id: 's3-1', kind: 'bucket', name: 'media' } as const;
     await call('sites.native.entities.create', () => core.sites.native.entities.create(bucket));
     await call('sites.native.entities.empty', () =>
