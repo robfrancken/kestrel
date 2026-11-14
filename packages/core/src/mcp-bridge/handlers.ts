@@ -18,15 +18,15 @@ import type { BridgeHandlers } from '@suite/rpc';
 
 import type { CoreServices, OriginPort } from '#core/services';
 import type { ActivityLog } from './activity';
-import { sourceOf, toMcpConnection, visibleConnections, type VisibleConnection } from './scope';
+import { switchedOn, toMcpConnection, visibleConnections, type VisibleConnection } from './scope';
 import type { BridgeClient } from './server';
 
 // WP 5.18 plan §3.1.2–§3.1.5: every bridge call after prove goes through `wrap`. It refuses `busy` past four calls in
-// flight for the client, refuses a source's call while the user has that source off (`sourceOff`, read again at every
-// call), checks that a connection the call names is visible to it (`notVisible`, one answer for every reason), refuses
-// `busy` past two calls on a protected connection across all clients, links the call's signal to its connection's
-// access so turning that off cancels it (for a write, turning its Writes switch off or protecting the connection
-// too), and records the call in the activity log.
+// flight for the client, refuses a call while the user has its switch off (a source, or `mcp.monitor` for the monitor's
+// tools: `sourceOff`, read again at every call), checks that a connection the call names is visible to it
+// (`notVisible`, one answer for every reason), refuses `busy` past two calls on a protected connection across all
+// clients, links the call's signal to its connection's access so turning that off cancels it (for a write, turning its
+// Writes switch off or protecting the connection too), and records the call in the activity log.
 
 type Methods = typeof MCP_BRIDGE_METHODS;
 /** The methods a proven client calls; hello and prove are the handshake's. */
@@ -134,8 +134,7 @@ export function bridgeCallHandlers(deps: {
       };
       try {
         if ((inFlight.get(client) ?? 0) >= MCP_CALLS_PER_CLIENT_MAX) throw busy();
-        const source = sourceOf(TOOL_OF[method]);
-        if (source !== null && !services.store.mcp.state().sources[source]) throw sourceOff();
+        if (!switchedOn(services, TOOL_OF[method])) throw sourceOff();
         let connection: VisibleConnection | null = null;
         if (connectionId !== null) {
           connection =
