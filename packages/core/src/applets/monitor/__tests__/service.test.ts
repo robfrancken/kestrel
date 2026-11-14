@@ -185,7 +185,7 @@ describe('the monitor service', () => {
     expect(eolReads).toBe(1);
     await checkNow(['updates']);
     expect(eolReads).toBe(2);
-    await expect(api.eol({ projectId: 'shop' })).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    await expect(api.eol({ projectId: 'no-such-project' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
   it('watches a Server: lists it, runs a first check of every kind in the asking window, and fills its page', async () => {
@@ -601,6 +601,100 @@ describe('the monitor service', () => {
             'unchecked',
             { kind: 'project', projectId, file: 'package-lock.json', dev: false },
           ],
+        ]);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+
+    /** endoflife.date's PHP 8.1, Node 20 and Laravel 11, all past their end of life on the test's day. */
+    const endedData = (): EolData => {
+      const ended = (name: string, latest: string) => ({
+        name,
+        isEol: true,
+        eolFrom: '2026-04-30',
+        isEoas: true,
+        eoasFrom: '2025-10-01',
+        latest,
+      });
+      return {
+        fetchedAt: '2026-11-30T00:00:00.000Z',
+        products: {
+          php: [ended('8.1', '8.1.34')],
+          nodejs: [ended('20', '20.19.5')],
+          laravel: [ended('11', '11.57.1')],
+        },
+      };
+    };
+
+    it('lists a Server’s Laravel from its last scan, judged by upstream’s dates', async () => {
+      remote.next.inventory.apps[0]!.files.push({
+        scope: 'backend',
+        format: 'composerInstalled',
+        file: 'vendor/composer/installed.json',
+        state: 'ok',
+        packages: [pkg('laravel/framework', { ecosystem: 'Packagist', version: '11.30.0' })],
+      });
+      api.watch({ serverId }, WINDOW);
+      await settle();
+      expect((await api.eol({ serverId })).items.map((item) => item.product)).toEqual(['ubuntu', 'php']);
+      const { scanId } = api.runScan({ serverId });
+      await settle();
+      expect(api.scan({ scanId }).state).toBe('done');
+      eolData = endedData();
+      expect((await api.eol({ serverId })).items.at(-1)).toEqual(
+        expect.objectContaining({
+          product: 'laravel',
+          version: '11.30.0',
+          origin: 'upstream',
+          follows: 'upstream',
+          status: 'ended',
+          severity: 'high',
+          latest: '11.57.1',
+          where: { kind: 'server' },
+        }),
+      );
+    });
+
+    it('lists a Project’s runtimes from its own files, and its Laravel once a scan read its lockfile', async () => {
+      const root = mkdtempSync(path.join(tmpdir(), 'suite-monitor-project-'));
+      try {
+        writeFileSync(path.join(root, 'composer.json'), JSON.stringify({ require: { php: '^8.1' } }));
+        writeFileSync(path.join(root, 'package.json'), JSON.stringify({ engines: { node: '>=20' } }));
+        writeFileSync(
+          path.join(root, 'composer.lock'),
+          JSON.stringify({
+            packages: [
+              {
+                name: 'laravel/framework',
+                version: 'v11.30.0',
+                'notification-url': 'https://packagist.org/downloads/',
+              },
+            ],
+            'packages-dev': [],
+          }),
+        );
+        const projectId = store.projects.insert({
+          rootPath: root,
+          data: { name: 'shop', color: null, environments: [], detected: {} as never, lastGoodFile: null },
+        }).id;
+        // The data off, and no scan yet: what the files ask for, without dates.
+        const before = await api.eol({ projectId });
+        expect(before.dataAt).toBeNull();
+        expect(before.items.map((item) => [item.product, item.version, item.status, item.where])).toEqual([
+          ['php', '8.1', 'unknown', { kind: 'project', projectId }],
+          ['nodejs', '20', 'unknown', { kind: 'project', projectId }],
+        ]);
+
+        const { scanId } = api.runScan({ projectId });
+        await vi.waitFor(() => expect(api.scan({ scanId }).state).toBe('done'));
+        eolData = endedData();
+        const after = await api.eol({ projectId });
+        expect(after.dataAt).toBe('2026-11-30T00:00:00.000Z');
+        expect(after.items.map((item) => [item.product, item.version, item.status, item.latest])).toEqual([
+          ['php', '8.1', 'ended', null],
+          ['nodejs', '20', 'ended', null],
+          ['laravel', '11.30.0', 'ended', '11.57.1'],
         ]);
       } finally {
         rmSync(root, { recursive: true, force: true });

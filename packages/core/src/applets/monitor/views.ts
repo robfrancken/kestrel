@@ -1,4 +1,5 @@
 import {
+  MONITOR_EOL_ITEMS_MAX,
   MonitorAccessSchema,
   MonitorServerDetailSchema,
   MonitorUpdatesSchema,
@@ -13,10 +14,18 @@ import {
   type SuiteErrorCode,
 } from '@suite/contracts';
 
-import { EolReadSchema, judgeServer, type EolData } from '#core/eol';
+import {
+  EOL_VERSION,
+  EolReadSchema,
+  judgeProject,
+  judgeServer,
+  type EolData,
+  type InstalledProduct,
+  type ProjectRuntime,
+} from '#core/eol';
 import type { MonitorAlertRecord, MonitorServerRecord } from '#core/store/types';
 import { DOWN_CHECKS } from './rules';
-import type { MonitorStore } from './store';
+import type { MonitorStore, ScansStore } from './store';
 
 // Monitor applet design §4.13: the contract's records of a watched Server, built from its Server record, its row, its
 // monitor.db and its live alerts. Facts are read back through the contract's schemas: one that doesn't parse reads as
@@ -128,10 +137,49 @@ export function updatesView(store: MonitorStore): MonitorUpdates | null {
   return parsed.success ? { ...parsed.data, pending: store.pendingUpdates() } : null;
 }
 
-/** End of life (§4.7): the last version read, judged against `data` on `now`; null before the first read. */
+const LARAVEL = 'laravel/framework';
+/** More than any server or Project has: each app's live release lists Laravel once. */
+const LARAVEL_ROWS = 50;
+
+/**
+ * Laravel as the last scan found it (MON-25): laravel/framework in a live release's or the Project's lockfile, one
+ * entry per version, each an upstream build. None before a scan.
+ */
+export function laravelOf(scans: Pick<ScansStore, 'inventory'> | null): InstalledProduct[] {
+  const versions = new Set<string>();
+  for (const { package: pkg } of scans?.inventory({ query: LARAVEL, limit: LARAVEL_ROWS }).items ?? []) {
+    const version = /^\d+(?:\.\d+)*/.exec(pkg.version)?.[0];
+    if (pkg.ecosystem === 'Packagist' && pkg.name === LARAVEL && version && EOL_VERSION.test(version))
+      versions.add(version);
+  }
+  return [...versions].map((version) => ({ product: 'laravel', version, origin: 'upstream' }));
+}
+
+/**
+ * End of life (§4.7): the last version read, with Laravel from the last scan, judged against `data` on `now`; null
+ * before the first read.
+ */
 export function eolView(store: MonitorStore, data: EolData | null, now: number): MonitorEolList | null {
   const parsed = EolReadSchema.safeParse(store.fact('eol')?.value);
-  return parsed.success
-    ? { items: judgeServer(parsed.data, data, now), dataAt: data?.fetchedAt ?? null }
-    : null;
+  if (!parsed.success) return null;
+  const read = { os: parsed.data.os, installed: [...parsed.data.installed, ...laravelOf(store)] };
+  return {
+    items: judgeServer(read, data, now).slice(0, MONITOR_EOL_ITEMS_MAX),
+    dataAt: data?.fetchedAt ?? null,
+  };
+}
+
+/** A local Project's end of life: the runtimes its files ask for, and Laravel from its last scan. */
+export function projectEolView(
+  projectId: string,
+  runtimes: readonly ProjectRuntime[],
+  scans: Pick<ScansStore, 'inventory'> | null,
+  data: EolData | null,
+  now: number,
+): MonitorEolList {
+  const laravel = laravelOf(scans).map((item) => ({ ...item, exact: true }));
+  return {
+    items: judgeProject(projectId, [...runtimes, ...laravel], data, now).slice(0, MONITOR_EOL_ITEMS_MAX),
+    dataAt: data?.fetchedAt ?? null,
+  };
 }
