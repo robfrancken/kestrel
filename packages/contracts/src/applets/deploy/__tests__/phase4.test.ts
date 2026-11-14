@@ -33,6 +33,7 @@ import {
   ServerBackupSchema,
   ServerChangeRequestSchema,
   ServerChangeWarningSchema,
+  ServerHeartbeatSchema,
   SMOKE_CHECK_REASONS,
   SMOKE_CHECKS_MAX,
   SMOKE_TEXT_MAX_LENGTH,
@@ -410,6 +411,28 @@ describe('backup and heartbeat timers (§3.4, §3.5)', () => {
     expect(
       ServerChangeRequestSchema.safeParse({ area: 'heartbeat', action: 'start', slug: 'shop' }).success,
     ).toBe(true);
+  });
+
+  // 2.63.0 (DEPLOY-42): when the Server last pinged, and whether the ping got through; never where it pinged.
+  it('lists a heartbeat with its last ping, a failed backup’s too, and never its URL', () => {
+    const heartbeat = {
+      slug: 'shop',
+      host: 'ping.example.com',
+      urlSet: true,
+      every: null,
+      after: 'shop',
+      installed: true,
+      lastPing: { at: '2026-11-14T03:15:42.000Z', ok: true, fail: false },
+    };
+    expect(ServerHeartbeatSchema.parse(heartbeat)).toEqual(heartbeat);
+    // None before the first ping (and none from a core before 2.63.0).
+    const never = { ...heartbeat, lastPing: undefined };
+    expect(ServerHeartbeatSchema.safeParse(never).success).toBe(true);
+    const failed = { at: '2026-11-14T03:15:42.000Z', ok: false, fail: true };
+    expect(ServerHeartbeatSchema.safeParse({ ...heartbeat, lastPing: failed }).success).toBe(true);
+    for (const lastPing of [{ at: '2026-11-14T03:15:42.000Z', ok: true }, 'yesterday', null])
+      expect(ServerHeartbeatSchema.safeParse({ ...heartbeat, lastPing }).success).toBe(false);
+    expect(schemaKeys(ServerHeartbeatSchema)).not.toContain('url');
   });
 
   it('takes a heartbeat URL that is https, with no user, fragment, quote or backslash', () => {

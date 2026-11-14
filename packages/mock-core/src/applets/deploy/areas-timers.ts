@@ -358,7 +358,9 @@ export async function planHeartbeat(
       serverReaches: [`${new URL(url).host}:443`],
       effect: () => {
         writeFiles(machine, files, null);
-        timers.heartbeats.set(slug, { every, after });
+        // A replaced heartbeat keeps its last ping until it pings again.
+        const lastPing = timers.heartbeats.get(slug)?.lastPing;
+        timers.heartbeats.set(slug, { every, after, ...(lastPing === undefined ? {} : { lastPing }) });
       },
       // The URL this change set writes is the one the user saw it with (review of #394).
       bound: () =>
@@ -373,7 +375,10 @@ export async function planHeartbeat(
       riskClass: 'execute',
       warnings: [],
       serverReaches: url === undefined ? [] : [`${new URL(url).host}:443`],
-      effect: () => undefined,
+      // Send a test ping: the fake check answers, so it got through.
+      effect: () => {
+        heartbeat.lastPing = { at: mock.iso(), ok: true, fail: false };
+      },
     };
   const files = heartbeatFiles(slug, heartbeat.every, heartbeat.after).map((file) => ({
     path: file.path,
@@ -450,6 +455,7 @@ export function listHeartbeats(mock: MockState, serverId: string): { heartbeats:
         every: (heartbeat?.every ?? null) as ServerHeartbeat['every'],
         after: heartbeat?.after ?? null,
         installed: heartbeat !== undefined,
+        ...(heartbeat?.lastPing === undefined ? {} : { lastPing: { ...heartbeat.lastPing } }),
       };
     }),
   };
@@ -485,7 +491,12 @@ export function seedTimers(mock: MockState, serverId: string, machine: FakeMachi
     dumps,
   };
   timers.backups.set('shop', backup);
-  timers.heartbeats.set('shop', { every: null, after: 'shop' });
+  // It pinged after the backup's last run.
+  timers.heartbeats.set('shop', {
+    every: null,
+    after: 'shop',
+    lastPing: { at: dumps[0]!.at, ok: true, fail: false },
+  });
   deployStore(mock).heartbeatUrls.set(
     urlKey(serverId, 'shop'),
     'https://ping.example.com/0f3c5d7e-1b2a-4c3d-9e8f-7a6b5c4d3e2f',
