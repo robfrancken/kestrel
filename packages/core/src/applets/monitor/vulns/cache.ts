@@ -1,6 +1,8 @@
 import path from 'node:path';
 
+import { MonitorVulnIdSchema } from '@suite/contracts';
 import type Database from 'better-sqlite3';
+import { z } from 'zod';
 
 import { openPrivateDatabase } from '#core/store/sqlite/database';
 import type { OsvHit } from './osv/client';
@@ -13,6 +15,8 @@ import { OsvRecordSchema, type OsvRecord } from './osv/schema';
 // parameter. A record is parsed again when it is read, so a file edited by hand is no more trusted than OSV.
 
 export const QUERY_TTL_MS = 24 * 3_600_000;
+
+const HitsSchema = z.array(z.object({ id: MonitorVulnIdSchema, modified: z.string().max(64) })).max(5000);
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS osv_queries (key TEXT PRIMARY KEY, hits TEXT NOT NULL, fetched_at INTEGER NOT NULL) STRICT;
@@ -80,11 +84,8 @@ export function openFeedsCache(dataDir: string): FeedsCache {
   );
   const hitsOf = (text: string): OsvHit[] | null => {
     try {
-      const value = JSON.parse(text) as unknown;
-      return Array.isArray(value) &&
-        value.every((hit) => typeof hit?.id === 'string' && typeof hit?.modified === 'string')
-        ? (value as OsvHit[])
-        : null;
+      const parsed = HitsSchema.safeParse(JSON.parse(text));
+      return parsed.success ? parsed.data : null;
     } catch {
       return null;
     }

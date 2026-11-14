@@ -19,11 +19,12 @@ import {
   type Settings,
 } from '@suite/contracts';
 
-import { notImplemented } from '#core/services';
+import type { EolFeed } from '#core/eol';
+import { decodeCursor, encodeCursor, isRecord } from '../cursor';
 import type { FeedsCache } from './cache';
 import { groupMatches } from './dedupe';
 import { diffFindings, type StoredFinding } from './diff';
-import { feedOff, osvFeedOn } from './feeds';
+import { feedOff, osvFeedOn, type OsvFeed, type OsvFeeds } from './feeds';
 import { buildFinding, type FixFacts, type FoundVuln, type ScannedPackage } from './findings';
 import { matchRecord } from './match';
 import { dumpOf, type Dumps } from './offline';
@@ -64,6 +65,10 @@ export interface VulnTargets {
 }
 
 export interface VulnsDeps {
+  /** Runs a step under its feed's own rule, ended with it (feeds.ts). */
+  feeds: Pick<OsvFeeds, 'run'>;
+  /** End-of-life data's feed (WP 16.12), whose status and refresh monitor.feeds.* answer too. */
+  endOfLife: Pick<EolFeed, 'status' | 'refresh'>;
   cache: FeedsCache;
   client: OsvClient;
   dumps: Dumps;
@@ -159,19 +164,8 @@ const bySeverity = (a: MonitorVulnFinding, b: MonitorVulnFinding): number =>
   (b.score ?? -1) - (a.score ?? -1) ||
   (a.findingId < b.findingId ? -1 : a.findingId > b.findingId ? 1 : 0);
 
-const encodeCursor = (offset: number): string =>
-  Buffer.from(JSON.stringify({ o: offset })).toString('base64url');
-function decodeCursor(cursor: string | undefined, length: number): number {
-  if (cursor === undefined) return 0;
-  try {
-    const value = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as { o?: unknown };
-    if (typeof value.o === 'number' && Number.isInteger(value.o) && value.o >= 0 && value.o <= length)
-      return value.o;
-  } catch {
-    // falls through
-  }
-  return refuse('invalidRange', 'Not a cursor from this list');
-}
+const isOffset = (value: unknown): value is { o: number } =>
+  isRecord(value) && typeof value['o'] === 'number' && Number.isInteger(value['o']) && value['o'] >= 0;
 
 export function createVulnsService(deps: VulnsDeps): VulnsService {
   const { cache, targets } = deps;
@@ -191,7 +185,13 @@ export function createVulnsService(deps: VulnsDeps): VulnsService {
     const hits = cache.hits(keys, now);
     const missing = packages.filter((pkg) => !hits.has(packageKey(pkg)));
     if (missing.length > 0) {
-      const asked = await deps.client.query(missing, signal);
+      // With every key known here, sorted: a request never tells which packages one server or Project holds (§4.6
+      // step 3, §4.15).
+      const known = cache.knownKeys(now).flatMap((key) => packageFromKey(key) ?? []);
+      const ask = [...new Map([...missing, ...known].map((pkg) => [packageKey(pkg), pkg])).entries()]
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([, pkg]) => pkg);
+      const asked = await deps.client.query(ask, signal);
       cache.putHits([...asked], now);
       for (const [key, found] of asked) hits.set(key, found);
       cache.setFeedState(OSV_STATE, { refreshedAt: now, error: null });
@@ -254,10 +254,10 @@ export function createVulnsService(deps: VulnsDeps): VulnsService {
     return byKey;
   }
 
-  /** Runs `fetch`, noting its failure's code as the feed's last error; the last data stays. */
-  async function noting<T>(fetch: () => Promise<T>): Promise<T> {
+  /** Runs `fetch` under the feed's rule, noting its failure's code as the feed's last error; the last data stays. */
+  async function noting<T>(feed: OsvFeed, fetch: () => Promise<T>): Promise<T> {
     try {
-      return await fetch();
+      return await deps.feeds.run(feed, fetch);
     } catch (error) {
       const previous = cache.feedState(OSV_STATE);
       cache.setFeedState(OSV_STATE, { ...previous, error: isSuiteError(error) ? error.code : 'INTERNAL' });
@@ -300,7 +300,7 @@ export function createVulnsService(deps: VulnsDeps): VulnsService {
       // Only public packages, each a valid key, ever go further (§4.6 step 2).
       const sent = packages.filter((p) => !p.private && MonitorPackageSchema.safeParse(p.package).success);
       const unique = [...new Map(sent.map((p) => [packageKey(p.package), p.package])).values()];
-      const byKey = await noting(() =>
+      const byKey = await noting(feed, () =>
         feed === 'osv' ? fromApi(unique, signal) : fromDumps(unique, signal),
       );
       const found: FoundVuln[] = [];
@@ -331,31 +331,29 @@ export function createVulnsService(deps: VulnsDeps): VulnsService {
 
     status() {
       const settings = deps.settings();
-      const stateOf = (feed: string) => {
-        const state = cache.feedState(feed);
-        const error = SuiteErrorCodeSchema.safeParse(state.error);
-        return { lastRefreshAt: iso(state.refreshedAt), error: error.success ? error.data : null };
-      };
+      const state = cache.feedState(OSV_STATE);
+      const error = SuiteErrorCodeSchema.safeParse(state.error);
       return {
         osv: {
           enabled: settings['monitor.vulnerabilityData'],
-          ...stateOf(OSV_STATE),
+          lastRefreshAt: iso(state.refreshedAt),
+          error: error.success ? error.data : null,
           source: settings['monitor.vulns.source'],
         },
-        endOfLife: { enabled: settings['monitor.endOfLifeData'], ...stateOf('endOfLife') },
+        endOfLife: deps.endOfLife.status(),
       };
     },
 
     async refresh(feed, signal) {
       const settings = deps.settings();
       if (feed === 'endOfLife') {
-        if (!settings['monitor.endOfLifeData']) feedOff('endOfLife');
-        throw notImplemented('End-of-life data', '16.12');
+        await deps.endOfLife.refresh(signal);
+        return;
       }
       const on = osvFeedOn(settings);
       if (on === null) feedOff(settings['monitor.vulns.source'] === 'offline' ? 'osvDumps' : 'osv');
       const packages = cache.knownKeys(deps.now()).flatMap((key) => packageFromKey(key) ?? []);
-      await noting(async () => {
+      await noting(on, async () => {
         if (on === 'osvDumps') {
           const dumps = [...new Set(packages.flatMap((pkg) => dumpOf(pkg.ecosystem) ?? []))];
           await deps.dumps.ensure(dumps, signal, true);
@@ -390,12 +388,13 @@ export function createVulnsService(deps: VulnsDeps): VulnsService {
           rankOf(finding.severity) <= floor &&
           (status === undefined || finding.status === status),
       );
-      const offset = decodeCursor(cursor, listed.length);
+      const offset = decodeCursor(cursor, isOffset)?.o ?? 0;
+      if (offset > listed.length) refuse('invalidRange', 'Not a cursor from this list');
       const end = offset + MONITOR_VULNS_PAGE_MAX;
       return {
         findings: listed.slice(offset, end),
         counts: countsOf(all),
-        nextCursor: end < listed.length ? encodeCursor(end) : null,
+        nextCursor: end < listed.length ? encodeCursor({ o: end }) : null,
       };
     },
 

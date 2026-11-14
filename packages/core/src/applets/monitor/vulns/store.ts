@@ -5,7 +5,6 @@ import type Database from 'better-sqlite3';
 
 import { openPrivateDatabase } from '#core/store/sqlite/database';
 import type { StoredFinding } from './diff';
-import type { FoundVuln } from './findings';
 
 // Monitor applet design §4.12: a target's vulnerability findings and its local ignores. A watched Server's live in its
 // monitor.db (store/index.ts adds them), so Delete local data removes them with the rest; a Project's in
@@ -67,7 +66,7 @@ export function createVulnsStore(db: Database.Database): VulnsStore {
             const found = FoundSchema.safeParse(JSON.parse(row.found));
             if (!found.success || (row.status !== 'open' && row.status !== 'fixed')) return [];
             const stored: StoredFinding = {
-              found: found.data as FoundVuln,
+              found: found.data,
               status: row.status,
               firstSeenAt: row.first_seen_at,
               fixedAt: row.fixed_at,

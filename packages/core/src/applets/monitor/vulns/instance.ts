@@ -13,15 +13,15 @@ import { onLifecycle } from '#core/runtime/lifecycle';
 import type { CoreServices } from '#core/services';
 import { monitorInternals } from '../instance';
 import { openFeedsCache } from './cache';
-import { createOsvFeeds, registerOsvFeeds } from './feeds';
+import { createOsvFeeds } from './feeds';
 import { createDumps } from './offline';
 import { createOsvClient } from './osv/client';
 import { createVulnsService, type VulnsService } from './service';
 import { openProjectVulnsStore, projectVulnsPath, type VulnsStore } from './store';
 
 // The vulnerability service of a core (monitor applet design §4.6, §4.15; WP 16.11): created by its first use, on the
-// monitor service's watched Servers, and closed with the core. Its feeds' egress rules follow the settings from the
-// start; the setting guard moves them when the settings change.
+// monitor service's watched Servers, and closed with the core. It holds no egress rule: each run of OSV requests has
+// its own (feeds.ts).
 
 const SECTION = 'monitor';
 const instances = new WeakMap<CoreServices, VulnsService>();
@@ -33,8 +33,6 @@ export function vulnsService(core: CoreServices): VulnsService {
   const settings = () => core.store.settings.get();
   const now = () => Date.now();
   const feeds = createOsvFeeds(runtimeInternals(core).egress, settings);
-  registerOsvFeeds(core.store, feeds);
-  feeds.sync(settings());
   const cache = openFeedsCache(core.paths.dataDir);
   const projectStores = new Map<string, VulnsStore & { close(): void }>();
 
@@ -63,10 +61,12 @@ export function vulnsService(core: CoreServices): VulnsService {
   };
 
   const service = createVulnsService({
+    feeds,
+    endOfLife: monitor.deps.eol.feed,
     cache,
-    client: createOsvClient({ fetch: feeds.fetchFor('osv'), now }),
+    client: createOsvClient({ text: feeds.text }),
     dumps: createDumps({
-      fetch: feeds.fetchFor('osvDumps'),
+      download: feeds.download,
       cache,
       dataDir: core.paths.dataDir,
       now,

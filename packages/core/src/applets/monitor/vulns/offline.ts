@@ -8,9 +8,8 @@ import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 import { isSuiteError, MONITOR_FEED_HOSTS, suiteError } from '@suite/contracts';
 import yauzl from 'yauzl';
 
-import { networkError } from '#core/egress/http';
 import type { FeedsCache } from './cache';
-import type { FeedFetch } from './osv/client';
+import type { FeedDownload } from './feeds';
 import { OsvRecordSchema, type OsvRecord } from './osv/schema';
 
 // Offline mode (monitor applet design §4.6, D9): instead of asking OSV's API, download each ecosystem's all.zip from
@@ -25,7 +24,6 @@ export const DUMP_TTL_MS = 24 * 3_600_000;
 const DUMP_MAX_BYTES = 2 * 1024 * 1024 * 1024;
 const ENTRY_MAX_BYTES = 1024 * 1024;
 const ENTRIES_MAX = 3_000_000;
-const DOWNLOAD_TIMEOUT_MS = 60 * 60_000;
 /** Records read between yields, so the core stays responsive while a dump is indexed. */
 const YIELD_EVERY = 200;
 
@@ -50,7 +48,7 @@ export function dumpOf(ecosystem: string): string | null {
 }
 
 export interface DumpsDeps {
-  fetch: FeedFetch;
+  download: FeedDownload;
   cache: FeedsCache;
   dataDir: string;
   now: () => number;
@@ -154,24 +152,14 @@ export function createDumps(deps: DumpsDeps): Dumps {
     const file = fileOf(deps.dataDir, dump);
     const part = `${file}.part`;
     await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
-    const url = `https://${DUMPS_HOST}/${encodeURIComponent(dump)}/all.zip`;
-    const timeout = AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS);
     try {
-      let response: Response;
-      try {
-        response = await deps.fetch(url, { method: 'GET', signal: AbortSignal.any([signal, timeout]) });
-      } catch (error) {
-        if (isSuiteError(error)) throw error;
-        if (signal.aborted) throw suiteError('CANCELLED', 'The download was cancelled');
-        if (timeout.aborted)
-          throw suiteError('TIMEOUT', `${DUMPS_HOST} didn't answer in time`, { retryable: true });
-        throw networkError(error, DUMPS_HOST, url);
-      }
-      if (response.status !== 200 || response.body === null) {
-        await response.body?.cancel();
-        throw suiteError('IO_ERROR', `${DUMPS_HOST} answered ${response.status}`, {
-          retryable: response.status >= 500,
-        });
+      const response = await deps.download(
+        `https://${DUMPS_HOST}/${encodeURIComponent(dump)}/all.zip`,
+        signal,
+      );
+      if (response === null || response.body === null) {
+        await response?.body?.cancel();
+        throw suiteError('IO_ERROR', `${DUMPS_HOST} has no data for ${dump}`);
       }
       if (Number(response.headers.get('content-length')) > DUMP_MAX_BYTES) {
         await response.body.cancel();
@@ -190,7 +178,9 @@ export function createDumps(deps: DumpsDeps): Dumps {
       return file;
     } catch (error) {
       await rm(part, { force: true });
-      throw isSuiteError(error) ? error : unreadable();
+      if (signal.aborted) throw suiteError('CANCELLED', 'The download was cancelled');
+      if (isSuiteError(error)) throw error;
+      throw unreadable();
     }
   }
 
