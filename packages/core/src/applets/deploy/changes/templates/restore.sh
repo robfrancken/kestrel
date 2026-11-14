@@ -40,14 +40,12 @@ if [ ! -f "$db" ] || [ -L "$db" ] || [[ ! $owner =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] 
   echo 'The database file isn’t an app’s own plain file' >&2
   exit 1
 fi
-# sqlite3's .restore writes into the file the app has open, as its owner, under SQLite's own locks.
+# sqlite3's .restore writes into the file the app has open, as its owner, under SQLite's own locks. Root only pipes the
+# dump to the owner's side, which writes it into a temporary folder of its own: root opens no file the owner can change.
 load() {
-  local copy status
-  copy=$(mktemp) && chown -- "$owner" "$copy" && gunzip -c -- "$1" >"$copy" &&
-    runuser -u "$owner" -- sqlite3 -- "$db" ".restore '$copy'"
-  status=$?
-  rm -f -- "$copy"
-  return $status
+  gunzip -c -- "$1" | runuser -u "$owner" -- bash -c \
+    'd=$(mktemp -d) && cat >"$d/copy" && sqlite3 -init /dev/null -- "$1" ".restore $d/copy"; s=$?; rm -rf -- "$d"; exit $s' \
+    _ "$db"
 }
 {{/if}}
 if [ ! -f {{artisan}} ]; then

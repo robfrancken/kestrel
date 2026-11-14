@@ -61,15 +61,17 @@ export function pathsOf(slug: string) {
 export const extensionOf = (engine: BackupEngine): string => (engine === 'sqlite' ? 'sqlite3.gz' : 'sql.gz');
 
 /**
- * SQLite's dump (WP 15.28): sqlite3's online backup, run as the file's owner (root's would leave a `-wal` or `-shm` of
- * root's beside it, which the app couldn't open) into a temporary file, written to stdout like the other engines'.
+ * SQLite's dump (WP 15.28): sqlite3's online backup, run wholly as the file's owner (root's would leave a `-wal` or
+ * `-shm` of root's beside it, which the app couldn't open). The owner backs the file up into a temporary folder of its
+ * own and writes the copy to stdout, which root only reads, like the other engines' dumps: root opens no file the
+ * owner can change (review of #868). sqlite3 reads no `~/.sqliterc`, which could print into the dump.
  */
+const SQLITE_OWNER_DUMP =
+  'd=$(mktemp -d) && sqlite3 -init /dev/null -- "$1" ".backup $d/copy" >/dev/null && cat -- "$d/copy"; ' +
+  's=$?; rm -rf -- "$d"; exit $s';
 export const sqliteDump = (path: string): string => {
   const db = shellQuote(path);
-  return (
-    `{ copy=$(mktemp) && owner=$(stat -c %U -- ${db}) && chown -- "$owner" "$copy" && ` +
-    `runuser -u "$owner" -- sqlite3 -- ${db} ".backup '$copy'" && cat -- "$copy"; s=$?; rm -f -- "$copy"; exit $s; }`
-  );
+  return `runuser -u "$(stat -c %U -- ${db})" -- bash -c ${shellQuote(SQLITE_OWNER_DUMP)} _ ${db}`;
 };
 
 /**

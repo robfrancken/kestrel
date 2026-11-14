@@ -31,6 +31,7 @@ import {
   parseBackupChecks,
   parseBackupList,
   settingsOf,
+  sqliteDump,
   type BackupChecks,
 } from '#core/applets/deploy/changes/areas/backup-read';
 import { bodyHash, stampHeader } from '#core/applets/deploy/changes/header';
@@ -233,7 +234,7 @@ describe('a restore', () => {
       ],
       sqlite: [
         `engine=sqlite database=database keep=7 schedule=daily path=${DB_FILE}`,
-        `runuser -u "$owner" -- sqlite3 -- "$db" ".restore '$copy'"`,
+        'gunzip -c -- "$1" | runuser -u "$owner" -- bash -c',
       ],
     } as const;
     for (const [engine, [settings, load]] of Object.entries(engines)) {
@@ -270,6 +271,8 @@ describe('the restore script, run', () => {
       chmodSync(path.join(bin, name), 0o755);
     };
     tool('runuser', 'while [ "$1" != -- ]; do shift; done; shift; exec "$@"');
+    // GNU stat's owner, which a Mac's stat doesn't take: the app's user.
+    tool('stat', 'if [ "$1" = -c ]; then echo deploy; else exec /usr/bin/stat "$@"; fi');
     tool('php', 'echo "php $*" >>"$LOG"');
     tool('mysqldump', 'echo "-- the database now"');
     tool(
@@ -287,10 +290,10 @@ describe('the restore script, run', () => {
   }
 
   /** The planned script, with the Server's folders and the app's PATH moved under this test's own folder. */
-  function runnable(work: string, bin: string): string {
-    const script = scriptOf(restoreOf().operations);
+  function runnable(work: string, bin: string, script = scriptOf(restoreOf().operations)): string {
     const binPath = /env PATH=('[^']*')/.exec(script)?.[1] ?? '';
     return script
+      .replaceAll(shellQuote(DB_FILE), shellQuote(path.join(work, 'database.sqlite')))
       .replaceAll(shellQuote(FOLDER), shellQuote(path.join(work, 'folder')))
       .replaceAll(shellQuote('/var/www/shop/current/artisan'), shellQuote(path.join(work, 'app', 'artisan')))
       .replaceAll(shellQuote('/var/www/shop/current'), shellQuote(path.join(work, 'app')))
@@ -344,6 +347,48 @@ describe('the restore script, run', () => {
       'load -- the database now',
       'php artisan up',
     ]);
+  });
+
+  const sqlite = (work: string, statement: string) =>
+    spawnSync('sqlite3', [path.join(work, 'database.sqlite'), statement], { encoding: 'utf8' }).stdout;
+
+  it('restores a SQLite file as its owner, with root only piping to it, and keeps the file as it was', () => {
+    const bin = stubs();
+    const work = path.join(root, 'sqlite');
+    mkdirSync(path.join(work, 'folder'), { recursive: true });
+    mkdirSync(path.join(work, 'app'), { recursive: true });
+    writeFileSync(path.join(work, 'app', 'artisan'), '');
+    sqlite(work, 'create table orders (id integer primary key); insert into orders values (1);');
+    // The dump, as the timer's script takes it: the owner's backup of the file, to stdout.
+    const env = { PATH: `${bin}:/usr/bin:/bin`, LOG: path.join(work, 'log') };
+    const settings = `engine=sqlite database=database keep=7 schedule=daily path=${DB_FILE}`;
+    const dump = dumpOf(14, 'database', 'sqlite3.gz');
+    const copied = spawnSync('bash', ['-c', sqliteDump(path.join(work, 'database.sqlite'))], { env });
+    expect(copied.status).toBe(0);
+    writeFileSync(path.join(work, 'folder', dump.name), gzipSync(copied.stdout));
+    sqlite(work, 'insert into orders values (2);');
+    writeFileSync(env.LOG, '');
+
+    const script = scriptOf(
+      restoreOf({ dump: dump.name }, { settings, checks: checks({ dumps: [dump] }) }).operations,
+    );
+    // Root opens no file the owner can change (review of #868): nothing of root's is handed over.
+    expect(script).not.toContain('chown');
+    const result = spawnSync('bash', ['-c', runnable(work, bin, script)], { encoding: 'utf8', env });
+    expect(result.status, result.stderr).toBe(0);
+    expect(sqlite(work, 'select group_concat(id) from orders;').trim()).toBe('1');
+    expect(readFileSync(env.LOG, 'utf8')).toBe('php artisan down --retry=60\nphp artisan up\n');
+    // The file as it was, both orders, is the dump the restore took first.
+    const [before] = readdirSync(path.join(work, 'folder', 'before-restore'));
+    writeFileSync(
+      path.join(work, 'before.sqlite'),
+      gunzipSync(readFileSync(path.join(work, 'folder', 'before-restore', before!))),
+    );
+    expect(
+      spawnSync('sqlite3', [path.join(work, 'before.sqlite'), 'select group_concat(id) from orders;'], {
+        encoding: 'utf8',
+      }).stdout.trim(),
+    ).toBe('1,2');
   });
 
   it('changes nothing when the dump isn’t there any more', () => {
@@ -406,7 +451,10 @@ describe('a SQLite backup', () => {
     expect(script.split('\n')[0]).toBe(
       `# settings: engine=sqlite database=database keep=7 schedule=daily at 03:15 path=${DB_FILE}`,
     );
-    expect(script).toContain(`runuser -u "$owner" -- sqlite3 -- '${DB_FILE}' ".backup '$copy'"`);
+    expect(script).toContain(`runuser -u "$(stat -c %U -- '${DB_FILE}')" -- bash -c`);
+    expect(script).toContain('sqlite3 -init /dev/null -- "$1" ".backup $d/copy" >/dev/null');
+    // Root opens no file the owner can change (review of #868): no temporary file of root's is handed over.
+    expect(script).not.toContain('chown');
     expect(script).toContain('name="database-$(date -u +%Y%m%d-%H%M%S).sqlite3.gz"');
     expect(script).toContain("-name 'database-*.sqlite3.gz'");
     expect(settingsOf(script)).toEqual({
