@@ -1,8 +1,11 @@
+import path from 'node:path';
+
 import { brand } from '@suite/brand';
 import { formatDeepLink } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 import { v7 as uuidv7 } from 'uuid';
 
+import { createEolFeed, readEol } from '#core/eol';
 import { logPipeline } from '#core/logs';
 import { runtimeInternals } from '#core/runtime/internals';
 import { onLifecycle } from '#core/runtime/lifecycle';
@@ -44,6 +47,15 @@ export function monitorService(core: CoreServices): MonitorApi {
       }
     },
     parts: () => ({ remote: monitorRemote(), pipeline: logPipeline }),
+    eol: {
+      read: readEol,
+      feed: createEolFeed({
+        dir: path.join(core.paths.dataDir, 'eol'),
+        gate: internals.egress,
+        enabled: () => core.store.settings.get()['monitor.endOfLifeData'],
+        now: () => Date.now(),
+      }),
+    },
     apps: (serverId) => resolveServerApps(core, serverId),
     now: () => Date.now(),
     random: Math.random,

@@ -1,0 +1,49 @@
+Package files:
+ 100 /var/lib/dpkg/status
+     release a=now
+ 500 http://apt.postgresql.org/pub/repos/apt noble-pgdg/main amd64 Packages
+     release o=apt.postgresql.org,a=noble-pgdg,n=noble-pgdg,l=PostgreSQL for Debian/Ubuntu repository,c=main,b=amd64
+     origin apt.postgresql.org
+ 500 https://deb.nodesource.com/node_22.x nodistro/main amd64 Packages
+     release o=Node Source,a=nodistro,n=nodistro,l=Node Source,c=main,b=amd64
+     origin deb.nodesource.com
+ 500 https://ppa.launchpadcontent.net/ondrej/php/ubuntu noble/main amd64 Packages
+     release v=24.04,o=LP-PPA-ondrej-php,a=noble,n=noble,l=***** The main PPA for supported PHP versions with many PECL extensions *****,c=main,b=amd64
+     origin ppa.launchpadcontent.net
+ 500 http://mirror.hetzner.com/ubuntu/security noble-security/multiverse amd64 Packages
+     release v=24.04,o=Ubuntu,a=noble-security,n=noble,l=Ubuntu,c=multiverse,b=amd64
+     origin mirror.hetzner.com
+ 500 http://mirror.hetzner.com/ubuntu/security noble-security/universe amd64 Packages
+     release v=24.04,o=Ubuntu,a=noble-security,n=noble,l=Ubuntu,c=universe,b=amd64
+     origin mirror.hetzner.com
+ 500 http://mirror.hetzner.com/ubuntu/security noble-security/restricted amd64 Packages
+     release v=24.04,o=Ubuntu,a=noble-security,n=noble,l=Ubuntu,c=restricted,b=amd64
+     origin mirror.hetzner.com
+ 500 http://mirror.hetzner.com/ubuntu/security noble-security/main amd64 Packages
+     release v=24.04,o=Ubuntu,a=noble-security,n=noble,l=Ubuntu,c=main,b=amd64
+     origin mirror.hetzner.com
+ 500 http://mirror.hetzner.com/ubuntu/packages noble-updates/multiverse amd64 Packages
+     release v=24.04,o=Ubuntu,a=noble-updates,n=noble,l=Ubuntu,c=multiverse,b=amd64
+     origin mirror.hetzner.com
+ 500 http://mirror.hetzner.com/ubuntu/packages noble-updates/universe amd64 Packages
+     release v=24.04,o=Ubuntu,a=noble-updates,n=noble,l=Ubuntu,c=universe,b=amd64
+     origin mirror.hetzner.com
+ 500 http://mirror.hetzner.com/ubuntu/packages noble-updates/restricted amd64 Packages
+     release v=24.04,o=Ubuntu,a=noble-updates,n=noble,l=Ubuntu,c=restricted,b=amd64
+     origin mirror.hetzner.com
+ 500 http://mirror.hetzner.com/ubuntu/packages noble-updates/main amd64 Packages
+     release v=24.04,o=Ubuntu,a=noble-updates,n=noble,l=Ubuntu,c=main,b=amd64
+     origin mirror.hetzner.com
+ 500 http://mirror.hetzner.com/ubuntu/packages noble/multiverse amd64 Packages
+     release v=24.04,o=Ubuntu,a=noble,n=noble,l=Ubuntu,c=multiverse,b=amd64
+     origin mirror.hetzner.com
+ 500 http://mirror.hetzner.com/ubuntu/packages noble/universe amd64 Packages
+     release v=24.04,o=Ubuntu,a=noble,n=noble,l=Ubuntu,c=universe,b=amd64
+     origin mirror.hetzner.com
+ 500 http://mirror.hetzner.com/ubuntu/packages noble/restricted amd64 Packages
+     release v=24.04,o=Ubuntu,a=noble,n=noble,l=Ubuntu,c=restricted,b=amd64
+     origin mirror.hetzner.com
+ 500 http://mirror.hetzner.com/ubuntu/packages noble/main amd64 Packages
+     release v=24.04,o=Ubuntu,a=noble,n=noble,l=Ubuntu,c=main,b=amd64
+     origin mirror.hetzner.com
+Pinned packages:

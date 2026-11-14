@@ -100,6 +100,7 @@ describe('monitor checks', () => {
     deps = {
       remote,
       pipeline,
+      readEol: () => Promise.resolve({ os: null, installed: [] }),
       now: () => now,
       yieldTo: () => Promise.resolve(),
       apps: () => Promise.resolve([]),
