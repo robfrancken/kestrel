@@ -50,17 +50,28 @@ const server: MonitoredServer = {
 };
 
 describe('the monitor namespace (§4.13)', () => {
-  it('spreads its methods and events into the core catalogues, every method for WP 16.5', () => {
+  it('spreads its methods and events into the core catalogues, Phase 1’s for WP 16.5 and Phase 2’s for its own', () => {
+    // Phase 2 (2.59.0): scans and the inventory in 16.10, the feeds and findings in 16.11, end of life in 16.12,
+    // hardening and certificates in 16.13.
+    const phase2: Record<string, string> = {
+      feeds: '16.11',
+      vulns: '16.11',
+      scans: '16.10',
+      inventory: '16.10',
+      eol: '16.12',
+      hardening: '16.13',
+      certificates: '16.13',
+    };
     for (const [name, spec] of Object.entries(MONITOR_METHODS)) {
       expect(name.startsWith('monitor.'), name).toBe(true);
       expect(CORE_METHODS[name as keyof typeof CORE_METHODS], name).toBe(spec);
-      expect(spec.impl, name).toBe('16.5');
+      expect(spec.impl, name).toBe(phase2[name.split('.')[1] ?? ''] ?? '16.5');
     }
     for (const [name, spec] of Object.entries(MONITOR_EVENTS)) {
       expect(name.startsWith('monitor.'), name).toBe(true);
       expect(CORE_EVENTS[name as keyof typeof CORE_EVENTS], name).toBe(spec);
     }
-    expect(Object.keys(MONITOR_METHODS)).toHaveLength(26);
+    expect(Object.keys(MONITOR_METHODS)).toHaveLength(39);
   });
 
   it('routes samples and live lines to the windows that asked, and the rest to every window', () => {
@@ -73,6 +84,7 @@ describe('the monitor namespace (§4.13)', () => {
       'monitor.logs.appended': 'origin',
       'monitor.errors.changed': 'broadcast',
       'monitor.alert.changed': 'broadcast',
+      'monitor.scan.changed': 'broadcast',
     });
   });
 

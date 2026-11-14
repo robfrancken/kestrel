@@ -59,10 +59,17 @@ function reviewFile(method: string): string {
   return 'submit.ts';
 }
 
-// Monitor applet design §4.13 (WP 16.1): the same files as the core's.
+// Monitor applet design §4.13 (WPs 16.1 and 16.9): the same files as the core's.
+const MONITOR_FILES: Record<string, string> = {
+  rules: 'alerts.ts',
+  inventory: 'scans.ts',
+  feeds: 'vulns.ts',
+  certificates: 'hardening.ts',
+};
+
 function monitorFile(method: string): string {
   const ns = method.split('.')[1] ?? '';
-  return ns === 'rules' ? 'alerts.ts' : `${ns}.ts`;
+  return MONITOR_FILES[ns] ?? `${ns}.ts`;
 }
 
 // Deploy applet design §3.8 and deploy Phase 2 plan §5: the same files as the core's.

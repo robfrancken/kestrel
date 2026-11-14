@@ -338,6 +338,18 @@ const ENTRIES: readonly HandoffSpec[] = [
     link: true,
     payload: z.strictObject({ groupId: MonitorIdSchema }),
   }),
+  // Monitor applet design §4.13 Phase 2 (2.59.0): a vulnerability finding, and the envelope's Project's dependencies.
+  // Neither acts on arrival.
+  handoff('monitor.openVulnerability', {
+    workflows: [],
+    link: true,
+    payload: z.strictObject({ findingId: MonitorIdSchema }),
+  }),
+  handoff('monitor.openDependencies', {
+    workflows: [],
+    link: true,
+    payload: z.strictObject({}),
+  }),
   // The user's editor command (setting shell.editorCommand); a local path, so never from a link.
   handoff('shell.openInEditor', {
     workflows: [9],

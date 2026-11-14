@@ -110,7 +110,16 @@ describe('settings (spec 02 §11)', () => {
         disk: { enabled: true, pct: 90 },
         memory: { enabled: true, availablePct: 10, samples: 3 },
         newLoginAddress: { enabled: true, days: 30 },
+        vulnerability: { enabled: true },
+        certificate: { enabled: true, days: 14, criticalDays: 3 },
+        endOfLife: { enabled: true },
+        hardening: { enabled: true },
       },
+      'monitor.vulnerabilityData': false,
+      'monitor.endOfLifeData': false,
+      'monitor.vulns.source': 'api',
+      'monitor.vulns.osFixableOnly': true,
+      'monitor.vulns.alertDev': false,
       'capture.retentionHours': 24,
       'capture.siteMiB': 256,
       'capture.bodyKiB': 64,
@@ -124,7 +133,7 @@ describe('settings (spec 02 §11)', () => {
       'ai.maxOutputTokens': 2048,
       'plugins.registryUrl': '',
     });
-    expect(SETTING_KEYS).toHaveLength(93);
+    expect(SETTING_KEYS).toHaveLength(98);
   });
 
   it("bounds the monitor applet's settings, fills a rule a saved value lacks, and syncs them all (monitor §4.13)", () => {
@@ -138,8 +147,25 @@ describe('settings (spec 02 §11)', () => {
     expect(() => parseSettingValue('monitor.rules', { disk: { enabled: true, pct: 100 } })).toThrow();
     expect(() => parseSettingValue('monitor.rules', { hostKeyChanged: { enabled: false } })).toThrow();
     const monitor = SETTING_KEYS.filter((key) => key.startsWith('monitor.'));
-    expect(monitor).toHaveLength(9);
-    for (const key of monitor) expect(SYNC_SETTING_KEYS, key).toContain(key);
+    expect(monitor).toHaveLength(14);
+    // Phase 2 (2.59.0): each computer turns on its own network use, and picks how much it downloads (§4.13).
+    const perComputer = ['monitor.vulnerabilityData', 'monitor.endOfLifeData', 'monitor.vulns.source'];
+    for (const key of monitor)
+      expect(perComputer.includes(key) ? NON_PORTABLE_SETTINGS : SYNC_SETTING_KEYS, key).toContain(key);
+    for (const key of perComputer) expect(SYNC_SETTING_KEYS, key).not.toContain(key);
+  });
+
+  it('keeps the Phase 2 data feeds off until asked, and bounds the certificate rule (monitor §4.13, MON-20)', () => {
+    expect(defaultSettings()['monitor.vulnerabilityData']).toBe(false);
+    expect(defaultSettings()['monitor.endOfLifeData']).toBe(false);
+    expect(() => parseSettingValue('monitor.vulns.source', 'mirror')).toThrow();
+    expect(parseSettingValue('monitor.vulns.source', 'offline')).toBe('offline');
+    // A rule saved before Phase 2 still parses, with Phase 2's rules at their defaults.
+    const old = parseSettingValue('monitor.rules', { disk: { enabled: true, pct: 90 } });
+    expect(old.certificate).toEqual({ enabled: true, days: 14, criticalDays: 3 });
+    expect(() =>
+      parseSettingValue('monitor.rules', { certificate: { enabled: true, days: 3, criticalDays: 7 } }),
+    ).toThrow();
   });
 
   it('names the settings an import or sync never carries, all of them real keys (WP 4.1)', () => {

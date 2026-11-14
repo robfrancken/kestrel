@@ -28,13 +28,16 @@ export const MONITOR_SERVER_STATES = [
 export type MonitorServerState = (typeof MONITOR_SERVER_STATES)[number];
 export const MonitorServerStateSchema = z.enum(MONITOR_SERVER_STATES);
 
-/** What a check reads: `access` (what the login can read), `cycle` (health, services, logs), `updates`, `discovery`. */
-export const MONITOR_CHECK_KINDS = ['access', 'cycle', 'updates', 'discovery'] as const;
+/**
+ * What a check reads: `access` (what the login can read), `cycle` (health, services, logs), `updates`, `discovery`;
+ * Phase 2 (2.59.0) adds `scan` (inventory, vulnerabilities, hardening, certificates, end of life).
+ */
+export const MONITOR_CHECK_KINDS = ['access', 'cycle', 'updates', 'discovery', 'scan'] as const;
 export type MonitorCheckKind = (typeof MONITOR_CHECK_KINDS)[number];
 export const MonitorCheckKindSchema = z.enum(MONITOR_CHECK_KINDS);
 
-/** A server page's tabs (§5.3); Phase 2 adds `security` (16.9). `monitor.openServer` opens one. */
-export const MONITOR_SERVER_TABS = ['health', 'services', 'logs', 'errors', 'updates'] as const;
+/** A server page's tabs (§5.3); Phase 2 (2.59.0) adds `security`. `monitor.openServer` opens one. */
+export const MONITOR_SERVER_TABS = ['health', 'services', 'logs', 'errors', 'updates', 'security'] as const;
 export type MonitorServerTab = (typeof MONITOR_SERVER_TABS)[number];
 
 /** What the login can't read, each with its fix named on the page (MON-18). */
@@ -103,6 +106,8 @@ export interface MonitorCounts {
   errors24h: number;
   securityUpdates: number;
   rebootRequired: boolean;
+  /** Phase 2 (2.59.0): open critical and high findings, ignored ones left out; absent while vulnerability data is off. */
+  vulns?: { critical: number; high: number };
 }
 
 export interface MonitoredServer {
@@ -119,7 +124,7 @@ export interface MonitoredServer {
   kernel: string | null;
   uptimeSeconds: number | null;
   latest: MonitorLatest;
-  counts: MonitorCounts; // Phase 2 adds `vulns` (16.9)
+  counts: MonitorCounts;
   access: MonitorAccess;
 }
 
@@ -155,6 +160,7 @@ export const MonitoredServerSchema = z.object({
     errors24h: count,
     securityUpdates: count,
     rebootRequired: z.boolean(),
+    vulns: z.object({ critical: count, high: count }).optional(),
   }),
   access: MonitorAccessSchema,
 });
@@ -244,7 +250,8 @@ export const MonitorServerListSchema = z.object({
 /**
  * `data.reason` of INVALID_INPUT from monitor.*: watching a Server whose machine is already watched through another
  * record (`data.serverId` names it); a login record of another machine; a log path that isn't absolute or is
- * unusual; a source that can't be removed (only added file sources can); a filter or range that doesn't fit.
+ * unusual; a source that can't be removed (only added file sources can); a filter or range that doesn't fit. Phase 2
+ * (2.59.0): a finding ignored for the team with no Project to write the project file's `monitor.ignore` to.
  */
 export const MONITOR_REFUSALS = [
   'sameMachineWatched',
@@ -252,6 +259,7 @@ export const MONITOR_REFUSALS = [
   'unsafeLogPath',
   'notRemovable',
   'invalidRange',
+  'noProject',
 ] as const;
 export type MonitorRefusal = (typeof MONITOR_REFUSALS)[number];
 

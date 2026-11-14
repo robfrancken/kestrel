@@ -41,17 +41,48 @@ import {
 } from './servers';
 import { MONITOR_SERVICES_MAX, MonitorServiceSchema, MonitorUnitSchema } from './services';
 import { MonitorUpdatesSchema } from './updates';
+import { MonitorEolListSchema } from './eol';
+import { MonitorFeedSchema, MonitorFeedsStatusSchema } from './feeds';
+import {
+  MONITOR_INVENTORY_PAGE_MAX,
+  MONITOR_INVENTORY_QUERY_MAX,
+  MONITOR_PACKAGE_CHECKS,
+  MonitorInventoryItemSchema,
+  MonitorScopeSchema,
+} from './inventory';
+import { MONITOR_SCANS_KEPT, MonitorScanSchema, MonitorScanTargetSchema } from './scans';
+import { MonitorCertificatesSchema, MonitorHardeningSchema } from './security';
+import {
+  MONITOR_VULNS_PAGE_MAX,
+  MonitorFindingStatusSchema,
+  MonitorIgnoreReasonSchema,
+  MonitorVulnCountsSchema,
+  MonitorVulnDetailSchema,
+  MonitorVulnFindingSchema,
+  MonitorVulnSeveritySchema,
+} from './vulns';
 
-// Monitor applet design §4.13 (WP 16.1): the Phase 1 methods. The core implements them in WP 16.5 and answers
-// UNSUPPORTED until then; the mock answers in WP 16.6. Unwatched or unknown ids are NOT_FOUND; refusals are
-// INVALID_INPUT with a `data.reason` from MONITOR_REFUSALS; checks fail with SSH_*, TIMEOUT, CANCELLED, TOOL_FAILED
-// (never the server's stderr) or PROMPT_CANCELLED. No method prompts: a check that would is `needsSignIn`.
+// Monitor applet design §4.13: the methods, Phase 1's (WP 16.1, built in WP 16.5) and Phase 2's (WP 16.9, built in WPs
+// 16.10–16.13). The core answers UNSUPPORTED until each is built; the mock answers them all. Unwatched or unknown ids
+// are NOT_FOUND; refusals are INVALID_INPUT with a `data.reason` from MONITOR_REFUSALS; a feed turned off is
+// EGRESS_DENIED; checks fail with SSH_*, TIMEOUT, CANCELLED, TOOL_FAILED (never the server's stderr) or
+// PROMPT_CANCELLED. No method prompts: a check that would is `needsSignIn`.
 
 const IMPL = '16.5';
 const serverId = MonitorIdSchema;
 const byServer = z.object({ serverId });
 const cursor = z.string().min(1).max(512);
 const nextCursor = cursor.nullable();
+
+/** monitor.inventory.list's filters: a scope, a name to look for, a check state, a page. */
+function inventoryFilters() {
+  return {
+    scope: MonitorScopeSchema.optional(),
+    query: z.string().min(1).max(MONITOR_INVENTORY_QUERY_MAX).optional(),
+    check: z.enum(MONITOR_PACKAGE_CHECKS).optional(),
+    cursor: cursor.optional(),
+  };
+}
 
 export const MONITOR_METHODS = {
   // The watched Servers, and the saved ones not watched yet. With a Project open the app filters by its links.
@@ -173,4 +204,68 @@ export const MONITOR_METHODS = {
     VoidResult,
     IMPL,
   ),
+
+  // ── Phase 2 (2.59.0): vulnerabilities, inventory, end of life, hardening and certificates (§4.6–§4.8) ───────────
+  // The feeds' state; each is on only while its setting is (MON-20).
+  'monitor.feeds.status': method(z.object({}), MonitorFeedsStatusSchema, '16.11'),
+  // Refresh now; EGRESS_DENIED while its setting is off, RATE_LIMITED on OSV's 429. The last data stays on a failure.
+  'monitor.feeds.refresh': method(z.object({ feed: MonitorFeedSchema }), VoidResult, '16.11'),
+  // A scan of a server or the local Project; its progress arrives as monitor.scan.changed.
+  'monitor.scans.run': method(MonitorScanTargetSchema, z.object({ scanId: MonitorIdSchema }), '16.10'),
+  'monitor.scans.get': method(z.object({ scanId: MonitorIdSchema }), MonitorScanSchema, '16.10'),
+  // The last 30 scans of a server or a Project, newest first.
+  'monitor.scans.list': method(
+    MonitorScanTargetSchema,
+    z.object({ scans: z.array(MonitorScanSchema).max(MONITOR_SCANS_KEPT) }),
+    '16.10',
+  ),
+  // What the last scan found installed, with whether each package was checked or is private (MON-21).
+  'monitor.inventory.list': method(
+    z.union([
+      z.strictObject({ serverId, ...inventoryFilters() }),
+      z.strictObject({ projectId: MonitorIdSchema, ...inventoryFilters() }),
+    ]),
+    z.object({ items: z.array(MonitorInventoryItemSchema).max(MONITOR_INVENTORY_PAGE_MAX), nextCursor }),
+    '16.10',
+  ),
+  // Most severe first; across watched servers and the open Project without a target. `counts` are the target's open
+  // findings by severity, whatever the page holds.
+  'monitor.vulns.list': method(
+    z
+      .object({
+        serverId: serverId.optional(),
+        projectId: MonitorIdSchema.optional(),
+        scope: MonitorScopeSchema.optional(),
+        minSeverity: MonitorVulnSeveritySchema.optional(),
+        status: MonitorFindingStatusSchema.optional(),
+        cursor: cursor.optional(),
+      })
+      .refine((params) => params.serverId === undefined || params.projectId === undefined, {
+        message: 'A server or a Project, not both',
+        path: ['projectId'],
+      }),
+    z.object({
+      findings: z.array(MonitorVulnFindingSchema).max(MONITOR_VULNS_PAGE_MAX),
+      counts: MonitorVulnCountsSchema,
+      nextCursor,
+    }),
+    '16.11',
+  ),
+  'monitor.vulns.get': method(z.object({ findingId: MonitorIdSchema }), MonitorVulnDetailSchema, '16.11'),
+  // On this computer, or for the team in the project file's `monitor.ignore` (INVALID_INPUT noProject without one).
+  'monitor.vulns.ignore': method(
+    z.object({
+      findingId: MonitorIdSchema,
+      reason: MonitorIgnoreReasonSchema,
+      until: MonitorTimeSchema.optional(),
+      team: z.boolean(),
+    }),
+    VoidResult,
+    '16.11',
+  ),
+  'monitor.vulns.unignore': method(z.object({ findingId: MonitorIdSchema }), VoidResult, '16.11'),
+  'monitor.hardening.list': method(byServer, MonitorHardeningSchema, '16.13'),
+  'monitor.certificates.list': method(byServer, MonitorCertificatesSchema, '16.13'),
+  // The OS release and the runtimes of a server, or the local Project's runtimes (MON-25).
+  'monitor.eol.list': method(MonitorScanTargetSchema, MonitorEolListSchema, '16.12'),
 } as const;

@@ -2,9 +2,12 @@ import type {
   MONITOR_SWITCHABLE_RULES,
   MonitorAlert,
   MonitorErrorGroup,
+  MonitorFeed,
+  MonitorIgnore,
   MonitorLatest,
   MonitorLogEntry,
   MonitorLogSource,
+  MonitorScan,
   MonitorService,
   MonitorUpdates,
   SuiteErrorCode,
@@ -89,6 +92,12 @@ export interface MonitorStore {
   sampling: Set<string>;
   logging: Set<string>;
   seq: number;
+  /** Phase 2 (WP 16.9): ignores by finding id, when each finding was first seen, and the scans, newest first. */
+  ignores: Map<string, MonitorIgnore>;
+  firstSeen: Map<string, number>;
+  scans: MonitorScan[];
+  /** Each feed's last refresh; null until one ran. */
+  feeds: Record<MonitorFeed, string | null>;
 }
 
 const stores = new WeakMap<MockState, MonitorStore>();
@@ -110,6 +119,10 @@ export function monitorStore(mock: MockState): MonitorStore {
       sampling: new Set(),
       logging: new Set(),
       seq: 0,
+      ignores: new Map(),
+      firstSeen: new Map(),
+      scans: [],
+      feeds: { osv: null, endOfLife: null },
     };
     store = created;
     stores.set(mock, created);

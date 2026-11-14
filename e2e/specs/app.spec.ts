@@ -315,6 +315,11 @@ test('the settings UI covers every setting', { tag: ['@APP-8'] }, async ({ page,
     'monitor.logs.accessLines',
     'monitor.notifications.perServerPerHour',
     'monitor.rules',
+    'monitor.vulnerabilityData',
+    'monitor.endOfLifeData',
+    'monitor.vulns.source',
+    'monitor.vulns.osFixableOnly',
+    'monitor.vulns.alertDev',
   ]);
   const keys = Object.keys(await core.settings.get())
     .filter((key) => !notYetEditable.has(key))

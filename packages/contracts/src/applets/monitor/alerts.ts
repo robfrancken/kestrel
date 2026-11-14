@@ -6,7 +6,7 @@ import { MonitorIdSchema, MonitorNameSchema, MonitorTimeSchema } from './servers
 // alert is keyed by (server, rule, subject): the unit, the mount, the address, or empty for a server-wide rule. Its
 // title and body are built from facts only (names, versions, counts): never a log line or a secret.
 
-/** Phase 1's rules; Phase 2 adds `vulnerability`, `certificate`, `endOfLife` and `hardening` (16.9). */
+/** Phase 1's rules, then Phase 2's (2.59.0): `vulnerability`, `certificate`, `endOfLife` and `hardening`. */
 export const MONITOR_RULE_IDS = [
   'securityUpdates',
   'kernel',
@@ -18,6 +18,10 @@ export const MONITOR_RULE_IDS = [
   'disk',
   'memory',
   'newLoginAddress',
+  'vulnerability',
+  'certificate',
+  'endOfLife',
+  'hardening',
 ] as const;
 export type MonitorRuleId = (typeof MONITOR_RULE_IDS)[number];
 export const MonitorRuleIdSchema = z.enum(MONITOR_RULE_IDS);
@@ -33,6 +37,10 @@ export const MONITOR_SWITCHABLE_RULES = [
   'disk',
   'memory',
   'newLoginAddress',
+  'vulnerability',
+  'certificate',
+  'endOfLife',
+  'hardening',
 ] as const satisfies readonly Exclude<MonitorRuleId, 'hostKeyChanged'>[];
 
 export const MONITOR_SEVERITIES = ['critical', 'high', 'medium', 'low', 'info'] as const;
@@ -57,6 +65,16 @@ export interface MonitorRules {
   disk: { enabled: boolean; pct: number };
   memory: { enabled: boolean; availablePct: number; samples: number };
   newLoginAddress: { enabled: boolean; days: number };
+  /**
+   * Phase 2 (2.59.0): a critical or high finding (OS packages only when the server can install the fix, as
+   * `monitor.vulns.osFixableOnly` says; dev dependencies only with `monitor.vulns.alertDev`); a certificate within
+   * `days` of expiring (critical within `criticalDays`); a runtime or OS release past its end of life; a new high
+   * hardening finding.
+   */
+  vulnerability: { enabled: boolean };
+  certificate: { enabled: boolean; days: number; criticalDays: number };
+  endOfLife: { enabled: boolean };
+  hardening: { enabled: boolean };
 }
 
 const days = z.number().int().min(1).max(365);
@@ -91,6 +109,20 @@ export const MonitorRulesSchema = z.strictObject({
     })
     .default(() => ({ enabled: true, availablePct: 10, samples: 3 })),
   newLoginAddress: z.strictObject({ enabled, days }).default(() => ({ enabled: true, days: 30 })),
+  vulnerability: z.strictObject({ enabled }).default(() => ({ enabled: true })),
+  certificate: z
+    .strictObject({
+      enabled,
+      days: z.number().int().min(1).max(90),
+      criticalDays: z.number().int().min(1).max(30),
+    })
+    .refine((rule) => rule.criticalDays <= rule.days, {
+      message: 'Critical comes at or before the first warning',
+      path: ['criticalDays'],
+    })
+    .default(() => ({ enabled: true, days: 14, criticalDays: 3 })),
+  endOfLife: z.strictObject({ enabled }).default(() => ({ enabled: true })),
+  hardening: z.strictObject({ enabled }).default(() => ({ enabled: true })),
 });
 
 /** Every rule at its default. Returns a fresh object each call. */

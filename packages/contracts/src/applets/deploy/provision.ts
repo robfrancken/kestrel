@@ -26,7 +26,11 @@ import {
 // applies one job per change set, in module order; before each, the core plans that change set again and runs it
 // only if its operations are the ones approved. No field carries a password or a private key.
 
-/** The modules, in the order a run applies them (§3.4). */
+/**
+ * The modules, in the order a run applies them (§3.4). `monitorAccess` (monitor applet design §4.8, MON-29, 2.59.0): a
+ * key-only monitor login with read groups and a narrow sudoers file for one read helper; WP 16.14 builds it, and until
+ * then a plan leaves it out.
+ */
 export const PROVISION_MODULES = [
   'base',
   'user',
@@ -44,6 +48,7 @@ export const PROVISION_MODULES = [
   'certbot',
   'unattendedUpgrades',
   'fail2ban',
+  'monitorAccess',
   'profile',
 ] as const;
 export type ProvisionModuleId = (typeof PROVISION_MODULES)[number];

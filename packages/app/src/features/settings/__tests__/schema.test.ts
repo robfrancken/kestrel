@@ -70,13 +70,15 @@ describe('describeSetting', () => {
     expect(describeSetting('general.language')).toEqual({ kind: 'language' });
   });
 
-  it('leaves only the theme picks, the keymap, the safety ladder and the snippets library to custom editors', () => {
+  it('leaves only the theme picks, the keymap, the safety ladder, the monitor rules and the snippets library to custom editors', () => {
     expect(describeSetting('keymap.overrides')).toEqual({ kind: 'custom' });
     expect(SETTING_KEYS.filter((key) => describeSetting(key).kind === 'custom')).toEqual([
       'appearance.lightTheme',
       'appearance.darkTheme',
       'keymap.overrides',
       'safety.ladder',
+      // Monitor applet design §4.11 (2.58.0): a rule per object, so its own editor (WP 16.7).
+      'monitor.rules',
       'snippets.library',
     ]);
   });

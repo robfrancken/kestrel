@@ -137,6 +137,13 @@ export interface ProvisionPlanner {
 /** The most plans the core keeps; the oldest go first. */
 const MAX_PLANS = 20;
 
+/**
+ * Modules in the contract that this version doesn't build yet, so a plan leaves them out (monitor applet design §4.8:
+ * WP 16.14 builds `monitorAccess` and removes it here). Any other module missing from the map still refuses the plan
+ * UNSUPPORTED: a plan never skips one quietly.
+ */
+const NOT_BUILT_YET: ReadonlySet<ProvisionModuleId> = new Set(['monitorAccess']);
+
 /** SHA-256 of a change set's operations, in canonical JSON: what the run compares before each job. */
 export const operationsHash = (operations: readonly ServerOperation[]): string =>
   createHash('sha256').update(canonicalJson(operations), 'utf8').digest('hex');
@@ -422,7 +429,7 @@ export function createProvisionPlanner(deps: ProvisionPlannerDeps): ProvisionPla
           const found = await readFor(server, profile, session, signal);
           const planned: { id: ProvisionModuleId; check: ModuleCheck | null; sets: PlannedChangeSet[] }[] =
             [];
-          for (const id of PROVISION_MODULES) {
+          for (const id of PROVISION_MODULES.filter((known) => !NOT_BUILT_YET.has(known))) {
             const check = checkOf(id, server, profile, found);
             const sets: PlannedChangeSet[] = [];
             if (check !== null && !check.done)

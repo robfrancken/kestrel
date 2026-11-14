@@ -34,6 +34,8 @@ export const HANDOFF_SAMPLES: Record<string, unknown> = {
   'monitor.openServer': { serverId: 's1', tab: 'updates' },
   'monitor.openAlert': { alertId: 'a1' },
   'monitor.openErrorGroup': { groupId: 'g1' },
+  'monitor.openVulnerability': { findingId: 'f1' },
+  'monitor.openDependencies': {},
   'database.openConnection': {},
   'deploy.deploy': { ref: 'main' },
   'deploy.openDeploy': { deployId: 'd1' },

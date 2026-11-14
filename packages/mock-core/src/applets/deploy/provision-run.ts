@@ -353,7 +353,12 @@ export function seedDetachedRun(mock: MockState, server: Server, profile: Provis
     unattendedUpgrades: 'off',
     fail2ban: 'off',
   };
-  const modules = PROVISION_MODULES.map((id) => ({ id, state: states[id] ?? 'pending', jobIds: [] }));
+  // As the core does, a module not built yet (monitorAccess, WP 16.14) isn't in a run.
+  const modules = PROVISION_MODULES.filter((id) => id !== 'monitorAccess').map((id) => ({
+    id,
+    state: states[id] ?? 'pending',
+    jobIds: [],
+  }));
   const context = { tag: server.environment, name: server.name };
   const run: ProvisionRun = {
     provisionId: 'prov_seed_half_1',

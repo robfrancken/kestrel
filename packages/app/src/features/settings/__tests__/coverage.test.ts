@@ -30,6 +30,16 @@ const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
   'monitor.notifications.perServerPerHour':
     'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
   'monitor.rules': 'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
+  'monitor.vulnerabilityData':
+    'the monitor applet’s Phase 2 settings arrive with WP 16.15 (monitor applet design §5.4)',
+  'monitor.endOfLifeData':
+    'the monitor applet’s Phase 2 settings arrive with WP 16.15 (monitor applet design §5.4)',
+  'monitor.vulns.source':
+    'the monitor applet’s Phase 2 settings arrive with WP 16.15 (monitor applet design §5.4)',
+  'monitor.vulns.osFixableOnly':
+    'the monitor applet’s Phase 2 settings arrive with WP 16.15 (monitor applet design §5.4)',
+  'monitor.vulns.alertDev':
+    'the monitor applet’s Phase 2 settings arrive with WP 16.15 (monitor applet design §5.4)',
 };
 
 // Each section loads lazily: in a busy full run that takes longer than the harness's 2 s wait. (The helpers set the
