@@ -86,6 +86,7 @@ describe.each(STORES)('%s store: sites Phase 3', (_name, make) => {
       version: '17.6',
       port: 5432,
       uiPort: null,
+      uiTarget: null,
       pid: 4321,
       startedAt: '2026-10-27T10:00:00.000Z',
       program: '/data/runtimes/postgres/17.6/bin/postgres',
@@ -100,6 +101,8 @@ describe.each(STORES)('%s store: sites Phase 3', (_name, make) => {
       version: '1.27.0',
       port: 1025,
       uiPort: 8025,
+      // #886's follow-up: the hidden port the UI listens on behind the router.
+      uiTarget: 51_234,
       pid: null,
       startedAt: null,
       program: null,

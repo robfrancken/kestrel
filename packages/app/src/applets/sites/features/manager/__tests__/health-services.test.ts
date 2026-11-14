@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useSiteLogsStore } from '../stores/logs';
+import { useServicesStore } from '../stores/services';
 import {
   byTestId,
   click,
@@ -129,6 +130,28 @@ describe('the Services tab', () => {
     await click('sites.services.env.copy');
     expect(copy).toHaveBeenCalledWith(expect.stringContaining('DB_HOST=127.0.0.1\n'));
     expect(copy.mock.calls[0]?.[0]).not.toMatch(/PASSWORD=\S/);
+  });
+});
+
+// #886's follow-up (2.80.0): a generated web UI the user's edits left outside the router.
+describe('a generated web UI left exposed', () => {
+  it('says so on the Services tab, with how to fix it', async () => {
+    app = await mountSites({ project: null });
+    await showSites(app);
+    await showSite(SITE_IDS.blog, 'blog');
+    await showTab('services');
+    await click('sites.services.add');
+    await click('sites.services.add.kind.mailpit');
+    await click('sites.services.add.submit');
+    await waitFor('sites.services.env.MAIL_HOST');
+    expect(byTestId('sites.services.exposedUi.mailpit')).toBeNull();
+
+    // The core lists a UI as exposed only for a generated file the user edited (the mock and core tests cover when).
+    const store = useServicesStore();
+    store.services = { ...store.services!, exposedUis: [{ service: 'mailpit', port: 8025 }] };
+    const notice = await waitFor('sites.services.exposedUi.mailpit');
+    expect(notice.textContent).toContain('Mailpit’s web UI on 127.0.0.1:8025 isn’t behind');
+    expect(notice.textContent).toContain('undo the changes, or delete the file and add the services again');
   });
 });
 

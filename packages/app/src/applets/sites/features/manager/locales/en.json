@@ -962,6 +962,11 @@
         "notNeeded": "Published ports stay on this computer (127.0.0.1).",
         "unsupported": "Compose {version} can’t keep published ports on this computer, so other computers on your network could reach them. Starting asks first."
       },
+      "exposedUi": {
+        "text": "{name} on 127.0.0.1:{port} isn’t behind {brand}’s router, because its compose file was changed by hand. Any web page you open could read and delete what it holds. To fix it, undo the changes, or delete the file and add the services again.",
+        "mailpit": "Mailpit’s web UI",
+        "s3": "The S3 storage console"
+      },
       "startAll": "Start all",
       "addServices": "Add services…",
       "state": {

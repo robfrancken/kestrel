@@ -26,7 +26,8 @@ import AddServicesDialog from './AddServicesDialog.vue';
 // runtime and where the services come from, Start all, then a grid of cards: each service with its state badge,
 // image and port chips, and its logs and Start or Stop in a footer; the native instances its .env points at (Phase 3
 // plan §3.3); and Add services as a dashed card for a site whose project has no compose file. Container output is untrusted
-// text: it renders as text, never HTML.
+// text: it renders as text, never HTML. #886's follow-up (2.80.0): a generated web UI the user's edits left outside the
+// router gets a warning that says what that means, and how to fix it.
 const props = defineProps<{ site: Site }>();
 const { t } = useI18n();
 const store = useServicesStore();
@@ -57,6 +58,10 @@ const sourceText = computed(() => {
   const source = listed.value?.source;
   return source ? t(`sites.services.sourceKind.${source.kind}`, { file: source.file ?? '' }) : '';
 });
+
+/** A generated web UI's name: Mailpit's, or the S3 storage console. */
+const uiName = (service: string): string =>
+  service === 'mailpit' || service === 's3' ? t(`sites.services.exposedUi.${service}`) : service;
 
 const portText = (port: SiteServicePort): string =>
   t('sites.services.port', {
@@ -96,6 +101,16 @@ const portText = (port: SiteServicePort): string =>
                 version: listed.runtime.version ?? '',
               })
             }}
+          </p>
+          <p
+            v-for="ui in listed.exposedUis"
+            :key="ui.service"
+            role="note"
+            class="text-warning flex items-start gap-2"
+            :data-testid="`sites.services.exposedUi.${ui.service}`"
+          >
+            <CircleAlert class="mt-px size-3.5 shrink-0" aria-hidden="true" />
+            {{ t('sites.services.exposedUi.text', { name: uiName(ui.service), port: ui.port }) }}
           </p>
         </template>
       </div>

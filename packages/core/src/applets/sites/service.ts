@@ -88,6 +88,7 @@ import {
 } from './records';
 import { commandFor } from './argv';
 import { idleWatch } from './idle';
+import { localUisOf } from './local-uis';
 import { createSiteRouter, leafSlugs, siteNames, siteRoutes, type SiteRouter } from './router';
 import { routerPages } from './router-pages';
 import { isAlive, spawnSiteProcess } from './spawn';
@@ -432,6 +433,14 @@ export function sitesService(core: CoreServices): SitesService {
   });
   router.onActivity((hosts) => idle.touch(hosts));
   router.onWake((host) => void idle.wake(host));
+  // #886's follow-up: the web UIs of the native instances that are up, and of the generated services the core last saw
+  // running, behind the router's Host check.
+  const uis = localUisOf(core);
+  uis.onChange(() => router.setLocalUis(uis.all()));
+  router.onLocalUi((event) => {
+    if ('error' in event) logger.warn('A local web UI could not listen', { id: event.id, code: event.error });
+  });
+  if (uis.all().length > 0) router.setLocalUis(uis.all());
   // Capture (capture and snapshot design §4.2, §4.5): the router records the sites whose capture is on, and the
   // capture service keeps each site's mode. The app side records only a Laravel site whose web process {brand} runs
   // with its own PHP; changing it restarts the site's running PHP processes, which start with or without the hook.
