@@ -14,6 +14,7 @@ import type {
   MonitorAccessSource,
   ServerAudit,
   ServerBackupDump,
+  ServerHeartbeatPing,
   ServerChangeSet,
   ServerJob,
   ProvisionModuleId,
@@ -253,6 +254,8 @@ export interface FakeBackup {
 export interface FakeHeartbeat {
   every: number | null;
   after: string | null;
+  /** The last ping the fake Server sent (2.63.0): its backup's, or a test ping. */
+  lastPing?: ServerHeartbeatPing;
 }
 
 /** The backup and heartbeat timers a Server has (deploy Phase 4 plan §3.4, §3.5). */
