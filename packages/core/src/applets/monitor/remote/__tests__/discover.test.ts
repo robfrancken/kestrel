@@ -122,7 +122,7 @@ describe('discovery', () => {
     expect(byId.get('docker:shop-redis-1')).toMatchObject({ origin: 'docker', root: true, available: true });
     expect(byId.has('docker:--evil')).toBe(false);
     expect(read.knownUnits).toContain('nginx.service');
-    expect(read.releases).toEqual([{ appPath: APP, release: null }]);
+    expect(read.releases).toEqual([{ appPath: APP, livePath: APP, release: null }]);
   });
 
   it('says what the login lacks: adm for nginx’s logs without root, unreadable app files, an unreadable .env', () => {

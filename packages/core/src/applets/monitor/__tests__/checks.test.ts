@@ -100,6 +100,10 @@ describe('monitor checks', () => {
     deps = {
       remote,
       pipeline,
+      readEol: () => Promise.resolve({ os: null, installed: [] }),
+      readHardening: () => Promise.reject(new Error('not read in these checks')),
+      hardeningContext: () => Promise.resolve({ environment: 'production', expectedPorts: [] }),
+      logger: { warn: () => undefined },
       now: () => now,
       yieldTo: () => Promise.resolve(),
       apps: () => Promise.resolve([]),

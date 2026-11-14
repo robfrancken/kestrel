@@ -1,19 +1,31 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { suiteError, type SuiteError } from '@suite/contracts';
+import { suiteError, type MonitorScan, type ProjectFile, type SuiteError } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { EolData } from '#core/eol';
 import { logPipeline, type LogPipeline } from '#core/logs';
 import type { NotificationInput } from '#core/notifications/service';
 import { createMemoryStore } from '#core/store/memory';
 import type { AppStore } from '#core/store/types';
 import { monitorApi, type MonitorApi } from '../api';
+import type { PrivateRules } from '../inventory/private';
+import type { FoundPackage } from '../inventory/types';
+import { expectedPorts } from '../projects';
 import { createMonitorService, type MonitorInternals } from '../service';
 import { monitorServerDir } from '../store';
-import { discovery, draft, fakePipeline, fakeRemote, fakeSession, type FakeRemote } from './fakes';
+import {
+  discovery,
+  draft,
+  fakePipeline,
+  fakeRemote,
+  fakeSession,
+  hardeningRead,
+  type FakeRemote,
+} from './fakes';
 
 // Monitor applet design §4.1–§4.3, §4.11 and §4.13: the service through its API, with fakes of the remote, the log
 // pipeline and the SSH session, on a fake clock.
@@ -46,9 +58,19 @@ describe('the monitor service', () => {
   let api: MonitorApi;
   let serverId: string;
   let pipeline: LogPipeline;
+  let rules: PrivateRules;
+  let eolData: EolData | null;
+  let eolReads: number;
+  let hardeningError: SuiteError | null;
+  let warnings: [string, unknown][];
 
   beforeEach(() => {
     pipeline = fakePipeline;
+    rules = { patterns: [], unknown: false };
+    eolData = null;
+    eolReads = 0;
+    hardeningError = null;
+    warnings = [];
     vi.useFakeTimers();
     vi.setSystemTime(T0);
     store = createMemoryStore();
@@ -66,7 +88,7 @@ describe('the monitor service', () => {
         broadcast: (event, payload) => broadcasts.push([event, payload]),
         toOrigin: (origin, event, payload) => routed.push([origin.id, event, payload]),
       },
-      logger: { warn: () => undefined, info: () => undefined },
+      logger: { warn: (message, fields) => warnings.push([message, fields]), info: () => undefined },
       dataDir,
       openSession: (id, origin) => {
         opened.push({ serverId: id, origin });
@@ -77,7 +99,46 @@ describe('the monitor service', () => {
       notify: (input) => notices.push(input),
       link: (commandId, payload) => `suite://${commandId}?${JSON.stringify(payload)}`,
       parts: () => ({ remote, pipeline }),
+      readHardening: () =>
+        hardeningError
+          ? Promise.reject(suiteError(hardeningError.code, hardeningError.message))
+          : Promise.resolve(hardeningRead()),
+      eol: {
+        read: () => {
+          eolReads += 1;
+          return Promise.resolve({
+            os: { product: 'ubuntu', version: '24.04', origin: 'distro' },
+            installed: [{ product: 'php', version: '8.1.31', origin: 'ppa' }],
+          });
+        },
+        feed: {
+          data: () => eolData,
+          ready: () => Promise.resolve(eolData),
+          refresh: () => Promise.reject(suiteError('EGRESS_DENIED', 'Off')),
+          status: () => ({
+            enabled: eolData !== null,
+            lastRefreshAt: eolData?.fetchedAt ?? null,
+            error: null,
+          }),
+        },
+      },
       apps: () => Promise.resolve([]),
+      projectRoot: (projectId) => {
+        const project = store.projects.get(projectId);
+        if (!project) throw suiteError('NOT_FOUND', `No Project ${projectId}`);
+        return project.rootPath;
+      },
+      privateRules: () => Promise.resolve(rules),
+      vulns: {
+        matchInventory: () =>
+          Promise.resolve({
+            counts: { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 },
+            newFindings: 0,
+            fixedFindings: 0,
+          }),
+        findingsByPackage: () => Promise.resolve(new Map()),
+      },
+      expectedPorts: (id) => expectedPorts(store, id),
       now: () => Date.now(),
       random: () => 0.5,
       yieldTo: () => Promise.resolve(),
@@ -96,6 +157,139 @@ describe('the monitor service', () => {
     api.check({ serverId, ...(kinds ? { checks: kinds } : {}) }, WINDOW);
     await settle();
   };
+
+  it('reads hardening and certificates with the updates, and keeps the last when that read fails', async () => {
+    expect(() => api.hardening({ serverId })).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
+    api.watch({ serverId }, WINDOW);
+    await settle();
+    const hardening = api.hardening({ serverId });
+    expect(hardening.checkedAt).not.toBeNull();
+    // Without root: sshd, ufw and other firewalls unread, never passed.
+    expect(hardening.unread).toEqual(['sshPasswordLogin', 'sshRootLogin', 'firewallOff']);
+    expect(hardening.findings).toEqual([
+      {
+        id: 'publicPort',
+        severity: 'high',
+        subject: '0.0.0.0:3306/tcp',
+        fix: 'firewall',
+        target: null,
+        status: 'open',
+        firstSeenAt: hardening.checkedAt,
+        fixedAt: null,
+      },
+    ]);
+    expect(api.certificates({ serverId }).certificates).toEqual([
+      expect.objectContaining({
+        serverName: 'shop.example.com',
+        expiresAt: '2027-02-01T12:00:00.000Z',
+        issuer: 'R11',
+      }),
+    ]);
+
+    // The linked Project's file expects 3306 to be public: the finding is fixed.
+    const project = store.projects.insert({
+      rootPath: '/code/shop',
+      data: {
+        name: 'shop',
+        color: null,
+        environments: [],
+        detected: {
+          laravel: true,
+          phpConstraint: null,
+          nodeEngines: null,
+          gitRemote: null,
+          defaultBranch: null,
+          envDatabase: null,
+        },
+        lastGoodFile: { monitor: { expectedPorts: [3306] } } as unknown as ProjectFile,
+      },
+    });
+    store.projectLinks.add({
+      projectId: project.id,
+      environmentKey: 'production',
+      applet: 'shared',
+      kind: 'server',
+      targetId: serverId,
+    });
+    await vi.advanceTimersByTimeAsync(60_000);
+    await checkNow(['updates']);
+    // The project file is looked for on disk, outside the fake clock.
+    await vi.waitFor(() =>
+      expect(api.hardening({ serverId }).findings).toEqual([
+        expect.objectContaining({ id: 'publicPort', status: 'fixed' }),
+      ]),
+    );
+
+    // A read that fails keeps the last facts, and the check goes on.
+    const before = api.hardening({ serverId });
+    hardeningError = { code: 'TOOL_FAILED', message: 'Could not read', retryable: false };
+    await checkNow(['updates']);
+    await vi.waitFor(() =>
+      expect(warnings).toContainEqual([
+        'A monitor read failed',
+        { serverId, read: 'hardening', code: 'TOOL_FAILED' },
+      ]),
+    );
+    expect(api.hardening({ serverId })).toEqual(before);
+    expect(api.list().watched[0]).toMatchObject({ state: 'ok', lastError: null });
+  });
+
+  it('reads the versions with the updates and judges them against the end-of-life data when listed', async () => {
+    await expect(api.eol({ serverId })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    api.watch({ serverId }, WINDOW);
+    await settle();
+    expect(eolReads).toBe(1);
+    // The data off: what runs and where it came from, and no dates.
+    const off = await api.eol({ serverId });
+    expect(off.dataAt).toBeNull();
+    expect(off.items.map((item) => [item.product, item.origin, item.status])).toEqual([
+      ['ubuntu', 'distro', 'unknown'],
+      ['php', 'ppa', 'unknown'],
+    ]);
+    eolData = {
+      fetchedAt: '2026-11-30T00:00:00.000Z',
+      products: {
+        ubuntu: [
+          {
+            name: '24.04',
+            isEol: false,
+            eolFrom: '2029-05-31',
+            isEoas: false,
+            eoasFrom: '2029-05-31',
+            latest: '24.04.5',
+          },
+        ],
+        php: [
+          {
+            name: '8.1',
+            isEol: true,
+            eolFrom: '2025-12-31',
+            isEoas: true,
+            eoasFrom: '2023-11-25',
+            latest: '8.1.34',
+          },
+        ],
+      },
+    };
+    const on = await api.eol({ serverId });
+    expect(on.dataAt).toBe('2026-11-30T00:00:00.000Z');
+    expect(on.items).toEqual([
+      expect.objectContaining({ product: 'ubuntu', follows: 'os', status: 'supported', severity: null }),
+      expect.objectContaining({
+        product: 'php',
+        follows: 'upstream',
+        status: 'ended',
+        severity: 'high',
+        latest: '8.1.34',
+      }),
+    ]);
+    // A cycle reads no versions; an updates check does.
+    await checkNow(['cycle']);
+    expect(eolReads).toBe(1);
+    await checkNow(['updates']);
+    expect(eolReads).toBe(2);
+    await expect(api.eol({ projectId: 'shop' })).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+  });
 
   it('watches a Server: lists it, runs a first check of every kind in the asking window, and fills its page', async () => {
     expect(api.list().available).toEqual([expect.objectContaining({ serverId, sameMachineAs: null })]);
@@ -307,6 +501,237 @@ describe('the monitor service', () => {
     remote.calls = [];
     await vi.advanceTimersByTimeAsync(60_000);
     expect(remote.calls).toEqual([]);
+  });
+
+  describe('scans (WP 16.10)', () => {
+    const pkg = (name: string, extra: Partial<FoundPackage> = {}): FoundPackage => ({
+      ecosystem: 'npm',
+      name,
+      version: '1.0.0',
+      dev: false,
+      privateSource: false,
+      ...extra,
+    });
+    const scanEvents = () =>
+      broadcasts
+        .filter(([event]) => event === 'monitor.scan.changed')
+        .map(([, payload]) => (payload as { scan: MonitorScan }).scan);
+    const release = (name: string | null) =>
+      discovery({
+        releases: [{ appPath: '/var/www/shop', livePath: '/var/www/shop/current', release: name }],
+      });
+
+    beforeEach(() => {
+      remote.next.inventory = {
+        os: {
+          scope: 'os',
+          format: 'dpkg',
+          file: null,
+          state: 'ok',
+          packages: [pkg('openssl', { ecosystem: 'Ubuntu:24.04:LTS', version: '3.0.13-0ubuntu3.4' })],
+        },
+        apps: [
+          {
+            app: 'shop',
+            files: [
+              {
+                scope: 'frontend',
+                format: 'packageLock',
+                file: 'package-lock.json',
+                state: 'ok',
+                packages: [pkg('@acme/ui'), pkg('axios', { version: '1.6.0' }), pkg('vite', { dev: true })],
+              },
+            ],
+          },
+        ],
+      };
+      rules = { patterns: ['@acme/*'], unknown: false };
+    });
+
+    it('scans a Server when asked: its inventory over the check’s session, private names by the project file', async () => {
+      api.watch({ serverId }, WINDOW);
+      await settle();
+      // The kept session closed: a scan alone opens its own as the background does, so it can't prompt.
+      internals.runtime(serverId).session = null;
+      const { scanId } = api.runScan({ serverId });
+      // One scan per target at a time: a second run joins it.
+      expect(api.runScan({ serverId })).toEqual({ scanId });
+      await settle();
+      expect(remote.calls.at(-1)).toBe('inventory');
+      expect(opened.at(-1)).toEqual({ serverId, origin: BACKGROUND });
+      const scan = api.scan({ scanId });
+      expect(scan).toMatchObject({
+        target: { serverId },
+        trigger: 'manual',
+        state: 'done',
+        step: null,
+        packages: 4,
+        private: 1,
+        error: null,
+      });
+      expect(scan.files).toEqual([
+        { scope: 'os', format: 'dpkg', location: { kind: 'os' }, state: 'ok', packages: 1 },
+        {
+          scope: 'frontend',
+          format: 'packageLock',
+          location: { kind: 'release', app: 'shop', file: 'package-lock.json', dev: false },
+          state: 'ok',
+          packages: 3,
+        },
+      ]);
+      // Inventory, then matching (WP 16.11), then done.
+      expect(scanEvents().map((s) => [s.scanId, s.state, s.step])).toEqual([
+        [scanId, 'running', 'inventory'],
+        [scanId, 'running', 'matching'],
+        [scanId, 'done', null],
+      ]);
+      expect(api.scans({ serverId }).scans.map((s) => s.scanId)).toEqual([scanId]);
+
+      const { items, nextCursor } = await api.inventory({ serverId });
+      expect(nextCursor).toBeNull();
+      expect(items.map((i) => [i.package.name, i.scope, i.check])).toEqual([
+        ['openssl', 'os', 'unchecked'],
+        ['@acme/ui', 'frontend', 'private'],
+        ['axios', 'frontend', 'unchecked'],
+        ['vite', 'frontend', 'unchecked'],
+      ]);
+      expect(items.find((i) => i.package.name === 'vite')?.location).toEqual({
+        kind: 'release',
+        app: 'shop',
+        file: 'package-lock.json',
+        dev: true,
+      });
+      expect((await api.inventory({ serverId, check: 'private' })).items.map((i) => i.package.name)).toEqual([
+        '@acme/ui',
+      ]);
+      expect((await api.inventory({ serverId, scope: 'os', query: 'ssl' })).items).toHaveLength(1);
+    });
+
+    it('runs one through Check now, and fails it at once while the Server needs the user', async () => {
+      api.watch({ serverId }, WINDOW);
+      await settle();
+      api.check({ serverId, checks: ['scan'] }, WINDOW);
+      await settle();
+      expect(scanEvents().at(-1)).toMatchObject({ trigger: 'manual', state: 'done' });
+
+      openError = suiteError('SSH_AUTH_FAILED', 'denied');
+      internals.runtime(serverId).session = null;
+      await checkNow(['cycle']);
+      remote.calls = [];
+      const { scanId } = api.runScan({ serverId });
+      expect(api.scan({ scanId })).toMatchObject({ state: 'failed', error: 'SSH_AUTH_FAILED' });
+      await settle();
+      expect(remote.calls).toEqual([]);
+    });
+
+    it('scans daily, not again within the day, and again when a live release changes', async () => {
+      remote.next.discovery = release('/var/www/shop/releases/1');
+      api.watch({ serverId }, WINDOW);
+      await settle();
+      expect(remote.calls).not.toContain('inventory');
+      // The daily scan comes within a tenth of a day of watching.
+      await vi.advanceTimersByTimeAsync(3 * 3_600_000);
+      expect(
+        scanEvents()
+          .filter((s) => s.state === 'done')
+          .map((s) => s.trigger),
+      ).toEqual(['daily']);
+      remote.calls = [];
+      await checkNow(['discovery']);
+      expect(remote.calls).toEqual(['discovery']);
+      remote.next.discovery = release('/var/www/shop/releases/2');
+      await checkNow(['discovery']);
+      // The rescan runs as the Server's next check, once this one ends.
+      await vi.waitFor(() =>
+        expect(scanEvents().at(-1)).toMatchObject({ trigger: 'release', state: 'done' }),
+      );
+      expect(remote.calls).toEqual(['discovery', 'discovery', 'inventory']);
+    });
+
+    it('cancels a scan the core left running, and fails one whose read fails with its code only', async () => {
+      api.watch({ serverId }, WINDOW);
+      await settle();
+      const { scanId } = api.runScan({ serverId });
+      api.unwatch({ serverId, deleteData: false });
+      api.watch({ serverId }, WINDOW);
+      expect(api.scan({ scanId })).toMatchObject({ state: 'cancelled', error: null });
+      await settle();
+
+      remote.inventory = () =>
+        Promise.reject(suiteError('TOOL_FAILED', 'Could not scan the server (exit 1).'));
+      const failed = api.runScan({ serverId }).scanId;
+      await settle();
+      expect(api.scan({ scanId: failed })).toMatchObject({ state: 'failed', error: 'TOOL_FAILED' });
+    });
+
+    it('scans a local Project’s lockfiles in the core', async () => {
+      const root = mkdtempSync(path.join(tmpdir(), 'suite-monitor-project-'));
+      try {
+        writeFileSync(
+          path.join(root, 'package-lock.json'),
+          JSON.stringify({
+            lockfileVersion: 3,
+            packages: {
+              'node_modules/axios': {
+                version: '1.6.0',
+                resolved: 'https://registry.npmjs.org/axios/-/a.tgz',
+              },
+              'node_modules/@acme/ui': {
+                version: '3.0.0',
+                resolved: 'https://registry.npmjs.org/@acme/ui/-/u.tgz',
+              },
+            },
+          }),
+        );
+        const projectId = store.projects.insert({
+          rootPath: root,
+          data: { name: 'shop', color: null, environments: [], detected: {} as never, lastGoodFile: null },
+        }).id;
+        expect(api.scans({ projectId }).scans).toEqual([]);
+        const { scanId } = api.runScan({ projectId });
+        await vi.waitFor(() => expect(api.scan({ scanId }).state).toBe('done'));
+        expect(api.scan({ scanId })).toMatchObject({ target: { projectId }, packages: 2, private: 1 });
+        expect(
+          (await api.inventory({ projectId })).items.map((i) => [
+            i.package.name,
+            i.scope,
+            i.check,
+            i.location,
+          ]),
+        ).toEqual([
+          [
+            '@acme/ui',
+            'project',
+            'private',
+            { kind: 'project', projectId, file: 'package-lock.json', dev: false },
+          ],
+          [
+            'axios',
+            'project',
+            'unchecked',
+            { kind: 'project', projectId, file: 'package-lock.json', dev: false },
+          ],
+        ]);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+
+    it('refuses a target it doesn’t know, and a scan id that isn’t one', async () => {
+      expect(() => api.runScan({ projectId: 'no-such-project' })).toThrow(
+        expect.objectContaining({ code: 'NOT_FOUND' }),
+      );
+      expect(() => api.scans({ serverId })).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
+      expect(() => api.scan({ scanId: 'scan_0' })).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
+      await expect(api.inventory({ serverId, cursor: 'garbage' })).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      });
+      api.watch({ serverId }, WINDOW);
+      await expect(api.inventory({ serverId, cursor: 'garbage' })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'invalidRange' },
+      });
+    });
   });
 
   describe('with the real log pipeline (WP 16.4)', () => {

@@ -116,6 +116,12 @@ export interface ProvisionProfile {
   timezone: string;
   unattendedUpgrades: boolean;
   fail2ban: boolean;
+  /**
+   * Monitor applet design §4.8 and MON-29 (2.60.0): a key-only `<exe>-monitor` login for the monitor applet, which the
+   * `authorizedKeys` may log in as, in `adm` and `systemd-journal`, with one sudoers line for its read helper. Absent
+   * or false: off, and turning it off removes nothing (the `monitorAccess` area's `remove` does, as its own change set).
+   */
+  monitorAccess?: boolean;
 }
 
 // ── Public keys ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -277,6 +283,9 @@ const keyList = (min: number) =>
       `The keys may be at most ${PROVISION_KEYS_MAX_BYTES} bytes together`,
     );
 
+/** The keys a login takes (2.60.0): 1 to PROVISION_KEYS_MAX lines, each key once, as the deploy user's are. */
+export const ProvisionLoginKeysSchema = keyList(1);
+
 export const ProvisionTimezoneSchema = z
   .string()
   .max(PROVISION_TIMEZONE_MAX_LENGTH)
@@ -303,6 +312,7 @@ export const ProvisionProfileSchema = z
     timezone: ProvisionTimezoneSchema,
     unattendedUpgrades: z.boolean(),
     fail2ban: z.boolean(),
+    monitorAccess: z.boolean().optional(),
   })
   .refine((profile) => profile.php.includes(profile.cliDefault), {
     message: 'The CLI default is one of the PHP versions',
@@ -360,7 +370,12 @@ const area = { area: z.literal('provision') };
 
 export const ProvisionStepRequestSchema = z.discriminatedUnion('step', [
   z.strictObject({ ...area, step: z.enum(PROVISION_PLAIN_STEPS) }),
-  z.strictObject({ ...area, step: z.literal('user'), user: ProvisionDeployUserSchema, keys: keyList(1) }),
+  z.strictObject({
+    ...area,
+    step: z.literal('user'),
+    user: ProvisionDeployUserSchema,
+    keys: ProvisionLoginKeysSchema,
+  }),
   z.strictObject({
     ...area,
     step: z.literal('ssh'),

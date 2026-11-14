@@ -188,7 +188,7 @@ services:
   # read-only login suite-ro (the same keys), and a local apt repository with one pending security update.
   server-lab:
     build: ./server-lab
-    image: suite-test-server-lab:2
+    image: suite-test-server-lab:3
     hostname: server-lab
     environment:
       SUITE_SSH_USER: ${SUITE_SSH_USER}

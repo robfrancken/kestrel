@@ -421,6 +421,12 @@ export function createProvisionPlanner(deps: ProvisionPlannerDeps): ProvisionPla
       const parsed = ProvisionProfileSchema.safeParse(wanted);
       if (!parsed.success) throw suiteError('INVALID_INPUT', 'That isn’t a provisioning profile');
       const profile = parsed.data;
+      // A module the profile turns on is never left out quietly (2.60.0: until WP 16.14 builds it).
+      if (profile.monitorAccess === true && NOT_BUILT_YET.has('monitorAccess'))
+        throw suiteError(
+          'UNSUPPORTED',
+          'Provisioning’s monitorAccess module is not implemented in this version',
+        );
       refuseLogins(store, server, profile);
       const target = await contextOf(server, context);
       return withSession(

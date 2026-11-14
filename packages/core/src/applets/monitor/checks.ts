@@ -1,13 +1,20 @@
 import type { MonitorLogEntry, MonitorLogKind, MonitorSampleValue, Settings } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
+import type { EolRead } from '#core/eol';
+import type { RootPrivilege } from '#core/servers/probe';
 import type { ServerApp } from '#core/servers/server-apps';
+import type { Logger } from '#core/services';
 import type { MonitorServerPrefs } from '#core/store/types';
+import type { HardeningContext } from './hardening';
 import { healthSample, type HealthCounters } from './health';
 import type { RuleFacts } from './rules';
+import { releaseChanged } from './scans';
 import type { CheckKind } from './scheduler';
 import type { LogPipeline, ParsedEntry, ParserCarry } from '#core/logs';
+import type { HardeningApp, HardeningRead } from './remote/hardening';
 import type { AccessRead, LogChunk, MonitorRemote } from './seams';
+import { readSecurity } from './security';
 import type { DiscoveredLogSource, ErrorSighting, MonitorStore, NewLogEntry, StoredLogSource } from './store';
 
 // Monitor applet design §4.4–§4.5: one Server's checks over one session. Each reads through the remote, parses log
@@ -41,6 +48,17 @@ export interface ServerRuntime {
 export interface CheckDeps {
   remote: MonitorRemote;
   pipeline: LogPipeline;
+  /** End of life (WP 16.12): what the Server runs and where each came from. */
+  readEol: (session: SshSession, signal: AbortSignal) => Promise<EolRead>;
+  /** Hardening and certificates (WP 16.13): the read, and what the Server record and its Projects add. */
+  readHardening: (
+    session: SshSession,
+    root: RootPrivilege | null,
+    apps: readonly HardeningApp[],
+    signal: AbortSignal,
+  ) => Promise<HardeningRead>;
+  hardeningContext: (serverId: string) => Promise<Pick<HardeningContext, 'environment' | 'expectedPorts'>>;
+  logger: Pick<Logger, 'warn'>;
   now: () => number;
   /** Lets other work run between slices. */
   yieldTo: () => Promise<void>;
@@ -58,12 +76,14 @@ export interface CheckInput {
 
 /**
  * What the checks found for the rules; whether it must stay quiet (a backfill); the lines stored, for windows that
- * follow them; and the cycle's health sample, for windows that show the Server.
+ * follow them; the cycle's health sample, for windows that show the Server; and whether discovery found a new live
+ * release (its lockfiles are scanned again).
  */
 export type CheckFacts = Omit<RuleFacts, 'serverName' | 'now' | 'unreachableChecks' | 'hostKeyChanged'> & {
   backfill: boolean;
   entries: MonitorLogEntry[];
   sample: MonitorSampleValue[] | null;
+  releaseChanged?: boolean;
 };
 
 /** A file source the user added, as discovery would list it: read as the login, masked by shape. */
@@ -111,8 +131,10 @@ export async function runChecks(rt: ServerRuntime, input: CheckInput, deps: Chec
   }
   const access = rt.access;
 
-  if (kinds.has('discovery')) {
+  // A scan reads the live releases discovery found: before discovery ever ran, it runs first.
+  if (kinds.has('discovery') || (kinds.has('scan') && rt.store.fact('releases') === null)) {
     const read = await remote.discover(session, await deps.apps(rt.serverId), signal);
+    facts.releaseChanged = releaseChanged(rt.store.fact('releases'), read.releases);
     const added = prefs.addedSources.map(addedSource);
     rt.store.transaction(() => {
       rt.store.syncSources(
@@ -148,6 +170,8 @@ export async function runChecks(rt: ServerRuntime, input: CheckInput, deps: Chec
       return stored;
     });
     facts.updates = { pending, kernel: read.kernel };
+    // Phase 2's reads, with the packages they change with (§4.7, §4.8).
+    await readSecurity(rt, { session, access, signal }, deps);
   }
 
   if (kinds.has('cycle') || kinds.has('logs')) {
