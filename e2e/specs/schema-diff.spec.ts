@@ -147,9 +147,12 @@ test.describe('on SQLite', () => {
       const source = await seeded(core, pick, 'shop-slim', 'ALTER TABLE suite_customers DROP COLUMN name');
       const target = await seeded(core, pick, 'shop-prod');
       await core.connections.close({ id: target.id });
+      // Production's own safe mode: draft() turns it off, and at off the gate allows everything (spec 01 §4.5), so
+      // nothing would ask for the typed name.
       await saveConnection(core, {
         ...draft('sqlite', { name: 'shop-prod', file: target.file }),
         environment: 'production',
+        safeMode: 'default',
         id: target.id,
       });
       // The same file through a local connection, to change the target behind the tab's back.

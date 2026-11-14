@@ -87,7 +87,16 @@ test(
     const bare = keyed.slice(0, keyed.indexOf('?'));
 
     expect((await fetch(bare)).status).toBe(403);
-    expect(await (await fetch(keyed)).text()).toContain('hello from shared-blog');
+    // As a visitor's browser: the key's link redirects to the same address without the key, which then rides in an
+    // HttpOnly cookie (plan §3.4, Q12). Node's fetch keeps no cookies, so the test carries it as a browser would.
+    const first = await fetch(keyed, { redirect: 'manual' });
+    expect(first.status).toBe(302);
+    const location = new URL(first.headers.get('location') ?? '', keyed);
+    expect(location.search).not.toContain('share-key');
+    const setCookie = first.headers.get('set-cookie') ?? '';
+    expect(setCookie).toContain('HttpOnly');
+    const cookie = setCookie.split(';', 1)[0] ?? '';
+    expect(await (await fetch(location, { headers: { cookie } })).text()).toContain('hello from shared-blog');
 
     await page.getByTestId('sites.share.stop').click();
     await expect(page.getByTestId('sites.header.sharedPill')).toHaveCount(0);
