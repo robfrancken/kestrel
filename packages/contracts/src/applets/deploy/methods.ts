@@ -20,6 +20,7 @@ import {
   DeployCiActionSchema,
   DeployCiApplyResultSchema,
   DeployCiPlanSchema,
+  DeployCiProviderSchema,
   DeployCiStatusSchema,
   DeployCiWorkflowPathSchema,
 } from './ci';
@@ -107,6 +108,7 @@ const byProvision = z.object({ provisionId: ProvisionIdSchema });
 const bySmokeRun = z.object({ smokeRunId: SmokeRunIdSchema });
 const byFollow = z.object({ followId: DeployLogFollowIdSchema });
 const byCiPlan = z.object({ planId: DeployRecordIdSchema });
+const onCi = { ...onServer, provider: DeployCiProviderSchema.optional() };
 const logChunk = (maxBytes: number) =>
   z.object({
     text: utf8Text(maxBytes, 'A log chunk'),
@@ -447,14 +449,12 @@ export const DEPLOY_METHODS = {
   ),
 
   // ── Push-to-deploy (deploy Phase 4 plan §3.6) ────────────────────────────────────────────────────────────────────
-  'deploy.ci.status': method(z.object(onServer), DeployCiStatusSchema, '15.26'),
+  // `provider` (2.69.0): the CI the workflow is for, GitHub when left out.
+  'deploy.ci.status': method(z.object(onCi), DeployCiStatusSchema, '15.26'),
   // Renders the script, the key line (a new pair for install and rotate, held in core memory only) and the workflow,
-  // and registers them as the approval's preview. INVALID_INPUT `ciNeedsDirectSsh` behind a jump host.
-  'deploy.ci.plan': method(
-    z.object({ ...onServer, action: DeployCiActionSchema }),
-    DeployCiPlanSchema,
-    '15.26',
-  ),
+  // and registers them as the approval's preview. INVALID_INPUT `ciNeedsDirectSsh` behind a jump host the CI can't
+  // take. 2.69.0: for every Server of the environment and every jump host login on their routes, one key for all.
+  'deploy.ci.plan': method(z.object({ ...onCi, action: DeployCiActionSchema }), DeployCiPlanSchema, '15.26'),
   // Walks the `deploy` rung for the plan the user saw (`hash`; PREVIEW_REQUIRED `mismatch` or `expired`), writes the
   // script and the key line, hands the private key to main.copySecret and drops it. Each apply leaves a `ciKey`
   // timeline entry (DeployCiTimelineData, 2.41.0).
@@ -469,7 +469,7 @@ export const DEPLOY_METHODS = {
   // text the user saw (DeployCiStatus.workflow.hash, or the plan's workflow): PREVIEW_REQUIRED `mismatch` when the
   // render differs now.
   'deploy.ci.writeWorkflow': method(
-    z.object({ ...onServer, hash: Sha256HexSchema }),
+    z.object({ ...onCi, hash: Sha256HexSchema }),
     z.object({ path: DeployCiWorkflowPathSchema }),
     '15.26',
   ),
