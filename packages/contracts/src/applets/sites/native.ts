@@ -7,6 +7,7 @@ import {
   ServiceEnvLineSchema,
   type NativeServiceKind,
   type NativeServiceState,
+  type ServiceEnvLine,
 } from './services';
 import { MAX_SITES, SiteProblemSchema, type SiteProblem } from './sites';
 
@@ -14,7 +15,7 @@ import { MAX_SITES, SiteProblemSchema, type SiteProblem } from './sites';
 // line for the whole user (every site shares it), from managed runtimes. Every listener is loopback, no instance has a
 // password, and their data lives under <dataDir>. Where no upstream build exists for this OS, an instance is
 // `available: false` and a site uses Compose services instead. B8 (2.76.0): `s3`, S3-compatible storage from RustFS,
-// signs with the public LOCAL_S3_CREDENTIALS and holds buckets, the first kind of entity.
+// signs with a key pair the core makes per computer (2.78.0) and holds buckets, the first kind of entity.
 
 export interface NativeService {
   id: string;
@@ -28,8 +29,8 @@ export interface NativeService {
   dataBytes: number | null;
   problem: SiteProblem | null;
   usedBy: string[]; // the sites whose .env points at it
-  // The .env lines to use, shown with Copy, never written; never a secret (the S3 service's pair is public, B8).
-  env: { key: string; value: string }[];
+  // The .env lines to use, shown with Copy, never written; never a secret (S3's secret key is a hidden line, B8).
+  env: ServiceEnvLine[];
   unread: number | null; // Mailpit's unread messages
 }
 

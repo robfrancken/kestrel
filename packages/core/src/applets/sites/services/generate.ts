@@ -2,7 +2,7 @@ import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 
 import { withBrand } from '@suite/brand';
-import { LOCAL_S3_CREDENTIALS, SERVICE_KINDS, type ServiceKind } from '@suite/contracts';
+import { SERVICE_KINDS, type ServiceKind } from '@suite/contracts';
 
 import { MAX_COMPOSE_BYTES } from '#core/containers/compose';
 import { readTextNoFollow } from '#core/files/read';
@@ -60,17 +60,12 @@ const KINDS: Readonly<Record<ServiceKind, Kind>> = {
   redis: { targets: [6379], data: '/data', environment: () => ({}) },
   // SMTP, then the web UI.
   mailpit: { targets: [1025, 8025], data: '/data', environment: () => ({ MP_DATABASE: '/data/mailpit.db' }) },
-  // B8: S3, then the console. The public local key pair; no update check; and the console's CORS back to same-origin
-  // only (the image allows every origin, and the pair is public).
+  // B8: S3, then the console. No update check, and the console's CORS back to same-origin only (the image allows every
+  // origin). The key pair the core makes per computer arrives with WP 13.25; until then add refuses s3.
   s3: {
     targets: [9000, 9001],
     data: '/data',
-    environment: () => ({
-      RUSTFS_ACCESS_KEY: LOCAL_S3_CREDENTIALS.accessKeyId,
-      RUSTFS_SECRET_KEY: LOCAL_S3_CREDENTIALS.secretAccessKey,
-      RUSTFS_CHECK_UPDATE: 'false',
-      RUSTFS_CONSOLE_CORS_ALLOWED_ORIGINS: '',
-    }),
+    environment: () => ({ RUSTFS_CHECK_UPDATE: 'false', RUSTFS_CONSOLE_CORS_ALLOWED_ORIGINS: '' }),
   },
 };
 

@@ -252,6 +252,7 @@ const SPEC_METHODS = [
   'sites.native.entities.create',
   'sites.native.entities.empty',
   'sites.native.entities.remove',
+  'sites.services.copyEnv', // B8 (2.78.0): .env lines with a hidden value, through main's clipboard
   'sites.shares.tools',
   'sites.shares.start',
   'sites.shares.stop',
@@ -582,7 +583,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(454);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(455);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
