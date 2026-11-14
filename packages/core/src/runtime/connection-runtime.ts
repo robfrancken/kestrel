@@ -14,6 +14,7 @@ import type { ConnectParams, Dialect, DriverDescriptor, DriverSession } from '@s
 import type { SshEvent } from '@suite/ssh';
 
 import type { TokenProvider } from '#core/auth/tokens';
+import { cloudTunnelOf } from '#core/tunnels/cloud-tunnels';
 import type { CloudTunnelEvent, RuntimeTunnel } from '#core/tunnels/supervisor';
 
 import type { EventBus, InternalSessionKey, Logger } from '../services';
@@ -130,7 +131,7 @@ export class ConnectionRuntime {
    */
   onTunnelEvent(event: SshEvent | CloudTunnelEvent): void {
     if (this.state !== 'ready' && this.state !== 'reconnecting') return;
-    const cloud = Boolean(this.config.tunnel);
+    const cloud = cloudTunnelOf(this.config) !== null;
     if (event.type === 'dropped') this.deps.logger.warn('SSH tunnel dropped', { code: event.error.code });
     if (event.type === 'reconnecting')
       this.setState(

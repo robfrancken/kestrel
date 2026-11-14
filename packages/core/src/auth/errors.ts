@@ -11,5 +11,9 @@ export function cloudAuthHint(auth: AuthConfig | null | undefined, engine: Engin
       : 'Check that the user has the `rds_iam` role and that your IAM policy allows `rds-db:connect`.';
   if (auth?.kind === 'azureEntra')
     return "Check that the server's Entra admin created this user for your identity, and that the user name matches it.";
+  if (auth?.kind === 'awsRedshiftIam')
+    return 'Check that your IAM policy allows `redshift:GetClusterCredentialsWithIAM` (or `redshift-serverless:GetCredentials`) for this cluster or workgroup and database.';
+  if (auth?.kind === 'gcpCloudSqlIam')
+    return 'Check that the instance has IAM database authentication on, that your identity is a database user (Postgres: the e-mail, without `.gserviceaccount.com` for a service account), and that it has the Cloud SQL Instance User role.';
   return null;
 }

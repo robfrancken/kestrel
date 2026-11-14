@@ -4,7 +4,15 @@ import { useShell } from '#app/shell/use-shell';
 import type { ValidationErrors } from '../composables/validation';
 import type { SecretBag } from '../composables/secrets';
 import { useConnectionDraftStore } from '../stores/draft';
-import { sharesAws, signInKinds, toolsFor, tunnelAllowed, usesCloudSecret, withCloudFields } from './rules';
+import {
+  awsAuth,
+  sharesAws,
+  signInKinds,
+  toolsFor,
+  tunnelAllowed,
+  usesCloudSecret,
+  withCloudFields,
+} from './rules';
 import { useCloudFormStore } from './store';
 import { cloudErrors } from './validation';
 
@@ -35,7 +43,7 @@ export function useCloudForm(bag: SecretBag): CloudForm {
     clearedStored = false;
     cloud.start({
       tunnel: draft.tunnel?.kind === 'awsSsm' && draft.tunnel.accessKeyId !== null,
-      auth: draft.auth?.kind === 'awsRdsIam' && draft.auth.accessKeyId !== null,
+      auth: (awsAuth(draft.auth)?.accessKeyId ?? null) !== null,
     });
     if (tools.value.length > 0) void cloud.needTools(ctx.core);
   }
@@ -47,9 +55,7 @@ export function useCloudForm(bag: SecretBag): CloudForm {
       const draft = store.draft;
       if (!draft) return;
       if (draft.tunnel && !tunnelAllowed(draft, store.driver)) draft.tunnel = null;
-      const auth = draft.auth;
-      if (auth && auth.kind !== 'gcpCloudSqlIam' && !signInKinds(draft.engine).includes(auth.kind))
-        draft.auth = null;
+      if (draft.auth && !signInKinds(draft.engine).includes(draft.auth.kind)) draft.auth = null;
     },
   );
 
@@ -62,8 +68,9 @@ export function useCloudForm(bag: SecretBag): CloudForm {
       return { accessKeyId, profile, region, key: cloud.accessKey.tunnel };
     },
     (shared) => {
-      if (!shared || store.draft?.auth?.kind !== 'awsRdsIam') return;
-      Object.assign(store.draft.auth, {
+      const auth = awsAuth(store.draft?.auth);
+      if (!shared || !auth) return;
+      Object.assign(auth, {
         accessKeyId: shared.accessKeyId,
         profile: shared.profile,
         region: shared.region,

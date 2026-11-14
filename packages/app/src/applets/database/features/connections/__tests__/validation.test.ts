@@ -40,6 +40,24 @@ describe('validateDraft', () => {
     expect(validateDraft({ ...valid(), database: null }, driver('postgres'))).toEqual({});
   });
 
+  it('skips the fields a sign-in fills itself: Cloud SQL’s host and port, Redshift’s user (B10)', () => {
+    const cloudSql = { kind: 'gcpCloudSqlIam', instance: 'p:europe-west4:db', ipType: 'public' } as const;
+    expect(
+      validateDraft({ ...valid(), host: null, port: Number.NaN, auth: cloudSql }, driver('postgres')),
+    ).toEqual({});
+    const redshift = {
+      kind: 'awsRedshiftIam',
+      target: { kind: 'cluster', clusterId: 'analytics' },
+      accessKeyId: null,
+      profile: null,
+      region: null,
+    } as const;
+    expect(validateDraft({ ...valid(), user: '', auth: redshift }, driver('redshift'))).toEqual({});
+    expect(validateDraft({ ...valid(), host: null, auth: redshift }, driver('redshift'))).toEqual({
+      host: 'connections.validation.required',
+    });
+  });
+
   it('checks the port range', () => {
     for (const port of [0, 65536, Number.NaN, 1.5])
       expect(validateDraft({ ...valid(), port }, driver('postgres'))).toEqual({

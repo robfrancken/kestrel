@@ -1,6 +1,13 @@
 import { isIP } from 'node:net';
 
-import { suiteError, type CloudFieldProblem, type ConnectionDraft } from '@suite/contracts';
+import {
+  CLOUD_SQL_INSTANCE_PATTERN,
+  REDSHIFT_CLUSTER_PATTERN,
+  REDSHIFT_WORKGROUP_PATTERN,
+  suiteError,
+  type CloudFieldProblem,
+  type ConnectionDraft,
+} from '@suite/contracts';
 
 import { isAbsoluteProgram } from '#core/util/which';
 
@@ -11,7 +18,7 @@ import { isAbsoluteProgram } from '#core/util/which';
 
 export type CloudDraft = Pick<
   ConnectionDraft,
-  'engine' | 'host' | 'user' | 'file' | 'tunnel' | 'auth' | 'ssl'
+  'engine' | 'host' | 'user' | 'database' | 'file' | 'tunnel' | 'auth' | 'ssl'
 >;
 
 type Reason = CloudFieldProblem['reason'];
@@ -34,6 +41,9 @@ const hostless = (draft: Pick<CloudDraft, 'engine' | 'file'>): boolean =>
   HOSTLESS.has(draft.engine) || (draft.engine === 'libsql' && draft.file !== null);
 const IAM_ENGINES = new Set(['postgres', 'mysql', 'mariadb']);
 const ENTRA_ENGINES = new Set(['postgres', 'mysql']);
+/** B10: Cloud SQL IAM signs in to its Postgres and MySQL instances; Redshift IAM to Redshift. */
+const CLOUD_SQL_ENGINES = new Set(['postgres', 'mysql']);
+const REDSHIFT_ENGINES = new Set(['redshift']);
 
 const isHost = (value: string): boolean => HOST_NAME.test(value) || isIP(value) !== 0;
 
@@ -102,9 +112,21 @@ export function cloudProblems(
   } else if (auth?.kind === 'azureEntra') {
     if (!ENTRA_ENGINES.has(draft.engine)) add('auth', 'engine');
     if (!draft.user) add('user', 'missing');
+  } else if (auth?.kind === 'gcpCloudSqlIam') {
+    // The instance is the proxy's one positional argument; the user is the IAM identity it signs in as.
+    if (!CLOUD_SQL_ENGINES.has(draft.engine)) add('auth', 'engine');
+    check('auth.instance', auth.instance, matches(CLOUD_SQL_INSTANCE_PATTERN));
+    if (!draft.user) add('user', 'missing');
+  } else if (auth?.kind === 'awsRedshiftIam') {
+    // The cluster or workgroup and the database go into the AWS CLI's argv; Redshift names the user itself.
+    if (!REDSHIFT_ENGINES.has(draft.engine)) add('auth', 'engine');
+    if (auth.target.kind === 'cluster')
+      check('auth.target.clusterId', auth.target.clusterId, matches(REDSHIFT_CLUSTER_PATTERN));
+    else check('auth.target.workgroup', auth.target.workgroup, matches(REDSHIFT_WORKGROUP_PATTERN));
+    check('database', draft.database || null, (v) => v.length <= 127);
+    credentials('auth', auth);
+    check('auth.region', auth.region, matches(REGION));
   }
-  // gcpCloudSqlIam and awsRedshiftIam (2.75.0) are saved as they are: open and test refuse them as UNSUPPORTED until
-  // B10's implementation.
   return problems;
 }
 

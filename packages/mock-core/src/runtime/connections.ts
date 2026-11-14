@@ -19,7 +19,6 @@ import {
   type SshHop,
   type TestResult,
   type TestStep,
-  type TunnelConfig,
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 import {
@@ -58,12 +57,22 @@ export interface OpenConnection {
 
 const opening = new WeakMap<MockState, Map<string, Promise<ConnectionInfo>>>();
 
-/** What a test's tunnel step says it opened. */
-function tunnelLabel(tunnel: TunnelConfig): string {
+type CloudFields = Pick<ConnectionDraft, 'tunnel' | 'auth'>;
+
+/**
+ * What a test's tunnel step says it opened, or null without a cloud tunnel: the connection's own, or the Cloud SQL Auth
+ * Proxy its Cloud SQL sign-in runs (B10, 2.75.0).
+ */
+function tunnelLabel({ tunnel, auth }: CloudFields): string | null {
+  if (auth?.kind === 'gcpCloudSqlIam') return `Cloud SQL Auth Proxy to ${auth.instance}`;
+  if (!tunnel) return null;
   return tunnel.kind === 'kubernetes'
     ? `${tunnel.resource.kind}/${tunnel.resource.name} in ${tunnel.namespace}, port ${tunnel.remotePort}`
     : `${tunnel.target} to ${tunnel.remoteHost}:${tunnel.remotePort}`;
 }
+
+/** Whether the sign-in mints a token: Cloud SQL's proxy signs in itself (B10). */
+const mintsToken = ({ auth }: CloudFields): boolean => Boolean(auth) && auth?.kind !== 'gcpCloudSqlIam';
 
 function hostOf(hop: NonNullable<ConnectionConfig['ssh']>['hops'][number]): { host: string; port: number } {
   const alias = hop.alias === null ? undefined : FIXTURE_SSH_HOSTS.find((h) => h.alias === hop.alias);
@@ -295,8 +304,9 @@ async function doOpen(
       await runPreConnect(mock, connection.preConnect, attempt);
     }
     // WP 5.19: a cloud tunnel starts where SSH would (never both: cloudConflict).
-    if (connection.tunnel) {
-      setState(mock, open, 'tunnelConnecting', tunnelLabel(connection.tunnel));
+    const tunnel = tunnelLabel(connection);
+    if (tunnel !== null) {
+      setState(mock, open, 'tunnelConnecting', tunnel);
       await step();
     }
     const hops = sshHopsOf(mock, connection);
@@ -334,7 +344,7 @@ async function doOpen(
     if (failure) throw new SuiteErrorException(failure);
     // A command whose output is the password provides it (§7.1).
     // Cloud sign-in mints a token instead (WP 5.19).
-    if (connection.auth) {
+    if (connection.auth && mintsToken(connection)) {
       setState(mock, open, 'signingIn', connection.auth.kind);
       await step();
     }
@@ -464,9 +474,11 @@ export function refuseCloudProblems(
     const reason = cloudFieldProblem(value);
     return reason === null ? [] : [{ field, reason }];
   });
-  // RDS IAM signs the connection's user in through the AWS CLI (plan §3.1.4).
+  // RDS IAM signs the connection's user in through the AWS CLI (plan §3.1.4), and Cloud SQL's proxy as it (B10).
   const iamUser =
-    draft.auth?.kind === 'awsRdsIam' && draft.user !== null ? cloudFieldProblem(draft.user, true) : null;
+    (draft.auth?.kind === 'awsRdsIam' || draft.auth?.kind === 'gcpCloudSqlIam') && draft.user !== null
+      ? cloudFieldProblem(draft.user, true)
+      : null;
   if (iamUser !== null) problems.push({ field: 'user', reason: iamUser });
   if (problems.length > 0)
     throw suiteError('INVALID_INPUT', `${problems[0]?.field ?? 'A cloud field'} isn't valid`, {
@@ -608,10 +620,10 @@ export async function testConnection(
       for (const [hop] of hops.entries())
         steps.push({ step: 'sshHop', hop, status: 'skipped', durationMs: 0 });
       const later: TestStep['step'][] = [
-        ...(draft.tunnel ? (['tunnel'] as const) : []),
+        ...(tunnelLabel(draft) !== null ? (['tunnel'] as const) : []),
         'tcp',
         'tls',
-        ...(draft.auth ? (['token'] as const) : []),
+        ...(mintsToken(draft) ? (['token'] as const) : []),
         'auth',
         ...(draft.startupSql?.trim() ? (['startup'] as const) : []),
         'ready',
@@ -622,7 +634,8 @@ export async function testConnection(
   }
   for (const [hop] of hops.entries()) ok &&= await run('sshHop', null, hop);
   // WP 4.1 for 5.19: the mock pretends a cloud tunnel opened and a sign-in token arrived; the core refuses both.
-  if (ok && draft.tunnel) ok &&= await run('tunnel', null, undefined, tunnelLabel(draft.tunnel));
+  const tunnel = tunnelLabel(draft);
+  if (ok && tunnel !== null) ok &&= await run('tunnel', null, undefined, tunnel);
   // The core's test reports a driver's refusal at `ready`, and the steps before it as passed (startup never ran).
   const plaintext = plaintextRefusal(draft);
   if (plaintext) {
@@ -668,7 +681,7 @@ export async function testConnection(
   ok &&= await run('tcp', refused);
   if (ok && tls) ok &&= await run('tls', null);
   else steps.push({ step: 'tls', status: 'skipped', durationMs: 0 });
-  if (ok && draft.auth) ok &&= await run('token', null, undefined, draft.auth.kind);
+  if (ok && draft.auth && mintsToken(draft)) ok &&= await run('token', null, undefined, draft.auth.kind);
   const signInRefused: SuiteError | null =
     password === 'withheld'
       ? {

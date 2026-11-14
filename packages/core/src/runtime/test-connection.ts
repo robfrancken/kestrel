@@ -14,11 +14,12 @@ import type { DriverSession } from '@suite/driver-api';
 import type { EgressGate } from '@suite/egress';
 import type { SshTunnel } from '@suite/ssh';
 
+import { driverCloudToken, mintsToken } from '../auth/tokens';
 import { connectionOwner, EGRESS_REASONS, endpointRules, oneOffGrant } from '../egress';
 import type { SavedPathGrants } from '../files/saved-grants';
 import type { DriverRegistry, EventBus, Logger, MainClient, OriginPort } from '../services';
 import type { AppStore } from '../store/types';
-import type { CloudTunnels } from '../tunnels/cloud-tunnels';
+import { cloudTunnelOf, type CloudTunnels } from '../tunnels/cloud-tunnels';
 import type { RuntimeTunnel } from '../tunnels/supervisor';
 import { cloudSignIn, signInRules, tokenMessage } from './cloud-session';
 import { requireConnectionFiles, usesFile } from './connection-files';
@@ -147,7 +148,7 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
       const dbSteps: DbStep[] = [
         'tcp',
         'tls',
-        ...(draft.auth ? (['token'] as const) : []),
+        ...(mintsToken(draft.auth) ? (['token'] as const) : []),
         'auth',
         ...(startupSql.trim() === '' ? [] : (['startup'] as const)),
         'ready',
@@ -166,7 +167,7 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
       // shares one owner, so testing it again adds to its rows instead of starting new ones.
       const grant = oneOffGrant(deps.egress, connectionOwner(owner), 'database');
       const socketFactory = () => deps.egress.socket(grant.purpose(EGRESS_REASONS.database));
-      const tokens = draft.auth
+      const tokens = mintsToken(draft.auth)
         ? cloudSignIn(
             { store, main: deps.main, egress: deps.egress, logger: deps.logger },
             {
@@ -224,11 +225,13 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
           }
         }
 
-        if (files.tunnel) {
+        // Its own cloud tunnel, or (B10) the Cloud SQL Auth Proxy its sign-in runs.
+        const cloudTunnel = cloudTunnelOf(files);
+        if (cloudTunnel) {
           const started = performance.now();
           try {
             const prepared = await deps.cloudTunnels.prepare({
-              tunnel: files.tunnel,
+              tunnel: cloudTunnel,
               connectionId: owner,
               windowId: origin.windowId,
               signal: cancel,
@@ -316,11 +319,14 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
         /** The `token` step, once minted: reported in its place, between `tls` and `auth`. */
         let tokenStep: TestStep | null = null;
         let token: string | null = null;
+        /** The database user the token is for, when the sign-in names one (Redshift, B10). */
+        let tokenUser: string | null = null;
         if (tokens) {
           const minting = performance.now();
           try {
             const minted = await tokens.token(tokenConfig, { origin, signal: cancel });
             token = unseal(minted.value);
+            tokenUser = minted.user ?? null;
             tokenStep = {
               step: 'token',
               status: 'ok',
@@ -337,14 +343,17 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
         }
         const started = performance.now();
         try {
-          // §7.1: while the command provides the password, the draft's and the stored one are never read.
+          // §7.1: while the command provides the password, the draft's and the stored one are never read. Nor with
+          // Cloud SQL's proxy, which signs in itself (B10).
           const password = tokens
             ? token
             : signIn
               ? signIn.password
-              : await secretOf(draft, 'dbPassword', descriptor.info, origin, signal);
+              : draft.auth
+                ? null
+                : await secretOf(draft, 'dbPassword', descriptor.info, origin, signal);
           const params = await buildConnectParams(
-            { ...files, user: signIn?.user ?? draft.user },
+            { ...files, user: tokenUser ?? signIn?.user ?? draft.user },
             {
               password,
               endpoint: tunnel ? { host: tunnel.localHost, port: tunnel.localPort } : null,
@@ -356,7 +365,7 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
               // No redirect is followed: a 307 or 308 would send the statement again, to wherever it points.
               fetch: (url, init) =>
                 deps.egress.fetch(url, init, grant.purpose(EGRESS_REASONS.database), { redirect: 'error' }),
-              ...(tokens && draft.auth ? { cloudToken: draft.auth.kind as 'awsRdsIam' | 'azureEntra' } : {}),
+              ...(tokens && mintsToken(draft.auth) ? { cloudToken: driverCloudToken(draft.auth.kind) } : {}),
             },
           );
           session = await descriptor.connect(params, cancel);

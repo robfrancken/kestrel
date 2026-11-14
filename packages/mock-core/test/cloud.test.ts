@@ -109,6 +109,31 @@ describe('opening through the cloud', () => {
     ]);
   });
 
+  it('opens and tests Cloud SQL through its proxy, a tunnel with no token (B10)', async () => {
+    const { core } = start();
+    const config = await core.connections.get({ id: ids.stagingShop });
+    const draft = draftOf(config, {
+      ssh: null,
+      sshServerId: null,
+      ssl: { ...TLS, mode: 'disable', caFile: null },
+      auth: { kind: 'gcpCloudSqlIam', instance: 'shop-prod:europe-west4:shop-db', ipType: 'public' },
+    });
+    await core.connections.save({ draft });
+    const events = record(core, ['connection.state']);
+    await core.connections.open({ id: ids.stagingShop });
+    expect(events.map((e) => e.payload.state)).toEqual([
+      'opening',
+      'tunnelConnecting',
+      'connecting',
+      'ready',
+    ]);
+    const { steps } = await core.connections.test({ draft });
+    expect(steps.find((s) => s.step === 'tunnel')?.message).toBe(
+      'Cloud SQL Auth Proxy to shop-prod:europe-west4:shop-db',
+    );
+    expect(steps.map((s) => s.step)).not.toContain('token');
+  });
+
   it('refuses sign-in without TLS on save and test, and a row saved without it on open', async () => {
     const { core, mock } = start();
     const config = await core.connections.get({ id: ids.stagingShop });

@@ -1,5 +1,5 @@
 // Cloud tunnels and the user's own cloud tools (WP 5.19).
-export { createCloudTunnels, type CloudTunnels } from './cloud-tunnels';
+export { cloudTunnelOf, createCloudTunnels, type CloudTunnels } from './cloud-tunnels';
 export {
   startCloudTunnel,
   type CloudTunnel,

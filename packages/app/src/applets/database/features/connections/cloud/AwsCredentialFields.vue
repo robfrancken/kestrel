@@ -7,10 +7,10 @@ import { useShell } from '#app/shell/use-shell';
 import SecretField from '../components/form/SecretField.vue';
 import { useConnectionDraftStore } from '../stores/draft';
 import FieldError from './FieldError.vue';
-import type { AwsCredentials, AwsOwner } from './rules';
+import { awsAuth, type AwsCredentials, type AwsOwner } from './rules';
 import { useCloudFormStore } from './store';
 
-// AWS credentials for an SSM tunnel or AWS IAM sign-in (WP 5.19 plan §3.10): a profile from ~/.aws (suggested from
+// AWS credentials for an SSM tunnel or AWS IAM sign-in to RDS or Redshift (WP 5.19 plan §3.10, B10): a profile from ~/.aws (suggested from
 // `connections.cloud.awsProfiles`) and a region, or "Use an access key instead", which asks for the key id and its
 // secret access key. The secret is the connection's one `cloudSecret`, write-only like every secret (SecretField).
 const props = defineProps<{ owner: AwsOwner; base: string; errors: Record<string, string> }>();
@@ -20,8 +20,9 @@ const ctx = useShell();
 const { t } = useI18n();
 
 const aws = computed<AwsCredentials | null>(() => {
-  const value = props.owner === 'tunnel' ? store.draft?.tunnel : store.draft?.auth;
-  return value?.kind === 'awsSsm' || value?.kind === 'awsRdsIam' ? value : null;
+  if (props.owner === 'auth') return awsAuth(store.draft?.auth);
+  const tunnel = store.draft?.tunnel;
+  return tunnel?.kind === 'awsSsm' ? tunnel : null;
 });
 const keyChosen = computed(() => cloud.accessKey[props.owner]);
 const id = (field: string): string => `connections-cloud-${props.owner}-${field}`;
