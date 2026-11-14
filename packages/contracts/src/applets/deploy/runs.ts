@@ -94,11 +94,13 @@ export interface DeployStatement {
  * may migrate. 'failed': the preview itself failed: `error` says why, the plan warns `noMigrationPreview`, and the
  * deploy can still be approved, at the `typed` rung at least. `error` is masked on the server and by the core's
  * redactor, but it is the server's own text and may still hold a secret: never log it. beyond spec §3.8:
- * `tableMissing` says the database has no migrations table, so every migration counts as pending.
+ * `tableMissing` says the database has no migrations table (or Doctrine's or Prisma's), so every migration counts as
+ * pending.
  */
 export interface DeployMigrations {
   status: DeployMigrationsStatus;
-  driver: string | null; // Laravel's driver name: mysql, mariadb, pgsql, sqlite, sqlsrv
+  // The database the preview reported, as one of the classifier's engines: mysql, mariadb, pgsql, sqlite, sqlsrv.
+  driver: string | null;
   pending: { name: string; statements: DeployStatement[] }[];
   tableMissing: boolean;
   error: string | null;
