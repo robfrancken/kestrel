@@ -93,6 +93,12 @@ describe('offline mode', () => {
     expect(read.map((record) => record.id)).toEqual(['GHSA-q559-8m2m-g699']);
   });
 
+  it('downloads a dump once when two scans need it at the same time (security review)', async () => {
+    await Promise.all([dumps.ensure(['Packagist'], signal), dumps.ensure(['Packagist', 'npm'], signal)]);
+    expect(downloads.filter((url) => url.includes('/Packagist/'))).toHaveLength(1);
+    expect(cache.offlineIds('Packagist', 'guzzlehttp/guzzle')).toHaveLength(2);
+  });
+
   it('keeps nothing of a dump it couldn’t get, or that isn’t a zip', async () => {
     served = null;
     await expect(dumps.ensure(['npm'], signal)).rejects.toMatchObject({ code: 'IO_ERROR' });

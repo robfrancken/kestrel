@@ -36,6 +36,15 @@ BEGIN {
     sub(/^[^=]*=[ \t]*/, "", value)
     secret = key ~ /(PASSWORD|SECRET|KEY|TOKEN|PASS|DSN|AUTH)$/
     quote = substr(value, 1, 1)
+    # Closed on its own line with a comment after it (APP_NAME="Shop" # shown in mails): never the start of a value
+    # that spans lines, which would swallow the keys after it unmasked (security review of the monitor applet).
+    if ((quote == "\"" || quote == "\047") && value ~ ("^" quote "[^" quote "]*" quote "[ \t]+#")) {
+      value = substr(value, 2)
+      sub(quote ".*$", "", value)
+      if (secret) keep(value)
+      if (key ~ /URL$/) keep(url_password(value))
+      continue
+    }
     if ((quote == "\"" || quote == "\047") && value !~ ("^" quote ".*" quote "[ \t]*$")) {
       # A quoted value that goes on over the next lines, up to the line that ends with the same quote.
       if (secret) keep(substr(value, 2))

@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, rmSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
 import { suiteError } from '@suite/contracts';
@@ -100,4 +100,23 @@ export function removeMonitorServerDir(dataDir: string, serverId: string): void 
     return;
   }
   rmSync(dir, { recursive: true, force: true });
+}
+
+/** A Server's id as the store makes them: a UUID. The monitor folder holds other things too (`osv`, `feeds.db`). */
+const SERVER_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Removes the folder of every Server `exists` no longer knows (security review: a Server removed while unwatched with
+ * its data kept, or before its next check, left its logs behind). Real folders only, never through a link.
+ */
+export function sweepMonitorServerDirs(dataDir: string, exists: (serverId: string) => boolean): void {
+  let entries;
+  try {
+    entries = readdirSync(path.join(dataDir, 'monitor'), { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const entry of entries)
+    if (entry.isDirectory() && SERVER_UUID.test(entry.name) && !exists(entry.name))
+      removeMonitorServerDir(dataDir, entry.name);
 }
