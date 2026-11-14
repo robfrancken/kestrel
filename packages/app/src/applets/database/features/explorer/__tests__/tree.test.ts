@@ -77,13 +77,17 @@ const ids = (list: TreeRow[]): string[] => list.map((r) => r.id);
 
 describe('tree model', () => {
   it('groups objects by kind in the engine order, with counts, and leaves out empty kinds', () => {
-    const list = rows([
-      node('seq', 'sequence'),
-      node('orders', 'table'),
-      node('v', 'view'),
-      node('addresses', 'table'),
-      node('f', 'function'),
-    ]);
+    const open = { 'group.public.view': true, 'group.public.function': true, 'group.public.sequence': true };
+    const list = rows(
+      [
+        node('seq', 'sequence'),
+        node('orders', 'table'),
+        node('v', 'view'),
+        node('addresses', 'table'),
+        node('f', 'function'),
+      ],
+      { open },
+    );
     const groups = list.filter((r) => r.type === 'group');
     expect(groups.map((g) => [g.type === 'group' && g.kind, g.type === 'group' && g.count])).toEqual([
       ['table', 2],
@@ -96,6 +100,41 @@ describe('tree model', () => {
       'group.public.table',
       'table.public.addresses',
       'table.public.orders',
+    ]);
+  });
+
+  it('lists the tables and folds every other kind into one row with their counts (UI-4a)', () => {
+    const nodes = [
+      node('orders', 'table'),
+      node('v1', 'view'),
+      node('v2', 'view'),
+      node('f', 'function'),
+      node('seq', 'sequence'),
+    ];
+    const list = rows(nodes);
+    expect(ids(list)).toEqual(['schema.public', 'group.public.table', 'table.public.orders', 'more.public']);
+    expect(list.at(-1)).toMatchObject({
+      type: 'more',
+      depth: 1,
+      groups: [
+        { id: 'group.public.view', kind: 'view', count: 2 },
+        { id: 'group.public.function', kind: 'function', count: 1 },
+        { id: 'group.public.sequence', kind: 'sequence', count: 1 },
+      ],
+    });
+    // One of them open: each kind is a group again, the closed ones too.
+    expect(ids(rows(nodes, { open: { 'group.public.function': true } })).slice(3)).toEqual([
+      'group.public.view',
+      'group.public.function',
+      'function.public.f',
+      'group.public.sequence',
+    ]);
+    // While filtering every group opens.
+    expect(ids(rows(nodes, { filter: 'v' }))).toEqual([
+      'schema.public',
+      'group.public.view',
+      'view.public.v1',
+      'view.public.v2',
     ]);
   });
 
@@ -224,6 +263,12 @@ describe('object tree', () => {
   it('opens the current schema, loads others lazily, and shows groups with counts', async () => {
     app = await mountExplorer();
     await openInExplorer(app, CONNECTION_IDS.prodEu);
+    // The tables, then every other kind in one line, which opens them all (UI-4a).
+    await eventually(() =>
+      expect(testIds('explorer.node.group.public.')).toEqual(['explorer.node.group.public.table']),
+    );
+    expect(byTestId('explorer.node.more.public')?.textContent).toContain('2 views');
+    await click('explorer.node.more.public');
     await eventually(() =>
       expect(testIds('explorer.node.group.public.')).toEqual([
         'explorer.node.group.public.table',
@@ -275,6 +320,11 @@ describe('object tree', () => {
     expect(active()).toBe('explorer.node.group.public.table');
     press('End');
     await settle();
+    expect(active()).toBe('explorer.node.more.public');
+    press('Enter');
+    await settle();
+    press('End');
+    await settle();
     expect(active()).toBe('explorer.node.type.public.product_status');
   });
 
@@ -305,6 +355,18 @@ describe('filter box', () => {
     expect(byTestId('explorer.node.table.public.orders')?.querySelector('mark')?.textContent).toBe('order');
     await typeInto('explorer.filter', '');
     await waitFor('explorer.node.table.public.addresses');
+  });
+
+  it('says when nothing matches the filter, and Clear filters brings the tree back', async () => {
+    app = await mountExplorer();
+    await openInExplorer(app, CONNECTION_IDS.prodEu);
+    await waitFor('explorer.node.table.public.orders');
+    await typeInto('explorer.filter', 'nothing_is_called_this');
+    const empty = await waitFor('explorer.tree.noMatch');
+    expect(empty.textContent).toContain('No objects match “nothing_is_called_this”.');
+    (await waitFor('shared.emptyState.clearFilters')).click();
+    await waitFor('explorer.node.table.public.orders');
+    expect(byTestId('explorer.tree.noMatch')).toBeNull();
   });
 
   // #72: the filter found nothing in a schema until it had been expanded once.
@@ -352,6 +414,7 @@ describe('default action from the tree', () => {
         },
       },
     ]);
+    await click('explorer.node.more.public');
     await click('explorer.node.view.public.active_products');
     press('Enter');
     await settle();
@@ -408,9 +471,38 @@ describe('group rows', () => {
   it('size their count from the UI font size, as the status pill does', async () => {
     app = await mountExplorer();
     await openInExplorer(app, CONNECTION_IDS.prodEu);
+    await click('explorer.node.more.public');
     const group = await waitFor('explorer.node.group.public.view');
     const count = group.querySelector('.tabular-nums');
     expect(count?.textContent).toBe('2');
     expect(count?.className).toContain('text-[calc(var(--suite-ui-font-size)*11.5/13)]');
+  });
+});
+
+// UI design pass v2, board NebTable: with one schema or database, a kind's group is a "Tables · 27" heading over flat
+// rows; with several schemas the tree nests as before. Either way it stays the same tree, with the same keys.
+describe('the flat tree', () => {
+  it('heads one database’s tables "Tables · N" and lines them up with it', async () => {
+    app = await mountExplorer();
+    await openInExplorer(app, CONNECTION_IDS.localSqlite);
+    await eventually(() =>
+      expect(
+        document.querySelector('[data-testid$=".table"][data-testid^="explorer.node.group."]'),
+      ).not.toBeNull(),
+    );
+    const group = document.querySelector<HTMLElement>(
+      '[data-testid^="explorer.node.group."][data-testid$=".table"]',
+    )!;
+    expect(group.textContent?.trim()).toMatch(/^Tables · \d+$/);
+    expect(group.getAttribute('role')).toBe('treeitem');
+    const table = document.querySelector<HTMLElement>('[data-testid^="explorer.node.table."]')!;
+    expect(table.style.paddingLeft).toBe('8px');
+  });
+
+  it('keeps the nesting with several schemas', async () => {
+    app = await mountExplorer();
+    await openInExplorer(app, CONNECTION_IDS.prodEu);
+    await waitFor('explorer.node.group.public.table');
+    expect(byTestId('explorer.node.group.public.table')?.textContent).not.toContain('·');
   });
 });

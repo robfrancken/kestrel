@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type {
+  TableChange,
   DataTypeSpec,
   EventPayload,
   SuiteError,
@@ -8,10 +9,12 @@ import type {
 } from '@suite/contracts';
 import { isSuiteError } from '@suite/contracts';
 import {
-  CommonAlert,
-  CommonAlertDescription,
   CommonButton,
+  CommonDropdownMenuItem,
+  CommonNotice,
+  CommonPageHeader,
   CommonSpinner,
+  CommonStatusLine,
   CommonTabs,
   CommonTabsContent,
   CommonTabsList,
@@ -21,13 +24,17 @@ import { Undo2 } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import TableViewSwitch from '#app/shared/components/TableViewSwitch.vue';
+import { useConnectionsStore } from '#app/shell/stores/connections';
 import type { TabOf } from '#app/shell/types';
 import { useFeature, useT } from '../composables/context';
 import { describeChange } from '../composables/describe';
+import { structureLimits } from '../composables/limits';
 import { createStagedEditor, useStagedStore, type StagedEditor } from '../stores/staged';
 import { isRelation, plain, type StructurePayload } from '../types';
 import CreateTable from './CreateTable.vue';
 import ReviewDialog from './ReviewDialog.vue';
+import StructureOverview from './StructureOverview.vue';
 import ColumnsSection from './sections/ColumnsSection.vue';
 import ConstraintsSection from './sections/ConstraintsSection.vue';
 import DdlSection from './sections/DdlSection.vue';
@@ -36,13 +43,18 @@ import IndexesSection from './sections/IndexesSection.vue';
 import InfoSection from './sections/InfoSection.vue';
 import TriggersSection from './sections/TriggersSection.vue';
 
-// The structure tab (WP 2.4 items 1–2): one sub-tab per section of schema.table, plus the DDL and Info. Tables are
-// edited in place: edits are staged, listed with an undo each, and reviewed as SQL before anything runs. Views and
-// materialized views show Columns, DDL and Info, read-only. The tab reloads when schema.invalidated names its table.
+// The structure tab (WP 2.4 items 1–2; UI-15, board NebStructure): the page header (the database, the table, its
+// columns and indexes in words, the Data / Structure switch, "Change the structure…" and a ··· menu with Copy CREATE
+// TABLE and Show in the ER diagram), then the structure read in words. "Change the structure…" opens the editor: one
+// sub-tab per section of schema.table, plus the DDL and Info. Edits are staged, listed with an undo each, and
+// reviewed as SQL before anything runs; while any are staged the editor stays open and the header's main button is
+// "Review N changes". Views and materialized views are read-only. The tab reloads when schema.invalidated names its
+// table.
 const props = defineProps<{ tab: TabOf<StructurePayload> }>();
 const feature = useFeature();
 const t = useT();
 const staged = useStagedStore();
+const connections = useConnectionsStore();
 
 const ref = computed(() => (props.tab.payload.mode === 'edit' ? plain(props.tab.payload.ref) : null));
 const structure = shallowRef<TableStructure | null>(null);
@@ -55,13 +67,59 @@ const editor = shallowRef<StagedEditor | null>(null);
 const stale = shallowRef(false);
 
 const editable = computed(() => ref.value !== null && isRelation(ref.value));
+// WP 5.5: an engine that takes only some changes (ClickHouse) lists them; a section none of whose changes it lists,
+// and Triggers on an engine without triggers, isn't shown.
+const capabilities = computed(() => feature.context.get('connection.capabilities'));
+const limits = computed(() => structureLimits(capabilities.value));
+const SECTION_CHANGES = {
+  indexes: ['addIndex', 'dropIndex'],
+  foreignKeys: ['addForeignKey', 'dropForeignKey'],
+  constraints: ['addCheck', 'dropCheck', 'addUnique', 'dropUnique'],
+} as const satisfies Record<string, readonly TableChange['kind'][]>;
+const shown = (id: string): boolean => {
+  if (id === 'triggers') return capabilities.value?.objectKinds.includes('trigger') ?? true;
+  const kinds = SECTION_CHANGES[id as keyof typeof SECTION_CHANGES] as
+    readonly TableChange['kind'][] | undefined;
+  return !kinds || kinds.some((kind) => limits.value.change(kind));
+};
 const sections = computed(() =>
   editable.value
-    ? ['columns', 'indexes', 'foreignKeys', 'constraints', 'triggers', 'ddl', 'info']
+    ? ['columns', 'indexes', 'foreignKeys', 'constraints', 'triggers', 'ddl', 'info'].filter(shown)
     : ['columns', 'ddl', 'info'],
 );
 const changes = computed(() => editor.value?.changes.value ?? []);
+// UI clarity: why Discard all and Review are disabled, or null when they aren't.
+const discardBlocked = computed(() =>
+  changes.value.length === 0 && !stale.value ? t('structure.toolbar.discardNone') : null,
+);
+const reviewBlocked = computed(() => (changes.value.length === 0 ? t('structure.toolbar.reviewNone') : null));
 const reviewing = shallowRef(false);
+/** "Change the structure…" was chosen; staged changes (or a stale table) keep the editor open too. */
+const editing = shallowRef(false);
+const showEditor = computed(
+  () => editor.value !== null && (editing.value || changes.value.length > 0 || stale.value),
+);
+const database = computed(() =>
+  ref.value ? (connections.byId(ref.value.connectionId)?.name ?? ref.value.database ?? '') : '',
+);
+const status = computed(() => {
+  const value = structure.value;
+  if (!value) return '';
+  const columns = value.columns.length;
+  return editable.value
+    ? t('structure.header.status', { columns, indexes: value.indexes.length })
+    : t('structure.header.statusView', { columns });
+});
+const canShowEr = computed(() => editable.value && feature.commands.exists('erDiagram.open'));
+
+async function copyDdl(): Promise<void> {
+  await feature.platform.clipboard.writeText(ddl.value);
+  feature.toasts.show({ kind: 'success', title: t('structure.header.copied') });
+}
+
+function showEr(): void {
+  if (ref.value) void feature.commands.execute('erDiagram.open', { ref: ref.value }).catch(() => undefined);
+}
 const operation = computed<StructureOperation | null>(() =>
   ref.value ? { kind: 'alterTable', ref: ref.value, changes: changes.value.map((c) => c.change) } : null,
 );
@@ -110,6 +168,7 @@ async function loadTypes(): Promise<void> {
 
 function applied(executed: number): void {
   reviewing.value = false;
+  editing.value = false;
   feature.toasts.show({
     kind: 'success',
     title:
@@ -128,10 +187,23 @@ function failed(executed: number | null): void {
   void load();
 }
 
-function discardAll(): void {
+async function discardAll(): Promise<void> {
+  // Staged changes go for good: ask first (UI clarity audit item 16). With none, this only reloads a changed table.
+  const count = changes.value.length;
+  if (
+    count > 0 &&
+    !(await feature.dialogs.confirm({
+      title: t('structure.discard.title', { count }),
+      message: t('structure.discard.message'),
+      confirmLabel: t('structure.discard.confirm', { count }),
+      destructive: true,
+    }))
+  )
+    return;
   editor.value?.discardAll();
   if (stale.value && structure.value) editor.value?.reset(structure.value);
   stale.value = false;
+  editing.value = false;
 }
 
 /** Whether a schema.invalidated event can have changed this tab's table. */
@@ -177,40 +249,53 @@ watch(
 <template>
   <CreateTable v-if="tab.payload.mode === 'create'" :tab="{ ...tab, payload: tab.payload }" />
   <div v-else class="flex h-full min-h-0 flex-col" data-testid="structure.tab">
-    <div v-if="error" class="p-4">
-      <p class="mb-2 text-sm">{{ t('structure.tab.loadFailed', { name: ref?.name ?? '' }) }}</p>
-      <ErrorBlock :error="error" />
-    </div>
-    <div v-else-if="!structure" class="text-muted-foreground flex items-center gap-2 p-4 text-sm">
-      <CommonSpinner /> {{ t('structure.tab.loading') }}
-    </div>
-    <template v-else>
-      <span class="hidden" data-testid="structure.loaded" :data-ref="structure.ref.name" />
-      <CommonTabs v-model="section" class="flex min-h-0 flex-1 flex-col">
-        <div class="mx-2 mt-2 flex items-center gap-2">
-          <CommonTabsList class="self-start">
-            <CommonTabsTrigger
-              v-for="id in sections"
-              :key="id"
-              :value="id"
-              :data-testid="`structure.section.${id}`"
-            >
-              {{ t(`structure.section.${id}`) }}
-            </CommonTabsTrigger>
-          </CommonTabsList>
-          <div v-if="editor" class="ml-auto flex items-center gap-2" data-testid="structure.toolbar">
+    <CommonPageHeader
+      v-if="ref"
+      :menu-label="t('structure.header.menu', { name: ref.name })"
+      class="px-6 pt-5 pb-3"
+      data-testid="structure.header"
+    >
+      <template #breadcrumb>
+        <span translate="no" data-testid="structure.header.database">{{ database }}</span>
+      </template>
+      <template #title>
+        <span translate="no" data-testid="structure.header.title">{{ ref.name }}</span>
+      </template>
+      <template v-if="structure" #status>
+        <CommonStatusLine
+          :tone="changes.length > 0 ? 'warning' : 'neutral'"
+          data-testid="structure.header.status"
+        >
+          {{ status }}<template v-if="changes.length > 0">{{ ' ' + t('structure.header.staged') }}</template>
+        </CommonStatusLine>
+      </template>
+      <template #actions>
+        <TableViewSwitch
+          v-if="editable"
+          current="structure"
+          :table-ref="ref"
+          test-id-prefix="structure.header"
+        />
+        <template v-if="showEditor">
+          <CommonButton
+            v-if="changes.length === 0 && !stale"
+            variant="secondary"
+            data-testid="structure.toolbar.done"
+            @click="editing = false"
+          >
+            {{ t('structure.header.done') }}
+          </CommonButton>
+          <template v-else>
             <CommonButton
-              size="sm"
-              variant="ghost"
-              :disabled="changes.length === 0 && !stale"
+              variant="secondary"
+              :disabled-reason="discardBlocked"
               data-testid="structure.toolbar.discard"
               @click="discardAll"
             >
-              {{ t('structure.toolbar.discard') }}
+              {{ t('structure.header.undo') }}
             </CommonButton>
             <CommonButton
-              size="sm"
-              :disabled="changes.length === 0"
+              :disabled-reason="reviewBlocked"
               data-testid="structure.toolbar.review"
               @click="reviewing = true"
             >
@@ -220,14 +305,55 @@ watch(
                   : t('structure.toolbar.review', { count: changes.length })
               }}
             </CommonButton>
-          </div>
-        </div>
-        <CommonAlert v-if="stale" class="mx-2 mt-2 w-auto" data-testid="structure.stale">
-          <CommonAlertDescription>{{ t('structure.tab.stale') }}</CommonAlertDescription>
-        </CommonAlert>
-        <div class="min-h-0 flex-1 overflow-auto p-2">
+          </template>
+        </template>
+        <CommonButton
+          v-else-if="editor"
+          variant="secondary"
+          data-testid="structure.edit"
+          @click="editing = true"
+        >
+          {{ t('structure.header.change') }}
+        </CommonButton>
+      </template>
+      <template v-if="structure" #menu>
+        <CommonDropdownMenuItem data-testid="structure.header.copyDdl" @select="copyDdl">
+          {{ t('structure.header.copyDdl') }}
+        </CommonDropdownMenuItem>
+        <CommonDropdownMenuItem v-if="canShowEr" data-testid="structure.header.showEr" @select="showEr">
+          {{ t('structure.header.showEr') }}
+        </CommonDropdownMenuItem>
+      </template>
+    </CommonPageHeader>
+    <div v-if="error" class="px-6 py-2">
+      <p class="mb-2 text-sm">{{ t('structure.tab.loadFailed', { name: ref?.name ?? '' }) }}</p>
+      <ErrorBlock :error="error" />
+    </div>
+    <div v-else-if="!structure" class="text-text-2 flex items-center gap-2 px-6 py-2 text-sm">
+      <CommonSpinner /> {{ t('structure.tab.loading') }}
+    </div>
+    <template v-else>
+      <span class="hidden" data-testid="structure.loaded" :data-ref="structure.ref.name" />
+      <div v-if="!showEditor" class="min-h-0 flex-1 overflow-auto px-6 pt-2 pb-6">
+        <StructureOverview :structure="structure" :ddl="ddl" :relation="editable" />
+      </div>
+      <CommonTabs v-else v-model="section" class="flex min-h-0 flex-1 flex-col">
+        <CommonNotice v-if="stale" tone="needsYou" class="mx-6 mb-2" data-testid="structure.stale">
+          {{ t('structure.tab.stale') }}
+        </CommonNotice>
+        <CommonTabsList class="mx-6 self-start" data-testid="structure.toolbar">
+          <CommonTabsTrigger
+            v-for="id in sections"
+            :key="id"
+            :value="id"
+            :data-testid="`structure.section.${id}`"
+          >
+            {{ t(`structure.section.${id}`) }}
+          </CommonTabsTrigger>
+        </CommonTabsList>
+        <div class="min-h-0 flex-1 overflow-auto px-4 py-2">
           <CommonTabsContent value="columns">
-            <ColumnsSection :structure="structure" :editor="editor" :types="types" />
+            <ColumnsSection :structure="structure" :editor="editor" :types="types" :limits="limits" />
           </CommonTabsContent>
           <CommonTabsContent value="indexes">
             <IndexesSection :structure="structure" :editor="editor" />
@@ -261,7 +387,7 @@ watch(
         :aria-label="t('structure.pending.title')"
         data-testid="structure.pending"
       >
-        <h3 class="mb-1 text-text-3 text-caption font-semibold tracking-[0.06em] uppercase">
+        <h3 class="text-text-3 mb-1 text-sm font-medium">
           {{ t('structure.pending.heading', { count: changes.length }) }}
         </h3>
         <ol class="flex flex-col gap-0.5 text-sm">
@@ -277,6 +403,7 @@ watch(
               size="icon-xs"
               variant="ghost"
               :aria-label="t('structure.pending.undo', { change: describeChange(staged_.change, t) })"
+              :title="t('structure.pending.undo', { change: describeChange(staged_.change, t) })"
               :data-testid="`structure.pending.undo.${i}`"
               @click="editor?.undo(staged_.id)"
             >

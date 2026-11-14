@@ -130,6 +130,121 @@ contract('connections.runtime', ({ test }) => {
     expect(result.steps.find((s) => s.step === 'startup')?.status).toBe('ok');
   });
 
+  // WP 5.6 (review of #456): the Postgres driver refuses plain text to a remote Redshift before any socket opens.
+  test('refuses an Amazon Redshift connection without TLS to another computer, on open and on test', async ({
+    core,
+  }) => {
+    const draft = {
+      name: 'warehouse',
+      engine: 'redshift' as const,
+      groupId: null,
+      color: null,
+      environment: 'development' as const,
+      safeMode: 'off' as const,
+      host: 'warehouse.example.test',
+      port: 5439,
+      socketPath: null,
+      database: 'dev',
+      user: 'suite',
+      file: null,
+      ssl: { mode: 'disable' as const, caFile: null, certFile: null, keyFile: null },
+      ssh: null,
+      options: {},
+      secretPolicy: {},
+      secrets: { dbPassword: 'pw' },
+    };
+    const refusal = {
+      code: 'INVALID_INPUT',
+      message: 'Amazon Redshift connections without TLS go only to a server on this computer.',
+    };
+    const saved = await core.connections.save({ draft });
+    await expect(core.connections.open({ id: saved.id })).rejects.toMatchObject(refusal);
+    const result = await core.connections.test({ draft });
+    expect(result).toMatchObject({ ok: false, serverVersion: null });
+    expect(result.steps.map((s) => `${s.step}:${s.status}`)).toEqual([
+      'tcp:ok',
+      'tls:skipped',
+      'auth:ok',
+      'ready:error',
+    ]);
+    expect(result.steps.at(-1)?.error).toMatchObject(refusal);
+  });
+
+  // fix/test-secret-endpoint: a saved connection's own password, stored or asked for, goes only to the endpoint it
+  // was saved for. The prompt comes before the network, so both targets show it for a server that isn't there.
+  test("asks for a saved connection's password only while the tested draft keeps its endpoint", async ({
+    core,
+  }) => {
+    const draft = {
+      name: 'asks',
+      engine: 'postgres' as const,
+      groupId: null,
+      color: null,
+      environment: 'development' as const,
+      safeMode: 'default' as const,
+      host: '127.0.0.1',
+      port: 9,
+      socketPath: null,
+      database: 'postgres',
+      user: 'nobody',
+      file: null,
+      ssl: { mode: 'disable' as const, caFile: null, certFile: null, keyFile: null },
+      ssh: null,
+      options: {},
+      secretPolicy: { dbPassword: 'ask' as const },
+    };
+    const { id } = await core.connections.save({ draft });
+    const asked: string[] = [];
+    core.on('prompt.request', (prompt) => {
+      asked.push(prompt.kind === 'secret' ? prompt.secret : prompt.kind);
+      void core.prompts.respond({
+        promptId: prompt.promptId,
+        response: { kind: 'secret', value: null, remember: false },
+      });
+    });
+    expect((await core.connections.test({ draft: { ...draft, id } })).ok).toBe(false);
+    expect(asked).toEqual(['dbPassword']);
+    for (const moved of [{ port: 10 }, { ssl: { ...draft.ssl, mode: 'require' as const } }])
+      expect((await core.connections.test({ draft: { ...draft, id, ...moved } })).ok).toBe(false);
+    expect(asked).toEqual(['dbPassword']);
+  });
+
+  // 2.49.0 (02 §5.az): a refused connection names the host and port it was going to, and never the password; a draft
+  // without a port names the engine's default (review of #561).
+  const unreachable = (port: number | null) => ({
+    name: 'unreachable',
+    engine: 'postgres' as const,
+    groupId: null,
+    color: null,
+    environment: 'development' as const,
+    safeMode: 'default' as const,
+    host: 'refused.invalid',
+    port,
+    socketPath: null,
+    database: 'postgres',
+    user: 'nobody',
+    file: null,
+    ssl: { mode: 'disable' as const, caFile: null, certFile: null, keyFile: null },
+    ssh: null,
+    options: {},
+    secretPolicy: {},
+    secrets: { dbPassword: 'pw-contract-7' },
+  });
+
+  for (const [port, named] of [
+    [6543, 6543],
+    [null, 5432],
+  ] as const)
+    test(`names the host and port of a server it cannot reach (port ${String(port)})`, async ({ core }) => {
+      const result = await core.connections.test({ draft: unreachable(port) });
+      expect(result.ok).toBe(false);
+      expect(result.steps.find((s) => s.step === 'tcp')).toMatchObject({
+        status: 'error',
+        error: { code: 'CONNECTION_REFUSED', data: { host: 'refused.invalid', port: named } },
+      });
+      expect(JSON.stringify(result)).not.toContain('pw-contract-7');
+    });
+
   test('stops at a failing pre-connect command and skips the rest', async ({ core, target }) => {
     const result = await withSteps(core, target, { preConnect: command(target, 1) });
     expect(result.ok).toBe(false);
@@ -140,4 +255,49 @@ contract('connections.runtime', ({ test }) => {
     });
     for (const step of result.steps.slice(1)) expect(step.status).toBe('skipped');
   });
+  test(
+    'tests a kubernetes tunnel step by step (WP 4.1 for 5.19)',
+    async ({ core }) => {
+      const result = await core.connections.test({
+        draft: {
+          name: 'Cluster',
+          engine: 'postgres',
+          groupId: null,
+          color: null,
+          environment: 'staging',
+          safeMode: 'default',
+          host: 'localhost',
+          port: 5432,
+          socketPath: null,
+          database: 'app',
+          user: 'app',
+          file: null,
+          ssl: { mode: 'verify-full', caFile: null, certFile: null, keyFile: null }, // sign-in needs TLS (2.45.0)
+          ssh: null,
+          options: {},
+          secretPolicy: {},
+          secrets: { dbPassword: 'pw' },
+          tunnel: {
+            kind: 'kubernetes',
+            kubeconfig: null,
+            context: 'staging',
+            namespace: 'data',
+            resource: { kind: 'service', name: 'postgres' },
+            remotePort: 5432,
+          },
+          auth: { kind: 'awsRdsIam', accessKeyId: null, profile: null, region: 'eu-west-1' },
+        },
+      });
+      expect(result.steps.map((s) => `${s.step}:${s.status}`)).toEqual([
+        'tunnel:ok',
+        'tcp:ok',
+        'tls:ok',
+        'token:ok',
+        'auth:ok',
+        'ready:ok',
+      ]);
+      expect(result.steps[0]?.message).toContain('service/postgres in data');
+    },
+    { mockOnly: '5.19' },
+  );
 });

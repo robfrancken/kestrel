@@ -621,3 +621,68 @@ describe('runInvocation: a real child process', () => {
     expect(Date.now() - started).toBeLessThan(10_000);
   });
 });
+
+// WP 5.19 (plan §1.3, approval change 7): the cloud tools' one-shots reuse the runner with their own cap and phase.
+describe('runInvocation: outputCap and phase', () => {
+  function run(options: { outputCap?: number; phase?: 'tunnel' | 'token' }) {
+    const { child, spawn } = fakeSpawn();
+    const controller = new AbortController();
+    const result = runInvocation(invocation(), {
+      spawn,
+      kill: vi.fn(),
+      signal: controller.signal,
+      scrubValues: [],
+      baseEnv: {},
+      ...options,
+    });
+    return { child, result, controller };
+  }
+
+  it('accepts stdout up to outputCap and fails past it, naming the cap', async () => {
+    const big = run({ outputCap: 4 * OUTPUT_CAP });
+    big.child.stdout.write('a'.repeat(4 * OUTPUT_CAP));
+    big.child.finish(0);
+    expect((await big.result).stdout).toHaveLength(4 * OUTPUT_CAP);
+
+    const small = run({ outputCap: 10 });
+    small.child.stdout.write('a'.repeat(11));
+    const error = await rejection(small.result);
+    expect(error.code).toBe('TOOL_FAILED');
+    expect(error.message).toBe('aws printed more than 10 bytes');
+    expect(error.data).toMatchObject({ reason: 'outputCap' });
+  });
+
+  it("gives each error the phase it's given", async () => {
+    const failed = run({ phase: 'tunnel' });
+    failed.child.finish(254);
+    expect((await rejection(failed.result)).data).toEqual({ phase: 'tunnel', exitCode: 254 });
+
+    const cancelled = run({ phase: 'token' });
+    cancelled.controller.abort();
+    const error = await rejection(cancelled.result);
+    expect(error).toMatchObject({ code: 'CANCELLED', data: { phase: 'token' } });
+    expect(error.message).toBe('aws was cancelled');
+
+    const tooMuch = run({ phase: 'token', outputCap: 1 });
+    tooMuch.child.stdout.write('ab');
+    expect((await rejection(tooMuch.result)).data).toMatchObject({ phase: 'token' });
+  });
+
+  it('keeps 64 kB and preConnect without them', async () => {
+    const { child, result } = run({});
+    child.stdout.write('a'.repeat(OUTPUT_CAP + 1));
+    const error = await rejection(result);
+    expect(error.message).toBe('aws printed more than 64 kB');
+    expect(error.data).toMatchObject({ phase: 'preConnect' });
+  });
+
+  it('times out with the phase and without the pre-connect hint', async () => {
+    vi.useFakeTimers();
+    const { result } = run({ phase: 'tunnel' });
+    const outcome = rejection(result);
+    await vi.advanceTimersByTimeAsync(30_000);
+    const error = await outcome;
+    expect(error).toMatchObject({ code: 'TIMEOUT', data: { phase: 'tunnel' } });
+    expect(error.hint).toBeUndefined();
+  });
+});

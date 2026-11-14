@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import { brand } from '@suite/brand';
@@ -8,8 +8,8 @@ import { app, BrowserWindow, dialog, Notification } from 'electron';
 import type { MainLogger } from '../logging';
 import { openExternalUrl } from '../open-external';
 import { t } from '../strings';
-import { startUpdater, type UpdateSettings } from './controller';
-import { detectInstallKind, releasePageUrl } from './install-kind';
+import { startUpdater, type UpdaterLike, type UpdateSettings } from './controller';
+import { checksForUpdates, detectInstallKind, releasePageUrl, type InstallKind } from './install-kind';
 import { createLastRunStore, readWhatsNew } from './whats-new';
 
 // The auto-update hook (WP 1.8 item 12, implemented by WP 3.4): electron-updater against GitHub Releases, wired to
@@ -19,6 +19,8 @@ export interface InitUpdaterDeps {
   log: MainLogger;
   dataDir: string;
   testBuild: boolean;
+  /** From `currentInstallKind()`, which index.ts reads once for the egress gate too. */
+  installKind: InstallKind;
   /** One short-lived core client for a single call (index.ts `callCore`). */
   callCore<T>(call: (client: CoreClient) => Promise<T>): Promise<T>;
   /** A long-lived core client for the `settings.changed` subscription, or null while the core is down. */
@@ -33,6 +35,26 @@ const readOptional = (file: string): string | null => {
   }
 };
 
+/** How this install gets updates. */
+export function currentInstallKind(): InstallKind {
+  return detectInstallKind({
+    platform: process.platform,
+    env: process.env,
+    // Contents/_CodeSignature/CodeResources exists only once electron-builder signed the bundle.
+    macBundleSigned: () =>
+      existsSync(path.join(process.resourcesPath, '..', '_CodeSignature', 'CodeResources')),
+    isFile(file) {
+      try {
+        return statSync(file).isFile();
+      } catch {
+        return false;
+      }
+    },
+    readText: readOptional,
+    resourcesPath: process.resourcesPath,
+  });
+}
+
 export async function initUpdater(deps: InitUpdaterDeps): Promise<void> {
   const { log } = deps;
   const enabled = app.isPackaged && !deps.testBuild && !process.env['ELECTRON_RENDERER_URL'];
@@ -40,22 +62,10 @@ export async function initUpdater(deps: InitUpdaterDeps): Promise<void> {
     log.info('Update checks are off in development, test and unpackaged builds');
     return;
   }
-  // Loaded only when checks can run: electron-updater and its dependencies cost the main process about 5 MB
-  // (PERF-2, #62).
-  const { autoUpdater } = await import('electron-updater');
   const toUpdateSettings = (settings: {
     'updates.autoCheck': boolean;
     'updates.channel': 'stable' | 'beta';
   }): UpdateSettings => ({ autoCheck: settings['updates.autoCheck'], channel: settings['updates.channel'] });
-
-  // electron-updater's own log lines, as messages only (spec 01 §7: no secrets in logs).
-  autoUpdater.logger = {
-    info: (message?: unknown) => log.debug('Updater', { message: String(message) }),
-    debug: (message: string) => log.debug('Updater', { message }),
-    warn: (message?: unknown) => log.warn('Updater', { message: String(message) }),
-    error: (message?: unknown) =>
-      log.warn('Updater', { message: message instanceof Error ? message.message : String(message) }),
-  };
 
   const showMessage = async (options: { message: string; detail: string; buttons: string[] }) => {
     const parent = BrowserWindow.getFocusedWindow();
@@ -66,15 +76,10 @@ export async function initUpdater(deps: InitUpdaterDeps): Promise<void> {
   let subscription: CoreClient | null = null;
   const shown = new Set<Notification>();
   startUpdater({
-    updater: autoUpdater,
+    // A Flatpak or an AUR install never checks, so it never loads electron-updater either.
+    updater: checksForUpdates(deps.installKind) ? await loadUpdater(log) : null,
     enabled,
-    installKind: detectInstallKind({
-      platform: process.platform,
-      env: process.env,
-      // Contents/_CodeSignature/CodeResources exists only once electron-builder signed the bundle.
-      macBundleSigned: () =>
-        existsSync(path.join(process.resourcesPath, '..', '_CodeSignature', 'CodeResources')),
-    }),
+    installKind: deps.installKind,
     appVersion: app.getVersion(),
     releasePage: releasePageUrl(
       readOptional(path.join(process.resourcesPath, 'app-update.yml')),
@@ -113,4 +118,21 @@ export async function initUpdater(deps: InitUpdaterDeps): Promise<void> {
     whatsNew: () => readWhatsNew(path.join(process.resourcesPath, 'whats-new.md')),
     log,
   });
+}
+
+/**
+ * Loaded only when checks can run: electron-updater and its dependencies cost the main process about 5 MB
+ * (PERF-2, #62).
+ */
+async function loadUpdater(log: MainLogger): Promise<UpdaterLike> {
+  const { autoUpdater } = await import('electron-updater');
+  // electron-updater's own log lines, as messages only (spec 01 §7: no secrets in logs).
+  autoUpdater.logger = {
+    info: (message?: unknown) => log.debug('Updater', { message: String(message) }),
+    debug: (message: string) => log.debug('Updater', { message }),
+    warn: (message?: unknown) => log.warn('Updater', { message: String(message) }),
+    error: (message?: unknown) =>
+      log.warn('Updater', { message: message instanceof Error ? message.message : String(message) }),
+  };
+  return autoUpdater;
 }

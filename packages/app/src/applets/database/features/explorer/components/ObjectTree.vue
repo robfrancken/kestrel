@@ -11,11 +11,12 @@ import { useVirtualizer } from '@tanstack/vue-virtual';
 import { computed, nextTick, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import EmptyState from '#app/shared/components/EmptyState.vue';
 import { useSidebarRowHeight } from '#app/shared/row-height';
 import { useShell, useShellInternal } from '#app/shell/use-shell';
 import { objectMenu } from '../composables/menu';
 import { substringMatcher } from '../composables/filter';
-import { buildRows, defaultAction, groupKinds, type TreeRow } from '../composables/tree-model';
+import { buildRows, defaultAction, groupKinds, moreLabel, type TreeRow } from '../composables/tree-model';
 import { createTypeahead } from '../composables/typeahead';
 import { useExplorerStore } from '../stores/explorer';
 import TreeNode from './TreeNode.vue';
@@ -43,6 +44,14 @@ const rows = computed<TreeRow[]>(() =>
     extra: store.searchHits,
   }),
 );
+/** One schema or database, so no scope rows: its kinds draw as headings over flat rows (UI design pass v2, NebTable). */
+const flat = computed(() => !rows.value.some((row) => row.type === 'scope'));
+// A filter that matches nothing leaves at most the rows of scopes it hasn't loaded: say so, and offer to clear it.
+const noMatch = computed(
+  () =>
+    store.filter.trim() !== '' &&
+    !rows.value.some((row) => row.type === 'object' || row.type === 'loading' || row.type === 'error'),
+);
 const indexById = computed(() => new Map(rows.value.map((row, index) => [row.id, index])));
 const current = computed(() => (store.selected === null ? -1 : (indexById.value.get(store.selected) ?? -1)));
 
@@ -61,15 +70,22 @@ const label = (row: TreeRow): string => {
   if (row.type === 'scope') return row.scope.label;
   if (row.type === 'group') return t(`explorer.kind.${row.kind}`);
   if (row.type === 'object') return row.node.ref.name;
+  if (row.type === 'more') return moreLabel(row, t, t('explorer.header.separator'));
   return '';
 };
 const openKey = (row: TreeRow): string => (row.type === 'scope' ? row.scope.key : row.id);
 const expandable = (row: TreeRow): boolean =>
-  row.type === 'scope' || row.type === 'group' || (row.type === 'object' && row.expandable);
+  row.type === 'scope' ||
+  row.type === 'group' ||
+  row.type === 'more' ||
+  (row.type === 'object' && row.expandable);
 const isOpen = (row: TreeRow): boolean => ('open' in row ? row.open : false);
 
 function setExpanded(row: TreeRow, value: boolean): void {
-  if (row.type === 'scope' && value) store.expandScope(row.scope.key);
+  // The folded row opens every kind it stands for; it is gone once one is open.
+  if (row.type === 'more') {
+    if (value) for (const group of row.groups) store.setOpen(group.id, true);
+  } else if (row.type === 'scope' && value) store.expandScope(row.scope.key);
   else store.setOpen(openKey(row), value);
 }
 
@@ -320,6 +336,12 @@ function runEntry(command: string, args: unknown): void {
         data-testid="explorer.tree"
         @keydown="onKeydown"
       >
+        <EmptyState
+          v-if="noMatch"
+          :title="t('explorer.tree.noMatch', { filter: store.filter.trim() })"
+          :clear="() => store.setFilter('')"
+          data-testid="explorer.tree.noMatch"
+        />
         <div class="relative w-full" :style="{ height: `${virtualizer.getTotalSize()}px` }">
           <div
             v-for="item in virtualizer.getVirtualItems()"
@@ -336,6 +358,7 @@ function runEntry(command: string, args: unknown): void {
               :row="rows[item.index] as TreeRow"
               :selected="isSelected(rows[item.index])"
               :size="rowHeight"
+              :flat="flat"
             />
           </div>
         </div>

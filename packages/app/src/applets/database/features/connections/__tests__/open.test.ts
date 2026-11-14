@@ -130,9 +130,8 @@ describe('environment and color (criterion 5)', () => {
     await useConnectionsStore().refresh(app.shell.core.client);
     await settle();
     const row = byTestId(`connections.tree.row.${localSqlite}`);
+    // The dot's colour is checked in the browser flow: happy-dom keeps a var() background once set.
     expect(row?.textContent).toContain('Staging');
-    // The pill's colors are checked in the browser flow: happy-dom keeps a var() background once set.
-    expect(row?.querySelector('[data-testid="shared.environmentBadge.staging"]')).not.toBeNull();
     await app.shell.commands.execute('connections.open', { connectionId: localSqlite });
     await settle();
     expect(document.documentElement.style.getPropertyValue('--accent-window')).toBe('#7c3aed');
@@ -171,6 +170,30 @@ describe('a connection with a pre-connect command', () => {
     expect(byTestId('connections.opening.error')).toBeNull();
     expect(app.shell.workspace.activeConnectionId).toBeNull();
     expect(app.mock.state.open.has(stagingShop)).toBe(false);
+  });
+
+  // A double-click on a connection's name: its first click opens the connection, and its second lands outside the
+  // dialog that just showed. That press isn't a request to cancel; a press outside later still is.
+  it('ignores the outside press of the double-click that opened it, and cancels on a later one', async () => {
+    app = await mountConnections();
+    withCommand(app, 'wait');
+    const calls = watchCalls(app);
+    const pressOutside = async (): Promise<void> => {
+      document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+      document.body.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
+      document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 }));
+      await settle(20);
+    };
+    await click(`connections.tree.name.${stagingShop}`);
+    await waitFor('connections.opening');
+    await pressOutside();
+    expect(byTestId('connections.opening')).not.toBeNull();
+    expect(calls).not.toContain('connections.close');
+
+    await settle(600);
+    await pressOutside();
+    await until(() => byTestId('connections.opening') === null);
+    expect(calls).toContain('connections.close');
   });
 
   it('keeps a cancelled open closed even when the core had already opened it', async () => {
@@ -239,5 +262,42 @@ describe('a connection with a pre-connect command', () => {
     withCommand(app, 'fail');
     await app.shell.commands.execute('connections.open', { connectionId: stagingShop });
     expect((await waitFor('connections.opening.error')).textContent).toContain('fail failed (exit code 1)');
+  });
+});
+
+// WP 5.19 PR 7 (plan §3.10, review of #522): the tunnel and sign-in states, and the tunnel's note (the core sends an
+// old Session Manager plugin's warning there), kept while the next states replace it.
+describe('a connection through a cloud tunnel with cloud sign-in', () => {
+  it('shows the tunnel starting and the sign-in, and keeps the tunnel’s note', async () => {
+    app = await mountConnections();
+    const shop = app.mock.state.connection(stagingShop);
+    shop.tunnel = {
+      kind: 'awsSsm',
+      target: 'i-0123456789abcdef0',
+      remoteHost: 'shop.internal',
+      remotePort: 3306,
+      accessKeyId: null,
+      profile: 'default',
+      region: 'eu-west-1',
+    };
+    shop.auth = { kind: 'awsRdsIam', accessKeyId: null, profile: 'default', region: 'eu-west-1' };
+    const ui = useConnectionsUiStore();
+    const seen: { state: string; note: string | null }[] = [];
+    const stop = watch(
+      () => ui.opening?.state,
+      (state) => {
+        if (state)
+          seen.push({
+            state: byTestId('connections.opening.state')?.textContent ?? state,
+            note: byTestId('connections.opening.tunnelNote')?.textContent ?? null,
+          });
+      },
+      { flush: 'post' },
+    );
+    await app.shell.commands.execute('connections.open', { connectionId: stagingShop });
+    stop();
+    expect(seen.some((s) => s.state.includes('Starting the tunnel…'))).toBe(true);
+    const signingIn = seen.find((s) => s.state.includes('Signing in…'));
+    expect(signingIn?.note).toContain('i-0123456789abcdef0');
   });
 });

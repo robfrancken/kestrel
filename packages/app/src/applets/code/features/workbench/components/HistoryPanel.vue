@@ -9,7 +9,7 @@ import {
   CommonDropdownMenuSeparator,
   CommonDropdownMenuTrigger,
 } from '@suite/ui-kit';
-import { computed, onMounted, watch } from 'vue';
+import { computed, onMounted, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { attempt } from '../composables/context';
@@ -39,8 +39,18 @@ const { t } = useI18n();
 const history = useHistoryStore();
 const page = computed(() => history.page(props.scratchpad));
 
+// A list that couldn't be read says so in the panel, with Retry, rather than looking like a history with no runs.
+const failed = shallowRef(false);
 const refresh = (): Promise<unknown> =>
-  attempt('code.history.error.list', () => history.refresh(props.scratchpad));
+  attempt('code.history.error.list', async () => {
+    failed.value = false;
+    try {
+      await history.refresh(props.scratchpad);
+    } catch (error) {
+      failed.value = true;
+      throw error;
+    }
+  });
 onMounted(refresh);
 watch(
   () => props.finishedRunId,
@@ -70,7 +80,7 @@ function where(run: CodeRunSummary): string {
         variant="ghost"
         size="xs"
         class="text-text-2"
-        :disabled="page.runs.length === 0"
+        :disabled-reason="page.runs.length === 0 ? t('code.why.noRuns') : undefined"
         data-testid="code.history.clear"
         @click="clearHistory(scratchpad, name)"
         >{{ t('code.history.clear.action') }}</CommonButton
@@ -88,8 +98,19 @@ function where(run: CodeRunSummary): string {
       </CommonButton>
     </div>
     <div class="min-h-0 flex-1 overflow-auto">
+      <div
+        v-if="failed && page.runs.length === 0 && !page.loading"
+        class="text-text-3 grid justify-items-start gap-2 p-3 text-xs"
+        role="alert"
+        data-testid="code.history.failed"
+      >
+        {{ t('code.history.failed') }}
+        <CommonButton size="xs" variant="outline" data-testid="code.history.retry" @click="refresh">{{
+          t('code.history.retry')
+        }}</CommonButton>
+      </div>
       <p
-        v-if="page.runs.length === 0 && !page.loading"
+        v-else-if="page.runs.length === 0 && !page.loading"
         class="text-text-3 p-3 text-xs"
         data-testid="code.history.empty"
       >
@@ -137,6 +158,7 @@ function where(run: CodeRunSummary): string {
                 variant="ghost"
                 class="text-text-3 shrink-0"
                 :aria-label="t('code.history.actions', { time: runTimeLabel(run.startedAt) })"
+                :title="t('code.history.actions', { time: runTimeLabel(run.startedAt) })"
                 :data-testid="`code.history.run.${run.runId}.menu`"
               >
                 <Ellipsis class="size-3.5" aria-hidden="true" />
@@ -150,6 +172,7 @@ function where(run: CodeRunSummary): string {
               >
               <CommonDropdownMenuItem
                 :disabled="page.runs.length < 2"
+                :title="page.runs.length < 2 ? t('code.why.oneRun') : undefined"
                 :data-testid="`code.history.run.${run.runId}.compare`"
                 @select="emit('compare', run.runId)"
                 >{{ t('code.history.compare') }}</CommonDropdownMenuItem
@@ -186,7 +209,7 @@ function where(run: CodeRunSummary): string {
         variant="ghost"
         size="sm"
         class="m-2"
-        :disabled="page.loading"
+        :disabled-reason="page.loading ? t('code.why.loadingRuns') : undefined"
         data-testid="code.history.more"
         @click="attempt('code.history.error.list', () => history.more(scratchpad))"
         >{{ t('code.history.more') }}</CommonButton

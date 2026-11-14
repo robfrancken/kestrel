@@ -124,6 +124,9 @@ function removeUnique(unique: UniqueDraft): void {
                   :aria-label="
                     check.dropped ? t('structure.constraints.restore') : t('structure.constraints.drop')
                   "
+                  :title="
+                    check.dropped ? t('structure.constraints.restore') : t('structure.constraints.drop')
+                  "
                   :data-testid="`structure.check.${rowId(check)}.drop`"
                   @click="removeCheck(check)"
                 >
@@ -212,7 +215,8 @@ function removeUnique(unique: UniqueDraft): void {
                       v-if="unique.columns.length > 1"
                       size="icon-xs"
                       variant="ghost"
-                      :aria-label="t('structure.indexes.removeColumn')"
+                      :aria-label="t('structure.constraints.removeColumn')"
+                      :title="t('structure.constraints.removeColumn')"
                       :data-testid="`structure.unique.${rowId(unique)}.col.${j}.remove`"
                       @click="unique.columns.splice(j, 1)"
                       ><X class="size-3.5"
@@ -221,7 +225,8 @@ function removeUnique(unique: UniqueDraft): void {
                   <CommonButton
                     size="icon-xs"
                     variant="ghost"
-                    :aria-label="t('structure.indexes.addColumn')"
+                    :aria-label="t('structure.constraints.addColumn')"
+                    :title="t('structure.constraints.addColumn')"
                     :data-testid="`structure.unique.${rowId(unique)}.col.add`"
                     @click="unique.columns.push('')"
                     ><Plus class="size-3.5"
@@ -233,6 +238,9 @@ function removeUnique(unique: UniqueDraft): void {
                   size="icon-xs"
                   variant="ghost"
                   :aria-label="
+                    unique.dropped ? t('structure.constraints.restore') : t('structure.constraints.drop')
+                  "
+                  :title="
                     unique.dropped ? t('structure.constraints.restore') : t('structure.constraints.drop')
                   "
                   :data-testid="`structure.unique.${rowId(unique)}.drop`"

@@ -379,8 +379,8 @@ describe('startImportCsv', () => {
       const dialect = real(id);
       return {
         ...dialect,
-        structure: (op, current) => {
-          const written = dialect.structure(op, current);
+        structure: async (op, current) => {
+          const written = await dialect.structure(op, current);
           return { ...written, statements: written.statements.map((sql) => `${sql} /* meta */`) };
         },
       };
@@ -568,6 +568,100 @@ describe('startImportCsv', () => {
         t.origin,
       ),
     ).rejects.toMatchObject({ code: 'READ_ONLY_VIOLATION' });
+  });
+
+  // WP 5.6 (plan §2.6, review focus 5): skipping bad rows inside one transaction needs savepoints, which Amazon
+  // Redshift lacks. Here the SQLite connection reports savepoints: false.
+  describe('on an engine without savepoints', () => {
+    const withoutSavepoints = (t: ReturnType<typeof setupTransfer>) => {
+      const { connections } = t.core.services;
+      const info = connections.info.bind(connections);
+      vi.spyOn(connections, 'info').mockImplementation((id) => {
+        const found = info(id);
+        return found && { ...found, capabilities: { ...found.capabilities, savepoints: false } };
+      });
+    };
+    const importPeople = (
+      t: ReturnType<typeof setupTransfer>,
+      file: string,
+      options: Partial<CsvImportOptions>,
+    ) =>
+      startImportCsv(
+        t.core.services,
+        {
+          filePath: file,
+          target: { kind: 'existing', ref: peopleRef },
+          mapping: [
+            { source: 0, target: 'id' },
+            { source: 1, target: 'name' },
+          ],
+          options: { ...OPTIONS, nullText: '\\N', ...options },
+        },
+        t.origin,
+      );
+
+    it('refuses to skip bad rows inside one transaction, before any statement runs', async () => {
+      const t = setupTransfer({ init: PEOPLE_TABLE });
+      withoutSavepoints(t);
+      const file = path.join(t.dir, 'in.csv');
+      writeFileSync(file, 'id,name\n1,ok\n2,\\N\n');
+      const check = vi.spyOn(t.core.services.safety, 'check');
+      await expect(importPeople(t, file, { onError: 'skip', useTransaction: true })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        message:
+          "SQLite has no savepoints, so bad rows can't be skipped inside one transaction. Import without a transaction, or stop at the first bad row.",
+      });
+      expect(check).not.toHaveBeenCalled();
+      expect(t.core.services.jobs.list()).toEqual([]);
+      expect(rowsOf(t.dbFile, 'SELECT id FROM people')).toEqual([]);
+    });
+
+    it('skips bad rows without a transaction, and stops at the first bad row inside one', async () => {
+      const t = setupTransfer({ init: PEOPLE_TABLE });
+      withoutSavepoints(t);
+      const file = path.join(t.dir, 'in.csv');
+      writeFileSync(file, 'id,name\n1,ok\n2,\\N\n3,fine\n');
+      const skipped = await importPeople(t, file, { onError: 'skip', useTransaction: false });
+      if (!('jobId' in skipped)) throw new Error('expected a job');
+      expect(await t.finished(skipped.jobId)).toMatchObject({ status: 'ok' });
+      expect(rowsOf(t.dbFile, 'SELECT id FROM people ORDER BY id')).toEqual([{ id: 1 }, { id: 3 }]);
+      const aborted = await importPeople(t, file, { onError: 'abort', useTransaction: true, batchRows: 1 });
+      if (!('jobId' in aborted)) throw new Error('expected a job');
+      expect(await t.finished(aborted.jobId)).toMatchObject({ status: 'error' });
+    });
+  });
+
+  // WP 5.5 PR 6 (plan §2.12): an engine without transactions (ClickHouse) can't undo an import as a whole.
+  it('refuses one transaction on an engine without transactions, before reading the file', async () => {
+    const t = setupTransfer({ init: PEOPLE_TABLE });
+    const { drivers } = t.core.services;
+    const real = drivers.get.bind(drivers);
+    vi.spyOn(drivers, 'get').mockImplementation((engine) => {
+      const descriptor = real(engine);
+      const capabilities = { ...descriptor.info.capabilities, transactions: false };
+      return { ...descriptor, info: { ...descriptor.info, capabilities } };
+    });
+    const params = (useTransaction: boolean, file: string) => ({
+      filePath: file,
+      target: { kind: 'existing' as const, ref: peopleRef },
+      mapping: [
+        { source: 0, target: 'id' },
+        { source: 1, target: 'name' },
+      ],
+      options: { ...OPTIONS, useTransaction },
+    });
+    await expect(
+      startImportCsv(t.core.services, params(true, path.join(t.dir, 'missing.csv')), t.origin),
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message:
+        "SQLite has no transactions, so an import can't be undone as a whole. Import without a transaction.",
+    });
+    const file = path.join(t.dir, 'in.csv');
+    writeFileSync(file, 'id,name\n1,Ada\n');
+    const started = await startImportCsv(t.core.services, params(false, file), t.origin);
+    if (!('jobId' in started)) throw new Error('expected a job');
+    expect(await t.finished(started.jobId)).toMatchObject({ status: 'ok' });
   });
 
   it('rejects a mapping to a column the table does not have', async () => {

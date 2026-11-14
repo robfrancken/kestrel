@@ -14,7 +14,17 @@ describe('fixture connections and drivers', () => {
   it('are valid contract objects', () => {
     for (const c of FIXTURE_CONNECTIONS) expect(ConnectionConfigSchema.parse(c)).toEqual(c);
     for (const d of DRIVERS) expect(DriverInfoSchema.parse(d)).toEqual(d);
-    expect(DRIVERS.map((d) => d.engine)).toEqual(['mysql', 'mariadb', 'postgres', 'sqlite']);
+    expect(DRIVERS.map((d) => d.engine)).toEqual([
+      'clickhouse',
+      'cockroachdb',
+      'duckdb',
+      'libsql',
+      'mysql',
+      'mariadb',
+      'postgres',
+      'redshift',
+      'sqlite',
+    ]);
   });
 
   it('are the four named connections in two groups', () => {
@@ -40,6 +50,30 @@ describe('fixture connections and drivers', () => {
       'code',
       'themes',
       'files',
+      'sites',
+      'sites-nodocker',
+      'sites-nophp',
+      'sites-shared',
+      'review',
+      'review-empty',
+      'deploy',
+      'bigPlan',
+      'erDiagram',
+      // WPs 5.16 and 5.17 (2.42.0).
+      'ai',
+      // WP 5.1 (2.44.0).
+      'externalDrivers',
+      // WP 5.19 (2.45.0).
+      'cloudToolsMissing',
+      // WP 5.20 (2.47.0).
+      'sync',
+      // WP 5.2 (2.48.0).
+      'plugins',
+      // WP 16.6 (2.58.0).
+      'monitor',
+      'monitor-empty',
+      'monitor-first-check',
+      'monitor-sign-in',
     ]);
     expect(Object.keys(SCENARIOS).sort()).toEqual([...SCENARIO_NAMES].sort());
   });

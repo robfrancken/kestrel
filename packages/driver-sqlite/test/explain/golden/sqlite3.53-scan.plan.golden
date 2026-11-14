@@ -1,0 +1,53 @@
+{
+  "engine": "sqlite",
+  "analyzed": false,
+  "root": {
+    "id": "n1",
+    "type": "QUERY PLAN",
+    "detail": null,
+    "relation": null,
+    "estimatedRows": null,
+    "actualRows": null,
+    "loops": null,
+    "startupCost": null,
+    "totalCost": null,
+    "actualTimeMs": null,
+    "buffers": null,
+    "spilled": null,
+    "fullScan": false,
+    "extra": {},
+    "children": [
+      {
+        "id": "n2",
+        "type": "SCAN",
+        "detail": "suite_big",
+        "relation": {
+          "connectionId": "",
+          "database": null,
+          "schema": null,
+          "name": "suite_big",
+          "kind": "table"
+        },
+        "estimatedRows": null,
+        "actualRows": null,
+        "loops": null,
+        "startupCost": null,
+        "totalCost": null,
+        "actualTimeMs": null,
+        "buffers": null,
+        "spilled": null,
+        "fullScan": true,
+        "extra": {},
+        "children": []
+      }
+    ]
+  },
+  "planningMs": null,
+  "executionMs": null,
+  "raw": {
+    "format": "text",
+    "text": "QUERY PLAN\n`--SCAN suite_big"
+  },
+  "highlights": [],
+  "truncated": false
+}

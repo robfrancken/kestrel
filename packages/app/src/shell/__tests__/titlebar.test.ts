@@ -1,10 +1,16 @@
 import type { PreloadApi } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
+import { shallowRef } from 'vue';
 
+import databaseApplet from '#app/applets/database/applet';
+import { defineFeature } from '../types';
+import { fixtureCatalog, fixtureFeature } from './fixtures/everything';
+import { labsApplet, labsCatalog, labsFeature } from './fixtures/labs';
 import { byTestId, CONNECTION_IDS, mountTestApp, openConnection, settle, type TestApp } from './harness';
 
-// Suite integration §5.1 and design language D3 (§3 items 1 and 5): the title bar is always shown, with the pickers
-// left, a breadcrumb in the centre and the search field right; it is the macOS drag region in place of the old strips.
+// Suite integration §5.1 and design language D3 (§3 items 1 and 5): the title bar is always shown, with the breadcrumb
+// in the centre (the pickers and the search field moved to the sidebar in UI-1); it is the macOS drag region in place
+// of the old strips.
 // The environment cue draws a solid line across the window and tints the whole bar for production and staging. The
 // accent (the macOS frame tint and the connection dot) still follows the active Project environment unless a
 // connection is active.
@@ -48,13 +54,17 @@ describe('title bar', () => {
     app = await mountTestApp({ preload: macPreload, settings: { 'labs.projects': false } });
     const bar = byTestId('shell.titlebar');
     expect(bar).not.toBeNull();
-    expect(bar?.className).toContain('pl-[80px]');
+    // 28 px after the traffic lights, which end at 68 px (UI design pass, 2026-11-14).
+    expect(bar?.className).toContain('pl-[96px]');
     expect(byTestId('shell.titlebar.breadcrumb')).not.toBeNull();
-    expect(byTestId('shell.titlebar.search')).not.toBeNull();
+    // Search moved to the sidebar (UI-1), with ⌘K, which opens the palette (design language §7 item 6).
+    expect(bar?.querySelector('button')).toBeNull();
+    expect(
+      byTestId('shell.nav.search')?.querySelector('[data-testid="shared.shortcut.app.commandPalette"]')
+        ?.textContent,
+    ).toBe('⌘K');
     // happy-dom drops -webkit-app-region; the browser test checks the drag regions.
     expect(byTestId('shell.welcome.drag')).toBeNull();
-    // ⌘K opens the palette (design language §7 item 6).
-    expect(byTestId('shared.shortcut.app.commandPalette')?.textContent).toBe('⌘K');
   });
 
   it('has no traffic-light inset outside macOS', async () => {
@@ -84,28 +94,72 @@ describe('title bar', () => {
     expect(crumbs().slice(1)).toEqual(['local.sqlite', 'Note orders']);
   });
 
-  it('opens the palette from the search field, which shows its shortcut', async () => {
-    app = await mountTestApp();
-    const search = byTestId('shell.titlebar.search');
-    expect(search?.getAttribute('aria-label')).toBe('Search or run a command');
-    expect(search?.querySelector('[data-testid="shared.shortcut.app.commandPalette"]')).not.toBeNull();
-    search?.click();
+  it('names a page in the breadcrumb', async () => {
+    app = await mountTestApp({
+      features: [
+        fixtureFeature,
+        defineFeature({
+          id: 'pages-test',
+          pages: [
+            {
+              id: 'somewhere',
+              title: 'shell.switcher.settings',
+              component: () => Promise.resolve({ render: () => null }),
+            },
+          ],
+        }),
+      ],
+    });
+    app.shell.featureContext.pages.open('somewhere');
     await settle();
-    expect(app.shell.palette.value).toBe(true);
+    expect(byTestId('shell.titlebar.crumb.page')?.textContent?.trim()).toBe('Settings');
+    // The page names the part on screen, which becomes the last part (board PatTitleBar: "Settings / Appearance").
+    app.shell.featureContext.pages.section('Appearance');
+    await settle();
+    expect(crumbTexts()).toEqual(['Settings', 'Appearance']);
+    expect(currentCrumbs()).toEqual(['Appearance']);
+    // Opening a page again starts without a part.
+    app.shell.featureContext.pages.open('somewhere');
+    await settle();
+    expect(crumbTexts()).toEqual(['Settings']);
+  });
+
+  it('marks only the last part as the current one (board PatTitleBar)', async () => {
+    app = await mountTestApp();
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    expect(crumbTexts()).toHaveLength(2);
+    expect(currentCrumbs()).toEqual(['local.sqlite']);
+    // v2 (board PatTitleBar): the breadcrumb starts at the left, the applet's crumb leads with its icon, the last is
+    // semibold.
+    expect(byTestId('shell.titlebar.breadcrumb')?.className).toContain('justify-start');
+    expect(byTestId('shell.titlebar.crumb.applet')?.querySelector('svg')).not.toBeNull();
+    expect(crumbs().at(-1)?.className).toContain('font-semibold');
   });
 });
+
+const crumbs = (): HTMLElement[] => [
+  ...(byTestId('shell.titlebar.breadcrumb')?.querySelectorAll<HTMLElement>(
+    '[data-testid^="shell.titlebar.crumb."] > span',
+  ) ?? []),
+];
+const crumbTexts = (): string[] => crumbs().map((el) => el.textContent?.trim() ?? '');
+const currentCrumbs = (): string[] =>
+  crumbs()
+    .filter((el) => el.getAttribute('aria-current') === 'page')
+    .map((el) => el.textContent?.trim() ?? '');
 
 describe('environment cue', () => {
   const line = (): HTMLElement | null => byTestId('shell.envCue.hairline');
   const bar = (): HTMLElement | null => byTestId('shell.titlebar');
-  /** The colour the title bar is tinted in ([data-env-tint] in the ui-kit's styles.css); null when it isn't. */
-  const tint = (): string | null =>
-    bar()?.hasAttribute('data-env-tint') ? (bar()?.style.getPropertyValue('--env-tint-color') ?? '') : null;
+  const pill = (): HTMLElement | null => byTestId('shell.titlebar.envCue');
+  /** The title bar keeps its own surface: the line is the only cue (UI design pass §1.1). */
+  const untinted = (): boolean =>
+    !bar()?.hasAttribute('data-env-tint') && !bar()?.getAttribute('style')?.includes('--env');
 
-  it('draws the top line and tints the bar for production, red whatever the colour, and drops both for local', async () => {
+  it('draws the top line for production, red whatever the colour, and tints the whole bar red; staging keeps the frame, and local drops the line', async () => {
     app = await mountTestApp();
     expect(line()).toBeNull();
-    expect(tint()).toBeNull();
+    expect(untinted()).toBe(true);
     // The SQLite fixture opens without prompts; saved as production with a green colour of its own.
     const config = await app.shell.core.client.connections.get({ id: CONNECTION_IDS.localSqlite });
     const save = async (fields: Partial<typeof config>): Promise<void> => {
@@ -117,15 +171,80 @@ describe('environment cue', () => {
     await save({ environment: 'production', color: '#16a34a' });
     await openConnection(app, CONNECTION_IDS.localSqlite);
     expect(line()?.style.backgroundColor).toBe('var(--env-production)');
+    // UI clarity audit 2, item 5: the bar says why it is tinted, in every applet, with the connection's name.
+    expect(pill()?.textContent).toContain(`${config.name} · Production`);
+    expect(pill()?.getAttribute('title')).toBe(
+      `${config.name} · Production: this window has a connection open in that environment. Its colour shows in every applet.`,
+    );
     expect(line()?.style.backgroundImage).toBe('');
-    expect(tint()).toBe('var(--env-production)');
+    // Production tints the whole bar red again (maintainer, 2026-11-14), whatever the connection's own colour.
+    expect(bar()?.hasAttribute('data-env-tint')).toBe(true);
+    expect(bar()?.style.getPropertyValue('--env-tint-color')).toBe('var(--env-production)');
     await save({ environment: 'staging', color: '#7c3aed' });
     expect(line()?.style.backgroundColor).toMatch(/#7c3aed|rgb\(124, 58, 237\)/);
-    expect(tint()).toMatch(/#7c3aed|rgb\(124, 58, 237\)/);
+    expect(pill()?.textContent).toContain(`${config.name} · Staging`);
+    expect(untinted()).toBe(true);
     await save({ environment: 'local', color: null });
     expect(line()).toBeNull();
-    expect(tint()).toBeNull();
-    expect(bar()?.getAttribute('style') ?? '').not.toContain('--env-tint-color');
+    // Local has no line; the chip still names the connection, with a grey dot (board PatTitleBar).
+    expect(pill()?.textContent).toContain(`${config.name} · Local`);
+    expect(untinted()).toBe(true);
+  });
+
+  it('puts the chip right of the breadcrumb, only while the connected applet is on screen', async () => {
+    app = await mountTestApp({
+      applets: [databaseApplet, labsApplet],
+      features: [fixtureFeature, labsFeature],
+      catalogs: [fixtureCatalog, labsCatalog],
+    });
+    expect(pill()).toBeNull();
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    const chip = pill();
+    expect(chip).not.toBeNull();
+    const breadcrumb = byTestId('shell.titlebar.breadcrumb');
+    expect(breadcrumb?.compareDocumentPosition(chip as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // Home and pages aren't connected: no chip.
+    app.shell.workspace.home = true;
+    await settle();
+    expect(pill()).toBeNull();
+    app.shell.workspace.home = false;
+    await settle();
+    expect(pill()).not.toBeNull();
+    // Another applet isn't pointed at the database connection.
+    await app.shell.commands.execute('app.switchApplet', { appletId: 'labs' });
+    await settle();
+    expect(pill()).toBeNull();
+  });
+
+  it("opens the Project's environment menu from the chip while there is one to switch", async () => {
+    let opened = 0;
+    // Reactive, as the projects store is.
+    const switchable = shallowRef(false);
+    const projects = defineFeature({
+      id: 'projects-test',
+      commands: [
+        {
+          id: 'projects.switchEnvironment',
+          title: 'shell.switcher.settings',
+          when: () => switchable.value,
+          run: () => void opened++,
+        },
+      ],
+    });
+    app = await mountTestApp({ features: [fixtureFeature, projects] });
+    const config = await app.shell.core.client.connections.get({ id: CONNECTION_IDS.localSqlite });
+    app.shell.connections.upsert(
+      await app.shell.core.client.connections.save({ draft: { ...config, environment: 'production' } }),
+    );
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    // No environment to switch: the chip is only the cue.
+    expect(pill()?.tagName).toBe('SPAN');
+    switchable.value = true;
+    await settle();
+    expect(pill()?.tagName).toBe('BUTTON');
+    pill()?.click();
+    await settle();
+    expect(opened).toBe(1);
   });
 
   it("uses the Project environment's cue without a connection", async () => {
@@ -134,7 +253,9 @@ describe('environment cue', () => {
     app.shell.workspace.scopeLabel = 'shop · Staging';
     await settle();
     expect(line()?.style.backgroundColor).toBe('var(--env-staging)');
-    expect(tint()).toBe('var(--env-staging)');
+    expect(untinted()).toBe(true);
+    // The environment picker names the Project environment, so the bar adds no second pill.
+    expect(pill()).toBeNull();
   });
 });
 

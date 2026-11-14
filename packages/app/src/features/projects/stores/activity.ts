@@ -1,58 +1,49 @@
-import type { Project, TimelineEvent } from '@suite/contracts';
+import type { TimelineEvent } from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { shallowRef } from 'vue';
 
 import type { CoreClient } from '#app/shell/types';
 
-// Home's Recent activity (home design §3 item 4): the newest timeline events across every Project, merged from each
-// Project's own timeline, and when each Project last had one (its Home card says so). The projects session keeps it
+// Home's "Lately" (UI design pass §3): the window's Project's newest timeline events. The projects session keeps it
 // current while labs.projects is on.
 
-export const HOME_ACTIVITY = 10;
+export const LATELY = 3;
 
 const newestFirst = (a: TimelineEvent, b: TimelineEvent): number => b.at.localeCompare(a.at);
 
 export const useActivityStore = defineStore('projects.activity', () => {
-  /** The newest HOME_ACTIVITY events, newest first. */
+  /** The Project's newest LATELY events, newest first. */
   const events = shallowRef<TimelineEvent[]>([]);
-  /** Each Project's newest event time (ISO), by Project id; a Project without events has none. */
-  const latest = shallowRef<Record<string, string>>({});
+  /** The Project they are about; null: none. */
+  let projectId: string | null = null;
   let generation = 0;
 
-  /** Each Project's newest events, merged; a Project whose timeline can't be read is left out. */
-  async function load(core: CoreClient, projects: readonly Project[]): Promise<void> {
+  /** The Project's newest events; none when its timeline can't be read. */
+  async function load(core: CoreClient, project: string | null): Promise<void> {
     const mine = ++generation;
-    const pages = await Promise.all(
-      projects.map((project) =>
-        core.timeline.list({ projectId: project.id, filter: {}, cursor: null, limit: HOME_ACTIVITY }).then(
-          (page) => page.events,
-          () => [],
-        ),
-      ),
-    );
-    // A newer load (the Projects changed meanwhile) owns the list now.
-    if (mine !== generation) return;
-    const all = pages.flat().sort(newestFirst);
-    events.value = all.slice(0, HOME_ACTIVITY);
-    const newest: Record<string, string> = {};
-    for (const event of all) newest[event.projectId] ??= event.at;
-    latest.value = newest;
+    projectId = project;
+    const page =
+      project === null
+        ? []
+        : await core.timeline.list({ projectId: project, filter: {}, cursor: null, limit: LATELY }).then(
+            (page) => page.events,
+            () => [],
+          );
+    // A newer load (the Project changed meanwhile) owns the list now.
+    if (mine === generation) events.value = [...page].sort(newestFirst).slice(0, LATELY);
   }
 
-  /** An event the core appended (`timeline.appended`). */
+  /** An event the core appended (`timeline.appended`), when it is about the Project. */
   function add(event: TimelineEvent): void {
-    if (events.value.some((e) => e.id === event.id)) return;
-    events.value = [event, ...events.value].sort(newestFirst).slice(0, HOME_ACTIVITY);
-    const known = latest.value[event.projectId];
-    if (known === undefined || event.at > known)
-      latest.value = { ...latest.value, [event.projectId]: event.at };
+    if (event.projectId !== projectId || events.value.some((e) => e.id === event.id)) return;
+    events.value = [event, ...events.value].sort(newestFirst).slice(0, LATELY);
   }
 
   function clear(): void {
     generation++;
+    projectId = null;
     events.value = [];
-    latest.value = {};
   }
 
-  return { events, latest, load, add, clear };
+  return { events, load, add, clear };
 });

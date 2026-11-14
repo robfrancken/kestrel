@@ -1,0 +1,17 @@
+{
+  "escaped quote": {
+    "statements": ["SELECT 'it\\'s'", "SELECT 2"]
+  },
+  "E is a word": {
+    "statements": ["SELECT E'\\''", "SELECT 2"]
+  },
+  "hex string ends at its first quote": {
+    "statements": ["SELECT X'1f\\'", "SELECT 2"]
+  },
+  "procedure body": {
+    "statements": [
+      "CREATE PROCEDURE p() AS $$\nBEGIN\n  DELETE FROM t WHERE x = '\\';\nEND;\n$$ LANGUAGE plpgsql",
+      "CALL p()"
+    ]
+  }
+}

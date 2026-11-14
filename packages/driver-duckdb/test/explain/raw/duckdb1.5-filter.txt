@@ -1,0 +1,16 @@
+[
+    {
+        "name": "SEQ_SCAN",
+        "children": [],
+        "extra_info": {
+            "Table": "memory.main.suite_customers",
+            "Type": "Sequential Scan",
+            "Projections": [
+                "id",
+                "email"
+            ],
+            "Filters": "id>1",
+            "Estimated Cardinality": "1"
+        }
+    }
+]

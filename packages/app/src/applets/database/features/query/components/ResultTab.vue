@@ -6,11 +6,12 @@ import { computed, onBeforeUnmount, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import {
+  describeChanges,
   PasteRowsDialog,
   pasteRowsLabels,
   ReviewDialog,
+  reviewLabels,
   visibleEditColumns,
-  type ReviewLabels,
 } from '#app/shared/edits';
 import {
   applyLayout,
@@ -20,9 +21,11 @@ import {
   type ColumnLayout,
 } from '#app/shared/grid/column-layout';
 import { gridLabels } from '#app/shared/grid/labels';
+import { useConnectionsStore } from '#app/shell/stores/connections';
 import type { MenuContext } from '#app/shell/types';
 import { useShellInternal } from '#app/shell/use-shell';
 import { formatCount } from '../composables/display';
+import { useEngineName } from '../composables/engine-name';
 import type { ResultEntry } from '../composables/run-events';
 import type { QueryTab } from '../composables/tab-controller';
 import EditBar from '../editing/EditBar.vue';
@@ -41,6 +44,12 @@ const view = props.tab.flow.viewOf(props.entry);
 const settings = props.tab.deps.settings;
 const resultId = props.entry.info.resultId;
 const editing = useResultEditing(props.tab.deps.ctx, props.tab.id, view);
+// The engine's name, for a hint that names it (WP 5.5: asyncMutations).
+const engineName = useEngineName(
+  props.tab.deps.ctx,
+  () => props.tab.deps.connections.infos[props.tab.connectionId]?.engine ?? null,
+  () => editing.hint.value === 'asyncMutations',
+);
 
 const source = computed(() => editing.source.value);
 // The user's column layout, kept while the result is open: every sort or filter is a new view whose columns would
@@ -84,6 +93,8 @@ const actions = computed(() => {
       return {
         id: m.command,
         label: t(m.title ?? shell.commands.get(m.command)?.title ?? m.command),
+        // UI-27 (board NebQuery): an action with an icon is an icon button, named by its label.
+        icon: shell.commands.get(m.command)?.icon ?? null,
         args: { ...(args && typeof args === 'object' ? args : {}), resultId },
       };
     });
@@ -95,17 +106,20 @@ function runAction(id: string, args: unknown): void {
 
 const pending = computed(() => editing.edits.pending.value);
 const filterLocked = computed(() => !complete.value || editing.locksView.value);
-const reviewLabels = computed<ReviewLabels>(() => ({
-  title: t('query.edits.reviewDialog.title'),
-  description: t('query.edits.reviewDialog.description', {
+const connections = useConnectionsStore();
+const labelsOfReview = computed(() => {
+  const config = connections.byId(props.tab.connectionId);
+  return reviewLabels(t, 'query.edits.reviewDialog', {
+    count: pending.value,
     table: props.entry.info.editable?.table.name ?? '',
-  }),
-  commit: t('query.edits.reviewDialog.commit', { count: formatCount(pending.value) }, pending.value),
-  discard: t('query.edits.reviewDialog.discard'),
-  cancel: t('query.edits.reviewDialog.cancel'),
-  warnings: t('query.edits.reviewDialog.warnings'),
-  loading: t('query.edits.reviewDialog.loading'),
-}));
+    database: config?.name ?? '',
+    environment: config?.environment ?? null,
+  });
+});
+const reviewChanges = computed(() => {
+  const state = editing.review.review.value;
+  return state ? describeChanges(state, editing.edits.columns()) : [];
+});
 const warnings = computed(() =>
   (editing.review.review.value?.warnings ?? []).map((warning) =>
     t(`query.edits.reviewDialog.warning.${warning.code}`, {
@@ -139,7 +153,7 @@ async function onCopy(event: {
     shell.toasts.show({
       kind: 'error',
       title: t('query.result.copyFailed'),
-      description: t('query.result.copyRerun'),
+      reason: t('query.result.copyRerun'),
     });
     return;
   }
@@ -154,7 +168,7 @@ async function onCopy(event: {
     });
     await shell.platform.clipboard.writeText(text);
   } catch (error) {
-    shell.toasts.show({ kind: 'error', title: t('query.result.copyFailed'), description: String(error) });
+    shell.toasts.show({ kind: 'error', title: t('query.result.copyFailed'), reason: String(error) });
   }
 }
 
@@ -241,18 +255,23 @@ onBeforeUnmount(() => {
         v-if="editing.hint.value !== null"
         :reason="editing.hint.value"
         :result-id="resultId"
+        :engine="engineName"
       />
       <div class="ml-auto flex items-center gap-1">
         <EditBar v-if="editing.hint.value === null" :editing="editing" :result-id="resultId" />
         <CommonButton
           v-for="action in actions"
           :key="action.id"
-          variant="outline"
-          class="h-6 text-xs"
+          :variant="action.icon ? 'ghost' : 'outline'"
+          :size="action.icon ? 'icon-xs' : undefined"
+          :class="action.icon ? 'text-text-2' : 'h-6 text-xs'"
+          :aria-label="action.icon ? action.label : undefined"
+          :title="action.icon ? action.label : undefined"
           :data-testid="`query.result.${resultId}.action.${action.id}`"
           @click="runAction(action.id, action.args)"
         >
-          {{ action.label }}
+          <component :is="action.icon" v-if="action.icon" aria-hidden="true" />
+          <template v-else>{{ action.label }}</template>
         </CommonButton>
       </div>
     </div>
@@ -293,10 +312,11 @@ onBeforeUnmount(() => {
     <ReviewDialog
       :open="editing.review.open.value"
       :statements="editing.review.review.value?.statements ?? []"
+      :changes="reviewChanges"
       :warnings="warnings"
       :error="editing.review.error.value"
       :dialect="tab.dialect()"
-      :labels="reviewLabels"
+      :labels="labelsOfReview"
       :loading="editing.review.loading.value"
       :busy="editing.review.busy.value"
       @commit="editing.commit()"

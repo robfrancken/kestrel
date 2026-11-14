@@ -6,7 +6,7 @@ import {
   type EnvironmentTag,
   type Project,
   type ProjectEnvironment,
-  type ProjectFacts,
+  type ProjectDetection,
   type ProjectLinkRef,
   type ProjectPatch,
   type ResolvedEnvironment,
@@ -29,7 +29,7 @@ import { createProjectWatcher, type ProjectChange } from './watch';
 export interface ProjectsService {
   list(): Promise<Project[]>;
   get(projectId: string): Promise<Project>;
-  detect(rootPath: string): Promise<ProjectFacts>;
+  detect(rootPath: string): Promise<ProjectDetection>;
   create(input: { rootPath: string; name?: string }): Promise<Project>;
   update(projectId: string, patch: ProjectPatch): Promise<Project>;
   remove(projectId: string): void;
@@ -79,6 +79,10 @@ const KNOWN_TARGETS: Record<string, TargetLookup> = {
   'code/scratchpad': (store, id) => {
     const pad = store.codeScratchpads.get(id);
     return pad && { name: pad.name, environment: null };
+  },
+  'sites/site': (store, id) => {
+    const site = store.sites.get(id);
+    return site && { name: site.name, environment: null };
   },
 };
 
@@ -276,7 +280,9 @@ export function createProjectsService(deps: ProjectsDeps): ProjectsService {
     },
 
     async detect(rootPath) {
-      return detectProject(await existingFolder(await chosenRoot(rootPath)));
+      const root = await existingFolder(await chosenRoot(rootPath));
+      const [file, facts] = await Promise.all([readProjectFile(root), detectProject(root)]);
+      return { ...facts, fileState: file.state };
     },
 
     async create({ rootPath, name }) {

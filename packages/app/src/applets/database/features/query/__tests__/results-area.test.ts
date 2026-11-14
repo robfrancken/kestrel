@@ -1,9 +1,11 @@
 import { mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it } from 'vitest';
-import { shallowRef } from 'vue';
+import { defineComponent, h, shallowRef } from 'vue';
 import { createI18n } from 'vue-i18n';
 
+import type { ResultViewDefinition } from '#app/shell/types';
 import ResultsArea from '../components/ResultsArea.vue';
+import { resultViewTab } from '../composables/result-views';
 import type { QueryTab } from '../composables/tab-controller';
 import catalog from '../locales/en.json';
 
@@ -26,17 +28,40 @@ interface RunLike {
   durationMs?: number;
 }
 
-function render(run: RunLike, messages: typeof catalog = catalog): Wrapper {
+const selected: string[] = [];
+
+function render(
+  run: RunLike,
+  messages: typeof catalog = catalog,
+  options: { plan?: boolean; active?: string; views?: readonly ResultViewDefinition[]; open?: string[] } = {},
+): Wrapper {
+  selected.length = 0;
   const tab = {
     run: shallowRef(run),
     pinned: shallowRef([{ info: { resultId: 'r1' }, pinned: true, title: 'SELECT … customers' }]),
-    flow: { active: shallowRef('messages'), select: () => undefined, setPinned: () => undefined },
+    plan: shallowRef(
+      options.plan ? { status: 'running', sql: 'SELECT 1', sqlOffset: 0, analyze: false } : null,
+    ),
+    flow: {
+      active: shallowRef(options.active ?? 'messages'),
+      select: (id: string) => void selected.push(id),
+      setPinned: () => undefined,
+    },
     running: shallowRef(!run.finished),
     failure: shallowRef(null),
     jumpToMessage: () => undefined,
+    resultViews: {
+      open: shallowRef(options.open ?? []),
+      hostFor: (id: string) => ({ tabId: `host of ${id}` }),
+    },
   } as unknown as QueryTab;
   const i18n = createI18n({ legacy: false, locale: 'en', messages: { en: messages } });
-  wrapper = mount(ResultsArea, { props: { tab }, global: { plugins: [i18n] } });
+  wrapper = mount(ResultsArea, {
+    props: { tab, views: options.views ?? [] },
+    // A result's grid needs the whole app; these tests are about the sub-tabs.
+    global: { plugins: [i18n], stubs: { ResultTab: true } },
+    attachTo: document.body,
+  });
   return wrapper;
 }
 
@@ -54,12 +79,59 @@ describe('results area', () => {
     expect(text(w.get('[data-testid="query.results.progress"]'))).toBe(catalog.query.results.running);
   });
 
-  it('builds the finished summary from query.results.summary, the separator hidden from screen readers', () => {
-    const run = { results: [], messages: [], finished: true, startedAt: 0, status: 'ok', durationMs: 12 };
-    const summary = render(run).get('[data-testid="query.results.summary"]');
-    expect(text(summary)).toBe('Finished · 12 ms');
-    const separator = summary.findAll('[aria-hidden="true"]').filter((el) => el.text().trim() === '·');
-    expect(separator).toHaveLength(1);
+  it('shows the running statement’s read progress, with the total when the server knows it', () => {
+    const message = (progress: unknown) => ({
+      index: 0,
+      sql: 'SELECT 1',
+      status: 'running',
+      progress,
+      notices: [],
+    });
+    const progress = {
+      readRows: 12_345_678,
+      readBytes: 96 * 1024 * 1024,
+      totalRows: 100_000_000,
+      elapsedMs: 900,
+    };
+    let w = render({ results: [], messages: [message(progress)], finished: false, startedAt: Date.now() });
+    expect(text(w.get('[data-testid="query.run.progress"]'))).toBe('Read 12.3 M of ~100 M rows · 96 MiB');
+    w.unmount();
+    w = render({
+      results: [],
+      messages: [message({ ...progress, totalRows: null })],
+      finished: false,
+      startedAt: Date.now(),
+    });
+    expect(text(w.get('[data-testid="query.run.progress"]'))).toBe('Read 12.3 M rows · 96 MiB');
+    w.unmount();
+    w = render({ results: [], messages: [message(undefined)], finished: false, startedAt: Date.now() });
+    expect(w.find('[data-testid="query.run.progress"]').exists()).toBe(false);
+  });
+
+  it('says how the run ended in words, with its tone (UI-4b, UI-21: "3 rows in 34 ms")', () => {
+    const finished = { messages: [], finished: true, startedAt: 0, durationMs: 34 };
+    const result = {
+      info: { resultId: 'r2' },
+      pinned: false,
+      title: 'SELECT … orders',
+      source: { rowCount: { value: 3 } },
+    };
+    const summary = (run: RunLike): string => text(render(run).get('[data-testid="query.results.summary"]'));
+    // UI-21 (board NebQuery): the tone is the result card's tile, beside the words.
+    const tone = (): string | undefined => wrapper?.get('[data-slot="icon-tile"]').attributes('data-tone');
+
+    expect(summary({ ...finished, results: [result], status: 'ok' })).toBe('3 rows in 34 ms');
+    expect(tone()).toBe('success');
+    wrapper?.unmount();
+    expect(summary({ ...finished, results: [], status: 'ok' })).toBe('Finished in 34 ms');
+    wrapper?.unmount();
+    expect(summary({ ...finished, results: [result, result], status: 'ok' })).toBe('Finished in 34 ms');
+    wrapper?.unmount();
+    expect(summary({ ...finished, results: [], status: 'error' })).toBe('Finished with errors in 34 ms');
+    expect(tone()).toBe('danger');
+    wrapper?.unmount();
+    expect(summary({ ...finished, results: [], status: 'cancelled' })).toBe('Cancelled after 34 ms');
+    expect(tone()).toBe('warning');
     wrapper?.unmount();
 
     // The word order is the translation's.
@@ -67,15 +139,17 @@ describe('results area', () => {
       ...catalog,
       query: {
         ...catalog.query,
-        results: { ...catalog.query.results, summary: '{duration} {separator} {status}' },
+        results: {
+          ...catalog.query.results,
+          summary: { ...catalog.query.results.summary, ok: '{duration}: finished' },
+        },
       },
     };
-    expect(text(render(run, reordered).get('[data-testid="query.results.summary"]'))).toBe(
-      '12 ms · Finished',
-    );
+    const run = { ...finished, results: [], status: 'ok' };
+    expect(text(render(run, reordered).get('[data-testid="query.results.summary"]'))).toBe('34 ms: finished');
   });
 
-  it('gives the underline tabs no hover fill, in light or dark themes', () => {
+  it('draws the sub-tabs as a segmented control, the shown one raised (UI-21, board NebQuery)', () => {
     const w = render({
       results: [],
       messages: [],
@@ -84,11 +158,76 @@ describe('results area', () => {
       status: 'ok',
       durationMs: 1,
     });
-    for (const id of ['query.results.tab.r1', 'query.results.tab.messages']) {
-      const classes = w.get(`[data-testid="${id}"]`).classes();
-      expect(classes, id).toContain('hover:bg-transparent');
-      expect(classes, id).toContain('dark:hover:bg-transparent');
-      expect(classes, id).not.toContain('dark:hover:bg-surface-3');
-    }
+    const shown = w.get('[data-testid="query.results.tab.messages"]');
+    expect(shown.attributes('aria-selected')).toBe('true');
+    expect(shown.classes()).toContain('bg-background');
+    expect(w.get('[role="tablist"]').classes()).toContain('bg-neutral-soft');
+  });
+
+  it('puts the Plan sub-tab after the results and before Messages, once there is a plan', () => {
+    const finished = { results: [], messages: [], finished: true, startedAt: 0, status: 'ok', durationMs: 1 };
+    expect(render(finished).find('[data-testid="query.results.tab.plan"]').exists()).toBe(false);
+    wrapper?.unmount();
+    const tabs = render(finished, catalog, { plan: true })
+      .findAll('[role="tab"]')
+      .map((el) => el.attributes('data-tab-id'));
+    expect(tabs).toEqual(['r1', 'plan', 'messages']);
+  });
+
+  it('reaches the Plan sub-tab with ← and →', async () => {
+    const finished = { results: [], messages: [], finished: true, startedAt: 0, status: 'ok', durationMs: 1 };
+    const w = render(finished, catalog, { plan: true, active: 'r1' });
+    await w.get('[role="tablist"]').trigger('keydown', { key: 'ArrowRight' });
+    expect(selected).toEqual(['plan']);
+    expect(document.activeElement?.getAttribute('data-tab-id')).toBe('plan');
+    wrapper?.unmount();
+
+    const back = render(finished, catalog, { plan: true, active: 'messages' });
+    await back.get('[role="tablist"]').trigger('keydown', { key: 'ArrowLeft' });
+    expect(selected).toEqual(['plan']);
+  });
+
+  it('keeps the Plan sub-tab when a new run starts', async () => {
+    const w = render(
+      { results: [], messages: [], finished: true, startedAt: 0, status: 'ok', durationMs: 1 },
+      catalog,
+      { plan: true },
+    );
+    const tab = (w.props() as Record<string, unknown>).tab as { run: { value: RunLike } };
+    tab.run.value = { results: [], messages: [], finished: false, startedAt: Date.now() };
+    await w.vm.$nextTick();
+    expect(w.find('[data-testid="query.results.tab.plan"]').exists()).toBe(true);
+  });
+
+  const FakeView = defineComponent({
+    props: { host: { type: Object, required: true } },
+    setup: (props) => () => h('p', { 'data-testid': 'fake.view' }, (props.host as { tabId: string }).tabId),
+  });
+  const views: ResultViewDefinition[] = [
+    { id: 'chart', title: 'query.results.messages', component: () => Promise.resolve(FakeView) },
+    { id: 'unopened', title: 'query.results.messages', component: () => Promise.resolve(FakeView) },
+  ];
+  const finished = { results: [], messages: [], finished: true, startedAt: 0, status: 'ok', durationMs: 1 };
+
+  it('puts an open result view after the results and before Plan and Messages (WP 5.15)', () => {
+    const tabs = render(finished, catalog, { plan: true, views, open: ['chart', 'gone'] })
+      .findAll('[role="tab"]')
+      .map((el) => el.attributes('data-tab-id'));
+    expect(tabs).toEqual(['r1', resultViewTab('chart'), 'plan', 'messages']);
+  });
+
+  it('reaches a result view with ← and →', async () => {
+    const w = render(finished, catalog, { views, open: ['chart'], active: 'r1' });
+    await w.get('[role="tablist"]').trigger('keydown', { key: 'ArrowRight' });
+    expect(selected).toEqual([resultViewTab('chart')]);
+    expect(document.activeElement?.getAttribute('data-tab-id')).toBe(resultViewTab('chart'));
+  });
+
+  it("renders the active view's component with its host", async () => {
+    const w = render(finished, catalog, { views, open: ['chart'], active: resultViewTab('chart') });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await w.vm.$nextTick();
+    expect(w.get('[data-testid="fake.view"]').text()).toBe('host of chart');
+    expect(w.get('[data-testid="query.results.tab.chart"]').attributes('aria-selected')).toBe('true');
   });
 });

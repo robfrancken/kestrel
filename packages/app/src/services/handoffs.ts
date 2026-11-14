@@ -36,3 +36,20 @@ export function handoffArgs(commandId: string, args: unknown): unknown {
   const where = issue === undefined || issue.path.length === 0 ? 'arguments' : issue.path.join('.');
   throw suiteError('INVALID_INPUT', `${commandId}: ${where}: ${issue?.message ?? 'invalid'}`);
 }
+
+/**
+ * What a link can't say about a hand-off, by command: facts only the app itself can vouch for. Run branch's pull
+ * request says whether it comes from a fork, and `fork: false` turns off the fork warning and the withheld secrets, so a
+ * link's is dropped: its `refs/pull/*` ref then runs as someone else's code. Review's Run locally, which has the pull
+ * request from the code host, hands it over in the app.
+ */
+const NOT_FROM_LINKS: ReadonlyMap<string, readonly string[]> = new Map([
+  ['sites.runBranch', ['pullRequest']],
+]);
+
+/** A link's payload without what a link can't say (NOT_FROM_LINKS). */
+export function linkPayload(commandId: string, payload: unknown): unknown {
+  const dropped = NOT_FROM_LINKS.get(commandId);
+  if (dropped === undefined || typeof payload !== 'object' || payload === null) return payload;
+  return Object.fromEntries(Object.entries(payload).filter(([key]) => !dropped.includes(key)));
+}

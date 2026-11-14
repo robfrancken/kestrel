@@ -39,17 +39,27 @@ export default defineMockHandlers({
   },
   'servers.remove': ({ id }, { mock }) => {
     const { name } = server(mock, id);
-    const uses: ServerUse[] = mock.projectLinks
-      .filter((link) => link.applet === 'shared' && link.kind === 'server' && link.targetId === id)
-      .map((link) => ({
-        kind: 'projectLink',
-        projectId: link.projectId,
-        projectName: mock.projectRecords.get(link.projectId)?.name ?? link.projectId,
-        environmentKey: link.environmentKey,
-      }));
+    const uses: ServerUse[] = [
+      ...mock.projectLinks
+        .filter((link) => link.applet === 'shared' && link.kind === 'server' && link.targetId === id)
+        .map((link) => ({
+          kind: 'projectLink' as const,
+          projectId: link.projectId,
+          projectName: mock.projectRecords.get(link.projectId)?.name ?? link.projectId,
+          environmentKey: link.environmentKey,
+        })),
+      // 2.56.0: the connections that tunnel through it.
+      ...[...mock.connections.values()]
+        .filter((connection) => connection.sshServerId === id)
+        .map((connection) => ({
+          kind: 'connection' as const,
+          connectionId: connection.id,
+          connectionName: connection.name,
+        })),
+    ];
     if (uses.length > 0)
       throw suiteError('SERVER_IN_USE', `Server ${name} is still in use`, {
-        hint: 'Unlink it from these Projects first.',
+        hint: 'Unlink it from these Projects and connections first.',
         data: { uses },
       });
     mock.savedServers.delete(id);

@@ -1,5 +1,6 @@
 import { toSuiteError } from '@suite/contracts';
 
+import { errorText } from '#app/shared/error-text';
 import { useConnectionsStore } from '#app/shell/stores/connections';
 import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import type { FeatureContext } from '#app/shell/types';
@@ -21,7 +22,7 @@ export async function closeConnection(ctx: FeatureContext, connectionId: string)
     ctx.toasts.show({
       kind: 'error',
       title: ctx.i18n.t('connections.closeFailed'),
-      description: toSuiteError(error).message,
+      reason: errorText(toSuiteError(error), ctx.i18n),
     });
   }
   return true;

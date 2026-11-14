@@ -2,7 +2,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 
 import type { Rung, SafeModeLevel } from '@suite/contracts';
 
-import type { InternalSessionKey } from '#core/services';
+import type { ConfirmationPurpose, InternalSessionKey } from '#core/services';
 
 // Confirmation tokens (spec 01 §4.5): an HMAC-SHA256 under a random per-process key over a nonce, the expiry and
 // what the confirmation was for. A token is only ever issued and redeemed in memory, so nothing persists the key.
@@ -18,6 +18,10 @@ export interface TokenBinding {
   statementsDigest: string;
   /** The team floor's rung for these statements, if one applied: a changed floor voids the token. */
   floor: Rung | null;
+  /** What the statements were confirmed for: an EXPLAIN ANALYZE's token can't run them. */
+  purpose: ConfirmationPurpose;
+  /** SHA-256 of the parameter values the statements were confirmed with (WP 5.13); '' without any. */
+  paramsDigest: string;
 }
 
 /** SHA-256 of the statements, each length-prefixed so that how the text splits matters. */
@@ -42,9 +46,17 @@ export function createTokenIssuer(deps: { now?: () => Date } = {}): TokenIssuer 
   const mac = (nonce: string, expiresAt: number, b: TokenBinding): Buffer =>
     createHmac('sha256', key)
       .update(
-        [nonce, expiresAt, b.connectionId, b.sessionKey, b.level, b.statementsDigest, b.floor ?? ''].join(
-          '\u0000',
-        ),
+        [
+          nonce,
+          expiresAt,
+          b.connectionId,
+          b.sessionKey,
+          b.level,
+          b.statementsDigest,
+          b.floor ?? '',
+          b.purpose,
+          b.paramsDigest,
+        ].join('\u0000'),
       )
       .digest();
 

@@ -1,0 +1,25 @@
+{
+  "source": "docs",
+  "answers": [
+    {
+      "params": ["public"],
+      "rows": [
+        {
+          "table": "orders",
+          "name": "id",
+          "dataType": "bigint"
+        },
+        {
+          "table": "orders",
+          "name": "customer_id",
+          "dataType": "integer"
+        },
+        {
+          "table": "recent_orders",
+          "name": "id",
+          "dataType": "bigint"
+        }
+      ]
+    }
+  ]
+}

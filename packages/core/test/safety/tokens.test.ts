@@ -10,6 +10,8 @@ const binding = (overrides: Partial<TokenBinding> = {}): TokenBinding => ({
   level: 'confirmWrites',
   statementsDigest: statementsDigest(['DELETE FROM t WHERE id = 1']),
   floor: null,
+  purpose: 'run',
+  paramsDigest: '',
   ...overrides,
 });
 
@@ -42,6 +44,10 @@ describe('createTokenIssuer', () => {
       { level: 'confirmAll' as const },
       { statementsDigest: statementsDigest(['DELETE FROM t']) },
       { floor: 'typed' as const },
+      // An EXPLAIN ANALYZE confirmation, rolled back, can't run the statement for real (WP 5.9, review of #182).
+      { purpose: 'explainAnalyze' as const },
+      // WP 5.13: a confirmation for one set of parameter values can't run another.
+      { paramsDigest: 'f'.repeat(64) },
     ]) {
       const token = tokens.issue(binding());
       expect(tokens.redeem(token, binding(other))).toBe(false);

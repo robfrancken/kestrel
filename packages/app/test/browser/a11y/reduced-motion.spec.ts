@@ -32,12 +32,21 @@ const longestMotion = (page: Page, selector: string): Promise<number> =>
 
 const DIALOG = '[role="dialog"], [data-slot="dialog-overlay"]';
 
+/**
+ * Opens the command palette, a dialog on every screen. Add a database used to be the dialog here; it has been a page
+ * since UI-4a, so the palette stands in.
+ */
+async function openPalette(page: Page): Promise<void> {
+  await page.keyboard.press('ControlOrMeta+K');
+  await expect(page.getByTestId('shell.palette')).toBeVisible();
+}
+
 /** Opens a dialog, a menu and a toast, and checks each has no motion (≤ 0.01 ms). */
 async function expectNoMotion(page: Page): Promise<void> {
-  await activate(page, 'connections.welcome.new');
-  await expect(page.getByTestId('connections.form')).toBeVisible();
+  await openPalette(page);
   expect(await longestMotion(page, DIALOG)).toBeLessThanOrEqual(0.01);
   await page.keyboard.press('Escape');
+  await expect(page.getByTestId('shell.palette')).toBeHidden();
 
   await openByKeyboard(page, 'local.sqlite');
   await openTableByKeyboard(page, 'customers');
@@ -73,10 +82,10 @@ test('dialogs and toasts animate when neither the OS nor the setting asks for re
 }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await openApp(page, app);
-  await activate(page, 'connections.welcome.new');
-  await expect(page.getByTestId('connections.form')).toBeVisible();
+  await openPalette(page);
   expect(await longestMotion(page, DIALOG)).toBeGreaterThan(0.01);
   await page.keyboard.press('Escape');
+  await expect(page.getByTestId('shell.palette')).toBeHidden();
 
   // vue-sonner's stylesheet is loaded: the toaster floats over the app, and its toasts move.
   await page.keyboard.press('ControlOrMeta+K');

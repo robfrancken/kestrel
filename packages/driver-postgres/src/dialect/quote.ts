@@ -5,8 +5,10 @@ import { suiteError, type ObjectRef } from '@suite/contracts';
 /**
  * `standard_conforming_strings` as the session reported it; null when the dialect was made without a session, in
  * which case nothing changes: strings with backslashes are always written E'…', which reads the same either way.
+ * `'redshift'` (WP 5.6, Q8): Redshift has no E'…', so a string doubles its quotes and its backslashes and ends in the
+ * same place whether the server reads backslashes as escapes or not; its TEXT is VARCHAR(256) and its binary hex.
  */
-export type StandardStrings = boolean | null;
+export type StandardStrings = boolean | null | 'redshift';
 
 export const quoteIdentifier = (name: string): string => {
   if (name.includes('\u0000'))
@@ -24,9 +26,9 @@ export function stringLiteral(value: string, standardStrings: StandardStrings): 
   if (value.includes('\u0000'))
     throw suiteError('INVALID_INPUT', 'Postgres text cannot contain a NUL character.');
   const quoted = value.replace(/'/g, "''");
+  if (standardStrings === 'redshift') return `'${quoted.replace(/\\/g, '\\\\')}'`;
   // A backslash is always written E'\\': the same text then reads the same under either setting, even if the
   // session changes standard_conforming_strings after connecting. `standardStrings` no longer changes the output.
-  void standardStrings;
   if (!value.includes('\\')) return `'${quoted}'`;
   return `E'${quoted.replace(/\\/g, '\\\\')}'`;
 }

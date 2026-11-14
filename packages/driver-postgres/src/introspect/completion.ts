@@ -1,6 +1,7 @@
 import type { CompletionSchema, ObjectKind } from '@suite/contracts';
 
-import { HIDDEN_SCHEMAS, checkDatabase, relationKind, type Catalog } from './catalog';
+import { checkDatabase, relationKind, type Catalog } from './catalog';
+import type { CatalogSql } from './sql';
 
 // Completion data for the SQL editor (WP 1.1 item 7): every table and view, with columns for the `search_path`
 // schemas (the default schema first), names only elsewhere, and function names. The payload is capped at 5 MB.
@@ -32,51 +33,25 @@ interface FunctionRow {
   signature: string;
 }
 
-const SCOPE_SQL = `SELECT current_schema() AS "defaultSchema", current_schemas(false) AS "searchPath",
-  ARRAY(SELECT n.nspname FROM pg_catalog.pg_namespace n WHERE ${HIDDEN_SCHEMAS} ORDER BY n.nspname) AS schemas`;
-
-/** User schemas, plus any system schema the search path names explicitly. */
-const VISIBLE = `${HIDDEN_SCHEMAS} AND (n.nspname NOT IN ('pg_catalog', 'information_schema') OR n.nspname = ANY($1))`;
-
-const TABLES_SQL = `SELECT n.nspname AS schema, c.relname AS name, c.relkind::text AS relkind,
-  c.relispartition AS "isPartition"
-FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND ${VISIBLE}
-ORDER BY n.nspname, c.relname`;
-
-const COLUMNS_SQL = `SELECT n.nspname AS schema, c.relname AS name,
-  json_agg(json_build_object('name', a.attname, 'dataType', pg_catalog.format_type(a.atttypid, a.atttypmod))
-           ORDER BY a.attnum) AS columns
-FROM pg_catalog.pg_class c
-JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
-WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND n.nspname = ANY($1)
-GROUP BY n.nspname, c.relname`;
-
-const FUNCTIONS_SQL = `SELECT n.nspname AS schema, p.proname AS name,
-  pg_catalog.pg_get_function_identity_arguments(p.oid) AS signature
-FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
-WHERE p.prokind IN ('f', 'p') AND ${VISIBLE}
-ORDER BY n.nspname, p.proname, signature`;
-
 const bytes = (value: unknown): number => Buffer.byteLength(JSON.stringify(value), 'utf8');
 
 export async function loadCompletion(
   catalog: Catalog,
+  sql: CatalogSql,
   scope: { database: string | null; schema: string | null },
   capBytes = COMPLETION_CAP_BYTES,
 ): Promise<CompletionSchema> {
   checkDatabase(catalog, scope.database);
-  const [facts] = await catalog.rows<ScopeRow>(SCOPE_SQL);
+  const [facts] = await catalog.rows<ScopeRow>(sql.SCOPE);
   const defaultSchema = scope.schema ?? facts?.defaultSchema ?? null;
   // Columns go to the default schema first, then the rest of the search path in order.
   const columnSchemas = [
     ...new Set([...(defaultSchema === null ? [] : [defaultSchema]), ...(facts?.searchPath ?? [])]),
   ];
   const [tables, columns, functions] = await Promise.all([
-    catalog.rows<TableRow>(TABLES_SQL, [columnSchemas]),
-    catalog.rows<ColumnsRow>(COLUMNS_SQL, [columnSchemas]),
-    catalog.rows<FunctionRow>(FUNCTIONS_SQL, [columnSchemas]),
+    catalog.rows<TableRow>(sql.COMPLETION_TABLES, [columnSchemas]),
+    catalog.rows<ColumnsRow>(sql.COMPLETION_COLUMNS, [columnSchemas]),
+    catalog.rows<FunctionRow>(sql.COMPLETION_FUNCTIONS, [columnSchemas]),
   ]);
 
   const result: CompletionSchema = {

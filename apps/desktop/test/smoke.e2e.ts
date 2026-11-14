@@ -62,25 +62,31 @@ test('a second instance with the same data directory exits and leaves the first 
   }
 });
 
-test('styles the app components: Tailwind scans the app package, so dialogs fit the window', async () => {
+test('styles the app components: Tailwind scans the app package, so the connection form fits the window', async () => {
   test.setTimeout(180_000);
   const dataDir = freshDataDir();
   const app = await launch(dataDir);
   try {
     const page = await app.firstWindow();
     await expectCoreReachable(page);
-    // The app opens on Home: ⌘⌥1 / Ctrl+Alt+1 leaves it for the first applet, whose welcome view adds a connection.
+    // The app opens on Home: ⌘⌥1 / Ctrl+Alt+1 leaves it for the first applet. With no connection yet its welcome view
+    // is the first-run page (UI-12 item 3, board PatEmpty v2), whose Add a database opens the form.
     const home = page.getByTestId('shell.home');
     await expect(home).toBeVisible();
     await page.keyboard.press('ControlOrMeta+Alt+1');
     await expect(home).toHaveCount(0);
-    await page.getByTestId('connections.welcome.new').click();
+    await page.getByTestId('connections.firstRun.add').click();
     const form = page.getByTestId('connections.form');
     await expect(form).toBeVisible();
-    const box = await form.boundingBox();
+    // The form is a page (UI-27, board NebAdd), taller than the window, in the welcome view's scrolling area: that area
+    // fits the window and scrolls, and the page keeps its 760px column. Both come from classes only the app uses.
+    const area = page.getByTestId('connections.welcome');
+    const box = await area.boundingBox();
     const height = await page.evaluate(() => window.innerHeight);
     expect(box?.y).toBeGreaterThanOrEqual(0);
     expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(height);
+    expect(await area.evaluate((element) => getComputedStyle(element).overflowY)).toBe('auto');
+    expect((await form.boundingBox())?.width).toBeLessThanOrEqual(760);
   } finally {
     await app.close();
     removeDataDir(dataDir);

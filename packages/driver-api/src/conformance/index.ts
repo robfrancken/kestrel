@@ -1,7 +1,10 @@
 import { afterAll, beforeAll, describe } from 'vitest';
 
 import type { ConformanceFixture } from '../types';
+import { activityGroup, explainPlanGroup, featuresGroup, principalsGroup } from './admin-groups';
+import { bulkTablesGroup } from './bulk-tables-group';
 import { SuiteContext, type ConformanceGroup, type ConformanceOptions } from './context';
+import { fetchGroup } from './fetch-group';
 import {
   countGroup,
   ddlRoundTripGroup,
@@ -12,6 +15,7 @@ import {
   structureGroup,
 } from './schema-groups';
 import {
+  bindParametersGroup,
   cancelGroup,
   connectGroup,
   errorsGroup,
@@ -29,8 +33,8 @@ import { socketFactoryGroup } from './socket-factory-group';
 // @suite/driver-api/conformance: the shared driver conformance suite (spec 02 §7.6, 04 §3). A driver's
 // test/conformance.fixture.ts supplies the data; its *.conformance.test.ts calls runConformanceSuite.
 
-export { CONFORMANCE_GROUPS } from './context';
-export type { ConformanceGroup, ConformanceOptions } from './context';
+export { CONFORMANCE_CASES, CONFORMANCE_GROUPS } from './context';
+export type { ConformanceCase, ConformanceGroup, ConformanceOptions } from './context';
 
 const GROUPS: Record<ConformanceGroup, (ctx: SuiteContext) => void> = {
   connect: connectGroup,
@@ -41,6 +45,7 @@ const GROUPS: Record<ConformanceGroup, (ctx: SuiteContext) => void> = {
   literals: literalsGroup,
   nullVsEmpty: nullVsEmptyGroup,
   introspection: introspectionGroup,
+  bulkTables: bulkTablesGroup,
   introspectionStatements: introspectionStatementsGroup,
   ddlRoundTrip: ddlRoundTripGroup,
   filters: filtersGroup,
@@ -51,7 +56,13 @@ const GROUPS: Record<ConformanceGroup, (ctx: SuiteContext) => void> = {
   readOnly: readOnlyGroup,
   notices: noticesGroup,
   timestamps: timestampsGroup,
+  features: featuresGroup,
+  explainPlan: explainPlanGroup,
+  activity: activityGroup,
+  principals: principalsGroup,
+  bindParameters: bindParametersGroup,
   socketFactory: socketFactoryGroup,
+  fetch: fetchGroup,
 };
 
 /**

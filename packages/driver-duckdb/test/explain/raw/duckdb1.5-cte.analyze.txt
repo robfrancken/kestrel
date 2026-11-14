@@ -1,0 +1,152 @@
+{
+    "total_memory_allocated": 524288,
+    "total_bytes_written": 0,
+    "total_bytes_read": 0,
+    "system_peak_temp_dir_size": 0,
+    "system_peak_buffer_memory": 20492288,
+    "rows_returned": 0,
+    "result_set_size": 0,
+    "latency": 0.002349917,
+    "wal_replay_entry_count": 0,
+    "extra_info": {},
+    "commit_local_storage_latency": 0.0,
+    "attach_load_storage_latency": 0.0,
+    "query_name": "EXPLAIN (ANALYZE, FORMAT JSON) WITH t AS MATERIALIZED (SELECT * FROM suite_big LIMIT 3) SELECT * FROM t, t AS t2",
+    "cpu_time": 0.000083087,
+    "checkpoint_latency": 0.0,
+    "cumulative_cardinality": 2066,
+    "waiting_to_attach_latency": 0.0,
+    "write_to_wal_latency": 0.0,
+    "attach_replay_wal_latency": 0.0,
+    "blocked_thread_time": 0.0,
+    "cumulative_rows_scanned": 2048,
+    "children": [
+        {
+            "system_peak_temp_dir_size": 0,
+            "result_set_size": 0,
+            "operator_type": "EXPLAIN_ANALYZE",
+            "operator_timing": 2.09e-7,
+            "operator_rows_scanned": 0,
+            "extra_info": {},
+            "system_peak_buffer_memory": 0,
+            "cumulative_rows_scanned": 2048,
+            "cpu_time": 0.000083087,
+            "operator_name": "EXPLAIN_ANALYZE",
+            "cumulative_cardinality": 2066,
+            "operator_cardinality": 0,
+            "children": [
+                {
+                    "cumulative_cardinality": 2066,
+                    "operator_cardinality": 0,
+                    "cumulative_rows_scanned": 2048,
+                    "operator_name": "CTE",
+                    "cpu_time": 0.000082878,
+                    "operator_rows_scanned": 0,
+                    "system_peak_buffer_memory": 0,
+                    "extra_info": {
+                        "CTE Name": "t",
+                        "Table Index": "0",
+                        "Estimated Cardinality": "9"
+                    },
+                    "operator_timing": 0.000008584,
+                    "system_peak_temp_dir_size": 0,
+                    "result_set_size": 0,
+                    "operator_type": "CTE",
+                    "children": [
+                        {
+                            "system_peak_temp_dir_size": 0,
+                            "result_set_size": 60,
+                            "operator_type": "STREAMING_LIMIT",
+                            "operator_timing": 0.000001667,
+                            "operator_rows_scanned": 0,
+                            "extra_info": {},
+                            "system_peak_buffer_memory": 0,
+                            "cumulative_rows_scanned": 2048,
+                            "cpu_time": 0.000038834,
+                            "operator_name": "STREAMING_LIMIT",
+                            "cumulative_cardinality": 2051,
+                            "operator_cardinality": 3,
+                            "children": [
+                                {
+                                    "cumulative_cardinality": 2048,
+                                    "operator_cardinality": 2048,
+                                    "cumulative_rows_scanned": 2048,
+                                    "operator_name": "SEQ_SCAN",
+                                    "cpu_time": 0.000037167,
+                                    "operator_rows_scanned": 2048,
+                                    "system_peak_buffer_memory": 0,
+                                    "extra_info": {
+                                        "Table": "memory.main.suite_big",
+                                        "Type": "Sequential Scan",
+                                        "Projections": [
+                                            "id",
+                                            "label"
+                                        ],
+                                        "Estimated Cardinality": "100000"
+                                    },
+                                    "operator_timing": 0.000037167,
+                                    "system_peak_temp_dir_size": 0,
+                                    "result_set_size": 40960,
+                                    "operator_type": "TABLE_SCAN",
+                                    "children": []
+                                }
+                            ]
+                        },
+                        {
+                            "system_peak_temp_dir_size": 0,
+                            "result_set_size": 360,
+                            "operator_type": "CROSS_PRODUCT",
+                            "operator_timing": 0.000027876000000000002,
+                            "operator_rows_scanned": 0,
+                            "extra_info": {},
+                            "system_peak_buffer_memory": 0,
+                            "cumulative_rows_scanned": 0,
+                            "cpu_time": 0.00003546,
+                            "operator_name": "CROSS_PRODUCT",
+                            "cumulative_cardinality": 15,
+                            "operator_cardinality": 9,
+                            "children": [
+                                {
+                                    "cumulative_cardinality": 3,
+                                    "operator_cardinality": 3,
+                                    "cumulative_rows_scanned": 0,
+                                    "operator_name": "CTE_SCAN",
+                                    "cpu_time": 0.0000019579999999999997,
+                                    "operator_rows_scanned": 0,
+                                    "system_peak_buffer_memory": 0,
+                                    "extra_info": {
+                                        "CTE Index": "0",
+                                        "Estimated Cardinality": "3"
+                                    },
+                                    "operator_timing": 0.0000019579999999999997,
+                                    "system_peak_temp_dir_size": 0,
+                                    "result_set_size": 60,
+                                    "operator_type": "CTE_SCAN",
+                                    "children": []
+                                },
+                                {
+                                    "cumulative_cardinality": 3,
+                                    "operator_cardinality": 3,
+                                    "cumulative_rows_scanned": 0,
+                                    "operator_name": "CTE_SCAN",
+                                    "cpu_time": 0.000005626,
+                                    "operator_rows_scanned": 0,
+                                    "system_peak_buffer_memory": 0,
+                                    "extra_info": {
+                                        "CTE Index": "0",
+                                        "Estimated Cardinality": "3"
+                                    },
+                                    "operator_timing": 0.000005626,
+                                    "system_peak_temp_dir_size": 0,
+                                    "result_set_size": 60,
+                                    "operator_type": "CTE_SCAN",
+                                    "children": []
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

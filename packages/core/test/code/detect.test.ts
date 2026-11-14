@@ -4,7 +4,7 @@ import path from 'node:path';
 import { defaultSettings } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { detectCode } from '#core/applets/code/detect';
+import { codeRuntimes, detectCode } from '#core/applets/code/detect';
 import { programApprover, type ApproveProgram } from '#core/programs/approve';
 import { createMemoryStore } from '#core/store/memory';
 import { fakeMain, grantProjectFolder } from '../runtime/fakes';
@@ -41,7 +41,7 @@ describe('detectCode', () => {
   it('rejects TOOL_NOT_FOUND for a code.phpBinary that does not run', async () => {
     await expect(
       detectCode(null, { ...defaultSettings(), 'code.phpBinary': '/no/such/php' }, notAsked),
-    ).rejects.toMatchObject({ code: 'TOOL_NOT_FOUND' });
+    ).rejects.toMatchObject({ code: 'TOOL_NOT_FOUND', data: { tool: 'php' } });
   });
 
   // ROB-121: the code.phpBinary setting is a program the user configured, so it runs only once they approved it.
@@ -72,6 +72,32 @@ describe('detectCode', () => {
     const dir = folder();
     writeFileSync(path.join(dir, 'compose.yaml'), 'services: [this is not valid');
     expect((await detectCode(dir, defaultSettings(), notAsked)).dockerServices).toEqual([]);
+  });
+});
+
+// B9: code.runtimes, the PHP picker's list: what serves sites runs code, and so does Lerd's wrapper, in its container.
+describe('codeRuntimes', () => {
+  it('says which runtimes run code', () => {
+    const php = '/opt/homebrew/bin/php';
+    expect(
+      codeRuntimes([
+        { binary: php, version: '8.4.3', source: 'homebrew', wrapper: null, usable: true },
+        {
+          binary: '/u/.local/share/lerd/bin/php',
+          version: '',
+          source: 'path',
+          wrapper: 'lerd',
+          usable: false,
+        },
+        { binary: '/u/shop/vendor/bin/sail', version: '', source: 'path', wrapper: 'sail', usable: false },
+        { binary: '/u/bin/php', version: '', source: 'path', wrapper: 'container', usable: false },
+      ]).map(({ wrapper, runsCode }) => [wrapper, runsCode]),
+    ).toEqual([
+      [null, true],
+      ['lerd', true],
+      ['sail', false],
+      ['container', false],
+    ]);
   });
 });
 

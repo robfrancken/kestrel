@@ -2,7 +2,7 @@ import type { ServerDraft } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { PROJECT_IDS, SAVED_SERVER_IDS } from '../src/testing';
-import { memoryStorage, record, setup } from './helpers';
+import { ids, memoryStorage, record, setup } from './helpers';
 
 // servers.* in the mock core (suite integration design §4.2, §4.6).
 
@@ -72,6 +72,21 @@ describe('servers.*', () => {
       targetId: SAVED_SERVER_IDS.shopProd,
     });
     await core.servers.remove({ id: SAVED_SERVER_IDS.shopProd });
+    expect(await core.servers.list()).toEqual([]);
+    close();
+  });
+
+  it('refuses to remove a Server a connection tunnels through, naming the connection (2.56.0)', async () => {
+    const { core, close } = setup();
+    const server = await core.servers.create({ draft });
+    const connection = await core.connections.get({ id: ids.devMaria });
+    await core.connections.save({ draft: { ...connection, sshServerId: server.id } });
+    await expect(core.servers.remove({ id: server.id })).rejects.toMatchObject({
+      code: 'SERVER_IN_USE',
+      data: { uses: [{ kind: 'connection', connectionId: ids.devMaria, connectionName: connection.name }] },
+    });
+    await core.connections.save({ draft: { ...connection, sshServerId: null } });
+    await core.servers.remove({ id: server.id });
     expect(await core.servers.list()).toEqual([]);
     close();
   });

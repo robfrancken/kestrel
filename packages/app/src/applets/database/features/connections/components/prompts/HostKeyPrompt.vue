@@ -27,18 +27,18 @@ const { t } = useI18n();
       </CommonDialogHeader>
       <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
         <dt class="text-muted-foreground">{{ t('connections.prompt.hostKey.host') }}</dt>
-        <dd>{{ request.host }}</dd>
+        <dd translate="no">{{ request.host }}</dd>
         <dt class="text-muted-foreground">{{ t('connections.prompt.hostKey.port') }}</dt>
         <dd>{{ request.port }}</dd>
         <dt class="text-muted-foreground">{{ t('connections.prompt.hostKey.keyType') }}</dt>
-        <dd>{{ request.keyType }}</dd>
+        <dd translate="no">{{ request.keyType }}</dd>
         <dt class="text-muted-foreground">{{ t('connections.prompt.hostKey.fingerprint') }}</dt>
-        <dd class="font-mono text-xs break-all">{{ request.fingerprintSha256 }}</dd>
+        <dd class="font-mono text-xs break-all" translate="no">{{ request.fingerprintSha256 }}</dd>
       </dl>
       <p class="text-muted-foreground text-xs">{{ t('connections.prompt.hostKey.verify') }}</p>
       <CommonDialogFooter>
         <CommonButton
-          variant="outline"
+          variant="secondary"
           data-testid="connections.prompt.hostKey.cancel"
           @click="emit('answer', 'reject')"
           >{{ t('connections.prompt.cancel') }}</CommonButton

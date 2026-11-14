@@ -1,10 +1,12 @@
 import { toSuiteError, type ConnectionDraft } from '@suite/contracts';
 
+import { errorText } from '#app/shared/error-text';
 import { useConnectionsStore } from '#app/shell/stores/connections';
 import type { FeatureContext } from '#app/shell/types';
 import { blankDraft } from '../stores/draft';
 import { useConnectionsUiStore } from '../stores/ui';
 import { openConnection } from './open';
+import { linkToWindowProject } from './project-link';
 
 // Quick connect (WP 1.11 scope item 7, CONN-10): a connection URL opens the form with an unsaved draft, which
 // connects once the user confirms; a SQLite file opens its saved connection, or a new one for it (opening a local
@@ -19,6 +21,7 @@ export async function quickConnect(ctx: FeatureContext, url?: string): Promise<v
     (await ctx.dialogs.prompt({
       title: t('connections.quick.title'),
       label: t('connections.quick.label'),
+      confirmLabel: t('connections.quick.connect'),
     })) ??
     ''
   ).trim();
@@ -39,6 +42,7 @@ export async function quickConnect(ctx: FeatureContext, url?: string): Promise<v
         draft: { ...blankDraft(driver), environment: 'local', name: baseName(file), file },
       });
       connections.upsert(saved);
+      await linkToWindowProject(ctx.core, saved);
       await openConnection(ctx, saved.id);
       return;
     }
@@ -47,13 +51,13 @@ export async function quickConnect(ctx: FeatureContext, url?: string): Promise<v
     ctx.toasts.show({
       kind: 'error',
       title: t('connections.quick.failed'),
-      description: toSuiteError(error).message,
+      reason: errorText(toSuiteError(error), ctx.i18n),
     });
   }
 }
 
 /**
- * Opens the new-connection form filled in from a parsed URL, as quick connect does: its main action saves and connects.
+ * Opens the new-connection form filled in from a parsed URL, as quick connect does: its main action saves and opens.
  * The URL's password goes to the form's secret fields, never the draft. `askForPassword` sets that password's policy
  * to "Ask every time", so it is only stored if the user changes that (the start page's "paste a connection URL").
  */
@@ -75,7 +79,6 @@ function openUrlForm(
           : {}),
       },
       warnings,
-      quickConnect: true,
     },
     password ? { dbPassword: password } : undefined,
   );

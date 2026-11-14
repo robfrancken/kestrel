@@ -13,6 +13,7 @@ import { Trash2 } from '@lucide/vue';
 import { shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { errorText } from '#app/shared/error-text';
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import { useShell } from '#app/shell/use-shell';
 import { useConnectionsUiStore } from '../stores/ui';
@@ -56,7 +57,7 @@ async function remove(host: KnownHost): Promise<void> {
     ctx.toasts.show({
       kind: 'error',
       title: t('connections.knownHosts.removeFailed'),
-      description: toSuiteError(e).message,
+      reason: errorText(toSuiteError(e), ctx.i18n),
     });
   }
   await load();
@@ -72,7 +73,17 @@ const added = (iso: string): string => new Date(iso).toLocaleDateString();
         <CommonDialogTitle>{{ t('connections.knownHosts.title') }}</CommonDialogTitle>
         <CommonDialogDescription>{{ t('connections.knownHosts.description') }}</CommonDialogDescription>
       </CommonDialogHeader>
-      <ErrorBlock v-if="error" :error="error" />
+      <template v-if="error">
+        <ErrorBlock :error="error" />
+        <CommonButton
+          size="sm"
+          variant="outline"
+          class="justify-self-start"
+          data-testid="connections.knownHosts.retry"
+          @click="load"
+          >{{ t('connections.knownHosts.retry') }}</CommonButton
+        >
+      </template>
       <p
         v-else-if="hosts.length === 0"
         class="text-muted-foreground text-sm"
@@ -116,6 +127,7 @@ const added = (iso: string): string => new Date(iso).toLocaleDateString();
             variant="ghost"
             size="icon-sm"
             :aria-label="t('connections.knownHosts.remove', { host: host.host })"
+            :title="t('connections.knownHosts.remove', { host: host.host })"
             :data-testid="`connections.knownHosts.remove.${host.id}`"
             @click="remove(host)"
           >

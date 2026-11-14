@@ -16,6 +16,9 @@ describe('projects.*', () => {
       laravel: true,
       phpConstraint: '^8.3',
     });
+    expect((await core.projects.detect({ rootPath: SHOP })).fileState).toBe('ok');
+    expect((await core.projects.detect({ rootPath: BLOG })).fileState).toBe('absent');
+    expect((await core.projects.detect({ rootPath: BROKEN })).fileState).toBe('invalid');
     expect(await core.projects.list()).toEqual([]);
     await expect(core.projects.detect({ rootPath: '/nowhere' })).rejects.toMatchObject({
       code: 'PROJECT_FOLDER_MISSING',
@@ -143,7 +146,7 @@ describe('projects.*', () => {
     const events = record(core, ['projects.changed']);
     await core.projects.link(ref);
     await core.projects.link(ref); // already linked: no duplicate
-    await core.projects.link({ ...ref, applet: 'sites', kind: 'site', targetId: 'site-1' }); // a kind the core doesn't know yet
+    await core.projects.link({ ...ref, applet: 'later', kind: 'thing', targetId: 'thing-1' }); // a kind the core doesn't know yet
     const resolved = await core.projects.resolve({ projectId: shop.id, environmentKey: 'production' });
     expect(resolved.environment).toEqual({ key: 'production', name: 'Production', tag: 'production' });
     expect(resolved.links).toEqual([
@@ -154,7 +157,7 @@ describe('projects.*', () => {
         name: 'prod-eu',
         environment: 'production',
       },
-      { applet: 'sites', kind: 'site', targetId: 'site-1', name: 'site-1', environment: null },
+      { applet: 'later', kind: 'thing', targetId: 'thing-1', name: 'thing-1', environment: null },
     ]);
     await expect(core.projects.link({ ...ref, targetId: 'no-such-connection' })).rejects.toMatchObject({
       code: 'NOT_FOUND',
@@ -170,7 +173,7 @@ describe('projects.*', () => {
       (await core.projects.resolve({ projectId: shop.id, environmentKey: 'production' })).links.map(
         (l) => l.kind,
       ),
-    ).toEqual(['site']);
+    ).toEqual(['thing']);
     expect(events.map((e) => e.payload.reason)).toEqual(['links', 'links', 'links']);
     close();
   });

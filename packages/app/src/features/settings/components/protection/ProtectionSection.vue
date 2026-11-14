@@ -6,7 +6,7 @@ import { useI18n } from 'vue-i18n';
 
 import { useShell, useShellInternal } from '#app/shell/use-shell';
 import { useSetting } from '#app/features/settings/composables/setting';
-import LadderTable from './LadderTable.vue';
+import EnvironmentLadder from './EnvironmentLadder.vue';
 import TeamFloors from './TeamFloors.vue';
 
 // Settings → Protected environments (suite principles §4.2–§4.3): the user's safety ladder, Reset, a note that SQL
@@ -16,6 +16,10 @@ const ctx = useShell();
 const { t } = useI18n();
 const setting = useSetting('safety.ladder');
 const ladder = computed(() => setting.value.value as SafetyLadder);
+/** Reset's reason when it's off (UI clarity, pass 2); null while it's on. */
+const resetBlocked = computed((): string | null =>
+  setting.isDefault.value ? t('settings.protection.resetNone') : null,
+);
 const activeProject = computed(() =>
   shell.settings.settings['labs.projects'] ? shell.workspace.activeProject : null,
 );
@@ -26,10 +30,7 @@ const openSafety = (): void => void ctx.commands.execute('settings.open', { sect
 
 <template>
   <div class="flex flex-col gap-6" data-testid="settings.protection" data-setting-key="safety.ladder">
-    <p class="text-text-2 text-sm" data-testid="settings.protection.intro">
-      {{ t('settings.protection.intro') }}
-    </p>
-    <LadderTable :ladder="ladder" @change="change" />
+    <EnvironmentLadder :ladder="ladder" @change="change" />
     <p
       v-if="setting.error.value"
       role="alert"
@@ -40,12 +41,15 @@ const openSafety = (): void => void ctx.commands.execute('settings.open', { sect
     </p>
     <div class="flex flex-wrap items-center gap-3">
       <CommonButton
-        variant="outline"
-        :disabled="setting.isDefault.value"
+        variant="ghost"
+        :disabled-reason="resetBlocked"
         data-testid="settings.protection.reset"
         @click="setting.reset()"
         >{{ t('settings.protection.reset') }}</CommonButton
       >
+      <span v-if="resetBlocked" class="text-text-2 text-xs" data-testid="settings.protection.resetBlocked">
+        {{ resetBlocked }}
+      </span>
     </div>
     <p class="text-text-2 text-xs" data-testid="settings.protection.sqlNote">
       {{ t('settings.protection.sqlNote') }}

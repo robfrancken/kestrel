@@ -1,7 +1,15 @@
-import { suiteError, SuiteErrorException, type DriverCapabilities, type DriverInfo } from '@suite/contracts';
+import {
+  DRIVER_FEATURES,
+  suiteError,
+  SuiteErrorException,
+  type DriverCapabilities,
+  type DriverInfo,
+} from '@suite/contracts';
 
 import type { DriverDescriptor } from '../types';
+import { createFakeAdmin } from './admin';
 import { createFakeDialect } from './dialect';
+import { FAKE_SECURITY_CAPABILITIES } from './security';
 import { FakeServer, type FakeServerOptions } from './server';
 import { FakeSession } from './session';
 
@@ -10,6 +18,12 @@ export interface FakeDriverOptions extends Partial<FakeServerOptions> {
   engine?: string;
   /** Databases that exist from the start. Default ['postgres']. */
   databases?: string[];
+  /**
+   * Send one request through ConnectParams.fetch per connect, as an HTTP driver would, so the conformance suite's
+   * fetch group can count it. Default false: the core hands every driver the gate's fetch, and a fake reaching for a
+   * host no connection names would be refused.
+   */
+  speaksHttp?: boolean;
 }
 
 export interface FakeDriver {
@@ -30,12 +44,15 @@ const CAPABILITIES: DriverCapabilities = {
   objectKinds: ['database', 'schema', 'table', 'view'],
   backup: null,
   identifierMaxLength: 63,
+  features: [...DRIVER_FEATURES],
+  security: FAKE_SECURITY_CAPABILITIES,
 };
 
 /**
  * A complete in-memory driver for tests (spec 01 §3, `driver-api`). It behaves like a small Postgres: sessions are
  * bound to one database, transactions are transactional (DDL included), errors carry SQLSTATE codes, statements
- * stream in batches with backpressure, and `cancel` goes through an auxiliary session. Latency and failures are
+ * stream in batches with backpressure, and `cancel` goes through an auxiliary session. It has every optional
+ * method of WP 4.1 (plans, server activity, roles and grants) and declares their features. Latency and failures are
  * set through `server`.
  */
 export function createFakeDriver(options: FakeDriverOptions = {}): FakeDriver {
@@ -81,6 +98,10 @@ export function createFakeDriver(options: FakeDriverOptions = {}): FakeDriver {
       // The fake opens no sockets. It takes one from the factory, as a TCP driver would, and destroys it
       // unconnected, so the conformance suite's socketFactory group can count it.
       params.socketFactory?.().destroy();
+      // Nor does it speak HTTP. Made with speaksHttp, it sends one request through ConnectParams.fetch, as an HTTP
+      // driver would, and ignores the answer, so the conformance suite's fetch group can count it.
+      if (options.speaksHttp === true && params.fetch)
+        await (await params.fetch('https://fake.invalid/connect', { method: 'POST' })).body?.cancel();
       const failure = server.failures.connect;
       if (failure) {
         server.failures.connect = null;
@@ -114,6 +135,7 @@ export function createFakeDriver(options: FakeDriverOptions = {}): FakeDriver {
       }
     },
     capabilitiesFor: () => structuredClone(CAPABILITIES),
+    ...createFakeAdmin(server, engine),
   };
   return { descriptor, server };
 }

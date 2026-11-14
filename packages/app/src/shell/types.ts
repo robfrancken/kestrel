@@ -1,5 +1,6 @@
 import type {
   CellValue,
+  ColumnMeta,
   ConfirmationRequired,
   ConnectionState,
   DeepLink,
@@ -8,22 +9,28 @@ import type {
   EditValue,
   EngineId,
   EnvironmentTag,
+  ExplainPlan,
   FilterGroup,
   HandoffEnvelope,
   KeybindingSpec,
   MenuId,
   Settings,
   ObjectRef,
+  OpenRequestSource,
   PreloadApi,
   SafeModeLevel,
+  QueryParams,
   SafetyOrigin,
   SettingKey,
   SortSpec,
+  SuiteError,
   TabState,
 } from '@suite/contracts';
 import type { GridColumn } from '@suite/grid';
 import type { CoreClient } from '@suite/rpc';
-import type { AsyncComponentLoader, Component } from 'vue';
+import type { SqlEditorApi } from '@suite/sql-editor';
+import type { SqlDialect } from '@suite/sql-tools';
+import type { AsyncComponentLoader, Component, Ref } from 'vue';
 
 // Spec 02 §9.1–9.3: what features register and the services they get. WP 0.4 turns these into code; once merged,
 // this file is authoritative and changes go through the contract change protocol (spec 02 §0, §12).
@@ -49,9 +56,16 @@ export interface FeatureDefinition {
   commands?: CommandDefinition<unknown>[];
   menus?: MenuContribution[];
   panels?: PanelDefinition[];
+  /** Views of a query result, shown as sub-tabs of the query tab's results area (WP 5.15). */
+  resultViews?: ResultViewDefinition[];
   statusBarItems?: StatusBarItemDefinition[];
-  /** Items at the left of the title bar (suite integration §5.1); the projects feature's show only with `labs.projects` on. */
-  titleBarItems?: TitleBarItemDefinition[];
+  /**
+   * Items in the app's sidebar (UI design pass §1.1): at the top, above Home, the projects feature's Project switcher,
+   * which shows only with `labs.projects` on; at the bottom, between Search and Settings, Notifications (UI-10).
+   */
+  sidebarItems?: SidebarItemDefinition[];
+  /** Full pages in the main area, in front of Home or the applet (UI design pass §1.6): Settings, Projects. */
+  pages?: PageDefinition[];
   /** Rendered next to the app at all times, for a suite-wide feature's dialogs (no connection or applet needed). */
   overlays?: AsyncComponentLoader[];
   settingsSections?: SettingsSectionDefinition[];
@@ -69,21 +83,41 @@ export interface TabTypeDefinition<P> {
   component: AsyncComponentLoader;
   icon: Component;
   title(tab: TabOf<P>): string;
+  /**
+   * Whether `title` is a name (an object's, a file's, or one the user gave) rather than the app's own words: the strip
+   * and the title bar mark it `translate="no"` (WP 5.22). Default: the app's words.
+   */
+  titleIsName?(tab: TabOf<P>): boolean;
   /** e.g. pending edits → ask. */
   canClose?(tab: TabOf<P>): boolean | Promise<boolean>;
   onClose?(tab: TabOf<P>): void | Promise<void>;
   // Database 1.x §6.2 (WP 10.4): file-backed tabs.
-  /** Reactive. `modified` shows the tab strip's dot; `description` is its tooltip (a file's path). */
-  status?(tab: TabOf<P>): { modified: boolean; description?: string } | null;
+  /**
+   * Reactive. `modified` shows the tab strip's dot; `description` is its tooltip (a file's path); `count`, when the tab
+   * can say how many changes wait, is the badge beside it in the explorer's Open list (UI-21, board NebTable).
+   */
+  status?(tab: TabOf<P>): { modified: boolean; description?: string; count?: number } | null;
   /** `workspace.hydrate` keeps the tab even when `startup.restoreTabs` is off (unsaved file text). */
   restoreAlways?(tab: TabOf<P>): boolean;
 }
+
+/**
+ * Why a command is off (UI clarity audit 2, item 33): an i18n key, or one with params whose values are i18n keys too,
+ * such as another command's title, so the reason names it as the palette and menus do.
+ */
+export type CommandReason = string | { key: string; params: Readonly<Record<string, string>> };
 
 export interface CommandDefinition<A> {
   /** 'feature.action', see spec 03 §7. */
   id: string;
   /** i18n key. */
   title: string;
+  /**
+   * Values for the title's placeholders, already text (an applet's name, a number), not i18n keys: commands that share
+   * a title key tell themselves apart with them ("Switch to {applet}"). Translate a title with `commandTitle`
+   * (`services/commands.ts`), so they always apply.
+   */
+  titleParams?: Readonly<Record<string, string | number>>;
   category?: string;
   /**
    * i18n key of the other words people search the palette for this command by, comma-separated ("dump, pg_dump" for
@@ -99,6 +133,12 @@ export interface CommandDefinition<A> {
    */
   editorKey?: boolean;
   when?(ctx: ContextKeys): boolean;
+  /**
+   * While `when` fails, the i18n key of why ("Only on a query tab"); null while it passes. The palette shows it next to
+   * a matching command it can't run (UI clarity audit 2, item 33). Build both with `gate` (`shell/gate.ts`) so they
+   * always agree; without it the palette says the command isn't available right now.
+   */
+  whyNot?(ctx: ContextKeys): CommandReason | null;
   /** Default true. */
   palette?: boolean;
   /** Active in every applet, not only its own (spec 03 §7.1). Default false. */
@@ -116,6 +156,11 @@ export interface CommandDefinition<A> {
      * environment. Required for a catalogue command with `link: true`.
      */
     describe?(payload: unknown, t: (key: string, params?: Record<string, unknown>) => string): string;
+    /**
+     * Where the thing it names lives, when the applet knows better than the envelope (UI-19): a Project id, null for
+     * No project, or undefined to go by the envelope. The window switches there before the hand-off runs.
+     */
+    projectOf?(args: unknown): Promise<string | null | undefined>;
   };
   /** A palette verb scoped to the window's Project and environment (suite principles §5.4). */
   verb?: VerbDefinition;
@@ -143,8 +188,11 @@ export type HandoffArgs<P = unknown> = HandoffEnvelope<P>;
 
 /** Opens, builds and copies links (suite principles §5.2). */
 export interface LinkService {
-  /** Validates and opens a link. external: from an OpenRequest or an OS notification (always shows the sheet). */
-  open(url: string, options: { external: boolean }): Promise<void>;
+  /**
+   * Validates and opens a link. external: from an OpenRequest or an OS notification (always shows the sheet).
+   * source: where the main process says an external link came from (02 §5.ba); it changes the sheet's wording only.
+   */
+  open(url: string, options: { external: boolean; source?: OpenRequestSource }): Promise<void>;
   /** The link for a catalogue command: the Project's file name (else its local name), the environment key and the
    *  payload; never the target id. INVALID_INPUT for a command that isn't on the link allowlist. */
   format(commandId: string, envelope: HandoffEnvelope): Promise<string>;
@@ -157,8 +205,20 @@ export interface LinkService {
  * `handoff.describe` line; null when nobody registered the command (its applet isn't in this version).
  */
 export type LinkRequest =
-  | { external: boolean; link: DeepLink; problem: null; description: string | null }
-  | { external: boolean; link: null; problem: DeepLinkProblem; description: null };
+  | {
+      external: boolean;
+      source?: OpenRequestSource;
+      link: DeepLink;
+      problem: null;
+      description: string | null;
+    }
+  | {
+      external: boolean;
+      source?: OpenRequestSource;
+      link: null;
+      problem: DeepLinkProblem;
+      description: null;
+    };
 
 /**
  * Resolves a link against this machine's Projects, confirms it and runs its command (the handoffs feature registers
@@ -197,6 +257,63 @@ export interface PanelDefinition {
   when?(ctx: ContextKeys): boolean;
 }
 
+/**
+ * A view of a query result that another feature contributes (WP 5.15): the query tab shows it as a sub-tab of its
+ * results area, after the results, and keeps its state in the tab's payload under its id. The query tab hosts it, so
+ * neither feature imports the other; `query.showResultView { view, tabId?, resultId? }` opens it.
+ */
+export interface ResultViewDefinition {
+  /** Lowercase letters, digits and dashes (isResultViewId): the sub-tab's id is `view:<id>`. */
+  id: string;
+  /** i18n key: the sub-tab's label. */
+  title: string;
+  /** Receives props `{ host: ResultViewHost }`; loaded when the sub-tab first shows. */
+  component: AsyncComponentLoader;
+  order?: number;
+}
+
+/** One result of the query tab, as its grid shows it now. */
+export interface ResultViewSource {
+  /** The result's own id, which its grid sub-tab keeps through sorts and filters. */
+  id: string;
+  /** What the grid shows: the result, or its sorted or filtered view (`results.view`). Read this one. */
+  resultId: string;
+  title: string;
+  pinned: boolean;
+  statementIndex: number | null;
+  columns: readonly ColumnMeta[];
+  /** Every row has arrived. */
+  complete: boolean;
+  rowCount: number;
+  /** Cut at query.maxResultRows or a storage limit. */
+  truncated: boolean;
+}
+
+/** What a query tab gives a result view it shows. */
+export interface ResultViewHost {
+  readonly tabId: string;
+  readonly connectionId: string;
+  /** Pinned results first, then the latest run's, as the sub-tabs list them. */
+  readonly results: Readonly<Ref<readonly ResultViewSource[]>>;
+  /** The result whose toolbar opened the view; null after a restore, or once that result is gone. */
+  readonly openedFrom: Readonly<Ref<string | null>>;
+  /** The saved query the tab edits. */
+  readonly savedQueryId: Readonly<Ref<string | null>>;
+  /** The view's own state from the tab's payload (JSON), or null. */
+  state(): unknown;
+  /** Keeps `value` (as JSON) in the tab's payload; false, keeping nothing, past 16 KiB of it. */
+  setState(value: unknown): boolean;
+  /** Closes the sub-tab and drops its state. */
+  close(): void;
+  /** Runs once, when the sub-tab or its tab closes. */
+  onDispose(callback: () => void): void;
+}
+
+/** Whether `id` can name a result view: lowercase letters, digits and dashes, and no name an object already has. */
+export function isResultViewId(id: string): boolean {
+  return /^[a-z][a-z0-9-]{0,63}$/.test(id) && !(id in Object.prototype);
+}
+
 export interface StatusBarItemDefinition {
   id: string;
   align: 'left' | 'right';
@@ -205,74 +322,192 @@ export interface StatusBarItemDefinition {
   when?(ctx: ContextKeys): boolean;
 }
 
-export interface TitleBarItemDefinition {
+export interface SidebarItemDefinition {
   id: string;
   order: number;
+  /** Above Home, or between Search and Settings. Default: 'top'. */
+  group?: 'top' | 'bottom';
+  /** Receives the prop `collapsed`: true while the sidebar shows icons only (a narrow window). */
   component: AsyncComponentLoader;
+}
+
+/**
+ * Where a suite-wide section is listed in Settings (UI design pass §2): You, Safety and privacy, Projects and servers,
+ * AI. An applet's sections are listed under Tools instead, together on that applet's page.
+ */
+export type SettingsGroup = 'you' | 'safety' | 'projects' | 'ai';
+
+/** A page in the main area (UI design pass §1.6): something you spend time in, with a way back. */
+export interface PageDefinition {
+  /** 'feature' or 'feature.page', e.g. 'settings'. */
+  id: string;
+  /** i18n key: the page's name, for the main landmark and the title bar. */
+  title: string;
+  /** Receives the prop `params`: what `pages.open` was given. */
+  component: AsyncComponentLoader;
+}
+
+/** The page on screen and what it was opened with. */
+export interface OpenPage {
+  id: string;
+  params: unknown;
+  /** The part of the page on screen, named by the page (`pages.section`); the breadcrumb's last part. */
+  section?: string;
+}
+
+export interface PageService {
+  /**
+   * Shows a page in the main area, in front of Home or the applet, which stay as they were behind it; it replaces a
+   * page already open. Throws NOT_FOUND for an id no feature registered.
+   */
+  open(id: string, params?: unknown): void;
+  /** Back to where you were: Home or the applet behind the page. Does nothing without a page. */
+  back(): void;
+  /** Reactive: the page on screen, or null. */
+  current(): OpenPage | null;
+  /**
+   * Names the part of the page on screen, already translated ("Appearance"), so the title bar reads "Settings /
+   * Appearance"; null drops it. Opening a page starts without one. Does nothing without a page.
+   */
+  section(title: string | null): void;
 }
 
 export interface SettingsSectionDefinition {
   id: string;
   /** i18n key. */
   title: string;
+  /** Sorts the pages of a group, and the sections of an applet's page. */
   order: number;
+  /**
+   * A suite-wide section's group: it is a page of its own there. A section of an applet leaves it out: it is a part
+   * of that applet's page, under Tools.
+   */
+  group?: SettingsGroup;
+  /**
+   * The applet whose page lists the section, when a suite-wide feature owns it (the settings feature's Data grid is
+   * {applet.database}'s). An applet's own features leave it out: the registry knows their applet from the folder.
+   */
+  applet?: string;
   /** Shown only while this returns true (a section behind a hidden setting). Default: always. */
   when?(settings: Settings): boolean;
   /** Auto-rendered from the settings schema. */
   keys?: SettingKey[];
+  /** Of `keys`, the rarely changed ones: they fold under a "More: …" line that names them. */
+  more?: SettingKey[];
+  /**
+   * The small grey headings that group a page's settings (UI-13): each maps the first key of a group to the heading's
+   * i18n key. A search leaves them out.
+   */
+  headings?: Partial<Record<SettingKey, string>>;
   /** A custom section. */
   component?: AsyncComponentLoader;
+  /** Above the section's cards (Settings v2): a picture of what its settings change, such as the Code editor's sample. */
+  preview?: AsyncComponentLoader;
+  /**
+   * The page header's actions, on the right of the title (UI-13): a list page's one main button ("Add an account"),
+   * or a ··· menu. Read from the page's first section.
+   */
+  actions?: AsyncComponentLoader;
 }
 
-/** A section header's link (Home's approved design): "All projects →", "Show all 14 →", "+ Add server". */
-export interface HomeSectionLink {
-  /** i18n key, or a reactive function returning one; it gets `{ count }` from the section's `count()`. */
-  label: string | (() => string);
-  /** `arrow` after the label goes somewhere or shows more; `add` before it creates something. */
-  icon: 'arrow' | 'add';
-  run(): unknown;
-  /** Reactive. False hides the link. Default: shown. */
-  when?(): boolean;
+/** One of the Project's environments, as Home's environment strip shows it (board Home v2). */
+export interface HomeEnvironment {
+  key: string;
+  name: string;
+  tag: EnvironmentTag;
+  /** The window's environment: the one you're working in. */
+  current: boolean;
+}
+
+/** The Project Home is about (UI design pass §3, board Home), set by the projects feature. */
+export interface HomeProjectDefinition {
+  /**
+   * Reactive. The window's Project: its name, its folder and its environments. null (no Project, or Projects off) shows
+   * the welcome instead (board FirstRun).
+   */
+  current(): { name: string; folder: string; environments: HomeEnvironment[] } | null;
+  /** The header's Project button: the Project's settings. */
+  openSettings(): unknown;
+  /** Beside the tools: the Project's recent work ("Activity"), in its own list card. Receives no props. */
+  activity?: AsyncComponentLoader;
+}
+
+/** A sentence about an applet on Home, in words, with its status dot's tone when it has one. */
+export interface HomeLine {
+  text: string;
+  tone?: 'success' | 'warning' | 'danger' | 'neutral';
 }
 
 /**
- * A section of Home (home design §2–§3), added by a feature's `setup` through `FeatureContext.home`. The shell draws its
- * heading, count and link, and its empty line with its one action; the feature's component draws the rest.
+ * An applet's count on Home (board Home v2): a stat tile with the number, a short label and, under them, a status badge
+ * or a fact (a host, in mono). Only what the core can say: an applet without one has no tile.
  */
-export interface HomeSectionDefinition {
-  /** Lowercase letters, digits and hyphens; test ids use it (`home.section.<id>`, `home.action.<id>`, `home.link.<id>`). */
-  id: string;
-  /** Position on Home: Projects 10, Databases 20, Recent activity 25 (beside Databases), Servers 30. */
-  order: number;
-  /** i18n key: the section's heading. */
-  title: string;
-  /** Receives one prop, `navigateAway: () => void`, which leaves Home for the applet behind it. Shown unless empty. */
-  component: AsyncComponentLoader;
-  /** Reactive. False hides the section (a section behind a hidden setting, or with nothing to show). Default: shown. */
-  when?(): boolean;
-  /**
-   * Reactive. True shows `emptyText` and `action` in place of the component; when every shown section is empty, Home
-   * shows its first-run welcome instead. Default: never empty.
-   */
-  empty?(): boolean;
-  /** i18n key of the line shown while the section is empty ("No Projects yet."). */
-  emptyText?: string;
-  /** The section's one action, a button in its empty line. `label` is an i18n key. */
-  action?: { label: string; run(): unknown };
-  /** Reactive. How many things the section holds, shown beside its heading unless 0. */
-  count?(): number;
-  /** A link at the end of the section's header. */
-  link?: HomeSectionLink;
-  /**
-   * True puts the section in the narrow column beside the section before it (Recent activity beside Databases); with
-   * nothing shown before it, or in a narrow window, it takes the whole width.
-   */
-  aside?: boolean;
+export interface HomeStat {
+  value: number;
+  label: string;
+  badge?: HomeLine;
+  fact?: string;
+}
+
+/** What needs you in an applet (UI design pass principle 5): one sentence in words and the one button that helps. */
+export interface HomeNotice {
+  tone: 'failed' | 'needsYou';
+  text: string;
+  /** `label` is an i18n key. Home leaves for the applet once `run` has. */
+  action: { label: string; run(): unknown };
+}
+
+/**
+ * An applet's row under "Your tools for <Project>" (UI design pass §3), added by one of its features' `setup` through
+ * `FeatureContext.home`. Home shows a row for every applet; one without a definition says what the applet is for.
+ */
+export interface HomeToolDefinition {
+  /** The applet's id: the row shows its name and opens it. */
+  applet: string;
+  /** Reactive. The applet's state in the window's Project, as one sentence; null says what the applet is for. */
+  state(): HomeLine | null;
+  /** Reactive. What needs you there, if anything. Home shows one notice: a failure first, then by applet order. */
+  notice?(): HomeNotice | null;
+  /** Reactive. The applet's count in the window's Project, as a stat tile; null or absent shows none. */
+  stat?(): HomeStat | null;
 }
 
 export interface HomeService {
-  /** Adds a section to Home; returns the function that removes it. Throws INTERNAL on a duplicate or malformed id. */
-  section(definition: HomeSectionDefinition): () => void;
+  /** Sets the Project Home is about; returns the function that clears it. Throws INTERNAL when one is already set. */
+  project(definition: HomeProjectDefinition): () => void;
+  /** Adds an applet's row; returns the function that removes it. Throws INTERNAL on a second row for one applet. */
+  tool(definition: HomeToolDefinition): () => void;
+}
+
+/**
+ * Something Search finds by name (UI design pass principle 9, UI-19; board ShellPalette): a database, a site, a
+ * scratchpad, a Server. The palette lists the window's Project's under "Go to" and the rest under "In other projects".
+ */
+export interface SearchItem {
+  /** Unique within its source. */
+  id: string;
+  /** Its name: data, matched as typed. */
+  title: string;
+  /** The Projects it belongs to; empty when it belongs to none. */
+  projectIds: readonly string[];
+  /** Opens it in the window; the palette switches the window's Project first when it belongs elsewhere. */
+  open(): Promise<unknown> | void;
+}
+
+/** One kind of thing a feature lets Search find. */
+export interface SearchSourceDefinition {
+  /** Unique, such as `database.connections`. */
+  id: string;
+  /** The applet it belongs to: its name labels the rows. */
+  applet: string;
+  icon: Component;
+  /** The things, read each time the palette opens. A source that fails lists nothing. */
+  items(): Promise<readonly SearchItem[]>;
+}
+
+export interface SearchService {
+  /** Adds a source; returns the function that removes it. Throws INTERNAL on a second source with one id. */
+  source(definition: SearchSourceDefinition): () => void;
 }
 
 export interface FeatureContext {
@@ -285,11 +520,16 @@ export interface FeatureContext {
   context: ContextKeyService;
   services: ServiceRegistry;
   platform: PlatformService;
-  i18n: { t(key: string, params?: Record<string, unknown>): string };
+  /** `plural` picks a message's plural form ("No sites | 1 site | {count} sites"). */
+  i18n: { t(key: string, params?: Record<string, unknown>, plural?: number): string };
   /** Links to hand-offs (suite principles §5.2). */
   links: LinkService;
-  /** Home's sections (home design §2). */
+  /** Home's Project and its tools (UI design pass §3). */
   home: HomeService;
+  /** What Search finds by name besides commands (UI-19). */
+  search: SearchService;
+  /** Full pages in the main area (UI design pass §1.6). */
+  pages: PageService;
 }
 
 export interface TabService {
@@ -301,11 +541,19 @@ export interface TabService {
   update(tabId: string, patch: Partial<Pick<TabState, 'title' | 'payload' | 'pinned'>>): void;
   active(): TabState | null;
   find(predicate: (tab: TabState) => boolean): TabState | null;
+  /**
+   * Reactive. The tab is on screen (WP 5.14): the front tab of a pane that shows, in the active connection, with the
+   * database applet on screen and neither Home nor a page in front. The active tab is one of these; with split panes
+   * there can be more.
+   */
+  visible(tabId: string): boolean;
 }
 
 export interface CommandService {
   execute<A>(id: string, args?: A): Promise<unknown>;
   exists(id: string): boolean;
+  /** The command's title, translated, its params filled; undefined when no command has that id. */
+  titleOf(id: string): string | undefined;
   /**
    * Hand-off commands for a link kind, or for a whole environment, whose applet is present (suite integration §5.5).
    */
@@ -319,7 +567,14 @@ export interface DialogService {
     confirmLabel: string;
     destructive?: boolean;
   }): Promise<boolean>;
-  prompt(opts: { title: string; label: string; initial?: string; secret?: boolean }): Promise<string | null>;
+  /** `confirmLabel` names what the button does ("Rename", "Create folder", "Save"). */
+  prompt(opts: {
+    title: string;
+    label: string;
+    initial?: string;
+    secret?: boolean;
+    confirmLabel: string;
+  }): Promise<string | null>;
   alert(opts: { title: string; message: string }): Promise<void>;
 }
 
@@ -327,7 +582,8 @@ export interface ToastService {
   show(opts: {
     kind: 'info' | 'success' | 'warning' | 'error';
     title: string;
-    description?: string;
+    /** Why, in words: it joins the title on the toast's one line ("title: reason"). */
+    reason?: string;
     action?: { label: string; run(): void };
   }): void;
 }
@@ -345,6 +601,39 @@ export interface KnownServices {
   activeRow: ActiveRowContext;
   /** Default: refuses every link; replaced by the handoffs feature (suite principles §5.2). */
   linkPresenter: LinkPresenter;
+  /** Default: no query tabs; replaced by the query feature (WP 5.17 plan §3.7.1). */
+  queryEditor: QueryEditorService;
+}
+
+/**
+ * A query tab on screen, for a feature that helps write its SQL (WP 5.17 plan §3.7.1: the AI assistant). Offsets are
+ * the editor's UTF-16 document positions. It reads and shows; nothing in it runs anything.
+ */
+export interface QueryEditorHandle {
+  tabId: string;
+  connectionId: string | null;
+  database: string | null;
+  schema: string | null;
+  dialect: SqlDialect;
+  /** The selection, or the cursor as an empty range. */
+  selection(): { from: number; to: number; text: string };
+  /** The statement at `offset` (default: the cursor), or null. */
+  statementAt(offset?: number): { from: number; to: number; sql: string } | null;
+  /**
+   * A failed statement of the last run: message `index`, or the first that failed. Null when there is none, or when
+   * the text there has changed since it failed.
+   */
+  failed(index?: number): { from: number; to: number; sql: string; error: SuiteError } | null;
+  /** The plan the Plan sub-tab shows, or null. */
+  plan(): { sql: string; plan: ExplainPlan } | null;
+  editor: Pick<SqlEditorApi, 'showSuggestion' | 'suggestionShowing' | 'cursorCoords' | 'focus'>;
+}
+
+export interface QueryEditorService {
+  /** The query tab's handle while its editor is on screen; null otherwise. */
+  byTab(tabId: string): QueryEditorHandle | null;
+  /** The active tab's, when it is a query tab on screen. */
+  active(): QueryEditorHandle | null;
 }
 
 export interface PanelService {
@@ -391,7 +680,12 @@ export interface PlatformService {
   openDirectory: PreloadApi['dialogs']['openDirectory'];
   openExternal(url: string): Promise<void>;
   showItemInFolder(path: string): void;
-  clipboard: { readText(): Promise<string>; writeText(text: string): Promise<void> };
+  clipboard: {
+    readText(): Promise<string>;
+    writeText(text: string): Promise<void>;
+    /** One PNG image (WP 5.8: copy a diagram as an image). */
+    writeImage(png: Blob): Promise<void>;
+  };
 }
 
 export interface CommandContext {
@@ -415,9 +709,29 @@ export type MenuContext = ContextKeys & {
   };
 };
 
+/** What `executionConfirm` asks about: the core's `ConfirmationRequired`, and where the statements came from. */
+export type ExecutionConfirmRequest = ConfirmationRequired & {
+  origin: SafetyOrigin;
+  /**
+   * One sentence from the caller, already translated, shown under the origin line as plain text (WP 5.9: "EXPLAIN
+   * ANALYZE runs the statement"). `ConfirmationRequired` carries no text of its own.
+   */
+  note?: string;
+  /**
+   * The confirm button's text, already translated, when the origin's own wording isn't specific enough (WP 5.10:
+   * "Cancel query", "End session"). Without it, the button says what the origin does.
+   */
+  action?: string;
+  /**
+   * The parameter values the statements run with (WP 5.13, Q6), listed under them with secret-looking names masked.
+   * The confirmation's token covers them: confirming one set of values never runs another.
+   */
+  params?: QueryParams;
+};
+
 export interface ExecutionConfirmService {
   /** Show the confirmation; resolves true if the user confirmed. */
-  confirm(request: ConfirmationRequired & { origin: SafetyOrigin }): Promise<boolean>;
+  confirm(request: ExecutionConfirmRequest): Promise<boolean>;
 }
 
 export interface ActiveRowContext {

@@ -54,6 +54,11 @@ export interface RpcServerOptions<C extends MethodCatalog, E extends EventCatalo
   toError?: (error: unknown) => SuiteError;
   /** Validate every result against the catalog before sending it (spec 02 §4.5: tests only). */
   validateResults?: boolean;
+  /**
+   * Asked for every request before anything else, the hello and the catalog included; `false` disconnects the client
+   * without a reply. The MCP bridge (WP 5.18) closes a call before its proof this way.
+   */
+  admit?: (origin: OriginPort, method: string) => boolean;
 }
 
 export interface RpcServer<E extends EventCatalog> {
@@ -124,6 +129,10 @@ export function createRpcServer<C extends MethodCatalog, E extends EventCatalog>
     request: Extract<RpcMessage, { t: 'req' }>,
   ): Promise<void> {
     const { id, method } = request;
+    if (options.admit && !options.admit(connection.origin, method)) {
+      server.disconnect(connection.origin);
+      return;
+    }
     if (connection.handshake !== 'ok') {
       // A client must say hello first (spec 02 §4.2); a mismatched one gets CONTRACT_MISMATCH for every request.
       respondError(connection, id, {

@@ -84,9 +84,10 @@ export function mergeFloors(floors: readonly SafetyFloor[]): SafetyFloor {
 
 /**
  * Where a rung came from. 'connection' is a database connection's own safe mode (SQL in the database applet);
- * requireApproval never reports it.
+ * requireApproval never reports it. 'gate' (deploy Phase 2 plan §3.10): an unmet `required` release gate raised the
+ * rung (ApprovalRequest.atLeastFrom); requireApproval reports it once WP 15.8 lands.
  */
-export const RUNG_SOURCES = ['default', 'personal', 'team', 'connection'] as const;
+export const RUNG_SOURCES = ['default', 'personal', 'team', 'connection', 'gate'] as const;
 export type RungSource = (typeof RUNG_SOURCES)[number];
 
 /** The Project environment whose team floor set a rung: shown as "team: …" in Settings and every confirm dialog. */
@@ -162,6 +163,12 @@ export interface ApprovalRequest {
   previewHash?: string; // sha-256 of the exact payload previewed, lowercase hex
   summary: string;
   link?: string;
+  // Review of #147: one more floor, stricter than the environment's rung when the action calls for it (a deploy whose
+  // migration preview failed asks at `typed` at least). The rung's source stays where the rest came from.
+  atLeast?: Rung;
+  // Deploy Phase 2 plan §3.10: what `atLeast` stands for. 'gate' reports the source `gate` when `atLeast` is what
+  // raised the rung; requireApproval ignores it until WP 15.8.
+  atLeastFrom?: 'gate';
 }
 
 export interface PreviewRegistration {
@@ -252,6 +259,8 @@ export const ApprovalRequestSchema = z.object({
   previewHash: Sha256HexSchema.optional(),
   summary,
   link: ItemLinkSchema.optional(),
+  atLeast: RungSchema.optional(),
+  atLeastFrom: z.literal('gate').optional(),
 });
 
 export const PreviewRegistrationSchema = z.object({

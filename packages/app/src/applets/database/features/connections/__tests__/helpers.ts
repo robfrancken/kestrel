@@ -160,3 +160,14 @@ export function promptEvents(app: TestApp): { emit(event: string, payload: unkno
     stop,
   };
 }
+
+/** Opens the connection form's "More" fold (UI-4a): the port, TLS, safe mode, group and colour, startup and pre-connect. */
+export async function openMore(): Promise<void> {
+  const toggle = await waitFor('connections.form.more.toggle');
+  if (toggle.getAttribute('aria-expanded') !== 'true') await click('connections.form.more.toggle');
+}
+
+/** Shows every engine in the connection form, past the four common ones (UI-4a). */
+export async function allEngines(): Promise<void> {
+  if (byTestId('connections.form.engine.more')) await click('connections.form.engine.more');
+}

@@ -1,0 +1,55 @@
+{
+  "engine": "sqlserver",
+  "analyzed": false,
+  "root": {
+    "id": "s1",
+    "type": "SELECT",
+    "relation": null,
+    "detail": "SELECT * FROM suite_big WHERE label = N'row 5'",
+    "estimatedRows": 1,
+    "actualRows": null,
+    "loops": null,
+    "startupCost": null,
+    "totalCost": 0.912,
+    "actualTimeMs": null,
+    "buffers": null,
+    "spilled": null,
+    "fullScan": null,
+    "extra": {},
+    "children": [
+      {
+        "id": "s1.n0",
+        "type": "Clustered Index Scan",
+        "relation": {
+          "connectionId": "",
+          "database": "suite_x",
+          "schema": "dbo",
+          "name": "suite_big",
+          "kind": "table"
+        },
+        "detail": "Clustered Index Scan",
+        "estimatedRows": 1,
+        "actualRows": null,
+        "loops": null,
+        "startupCost": null,
+        "totalCost": 0.912,
+        "actualTimeMs": null,
+        "buffers": null,
+        "spilled": null,
+        "fullScan": true,
+        "extra": {
+          "EstimateIO": 0.791,
+          "EstimateCPU": 0.11,
+          "Parallel": false,
+          "EstimatedExecutionMode": "Row",
+          "index": "PK__suite_bi__3213E83F"
+        },
+        "children": []
+      }
+    ]
+  },
+  "planningMs": 2,
+  "executionMs": null,
+  "highlights": [],
+  "truncated": false
+}

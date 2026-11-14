@@ -1,0 +1,20 @@
+{
+  "name": "@suite/driver-duckdb",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run --root ../.. --project driver-duckdb"
+  },
+  "dependencies": {
+    "@duckdb/node-api": "1.5.6-r.2",
+    "@suite/contracts": "workspace:*",
+    "@suite/driver-api": "workspace:*",
+    "@suite/sql-tools": "workspace:*"
+  }
+}

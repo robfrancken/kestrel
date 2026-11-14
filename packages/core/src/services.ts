@@ -119,7 +119,10 @@ export interface ConnectionManager {
     database: string | null,
     origin: OriginPort,
   ): Promise<{
+    /** Where the tool connects: the tunnel's local end when there is one. */
     host: string;
+    /** Through a tunnel, the server's own name for TLS (verify-full); null or absent otherwise. */
+    tlsHost?: string | null;
     port: number | null;
     socketPath: string | null;
     user: string | null;
@@ -129,12 +132,31 @@ export interface ConnectionManager {
   }>;
 }
 
+/**
+ * Told when a session's call reaches the front of its queue. `onDriver()` stays true until the call settles: a cancel
+ * uses it to reach only its own call, as a server cancel stops whatever the driver runs.
+ */
+export type SlotStart = (onDriver: () => boolean) => void;
+
+/** How a console entry shows a statement (ManagedSession.execute's `consoleEntry`). */
+export interface ConsoleEntryText {
+  sql: string;
+  redact: (message: string) => string;
+}
+
 export interface ManagedSession {
   readonly connectionId: string;
   readonly key: InternalSessionKey;
   readonly database: string | null;
-  /** Runs one statement through the driver, records console.entry, maps errors to SuiteError. */
-  execute(sql: string, opts: ExecuteOptions & { origin: SafetyOrigin }): Promise<ExecuteResult>;
+  /**
+   * Runs one statement through the driver, records console.entry, maps errors to SuiteError. `consoleEntry` is how the
+   * entry shows a statement whose text holds values (WP 5.13: the user's placeholders, and an error with secret-looking
+   * values redacted); the driver still gets `sql`.
+   */
+  execute(
+    sql: string,
+    opts: ExecuteOptions & { origin: SafetyOrigin; onStart?: SlotStart; consoleEntry?: ConsoleEntryText },
+  ): Promise<ExecuteResult>;
   /**
    * The dialect for SQL this session runs: built from its driver session's server facts as last read, after its
    * startup SQL, so literals are written as this session reads them (MySQL's NO_BACKSLASH_ESCAPES). Sessions of one
@@ -193,26 +215,48 @@ export interface ResultStore {
   close(resultIds: string[]): void;
 }
 
+/** What the safety gate judges: the statements, where they came from, and the session they would run on. */
+export interface SafetyGateInput {
+  connectionId: string;
+  sessionKey: InternalSessionKey;
+  statements: StatementSummary[];
+  origin: SafetyOrigin;
+  /**
+   * The caller's own floor: `'confirm'` asks where the level and team floors would allow (WP 5.9: EXPLAIN ANALYZE on
+   * a protected connection). It never changes a rejection or a confirmation already asked for.
+   */
+  atLeast?: 'confirm';
+  /**
+   * What the statements are confirmed for (default `run`). A token is bound to it, so confirming an EXPLAIN ANALYZE
+   * that is rolled back never confirms running the statement for real (WP 5.9, review of #182).
+   */
+  purpose?: ConfirmationPurpose;
+  /**
+   * The parameter values the statements run with (WP 5.13, query.run's params): SHA-256 hex of their canonical text.
+   * A token is bound to it, so a confirmation for one set of values never runs another.
+   */
+  paramsDigest?: string;
+  /**
+   * Origin `mcp` only (WP 5.18): the MCP bridge found that the connection lets agents write and isn't protected. Without
+   * it every statement from `mcp` that isn't a read is refused.
+   */
+  mcpWrites?: boolean;
+}
+
+/** `usersApply` (WP 5.11, review of #232): a users.apply token redeems nothing else, and nothing else redeems it. */
+export type ConfirmationPurpose = 'run' | 'explainAnalyze' | 'usersApply';
+
 export interface SafetyGate {
   effectiveLevel(connectionId: string): { level: SafeModeLevel; source: 'connection' | 'environmentDefault' };
   /** Throws READ_ONLY_VIOLATION, CONFIRMATION_INVALID, or UNSUPPORTED for SQL that opens files by name. */
-  check(input: {
-    connectionId: string;
-    sessionKey: InternalSessionKey;
-    statements: StatementSummary[];
-    origin: SafetyOrigin;
-    confirmationToken?: string;
-  }): Promise<{ allowed: true } | ConfirmationRequired>;
+  check(
+    input: SafetyGateInput & { confirmationToken?: string },
+  ): Promise<{ allowed: true } | ConfirmationRequired>;
   /**
    * For previews: the confirmation (with token) when the level requires one, otherwise null. Throws
    * READ_ONLY_VIOLATION, or UNSUPPORTED for SQL that opens files by name.
    */
-  confirmationFor(input: {
-    connectionId: string;
-    sessionKey: InternalSessionKey;
-    statements: StatementSummary[];
-    origin: SafetyOrigin;
-  }): ConfirmationRequired | null;
+  confirmationFor(input: SafetyGateInput): ConfirmationRequired | null;
 }
 
 export interface JobManager {

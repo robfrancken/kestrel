@@ -152,7 +152,7 @@ test(
     await focusEditorAt(page, 'end');
     const started = Date.now();
     await page.keyboard.press('ControlOrMeta+Shift+Enter');
-    await expect(page.getByTestId('query.results.summary')).toContainText('Finished', { timeout: 60_000 });
+    await expect(page.getByTestId('query.results.summary')).toContainText(' rows in ', { timeout: 60_000 });
     const streamMs = Date.now() - started;
     const counts = new Set(await page.evaluate(() => (window as unknown as TestWindow).__liveCounts ?? []));
     await expect(page.locator('[data-testid$=".count"]').first()).toContainText('1,000,000 rows');
@@ -191,7 +191,9 @@ const setTheme = (page: Page, theme: 'light' | 'dark'): Promise<void> =>
   );
 
 const resultTabs = (page: Page) =>
-  page.locator('[data-testid^="query.results.tab."]:not([data-testid$=".messages"])');
+  page.locator(
+    '[data-testid^="query.results.tab."]:not([data-testid$=".messages"]):not([data-testid$=".plan"])',
+  );
 
 test('runs a statement, a selection and everything, with result and message tabs', async ({
   page,
@@ -386,17 +388,22 @@ test('works from the keyboard alone, in light and dark', async ({ page }, testIn
   await expect(content).toContainText('SELECT');
   await page.keyboard.press('ControlOrMeta+Enter');
   await expect(resultTabs(page)).toHaveCount(1);
+  // ⌥⌘E shows the visual plan (WP 5.9) after the results.
   await page.keyboard.press('ControlOrMeta+Alt+e');
-  await expect(resultTabs(page).first()).toContainText('EXPLAIN');
+  const plan = page.getByTestId('query.results.tab.plan');
+  await expect(plan).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('query.plan.tree')).toBeVisible();
 
   // Into the results with Tab, across sub-tabs with the arrow keys.
-  const active = resultTabs(page).first();
-  await active.focus();
+  await plan.focus();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByTestId('query.results.tab.messages')).toBeFocused();
   await expect(page.getByTestId('query.messages')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('query-messages-dark.png') });
   await page.keyboard.press('ArrowLeft');
+  await expect(plan).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(resultTabs(page).first()).toBeFocused();
   await expect(page.getByTestId('grid.root')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('query-results-dark.png') });
   expect(errors).toEqual([]);

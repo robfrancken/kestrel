@@ -1,6 +1,7 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 
 import { freshDataDir, launch, mainHook, removeDataDir } from './launch';
+import { BUILTIN_ENGINES } from './renderer-checks';
 
 // WP 1.8 item 2 and acceptance criterion 3 (main-process side): a crashed core restarts with backoff, and the 4th
 // crash in 60 s shows the fatal screen. The window side (re-handshake, tabs kept) is in preload.smoke.e2e.ts.
@@ -49,7 +50,7 @@ test('a crashed core restarts and answers again', async () => {
     const before = await runningCorePid(app);
     await crashAndWait(app);
     expect(await mainHook(app, 'corePid')).not.toBe(before);
-    expect(await mainHook(app, 'coreDriverCount')).toBe(4);
+    expect(await mainHook(app, 'coreDriverCount')).toBe(BUILTIN_ENGINES.length);
   } finally {
     await app.close();
     removeDataDir(dataDir);
@@ -75,7 +76,7 @@ test('the 4th crash in 60 s shows the fatal screen, whose Restart starts the cor
     const page = await fatalPage(app);
     await page.getByTestId('fatal.restart').click();
     await expect.poll(() => mainHook(app, 'coreState')).toBe('running');
-    expect(await mainHook(app, 'coreDriverCount')).toBe(4);
+    expect(await mainHook(app, 'coreDriverCount')).toBe(BUILTIN_ENGINES.length);
   } finally {
     await app.close();
     removeDataDir(dataDir);

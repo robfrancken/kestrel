@@ -1,6 +1,6 @@
 import { tokenize, type SqlDialect } from '@suite/sql-tools';
 
-import { dialectForDriver } from '../lens';
+import { dialectForDriver } from '#app/shared/lens';
 
 // Hand-off #2 (query-lens design amendment 5): where a failing statement went wrong, from its exception message, for
 // the marker in the database applet's tab. Best effort: each database names the place its own way (Postgres a line
@@ -43,7 +43,10 @@ export function failingSqlPosition(input: {
   const { sql } = input;
   const dialect = dialectForDriver(input.driver);
   switch (dialect) {
+    // dialectForDriver never gives CockroachDB's or Redshift's dialect; they would read as Postgres (WP 5.6).
     case 'postgres':
+    case 'cockroachdb':
+    case 'redshift':
       return caretPosition(message, sql);
     case 'mysql':
     case 'mariadb': {
@@ -54,6 +57,12 @@ export function failingSqlPosition(input: {
       const token = sqliteToken(message);
       return token ? wordPosition(sql, dialect, token) : namePosition(message, sql, dialect, SQLITE_UNKNOWN);
     }
+    // The code applet's PHP drivers never name DuckDB (WP 5.4).
+    // Nor SQL Server's dialect: dialectForDriver reads Laravel's sqlsrv as generic (WP 5.3).
+    // Nor ClickHouse's (WP 5.5): Laravel ships no ClickHouse driver, and its errors name no position this reads.
+    case 'duckdb':
+    case 'sqlserver':
+    case 'clickhouse':
     case 'generic':
       return null;
   }

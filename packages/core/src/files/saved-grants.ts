@@ -37,6 +37,7 @@ const HINTS: Record<SavedPathKind, string> = {
   database: 'Edit the connection and choose the file with Browse…',
   key: 'Edit the connection or server and choose the key with Browse…',
   project: 'Choose the folder again (Locate… for a Project, Local folder… for a code run)',
+  sync: 'Choose the folder again in Settings → Sync',
 };
 
 /** INVALID_INPUT `notChosen` for a saved path of `kind`, naming the file only; `hint` says where to choose it again. */
@@ -79,6 +80,11 @@ export interface SavedPathGrants {
    * paths compare as text, case-folded where `require`'s text check folds them (foldCase).
    */
   sweep(): number;
+  /**
+   * Drops the grants of `kind` for `input` (`~` expanded), chosen by that path or resolved to it, now that the record
+   * which held it is gone, unless another saved record still holds it; returns how many. Touches no disk, as sweep.
+   */
+  revoke(kind: SavedPathKind, input: string): number;
 }
 
 export function createSavedPathGrants(deps: {
@@ -133,6 +139,28 @@ export function createSavedPathGrants(deps: {
     return grant === null ? null : `${kind}:${grant.path}`;
   }
 
+  // Held as text, after `~` expansion, and folded as require's text check folds it: nothing on the disk is touched at
+  // start, and a record holding ~/DB/app.sqlite keeps the grant chosen as …/db/app.sqlite where case folds.
+  const key = (kind: SavedPathKind, text: string): string => `${kind}:${foldCase(text, platform)}`;
+
+  /** Drops each grant `drop` picks that no saved record holds; returns how many. */
+  function dropUnheld(drop: (grant: SavedPathGrant) => boolean): number {
+    const held = new Set(
+      savedPaths(deps.store).flatMap(({ kind, path: text }) => {
+        const expanded = expandHome(text, home);
+        return expanded === null ? [] : [key(kind, expanded)];
+      }),
+    );
+    let dropped = 0;
+    for (const grant of grants.all()) {
+      if (!drop(grant)) continue;
+      if (held.has(key(grant.kind, grant.chosen)) || held.has(key(grant.kind, grant.path))) continue;
+      grants.remove(grant.kind, grant.path);
+      dropped++;
+    }
+    return dropped;
+  }
+
   return {
     async grant(kind, paths) {
       for (const input of paths) {
@@ -164,8 +192,9 @@ export function createSavedPathGrants(deps: {
         });
         return grants.snapshotSeed([]);
       }
-      // Projects are trusted from the store, and code folder tabs are window state: those ask again (ROB-121).
-      return grants.snapshotSeed(listed.filter(({ kind }) => kind !== 'project'));
+      // Projects are trusted from the store, and code folder tabs are window state: those ask again (ROB-121). Sync
+      // came after the grants, so its folder was always chosen with one.
+      return grants.snapshotSeed(listed.filter(({ kind }) => kind !== 'project' && kind !== 'sync'));
     },
     async seed() {
       const pending = grants.pendingSeed();
@@ -190,24 +219,16 @@ export function createSavedPathGrants(deps: {
       return added.size;
     },
     sweep() {
-      // Held as text, after `~` expansion, and folded as require's text check folds it: nothing on the disk is touched
-      // at start, and a record holding ~/DB/app.sqlite keeps the grant chosen as …/db/app.sqlite where case folds.
-      const key = (kind: SavedPathKind, text: string): string => `${kind}:${foldCase(text, platform)}`;
-      const held = new Set(
-        savedPaths(deps.store).flatMap(({ kind, path: text }) => {
-          const expanded = expandHome(text, home);
-          return expanded === null ? [] : [key(kind, expanded)];
-        }),
-      );
       const since = now().getTime() - UNHELD_GRANT_MS;
-      let dropped = 0;
-      for (const grant of grants.all()) {
-        if (Date.parse(grant.chosenAt) > since) continue;
-        if (held.has(key(grant.kind, grant.chosen)) || held.has(key(grant.kind, grant.path))) continue;
-        grants.remove(grant.kind, grant.path);
-        dropped++;
-      }
-      return dropped;
+      return dropUnheld((grant) => Date.parse(grant.chosenAt) <= since);
+    },
+    revoke(kind, input) {
+      const expanded = expandHome(input, home);
+      if (expanded === null) return 0;
+      const wanted = key(kind, expanded);
+      return dropUnheld(
+        (grant) => key(grant.kind, grant.chosen) === wanted || key(grant.kind, grant.path) === wanted,
+      );
     },
   };
 }

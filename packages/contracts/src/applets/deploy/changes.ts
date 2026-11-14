@@ -1,0 +1,367 @@
+import { z } from 'zod';
+
+import { SuiteErrorSchema, type SuiteError } from '#contracts/errors';
+import { EnvironmentKeySchema } from '#contracts/projects';
+import {
+  ApprovalContextSchema,
+  RiskClassSchema,
+  Sha256HexSchema,
+  type ApprovalContext,
+  type RiskClass,
+} from '#contracts/protection';
+import {
+  RebootChangeRequestSchema,
+  RestartChangeRequestSchema,
+  UpdatesChangeRequestSchema,
+  type ServerMaintenanceRequest,
+} from '#contracts/server-changes/maintenance';
+import {
+  DeployRungInfoSchema,
+  ManagedPathSchema,
+  SERVER_CHANGE_WARNINGS,
+  SERVER_OPERATIONS_MAX,
+  ServerChangeWarningSchema,
+  ServerOperationSchema,
+  type DeployRungInfo,
+  type ServerChangeWarning,
+  type ServerOperation,
+} from '#contracts/server-changes/operations';
+import {
+  MonitorWatcherChangeRequestSchema,
+  type MonitorWatcherChangeRequest,
+} from '#contracts/server-changes/watcher';
+import { utf8Text } from '#contracts/text';
+import {
+  DeployIdSchema,
+  DeployRecordIdSchema,
+  DeployStepStateSchema,
+  DEPLOY_FAILED_TAIL_MAX_BYTES,
+  DEPLOY_SERVER_REACHES_MAX,
+  type DeployStepState,
+} from './runs';
+import {
+  BackupChangeRequestSchema,
+  HeartbeatChangeRequestSchema,
+  type BackupChangeRequest,
+  type HeartbeatChangeRequest,
+} from './backups';
+import { MonitorAccessChangeRequestSchema, type MonitorAccessChangeRequest } from './monitor-access';
+import { ProvisionStepRequestSchema, type ProvisionStepRequest } from './provision-profile';
+import {
+  FIREWALL_RULES_MAX,
+  FirewallRuleSchema,
+  ServerServiceIdSchema,
+  type FirewallRule,
+  type ServerServiceId,
+} from './server';
+
+// The change-set vocabulary is shared with {applet.monitor} (monitor applet design §4.9, 2.61.0): it lives in
+// server-changes/, and is re-exported here under its names. So are the upkeep and watcher areas' requests.
+export * from '#contracts/server-changes/operations';
+export * from '#contracts/server-changes/maintenance';
+export * from '#contracts/server-changes/secrets';
+export * from '#contracts/server-changes/watcher';
+
+// Deploy Phase 2 plan §3.1 and §5.6: server changes. Every change is shown exactly (file diffs, argv commands,
+// packages), approved by its hash, and applied by a detached job on the Server that validates before any reload and
+// restores the files on failure. No field carries a sudo password: privileged commands run as `sudo -n` or not at all.
+// Deploy Phase 3 plan §3.4 and §5.3 (2.31.0): the `provision` area's steps, and a firewall `apply` that also turns ufw
+// on, so a fresh server's rules and its switch are one guarded change set. Deploy Phase 4 plan §3.4 and §3.5 (2.36.0):
+// the `backup` and `heartbeat` areas' timers (backups.ts); a heartbeat's request never holds its URL. Monitor applet
+// design §4.8 (2.60.0): the `monitorAccess` area, the monitor applet's login and read helper (monitor-access.ts).
+// Monitor applet design §4.9–§4.10 (2.61.0): a Server's upkeep, `updates`, `reboot` and `restart`, and the monitor
+// applet's watcher, `monitorWatcher` (server-changes/maintenance.ts, server-changes/watcher.ts).
+
+/**
+ * The areas a change request names. `keepLive` re-stamps a hand-edited file's header without changing its body;
+ * `provision` is a provisioning run's own steps (provision-profile.ts).
+ */
+export const SERVER_AREAS = [
+  'site',
+  'tls',
+  'php',
+  'service',
+  'workers',
+  'cron',
+  'firewall',
+  'keepLive',
+  'provision',
+  'backup',
+  'heartbeat',
+  'monitorAccess',
+  'updates',
+  'reboot',
+  'restart',
+  'monitorWatcher',
+] as const;
+export type ServerArea = (typeof SERVER_AREAS)[number];
+
+// ── Change requests ──────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * What the user asks for. Areas tied to a Project environment render from its project file; server-level areas carry
+ * their own values. Every request is strict: the guard, the validators and the revert have no switch.
+ */
+export type ServerChangeRequest =
+  | { area: 'site'; projectId: string; environmentKey: string; action: 'apply' | 'remove' }
+  | { area: 'tls'; projectId: string; environmentKey: string; action: 'issue' | 'remove'; email?: string }
+  | { area: 'php'; version: string; action: 'install' | 'remove' | 'cliDefault' }
+  | { area: 'service'; service: ServerServiceId; action: 'install' | 'remove' | 'start' | 'stop' | 'restart' }
+  | { area: 'workers'; projectId: string; environmentKey: string; action: 'apply' | 'remove' | 'restart' }
+  | { area: 'cron'; projectId: string; environmentKey: string; action: 'apply' | 'remove' }
+  | { area: 'firewall'; action: 'apply'; rules: FirewallRule[]; enable?: boolean }
+  | { area: 'firewall'; action: 'enable' | 'disable' }
+  | { area: 'keepLive'; path: string }
+  | ProvisionStepRequest
+  | BackupChangeRequest
+  | HeartbeatChangeRequest
+  | MonitorAccessChangeRequest
+  | ServerMaintenanceRequest
+  | MonitorWatcherChangeRequest;
+
+/**
+ * Every action a request names; a keepLive or provision job's is `apply`, an `updates` job's `install`, a `reboot`
+ * job's `reboot`, a `restart` job's `restart` and a backup's restore `restore`.
+ */
+export const SERVER_CHANGE_ACTIONS = [
+  'apply',
+  'remove',
+  'issue',
+  'install',
+  'cliDefault',
+  'start',
+  'stop',
+  'restart',
+  'enable',
+  'disable',
+  'reboot',
+  'restore', // a backup's dump into its database (2.67.0)
+] as const;
+export type ServerChangeAction = (typeof SERVER_CHANGE_ACTIONS)[number];
+
+// ── Change sets ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * What gets approved (§3.1). `hash` is SHA-256 of canonical JSON over the applet, the Server, the request, every field
+ * of every operation, the risk class and `createdAt`; deploy.changes.apply must name it. It lives in core memory until
+ * `expiresAt` (PREVIEW_TTL_MS). `context` is the Project environment when the request names one, else the Server's
+ * own tag, so team floors apply. `serverReaches` lists the hosts the Server itself will contact (apt, the PPA, Let's
+ * Encrypt). Config files hold no secret: `.env` is never a managed file.
+ */
+export interface ServerChangeSet {
+  changeSetId: string;
+  serverId: string;
+  serverName: string;
+  request: ServerChangeRequest;
+  operations: ServerOperation[];
+  riskClass: RiskClass;
+  rung: DeployRungInfo;
+  context: ApprovalContext;
+  hash: string;
+  serverReaches: string[];
+  warnings: ServerChangeWarning[];
+  createdAt: string;
+  expiresAt: string;
+}
+
+// ── Jobs ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * `waitingGuard`: a firewall change applied, and the core is proving from a fresh connection that this machine still
+ * reaches the Server before the timed revert fires. `detached`: the core lost the job; deploy.jobs.get re-attaches.
+ */
+export const SERVER_JOB_STATES = [
+  'running',
+  'waitingGuard',
+  'succeeded',
+  'failed',
+  'reverted',
+  'cancelled',
+  'detached',
+] as const;
+export type ServerJobState = (typeof SERVER_JOB_STATES)[number];
+
+/** §3.1's steps, in order; `revert` runs only after a failure or a cancel past `files`. */
+export const SERVER_JOB_STEP_IDS = [
+  'lock',
+  'verify',
+  'packages',
+  'files',
+  'validate',
+  'commands',
+  'reload',
+  'revert',
+  'guard',
+  'unlock',
+] as const;
+export type ServerJobStepId = (typeof SERVER_JOB_STEP_IDS)[number];
+
+export interface ServerJobStep {
+  id: ServerJobStepId;
+  state: DeployStepState;
+  startedAt: string | null;
+  durationMs: number | null;
+  exitCode: number | null;
+}
+
+/** One line of the Server page's Activity. `projectId` and `environmentKey` are null for a server-level job. */
+export interface ServerJobSummary {
+  jobId: string;
+  serverId: string;
+  serverName: string;
+  area: ServerArea;
+  action: ServerChangeAction;
+  projectId: string | null;
+  environmentKey: string | null;
+  state: ServerJobState;
+  startedAt: string;
+  finishedAt: string | null;
+  failedStep: ServerJobStepId | null;
+  reverted: boolean;
+}
+
+/**
+ * A whole job (deploy.jobs.get). `failedTail` is the failed step's last lines, redacted by the core; it is the
+ * server's own output, so show it, never log it. `guardDeadline` is when a firewall change's timed revert fires.
+ */
+export interface ServerJob extends ServerJobSummary {
+  steps: ServerJobStep[];
+  changeSet: ServerChangeSet;
+  error: SuiteError | null;
+  failedTail: string | null;
+  guardDeadline: string | null;
+}
+
+/** `data` of a `serverChange` timeline entry: what changed and how it ended, never the files' contents. */
+export interface ServerChangeTimelineData {
+  jobId: string;
+  server: string;
+  area: ServerArea;
+  action: ServerChangeAction;
+  files: string[];
+  outcome: 'succeeded' | 'failed' | 'reverted' | 'cancelled';
+}
+
+// ── Limits ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export const SERVER_JOBS_PAGE_MAX = 200;
+export const SERVER_JOB_OUTPUT_EVENT_MAX_BYTES = 64 * 1024;
+export const SERVER_JOB_LOG_CHUNK_MAX_BYTES = 256 * 1024;
+
+// ── Schemas ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const iso = z.string();
+const count = z.number().int().nonnegative();
+const text = (max: number) => z.string().max(max);
+const PHP_VERSION = /^\d{1,2}\.\d{1,2}$/;
+
+export const ServerAreaSchema = z.enum(SERVER_AREAS);
+export const ServerChangeActionSchema = z.enum(SERVER_CHANGE_ACTIONS);
+export const ServerJobStateSchema = z.enum(SERVER_JOB_STATES);
+export const ServerJobStepIdSchema = z.enum(SERVER_JOB_STEP_IDS);
+
+const projectEnvironment = { projectId: DeployRecordIdSchema, environmentKey: EnvironmentKeySchema };
+
+export const ServerChangeRequestSchema = z.discriminatedUnion('area', [
+  z.strictObject({ area: z.literal('site'), ...projectEnvironment, action: z.enum(['apply', 'remove']) }),
+  z.strictObject({
+    area: z.literal('tls'),
+    ...projectEnvironment,
+    action: z.enum(['issue', 'remove']),
+    email: z.email().max(254).optional(), // never stored by {brand}
+  }),
+  z.strictObject({
+    area: z.literal('php'),
+    version: z.string().regex(PHP_VERSION, "Must be a PHP version such as '8.3'"),
+    action: z.enum(['install', 'remove', 'cliDefault']),
+  }),
+  z.strictObject({
+    area: z.literal('service'),
+    service: ServerServiceIdSchema,
+    action: z.enum(['install', 'remove', 'start', 'stop', 'restart']),
+  }),
+  z.strictObject({
+    area: z.literal('workers'),
+    ...projectEnvironment,
+    action: z.enum(['apply', 'remove', 'restart']),
+  }),
+  z.strictObject({ area: z.literal('cron'), ...projectEnvironment, action: z.enum(['apply', 'remove']) }),
+  z.discriminatedUnion('action', [
+    z.strictObject({
+      area: z.literal('firewall'),
+      action: z.literal('apply'),
+      rules: z.array(FirewallRuleSchema).max(FIREWALL_RULES_MAX),
+      enable: z.boolean().optional(), // turn ufw on once the rules are in, under the same guard
+    }),
+    z.strictObject({ area: z.literal('firewall'), action: z.enum(['enable', 'disable']) }),
+  ]),
+  z.strictObject({ area: z.literal('keepLive'), path: ManagedPathSchema }),
+  ProvisionStepRequestSchema,
+  BackupChangeRequestSchema,
+  HeartbeatChangeRequestSchema,
+  MonitorAccessChangeRequestSchema,
+  UpdatesChangeRequestSchema,
+  RebootChangeRequestSchema,
+  RestartChangeRequestSchema,
+  MonitorWatcherChangeRequestSchema,
+]);
+
+export const ServerChangeSetSchema = z.object({
+  changeSetId: DeployRecordIdSchema,
+  serverId: z.string(),
+  serverName: z.string(),
+  request: ServerChangeRequestSchema,
+  operations: z.array(ServerOperationSchema).max(SERVER_OPERATIONS_MAX),
+  riskClass: RiskClassSchema,
+  rung: DeployRungInfoSchema,
+  context: ApprovalContextSchema,
+  hash: Sha256HexSchema,
+  serverReaches: z.array(text(255)).max(DEPLOY_SERVER_REACHES_MAX),
+  warnings: z.array(ServerChangeWarningSchema).max(SERVER_CHANGE_WARNINGS.length),
+  createdAt: iso,
+  expiresAt: iso,
+});
+
+export const ServerJobStepSchema = z.object({
+  id: ServerJobStepIdSchema,
+  state: DeployStepStateSchema,
+  startedAt: iso.nullable(),
+  durationMs: count.nullable(),
+  exitCode: z.number().int().nullable(),
+});
+
+/** A job id names its run folder on the Server, as a deploy id does. */
+export const ServerJobIdSchema = DeployIdSchema;
+
+export const ServerJobSummarySchema = z.object({
+  jobId: ServerJobIdSchema,
+  serverId: z.string(),
+  serverName: z.string(),
+  area: ServerAreaSchema,
+  action: ServerChangeActionSchema,
+  projectId: z.string().nullable(),
+  environmentKey: z.string().nullable(),
+  state: ServerJobStateSchema,
+  startedAt: iso,
+  finishedAt: iso.nullable(),
+  failedStep: ServerJobStepIdSchema.nullable(),
+  reverted: z.boolean(),
+});
+
+export const ServerJobSchema = z.object({
+  ...ServerJobSummarySchema.shape,
+  steps: z.array(ServerJobStepSchema).max(SERVER_JOB_STEP_IDS.length),
+  changeSet: ServerChangeSetSchema,
+  error: SuiteErrorSchema.nullable(),
+  failedTail: utf8Text(DEPLOY_FAILED_TAIL_MAX_BYTES, 'A failed step tail').nullable(),
+  guardDeadline: iso.nullable(),
+});
+
+export const ServerChangeTimelineDataSchema = z.object({
+  jobId: ServerJobIdSchema,
+  server: z.string(),
+  area: ServerAreaSchema,
+  action: ServerChangeActionSchema,
+  files: z.array(z.string().max(1024)).max(SERVER_OPERATIONS_MAX),
+  outcome: z.enum(['succeeded', 'failed', 'reverted', 'cancelled']),
+});

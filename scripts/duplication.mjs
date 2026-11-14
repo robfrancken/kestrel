@@ -70,6 +70,12 @@ export const ISOLATED = [
       'frozen contract package (02-contracts §12), so it moves there in a contract PR',
   },
   {
+    folders: ['packages/driver-duckdb/src', 'packages/driver-postgres/src'],
+    reason:
+      "DuckDB's SQL follows Postgres's for browsing and row changes, and drivers may not import each other " +
+      '(WP 5.4 plan §2.9), as with MySQL and Postgres above',
+  },
+  {
     folders: ['apps/desktop/src/main', 'packages/core/src'],
     reason:
       "the main-process logger mirrors the core's: the main bundle doesn't load @suite/core, whose only entry is " +

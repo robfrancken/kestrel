@@ -3,6 +3,8 @@ import { toSuiteError, type SuiteError } from '@suite/contracts';
 import { History } from '@lucide/vue';
 import {
   CommonButton,
+  CommonCard,
+  CommonNotice,
   CommonResizableHandle,
   CommonResizablePanel,
   CommonResizablePanelGroup,
@@ -19,21 +21,20 @@ import { lensMarksOf, useSlowMs } from '../composables/lens';
 import { useLint } from '../composables/lint';
 import { dryRunTab } from '../composables/run';
 import { TAB_ACTIONS } from '../composables/tab-actions';
-import { folderName, targetKey } from '../composables/target';
 import { useTargetFacts } from '../composables/target-facts';
 import { useHistoryStore } from '../stores/history';
 import { storedRun, useRunsStore, type RunRecord } from '../stores/runs';
 import { refKey, useScratchpadsStore } from '../stores/scratchpads';
 import type { WorkbenchTab } from '../stores/tabs';
-import { sameTarget, useTargetsStore, type TargetChoice } from '../stores/targets';
+import { sameTarget, useTargetsStore } from '../stores/targets';
 import { PhpEditor, type LensMark } from './PhpEditor';
 import HistoryPanel from './HistoryPanel.vue';
 import OutputPanel from './OutputPanel.vue';
 import RunDiffView from './RunDiffView.vue';
-import StatusLine from './StatusLine.vue';
-import Toolbar from './Toolbar.vue';
+import ScratchpadHeader from './ScratchpadHeader.vue';
 
-// A scratchpad's tab (run-code design §6): the toolbar, the PHP editor beside the run's output, and the status line.
+// A scratchpad's tab (run-code design §6; UI design pass v2, board "ComRun"): the header, then the PHP editor in a card
+// above the run's result card, which starts with how the run ended (the status line).
 // A shared scratchpad says it saves only on request. Query-lens design §3.1, §5.6 and amendment 5: the editor shows the
 // lint's findings and the latest run's lens; a Write the environment refuses without a dry run says so here. §6.1–§6.2:
 // the History panel beside the output, a stored run shown read-only in the output, and the comparison of two runs.
@@ -45,14 +46,11 @@ const targets = useTargetsStore();
 const runs = useRunsStore();
 const failure = shallowRef<SuiteError | null>(null);
 
-watch(
-  () => refKey(props.tab.ref),
-  () => {
-    failure.value = null;
-    scratchpads.load(props.tab.ref).catch((error: unknown) => (failure.value = toSuiteError(error)));
-  },
-  { immediate: true },
-);
+function load(): void {
+  failure.value = null;
+  scratchpads.load(props.tab.ref).catch((error: unknown) => (failure.value = toSuiteError(error)));
+}
+watch(() => refKey(props.tab.ref), load, { immediate: true });
 
 const facts = useTargetFacts(() => props.tab);
 const text = computed(() => scratchpads.text(props.tab.ref));
@@ -119,7 +117,10 @@ const lensMarks = computed<readonly LensMark[]>(() =>
   current.value ? lensMarksOf(current.value, slowMs.value) : [],
 );
 
-/** The core refused the last Write here: it needs a dry run first (the safety ladder's preview rung). */
+/**
+ * The core refused the last Write here (it needs a dry run first: the safety ladder's preview rung), or the last run
+ * here couldn't start.
+ */
 const refusal = computed(() => {
   const found = runs.refusal(props.tab.id);
   return found && sameTarget(found.target, facts.target.value) ? found : null;
@@ -133,43 +134,34 @@ provide(TAB_ACTIONS, {
   dryRun: () => void dryRunTab(props.tab),
 });
 
-function describe(target: TargetChoice): string {
-  if (target.kind === 'folder') return folderName(target.path);
-  if (target.kind === 'none') return t('code.target.none');
-  if (targetKey(target) === targetKey(facts.target.value) && facts.environment.value)
-    return facts.environment.value.name;
-  return target.environmentKey;
-}
-const targetLabel = computed(() => (record.value ? describe(record.value.target) : ''));
-
 function close(): void {
   void shell.commands.execute('code.closeTab', { tabId: props.tab.id }).catch(() => undefined);
 }
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col" data-testid="code.scratchpad">
-    <div
-      v-if="tab.ref.source === 'shared'"
-      class="bg-surface-2 text-text-2 border-line border-b px-3 py-1 text-xs"
-      role="status"
-      data-testid="code.scratchpad.readOnly"
-    >
-      {{ t('code.scratchpad.sharedBanner') }}
-    </div>
-    <div v-if="failure" class="grid gap-2 p-3" data-testid="code.scratchpad.loadFailed">
+  <div
+    class="mx-auto flex h-full min-h-0 w-full max-w-[980px] flex-col gap-5 px-4 pt-7 pb-6 @xl:px-8"
+    data-testid="code.scratchpad"
+  >
+    <div v-if="failure" class="grid gap-2" data-testid="code.scratchpad.loadFailed">
       <ErrorBlock :error="failure" :title="t('code.error.load')" />
-      <CommonButton
-        variant="outline"
-        size="sm"
-        class="justify-self-start"
-        data-testid="code.scratchpad.loadFailed.close"
-        @click="close"
-        >{{ t('code.tabs.close') }}</CommonButton
-      >
+      <span class="flex gap-2">
+        <CommonButton size="sm" data-testid="code.scratchpad.loadFailed.retry" @click="load">{{
+          t('code.scratchpad.retry')
+        }}</CommonButton>
+        <CommonButton
+          variant="outline"
+          size="sm"
+          class="justify-self-start"
+          data-testid="code.scratchpad.loadFailed.close"
+          @click="close"
+          >{{ t('code.tabs.close') }}</CommonButton
+        >
+      </span>
     </div>
     <template v-else>
-      <Toolbar
+      <ScratchpadHeader
         :tab="tab"
         :target="facts.target.value"
         :project="facts.project.value"
@@ -180,11 +172,11 @@ function close(): void {
         :levels="facts.levels.value"
         :is-protected="facts.isProtected.value"
         :findings="findings"
-      >
-      </Toolbar>
-      <CommonResizablePanelGroup direction="horizontal" class="min-h-0 flex-1" data-testid="code.split">
-        <CommonResizablePanel :default-size="55" :min-size="20">
-          <div class="h-full min-h-0" data-testid="code.scratchpad.editor">
+        :laravel="facts.laravel.value"
+      />
+      <CommonResizablePanelGroup direction="vertical" class="min-h-0 flex-1" data-testid="code.split">
+        <CommonResizablePanel :default-size="45" :min-size="15">
+          <CommonCard class="h-full min-h-0 gap-0 overflow-hidden py-2" data-testid="code.scratchpad.editor">
             <PhpEditor
               v-if="text !== undefined"
               ref="editor"
@@ -197,12 +189,12 @@ function close(): void {
               :label="t('code.editor.label', { name: tab.title })"
               @update:model-value="scratchpads.editCode(tab.ref, $event)"
             />
-          </div>
+          </CommonCard>
         </CommonResizablePanel>
-        <CommonResizableHandle with-handle data-testid="code.split.handle" />
+        <CommonResizableHandle class="my-2.5 bg-transparent" data-testid="code.split.handle" />
         <CommonResizablePanel :min-size="20">
-          <div class="border-line flex h-full min-h-0 border-l" data-testid="code.output">
-            <div class="flex min-w-0 flex-1 flex-col">
+          <div class="flex h-full min-h-0 gap-3" data-testid="code.output">
+            <div class="flex min-w-0 flex-1 flex-col gap-3">
               <RunDiffView
                 v-if="comparing"
                 :key="comparing"
@@ -213,7 +205,7 @@ function close(): void {
               <template v-else>
                 <div
                   v-if="viewed"
-                  class="bg-surface-1 text-text-2 border-line flex shrink-0 items-center gap-2 border-b px-3 py-1 text-xs"
+                  class="text-text-2 flex shrink-0 items-center gap-2 text-xs"
                   role="status"
                   data-testid="code.history.viewing"
                 >
@@ -230,31 +222,37 @@ function close(): void {
                     >{{ t('code.history.latest') }}</CommonButton
                   >
                 </div>
-                <div
+                <CommonNotice
                   v-if="refusal"
-                  class="bg-warning-soft text-text border-line flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-xs"
-                  role="alert"
+                  :tone="refusal.reason === 'failed' ? 'failed' : 'needsYou'"
+                  class="shrink-0"
                   data-testid="code.refusal"
                 >
-                  <span class="min-w-0 flex-1">{{
-                    t(
-                      facts.laravel.value === false
-                        ? 'code.refusal.previewRequiredPlain'
-                        : 'code.refusal.previewRequired',
-                    )
-                  }}</span>
-                  <CommonButton
-                    v-if="facts.laravel.value !== false"
-                    variant="outline"
-                    size="xs"
-                    class="shrink-0"
-                    data-testid="code.refusal.dryRun"
-                    @click="dryRunTab(tab)"
-                    >{{ t('code.level.dryRun') }}</CommonButton
-                  >
-                </div>
+                  {{
+                    refusal.reason === 'failed'
+                      ? refusal.text
+                      : t(
+                          facts.laravel.value === false
+                            ? 'code.refusal.previewRequiredPlain'
+                            : 'code.refusal.previewRequired',
+                        )
+                  }}
+                  <template v-if="refusal.reason !== 'failed' && facts.laravel.value !== false" #action>
+                    <CommonButton
+                      variant="secondary"
+                      size="sm"
+                      data-testid="code.refusal.dryRun"
+                      @click="dryRunTab(tab)"
+                      >{{ t('code.level.dryRun') }}</CommonButton
+                    >
+                  </template>
+                </CommonNotice>
                 <div class="min-h-0 flex-1">
-                  <OutputPanel :record="record" :environment="facts.environment.value">
+                  <OutputPanel
+                    :record="record"
+                    :environment="facts.environment.value"
+                    :starting="runs.starting(tab.id)"
+                  >
                     <template #actions>
                       <CommonButton
                         variant="ghost"
@@ -271,7 +269,6 @@ function close(): void {
                   </OutputPanel>
                 </div>
               </template>
-              <StatusLine :record="record" :starting="runs.starting(tab.id)" :target-label="targetLabel" />
             </div>
             <HistoryPanel
               v-if="historyOpen"

@@ -1,0 +1,233 @@
+#!/usr/bin/env node
+// A fake AWS CLI v2 for the WP 5.19 tests (plan §3.11). Commands:
+//   --version                                  aws-cli/<FAKE_CLOUD_AWS_VERSION, default 2.17.43> …
+//   ssm start-session --target=… --document-name=AWS-StartPortForwardingSessionToRemoteHost --parameters=<json>
+//       [--profile=…] [--region=…]             checks its argv, then runs `session-manager-plugin` found BY NAME on its
+//                                              own PATH, as the real CLI does, with the StartSession response in
+//                                              AWS_SSM_START_SESSION_RESPONSE; exits with the plugin's code
+//   rds generate-db-auth-token --hostname=… --port=… --username=… [--region=…] [--profile=…]
+//                                              prints a token with X-Amz-Date now and X-Amz-Expires FAKE_CLOUD_TTL
+//                                              (default 900); FAKE_CLOUD_TOKEN=<value> prints that fixed token instead
+//   redshift get-cluster-credentials-with-iam --cluster-identifier=… [--db-name=…] --output=json [--region=…] [--profile=…]
+//   redshift-serverless get-credentials --workgroup-name=… [--db-name=…] --output=json [--region=…] [--profile=…]
+//                                              (B10) prints the credentials' JSON, a cluster's PascalCase, Serverless'
+//                                              camelCase: DbUser FAKE_CLOUD_DB_USER (default IAM:ada), a random
+//                                              password and an Expiration FAKE_CLOUD_TTL seconds ahead (default 900);
+//                                              FAKE_CLOUD_OUTPUT=<text> prints that instead
+//   configure list-profiles                    FAKE_CLOUD_PROFILES (comma-separated; default default,dev,prod-sso)
+//   configure get region [--profile=…]         FAKE_CLOUD_REGION (default eu-west-1; empty: exit 1, as when unset)
+// Knobs: FAKE_CLOUD_ECHO=1 writes AWS_SECRET_ACCESS_KEY (and the token) to stderr; FAKE_CLOUD_FAIL=<reason> prints the
+// real CLI's message for that reason (plan §3.9) and exits 254; the rest are in ../fake-cloud.mjs.
+
+import { accessSync, constants } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import path from 'node:path';
+
+import { die, env, failIfAsked, parse, setup } from '../fake-cloud.mjs';
+
+const args = setup('aws');
+const { flags, positional } = parse(args);
+const [service, command, sub] = positional;
+const profile = typeof flags.profile === 'string' ? flags.profile : 'default';
+
+const TARGET = 'i-0123456789abcdef0';
+const MESSAGES = {
+  signInExpired: 'Error when retrieving token from sso: Token has expired and refresh failed',
+  noCredentials: 'Unable to locate credentials. You can configure credentials by running "aws configure".',
+  profileMissing: `The config profile (${profile}) could not be found`,
+  regionMissing: 'You must specify a region. You can also configure your region by running "aws configure".',
+  denied:
+    '\nAn error occurred (AccessDeniedException) when calling the StartSession operation: User: ' +
+    'arn:aws:iam::123456789012:user/ada is not authorized to perform: ssm:StartSession on resource: ' +
+    `arn:aws:ec2:eu-west-1:123456789012:instance/${TARGET} because no identity-based policy allows the ` +
+    'ssm:StartSession action',
+  targetUnreachable: `\nAn error occurred (TargetNotConnected) when calling the StartSession operation: ${TARGET} is not connected.`,
+  targetNotFound:
+    '\nAn error occurred (InvalidTarget) when calling the StartSession operation: Invalid target',
+  // Review of #494, L1: a region with no endpoint, and keys that are wrong or expired.
+  unknownRegion: '\nCould not connect to the endpoint URL: "https://ssm.eu-west-9.amazonaws.com/"',
+  badKey:
+    '\nAn error occurred (UnrecognizedClientException) when calling the StartSession operation: ' +
+    'The security token included in the request is invalid.',
+  badSignature:
+    '\nAn error occurred (InvalidSignatureException) when calling the StartSession operation: ' +
+    'The request signature we calculated does not match the signature you provided.',
+  signatureMismatch:
+    '\nAn error occurred (SignatureDoesNotMatch) when calling the StartSession operation: ' +
+    'The request signature we calculated does not match the signature you provided.',
+  expiredToken:
+    '\nAn error occurred (ExpiredTokenException) when calling the StartSession operation: ' +
+    'The security token included in the request is expired',
+  toolMissing:
+    '\nSessionManagerPlugin is not found. Please refer to SessionManager Documentation here: ' +
+    'http://docs.aws.amazon.com/console/systems-manager/session-manager-plugin-not-found\n',
+};
+
+const usage = (message) =>
+  die(
+    'usage: aws [options] <command> <subcommand> [<subcommand> ...] [parameters]\n' +
+      'To see help text, you can run:\n\n  aws help\n  aws <command> help\n  aws <command> <subcommand> help\n\n' +
+      `aws: error: ${message}`,
+    252,
+  );
+
+/** Every argument after the command is a `--name=value` flag among `known`. */
+function onlyFlags(known, from) {
+  for (const arg of args.slice(from)) {
+    const name = /^--([a-z-]+)=/.exec(arg)?.[1];
+    if (!name || !known.includes(name)) usage(`unexpected argument: ${arg}`);
+  }
+}
+
+function region() {
+  const value =
+    flags.region ?? env.AWS_REGION ?? env.AWS_DEFAULT_REGION ?? env.FAKE_CLOUD_REGION ?? 'eu-west-1';
+  if (typeof value !== 'string' || value === '') die(MESSAGES.regionMissing, 253);
+  return value;
+}
+
+function echo(extra = '') {
+  if (env.FAKE_CLOUD_ECHO === '1')
+    process.stderr.write(
+      `debug: secret ${env.AWS_SECRET_ACCESS_KEY ?? '(none)'}${extra ? ` token ${extra}` : ''}\n`,
+    );
+}
+
+/** The first executable `name` on this process's own PATH: how the real CLI finds the plugin. */
+function onPath(name) {
+  for (const dir of (env.PATH ?? '').split(path.delimiter)) {
+    if (!dir) continue;
+    const file = path.join(dir, name);
+    try {
+      accessSync(file, constants.X_OK);
+      return file;
+    } catch {
+      // next folder
+    }
+  }
+  return null;
+}
+
+function startSession() {
+  onlyFlags(['target', 'document-name', 'parameters', 'profile', 'region'], 2);
+  if (typeof flags.target !== 'string') usage('the following arguments are required: --target');
+  if (flags['document-name'] !== 'AWS-StartPortForwardingSessionToRemoteHost')
+    usage('unexpected --document-name');
+  let parameters;
+  try {
+    parameters = JSON.parse(String(flags.parameters));
+  } catch {
+    usage('--parameters is not JSON');
+  }
+  for (const key of ['host', 'portNumber', 'localPortNumber'])
+    if (!Array.isArray(parameters[key]) || parameters[key].length !== 1) usage(`--parameters needs ${key}`);
+  failIfAsked('start-session', MESSAGES, 254);
+  echo();
+  const where = region();
+  const plugin = onPath('session-manager-plugin');
+  if (plugin === null) die(MESSAGES.toolMissing, 255);
+  const sessionId = `ada-${randomBytes(8).toString('hex')}`;
+  const response = JSON.stringify({
+    SessionId: sessionId,
+    TokenValue: `fake-session-token-${randomBytes(16).toString('hex')}`,
+    StreamUrl: `wss://ssmmessages.${where}.amazonaws.com/v1/data-channel/${sessionId}`,
+  });
+  const child = spawn(
+    plugin,
+    [
+      'AWS_SSM_START_SESSION_RESPONSE',
+      where,
+      'StartSession',
+      profile,
+      JSON.stringify({ Target: flags.target, DocumentName: flags['document-name'], Parameters: parameters }),
+      `https://ssm.${where}.amazonaws.com`,
+    ],
+    { stdio: 'inherit', env: { ...env, AWS_SSM_START_SESSION_RESPONSE: response } },
+  );
+  for (const signal of ['SIGINT', 'SIGTERM'])
+    process.on(signal, () => {
+      if (
+        signal === 'SIGTERM' &&
+        (args.includes('--ignore-sigterm') || env.FAKE_CLOUD_IGNORE_SIGTERM === '1')
+      )
+        return;
+      child.kill(signal);
+    });
+  child.on('exit', (code, signal) => process.exit(code ?? (signal ? 1 : 0)));
+}
+
+/** An RDS IAM token, shaped like the real presigned URL. */
+function authToken() {
+  onlyFlags(['hostname', 'port', 'username', 'region', 'profile'], 2);
+  for (const name of ['hostname', 'port', 'username'])
+    if (typeof flags[name] !== 'string') usage(`the following arguments are required: --${name}`);
+  failIfAsked('generate-db-auth-token', MESSAGES, 254);
+  const where = region();
+  let token = env.FAKE_CLOUD_TOKEN;
+  if (!token) {
+    const date = new Date()
+      .toISOString()
+      .replace(/[-:]/g, '')
+      .replace(/\.\d+Z$/, 'Z');
+    const query = new URLSearchParams({
+      Action: 'connect',
+      DBUser: flags.username,
+      'X-Amz-Algorithm': 'AWS4-HMAC-SHA256',
+      'X-Amz-Credential': `ASIAFAKEKEY0EXAMPLE/${date.slice(0, 8)}/${where}/rds-db/aws4_request`,
+      'X-Amz-Date': date,
+      'X-Amz-Expires': env.FAKE_CLOUD_TTL ?? '900',
+      'X-Amz-SignedHeaders': 'host',
+      'X-Amz-Security-Token': randomBytes(48).toString('base64'),
+      'X-Amz-Signature': randomBytes(32).toString('hex'),
+    });
+    token = `${flags.hostname}:${flags.port}/?${query}`;
+  }
+  echo(token);
+  process.stdout.write(`${token}\n`);
+}
+
+/** Redshift's temporary credentials (B10), as either command answers them. */
+function redshiftCredentials(name, pascal) {
+  onlyFlags([name, 'db-name', 'output', 'region', 'profile'], 2);
+  if (typeof flags[name] !== 'string') usage(`the following arguments are required: --${name}`);
+  failIfAsked(pascal ? 'get-cluster-credentials-with-iam' : 'get-credentials', MESSAGES, 254);
+  region();
+  if (env.FAKE_CLOUD_OUTPUT !== undefined) {
+    process.stdout.write(env.FAKE_CLOUD_OUTPUT);
+    return;
+  }
+  const expires = new Date(Date.now() + Number(env.FAKE_CLOUD_TTL ?? '900') * 1000).toISOString();
+  const user = env.FAKE_CLOUD_DB_USER ?? 'IAM:ada';
+  const password = randomBytes(24).toString('base64');
+  echo(password);
+  const answer = pascal
+    ? { DbUser: user, DbPassword: password, Expiration: expires, NextRefreshTime: expires }
+    : { dbUser: user, dbPassword: password, expiration: expires, nextRefreshTime: expires };
+  process.stdout.write(`${JSON.stringify(answer, null, 4)}\n`);
+}
+
+if (args[0] === '--version') {
+  process.stdout.write(
+    `aws-cli/${env.FAKE_CLOUD_AWS_VERSION ?? '2.17.43'} Python/3.12.6 Darwin/24.0.0 exe/arm64\n`,
+  );
+} else if (service === 'ssm' && command === 'start-session') {
+  startSession();
+} else if (service === 'rds' && command === 'generate-db-auth-token') {
+  authToken();
+} else if (service === 'redshift' && command === 'get-cluster-credentials-with-iam') {
+  redshiftCredentials('cluster-identifier', true);
+} else if (service === 'redshift-serverless' && command === 'get-credentials') {
+  redshiftCredentials('workgroup-name', false);
+} else if (service === 'configure' && command === 'list-profiles') {
+  failIfAsked('list-profiles', MESSAGES, 254);
+  const profiles = (env.FAKE_CLOUD_PROFILES ?? 'default,dev,prod-sso').split(',').filter(Boolean);
+  process.stdout.write(profiles.map((name) => `${name}\n`).join(''));
+} else if (service === 'configure' && command === 'get' && sub === 'region') {
+  failIfAsked('get-region', MESSAGES, 254);
+  const value = env.FAKE_CLOUD_REGION ?? 'eu-west-1';
+  if (value === '') process.exit(1);
+  process.stdout.write(`${value}\n`);
+} else {
+  usage(`argument command: Invalid choice: ${positional.join(' ')}`);
+}

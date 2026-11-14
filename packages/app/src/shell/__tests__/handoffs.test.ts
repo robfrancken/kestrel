@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { PROJECT_IDS } from '@suite/mock-core/testing';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import databaseApplet from '#app/applets/database/applet';
 import { buildRegistry } from '../registry';
@@ -138,5 +139,140 @@ describe('hand-offs bound to the catalogue', () => {
       expect.objectContaining({ code: 'INTERNAL' }),
     );
     expect(build({})).not.toThrow();
+  });
+});
+
+// A link's Open runs its first hand-off, so a target's own applet's come first, whatever order the features registered
+// them in (B7: the database applet's "from .env" acts on a site, after the sites applet's own).
+describe('the hand-offs for a link', () => {
+  it('lists the target’s own applet’s first, then the others’, each in the order registered', async () => {
+    const acting = defineFeature({
+      id: 'acting',
+      commands: [
+        {
+          id: 'database.fromThing',
+          title: 'labs.run',
+          handoff: { kinds: [{ applet: 'labs', kind: 'thing' }] },
+          run: () => undefined,
+        },
+        {
+          id: 'labs.openThing',
+          title: 'labs.run',
+          handoff: { kinds: [{ applet: 'labs', kind: 'thing' }] },
+          run: () => undefined,
+        },
+        {
+          id: 'labs.editThing',
+          title: 'labs.run',
+          handoff: { kinds: [{ applet: 'labs', kind: 'thing' }] },
+          run: () => undefined,
+        },
+      ],
+    });
+    app = await mountTestApp({
+      applets: [databaseApplet, labsApplet],
+      features: [labsFeature, acting],
+      catalogs: [labsCatalog],
+    });
+    expect(app.shell.commands.handoffsFor({ applet: 'labs', kind: 'thing' }).map((c) => c.id)).toEqual([
+      'labs.openThing',
+      'labs.editThing',
+      'database.fromThing',
+    ]);
+  });
+});
+
+// UI design pass principle 9 (UI-19): a Project is a workspace, so a hand-off for another Project's thing switches the
+// window to that Project first, whoever ran it (a link, Search, another applet); one for the window's own Project, or
+// with the Projects lab off, just runs. The Project is where the thing lives: its applet's answer when it has one, else
+// the envelope's; one that isn't there leaves the window where it is.
+describe('a hand-off for another Project', () => {
+  const order: string[] = [];
+  /** What labs.openWhere's applet says about where its thing lives. */
+  let where: () => Promise<string | null | undefined> = () => Promise.resolve(undefined);
+  const switching = defineFeature({
+    id: 'switching',
+    commands: [
+      {
+        id: 'projects.switch',
+        title: 'labs.run',
+        palette: false,
+        run: (args) => void order.push(`switch:${String((args as { projectId: string | null }).projectId)}`),
+      },
+      {
+        id: 'labs.openThing',
+        title: 'labs.run',
+        handoff: { kinds: [{ applet: 'labs', kind: 'thing' }] },
+        run: (args) => void order.push(`run:${(args as HandoffArgs).projectId}`),
+      },
+      {
+        id: 'labs.openWhere',
+        title: 'labs.run',
+        handoff: { kinds: [{ applet: 'labs', kind: 'thing' }], projectOf: () => where() },
+        run: (args) => void order.push(`run:${(args as HandoffArgs).projectId}`),
+      },
+    ],
+  });
+  const envelope = (projectId: string) => ({
+    projectId,
+    environmentKey: 'local',
+    targetId: 't1',
+    payload: {},
+  });
+  const mountSwitching = (settings: { 'labs.projects'?: boolean } = {}) =>
+    mountTestApp({
+      applets: [databaseApplet, labsApplet],
+      features: [labsFeature, switching],
+      catalogs: [labsCatalog],
+      scenario: 'projects',
+      settings,
+    });
+
+  it('switches the window to it first, then runs', async () => {
+    order.length = 0;
+    app = await mountSwitching();
+    await app.shell.featureContext.commands.execute('labs.openThing', envelope(PROJECT_IDS.shop));
+    expect(order).toEqual([`switch:${PROJECT_IDS.shop}`, `run:${PROJECT_IDS.shop}`]);
+  });
+
+  it('just runs for the window’s own Project, or with the Projects lab off', async () => {
+    order.length = 0;
+    app = await mountSwitching();
+    app.shell.workspace.setActiveProject({ projectId: PROJECT_IDS.shop, environmentKey: 'local' });
+    await app.shell.featureContext.commands.execute('labs.openThing', envelope(PROJECT_IDS.shop));
+    expect(order).toEqual([`run:${PROJECT_IDS.shop}`]);
+    app.unmount();
+
+    order.length = 0;
+    app = await mountSwitching({ 'labs.projects': false });
+    await app.shell.featureContext.commands.execute('labs.openThing', envelope(PROJECT_IDS.broken));
+    expect(order).toEqual([`run:${PROJECT_IDS.broken}`]);
+  });
+
+  it('stays, and says nothing, for a Project that isn’t there', async () => {
+    order.length = 0;
+    app = await mountSwitching();
+    app.shell.workspace.setActiveProject({ projectId: PROJECT_IDS.shop, environmentKey: 'local' });
+    const toast = vi.spyOn(app.shell.toasts, 'show');
+    await app.shell.featureContext.commands.execute('labs.openThing', envelope('gone'));
+    expect(order).toEqual(['run:gone']);
+    expect(app.shell.workspace.activeProject?.projectId).toBe(PROJECT_IDS.shop);
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('goes where the applet says its thing lives, No project among them, else by the envelope', async () => {
+    order.length = 0;
+    app = await mountSwitching();
+    app.shell.workspace.setActiveProject({ projectId: PROJECT_IDS.shop, environmentKey: 'local' });
+    where = () => Promise.resolve(null);
+    await app.shell.featureContext.commands.execute('labs.openWhere', envelope(PROJECT_IDS.shop));
+    expect(order).toEqual(['switch:null', `run:${PROJECT_IDS.shop}`]);
+
+    // An applet that can't tell leaves it to the envelope.
+    order.length = 0;
+    where = () => Promise.reject(new Error('NOT_FOUND'));
+    await app.shell.featureContext.commands.execute('labs.openWhere', envelope(PROJECT_IDS.broken));
+    expect(order).toEqual([`switch:${PROJECT_IDS.broken}`, `run:${PROJECT_IDS.broken}`]);
+    where = () => Promise.resolve(undefined);
   });
 });

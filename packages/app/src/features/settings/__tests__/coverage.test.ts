@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { mountTestApp, type TestApp } from '#app/shell/__tests__/harness';
 import { discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
-import { byTestId, openSettings, resetDocument, settle, waitFor } from './helpers';
+import { byTestId, openFolds, openSettings, resetDocument, settle, waitFor } from './helpers';
 
 // WP 2.7 acceptance criterion 1: every key in the settings schema (02 §11) is editable from some section. The app
 // runs with the features that exist (discovery), so sections from WP 2.5 and 2.6 count as soon as they merge.
@@ -13,6 +13,33 @@ const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
   'labs.projects': 'on by default since C1b and still listed in no section: no toggle for the Projects UI',
   'protection.confirmTags':
     'retired by 11.3 (suite principles F3), migrated into safety.ladder; kept so old settings files load',
+  'monitor.focusedSeconds':
+    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
+  'monitor.backgroundMinutes':
+    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
+  'monitor.concurrency':
+    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
+  'monitor.maxSessions':
+    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
+  'monitor.logs.retentionDays':
+    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
+  'monitor.logs.maxMiB':
+    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
+  'monitor.logs.accessLines':
+    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
+  'monitor.notifications.perServerPerHour':
+    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
+  'monitor.rules': 'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
+  'monitor.vulnerabilityData':
+    'the monitor applet’s Phase 2 settings arrive with WP 16.15 (monitor applet design §5.4)',
+  'monitor.endOfLifeData':
+    'the monitor applet’s Phase 2 settings arrive with WP 16.15 (monitor applet design §5.4)',
+  'monitor.vulns.source':
+    'the monitor applet’s Phase 2 settings arrive with WP 16.15 (monitor applet design §5.4)',
+  'monitor.vulns.osFixableOnly':
+    'the monitor applet’s Phase 2 settings arrive with WP 16.15 (monitor applet design §5.4)',
+  'monitor.vulns.alertDev':
+    'the monitor applet’s Phase 2 settings arrive with WP 16.15 (monitor applet design §5.4)',
 };
 
 // Each section loads lazily: in a busy full run that takes longer than the harness's 2 s wait. (The helpers set the
@@ -27,8 +54,9 @@ afterEach(() => {
 });
 
 describe('settings coverage', () => {
-  // Mounts the whole app and visits every section: seconds on a loaded machine, so more than the default 5 s.
-  it('renders a control for every setting key, except the allowed gaps', { timeout: 20_000 }, async () => {
+  // Mounts the whole app and visits every section: about 20 s alone on a loaded machine (2026-11-14), so about three
+  // times that.
+  it('renders a control for every setting key, except the allowed gaps', { timeout: 60_000 }, async () => {
     app = await mountTestApp({ features: discoverFeatures(), catalogs: discoverFeatureLocales() });
     await openSettings(app);
     const rendered = new Set<string>();
@@ -37,15 +65,15 @@ describe('settings coverage', () => {
       (s) => s.when?.(app?.shell.settings.settings ?? defaultSettings()) ?? true,
     );
     for (const section of listed) {
-      byTestId(`settings.sections.${section.id}`)?.click();
+      await app.shell.commands.execute('settings.open', { section: section.id });
       await waitFor(`settings.section.${section.id}`, WAIT_MS);
-      // Custom sections load lazily: give each time to render the keys it declares.
+      // Custom sections load lazily: give each time to render the keys it declares, folded ones included.
       const started = Date.now();
       while (
         Date.now() - started < WAIT_MS &&
         !(section.keys ?? []).every((key) => document.querySelector(`[data-setting-key="${key}"]`))
       )
-        await settle(10);
+        await openFolds();
       for (const el of document.querySelectorAll<HTMLElement>('[data-setting-key]'))
         rendered.add(el.dataset['settingKey'] ?? '');
     }

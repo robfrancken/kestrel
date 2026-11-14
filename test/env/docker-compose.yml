@@ -31,7 +31,7 @@ x-mariadb: &mariadb
 
 x-bastion: &bastion
   build: ./ssh
-  image: suite-test-bastion:1
+  image: suite-test-bastion:2
   environment:
     SUITE_SSH_USER: ${SUITE_SSH_USER}
     SUITE_SSH_PASSWORD: ${SUITE_SSH_PASSWORD}
@@ -112,6 +112,36 @@ services:
     ports: ['127.0.0.1:33118:3306']
     networks: [public]
 
+  # SQL Server 2022 (WP 5.3), Developer edition. Its image is amd64 only, so on Apple Silicon it runs under Docker
+  # Desktop's Rosetta emulation. It is in a profile of its own: `pnpm test:env:up` starts it and waits for it after the
+  # others, so one that doesn't start fails only its own checks. TLS uses the test CA's server certificate, named in
+  # the mssql.conf init.sh writes; encryption stays optional, so a client may connect without it.
+  mssql2022:
+    profiles: [mssql]
+    image: mcr.microsoft.com/mssql/server:2022-CU27-GDR1-ubuntu-22.04
+    platform: linux/amd64
+    environment:
+      ACCEPT_EULA: 'Y'
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${SUITE_MSSQL_PASSWORD}
+      MSSQL_MEMORY_LIMIT_MB: 2048
+    ports: ['127.0.0.1:31433:1433']
+    volumes:
+      - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/mssql/mssql.conf:/var/opt/mssql/mssql.conf:ro
+      - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/tls/server.crt:/var/opt/mssql/tls/server.crt:ro
+      - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/tls/server.key:/var/opt/mssql/tls/server.key:ro
+    healthcheck:
+      # The container's own password ($$ keeps compose from writing it into the check), through SQLCMDPASSWORD, so it
+      # is on no command line. -C trusts the server's certificate: the image doesn't know the test CA.
+      test:
+        - CMD-SHELL
+        - SQLCMDPASSWORD="$$MSSQL_SA_PASSWORD" /opt/mssql-tools18/bin/sqlcmd -C -S 127.0.0.1 -U sa -b -Q "SELECT 1" >/dev/null
+      interval: 5s
+      timeout: 10s
+      retries: 60
+      start_period: 30s
+    networks: [public]
+
   bastion-a:
     <<: *bastion
     hostname: bastion-a
@@ -134,7 +164,7 @@ services:
     build:
       context: ../../packages/core/test/code/fixtures/laravel
       dockerfile: ../../../../../../test/env/php-app/Dockerfile
-    image: suite-test-php-app:2
+    image: suite-test-php-app:3
     hostname: php-app
     environment:
       SUITE_SSH_USER: ${SUITE_SSH_USER}
@@ -150,6 +180,139 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+
+  # The Server page's change sets (deploy Phase 2 plan PR 17): Ubuntu 24.04 with nginx, PHP 8.3-FPM, Supervisor and
+  # cron under supervisord, passwordless sudo for the SSH user, and git, curl and Composer, so it is a deploy target
+  # beside php-app. It shares php-app's sshd config. Port 80 stays inside: tests ask nginx from the container itself.
+  # The monitor applet's reads (monitor applet design §6) add the monitor app on port 8080, also inside only, the
+  # read-only login suite-ro (the same keys), and a local apt repository with one pending security update.
+  server-lab:
+    build: ./server-lab
+    image: suite-test-server-lab:3
+    hostname: server-lab
+    environment:
+      SUITE_SSH_USER: ${SUITE_SSH_USER}
+      SUITE_SSH_PASSWORD: ${SUITE_SSH_PASSWORD}
+    ports: ['127.0.0.1:22024:22']
+    volumes:
+      - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/hostkeys/server-lab:/run/hostkeys-src:ro
+      - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/ssh/authorized_keys:/run/authorized-keys-src:ro
+      - ./php-app/sshd_config:/run/sshd-src/sshd_config:ro
+    networks: [public]
+    healthcheck:
+      test: ['CMD-SHELL', 'pgrep -x sshd && pgrep -x nginx && pgrep -f "php-fpm: master" >/dev/null']
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  # The monitor applet's dnf reads (monitor applet design §6, D13): Rocky Linux 9 with sshd (keys only, its own sshd
+  # config), passwordless sudo for the SSH user, and a local dnf repository offering suite-dummy 1.1 as a security
+  # update over the installed 1.0, read from dnf's cache with no network. nginx and PHP-FPM run beside sshd; there is no
+  # systemd. Port 80 stays inside.
+  server-rocky:
+    build: ./server-rocky
+    image: suite-test-server-rocky:1
+    hostname: server-rocky
+    environment:
+      SUITE_SSH_USER: ${SUITE_SSH_USER}
+    ports: ['127.0.0.1:22025:22']
+    volumes:
+      - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/hostkeys/server-rocky:/run/hostkeys-src:ro
+      - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/ssh/authorized_keys:/run/authorized-keys-src:ro
+      - ./server-rocky/sshd_config:/run/sshd-src/sshd_config:ro
+    networks: [public]
+    healthcheck:
+      test: ['CMD-SHELL', 'pgrep -x sshd && pgrep -x nginx && pgrep -f "php-fpm: master" >/dev/null']
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  # libSQL (WP 5.7): Hrana over plain HTTP, namespaces made through the admin API, and tokens signed with the key pair
+  # `pnpm test:env:up` makes (libsql/ in the generated folder). The image's entrypoint adds the listen addresses.
+  libsql:
+    image: ghcr.io/tursodatabase/libsql-server:v0.24.32
+    environment:
+      SQLD_HTTP_LISTEN_ADDR: 0.0.0.0:8080
+      SQLD_ADMIN_LISTEN_ADDR: 0.0.0.0:9090
+      SQLD_AUTH_JWT_KEY_FILE: /run/libsql/jwt-public.pem
+    command: ['/bin/sqld', '--enable-namespaces']
+    ports: ['127.0.0.1:38080:8080', '127.0.0.1:39090:9090']
+    volumes:
+      - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/libsql/jwt-public.pem:/run/libsql/jwt-public.pem:ro
+    healthcheck:
+      # No curl in the image: bash's /dev/tcp asks /health, which answers 200 without a token.
+      test:
+        - CMD
+        - bash
+        - -c
+        - 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf "GET /health HTTP/1.0\r\n\r\n" >&3 && head -n 1 <&3 | grep -q " 200 "'
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    networks: [public]
+
+  # CockroachDB (WP 5.6): a secure single node, with the password user `suite` (the image's entrypoint makes it, and
+  # an admin, on the first start). The entrypoint generates a CA and a node certificate for 127.0.0.1 into certs/,
+  # which is in the generated folder, so the host verifies the node with its ca.crt. The node's data lives in the
+  # container, so a new container empties certs/ first: the entrypoint never meets a client certificate it made before.
+  cockroachdb:
+    image: cockroachdb/cockroach:v25.4.18
+    # Started apart by pnpm test:env:up, as SQL Server is: a node that doesn't start leaves the other services up.
+    profiles: [cockroachdb]
+    environment:
+      COCKROACH_USER: suite
+      # The entrypoint pastes it into SQL unescaped: pnpm test:env:check refuses one with a quote.
+      COCKROACH_PASSWORD: ${SUITE_PG_PASSWORD}
+      # File sharing may not keep the keys' 0600 mode on the host (Docker Desktop); the node is test-only.
+      COCKROACH_SKIP_KEY_PERMISSION_CHECK: 'true'
+    entrypoint:
+      - bash
+      - -c
+      - >-
+        if [ -z "$$(ls -A /cockroach/cockroach-data 2>/dev/null)" ]; then rm -rf /cockroach/certs/*; fi;
+        exec /cockroach/cockroach.sh "$$@"
+      - cockroach.sh
+    command:
+      ['start-single-node', '--certs-dir=/cockroach/certs', '--cache=128MiB', '--max-sql-memory=256MiB']
+    ports: ['127.0.0.1:36257:26257']
+    volumes:
+      - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/cockroach/certs:/cockroach/certs
+    healthcheck:
+      # The entrypoint writes init_success once the user exists; the root client certificate signs in over TLS.
+      test:
+        - CMD-SHELL
+        - >-
+          test -f /cockroach/init_success &&
+          /cockroach/cockroach sql --certs-dir=/cockroach/certs --host=127.0.0.1 -e 'SELECT 1'
+      interval: 2s
+      timeout: 5s
+      retries: 90
+    networks: [public]
+
+  # ClickHouse (WP 5.5): the HTTP interface on 8123, and HTTPS on 8443 with the test CA's server certificate (valid for
+  # localhost and 127.0.0.1; the server reads the key as the image's clickhouse user, uid 101). The image makes the user
+  # suite with access management; users.sh then makes suite_ro1, whose profile sets readonly = 1. Its data lives in the
+  # container, so users.sh runs again whenever the container is recreated.
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.8.36.3-alpine
+    environment:
+      CLICKHOUSE_USER: suite
+      CLICKHOUSE_PASSWORD: ${SUITE_PG_PASSWORD}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: '1'
+    ports: ['127.0.0.1:38123:8123', '127.0.0.1:38443:8443']
+    volumes:
+      - ./config/clickhouse/https.xml:/etc/clickhouse-server/config.d/https.xml:ro
+      - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/tls/server.crt:/etc/clickhouse-server/tls/server.crt:ro
+      - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/tls/server.key:/etc/clickhouse-server/tls/server.key:ro
+      - ./config/clickhouse/users.sh:/docker-entrypoint-initdb.d/users.sh:ro
+    mem_limit: 512m
+    healthcheck:
+      # /ping answers without a password.
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8123/ping']
+      interval: 2s
+      timeout: 3s
+      retries: 60
+    networks: [public]
 
   pg-private:
     <<: *postgres

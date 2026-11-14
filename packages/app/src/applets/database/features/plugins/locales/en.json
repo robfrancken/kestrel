@@ -1,0 +1,176 @@
+{
+  "plugins": {
+    "settings": {
+      "title": "Drivers"
+    },
+    "intro": "Community drivers run on your computer with your permissions. {brand} fetches their list from {host} only while this page is open.",
+    "checked": "Checked {time}",
+    "neverChecked": "Not checked yet",
+    "checkNow": "Check now",
+    "checking": "Checking…",
+    "loadFailed": "The drivers couldn't be listed",
+    "failed": "That didn't work",
+    "search": "Search drivers",
+    "declined": "Installation cancelled. {brand} won't ask about this driver again until it restarts.",
+    "file": {
+      "install": "Install from file…",
+      "title": "Install a driver from a file",
+      "filter": "Driver",
+      "path": "Path to the .suitedriver file",
+      "confirm": "Install"
+    },
+    "problem": {
+      "title": "The driver list couldn't be updated",
+      "keepWorking": "Installed drivers keep working.",
+      "reason": {
+        "network": "{brand} couldn't reach the driver registry. You may be offline.",
+        "tooLarge": "The driver list was larger than {brand} accepts.",
+        "invalid": "The driver list isn't in a form {brand} can read.",
+        "signatureInvalid": "The driver list isn't signed by a key {brand} trusts.",
+        "unknownKey": "The driver list isn't signed by a key {brand} trusts.",
+        "keyRetired": "The driver list is signed by a retired key.",
+        "keyRevoked": "The driver list is signed by a key that has been withdrawn.",
+        "expired": "The driver list expired on {date}.",
+        "expiredUnknown": "The driver list has expired.",
+        "rolledBack": "The driver list is older than one {brand} has already seen.",
+        "appTooOld": "The driver list needs a newer {brand}.",
+        "notSetUp": "The driver registry isn't set up yet."
+      }
+    },
+    "tab": {
+      "label": "Driver lists",
+      "installed": "Installed",
+      "installedUpdates": "Installed · {count} update | Installed · {count} updates",
+      "available": "Available"
+    },
+    "empty": {
+      "installed": "No drivers installed. Install one from the Available tab.",
+      "available": "The driver list is empty.",
+      "unavailable": "The driver list couldn't be loaded. Check now tries again.",
+      "search": "No drivers match “{query}”.",
+      "clearSearch": "Clear search"
+    },
+    "row": {
+      "version": "Version {version}",
+      "publisher": "by {name}",
+      "unknownPublisher": "Unknown publisher",
+      "engines": "Engines: {engines}",
+      "update": "Update to {version}",
+      "revoked": "Revoked: {message}",
+      "unavailable": "Unavailable: {reason}.",
+      "notInstallable": "Can't be installed here: {message}",
+      "install": "Install",
+      "rollback": "Roll back to {version}",
+      "uninstall": "Uninstall",
+      "details": "Details",
+      "hideDetails": "Hide details"
+    },
+    "unavailable": {
+      "protocol": "speaks an unsupported protocol",
+      "platform": "not built for this computer",
+      "integrity": "failed its integrity check",
+      "handshake": "didn't start",
+      "untrusted": "not installed through {brand}",
+      "revoked": "revoked"
+    },
+    "conformance": {
+      "passed": "Conformance passed",
+      "failed": "Fails {count} check | Fails {count} checks",
+      "none": "Not checked",
+      "suite": "Checked with suite {suite} on {date} ({platform})",
+      "passedGroups": "Passed: {groups}",
+      "skipped": "Skipped {group}: {reason}",
+      "failedTest": "Failed {group}: {test}"
+    },
+    "details": {
+      "description": "Description",
+      "noDescription": "No description.",
+      "publisher": "Publisher",
+      "publisherLine": "{name} ({github})",
+      "repository": "Repository",
+      "license": "Licence",
+      "engines": "Engines",
+      "opens": "Links and files it opens",
+      "opensNothing": "None",
+      "schemes": "{schemes} links",
+      "extensions": "{extensions} files",
+      "reads": "Reads from the server",
+      "readsNothing": "Nothing beyond queries",
+      "versions": "Versions",
+      "versionLine": "{version}, published {date}, protocol {protocol}",
+      "platforms": "Platforms: {platforms}",
+      "installable": "Installable here",
+      "conformance": "Conformance",
+      "archive": "Download for this computer",
+      "archiveLine": "{size}, SHA-256 {sha256}",
+      "installedSha": "Installed archive SHA-256 {sha256}"
+    },
+    "features": {
+      "explainPlan": "query plans",
+      "explainAnalyze": "query plans with timing, which run the query",
+      "processList": "server activity",
+      "locks": "locks",
+      "killProcess": "stopping other sessions",
+      "serverStatus": "server status",
+      "serverVariables": "server settings",
+      "principals": "users and roles",
+      "privileges": "privileges",
+      "securityDdl": "changing users, roles and privileges"
+    },
+    "progress": {
+      "bytes": "{received} of {total}",
+      "cancel": "Cancel",
+      "done": "Installed",
+      "cancelled": "Cancelled",
+      "failed": "Failed: {problem}",
+      "step": {
+        "trust": "Waiting for your approval",
+        "download": "Downloading",
+        "copy": "Copying",
+        "extract": "Unpacking",
+        "verify": "Checking",
+        "place": "Installing"
+      },
+      "problem": {
+        "network": "the download didn't finish",
+        "sizeMismatch": "the download isn't the size the list gives",
+        "checksumMismatch": "the download doesn't match the list's checksum",
+        "unsafeArchive": "the archive holds files that aren't allowed",
+        "diskFull": "the disk is full",
+        "manifestMismatch": "the driver doesn't match its listing",
+        "binaryMismatch": "the driver's program doesn't match its manifest",
+        "notForThisPlatform": "it isn't built for this computer",
+        "incompatible": "it doesn't work with this version of {brand}",
+        "engineTaken": "another driver already serves its engine",
+        "revoked": "it has been revoked",
+        "busy": "another install of this driver is running"
+      }
+    },
+    "confirm": {
+      "uninstallTitle": "Uninstall {name}?",
+      "uninstall": "Uninstall",
+      "uninstallOpen": "{count} open connection uses it and will be disconnected. Saved connections stay, and connect again once it's installed. | {count} open connections use it and will be disconnected. Saved connections stay, and connect again once it's installed.",
+      "uninstallNone": "Saved connections stay, and connect again once it's installed.",
+      "rollbackTitle": "Roll back {name} to {version}?",
+      "rollback": "Roll back",
+      "rollbackNone": "The current version is removed.",
+      "updateTitle": "Update {name} to {version}?",
+      "update": "Update",
+      "open": "{count} open connection uses this driver. Changing it disconnects it; a transaction in progress is lost. | {count} open connections use this driver. Changing it disconnects them; a transaction in progress is lost."
+    },
+    "registryUrl": {
+      "label": "Registry address",
+      "note": "Empty uses the default; another address must serve the same signed list, such as a mirror."
+    }
+  },
+  "settings": {
+    "setting": {
+      "plugins": {
+        "registryUrl": {
+          "label": "Driver registry address",
+          "description": "Where this computer downloads the list of database drivers from."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,120 @@
+{
+  "engine": "sqlserver",
+  "analyzed": false,
+  "root": {
+    "id": "batch",
+    "type": "Batch",
+    "relation": null,
+    "detail": null,
+    "estimatedRows": null,
+    "actualRows": null,
+    "loops": null,
+    "startupCost": null,
+    "totalCost": null,
+    "actualTimeMs": null,
+    "buffers": null,
+    "spilled": null,
+    "fullScan": null,
+    "extra": {},
+    "children": [
+      {
+        "id": "s1",
+        "type": "ASSIGN",
+        "relation": null,
+        "detail": "DECLARE @n int = 1",
+        "estimatedRows": null,
+        "actualRows": null,
+        "loops": null,
+        "startupCost": null,
+        "totalCost": null,
+        "actualTimeMs": null,
+        "buffers": null,
+        "spilled": null,
+        "fullScan": null,
+        "extra": {},
+        "children": []
+      },
+      {
+        "id": "s2",
+        "type": "UPDATE",
+        "relation": null,
+        "detail": "UPDATE suite_customers SET name = name WHERE id = @n",
+        "estimatedRows": 1,
+        "actualRows": null,
+        "loops": null,
+        "startupCost": null,
+        "totalCost": 0.0132,
+        "actualTimeMs": null,
+        "buffers": null,
+        "spilled": null,
+        "fullScan": null,
+        "extra": {},
+        "children": [
+          {
+            "id": "s2.n0",
+            "type": "Clustered Index Update",
+            "relation": {
+              "connectionId": "",
+              "database": "suite_x",
+              "schema": "dbo",
+              "name": "suite_customers",
+              "kind": "table"
+            },
+            "detail": "Update",
+            "estimatedRows": 1,
+            "actualRows": null,
+            "loops": null,
+            "startupCost": null,
+            "totalCost": 0.0132,
+            "actualTimeMs": null,
+            "buffers": null,
+            "spilled": null,
+            "fullScan": null,
+            "extra": {
+              "EstimateIO": 0.01,
+              "EstimateCPU": 0.000001,
+              "Parallel": false,
+              "EstimatedExecutionMode": "Row",
+              "index": "PK__suite_cu__3213E83F"
+            },
+            "children": [
+              {
+                "id": "s2.n1",
+                "type": "Clustered Index Seek",
+                "relation": {
+                  "connectionId": "",
+                  "database": "suite_x",
+                  "schema": "dbo",
+                  "name": "suite_customers",
+                  "kind": "table"
+                },
+                "detail": "Clustered Index Seek",
+                "estimatedRows": 1,
+                "actualRows": null,
+                "loops": null,
+                "startupCost": null,
+                "totalCost": 0.0032831,
+                "actualTimeMs": null,
+                "buffers": null,
+                "spilled": null,
+                "fullScan": false,
+                "extra": {
+                  "EstimateIO": 0.003125,
+                  "EstimateCPU": 0.0001581,
+                  "Parallel": false,
+                  "EstimatedExecutionMode": "Row",
+                  "index": "PK__suite_cu__3213E83F"
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "planningMs": 1,
+  "executionMs": null,
+  "highlights": [],
+  "truncated": false
+}

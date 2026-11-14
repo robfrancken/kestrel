@@ -6,12 +6,14 @@ import { createCommands } from '../commands';
 import { createContextKeys } from '../context-keys';
 import { buildKeymap } from '../keybindings';
 import { buildMenuModel, createMenuSync } from '../menu';
-import type { ShellTabs } from '../tabs';
+import type { PaneCommandDeps } from '#app/shell/split/commands';
+import type { ShellTabs } from '#app/shell/tabs/service';
 
 const registry = buildRegistry([
   appFeature({
-    tabs: {} as ShellTabs,
+    tabs: { canReopen: () => false } as unknown as ShellTabs,
     togglePanel: () => undefined,
+    hasPanel: () => false,
     openPalette: () => undefined,
     newWindow: () => undefined,
     toggleTheme: () => Promise.resolve(),
@@ -21,6 +23,10 @@ const registry = buildRegistry([
     showHome: () => undefined,
     openExternal: () => Promise.resolve(),
     execute: () => Promise.resolve(),
+    // No connection: the pane commands are disabled.
+    panes: {
+      workspace: { activeBucket: null, activePane: null, activeTab: null },
+    } as unknown as PaneCommandDeps,
   }),
   {
     id: 'x',
@@ -82,6 +88,27 @@ describe('the native menu model', () => {
     });
   });
 
+  it('fills a command title with its params', () => {
+    const withParams = buildRegistry([
+      {
+        id: 'y',
+        menus: [{ menu: 'app.help', command: 'y.go' }],
+        commands: [{ id: 'y.go', title: 'y.goTo', titleParams: { place: 'Labs' }, run: () => undefined }],
+      },
+    ]);
+    const built = buildMenuModel({
+      registry: withParams,
+      commands: createCommands(withParams, context.view),
+      keymap,
+      context: context.view,
+      platform: 'darwin',
+      t: (k, params) => `<${k}${params ? ` ${JSON.stringify(params)}` : ''}>`,
+    });
+    expect(built.menus.find((m) => m.id === 'app.help')?.items).toContainEqual(
+      expect.objectContaining({ commandId: 'y.go', label: '<y.goTo {"place":"Labs"}>' }),
+    );
+  });
+
   it('fills the Help menu: documentation, shortcuts and reporting an issue (APP-5)', () => {
     const help = model.menus.find((m) => m.id === 'app.help')?.items ?? [];
     const ids = help.flatMap((i) => (i.type === 'command' ? [i.commandId] : []));
@@ -105,6 +132,32 @@ describe('the native menu model', () => {
     const mac = build('darwin').menus.flatMap((m) => m.items);
     expect(mac).not.toContainEqual({ type: 'role', role: 'quit' });
     expect(mac).not.toContainEqual({ type: 'role', role: 'about' });
+  });
+
+  it("follows the user's rebound shortcuts, and gives a chord Electron cannot express no accelerator", () => {
+    const build = (overrides: Record<string, { key: string } | null>) => {
+      const rebound = buildKeymap(
+        [...registry.commands.values()].map((c) => ({ commandId: c.id, spec: c.keybinding })),
+        overrides,
+        'darwin',
+      );
+      const menus = buildMenuModel({
+        registry,
+        commands,
+        keymap: rebound,
+        context: context.view,
+        platform: 'darwin',
+        t: (k) => k,
+      }).menus;
+      return menus
+        .flatMap((m) => m.items)
+        .find((i) => i.type === 'command' && i.commandId === 'app.commandPalette');
+    };
+    expect(build({ 'app.commandPalette': { key: 'Mod+Alt+J' } })).toMatchObject({
+      accelerator: 'CmdOrCtrl+Alt+J',
+    });
+    expect(build({ 'app.commandPalette': { key: 'Mod+ß' } })).toMatchObject({ accelerator: null });
+    expect(build({ 'app.commandPalette': null })).toMatchObject({ accelerator: null });
   });
 
   it('gives editor-owned keys no accelerator, so the native menu never takes the key from the editor', () => {

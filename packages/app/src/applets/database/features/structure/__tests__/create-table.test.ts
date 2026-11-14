@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { duplicateIds, renderBefore } from '#app/shell/__tests__/harness';
+import StructureTab from '../components/StructureTab.vue';
 import { tableDefinition } from '../composables/diff';
 import { draftOf } from '../composables/diff';
 import {
@@ -15,6 +17,7 @@ import {
   waitForEditorText,
   type TestApp,
 } from './helpers';
+import { inert, reasonOf } from '#app/shell/__tests__/tooltip';
 
 // WP 2.4 item 4 (acceptance criterion 3 on the mock): structure.createTable opens the editor in create mode; the
 // table is previewed and applied like any change, then opens in a structure tab.
@@ -46,7 +49,20 @@ describe('create table', () => {
       expect(byTestId(`structure.section.${section}`), section).not.toBeNull();
     expect(byTestId('structure.section.ddl')).toBeNull();
     // Nothing to create without a name and a column.
-    expect(byTestId('structure.toolbar.review')?.hasAttribute('disabled')).toBe(true);
+    expect(inert('structure.toolbar.review')).toBe(true);
+  });
+
+  it('says why Review CREATE TABLE is disabled, and what is missing next', async () => {
+    await startCreate(CONNECTION_IDS.localSqlite, 'main', null);
+    const reason = (): string | null => reasonOf('structure.toolbar.review');
+    expect(reason()).toBe('Name the table first');
+    await type('structure.create.name', 'wishlists');
+    expect(reason()).toBe('Give every column a name and a type');
+    await showSection('columns');
+    await type('structure.column.new1.name', 'id');
+    await select('structure.column.new1.type.base', 'INTEGER');
+    expect(reason()).toBeNull();
+    expect(inert('structure.toolbar.review')).toBe(false);
   });
 
   it('closes an untouched create tab without asking, and asks once something is entered', async () => {
@@ -207,5 +223,24 @@ describe('tableDefinition', () => {
       comment: 'Things',
       options: {},
     });
+  });
+});
+
+// WP 5.14 (plan §2.4): two create-table tabs on screen at once, as split panes show them.
+describe('two create-table tabs on screen', () => {
+  it('share no element id, the options included', async () => {
+    const opened = await startCreate(CONNECTION_IDS.localSqlite, 'main', null);
+    const off = renderBefore(opened, StructureTab, { tab: opened.shell.tabs.active() });
+    await eventually(() =>
+      expect(document.querySelectorAll('[data-testid="structure.create"]')).toHaveLength(2),
+    );
+    // Each copy's options open, so their ids are on screen twice too.
+    for (const trigger of document.querySelectorAll('[data-testid="structure.section.options"]'))
+      trigger.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+    await eventually(() =>
+      expect(document.querySelectorAll('[data-testid="structure.options"]')).toHaveLength(2),
+    );
+    expect(duplicateIds()).toEqual([]);
+    off();
   });
 });

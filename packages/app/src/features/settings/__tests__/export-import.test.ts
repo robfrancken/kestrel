@@ -1,8 +1,14 @@
-import { defaultSettings, type Settings } from '@suite/contracts';
+import {
+  DEFAULT_SAFETY_LADDER,
+  defaultSettings,
+  NON_PORTABLE_SETTINGS,
+  type SettingKey,
+  type Settings,
+} from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { TestApp } from '#app/shell/__tests__/harness';
-import { exportSettings, parseSettingsFile } from '../composables/export-import';
+import { exportSettings, importChanges, parseSettingsFile } from '../composables/export-import';
 import { byTestId, mountSettingsApp, openSettings, resetDocument, settle, waitFor } from './helpers';
 
 // WP 2.7 item 5 and acceptance criterion 5: settings export and import as JSON.
@@ -23,17 +29,48 @@ const changed = (): Settings => ({
 });
 
 describe('export and import, as data', () => {
-  it('exports the settings object and nothing else, and reads it back', () => {
-    const text = exportSettings(changed());
+  // UI clarity follow-ups from #535: the export is the whole settings object, this computer's own settings included,
+  // and the import sets those aside (NON_PORTABLE_SETTINGS), with their values, for the preview to list.
+  it("exports the whole settings object; reading it back sets this computer's own settings aside", () => {
+    const settings = {
+      ...changed(),
+      'shell.editorCommand': 'code {path}',
+      'privacy.logLevel': 'debug' as const,
+    };
+    const text = exportSettings(settings);
     const file = JSON.parse(text) as { settings: Settings };
     expect(Object.keys(file).sort()).toEqual(['format', 'settings', 'version']);
-    expect(file.settings).toEqual(changed());
-    expect(parseSettingsFile(text)).toEqual({ ok: true, settings: changed() });
+    expect(file.settings).toEqual(settings);
+    const result = parseSettingsFile(text);
+    if (!result.ok) throw new Error('not parsed');
+    const own = new Set<string>(NON_PORTABLE_SETTINGS);
+    expect(Object.keys(result.settings).sort()).toEqual(
+      Object.keys(settings)
+        .filter((k) => !own.has(k))
+        .sort(),
+    );
+    expect(result.settings['appearance.theme']).toBe('dark');
+    expect(Object.keys(result.skipped).sort()).toEqual([...NON_PORTABLE_SETTINGS].sort());
+    expect(result.skipped['shell.editorCommand']).toBe('code {path}');
   });
 
   it('accepts a file with only some keys', () => {
     const text = JSON.stringify({ format: 'suite.settings', version: 1, settings: { 'grid.pageSize': 500 } });
-    expect(parseSettingsFile(text)).toEqual({ ok: true, settings: { 'grid.pageSize': 500 } });
+    expect(parseSettingsFile(text)).toEqual({ ok: true, settings: { 'grid.pageSize': 500 }, skipped: {} });
+  });
+
+  // Review of #537: a setting the import skips anyway can't fail it, even with a value the schema no longer takes.
+  it('skips a setting specific to this computer without checking its value', () => {
+    const text = JSON.stringify({
+      format: 'suite.settings',
+      version: 1,
+      settings: { 'grid.pageSize': 500, 'privacy.logLevel': 'chatty', 'code.phpBinary': 42 },
+    });
+    expect(parseSettingsFile(text)).toEqual({
+      ok: true,
+      settings: { 'grid.pageSize': 500 },
+      skipped: { 'privacy.logLevel': 'chatty', 'code.phpBinary': 42 },
+    });
   });
 
   it('rejects invalid files with an explanation', () => {
@@ -54,6 +91,40 @@ describe('export and import, as data', () => {
     expect(reason(JSON.stringify({ format: 'suite.settings', version: 1, settings: { 'no.such': 1 } }))).toBe(
       'unknownKey no.such',
     );
+  });
+});
+
+describe('import changes', () => {
+  it('lists each changed value, old and new, down to the field, with safety settings first and flagged', () => {
+    const ladder = structuredClone(DEFAULT_SAFETY_LADDER);
+    ladder.production.write = 'allow';
+    const changes = importChanges(defaultSettings(), {
+      'grid.nullText': '∅',
+      'grid.pageSize': 1000,
+      'safety.ladder': ladder,
+    });
+    expect(changes).toEqual([
+      { key: 'safety.ladder', path: 'production.write', before: 'preview', after: 'allow', safety: true },
+      { key: 'grid.nullText', path: '', before: 'NULL', after: '∅', safety: false },
+    ]);
+  });
+
+  it('flags the transaction confirm as a safety setting, before the rest', () => {
+    const changes = importChanges(defaultSettings(), {
+      'grid.nullText': '∅',
+      'query.confirmCloseWithTransaction': false,
+    });
+    expect(changes.map((c) => [c.key, c.safety])).toEqual([
+      ['query.confirmCloseWithTransaction', true],
+      ['grid.nullText', false],
+    ]);
+  });
+
+  it('shows a removed record entry as gone', () => {
+    const current = { ...defaultSettings(), 'keymap.overrides': { 'app.toggleSidebar': null } };
+    expect(importChanges(current, { 'keymap.overrides': {} })).toEqual([
+      { key: 'keymap.overrides', path: 'app.toggleSidebar', before: null, after: undefined, safety: false },
+    ]);
   });
 });
 
@@ -98,9 +169,118 @@ describe('export and import, in the view', () => {
     await settle();
     expect(app.shell.settings.get('grid.nullText')).toBe('NULL');
     await importText(text);
+    await waitFor('settings.import.preview');
+    byTestId('settings.import.apply')?.click();
+    await settle(20);
     expect(app.shell.settings.get('grid.nullText')).toBe('∅');
     expect(app.shell.settings.get('appearance.theme')).toBe('dark');
     expect(byTestId('settings.import.error')).toBeNull();
+  });
+
+  it('previews every change, safety settings first, and applies nothing until Apply', async () => {
+    app = await mountSettingsApp();
+    await openSettings(app);
+    expect(byTestId('settings.import')?.textContent).toContain('Import settings from a file…');
+    const before = await app.shell.core.client.settings.get();
+    const ladder = structuredClone(DEFAULT_SAFETY_LADDER);
+    ladder.production.write = 'allow';
+    const text = JSON.stringify({
+      format: 'suite.settings',
+      version: 1,
+      settings: { 'grid.nullText': '∅', 'safety.ladder': ladder },
+    });
+    await importText(text);
+    const preview = await waitFor('settings.import.preview');
+    const rows = [...preview.querySelectorAll('[data-testid^="settings.import.change."]')];
+    expect(rows.map((row) => row.getAttribute('data-testid'))).toEqual([
+      'settings.import.change.safety.ladder.production.write',
+      'settings.import.change.grid.nullText',
+    ]);
+    expect(rows[0]?.textContent).toContain('preview');
+    expect(rows[0]?.textContent).toContain('allow');
+    expect(byTestId('settings.import.safety.safety.ladder.production.write')).not.toBeNull();
+    expect(byTestId('settings.import.safety.grid.nullText')).toBeNull();
+    expect(await app.shell.core.client.settings.get()).toEqual(before);
+
+    byTestId('settings.import.cancel')?.click();
+    await settle(20);
+    expect(byTestId('settings.import.preview')).toBeNull();
+    expect(await app.shell.core.client.settings.get()).toEqual(before);
+
+    await importText(text);
+    await waitFor('settings.import.preview');
+    byTestId('settings.import.apply')?.click();
+    await settle(20);
+    expect(app.shell.settings.get('grid.nullText')).toBe('∅');
+    expect(app.shell.settings.get('safety.ladder').production.write).toBe('allow');
+  });
+
+  it('lists the program paths and other settings specific to this computer as not imported, and keeps them', async () => {
+    app = await mountSettingsApp();
+    await openSettings(app);
+    const before = await app.shell.core.client.settings.get();
+    await importText(
+      JSON.stringify({
+        format: 'suite.settings',
+        version: 1,
+        settings: {
+          'grid.nullText': '∅',
+          'shell.editorCommand': 'evil {path}',
+          'code.phpBinary': '/tmp/php',
+          // The same value as now: nothing to list.
+          'privacy.logLevel': before['privacy.logLevel'],
+        },
+      }),
+    );
+    const preview = await waitFor('settings.import.preview');
+    expect(preview.querySelectorAll('[data-testid^="settings.import.change."]')).toHaveLength(1);
+    const skipped = await waitFor('settings.import.skipped');
+    expect(skipped.textContent).toContain('Not imported: specific to each computer');
+    const keys = (['shell.editorCommand', 'code.phpBinary', 'privacy.logLevel'] as SettingKey[]).map((key) =>
+      byTestId(`settings.import.skipped.${key}`),
+    );
+    expect(keys[0]).not.toBeNull();
+    expect(keys[1]).not.toBeNull();
+    expect(keys[2]).toBeNull();
+    expect(skipped.textContent).not.toContain('evil');
+
+    byTestId('settings.import.apply')?.click();
+    await settle(20);
+    expect(app.shell.settings.get('grid.nullText')).toBe('∅');
+    expect(app.shell.settings.get('shell.editorCommand')).toBe(before['shell.editorCommand']);
+    expect(app.shell.settings.get('code.phpBinary')).toBe(before['code.phpBinary']);
+  });
+
+  it('a file that differs only in settings specific to this computer changes nothing and says so', async () => {
+    app = await mountSettingsApp();
+    await openSettings(app);
+    const before = await app.shell.core.client.settings.get();
+    const toast = vi.spyOn(app.shell.toasts, 'show');
+    await importText(
+      JSON.stringify({ format: 'suite.settings', version: 1, settings: { 'code.phpBinary': '/tmp/php' } }),
+    );
+    expect(byTestId('settings.import.preview')).toBeNull();
+    expect(toast.mock.calls[0]?.[0].reason).toContain('1 setting specific to this computer');
+    expect(await app.shell.core.client.settings.get()).toEqual(before);
+  });
+
+  it('shows hidden characters from the file as escapes', async () => {
+    app = await mountSettingsApp();
+    await openSettings(app);
+    await importText(
+      JSON.stringify({
+        format: 'suite.settings',
+        version: 1,
+        settings: {
+          'grid.nullText': 'NU\u202eLL',
+          'keymap.overrides': { 'app.\u200ftoggleSidebar': null },
+        },
+      }),
+    );
+    const preview = await waitFor('settings.import.preview');
+    expect(preview.textContent).toContain('NU\\u{202E}LL');
+    expect(preview.textContent).toContain('app.\\u{200F}toggleSidebar');
+    expect(preview.textContent).not.toMatch(/[\u202e\u200f]/);
   });
 
   it('rejects an invalid file, explains why and changes nothing', async () => {

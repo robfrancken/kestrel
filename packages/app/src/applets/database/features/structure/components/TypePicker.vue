@@ -15,6 +15,7 @@ const props = defineProps<{
   types: readonly DataTypeSpec[];
   testId: string;
   label: string;
+  disabled?: boolean;
 }>();
 const emit = defineEmits<{ 'update:modelValue': [value: TypeDraft] }>();
 const t = useT();
@@ -85,11 +86,13 @@ function setParam(key: 'length' | 'precision' | 'scale', value: string | number)
       :model-value="selected"
       :groups="groups"
       :label="label"
+      :disabled="disabled"
       :test-id="`${testId}.base`"
       @update:model-value="pick"
     />
     <CommonInput
       v-if="params === 'length'"
+      :disabled="disabled"
       :model-value="modelValue.length ?? ''"
       class="h-7 w-16 text-xs"
       inputmode="numeric"
@@ -99,6 +102,7 @@ function setParam(key: 'length' | 'precision' | 'scale', value: string | number)
     />
     <template v-if="params === 'precision' || params === 'precisionScale'">
       <CommonInput
+        :disabled="disabled"
         :model-value="modelValue.precision ?? ''"
         class="h-7 w-14 text-xs"
         inputmode="numeric"
@@ -108,6 +112,7 @@ function setParam(key: 'length' | 'precision' | 'scale', value: string | number)
       />
       <CommonInput
         v-if="params === 'precisionScale'"
+        :disabled="disabled"
         :model-value="modelValue.scale ?? ''"
         class="h-7 w-14 text-xs"
         inputmode="numeric"

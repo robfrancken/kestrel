@@ -1,0 +1,103 @@
+[
+  {
+    "at": "2026-11-14T10:00:00.000Z",
+    "approx": false,
+    "level": 1,
+    "message": "Order placed",
+    "detail": "{\"order\":4217,\"user\":12} []",
+    "unit": null,
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:00:01.000Z",
+    "approx": false,
+    "level": 4,
+    "message": "SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'ada@example.com' for key 'users.users_email_unique'",
+    "detail": "{\"userId\":12,\"exception\":\"[object] (Illuminate\\\\Database\\\\UniqueConstraintViolationException(code: 23000): SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'ada@example.com' for key 'users.users_email_unique' at /var/www/shop/releases/20261114093000/vendor/laravel/framework/src/Illuminate/Database/Connection.php:817)\n[stacktrace]\n#0 /var/www/shop/releases/20261114093000/vendor/laravel/framework/src/Illuminate/Database/Connection.php(771): Illuminate\\\\Database\\\\Connection->runQueryCallback()\n#1 /var/www/shop/releases/20261114093000/app/Actions/RegisterUser.php(24): Illuminate\\\\Database\\\\Eloquent\\\\Model->save()\n#2 /var/www/shop/releases/20261114093000/app/Http/Controllers/Auth/RegisterController.php(41): App\\\\Actions\\\\RegisterUser->handle()\n#3 {main}\n\"}",
+    "unit": null,
+    "exception": {
+      "class": "Illuminate\\Database\\UniqueConstraintViolationException",
+      "message": "SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'ada@example.com' for key 'users.users_email_unique'",
+      "file": "/var/www/shop/releases/20261114093000/vendor/laravel/framework/src/Illuminate/Database/Connection.php",
+      "line": 817,
+      "frames": [
+        {
+          "file": "/var/www/shop/releases/20261114093000/vendor/laravel/framework/src/Illuminate/Database/Connection.php",
+          "line": 771,
+          "call": "Illuminate\\Database\\Connection->runQueryCallback"
+        },
+        {
+          "file": "/var/www/shop/releases/20261114093000/app/Actions/RegisterUser.php",
+          "line": 24,
+          "call": "Illuminate\\Database\\Eloquent\\Model->save"
+        },
+        {
+          "file": "/var/www/shop/releases/20261114093000/app/Http/Controllers/Auth/RegisterController.php",
+          "line": 41,
+          "call": "App\\Actions\\RegisterUser->handle"
+        }
+      ]
+    },
+    "fingerprint": {
+      "key": "78c8f1d2227986bbd0e81c4614de82d4",
+      "title": "Illuminate\\Database\\UniqueConstraintViolationException: SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'ada@example.com' for key 'users.users_email_unique'",
+      "culprit": "app/Actions/RegisterUser.php:24",
+      "release": "20261114093000"
+    }
+  },
+  {
+    "at": "2026-11-14T10:00:02.000Z",
+    "approx": false,
+    "level": 3,
+    "message": "Login throttled",
+    "detail": "{\"email\":\"ada@example.com\",\"password\":\"[redacted]\",\"ip\":\"203.0.113.9\"} []",
+    "unit": null,
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:00:03.250Z",
+    "approx": false,
+    "level": 5,
+    "message": "Payment webhook rejected",
+    "detail": "{\"signature\":\"[redacted]\"} []",
+    "unit": null,
+    "fingerprint": {
+      "key": "52d0c003415579546ba5fae86e8d0cf3",
+      "title": "Payment webhook rejected",
+      "culprit": null,
+      "release": null
+    }
+  },
+  {
+    "at": "2026-11-14T10:00:04.000Z",
+    "approx": false,
+    "level": 4,
+    "message": "Could not connect",
+    "detail": "{\"exception\":\"[object] (PDOException(code: 2002): SQLSTATE[HY000] [2002] Connection refused at /var/www/shop/releases/20261114093000/vendor/laravel/framework/src/Illuminate/Database/Connectors/Connector.php:66)\n[stacktrace]\n#0 /var/www/shop/releases/20261114093000/vendor/laravel/framework/src/Illuminate/Database/Connectors/Connector.php(66): PDO->__construct(…)\n#1 /var/www/shop/releases/20261114093000/app/Console/Commands/Report.php(19): Illuminate\\\\Database\\\\Connectors\\\\Connector->createConnection()\n#2 {main}\n\"}",
+    "unit": null,
+    "exception": {
+      "class": "PDOException",
+      "message": "SQLSTATE[HY000] [2002] Connection refused",
+      "file": "/var/www/shop/releases/20261114093000/vendor/laravel/framework/src/Illuminate/Database/Connectors/Connector.php",
+      "line": 66,
+      "frames": [
+        {
+          "file": "/var/www/shop/releases/20261114093000/vendor/laravel/framework/src/Illuminate/Database/Connectors/Connector.php",
+          "line": 66,
+          "call": "PDO->__construct"
+        },
+        {
+          "file": "/var/www/shop/releases/20261114093000/app/Console/Commands/Report.php",
+          "line": 19,
+          "call": "Illuminate\\Database\\Connectors\\Connector->createConnection"
+        }
+      ]
+    },
+    "fingerprint": {
+      "key": "5e2f57b7f152d89417f9394dd69aecfa",
+      "title": "PDOException: SQLSTATE[HY000] [2002] Connection refused",
+      "culprit": "app/Console/Commands/Report.php:19",
+      "release": "20261114093000"
+    }
+  }
+]

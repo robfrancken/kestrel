@@ -1,6 +1,7 @@
 import type { ObjectKind, ObjectRef } from '@suite/contracts';
 import { EditorView } from '@codemirror/view';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { nextTick } from 'vue';
 
 import { defineFeature } from '#app/shell/types';
 import {
@@ -15,6 +16,7 @@ import {
   type TestApp,
   useLayoutStub,
 } from './helpers';
+import { inert, reasonOf } from '#app/shell/__tests__/tooltip';
 
 // WP 2.1 item 6 and acceptance criterion 4: the read-only DDL viewer tab.
 
@@ -100,6 +102,8 @@ describe('explorer.showDdl', () => {
       new MouseEvent('dblclick', { bubbles: true }),
     );
     await eventually(() => expect(app?.shell.tabs.active()?.title).toBe('orders'));
+    // Functions fold into the "2 views · …" row until it is opened (UI-4a).
+    (await waitFor('explorer.node.more.public')).click();
     (await waitFor('explorer.node.function.public.order_total(order_id integer)')).dispatchEvent(
       new MouseEvent('dblclick', { bubbles: true }),
     );
@@ -159,7 +163,14 @@ describe('DDL tab actions', () => {
       schema.types = schema.types.map((t) =>
         t.name === 'order_status' ? { ...t, values: [...t.values, 'archived'] } : t,
       );
-    await click('explorer.ddl.refresh');
+    // While it reloads, Copy says why it's disabled; the reason goes once the DDL is back.
+    const reason = (): string | null => reasonOf('explorer.ddl.copy');
+    expect(reason()).toBeNull();
+    byTestId('explorer.ddl.refresh')?.click();
+    await nextTick();
+    expect(reason()).toBe('Wait for the DDL to load');
+    expect(inert('explorer.ddl.copy')).toBe(true);
     await eventually(async () => expect(await editorText()).toContain("'archived'"));
+    await eventually(() => expect(reason()).toBeNull());
   });
 });

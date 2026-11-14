@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { CommonBadge } from '@suite/ui-kit';
 import { computed, nextTick, onMounted, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -44,13 +43,13 @@ watch(focusRequested, () => void focusFirstField());
   <div class="flex h-full min-h-0 flex-col" data-testid="rowDetail.panel">
     <template v-if="row">
       <BulkHeader v-if="row.bulk" :bulk="row.bulk" />
-      <div v-else class="flex items-center gap-2 border-line border-b px-3 py-2 text-xs">
-        <span class="font-medium" data-testid="rowDetail.row">
+      <div v-else class="flex items-baseline gap-2 px-4 pt-3 pb-1">
+        <span class="font-semibold" data-testid="rowDetail.row">
           {{ t('rowDetail.panel.row', { row: new Intl.NumberFormat().format(row.rowIndex + 1) }) }}
         </span>
-        <CommonBadge v-if="!row.editable" variant="outline" data-testid="rowDetail.readOnly">
+        <span v-if="!row.editable" class="text-text-3 text-sm" data-testid="rowDetail.readOnly">
           {{ t('rowDetail.panel.readOnly') }}
-        </CommonBadge>
+        </span>
       </div>
       <div ref="fields" class="min-h-0 flex-1 overflow-auto" data-testid="rowDetail.fields">
         <RowField

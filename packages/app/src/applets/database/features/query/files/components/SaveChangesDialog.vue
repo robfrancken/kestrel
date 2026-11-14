@@ -41,7 +41,7 @@ function focusSave(event: Event): void {
       </CommonAlertDialogHeader>
       <CommonAlertDialogFooter>
         <CommonButton
-          variant="outline"
+          variant="secondary"
           data-testid="query.file.saveChanges.cancel"
           @click="prompt.answer('cancel')"
         >

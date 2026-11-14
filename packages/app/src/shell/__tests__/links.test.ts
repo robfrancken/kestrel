@@ -1,5 +1,5 @@
 import { brand } from '@suite/brand';
-import type { OpenRequest, PreloadApi } from '@suite/contracts';
+import { formatDeepLink, type OpenRequest, type PreloadApi } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { defineFeature, type LinkRequest } from '../types';
@@ -36,6 +36,12 @@ const features = [
         id: 'shell.openInEditor',
         title: 'fixture.hello',
         handoff: { kinds: 'environment' },
+        run: () => undefined,
+      },
+      {
+        id: 'sites.runBranch',
+        title: 'fixture.hello',
+        handoff: { kinds: [], describe: () => 'Run a branch' },
         run: () => undefined,
       },
       {
@@ -146,6 +152,45 @@ describe('links.open and open requests', () => {
       description: 'The timeline',
       link: { commandId: 'shell.openTimeline', project: 'shop', env: 'production', payload: {} },
     });
+  });
+
+  // UI clarity audit 2, item 28 (02 §5.ba): the sheet words a link from the app's own OS notification differently, so
+  // the shell passes on where the main process says the link came from. Without a source, it's external.
+  it('passes on where an external link came from', async () => {
+    const { preload, send } = preloadWithOpenRequests();
+    app = await mountTestApp({ features, preload });
+    const seen = presenter(app);
+    const url = `${scheme}://shell/openTimeline?project=shop&env=production`;
+    send({ kind: 'url', url, source: 'notification' });
+    send({ kind: 'url', url, source: 'external' });
+    send({ kind: 'url', url });
+    await settle();
+    expect(seen.map((request) => [request.external, request.source])).toEqual([
+      [true, 'notification'],
+      [true, 'external'],
+      [true, undefined],
+    ]);
+  });
+
+  it("drops run branch's pull request from a link, so its refs/pull ref runs as someone else's code", async () => {
+    const { preload, send } = preloadWithOpenRequests();
+    app = await mountTestApp({ features, preload });
+    const seen = presenter(app);
+    const payload = { branch: 'pr-7', remoteRef: 'refs/pull/7/head' };
+    // A crafted link saying the pull request isn't a fork's would turn off the warning and the withheld secrets.
+    const url = formatDeepLink(
+      {
+        commandId: 'sites.runBranch',
+        project: 'shop',
+        env: null,
+        payload: { ...payload, pullRequest: { number: 7, author: 'bob', fork: false } },
+      },
+      scheme,
+    );
+    send({ kind: 'url', url });
+    await settle();
+    expect(seen[0]?.link).toMatchObject({ commandId: 'sites.runBranch', payload });
+    expect(seen[0]?.link?.payload).not.toHaveProperty('pullRequest');
   });
 
   it.each([

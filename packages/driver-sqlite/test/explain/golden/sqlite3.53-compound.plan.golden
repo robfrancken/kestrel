@@ -1,0 +1,207 @@
+{
+  "engine": "sqlite",
+  "analyzed": false,
+  "root": {
+    "id": "n1",
+    "type": "QUERY PLAN",
+    "detail": null,
+    "relation": null,
+    "estimatedRows": null,
+    "actualRows": null,
+    "loops": null,
+    "startupCost": null,
+    "totalCost": null,
+    "actualTimeMs": null,
+    "buffers": null,
+    "spilled": null,
+    "fullScan": false,
+    "extra": {},
+    "children": [
+      {
+        "id": "n2",
+        "type": "MERGE",
+        "detail": "(EXCEPT)",
+        "relation": null,
+        "estimatedRows": null,
+        "actualRows": null,
+        "loops": null,
+        "startupCost": null,
+        "totalCost": null,
+        "actualTimeMs": null,
+        "buffers": null,
+        "spilled": null,
+        "fullScan": false,
+        "extra": {},
+        "children": [
+          {
+            "id": "n3",
+            "type": "LEFT",
+            "detail": null,
+            "relation": null,
+            "estimatedRows": null,
+            "actualRows": null,
+            "loops": null,
+            "startupCost": null,
+            "totalCost": null,
+            "actualTimeMs": null,
+            "buffers": null,
+            "spilled": null,
+            "fullScan": false,
+            "extra": {},
+            "children": [
+              {
+                "id": "n4",
+                "type": "MERGE",
+                "detail": "(UNION)",
+                "relation": null,
+                "estimatedRows": null,
+                "actualRows": null,
+                "loops": null,
+                "startupCost": null,
+                "totalCost": null,
+                "actualTimeMs": null,
+                "buffers": null,
+                "spilled": null,
+                "fullScan": false,
+                "extra": {},
+                "children": [
+                  {
+                    "id": "n5",
+                    "type": "LEFT",
+                    "detail": null,
+                    "relation": null,
+                    "estimatedRows": null,
+                    "actualRows": null,
+                    "loops": null,
+                    "startupCost": null,
+                    "totalCost": null,
+                    "actualTimeMs": null,
+                    "buffers": null,
+                    "spilled": null,
+                    "fullScan": false,
+                    "extra": {},
+                    "children": [
+                      {
+                        "id": "n6",
+                        "type": "SCAN",
+                        "detail": "suite_customers",
+                        "relation": {
+                          "connectionId": "",
+                          "database": null,
+                          "schema": null,
+                          "name": "suite_customers",
+                          "kind": "table"
+                        },
+                        "estimatedRows": null,
+                        "actualRows": null,
+                        "loops": null,
+                        "startupCost": null,
+                        "totalCost": null,
+                        "actualTimeMs": null,
+                        "buffers": null,
+                        "spilled": null,
+                        "fullScan": true,
+                        "extra": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": "n7",
+                    "type": "RIGHT",
+                    "detail": null,
+                    "relation": null,
+                    "estimatedRows": null,
+                    "actualRows": null,
+                    "loops": null,
+                    "startupCost": null,
+                    "totalCost": null,
+                    "actualTimeMs": null,
+                    "buffers": null,
+                    "spilled": null,
+                    "fullScan": false,
+                    "extra": {},
+                    "children": [
+                      {
+                        "id": "n8",
+                        "type": "SCAN",
+                        "detail": "suite_orders USING COVERING INDEX suite_orders_customer_placed",
+                        "relation": {
+                          "connectionId": "",
+                          "database": null,
+                          "schema": null,
+                          "name": "suite_orders",
+                          "kind": "table"
+                        },
+                        "estimatedRows": null,
+                        "actualRows": null,
+                        "loops": null,
+                        "startupCost": null,
+                        "totalCost": null,
+                        "actualTimeMs": null,
+                        "buffers": null,
+                        "spilled": null,
+                        "fullScan": false,
+                        "extra": {},
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "n9",
+            "type": "RIGHT",
+            "detail": null,
+            "relation": null,
+            "estimatedRows": null,
+            "actualRows": null,
+            "loops": null,
+            "startupCost": null,
+            "totalCost": null,
+            "actualTimeMs": null,
+            "buffers": null,
+            "spilled": null,
+            "fullScan": false,
+            "extra": {},
+            "children": [
+              {
+                "id": "n10",
+                "type": "SEARCH",
+                "detail": "suite_big USING INTEGER PRIMARY KEY (rowid>?)",
+                "relation": {
+                  "connectionId": "",
+                  "database": null,
+                  "schema": null,
+                  "name": "suite_big",
+                  "kind": "table"
+                },
+                "estimatedRows": null,
+                "actualRows": null,
+                "loops": null,
+                "startupCost": null,
+                "totalCost": null,
+                "actualTimeMs": null,
+                "buffers": null,
+                "spilled": null,
+                "fullScan": false,
+                "extra": {},
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "planningMs": null,
+  "executionMs": null,
+  "raw": {
+    "format": "text",
+    "text": "QUERY PLAN\n`--MERGE (EXCEPT)\n   |--LEFT\n   |  `--MERGE (UNION)\n   |     |--LEFT\n   |     |  `--SCAN suite_customers\n   |     `--RIGHT\n   |        `--SCAN suite_orders USING COVERING INDEX suite_orders_customer_placed\n   `--RIGHT\n      `--SEARCH suite_big USING INTEGER PRIMARY KEY (rowid>?)"
+  },
+  "highlights": [],
+  "truncated": false
+}

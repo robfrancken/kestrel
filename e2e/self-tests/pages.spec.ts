@@ -159,7 +159,7 @@ test('grid and table browser: cell access, selection, editing and copy', async (
 
   await grid.edit(0, 'name', 'Ada L.');
   expect(await grid.isDirty(0, 'name')).toBe(true);
-  await expect(tableBrowser.pending).toHaveText('1 change');
+  await tableBrowser.expectPending(1);
 });
 
 test('review-SQL dialog on committing edits', async ({ page, core, pick }) => {

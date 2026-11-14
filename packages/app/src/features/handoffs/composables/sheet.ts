@@ -1,8 +1,11 @@
-import { appletName, brand, type BrandAppletId } from '@suite/brand';
-import type { DeepLink, DeepLinkProblem, HandoffEnvelope } from '@suite/contracts';
+import { brand } from '@suite/brand';
+import type { DeepLink, DeepLinkProblem, HandoffEnvelope, OpenRequestSource } from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { shallowRef } from 'vue';
 
+import { brandAppletName } from '#app/shared/applet-name';
+import { visibleControls } from '#app/shared/controls';
+import { errorText } from '#app/shared/error-text';
 import type { FeatureContext, LinkPresenter, LinkRequest } from '#app/shell/types';
 import { resolveLink, type Choices, type Resolution } from './resolve';
 
@@ -17,20 +20,30 @@ interface Pending {
   link: DeepLink;
   description: string | null;
   external: boolean;
+  /** Where the main process says an external link came from (02 §5.ba): a notification only changes the wording. */
+  source: OpenRequestSource | null;
   choices: Choices;
 }
 
 /** An applet's display name; the shell's own commands belong to the whole app. */
 export function appletLabel(applet: string): string {
   if (applet === 'shell') return brand.name;
-  return Object.hasOwn(brand.applets, applet) ? appletName(applet as BrandAppletId) : applet;
+  return brandAppletName(applet) ?? applet;
 }
 
-/** The text fields of a payload (SQL, code, names…), for the read-only preview. */
+/** Every line break, including the ones a `<pre>` may show as one. */
+const LINE_BREAK = /\r\n|[\n\r\u2028\u2029]/g;
+
+/**
+ * The text fields of a payload (SQL, code, names…), for the read-only preview: one `name: value` per field, so a
+ * branch, a ref and SQL never look alike (UI clarity audit 2, item 27). Control characters show as escapes, and a
+ * value's later lines are indented, so a value can't pass for another `name: value` field (review of #571).
+ */
 export function previewText(payload: unknown): string {
   if (typeof payload !== 'object' || payload === null) return '';
-  return Object.values(payload)
-    .filter((value): value is string => typeof value === 'string' && value !== '')
+  return Object.entries(payload)
+    .filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== '')
+    .map(([name, value]) => `${visibleControls(name)}: ${visibleControls(value).replace(LINE_BREAK, '\n  ')}`)
     .join('\n\n');
 }
 
@@ -52,7 +65,7 @@ export const useLinkSheet = defineStore('handoffs-sheet', () => {
       ctx?.toasts.show({
         kind: 'error',
         title: ctx.i18n.t('handoffs.sheet.failed'),
-        ...(error instanceof Error ? { description: error.message } : {}),
+        ...(error instanceof Error ? { reason: errorText(error, ctx.i18n) } : {}),
       });
     }
   };
@@ -82,6 +95,7 @@ export const useLinkSheet = defineStore('handoffs-sheet', () => {
         link: request.link,
         description: request.description,
         external: request.external,
+        source: request.source ?? null,
         choices: {},
       });
     } catch (error) {
@@ -89,7 +103,7 @@ export const useLinkSheet = defineStore('handoffs-sheet', () => {
       ctx.toasts.show({
         kind: 'error',
         title: ctx.i18n.t('handoffs.sheet.failed'),
-        ...(error instanceof Error ? { description: error.message } : {}),
+        ...(error instanceof Error ? { reason: errorText(error, ctx.i18n) } : {}),
       });
     }
   };

@@ -77,8 +77,9 @@ describe('theme cards', () => {
     expect(byTestId('settings.themes.dark')?.dataset['settingKey']).toBe('appearance.darkTheme');
     const nord = byTestId('settings.themes.card.nord');
     expect(document.querySelector(`label[for="${nord?.id}"]`)?.textContent).toContain('Nord');
-    // The mode control stays in the Appearance section.
-    expect(byTestId('settings.setting.appearance.theme.control')).not.toBeNull();
+    // The mode control stays in the Appearance section, as a segmented control (Settings v2), and its groups are cards.
+    expect(byTestId('settings.setting.appearance.theme.control')?.getAttribute('role')).toBe('radiogroup');
+    expect(byTestId('settings.section.appearance.group.appearance.theme')?.dataset['slot']).toBe('card');
   });
 
   it('mark the current picks, Graphite Light and Graphite by default, as checked', async () => {
@@ -88,9 +89,22 @@ describe('theme cards', () => {
     expect(byTestId('settings.themes.card.nord')?.getAttribute('aria-checked')).toBe('false');
   });
 
+  // A long name ("High contrast light") wraps beside its radio, never leaving the radio alone on a line, and each
+  // row of cards shares one height (maintainer, 2026-11-14). jsdom has no layout: this checks the structure for it.
+  it('keep each radio on its name’s line, in rows of equal height', async () => {
+    app = await openAppearance();
+    const line = byTestId('settings.themes.card.hc-light')?.parentElement;
+    expect(line?.dataset['slot']).toBe('swatch-card-name');
+    expect(line?.classList.contains('flex-wrap')).toBe(false);
+    expect(line?.textContent?.trim()).toBe('High contrast light');
+    const grid = byTestId('settings.themes.light')?.querySelector('[role="radiogroup"]');
+    expect(grid?.classList.contains('auto-rows-fr')).toBe(true);
+  });
+
   it('pick the dark theme, which applies at once in dark mode', async () => {
     app = await openAppearance();
-    await typeInto(byTestId('settings.setting.appearance.theme.control'), 'dark');
+    byTestId('settings.setting.appearance.theme.control.dark')?.click();
+    await settle();
     byTestId('settings.themes.card.nord')?.click();
     await settle();
     expect(app.shell.settings.settings['appearance.darkTheme']).toBe('nord');
@@ -101,7 +115,8 @@ describe('theme cards', () => {
 
   it('pick the light theme without changing the dark one', async () => {
     app = await openAppearance();
-    await typeInto(byTestId('settings.setting.appearance.theme.control'), 'light');
+    byTestId('settings.setting.appearance.theme.control.light')?.click();
+    await settle();
     byTestId('settings.themes.card.solarized-light')?.click();
     await settle();
     expect(app.shell.settings.settings['appearance.lightTheme']).toBe('solarized-light');
@@ -155,16 +170,19 @@ describe('theme cards', () => {
 });
 
 describe('shape cards', () => {
-  it('sit between the theme setting and the theme cards, and pick Crisp by default', async () => {
+  it('lead Layout, after the theme setting and its cards (UI-13), and pick Crisp by default', async () => {
     app = await openAppearance();
     const group = byTestId('settings.shape');
     expect(group?.dataset['settingKey']).toBe('appearance.shape');
     expect(group?.querySelector('[role="radiogroup"]')?.getAttribute('aria-labelledby')).toBeTruthy();
-    expect(group?.textContent).toContain('Shape');
+    expect(group?.textContent).toContain('Corners');
     // The select row is gone: the cards are the control.
     expect(byTestId('settings.setting.appearance.shape')).toBeNull();
-    expect(precedes('settings.setting.appearance.theme', 'settings.shape')).toBe(true);
-    expect(precedes('settings.shape', 'settings.themes.light')).toBe(true);
+    expect(precedes('settings.setting.appearance.theme', 'settings.themes.light')).toBe(true);
+    expect(precedes('settings.themes.dark', 'settings.section.appearance.heading.appearance.shape')).toBe(
+      true,
+    );
+    expect(precedes('settings.section.appearance.heading.appearance.shape', 'settings.shape')).toBe(true);
     expect(byTestId('settings.shape.crisp')?.getAttribute('aria-checked')).toBe('true');
     expect(byTestId('settings.shape.soft')?.getAttribute('aria-checked')).toBe('false');
     expect(

@@ -1,4 +1,7 @@
-import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
+import type { ChildProcess, SpawnOptions } from 'node:child_process';
+
+import { cancelSignal, currentSandbox, spawn } from '#core/util/host';
+import { windowsSystemProgram } from '#core/util/which';
 
 // Child processes a job can cancel as a whole (spec 01 §4.9): a tool like pg_dump may start helpers of its own, so
 // cancel kills the process tree, not just the direct child.
@@ -27,23 +30,41 @@ function signalGroup(pid: number, signal: NodeJS.Signals): void {
 }
 
 /**
- * Kills `child` and its descendants: SIGTERM to the process group, then SIGKILL after `graceMs` if it hasn't exited.
- * On Windows, `taskkill /T /F`.
+ * Kills `child` and its descendants: SIGTERM to the process group (SIGINT from a Flatpak, which flatpak-spawn passes on
+ * to the host program's group: cancelSignal), then SIGKILL after `graceMs` if it hasn't exited. On Windows,
+ * `taskkill /T /F`.
  */
 export function killProcessTree(child: ChildProcess, graceMs = 500): void {
-  const { pid } = child;
-  if (pid === undefined) return;
+  if (child.pid !== undefined) killPidTree(child.pid, graceMs);
+}
+
+/** `taskkill /T /F`: Windows has no process groups to signal. */
+function taskkill(pid: number): void {
+  spawn(windowsSystemProgram('taskkill.exe'), ['/pid', String(pid), '/T', '/F'], {
+    stdio: 'ignore',
+    windowsHide: true,
+  }).on('error', () => undefined);
+}
+
+/** killProcessTree by pid, for a process group this core didn't spawn (a site's re-adopted process). */
+export function killPidTree(pid: number, graceMs = 500): void {
   if (isWindows) {
-    spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }).on(
-      'error',
-      () => undefined,
-    );
+    taskkill(pid);
     return;
   }
-  signalGroup(pid, 'SIGTERM');
+  signalGroup(pid, cancelSignal(currentSandbox()));
   // The group may outlive the leader, so the follow-up SIGKILL goes to the group either way.
   const timer = setTimeout(() => signalGroup(pid, 'SIGKILL'), graceMs);
   timer.unref();
+}
+
+/**
+ * killPidTree with no grace and no timer: SIGKILL to the process group now (POSIX), or taskkill started (Windows). For
+ * a process that must not outlive a core about to exit, where a timer would never fire.
+ */
+export function killPidTreeNow(pid: number): void {
+  if (isWindows) taskkill(pid);
+  else signalGroup(pid, 'SIGKILL');
 }
 
 /** Kills `child`'s tree when `signal` aborts; the listener goes away when the child exits. */

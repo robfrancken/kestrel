@@ -5,6 +5,7 @@ export const historySection: SettingsSectionDefinition = {
   id: 'history',
   title: 'settings.section.history',
   order: 50,
+  applet: 'database',
   keys: ['history.retentionDays', 'history.maxEntries'],
   component: () => import('../components/HistorySection.vue'),
 };

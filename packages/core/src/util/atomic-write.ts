@@ -44,7 +44,7 @@ async function assertWritable(file: string): Promise<void> {
  * renames it over: readers see the old or the new file, never half. A read-only file isn't replaced. The temp file is
  * removed on failure. Throws IO_ERROR "<what> could not be written (<errno>)" with `data.code`, or what `beforeRename`
  * threw: it runs once the temp file is written, so a caller can check again that the folder is still the one it
- * checked.
+ * checked, or (a stream's) that what it streamed ended well.
  *
  * A symlink at `file` is replaced, unless `followLinks`: then its target is written and the link stays. Only writes
  * to a path the user chose ask for that (SQL files, exports); a file that came from a repo, such as project.json,
@@ -52,19 +52,28 @@ async function assertWritable(file: string): Promise<void> {
  */
 export async function writeAtomically(
   file: string,
-  data: string | Uint8Array,
-  options: { what?: string; mode?: number; followLinks?: boolean; beforeRename?: () => Promise<void> } = {},
+  data: string | Uint8Array | AsyncIterable<Uint8Array>,
+  options: {
+    what?: string;
+    mode?: number;
+    /** false: the new file gets `mode` even when the file it replaces had another (WP 5.20's sync files). */
+    keepMode?: boolean;
+    followLinks?: boolean;
+    beforeRename?: () => Promise<void>;
+  } = {},
 ): Promise<void> {
   let temp: string | null = null;
   try {
     const target = await writeTarget(file, options.followLinks === true);
     // The rename needs only the folder's write access: a read-only file would be replaced without a word.
     if (target.mode !== undefined) await assertWritable(target.real);
-    const mode = target.mode ?? options.mode;
+    const kept = options.keepMode === false ? undefined : target.mode;
+    const mode = kept ?? options.mode;
     temp = `${target.real}.${randomBytes(6).toString('hex')}.tmp`;
     await writeFile(temp, data, mode === undefined ? { flag: 'wx' } : { flag: 'wx', mode });
-    // writeFile's mode passes through the umask; the existing file's mode is copied exactly.
-    if (target.mode !== undefined) await chmod(temp, target.mode);
+    // writeFile's mode passes through the umask, which only takes bits away (a 0600 file stays 0600); the existing
+    // file's mode is copied exactly.
+    if (kept !== undefined) await chmod(temp, kept);
     await options.beforeRename?.();
     await rename(temp, target.real);
   } catch (error) {

@@ -19,7 +19,7 @@ export function listenForJobs(ctx: FeatureContext): () => void {
     ctx.toasts.show({
       kind: TOAST_KIND[job.status],
       title: t(`transfer.toast.${job.status}`, { title: job.title }),
-      ...(job.error?.message || job.summary ? { description: job.error?.message ?? job.summary ?? '' } : {}),
+      ...(job.error?.message || job.summary ? { reason: job.error?.message ?? job.summary ?? '' } : {}),
       ...(job.status === 'ok' && output
         ? { action: { label: t('transfer.jobs.reveal'), run: () => ctx.platform.showItemInFolder(output) } }
         : {}),

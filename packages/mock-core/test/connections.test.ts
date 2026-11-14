@@ -1,3 +1,4 @@
+import type { ConnectionDraft, CsvImportOptions, ObjectRef } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { ids, record, setup, until } from './helpers';
@@ -24,6 +25,67 @@ describe('fixture connections', () => {
     expect(connections.find((c) => c.name === 'prod-eu')?.ssh?.hops).toHaveLength(2);
   });
 });
+
+const libsqlDraft: ConnectionDraft = {
+  name: 'turso',
+  engine: 'libsql',
+  groupId: null,
+  color: null,
+  environment: 'development',
+  safeMode: 'default',
+  host: 'mydb-myorg.turso.io',
+  port: 443,
+  socketPath: null,
+  database: null,
+  user: null,
+  file: null,
+  ssl: { mode: 'verify-full', caFile: null, certFile: null, keyFile: null },
+  ssh: null,
+  options: {},
+  secretPolicy: {},
+};
+
+const duckdbDraft: ConnectionDraft = {
+  ...libsqlDraft,
+  name: 'orders.parquet',
+  engine: 'duckdb',
+  host: null,
+  port: null,
+  file: '/data/orders.parquet',
+  ssl: { mode: 'disable', caFile: null, certFile: null, keyFile: null },
+};
+
+// WP 5.6 (plan §2.8): both on the Postgres data, each with its own server version.
+const cockroachdbDraft: ConnectionDraft = {
+  ...libsqlDraft,
+  name: 'crdb',
+  engine: 'cockroachdb',
+  host: '127.0.0.1',
+  port: 26257,
+  database: 'defaultdb',
+  user: 'suite',
+  ssl: { mode: 'require', caFile: null, certFile: null, keyFile: null },
+};
+const redshiftDraft: ConnectionDraft = {
+  ...cockroachdbDraft,
+  name: 'warehouse',
+  engine: 'redshift',
+  host: 'warehouse.example.test',
+  port: 5439,
+  database: 'dev',
+  ssl: { mode: 'verify-full', caFile: null, certFile: null, keyFile: null },
+};
+
+// WP 5.5 (plan §2.17): on the MySQL data, databases without schemas, with ClickHouse's own version.
+const clickhouseDraft: ConnectionDraft = {
+  ...libsqlDraft,
+  name: 'events',
+  engine: 'clickhouse',
+  host: 'abc123.eu-west-1.aws.clickhouse.cloud',
+  port: 8443,
+  database: 'shop',
+  user: 'default',
+};
 
 describe('connections.open', () => {
   it('asks about prod-eu’s host key the first time, then remembers an accepted-and-saved key', async () => {
@@ -101,6 +163,14 @@ describe('connections.open', () => {
     const { core } = start('errors');
     await expect(core.connections.open({ id: ids.stagingShop })).rejects.toMatchObject({
       code: 'CONNECTION_REFUSED',
+      data: { host: 'staging-db.example.com', port: 3306 },
+    });
+    // dev-maria asks for its password first, as the core's test does; the server then refuses the sign-in.
+    core.on('prompt.request', (p) => {
+      void core.prompts.respond({
+        promptId: p.promptId,
+        response: { kind: 'secret', value: 'pw', remember: false },
+      });
     });
     const test = await core.connections.test({
       draft: { ...(await core.connections.get({ id: ids.devMaria })) },
@@ -112,6 +182,85 @@ describe('connections.open', () => {
     });
   });
 
+  it('opens a libSQL connection on its SQLite data, reporting libSQL’s version and capabilities', async () => {
+    const { core } = start();
+    const saved = await core.connections.save({ draft: libsqlDraft });
+    const info = await core.connections.open({ id: saved.id });
+    expect(info).toMatchObject({
+      engine: 'libsql',
+      serverVersion: 'libSQL 3.45.1',
+      capabilities: { schemas: false, backup: null },
+    });
+    const tested = await core.connections.test({ draft: libsqlDraft });
+    expect(tested).toMatchObject({ ok: true, serverVersion: 'libSQL 3.45.1' });
+  });
+
+  it('opens a DuckDB connection on the Postgres data, reporting DuckDB’s version and capabilities', async () => {
+    const { core } = start();
+    const saved = await core.connections.save({ draft: duckdbDraft });
+    const info = await core.connections.open({ id: saved.id });
+    expect(info).toMatchObject({
+      engine: 'duckdb',
+      serverVersion: 'DuckDB 1.5.6',
+      serverVersionNumber: 1005006,
+      capabilities: { schemas: true, multipleDatabases: false, backup: null },
+    });
+    expect(await core.connections.test({ draft: duckdbDraft })).toMatchObject({
+      ok: true,
+      serverVersion: 'DuckDB 1.5.6',
+    });
+  });
+
+  it('opens CockroachDB and Amazon Redshift connections on the Postgres data, each reporting its own version', async () => {
+    const { core } = start();
+    for (const [draft, serverVersion, serverVersionNumber, capabilities] of [
+      [cockroachdbDraft, 'CockroachDB CCL v25.4.18', 250418, { transactionalDdl: false, returning: 'full' }],
+      [redshiftDraft, 'Redshift 1.0.85742', 85742, { returning: 'none', savepoints: false }],
+    ] as const) {
+      const saved = await core.connections.save({ draft });
+      const info = await core.connections.open({ id: saved.id });
+      expect(info, draft.engine).toMatchObject({
+        engine: draft.engine,
+        serverVersion,
+        serverVersionNumber,
+        capabilities,
+      });
+      expect(await core.connections.test({ draft })).toMatchObject({ ok: true, serverVersion });
+      const nodes = await core.schema.objects({ connectionId: saved.id, database: 'shop', schema: 'public' });
+      expect(
+        nodes.map((n) => n.ref.name),
+        draft.engine,
+      ).toContain('orders');
+    }
+  });
+
+  it('opens a ClickHouse connection on the MySQL data, its table pages not editable for asyncMutations', async () => {
+    const { core } = start();
+    const saved = await core.connections.save({ draft: clickhouseDraft });
+    const info = await core.connections.open({ id: saved.id });
+    expect(info).toMatchObject({
+      engine: 'clickhouse',
+      serverVersion: '26.8.36.3',
+      serverVersionNumber: 260836,
+      currentSchema: null,
+      capabilities: { schemas: false, transactions: false, rowEdits: false, alterColumnParts: ['comment'] },
+    });
+    expect(await core.connections.test({ draft: clickhouseDraft })).toMatchObject({
+      ok: true,
+      serverVersion: '26.8.36.3',
+    });
+    const ref: ObjectRef = {
+      connectionId: saved.id,
+      database: 'shop',
+      schema: null,
+      name: 'orders',
+      kind: 'table',
+    };
+    const page = await core.table.page({ ref, filters: null, sort: [], offset: 0, limit: 5 });
+    expect(page.rows.length).toBeGreaterThan(0);
+    expect(page.result).toMatchObject({ editable: null, notEditableReason: 'asyncMutations' });
+  });
+
   it('rejects calls that need an open connection', async () => {
     const { core } = start();
     await expect(
@@ -119,6 +268,112 @@ describe('connections.open', () => {
     ).rejects.toMatchObject({
       code: 'NOT_FOUND',
     });
+  });
+});
+
+// WP 5.6 (review of #456, follow-up 1): the core's refusals, copied.
+describe('Amazon Redshift, refused as the core refuses it', () => {
+  const plain = { mode: 'disable', caFile: null, certFile: null, keyFile: null } as const;
+  const refusal = {
+    code: 'INVALID_INPUT',
+    message: 'Amazon Redshift connections without TLS go only to a server on this computer.',
+    hint: 'Choose a TLS mode such as verify-full, or connect through an SSH tunnel.',
+  };
+
+  it('refuses a connection without TLS to another computer, on open and on test', async () => {
+    const { core } = start();
+    const draft: ConnectionDraft = { ...redshiftDraft, ssl: plain };
+    const saved = await core.connections.save({ draft });
+    await expect(core.connections.open({ id: saved.id })).rejects.toMatchObject(refusal);
+    expect(await core.connections.state({ id: saved.id })).toMatchObject({
+      state: 'error',
+      error: { code: 'INVALID_INPUT' },
+    });
+    // As the core's test reports a driver refusal: the steps before `ready` pass, and `ready` fails.
+    const result = await core.connections.test({ draft });
+    expect(result).toMatchObject({ ok: false, serverVersion: null });
+    expect(result.steps.map((s) => [s.step, s.status])).toEqual([
+      ['tcp', 'ok'],
+      ['tls', 'skipped'],
+      ['auth', 'ok'],
+      ['ready', 'error'],
+    ]);
+    expect(result.steps.at(-1)).toMatchObject({ message: refusal.message, error: refusal });
+  });
+
+  it('lets a connection without TLS reach this computer, a socket or an SSH tunnel, and other engines anywhere', async () => {
+    const { core } = start();
+    const drafts: ConnectionDraft[] = [
+      ...['localhost', '127.0.0.1', '127.8.9.10', '[::1]', 'LOCALHOST'].map((host) => ({
+        ...redshiftDraft,
+        host,
+        ssl: plain,
+      })),
+      { ...redshiftDraft, host: null, socketPath: '/tmp/.s.PGSQL.5439', ssl: plain },
+      {
+        ...redshiftDraft,
+        ssl: plain,
+        ssh: {
+          hops: [
+            {
+              alias: null,
+              host: 'bastion.example.test',
+              port: 22,
+              user: 'suite',
+              auth: 'agent',
+              keyFile: null,
+            },
+          ],
+        },
+      },
+      { ...cockroachdbDraft, host: 'crdb.example.test', ssl: plain },
+    ];
+    for (const draft of drafts)
+      expect(await core.connections.test({ draft }), draft.host ?? draft.socketPath ?? '').toMatchObject({
+        ok: true,
+      });
+  });
+
+  it('refuses skipping bad rows inside one transaction, which takes savepoints Redshift lacks', async () => {
+    const { core } = start();
+    const saved = await core.connections.save({ draft: redshiftDraft });
+    await core.connections.open({ id: saved.id });
+    const ref: ObjectRef = {
+      connectionId: saved.id,
+      database: 'shop',
+      schema: 'public',
+      name: 'orders',
+      kind: 'table',
+    };
+    const options: CsvImportOptions = {
+      encoding: 'utf8',
+      delimiter: ',',
+      quote: '"',
+      header: true,
+      nullText: null,
+      emptyAsNull: false,
+      trim: true,
+      useTransaction: true,
+      onError: 'skip',
+      batchRows: 500,
+    };
+    const params = {
+      filePath: '/tmp/orders.csv',
+      target: { kind: 'existing' as const, ref },
+      mapping: [{ source: 0, target: 'id' }],
+    };
+    await expect(core.transfer.importCsv({ ...params, options })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message:
+        "Amazon Redshift has no savepoints, so bad rows can't be skipped inside one transaction. Import without a transaction, or stop at the first bad row.",
+    });
+    for (const allowed of [
+      { ...options, useTransaction: false },
+      { ...options, onError: 'abort' },
+    ] satisfies CsvImportOptions[])
+      expect(await core.transfer.importCsv({ ...params, options: allowed })).toEqual({
+        jobId: expect.any(String) as string,
+      });
   });
 });
 
@@ -132,6 +387,51 @@ describe('connections.test, parseUrl, save and files', () => {
       ['tcp', 'error'],
       ['tls', 'skipped'],
     ]);
+    expect(result.steps[0]?.error?.data).toEqual({ host: 'invalid.example.com', port: draft.port });
+    // Review of #561: without a port, the engine's default, as the core names it.
+    const portless = await core.connections.test({ draft: { ...draft, port: null } });
+    expect(portless.steps[0]?.error?.data).toEqual({ host: 'invalid.example.com', port: 3306 });
+  });
+
+  // fix/test-secret-endpoint, as the core: a saved connection's own password goes only to the endpoint it was saved for.
+  it('sends a stored password only to the endpoint it was saved for, and a typed one anywhere', async () => {
+    const { core } = start();
+    const config = await core.connections.get({ id: ids.stagingShop });
+    expect((await core.connections.test({ draft: config })).ok).toBe(true);
+    const moved = await core.connections.test({ draft: { ...config, host: 'shop-replica.internal' } });
+    expect(moved.ok).toBe(false);
+    expect(moved.steps.find((s) => s.step === 'auth')).toMatchObject({
+      status: 'error',
+      error: { code: 'AUTH_FAILED' },
+    });
+    const typed = await core.connections.test({
+      draft: { ...config, host: 'shop-replica.internal', secrets: { dbPassword: 'pw' } },
+    });
+    expect(typed.ok).toBe(true);
+  });
+
+  it("asks for a saved connection's password only while the draft keeps its endpoint", async () => {
+    const { core } = start();
+    const config = await core.connections.get({ id: ids.devMaria });
+    const asked: string[] = [];
+    core.on('prompt.request', (p) => {
+      asked.push(p.kind);
+      void core.prompts.respond({
+        promptId: p.promptId,
+        response: { kind: 'secret', value: null, remember: false },
+      });
+    });
+    const kept = await core.connections.test({ draft: config });
+    expect(kept.ok).toBe(false);
+    expect(kept.steps.at(-1)).toMatchObject({
+      step: 'ready',
+      status: 'error',
+      error: { code: 'PROMPT_CANCELLED' },
+    });
+    expect(asked).toEqual(['secret']);
+    const moved = await core.connections.test({ draft: { ...config, port: 3307 } });
+    expect(moved.ok).toBe(false);
+    expect(asked).toEqual(['secret']);
   });
 
   it('parses connection URLs and file paths', async () => {
@@ -160,6 +460,58 @@ describe('connections.test, parseUrl, save and files', () => {
     expect((await core.connections.parseUrl({ url: '/Users/ada/app.db' })).draft).toEqual({
       engine: 'sqlite',
       file: '/Users/ada/app.db',
+    });
+    expect(
+      await core.connections.parseUrl({ url: 'libsql://mydb-myorg.turso.io?authToken=t0k&x=1' }),
+    ).toEqual({
+      draft: {
+        engine: 'libsql',
+        host: 'mydb-myorg.turso.io',
+        port: null,
+        ssl: { mode: 'verify-full', caFile: null, certFile: null, keyFile: null },
+        secrets: { dbPassword: 't0k' },
+      },
+      warnings: ['The URL parameter “x” was ignored.'],
+    });
+    expect((await core.connections.parseUrl({ url: 'libsql://127.0.0.1:8080?tls=0' })).draft).toMatchObject({
+      port: 8080,
+      ssl: { mode: 'disable' },
+    });
+    // WP 5.5 (plan §2.2): as @suite/driver-clickhouse reads them, the password into the secrets only.
+    expect(
+      await core.connections.parseUrl({
+        url: 'clickhouse://ada:s%40cret@abc.clickhouse.cloud/events?max_threads=4&async_insert=1&x-y=1',
+      }),
+    ).toEqual({
+      draft: {
+        engine: 'clickhouse',
+        host: 'abc.clickhouse.cloud',
+        port: null,
+        user: 'ada',
+        database: 'events',
+        ssl: { mode: 'verify-full', caFile: null, certFile: null, keyFile: null },
+        options: { settings: 'max_threads=4\nasync_insert=1' },
+        secrets: { dbPassword: 's@cret' },
+      },
+      warnings: ['The URL parameter “x-y” was ignored.'],
+    });
+    expect((await core.connections.parseUrl({ url: 'ch://127.0.0.1:8123?secure=false' })).draft).toEqual({
+      engine: 'clickhouse',
+      host: '127.0.0.1',
+      port: 8123,
+      ssl: { mode: 'disable', caFile: null, certFile: null, keyFile: null },
+    });
+    expect(await core.connections.parseUrl({ url: '/data/orders.PARQUET' })).toEqual({
+      draft: { engine: 'duckdb', file: '/data/orders.PARQUET' },
+      warnings: [],
+    });
+    expect(await core.connections.parseUrl({ url: 'duckdb:///data/shop.duckdb?create=true' })).toEqual({
+      draft: { engine: 'duckdb', file: '/data/shop.duckdb', options: { create: 'true' } },
+      warnings: [],
+    });
+    expect((await core.connections.parseUrl({ url: 'duckdb://:memory:' })).draft).toEqual({
+      engine: 'duckdb',
+      file: ':memory:',
     });
     await expect(core.connections.parseUrl({ url: 'redis://x' })).rejects.toMatchObject({
       code: 'INVALID_INPUT',

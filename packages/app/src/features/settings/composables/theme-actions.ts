@@ -18,7 +18,7 @@ import { useShell, useShellInternal } from '#app/shell/use-shell';
 import { themeDisplayName, type ThemeOption } from './themes';
 
 // The custom-theme actions of Settings → Appearance (theming design §5): Import VS Code theme… (into the preview dialog),
-// New from current…, Open themes folder and Remove….
+// New from current…, Open themes folder and Delete theme….
 
 export interface ImportDraft {
   path: string;
@@ -74,7 +74,7 @@ export function useThemeActions(): ThemeActions {
   const draft = shallowRef<ImportDraft | null>(null);
 
   const failed = (title: string, error: unknown): void =>
-    toasts.show({ kind: 'error', title, description: describeThemeError(error, t) });
+    toasts.show({ kind: 'error', title, reason: describeThemeError(error, t) });
 
   /** A file path in the themes folder, with the separator the OS uses. */
   const inFolder = (folder: string, id: ThemeSummary['id']): string =>
@@ -157,19 +157,24 @@ export function useThemeActions(): ThemeActions {
     }
   }
 
+  // Set before the confirm, so a double press asks, and removes, once.
+  let removing = false;
+
   async function remove(option: ThemeOption): Promise<void> {
-    if (option.source !== 'custom') return;
-    const ok = await shell.dialogs.confirm({
-      title: t('settings.themes.remove.title'),
-      message: t('settings.themes.remove.message', { name: option.theme.name }),
-      confirmLabel: t('settings.themes.remove.confirm'),
-      destructive: true,
-    });
-    if (!ok) return;
+    if (option.source !== 'custom' || removing) return;
+    removing = true;
     try {
-      await core.themes.remove({ id: option.id as `custom:${string}` });
+      const ok = await shell.dialogs.confirm({
+        title: t('settings.themes.remove.title'),
+        message: t('settings.themes.remove.message', { name: option.theme.name }),
+        confirmLabel: t('settings.themes.remove.confirm'),
+        destructive: true,
+      });
+      if (ok) await core.themes.remove({ id: option.id as `custom:${string}` });
     } catch (error) {
       failed(t('settings.themes.remove.failed'), error);
+    } finally {
+      removing = false;
     }
   }
 

@@ -785,17 +785,23 @@ describe('runTool', () => {
     });
   });
 
-  it('fails with TOOL_NOT_FOUND for a missing program', async () => {
-    await expect(
+  it('fails with TOOL_NOT_FOUND for a missing program, naming a known tool by its id', async () => {
+    const run = (command: string) =>
       runTool({
-        command: '/no/such/tool',
+        command,
         args: [],
         env: {},
         signal: new AbortController().signal,
         secrets: [],
         onOutput: () => undefined,
-      }),
-    ).rejects.toMatchObject({ code: 'TOOL_NOT_FOUND' });
+      }).catch((error: unknown) => error);
+    const unknown = await run('/no/such/tool');
+    expect(unknown).toMatchObject({ code: 'TOOL_NOT_FOUND' });
+    expect(unknown).not.toHaveProperty('data.tool');
+    expect(await run('/no/such/pg_dump')).toMatchObject({
+      code: 'TOOL_NOT_FOUND',
+      data: { tool: 'pg_dump' },
+    });
   });
 
   it('is cancelled by the signal, killing the process', async () => {

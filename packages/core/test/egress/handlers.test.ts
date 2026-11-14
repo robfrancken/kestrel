@@ -141,6 +141,98 @@ describe('egress.ledger', () => {
     });
   });
 
+  it('names a code-host sign-in and allows its hosts while it exists (review design §3.12)', async () => {
+    const { store, ctx } = setup();
+    store.accounts.put({
+      id: 'acct-1',
+      kind: 'github',
+      host: 'github.com',
+      login: 'ana',
+      name: null,
+      auth: 'app',
+      clientId: 'Iv1.x',
+      accessExpiresAt: null,
+      refreshExpiresAt: null,
+      state: 'ok',
+      createdAt: '2026-10-14T10:00:00.000Z',
+    });
+    const signIn = (host: string, id: string) =>
+      store.egressLedger.record({
+        host,
+        port: 443,
+        protocol: 'https',
+        purpose: { applet: 'core', reason: 'api', source: { kind: 'account', id } },
+        at: '2026-10-14T10:00:00.000Z',
+        outcome: 'connected',
+      });
+    signIn('api.github.com', 'acct-1');
+    signIn('github.example.org', 'acct-gone');
+    const rows = summary(await call<LedgerEntry[]>('egress.ledger', {}, ctx));
+    expect(rows).toContainEqual(['api.github.com', 'GitHub (ana)', true]);
+    expect(rows).toContainEqual(['github.example.org', null, false]);
+  });
+
+  it('names a GitLab sign-in GitLab, with its host when it isn’t gitlab.com (review Phase 3 plan §3.3.1)', async () => {
+    const { store, ctx } = setup();
+    for (const [id, host] of [
+      ['acct-gl', 'gitlab.com'],
+      ['acct-own', 'gitlab.acme.dev'],
+    ] as const) {
+      store.accounts.put({
+        id,
+        kind: 'gitlab',
+        host,
+        login: 'ana',
+        name: null,
+        auth: 'token',
+        clientId: null,
+        accessExpiresAt: null,
+        refreshExpiresAt: null,
+        state: 'ok',
+        createdAt: '2026-10-14T10:00:00.000Z',
+      });
+      store.egressLedger.record({
+        host,
+        port: 443,
+        protocol: 'https',
+        purpose: { applet: 'core', reason: 'api', source: { kind: 'account', id } },
+        at: '2026-10-14T10:00:00.000Z',
+        outcome: 'connected',
+      });
+    }
+    const rows = summary(await call<LedgerEntry[]>('egress.ledger', {}, ctx));
+    expect(rows).toContainEqual(['gitlab.com', 'GitLab (ana)', true]);
+    expect(rows).toContainEqual(['gitlab.acme.dev', 'GitLab gitlab.acme.dev (ana)', true]);
+  });
+
+  it('names a site’s git fetch after the site, never allowed afterwards (local sites design §4.8)', async () => {
+    const { store, ctx } = setup();
+    const site = store.sites.insert({
+      name: 'feature-x',
+      slug: 'feature-x-shop',
+      rootPath: '/Users/me/Code/shop.worktrees/feature-x',
+      projectId: null,
+      environmentKey: null,
+      phpSetting: '',
+      processes: {},
+      branch: null,
+    });
+    const fetched = (id: string) =>
+      store.egressLedger.record({
+        host: `${id}.example.com`,
+        port: 443,
+        protocol: 'https',
+        purpose: { applet: 'sites', reason: 'git', source: { kind: 'site', id } },
+        at: '2026-10-21T10:00:00.000Z',
+        outcome: 'connected',
+      });
+    fetched(site.id);
+    fetched('site-gone');
+    const rows = summary(await call<LedgerEntry[]>('egress.ledger', {}, ctx));
+    expect(rows).toContainEqual([`${site.id}.example.com`, 'feature-x', false]);
+    expect(rows).toContainEqual(['site-gone.example.com', null, false]);
+  });
+
   it('lists only the core’s rows when main has none to give', async () => {
     const { ctx } = setup('unsupported');
     expect((await call<LedgerEntry[]>('egress.ledger', {}, ctx)).map((row) => row.host)).toEqual([

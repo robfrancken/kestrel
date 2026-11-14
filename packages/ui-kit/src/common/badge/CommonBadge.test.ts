@@ -39,3 +39,38 @@ describe('CommonBadge variants', () => {
     wrapper.unmount();
   });
 });
+
+// UI design pass §1b: a status badge is a soft pill with a dot and a short word, in a status tone.
+describe('CommonBadge tone', () => {
+  it.each([
+    ['success', 'bg-success-soft', 'text-success'],
+    ['warning', 'bg-warning-soft', 'text-warning'],
+    ['danger', 'bg-danger-soft', 'text-danger'],
+    ['info', 'bg-info-soft', 'text-info'],
+    ['neutral', 'bg-neutral-soft', 'text-text-2'],
+  ] as const)('draws the %s tone as a soft pill with a dot', (tone, tint, text) => {
+    const wrapper = mount(CommonBadge, { props: { tone }, slots: { default: () => 'Running' } });
+    const badge = wrapper.get('[data-slot="badge"]');
+    expect(badge.attributes('data-tone')).toBe(tone);
+    expect(badge.classes()).toEqual(expect.arrayContaining([tint, text, 'rounded-full']));
+    expect(badge.classes()).not.toContain('bg-primary');
+    const dot = badge.get('[data-slot="badge-dot"]');
+    expect(dot.attributes('aria-hidden')).toBe('true');
+    expect(badge.text()).toBe('Running');
+    wrapper.unmount();
+  });
+
+  it('draws no dot without a tone, and none when asked not to', () => {
+    expect(
+      mount(CommonBadge, { slots: { default: () => 'x' } })
+        .find('[data-slot="badge-dot"]')
+        .exists(),
+    ).toBe(false);
+    const plain = mount(CommonBadge, {
+      props: { tone: 'neutral', dot: false },
+      slots: { default: () => 'x' },
+    });
+    expect(plain.find('[data-slot="badge-dot"]').exists()).toBe(false);
+    expect(plain.classes()).toContain('bg-neutral-soft');
+  });
+});

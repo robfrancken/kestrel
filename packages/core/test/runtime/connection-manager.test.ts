@@ -176,6 +176,19 @@ describe('connection manager: open and close', () => {
     expect(states().at(-1)).toBe('closed');
   });
 
+  it('closeEverywhere ends a runtime every window holds, as for a connection sync deleted (WP 5.20)', async () => {
+    const { manager, fake, states, store } = setup();
+    await manager.open('conn-1', windowA);
+    await manager.open('conn-1', windowB);
+    store.connections.delete('conn-1');
+    await manager.closeEverywhere('conn-1');
+    expect(manager.info('conn-1')).toBeNull();
+    expect(fake.server.openSessions()).toBe(0);
+    expect(states().at(-1)).toBe('closed');
+    // Nothing open: nothing to do, even for a connection that no longer exists.
+    await expect(manager.closeEverywhere('conn-1')).resolves.toBeUndefined();
+  });
+
   it('shares one attempt between concurrent opens', async () => {
     const { manager, connectParams } = setup();
     const [a, b] = await Promise.all([manager.open('conn-1', windowA), manager.open('conn-1', windowB)]);
@@ -419,6 +432,22 @@ describe('connection manager: SSH', () => {
     expect(states().at(-1)).toBe('error');
   });
 
+  // 02 §5.az: a refusal names the host and port the connection was saved with, not the tunnel's local end.
+  it('names the configured host and port when the server refuses, also through a tunnel', async () => {
+    const { manager, fake, store } = setup({ config: { ssh: { hops: [hop('jump')] } } });
+    store.knownHosts.add({
+      host: 'jump',
+      port: 22,
+      keyType: 'ssh-ed25519',
+      fingerprintSha256: 'SHA256:KEY0',
+    });
+    fake.server.failures.connect = { code: 'CONNECTION_REFUSED', message: 'refused', retryable: true };
+    await expect(manager.open('conn-1', windowA)).rejects.toMatchObject({
+      code: 'CONNECTION_REFUSED',
+      data: { host: 'db.internal', port: 5432 },
+    });
+  });
+
   it('ends in error with the tunnel’s SuiteError when the tunnel fails', async () => {
     const failWith = { code: 'SSH_TUNNEL_FAILED' as const, message: 'forward refused', retryable: false };
     const { manager, store } = setup({ config: { ssh: { hops: [hop('jump')] } }, ssh: { failWith } });
@@ -429,6 +458,73 @@ describe('connection manager: SSH', () => {
       fingerprintSha256: 'SHA256:KEY0',
     });
     await expect(manager.open('conn-1', windowA)).rejects.toMatchObject({ code: 'SSH_TUNNEL_FAILED' });
+  });
+});
+
+// 2.55.0: a connection through a saved Server goes along the Server's route, with the Server's own secrets.
+describe('connection manager: through a saved Server', () => {
+  const server = {
+    name: 'web',
+    host: 'web1',
+    port: 2222,
+    user: 'deploy',
+    auth: 'password' as const,
+    keyPath: null,
+    jumpHosts: [{ ...hop('jump'), auth: 'password' as const }],
+    environment: 'production' as const,
+    color: null,
+    secretPolicy: 'store' as const,
+  };
+  const known = (store: ReturnType<typeof setup>['store']) => {
+    for (const [index, host] of ['jump', 'web1'].entries())
+      store.knownHosts.add({
+        host,
+        port: host === 'web1' ? 2222 : 22,
+        keyType: 'ssh-ed25519',
+        fingerprintSha256: `SHA256:KEY${index}`,
+      });
+  };
+
+  it("tunnels through the Server's jump hosts and the Server, reading the Server's secrets", async () => {
+    const { manager, ssh, store, connectParams } = setup();
+    const { id } = store.servers.insert(server);
+    store.connections.save(connectionConfig({ sshServerId: id }));
+    store.serverSecrets.set(id, 'password', { ciphertext: 'enc:server-pw', backend: 'keychain' });
+    store.serverSecrets.set(id, 'hopPassword:0', { ciphertext: 'enc:jump-pw', backend: 'keychain' });
+    store.secrets.set('conn-1', 'sshPassword:1', { ciphertext: 'enc:not-this-one', backend: 'keychain' });
+    known(store);
+    await manager.open('conn-1', windowA);
+    const [tunnel] = ssh.tunnels;
+    expect(tunnel?.options).toMatchObject({
+      hops: [
+        { host: 'jump', port: 22 },
+        { host: 'web1', port: 2222, user: 'deploy' },
+      ],
+      target: { host: 'db.internal', port: 5432 },
+    });
+    await expect(tunnel?.options.getSecret(0, 'password')).resolves.toBe('jump-pw');
+    await expect(tunnel?.options.getSecret(1, 'password')).resolves.toBe('server-pw');
+    expect(connectParams).toEqual([{ host: '127.0.0.1', port: 40001, database: 'postgres' }]);
+  });
+
+  it('fails with NOT_FOUND when the Server is gone, and never connects directly', async () => {
+    const { manager, ssh, store, connectParams, states } = setup();
+    store.connections.save(connectionConfig({ sshServerId: 'gone' }));
+    await expect(manager.open('conn-1', windowA)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    expect(ssh.tunnels).toEqual([]);
+    expect(connectParams).toEqual([]);
+    expect(states().at(-1)).toBe('error');
+  });
+
+  it('refuses a stored row with its own hops and a Server', async () => {
+    const { manager, store, connectParams } = setup();
+    const { id } = store.servers.insert(server);
+    store.connections.save(connectionConfig({ ssh: { hops: [hop('jump')] }, sshServerId: id }));
+    await expect(manager.open('conn-1', windowA)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { field: 'sshServerId' },
+    });
+    expect(connectParams).toEqual([]);
   });
 });
 
@@ -578,9 +674,11 @@ describe('connection manager: lifecycle races (final review)', () => {
   it('re-applies a configured schema when an evicted tab: session reopens (finding 4)', async () => {
     const env = setup({ maxSessions: 2 });
     await env.manager.open('conn-1', windowA);
-    const [create] = env.manager
-      .dialect('conn-1')
-      .structure({ kind: 'createSchema', database: null, name: 'staging' }, null).statements;
+    const [create] = (
+      await env.manager
+        .dialect('conn-1')
+        .structure({ kind: 'createSchema', database: null, name: 'staging' }, null)
+    ).statements;
     const runtime = runtimeInternals({ connections: env.manager }).connections.ready('conn-1');
     const t1 = await env.manager.session('conn-1', 'tab:t1');
     await t1.execute(create ?? '', run());

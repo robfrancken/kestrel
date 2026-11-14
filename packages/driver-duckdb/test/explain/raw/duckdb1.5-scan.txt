@@ -1,0 +1,28 @@
+[
+    {
+        "name": "PROJECTION",
+        "children": [
+            {
+                "name": "SEQ_SCAN",
+                "children": [],
+                "extra_info": {
+                    "Table": "memory.main.suite_big",
+                    "Type": "Sequential Scan",
+                    "Projections": [
+                        "label",
+                        "id"
+                    ],
+                    "Filters": "label='row 5'",
+                    "Estimated Cardinality": "1"
+                }
+            }
+        ],
+        "extra_info": {
+            "Projections": [
+                "id",
+                "label"
+            ],
+            "Estimated Cardinality": "1"
+        }
+    }
+]

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonCheckbox, CommonInput, CommonLabel } from '@suite/ui-kit';
+import { CommonSwitch, CommonInput, CommonLabel } from '@suite/ui-kit';
 import { useI18n } from 'vue-i18n';
 
 import type { SqlState } from '#app/applets/database/features/transfer/composables/export-options';
@@ -43,11 +43,11 @@ function setRows(value: string | number): void {
       />
     </div>
     <div class="col-span-2 flex items-center gap-2">
-      <CommonCheckbox
+      <CommonSwitch
         id="transfer-export-create"
         :model-value="model.includeCreate"
         data-testid="transfer.export.sql.includeCreate"
-        @update:model-value="(v) => set('includeCreate', v === true)"
+        @update:model-value="(v: boolean) => set('includeCreate', v)"
       />
       <CommonLabel for="transfer-export-create">{{ t('transfer.export.sql.includeCreate') }}</CommonLabel>
     </div>

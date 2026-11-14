@@ -1,0 +1,40 @@
+{
+  "query_block": {
+    "select_id": 1,
+    "cost": 0.021552,
+    "filesort": {
+      "sort_key": "count(0) desc",
+      "temporary_table": {
+        "nested_loop": [
+          {
+            "table": {
+              "table_name": "c",
+              "access_type": "ALL",
+              "possible_keys": ["PRIMARY"],
+              "loops": 1,
+              "rows": 2,
+              "cost": 0.01098,
+              "filtered": 100
+            }
+          },
+          {
+            "table": {
+              "table_name": "o",
+              "access_type": "ref",
+              "possible_keys": ["suite_orders_customer_placed"],
+              "key": "suite_orders_customer_placed",
+              "key_length": "4",
+              "used_key_parts": ["customer_id"],
+              "ref": ["suite_explain.c.id"],
+              "loops": 2,
+              "rows": 1,
+              "cost": 0.010572,
+              "filtered": 100,
+              "using_index": true
+            }
+          }
+        ]
+      }
+    }
+  }
+}

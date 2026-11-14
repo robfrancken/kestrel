@@ -3,6 +3,7 @@ import {
   type CellValue,
   type EditValue,
   type FilterGroup,
+  type SecurityOperation,
   type SortSpec,
   type TableChange,
   type TableDefinition,
@@ -48,7 +49,9 @@ export type FakeOp =
   | { op: 'dropSchema'; name: string }
   | { op: 'createDatabase'; name: string }
   | { op: 'dropDatabase'; name: string }
-  | { op: 'generate'; ref: FakeRef; rows: number };
+  | { op: 'generate'; ref: FakeRef; rows: number }
+  /** Role and privilege changes; null for a step the fake has nothing to do for (`REASSIGN OWNED`, `DROP OWNED`). */
+  | { op: 'security'; operation: SecurityOperation | null; command: string };
 
 const TRAILER = '\n-- fake:';
 
@@ -66,6 +69,26 @@ export function readOp(sql: string): FakeOp | null {
   } catch {
     throw suiteError('QUERY_ERROR', 'FakeDriver: damaged statement trailer', { engineCode: '42601' });
   }
+}
+
+const NAME = '"((?:[^"]|"")+)"';
+const BOUND_INSERT = new RegExp(`^\\s*INSERT INTO ${NAME}\\.${NAME} \\(${NAME}\\) VALUES \\(\\?\\)\\s*$`);
+const unquote = (name: string): string => name.replaceAll('""', '"');
+
+/**
+ * A hand-written one-value INSERT with a `?` placeholder, `INSERT INTO "schema"."table" ("column") VALUES (?)`, as an
+ * insert op with `value` in the column: what the conformance bindParameters group sends. Null for any other text.
+ */
+export function boundInsert(sql: string, value: EditValue): FakeOp | null {
+  const match = BOUND_INSERT.exec(sql);
+  if (!match) return null;
+  const [, schema = '', name = '', column = ''] = match;
+  return {
+    op: 'insert',
+    ref: { schema: unquote(schema), name: unquote(name) },
+    values: { [unquote(column)]: value },
+    returning: false,
+  };
 }
 
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;

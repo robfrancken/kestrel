@@ -3,6 +3,7 @@ import { scratchpadCommands } from './composables/commands';
 import { attachWorkbench } from './composables/context';
 import { historyCommands } from './composables/history';
 import { runCommands } from './composables/run';
+import { registerSearch } from './composables/search';
 import { explainCommands } from './explain/handoff';
 import { useRunsStore } from './stores/runs';
 import { useScratchpadsStore } from './stores/scratchpads';
@@ -24,12 +25,18 @@ export default defineFeature({
       title: 'code.settings.title',
       order: 70,
       keys: [
-        'code.timeoutSeconds',
         'code.phpBinary',
-        'code.lens.slowQueryMs',
+        'code.timeoutSeconds',
         'code.history.maxRuns',
         'code.history.keepOutput',
+        'code.lens.slowQueryMs',
       ],
+      // Settings v2 (board SetComet): Running code, Past runs, and the queries a run makes.
+      headings: {
+        'code.phpBinary': 'code.settings.heading.running',
+        'code.history.maxRuns': 'code.settings.heading.history',
+        'code.lens.slowQueryMs': 'code.settings.heading.queries',
+      },
     },
   ],
   setup(ctx) {
@@ -39,6 +46,20 @@ export default defineFeature({
       useTargetsStore().listen(ctx),
       useScratchpadsStore().listen(ctx),
       useWorkbenchTabsStore().listen(),
+      // Home's row for the code applet (UI design pass §3): the window's Project's scratchpads, yours and shared, not
+      // the global ones.
+      ctx.home.tool({
+        applet: 'code',
+        state: () => {
+          const { projectId, list } = useScratchpadsStore();
+          if (projectId === null) return null;
+          const count =
+            list.personal.filter((pad) => pad.projectId === projectId).length + list.shared.length;
+          return { text: ctx.i18n.t('code.home.state', { count }, count) };
+        },
+      }),
+      // Search's scratchpads (UI-19).
+      registerSearch(ctx),
     ];
     return () => {
       for (const stop of stops.reverse()) stop();

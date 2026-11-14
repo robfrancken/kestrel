@@ -17,7 +17,7 @@ export const indigo = ladderTheme({
     'line-faint': '#ffffff0a',
     text: '#ededf3',
     'text-2': '#a6a6b3',
-    'text-3': '#868693',
+    'text-3': '#8d8d99',
     accent: '#c4bbff',
     'accent-soft': '#8b7cff24',
     'accent-ring': '#8b7cff52',

@@ -1,0 +1,8 @@
+# Production pins
+Django==4.2.1 \
+    --hash=sha256:066b6debb5ac335458d2a713ed995570536c8b59a580005acb0732378d5eb1ee
+requests[socks]==2.31.0 ; python_version >= "3.7"
+celery>=5.0
+-r requirements-base.txt
+-e git+https://github.com/acme/thing.git#egg=thing
+Pillow===10.0.0  # exact

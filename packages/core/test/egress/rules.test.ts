@@ -7,7 +7,9 @@ import type {
   PromptRequest,
   ServerDraft,
 } from '@suite/contracts';
-import { createFakeDriver, type DriverDescriptor } from '@suite/driver-api';
+import { createFakeDriver, type ConnectParams, type DriverDescriptor } from '@suite/driver-api';
+import { clickhouseInfo, connectClickhouse } from '@suite/driver-clickhouse';
+import { libsqlDescriptor } from '@suite/driver-libsql';
 import type { EgressGate } from '@suite/egress';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 
@@ -61,6 +63,29 @@ function tcpDriver(
       }
       const inner = { ...params };
       delete inner.socketFactory;
+      delete inner.fetch;
+      return fake.descriptor.connect(inner, signal);
+    },
+  };
+}
+
+/**
+ * A FakeDriver that speaks HTTP as a real driver would (WP 5.7): one request through ConnectParams.fetch per
+ * connect, to the URL `request` builds from the params, before it signs in.
+ */
+function httpDriver(
+  fake: ReturnType<typeof createFakeDriver>,
+  request: (params: ConnectParams) => { url: string; init?: RequestInit },
+): DriverDescriptor {
+  return {
+    ...fake.descriptor,
+    async connect(params, signal) {
+      if (!params.fetch) throw new Error('The core handed this driver no ConnectParams.fetch');
+      const { url, init } = request(params);
+      await (await params.fetch(url, init ?? {})).text();
+      const inner = { ...params };
+      delete inner.fetch;
+      delete inner.socketFactory;
       return fake.descriptor.connect(inner, signal);
     },
   };
@@ -76,12 +101,15 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 function setup(
   options: {
     config?: Partial<Omit<ConnectionConfig, 'storedSecrets'>>;
     connectTo?: { host: string; port: number };
+    /** The driver under test; tcpDriver by default. */
+    driver?: (fake: ReturnType<typeof createFakeDriver>) => DriverDescriptor;
   } = {},
 ) {
   const fake = createFakeDriver({ password: PASSWORD, databases: ['postgres'] });
@@ -92,7 +120,7 @@ function setup(
   const deps = {
     store,
     main: fakeMain().main,
-    drivers: createDriverRegistry([tcpDriver(fake, options.connectTo)]),
+    drivers: createDriverRegistry([options.driver?.(fake) ?? tcpDriver(fake, options.connectTo)]),
     events: recordingEvents(),
     logger: recordingLogger(),
     paths: { dataDir: '/nowhere', tempDir: '/nowhere', logsDir: '/nowhere' },
@@ -292,6 +320,185 @@ describe('a connection over SSH', () => {
   });
 });
 
+describe('a connection whose driver speaks HTTP (WP 5.7)', () => {
+  const TOKEN = 'tok-3f1c9e';
+  const https = (host: string, port: number) => ({ host, port, protocol: 'https' as const });
+  /** The network behind the gate's fetch: answers 200 unless a test queues something else. */
+  const network = vi.fn<typeof fetch>();
+  const sent = (): { url: string; authorization: string | null }[] =>
+    network.mock.calls.map(([input, init]) => ({
+      url: input instanceof Request ? input.url : String(input),
+      authorization: new Headers(init?.headers).get('authorization'),
+    }));
+  const redirectTo = (location: string, status = 302): Response =>
+    new Response(null, { status, headers: { location } });
+  const at = (host: string, port: number) => ({ config: { host, port } });
+  const fetching = (url: (params: ConnectParams) => string, init?: RequestInit) => ({
+    driver: (fake: ReturnType<typeof createFakeDriver>) =>
+      httpDriver(fake, (params) => ({ url: url(params), ...(init ? { init } : {}) })),
+  });
+  const bearer = { headers: { authorization: `Bearer ${TOKEN}` } };
+
+  beforeEach(() => {
+    network.mockReset();
+    network.mockImplementation(() => Promise.resolve(new Response('ok')));
+    vi.stubGlobal('fetch', network);
+  });
+
+  it('fetches over https from its own host and port, and the ledger names it as https', async () => {
+    const { internals, gate } = setup({
+      ...at('db.example.test', 8443),
+      ...fetching((p) => `https://${p.host ?? ''}:${p.port ?? 0}/v2`),
+    });
+    await internals.connections.open('conn-1', windowA);
+    expect(sent().map((s) => s.url)).toEqual(['https://db.example.test:8443/v2']);
+    expect(gate.isAllowed(https('db.example.test', 8443))).toBe(true);
+    expect(gate.isAllowed(https('db.example.test', 8444))).toBe(false);
+    expect(gate.isAllowed(https('other.example.test', 8443))).toBe(false);
+    expect(rowsFor(gate, 'db.example.test')).toEqual([
+      expect.objectContaining({
+        port: 8443,
+        protocol: 'https',
+        reason: 'database',
+        source: { kind: 'connection', id: 'conn-1' },
+        count: 1,
+        allowed: true,
+      }),
+    ]);
+  });
+
+  it('is refused plain http to its own host, before anything is sent', async () => {
+    const { internals } = setup({
+      ...at('db.example.test', 8080),
+      ...fetching((p) => `http://${p.host ?? ''}:${p.port ?? 0}/v2`),
+    });
+    await expect(internals.connections.open('conn-1', windowA)).rejects.toMatchObject({
+      code: 'EGRESS_DENIED',
+      data: { host: 'db.example.test', port: 8080 },
+    });
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  it('is refused https to a host the connection doesn’t name, before anything is sent', async () => {
+    const { internals } = setup({
+      ...at('db.example.test', 443),
+      ...fetching(() => 'https://other.example.test/v2'),
+    });
+    await expect(internals.connections.open('conn-1', windowA)).rejects.toMatchObject({
+      code: 'EGRESS_DENIED',
+      data: { host: 'other.example.test', port: 443 },
+    });
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  // A 307 or 308 would send the statement's body again, so a database request follows no redirect at all, even to a
+  // host the connection names (review of #511).
+  it.each([
+    ['another host', 'https://other.example.test/v2', 307],
+    ['its own host', 'https://db.example.test/elsewhere', 308],
+    ['loopback', 'http://localhost:2222/b', 302],
+  ])('follows no redirect, to %s', async (_where, location, status) => {
+    network.mockResolvedValueOnce(redirectTo(location, status));
+    const { internals } = setup({
+      ...at('db.example.test', 443),
+      ...fetching(() => 'https://db.example.test/v2', { method: 'POST', body: 'SELECT 1', ...bearer }),
+    });
+    const error = await internals.connections.open('conn-1', windowA).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(error).toMatchObject({ code: 'IO_ERROR' });
+    expect(JSON.stringify(error)).not.toContain(location);
+    expect(sent()).toEqual([{ url: 'https://db.example.test/v2', authorization: `Bearer ${TOKEN}` }]);
+  });
+
+  // The two HTTP drivers' own connects, their first request answered with a 307 (the ClickHouse descriptor lands
+  // with WP 5.5 PR 4, so the fake's stands in around its info and connect).
+  const clickhouse = (fake: ReturnType<typeof createFakeDriver>): DriverDescriptor => ({
+    ...fake.descriptor,
+    info: clickhouseInfo,
+    connect: connectClickhouse,
+  });
+  it.each([
+    ['libsql', () => libsqlDescriptor],
+    ['clickhouse', clickhouse],
+  ] as const)(
+    'the %s driver’s request answered with a 307 is sent once, never again',
+    async (engine, driver) => {
+      network.mockResolvedValueOnce(redirectTo('https://db.example.test/again', 307));
+      const { internals } = setup({
+        config: {
+          engine,
+          host: 'db.example.test',
+          port: 443,
+          database: null,
+          ssl: { mode: 'require', caFile: null, certFile: null, keyFile: null },
+        },
+        driver,
+      });
+      await expect(internals.connections.open('conn-1', windowA)).rejects.toMatchObject({
+        code: expect.any(String) as string,
+      });
+      // The statement went once, to the connection's host; nothing went where the 307 pointed. (libSQL then closes
+      // its stream with a request of its own.)
+      const bodies = network.mock.calls.map(([, init]) =>
+        typeof init?.body === 'string' ? init.body : new TextDecoder().decode(init?.body as ArrayBuffer),
+      );
+      expect(bodies.filter((body) => /select/i.test(body))).toHaveLength(1);
+      expect(
+        sent().every((s) => s.url.startsWith('https://db.example.test/') && !s.url.includes('/again')),
+      ).toBe(true);
+    },
+  );
+
+  it('keeps the URL and the token out of its error and its log', async () => {
+    const { internals, logger } = setup({
+      ...at('db.example.test', 443),
+      ...fetching(() => `https://other.example.test/p/q?authToken=${TOKEN}`, bearer),
+    });
+    const error = await internals.connections.open('conn-1', windowA).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(error).toMatchObject({ code: 'EGRESS_DENIED' });
+    const text = `${JSON.stringify(error)} ${String((error as Error).message)} ${logger.lines.join('\n')}`;
+    for (const secret of ['/p/q', 'authToken', TOKEN]) expect(text).not.toContain(secret);
+  });
+
+  it('over an SSH tunnel, allows no host and reaches the tunnel’s loopback end', async () => {
+    const { internals, gate } = setup({
+      config: {
+        host: 'db.example.test',
+        port: 8080,
+        ssh: {
+          hops: [
+            { alias: null, host: 'bastion.example', port: 22, user: 'me', auth: 'agent', keyFile: null },
+          ],
+        },
+      },
+      ...fetching((p) => `http://${p.host ?? ''}:${p.port ?? 0}/v2`),
+    });
+    await internals.connections.open('conn-1', windowA);
+    expect(sent().map((s) => s.url)).toEqual([expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+\/v2$/)]);
+    expect(gate.isAllowed(https('db.example.test', 8080))).toBe(false);
+    expect(rowsFor(gate, 'db.example.test')).toEqual([]);
+  });
+
+  it('allows an unsaved draft’s host over https for its test only', async () => {
+    const { internals, gate } = setup(fetching((p) => `https://${p.host ?? ''}:${p.port ?? 0}/v2`));
+    const result = await internals.connections.test(
+      { ...connectionDraft(), host: 'draft.example.test', port: 8443, secrets: { dbPassword: PASSWORD } },
+      windowA,
+    );
+    expect(result.ok).toBe(true);
+    expect(sent().map((s) => s.url)).toEqual(['https://draft.example.test:8443/v2']);
+    expect(gate.isAllowed(https('draft.example.test', 8443))).toBe(false);
+    expect(rowsFor(gate, 'draft.example.test')).toEqual([
+      expect.objectContaining({ protocol: 'https', count: 1, allowed: false }),
+    ]);
+  });
+});
+
 describe('connections.test', () => {
   const draft = (extra: Partial<ConnectionDraft> = {}): ConnectionDraft => ({
     ...connectionDraft(),
@@ -386,10 +593,14 @@ describe('a Server', () => {
 });
 
 describe('endpointRules', () => {
-  it('needs no rule for a Unix socket, a database file or a socket folder given as the host', () => {
+  it('allows the host and port over TCP and HTTPS, the two ways a driver reaches it (WP 5.7)', () => {
     expect(endpointRules({ host: 'db.internal', port: null, socketPath: null, file: null }, 5432)).toEqual([
       { host: 'db.internal', port: 5432, protocol: 'tcp' },
+      { host: 'db.internal', port: 5432, protocol: 'https' },
     ]);
+  });
+
+  it('needs no rule for a Unix socket, a database file or a socket folder given as the host', () => {
     expect(endpointRules({ host: null, port: null, socketPath: '/tmp', file: null }, 5432)).toEqual([]);
     expect(endpointRules({ host: null, port: null, socketPath: null, file: '/x.sqlite' }, null)).toEqual([]);
     expect(

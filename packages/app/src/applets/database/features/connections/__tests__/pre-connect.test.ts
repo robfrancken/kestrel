@@ -7,12 +7,14 @@ import {
   click,
   CONNECTION_IDS,
   mountConnections,
+  openMore,
   settle,
   type,
   waitFor,
   watchRequests,
   type TestApp,
 } from './helpers';
+import { inert, off } from '#app/shell/__tests__/tooltip';
 
 // Database 1.x §7.1 (CONN-12): the pre-connect command's fields, their inline checks, the password they provide and
 // Paste a command line.
@@ -51,6 +53,7 @@ async function newPostgres(): Promise<void> {
 
 /** Expands the Startup section and turns the command on. */
 async function enable(): Promise<void> {
+  await openMore();
   await click('connections.form.startup.toggle');
   await click('connections.form.preConnect.enabled');
   await waitFor('connections.form.preConnect.command');
@@ -152,7 +155,7 @@ describe('the pre-connect command', () => {
     app = await mountConnections();
     await newPostgres();
     await enable();
-    expect(input('connections.form.save').disabled).toBe(true);
+    expect(off('connections.form.save')).toBe(true);
     for (const [command, message] of [
       ['', 'Required'],
       ['bin/aws', 'Enter a program name or a full path'],
@@ -174,7 +177,7 @@ describe('the pre-connect command', () => {
       await type(input('connections.form.preConnect.command'), command);
       expect(error('preConnect.command')).toBe('');
     }
-    expect(input('connections.form.save').disabled).toBe(false);
+    expect(off('connections.form.save')).toBe(false);
 
     for (const timeout of ['0', '301', '2.5', '']) {
       await type(input('connections.form.preConnect.timeout'), timeout);
@@ -269,6 +272,33 @@ describe('the pre-connect command', () => {
     expect(args()).toHaveLength(6);
   });
 
+  it('says why Add argument and Add variable are disabled at their limits, and drops it below them', async () => {
+    app = await mountConnections();
+    await newPostgres();
+    await enable();
+    const reason = (id: string): string | null => byTestId(id)?.textContent?.trim() ?? null;
+    const argsReason = 'connections.form.preConnect.args.add.reason';
+    const envReason = 'connections.form.preConnect.env.add.reason';
+    expect(reason(argsReason)).toBeNull();
+    await click('connections.form.preConnect.args.paste');
+    const many = Array.from({ length: 64 }, (_, n) => `a${n}`).join(' ');
+    await type(await waitFor('shell.dialog.input'), `aws ${many}`);
+    await click('shell.dialog.confirm');
+    await settle();
+    expect(args()).toHaveLength(64);
+    expect(inert('connections.form.preConnect.args.add')).toBe(true);
+    expect(reason(argsReason)).toBe('A command can take at most 64 arguments');
+    await click('connections.form.preConnect.args.0.remove');
+    expect(reason(argsReason)).toBeNull();
+
+    expect(reason(envReason)).toBeNull();
+    for (let n = 0; n < 32; n++) await click('connections.form.preConnect.env.add');
+    expect(inert('connections.form.preConnect.env.add')).toBe(true);
+    expect(reason(envReason)).toBe('A command can take at most 32 variables');
+    await click('connections.form.preConnect.env.0.remove');
+    expect(reason(envReason)).toBeNull();
+  });
+
   it('chooses the program and the folder through the platform dialogs', async () => {
     app = await mountConnections();
     const openFile = vi.spyOn(app.shell.platform, 'openFile').mockResolvedValue(['/usr/local/bin/vault']);
@@ -290,6 +320,7 @@ describe('the pre-connect command', () => {
     app = await mountConnections();
     const requests = watchRequests(app);
     await editShop(app, AWS);
+    await openMore();
     await click('connections.form.startup.toggle');
     await click('connections.form.preConnect.enabled');
     expect(byTestId('connections.form.preConnect.command')).toBeNull();

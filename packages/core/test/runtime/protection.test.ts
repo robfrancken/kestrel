@@ -20,7 +20,14 @@ import { createPromptManager } from '#core/runtime/prompts';
 import { createProtection, type ApprovalDecision } from '#core/runtime/protection';
 import { createMemoryStore } from '#core/store/memory';
 import type { AppStore } from '#core/store/types';
-import { grantProjectFolder, recordingEvents, recordingLogger, savedGrants, windowA } from './fakes';
+import {
+  connectionConfig,
+  grantProjectFolder,
+  recordingEvents,
+  recordingLogger,
+  savedGrants,
+  windowA,
+} from './fakes';
 import { checkRung, HASH_A, LADDER_CASES } from './ladder-cases';
 
 // The safety ladder in the core (suite principles §4.4, F3 Review Focus 1 and 2): requireApproval, registerPreview,
@@ -295,6 +302,56 @@ describe('requireApproval: the prompt (I2 expectations through the ladder)', () 
     });
   });
 
+  it('raises the rung to atLeast, keeping its source; a looser atLeast changes nothing (review of #147)', async () => {
+    const { protection, requests } = setup((r) => ({
+      kind: 'confirm',
+      confirmed: true,
+      ...(r.typed ? { typedText: r.typed.expected } : {}),
+    }));
+    const staging = { context: { tag: 'staging', name: 'stage' } } as const;
+    await protection.requireApproval(request({ ...staging, atLeast: 'typed' }), windowA);
+    await protection.requireApproval(request({ ...staging, atLeast: 'allow' }), windowA);
+    expect(requests.map((r) => [r.rung, r.rungSource, r.typed?.expected])).toEqual([
+      ['typed', 'default', 'stage'],
+      ['confirm', 'default', undefined],
+    ]);
+    await protection.requireApproval(
+      request({ context: { tag: 'local', name: 'mine' }, atLeast: 'confirm' }),
+      windowA,
+    );
+    expect(requests).toHaveLength(3);
+  });
+
+  it('names the release gate as the source when atLeastFrom gate is what raised the rung (WP 15.8)', async () => {
+    const { protection, requests, decisions } = setup((r) => ({
+      kind: 'confirm',
+      confirmed: true,
+      ...(r.typed ? { typedText: r.typed.expected } : {}),
+    }));
+    const gate = { atLeast: 'typed', atLeastFrom: 'gate' } as const;
+    await protection.requireApproval(
+      request({ context: { tag: 'staging', name: 'stage' }, ...gate }),
+      windowA,
+    );
+    // Staging confirms already: a gate floor of confirm raised nothing, so the rung keeps its own source.
+    await protection.requireApproval(
+      request({ context: { tag: 'staging', name: 'stage' }, atLeast: 'confirm', atLeastFrom: 'gate' }),
+      windowA,
+    );
+    // On an allow rung the gate still asks: it only ever raises.
+    await protection.requireApproval(request({ context: { tag: 'local', name: 'mine' }, ...gate }), windowA);
+    expect(requests.map((r) => [r.rung, r.rungSource])).toEqual([
+      ['typed', 'gate'],
+      ['confirm', 'default'],
+      ['typed', 'gate'],
+    ]);
+    // Only protected environments' decisions are recorded: local's isn't.
+    expect(decisions.map((d) => [d.rung, d.source, d.team])).toEqual([
+      ['typed', 'gate', null],
+      ['confirm', 'default', null],
+    ]);
+  });
+
   it('asks in staging now (its execute rung is confirm), never in local', async () => {
     const { protection, requests } = setup();
     await protection.requireApproval(request({ context: { tag: 'staging', name: 'stage' } }), windowA);
@@ -482,6 +539,72 @@ describe('team floors (Review Focus 2)', () => {
       rungs: { write: 'preview' },
       sources: { write: 'default' },
     });
+  });
+});
+
+// WP 5.9: whether a database connection is protected (effective `execute` rung above `allow`), for EXPLAIN ANALYZE.
+describe('connectionPolicy', () => {
+  const save = (store: AppStore, environment: EnvironmentTag) =>
+    store.connections.save(connectionConfig({ environment }));
+  const link = (store: AppStore, projectId: string, environmentKey: string) =>
+    store.projectLinks.add({
+      projectId,
+      environmentKey,
+      applet: 'database',
+      kind: 'connection',
+      targetId: 'conn-1',
+    });
+
+  it('a production connection is protected by default', () => {
+    const { store, protection } = setup();
+    save(store, 'production');
+    expect(protection.connectionPolicy('conn-1')).toMatchObject({
+      tag: 'production',
+      environment: null,
+      team: null,
+      protected: true,
+      rungs: { execute: 'confirm' },
+      sources: { execute: 'default' },
+    });
+    store.settings.set('safety.ladder', ladderWith('production', { execute: 'allow' }));
+    expect(protection.connectionPolicy('conn-1').protected).toBe(false);
+  });
+
+  it('a local connection linked to a protected Project environment is protected', () => {
+    const { store, protection } = setup();
+    save(store, 'local');
+    const docs = insertProject(store, fileWith({ local: { write: 'typed' } }), 'docs');
+    const shop = insertProject(store, fileWith({ local: { execute: 'confirm' } }), 'shop');
+    const blog = insertProject(store, fileWith({ local: { execute: 'typed' } }), 'blog');
+    link(store, docs.id, 'local');
+    link(store, shop.id, 'local');
+    link(store, blog.id, 'local');
+    // The team named is the one whose `execute` rung is the merged one (review of #139), not the first linked.
+    expect(protection.connectionPolicy('conn-1')).toMatchObject({
+      tag: 'local',
+      protected: true,
+      rungs: { execute: 'typed', write: 'typed' },
+      sources: { execute: 'team' },
+      team: { projectName: 'blog', environmentKey: 'local' },
+    });
+  });
+
+  it('a local connection is not', () => {
+    const { store, protection } = setup();
+    save(store, 'local');
+    expect(protection.connectionPolicy('conn-1')).toMatchObject({
+      tag: 'local',
+      protected: false,
+      team: null,
+    });
+    // A floor that leaves `execute` alone doesn't protect it either.
+    const project = insertProject(store, fileWith({ local: { write: 'typed' } }));
+    link(store, project.id, 'local');
+    expect(protection.connectionPolicy('conn-1')).toMatchObject({
+      protected: false,
+      rungs: { write: 'typed' },
+    });
+    expect(() => protection.connectionPolicy('nope')).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
   });
 });
 

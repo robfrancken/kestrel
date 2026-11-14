@@ -301,15 +301,25 @@ test.describe('privacy', () => {
 
 test('the settings UI covers every setting', { tag: ['@APP-8'] }, async ({ page, core }) => {
   const { settings } = pagesFor(page);
-  // Keys with no editor yet, as in the unit coverage test's allowed gaps.
+  // Keys with no editor yet: the same list as ALLOWED_GAPS in the unit coverage test
+  // (packages/app/src/features/settings/__tests__/coverage.test.ts), which says why for each.
   const notYetEditable = new Set([
     'labs.projects',
-    'appearance.lightTheme', // theme cards arrive with WP 9.2
-    'appearance.darkTheme',
-    'code.timeoutSeconds', // the code applet's settings section arrives with WP 8.4
-    'code.phpBinary',
-    'protection.confirmTags', // retired by WP 11.3 (suite principles F3): migrated into safety.ladder, kept so old settings files load
-    'editor.keyBindings', // the Editor section's control arrives with WP 10.3 (database 1.x)
+    'protection.confirmTags',
+    'monitor.focusedSeconds',
+    'monitor.backgroundMinutes',
+    'monitor.concurrency',
+    'monitor.maxSessions',
+    'monitor.logs.retentionDays',
+    'monitor.logs.maxMiB',
+    'monitor.logs.accessLines',
+    'monitor.notifications.perServerPerHour',
+    'monitor.rules',
+    'monitor.vulnerabilityData',
+    'monitor.endOfLifeData',
+    'monitor.vulns.source',
+    'monitor.vulns.osFixableOnly',
+    'monitor.vulns.alertDev',
   ]);
   const keys = Object.keys(await core.settings.get())
     .filter((key) => !notYetEditable.has(key))

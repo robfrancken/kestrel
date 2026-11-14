@@ -1,0 +1,2 @@
+-> Filter: (suite_big.payload = 'row 5')  (cost=10087 rows=9976) (actual time=0.0623..32.1 rows=10000 loops=1)
+    -> Table scan on suite_big  (cost=10087 rows=99762) (actual time=0.0598..26.4 rows=100000 loops=1)

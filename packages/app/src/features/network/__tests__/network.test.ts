@@ -15,7 +15,8 @@ import {
 } from '#app/shell/__tests__/harness';
 import { discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
 import { SHELL_KEY } from '#app/shell/use-shell';
-import { groupLedger, ownerOf } from '../composables/ledger';
+import NetworkSection from '../components/NetworkSection.vue';
+import { groupLedger, ownerLink, ownerOf } from '../composables/ledger';
 import catalog from '../locales/en.json';
 
 // Settings → Network (suite principles §3.4): the ledger grouped by applet, who configured each host, whether it's
@@ -75,8 +76,23 @@ describe('ownerOf', () => {
       [{ source: { kind: 'server', id: 's1' }, sourceName: null }, 'serverGone'],
       [{ source: { kind: 'update' }, sourceName: null }, 'update'],
       [{ source: { kind: 'download', jobId: 'j1' }, sourceName: null }, 'download'],
+      [{ source: { kind: 'site', id: 'site-1' }, sourceName: 'feature-x' }, 'site'],
+      [{ source: { kind: 'site', id: 'site-1' }, sourceName: null }, 'siteGone'],
     ];
     for (const [overrides, key] of cases) expect(ownerOf(row(overrides)).key, key).toBe(key);
+  });
+
+  it('words a registry row "Driver registry", and opens Settings → Drivers (WP 5.2)', () => {
+    const registry = row({ source: { kind: 'registry', id: 'raw.githubusercontent.com' }, sourceName: null });
+    expect(ownerOf(registry).key).toBe('registry');
+    expect(catalog.network.owner.registry).toBe('Driver registry');
+    expect(ownerLink(registry)).toEqual({ command: 'settings.open', args: { section: 'drivers' } });
+  });
+
+  it('words a data feed row by what it fetches (monitor applet design §4.15, 2.59.0)', () => {
+    const feed = row({ source: { kind: 'feed', id: 'osv' }, sourceName: null, applet: 'monitor' });
+    expect(ownerOf(feed).key).toBe('feed');
+    expect(catalog.network.owner.feed).toBe('Vulnerability and end-of-life data');
   });
 });
 
@@ -123,6 +139,17 @@ describe('the Network section', () => {
     expect(text[2]).toContain(catalog.network.owner.update);
   });
 
+  it('counts the hosts this week and the blocked ones in stat tiles (Settings v2, board SetNetwork)', async () => {
+    await openNetwork();
+    const hosts = byTestId('network.stat.hosts');
+    expect(hosts?.querySelector('[data-slot="stat-tile-label"]')?.textContent).toBe('Hosts this week');
+    expect(
+      byTestId('network.stat.blocked')?.querySelector('[data-slot="stat-tile-value"]')?.textContent,
+    ).toBe('0');
+    // Each applet's hosts are a list card.
+    expect(byTestId('network.group.database')?.getAttribute('data-slot')).toBe('list-card');
+  });
+
   it('shows a deleted connection’s host as no longer allowed after Refresh', async () => {
     const opened = await openNetwork();
     await opened.mock
@@ -161,6 +188,36 @@ describe('the Network section', () => {
       await settle(10);
     expect(opened.mock.state.files.has('/tmp/network-ledger.json')).toBe(true);
     expect(saved).toEqual([expect.objectContaining({ defaultPath: 'network-ledger.json', grant: true })]);
+  });
+});
+
+// WP 5.19 plan §3.7: a cloud tunnel's expected hosts, and sites' share tunnels, are ledger rows with reason `tunnel`.
+describe('the Network section’s reasons', () => {
+  it('words the tunnel reason', async () => {
+    const tunnelRow = row({
+      host: 'ssm.eu-west-1.amazonaws.com',
+      port: 443,
+      protocol: 'https',
+      reason: 'tunnel',
+    });
+    const i18n = createI18n({ legacy: false, locale: 'en', messages: { en: catalog } });
+    const shell = {
+      core: { client: { egress: { ledger: () => Promise.resolve([tunnelRow]) } } },
+      registry: { settingsSections: [], applets: [] },
+      featureContext: {
+        commands: { execute: vi.fn(), exists: () => false },
+        platform: { isElectron: false },
+      },
+    };
+    const wrapper = mount(NetworkSection, {
+      global: { plugins: [i18n], provide: { [SHELL_KEY as symbol]: shell } },
+    });
+    await settle();
+    expect(catalog.network.reason.tunnel).toBe('Tunnel');
+    const text = wrapper.findAll('[data-testid="network.row"]').map((el) => el.text());
+    expect(text).toEqual([expect.stringContaining('ssm.eu-west-1.amazonaws.com:443')]);
+    expect(text[0]).toContain(catalog.network.reason.tunnel);
+    wrapper.unmount();
   });
 });
 

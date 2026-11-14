@@ -99,7 +99,7 @@
     "id": "NAV-5",
     "area": "Navigation",
     "title": "Switch the window's database",
-    "text": "Switch the window's database (`Mod+K`) and visible schemas."
+    "text": "Switch the window's database (`Mod+Shift+O`; `Mod+K` opens the command palette since design language D3) and visible schemas."
   },
   {
     "id": "DATA-1",
@@ -324,6 +324,102 @@
     "text": "For SQLite changes that `ALTER TABLE` cannot express, use SQLite's documented table-rebuild procedure and show a warning in the preview."
   },
   {
+    "id": "DIFF-1",
+    "area": "Schema diff",
+    "title": "Applying the generated script leaves no differences",
+    "text": "Golden scenarios per engine (Postgres 14 and 18, MySQL 8.4, MariaDB 11.8, SQLite): apply the generated script to the target and compare again. The result has no differences."
+  },
+  {
+    "id": "DIFF-2",
+    "area": "Schema diff",
+    "title": "Dependency ordering is correct",
+    "text": "Dependency ordering is correct in a scenario with foreign keys (including a cycle), views on views and an enum change; the script text splits back into exactly its statements."
+  },
+  {
+    "id": "DIFF-3",
+    "area": "Schema diff",
+    "title": "Destructive items are flagged and gated",
+    "text": "Destructive items are flagged. Applying one on production requires the typed connection name, including a narrowing column change. A target that changed since the compare is refused."
+  },
+  {
+    "id": "DIFF-4",
+    "area": "Schema diff",
+    "title": "A 500-table comparison completes in under 10 s",
+    "text": "A 500-table comparison completes in < 10 s against the local Docker Postgres 18 and MySQL 8.4."
+  },
+  {
+    "id": "DIFF-5",
+    "area": "Schema diff",
+    "title": "The compareSchemas hand-off opens the tab pre-filled and runs nothing",
+    "text": "The `database.compareSchemas` hand-off opens the tab pre-filled and runs nothing."
+  },
+  {
+    "id": "DIFF-6",
+    "area": "Schema diff",
+    "title": "Screenshots, a keyboard-only walkthrough, locale strings and axe",
+    "text": "Light and dark screenshots; a keyboard-only walkthrough (pick, compare, check items, apply); strings in the locale file; an axe screen with no serious or critical violation."
+  },
+  {
+    "id": "ERD-1",
+    "area": "ER diagrams",
+    "title": "A 300-table schema lays out in under 3 s and pans and zooms smoothly",
+    "text": "A 300-table schema lays out in under 3 s from opening the tab, and pans and zooms with frame times p95 ≤ 20 ms and no long task over 100 ms; the layout runs in a worker. (v2, [WP 5.8](wp/5.8-er-diagrams.md))"
+  },
+  {
+    "id": "ERD-2",
+    "area": "ER diagrams",
+    "title": "Foreign-key edges are correct for every kind of key on every engine",
+    "text": "Foreign-key edges are correct for single-column, composite, self-referencing, one-to-one and cross-schema keys on Postgres 14 and 18, MySQL 8.4, MariaDB 11.8 and SQLite: one edge per key, its columns in key order, the right ends. (v2, [WP 5.8](wp/5.8-er-diagrams.md))"
+  },
+  {
+    "id": "ERD-3",
+    "area": "ER diagrams",
+    "title": "Manual positions persist; exports are valid and escape hostile names",
+    "text": "Manual positions persist per schema across reopening the tab and restarting; Re-layout clears them, with Undo. SVG and PNG exports (view and whole) are valid, hold no script, `foreignObject` or external reference, and escape hostile names; Mermaid text keeps to the grammar's safe characters; copy as image puts a PNG on the clipboard. (v2, [WP 5.8](wp/5.8-er-diagrams.md))"
+  },
+  {
+    "id": "ERD-4",
+    "area": "ER diagrams",
+    "title": "A keyboard-only walkthrough, screenshots, axe and locale strings",
+    "text": "A keyboard-only walkthrough reaches the canvas, moves between tables, follows relations, opens data and structure, nudges a table, searches and exports; light and dark screenshots; an axe screen with no serious or critical violation; every string in the locale file. (v2, [WP 5.8](wp/5.8-er-diagrams.md))"
+  },
+  {
+    "id": "ERD-5",
+    "area": "ER diagrams",
+    "title": "A schema over the cap opens on the picker; related tables load only what they show",
+    "text": "A schema over the cap opens on the picker; \"Show related tables\" (depth 1–3) loads only the tables it shows, in a 10,000-table schema too. (v2, [WP 5.8](wp/5.8-er-diagrams.md))"
+  },
+  {
+    "id": "CHART-1",
+    "area": "Charts",
+    "title": "The suggestion is sensible for time-series, categorical and scatter results",
+    "text": "The suggestion is sensible for time-series, categorical and scatter results, by golden tests over column sets with every built-in engine's kinds: a time column gives a line over it; a category gives bars with sum (or count without a number); two numbers give a scatter; an id-like column is never a series; nothing chartable gives no chart. (v2, [WP 5.15](wp/5.15-charts.md))"
+  },
+  {
+    "id": "CHART-2",
+    "area": "Charts",
+    "title": "A 1,000,000-row result charts responsively",
+    "text": "A 1,000,000-row result charts responsively. The core reduces it to at most 50,000 points in under 4 s with no event-loop stall over 100 ms, and the notice says how. The renderer goes from data to first paint in under 300 ms, and hovering keeps frame times p95 ≤ 20 ms with no long task over 100 ms. (v2, [WP 5.15](wp/5.15-charts.md))"
+  },
+  {
+    "id": "CHART-3",
+    "area": "Charts",
+    "title": "Every chart type draws with the theme’s tokens, and exports are valid and escaped",
+    "text": "Bar, line, area, scatter and pie draw with the theme's tokens in light and dark (screenshots), and series differ by more than colour. SVG and PNG exports are valid, hold no script, `foreignObject` or external reference, and escape hostile text; copy as image puts a PNG on the clipboard. (v2, [WP 5.15](wp/5.15-charts.md))"
+  },
+  {
+    "id": "CHART-4",
+    "area": "Charts",
+    "title": "The configuration, the points and the data table work without a pointer",
+    "text": "The configuration, the plot's points (announced) and the data table all work without a pointer; an axe screen has no serious or critical violation; every string is in the locale file. (v2, [WP 5.15](wp/5.15-charts.md))"
+  },
+  {
+    "id": "CHART-5",
+    "area": "Charts",
+    "title": "The chart persists with its query tab and saves with its saved query",
+    "text": "The chart persists with its query tab across a restart and follows the same statement after a rerun. Save chart writes it to the saved query's `meta.chart`, which a later save of the SQL keeps. (v2, [WP 5.15](wp/5.15-charts.md))"
+  },
+  {
     "id": "SAFE-1",
     "area": "Safety",
     "title": "Safe mode levels per connection",
@@ -345,7 +441,7 @@
     "id": "SAFE-4",
     "area": "Safety",
     "title": "Environment cues",
-    "text": "Environment cues: the window accent and badges use the connection color, or the environment color if none is set. A production connection is unmistakable."
+    "text": "Environment cues: production and staging get a solid 2px top line, the title bar's connection chip with a coloured dot, and the status bar's environment badge; production is always red, otherwise the line and the dot use the connection color, or the environment color if none is set. Elsewhere (the explorer, lists, the project switcher) an environment shows as plain text after a small coloured dot. A production connection is unmistakable (design language §3 item 5, D3; the UI design pass of 2026-11-12 replaced the tinted title bar and the outlined pills, #618)."
   },
   {
     "id": "SAFE-5",
@@ -376,6 +472,13 @@
     "area": "Import, export, backup",
     "title": "Backup and restore",
     "text": "Backup and restore:"
+  },
+  {
+    "id": "XFER-5",
+    "area": "Import, export, backup",
+    "title": "Clone tables from another environment, masked",
+    "text": "Clone tables from another environment's database into a local one, masked by the project file's rules (workflow 11)",
+    "phase": 3
   },
   {
     "id": "APP-1",
@@ -440,8 +543,8 @@
   {
     "id": "PERF-2",
     "area": "Performance",
-    "title": "Idle memory across all processes",
-    "text": "Idle memory across all processes (one window, one open connection): ≤ 300 MB"
+    "title": "Idle memory, private footprint summed over all processes",
+    "text": "Idle memory, private footprint summed over all processes (one window, one open connection): ≤ 200 MB for 1.0 (was ≤ 300 MB working set; changed 2026-10-12/13: the working set double-counts the shared Electron framework in every process and varies ~140 MB between runs, see perf/MEMORY.md, #62)"
   },
   {
     "id": "PERF-3",
@@ -484,5 +587,1117 @@
     "area": "Performance",
     "title": "Installer size per platform",
     "text": "Installer size per platform: tracked, target ≤ 150 MB. Not a release gate."
+  },
+  {
+    "id": "SITES-1",
+    "area": "Sites",
+    "title": "Add a site from a folder or the active Project",
+    "text": "Add a site from a folder or the active Project. Detection reads files only and reports the kind (`laravel`, `php`, `node`, `unknown`), docroot, PHP constraint, package manager, dev script, Vite, `vendor/`, `node_modules/` and `.env` state."
+  },
+  {
+    "id": "SITES-2",
+    "area": "Sites",
+    "title": "PHP and Node runtimes",
+    "text": "PHP and Node runtimes: every host runtime found, with versions; the best match for `composer.json`'s `require.php` (and `.nvmrc`/`.node-version`/`engines.node`) is chosen; containerised wrappers are listed but never used to serve."
+  },
+  {
+    "id": "SITES-3",
+    "area": "Sites",
+    "title": "Start, Stop and Restart a site or one of its processes",
+    "text": "Start, Stop and Restart a site or one of its processes. Processes bind `127.0.0.1` on ports from a per-site preferred port; a busy port moves to the next free one. The site's URL opens in the system browser."
+  },
+  {
+    "id": "SITES-4",
+    "area": "Sites",
+    "title": "Logs per process",
+    "text": "Logs per process: live follow, scroll back, copy, clear, reveal the file. Capped on disk."
+  },
+  {
+    "id": "SITES-5",
+    "area": "Sites",
+    "title": "Supervision",
+    "text": "Supervision: readiness on the port, restart after a crash with backoff, give up with the last lines shown, stop everything on quit, re-adopt processes after a core crash or relaunch, never kill a process whose identity doesn't match."
+  },
+  {
+    "id": "SITES-6",
+    "area": "Sites",
+    "title": "Checks",
+    "text": "Checks: folder, PHP, `vendor/`, `node_modules/`, `.env`, the local database's port (loopback only), each port."
+  },
+  {
+    "id": "SITES-7",
+    "area": "Sites",
+    "title": "Sites per Project",
+    "text": "Sites per Project: the `sites/site` link, \"This project\" first, the Project overview's hand-off `sites.openSite`, and `sites.openProject` (workflow 5) pre-filling Add site."
+  },
+  {
+    "id": "SITES-8",
+    "area": "Sites",
+    "title": "Run branch",
+    "text": "Run branch",
+    "phase": 2
+  },
+  {
+    "id": "SITES-9",
+    "area": "Sites",
+    "title": "Remove a branch site and reset its database",
+    "text": "Remove a branch site and reset its database",
+    "phase": 2
+  },
+  {
+    "id": "SITES-10",
+    "area": "Sites",
+    "title": "The `*.localhost` router",
+    "text": "The `*.localhost` router",
+    "phase": 2
+  },
+  {
+    "id": "SITES-11",
+    "area": "Sites",
+    "title": "The project-file recipe, its approval and recipe import",
+    "text": "The project-file recipe, its approval and recipe import",
+    "phase": 2
+  },
+  {
+    "id": "SITES-12",
+    "area": "Sites",
+    "title": "Services through Compose or Sail",
+    "text": "Services through Compose or Sail",
+    "phase": 2
+  },
+  {
+    "id": "SITES-13",
+    "area": "Sites",
+    "title": "The health ladder and the Laravel log",
+    "text": "The health ladder and the Laravel log",
+    "phase": 2
+  },
+  {
+    "id": "SITES-14",
+    "area": "Sites",
+    "title": "Home section and the hand-offs to `database` and `code`",
+    "text": "Home section and the hand-offs to `database` and `code`",
+    "phase": 2
+  },
+  {
+    "id": "SITES-15",
+    "area": "Sites",
+    "title": "Managed runtimes",
+    "text": "Managed runtimes",
+    "phase": 3
+  },
+  {
+    "id": "SITES-16",
+    "area": "Sites",
+    "title": "`.test` and HTTPS",
+    "text": "`.test` and HTTPS",
+    "phase": 3
+  },
+  {
+    "id": "SITES-17",
+    "area": "Sites",
+    "title": "Native services",
+    "text": "Native services",
+    "phase": 3
+  },
+  {
+    "id": "SITES-18",
+    "area": "Sites",
+    "title": "Sharing",
+    "text": "Sharing",
+    "phase": 3
+  },
+  {
+    "id": "SITES-19",
+    "area": "Sites",
+    "title": "Database clone and seed snapshots",
+    "text": "Database clone and seed snapshots",
+    "phase": 3
+  },
+  {
+    "id": "SITES-20",
+    "area": "Sites",
+    "title": "Request inspector",
+    "text": "Request inspector (workflow 6)",
+    "phase": 3
+  },
+  {
+    "id": "SITES-21",
+    "area": "Sites",
+    "title": "Parity with servers",
+    "text": "Parity with servers (workflow 12)",
+    "phase": 3
+  },
+  {
+    "id": "SITES-22",
+    "area": "Sites",
+    "title": "Non-developer mode and idle-suspend",
+    "text": "Non-developer mode and idle-suspend",
+    "phase": 3
+  },
+  {
+    "id": "REVIEW-1",
+    "area": "Review",
+    "title": "The applet appears",
+    "text": "The applet appears: rail tile, shortcut, palette entries, the pull-request sidebar and the session panel."
+  },
+  {
+    "id": "REVIEW-2",
+    "area": "Review",
+    "title": "Sign in to GitHub with the device flow or a token",
+    "text": "Sign in to GitHub with the device flow or a token. Accounts live in Settings → Accounts."
+  },
+  {
+    "id": "REVIEW-3",
+    "area": "Review",
+    "title": "Choose a repository",
+    "text": "Choose a repository: the Project's, or one typed."
+  },
+  {
+    "id": "REVIEW-4",
+    "area": "Review",
+    "title": "List open pull requests",
+    "text": "List open pull requests (All open, Review requested, Mine) and open one."
+  },
+  {
+    "id": "REVIEW-5",
+    "area": "Review",
+    "title": "Start a session on the head, which it pins, at a URL or through Run locally",
+    "text": "Start a session on the head, which it pins, at a URL or through Run locally."
+  },
+  {
+    "id": "REVIEW-6",
+    "area": "Review",
+    "title": "Work the base branch's checklist",
+    "text": "Work the base branch's checklist (or the built-in or typed one): a result and a note per step."
+  },
+  {
+    "id": "REVIEW-7",
+    "area": "Review",
+    "title": "Sign off",
+    "text": "Sign off: preview exactly what is posted, then post the review, the summary comment and the check run or status."
+  },
+  {
+    "id": "REVIEW-8",
+    "area": "Review",
+    "title": "Re-test on new commits",
+    "text": "Re-test on new commits: what changed, the steps to re-test by `paths`, carried results, Update through `sites`.",
+    "phase": 2
+  },
+  {
+    "id": "REVIEW-9",
+    "area": "Review",
+    "title": "A sign-off records its base",
+    "text": "A sign-off records its base. A retarget blocks Approve, the gate calls it stale, and the tester can withdraw the check.",
+    "phase": 2
+  },
+  {
+    "id": "REVIEW-10",
+    "area": "Review",
+    "title": "Notifications for tested pull requests with new commits, a new base, or a merge",
+    "text": "Notifications for tested pull requests with new commits, a new base, or a merge.",
+    "phase": 2
+  },
+  {
+    "id": "REVIEW-11",
+    "area": "Review",
+    "title": "Screenshots per step",
+    "text": "Screenshots per step (paste, drop, pick), stored locally with metadata stripped, within limits, with retention.",
+    "phase": 2
+  },
+  {
+    "id": "REVIEW-12",
+    "area": "Review",
+    "title": "The evidence viewer, Copy image, and Export evidence to a chosen folder",
+    "text": "The evidence viewer, Copy image, and Export evidence to a chosen folder.",
+    "phase": 2
+  },
+  {
+    "id": "REVIEW-13",
+    "area": "Review",
+    "title": "Preflight warnings, and the recommended branch rules for an admin",
+    "text": "Preflight warnings, and the recommended branch rules for an admin.",
+    "phase": 2
+  },
+  {
+    "id": "REVIEW-14",
+    "area": "Review",
+    "title": "The pull request's checkboxes become steps under *From the pull request*",
+    "text": "The pull request's checkboxes become steps under *From the pull request*.",
+    "phase": 2
+  },
+  {
+    "id": "REVIEW-15",
+    "area": "Review",
+    "title": "The deploy gate",
+    "text": "The deploy gate: the registry, the provider, `review.approvals.forCommit`, the `review.approvalFor` view and Deploy this….",
+    "phase": 2
+  },
+  {
+    "id": "REVIEW-16",
+    "area": "Review",
+    "title": "Home's *Pull requests to test*",
+    "text": "Home's *Pull requests to test*.",
+    "phase": 2
+  },
+  {
+    "id": "REVIEW-17",
+    "area": "Review",
+    "title": "The palette verb, the `review.testPullRequest` deep link and Copy link",
+    "text": "The palette verb, the `review.testPullRequest` deep link and Copy link.",
+    "phase": 2
+  },
+  {
+    "id": "REVIEW-18",
+    "area": "Review",
+    "title": "The review window",
+    "text": "The review window: the site isolated, every connection through the egress gate, screenshots, console and network captured per step.",
+    "phase": 3
+  },
+  {
+    "id": "REVIEW-19",
+    "area": "Review",
+    "title": "Exploratory sessions",
+    "text": "Exploratory sessions: a charter, a timer, notes, and a wrap-up posted to the pull request after its preview.",
+    "phase": 3
+  },
+  {
+    "id": "REVIEW-20",
+    "area": "Review",
+    "title": "The design overlay of a local image on the running site",
+    "text": "The design overlay of a local image on the running site.",
+    "phase": 3
+  },
+  {
+    "id": "REVIEW-21",
+    "area": "Review",
+    "title": "Product and design modes, and roles on checklists and steps",
+    "text": "Product and design modes, and roles on checklists and steps.",
+    "phase": 3
+  },
+  {
+    "id": "REVIEW-22",
+    "area": "Review",
+    "title": "GitLab",
+    "text": "GitLab: sign-in, merge requests, approvals, notes, statuses, external status checks, and the gate.",
+    "phase": 3
+  },
+  {
+    "id": "REVIEW-23",
+    "area": "Review",
+    "title": "The gate across a range",
+    "text": "The gate across a range: every pull request since the last deploy, fail-safe.",
+    "phase": 3
+  },
+  {
+    "id": "REVIEW-25",
+    "area": "Review",
+    "title": "Personas and base vs branch side by side",
+    "text": "Personas and base vs branch side by side: a review window signed in as one of the site's test users through the project file's committed login command (the one-time URL goes to main only), and the base branch's site beside the branch's, with Sync and a capture of both.",
+    "phase": 3
+  },
+  {
+    "id": "REVIEW-26",
+    "area": "Review",
+    "title": "Findings with server-side evidence",
+    "text": "Findings with server-side evidence: a step's screenshot, the review window's capture, the site's records of its requests and the step's database diff, posted as a comment or an issue after a preview; review.openFinding; MCP export.",
+    "phase": 3
+  },
+  {
+    "id": "DEPLOY-1",
+    "area": "Deploy",
+    "title": "The `deploy` applet appears in the rail and lists the active Project's environments and their linked Servers",
+    "text": "The `deploy` applet appears in the rail and lists the active Project's environments and their linked Servers."
+  },
+  {
+    "id": "DEPLOY-2",
+    "area": "Deploy",
+    "title": "The recipe is read from, validated against, and saved to the project file's `deploy` key",
+    "text": "The recipe is read from, validated against, and saved to the project file's `deploy` key. A suggested recipe is offered from detected facts."
+  },
+  {
+    "id": "DEPLOY-3",
+    "area": "Deploy",
+    "title": "Read-only server checks report each problem with a fix",
+    "text": "Read-only server checks report each problem with a fix."
+  },
+  {
+    "id": "DEPLOY-4",
+    "area": "Deploy",
+    "title": "Zero-downtime deploys",
+    "text": "Zero-downtime deploys: release folder, shared paths, build, migrate, before/after-switch hooks, atomic `current` switch, health check with automatic switch-back, keep N releases."
+  },
+  {
+    "id": "DEPLOY-5",
+    "area": "Deploy",
+    "title": "The plain `script` strategy runs the recipe's steps in place",
+    "text": "The plain `script` strategy runs the recipe's steps in place."
+  },
+  {
+    "id": "DEPLOY-6",
+    "area": "Deploy",
+    "title": "Pending migrations' SQL is captured before approval, shown with destructive flags, and bound to the approval",
+    "text": "Pending migrations' SQL is captured before approval, shown with destructive flags, and bound to the approval."
+  },
+  {
+    "id": "DEPLOY-7",
+    "area": "Deploy",
+    "title": "Deploys and rollbacks walk the `deploy` rung",
+    "text": "Deploys and rollbacks walk the `deploy` rung: allow, confirm or typed per environment, team floors included."
+  },
+  {
+    "id": "DEPLOY-8",
+    "area": "Deploy",
+    "title": "Live per-step output and timings",
+    "text": "Live per-step output and timings. A failure names the step, its exit code and its last 100 lines."
+  },
+  {
+    "id": "DEPLOY-9",
+    "area": "Deploy",
+    "title": "Cancel during either stage leaves `current` and the lock consistent",
+    "text": "Cancel during either stage leaves `current` and the lock consistent."
+  },
+  {
+    "id": "DEPLOY-10",
+    "area": "Deploy",
+    "title": "Rollback to any kept release",
+    "text": "Rollback to any kept release."
+  },
+  {
+    "id": "DEPLOY-11",
+    "area": "Deploy",
+    "title": "Deploys run detached on the server",
+    "text": "Deploys run detached on the server. A closed laptop or a restarted core doesn't stop them, and {brand} re-attaches."
+  },
+  {
+    "id": "DEPLOY-12",
+    "area": "Deploy",
+    "title": "A server lock stops two deploys to the same path, from any machine",
+    "text": "A server lock stops two deploys to the same path, from any machine. A stale lock can be broken."
+  },
+  {
+    "id": "DEPLOY-13",
+    "area": "Deploy",
+    "title": "History",
+    "text": "History: local runs, the server's history from every machine, timeline entries and notifications."
+  },
+  {
+    "id": "DEPLOY-14",
+    "area": "Deploy",
+    "title": "`.env` values never leave the server, and secret-looking values are masked in output on the server",
+    "text": "`.env` values never leave the server, and secret-looking values are masked in output on the server."
+  },
+  {
+    "id": "DEPLOY-15",
+    "area": "Deploy",
+    "title": "Several Servers per environment",
+    "text": "Several Servers per environment: prepared together, one plan, no switch before every Server finished `beforeSwitch`, and **Roll back all**.",
+    "phase": 2
+  },
+  {
+    "id": "DEPLOY-16",
+    "area": "Deploy",
+    "title": "Migration SQL opens in {applet.database} as a read-only review",
+    "text": "Migration SQL opens in {applet.database} as a read-only review (workflow 8).",
+    "phase": 2
+  },
+  {
+    "id": "DEPLOY-17",
+    "area": "Deploy",
+    "title": "A failed deploy offers its investigate actions, and names the `.env` keys changed since the last good deploy, never their values",
+    "text": "A failed deploy offers its investigate actions, and names the `.env` keys changed since the last good deploy, never their values (workflow 9).",
+    "phase": 2
+  },
+  {
+    "id": "DEPLOY-18",
+    "area": "Deploy",
+    "title": "A write-only `.env` key editor",
+    "text": "A write-only `.env` key editor: key names listed, values never read back.",
+    "phase": 2
+  },
+  {
+    "id": "DEPLOY-19",
+    "area": "Deploy",
+    "title": "A deploy key created on the server",
+    "text": "A deploy key created on the server. Only its public half leaves the server, and the git host is trusted explicitly.",
+    "phase": 2
+  },
+  {
+    "id": "DEPLOY-20",
+    "area": "Deploy",
+    "title": "Home lists recent deploys across Projects",
+    "text": "Home lists recent deploys across Projects.",
+    "phase": 2
+  },
+  {
+    "id": "DEPLOY-21",
+    "area": "Deploy",
+    "title": "The Server page shows a read-only probe",
+    "text": "The Server page shows a read-only probe: OS, uptime, load, memory, disk, PHP versions, services and privilege.",
+    "phase": 2
+  },
+  {
+    "id": "DEPLOY-22",
+    "area": "Deploy",
+    "title": "Every server change is a change set shown exactly",
+    "text": "Every server change is a change set shown exactly (file diffs, argv commands, packages). Approval covers its hash. Validation runs before any reload, and a failure restores the files.",
+    "phase": 2
+  },
+  {
+    "id": "DEPLOY-23",
+    "area": "Deploy",
+    "title": "Every managed file carries a header with its body's hash",
+    "text": "Every managed file carries a header with its body's hash. Drift (hand-edited, out of date, missing, foreign) is shown, and never overwritten unseen.",
+    "phase": 2
+  },
+  {
+    "id": "DEPLOY-24",
+    "area": "Deploy",
+    "title": "Sites",
+    "text": "Sites (nginx) with per-site PHP-FPM pools, and PHP versions side by side.",
+    "phase": 2
+  },
+  {
+    "id": "DEPLOY-25",
+    "area": "Deploy",
+    "title": "TLS through certbot on the server",
+    "text": "TLS through certbot on the server. The private key never leaves it.",
+    "phase": 2
+  },
+  {
+    "id": "DEPLOY-26",
+    "area": "Deploy",
+    "title": "Services",
+    "text": "Services (MySQL or MariaDB, PostgreSQL, Redis): install, start, stop, restart, remove.",
+    "phase": 2
+  },
+  {
+    "id": "DEPLOY-27",
+    "area": "Deploy",
+    "title": "Workers",
+    "text": "Workers (Supervisor) and cron (the scheduler and custom jobs).",
+    "phase": 2
+  },
+  {
+    "id": "DEPLOY-28",
+    "area": "Deploy",
+    "title": "The firewall",
+    "text": "The firewall (ufw), with the lockout guard and the timed revert.",
+    "phase": 2
+  },
+  {
+    "id": "DEPLOY-29",
+    "area": "Deploy",
+    "title": "The optional `upload` source",
+    "text": "The optional `upload` source.",
+    "phase": 2
+  },
+  {
+    "id": "DEPLOY-30",
+    "area": "Deploy",
+    "title": "The review gate",
+    "text": "The review gate (15.8, after `review`'s 14.12).",
+    "phase": 2
+  },
+  {
+    "id": "DEPLOY-31",
+    "area": "Deploy",
+    "title": "Provisioning checks its preconditions first",
+    "text": "Provisioning checks its preconditions first: Ubuntu 24.04 or 26.04 LTS, systemd, apt, root or passwordless sudo, and a key login. Each failure says how to fix it.",
+    "phase": 3
+  },
+  {
+    "id": "DEPLOY-32",
+    "area": "Deploy",
+    "title": "A profile",
+    "text": "A profile (PHP versions, database, Redis, Node, the deploy user and its keys, root login, swap, timezone, unattended upgrades, fail2ban) is stored on the server without secrets and fills the form on the next run.",
+    "phase": 3
+  },
+  {
+    "id": "DEPLOY-33",
+    "area": "Deploy",
+    "title": "The plan lists every module with what it found, and its exact change sets",
+    "text": "The plan lists every module with what it found, and its exact change sets. One `provision` approval covers the plan's hash. Each change set runs only if planning it again just before gives the same operations.",
+    "phase": 3
+  },
+  {
+    "id": "DEPLOY-34",
+    "area": "Deploy",
+    "title": "SSH hardening",
+    "text": "SSH hardening: a deploy user with keys, password and keyboard-interactive login off, and root by key only (or off). Every sshd change arms a timed revert, cancelled only by fresh sessions for every login the user keeps.",
+    "phase": 3
+  },
+  {
+    "id": "DEPLOY-35",
+    "area": "Deploy",
+    "title": "Base packages, swap, time sync, the firewall",
+    "text": "Base packages, swap, time sync, the firewall (with Phase 2's guard), nginx, PHP, Composer (a verified installer), Node, the database, Redis, Supervisor, certbot, unattended upgrades and fail2ban: each checked before it applies. A re-run on a provisioned server changes nothing.",
+    "phase": 3
+  },
+  {
+    "id": "DEPLOY-36",
+    "area": "Deploy",
+    "title": "A run is detached per module and re-attachable, can be cancelled, and is recorded",
+    "text": "A run is detached per module and re-attachable, can be cancelled, and is recorded: history on the Server page, notifications, and the timeline when started from a Project.",
+    "phase": 3
+  },
+  {
+    "id": "DEPLOY-37",
+    "area": "Deploy",
+    "title": "Provisioning never stores or sends a password, never reads a private key, never removes anything, and never changes what the profile doesn't name",
+    "text": "Provisioning never stores or sends a password, never reads a private key, never removes anything, and never changes what the profile doesn't name.",
+    "phase": 3
+  },
+  {
+    "id": "DEPLOY-38",
+    "area": "Deploy",
+    "title": "Smoke checks, read-only, approved, never roll back by themselves",
+    "text": "Smoke checks, read-only, approved, never roll back by themselves.",
+    "phase": 4
+  },
+  {
+    "id": "DEPLOY-39",
+    "area": "Deploy",
+    "title": "Logs across sources with deploy markers, bounded and redacted",
+    "text": "Logs across sources with deploy markers, bounded and redacted.",
+    "phase": 4
+  },
+  {
+    "id": "DEPLOY-40",
+    "area": "Deploy",
+    "title": "Read-only audit with fixes through modules",
+    "text": "Read-only audit with fixes through modules.",
+    "phase": 4
+  },
+  {
+    "id": "DEPLOY-41",
+    "area": "Deploy",
+    "title": "Backup timers through the engine, no credentials",
+    "text": "Backup timers through the engine, no credentials.",
+    "phase": 4
+  },
+  {
+    "id": "DEPLOY-42",
+    "area": "Deploy",
+    "title": "Heartbeats from the server, URL secret",
+    "text": "Heartbeats from the server, URL secret.",
+    "phase": 4
+  },
+  {
+    "id": "DEPLOY-43",
+    "area": "Deploy",
+    "title": "Push-to-deploy with a forced-command key",
+    "text": "Push-to-deploy with a forced-command key.",
+    "phase": 4
+  },
+  {
+    "id": "ACT-1",
+    "area": "Server activity",
+    "title": "The list, blocking chain and locks are correct on Postgres 14 and 18, MySQL 8.0, 8.4 and 9, and MariaDB 10.11 and 11.8, with one session blocked by another's open transaction",
+    "text": "The list, blocking chain and locks are correct on Postgres 14 and 18, MySQL 8.0, 8.4 and 9, and MariaDB 10.11 and 11.8, with one session blocked by another's open transaction. (v2, [WP 5.10](wp/5.10-server-activity.md))"
+  },
+  {
+    "id": "ACT-2",
+    "area": "Server activity",
+    "title": "Cancel stops only the query; ending a session closes only that session",
+    "text": "Cancel stops only the query; ending a session closes only that session. Both ask on production (ending one asks for the typed name), are rejected at `readOnly`, refuse ids the core never listed and the app's own sessions, and name the missing privilege. (v2, [WP 5.10](wp/5.10-server-activity.md))"
+  },
+  {
+    "id": "ACT-3",
+    "area": "Server activity",
+    "title": "Auto-refresh never has two requests in flight, and stops while the tab is hidden",
+    "text": "Auto-refresh never has two requests in flight, and stops while the tab is hidden. (v2, [WP 5.10](wp/5.10-server-activity.md))"
+  },
+  {
+    "id": "ACT-4",
+    "area": "Server activity",
+    "title": "Status, the variables browser and the plan of a running statement work on every server engine; SQLite hides the feature",
+    "text": "Status, the variables browser and the plan of a running statement work on every server engine; SQLite hides the feature. (v2, [WP 5.10](wp/5.10-server-activity.md))"
+  },
+  {
+    "id": "ACT-5",
+    "area": "Server activity",
+    "title": "Light and dark screenshots, a keyboard-only walkthrough spec, an axe screen with no serious or critical violation, strings in the locale file",
+    "text": "Light and dark screenshots, a keyboard-only walkthrough spec, an axe screen with no serious or critical violation, strings in the locale file. (v2, [WP 5.10](wp/5.10-server-activity.md))"
+  },
+  {
+    "id": "USR-1",
+    "area": "Users and privileges",
+    "title": "Creating, altering and dropping users and roles; granting and revoking on databases, schemas, all tables of a schema, tables, views and sequences",
+    "text": "Creating, altering and dropping users and roles; granting and revoking on databases, schemas, all tables of a schema, tables, views and sequences (and on MySQL and MariaDB globally and on wildcard database patterns); and role membership with its options work on Postgres 14 and 18, MySQL 8.0, 8.4 and 9, and MariaDB 10.11 and 11.8. (v2, [WP 5.11](wp/5.11-users-privileges.md))"
+  },
+  {
+    "id": "USR-2",
+    "area": "Users and privileges",
+    "title": "Passwords never appear in a preview, a confirmation, history, the console log, an error, the core's log, the timeline or the tab's saved state; Postgres and MariaDB never receive the password itself; a test scans every sink",
+    "text": "Passwords never appear in a preview, a confirmation, history, the console log, an error, the core's log, the timeline or the tab's saved state; Postgres and MariaDB never receive the password itself; a test scans every sink. (v2, [WP 5.11](wp/5.11-users-privileges.md))"
+  },
+  {
+    "id": "USR-3",
+    "area": "Users and privileges",
+    "title": "The listings match the database's own views",
+    "text": "The listings match the database's own views (Postgres `information_schema.table_privileges` and `has_*_privilege`; MySQL and MariaDB `SHOW GRANTS`), including for an account that can't read the catalog. (v2, [WP 5.11](wp/5.11-users-privileges.md))"
+  },
+  {
+    "id": "USR-4",
+    "area": "Users and privileges",
+    "title": "Drops, revokes and narrowing changes ask on production with the typed name and are rejected at `readOnly`; the connection's own account can't be dropped or locked out; a missing privilege is named",
+    "text": "Drops, revokes and narrowing changes ask on production with the typed name and are rejected at `readOnly`; the connection's own account can't be dropped or locked out; a missing privilege is named. (v2, [WP 5.11](wp/5.11-users-privileges.md))"
+  },
+  {
+    "id": "USR-5",
+    "area": "Users and privileges",
+    "title": "Light and dark screenshots, a keyboard-only walkthrough spec, an axe screen with no serious or critical violation, strings in the locale file",
+    "text": "Light and dark screenshots, a keyboard-only walkthrough spec, an axe screen with no serious or critical violation, strings in the locale file. (v2, [WP 5.11](wp/5.11-users-privileges.md))"
+  },
+  {
+    "id": "PARAM-1",
+    "area": "Query parameters",
+    "title": "Parameter detection passes a corpus of 100+ cases across every dialect, including casts, quoted text, comments, dollar-quoted bodies, array slices and the jsonb `?` operators, and never mistakes `::type` for a parameter",
+    "text": "Parameter detection passes a corpus of 100+ cases across every dialect, including casts, quoted text, comments, dollar-quoted bodies, array slices and the jsonb `?` operators, and never mistakes `::type` for a parameter. (v2, [WP 5.13](wp/5.13-query-params.md))"
+  },
+  {
+    "id": "PARAM-2",
+    "area": "Query parameters",
+    "title": "Bound parameters work on Postgres, MySQL, MariaDB and SQLite; values of every kind round-trip; a value is never written into the SQL text, except through `literal()` for a driver without `parameterStyle`, which the messages tab names",
+    "text": "Bound parameters work on Postgres, MySQL, MariaDB and SQLite; values of every kind round-trip; a value is never written into the SQL text, except through `literal()` for a driver without `parameterStyle`, which the messages tab names. (v2, [WP 5.13](wp/5.13-query-params.md))"
+  },
+  {
+    "id": "PARAM-3",
+    "area": "Query parameters",
+    "title": "The values dialog takes typed values with NULL, remembers them per tab and per connection",
+    "text": "The values dialog takes typed values with NULL, remembers them per tab and per connection (secret-looking names in memory only), and the confirmation lists the values its token binds. (v2, [WP 5.13](wp/5.13-query-params.md))"
+  },
+  {
+    "id": "PARAM-4",
+    "area": "Query parameters",
+    "title": "History records the SQL with its parameters, secret-looking names redacted; reopening an entry fills its values in",
+    "text": "History records the SQL with its parameters, secret-looking names redacted; reopening an entry fills its values in. (v2, [WP 5.13](wp/5.13-query-params.md))"
+  },
+  {
+    "id": "PARAM-5",
+    "area": "Query parameters",
+    "title": "Light and dark screenshots of the values dialog and the snippets panel, keyboard-only walkthrough specs, an axe screen each with no serious or critical violation, every string in a locale file",
+    "text": "Light and dark screenshots of the values dialog and the snippets panel, keyboard-only walkthrough specs, an axe screen each with no serious or critical violation, every string in a locale file. (v2, [WP 5.13](wp/5.13-query-params.md))"
+  },
+  {
+    "id": "SNIP-1",
+    "area": "Snippets",
+    "title": "Snippets, global or per connection, insert from the panel or the editor's completion with working tab stops",
+    "text": "Snippets, global or per connection, insert from the panel or the editor's completion with working tab stops. (v2, [WP 5.13](wp/5.13-query-params.md))"
+  },
+  {
+    "id": "SNIP-2",
+    "area": "Snippets",
+    "title": "Snippets import from and export to JSON files; imported text is validated, bounded and never run",
+    "text": "Snippets import from and export to JSON files; imported text is validated, bounded and never run. (v2, [WP 5.13](wp/5.13-query-params.md))"
+  },
+  {
+    "id": "PANE-1",
+    "area": "Split panes",
+    "title": "Splitting right and down, moving a tab between panes, closing a pane and focusing a pane work with the mouse",
+    "text": "Splitting right and down, moving a tab between panes, closing a pane and focusing a pane work with the mouse (drag to an edge or a strip, the menus) and the keyboard (the commands, ⌘1–⌘4 / Ctrl+1–4, ⌘\\ / Ctrl+\\, the tab menu); at most 4 panes. (v2, [WP 5.14](wp/5.14-split-panes.md))"
+  },
+  {
+    "id": "PANE-2",
+    "area": "Split panes",
+    "title": "The layout",
+    "text": "The layout (panes, sizes, each pane's tabs and front tab, the active pane) persists per connection in each window and restores after a restart. A v1 workspace loads as one pane, a one-pane layout saves in the v1 format, and a layout that breaks the contract loads as one pane without losing a tab. (v2, [WP 5.14](wp/5.14-split-panes.md))"
+  },
+  {
+    "id": "PANE-3",
+    "area": "Split panes",
+    "title": "Every tab type works in any pane",
+    "text": "Every tab type works in any pane: a table and a query side by side (e2e); two tabs of each type on screen at once with no duplicate DOM id; commands act on the active pane's front tab; server activity keeps polling in a visible pane that doesn't have focus. (v2, [WP 5.14](wp/5.14-split-panes.md))"
+  },
+  {
+    "id": "PANE-4",
+    "area": "Split panes",
+    "title": "Pane sizes change by pointer and by arrow keys on the handles, and persist; a window too small for its panes shows the active pane alone, with a Panes menu, without changing the saved layout",
+    "text": "Pane sizes change by pointer and by arrow keys on the handles, and persist; a window too small for its panes shows the active pane alone, with a Panes menu, without changing the saved layout. (v2, [WP 5.14](wp/5.14-split-panes.md))"
+  },
+  {
+    "id": "PANE-5",
+    "area": "Split panes",
+    "title": "Light and dark screenshots of two and four panes, a keyboard-only walkthrough spec, an axe screen with two panes and no serious or critical violation, strings in the locale file",
+    "text": "Light and dark screenshots of two and four panes, a keyboard-only walkthrough spec, an axe screen with two panes and no serious or critical violation, strings in the locale file. (v2, [WP 5.14](wp/5.14-split-panes.md))"
+  },
+  {
+    "id": "LIBSQL-1",
+    "area": "libSQL / Turso driver",
+    "title": "Connect to a Turso database or a libSQL server by host or `libsql://` URL and auth token, and browse, query and edit it like SQLite",
+    "text": "Connect to a Turso database or a libSQL server by host or `libsql://` URL and auth token, and browse, query and edit it like SQLite. (v2, [WP 5.7](wp/5.7-driver-libsql.md))"
+  },
+  {
+    "id": "LIBSQL-2",
+    "area": "libSQL / Turso driver",
+    "title": "The auth token is a stored secret",
+    "text": "The auth token is a stored secret: it never reaches the renderer, and never appears in a URL, an error, a log, the console log, history or diagnostics. (v2, [WP 5.7](wp/5.7-driver-libsql.md))"
+  },
+  {
+    "id": "LIBSQL-3",
+    "area": "libSQL / Turso driver",
+    "title": "Every request goes through the egress gate and is in the Network ledger; HTTPS is verified, and plain HTTP goes only to this computer or inside an SSH tunnel",
+    "text": "Every request goes through the egress gate and is in the Network ledger; HTTPS is verified, and plain HTTP goes only to this computer or inside an SSH tunnel. (v2, [WP 5.7](wp/5.7-driver-libsql.md))"
+  },
+  {
+    "id": "LIBSQL-4",
+    "area": "libSQL / Turso driver",
+    "title": "Cancel and the statement timeout end the wait within 1 s; an open transaction survives idle time; a result over the server's limit fails with a clear hint",
+    "text": "Cancel and the statement timeout end the wait within 1 s; an open transaction survives idle time; a result over the server's limit fails with a clear hint. (v2, [WP 5.7](wp/5.7-driver-libsql.md))"
+  },
+  {
+    "id": "LIBSQL-5",
+    "area": "libSQL / Turso driver",
+    "title": "SQLite's dialect, introspection and plans, with ATTACH and VACUUM INTO refused and libSQL's vector types shown faithfully",
+    "text": "SQLite's dialect, introspection and plans, with ATTACH and VACUUM INTO refused and libSQL's vector types shown faithfully. (v2, [WP 5.7](wp/5.7-driver-libsql.md))"
+  },
+  {
+    "id": "DUCK-1",
+    "area": "DuckDB driver",
+    "title": "Open a DuckDB database file read-write or read-only, or an in-memory database, and browse, query and edit it like SQLite",
+    "text": "Open a DuckDB database file read-write or read-only, or an in-memory database, and browse, query and edit it like SQLite. (v2, [WP 5.4](wp/5.4-driver-duckdb.md))"
+  },
+  {
+    "id": "DUCK-2",
+    "area": "DuckDB driver",
+    "title": "Open a Parquet, CSV or JSON file as a table, browsed in pages and queried with streaming",
+    "text": "Open a Parquet, CSV or JSON file as a table, browsed in pages and queried with streaming. (v2, [WP 5.4](wp/5.4-driver-duckdb.md))"
+  },
+  {
+    "id": "DUCK-3",
+    "area": "DuckDB driver",
+    "title": "Faithful values; `LIST`, `ARRAY`, `STRUCT`, `MAP` and `UNION` as JSON, copied and exported as JSON",
+    "text": "Faithful values; `LIST`, `ARRAY`, `STRUCT`, `MAP` and `UNION` as JSON, copied and exported as JSON. (v2, [WP 5.4](wp/5.4-driver-duckdb.md))"
+  },
+  {
+    "id": "DUCK-4",
+    "area": "DuckDB driver",
+    "title": "Cancel within 1 s; plans and analysed plans in visual EXPLAIN",
+    "text": "Cancel within 1 s; plans and analysed plans in visual EXPLAIN. (v2, [WP 5.4](wp/5.4-driver-duckdb.md))"
+  },
+  {
+    "id": "DUCK-5",
+    "area": "DuckDB driver",
+    "title": "No network, no extension loading, and no file access beyond the connection's own file",
+    "text": "No network, no extension loading, and no file access beyond the connection's own file. (v2, [WP 5.4](wp/5.4-driver-duckdb.md))"
+  },
+  {
+    "id": "PGC-1",
+    "area": "Postgres-compatible engines",
+    "title": "Connect to CockroachDB or Amazon Redshift by form or URL (`cockroachdb://`, `redshift://`)",
+    "text": "Connect to CockroachDB or Amazon Redshift by form or URL (`cockroachdb://`, `redshift://`). A PostgreSQL connection that reaches either uses that engine's behaviour. (v2, [WP 5.6](wp/5.6-pg-compatible.md))"
+  },
+  {
+    "id": "PGC-2",
+    "area": "Postgres-compatible engines",
+    "title": "Browse, query and edit CockroachDB with its own catalogs",
+    "text": "Browse, query and edit CockroachDB with its own catalogs. Hidden `rowid` keys stay hidden, `unique_rowid()` keys count as generated, and schema changes run outside a transaction. (v2, [WP 5.6](wp/5.6-pg-compatible.md))"
+  },
+  {
+    "id": "PGC-3",
+    "area": "Postgres-compatible engines",
+    "title": "CockroachDB: cancel and the statement timeout stop a query within 1 s; plans and analysed plans show as a tree; server activity lists and cancels queries and sessions",
+    "text": "CockroachDB: cancel and the statement timeout stop a query within 1 s; plans and analysed plans show as a tree; server activity lists and cancels queries and sessions. (v2, [WP 5.6](wp/5.6-pg-compatible.md))"
+  },
+  {
+    "id": "PGC-4",
+    "area": "Postgres-compatible engines",
+    "title": "Browse and query Amazon Redshift",
+    "text": "Browse and query Amazon Redshift: the Info tab shows the distribution style and keys and the sort key; edits work without `RETURNING`; DDL comes from `SHOW TABLE` and `SHOW VIEW`; a structure change Redshift can't make is refused with the reason before anything runs. (v2, [WP 5.6](wp/5.6-pg-compatible.md))"
+  },
+  {
+    "id": "PGC-5",
+    "area": "Postgres-compatible engines",
+    "title": "The safety gate reads each engine's SQL as its server does",
+    "text": "The safety gate reads each engine's SQL as its server does: CockroachDB's statement sources, cluster settings and `crdb_internal` calls, and Redshift's backslash escapes, `UNLOAD` and `COPY`. A read-only connection refuses every write, through the session where the engine has a setting, and through the gate alone where it doesn't. (v2, [WP 5.6](wp/5.6-pg-compatible.md))"
+  },
+  {
+    "id": "CH-1",
+    "area": "ClickHouse driver",
+    "title": "Connect to ClickHouse 25.3 or later or ClickHouse Cloud by host and port or a `clickhouse://` URL, with a user, a password and custom settings, and browse, query, export and view structure",
+    "text": "Connect to ClickHouse 25.3 or later or ClickHouse Cloud by host and port or a `clickhouse://` URL, with a user, a password and custom settings, and browse, query, export and view structure. (v2, [WP 5.5](wp/5.5-driver-clickhouse.md))"
+  },
+  {
+    "id": "CH-2",
+    "area": "ClickHouse driver",
+    "title": "Every request goes through the egress gate and is in the Network ledger",
+    "text": "Every request goes through the egress gate and is in the Network ledger. HTTPS is verified for a host that isn't this computer; plain HTTP goes only to this computer or, with TLS mode `disable`, inside an SSH tunnel; the password is never in a URL, an error, a log or the renderer. (v2, [WP 5.5](wp/5.5-driver-clickhouse.md))"
+  },
+  {
+    "id": "CH-3",
+    "area": "ClickHouse driver",
+    "title": "Results stream with backpressure and live progress",
+    "text": "Results stream with backpressure and live progress. Values are exact: integers to 256 bits, decimals, `DateTime64` with its time zone, arrays, tuples, maps, `LowCardinality` and `Nullable`. (v2, [WP 5.5](wp/5.5-driver-clickhouse.md))"
+  },
+  {
+    "id": "CH-4",
+    "area": "ClickHouse driver",
+    "title": "Cancel and the statement timeout stop a running statement within 2 s, reads and writes",
+    "text": "Cancel and the statement timeout stop a running statement within 2 s, reads and writes. (v2, [WP 5.5](wp/5.5-driver-clickhouse.md))"
+  },
+  {
+    "id": "CH-5",
+    "area": "ClickHouse driver",
+    "title": "The safety gate reads ClickHouse SQL as the server does",
+    "text": "The safety gate reads ClickHouse SQL as the server does. Mutations are writes; `SYSTEM`, `KILL`, `OPTIMIZE`, `BACKUP`, `RESTORE` and calls that reach outside the server are unknown. Read-only sessions are enforced by the server's `readonly` setting. (v2, [WP 5.5](wp/5.5-driver-clickhouse.md))"
+  },
+  {
+    "id": "CH-6",
+    "area": "ClickHouse driver",
+    "title": "There are no transactions; row editing is off with its reason shown; structure editing is limited to columns, comments and whole objects, with warnings; and the UI hides the rest",
+    "text": "There are no transactions; row editing is off with its reason shown; structure editing is limited to columns, comments and whole objects, with warnings; and the UI hides the rest. (v2, [WP 5.5](wp/5.5-driver-clickhouse.md))"
+  },
+  {
+    "id": "MCP-1",
+    "area": "MCP server",
+    "title": "The MCP bridge exists only while it is on",
+    "text": "The MCP bridge exists only while it is on: a local socket or named pipe, a token file only the user can read, a wrong token refused, and token rotation. (v2, [WP 5.18](wp/5.18-mcp-server.md))"
+  },
+  {
+    "id": "MCP-2",
+    "area": "MCP server",
+    "title": "Per-connection opt-in, held by the core",
+    "text": "Per-connection opt-in, held by the core and typed for protected connections; the agent's folder picks its Project. (v2, [WP 5.18](wp/5.18-mcp-server.md))"
+  },
+  {
+    "id": "MCP-3",
+    "area": "MCP server",
+    "title": "Reads through the safety gate with origin `mcp`",
+    "text": "Reads through the safety gate with origin `mcp`: one statement, no function that reaches files, the network or SQL in a string, a read-only session, caps, secret-looking columns masked and never `EXPLAIN ANALYZE`; the injected-`COMMIT` regression. (v2, [WP 5.18](wp/5.18-mcp-server.md))"
+  },
+  {
+    "id": "MCP-4",
+    "area": "MCP server",
+    "title": "Writes only with Writes on",
+    "text": "Writes only with Writes on: DML only, never destructive, on local environments only and never confirmed; refusals on protected connections go to the timeline under the agent's name. (v2, [WP 5.18](wp/5.18-mcp-server.md))"
+  },
+  {
+    "id": "MCP-5",
+    "area": "MCP server",
+    "title": "Untrusted content in a nonce envelope",
+    "text": "Untrusted content in a nonce envelope; no tool sends data anywhere; each tool classified. (v2, [WP 5.18](wp/5.18-mcp-server.md))"
+  },
+  {
+    "id": "MCP-6",
+    "area": "MCP server",
+    "title": "Console entries with origin `mcp` and the agent",
+    "text": "Console entries with origin `mcp` and the agent, an MCP badge, and an activity log. (v2, [WP 5.18](wp/5.18-mcp-server.md))"
+  },
+  {
+    "id": "MCP-7",
+    "area": "MCP server",
+    "title": "The launcher per OS and setup snippets for Claude Code, Cursor and generic clients",
+    "text": "The launcher per OS and setup snippets for Claude Code, Cursor and generic clients, generated and validated. (v2, [WP 5.18](wp/5.18-mcp-server.md))"
+  },
+  {
+    "id": "MCP-8",
+    "area": "MCP server",
+    "title": "Findings, captured requests and deploy history, each off until turned on",
+    "text": "Findings, captured requests and deploy history, each off until turned on, scoped to the Project and read-only. (v2, [WP 5.18](wp/5.18-mcp-server.md))"
+  },
+  {
+    "id": "AI-1",
+    "area": "AI",
+    "title": "Off by default",
+    "text": "Off by default: while off, no AI request leaves the core (loopback included) and no provider rule exists; turning it off cancels runs and revokes rules. (v2, [WP 5.16](wp/5.16-ai-providers.md))"
+  },
+  {
+    "id": "AI-2",
+    "area": "AI",
+    "title": "Anthropic and OpenAI-compatible providers stream and cancel",
+    "text": "Anthropic and OpenAI-compatible providers stream and cancel against a local mock; models listed or typed; https except loopback; mapped errors; no redirect followed; admitted only by the provider’s own rule; streams and error bodies capped. (v2, [WP 5.16](wp/5.16-ai-providers.md))"
+  },
+  {
+    "id": "AI-3",
+    "area": "AI",
+    "title": "Keys write-only, sealed and bound to where they go",
+    "text": "Keys write-only, sealed, bound to kind and base URL, and found in no sink, nor are a canary row value and column comment. (v2, [WP 5.16](wp/5.16-ai-providers.md))"
+  },
+  {
+    "id": "AI-4",
+    "area": "AI",
+    "title": "Core-held, per-connection opt-in",
+    "text": "Core-held, per-connection opt-in, typed for protected connections and confirmed again; the context matrix; capped; View context is what is sent. (v2, [WP 5.16](wp/5.16-ai-providers.md))"
+  },
+  {
+    "id": "AI-5",
+    "area": "AI",
+    "title": "Everything but the instructions and the prompt is enveloped",
+    "text": "Everything sent but the instructions and the typed prompt is enveloped; no tools; answers render as text. (v2, [WP 5.17](wp/5.17-ai-assistant.md))"
+  },
+  {
+    "id": "AI-6",
+    "area": "AI",
+    "title": "Ask writes a suggestion that runs nothing",
+    "text": "Ask: generate, preview, Accept inserts without running; Reject, Retry, Cancel. (v2, [WP 5.17](wp/5.17-ai-assistant.md))"
+  },
+  {
+    "id": "AI-7",
+    "area": "AI",
+    "title": "Explain query, Fix error and Why is this slow?",
+    "text": "Explain query, Fix error and Why is this slow (plan only), with the context chip. (v2, [WP 5.17](wp/5.17-ai-assistant.md))"
+  },
+  {
+    "id": "AI-8",
+    "area": "AI",
+    "title": "AI text runs with origin ai",
+    "text": "AI text runs with origin `ai`, in the console and history; every non-read and outside-reaching statement asks at every level; `readOnly` rejects. (v2, [WP 5.17](wp/5.17-ai-assistant.md))"
+  },
+  {
+    "id": "AI-9",
+    "area": "AI",
+    "title": "Hidden while AI is off, blocked with a reason",
+    "text": "Hidden while AI is off; blocked with an explanation without access; screenshots, keyboard, locale strings, axe. (v2, [WP 5.17](wp/5.17-ai-assistant.md))"
+  },
+  {
+    "id": "PLUG-1",
+    "area": "Plugins",
+    "title": "The driver registry's signed list",
+    "text": "The driver registry's list is fetched only when the user opens Drivers or presses Check now, as one signed file, through the egress gate with no redirect followed and listed in the Network ledger; it is size-capped, schema-checked, signed by a key built into {brand}, never older than one already seen, and not expired; the last good list is cached. (v2, [WP 5.2](wp/5.2-plugin-manager.md))"
+  },
+  {
+    "id": "PLUG-2",
+    "area": "Plugins",
+    "title": "Installs are checked and land atomically",
+    "text": "Installs download to a temporary folder, match the list's size and SHA-256, unpack refusing escapes, links, devices and oversized archives, check the manifest and this platform's binary, and land by one rename with 5.1's ownership rules. (v2, [WP 5.2](wp/5.2-plugin-manager.md))"
+  },
+  {
+    "id": "PLUG-3",
+    "area": "Plugins",
+    "title": "The trust prompt",
+    "text": "The trust prompt, main's own dialog, shows before a driver's first install and again when its publisher or claims change; declining cancels and downloads nothing. (v2, [WP 5.2](wp/5.2-plugin-manager.md))"
+  },
+  {
+    "id": "PLUG-4",
+    "area": "Plugins",
+    "title": "Updates, rollback and uninstall",
+    "text": "Updates from the cached list, one rollback, and uninstall that removes the driver and stops its host before its files. (v2, [WP 5.2](wp/5.2-plugin-manager.md))"
+  },
+  {
+    "id": "PLUG-5",
+    "area": "Plugins",
+    "title": "Revocation",
+    "text": "A revoked version stops and is unavailable once the list arrives; a withdrawn registry key makes its installs untrusted. (v2, [WP 5.2](wp/5.2-plugin-manager.md))"
+  },
+  {
+    "id": "PLUG-6",
+    "area": "Plugins",
+    "title": "Offline installs from a file",
+    "text": "Installed drivers need no network, and a .suitedriver file installs with the same checks. (v2, [WP 5.2](wp/5.2-plugin-manager.md))"
+  },
+  {
+    "id": "PLUG-7",
+    "area": "Plugins",
+    "title": "The Drivers page",
+    "text": "The Drivers page: installed and available drivers, search, details, conformance summaries, update badges, install from file; the engine picker links to it. (v2, [WP 5.2](wp/5.2-plugin-manager.md))"
+  },
+  {
+    "id": "PLUG-8",
+    "area": "Plugins",
+    "title": "Hand-copied drivers never run",
+    "text": "A driver folder with no install record is unavailable: untrusted and never runs. (v2, [WP 5.2](wp/5.2-plugin-manager.md))"
+  },
+  {
+    "id": "SYNC-1",
+    "area": "Sync",
+    "title": "A folder or a dedicated git repository",
+    "text": "A folder or a dedicated local git repository, chosen in main's folder dialog and held by the core; no account, no server. (v2, [WP 5.20](wp/5.20-sync.md))"
+  },
+  {
+    "id": "SYNC-2",
+    "area": "Sync",
+    "title": "Connections, saved queries, snippets and portable settings",
+    "text": "Connections and groups, saved queries and folders, snippets and portable settings, each switchable; per-machine fields, pre-connect commands, non-portable settings, Projects, Servers, history, layout, drafts, approvals and access never. (v2, [WP 5.20](wp/5.20-sync.md))"
+  },
+  {
+    "id": "SYNC-3",
+    "area": "Sync",
+    "title": "A versioned manifest and one file per entity",
+    "text": "A versioned manifest and one file per entity named by its id; every file capped and schema-checked; links, unknown names and traversal refused; nothing runs on arrival. (v2, [WP 5.20](wp/5.20-sync.md))"
+  },
+  {
+    "id": "SYNC-4",
+    "area": "Sync",
+    "title": "Secrets excluded by default",
+    "text": "Secrets excluded by default; when included, scrypt then AES-256-GCM bound to connection, key and endpoint; the passphrase sealed here, write-only and never written to the target; a wrong passphrase fails cleanly. (v2, [WP 5.20](wp/5.20-sync.md))"
+  },
+  {
+    "id": "SYNC-5",
+    "area": "Sync",
+    "title": "Holds",
+    "text": "Holds: startup SQL, tunnels and cloud sign-in; an endpoint change with a saved secret; lowered tag, safe mode, TLS or safety settings; bulk deletes, until applied on this computer. (v2, [WP 5.20](wp/5.20-sync.md))"
+  },
+  {
+    "id": "SYNC-6",
+    "area": "Sync",
+    "title": "Per-entity three-way",
+    "text": "Per-entity three-way; last writer wins; the other version in a review list; an edit beats a delete. (v2, [WP 5.20](wp/5.20-sync.md))"
+  },
+  {
+    "id": "SYNC-7",
+    "area": "Sync",
+    "title": "Debounced export, watched and polled import, Sync now",
+    "text": "Debounced export, watched and polled import, Sync now, status, and errors with backoff; change events for every window. (v2, [WP 5.20](wp/5.20-sync.md))"
+  },
+  {
+    "id": "SYNC-8",
+    "area": "Sync",
+    "title": "System git by absolute path",
+    "text": "System git by absolute path, no shell, hooks, filters and signing off, no credentials given to git; fetch, check, reset, commit, push; the host noted in the ledger, not enforced, and said so. (v2, [WP 5.20](wp/5.20-sync.md))"
+  },
+  {
+    "id": "SYNC-9",
+    "area": "Sync",
+    "title": "Settings → Sync and the status bar item",
+    "text": "Settings → Sync and the status bar item, with status, review and Sync now; keyboard access; strings in the locale file; screenshots. (v2, [WP 5.20](wp/5.20-sync.md))"
+  },
+  {
+    "id": "CLOUD-1",
+    "area": "Cloud connections",
+    "title": "AWS SSM port forwarding through an instance, by the user's own tools",
+    "text": "AWS SSM port forwarding to a remote host through an instance, by the user's AWS CLI and Session Manager plugin, found by absolute path, with guidance when either is missing. (v2, [WP 5.19](wp/5.19-cloud-tunnels.md))"
+  },
+  {
+    "id": "CLOUD-2",
+    "area": "Cloud connections",
+    "title": "Kubernetes port-forward with pickers, and reconnect on drop",
+    "text": "Kubernetes port-forward to a pod or service, with context, namespace and target pickers, and reconnect on drop. (v2, [WP 5.19](wp/5.19-cloud-tunnels.md))"
+  },
+  {
+    "id": "CLOUD-3",
+    "area": "Cloud connections",
+    "title": "AWS RDS IAM sign-in over TLS, with tokens refreshed before expiry",
+    "text": "AWS RDS IAM sign-in for PostgreSQL, MySQL and MariaDB over TLS, with tokens refreshed before expiry. (v2, [WP 5.19](wp/5.19-cloud-tunnels.md))"
+  },
+  {
+    "id": "CLOUD-4",
+    "area": "Cloud connections",
+    "title": "Azure Entra ID sign-in for flexible servers",
+    "text": "Azure Entra ID sign-in for PostgreSQL and MySQL flexible servers. (v2, [WP 5.19](wp/5.19-cloud-tunnels.md))"
+  },
+  {
+    "id": "CLOUD-5",
+    "area": "Cloud connections",
+    "title": "Credentials stay with the user's tools; tokens stay sealed in memory",
+    "text": "Credentials stay with the user's tools; only typed secrets are stored, as `cloudSecret`; tokens stay sealed in memory; none reach the renderer, a log, an error or any argument {brand} passes. (v2, [WP 5.19](wp/5.19-cloud-tunnels.md))"
+  },
+  {
+    "id": "CLOUD-6",
+    "area": "Cloud connections",
+    "title": "Tunnel processes run without a shell, on loopback, and never outlive their connection",
+    "text": "Tunnel processes run without a shell, by absolute path, on loopback only; none outlive their connection, the app or a crash. (v2, [WP 5.19](wp/5.19-cloud-tunnels.md))"
+  },
+  {
+    "id": "CLOUD-7",
+    "area": "Cloud connections",
+    "title": "The Network ledger lists each tunnel's known hosts under the connection",
+    "text": "The Network ledger lists the hosts each tunnel's tools are known to contact, under the connection; Entra's client-secret call goes through the gate. (v2, [WP 5.19](wp/5.19-cloud-tunnels.md))"
+  },
+  {
+    "id": "CLOUD-8",
+    "area": "Cloud connections",
+    "title": "Test connection shows the tunnel and token steps, with each failure's hint",
+    "text": "Test connection shows the tunnel and token steps, with each cloud failure's reason and hint. (v2, [WP 5.19](wp/5.19-cloud-tunnels.md))"
   }
 ]

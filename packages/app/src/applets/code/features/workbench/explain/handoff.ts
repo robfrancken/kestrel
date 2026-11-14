@@ -4,22 +4,25 @@ import {
   type CodeFailedQuery,
   type ResolvedEnvironment,
 } from '@suite/contracts';
-import { tokenize } from '@suite/sql-tools';
 import { ExternalLink, Telescope, TriangleAlert } from '@lucide/vue';
 
+import { chooseConnection, enginesForDriver } from '#app/shared/connection-pick/choose';
+import { linkConnection, settleChoice } from '#app/shared/connection-pick/picker';
+import { explainState } from '#app/shared/lens';
 import type { CommandDefinition, HandoffArgs } from '#app/shell/types';
 import { attempt, workbench } from '../composables/context';
-import { dialectForDriver } from '../lens';
 import { storedRun, useRunsStore, type QueryEvent, type RunRecord } from '../stores/runs';
 import { useWorkbenchUiStore } from '../stores/ui';
-import { chooseConnection, enginesForDriver } from './choose';
 import { failingSqlPosition } from './failing-sql';
 
 // Query-lens design §4 (amended: Explain hands off to database.openSqlWithPlan) and hand-off #2 (amendment 5): Explain,
 // Open and Open failing SQL in the database applet. Each picks the connection for the environment the run ran in
-// (§4.2), opens it with the database applet's connections.open (its prompts, its errors), has the core fill the values
-// in through that connection's dialect (code.queries.inline), and hands the result to the database applet's command,
-// which opens a pre-filled tab and runs nothing. The code applet never runs SQL; values never go into comments.
+// (§4.2) and hands the statement to the database applet's command, which opens a pre-filled tab and runs nothing.
+// Explain hands it over as the run captured it: database.openSqlWithPlan opens the connection and fills the values in
+// itself (capture design §7, query-lens §4.7, 13.20f), as for the request inspector. Open and Open failing SQL open
+// the connection with the database applet's connections.open (its prompts, its errors) and have the core fill the
+// values in through its dialect (code.queries.inline) first. The code applet never runs SQL; values never go into
+// comments.
 
 export type HandoffAction = 'explain' | 'open' | 'failing';
 
@@ -35,9 +38,6 @@ const HANDOFF_BINDINGS_MAX = 1000;
 /** A statement to hand over: a captured query, or the one a QueryException reports. */
 type Statement = Pick<CodeFailedQuery, 'sql' | 'bindings' | 'driver' | 'database' | 'altered'>;
 
-/** Statements whose plan the database applet's explain shows (`@suite/sql-tools` classifies the same leading words). */
-const EXPLAINABLE = new Set(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'REPLACE', 'WITH']);
-
 /** Whether the database applet is there to take the action, and the query's driver has an engine to open it on. */
 export function canHandOff(action: HandoffAction, driver: string | undefined): boolean {
   const { commands } = workbench();
@@ -46,25 +46,6 @@ export function canHandOff(action: HandoffAction, driver: string | undefined): b
     commands.exists(OPEN_CONNECTION) &&
     commands.exists(COMMANDS[action])
   );
-}
-
-/**
- * Explain for a query: hidden (null) for a statement without a plan; else on, or off with the reason a plan can't be
- * had (§4.1): a value the loader altered, or named placeholders the event has no names for.
- */
-export function explainState(event: QueryEvent): 'on' | 'altered' | 'namedPlaceholders' | null {
-  const tokens = tokenize(event.sql, dialectForDriver(event.driver)).filter(
-    (token) => token.type !== 'whitespace' && token.type !== 'comment',
-  );
-  const first = tokens.find((token) => token.type !== 'punctuation');
-  if (!first || !EXPLAINABLE.has(first.text.toUpperCase())) return null;
-  if (event.altered === true) return 'altered';
-  const named = tokens.some(
-    (token, i) =>
-      (token.type === 'parameter' && token.text !== '?') ||
-      (token.text === ':' && tokens[i + 1]?.type === 'identifier' && tokens[i + 1]?.start === token.end),
-  );
-  return named ? 'namedPlaceholders' : 'on';
 }
 
 /** 1-based line and column of an offset, as the editor counts them. */
@@ -86,7 +67,6 @@ async function placeOf(record: RunRecord): Promise<ResolvedEnvironment | null> {
 
 /** The connection to hand over on: the one link that fits, else the user's choice. Null when there's none. */
 async function connectionFor(
-  record: RunRecord,
   statement: Statement,
   place: ResolvedEnvironment | null,
 ): Promise<string | null> {
@@ -99,34 +79,16 @@ async function connectionFor(
     connections,
     environmentTag: place?.environment.tag ?? null,
   });
-  if (choice.kind === 'hidden') return null;
-  if (choice.kind === 'use') return choice.connectionId;
-  const pick = await useWorkbenchUiStore().pickConnection({
-    reason: choice.kind === 'menu' ? null : choice.reason,
-    options: choice.options,
-    driver: statement.driver ?? '',
-    environment: place?.environment.name ?? null,
-    linkTo:
-      choice.kind === 'picker' && choice.canLink && place
-        ? { project: place.project.name, environment: place.environment.name, tag: place.environment.tag }
-        : null,
+  return settleChoice(choice, {
+    driver: statement.driver,
+    place,
+    ask: (request) => useWorkbenchUiStore().pickConnection(request),
+    link: async (connectionId, linked) =>
+      (await attempt('code.explain.error.link', async () => {
+        await linkConnection(ctx.core, linked, connectionId);
+        return true;
+      })) === true,
   });
-  if (!pick) return null;
-  if (pick.link && place && record.target.kind === 'environment') {
-    const { projectId, environmentKey } = record.target;
-    const linked = await attempt('code.explain.error.link', async () => {
-      await ctx.core.projects.link({
-        projectId,
-        environmentKey,
-        applet: 'database',
-        kind: 'connection',
-        targetId: pick.connectionId,
-      });
-      return true;
-    });
-    if (!linked) return null;
-  }
-  return pick.connectionId;
 }
 
 /** What goes to the database applet: the SQL with its values filled in or not, and where its error is. */
@@ -144,7 +106,7 @@ async function inline(connectionId: string, statement: Statement, position: numb
   const ctx = workbench();
   const at = position === null ? {} : { position };
   const kept = (reason: string): Filled => {
-    ctx.toasts.show({ kind: 'warning', title: ctx.i18n.t('code.explain.notInlined'), description: reason });
+    ctx.toasts.show({ kind: 'warning', title: ctx.i18n.t('code.explain.notInlined'), reason: reason });
     return { sql: statement.sql, inlined: false, ...at };
   };
   // A value the loader cut or replaced would go in wrong, so its statement keeps its placeholders (§4.5).
@@ -177,16 +139,8 @@ export async function handOff(
   const ctx = workbench();
   if (!canHandOff(action, statement.driver)) return;
   const place = await placeOf(record);
-  const connectionId = await connectionFor(record, statement, place);
+  const connectionId = await connectionFor(statement, place);
   if (connectionId === null) return;
-  if ((await ctx.commands.execute(OPEN_CONNECTION, { connectionId })) === false) return;
-  const position =
-    action === 'failing' && message !== undefined
-      ? failingSqlPosition({ message, sql: statement.sql, driver: statement.driver })
-      : null;
-  const result = await inline(connectionId, statement, position);
-  // Past the catalogue's cap the tab counts the cap; the toast has already said why nothing was filled in.
-  const bindings: CodeBinding[] = result.inlined ? [] : statement.bindings.slice(0, HANDOFF_BINDINGS_MAX);
   const envelope = (payload: unknown): HandoffArgs =>
     place && record.target.kind === 'environment'
       ? {
@@ -196,16 +150,32 @@ export async function handOff(
           payload,
         }
       : { targetId: connectionId, payload };
+  if (action === 'explain') {
+    // Past the catalogue's cap the database applet can't fill the values in, and says why.
+    const payload = {
+      sql: statement.sql,
+      bindings: statement.bindings.slice(0, HANDOFF_BINDINGS_MAX),
+      mode: 'plan',
+    };
+    await attempt('code.explain.error.open', () => ctx.commands.execute(COMMANDS.explain, envelope(payload)));
+    return;
+  }
+  if ((await ctx.commands.execute(OPEN_CONNECTION, { connectionId })) === false) return;
+  const position =
+    action === 'failing' && message !== undefined
+      ? failingSqlPosition({ message, sql: statement.sql, driver: statement.driver })
+      : null;
+  const result = await inline(connectionId, statement, position);
+  // Past the catalogue's cap the tab counts the cap; the toast has already said why nothing was filled in.
+  const bindings: CodeBinding[] = result.inlined ? [] : statement.bindings.slice(0, HANDOFF_BINDINGS_MAX);
   const args =
     action === 'open'
       ? { sql: result.sql, connectionId }
-      : action === 'explain'
-        ? envelope({ sql: result.sql, bindings, mode: 'plan' })
-        : envelope({
-            sql: result.sql,
-            bindings,
-            position: result.position === undefined ? null : editorPosition(result.sql, result.position),
-          });
+      : envelope({
+          sql: result.sql,
+          bindings,
+          position: result.position === undefined ? null : editorPosition(result.sql, result.position),
+        });
   await attempt('code.explain.error.open', () => ctx.commands.execute(COMMANDS[action], args));
 }
 

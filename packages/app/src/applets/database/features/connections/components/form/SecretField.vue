@@ -18,7 +18,8 @@ import { useConnectionDraftStore } from '#app/applets/database/features/connecti
 // A write-only secret (WP 1.11 scope item 2, Review Focus 1). A stored value shows only as a "saved" placeholder:
 // typing replaces it, the clear button deletes it, and leaving it alone keeps it. What the user types goes to the
 // form's secret bag, never into reactive state; the input is uncontrolled. While the pre-connect command's output is
-// the password, the database password is disabled and a stored one is kept, unused (database 1.x §7.1).
+// the password, the database password is disabled and a stored one is kept, unused (database 1.x §7.1). B7: while it
+// comes from the site's `.env`, it shows "From .env" and the core reads it there; the user can type one instead.
 const props = defineProps<{ secretKey: SecretKey; label: string }>();
 const store = useConnectionDraftStore();
 const bag = useSecretBag();
@@ -29,19 +30,27 @@ const testId = computed(() => `connections.form.secret.${props.secretKey}`);
 const status = computed(() => bag.status[props.secretKey]);
 const saved = computed(() => store.isStored(props.secretKey) && status.value === undefined);
 const policy = computed(() => store.policyOf(props.secretKey));
-const provided = computed(() => props.secretKey === 'dbPassword' && store.passwordFromCommand);
+const fromEnv = computed(() => props.secretKey === 'dbPassword' && store.passwordFromEnv !== null);
+const provided = computed(
+  () => props.secretKey === 'dbPassword' && (store.passwordFromCommand || fromEnv.value),
+);
+// Ask every time deletes a stored value on save: said as soon as it's chosen, and the form confirms it on save.
+const stored = computed(() => store.isStored(props.secretKey));
+const askDeletes = computed(() => policy.value === 'ask' && stored.value && !provided.value);
 const placeholder = computed(() =>
-  provided.value
-    ? t('connections.preConnect.provided')
-    : policy.value === 'ask'
-      ? t('connections.secret.asked')
-      : status.value === 'typed'
-        ? t('connections.secret.entered')
-        : status.value === 'cleared'
-          ? t('connections.secret.cleared')
-          : saved.value
-            ? t('connections.secret.saved')
-            : '',
+  fromEnv.value && !store.passwordFromCommand
+    ? t('connections.env.password')
+    : provided.value
+      ? t('connections.preConnect.provided')
+      : policy.value === 'ask'
+        ? t('connections.secret.asked')
+        : status.value === 'typed'
+          ? t('connections.secret.entered')
+          : status.value === 'cleared'
+            ? t('connections.secret.cleared')
+            : saved.value
+              ? t('connections.secret.saved')
+              : '',
 );
 
 // While the command provides the password, a pending change to it (typed, or a clear) is dropped: the stored one is
@@ -91,6 +100,7 @@ function setPolicy(event: Event): void {
         variant="ghost"
         size="icon-sm"
         :aria-label="saved ? t('connections.secret.clear') : t('connections.secret.undo')"
+        :title="saved ? t('connections.secret.clear') : t('connections.secret.undo')"
         :data-testid="`${testId}.clear`"
         @click="saved ? bag.clear(secretKey) : bag.forget(secretKey)"
       >
@@ -104,8 +114,22 @@ function setPolicy(event: Event): void {
         @change="setPolicy"
       >
         <CommonNativeSelectOption value="store">{{ t('connections.secret.store') }}</CommonNativeSelectOption>
-        <CommonNativeSelectOption value="ask">{{ t('connections.secret.ask') }}</CommonNativeSelectOption>
+        <CommonNativeSelectOption value="ask">{{
+          stored ? t('connections.secret.askDeletes') : t('connections.secret.ask')
+        }}</CommonNativeSelectOption>
       </CommonNativeSelect>
     </div>
+    <CommonButton
+      v-if="fromEnv && !store.passwordFromCommand"
+      type="button"
+      variant="link"
+      class="h-auto justify-self-start p-0 text-xs"
+      :data-testid="`${testId}.typeInstead`"
+      @click="store.passwordFromEnv = null"
+      >{{ t('connections.env.typeInstead') }}</CommonButton
+    >
+    <p v-if="askDeletes" class="text-muted-foreground text-xs" :data-testid="`${testId}.askDeletes`">
+      {{ t('connections.secret.askDeletesHelp') }}
+    </p>
   </div>
 </template>

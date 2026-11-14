@@ -4,6 +4,9 @@ import { Compartment, EditorSelection, EditorState, type Extension } from '@code
 import { EditorView } from '@codemirror/view';
 import { onBeforeUnmount, onMounted, shallowRef, toRaw, useTemplateRef, watch } from 'vue';
 
+import { aiClipboard } from './ai/clipboard';
+import { aiMarksExtension, aiTextIn, exportMarks } from './ai/marks';
+import { showSuggestion, suggestionExtension, suggestionShowing } from './ai/suggestion';
 import type {
   CursorChangeEvent,
   ErrorMarker,
@@ -19,6 +22,7 @@ import { errorMarkersSpec } from './cm/diagnostics';
 import { formatListener } from './cm/format';
 import { EDITOR_COMMANDS, editorKeymap } from './cm/keymap';
 import { runExtensions, runHintText, runListener } from './cm/run';
+import { insertSnippet, snippetsFacet } from './cm/snippets';
 import { diffChange, fromHost } from './cm/sync';
 import { keyBindingsExtension } from './cm/vim';
 
@@ -32,6 +36,8 @@ const props = withDefaults(defineProps<SqlEditorProps>(), {
   label: 'SQL',
   keyBindings: 'default',
   reservedKeys: () => [],
+  snippets: () => [],
+  aiMarks: null,
 });
 
 const emit = defineEmits<{
@@ -54,6 +60,7 @@ const keymapCompartment = new Compartment();
 const phrasesCompartment = new Compartment();
 const labelCompartment = new Compartment();
 const keyBindingsCompartment = new Compartment();
+const snippetsCompartment = new Compartment();
 
 /** The value last emitted as `update:modelValue` (compared by identity, so a large document isn't re-read). */
 let lastEmitted: string | null = null;
@@ -120,7 +127,12 @@ onMounted(() => {
         keymapCompartment.of(editorKeymap(props.keymap)),
         phrasesCompartment.of(EditorState.phrases.of(props.phrases)),
         labelCompartment.of(EditorView.contentAttributes.of({ 'aria-label': props.label })),
+        // WP 5.17: AI suggestions and marks. Before the key bindings, so a suggestion's keys go ahead of Vim's.
+        aiMarksExtension(props.aiMarks, props.modelValue),
+        aiClipboard(),
+        suggestionExtension(),
         keyBindingsCompartment.of([]),
+        snippetsCompartment.of(snippetsFacet.of(props.snippets)),
         listener,
       ],
     }),
@@ -187,6 +199,11 @@ follow(
   () => props.label,
   (label) => EditorView.contentAttributes.of({ 'aria-label': label }),
 );
+follow(
+  snippetsCompartment,
+  () => props.snippets,
+  (snippets) => snippetsFacet.of(snippets),
+);
 
 /** The latest key-bindings change. Vim loads asynchronously; a load that finishes after a newer change is dropped. */
 let keyBindingsChange = 0;
@@ -241,6 +258,31 @@ const api: SqlEditorApi = {
     const current = view.value;
     if (!current) return;
     current.dispatch(current.state.replaceSelection(text), { userEvent: 'input' });
+  },
+  insertSnippet: (body) => {
+    const current = view.value;
+    if (current) insertSnippet(current, body);
+  },
+  showSuggestion: (suggestion) => {
+    const current = view.value;
+    return current ? showSuggestion(current, suggestion) : Promise.resolve('reject');
+  },
+  suggestionShowing: () => {
+    const current = view.value;
+    return !!current && suggestionShowing(current.state);
+  },
+  aiTextIn: (from, to) => {
+    const current = view.value;
+    return !!current && aiTextIn(current.state, from, to);
+  },
+  aiMarks: () => {
+    const current = view.value;
+    return current ? exportMarks(current.state) : { text: props.modelValue, ranges: [] };
+  },
+  cursorCoords: () => {
+    const current = view.value;
+    const rect = current?.coordsAtPos(current.state.selection.main.head);
+    return rect ? { left: rect.left, top: rect.top, bottom: rect.bottom } : null;
   },
 };
 

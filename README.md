@@ -6,7 +6,7 @@
 
 **A free, open-source database client for macOS, Windows and Linux. Every feature is free, forever.**
 
-Kestrel starts with **Nebula**, a fast, safe desktop app for PostgreSQL, MySQL, MariaDB and SQLite: the first of a suite of free developer tools.
+Kestrel starts with **Nebula**, a fast, safe desktop app for PostgreSQL, CockroachDB, MySQL, MariaDB, SQLite, libSQL / Turso, DuckDB and ClickHouse, with Amazon Redshift in preview: the first of a suite of free developer tools.
 
 > **Status:** early development. Nothing is released yet, and the product name isn't final.
 
@@ -17,7 +17,7 @@ Kestrel starts with **Nebula**, a fast, safe desktop app for PostgreSQL, MySQL, 
 
 ## Features
 
-- **Connections:** PostgreSQL, MySQL, MariaDB and SQLite. Paste a connection URL, test it step by step, and colour-code connections by environment.
+- **Connections:** PostgreSQL, CockroachDB, MySQL, MariaDB, SQLite, libSQL / Turso, ClickHouse (including ClickHouse Cloud) and DuckDB, including Parquet, CSV and JSON files opened as tables, and Amazon Redshift in preview. Paste a connection URL, test it step by step, and colour-code connections by environment.
 - **SSH built in:** one or more bastion hops, keys, agents and `~/.ssh/config`, with host-key checks.
 - **Safe with production:** tag a connection as production and Kestrel asks before anything that changes data. Safe mode can make a connection read-only, in the app and in the database.
 - **A fast data grid:** millions of rows, filters, sorting, inline editing with a review of the exact SQL before it runs.

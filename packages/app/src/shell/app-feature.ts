@@ -2,7 +2,10 @@ import { brand } from '@suite/brand';
 import { suiteError } from '@suite/contracts';
 import { House } from '@lucide/vue';
 
-import type { ShellTabs } from '../services/tabs';
+import { brandAppletName } from '#app/shared/applet-name';
+import { paneCommands, paneMenus, type PaneCommandDeps } from './split/commands';
+import { gate } from './gate';
+import type { ShellTabs } from './tabs/service';
 import type { AppletDefinition, CommandDefinition, FeatureDefinition } from './types';
 
 // The shell's own commands (spec 03 §7.1–7.2), registered like any feature's under the `app` id.
@@ -10,6 +13,8 @@ import type { AppletDefinition, CommandDefinition, FeatureDefinition } from './t
 export interface AppFeatureDeps {
   tabs: ShellTabs;
   togglePanel(location: 'sidebar' | 'right' | 'bottom'): void;
+  /** Whether the window shows a right or bottom panel now (only a database connection workspace has them). */
+  hasPanel(location: 'right' | 'bottom'): boolean;
   openPalette(): void;
   newWindow(): void;
   toggleTheme(): Promise<void>;
@@ -23,14 +28,15 @@ export interface AppFeatureDeps {
   openExternal(url: string): Promise<void>;
   /** Runs another feature's command (Help → Keyboard shortcuts opens settings). */
   execute(commandId: string, args?: unknown): Promise<unknown>;
+  /** What the pane commands use (WP 5.14). */
+  panes: PaneCommandDeps;
 }
 
+/** Whether the website is a GitHub repository, where the documentation and the issue tracker live. */
+const ON_GITHUB = /^https:\/\/github\.com\/[^/]+\/[^/]+\/?$/.test(brand.website);
+
 /** Where a bug report goes: the repository's new-issue page when the website is a GitHub repository. */
-function issueUrl(website: string): string {
-  return /^https:\/\/github\.com\/[^/]+\/[^/]+\/?$/.test(website)
-    ? `${website.replace(/\/$/, '')}/issues/new`
-    : website;
-}
+const ISSUE_URL = ON_GITHUB ? `${brand.website.replace(/\/$/, '')}/issues/new` : brand.website;
 
 /**
  * Switching commands (spec 03 §7.1–7.2): by id, by position (⌥⌘1–9 / Ctrl+Alt+1–9) and "Go to" palette entries, and
@@ -54,9 +60,18 @@ function appletCommands(deps: AppFeatureDeps): CommandDefinition<unknown>[] {
     palette: false,
     run: ({ appletId }) => deps.switchApplet(appletId),
   };
+  // Each names the applet it goes to, in rail order, so the keymap editor's rows differ; a number with no applet the
+  // brand names keeps its number.
+  const positionTitle = (i: number): Pick<CommandDefinition<unknown>, 'title' | 'titleParams'> => {
+    const id = deps.applets[i]?.id;
+    const name = id === undefined ? null : brandAppletName(id);
+    return name !== null
+      ? { title: 'shell.command.switchToApplet', titleParams: { applet: name } }
+      : { title: 'shell.command.switchToAppletN', titleParams: { n: i + 1 } };
+  };
   const byPosition = Array.from({ length: 9 }, (_, i): CommandDefinition<unknown> => ({
     id: `app.switchApplet${i + 1}`,
-    title: 'shell.command.switchApplet',
+    ...positionTitle(i),
     category: 'shell.category.app',
     palette: false,
     keybinding: { mac: `Mod+Alt+${i + 1}`, key: `Ctrl+Alt+${i + 1}` },
@@ -110,7 +125,7 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
         title: 'shell.command.closeTab',
         category: 'shell.category.tabs',
         keybinding: { key: 'Mod+W' },
-        when: (c) => c['tab.id'] !== null,
+        ...gate([hasTab, 'shell.whyNot.noTab']),
         run: () => deps.tabs.close(active()),
       },
       {
@@ -150,7 +165,8 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
         title: 'shell.command.reopenClosedTab',
         category: 'shell.category.tabs',
         keybinding: { key: 'Mod+Shift+T' },
-        when: (c) => c['connection.id'] !== null,
+        // Only in the database applet, with a closed tab to reopen (UI clarity audit 2, item 2).
+        ...gate([() => deps.tabs.canReopen(), 'shell.whyNot.noClosedTab']),
         run: () => deps.tabs.reopenClosed(),
       },
       {
@@ -180,6 +196,7 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
         id: 'app.toggleRightPanel',
         title: 'shell.command.toggleRightPanel',
         category: 'shell.category.view',
+        when: () => deps.hasPanel('right'),
         keybinding: { mac: 'Mod+Alt+B', key: 'Ctrl+Alt+B' },
         run: () => deps.togglePanel('right'),
       },
@@ -187,6 +204,7 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
         id: 'app.toggleBottomPanel',
         title: 'shell.command.toggleBottomPanel',
         category: 'shell.category.view',
+        when: () => deps.hasPanel('bottom'),
         keybinding: { key: 'Mod+J' },
         run: () => deps.togglePanel('bottom'),
       },
@@ -198,7 +216,7 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
       },
       {
         id: 'app.openDocs',
-        title: 'shell.command.openDocs',
+        title: ON_GITHUB ? 'shell.command.openDocsOnGitHub' : 'shell.command.openDocs',
         category: 'shell.category.help',
         run: () => deps.openExternal(brand.website),
       },
@@ -213,9 +231,10 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
         id: 'app.reportIssue',
         title: 'shell.command.reportIssue',
         category: 'shell.category.help',
-        run: () => deps.openExternal(issueUrl(brand.website)),
+        run: () => deps.openExternal(ISSUE_URL),
       },
       ...appletCommands(deps),
+      ...paneCommands(deps.panes),
     ],
     menus: [
       { menu: 'app.file', command: 'app.newWindow', group: '1-window' },
@@ -236,6 +255,7 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
       { menu: 'app.window', command: 'app.closeOtherTabs', group: '6-tabs', order: 2 },
       { menu: 'app.window', command: 'app.closeTabsToRight', group: '6-tabs', order: 3 },
       { menu: 'app.window', command: 'app.closeAllTabs', group: '6-tabs', order: 4 },
+      ...paneMenus(),
     ],
   };
 }

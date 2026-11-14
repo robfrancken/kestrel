@@ -36,12 +36,13 @@
     "tree": {
       "loading": "Loading…",
       "empty": "No objects.",
+      "noMatch": "No objects match “{filter}”.",
       "failed": "Couldn't load: {message}",
       "retry": "Retry"
     },
     "filter": {
-      "placeholder": "Filter objects",
-      "label": "Filter objects by name"
+      "placeholder": "Find a table",
+      "label": "Find a table or any other object by name"
     },
     "kind": {
       "database": "Databases",
@@ -64,10 +65,11 @@
     },
     "ddl": {
       "title": "{kind} {name}",
-      "copy": "Copy",
+      "copy": "Copy DDL",
       "copied": "DDL copied",
-      "openInQuery": "Open in new query tab",
-      "refresh": "Refresh"
+      "openInQuery": "Open DDL in a new query tab",
+      "refresh": "Reload DDL",
+      "wait": "Wait for the DDL to load"
     },
     "kindOne": {
       "database": "Database",
@@ -83,6 +85,29 @@
       "sequence": "Sequence",
       "type": "Type",
       "index": "Index"
-    }
+    },
+    "kindCount": {
+      "database": "{count} database | {count} databases",
+      "schema": "{count} schema | {count} schemas",
+      "table": "{count} table | {count} tables",
+      "partition": "{count} partition | {count} partitions",
+      "view": "{count} view | {count} views",
+      "materializedView": "{count} materialized view | {count} materialized views",
+      "foreignTable": "{count} foreign table | {count} foreign tables",
+      "function": "{count} function | {count} functions",
+      "procedure": "{count} procedure | {count} procedures",
+      "trigger": "{count} trigger | {count} triggers",
+      "sequence": "{count} sequence | {count} sequences",
+      "type": "{count} type | {count} types",
+      "index": "{count} index | {count} indexes"
+    },
+    "back": "← Databases",
+    "newQuery": "New query",
+    "open": {
+      "title": "Open",
+      "label": "Open tabs",
+      "unsaved": "{title}, {count} unsaved change | {title}, {count} unsaved changes"
+    },
+    "groupHeading": "{kind} · {n}"
   }
 }

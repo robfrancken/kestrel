@@ -1,9 +1,20 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { byTestId, type TestApp } from '#app/shell/__tests__/harness';
-import { CONNECTION_IDS, editorText, mountQuery, newTab, settle, until, waitFor } from './helpers';
+import {
+  CONNECTION_IDS,
+  editorText,
+  mountQuery,
+  newTab,
+  openQueryMenu,
+  settle,
+  until,
+  waitFor,
+} from './helpers';
 
 // WP 2.3 items 1–2: the query tab, its title and split, and the toolbar.
+
+const text = (id: string): string => byTestId(id)?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -48,6 +59,34 @@ describe('query tab', () => {
     expect(app.shell.tabs.active()?.title).toBe('Monthly orders');
   });
 
+  // WP 5.22: "Query N" is the app's own text, so it follows the interface language; a name the user gave doesn't.
+  it('an untitled tab is titled in the interface language, a renamed one keeps its name', async () => {
+    app = await mountQuery();
+    const first = await newTab(app);
+    const second = await newTab(app);
+    await app.shell.commands.execute('query.renameTab', { tabId: second.id, title: 'Monthly orders' });
+    app.shell.i18n.global.setLocaleMessage('de', {
+      query: { tab: { title: 'Abfrage {n}' } },
+    } as unknown as Record<string, string>);
+    app.shell.i18n.global.locale.value = 'de';
+    const title = (id: string): string | undefined => {
+      const tab = app?.shell.tabs.find((t) => t.id === id);
+      return tab ? app?.shell.registry.tabTypes.get('query')?.title(tab) : undefined;
+    };
+    expect(title(first.id)).toBe('Abfrage 1');
+    expect(title(second.id)).toBe('Monthly orders');
+    // The strip marks a name translate="no"; the app's own "Query N" isn't one.
+    const isName = (id: string): boolean | undefined => {
+      const tab = app?.shell.tabs.find((t) => t.id === id);
+      return tab ? app?.shell.registry.tabTypes.get('query')?.titleIsName?.(tab) : undefined;
+    };
+    expect(isName(first.id)).toBe(false);
+    expect(isName(second.id)).toBe(true);
+    // Numbering carries on across the switch: the renamed tab no longer holds a number.
+    const third = await newTab(app);
+    expect(title(third.id)).toBe('Abfrage 2');
+  });
+
   it('keeps the editor/results split in the tab payload', async () => {
     app = await mountQuery();
     const tab = await newTab(app);
@@ -59,14 +98,21 @@ describe('query tab', () => {
     expect(byTestId('query.split')?.getAttribute('data-orientation')).toBe('horizontal');
   });
 
-  it('shows the toolbar with run, run all, cancel, explain, format, save, the selectors and indicators', async () => {
+  it('shows the header with Run, its menu, the toolbar with the selectors, and Cancel only while running', async () => {
     app = await mountQuery();
     await newTab(app);
-    for (const id of ['run', 'runAll', 'cancel', 'explain', 'format', 'save', 'database', 'safeMode'])
+    for (const id of ['run', 'database', 'safeMode'])
       expect(await waitFor(`query.toolbar.${id}`)).not.toBeNull();
+    expect(text('query.header.title')).toMatch(/^Query \d+$/);
+    expect(text('query.header.database')).toBe('local.sqlite');
+    expect(byTestId('query.header.database')?.getAttribute('title')).toBe('Runs on local.sqlite.');
+    expect(byTestId('shared.environmentBadge.local')).not.toBeNull();
     const transaction = await waitFor('query.toolbar.transaction');
     await until(() => transaction.textContent?.includes('No transaction') ?? false);
-    expect(byTestId('query.toolbar.cancel')?.hasAttribute('disabled')).toBe(true);
+    expect(byTestId('query.toolbar.cancel')).toBeNull();
+    await openQueryMenu();
+    for (const id of ['runAll', 'explain', 'format', 'save'])
+      expect(await waitFor(`query.toolbar.${id}`)).not.toBeNull();
   });
 
   it('changes the session database through sessions.configure', async () => {
@@ -95,6 +141,10 @@ describe('query tab', () => {
     expect(byTestId('query.readOnlyBanner')?.textContent).toContain(
       'Read-only connection: writes will be rejected',
     );
-    expect(byTestId('query.toolbar.safeMode')?.textContent).toContain('Read-only');
+    expect(byTestId('query.toolbar.safeMode')?.textContent?.trim()).toBe('Read-only');
+    expect(byTestId('query.toolbar.safeMode')?.getAttribute('title')).toBe(
+      "It's read-only: nothing here can change data.",
+    );
+    expect(byTestId('query.toolbar.safeMode')?.getAttribute('data-level')).toBe('readOnly');
   });
 });

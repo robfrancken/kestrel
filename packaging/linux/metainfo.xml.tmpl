@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>{{appId}}</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>{{name}}</name>
+  <summary>{{summary}}</summary>
+  <developer id="{{developerId}}">
+    <name>{{owner}}</name>
+  </developer>
+  <description>
+    <p>{{name}} is a free, open-source suite of desktop developer tools.</p>
+    <ul>
+{{appletItems}}
+    </ul>
+  </description>
+  <launchable type="desktop-id">{{appId}}.desktop</launchable>
+  <url type="homepage">{{homepage}}</url>
+  <url type="bugtracker">{{repositoryUrl}}/issues</url>
+  <url type="vcs-browser">{{repositoryUrl}}</url>
+  <provides>
+    <binary>{{executableName}}</binary>
+  </provides>
+  <categories>
+    <category>Development</category>
+    <category>Database</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <screenshots>
+{{screenshots}}
+  </screenshots>
+  <releases>
+    <release version="{{version}}" date="{{date}}">
+      <url type="details">{{releaseUrl}}</url>
+{{releaseDescription}}
+    </release>
+  </releases>
+</component>

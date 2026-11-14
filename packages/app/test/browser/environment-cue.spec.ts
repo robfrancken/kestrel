@@ -4,9 +4,10 @@ import { cssColor, type MockApp, openApp, openPalette, test } from './_harness';
 import { openConnection, openSqlite, openTable, PROD_EU } from './a11y/screens';
 
 // Design-language design §3 item 5, DL7 and §7 item 7, SAFE-4 (amended 2026-10-19): production and staging get a
-// solid 3 px top line, the whole title bar tinted in the cue colour and the outlined pill with a ringed dot; local gets
-// the neutral pill only. Production is always red; a staging connection's own colour draws the line and the tint,
-// never the pill. The title bar's text is measured as the page paints it. Screenshots at 1280 px go to test-results/.
+// solid 2 px top line and the outlined pill with a ringed dot in the status bar; local gets the neutral pill only.
+// Production also tints the whole title bar red (restored after #618 quieted it to the line); staging and local keep
+// the bar's own surface. Production is always red; a staging connection's own colour draws the line, never the pill. The title bar's text is measured as the page paints
+// it. Screenshots at 1280 px go to test-results/.
 
 let app: MockApp;
 test.beforeAll(({ mockApp }) => {
@@ -55,26 +56,41 @@ function paintedContrast(locator: Locator): Promise<number> {
   });
 }
 
-/** Production and staging: the solid 3 px line and the bar tinted in `cue`, its text and the search field readable. */
-async function expectLoudCue(page: Page, cue: string): Promise<void> {
+/**
+ * Production and staging: the solid 2 px line in `cue` (UI-1). With `tinted` (production) the whole title bar is
+ * tinted in it; otherwise it keeps its surface. Either way its text stays readable.
+ */
+async function expectLoudCue(page: Page, cue: string, tinted: boolean): Promise<void> {
   const line = page.getByTestId('shell.envCue.hairline');
   const color = await cssColor(page, cue);
   await expect.poll(() => line.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(color);
   expect(await line.evaluate((el) => getComputedStyle(el).backgroundImage)).toBe('none');
   expect(await line.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none');
-  expect((await line.boundingBox())?.height).toBe(3);
+  expect((await line.boundingBox())?.height).toBe(2);
   expect((await line.boundingBox())?.width).toBe(1280);
   const bar = page.getByTestId('shell.titlebar');
-  await expect(bar).toHaveAttribute('data-env-tint', '');
-  await expect(bar).toHaveCSS('background-color', await tintOf(page, cue));
+  if (tinted) {
+    await expect(bar).toHaveAttribute('data-env-tint', '');
+    await expect(bar).toHaveCSS('background-color', await tintOf(page, cue));
+  } else {
+    await expect(bar).not.toHaveAttribute('data-env-tint');
+    await expect(bar).toHaveCSS('background-color', await cssColor(page, 'var(--sidebar)'));
+  }
   for (const text of [
     bar.getByTestId('shell.titlebar.crumb.applet').locator('span'),
     bar.getByTestId('shell.titlebar.crumb.connection').locator('span'),
     bar.locator('[data-testid="shell.titlebar.breadcrumb"] ol'),
-    bar.getByTestId('shell.titlebar.search').locator('span').first(),
   ]) {
     expect(await paintedContrast(text)).toBeGreaterThanOrEqual(4.5);
   }
+  // Board PatTitleBar: the breadcrumb in the middle of the bar, the chip on its right.
+  const barBox = await bar.boundingBox();
+  const crumbs = await bar.locator('[data-testid="shell.titlebar.breadcrumb"] ol').boundingBox();
+  const chip = await bar.getByTestId('shell.titlebar.envCue').boundingBox();
+  expect(barBox && crumbs && chip).toBeTruthy();
+  if (!barBox || !crumbs || !chip) return;
+  expect(chip.x).toBeGreaterThan(crumbs.x + crumbs.width);
+  expect(chip.x + chip.width).toBeGreaterThan(barBox.x + barBox.width - 24);
 }
 
 for (const [theme, kind] of [
@@ -91,32 +107,38 @@ for (const [theme, kind] of [
       });
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 
-      // Production: the red line, the whole title bar tinted red and the outlined production pill.
+      // Production: the red line, the whole title bar tinted red and the red production pill. The UI design pass of 2026-11-12 replaced the outlined
+      // pill with the v2 status badge (SAFE-4, #618; the badge, #652): a soft red fill, red text and a red dot, no
+      // outline.
       await openConnection(page, 'prod-eu', PROD_EU);
-      await expectLoudCue(page, 'var(--env-production)');
-      const pill = page.getByTestId('shared.environmentBadge.production').first();
+      await expectLoudCue(page, 'var(--env-production)', true);
+      const pill = page.getByTestId('safety.environment.badge');
       await expect(pill).toBeVisible();
       await expect(pill).toHaveCSS('background-color', await cssColor(page, 'var(--env-production-soft)'));
-      await expect(pill).toHaveCSS('border-top-color', await cssColor(page, 'var(--env-production-border)'));
       await expect(pill).toHaveCSS('color', await cssColor(page, 'var(--env-production-text)'));
+      await expect(pill.getByTestId('shared.environmentBadge.dot')).toHaveCSS(
+        'background-color',
+        await cssColor(page, 'var(--env-production)'),
+      );
       await expect(page.getByTestId('shell.inset')).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath(`production-${theme}-${shape}.png`) });
 
-      // The palette names the window's environment; the highlighted command is flat.
+      // The palette names the window's environment; the highlighted command sits on a soft grey fill (UI design pass
+      // v2, board ShellPalette, #695: it replaced the inset ring).
       await openPalette(page);
       await expect(page.getByTestId('shell.palette.scope')).toContainText('prod-eu · Production');
       const selected = page.locator(
         '[data-testid="shell.palette.list"] [role="option"][aria-selected="true"]',
       );
-      expect(await selected.evaluate((el) => getComputedStyle(el).boxShadow)).toContain('inset');
+      await expect(selected).toHaveCSS('background-color', await cssColor(page, 'var(--neutral-soft)'));
       await expect(page.getByTestId('shell.palette.hint.run')).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath(`palette-${theme}-${shape}.png`) });
       await page.keyboard.press('Escape');
 
-      // Staging without a colour of its own: the amber line and tint, the outlined amber pill.
+      // Staging without a colour of its own: the amber line (no tint), the outlined amber pill.
       await openConnection(page, 'staging-shop', STAGING_SHOP);
-      await expectLoudCue(page, 'var(--env-staging)');
-      await expect(page.getByTestId('shared.environmentBadge.staging').first()).toHaveCSS(
+      await expectLoudCue(page, 'var(--env-staging)', false);
+      await expect(page.getByTestId('safety.environment.badge')).toHaveCSS(
         'color',
         await cssColor(page, 'var(--env-staging-text)'),
       );
@@ -128,7 +150,7 @@ for (const [theme, kind] of [
       await expect(page.getByTestId('shell.envCue.hairline')).toHaveCount(0);
       await expect(bar).not.toHaveAttribute('data-env-tint');
       await expect(bar).toHaveCSS('background-color', await cssColor(page, 'var(--sidebar)'));
-      await expect(page.getByTestId('shared.environmentBadge.local').first()).toBeVisible();
+      await expect(page.getByTestId('safety.environment.badge')).toHaveText('Local');
       await openTable(page, 'customers');
       await page.screenshot({ path: testInfo.outputPath(`local-${theme}-${shape}.png`) });
     });
@@ -139,7 +161,7 @@ for (const [theme, kind] of [
   ['graphite', 'dark'],
   ['graphite-light', 'light'],
 ] as const) {
-  test(`a staging connection's own colour draws the line and the tint, not the pill (${theme})`, async ({
+  test(`a staging connection's own colour draws the line, not the pill (${theme})`, async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -154,6 +176,7 @@ for (const [theme, kind] of [
     await row.focus();
     await page.keyboard.press('F2');
     await expect(page.getByTestId('connections.form.body')).toBeVisible();
+    await page.getByTestId('connections.form.more.toggle').click();
     await page.getByTestId('connections.form.color.#7c3aed').focus();
     await page.keyboard.press('Enter');
     await page.getByTestId('connections.form.save').focus();
@@ -162,8 +185,8 @@ for (const [theme, kind] of [
     await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 });
 
     await openConnection(page, 'staging-shop', STAGING_SHOP);
-    await expectLoudCue(page, '#7c3aed');
-    const pill = page.getByTestId('shared.environmentBadge.staging').first();
+    await expectLoudCue(page, '#7c3aed', false);
+    const pill = page.getByTestId('safety.environment.badge');
     await expect(pill).toHaveCSS('background-color', await cssColor(page, 'var(--env-staging-soft)'));
     await expect(page.getByTestId('shell.inset')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`staging-violet-${theme}.png`) });

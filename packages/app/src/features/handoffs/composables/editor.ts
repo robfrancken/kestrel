@@ -1,5 +1,6 @@
 import { isSuiteError } from '@suite/contracts';
 
+import { errorText } from '#app/shared/error-text';
 import type { FeatureContext, HandoffArgs } from '#app/shell/types';
 
 // shell.openInEditor (suite principles §5.3): the core runs the user's editor command (shell.editorCommand) without a
@@ -14,7 +15,7 @@ export interface EditorPayload {
 
 export async function openInEditor(ctx: FeatureContext, args: HandoffArgs<EditorPayload>): Promise<void> {
   const { path, line, column, remoteRoot } = args.payload;
-  const t = (key: string): string => ctx.i18n.t(key);
+  const t = (key: string, params?: Record<string, unknown>): string => ctx.i18n.t(key, params);
   try {
     await ctx.core.app.openInEditor({
       path,
@@ -27,8 +28,8 @@ export async function openInEditor(ctx: FeatureContext, args: HandoffArgs<Editor
     if (isSuiteError(error) && error.code === 'UNSUPPORTED') {
       ctx.toasts.show({
         kind: 'info',
+        // One line: its action opens the setting (UI-14).
         title: t('handoffs.editor.notSet'),
-        description: t('handoffs.editor.notSetHint'),
         action: {
           label: t('handoffs.editor.set'),
           run: () =>
@@ -39,8 +40,9 @@ export async function openInEditor(ctx: FeatureContext, args: HandoffArgs<Editor
     }
     ctx.toasts.show({
       kind: 'error',
-      title: t('handoffs.editor.failed'),
-      ...(error instanceof Error ? { description: error.message } : {}),
+      // Named by its file name: the toast has no room for a long path.
+      title: t('handoffs.editor.failed', { file: path.split(/[\\/]/).pop() || path }),
+      ...(error instanceof Error ? { reason: errorText(error, ctx.i18n) } : {}),
     });
   }
 }

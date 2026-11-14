@@ -7,7 +7,7 @@ import {
   type ObjectRef,
   type SortSpec,
 } from '@suite/contracts';
-import type { Dialect } from '@suite/driver-api';
+import type { Dialect, MaybePromise } from '@suite/driver-api';
 
 import { jobSessionKey } from '#core/jobs';
 import { runtimeInternals } from '#core/runtime/internals';
@@ -24,6 +24,51 @@ import { resultInsertColumns, tableInsertColumns, type InsertColumn } from '../i
  * so exports read large batches (PERF-8: ≥ 50,000 rows/s).
  */
 export const DRIVER_BATCH_ROWS = 10_000;
+/**
+ * About the most a sink gets in one call (the coordinator's decision on the review of #374): a driver batch of wide rows
+ * is cut into slices of about this many bytes, the event loop let in between. The driver API takes a batch in rows
+ * only, so this bounds what reaches the sink at once, not the batch the driver holds.
+ */
+export const BATCH_MAX_BYTES = 16 * 1024 * 1024;
+
+/** A cell's size, roughly: its text's length, and a few bytes for anything else. */
+function approxBytes(value: CellValue): number {
+  if (value === null || typeof value !== 'object') return typeof value === 'string' ? value.length : 8;
+  switch (value.$t) {
+    case 'binary':
+      return value.hex.length;
+    case 'bytes':
+      return value.base64.length;
+    case 'large':
+      return value.preview.length;
+    case 'array':
+      return value.v.reduce((total: number, cell) => total + approxBytes(cell), 8);
+    default:
+      return value.v.length + 16;
+  }
+}
+
+/** `rows` in order, cut into slices of about BATCH_MAX_BYTES; a row past it is a slice of its own. */
+export function slicesOf(rows: CellValue[][]): CellValue[][][] {
+  const slices: CellValue[][][] = [];
+  let slice: CellValue[][] = [];
+  let bytes = 0;
+  for (const row of rows) {
+    const size = row.reduce((total: number, cell) => total + approxBytes(cell), 0);
+    if (slice.length > 0 && bytes + size > BATCH_MAX_BYTES) {
+      slices.push(slice);
+      slice = [];
+      bytes = 0;
+    }
+    slice.push(row);
+    bytes += size;
+  }
+  if (slice.length > 0) slices.push(slice);
+  return slices;
+}
+
+const tick = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
 /** Rows per result-store read. */
 export const RESULT_BATCH_ROWS = 2000;
 /** A limit no table reaches: Dialect.select always writes one, and exports read every row. */
@@ -64,7 +109,7 @@ async function stream(
   services: CoreServices,
   connectionId: string,
   database: string | null,
-  sqlFor: (dialect: Dialect) => string,
+  sqlFor: (dialect: Dialect) => MaybePromise<string>,
   job: JobHandle,
   sink: RowSink,
 ): Promise<void> {
@@ -72,7 +117,7 @@ async function stream(
   // A table's SELECT writes its filters' literals as this session reads them (ROB-96), and the gate sees exactly that
   // text: the app origin lets reads through and nothing else (ROB-100).
   const dialect = session.dialect();
-  const sql = sqlFor(dialect);
+  const sql = await sqlFor(dialect);
   await checkAppReads(
     services.safety,
     connectionId,
@@ -92,7 +137,12 @@ async function stream(
       columnsSent = true;
       await sink.columns(names);
     }
-    if (rows) await sink.rows(rows);
+    if (!rows) return;
+    const slices = slicesOf(rows);
+    for (const [n, slice] of slices.entries()) {
+      if (n > 0) await tick();
+      await sink.rows(slice);
+    }
   };
   try {
     throwIfCancelled(job.signal);
@@ -124,12 +174,12 @@ async function stream(
   }
 }
 
-function tableUnit(
+async function tableUnit(
   services: CoreServices,
   ref: ObjectRef,
   source: { filters: FilterGroup | null; sort: SortSpec[] },
-): ExportUnit {
-  const select = (dialect: Dialect): string =>
+): Promise<ExportUnit> {
+  const select = (dialect: Dialect): MaybePromise<string> =>
     dialect.select({
       ref,
       columns: null,
@@ -139,7 +189,7 @@ function tableUnit(
       offset: 0,
     });
   // Built now so a bad filter fails before the job starts; the job writes it again for its own session.
-  select(services.connections.dialect(ref.connectionId));
+  await select(services.connections.dialect(ref.connectionId));
   return {
     connectionId: ref.connectionId,
     engine: engineOf(services, ref.connectionId),
@@ -158,10 +208,10 @@ function tableUnit(
 export async function resolveSource(services: CoreServices, source: ExportSource): Promise<ExportUnit[]> {
   switch (source.kind) {
     case 'table':
-      return [tableUnit(services, source.ref, source)];
+      return [await tableUnit(services, source.ref, source)];
     case 'tables':
       if (source.refs.length === 0) throw suiteError('INVALID_INPUT', 'Choose at least one table to export');
-      return source.refs.map((ref) => tableUnit(services, ref, { filters: null, sort: [] }));
+      return Promise.all(source.refs.map((ref) => tableUnit(services, ref, { filters: null, sort: [] })));
     case 'query': {
       const { connectionId, database, sql } = source;
       const statements = classifyFor(services, connectionId, sql);

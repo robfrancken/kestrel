@@ -250,6 +250,11 @@ describe('on the shared palette frame', () => {
     expect(table?.closest('[role="group"]')?.getAttribute('aria-label')).toBe('Objects');
     expect(table?.querySelector('[data-testid="shared.palette.icon"]')).not.toBeNull();
     expect(table?.textContent).toContain('public · Table');
+    // v2 (board ShellOpen): the grey tile with its icon in the text colour (principle 8), where and what on the right.
+    const tile = table?.querySelector<HTMLElement>('[data-testid="shared.palette.icon"]');
+    expect(tile?.classList.contains('text-text')).toBe(true);
+    expect(tile?.style.color).toBe('');
+    expect(table?.lastElementChild?.textContent?.trim()).toBe('public · Table');
     expect([...(table?.querySelectorAll('[data-match]') ?? [])].map((m) => m.textContent)).toEqual([
       'ord',
       'it',

@@ -5,7 +5,7 @@ import { lit, num, queryText, refIn, str, SYSTEM_DATABASES, type CatalogSession 
 // The objects of one database (WP 1.2 item 9): tables and views from TABLES (MariaDB sequences too, as TABLE_TYPE
 // 'SEQUENCE'), functions and procedures from ROUTINES, triggers from TRIGGERS. One set-based query per family.
 
-const TABLE_KINDS: Record<string, ObjectKind> = {
+export const TABLE_KINDS: Record<string, ObjectKind> = {
   'BASE TABLE': 'table',
   'SYSTEM VERSIONED': 'table', // MariaDB system-versioned tables
   VIEW: 'view',

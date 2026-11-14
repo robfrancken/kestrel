@@ -2,6 +2,7 @@ import {
   stricterRung,
   suiteError,
   type ConfirmationRequired,
+  type EngineId,
   type Rung,
   type SafeModeLevel,
   type SafetyFloor,
@@ -47,6 +48,25 @@ export function summarizeStatements(statements: string[], engine: MockEngine): S
   });
 }
 
+/**
+ * Marks the statements a caller knows lose data (WP 4.1: the schema diff's narrowed types and dropped enum values)
+ * with the reason `dataLoss`, which makes them destructive, as the core's gate will.
+ */
+export function withDataLoss(statements: StatementSummary[], lossy: ReadonlySet<string>): StatementSummary[] {
+  return statements.map((s) =>
+    lossy.has(s.sql)
+      ? {
+          ...s,
+          classification: {
+            ...s.classification,
+            destructive: true,
+            reasons: [...s.classification.reasons, 'dataLoss' as const],
+          },
+        }
+      : s,
+  );
+}
+
 export function effectiveLevel(
   mock: MockState,
   connectionId: string,
@@ -64,12 +84,29 @@ interface Gate {
   sessionKey: string;
   statements: StatementSummary[];
   origin: SafetyOrigin;
+  /**
+   * The caller's own floor, as the core's SafetyGateInput.atLeast: `'confirm'` asks where the level and team floors
+   * would allow (WP 5.9: EXPLAIN ANALYZE on a protected connection). It never changes a rejection.
+   */
+  atLeast?: 'confirm' | undefined;
+  /** The canonical text of the parameter values the statements run with (WP 5.13): a token covers them. */
+  params?: string | undefined;
 }
 
-/** Whether the level asks for confirmation. Throws READ_ONLY_VIOLATION for writes at level readOnly. */
+/**
+ * Whether the level asks for confirmation. Throws READ_ONLY_VIOLATION for writes at level readOnly. Origin `ai` (WP
+ * 5.17) asks before every write and every destructive statement at every level, `off` included. The mock leaves out the
+ * core's reachesOutside: it has no list of the functions that reach outside a connection.
+ */
 function needsConfirmation(level: SafeModeLevel, { statements, origin }: Gate): boolean {
   const writes = statements.some((s) => s.classification.kind !== 'read');
   if (origin === 'app') return false;
+  if (
+    origin === 'ai' &&
+    level !== 'readOnly' &&
+    (writes || statements.some((s) => s.classification.destructive))
+  )
+    return true;
   switch (level) {
     case 'off':
       return false;
@@ -109,19 +146,34 @@ interface Decision {
 }
 
 /**
- * The level's answer, tightened (never loosened) by a team floor. Throws READ_ONLY_VIOLATION, or first, at every level
- * and from every origin, UNSUPPORTED for SQLite SQL that opens or writes a file by name (the core's opensFilesError).
+ * The core's opensFilesError, at every level and from every origin: UNSUPPORTED for SQLite SQL that opens or writes a
+ * file by name (ATTACH, VACUUM INTO), and for DuckDB SQL that reaches files or extensions (ATTACH, COPY, EXPORT and
+ * IMPORT DATABASE, INSTALL, LOAD; WP 5.4). Other engines have none.
  */
-function decide(mock: MockState, level: SafeModeLevel, gate: Gate): Decision {
-  if (
-    mock.connection(gate.connectionId).engine === 'sqlite' &&
-    gate.statements.some((s) => opensFiles(s.sql, 'sqlite'))
-  )
+export function refuseFileStatements(
+  engine: EngineId,
+  statements: readonly Pick<StatementSummary, 'sql'>[],
+): void {
+  if (engine === 'sqlite' && statements.some((s) => opensFiles(s.sql, 'sqlite')))
     throw suiteError(
       'UNSUPPORTED',
       "SQLite ATTACH and VACUUM INTO aren't allowed: they open or write files outside the connection.",
       { hint: 'Open the other database file as its own connection, or back this one up instead.' },
     );
+  if (engine === 'duckdb' && statements.some((s) => opensFiles(s.sql, 'duckdb')))
+    throw suiteError(
+      'UNSUPPORTED',
+      "DuckDB ATTACH, COPY, EXPORT, IMPORT, INSTALL and LOAD aren't allowed: they reach files or extensions outside the connection.",
+      { hint: 'Open the other file as its own connection, or use Import and Export.' },
+    );
+}
+
+/**
+ * The level's answer, tightened (never loosened) by a team floor or the caller's `atLeast`. Throws
+ * READ_ONLY_VIOLATION, or first, at every level and from every origin, the file refusals (refuseFileStatements).
+ */
+function decide(mock: MockState, level: SafeModeLevel, gate: Gate): Decision {
+  refuseFileStatements(mock.connection(gate.connectionId).engine, gate.statements);
   const confirm = needsConfirmation(level, gate);
   const floors = gate.origin === 'app' ? null : floorForConnection(mock, gate.connectionId);
   const rung = floors ? floorRung(gate.statements, floors.floor) : null;
@@ -129,7 +181,13 @@ function decide(mock: MockState, level: SafeModeLevel, gate: Gate): Decision {
   const setBy = floors?.from.find((f) => floorRung(gate.statements, f.rungs) === rung) ?? floors?.from[0];
   const team = setBy ? { projectName: setBy.projectName, environmentKey: setBy.environmentKey } : null;
   if (team === null || rung === null || rung === 'allow')
-    return { confirm, rung: null, typed: false, raised: false, team: null };
+    return {
+      confirm: confirm || gate.atLeast === 'confirm',
+      rung: null,
+      typed: false,
+      raised: false,
+      team: null,
+    };
   if (rung === 'block')
     throw suiteError('READ_ONLY_VIOLATION', 'The team’s project file blocks these statements here', {
       hint: `The project file of ${team.projectName} blocks this in ${team.environmentKey}.`,
@@ -138,9 +196,14 @@ function decide(mock: MockState, level: SafeModeLevel, gate: Gate): Decision {
 }
 
 const digest = (gate: Gate, level: SafeModeLevel, rung: Rung | null): string =>
-  [gate.connectionId, gate.sessionKey, level, rung ?? '', ...gate.statements.map((s) => s.sql)].join(
-    '\u0000',
-  );
+  [
+    gate.connectionId,
+    gate.sessionKey,
+    level,
+    rung ?? '',
+    gate.params ?? '',
+    ...gate.statements.map((s) => s.sql),
+  ].join('\u0000');
 
 /** Issues confirmation tokens and checks them: bound to the exact statements, valid 5 minutes, usable once. */
 export class TokenStore {

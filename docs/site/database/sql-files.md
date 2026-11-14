@@ -10,7 +10,7 @@ Press <kbd>⌘O</kbd> on macOS or <kbd>Ctrl+O</kbd> on Windows and Linux, or cho
 
 The bar under the toolbar shows the file's path, and its encoding and line endings, such as "UTF-8 · LF". Hover over the tab to see the full path, with your home folder as `~`.
 
-**Open recent SQL file…** lists the last 20 files you opened or saved, newest first. Type to filter them, or choose **Clear list**. A file that's gone is removed from the list when you pick it, and {brand} says so.
+**Open recent SQL file…** lists the last 20 files you opened or saved, newest first. Type to filter them, or choose **Forget recent files** to empty the list. A file that's gone is removed from the list when you pick it, and {brand} says so.
 
 | Action                      | macOS          | Windows and Linux       | Also in            |
 | --------------------------- | -------------- | ----------------------- | ------------------ |
@@ -22,6 +22,12 @@ The bar under the toolbar shows the file's path, and its encoding and line endin
 | Copy file path, Revert file |                |                         | File and tab menus |
 
 **Revert file** throws your changes away and loads the file from disk again, after asking.
+
+### Which files {brand} may open
+
+{brand} reads and writes only the `.sql` files you chose: in **Open SQL file…** or **Save as file…**, or by opening a file with {brand} from your system, such as a double-click. It remembers each choice for 90 days from when you last opened or saved the file, also after a restart, so recent files and restored tabs open as usual. **Forget recent files** ends the choice for every file that no tab has open.
+
+A file it no longer may open, such as a recent file you haven't used for 90 days, says **{brand} only opens files you chose. Open it again with File → Open…**. Choosing it again in **Open SQL file…** opens it. When you choose a link, {brand} keeps the file it leads to then, so changing the link later doesn't change what it may open. Only `.sql` files are ever kept.
 
 ## Save
 
@@ -41,11 +47,11 @@ Closing a tab with unsaved changes asks **Save changes to orders.sql?**, with **
 {brand} checks the file when you switch to its tab, when you come back to the window, and when you save, and never overwrites a change without asking:
 
 - **A tab without unsaved changes** reloads the file and says so; <kbd>⌘Z</kbd> or <kbd>Ctrl+Z</kbd> brings your previous text back.
-- **A tab with unsaved changes** keeps your text, and a bar says the file changed on disk, with **Reload** (take the file's version) or **Keep my version** (your next save replaces the file).
-- **A save that finds a newer version on disk** writes nothing, and the bar offers **Overwrite**, **Reload** or **Cancel**.
-- **A file that's gone** (deleted or moved) leaves the tab with your text, unsaved, and the bar offers **Save**, **Save as file…** or **Close**.
+- **A tab with unsaved changes** keeps your text, and a bar says the file changed on disk, with **Reload from disk** (take the file's version) or **Keep mine, overwrite on save** (your next save replaces the version on disk).
+- **A save that finds a newer version on disk** writes nothing, and the bar offers **Overwrite the file on disk**, **Reload from disk** or **Cancel save**.
+- **A file that's gone** (deleted or moved) leaves the tab with your text, unsaved, and the bar offers **Save**, **Save as file…** or **Close tab**.
 
-<DocsScreenshot name="sql-file-changed" alt="The orders.sql tab with unsaved changes and a bar reading orders.sql changed on disk, with Reload and Keep my version" caption="A SQL file that changed on disk" />
+<DocsScreenshot name="sql-file-changed" alt="The orders.sql tab with unsaved changes and a bar reading orders.sql changed on disk, with Reload from disk and Keep mine, overwrite on save" caption="A SQL file that changed on disk" light-only />
 
 ## Encodings and limits
 

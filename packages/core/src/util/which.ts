@@ -1,6 +1,8 @@
 import { readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
+import { currentSandbox, sandboxView } from './host';
+
 // One PATH search for every local program the core starts (the backup and restore tools, the pre-connect command, PHP,
 // the editor), and what a program path a user configured may be (ROB-121).
 
@@ -10,17 +12,18 @@ export interface ToolFileSystem {
   list: (dir: string) => string[];
 }
 
+/** This machine's file system, as the programs the core starts see it: from a Flatpak, the host's (host.ts). */
 export const realFileSystem: ToolFileSystem = {
   isFile: (file) => {
     try {
-      return statSync(file).isFile();
+      return statSync(sandboxView(file, currentSandbox())).isFile();
     } catch {
       return false;
     }
   },
   list: (dir) => {
     try {
-      return readdirSync(dir);
+      return readdirSync(sandboxView(dir, currentSandbox()));
     } catch {
       return [];
     }
@@ -46,6 +49,16 @@ export const hasSeparator = (name: string, platform: NodeJS.Platform): boolean =
 export function configuredProgram(setting: string, platform: NodeJS.Platform): string | null {
   if (!isAbsoluteProgram(setting, platform)) return null;
   return (platform === 'win32' ? path.win32 : path.posix).resolve(setting);
+}
+
+/**
+ * A program of Windows itself (`cmd.exe`, `taskkill.exe`), by its full path in System32, so a same-named file earlier on
+ * PATH or in the working folder never runs instead: under %SystemRoot% when that is a drive path, else C:\Windows.
+ */
+export function windowsSystemProgram(relative: string, env: NodeJS.ProcessEnv = process.env): string {
+  const root = env['SystemRoot'] ?? env['SYSTEMROOT'];
+  const base = root !== undefined && isAbsoluteProgram(root, 'win32') ? root : 'C:\\Windows';
+  return path.win32.join(base, 'System32', relative);
 }
 
 /** Install folders a GUI app's PATH misses on macOS and Linux; searched after PATH and appended to the child's. */

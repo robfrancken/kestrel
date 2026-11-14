@@ -40,8 +40,8 @@ const structureAware: Descriptor = (fake) => ({
     const base = fake.descriptor.createDialect(server);
     return {
       ...base,
-      structure: (op: StructureOperation, current: TableStructure | null) => {
-        const built = base.structure(op, current);
+      structure: async (op: StructureOperation, current: TableStructure | null) => {
+        const built = await base.structure(op, current);
         return current
           ? {
               ...built,

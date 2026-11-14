@@ -1,0 +1,9 @@
+adduser	3.137ubuntu1	adduser	3.137ubuntu1	ii 
+libssl3t64:amd64	3.0.13-0ubuntu3.4	openssl	3.0.13-0ubuntu3.4	ii 
+openssl	3.0.13-0ubuntu3.4			ii 
+libc6:amd64	2.39-0ubuntu8.3	glibc	2.39-0ubuntu8.3	ii 
+libc-bin	2.39-0ubuntu8.3	glibc	2.39-0ubuntu8.3	ii 
+python3-urllib3	2.0.7-1ubuntu0.1+esm1	python-urllib3	2.0.7-1ubuntu0.1+esm1	ii 
+linux-image-6.8.0-45-generic	6.8.0-45.45	linux-signed	6.8.0-45.45	rc 
+suite-dummy	1.0	suite-dummy	1.0	ii 
+evil;rm	1.0	evil;rm	1.0	ii 

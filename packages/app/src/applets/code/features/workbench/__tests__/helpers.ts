@@ -81,14 +81,14 @@ export async function openMenu(testId: string): Promise<void> {
 }
 
 /** The toasts the app showed, by kind and title. */
-export function watchToasts(app: TestApp): { kind: string; title: string; description?: string }[] {
-  const shown: { kind: string; title: string; description?: string }[] = [];
+export function watchToasts(app: TestApp): { kind: string; title: string; reason?: string }[] {
+  const shown: { kind: string; title: string; reason?: string }[] = [];
   const show = app.shell.toasts.show.bind(app.shell.toasts);
   vi.spyOn(app.shell.toasts, 'show').mockImplementation((options) => {
     shown.push({
       kind: options.kind,
       title: options.title,
-      ...(options.description === undefined ? {} : { description: options.description }),
+      ...(options.reason === undefined ? {} : { reason: options.reason }),
     });
     show(options);
   });
@@ -140,17 +140,41 @@ export async function editorView(): Promise<EditorView> {
   return view as unknown as EditorView;
 }
 
-/** The level the toolbar's control shows as selected, or null before it renders. */
+/** The level the header's "Changes to data" control shows, or null before it renders. */
 export function shownLevel(): string | null {
-  const on = document.querySelector('[data-testid="code.level.group"] [data-state="on"]');
-  return on?.getAttribute('data-testid')?.replace('code.level.', '') ?? null;
+  return byTestId('code.level.group')?.getAttribute('data-value') || null;
 }
 
 /** Whether the level control offers a level (plain PHP offers only Write). */
 export function levelOffered(level: string): boolean {
-  const item = byTestId(`code.level.${level}`);
-  return item !== null && !item.hasAttribute('disabled') && item.getAttribute('data-disabled') === null;
+  const segment = byTestId(`code.level.${level}`) as HTMLButtonElement | null;
+  return segment !== null && !segment.disabled;
 }
+
+/** Picks a level in the header's "Changes to data" control. */
+export async function chooseLevel(level: string): Promise<void> {
+  await waitFor('code.level.group');
+  await click(`code.level.${level}`);
+  await flushPromises();
+}
+
+/** Picks where the shown scratchpad runs: Change, one of the dialog's cards, then Choose. */
+export async function chooseTarget(card: string): Promise<void> {
+  await click('code.target.trigger');
+  await click(card);
+  await click('code.target.apply');
+  await settle(20);
+}
+
+/** Opens Configure target… for the shown scratchpad's environment, from the place dialog. */
+export async function configureTarget(): Promise<void> {
+  await click('code.target.trigger');
+  await click('code.target.configure');
+  await settle(20);
+}
+
+/** The header's sentence saying where the shown scratchpad runs. */
+export const targetText = (): string => byTestId('code.target')?.textContent ?? '';
 
 /** A second window's client on the same mock core, for changes made elsewhere. */
 export const otherWindow = (app: TestApp) => app.mock.createClient();

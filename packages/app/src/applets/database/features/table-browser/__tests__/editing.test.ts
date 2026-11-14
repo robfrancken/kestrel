@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { defineFeature } from '#app/shell/types';
 import {
@@ -14,6 +14,7 @@ import {
   waitFor,
   type TestApp,
 } from './helpers';
+import { inert } from '#app/shell/__tests__/tooltip';
 
 // Editing the table (WP 2.2 items 6, 7, 11, 12; acceptance criteria 3 and 4): grid events into staged edits, review
 // and commit, editability, closing with pending changes, commands, keys, menus and the active row.
@@ -49,7 +50,7 @@ describe('staging from grid events', () => {
     await c.editing.onPaste({ anchor: { row: 4, column: 'name' }, matrix: [['Pasted']] });
     expect(c.edits.pending.value).toBe(6);
     await settle();
-    expect(text('tableBrowser.toolbar.pending')).toBe('6 changes');
+    expect(text('tableBrowser.toolbar.pending')).toBe('6 unsaved changes');
     c.editing.undo();
     expect(c.edits.pending.value).toBe(5);
     c.editing.redo();
@@ -63,10 +64,15 @@ describe('staging from grid events', () => {
     const code = c.source.value?.getRow(0)?.[0];
     c.editing.onEdit({ row: 0, column: 'name', value: 'Committed name' });
     await settle();
-    await click('tableBrowser.toolbar.review');
+    await click('tableBrowser.changes.action');
     await waitFor('edits.review');
     await eventually(() => expect(c.review.review.value?.statements[0]).toMatch(/^UPDATE/));
-    expect(byTestId('edits.review.commit')?.textContent).toContain('Commit 1 change');
+    expect(byTestId('edits.review.commit')?.textContent).toContain('Save 1 change');
+    // UI-4b: the change in words, the SQL folded behind "Show the SQL that runs".
+    expect(text('edits.review.change')).toContain('name');
+    expect(text('edits.review.change')).toContain('→ Committed name');
+    expect(byTestId('edits.review.sql')).toBeNull();
+    expect(text('edits.review.sqlFold.toggle')).toBe('Show the SQL that runs');
     await click('edits.review.commit');
     await eventually(() => expect(c.edits.pending.value).toBe(0));
     await eventually(async () => {
@@ -75,7 +81,15 @@ describe('staging from grid events', () => {
     });
     c.editing.onEdit({ row: 1, column: 'name', value: 'gone' });
     await settle();
-    await click('tableBrowser.toolbar.discard');
+    const confirm = vi.spyOn(app.shell.dialogs, 'confirm').mockResolvedValueOnce(false);
+    expect(byTestId('tableBrowser.changes.undo')?.textContent?.trim()).toBe('Undo');
+    await click('tableBrowser.changes.undo');
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ confirmLabel: 'Undo 1 change', destructive: true }),
+    );
+    expect(c.edits.pending.value).toBe(1);
+    confirm.mockResolvedValueOnce(true);
+    await click('tableBrowser.changes.undo');
     expect(c.edits.pending.value).toBe(0);
   });
 
@@ -116,6 +130,7 @@ describe('staging from grid events', () => {
     app = await mountTable();
     const c = await openTable(app, sqliteRef('countries'));
     c.editing.onInsertRow({ after: null });
+    vi.spyOn(app.shell.dialogs, 'confirm').mockResolvedValue(true);
     await app.shell.commands.run('tableBrowser.discard', undefined, 'api');
     expect(c.edits.pending.value).toBe(0);
     mod('f');
@@ -173,7 +188,7 @@ describe('editability', () => {
     const c = await openTable(app, sqliteRef('event_log'));
     await eventually(() => expect(c.notEditable.value).toBe('noKey'));
     await waitFor('tableBrowser.banner.noKey');
-    expect(byTestId('tableBrowser.toolbar.addRow')?.hasAttribute('disabled')).toBe(true);
+    expect(inert('tableBrowser.toolbar.addRow')).toBe(true);
     c.editing.onEdit({ row: 0, column: 'id', value: 1 });
     expect(c.edits.pending.value).toBe(0);
   });
@@ -186,10 +201,26 @@ describe('editability', () => {
     const c = await openTable(app, sqliteRef('countries'));
     await eventually(() => expect(c.notEditable.value).toBe('readOnly'));
     await settle();
-    expect(byTestId('tableBrowser.toolbar.addRow')?.hasAttribute('disabled')).toBe(true);
+    expect(inert('tableBrowser.toolbar.addRow')).toBe(true);
     expect(byTestId('tableBrowser.readOnly')?.getAttribute('title')).toBe(
       "Safe mode is read-only for this connection, so rows can't be edited.",
     );
+  });
+
+  // WP 5.5 PR 6 (plan §2.12): an engine that runs updates and deletes later (ClickHouse) offers no row edits at all.
+  it('hides Add row, Duplicate and Delete on an engine without row edits, and says why', async () => {
+    app = await mountTable();
+    const info = app.shell.connections.activeInfo;
+    if (info)
+      app.shell.connections.opened({ ...info, capabilities: { ...info.capabilities, rowEdits: false } });
+    const c = await openTable(app, sqliteRef('countries'));
+    await eventually(() => expect(c.notEditable.value).toBe('asyncMutations'));
+    await waitFor('tableBrowser.banner.asyncMutations');
+    expect(text('tableBrowser.banner.asyncMutations')).toContain('background mutations');
+    for (const id of ['addRow', 'duplicate', 'delete'])
+      expect(byTestId(`tableBrowser.toolbar.${id}`), id).toBeNull();
+    c.editing.onEdit({ row: 0, column: 'name', value: 'Renamed' });
+    expect(c.edits.pending.value).toBe(0);
   });
 });
 
@@ -248,6 +279,24 @@ describe('menus and the active row', () => {
     const eq = menu.find((item) => item.type === 'item' && item.id === 'filter.eq');
     if (eq?.type === 'item') eq.run();
     await eventually(() => expect(c.result.value?.rowCount).toBe(1));
+  });
+
+  it('names the reason in a disabled menu item, and drops it once the item is enabled', async () => {
+    app = await mountTable();
+    const c = await openTable(app, sqliteRef('countries'));
+    await c.source.value?.ensureRange(0, 10);
+    await eventually(() => expect(c.notEditable.value).toBeNull());
+    const find = (id: string) => {
+      const found = c.editing
+        .contextMenu({ kind: 'cell', row: 0, column: 'name' })
+        .find((item) => item.type === 'item' && item.id === id);
+      return found?.type === 'item' ? { label: found.label, disabled: found.disabled } : null;
+    };
+    expect(find('row.delete')).toEqual({ label: 'Delete row', disabled: false });
+    const info = app.shell.connections.activeInfo;
+    if (info) app.shell.connections.opened({ ...info, safety: { ...info.safety, level: 'readOnly' } });
+    await eventually(() => expect(c.notEditable.value).toBe('readOnly'));
+    expect(find('row.delete')).toEqual({ label: 'Delete row (safe mode is read-only)', disabled: true });
   });
 
   it('publishes the active row, with staged values, and stages edits through setValue', async () => {

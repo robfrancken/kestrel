@@ -1,4 +1,4 @@
-import type { CellKind, FkAction, TriggerDef } from '@suite/contracts';
+import type { CellKind, FkAction, ForeignKeyDef, TriggerDef } from '@suite/contracts';
 
 import {
   array,
@@ -55,6 +55,8 @@ export interface ShopTable {
   indexes?: { name: string; columns: string[]; unique?: boolean }[];
   checks?: { name: string; expression: string }[];
   triggers?: TriggerDef[];
+  /** Table-level keys (composite, or into another schema), after the columns' own `fk`s (WP 5.8's fixture). */
+  foreignKeys?: ForeignKeyDef[];
 }
 
 export interface ShopView {

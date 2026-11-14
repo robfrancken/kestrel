@@ -105,3 +105,68 @@ describe('prompt manager', () => {
     await expect(b).resolves.toMatchObject({ decision: 'acceptOnce' });
   });
 });
+
+describe('prompt manager: an origin that can ask nobody (WP 5.18 plan §3.2.4, an MCP bridge client)', () => {
+  const agent = { id: 'mcp:a1', windowId: null };
+  const secret = {
+    kind: 'secret' as const,
+    connectionId: 'c',
+    serverId: null,
+    secret: 'dbPassword' as const,
+    label: 'Password',
+    canRemember: true,
+  };
+  const keyboard = {
+    kind: 'keyboardInteractive' as const,
+    connectionId: 'c',
+    hop: 0,
+    name: '',
+    instructions: '',
+    prompts: [{ prompt: 'Code', echo: false }],
+  };
+  const confirm = {
+    kind: 'confirm' as const,
+    applet: 'database',
+    action: 'Run',
+    target: 'shop',
+    environment: { name: 'Production', tag: 'production' as const },
+  };
+
+  it('a prompt for a bridge origin fails at once with its code, and nothing is sent', async () => {
+    const { events, prompts } = setup();
+    const release = prompts.withoutPrompts(agent);
+    await expect(prompts.ask(agent, secret)).rejects.toMatchObject({ code: 'SECRET_UNAVAILABLE' });
+    await expect(prompts.ask(agent, keyboard)).rejects.toMatchObject({ code: 'SECRET_UNAVAILABLE' });
+    await expect(prompts.ask(agent, hostKey)).rejects.toMatchObject({ code: 'SSH_HOST_KEY_UNKNOWN' });
+    await expect(prompts.ask(agent, confirm)).rejects.toMatchObject({
+      code: 'READ_ONLY_VIOLATION',
+      data: { reason: 'needsPrompt' },
+    });
+    expect(events.sent).toEqual([]);
+    release();
+  });
+
+  it('each refusal says what to do in the app', async () => {
+    const { prompts } = setup();
+    prompts.withoutPrompts(agent);
+    for (const request of [secret, keyboard, hostKey, confirm]) {
+      const error = await prompts.ask(agent, request).catch((e: unknown) => e);
+      expect((error as { hint?: string }).hint, request.kind).toBeTruthy();
+    }
+  });
+
+  it('asks a window as before, and the origin asks again once released', () => {
+    vi.useFakeTimers();
+    try {
+      const { events, prompts } = setup();
+      const release = prompts.withoutPrompts(agent);
+      void prompts.ask(windowA, hostKey).catch(() => undefined);
+      expect(events.of('prompt.request')).toHaveLength(1);
+      release();
+      void prompts.ask(agent, hostKey).catch(() => undefined);
+      expect(events.of('prompt.request')).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

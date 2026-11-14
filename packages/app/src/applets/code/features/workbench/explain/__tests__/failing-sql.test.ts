@@ -219,7 +219,7 @@ describe('failingSqlPosition on anything else', () => {
     expect(failingSqlPosition({ message, sql: 'insert into users (email) values (?)', driver })).toBeNull();
   });
 
-  it.each(['sqlsrv', undefined])('gives null for the %s driver', (driver) => {
+  it.each(['sqlsrv', 'clickhouse', undefined])('gives null for the %s driver', (driver) => {
     const message = syntax('form users', 1);
     expect(failingSqlPosition({ message, sql: 'select * form users', driver })).toBeNull();
   });

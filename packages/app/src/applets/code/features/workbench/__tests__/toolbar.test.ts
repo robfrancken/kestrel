@@ -1,22 +1,26 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { inert } from '#app/shell/__tests__/tooltip';
 import { useRunsStore } from '../stores/runs';
 import { useScratchpadsStore } from '../stores/scratchpads';
+import { useTargetsStore } from '../stores/targets';
 import { useWorkbenchTabsStore } from '../stores/tabs';
 import {
   byTestId,
+  chooseTarget,
   click,
+  configureTarget,
   mountCode,
-  openMenu,
   openScratchpad,
   otherWindow,
   PROJECT_IDS,
   settle,
+  targetText,
+  type TestApp,
   until,
   waitFor,
   watchParams,
   watchToasts,
-  type TestApp,
 } from './helpers';
 
 // Run-code C4 task 4, Review Focus 4: the target chip and what Run sends for each choice, confirmation in production,
@@ -31,13 +35,7 @@ afterEach(() => {
 
 const shownTab = () => useWorkbenchTabsStore().active;
 
-async function choose(item: string): Promise<void> {
-  await openMenu('code.target.trigger');
-  await click(item);
-  await settle(20);
-}
-
-describe('the target chip', () => {
+describe('where it runs', () => {
   it('the code folder picker grants project', async () => {
     app = await mountCode();
     Object.assign(app.shell.platform, { isElectron: true });
@@ -45,7 +43,7 @@ describe('the target chip', () => {
       .spyOn(app.shell.platform, 'openDirectory')
       .mockResolvedValue('/Users/dev/Code/blog');
     await openScratchpad(app, 'users');
-    await choose('code.target.folder');
+    await chooseTarget('code.target.folder');
     expect(openDirectory).toHaveBeenCalledWith(expect.objectContaining({ grant: 'project' }));
     expect(shownTab()?.target).toEqual({ kind: 'folder', path: '/Users/dev/Code/blog' });
   });
@@ -53,17 +51,18 @@ describe('the target chip', () => {
   it("starts on the window's environment for the active Project's scratchpad and names its target", async () => {
     app = await mountCode();
     await openScratchpad(app, 'users');
-    await until(() => (byTestId('code.target.trigger')?.textContent ?? '').includes('docker laravel.test'));
-    expect(byTestId('code.target.trigger')?.textContent).toContain('Local');
+    await until(() => targetText().includes('in Docker (laravel.test)'));
+    expect(targetText()).toContain('Local');
     app.shell.workspace.setActiveProject({ projectId: PROJECT_IDS.shop, environmentKey: 'production' });
-    await until(() => (byTestId('code.target.trigger')?.textContent ?? '').includes('server shop-prod'));
-    expect(byTestId('code.target.trigger')?.textContent).toContain('Production');
+    await until(() => targetText().includes('on shop-prod over SSH'));
+    expect(targetText()).toContain('Production');
   });
 
   it("starts on a global scratchpad's own place: no folder", async () => {
-    app = await mountCode();
+    // scratch is in no Project, so it shows under No project (UI-19).
+    app = await mountCode({ project: null });
     await openScratchpad(app, 'scratch');
-    await until(() => (byTestId('code.target.trigger')?.textContent ?? '').includes('No folder'));
+    await until(() => targetText().includes('plain PHP'));
   });
 
   it('warns when the environment cannot run', async () => {
@@ -76,8 +75,8 @@ describe('the target chip', () => {
       targetId: (await otherWindow(app).servers.list())[0]?.id ?? '',
     });
     await openScratchpad(app, 'users');
-    await choose('code.target.environment.production');
-    expect((await waitFor('code.target.warning')).getAttribute('title')).toContain('Server');
+    await chooseTarget('code.target.environment.production');
+    expect((await waitFor('code.target.warning')).textContent).toContain('Server');
   });
 });
 
@@ -97,7 +96,7 @@ describe('Run', () => {
     await until(() => !useRunsStore().running(shownTab()?.id ?? ''));
 
     vi.spyOn(app.shell.dialogs, 'prompt').mockResolvedValueOnce('/Users/dev/Code/blog');
-    await choose('code.target.folder');
+    await chooseTarget('code.target.folder');
     expect(shownTab()?.target).toEqual({ kind: 'folder', path: '/Users/dev/Code/blog' });
     await click('code.toolbar.run');
     await until(() => sent.length === 2);
@@ -105,7 +104,7 @@ describe('Run', () => {
     expect(sent[1]).not.toHaveProperty('projectId');
     await until(() => !useRunsStore().running(shownTab()?.id ?? ''));
 
-    await choose('code.target.none');
+    await chooseTarget('code.target.none');
     await click('code.toolbar.run');
     await until(() => sent.length === 3);
     expect(sent[2]).not.toHaveProperty('projectId');
@@ -113,7 +112,8 @@ describe('Run', () => {
   });
 
   it('runs once when Run is pressed twice before the first answer', async () => {
-    app = await mountCode();
+    // scratch is in no Project, so it shows under No project (UI-19).
+    app = await mountCode({ project: null });
     const sent = watchParams(app, 'code.run');
     await openScratchpad(app, 'scratch');
     const first = app.shell.commands.execute('code.run');
@@ -125,7 +125,8 @@ describe('Run', () => {
   });
 
   it('offers Cancel in place of Run while running, and keeps the focus on it', async () => {
-    app = await mountCode();
+    // scratch is in no Project, so it shows under No project (UI-19).
+    app = await mountCode({ project: null });
     await openScratchpad(app, 'scratch');
     const view = shownTab();
     expect(byTestId('code.toolbar.cancel')).toBeNull();
@@ -145,7 +146,7 @@ describe('Run', () => {
     app = await mountCode();
     const toasts = watchToasts(app);
     await openScratchpad(app, 'orders');
-    await choose('code.target.environment.production');
+    await chooseTarget('code.target.environment.production');
     await click('code.toolbar.run');
     expect((await waitFor('projects.confirm')).textContent).toContain('Production');
     await click('projects.confirm.cancel');
@@ -160,8 +161,8 @@ describe('Configure target…', () => {
   it("writes the environment's target into the project file", async () => {
     app = await mountCode();
     await openScratchpad(app, 'users');
-    await choose('code.target.environment.staging');
-    await choose('code.target.configure');
+    await chooseTarget('code.target.environment.staging');
+    await configureTarget();
     const kind = (await waitFor('code.targetDialog.kind')) as HTMLSelectElement;
     kind.value = 'docker';
     kind.dispatchEvent(new Event('change', { bubbles: true }));
@@ -183,6 +184,44 @@ describe('Configure target…', () => {
     });
   });
 
+  it('shows a sites target as itself, and Save leaves it as written (UI clarity audit item 56)', async () => {
+    app = await mountCode();
+    await otherWindow(app).code.environments.save({
+      projectId: PROJECT_IDS.shop,
+      environmentKey: 'staging',
+      settings: { target: 'sites' },
+    });
+    await openScratchpad(app, 'users');
+    await chooseTarget('code.target.environment.staging');
+    await configureTarget();
+    const kind = (await waitFor('code.targetDialog.kind')) as HTMLSelectElement;
+    await until(() => kind.value === 'sites');
+    expect(byTestId('code.targetDialog.sitesHint')?.textContent).toContain('replaces it for everyone');
+    expect(byTestId('code.targetDialog.path')).toBeNull();
+    await click('code.targetDialog.save');
+    await until(() => byTestId('code.targetDialog') === null);
+    const environments = await otherWindow(app).code.environments.list({ projectId: PROJECT_IDS.shop });
+    expect(environments.find((e) => e.environmentKey === 'staging')?.settings).toEqual({ target: 'sites' });
+  });
+
+  it('keeps Save off, saying why, when the current target can’t be read (review of #536, item 5)', async () => {
+    app = await mountCode();
+    await otherWindow(app).code.environments.save({
+      projectId: PROJECT_IDS.shop,
+      environmentKey: 'staging',
+      settings: { target: 'sites' },
+    });
+    await openScratchpad(app, 'users');
+    await chooseTarget('code.target.environment.staging');
+    vi.spyOn(useTargetsStore(), 'environments').mockRejectedValue(new Error('offline'));
+    await configureTarget();
+    expect((await waitFor('code.targetDialog.unread')).textContent).toContain('couldn’t be read');
+    expect(inert('code.targetDialog.save')).toBe(true);
+    await click('code.targetDialog.save');
+    const environments = await otherWindow(app).code.environments.list({ projectId: PROJECT_IDS.shop });
+    expect(environments.find((e) => e.environmentKey === 'staging')?.settings).toEqual({ target: 'sites' });
+  });
+
   it('offers to write the project file first for a Project without one', async () => {
     app = await mountCode();
     const blog = await otherWindow(app).projects.create({ rootPath: '/Users/dev/Code/blog' });
@@ -190,9 +229,9 @@ describe('Configure target…', () => {
     await settle(50);
     await app.shell.commands.execute('code.newScratchpad');
     await waitFor('code.toolbar');
-    await choose('code.target.configure');
+    await configureTarget();
     expect((await waitFor('code.targetDialog.noFile')).textContent).toContain('project file');
-    expect((byTestId('code.targetDialog.save') as HTMLButtonElement).disabled).toBe(true);
+    expect(inert('code.targetDialog.save')).toBe(true);
     await click('code.targetDialog.writeFile');
     await until(() => byTestId('code.targetDialog.noFile') === null);
     const kind = (await waitFor('code.targetDialog.kind')) as HTMLSelectElement;

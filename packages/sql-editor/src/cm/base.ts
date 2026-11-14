@@ -21,9 +21,11 @@ import {
 import type { SqlDialect } from '@suite/sql-tools';
 
 import type { EditorSettings } from '../types';
+import { dropPendingCompletionOnBlur } from './completion-blur';
 import { sqlCompletionSource } from './completion/source';
 import { diagnosticsExtensions } from './diagnostics';
 import { dialectFor, sqlDialect } from './dialects';
+import { snippetSource } from './snippets';
 import { themeExtensions } from './theme';
 
 // WP 1.10 item 2: the editing extensions every editor has. What depends on props lives in the functions below,
@@ -56,7 +58,9 @@ export const settingsExtensions = (settings: EditorSettings): Extension => [
   settings.wordWrap ? EditorView.lineWrapping : [],
   EditorState.tabSize.of(settings.tabSize),
   indentUnit.of(' '.repeat(Math.max(1, settings.tabSize))),
-  settings.autocomplete ? autocompletion({ override: [sqlCompletionSource] }) : [],
+  settings.autocomplete
+    ? [autocompletion({ override: [sqlCompletionSource, snippetSource] }), dropPendingCompletionOnBlur]
+    : [],
   themeExtensions(settings),
 ];
 

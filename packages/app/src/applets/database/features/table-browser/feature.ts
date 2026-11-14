@@ -1,7 +1,9 @@
 import type { FilterGroup, ObjectRef } from '@suite/contracts';
 import { Table2 } from '@lucide/vue';
 
+import { gate } from '#app/shell/gate';
 import { defineFeature, type ContextKeys, type FeatureContext, type TabOf } from '#app/shell/types';
+import { confirmDiscard } from './composables/discard';
 import { useTableBrowserStore } from './stores/table-tabs';
 import { DATA_KINDS, normalizePayload, plain, sameRef, type TablePayload } from './types';
 
@@ -69,9 +71,14 @@ export default defineFeature({
       component: () => import('./components/TableTab.vue'),
       icon: Table2,
       title: (tab: TabOf<TablePayload>) => tab.payload.ref?.name ?? tab.title,
+      titleIsName: (tab: TabOf<TablePayload>) => tab.payload.ref?.name !== undefined,
       canClose: (tab: TabOf<TablePayload>) =>
         useTableBrowserStore().controller(tab.id)?.settlePending() ?? true,
       onClose: (tab: TabOf<TablePayload>) => useTableBrowserStore().dispose(tab.id),
+      status: (tab: TabOf<TablePayload>) => {
+        const count = useTableBrowserStore().controller(tab.id)?.edits.pending.value ?? 0;
+        return count > 0 ? { modified: true, count } : null;
+      },
     },
   ],
   commands: [
@@ -87,7 +94,7 @@ export default defineFeature({
       title: 'tableBrowser.command.commit',
       category: 'tableBrowser.category',
       keybinding: { key: 'Mod+S' },
-      when: inTable,
+      ...gate([inTable, 'tableBrowser.whyNot.noTable']),
       run: () => {
         const controller = activeController();
         if (controller?.edits.hasChanges()) void controller.review.start();
@@ -97,11 +104,10 @@ export default defineFeature({
       id: 'tableBrowser.discard',
       title: 'tableBrowser.command.discard',
       category: 'tableBrowser.category',
-      when: inTable,
-      run: () => {
+      ...gate([inTable, 'tableBrowser.whyNot.noTable']),
+      run: async () => {
         const controller = activeController();
-        controller?.edits.discard();
-        controller?.editing.publishActiveRow();
+        if (controller) await confirmDiscard(context(), controller);
       },
     },
     {

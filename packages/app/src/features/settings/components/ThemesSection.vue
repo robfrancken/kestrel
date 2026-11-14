@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import type { SettingKey, ThemeKind } from '@suite/contracts';
-import { CommonRadioGroup } from '@suite/ui-kit';
+import { CommonCard, CommonRadioGroup, CommonSettingRow } from '@suite/ui-kit';
 import { SHAPE_RADII, type Shape } from '@suite/ui-kit/themes';
 import { computed } from 'vue';
 
+import { groupKeys, useGroupHeadings } from '../composables/headings';
 import { searchSettings, useSettingText } from '../composables/search';
 import { useSetting } from '../composables/setting';
 import { useSettingsUi } from '../composables/state';
@@ -11,6 +12,7 @@ import { useThemeActions } from '../composables/theme-actions';
 import { useThemeOptions } from '../composables/themes';
 import { appearanceSection } from '../sections/appearance';
 import SettingRow from './controls/SettingRow.vue';
+import GroupHeading from './GroupHeading.vue';
 import ImportThemeDialog from './ImportThemeDialog.vue';
 import ShapeCard from './ShapeCard.vue';
 import ThemeActions from './ThemeActions.vue';
@@ -18,8 +20,11 @@ import ThemeCard from './ThemeCard.vue';
 
 // Appearance (WP 2.7 item 3, moved from General by D4) with the theme cards (theming design §3, §5, §10): the light and dark picks follow the
 // system/light/dark control, custom themes sit with the built-ins of their kind, and the custom-theme actions follow.
-// Design-language D5: the shape setting is a Crisp and a Soft card between the theme row and the theme cards. While
-// searching, only the matching rows show, the theme cards with the theme row and the shape cards with the shape one.
+// Design-language D5: the shape setting is a Crisp and a Soft card. UI-13 (board SetAppearance): the theme cards follow
+// the theme row under "Theme", then "Layout" (corners, density, text size) and "Motion". While searching, only the
+// matching rows show, with no headings, the theme cards with the theme row and the shape cards with the shape one.
+// Settings v2 (board SetAppearance): each group is a card, its heading and rows with no icon (UI design pass, "Icon
+// tiles: only where they carry meaning"). The theme cards sit in a grid whose rows share one height.
 const ui = useSettingsUi();
 const text = useSettingText();
 const options = useThemeOptions();
@@ -41,68 +46,81 @@ const groups = GROUPS.map((group) => ({
 
 const SHAPES = Object.keys(SHAPE_RADII) as Shape[];
 const shape = useSetting('appearance.shape');
-/**
- * The row the theme cards follow: the shape cards when both show (appearanceSection lists them right after the theme
- * row), else the theme row; none when the search leaves the theme row out.
- */
-const cardsAfter = computed<SettingKey | null>(() => {
-  if (!keys.value.includes('appearance.theme')) return null;
-  return keys.value.includes('appearance.shape') ? 'appearance.shape' : 'appearance.theme';
-});
+const groupHeading = useGroupHeadings(
+  () => appearanceSection,
+  () => ui.query.value.trim() !== '',
+);
+const cards = computed(() => groupKeys(keys.value, groupHeading));
 </script>
 
 <template>
   <div class="flex flex-col gap-4">
-    <template v-for="key in keys" :key="key">
-      <div
-        v-if="key === 'appearance.shape'"
-        class="flex flex-col gap-2 border-b pb-4"
-        :data-setting-key="key"
-        data-testid="settings.shape"
-      >
-        <span id="settings-shape" class="text-sm font-medium">{{ text.label(key) }}</span>
-        <p class="text-muted-foreground text-xs">{{ text.description(key) }}</p>
-        <CommonRadioGroup
-          class="flex flex-wrap gap-3"
-          orientation="horizontal"
-          aria-labelledby="settings-shape"
-          :model-value="String(shape.value.value)"
-          @update:model-value="(value) => void shape.apply(value)"
+    <CommonCard
+      v-for="card in cards"
+      :key="card.start"
+      class="gap-0 px-4 py-1"
+      :data-testid="`settings.section.appearance.group.${card.start}`"
+    >
+      <GroupHeading
+        v-if="card.heading"
+        :text="card.heading"
+        :data-testid="`settings.section.appearance.heading.${card.start}`"
+      />
+      <template v-for="key in card.keys" :key="key">
+        <CommonSettingRow
+          v-if="key === 'appearance.shape'"
+          stacked
+          :label="text.label(key)"
+          :help="text.description(key)"
+          :data-setting-key="key"
+          data-testid="settings.shape"
         >
-          <ShapeCard v-for="option in SHAPES" :key="option" :shape="option" />
-        </CommonRadioGroup>
-      </div>
-      <SettingRow v-else :setting-key="key" />
-      <template v-if="key === cardsAfter">
-        <div
-          v-for="group in groups"
-          :key="group.kind"
-          class="flex flex-col gap-2 border-b pb-4"
-          :data-setting-key="group.key"
-          :data-testid="`settings.themes.${group.kind}`"
-        >
-          <span :id="`settings-themes-${group.kind}`" class="text-sm font-medium">{{
-            text.label(group.key)
-          }}</span>
-          <p class="text-muted-foreground text-xs">{{ text.description(group.key) }}</p>
-          <CommonRadioGroup
-            class="flex flex-wrap gap-3"
-            orientation="horizontal"
-            :aria-labelledby="`settings-themes-${group.kind}`"
-            :model-value="String(group.setting.value.value)"
-            @update:model-value="(id) => void group.setting.apply(id)"
+          <template #default="{ labelId, describedBy }">
+            <CommonRadioGroup
+              class="flex flex-wrap gap-3"
+              orientation="horizontal"
+              :aria-labelledby="labelId"
+              :aria-describedby="describedBy"
+              :model-value="String(shape.value.value)"
+              @update:model-value="(value) => void shape.apply(value)"
+            >
+              <ShapeCard v-for="option in SHAPES" :key="option" :shape="option" />
+            </CommonRadioGroup>
+          </template>
+        </CommonSettingRow>
+        <SettingRow v-else :setting-key="key" />
+        <template v-if="key === 'appearance.theme'">
+          <CommonSettingRow
+            v-for="group in groups"
+            :key="group.kind"
+            stacked
+            :label="text.label(group.key)"
+            :help="text.description(group.key)"
+            :data-setting-key="group.key"
+            :data-testid="`settings.themes.${group.kind}`"
           >
-            <ThemeCard
-              v-for="option in group.options.value"
-              :key="option.id"
-              :option="option"
-              @remove="(removed) => void actions.remove(removed)"
-            />
-          </CommonRadioGroup>
-        </div>
-        <ThemeActions :actions="actions" />
+            <template #default="{ labelId, describedBy }">
+              <CommonRadioGroup
+                class="grid auto-rows-fr grid-cols-[repeat(auto-fill,11rem)] gap-3"
+                orientation="horizontal"
+                :aria-labelledby="labelId"
+                :aria-describedby="describedBy"
+                :model-value="String(group.setting.value.value)"
+                @update:model-value="(id) => void group.setting.apply(id)"
+              >
+                <ThemeCard
+                  v-for="option in group.options.value"
+                  :key="option.id"
+                  :option="option"
+                  @remove="(removed) => void actions.remove(removed)"
+                />
+              </CommonRadioGroup>
+            </template>
+          </CommonSettingRow>
+          <ThemeActions :actions="actions" />
+        </template>
       </template>
-    </template>
+    </CommonCard>
     <ImportThemeDialog
       v-if="actions.draft.value"
       :key="actions.draft.value.path"

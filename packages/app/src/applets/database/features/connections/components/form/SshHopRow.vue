@@ -34,6 +34,9 @@ function set<K extends keyof SshHop>(key: K, value: SshHop[K]): void {
 }
 const usesKey = computed(() => props.hop.auth === 'auto' || props.hop.auth === 'key');
 const usesPassword = computed(() => props.hop.auth === 'auto' || props.hop.auth === 'password');
+// UI clarity: why Move up and Move down are disabled, or null when they aren't.
+const upBlocked = computed(() => (props.index === 0 ? t('connections.ssh.firstHop') : null));
+const downBlocked = computed(() => (props.index === props.count - 1 ? t('connections.ssh.lastHop') : null));
 </script>
 
 <template>
@@ -44,8 +47,9 @@ const usesPassword = computed(() => props.hop.auth === 'auto' || props.hop.auth 
         type="button"
         variant="ghost"
         size="icon-xs"
-        :disabled="index === 0"
+        :disabled-reason="upBlocked"
         :aria-label="t('connections.ssh.up')"
+        :title="upBlocked ? undefined : t('connections.ssh.up')"
         :data-testid="`${base}.up`"
         @click="emit('move', -1)"
         ><ArrowUp class="size-3.5"
@@ -54,8 +58,9 @@ const usesPassword = computed(() => props.hop.auth === 'auto' || props.hop.auth 
         type="button"
         variant="ghost"
         size="icon-xs"
-        :disabled="index === count - 1"
+        :disabled-reason="downBlocked"
         :aria-label="t('connections.ssh.down')"
+        :title="downBlocked ? undefined : t('connections.ssh.down')"
         :data-testid="`${base}.down`"
         @click="emit('move', 1)"
         ><ArrowDown class="size-3.5"
@@ -65,6 +70,7 @@ const usesPassword = computed(() => props.hop.auth === 'auto' || props.hop.auth 
         variant="ghost"
         size="icon-xs"
         :aria-label="t('connections.ssh.remove')"
+        :title="t('connections.ssh.remove')"
         :data-testid="`${base}.remove`"
         @click="emit('remove')"
         ><Trash2 class="size-3.5"

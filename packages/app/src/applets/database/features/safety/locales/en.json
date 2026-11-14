@@ -22,26 +22,34 @@
       "alterDrop": "Removes a column or constraint and its data",
       "deleteAll": "Deletes every row in the table",
       "disablesReadOnly": "Turns off read-only mode for this session",
-      "unknownStatement": "Not a statement {brand} recognises, so it is treated as a write"
+      "unknownStatement": "Not a statement {brand} recognises, so it is treated as a write",
+      "dataLoss": "Can lose data that can't be recovered",
+      "revokesAccess": "Can stop accounts or apps that use it from connecting or working",
+      "ambiguousSql": "Its strings can be read two ways, so where its statements end isn't certain",
+      "reachesOutside": "Can reach files, the network or other SQL outside the connection, or spells a name two ways"
     },
     "confirm": {
       "heading": {
         "editor": "Run {count} statement on {connection} ({environment})? | Run {count} statements on {connection} ({environment})?",
         "app": "Run {count} statement on {connection} ({environment})? | Run {count} statements on {connection} ({environment})?",
-        "grid": "Commit changes to {connection} ({environment})?",
+        "grid": "Save changes to {connection} ({environment})?",
         "structure": "Apply structure changes to {connection} ({environment})?",
         "import": "Import data into {connection} ({environment})?",
         "sqlFile": "Run the SQL file on {connection} ({environment})?",
-        "restore": "Restore a backup to {connection} ({environment})?"
+        "restore": "Restore a backup to {connection} ({environment})?",
+        "admin": "Run {count} administrative statement on {connection} ({environment})? | Run {count} administrative statements on {connection} ({environment})?",
+        "ai": "Run {count} statement written by AI on {connection} ({environment})? | Run {count} statements written by AI on {connection} ({environment})?"
       },
       "action": {
         "editor": "Run {count} statement | Run {count} statements",
         "app": "Run {count} statement | Run {count} statements",
-        "grid": "Commit changes",
+        "grid": "Save changes",
         "structure": "Apply changes",
         "import": "Import",
         "sqlFile": "Run file",
-        "restore": "Restore"
+        "restore": "Restore",
+        "admin": "Run",
+        "ai": "Run {count} statement | Run {count} statements"
       },
       "origin": {
         "editor": "From the SQL editor. Safe mode on this connection asks before these statements run.",
@@ -50,7 +58,9 @@
         "structure": "These statements apply your changes from the structure editor.",
         "import": "These statements write the imported rows.",
         "sqlFile": "These statements come from the SQL file you chose.",
-        "restore": "These statements come from the backup you are restoring."
+        "restore": "These statements come from the backup you are restoring.",
+        "admin": "Safe mode on this connection asks before administrative statements run.",
+        "ai": "Written by AI. {brand} asks before AI-written SQL that writes, or reaches outside the connection, runs."
       },
       "statements": "Statements to run",
       "destructive": "Destructive",
@@ -61,7 +71,18 @@
       "typedExplanation": "This is a production connection and at least one statement can't be undone. Type {name} to confirm.",
       "typedExplanationTeam": "Type {name} to confirm.",
       "typedLabel": "Connection name",
-      "cancel": "Cancel"
+      "blocked": {
+        "typeName": "Type {name} above first",
+        "mismatch": "What you typed doesn't match {name}"
+      },
+      "cancel": "Cancel",
+      "process": {
+        "label": "The session this stops",
+        "session": "Session {id}",
+        "truncated": "Shown in part."
+      },
+      "params": "Values",
+      "paramHidden": "••••••"
     },
     "category": "Safety",
     "command": {
@@ -77,7 +98,9 @@
     },
     "status": {
       "label": "Safe mode: {level}. Change safe mode",
-      "menuTitle": "Safe mode",
+      "menuTitle": "Safe mode for {connection}",
+      "menuTitleNone": "Safe mode",
+      "menuHelp": "Saved with the connection, so it applies every time it opens. Environment default follows the connection's environment, not the Project's.",
       "environmentDefault": "Environment default ({level})"
     },
     "help": {
@@ -99,17 +122,15 @@
     },
     "settings": {
       "title": "Safety",
-      "defaultsTitle": "Default safe mode per environment",
       "defaultsHint": "Connections set to “Environment default” use these levels.",
-      "environment": "Environment",
-      "level": "Safe mode",
+      "levelIn": "Safe mode in {environment}",
       "typedConfirmation": "Type the connection name for destructive statements on production",
-      "typedConfirmationHint": "Asks you to type the connection name before a destructive statement runs on a production connection.",
+      "typedConfirmationHint": "Asks you to type the connection's name before a destructive statement runs on production.",
       "saveFailed": "Couldn't save the safety settings"
     },
     "environment": {
       "production": "PRODUCTION",
-      "tooltip": "Environment: {environment}"
+      "tooltip": "Connection environment: {environment}. Safe mode's default and the window colour follow it."
     },
     "title": {
       "suite": "{brand}",

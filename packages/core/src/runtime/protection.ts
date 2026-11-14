@@ -7,6 +7,7 @@ import {
   mergeFloors,
   PREVIEW_TTL_MS,
   PreviewRegistrationSchema,
+  stricterRung,
   suiteError,
   type ApprovalRequest,
   type EffectiveSafetyPolicy,
@@ -20,9 +21,11 @@ import {
 } from '@suite/contracts';
 
 import type { ProjectsService } from '../projects/service';
-import type { Logger, OriginPort } from '../services';
+import type { CoreServices, Logger, OriginPort } from '../services';
+import { linkedTags } from '../snapshots/targets';
 import type { AppStore } from '../store/types';
 import { invalidInput } from '../util/invalid-input';
+import { runtimeInternals } from './internals';
 import type { PromptManager } from './prompts';
 
 // The safety ladder (suite principles §4.4): every applet's core code calls requireApproval before a risky action.
@@ -72,6 +75,13 @@ export interface Protection {
   effective(context: PolicyContext): Promise<EffectiveSafetyPolicy>;
   /** The merged floor of every Project environment linked to a database connection (sync, from lastGoodFile). */
   floorForConnection(connectionId: string): ConnectionFloor | null;
+  /**
+   * A database connection's policy: its own environment tag under the personal `safety.ladder`, tightened by
+   * `floorForConnection` (the team named is the linked environment whose `execute` rung is the merged one, else the
+   * first with a floor). `protected` is what WP 5.9 asks before EXPLAIN ANALYZE. Throws NOT_FOUND for an unknown
+   * connection.
+   */
+  connectionPolicy(connectionId: string): EffectiveSafetyPolicy;
   setRecorder(recorder: ApprovalRecorder): void;
 }
 
@@ -152,6 +162,22 @@ export function createProtection(deps: {
     throw fail(known ? 'mismatch' : 'missing');
   };
 
+  const floorForConnection = (connectionId: string): ConnectionFloor | null => {
+    const found = store.projectLinks.forTarget('database', 'connection', connectionId).flatMap((link) => {
+      const floor = projects.floorFor(link.projectId, link.environmentKey);
+      return floor ? [{ ...floor, environmentKey: link.environmentKey }] : [];
+    });
+    if (found.length === 0) return null;
+    return {
+      floor: mergeFloors(found.map((f) => f.rungs)),
+      from: found.map((f) => ({
+        projectName: f.projectName,
+        environmentKey: f.environmentKey,
+        rungs: f.rungs,
+      })),
+    };
+  };
+
   const record = (decision: ApprovalDecision): void => {
     logger.info('Approval decided', {
       approvalId: decision.approvalId,
@@ -181,8 +207,12 @@ export function createProtection(deps: {
       const { policy, environment, projectId, key } = resolved;
       // Typed confirmation never degrades to a plain confirm: a blank name types the target instead.
       const typed = resolved.typed.trim() === '' ? request.target : resolved.typed;
-      const rung = policy.rungs[request.riskClass];
-      const source = policy.sources[request.riskClass];
+      // One more floor when the action calls for it (a deploy whose migration preview failed, review of #147); the
+      // rung's source stays where the rest came from, unless an unmet release gate is what raised it (WP 15.8).
+      const own = policy.rungs[request.riskClass];
+      const rung = request.atLeast === undefined ? own : stricterRung(own, request.atLeast);
+      const source: RungSource =
+        request.atLeastFrom === 'gate' && rung !== own ? 'gate' : policy.sources[request.riskClass];
       const approvalId = `apr_${randomUUID()}`;
       const decide = (outcome: ApprovalDecision['outcome']): void =>
         record({
@@ -285,24 +315,45 @@ export function createProtection(deps: {
       return (await resolve(context)).policy;
     },
 
-    floorForConnection(connectionId) {
-      const found = store.projectLinks.forTarget('database', 'connection', connectionId).flatMap((link) => {
-        const floor = projects.floorFor(link.projectId, link.environmentKey);
-        return floor ? [{ ...floor, environmentKey: link.environmentKey }] : [];
+    floorForConnection,
+
+    connectionPolicy(connectionId) {
+      const config = store.connections.get(connectionId);
+      if (!config) throw suiteError('NOT_FOUND', `Connection ${connectionId} not found`);
+      const floors = floorForConnection(connectionId);
+      // The team named is the one whose `execute` rung is the merged one: that rung decides `protected`.
+      const team = floors?.from.find((f) => f.rungs.execute === floors.floor.execute) ?? floors?.from[0];
+      return effectivePolicy({
+        tag: config.environment,
+        environment: null,
+        personal: store.settings.get()['safety.ladder'],
+        floor:
+          floors && team
+            ? { projectName: team.projectName, environmentKey: team.environmentKey, rungs: floors.floor }
+            : null,
       });
-      if (found.length === 0) return null;
-      return {
-        floor: mergeFloors(found.map((f) => f.rungs)),
-        from: found.map((f) => ({
-          projectName: f.projectName,
-          environmentKey: f.environmentKey,
-          rungs: f.rungs,
-        })),
-      };
     },
 
     setRecorder(next) {
       recorder = next;
     },
   };
+}
+
+const PROTECTED_TAGS: ReadonlySet<EnvironmentTag> = new Set(['staging', 'production']);
+
+/**
+ * The coordinator's rule (review of #430): protected when its own tag is staging or production, when its effective
+ * policy is, or when it is linked to a staging or production Project environment. The tag counts on its own, so
+ * lowering production's execute rung to allow doesn't unprotect it. The mock and the UI use the same rule; agents (WP
+ * 5.18) and AI (WP 5.16) both ask it before they read a connection.
+ */
+export function isProtectedConnection(
+  services: Pick<CoreServices, 'store' | 'connections'>,
+  connectionId: string,
+): boolean {
+  const config = services.store.connections.get(connectionId);
+  if (config && PROTECTED_TAGS.has(config.environment)) return true;
+  if (runtimeInternals(services).protection.connectionPolicy(connectionId).protected) return true;
+  return linkedTags(services, connectionId).some((tag) => PROTECTED_TAGS.has(tag));
 }

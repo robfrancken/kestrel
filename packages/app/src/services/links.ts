@@ -8,11 +8,13 @@ import {
 import type { CoreClient } from '@suite/rpc';
 
 import type { LinkPresenter, LinkService, PlatformService, ToastService } from '../shell/types';
+import { linkPayload } from './handoffs';
 
 // Links (suite principles §5.2): `<scheme>://<applet>/<command>?project=…&env=…&p=…`. The shell validates every link
 // against the catalogue's allowlist and payload schema before anything sees it, and hands it to the link presenter
 // (the handoffs feature), which resolves it against this machine's Projects and shows the confirmation sheet. A link
-// carries the Project's file name, an environment key and the payload: never a target id or a secret.
+// carries the Project's file name, an environment key and the payload: never a target id or a secret. What a link
+// can't vouch for (run branch's pull request) is dropped first (linkPayload).
 
 export interface LinkDeps {
   /** The brand's executableName. */
@@ -50,15 +52,17 @@ export function createLinkService(deps: LinkDeps): LinkService {
   };
 
   return {
-    async open(url, { external }) {
+    async open(url, { external, source }) {
+      const from = { external, ...(source && { source }) };
       let request: Parameters<LinkPresenter['present']>[0];
       try {
-        const link = parseDeepLink(url, deps.scheme);
-        request = { external, link, problem: null, description: deps.describe(link.commandId, link.payload) };
+        const parsed = parseDeepLink(url, deps.scheme);
+        const link = { ...parsed, payload: linkPayload(parsed.commandId, parsed.payload) };
+        request = { ...from, link, problem: null, description: deps.describe(link.commandId, link.payload) };
       } catch (error) {
         const problem = problemOf(error);
         if (problem === null) throw error;
-        request = { external, link: null, problem, description: null };
+        request = { ...from, link: null, problem, description: null };
       }
       await deps.presenter().present(request);
     },

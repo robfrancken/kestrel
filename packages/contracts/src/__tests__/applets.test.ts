@@ -14,13 +14,13 @@ import {
 } from '../index';
 
 describe('applet ids', () => {
-  it('lists the database and code applets, with unique, well-formed ids', () => {
-    expect(APPLET_IDS).toEqual(['database', 'code']);
+  it('lists the database, code, sites, review, deploy and monitor applets in rail order, with unique, well-formed ids', () => {
+    expect(APPLET_IDS).toEqual(['database', 'code', 'sites', 'review', 'deploy', 'monitor']);
     expect(new Set(APPLET_IDS).size).toBe(APPLET_IDS.length);
     for (const id of APPLET_IDS) expect(isAppletId(id)).toBe(true);
   });
 
-  it.each(['database', 'code', 'sites', 'deploy', 'review', 'abc2'])('accepts %s', (id) =>
+  it.each(['database', 'code', 'sites', 'deploy', 'review', 'monitor', 'abc2'])('accepts %s', (id) =>
     expect(isAppletId(id)).toBe(true),
   );
   it.each(['', 'Database', 'my-applet', '2db', 'db.x'])('rejects %j', (id) =>
@@ -42,9 +42,21 @@ describe('catalog names (suite foundation design §5.2)', () => {
     for (const owner of Object.values(NAMESPACE_OWNERS)) expect(['shared', 'database']).toContain(owner);
   });
 
+  it('sync is a shared namespace (WP 5.20)', () => {
+    expect(NAMESPACE_OWNERS.sync).toBe('shared');
+  });
+
+  it('plugins is a shared namespace (WP 5.2)', () => {
+    expect(NAMESPACE_OWNERS.plugins).toBe('shared');
+  });
+
   it('owns projects and servers as shared namespaces (suite integration design §4)', () => {
     expect(NAMESPACE_OWNERS.projects).toBe('shared');
     expect(NAMESPACE_OWNERS.servers).toBe('shared');
+  });
+
+  it('owns accounts as a shared namespace (review design §3.6, RV2)', () => {
+    expect(NAMESPACE_OWNERS.accounts).toBe('shared');
   });
 
   it('owns themes as a shared namespace (theming design §5)', () => {
@@ -59,6 +71,23 @@ describe('catalog names (suite foundation design §5.2)', () => {
 
   it('owns sqlFiles as a database namespace (database 1.x §6.2)', () => {
     expect(NAMESPACE_OWNERS.sqlFiles).toBe('database');
+  });
+
+  it('owns explain, activity, users and diff as database namespaces (WP 4.1)', () => {
+    for (const namespace of ['explain', 'activity', 'users', 'diff'])
+      expect(NAMESPACE_OWNERS[namespace], namespace).toBe('database');
+  });
+
+  it('owns snippets as a database namespace (WP 5.13)', () => {
+    expect(NAMESPACE_OWNERS.snippets).toBe('database');
+  });
+
+  it('owns diagram as a database namespace (WP 5.8)', () => {
+    expect(NAMESPACE_OWNERS.diagram).toBe('database');
+  });
+
+  it('owns chart as a database namespace (WP 5.15)', () => {
+    expect(NAMESPACE_OWNERS.chart).toBe('database');
   });
 
   it('accepts a new applet method that starts with its id', () => {

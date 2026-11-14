@@ -1,28 +1,40 @@
 <script setup lang="ts">
 import type { CodeRunOutcome } from '@suite/contracts';
-import { CommonSpinner } from '@suite/ui-kit';
+import { Ban, Check, X } from '@lucide/vue';
+import { CommonBadge, CommonIconTile, CommonSpinner } from '@suite/ui-kit';
 import { computed, onBeforeUnmount, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
-import StatusPill from '#app/shared/components/StatusPill.vue';
 import { formatDuration } from '../composables/format';
 import { runLens, summaryText, useSlowMs } from '../composables/lens';
 import type { RunRecord } from '../stores/runs';
 
-// The run's status line (run-code design §6, query-lens design §8): while it runs, the time so far; then its outcome,
-// level, duration, PHP version, where it ran, the lens summary when it queried, and whether it was rolled back,
-// applied or not applied.
-const props = defineProps<{ record: RunRecord | null; starting: boolean; targetLabel: string }>();
+// How the run went (run-code design §6, query-lens design §8; UI design pass v2, board "ComRun"), at the head of the
+// result card: while it runs, a spinner and the time so far; then a tile in the outcome's tone and the outcome in one
+// word, then badges: how long it took, the lens summary when it queried, and what became of the data ("Finished ·
+// 301 ms · 3 queries · Nothing changed"). The PHP version the run used is the line's tooltip.
+const props = defineProps<{ record: RunRecord | null; starting: boolean }>();
 const { t } = useI18n();
 
-const TONE: Record<CodeRunOutcome, 'success' | 'warning' | 'neutral' | 'danger'> = {
+type Tone = 'success' | 'warning' | 'danger';
+const TONE: Record<CodeRunOutcome, Tone> = {
   ok: 'success',
   exception: 'danger',
   failed: 'danger',
   cancelled: 'warning',
   timeout: 'warning',
 };
+
+const ICON = { success: Check, danger: X, warning: Ban } as const;
+/** What became of the data, as a badge's tone: only a kept or applied change is news. */
+const ENDING_TONE = {
+  unchanged: 'neutral',
+  rolledBack: 'neutral',
+  notApplied: 'neutral',
+  kept: 'warning',
+  applied: 'warning',
+} as const;
 
 const running = computed(() => props.record !== null && props.record.finished === null);
 const now = shallowRef(Date.now());
@@ -42,69 +54,81 @@ onBeforeUnmount(() => {
 const elapsed = computed(() =>
   props.record ? formatDuration(Math.max(0, now.value - props.record.startedAt)) : '',
 );
-const separator = 'text-text-3';
 const slowMs = useSlowMs();
 const summary = computed(() => {
   const record = props.record;
   if (!record || record.output.queries.length === 0) return null;
   return summaryText(runLens(record, slowMs.value), t);
 });
-/** What became of the run's transaction: rolled back, or an Apply's commit (applied, or not). */
+/**
+ * What became of the data, by the run's level: Read-only changed none, a Dry run's were rolled back, Write kept them,
+ * and an Apply committed the dry run's (or didn't). A run that failed to start says nothing about data.
+ */
 const ending = computed(() => {
   const record = props.record;
-  if (!record) return null;
+  if (!record?.finished) return null;
   if (record.level === 'apply') return record.output.applied ? 'applied' : 'notApplied';
-  return record.output.rolledBack ? 'rolledBack' : null;
+  if (record.finished.outcome === 'failed') return null;
+  switch (record.level) {
+    case 'dryRun':
+      return record.output.rolledBack ? 'rolledBack' : null;
+    case 'readOnly':
+      return 'unchanged';
+    default:
+      return 'kept';
+  }
 });
 </script>
 
 <template>
   <!-- Only the state is a live region: the ticking time beside it would be read out four times a second. -->
   <div
-    class="border-line text-text-2 flex h-8 shrink-0 items-center gap-2 overflow-hidden border-t px-3 text-xs whitespace-nowrap tabular-nums"
+    class="text-text-2 flex min-h-7 min-w-0 flex-wrap items-center gap-2.5 text-[calc(var(--suite-ui-font-size)*13/14)] tabular-nums"
     data-testid="code.status"
   >
     <template v-if="starting">
-      <CommonSpinner class="size-3.5" aria-hidden="true" />
-      <span role="status" data-testid="code.status.starting">{{ t('code.status.starting') }}</span>
+      <CommonIconTile :size="30"><CommonSpinner aria-hidden="true" /></CommonIconTile>
+      <span role="status" class="text-text font-semibold" data-testid="code.status.starting">{{
+        t('code.status.starting')
+      }}</span>
     </template>
     <template v-else-if="record && record.finished === null">
-      <CommonSpinner class="size-3.5" aria-hidden="true" />
-      <span role="status">{{ t('code.status.running') }}</span>
-      <span class="font-mono" data-testid="code.status.elapsed">{{ elapsed }}</span>
+      <CommonIconTile :size="30"><CommonSpinner aria-hidden="true" /></CommonIconTile>
+      <span role="status" class="text-text font-semibold">{{ t('code.status.running') }}</span>
+      <CommonBadge tone="neutral" :dot="false" class="font-mono" data-testid="code.status.elapsed">{{
+        elapsed
+      }}</CommonBadge>
     </template>
     <span
       v-else-if="record && record.finished"
       role="status"
-      class="flex min-w-0 items-center gap-2"
+      class="flex min-w-0 flex-wrap items-center gap-2"
+      :title="
+        record.finished.php ? t('code.status.php', { version: record.finished.php.version }) : undefined
+      "
       data-testid="code.status.summary"
     >
-      <StatusPill
-        :tone="TONE[record.finished.outcome]"
-        :label="t(`code.outcome.${record.finished.outcome}`)"
+      <CommonIconTile :size="30" :tone="TONE[record.finished.outcome]" class="me-0.5">
+        <component :is="ICON[TONE[record.finished.outcome]]" aria-hidden="true" />
+      </CommonIconTile>
+      <span
+        class="text-text font-semibold"
+        :data-outcome="record.finished.outcome"
         data-testid="code.status.outcome"
-      />
-      <span class="shrink-0" data-testid="code.status.level">{{ t(`code.level.${record.level}`) }}</span>
-      <span :class="separator" aria-hidden="true">{{ t('code.status.separator') }}</span>
-      <span class="shrink-0 font-mono" data-testid="code.status.duration">{{
-        formatDuration(record.finished.durationMs)
-      }}</span>
-      <template v-if="record.finished.php">
-        <span :class="separator" aria-hidden="true">{{ t('code.status.separator') }}</span>
-        <span class="shrink-0" data-testid="code.status.php">{{
-          t('code.status.php', { version: record.finished.php.version })
-        }}</span>
-      </template>
-      <span :class="separator" aria-hidden="true">{{ t('code.status.separator') }}</span>
-      <span class="min-w-8 truncate" data-testid="code.status.target">{{ targetLabel }}</span>
-      <template v-if="summary">
-        <span :class="separator" aria-hidden="true">{{ t('code.status.separator') }}</span>
-        <span class="min-w-0 shrink-[4] truncate" data-testid="code.status.lens">{{ summary }}</span>
-      </template>
-      <template v-if="ending">
-        <span :class="separator" aria-hidden="true">{{ t('code.status.separator') }}</span>
-        <span class="shrink-0" :data-testid="`code.status.${ending}`">{{ t(`code.status.${ending}`) }}</span>
-      </template>
+        >{{ t(`code.status.outcome.${record.finished.outcome}`) }}</span
+      >
+      <CommonBadge
+        :tone="record.finished.outcome === 'ok' ? 'success' : 'neutral'"
+        :dot="false"
+        data-testid="code.status.duration"
+        >{{ formatDuration(record.finished.durationMs) }}</CommonBadge
+      >
+      <CommonBadge v-if="summary" tone="neutral" :dot="false" class="min-w-0" data-testid="code.status.lens"
+        ><span class="truncate">{{ summary }}</span></CommonBadge
+      >
+      <CommonBadge v-if="ending" :tone="ENDING_TONE[ending]" :data-testid="`code.status.${ending}`">{{
+        t(`code.status.${ending}`)
+      }}</CommonBadge>
     </span>
     <template v-else>
       <span class="text-text-3 truncate">{{ t('code.status.idle') }}</span>

@@ -1,0 +1,6 @@
+{
+  "params": {
+    "sessionId": "s1",
+    "message": "The server closed the connection"
+  }
+}

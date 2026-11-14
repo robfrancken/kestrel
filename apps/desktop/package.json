@@ -8,15 +8,15 @@
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "node ../../scripts/app-env.mjs electron-vite dev",
-    "build": "electron-vite build",
+    "build": "electron-vite build && node scripts/build-mcp.mjs",
     "icons": "node build/render-icons.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p src/renderer/tsconfig.json",
     "lint": "eslint .",
     "test": "vitest run --root ../.. --project @suite/desktop",
-    "package": "electron-vite build && electron-builder --config electron-builder.config.mjs --publish never",
-    "package:mac": "electron-vite build && electron-builder --config electron-builder.config.mjs --publish never --mac",
-    "package:win": "electron-vite build && electron-builder --config electron-builder.config.mjs --publish never --win",
-    "package:linux": "electron-vite build && electron-builder --config electron-builder.config.mjs --publish never --linux"
+    "package": "electron-vite build && node scripts/build-mcp.mjs && electron-builder --config electron-builder.config.mjs --publish never",
+    "package:mac": "electron-vite build && node scripts/build-mcp.mjs && electron-builder --config electron-builder.config.mjs --publish never --mac",
+    "package:win": "electron-vite build && node scripts/build-mcp.mjs && electron-builder --config electron-builder.config.mjs --publish never --win",
+    "package:linux": "electron-vite build && node scripts/build-mcp.mjs && electron-builder --config electron-builder.config.mjs --publish never --linux"
   },
   "devDependencies": {
     "@resvg/resvg-js": "^2.6.2",
@@ -25,6 +25,7 @@
     "@suite/contracts": "workspace:*",
     "@suite/core": "workspace:*",
     "@suite/egress": "workspace:*",
+    "@suite/mcp-server": "workspace:*",
     "@suite/rpc": "workspace:*",
     "@tailwindcss/vite": "^4.3.3",
     "@types/better-sqlite3": "^9.6.0",
@@ -38,6 +39,9 @@
     "vue": "^3.5.43"
   },
   "dependencies": {
+    "@clickhouse/client-web": "1.24.0",
+    "@duckdb/node-api": "1.5.6-r.2",
+    "@libsql/hrana-client": "0.10.0",
     "better-sqlite3": "^13.0.3",
     "electron-updater": "^6.8.9",
     "mysql2": "^3.24.4",

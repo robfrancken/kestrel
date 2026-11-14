@@ -18,6 +18,12 @@ export function openError(error: WorkerError, file: string): SuiteErrorException
 
 export const LOCKED_HINT = 'database is locked by another process';
 
+/** A libSQL file opened as SQLite (WP 5.7 plan §2.2): its vector index and vector functions don't exist here. */
+const LIBSQL_ONLY = /^(?:unknown function: libsql_vector_idx\(\)|no such function: vector)/;
+const LIBSQL_HINT =
+  'This file uses libSQL vector indexes or functions, which SQLite doesn’t have. To change these tables, open the ' +
+  'file through a libSQL server (turso dev --db-file <file>) with a libSQL connection.';
+
 type Position = { offset: number; line: number; column: number };
 
 /** A 0-based offset into `sql` as an editor position: 1-based line and column. */
@@ -51,7 +57,11 @@ export function queryError(error: WorkerError, sql: string): SuiteErrorException
       return suiteError('QUERY_ERROR', error.message, { ...extras, hint: LOCKED_HINT, retryable: true });
     default: {
       const position = positionOf(error.message, sql);
-      return suiteError('QUERY_ERROR', error.message, position ? { ...extras, position } : extras);
+      return suiteError('QUERY_ERROR', error.message, {
+        ...extras,
+        ...(LIBSQL_ONLY.test(error.message) ? { hint: LIBSQL_HINT } : {}),
+        ...(position ? { position } : {}),
+      });
     }
   }
 }

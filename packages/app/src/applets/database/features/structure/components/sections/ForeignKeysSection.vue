@@ -210,6 +210,7 @@ function remove(fk: ForeignKeyDraft): void {
                     size="icon-xs"
                     variant="ghost"
                     :aria-label="t('structure.foreignKeys.removeColumn')"
+                    :title="t('structure.foreignKeys.removeColumn')"
                     :data-testid="`structure.foreignKey.${rowId(fk)}.col.${j}.remove`"
                     @click="removePair(fk, j)"
                     ><X class="size-3.5"
@@ -242,6 +243,7 @@ function remove(fk: ForeignKeyDraft): void {
                 :aria-label="
                   fk.dropped ? t('structure.foreignKeys.restore') : t('structure.foreignKeys.drop')
                 "
+                :title="fk.dropped ? t('structure.foreignKeys.restore') : t('structure.foreignKeys.drop')"
                 :data-testid="`structure.foreignKey.${rowId(fk)}.drop`"
                 @click="remove(fk)"
               >

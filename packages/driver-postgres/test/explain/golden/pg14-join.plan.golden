@@ -1,0 +1,158 @@
+{
+  "engine": "postgres",
+  "analyzed": false,
+  "root": {
+    "id": "n1",
+    "type": "Sort",
+    "relation": null,
+    "detail": "(count(*)) DESC",
+    "estimatedRows": 1,
+    "actualRows": null,
+    "loops": null,
+    "startupCost": 2.08,
+    "totalCost": 2.09,
+    "actualTimeMs": null,
+    "buffers": null,
+    "spilled": null,
+    "fullScan": false,
+    "extra": {
+      "Async Capable": false,
+      "Plan Width": 40,
+      "Sort Key": "(count(*)) DESC"
+    },
+    "children": [
+      {
+        "id": "n2",
+        "type": "Aggregate",
+        "relation": null,
+        "detail": "c.name",
+        "estimatedRows": 1,
+        "actualRows": null,
+        "loops": null,
+        "startupCost": 2.06,
+        "totalCost": 2.07,
+        "actualTimeMs": null,
+        "buffers": null,
+        "spilled": null,
+        "fullScan": false,
+        "extra": {
+          "Parent Relationship": "Outer",
+          "Strategy": "Hashed",
+          "Partial Mode": "Simple",
+          "Async Capable": false,
+          "Plan Width": 40,
+          "Group Key": "c.name"
+        },
+        "children": [
+          {
+            "id": "n3",
+            "type": "Hash Join",
+            "relation": null,
+            "detail": "(o.customer_id = c.id)",
+            "estimatedRows": 1,
+            "actualRows": null,
+            "loops": null,
+            "startupCost": 1.04,
+            "totalCost": 2.05,
+            "actualTimeMs": null,
+            "buffers": null,
+            "spilled": null,
+            "fullScan": false,
+            "extra": {
+              "Parent Relationship": "Outer",
+              "Async Capable": false,
+              "Join Type": "Inner",
+              "Plan Width": 32,
+              "Inner Unique": true,
+              "Hash Cond": "(o.customer_id = c.id)"
+            },
+            "children": [
+              {
+                "id": "n4",
+                "type": "Seq Scan",
+                "relation": {
+                  "connectionId": "",
+                  "database": null,
+                  "schema": "public",
+                  "name": "suite_orders",
+                  "kind": "table"
+                },
+                "detail": null,
+                "estimatedRows": 1,
+                "actualRows": null,
+                "loops": null,
+                "startupCost": 0,
+                "totalCost": 1.01,
+                "actualTimeMs": null,
+                "buffers": null,
+                "spilled": null,
+                "fullScan": true,
+                "extra": {
+                  "Parent Relationship": "Outer",
+                  "Async Capable": false,
+                  "Alias": "o",
+                  "Plan Width": 4
+                },
+                "children": []
+              },
+              {
+                "id": "n5",
+                "type": "Hash",
+                "relation": null,
+                "detail": null,
+                "estimatedRows": 2,
+                "actualRows": null,
+                "loops": null,
+                "startupCost": 1.02,
+                "totalCost": 1.02,
+                "actualTimeMs": null,
+                "buffers": null,
+                "spilled": null,
+                "fullScan": false,
+                "extra": {
+                  "Parent Relationship": "Inner",
+                  "Async Capable": false,
+                  "Plan Width": 36
+                },
+                "children": [
+                  {
+                    "id": "n6",
+                    "type": "Seq Scan",
+                    "relation": {
+                      "connectionId": "",
+                      "database": null,
+                      "schema": "public",
+                      "name": "suite_customers",
+                      "kind": "table"
+                    },
+                    "detail": null,
+                    "estimatedRows": 2,
+                    "actualRows": null,
+                    "loops": null,
+                    "startupCost": 0,
+                    "totalCost": 1.02,
+                    "actualTimeMs": null,
+                    "buffers": null,
+                    "spilled": null,
+                    "fullScan": true,
+                    "extra": {
+                      "Parent Relationship": "Outer",
+                      "Async Capable": false,
+                      "Alias": "c",
+                      "Plan Width": 36
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "planningMs": null,
+  "executionMs": null,
+  "highlights": [],
+  "truncated": false
+}

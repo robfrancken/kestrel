@@ -1,0 +1,62 @@
+{
+  "semicolon in a dollar-quoted string": {
+    "statements": ["SELECT $$a;b$$", "SELECT 2"]
+  },
+  "semicolon in a tagged dollar-quoted string": {
+    "statements": ["SELECT $t$a;b$t$", "SELECT 2"]
+  },
+  "escaped quote and semicolon in an E string": {
+    "statements": ["SELECT E'a\\';b'", "SELECT 2"]
+  },
+  "a backslash doesn't escape in a plain string": {
+    "statements": ["SELECT 'a\\'", "SELECT 1"]
+  },
+  "nested block comment": {
+    "statements": ["SELECT 1 /* a /* b */ ; c */", "SELECT 2"]
+  },
+  "COPY FROM STDIN has no data lines": {
+    "statements": ["COPY t FROM STDIN", "1\t2"]
+  },
+  "a semicolon inside parentheses ends the statement": {
+    "statements": ["SELECT (1", "DROP TABLE t)"],
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      },
+      {
+        "kind": "ddl",
+        "reasons": ["drop"]
+      }
+    ]
+  },
+  "no psql meta-commands": {
+    "statements": ["\\connect other"]
+  },
+  "FROM-first statements": {
+    "statements": ["FROM t", "FROM u SELECT a"],
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      },
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "a no-break space and an em space separate words": {
+    "statements": ["SELECT 1", "SELECT　2"],
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      },
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  }
+}

@@ -6,14 +6,18 @@ import type { ConnectParams } from '@suite/driver-api';
 export interface ConnectParamsInput {
   /** Plaintext, from the secret broker; lives only in the returned params. */
   password: string | null;
-  /** The tunnel's local endpoint when SSH is used. */
+  /** The tunnel's local endpoint, SSH's or a cloud tunnel's. */
   endpoint: { host: string; port: number } | null;
+  /** WP 5.19: `password` is this cloud sign-in's token (a MySQL driver then answers cleartext only over TLS). */
+  cloudToken?: ConnectParams['cloudToken'];
   readOnly: boolean;
   settings: Pick<Settings, 'connections.connectTimeoutSeconds' | 'query.statementTimeoutSeconds'>;
   applicationName: string;
   readFile(path: string): Promise<string>;
   /** The egress gate's sockets (suite principles §3.2), for a connection over TCP: direct or to the tunnel's end. */
   socketFactory?: () => Socket;
+  /** The egress gate's fetch (suite principles §3.2, WP 5.7), for a driver that speaks HTTP. */
+  fetch?: ConnectParams['fetch'];
 }
 
 const TLS_FILES = {
@@ -61,5 +65,7 @@ export async function buildConnectParams(
     connectTimeoutMs: input.settings['connections.connectTimeoutSeconds'] * 1000,
     statementTimeoutMs: statementTimeout > 0 ? statementTimeout * 1000 : null,
     ...(input.socketFactory && socketPath === null ? { socketFactory: input.socketFactory } : {}),
+    ...(input.fetch ? { fetch: input.fetch } : {}),
+    ...(input.cloudToken ? { cloudToken: input.cloudToken } : {}),
   };
 }

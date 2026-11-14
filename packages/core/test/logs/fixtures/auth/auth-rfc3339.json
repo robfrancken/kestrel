@@ -1,0 +1,41 @@
+[
+  {
+    "at": "2026-11-14T10:00:00.123Z",
+    "approx": false,
+    "level": 1,
+    "message": "Accepted password for deploy from 203.0.113.9 port 51515 ssh2",
+    "detail": null,
+    "unit": "sshd",
+    "ssh": {
+      "outcome": "accepted",
+      "user": "deploy",
+      "address": "203.0.113.9",
+      "method": "password"
+    },
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:00:01.000Z",
+    "approx": false,
+    "level": 3,
+    "message": "Failed publickey for git from 198.51.100.7 port 4244 ssh2: RSA SHA256:abc",
+    "detail": null,
+    "unit": "sshd-session",
+    "ssh": {
+      "outcome": "failed",
+      "user": "git",
+      "address": "198.51.100.7",
+      "method": "publickey"
+    },
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:00:02.000Z",
+    "approx": false,
+    "level": 1,
+    "message": "New session 12 of user deploy.",
+    "detail": null,
+    "unit": "systemd-logind",
+    "fingerprint": null
+  }
+]

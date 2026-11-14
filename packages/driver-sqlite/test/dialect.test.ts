@@ -91,6 +91,10 @@ describe('identity', () => {
     expect(dialect.explain('SELECT 1')).toBe('EXPLAIN QUERY PLAN SELECT 1');
   });
 
+  it('binds ? placeholders (WP 5.13)', () => {
+    expect(dialect.parameterStyle).toBe('questionMark');
+  });
+
   it('has a type catalog with the affinities and common names', () => {
     const names = dialect.typeCatalog().map((t) => t.name);
     expect(names).toEqual(expect.arrayContaining(['INTEGER', 'REAL', 'TEXT', 'BLOB', 'NUMERIC', 'BOOLEAN']));
@@ -196,7 +200,7 @@ describe('select and count', () => {
       (
         await rowsOf(
           session,
-          dialect.select({
+          await dialect.select({
             ref: ref('t'),
             columns: ['id'],
             filters: group([cond('name', 'contains', value)]),
@@ -289,8 +293,11 @@ describe('structure', () => {
     options: {},
   };
 
-  it('creates a table with comments, keys, checks and indexes, in one transaction', () => {
-    const { statements, warnings, transactional } = dialect.structure({ kind: 'createTable', table }, null);
+  it('creates a table with comments, keys, checks and indexes, in one transaction', async () => {
+    const { statements, warnings, transactional } = await dialect.structure(
+      { kind: 'createTable', table },
+      null,
+    );
     expect(transactional).toBe(true);
     expect(warnings).toEqual([]);
     expect(statements).toEqual([
@@ -309,7 +316,9 @@ describe('structure', () => {
   });
 
   it('creates a table SQLite accepts and introspects back the same way', async () => {
-    const session = await memory(...dialect.structure({ kind: 'createTable', table }, null).statements);
+    const session = await memory(
+      ...(await dialect.structure({ kind: 'createTable', table }, null)).statements,
+    );
     const read = await session.introspector.table(ref('people'));
     expect(read.comment).toBe('Everyone');
     expect(read.columns.map((c) => [c.name, c.comment, c.autoIncrement])).toEqual([
@@ -323,26 +332,29 @@ describe('structure', () => {
     expect(read.indexes.map((i) => i.name)).toEqual(['people_age_idx']);
   });
 
-  it('uses native ALTER TABLE for renames, adding and dropping columns, and indexes', () => {
+  it('uses native ALTER TABLE for renames, adding and dropping columns, and indexes', async () => {
     const current = { ...tableStructure(), ref: ref('people') };
-    const alter = (changes: Parameters<typeof dialect.structure>[0]) => dialect.structure(changes, current);
-    expect(alter({ kind: 'renameObject', ref: ref('people'), newName: 'persons' })).toEqual({
+    const alter = async (changes: Parameters<typeof dialect.structure>[0]) =>
+      dialect.structure(changes, current);
+    expect(await alter({ kind: 'renameObject', ref: ref('people'), newName: 'persons' })).toEqual({
       statements: ['ALTER TABLE "people" RENAME TO "persons"'],
       warnings: [],
       transactional: true,
     });
     expect(
-      alter({
-        kind: 'alterTable',
-        ref: ref('people'),
-        changes: [
-          { kind: 'renameColumn', name: 'nick', newName: 'nickname' },
-          { kind: 'addColumn', column: col('note', 'TEXT') },
-          { kind: 'dropColumn', name: 'nick' },
-          { kind: 'addIndex', index: { name: 'i', columns: [{ name: 'note' }], unique: true } },
-          { kind: 'dropIndex', name: 'old_idx' },
-        ],
-      }).statements,
+      (
+        await alter({
+          kind: 'alterTable',
+          ref: ref('people'),
+          changes: [
+            { kind: 'renameColumn', name: 'nick', newName: 'nickname' },
+            { kind: 'addColumn', column: col('note', 'TEXT') },
+            { kind: 'dropColumn', name: 'nick' },
+            { kind: 'addIndex', index: { name: 'i', columns: [{ name: 'note' }], unique: true } },
+            { kind: 'dropIndex', name: 'old_idx' },
+          ],
+        })
+      ).statements,
     ).toEqual([
       'ALTER TABLE "people" RENAME COLUMN "nick" TO "nickname"',
       'ALTER TABLE "people" ADD COLUMN "note" TEXT',
@@ -352,9 +364,9 @@ describe('structure', () => {
     ]);
   });
 
-  it('rebuilds for changes ALTER TABLE cannot make, outside a transaction, with a warning', () => {
+  it('rebuilds for changes ALTER TABLE cannot make, outside a transaction, with a warning', async () => {
     const current = { ...tableStructure(), ref: ref('people') };
-    const { statements, warnings, transactional } = dialect.structure(
+    const { statements, warnings, transactional } = await dialect.structure(
       {
         kind: 'alterTable',
         ref: ref('people'),
@@ -379,7 +391,7 @@ describe('structure', () => {
     ]);
   });
 
-  it('refuses a rename that would ride a rebuild when something else uses the column', () => {
+  it('refuses a rename that would ride a rebuild when something else uses the column', async () => {
     const base = { ...tableStructure(), ref: ref('people') };
     const changes = (name: string) => [
       { kind: 'renameColumn' as const, name, newName: 'renamed' },
@@ -407,18 +419,20 @@ describe('structure', () => {
       ).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }));
     // The same rename on its own is a native ALTER TABLE, which rewrites every reference itself.
     expect(
-      dialect.structure(
-        {
-          kind: 'alterTable',
-          ref: ref('people'),
-          changes: [{ kind: 'renameColumn', name: 'nick', newName: 'n' }],
-        },
-        used[0] ?? base,
+      (
+        await dialect.structure(
+          {
+            kind: 'alterTable',
+            ref: ref('people'),
+            changes: [{ kind: 'renameColumn', name: 'nick', newName: 'n' }],
+          },
+          used[0] ?? base,
+        )
       ).transactional,
     ).toBe(true);
   });
 
-  it('rebuilds a column that is indexed instead of dropping it natively', () => {
+  it('rebuilds a column that is indexed instead of dropping it natively', async () => {
     const current = {
       ...tableStructure(),
       indexes: [
@@ -432,21 +446,24 @@ describe('structure', () => {
         },
       ],
     };
-    const result = dialect.structure(
+    const result = await dialect.structure(
       { kind: 'alterTable', ref: ref('people'), changes: [{ kind: 'dropColumn', name: 'nick' }] },
       current,
     );
     expect(result.transactional).toBe(false);
   });
 
-  it('drops objects, truncates, and refuses what SQLite does not have', () => {
+  it('drops objects, truncates, and refuses what SQLite does not have', async () => {
     expect(
-      dialect.structure({ kind: 'dropObject', ref: ref('v', 'view'), cascade: false }, null).statements,
+      (await dialect.structure({ kind: 'dropObject', ref: ref('v', 'view'), cascade: false }, null))
+        .statements,
     ).toEqual(['DROP VIEW "v"']);
     expect(
-      dialect.structure(
-        { kind: 'truncateTable', ref: ref('t'), restartIdentity: false, cascade: false },
-        null,
+      (
+        await dialect.structure(
+          { kind: 'truncateTable', ref: ref('t'), restartIdentity: false, cascade: false },
+          null,
+        )
       ).statements,
     ).toEqual(['DELETE FROM "t"']);
     expect(() => dialect.structure({ kind: 'createSchema', database: null, name: 's' }, null)).toThrow(

@@ -45,6 +45,8 @@ export async function setupQuery(
     descriptor?: (fake: FakeDriver) => DriverDescriptor;
     runner?: Partial<Parameters<typeof createQueryRunner>[0]>;
     fake?: Parameters<typeof createFakeDriver>[0];
+    /** Runs before the connection opens: to grant a SQLite file, say. */
+    beforeOpen?: (store: AppStore) => Promise<void>;
   } = {},
 ): Promise<QuerySetup> {
   const root = mkdtempSync(path.join(tmpdir(), 'suite-query-'));
@@ -76,6 +78,7 @@ export async function setupQuery(
       })
     : internals.queries;
   cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+  await options.beforeOpen?.(store);
   await runtime.connections.open('conn-1', windowA);
 
   async function runToEnd(sql: string, params: Partial<RunParams> = {}): Promise<RunOutcome> {
@@ -92,6 +95,7 @@ export async function setupQuery(
 
 const RUN_EVENTS = new Set<string>([
   'query.statementStarted',
+  'query.statementProgress',
   'query.resultOpened',
   'query.resultProgress',
   'query.statementFinished',

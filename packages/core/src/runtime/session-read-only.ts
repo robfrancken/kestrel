@@ -14,13 +14,22 @@ export type ReadOnlyStatements = (on: boolean, openedReadOnly: boolean) => strin
 export function readOnlyStatements(engine: EngineId): ReadOnlyStatements | null {
   switch (engine) {
     case 'postgres':
+    case 'cockroachdb':
       return (on) => [`SET SESSION CHARACTERISTICS AS TRANSACTION ${on ? 'READ ONLY' : 'READ WRITE'}`];
+    // WP 5.6: whether Redshift enforces the Postgres statement is unverified (PR 7's checklist), so it has none.
+    case 'redshift':
+      return null;
     case 'mysql':
     case 'mariadb':
       return (on) => [`SET SESSION TRANSACTION ${on ? 'READ ONLY' : 'READ WRITE'}`];
     case 'sqlite':
       return (on, openedReadOnly) =>
         on ? ['PRAGMA query_only = ON'] : openedReadOnly ? null : ['PRAGMA query_only = OFF'];
+    // WP 5.5 (§2.11): the driver keeps `readonly = 2` itself and sends it with every request, so a profile that already
+    // sets it isn't refused. Turning read-only off reconnects, cheap over stateless HTTP: the driver refuses `SET
+    // readonly = 0`.
+    case 'clickhouse':
+      return (on) => (on ? ['SET readonly = 2'] : null);
     default:
       return null;
   }

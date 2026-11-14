@@ -11,11 +11,14 @@
 
 /* Dark mode puts .dark on <html>; the app sets it from the theme setting or prefers-color-scheme. */
 @custom-variant dark (&:is(.dark *));
+/* The chosen item of a segmented part (lib/variants.ts SEGMENTED_ITEM): an active tab, a checked radio, a selected tab. */
+@custom-variant segment-chosen (&:is([data-state='active'], [data-state='checked'], [aria-selected='true']));
 
 /* Tailwind scans the wrappers and the shadcn parts for class names. */
 @source './ui';
 @source './common';
 @source './gallery';
+@source './lib';
 
 :root {
   /* UI tokens: shadcn's names, then the design language's (§2.2). Ladder rungs are aliased in @theme inline. */
@@ -64,6 +67,12 @@
   --danger-soft: #fdeaea;
   --neutral: #52525b;
   --neutral-soft: #f0f0f2;
+  /* Derived from the theme's own tokens, so every theme (and the raw-colour probe) colours them: information in the
+     theme's blue (chart-1, #1d4ed8 in Graphite Light) on 8% of itself, and the action pill's amber icon on the primary
+     fill, the theme's warning halfway to the primary's own text colour. */
+  --info: var(--chart-1);
+  --info-soft: color-mix(in srgb, var(--chart-1) 8%, transparent);
+  --warning-inverse: color-mix(in srgb, var(--warning) 50%, var(--primary-foreground));
   --shadow: #0a0a0c1f;
 
   /* Environment colours and cues (§3 item 5): badges draw -foreground on the colour; pills, washes, outlines. */
@@ -92,8 +101,8 @@
   --env-production-soft: #dc262612;
   --env-production-border: #dc262647;
   --env-production-text: #b91c1c;
-  /* How much of the cue colour tints the title bar for production and staging ([data-env-tint] below); not a theme
-     token: each theme's tint comes from its own colours. */
+  /* How much of production's red tints the title bar ([data-env-tint] below); not a theme token: each theme's tint
+     comes from its own colours. */
   --env-tint-amount: 30%;
 
   /* Data grid. */
@@ -104,7 +113,7 @@
   --grid-selection: #0a0a0c0f;
   --grid-selection-border: #111113;
   --grid-active-cell: #111113;
-  --grid-dirty: #ca8a0433;
+  --grid-dirty: #fef3c7; /* board NebTable v2: a changed cell, amber */
   --grid-inserted: #16a34a26;
   --grid-deleted: #dc262626;
   --grid-null: #52525b;
@@ -141,8 +150,9 @@
   /* Set at runtime to the connection color, or the environment color when there is none. */
   --accent-window: var(--env-local);
 
-  /* Typography. The app sets --suite-ui-font-size from appearance.uiFontSize (11–16 px). */
-  --suite-ui-font-size: 13px;
+  /* Typography. The app sets --suite-ui-font-size from appearance.uiFontSize (11–16 px, 14 by default since the UI
+     design pass). */
+  --suite-ui-font-size: 14px;
   /* Geist and Geist Mono (fonts.css, design-language design §2.1); the system stacks only if they fail to load. */
   --suite-font-ui: 'Geist', system-ui, -apple-system, 'Segoe UI', Ubuntu, Cantarell, 'Noto Sans', sans-serif;
   --suite-font-mono:
@@ -190,7 +200,7 @@
   --destructive: #fca5a5;
   --border: #ffffff14;
   --input: #ffffff1f;
-  --ring: #8b8b91;
+  --ring: #8f8f95;
   --chart-1: #a9c9f5;
   --chart-2: #9fdfbe;
   --chart-3: #e9c27f;
@@ -203,10 +213,10 @@
   --sidebar-accent: #1e1e21;
   --sidebar-accent-foreground: #ededee;
   --sidebar-border: #ffffff14;
-  --sidebar-ring: #8b8b91;
+  --sidebar-ring: #8f8f95;
   --warning: #fde047;
   --success: #86efac;
-  --text-3: #8b8b91;
+  --text-3: #8f8f95;
   --line-faint: #ffffff0b;
   --accent-strong: #f4f4f5;
   --accent-soft: #ffffff14;
@@ -218,6 +228,7 @@
   --danger-soft: #f871711a;
   --neutral: #d4d4d8;
   --neutral-soft: #a1a1aa24;
+  --info-soft: color-mix(in srgb, var(--chart-1) 12%, transparent);
   --shadow: #00000099;
 
   /* Environment colours and cues (§3 item 5): badges draw -foreground on the colour; pills, washes, outlines. */
@@ -256,7 +267,7 @@
   --grid-selection: #ffffff14;
   --grid-selection-border: #f4f4f5;
   --grid-active-cell: #f4f4f5;
-  --grid-dirty: #facc1538;
+  --grid-dirty: #78350f59;
   --grid-inserted: #4ade802e;
   --grid-deleted: #f8717138;
   --grid-null: #a3a3a8;
@@ -265,7 +276,7 @@
   --editor-keyword: #d4d4d8;
   --editor-string: #9fdfbe;
   --editor-number: #e9c27f;
-  --editor-comment: #8b8b91;
+  --editor-comment: #8f8f95;
   --editor-operator: #a3a3a8;
   --editor-function: #a9c9f5;
   --editor-current-statement: #1e1e21;
@@ -273,11 +284,10 @@
 }
 
 /*
- * A region the environment cue tints (the title bar for production and staging, design-language design §3 item 5)
- * sets data-env-tint and --env-tint-color, the cue colour. It is painted in that colour mixed into the frame, and its
- * text tiers, current crumb and focus ring all take the text colour, which keeps WCAG AA on the tint in every built-in
- * theme, for the environments' colours and the connection form's swatches (test/contrast.test.ts). Unlayered, so it
- * beats the region's own bg-frame.
+ * A region the environment cue tints (the title bar on production, design-language design §3 item 5; staging has the
+ * top line only) sets data-env-tint and --env-tint-color, the cue colour. It is painted in that colour mixed into the
+ * frame, and its text tiers, current crumb and focus ring all take the text colour, which keeps WCAG AA on the tint in
+ * every built-in theme (test/contrast.test.ts). Unlayered, so it beats the region's own bg-frame.
  */
 [data-env-tint] {
   --env-tint: color-mix(in oklab, var(--env-tint-color) var(--env-tint-amount), var(--sidebar));
@@ -334,6 +344,9 @@
   --color-danger-soft: var(--danger-soft);
   --color-neutral: var(--neutral);
   --color-neutral-soft: var(--neutral-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-warning-inverse: var(--warning-inverse);
   --color-shadow: var(--shadow);
   /*
    * The ladder's rungs (design-language design §2.2) that live on a shadcn token (THEME_LADDER), so bg-frame,
@@ -418,7 +431,8 @@
   --font-sans: var(--suite-font-ui);
   --font-mono: var(--suite-font-mono);
   /*
-   * The type scale (design-language design §2.1), at the default 13 px; every step follows the uiFontSize setting.
+   * The type scale (design-language design §2.1), drawn at 13 px; every step follows the uiFontSize setting, so at the
+   * default 14 px body text is 14 px and secondary text about 13 px (UI design pass, UI-1).
    * shadcn parts use text-sm for their labels and text-lg for dialog titles.
    */
   --text-caption: calc(var(--suite-ui-font-size) * 11 / 13); /* keycaps, palette group labels */
@@ -571,6 +585,61 @@
 /* Toasts are overlays (§2.4): the overlay shadow, not vue-sonner's own; its focus ring stays. */
 [data-sonner-toast][data-styled='true']:not(:focus-visible) {
   box-shadow: var(--suite-shadow-overlay);
+}
+
+/*
+ * Toasts as drawn (UI-33, board PatToasts v2): a pill on the primary fill (near-black, near-white in dark mode), the
+ * kind's icon in a 26px square of its tone's colour, one line, at most one action as a translucent button, and the
+ * close button (errors only) on the same fill. In the components layer after vue-sonner's stylesheet, so these win.
+ */
+@layer components {
+  [data-sonner-toaster] [data-sonner-toast][data-styled='true'] {
+    background: var(--primary);
+    color: var(--primary-foreground);
+    border-color: transparent;
+    border-radius: 12px;
+    padding: 10px 10px 10px 12px;
+    gap: 12px;
+  }
+  [data-sonner-toaster] [data-sonner-toast] [data-title] {
+    font-weight: 400;
+  }
+  [data-sonner-toaster] [data-sonner-toast] [data-icon] {
+    width: 26px;
+    height: 26px;
+    margin: 0;
+    border-radius: 8px;
+    display: grid;
+    place-items: center;
+    flex: none;
+    color: var(--primary-foreground);
+    background: var(--muted-foreground);
+  }
+  [data-sonner-toaster] [data-sonner-toast][data-type='success'] [data-icon] {
+    background: var(--success);
+  }
+  [data-sonner-toaster] [data-sonner-toast][data-type='info'] [data-icon] {
+    background: var(--info);
+  }
+  [data-sonner-toaster] [data-sonner-toast][data-type='warning'] [data-icon] {
+    background: var(--warning);
+  }
+  [data-sonner-toaster] [data-sonner-toast][data-type='error'] [data-icon] {
+    background: var(--danger);
+  }
+  [data-sonner-toaster] [data-sonner-toast] [data-button] {
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 9px;
+    font-weight: 500;
+    background: color-mix(in srgb, var(--primary-foreground) 12%, transparent);
+    color: var(--primary-foreground);
+  }
+  [data-sonner-toaster] [data-sonner-toast] [data-close-button] {
+    background: var(--primary);
+    color: var(--primary-foreground);
+    border-color: color-mix(in srgb, var(--primary-foreground) 20%, transparent);
+  }
 }
 
 /* @unovis draws axes and the crosshair in its own greys unless told otherwise. */

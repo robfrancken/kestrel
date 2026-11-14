@@ -1,0 +1,86 @@
+{
+  "engine": "postgres",
+  "analyzed": true,
+  "root": {
+    "id": "n1",
+    "type": "Result",
+    "relation": null,
+    "detail": null,
+    "estimatedRows": 1,
+    "actualRows": 0,
+    "loops": 1,
+    "startupCost": 0.29,
+    "totalCost": 8.31,
+    "actualTimeMs": 0.003,
+    "buffers": {
+      "hit": 0,
+      "read": 0,
+      "written": 0
+    },
+    "spilled": null,
+    "fullScan": false,
+    "extra": {
+      "Async Capable": false,
+      "Plan Width": 13,
+      "Actual Startup Time": 0.003,
+      "One-Time Filter": "(now() < '2000-01-01 00:00:00+00'::timestamp with time zone)",
+      "Shared Dirtied Blocks": 0,
+      "Local Hit Blocks": 0,
+      "Local Read Blocks": 0,
+      "Local Dirtied Blocks": 0,
+      "Local Written Blocks": 0,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0
+    },
+    "children": [
+      {
+        "id": "n2",
+        "type": "Index Scan",
+        "relation": {
+          "connectionId": "",
+          "database": null,
+          "schema": "public",
+          "name": "suite_big",
+          "kind": "table"
+        },
+        "detail": "(suite_big.id = 1)",
+        "estimatedRows": 1,
+        "actualRows": 0,
+        "loops": 0,
+        "startupCost": 0.29,
+        "totalCost": 8.31,
+        "actualTimeMs": 0,
+        "buffers": {
+          "hit": 0,
+          "read": 0,
+          "written": 0
+        },
+        "spilled": null,
+        "fullScan": false,
+        "extra": {
+          "Parent Relationship": "Outer",
+          "Async Capable": false,
+          "Scan Direction": "Forward",
+          "Index Name": "suite_big_pkey",
+          "Alias": "suite_big",
+          "Plan Width": 13,
+          "Actual Startup Time": 0,
+          "Index Cond": "(suite_big.id = 1)",
+          "Rows Removed by Index Recheck": 0,
+          "Shared Dirtied Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Dirtied Blocks": 0,
+          "Local Written Blocks": 0,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0
+        },
+        "children": []
+      }
+    ]
+  },
+  "planningMs": 0.102,
+  "executionMs": 0.015,
+  "highlights": [],
+  "truncated": false
+}

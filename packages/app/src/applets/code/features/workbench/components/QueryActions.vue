@@ -12,8 +12,8 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useShell } from '#app/shell/use-shell';
-import { canHandOff, explainState } from '../explain/handoff';
-import type { LensQuery } from '../lens';
+import { explainState, type LensQuery } from '#app/shared/lens';
+import { canHandOff } from '../explain/handoff';
 
 // A query's ⋯ menu (query-lens design §8): Explain and Open in the database applet, through their commands, and Copy SQL
 // and Copy values. Explain shows only for a statement with a plan and is off, with the reason, when the values can't be
@@ -47,6 +47,7 @@ async function copy(text: string, title: string): Promise<void> {
         variant="ghost"
         class="text-text-3 shrink-0"
         :aria-label="t('code.queries.actions', { n: query.index + 1 })"
+        :title="t('code.queries.actions', { n: query.index + 1 })"
         :data-testid="`${testId}.menu`"
       >
         <Ellipsis class="size-3.5" aria-hidden="true" />

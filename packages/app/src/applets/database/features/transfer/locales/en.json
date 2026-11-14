@@ -17,6 +17,11 @@
       "exportSeveral": "Export selected tables…"
     },
     "cancel": "Cancel",
+    "blocked": {
+      "starting": "Wait for the job to start",
+      "checkingTools": "Wait for the tool check to finish",
+      "toolNotReady": "Install {name} or set its path first"
+    },
     "path": {
       "browse": "Browse…",
       "placeholder": "/path/to/file"
@@ -49,6 +54,8 @@
       "file": "Save to",
       "directory": "Save into folder",
       "start": "Export",
+      "noFile": "Choose where to save the export first",
+      "noDirectory": "Choose a folder to export into first",
       "ndjson": "NDJSON has no options: one JSON object per line.",
       "committed": "This exports the rows as they were when the query ran, without the changes you saved since. Run the query again to include them.",
       "csv": {
@@ -107,6 +114,7 @@
       "estimate": "· about {rows} rows",
       "targetNew": "New table",
       "targetExisting": "Existing table",
+      "noTables": "This database has no tables to import into yet",
       "table": "Table",
       "newName": "Table name",
       "columns": "Columns of the new table",
@@ -116,18 +124,60 @@
       "skip": "Skip",
       "batchRows": "Rows per batch",
       "onError": "On a bad row",
-      "abort": "Stop and roll back",
+      "abort": "Stop and undo the whole import",
+      "abortKeep": "Stop (rows already imported stay)",
       "skipRows": "Skip the row",
       "skipNote": "Skipped rows are written to an .errors.csv file next to the CSV.",
       "nullText": "NULL as",
       "nullPlaceholder": "Nothing reads as NULL",
       "transaction": "In one transaction",
+      "noSavepoints": "{engine} has no savepoints, so bad rows can't be skipped inside one transaction. Import without a transaction, or stop at the first bad row.",
       "emptyAsNull": "Empty as NULL",
       "trim": "Trim spaces",
       "start": "Import",
+      "blocked": {
+        "busy": "Wait for this step to finish loading",
+        "file": "Choose a CSV file first",
+        "preview": "Wait for the preview to load",
+        "table": "Choose a table first",
+        "newName": "Name the new table first",
+        "newColumns": "Give every column a name and a type first",
+        "mapping": "Map at least one CSV column to a table column first",
+        "batchRows": "Set rows per batch to 1 or more"
+      },
       "review": {
         "title": "Review the import",
         "description": "The import runs these statements; rows go in batches of {rows}."
+      },
+      "page": {
+        "tab": "Import",
+        "titleInto": "Import into {table}",
+        "status": "Nothing is written until the last step",
+        "steps": "Steps",
+        "stage": {
+          "file": "Choose the file",
+          "match": "Match the columns",
+          "check": "Check and import"
+        },
+        "next": {
+          "match": "Next: match the columns",
+          "check": "Next: check"
+        },
+        "fileDone": "{file} · 1 row | {file} · {rows} rows",
+        "matchDone": "Into {table}",
+        "nothingYet": "Nothing is written until you import.",
+        "mapping": {
+          "inFile": "In the file",
+          "inTable": "In {table}",
+          "inTableNew": "In the new table",
+          "byName": "By name",
+          "chosen": "You chose",
+          "leftOut": "Left out",
+          "rows": "Rows to import",
+          "matched": "Columns matched",
+          "matchedValue": "{file} → {table}",
+          "leftOutColumns": "Columns left out"
+        }
       }
     },
     "target": {
@@ -150,7 +200,8 @@
       "title": "Run SQL file",
       "file": "SQL file",
       "stopOnError": "Stop at the first error",
-      "start": "Run"
+      "start": "Run",
+      "noFile": "Choose a SQL file first"
     },
     "settings": {
       "title": "Import and export"
@@ -163,6 +214,7 @@
       "setPath": "Set path…",
       "choose": "Choose {name}",
       "pathLabel": "Path to {name}",
+      "chooseConfirm": "Choose",
       "missing": "{name} was not found. Install it, or set its path above.",
       "missingWithNote": "{name} was not found. {note}",
       "unsuitable": "{name} was found, but it doesn't suit this server. {note}"
@@ -185,16 +237,24 @@
       "exclude": "Leave out these tables",
       "tablesPlaceholder": "orders, customers",
       "file": "Save to",
-      "start": "Back up"
+      "start": "Back up",
+      "noFile": "Choose where to save the backup first"
     },
     "restore": {
       "title": "Restore backup",
       "file": "Backup file",
       "method": "Run with",
-      "methodTool": "The client tool ({tool})",
-      "methodRunner": "The built-in SQL file runner",
-      "clean": "Drop objects first",
-      "createDatabase": "Create the database",
+      "methodTool": "With {tool} (needs it installed)",
+      "methodRunner": "With {brand} (drop and create options don't apply)",
+      "clean": "Delete existing tables and data first",
+      "cleanIn": "Delete existing tables and data in {database} first",
+      "createDatabase": "Create the database first",
+      "createDatabaseIn": "Create database {database} first",
+      "createNote": "Only when it doesn't exist yet; the restore fails if it does.",
+      "why": {
+        "customOnly": "Works only with custom-format (.dump) backups.",
+        "runner": "The drop and create options don't apply to the built-in runner."
+      },
       "stopOnError": "Stop at the first error",
       "summary": "Restores {file} into {connection}, database {database}.",
       "openSummary": "Opens {file} as a new connection; nothing is changed.",
@@ -207,6 +267,7 @@
       "reconnect": "Reconnect",
       "replaceConfirm": "Replace",
       "start": "Restore",
+      "noFile": "Choose a backup file first",
       "openStart": "Open",
       "sqliteInUse": "This database file is open, so it can't be replaced now. Close the connection first, or open the backup as a new connection."
     },
@@ -216,18 +277,23 @@
       "bytes": "bytes"
     },
     "toast": {
-      "ok": "{title}: done",
-      "error": "{title}: failed",
-      "cancelled": "{title}: cancelled"
+      "ok": "{title} finished",
+      "error": "{title} failed",
+      "cancelled": "{title} cancelled"
     },
     "jobs": {
       "title": "Jobs",
       "empty": "No imports, exports or backups yet.",
+      "emptyHelp": "Imports, exports and backups you start appear here, with their progress and log.",
+      "backup": "Back up this database…",
       "running": "{count} job running | {count} jobs running",
       "reveal": "Reveal in folder",
       "showLog": "Show log",
       "hideLog": "Hide log",
       "clear": "Clear finished",
+      "stop": "Stop job",
+      "stopHelp": "Stops the job. An import in one transaction is rolled back, so nothing it wrote stays; otherwise what it already wrote stays.",
+      "stopping": "The job is already stopping",
       "cancelFailed": "Couldn't cancel the job",
       "progress": "{processed} of {total} {unit}",
       "progressOpen": "{processed} {unit}",

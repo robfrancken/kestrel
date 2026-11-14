@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { method, VoidResult } from '#contracts/catalog';
+import { MAX_RUNTIMES } from '#contracts/runtimes';
 import {
   CodeScratchpadDraftSchema,
   CodeScratchpadListSchema,
@@ -18,6 +19,7 @@ import {
 } from './history';
 import { CodeRunLevelSchema, CodeScratchpadRefSchema } from './levels';
 import { CodeLintFindingSchema } from './lint';
+import { CodePhpRuntimeSchema } from './runtimes';
 import { CodeInlineParamsSchema, CodeInlineResultSchema } from './queries';
 import { CodeEnvironmentInfoSchema, CodeEnvironmentSettingsSchema, CodeRunTargetSchema } from './targets';
 
@@ -129,6 +131,13 @@ export const CODE_METHODS = {
       laravel: z.boolean(),
       dockerServices: z.array(z.string()),
     }),
+    '8.2',
+  ),
+  // 2.77.0: the PHP runtimes the core finds, for code.phpBinary's picker, each with whether it can run code (Lerd's
+  // wrapper can; it never serves). `refresh` looks again instead of answering from the core's cache.
+  'code.runtimes': method(
+    z.strictObject({ refresh: z.boolean().optional() }),
+    z.object({ php: z.array(CodePhpRuntimeSchema).max(MAX_RUNTIMES) }),
     '8.2',
   ),
   // From Composer's classmap and PSR-4 folders; local Projects only.

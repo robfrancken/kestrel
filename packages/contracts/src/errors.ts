@@ -40,7 +40,13 @@ export type SuiteErrorCode =
   | 'THEME_EXISTS'
   | 'THEME_INVALID'
   | 'EGRESS_DENIED'
-  | 'PREVIEW_REQUIRED';
+  | 'PREVIEW_REQUIRED'
+  | 'ACCOUNT_REQUIRED'
+  | 'REMOTE_FORBIDDEN'
+  | 'RATE_LIMITED'
+  | 'REVIEW_STALE'
+  | 'DEPLOY_LOCKED'
+  | 'DEPLOY_TARGET_INVALID';
 
 export interface SuiteError {
   code: SuiteErrorCode;
@@ -53,6 +59,8 @@ export interface SuiteError {
   data?: Record<string, unknown>; // structured extras, e.g. { executedStatements: 2 }
 }
 
+// 2.49.0 (error-data.ts): CONNECTION_REFUSED, CONNECTION_TIMEOUT and SSH_CONNECT_FAILED may carry data:
+// ConnectionErrorData (host, port); TOOL_NOT_FOUND may carry data: ToolNotFoundData (tool).
 export const SUITE_ERROR_CODES = [
   'INVALID_INPUT',
   'NOT_FOUND',
@@ -94,9 +102,21 @@ export const SUITE_ERROR_CODES = [
   'THEME_INVALID',
   // Suite principles and shell design §3.2 and §4.4. EGRESS_DENIED carries data: EgressDeniedData
   // (EgressDeniedDataSchema, egress.ts); PREVIEW_REQUIRED carries data: PreviewRequiredData
-  // (PreviewRequiredDataSchema, protection.ts).
+  // (PreviewRequiredDataSchema, protection.ts), except from review.submit.post, whose sign-off has no risk class:
+  // SignOffPreviewRequiredData (SignOffPreviewRequiredDataSchema, applets/review/submit.ts).
   'EGRESS_DENIED',
   'PREVIEW_REQUIRED',
+  // Review design §3.6. The first three are worded for any code host (accounts.ts): ACCOUNT_REQUIRED carries
+  // AccountRequiredData, REMOTE_FORBIDDEN RemoteForbiddenData, RATE_LIMITED RateLimitedData; REVIEW_STALE carries
+  // ReviewStaleData (applets/review/submit.ts).
+  'ACCOUNT_REQUIRED',
+  'REMOTE_FORBIDDEN',
+  'RATE_LIMITED',
+  'REVIEW_STALE',
+  // Deploy applet design §3.8. DEPLOY_LOCKED carries data: DeployLockedData; DEPLOY_TARGET_INVALID carries data:
+  // DeployTargetInvalidData (both in applets/deploy/targets.ts).
+  'DEPLOY_LOCKED',
+  'DEPLOY_TARGET_INVALID',
 ] as const satisfies readonly SuiteErrorCode[];
 
 export const SuiteErrorCodeSchema = z.enum(SUITE_ERROR_CODES);

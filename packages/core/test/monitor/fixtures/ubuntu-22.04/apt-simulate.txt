@@ -1,0 +1,104 @@
+NOTE: This is only a simulation!
+      apt-get needs root privileges for real execution.
+      Keep also in mind that locking is deactivated,
+      so don't depend on the relevance to the real current situation!
+Reading package lists...
+Building dependency tree...
+Reading state information...
+Calculating upgrade...
+The following packages will be REMOVED:
+  libgl1-amber-dri
+The following NEW packages will be installed:
+  linux-headers-5.15.0-164 linux-headers-5.15.0-164-generic
+  linux-image-5.15.0-164-generic linux-modules-5.15.0-164-generic
+  mesa-libgallium
+The following upgrades have been deferred due to phasing:
+  python3-update-manager update-manager-core
+The following packages will be upgraded:
+  cloud-init libc-bin libc6 libgl1-mesa-dri libglapi-mesa libglx-mesa0
+  libnss-systemd libpam-systemd libssl3 libsystemd0 libudev1 linux-generic
+  linux-headers-generic linux-image-generic locales mysql-client-8.0
+  mysql-client-core-8.0 mysql-server-8.0 mysql-server-core-8.0 nginx
+  nginx-common nginx-core openssl php8.1-cli php8.1-common php8.1-fpm
+  php8.1-mysql php8.1-opcache php8.1-readline systemd systemd-sysv
+  systemd-timesyncd tzdata udev
+34 upgraded, 5 newly installed, 1 to remove and 2 not upgraded.
+Inst locales [2.35-0ubuntu3.11] (2.35-0ubuntu3.12 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [all]) []
+Inst libc6 [2.35-0ubuntu3.11] (2.35-0ubuntu3.12 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64]) [libc-bin:amd64 ]
+Conf libc6 (2.35-0ubuntu3.12 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Inst libc-bin [2.35-0ubuntu3.11] (2.35-0ubuntu3.12 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Conf libc-bin (2.35-0ubuntu3.12 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Inst libsystemd0 [249.11-0ubuntu3.16] (249.11-0ubuntu3.17 Ubuntu:22.04/jammy-updates [amd64])
+Conf libsystemd0 (249.11-0ubuntu3.17 Ubuntu:22.04/jammy-updates [amd64])
+Inst libnss-systemd [249.11-0ubuntu3.16] (249.11-0ubuntu3.17 Ubuntu:22.04/jammy-updates [amd64]) []
+Inst systemd-timesyncd [249.11-0ubuntu3.16] (249.11-0ubuntu3.17 Ubuntu:22.04/jammy-updates [amd64]) []
+Inst systemd-sysv [249.11-0ubuntu3.16] (249.11-0ubuntu3.17 Ubuntu:22.04/jammy-updates [amd64]) []
+Inst libpam-systemd [249.11-0ubuntu3.16] (249.11-0ubuntu3.17 Ubuntu:22.04/jammy-updates [amd64]) []
+Inst systemd [249.11-0ubuntu3.16] (249.11-0ubuntu3.17 Ubuntu:22.04/jammy-updates [amd64]) [udev:amd64 ]
+Inst udev [249.11-0ubuntu3.16] (249.11-0ubuntu3.17 Ubuntu:22.04/jammy-updates [amd64])
+Inst libudev1 [249.11-0ubuntu3.16] (249.11-0ubuntu3.17 Ubuntu:22.04/jammy-updates [amd64])
+Conf libudev1 (249.11-0ubuntu3.17 Ubuntu:22.04/jammy-updates [amd64])
+Inst libssl3 [3.0.2-0ubuntu1.20] (3.0.2-0ubuntu1.21 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Conf libssl3 (3.0.2-0ubuntu1.21 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Inst tzdata [2025b-0ubuntu0.22.04.1] (2026a-0ubuntu0.22.04 Ubuntu:22.04/jammy-updates [all])
+Inst cloud-init [25.2-0ubuntu1~22.04.1] (25.3-0ubuntu1~22.04.1 Ubuntu:22.04/jammy-updates [all])
+Remv libgl1-amber-dri [21.3.7-0ubuntu1]
+Inst libglapi-mesa [23.2.1-1ubuntu3.1~22.04.3] (24.2.8-1ubuntu1~22.04.1 Ubuntu:22.04/jammy-updates [amd64]) []
+Inst libgl1-mesa-dri [23.2.1-1ubuntu3.1~22.04.3] (24.2.8-1ubuntu1~22.04.1 Ubuntu:22.04/jammy-updates [amd64])
+Inst libglx-mesa0 [23.2.1-1ubuntu3.1~22.04.3] (24.2.8-1ubuntu1~22.04.1 Ubuntu:22.04/jammy-updates [amd64])
+Inst mesa-libgallium (24.2.8-1ubuntu1~22.04.1 Ubuntu:22.04/jammy-updates [amd64])
+Inst linux-modules-5.15.0-164-generic (5.15.0-164.174 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Inst linux-image-5.15.0-164-generic (5.15.0-164.174 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Inst linux-generic [5.15.0.163.158] (5.15.0.164.159 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64]) []
+Inst linux-image-generic [5.15.0.163.158] (5.15.0.164.159 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64]) []
+Inst linux-headers-5.15.0-164 (5.15.0-164.174 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [all])
+Inst linux-headers-5.15.0-164-generic (5.15.0-164.174 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Inst linux-headers-generic [5.15.0.163.158] (5.15.0.164.159 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Inst mysql-client-core-8.0 [8.0.43-0ubuntu0.22.04.2] (8.0.44-0ubuntu0.22.04.1 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Inst mysql-client-8.0 [8.0.43-0ubuntu0.22.04.2] (8.0.44-0ubuntu0.22.04.1 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Inst mysql-server-core-8.0 [8.0.43-0ubuntu0.22.04.2] (8.0.44-0ubuntu0.22.04.1 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Inst mysql-server-8.0 [8.0.43-0ubuntu0.22.04.2] (8.0.44-0ubuntu0.22.04.1 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Inst nginx-common [1.18.0-6ubuntu14.7] (1.18.0-6ubuntu14.8 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [all])
+Inst nginx-core [1.18.0-6ubuntu14.7] (1.18.0-6ubuntu14.8 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Inst nginx [1.18.0-6ubuntu14.7] (1.18.0-6ubuntu14.8 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Inst openssl [3.0.2-0ubuntu1.20] (3.0.2-0ubuntu1.21 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Inst php8.1-common [8.1.2-1ubuntu2.22] (8.1.2-1ubuntu2.23 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Inst php8.1-cli [8.1.2-1ubuntu2.22] (8.1.2-1ubuntu2.23 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Inst php8.1-fpm [8.1.2-1ubuntu2.22] (8.1.2-1ubuntu2.23 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Inst php8.1-mysql [8.1.2-1ubuntu2.22] (8.1.2-1ubuntu2.23 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Inst php8.1-opcache [8.1.2-1ubuntu2.22] (8.1.2-1ubuntu2.23 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Inst php8.1-readline [8.1.2-1ubuntu2.22] (8.1.2-1ubuntu2.23 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Conf systemd (249.11-0ubuntu3.17 Ubuntu:22.04/jammy-updates [amd64])
+Conf udev (249.11-0ubuntu3.17 Ubuntu:22.04/jammy-updates [amd64])
+Conf libnss-systemd (249.11-0ubuntu3.17 Ubuntu:22.04/jammy-updates [amd64])
+Conf systemd-timesyncd (249.11-0ubuntu3.17 Ubuntu:22.04/jammy-updates [amd64])
+Conf systemd-sysv (249.11-0ubuntu3.17 Ubuntu:22.04/jammy-updates [amd64])
+Conf libpam-systemd (249.11-0ubuntu3.17 Ubuntu:22.04/jammy-updates [amd64])
+Conf locales (2.35-0ubuntu3.12 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [all])
+Conf tzdata (2026a-0ubuntu0.22.04 Ubuntu:22.04/jammy-updates [all])
+Conf cloud-init (25.3-0ubuntu1~22.04.1 Ubuntu:22.04/jammy-updates [all])
+Conf libglapi-mesa (24.2.8-1ubuntu1~22.04.1 Ubuntu:22.04/jammy-updates [amd64])
+Conf mesa-libgallium (24.2.8-1ubuntu1~22.04.1 Ubuntu:22.04/jammy-updates [amd64])
+Conf libgl1-mesa-dri (24.2.8-1ubuntu1~22.04.1 Ubuntu:22.04/jammy-updates [amd64])
+Conf libglx-mesa0 (24.2.8-1ubuntu1~22.04.1 Ubuntu:22.04/jammy-updates [amd64])
+Conf linux-modules-5.15.0-164-generic (5.15.0-164.174 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Conf linux-image-5.15.0-164-generic (5.15.0-164.174 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Conf linux-image-generic (5.15.0.164.159 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Conf linux-headers-5.15.0-164 (5.15.0-164.174 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [all])
+Conf linux-headers-5.15.0-164-generic (5.15.0-164.174 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Conf linux-headers-generic (5.15.0.164.159 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Conf linux-generic (5.15.0.164.159 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Conf mysql-client-core-8.0 (8.0.44-0ubuntu0.22.04.1 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Conf mysql-client-8.0 (8.0.44-0ubuntu0.22.04.1 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Conf mysql-server-core-8.0 (8.0.44-0ubuntu0.22.04.1 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Conf mysql-server-8.0 (8.0.44-0ubuntu0.22.04.1 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Conf nginx-common (1.18.0-6ubuntu14.8 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [all])
+Conf nginx-core (1.18.0-6ubuntu14.8 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Conf nginx (1.18.0-6ubuntu14.8 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Conf openssl (3.0.2-0ubuntu1.21 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Conf php8.1-common (8.1.2-1ubuntu2.23 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Conf php8.1-cli (8.1.2-1ubuntu2.23 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Conf php8.1-fpm (8.1.2-1ubuntu2.23 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Conf php8.1-mysql (8.1.2-1ubuntu2.23 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Conf php8.1-opcache (8.1.2-1ubuntu2.23 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])
+Conf php8.1-readline (8.1.2-1ubuntu2.23 Ubuntu:22.04/jammy-updates, Ubuntu:22.04/jammy-security [amd64])

@@ -12,6 +12,7 @@ import {
   watchRequests,
   type TestApp,
 } from './helpers';
+import { inert, off, reasonOf } from '#app/shell/__tests__/tooltip';
 
 // WP 1.11 scope item 2 (SSH): hops added, removed and reordered, ssh-config aliases, the summary line.
 
@@ -47,6 +48,47 @@ describe('SSH hops', () => {
     await click('connections.form.ssh.0.keyFile.browse');
     expect(openFile).toHaveBeenCalledWith(expect.objectContaining({ grant: 'key' }));
     expect(input('connections.form.ssh.0.keyFile').value).toBe('/keys/id_work');
+  });
+
+  it('says why moving a hop is disabled, and why Add hop is once there are five', async () => {
+    app = await mountConnections();
+    await newPostgres();
+    await click('connections.form.ssh.enabled');
+    // One hop: it can move neither way.
+    expect(reasonOf('connections.form.ssh.0.up')).toBe('This is already the first hop');
+    expect(reasonOf('connections.form.ssh.0.down')).toBe('This is already the last hop');
+    await click('connections.form.ssh.add');
+    expect(reasonOf('connections.form.ssh.0.down')).toBeNull();
+    expect(inert('connections.form.ssh.0.down')).toBe(false);
+    expect(reasonOf('connections.form.ssh.1.down')).toBe('This is already the last hop');
+
+    expect(byTestId('connections.form.ssh.add.reason')).toBeNull();
+    for (let n = 2; n < 5; n++) await click('connections.form.ssh.add');
+    expect(inert('connections.form.ssh.add')).toBe(true);
+    expect(byTestId('connections.form.ssh.add.reason')?.textContent?.trim()).toBe(
+      'A connection can go through at most 5 hops',
+    );
+  });
+
+  it('keeps Add hop focusable and inert at five hops, and announces why (disabledReason)', async () => {
+    app = await mountConnections();
+    await newPostgres();
+    await click('connections.form.ssh.enabled');
+    for (let n = 1; n < 5; n++) await click('connections.form.ssh.add');
+    const hops = (): number =>
+      document.querySelectorAll('[data-testid$=".up"][data-testid^="connections.form.ssh."]').length;
+    expect(hops()).toBe(5);
+    const add = byTestId('connections.form.ssh.add') as HTMLButtonElement;
+    expect(add.hasAttribute('disabled')).toBe(false);
+    expect(add.getAttribute('aria-disabled')).toBe('true');
+    add.focus();
+    expect(document.activeElement).toBe(add);
+    add.click();
+    add.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    add.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+    await settle();
+    expect(hops()).toBe(5);
+    expect(reasonOf('connections.form.ssh.add')).toBe('A connection can go through at most 5 hops');
   });
 
   it('adds hops, autocompletes aliases from ssh.configHosts, and summarises the route', async () => {
@@ -104,19 +146,19 @@ describe('SSH hops', () => {
     await newPostgres();
     await click('connections.form.ssh.enabled');
     for (let i = 0; i < 4; i++) await click('connections.form.ssh.add');
-    expect(input('connections.form.ssh.add').disabled).toBe(true);
+    expect(inert('connections.form.ssh.add')).toBe(true);
   });
 
   it('needs a host or alias on every hop', async () => {
     app = await mountConnections();
     await newPostgres();
     await click('connections.form.ssh.enabled');
-    expect(input('connections.form.save').disabled).toBe(true);
+    expect(off('connections.form.save')).toBe(true);
     expect(byTestId('connections.form.error.ssh.0.host')).toBeNull();
     await type(input('connections.form.ssh.0.host'), '');
     expect(byTestId('connections.form.error.ssh.0.host')).not.toBeNull();
     await type(input('connections.form.ssh.0.host'), 'bastion');
-    expect(input('connections.form.save').disabled).toBe(false);
+    expect(off('connections.form.save')).toBe(false);
   });
 
   it("shows a saved connection's hops and their per-hop secrets", async () => {

@@ -1,0 +1,31 @@
+Result=success
+NRestarts=0
+MemoryCurrent=7852032
+Id=nginx.service
+ActiveState=active
+SubState=running
+ActiveEnterTimestamp=Wed 2026-11-11 16:03:12 CET
+
+Result=success
+NRestarts=2
+MemoryCurrent=131620864
+Id=php-fpm.service
+ActiveState=active
+SubState=running
+ActiveEnterTimestamp=Fri 2026-11-13 19:44:02 CET
+
+Result=success
+NRestarts=0
+MemoryCurrent=3424256
+Id=sshd.service
+ActiveState=active
+SubState=running
+ActiveEnterTimestamp=Wed 2026-11-11 16:03:09 CET
+
+Result=exit-code
+NRestarts=0
+MemoryCurrent=[not set]
+Id=suite-backup-shop.service
+ActiveState=failed
+SubState=failed
+ActiveEnterTimestamp=

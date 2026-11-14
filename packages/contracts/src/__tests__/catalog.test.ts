@@ -27,6 +27,7 @@ const SPEC_METHODS = [
   'connections.list',
   'connections.get',
   'connections.save',
+  'connections.fromEnv',
   'connections.delete',
   'connections.duplicate',
   'connections.move',
@@ -34,6 +35,11 @@ const SPEC_METHODS = [
   'connections.exportFile',
   'connections.importFile',
   'connections.test',
+  'connections.cloud.tools',
+  'connections.cloud.awsProfiles',
+  'connections.cloud.kubeContexts',
+  'connections.cloud.kubeNamespaces',
+  'connections.cloud.kubeTargets',
   'connections.open',
   'connections.close',
   'connections.state',
@@ -142,6 +148,8 @@ const SPEC_METHODS = [
   'code.run',
   'code.cancel',
   'code.detect',
+  // 2.77.0: the PHP picker's runtimes, Lerd's wrapper among them.
+  'code.runtimes',
   'code.classNames',
   // Query-lens design §7
   'code.apply',
@@ -166,6 +174,337 @@ const SPEC_METHODS = [
   'sqlFiles.write',
   'sqlFiles.stat',
   'sqlFiles.forget',
+  // WP 4.1 for WPs 5.9–5.12: Visual EXPLAIN, server activity, users and privileges, schema diff
+  'explain.plan',
+  'explain.export',
+  'explain.running',
+  'activity.list',
+  'activity.locks',
+  'activity.kill',
+  'activity.status',
+  'activity.variables',
+  'users.list',
+  'users.privileges',
+  'users.preview',
+  'users.apply',
+  'diff.compare',
+  'diff.script',
+  'diff.apply',
+  // WP 5.13: snippet files
+  'snippets.readFile',
+  'snippets.writeFile',
+  // WP 5.8: ER diagrams
+  'schema.tables',
+  'diagram.export',
+  // WP 5.15: charts from results
+  'chart.data',
+  'chart.export',
+  // Local sites design §4.2 and §9.2 (WP 13.1)
+  'sites.list',
+  'sites.get',
+  'sites.detect',
+  'sites.create',
+  'sites.update',
+  'sites.remove',
+  'sites.start',
+  'sites.restart',
+  'sites.stop',
+  'sites.logs.read',
+  'sites.logs.follow',
+  'sites.logs.unfollow',
+  'sites.logs.clear',
+  'sites.runtimes',
+  'sites.checks',
+  'sites.branches.plan',
+  'sites.branches.apply',
+  'sites.branches.cancel',
+  'sites.images.plan',
+  'sites.images.apply',
+  'sites.images.cancel',
+  'sites.branches.get',
+  'sites.branches.refs', // beyond spec §9.1: the Run branch dialog's suggestions (2.21.0)
+  // Local sites design §4.3, §8 and §10 (WP 13.6, 2.28.0)
+  'sites.recipe.get',
+  'sites.recipe.suggest',
+  'sites.recipe.save',
+  'sites.services.list',
+  'sites.services.start',
+  'sites.services.stop',
+  'sites.services.add',
+  'sites.services.logs',
+  'sites.fixCheck',
+  // Local sites Phase 3 (plan §5, 2.32.0)
+  'sites.managed.list',
+  'sites.managed.install',
+  'sites.managed.cancel',
+  'sites.managed.remove',
+  'sites.system.list',
+  'sites.system.preview',
+  'sites.system.apply',
+  'sites.system.undo',
+  'sites.system.check',
+  'sites.native.list',
+  'sites.native.start',
+  'sites.native.stop',
+  'sites.native.logs',
+  'sites.native.remove',
+  'sites.native.entities.list', // B8 (2.76.0): an S3 service's buckets
+  'sites.native.entities.create',
+  'sites.native.entities.empty',
+  'sites.native.entities.remove',
+  'sites.services.copyEnv', // B8 (2.78.0): .env lines with a hidden value, through main's clipboard
+  'sites.shares.tools',
+  'sites.shares.start',
+  'sites.shares.stop',
+  'sites.shares.setToken',
+  'sites.shares.link',
+  'sites.parity',
+  'sites.branches.worktrees',
+  'sites.branches.adopt',
+  // Review design §3.6 (WP 14.1): the shared accounts.* namespace and the review applet's
+  'accounts.list',
+  'accounts.signIn.start',
+  'accounts.signIn.cancel',
+  'accounts.addToken',
+  'accounts.test',
+  'accounts.remove',
+  'review.repositories.resolve',
+  'review.repositories.list',
+  'review.pulls.list',
+  'review.pulls.get',
+  'review.checklists.list',
+  'review.sessions.list',
+  'review.sessions.get',
+  'review.sessions.remove',
+  'review.sessions.start',
+  'review.sessions.update',
+  'review.sessions.setStep',
+  'review.submit.preview',
+  'review.submit.post',
+  'review.sessions.compare',
+  'review.sessions.updateHead',
+  // Review Phase 3 plan §3.2.4 (2.71.0)
+  'review.steps.suggest',
+  // Review Phase 3 plan §3.5 (2.74.0)
+  'review.images.forSession',
+  'review.withdraw.preview',
+  'review.withdraw.post',
+  'review.pulls.toTest',
+  'review.evidence.add',
+  'review.evidence.list',
+  'review.evidence.get',
+  'review.evidence.remove',
+  'review.evidence.export',
+  'review.preflight',
+  'review.approvals.forCommit',
+  // Review Phase 3 plan §6.3 and §6.4 (2.33.0)
+  'review.explore.timer',
+  'review.explore.preview',
+  'review.explore.post',
+  'review.notes.list',
+  'review.notes.add',
+  'review.notes.update',
+  'review.notes.remove',
+  'review.browser.open',
+  'review.browser.navigate',
+  'review.browser.allow',
+  'review.browser.hosts',
+  'review.browser.forget',
+  'review.browser.capture',
+  'review.browser.overlay',
+  'review.browser.close',
+  'review.browser.list',
+  // Review Phase 3 plan §3.6 (2.65.0)
+  'review.browser.personas',
+  'review.browser.sync',
+  'review.captures.list',
+  'review.captures.get',
+  'review.captures.remove',
+  'review.findings.create',
+  'review.findings.list',
+  'review.findings.get',
+  'review.findings.remove',
+  'review.findings.preview',
+  'review.findings.post',
+  'review.findings.tracking',
+  'review.findings.track',
+  'review.findings.stepStarted',
+  // Deploy applet design §3.8
+  'deploy.recipe.get',
+  'deploy.recipe.suggest',
+  'deploy.recipe.save',
+  'deploy.recipe.approve',
+  'deploy.targets.list',
+  'deploy.inspect',
+  'deploy.start',
+  'deploy.rollback',
+  'deploy.approve',
+  'deploy.refreshPlan',
+  'deploy.cancel',
+  'deploy.runs.list',
+  'deploy.runs.get',
+  'deploy.runs.watch',
+  'deploy.runs.unwatch',
+  'deploy.runs.log',
+  'deploy.releases.list',
+  'deploy.pending',
+  'deploy.lock.break',
+  // Deploy Phase 2 (deploy Phase 2 plan §5, 2.29.0): recent runs, the .env keys and deploy key, the Server page.
+  'deploy.runs.recent',
+  'deploy.env.keys',
+  'deploy.env.set',
+  'deploy.env.changedSince',
+  'deploy.repoKey.get',
+  'deploy.repoKey.create',
+  'deploy.repoKey.trustHost',
+  'deploy.servers.probe',
+  'deploy.servers.state',
+  'deploy.changes.plan',
+  'deploy.changes.apply',
+  'deploy.changes.discard',
+  'deploy.jobs.list',
+  'deploy.jobs.get',
+  'deploy.jobs.watch',
+  'deploy.jobs.unwatch',
+  'deploy.jobs.cancel',
+  'deploy.jobs.log',
+  // Deploy Phase 3 (deploy Phase 3 plan §5, 2.31.0): provisioning.
+  'deploy.provision.check',
+  'deploy.provision.plan',
+  'deploy.provision.apply',
+  'deploy.provision.discard',
+  'deploy.provision.get',
+  'deploy.provision.list',
+  'deploy.provision.cancel',
+  'deploy.provision.resume',
+  // Deploy Phase 4 (deploy Phase 4 plan §5, 2.36.0): smoke checks, logs, the audit, timers and push-to-deploy.
+  'deploy.smoke.run',
+  'deploy.smoke.get',
+  'deploy.smoke.list',
+  'deploy.logs.sources',
+  'deploy.logs.read',
+  'deploy.logs.follow',
+  'deploy.logs.unfollow',
+  'deploy.audit.run',
+  'deploy.audit.last',
+  'deploy.backups.list',
+  'deploy.backups.download',
+  'deploy.heartbeats.list',
+  'deploy.heartbeats.setUrl',
+  'deploy.ci.status',
+  'deploy.ci.plan',
+  'deploy.ci.apply',
+  'deploy.ci.discard',
+  'deploy.ci.writeWorkflow',
+  // Monitor applet design §4.13 (WP 16.1, 2.58.0): Phase 1.
+  'monitor.servers.list',
+  'monitor.servers.watch',
+  'monitor.servers.unwatch',
+  'monitor.servers.setLogin',
+  'monitor.servers.get',
+  'monitor.servers.focus',
+  'monitor.servers.unfocus',
+  'monitor.servers.mute',
+  'monitor.servers.deleteData',
+  'monitor.servers.check',
+  'monitor.health.series',
+  'monitor.services.list',
+  'monitor.services.pin',
+  'monitor.logs.sources',
+  'monitor.logs.setSource',
+  'monitor.logs.addSource',
+  'monitor.logs.removeSource',
+  'monitor.logs.search',
+  'monitor.logs.live',
+  'monitor.errors.list',
+  'monitor.errors.get',
+  'monitor.errors.setStatus',
+  'monitor.updates.get',
+  'monitor.alerts.list',
+  'monitor.alerts.snooze',
+  'monitor.rules.setForServer',
+  // Monitor applet design §4.13 Phase 2 (2.59.0).
+  'monitor.feeds.status',
+  'monitor.feeds.refresh',
+  'monitor.scans.run',
+  'monitor.scans.get',
+  'monitor.scans.list',
+  'monitor.inventory.list',
+  'monitor.vulns.list',
+  'monitor.vulns.get',
+  'monitor.vulns.ignore',
+  'monitor.vulns.unignore',
+  'monitor.hardening.list',
+  'monitor.certificates.list',
+  'monitor.eol.list',
+  // Monitor applet design §4.13 Phase 3 (2.61.0).
+  'monitor.updates.plan',
+  'monitor.updates.apply',
+  'monitor.reboot.plan',
+  'monitor.reboot.apply',
+  'monitor.reboot.cancel',
+  'monitor.reboot.get',
+  'monitor.restart.plan',
+  'monitor.restart.apply',
+  'monitor.watcher.get',
+  'monitor.watcher.plan',
+  'monitor.watcher.remove',
+  'monitor.watcher.apply',
+  'monitor.channels.setWebhook',
+  'monitor.channels.setEmail',
+  'monitor.channels.clear',
+  // Server observability (2.64.0).
+  'monitor.sites.list',
+  // Capture and snapshot design §8.2 and §16.2 (2.34.0): the shared capture.* and snapshots.* namespaces.
+  'capture.requests.list',
+  'capture.requests.get',
+  'capture.requests.clear',
+  'capture.mode.get',
+  'capture.mode.set',
+  'capture.export',
+  'snapshots.list',
+  'snapshots.plan',
+  'snapshots.apply',
+  'snapshots.diff.get',
+  // WP 5.18 (2.39.0, 02 §5.ap): the suite MCP server's settings and status.
+  'mcp.status',
+  'mcp.setEnabled',
+  'mcp.access.list',
+  'mcp.access.set',
+  'mcp.sources.set',
+  'mcp.rotateToken',
+  'mcp.snippets',
+  'mcp.activity.list',
+  // WPs 5.16 and 5.17 (2.42.0, 02 §5.as): AI providers, each connection's opt-in, the context and completions.
+  'ai.status',
+  'ai.setEnabled',
+  'ai.providers.save',
+  'ai.providers.remove',
+  'ai.providers.setKey',
+  'ai.providers.setDefault',
+  'ai.providers.test',
+  'ai.providers.models',
+  'ai.access.list',
+  'ai.access.set',
+  'ai.context',
+  'ai.complete',
+  'ai.cancel',
+  // WP 5.20 (2.47.0).
+  'sync.status',
+  'sync.configure',
+  'sync.disable',
+  'sync.now',
+  'sync.setPassphrase',
+  'sync.items',
+  'sync.resolve',
+  // WP 5.2 (2.48.0).
+  'plugins.index',
+  'plugins.installed',
+  'plugins.install',
+  'plugins.installFile',
+  'plugins.cancelInstall',
+  'plugins.rollback',
+  'plugins.uninstall',
 ];
 
 const BROADCAST = [
@@ -179,11 +518,42 @@ const BROADCAST = [
   'themes.changed',
   'timeline.appended',
   'notification.posted',
+  'sites.changed',
+  'sites.state',
+  'sites.managed.progress',
+  'sites.system.changed',
+  'sites.native.changed',
+  'accounts.changed',
+  'review.sessions.changed',
+  'review.findings.changed',
+  'deploy.run.changed',
+  'deploy.job.changed',
+  'deploy.provision.changed',
+  'deploy.smoke.changed',
+  // Monitor applet design §4.13 (2.58.0).
+  'monitor.server.changed',
+  'monitor.errors.changed',
+  'monitor.alert.changed',
+  'monitor.scan.changed',
+  'monitor.reboot.changed',
+  'capture.requests.added',
+  'snapshots.changed',
+  'mcp.changed',
+  'mcp.activity',
+  'ai.changed',
+  // WP 5.20 (2.47.0).
+  'sync.changed',
+  'connections.changed',
+  'savedQueries.changed',
+  // WP 5.2 (2.48.0).
+  'plugins.changed',
+  'plugins.progress',
 ];
 const ORIGIN_ROUTED = [
   'prompt.request',
   'prompt.cancelled',
   'query.statementStarted',
+  'query.statementProgress',
   'query.resultOpened',
   'query.resultProgress',
   'query.statementFinished',
@@ -192,12 +562,28 @@ const ORIGIN_ROUTED = [
   'job.finished',
   'code.run.event',
   'code.run.finished',
+  'sites.log',
+  'sites.branches.progress',
+  'sites.branches.finished',
+  'sites.images.progress',
+  'sites.images.finished',
+  'accounts.signIn.changed',
+  'review.browser.changed',
+  'deploy.run.output',
+  'deploy.run.step',
+  'deploy.job.step',
+  'deploy.job.output',
+  'deploy.logs.lines',
+  'monitor.health.sample',
+  'monitor.logs.appended',
+  'ai.delta',
+  'ai.finished',
 ];
 
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(142);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(455);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
@@ -213,8 +599,17 @@ describe('RPC catalog (spec 02 §5)', () => {
   it('has the main-process methods', () => {
     expect(Object.keys(MAIN_METHODS).sort()).toEqual([
       'main.confirmCommand',
+      'main.confirmPlugin',
       'main.confirmProgram',
+      'main.copySecret',
       'main.egress.ledger',
+      'main.reviewWindow.allow',
+      'main.reviewWindow.capture',
+      'main.reviewWindow.close',
+      'main.reviewWindow.navigate',
+      'main.reviewWindow.open',
+      'main.reviewWindow.overlay',
+      'main.reviewWindow.sync',
       'main.secrets.decrypt',
       'main.secrets.encrypt',
       'main.secrets.status',
@@ -266,6 +661,46 @@ describe('RPC catalog (spec 02 §5)', () => {
     ).toEqual(['11.4', '11.4', '11.4', '11.4', '11.4']);
   });
 
+  it('gives review Phase 2 to WPs 14.9–14.13 (review Phase 2 plan §6)', () => {
+    const impl = (names: (keyof typeof CORE_METHODS)[]) => names.map((name) => CORE_METHODS[name].impl);
+    expect(
+      impl([
+        'review.sessions.compare',
+        'review.sessions.updateHead',
+        'review.withdraw.preview',
+        'review.withdraw.post',
+      ]),
+    ).toEqual(['14.9', '14.9', '14.9', '14.9']);
+    expect(
+      impl([
+        'review.evidence.add',
+        'review.evidence.list',
+        'review.evidence.get',
+        'review.evidence.remove',
+        'review.evidence.export',
+      ]),
+    ).toEqual(['14.10', '14.10', '14.10', '14.10', '14.10']);
+    expect(impl(['review.preflight', 'review.approvals.forCommit', 'review.pulls.toTest'])).toEqual([
+      '14.11',
+      '14.12',
+      '14.13',
+    ]);
+  });
+
+  it('gives review Phase 3 to WPs 14.15, 14.16 and 14.17 (review Phase 3 plan §6)', () => {
+    const names = Object.keys(CORE_METHODS) as (keyof typeof CORE_METHODS)[];
+    const impl = (prefix: string) =>
+      new Set(names.filter((name) => name.startsWith(prefix)).map((name) => CORE_METHODS[name].impl));
+    expect(impl('review.browser.')).toEqual(new Set(['14.15', '14.16']));
+    expect([CORE_METHODS['review.browser.personas'].impl, CORE_METHODS['review.browser.sync'].impl]).toEqual([
+      '14.16',
+      '14.16',
+    ]);
+    expect(impl('review.captures.')).toEqual(new Set(['14.15']));
+    expect(impl('review.explore.')).toEqual(new Set(['14.17']));
+    expect(impl('review.notes.')).toEqual(new Set(['14.17']));
+  });
+
   it('asks main to confirm a pre-connect command, owned by WP 10.5 (database 1.x §7, amendment 2)', () => {
     const confirm = MAIN_METHODS['main.confirmCommand'];
     expect(confirm.impl).toBe('10.5');
@@ -304,7 +739,7 @@ describe('RPC catalog (spec 02 §5)', () => {
       args: [],
     };
     expect(confirm.params.parse(params)).toEqual(params);
-    for (const use of ['restoreTool', 'php', 'editor'])
+    for (const use of ['restoreTool', 'php', 'editor', 'ssmPlugin', 'awsCli', 'kubectl', 'azCli'])
       expect(confirm.params.safeParse({ ...params, use }).success, use).toBe(true);
     expect(confirm.params.safeParse({ ...params, windowId: null }).success).toBe(true);
     expect(
@@ -321,6 +756,44 @@ describe('RPC catalog (spec 02 §5)', () => {
       expect(confirm.params.safeParse({ ...params, ...patch }).success, JSON.stringify(patch)).toBe(false);
     expect(confirm.result.parse({ confirmed: false })).toEqual({ confirmed: false });
     expect(confirm.result.safeParse({}).success).toBe(false);
+    // Review of #147: a deploy recipe names its commands, the Project environment and the Server; nothing else does.
+    // Review of #154: and what the server fetches and checks, null when it fetches or checks nothing.
+    const recipe = {
+      project: 'shop',
+      environment: 'Production',
+      server: 'web-1',
+      repository: 'git@github.com:acme/shop.git',
+      healthCheckUrl: 'https://shop.example.com/up',
+      commands: ['composer install'],
+    };
+    const deploy = { ...params, use: 'deployRecipe', name: '', program: '/var/www/shop', recipe };
+    expect(confirm.params.safeParse(deploy).success).toBe(true);
+    expect(confirm.params.safeParse({ ...deploy, recipe: undefined }).success).toBe(false);
+    expect(confirm.params.safeParse({ ...params, recipe }).success).toBe(false);
+    for (const key of ['repository', 'healthCheckUrl'] as const) {
+      const { [key]: _omitted, ...without } = recipe;
+      void _omitted;
+      expect(confirm.params.safeParse({ ...deploy, recipe: without }).success, key).toBe(false);
+    }
+    // Fetched code runs too: a recipe with no command line is still approved, unless it fetches nothing.
+    const fetchOnly = { ...recipe, commands: [], healthCheckUrl: null };
+    expect(confirm.params.safeParse({ ...deploy, recipe: fetchOnly }).success).toBe(true);
+    expect(confirm.params.safeParse({ ...deploy, recipe: { ...fetchOnly, repository: null } }).success).toBe(
+      false,
+    );
+    // Local sites design D8 (WP 13.6): a Project's branch recipe, its command lines as args, in its folder.
+    const site = {
+      ...params,
+      use: 'siteCommand',
+      name: 'shop',
+      program: '/Users/me/Code/shop',
+      args: ["'{php}' artisan storage:link", "'{pm}' run build"],
+    };
+    expect(confirm.params.safeParse(site).success).toBe(true);
+    expect(confirm.params.safeParse({ ...site, recipe }).success).toBe(false);
+    // 2.37.0 (02 §5.an): a main site's own recipe, run in its folder, worded apart from branch checkouts.
+    expect(confirm.params.safeParse({ ...site, use: 'siteRecipe' }).success).toBe(true);
+    expect(confirm.params.safeParse({ ...site, use: 'siteRecipe', recipe }).success).toBe(false);
   });
 
   it('reads, writes and stats SQL files, owned by WP 10.4 (database 1.x §6.2)', () => {
@@ -444,6 +917,33 @@ describe('derived catalog types', () => {
       | 'themes.changed'
       | 'timeline.appended'
       | 'notification.posted'
+      | 'sites.changed'
+      | 'sites.state'
+      | 'sites.managed.progress'
+      | 'sites.system.changed'
+      | 'sites.native.changed'
+      | 'accounts.changed'
+      | 'review.sessions.changed'
+      | 'review.findings.changed'
+      | 'deploy.run.changed'
+      | 'deploy.job.changed'
+      | 'deploy.provision.changed'
+      | 'deploy.smoke.changed'
+      | 'monitor.server.changed'
+      | 'monitor.errors.changed'
+      | 'monitor.alert.changed'
+      | 'monitor.scan.changed'
+      | 'monitor.reboot.changed'
+      | 'capture.requests.added'
+      | 'snapshots.changed'
+      | 'mcp.changed'
+      | 'mcp.activity'
+      | 'ai.changed'
+      | 'sync.changed'
+      | 'connections.changed'
+      | 'savedQueries.changed'
+      | 'plugins.changed'
+      | 'plugins.progress'
     >();
     expectTypeOf<SettingKey>().toEqualTypeOf<keyof Settings>();
   });

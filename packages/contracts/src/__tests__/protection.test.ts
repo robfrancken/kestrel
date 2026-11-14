@@ -258,6 +258,9 @@ describe('approval and preview requests (§4.4)', () => {
     delete minimal.previewHash;
     delete minimal.link;
     expect(ApprovalRequestSchema.safeParse(minimal).success).toBe(true);
+    // Review of #147: one more floor, a rung.
+    expect(ApprovalRequestSchema.safeParse({ ...request, atLeast: 'typed' }).success).toBe(true);
+    expect(ApprovalRequestSchema.safeParse({ ...request, atLeast: 'strict' }).success).toBe(false);
   });
 
   it('bounds the summary and link and checks the hash and applet', () => {

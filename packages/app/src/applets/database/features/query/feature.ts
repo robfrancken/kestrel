@@ -13,11 +13,12 @@ import {
   Undo2,
   WandSparkles,
 } from '@lucide/vue';
-import type { KeybindingSpec, TabState } from '@suite/contracts';
-import { statementAt } from '@suite/sql-tools';
+import type { ExplainPlan, KeybindingSpec, TabState } from '@suite/contracts';
+import type { SqlEditorApi } from '@suite/sql-editor';
 import { v7 as uuidv7 } from 'uuid';
 import { createApp, watch, watchEffect, type Component } from 'vue';
 
+import { gate } from '#app/shell/gate';
 import { useConnectionsStore } from '#app/shell/stores/connections';
 import { useSettingsStore } from '#app/shell/stores/settings';
 import { useWorkspaceStore } from '#app/shell/stores/workspace';
@@ -31,11 +32,14 @@ import {
   saveTab,
 } from './composables/entry-points';
 import { EDITOR_KEY_COMMANDS } from './composables/editor-keys';
+import { createQueryEditorService, NO_QUERY_EDITORS } from './composables/editor-service';
 import { handoffCommands } from './composables/handoff';
 import { commitEditsCommand, pasteAsNewRowsCommand } from './editing/commands';
 import { disposeAllResultEditing } from './editing/use-result-editing';
+import { currentStatement } from './composables/run';
 import { createSchemaCache } from './composables/schema-provider';
-import { DEFAULT_PAYLOAD, type QueryTab, type QueryTabPayload } from './composables/tab-controller';
+import { switchDatabase } from './composables/session';
+import { DEFAULT_PAYLOAD, named, type QueryTab, type QueryTabPayload } from './composables/tab-controller';
 import {
   createQueryTabs,
   QUERY_TAB_TYPE,
@@ -49,6 +53,9 @@ import type { SaveChangesPrompt, SaveChoice } from './files/close';
 import { FILE_MENUS, fileCommands } from './files/commands';
 import { setFileHome } from './files/home';
 import { rememberFile } from './files/open-save';
+import { createConnectionParamValues } from './params/memory';
+import { createParamsPrompt, type ParamsPrompt } from './params/prompt';
+import { seedFromHistory } from './params/seed';
 import { createRecentFiles } from './files/recent-dialog';
 import { fileTabStatus, fileTabTitle, offerKeptFiles, restoresAlways } from './files/tab-type';
 
@@ -60,6 +67,10 @@ export interface NewTabArgs {
   sql?: string;
   connectionId?: string;
   run?: boolean;
+  /** The tab's database from the start, as its selector sets it (WP 5.10: a session's own database). */
+  database?: string | null;
+  /** A plan of `sql` to show in the Plan sub-tab, as it is: nothing plans or runs (WP 5.10: explain.running). */
+  plan?: ExplainPlan;
 }
 
 let feature: FeatureContext | null = null;
@@ -103,7 +114,7 @@ function nextNumber(i18n: FeatureContext['i18n']): number {
   let max = 0;
   for (const bucket of workspace.connections)
     for (const tab of bucket.tabs) {
-      const n = Number(pattern.exec(tab.title)?.[1] ?? 0);
+      const n = (tab.payload as Partial<QueryTabPayload>).number ?? Number(pattern.exec(tab.title)?.[1] ?? 0);
       if (tab.type === QUERY_TAB_TYPE && n > max) max = n;
     }
   return max + 1;
@@ -126,15 +137,17 @@ export async function openQueryTab(
 ): Promise<string> {
   if (args.connectionId) await activate(ctx, args.connectionId);
   const connectionId = useWorkspaceStore().activeConnectionId;
+  const number = args.title === undefined ? nextNumber(ctx.i18n) : undefined;
   const payload: QueryTabPayload = {
     ...DEFAULT_PAYLOAD,
     savedQueryId: args.savedQueryId ?? null,
     ...(args.file ? { file: args.file } : {}),
+    ...(number === undefined ? {} : { number }),
   };
   const tab: TabState = {
     id: uuidv7(),
     type: QUERY_TAB_TYPE,
-    title: args.title ?? ctx.i18n.t('query.tab.title', { n: nextNumber(ctx.i18n) }),
+    title: args.title ?? ctx.i18n.t('query.tab.title', { n: number }),
     connectionId,
     pinned: false,
     payload,
@@ -148,6 +161,12 @@ export async function openQueryTab(
     void tabs.dispose(args.replaceId, true);
   }
   await controller.ready;
+  if (args.database !== undefined)
+    await switchDatabase(controller.sessionHandle, args.database, {
+      toasts: ctx.toasts,
+      t: (key, params) => ctx.i18n.t(key, params),
+    });
+  if (args.plan) controller.planFlow.show({ sql: args.sql ?? '', plan: args.plan });
   if (args.run) void controller.flow.runAll();
   return tab.id;
 }
@@ -161,12 +180,8 @@ function target(args: { tabId?: string } | undefined): QueryTab | null {
 const onQueryTab = (c: { 'tab.type': string | null }): boolean => c['tab.type'] === QUERY_TAB_TYPE;
 
 /** The SQL a query export streams: the selection, else the statement at the cursor (as running a statement does). */
-function exportSql(tab: QueryTab): string | null {
-  const text = tab.text.value;
-  const selection = tab.selection.value;
-  if (selection && selection.to > selection.from) return text.slice(selection.from, selection.to);
-  return statementAt(text, tab.cursor.value, tab.dialect())?.text ?? null;
-}
+const exportSql = (tab: QueryTab): string | null =>
+  currentStatement(tab.text.value, tab.selection.value, tab.cursor.value, tab.dialect())?.sql ?? null;
 
 /** A command for one of the editor's own keys: the editor handles the key; the palette runs it on the tab's editor. */
 function editorCommand(
@@ -198,6 +213,40 @@ async function saveCommand(args: { tabId?: string; name?: string } | undefined):
   return saveTab(feature, tab, { asNew: false, ...(args?.name ? { name: args.name } : {}) });
 }
 
+/** The tab's editor once its component has mounted it; null when that takes longer than `timeoutMs`. */
+function whenEditor(tab: QueryTab, timeoutMs = 10_000): Promise<SqlEditorApi | null> {
+  if (tab.editor.value) return Promise.resolve(tab.editor.value);
+  return new Promise((resolve) => {
+    const done = (api: SqlEditorApi | null): void => {
+      clearTimeout(timer);
+      stop();
+      resolve(api);
+    };
+    const timer = setTimeout(() => done(null), timeoutMs);
+    const stop = watch(tab.editor, (api) => {
+      if (api) done(api);
+    });
+  });
+}
+
+/**
+ * query.insertSnippet (WP 5.13): a snippet's body into the active query tab's editor at the cursor, or into a new tab
+ * on the active connection, with the first tab stop selected. The text is only inserted, never run.
+ */
+async function insertSnippetCommand(body: unknown): Promise<string | null> {
+  const ctx = feature;
+  const tabs = queryTabs();
+  if (!ctx || !tabs || typeof body !== 'string' || body === '') return null;
+  let tab = target(undefined);
+  if (!tab) {
+    if (useWorkspaceStore().activeConnectionId === null) return null;
+    tab = tabs.get(await openQueryTab(ctx, tabs, {})) ?? null;
+  }
+  if (!tab) return null;
+  (await whenEditor(tab))?.insertSnippet(body);
+  return tab.id;
+}
+
 const tabArg = (args: { tabId?: string } | undefined): string | null =>
   args?.tabId ?? (isQuery(feature?.tabs.active() ?? null) ? (feature?.tabs.active()?.id ?? null) : null);
 
@@ -208,8 +257,15 @@ export default defineFeature({
       type: QUERY_TAB_TYPE,
       component: () => import('./components/QueryTab.vue'),
       icon: FileCode,
+      // An untitled tab's "Query N" in the interface language; a file's name, or the name the user gave, as it is.
       title: (tab: TabOf<QueryTabPayload>) =>
-        feature ? fileTabTitle(tab, feature.platform.platform, feature.i18n) : tab.title,
+        !feature
+          ? tab.title
+          : tab.payload.file || tab.payload.number === undefined
+            ? fileTabTitle(tab, feature.platform.platform, feature.i18n)
+            : feature.i18n.t('query.tab.title', { n: tab.payload.number }),
+      titleIsName: (tab: TabOf<QueryTabPayload>) =>
+        tab.payload.file !== undefined || tab.payload.number === undefined,
       status: fileTabStatus,
       restoreAlways: restoresAlways,
       async canClose(tab) {
@@ -232,11 +288,18 @@ export default defineFeature({
       category: 'query.category',
       icon: FileCode,
       keybinding: { key: 'Mod+T' },
-      when: (c) => c['connection.id'] !== null,
+      ...gate([(c) => c['connection.id'] !== null, 'query.whyNot.noConnection']),
       run: (args: NewTabArgs | undefined) => {
         const tabs = queryTabs();
         return feature && tabs ? openQueryTab(feature, tabs, args ?? {}) : null;
       },
+    },
+    {
+      id: 'query.insertSnippet',
+      title: 'query.command.insertSnippet',
+      category: 'query.category',
+      palette: false,
+      run: (args: { body?: unknown } | undefined) => insertSnippetCommand(args?.body),
     },
     {
       id: 'query.renameTab',
@@ -254,9 +317,11 @@ export default defineFeature({
           (await ctx.dialogs.prompt({
             title: ctx.i18n.t('query.rename.title'),
             label: ctx.i18n.t('query.rename.label'),
+            confirmLabel: ctx.i18n.t('query.rename.confirm'),
             initial: tab.title,
           }));
-        if (title?.trim()) ctx.tabs.update(tabId, { title: title.trim() });
+        if (title?.trim())
+          ctx.tabs.update(tabId, { title: title.trim(), payload: named(tab.payload as QueryTabPayload) });
       },
     },
     {
@@ -314,7 +379,10 @@ export default defineFeature({
           ctx.toasts.show({ kind: 'error', title: ctx.i18n.t('query.history.notFound') });
           return null;
         }
-        return openQueryTab(ctx, tabs, { sql: entry.sql, connectionId: entry.connectionId });
+        const tabId = await openQueryTab(ctx, tabs, { sql: entry.sql, connectionId: entry.connectionId });
+        // Its values come back for the next run (WP 5.13, PARAM-4), redacted ones left for the user.
+        if (entry.params) tabs.get(tabId)?.params.memory.seed(seedFromHistory(entry.params));
+        return tabId;
       },
     },
     // Before query.save: Mod+S reviews pending result edits when there are any (WP 3.1).
@@ -326,7 +394,7 @@ export default defineFeature({
       category: 'query.category',
       icon: Save,
       keybinding: { key: 'Mod+S' },
-      when: onQueryTab,
+      ...gate([onQueryTab, 'query.whyNot.noQueryTab']),
       run: (args: { tabId?: string; name?: string } | undefined) => saveCommand(args),
     },
     {
@@ -356,7 +424,7 @@ export default defineFeature({
       category: 'query.category',
       icon: Play,
       keybinding: { key: 'Mod+Enter' },
-      when: onQueryTab,
+      ...gate([onQueryTab, 'query.whyNot.noQueryTab']),
       run: (args: { tabId?: string } | undefined) => target(args)?.flow.runStatement(),
     },
     {
@@ -365,7 +433,7 @@ export default defineFeature({
       category: 'query.category',
       icon: ListChecks,
       keybinding: { key: 'Mod+Shift+Enter' },
-      when: onQueryTab,
+      ...gate([onQueryTab, 'query.whyNot.noQueryTab']),
       run: (args: { tabId?: string } | undefined) => target(args)?.flow.runAll(),
     },
     {
@@ -374,15 +442,54 @@ export default defineFeature({
       category: 'query.category',
       icon: Square,
       keybinding: { key: 'Mod+.' },
-      when: (c) => onQueryTab(c) && c['query.running'],
-      run: (args: { tabId?: string } | undefined) => target(args)?.flow.cancel(),
+      ...gate(
+        [onQueryTab, 'query.whyNot.noQueryTab'],
+        [(c) => c['query.running'], 'query.whyNot.notRunning'],
+      ),
+      run: (args: { tabId?: string } | undefined) => {
+        const tab = target(args);
+        tab?.planFlow.cancel();
+        return tab?.flow.cancel();
+      },
+    },
+    // WP 5.9 (plan Q3): ⌥⌘E and the toolbar's Explain show the visual plan; ANALYZE only when a caller asks for it.
+    {
+      id: 'query.explainVisual',
+      title: 'query.command.explainVisual',
+      category: 'query.category',
+      icon: Telescope,
+      keybinding: { key: 'Mod+Alt+E' },
+      when: onQueryTab,
+      run: (args: { tabId?: string; analyze?: boolean } | undefined) => {
+        const tab = target(args);
+        // explain.plan takes no parameters (WP 5.13, Q7): the text Explain asks for their values.
+        const statement =
+          tab && currentStatement(tab.text.value, tab.selection.value, tab.cursor.value, tab.dialect());
+        if (tab && statement && tab.params.find(statement.sql).length > 0) {
+          feature?.toasts.show({ kind: 'info', title: feature.i18n.t('query.params.noVisualExplain') });
+          return;
+        }
+        return tab?.planFlow.explain({ analyze: args?.analyze === true });
+      },
+    },
+    {
+      // WP 5.15: opens a result view another feature contributes (`resultViews`) as a sub-tab of the query tab, for the
+      // result `resultId` names when the tab holds it. Other features run it, so it isn't in the palette.
+      id: 'query.showResultView',
+      title: 'query.command.showResultView',
+      category: 'query.category',
+      palette: false,
+      run: (args: { view?: unknown; tabId?: string; resultId?: unknown } | undefined) => {
+        if (typeof args?.view !== 'string') return;
+        const resultId = typeof args.resultId === 'string' ? args.resultId : undefined;
+        target(args)?.resultViews.show(args.view, resultId);
+      },
     },
     {
       id: 'query.explain',
       title: 'query.command.explain',
       category: 'query.category',
       icon: Telescope,
-      keybinding: { key: 'Mod+Alt+E' },
       when: onQueryTab,
       run: (args: { tabId?: string } | undefined) => target(args)?.flow.runStatement({ explain: true }),
     },
@@ -435,7 +542,8 @@ export default defineFeature({
     { menu: 'app.query', command: 'query.run', group: '2-run', order: 1 },
     { menu: 'app.query', command: 'query.runAll', group: '2-run', order: 2 },
     { menu: 'app.query', command: 'query.cancel', group: '2-run', order: 3 },
-    { menu: 'app.query', command: 'query.explain', group: '2-run', order: 4 },
+    { menu: 'app.query', command: 'query.explainVisual', group: '2-run', order: 4 },
+    { menu: 'app.query', command: 'query.explain', group: '2-run', order: 5 },
     { menu: 'app.query', command: 'query.format', group: '3-edit', order: 1 },
     { menu: 'app.query', command: 'query.toggleComment', group: '3-edit', order: 2 },
     { menu: 'app.edit', command: 'query.pasteAsNewRows', group: '4-paste', when: onQueryTab },
@@ -480,6 +588,22 @@ export default defineFeature({
       when: (c) => isQueryable(c.target?.ref),
     },
   ],
+  settingsSections: [
+    // WP 5.13: which placeholder styles are parameters (query.parameterStyles).
+    {
+      id: 'queryParams',
+      title: 'query.params.settings.title',
+      order: 44,
+      keys: ['query.parameterStyles'],
+      component: () => import('./params/components/ParamStylesSection.vue'),
+    },
+    {
+      id: 'explain',
+      title: 'query.plan.settings.title',
+      order: 45,
+      keys: ['explain.layout', 'explain.widthBy', 'explain.estimateMissFactor'],
+    },
+  ],
   setup(ctx) {
     feature = ctx;
     const schema = createSchemaCache(ctx.core);
@@ -488,6 +612,12 @@ export default defineFeature({
     const closePrompt: ClosePrompt = createClosePrompt(() => {
       unmountDialog ??= mountHost(ctx, () => import('./components/CloseTransactionDialog.vue'), {
         prompt: closePrompt,
+      });
+    });
+    let unmountParamsDialog: (() => void) | null = null;
+    const paramsPrompt: ParamsPrompt = createParamsPrompt(() => {
+      unmountParamsDialog ??= mountHost(ctx, () => import('./params/components/ParamsDialog.vue'), {
+        prompt: paramsPrompt,
       });
     });
     let unmountSaveDialog: (() => void) | null = null;
@@ -509,8 +639,18 @@ export default defineFeature({
       connections: useConnectionsStore(),
       schema,
       closePrompt,
+      paramsPrompt,
+      paramValues: createConnectionParamValues({
+        get: (key) => ctx.core.uiState.get({ key }).then((answer) => answer.value),
+        set: (key, value) => ctx.core.uiState.set({ key, value }).then(() => undefined),
+      }),
       files: { prompt: savePrompt, remember: (path) => rememberFile(ctx, path) },
     });
+    // The tabs on screen, for the AI assistant (WP 5.17 plan §3.7.1).
+    ctx.services.register(
+      'queryEditor',
+      createQueryEditorService({ peek: (tabId) => tabs.peek(tabId), active: () => ctx.tabs.active() }),
+    );
     // `query.running` follows the active tab (spec 02 §9.2).
     const stopRunning = watchEffect(() => {
       void tabs.revision.value;
@@ -541,11 +681,13 @@ export default defineFeature({
       ),
     );
     return () => {
+      ctx.services.register('queryEditor', NO_QUERY_EDITORS);
       clearTimeout(offer);
       stopRunning();
       stopChecks();
       checks.dispose();
       unmountDialog?.();
+      unmountParamsDialog?.();
       unmountSaveDialog?.();
       unmountRecent?.();
       schema.dispose();

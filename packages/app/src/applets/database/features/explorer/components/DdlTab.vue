@@ -7,10 +7,10 @@ import { computed, onMounted, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import { dialectOf } from '#app/shared/dialect';
 import { useConnectionsStore } from '#app/shell/stores/connections';
 import { useSettingsStore } from '#app/shell/stores/settings';
 import { useCore, useShell } from '#app/shell/use-shell';
-import { dialectOf } from '../composables/clipboard';
 
 // The DDL viewer (tab type 'ddl', WP 2.1 item 6, spec NAV-4): schema.ddl in a read-only SqlEditor, with Copy,
 // "Open in new query tab" (query.newTab, hidden until that command exists) and Refresh.
@@ -27,6 +27,8 @@ const error = shallowRef<SuiteError | null>(null);
 const ref = computed(() => props.tab.payload.ref);
 const dialect = computed(() => dialectOf(connections.byId(ref.value.connectionId)?.engine));
 const canOpenInQuery = computed(() => shell.commands.exists('query.newTab'));
+// UI clarity: why Copy and Open are disabled, or null when they aren't.
+const loadingBlocked = computed(() => (loading.value ? t('explorer.ddl.wait') : null));
 const editorSettings = computed<EditorSettings>(() => ({
   fontFamily: settings.get('editor.fontFamily'),
   fontSize: settings.get('editor.fontSize'),
@@ -71,7 +73,7 @@ onMounted(load);
         <CommonButton
           variant="ghost"
           size="sm"
-          :disabled="loading"
+          :disabled-reason="loadingBlocked"
           data-testid="explorer.ddl.copy"
           @click="copy"
         >
@@ -81,7 +83,7 @@ onMounted(load);
           v-if="canOpenInQuery"
           variant="ghost"
           size="sm"
-          :disabled="loading"
+          :disabled-reason="loadingBlocked"
           data-testid="explorer.ddl.openInQuery"
           @click="openInQuery"
         >

@@ -2,6 +2,7 @@ import type { ProjectFile } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { refuseFileStatements } from '../src/runtime/safety';
 import { ids, open, record, setup, until } from './helpers';
 
 // query.run (spec 02 §5.10, 01 §4.2) and the mock's magic comments (spec 03 §13).
@@ -59,6 +60,24 @@ describe('query.run', () => {
     expect(opened.result.rowCount).toBe(3);
     const { rows } = await core.results.rows({ resultId: opened.result.resultId, offset: 0, limit: 10 });
     expect(rows.map((r) => r[0])).toEqual([1, 2, 3]);
+  });
+
+  it('reports the server’s progress with mock:progress, at most 4 a second and once at the end (WP 5.5)', async () => {
+    const progress = record(core, ['query.statementProgress']);
+    const { started } = await run('-- mock:progress=600\nSELECT 1');
+    if (started.status !== 'started') throw new Error('not started');
+    const reports = progress.map(
+      (e) => e.payload as { runId: string; index: number; progress: Record<string, number> },
+    );
+    expect(reports).toHaveLength(3);
+    expect(reports.every((r) => r.runId === started.runId && r.index === 0)).toBe(true);
+    expect(reports.map((r) => r.progress['readRows'])).toEqual([333333, 666667, 1000000]);
+    expect(reports.at(-1)?.progress).toEqual({
+      readRows: 1_000_000,
+      readBytes: 8_000_000,
+      totalRows: 1_000_000,
+      elapsedMs: 600,
+    });
   });
 
   it('obeys mock:rows, mock:notice and mock:delay', async () => {
@@ -313,5 +332,30 @@ describe('team floors in the mock gate (suite principles §4.3)', () => {
       hint: 'The project file of blog blocks this in prod.',
     });
     t.close();
+  });
+});
+
+// WP 5.4: the mock refuses DuckDB's file and extension statements as the core does. It opens DuckDB connections only
+// once the driver is registered (WP 5.4 PR 5), so this checks the refusal on its own.
+describe('refuseFileStatements', () => {
+  const stmt = (sql: string) => ({ sql });
+
+  it("refuses DuckDB statements that reach files or extensions, with the core's message", () => {
+    for (const sql of ['INSTALL httpfs', "COPY t TO '/tmp/x.csv'", "SELECT 1; EXPORT DATABASE '/tmp/x'"])
+      expect(() => refuseFileStatements('duckdb', [stmt(sql)])).toThrow(
+        expect.objectContaining({
+          code: 'UNSUPPORTED',
+          message:
+            "DuckDB ATTACH, COPY, EXPORT, IMPORT, INSTALL and LOAD aren't allowed: they reach files or extensions outside the connection.",
+        }),
+      );
+  });
+
+  it("keeps SQLite's refusal, and leaves other engines alone", () => {
+    expect(() => refuseFileStatements('sqlite', [stmt("ATTACH 'x' AS y")])).toThrow(
+      expect.objectContaining({ code: 'UNSUPPORTED' }),
+    );
+    expect(() => refuseFileStatements('postgres', [stmt("COPY t TO '/tmp/x.csv'")])).not.toThrow();
+    expect(() => refuseFileStatements('duckdb', [stmt('SELECT 1')])).not.toThrow();
   });
 });

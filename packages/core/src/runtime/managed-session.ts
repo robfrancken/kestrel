@@ -11,18 +11,19 @@ import {
   type SessionKey,
   type SessionState,
 } from '@suite/contracts';
-import type {
-  Dialect,
-  DriverSession,
-  ExecuteOptions,
-  ExecuteResult,
-  IntrospectionStatement,
-  IntrospectOptions,
-  Introspector,
-  ServerInfo,
+import {
+  reportStatement,
+  type Dialect,
+  type DriverSession,
+  type ExecuteOptions,
+  type ExecuteResult,
+  type IntrospectionStatement,
+  type IntrospectOptions,
+  type Introspector,
+  type ServerInfo,
 } from '@suite/driver-api';
 
-import type { EventBus, InternalSessionKey, ManagedSession } from '../services';
+import type { ConsoleEntryText, EventBus, InternalSessionKey, ManagedSession, SlotStart } from '../services';
 import type { ReadOnlyStatements } from './session-read-only';
 
 type Transaction = SessionState['transaction'];
@@ -51,6 +52,17 @@ export interface ManagedSessionDeps {
   initialReadOnly?: boolean;
 }
 
+/** What `RuntimeSession.exclusive` hands its callback besides the driver session. */
+export interface SlotTools {
+  /** For driver calls that report their statements (`reportStatement`): each becomes a console entry. */
+  opts: IntrospectOptions;
+  /**
+   * Runs a statement of the caller's own (BEGIN, SAVEPOINT, ROLLBACK) on the driver, recorded the same way. Rejects
+   * with a SuiteError; INTERNAL once the slot has ended, without sending anything.
+   */
+  exec: (sql: string, signal: AbortSignal) => Promise<void>;
+}
+
 /** A ManagedSession with what the connection runtime needs to pool, configure and close it. */
 export interface RuntimeSession extends ManagedSession {
   readonly lastUsedAt: number;
@@ -61,6 +73,21 @@ export interface RuntimeSession extends ManagedSession {
    * becomes a console entry headed `-- <label>`; a driver that reports none gets one `-- <label>` entry.
    */
   introspect<T>(label: string, run: (introspector: Introspector) => Promise<T>): Promise<T>;
+  /**
+   * Runs `run` in one queue slot, after the alive and read-only checks every statement gets, so no other statement
+   * of the session comes between its steps (WP 5.9: EXPLAIN ANALYZE inside a transaction it rolls back). Statements
+   * the driver reports through `tools.opts`, and those `tools.exec` runs, become console entries with `origin`. The
+   * transaction state is read afterwards, as `execute` does. `opts.onStart` is told when the slot starts, as for
+   * `execute`; `opts.agent` names the MCP client on each entry (WP 5.18).
+   *
+   * `run` must use only `driver` and `tools`: any method of this session called inside it queues behind the slot,
+   * which waits for `run`, so the tab deadlocks.
+   */
+  exclusive<T>(
+    origin: SafetyOrigin,
+    run: (driver: DriverSession, tools: SlotTools) => Promise<T>,
+    opts?: { onStart?: SlotStart; agent?: string },
+  ): Promise<T>;
   /** Not busy and not inside a transaction: safe to close for the LRU limit. */
   isIdle(): boolean;
   isClosed(): boolean;
@@ -73,6 +100,14 @@ export interface RuntimeSession extends ManagedSession {
 const noCounts = (): Pick<ConsoleEntry, 'rowCount' | 'rowsAffected'> => ({
   rowCount: null,
   rowsAffected: null,
+});
+
+/** Options for a statement the app sends for its effect alone: its rows, if any, are dropped. */
+const discarding = (signal: AbortSignal = new AbortController().signal): ExecuteOptions => ({
+  signal,
+  batchSize: 1,
+  onColumns: () => undefined,
+  onRows: () => Promise.resolve(),
 });
 
 /** `introspector` with `opts` passed to every call. */
@@ -89,11 +124,14 @@ const reportingIntrospector = (introspector: Introspector, opts: IntrospectOptio
 
 const inTransaction = (state: Transaction): boolean => state === 'active' || state === 'failed';
 
+/** What an error the driver didn't map says instead of its own text. */
+const DRIVER_FAILED = 'The database driver failed unexpectedly';
+
 /** Errors keep their SuiteError shape; anything else becomes INTERNAL, so its text (which may hold secrets) is dropped. */
 export function asSuiteError(error: unknown): SuiteErrorException {
   if (error instanceof SuiteErrorException) return error;
   if (isSuiteError(error)) return new SuiteErrorException(toPlainSuiteError(error));
-  return suiteError('INTERNAL', 'The database driver failed unexpectedly');
+  return suiteError('INTERNAL', DRIVER_FAILED);
 }
 
 /**
@@ -130,13 +168,20 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
     if (driver.isAlive()) return followReadOnly();
     if (inTransaction(lastTransaction)) {
       lastTransaction = 'idle';
+      // Closed now, so the server ends its transaction and locks instead of holding them until it times out (#442).
+      await driver.close().catch(() => undefined);
       throw lostTransaction();
     }
     await reconnect();
   };
 
-  /** A fresh driver session from the connect params of now, back on the database and schema this one had. */
+  /**
+   * A fresh driver session from the connect params of now, back on the database and schema this one had. The old one
+   * is closed first, dead or not, so the server drops what it held (#442). A failed reconnect leaves a closed driver;
+   * the next statement reconnects it through ensureAlive.
+   */
   const reconnect = async (): Promise<void> => {
+    await driver.close().catch(() => undefined);
     // Read in the same tick as connect() builds its params, so the two agree.
     readOnly = deps.readOnly?.() ?? readOnly;
     openedReadOnly = readOnly;
@@ -157,21 +202,13 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
     if (wanted === readOnly || inTransaction(lastTransaction)) return;
     const statements = deps.readOnlyStatements?.(wanted, openedReadOnly) ?? null;
     if (statements === null) {
-      // A failed reconnect leaves a closed driver; the next statement reconnects it through ensureAlive.
-      const old = driver;
-      await old.close().catch(() => undefined);
       await reconnect();
       return;
     }
     for (const sql of statements) {
       const startedAt = new Date().toISOString();
       const started = now();
-      await driver.execute(sql, {
-        signal: new AbortController().signal,
-        batchSize: 1,
-        onColumns: () => undefined,
-        onRows: () => Promise.resolve(),
-      });
+      await driver.execute(sql, discarding());
       record({
         origin: 'app',
         sql,
@@ -193,10 +230,16 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
       retryable: true,
     });
 
-  /** Runs `task` after everything queued before it. */
-  const enqueue = <T>(task: () => Promise<T>): Promise<T> => {
+  /** Runs `task` after everything queued before it; `onStart` is told when it starts (see SlotStart). */
+  const enqueue = <T>(task: () => Promise<T>, onStart?: SlotStart): Promise<T> => {
     pending += 1;
-    const run = queue.then(task, task).finally(() => {
+    let settled = false;
+    const start = (): Promise<T> => {
+      onStart?.(() => !settled);
+      return task();
+    };
+    const run = queue.then(start, start).finally(() => {
+      settled = true;
       pending -= 1;
       lastUsedAt = Date.now();
     });
@@ -211,6 +254,8 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
     counts: (value: T) => Pick<ConsoleEntry, 'rowCount' | 'rowsAffected'>,
     /** Whether to record the entry, given whether `run` failed; introspection records its statements instead. */
     recorded: (failed: boolean) => boolean = () => true,
+    /** The entry's error text, from the error's message (WP 5.13: secret-looking parameter values redacted). */
+    errorText: (message: string) => string = (message) => message,
   ): Promise<T> => {
     const startedAt = new Date().toISOString();
     const started = now();
@@ -249,7 +294,7 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
           status: failure.code === 'CANCELLED' ? 'cancelled' : 'error',
           rowCount: null,
           rowsAffected: null,
-          error: failure.message,
+          error: errorText(failure.message),
         });
       throw failure;
     }
@@ -265,10 +310,11 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
     sql: string,
     opts: ExecuteOptions & { origin: SafetyOrigin },
     writtenFor: ServerInfo,
+    shown?: ConsoleEntryText,
   ): Promise<ExecuteResult> => {
     let rowCount = 0;
     return timed(
-      sql,
+      shown?.sql ?? sql,
       opts.origin,
       () => {
         if (opts.origin === 'app' && !isDeepStrictEqual(driver.server, writtenFor))
@@ -292,7 +338,75 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
         rowCount: result.returnedRows ? rowCount : null,
         rowsAffected: result.rowsAffected,
       }),
+      () => true,
+      shown?.redact,
     );
+  };
+
+  /**
+   * One queue slot for driver calls (`introspect`, `exclusive`). Statements reported through `opts`, and those `exec`
+   * runs, become console entries with `origin`, each headed `-- <label>` when there is one; with a label, a call whose
+   * driver reported nothing, or whose failure no statement shows, gets one entry for the label alone.
+   */
+  const slot = <T>(
+    origin: SafetyOrigin,
+    label: string | null,
+    task: (driver: DriverSession, tools: SlotTools) => Promise<T>,
+    onStart?: SlotStart,
+    agent?: string,
+  ): Promise<T> => {
+    const statements: IntrospectionStatement[] = [];
+    /** Error texts known to be mapped, so free of secrets: `exec`'s, and the call's own. */
+    const mapped = new Set<string>();
+    let ended = false;
+    const flush = (failure: SuiteErrorException | null): void => {
+      if (failure) mapped.add(failure.message);
+      for (const statement of statements)
+        record({
+          origin,
+          sql: label === null ? statement.sql : `-- ${label}\n${statement.sql}`,
+          startedAt: statement.startedAt,
+          durationMs: statement.durationMs,
+          status: statement.status,
+          rowCount: statement.rowCount,
+          rowsAffected: null,
+          // A driver reports its raw error text, which may hold secrets (a DSN): only a mapped text is shown, even
+          // for a failure the call swallowed or one a later statement's error replaced.
+          error: statement.error === null || mapped.has(statement.error) ? statement.error : DRIVER_FAILED,
+          ...(agent === undefined ? {} : { agent }),
+        });
+    };
+    const opts: IntrospectOptions = { onStatement: (statement) => statements.push(statement) };
+    const exec = async (sql: string, signal: AbortSignal): Promise<void> => {
+      // After the slot, the driver may already run the next statement of the queue.
+      if (ended) throw suiteError('INTERNAL', 'The call this statement belonged to has ended');
+      await reportStatement(
+        opts,
+        sql,
+        () =>
+          driver.execute(sql, discarding(signal)).catch((error: unknown) => {
+            const failure = asSuiteError(error);
+            mapped.add(failure.message);
+            throw failure;
+          }),
+        () => null,
+      );
+    };
+    const reported = async (): Promise<T> => {
+      try {
+        const value = await task(driver, { opts, exec });
+        flush(null);
+        return value;
+      } catch (error) {
+        flush(asSuiteError(error));
+        throw error;
+      } finally {
+        ended = true;
+      }
+    };
+    const labelled = (failed: boolean): boolean =>
+      label !== null && (statements.length === 0 || (failed && statements.every((s) => s.status === 'ok')));
+    return enqueue(() => timed(`-- ${label ?? ''}`, origin, reported, noCounts, labelled), onStart);
   };
 
   const session: RuntimeSession = {
@@ -308,7 +422,7 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
       return lastUsedAt;
     },
 
-    execute(sql, opts) {
+    execute(sql, { onStart, consoleEntry, ...opts }) {
       // The facts as the statement is queued, not as its caller took dialect(): app callers await the safety gate in
       // between (table/page.ts, table/count.ts, transfer/export/sources.ts). That gap is safe. App SQL runs on a job
       // session, which nothing else uses, or on `browse`, which runs only app reads, and no read changes sql_mode.
@@ -316,7 +430,7 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
       // changed; the statement is then still the one read the gate passed, as the driver sends one statement per
       // call, so a literal read differently can change the rows it returns, never what it does (ROB-107).
       const writtenFor = driver.server;
-      return enqueue(() => run(sql, opts, writtenFor));
+      return enqueue(() => run(sql, opts, writtenFor, consoleEntry), onStart);
     },
 
     dialect() {
@@ -327,37 +441,13 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
     },
 
     introspect(label, run) {
-      const statements: IntrospectionStatement[] = [];
-      const flush = (failure: SuiteErrorException | null): void => {
-        // An error the driver didn't map may hold secrets: the call's own error replaces its text.
-        const scrub = failure?.code === 'INTERNAL';
-        for (const statement of statements)
-          record({
-            origin: 'app',
-            sql: `-- ${label}\n${statement.sql}`,
-            startedAt: statement.startedAt,
-            durationMs: statement.durationMs,
-            status: statement.status,
-            rowCount: statement.rowCount,
-            rowsAffected: null,
-            error: statement.error !== null && scrub ? failure.message : statement.error,
-          });
-      };
-      const reported = async (): Promise<Awaited<ReturnType<typeof run>>> => {
-        const opts: IntrospectOptions = { onStatement: (statement) => statements.push(statement) };
-        try {
-          const value = await run(reportingIntrospector(driver.introspector, opts));
-          flush(null);
-          return value;
-        } catch (error) {
-          flush(asSuiteError(error));
-          throw error;
-        }
-      };
-      // The label alone stands for a call whose driver reported nothing, or whose failure no statement shows.
-      const labelled = (failed: boolean): boolean =>
-        statements.length === 0 || (failed && statements.every((s) => s.status === 'ok'));
-      return enqueue(() => timed(`-- ${label}`, 'app', reported, noCounts, labelled));
+      return slot('app', label, (current, { opts }) =>
+        run(reportingIntrospector(current.introspector, opts)),
+      );
+    },
+
+    exclusive(origin, run, opts) {
+      return slot(origin, null, run, opts?.onStart, opts?.agent);
     },
 
     state() {
@@ -426,13 +516,7 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
           // COMMIT and ROLLBACK read the same on any server facts: written for the ones the session has now.
           await run(
             transaction === 'commit' ? 'COMMIT' : 'ROLLBACK',
-            {
-              origin: 'app',
-              signal: new AbortController().signal,
-              batchSize: 1,
-              onColumns: () => undefined,
-              onRows: () => Promise.resolve(),
-            },
+            { ...discarding(), origin: 'app' },
             driver.server,
           );
         }).catch(() => undefined);

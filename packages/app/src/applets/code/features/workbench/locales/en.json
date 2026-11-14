@@ -1,8 +1,12 @@
 {
   "code": {
+    "home": {
+      "state": "No scratchpads yet | 1 scratchpad | {count} scratchpads"
+    },
     "scratchpad": {
       "defaultName": "Scratchpad {n}",
-      "sharedBanner": "Shared from the Project folder: edits are saved only when you choose Save."
+      "sharedBanner": "Shared from the Project folder: edits are saved only when you choose Save shared file.",
+      "retry": "Retry"
     },
     "saveToRepository": {
       "existsTitle": "Replace the shared file?",
@@ -22,7 +26,7 @@
       "openScratchpad": "Open scratchpad",
       "renameScratchpad": "Rename scratchpad…",
       "deleteScratchpad": "Delete scratchpad…",
-      "saveToRepository": "Save to repository",
+      "saveToRepository": "Save to the Project folder as a file",
       "closeTab": "Close scratchpad tab",
       "run": "Run scratchpad",
       "cancel": "Cancel run",
@@ -34,39 +38,52 @@
       "openRun": "Open a stored run…",
       "showRunLog": "Show the run log"
     },
+    "whyNot": {
+      "noTab": "Open a scratchpad first",
+      "running": "Already running",
+      "notRunning": "Nothing is running"
+    },
     "verb": {
       "tinker": "tinker here"
     },
     "handoff": {
-      "describe": "A new scratchpad",
-      "describeWithCode": "A new scratchpad with this code"
+      "describe": "a new scratchpad",
+      "describeWithCode": "a new scratchpad with this code"
     },
     "sidebar": {
       "label": "Scratchpads",
-      "project": "This project",
-      "shared": "Shared",
-      "global": "Global",
+      "project": "Mine",
+      "shared": "Shared in the project folder",
       "projectEmpty": "No scratchpads for this Project yet.",
-      "sharedEmpty": "Save to repository shares a scratchpad here.",
-      "globalEmpty": "No global scratchpads yet.",
-      "readOnly": "read-only",
+      "sharedEmpty": "A Project scratchpad saved to the Project folder as a file shows here.",
+      "globalEmpty": "No scratchpads here yet.",
+      "sharedBadge": "shared",
+      "sharedBadgeHint": "A file in the Project folder: edits stay here until you choose Save shared file.",
+      "shareHint": "Writes it to the Project folder as a .php file. Commit it to share it: {brand} doesn’t commit.",
       "actions": "Actions for {name}",
       "open": "Open",
       "rename": "Rename…",
       "delete": "Delete…",
-      "runLog": "Run log"
+      "runLog": "Past runs",
+      "globalAlone": "Mine",
+      "sharedIn": "Shared in {project}",
+      "history": "History"
     },
     "tabs": {
       "label": "Open scratchpads",
       "close": "Close"
     },
     "welcome": {
-      "title": "Write PHP and run it against your app.",
-      "recent": "Recent"
+      "title": "Write PHP and run it.",
+      "description": "The scratchpad you open shows here, with what its code returns. It runs as plain PHP until you choose a Project environment, a folder or a site in Runs in.",
+      "recent": "Recent",
+      "none": "No scratchpads yet",
+      "noneHelp": "A scratchpad runs PHP or SQL against your app and its database."
     },
     "rename": {
       "title": "Rename scratchpad",
-      "label": "Name"
+      "label": "Name",
+      "confirm": "Rename"
     },
     "delete": {
       "title": "Delete scratchpad “{name}”?",
@@ -84,7 +101,7 @@
       "load": "The scratchpad couldn’t be loaded",
       "rename": "The scratchpad couldn’t be renamed",
       "delete": "The scratchpad couldn’t be deleted",
-      "saveToRepository": "The scratchpad couldn’t be saved to the repository",
+      "saveToRepository": "The scratchpad couldn’t be written to the Project folder",
       "close": "The tab couldn’t be closed",
       "cancel": "The run couldn’t be cancelled",
       "saveShared": "The shared scratchpad couldn’t be saved",
@@ -93,50 +110,103 @@
     },
     "toolbar": {
       "label": "Scratchpad",
-      "run": "Run",
+      "runAt": {
+        "readOnly": "Run read-only",
+        "dryRun": "Dry run",
+        "write": "Run and commit"
+      },
       "cancel": "Cancel",
-      "save": "Save",
+      "save": "Save shared file",
+      "saveHint": "Writes it to the Project folder. Teammates get it once it’s committed.",
       "saveCopy": "Save as personal copy",
-      "lint": "{n} lint finding | {n} lint findings"
+      "lint": "{n} lint finding | {n} lint findings",
+      "run": "Run",
+      "more": "More actions"
     },
     "editor": {
       "label": "PHP code of {name}"
     },
     "target": {
-      "label": "Runs in {target}",
-      "describeEnvironment": "{environment} · {kind}",
-      "none": "No folder",
+      "triggerLabel": "Change where {name} runs",
       "pickFolder": "Local folder…",
       "folderPath": "Folder path",
-      "noServer": "no Server",
-      "kind": {
-        "local": "local",
-        "server": "server {name}",
-        "docker": "docker {service}",
-        "sites": "sites"
+      "folderConfirm": "Choose",
+      "noServer": "an unlinked Server",
+      "sentence": {
+        "local": "Runs on this computer, in {environment} for {project}.",
+        "docker": "Runs in Docker ({service}), in {environment} for {project}.",
+        "server": "Runs on {server} over SSH, in {environment} for {project}.",
+        "sites": "Runs in the local site, in {environment} for {project}.",
+        "folder": "Runs on this computer, in the folder {folder}.",
+        "none": "Runs as plain PHP on this computer, with no app.",
+        "site": "Runs in the local site {name}."
       },
+      "fix": "Change",
       "problem": {
         "noServer": "Link a Server to this environment to run on it.",
         "severalServers": "Link only one Server to this environment to run on it.",
         "invalidSection": "The project file’s code section is invalid.",
         "unsupportedTarget": "This target isn’t supported yet.",
-        "folderMissing": "The Project folder is missing."
+        "folderMissing": "The Project folder is missing.",
+        "noSite": "No site on this computer answers for this target, or its PHP isn’t usable."
+      },
+      "dialog": {
+        "title": "Where should {name} run?",
+        "description": "Your code runs there, with that app’s classes and database.",
+        "label": "Where it runs",
+        "none": {
+          "title": "Plain PHP on this computer",
+          "help": "No app, just PHP."
+        },
+        "environment": {
+          "local": "On this computer, in the project folder.",
+          "docker": "In Docker, in the {service} container.",
+          "server": "On {server} over SSH.",
+          "sites": "In the project’s local site."
+        },
+        "folder": {
+          "title": "A folder on this computer",
+          "help": "Pick a folder: your code runs with what’s in it."
+        },
+        "site": {
+          "title": "The local site {name}",
+          "help": "With the site’s own PHP."
+        },
+        "configure": "Set up where {environment} runs…",
+        "cancel": "Cancel",
+        "apply": "Choose",
+        "asksFirstBadge": "Asks before changes"
+      },
+      "runsIn": "Runs in",
+      "pill": {
+        "plain": "Plain PHP",
+        "laravel": "Laravel",
+        "runner": {
+          "local": "This computer",
+          "docker": "Docker",
+          "server": "{server} over SSH",
+          "sites": "Local site",
+          "folder": "This computer",
+          "site": "Local site"
+        }
       }
     },
     "targetDialog": {
       "title": "Target for {environment}",
       "description": "Where runs in this environment happen. It’s kept in the project file, so everyone on the Project shares it.",
-      "noFile": "Targets are kept in the project file, which {project} doesn’t have yet. Save it to the repository first.",
+      "noFile": "Targets are kept in the project file, which {project} doesn’t have yet. Save project file creates it.",
       "invalidFile": "The project file of {project} has an error. Fix it, then configure the target.",
       "writeFile": "Save project file",
       "kind": "Runs",
       "kinds": {
         "local": "Locally, in the Project folder",
         "server": "On the linked Server, over SSH",
-        "docker": "In a Docker Compose service"
+        "docker": "In a Docker Compose service",
+        "sites": "In the environment’s local site ({applet.sites})"
       },
       "localHint": "Runs with this computer’s PHP.",
       "serverHint": "Runs on the Server linked to this environment.",
+      "sitesHint": "Runs in the local site that serves this environment, with its folder and PHP. Choosing another and saving replaces it for everyone on the Project.",
       "service": "Service",
       "chooseService": "Choose a service",
       "path": {
@@ -147,17 +217,27 @@
       "composeFile": "Compose file (optional)",
       "composeExample": "compose.yaml",
       "cancel": "Cancel",
-      "save": "Save"
+      "save": "Save",
+      "unread": "The current target couldn’t be read, so Save is off: saving now could overwrite it. Close and open this dialog again to retry."
     },
     "status": {
       "idle": "Run the scratchpad to see what it returns.",
       "starting": "Starting…",
       "running": "Running",
       "php": "PHP {version}",
-      "rolledBack": "rolled back",
       "separator": "·",
-      "applied": "applied",
-      "notApplied": "not applied"
+      "outcome": {
+        "ok": "Finished",
+        "exception": "Exception",
+        "failed": "Failed",
+        "cancelled": "Cancelled",
+        "timeout": "Timed out"
+      },
+      "unchanged": "Nothing changed",
+      "kept": "Changes kept",
+      "rolledBack": "Rolled back",
+      "applied": "Applied",
+      "notApplied": "Not applied"
     },
     "outcome": {
       "ok": "Done",
@@ -249,19 +329,20 @@
       "tabs": {
         "result": "Result",
         "dumps": "Dumps",
-        "dumpsCount": "Dumps ({n})",
         "output": "Output",
         "queries": "Queries",
-        "queriesCount": "Queries ({n})",
-        "writes": "Writes",
-        "writesCount": "Writes ({n})"
+        "writes": "Writes"
       },
       "empty": "Nothing was echoed.",
       "stderr": "Written to stderr"
     },
     "dumps": {
       "empty": "No dump() calls.",
-      "item": "Dump {n}"
+      "item": "Dump {n}",
+      "copy": "Copy dump {n}",
+      "more": "+{n} more",
+      "showAll": "Show all",
+      "field": "{key}: {value}"
     },
     "queries": {
       "empty": "No queries ran.",
@@ -290,8 +371,9 @@
       "sshFailed": "The SSH connection to the Server failed.",
       "bootFailed": "The app failed to boot.",
       "targetInvalid": "This environment’s target can’t run. Check it with Configure target…",
-      "rollbackUnavailable": "Nothing ran: a dry run needs Laravel’s database layer to roll back, and this is plain PHP (or no folder).",
-      "readOnlyUnavailable": "Nothing ran: Read-only needs Laravel’s database layer, and this is plain PHP (or no folder).",
+      "folderUnreachable": "Lerd’s PHP can’t reach this folder: its container sees only the folders Lerd shares, such as your home folder.",
+      "rollbackUnavailable": "Nothing ran: a dry run needs Laravel’s database layer to roll back, and this is plain PHP.",
+      "readOnlyUnavailable": "Nothing ran: Read-only needs Laravel’s database layer, and this is plain PHP.",
       "applyMismatch": "Nothing was applied: the code made other changes than its dry run. See Writes.",
       "applyFailed": "A commit failed partway through the Apply. These connections had committed:"
     },
@@ -310,11 +392,13 @@
       "notKept": "values not kept",
       "notKeptLong": "Its values weren’t kept.",
       "close": "Close history",
-      "empty": "No runs stored yet.",
+      "empty": "No runs stored yet. Each run of this scratchpad appears here.",
+      "failed": "The history couldn’t be loaded.",
+      "retry": "Retry",
       "actions": "Actions for the run from {time}",
       "view": "View",
       "compare": "Compare…",
-      "restore": "Restore code",
+      "restore": "Replace the scratchpad’s code with this run’s",
       "copyMarkdown": "Copy as Markdown",
       "saveMarkdown": "Save as Markdown…",
       "more": "Show older runs",
@@ -322,6 +406,7 @@
       "saved": "Saved the run as Markdown",
       "saveTitle": "Save the run as Markdown",
       "savePath": "File path (.md)",
+      "saveConfirm": "Save",
       "markdownFilter": "Markdown",
       "delete": {
         "action": "Delete…",
@@ -344,7 +429,12 @@
       }
     },
     "settings": {
-      "title": "{applet.code}"
+      "title": "{applet.code}",
+      "heading": {
+        "running": "Running code",
+        "history": "Past runs",
+        "queries": "Queries a run makes"
+      }
     },
     "lintList": {
       "note": "The lint is advisory: it can miss dynamic calls and code in app files.",
@@ -362,11 +452,11 @@
       "sideEffect": "Has effects outside the database (mail, jobs, events, HTTP calls, files or the cache) that no level rolls back."
     },
     "level": {
-      "label": "Safety level",
+      "label": "Changes to data",
       "readOnly": "Read-only",
       "dryRun": "Dry run",
       "write": "Write",
-      "help": "About the safety levels",
+      "help": "About changes to data",
       "current": "(selected)",
       "plainPhp": "Read-only and Dry run need Laravel’s database layer, so plain PHP runs only at Write.",
       "guard": "These checks guard against accidents; they aren’t a sandbox. The code runs with the app’s own credentials and can still reach the database directly.",
@@ -380,11 +470,22 @@
         "dryRun": "Not covered: the same as Read-only. The writes also hold row locks until the run ends.",
         "write": "Nothing is protected."
       },
-      "apply": "Apply"
+      "apply": "Apply",
+      "sentence": {
+        "write": "Changes to data are kept",
+        "dryRun": "Changes to data are rolled back",
+        "readOnly": "Changes to data aren’t allowed"
+      },
+      "short": {
+        "write": "Kept",
+        "dryRun": "Rolled back",
+        "readOnly": "Blocked"
+      }
     },
     "refusal": {
       "previewRequired": "This environment needs a dry run first.",
-      "previewRequiredPlain": "This environment needs a dry run before a write, and plain PHP has no dry run, so this code can’t write here."
+      "previewRequiredPlain": "This environment needs a dry run before a write, and plain PHP has no dry run, so this code can’t write here.",
+      "failed": "{title}: {reason}"
     },
     "hint": {
       "readOnlyBlocked": "The database refused a write because this run is read-only. Use Dry run to see what it would change.",
@@ -419,7 +520,8 @@
         "order": "In order",
         "slowest": "Slowest first"
       },
-      "filteredOut": "No query matches these filters."
+      "filteredOut": "No query matches these filters.",
+      "clearFilters": "Clear filters"
     },
     "origin": {
       "line": "line {line}",
@@ -495,25 +597,6 @@
         "run": "The run isn’t in the history any more"
       }
     },
-    "picker": {
-      "title": "Choose a connection",
-      "titleMenu": "Choose a linked connection",
-      "label": "Connections",
-      "reason": {
-        "menu": "{environment} links several connections that fit this query.",
-        "engineMismatch": "This query ran on {driver}, and no connection linked to {environment} runs that. Choose one that does.",
-        "noLinks": "{environment} has no database connection linked yet. Choose a saved one.",
-        "noProject": "This run wasn’t in a Project environment. Choose a saved connection to open the query on."
-      },
-      "empty": "No saved connection fits this query ({driver}).",
-      "newConnection": "New connection…",
-      "noDatabase": "default database",
-      "matches": "Same database as the run",
-      "link": "Link to {project} · {environment}",
-      "cancel": "Cancel",
-      "continue": "Continue",
-      "tagMismatch": "This connection is tagged {connection}, and {environment} is tagged {tag}. Link it only if it really is that environment’s database."
-    },
     "markdown": {
       "title": "{name} · {time}",
       "code": "Code",
@@ -544,7 +627,8 @@
       "openAsScratchpad": "Open as scratchpad",
       "codeLabel": "The run’s PHP code",
       "promptTitle": "Open a stored run",
-      "promptLabel": "Run id"
+      "promptLabel": "Run id",
+      "promptConfirm": "Open"
     },
     "diff": {
       "title": "Compare runs",
@@ -578,33 +662,82 @@
         "add": "+",
         "del": "−"
       }
+    },
+    "why": {
+      "running": "Wait for the run in progress to finish.",
+      "noRuns": "This scratchpad has no stored runs.",
+      "oneRun": "Compare needs two runs: run the scratchpad again first.",
+      "loadingRuns": "Wait while more runs load.",
+      "saving": "Wait while the target is saved.",
+      "path": "Give a folder that starts with /, and for Docker a service.",
+      "invalidFile": "Fix the project file first.",
+      "noFile": "Save the project file first: targets are kept in it."
+    },
+    "header": {
+      "php": "PHP {version}",
+      "phpPlain": "PHP",
+      "mine": "Mine",
+      "shared": "Shared"
+    },
+    "pastRuns": {
+      "title": "Past runs",
+      "kept": "Last {n} kept per scratchpad",
+      "timeline": "Project timeline",
+      "stat": {
+        "today": "Runs today",
+        "errors": "Errors",
+        "rolledBack": "Rolled back"
+      },
+      "filter": "Which runs",
+      "filters": {
+        "all": "All",
+        "errors": "Errors",
+        "changed": "Changed data"
+      },
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "queries": "{n} query | {n} queries",
+      "result": {
+        "error": "Error",
+        "readOnly": "Read only",
+        "rolledBack": "Rolled back {n}",
+        "kept": "Changed {n}",
+        "unchanged": "Nothing changed"
+      },
+      "none": "No runs kept yet. Run a scratchpad and it shows here.",
+      "noneHere": "No runs of this kind."
     }
   },
   "settings": {
     "setting": {
       "code": {
         "timeoutSeconds": {
-          "label": "Run time limit (seconds)",
-          "description": "A run that takes longer is stopped. At most 3,600 seconds."
+          "label": "Time limit",
+          "description": "Wherever it runs",
+          "unit": "seconds"
         },
         "phpBinary": {
           "label": "PHP binary",
-          "description": "The php to run local scratchpads with. Leave it empty to find one on PATH, in Herd, Homebrew or /usr/bin/php."
+          "description": "Empty finds one for you",
+          "details": "It looks on PATH, in Herd, in Homebrew, then at /usr/bin/php. Found PHP lists the ones on this computer, Lerd’s among them."
         },
         "lens": {
           "slowQueryMs": {
-            "label": "Slow query threshold (ms)",
-            "description": "A query that takes at least this long is marked slow in the Queries tab."
+            "label": "Slow from",
+            "description": "Marked in the Queries tab",
+            "unit": "ms"
           }
         },
         "history": {
           "maxRuns": {
-            "label": "Runs kept per scratchpad",
-            "description": "Each scratchpad keeps its newest runs, up to 500; 0 keeps none. A lower number removes older runs at the scratchpad’s next run."
+            "label": "Keep the last",
+            "description": "Per scratchpad; 0 keeps none",
+            "unit": "runs"
           },
           "keepOutput": {
-            "label": "Keep run values",
-            "description": "Whether stored runs keep their result, dumps, output, bindings and exception messages. A change applies to runs from now on: runs already stored keep what they kept. Clearing a scratchpad’s history leaves the Project timeline’s entries of protected runs, with the first 2 KB of their code."
+            "label": "Keep their output",
+            "description": "Results, dumps and errors",
+            "details": "A change applies to runs from now on: runs already stored keep what they kept. Clearing a scratchpad’s history leaves the Project timeline’s entries of protected runs, with the first 2 KB of their code."
           }
         }
       }

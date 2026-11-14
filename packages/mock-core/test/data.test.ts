@@ -82,6 +82,26 @@ describe('the shop fixture', () => {
   });
 });
 
+// WP 5.5 PR 6 (plan §2.17): an engine that edits rows later (ClickHouse) shows the grid read-only, as the core does.
+describe('an engine without row edits', () => {
+  it('gives table pages and query results asyncMutations, and refuses row edits', async () => {
+    const mocked = setup();
+    try {
+      await open(mocked.core, ids.prodEu);
+      const info = mocked.mock.state.ready(ids.prodEu).info!;
+      info.capabilities = { ...info.capabilities, rowEdits: false };
+      const ref = pg('customers');
+      const page = await mocked.core.table.page({ ref, filters: null, sort: [], offset: 0, limit: 1 });
+      expect(page.result).toMatchObject({ editable: null, notEditableReason: 'asyncMutations' });
+      await expect(
+        mocked.core.edits.preview({ ref, changes: [{ op: 'delete', key: { id: 1 } }] }),
+      ).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    } finally {
+      mocked.close();
+    }
+  });
+});
+
 describe('table pages', () => {
   it('filters, sorts and pages, and returns the SQL it would run', async () => {
     const filters = {

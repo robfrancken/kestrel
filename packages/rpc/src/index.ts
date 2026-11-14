@@ -13,10 +13,21 @@ export type {
   RpcServer,
   RpcServerOptions,
 } from './server';
-export { createMemoryPair, electronPortTransport, messagePortTransport } from './transport';
-export type { ElectronPortLike, RpcTransport } from './transport';
-export { createCoreClient, createCoreServer, createMainClient, createMainServer } from './typed';
+export { createMemoryPair, electronPortTransport, messagePortTransport, streamTransport } from './transport';
+export type { ByteStreamLike, ElectronPortLike, RpcTransport } from './transport';
+export {
+  createBridgeClient,
+  createBridgeServer,
+  createCoreClient,
+  createCoreServer,
+  createMainClient,
+  createMainServer,
+} from './typed';
 export type {
+  BridgeClient,
+  BridgeHandlers,
+  BridgeServer,
+  BridgeServerOptions,
   CoreClient,
   CoreClientOptions,
   CoreHandlers,

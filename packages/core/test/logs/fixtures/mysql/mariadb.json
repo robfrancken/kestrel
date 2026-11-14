@@ -1,0 +1,43 @@
+[
+  {
+    "at": "2026-11-14T10:00:00.000Z",
+    "approx": false,
+    "level": 1,
+    "message": "Starting MariaDB 11.4.3-MariaDB-ubu2404 source revision 1 as process 1",
+    "detail": null,
+    "unit": null,
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:00:01.000Z",
+    "approx": false,
+    "level": 1,
+    "message": "InnoDB: Buffer pool(s) load completed at 261114 11:00:01",
+    "detail": null,
+    "unit": null,
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:00:02.000Z",
+    "approx": false,
+    "level": 3,
+    "message": "Aborted connection 12 to db: 'shop' user: 'shop' host: 'localhost' (Got an error reading communication packets)",
+    "detail": null,
+    "unit": null,
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T08:00:03.000Z",
+    "approx": false,
+    "level": 4,
+    "message": "mariadbd: Table './shop/orders' is marked as crashed and should be repaired",
+    "detail": null,
+    "unit": null,
+    "fingerprint": {
+      "key": "6a32712343aa073b627d392d61ba0655",
+      "title": "mariadbd: Table <s> is marked as crashed and should be repaired",
+      "culprit": null,
+      "release": null
+    }
+  }
+]

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { LocalAbsolutePathSchema } from '#contracts/paths';
 import { ENVIRONMENT_KEY_PATTERN } from '#contracts/projects';
 
 // Run-code design §3.3 and §10: where a run happens. Environments name their target in the `code` section of the
@@ -25,12 +26,15 @@ export interface CodeProjectSection {
   [key: string]: unknown;
 }
 
-/** code.run's explicit target: a folder picked with "Local folder…" (§6 toolbar). Widen additively later. */
-export type CodeRunTarget = { kind: 'local'; path: string }; // absolute local path
+/**
+ * code.run's explicit target: a folder picked with "Local folder…" (§6 toolbar), or a local site by its id (local sites
+ * design §6.3, 2.28.0: its folder, its PHP and its environment). Widen additively later.
+ */
+export type CodeRunTarget = { kind: 'local'; path: string } | { kind: 'site'; siteId: string }; // path: absolute
 
-/** Why a run in this environment would fail with the status targetInvalid. */
+/** Why a run in this environment would fail with the status targetInvalid. noSite: no site answers for it. */
 export type CodeEnvironmentProblem =
-  'noServer' | 'severalServers' | 'invalidSection' | 'unsupportedTarget' | 'folderMissing';
+  'noServer' | 'severalServers' | 'invalidSection' | 'unsupportedTarget' | 'folderMissing' | 'noSite';
 
 export interface CodeEnvironmentInfo {
   environmentKey: string;
@@ -41,8 +45,8 @@ export interface CodeEnvironmentInfo {
 }
 
 const posixAbsolute = z.string().startsWith('/');
-/** Absolute on macOS and Linux ('/…') or Windows ('C:\…' or 'C:/…'). */
-export const LocalAbsolutePathSchema = z.string().regex(/^(?:\/|[A-Za-z]:[\\/])/);
+// Shared with explain.export since WP 5.9 (paths.ts).
+export { LocalAbsolutePathSchema };
 /** Relative to the Project folder and inside it: no leading separator, drive or '..' segment. */
 const projectRelative = z
   .string()
@@ -77,6 +81,7 @@ export const CodeProjectSectionSchema = z.looseObject({
 
 export const CodeRunTargetSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('local'), path: LocalAbsolutePathSchema }),
+  z.object({ kind: z.literal('site'), siteId: z.string().min(1).max(64) }),
 ]);
 
 export const CodeEnvironmentProblemSchema = z.enum([
@@ -85,6 +90,7 @@ export const CodeEnvironmentProblemSchema = z.enum([
   'invalidSection',
   'unsupportedTarget',
   'folderMissing',
+  'noSite',
 ]);
 
 export const CodeEnvironmentInfoSchema = z.object({

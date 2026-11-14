@@ -6,10 +6,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { connectMysql, type MysqlSession } from '../src/connect';
 import { mysqlDescriptor } from '../src/descriptor';
-import { asRoot, MYSQL_SERVERS, params, type TestServer } from './servers';
+import { asRoot, MARIADB_SERVERS, MYSQL_SERVERS, params, type TestServer } from './servers';
 
 // WP 1.2 acceptance criterion 9: MySQL has no RETURNING, so the core runs the INSERT from rowChanges, takes
 // lastInsertId, and re-selects the new row by its key with the dialect's own SELECT. This test does exactly that.
+// MariaDB's RETURNING answers rows and no count, so the driver counts them: an agent's write is capped by it (#448).
 
 describe.each(MYSQL_SERVERS)('insert without RETURNING: $label', (server: TestServer) => {
   const database = `suite_ret_${randomBytes(3).toString('hex')}`;
@@ -34,7 +35,7 @@ describe.each(MYSQL_SERVERS)('insert without RETURNING: $label', (server: TestSe
     expect(mysqlDescriptor.capabilitiesFor(session.server).returning).toBe('none');
     const ref = { connectionId: '', database, schema: null, name: 'people', kind: 'table' as const };
     const structure = await session.introspector.table(ref);
-    const [insert] = dialect.rowChanges({
+    const [insert] = await dialect.rowChanges({
       ref,
       structure,
       keyColumns: structure.primaryKey ?? [],
@@ -60,7 +61,7 @@ describe.each(MYSQL_SERVERS)('insert without RETURNING: $label', (server: TestSe
 
     const key = structure.columns.find((c) => c.autoIncrement);
     expect(key?.name).toBe('id');
-    const reselect = dialect.select({
+    const reselect = await dialect.select({
       ref,
       columns: null,
       filters: {
@@ -90,5 +91,38 @@ describe.each(MYSQL_SERVERS)('insert without RETURNING: $label', (server: TestSe
     expect(name).toBe("o'brien");
     expect(created).toMatchObject({ $t: 'timestamp' });
     expect(score).toBe(10);
+  });
+});
+
+describe.each(MARIADB_SERVERS)('a write with RETURNING: $label', (server: TestServer) => {
+  const database = `suite_ret_${randomBytes(3).toString('hex')}`;
+  let session: MysqlSession;
+
+  beforeAll(async () => {
+    await asRoot(server, [
+      `CREATE DATABASE \`${database}\``,
+      `CREATE TABLE \`${database}\`.people (id INT PRIMARY KEY, name VARCHAR(50) NOT NULL)`,
+    ]);
+    session = await connectMysql(params(server, { database }), new AbortController().signal, server.flavor);
+  });
+  afterAll(async () => {
+    await session?.close();
+    await asRoot(server, [`DROP DATABASE IF EXISTS \`${database}\``]);
+  });
+
+  it('counts the rows it answers as the rows it changed', async () => {
+    const options: ExecuteOptions = {
+      signal: new AbortController().signal,
+      batchSize: 1,
+      onColumns: () => undefined,
+      onRows: () => Promise.resolve(),
+    };
+    const inserted = await session.execute(
+      "INSERT INTO people VALUES (1, 'a'), (2, 'b'), (3, 'c') RETURNING id",
+      options,
+    );
+    expect(inserted).toMatchObject({ returnedRows: true, rowsAffected: 3, command: 'INSERT' });
+    const deleted = await session.execute('DELETE FROM people WHERE id > 1 RETURNING id, name', options);
+    expect(deleted).toMatchObject({ returnedRows: true, rowsAffected: 2, command: 'DELETE' });
   });
 });

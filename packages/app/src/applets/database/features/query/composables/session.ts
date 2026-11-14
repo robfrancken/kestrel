@@ -1,6 +1,9 @@
-import type { SessionKey, SessionState } from '@suite/contracts';
+import { toSuiteError, type SessionKey, type SessionState } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { shallowRef, type ShallowRef } from 'vue';
+
+import { errorText } from '#app/shared/error-text';
+import type { ToastService } from '#app/shell/types';
 
 // The tab's session (WP 2.3 item 6, SQL-11): its database, schema and transaction state, followed through
 // `session.state`, and the database/schema selector's lists.
@@ -65,4 +68,22 @@ export function createTabSession(core: CoreClient, connectionId: string, tabId: 
     },
     dispose: off,
   };
+}
+
+/**
+ * Switches the session to `database`, as the toolbar's selector and `query.newTab { database }` do. A failure is a
+ * toast, never a rejection: the tab stays on the database it had.
+ */
+export function switchDatabase(
+  session: TabSession,
+  database: string | null,
+  notify: { toasts: ToastService; t: (key: string, params?: Record<string, unknown>) => string },
+): Promise<void> {
+  return session.configure({ database }).catch((error: unknown) => {
+    notify.toasts.show({
+      kind: 'error',
+      title: notify.t('query.toolbar.databaseFailed'),
+      reason: errorText(toSuiteError(error), notify),
+    });
+  });
 }

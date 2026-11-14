@@ -18,7 +18,7 @@ import { stubFileDialogs, userFolder } from './helpers';
 // Run-code design §7 "e2e" (C4): a Project whose environments run on the test environment's php-app container over
 // SSH (a local php may be a containerised wrapper that can't run the runner's scripts, so the e2e doesn't use one).
 // Write and run code and see the model tree and its queries; a production run asks first and starts Read-only; a Dry
-// run rolls back; a sleep(60) cancels; Save to repository writes the file into the Project folder. Query-lens design
+// run rolls back; a sleep(60) cancels; Save to the Project folder as a file writes the file into the Project folder. Query-lens design
 // §1, §3.6 and §5.12 (C8a): the lens on an N+1 run, Read-only refusing a write, a Dry run and its Apply, a direct
 // Write on production needing a dry run first, and the lint making the approval typed. Query-lens design §4.6 and §6.7
 // (C8b): Explain on a posts query, the picker after unlinking, Open failing SQL, comparing two runs and saving one as
@@ -159,41 +159,43 @@ test('runs code on a Project environment, asks and dry-runs in production, cance
   await reloadApp(page);
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${projectId}`).click();
-  await expect(page.getByTestId('projects.environment.trigger')).toContainText('Local');
+  await expect(page.getByTestId('projects.environment.trigger')).toHaveAccessibleName(
+    'Environment: Local (Local)',
+  );
 
   const { code } = pagesFor(page);
   await code.show();
   await code.newScratchpad();
-  await expect(code.targetChip).toContainText('Local');
+  await expect(code.target).toContainText('Local');
 
   // A model and the queries Laravel ran.
   await code.type('User::latest()->first()');
   await code.runWithKeys();
-  await code.finished('Done');
+  await code.finished('ok');
   await expect(code.result).toContainText('App\\Models\\User #');
-  await expect(code.outputTab('queries')).not.toHaveText(/\(0\)/);
+  await expect(code.outputTab('queries')).toHaveText(/^Queries [1-9]/);
   await code.outputTab('queries').click();
   await expect(page.getByTestId('code.queries.0.sql')).toContainText('users');
 
   // Production asks first and starts Read-only; a Dry run rolls back.
-  await code.target('production');
-  await expect(code.level('readOnly')).toHaveAttribute('data-state', 'on');
+  await code.runIn('production');
+  await expect(code.level).toHaveAttribute('data-value', 'readOnly');
   await code.setLevel('dryRun');
   await code.type('User::query()->delete(); return User::count();');
   await code.run.click();
   await expect(page.getByTestId('projects.confirm')).toBeVisible();
   await expect(page.getByTestId('projects.confirm.environment')).toContainText('Production');
   await page.getByTestId('projects.confirm.run').click();
-  await code.finished('Done');
+  await code.finished('ok');
   await expect(code.result).toHaveText('0');
   await expect(page.getByTestId('code.status.rolledBack')).toBeVisible();
 
   // Nothing was deleted.
-  await code.target('local');
-  await expect(code.level('write')).toHaveAttribute('data-state', 'on');
+  await code.runIn('local');
+  await expect(code.level).toHaveAttribute('data-value', 'write');
   await code.type('return User::count();');
   await code.runWithKeys();
-  await code.finished('Done');
+  await code.finished('ok');
   await expect(code.result).toHaveText('3');
 
   // A long run cancels within 5 s.
@@ -201,9 +203,9 @@ test('runs code on a Project environment, asks and dry-runs in production, cance
   await code.runWithKeys();
   await expect(code.cancel).toBeEnabled();
   await code.cancel.click();
-  await code.finished('Cancelled', 5_000);
+  await code.finished('cancelled', 5_000);
 
-  // Save to repository writes the scratchpad into the Project folder, and it lists under Shared.
+  // Save to the Project folder as a file writes the scratchpad into the Project folder, and it lists under Shared.
   await code.type('return User::count();');
   const scratchpads = await core.code.scratchpads.list({ projectId });
   const pad = scratchpads.personal.find((p) => p.projectId === projectId);
@@ -222,18 +224,20 @@ test('the query lens and graded safety on the fixture app', async ({ page, core 
   await reloadApp(page);
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${projectId}`).click();
-  await expect(page.getByTestId('projects.environment.trigger')).toContainText('Local');
+  await expect(page.getByTestId('projects.environment.trigger')).toHaveAccessibleName(
+    'Environment: Local (Local)',
+  );
 
   const { code } = pagesFor(page);
   await code.show();
   await code.newScratchpad();
-  await expect(code.targetChip).toContainText('Local');
-  await expect(code.level('write')).toHaveAttribute('data-state', 'on');
+  await expect(code.target).toContainText('Local');
+  await expect(code.level).toHaveAttribute('data-value', 'write');
 
   // §1: the N+1 run's summary, its group row and the gutter marker on line 1.
   await code.type('User::all()->each(fn ($u) => $u->posts->count());');
   await code.runWithKeys();
-  await code.finished('Done');
+  await code.finished('ok');
   await code.outputTab('queries').click();
   await expect(page.getByTestId('code.queries.summary')).toHaveText(
     /^4 queries · 2 duplicates \(N\+1 on posts\) · [\d.,]+ ms$/,
@@ -242,13 +246,13 @@ test('the query lens and graded safety on the fixture app', async ({ page, core 
   await expect(page.getByTestId('code.editor.lens.1')).toHaveAttribute('data-warn', 'true');
 
   // Production starts Read-only, and the database refuses the write.
-  await code.target('production');
-  await expect(code.level('readOnly')).toHaveAttribute('data-state', 'on');
+  await code.runIn('production');
+  await expect(code.level).toHaveAttribute('data-value', 'readOnly');
   const remove = "User::where('email', 'linus@example.test')->delete();";
   await code.type(remove);
   await code.run.click();
   await page.getByTestId('projects.confirm.run').click();
-  await code.finished('Exception');
+  await code.finished('exception');
   await expect(page.getByTestId('code.hint.readOnlyBlocked')).toContainText('this run is read-only');
 
   try {
@@ -256,7 +260,7 @@ test('the query lens and graded safety on the fixture app', async ({ page, core 
     await code.setLevel('dryRun');
     await code.run.click();
     await page.getByTestId('projects.confirm.run').click();
-    await code.finished('Done');
+    await code.finished('ok');
     await expect(page.getByTestId('code.status.rolledBack')).toBeVisible();
     await code.outputTab('writes').click();
     await expect(page.getByTestId('code.writes.0.text')).toHaveText('would delete 1 row in users');
@@ -271,14 +275,16 @@ test('the query lens and graded safety on the fixture app', async ({ page, core 
     await code.type('return User::count();');
     await code.run.click();
     await page.getByTestId('projects.confirm.run').click();
-    await code.finished('Done');
+    await code.finished('ok');
     await expect(code.result).toHaveText('2');
 
-    // The Dry run and its Apply are in the Project timeline, which Run log opens on the code applet's entries.
+    // The Dry run and its Apply are in the Project timeline, which Past runs' Project timeline opens on the code
+    // applet's entries (UI design pass v2, board ComHistory).
     const { events } = await core.timeline.list({ projectId, filter: { applet: 'code' } });
     const levels = events.map((event) => (event.data as { level?: string }).level);
     expect(levels).toEqual(expect.arrayContaining(['dryRun', 'apply']));
     await page.getByTestId('code.sidebar.runLog').click();
+    await page.getByTestId('code.pastRuns.timeline').click();
     await expect(page.getByTestId('projects.timeline')).toBeVisible();
     await page.keyboard.press('Escape');
     await code.show();
@@ -334,26 +340,29 @@ test('explains a captured query, opens failing SQL, and compares and exports run
   await reloadApp(page);
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${projectId}`).click();
-  await expect(page.getByTestId('projects.environment.trigger')).toContainText('Local');
+  await expect(page.getByTestId('projects.environment.trigger')).toHaveAccessibleName(
+    'Environment: Local (Local)',
+  );
 
   const { code } = pagesFor(page);
   await code.show();
   await code.newScratchpad();
   const queryText = page.locator('[data-testid="query.editor"] .cm-content');
 
-  // §4.6: Explain on a posts query of the N+1 run opens the database tab with = 1; Show plan shows plan rows.
+  // §4.6: Explain on a posts query of the N+1 run opens the database tab with = 1; Show plan shows the plan's steps
+  // (WP 5.9's Plan sub-tab, planned only).
   await code.type('User::all()->each(fn ($u) => $u->posts->count());');
   await code.runWithKeys();
-  await code.finished('Done');
+  await code.finished('ok');
   await code.outputTab('queries').click();
   await code.queryAction('group.0', 'explain');
   await expect(queryText).toContainText('"user_id" = 1 ');
   await expect(page.getByTestId('query.handoff.banner')).toContainText('Nothing has run yet');
   await page.getByTestId('query.handoff.showPlan').click();
-  await expect(
-    page.locator('[data-testid^="query.results.tab."]:not([data-testid$=".messages"])').first(),
-  ).toBeVisible();
-  await expect(page.getByTestId('grid.root')).toBeVisible();
+  const { plan } = pagesFor(page);
+  await plan.shown();
+  await expect(plan.rows().first()).toBeVisible();
+  await expect(plan.summary).toContainText('Estimated, without running it');
 
   // After unlinking, Explain shows the picker, which links the connection and opens the tab.
   await core.projects.unlink(link);
@@ -372,7 +381,7 @@ test('explains a captured query, opens failing SQL, and compares and exports run
   await code.show();
   await code.type("DB::select('select * from missing_table where id = ?', [5]);");
   await code.runWithKeys();
-  await code.finished('Exception');
+  await code.finished('exception');
   await page.getByTestId('code.exception.openFailingSql').click();
   await expect(queryText).toHaveText('select * from missing_table where id = 5');
 
@@ -380,10 +389,10 @@ test('explains a captured query, opens failing SQL, and compares and exports run
   await code.show();
   await code.type('return User::count();');
   await code.runWithKeys();
-  await code.finished('Done');
+  await code.finished('ok');
   await code.type("return User::where('id', '<', 3)->count();");
   await code.runWithKeys();
-  await code.finished('Done');
+  await code.finished('ok');
   await code.openHistory();
   const newest =
     (await code.historyRuns().first().getAttribute('data-testid'))?.replace('code.history.run.', '') ?? '';

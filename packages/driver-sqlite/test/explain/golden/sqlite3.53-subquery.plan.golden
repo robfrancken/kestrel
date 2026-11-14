@@ -1,0 +1,123 @@
+{
+  "engine": "sqlite",
+  "analyzed": false,
+  "root": {
+    "id": "n1",
+    "type": "QUERY PLAN",
+    "detail": null,
+    "relation": null,
+    "estimatedRows": null,
+    "actualRows": null,
+    "loops": null,
+    "startupCost": null,
+    "totalCost": null,
+    "actualTimeMs": null,
+    "buffers": null,
+    "spilled": null,
+    "fullScan": false,
+    "extra": {},
+    "children": [
+      {
+        "id": "n2",
+        "type": "SEARCH",
+        "detail": "c USING INTEGER PRIMARY KEY (rowid=?)",
+        "relation": null,
+        "estimatedRows": null,
+        "actualRows": null,
+        "loops": null,
+        "startupCost": null,
+        "totalCost": null,
+        "actualTimeMs": null,
+        "buffers": null,
+        "spilled": null,
+        "fullScan": false,
+        "extra": {},
+        "children": []
+      },
+      {
+        "id": "n3",
+        "type": "LIST SUBQUERY",
+        "detail": "2",
+        "relation": null,
+        "estimatedRows": null,
+        "actualRows": null,
+        "loops": null,
+        "startupCost": null,
+        "totalCost": null,
+        "actualTimeMs": null,
+        "buffers": null,
+        "spilled": null,
+        "fullScan": false,
+        "extra": {},
+        "children": [
+          {
+            "id": "n4",
+            "type": "SCAN",
+            "detail": "suite_orders USING COVERING INDEX suite_orders_customer_placed",
+            "relation": {
+              "connectionId": "",
+              "database": null,
+              "schema": null,
+              "name": "suite_orders",
+              "kind": "table"
+            },
+            "estimatedRows": null,
+            "actualRows": null,
+            "loops": null,
+            "startupCost": null,
+            "totalCost": null,
+            "actualTimeMs": null,
+            "buffers": null,
+            "spilled": null,
+            "fullScan": false,
+            "extra": {},
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "n5",
+        "type": "CORRELATED SCALAR SUBQUERY",
+        "detail": "1",
+        "relation": null,
+        "estimatedRows": null,
+        "actualRows": null,
+        "loops": null,
+        "startupCost": null,
+        "totalCost": null,
+        "actualTimeMs": null,
+        "buffers": null,
+        "spilled": null,
+        "fullScan": false,
+        "extra": {},
+        "children": [
+          {
+            "id": "n6",
+            "type": "SEARCH",
+            "detail": "o USING INDEX suite_orders_customer_placed (customer_id=?)",
+            "relation": null,
+            "estimatedRows": null,
+            "actualRows": null,
+            "loops": null,
+            "startupCost": null,
+            "totalCost": null,
+            "actualTimeMs": null,
+            "buffers": null,
+            "spilled": null,
+            "fullScan": false,
+            "extra": {},
+            "children": []
+          }
+        ]
+      }
+    ]
+  },
+  "planningMs": null,
+  "executionMs": null,
+  "raw": {
+    "format": "text",
+    "text": "QUERY PLAN\n|--SEARCH c USING INTEGER PRIMARY KEY (rowid=?)\n|--LIST SUBQUERY 2\n|  `--SCAN suite_orders USING COVERING INDEX suite_orders_customer_placed\n`--CORRELATED SCALAR SUBQUERY 1\n   `--SEARCH o USING INDEX suite_orders_customer_placed (customer_id=?)"
+  },
+  "highlights": [],
+  "truncated": false
+}

@@ -1,0 +1,247 @@
+{
+  "engine": "postgres",
+  "analyzed": true,
+  "root": {
+    "id": "n1",
+    "type": "Sort",
+    "relation": null,
+    "detail": "(count(*)) DESC",
+    "estimatedRows": 1,
+    "actualRows": 1,
+    "loops": 1,
+    "startupCost": 2.08,
+    "totalCost": 2.09,
+    "actualTimeMs": 0.042,
+    "buffers": {
+      "hit": 2,
+      "read": 0,
+      "written": 0
+    },
+    "spilled": false,
+    "fullScan": false,
+    "extra": {
+      "Async Capable": false,
+      "Disabled": false,
+      "Plan Width": 40,
+      "Actual Startup Time": 0.041,
+      "Sort Key": "(count(*)) DESC",
+      "Sort Method": "quicksort",
+      "Sort Space Used": 25,
+      "Sort Space Type": "Memory",
+      "Shared Dirtied Blocks": 0,
+      "Local Hit Blocks": 0,
+      "Local Read Blocks": 0,
+      "Local Dirtied Blocks": 0,
+      "Local Written Blocks": 0,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0
+    },
+    "children": [
+      {
+        "id": "n2",
+        "type": "Aggregate",
+        "relation": null,
+        "detail": "c.name",
+        "estimatedRows": 1,
+        "actualRows": 1,
+        "loops": 1,
+        "startupCost": 2.06,
+        "totalCost": 2.07,
+        "actualTimeMs": 0.035,
+        "buffers": {
+          "hit": 2,
+          "read": 0,
+          "written": 0
+        },
+        "spilled": false,
+        "fullScan": false,
+        "extra": {
+          "Parent Relationship": "Outer",
+          "Strategy": "Hashed",
+          "Partial Mode": "Simple",
+          "Async Capable": false,
+          "Disabled": false,
+          "Plan Width": 40,
+          "Actual Startup Time": 0.034,
+          "Group Key": "c.name",
+          "Planned Partitions": 0,
+          "HashAgg Batches": 1,
+          "Peak Memory Usage": 24,
+          "Shared Dirtied Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Dirtied Blocks": 0,
+          "Local Written Blocks": 0,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0
+        },
+        "children": [
+          {
+            "id": "n3",
+            "type": "Hash Join",
+            "relation": null,
+            "detail": "(o.customer_id = c.id)",
+            "estimatedRows": 1,
+            "actualRows": 1,
+            "loops": 1,
+            "startupCost": 1.04,
+            "totalCost": 2.05,
+            "actualTimeMs": 0.027,
+            "buffers": {
+              "hit": 2,
+              "read": 0,
+              "written": 0
+            },
+            "spilled": null,
+            "fullScan": false,
+            "extra": {
+              "Parent Relationship": "Outer",
+              "Async Capable": false,
+              "Disabled": false,
+              "Join Type": "Inner",
+              "Plan Width": 32,
+              "Actual Startup Time": 0.025,
+              "Inner Unique": true,
+              "Hash Cond": "(o.customer_id = c.id)",
+              "Shared Dirtied Blocks": 0,
+              "Local Hit Blocks": 0,
+              "Local Read Blocks": 0,
+              "Local Dirtied Blocks": 0,
+              "Local Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0
+            },
+            "children": [
+              {
+                "id": "n4",
+                "type": "Seq Scan",
+                "relation": {
+                  "connectionId": "",
+                  "database": null,
+                  "schema": "public",
+                  "name": "suite_orders",
+                  "kind": "table"
+                },
+                "detail": null,
+                "estimatedRows": 1,
+                "actualRows": 1,
+                "loops": 1,
+                "startupCost": 0,
+                "totalCost": 1.01,
+                "actualTimeMs": 0.007,
+                "buffers": {
+                  "hit": 1,
+                  "read": 0,
+                  "written": 0
+                },
+                "spilled": null,
+                "fullScan": true,
+                "extra": {
+                  "Parent Relationship": "Outer",
+                  "Async Capable": false,
+                  "Disabled": false,
+                  "Alias": "o",
+                  "Plan Width": 4,
+                  "Actual Startup Time": 0.006,
+                  "Shared Dirtied Blocks": 0,
+                  "Local Hit Blocks": 0,
+                  "Local Read Blocks": 0,
+                  "Local Dirtied Blocks": 0,
+                  "Local Written Blocks": 0,
+                  "Temp Read Blocks": 0,
+                  "Temp Written Blocks": 0
+                },
+                "children": []
+              },
+              {
+                "id": "n5",
+                "type": "Hash",
+                "relation": null,
+                "detail": null,
+                "estimatedRows": 2,
+                "actualRows": 2,
+                "loops": 1,
+                "startupCost": 1.02,
+                "totalCost": 1.02,
+                "actualTimeMs": 0.012,
+                "buffers": {
+                  "hit": 1,
+                  "read": 0,
+                  "written": 0
+                },
+                "spilled": false,
+                "fullScan": false,
+                "extra": {
+                  "Parent Relationship": "Inner",
+                  "Async Capable": false,
+                  "Disabled": false,
+                  "Plan Width": 36,
+                  "Actual Startup Time": 0.012,
+                  "Hash Buckets": 1024,
+                  "Original Hash Buckets": 1024,
+                  "Hash Batches": 1,
+                  "Original Hash Batches": 1,
+                  "Peak Memory Usage": 9,
+                  "Shared Dirtied Blocks": 0,
+                  "Local Hit Blocks": 0,
+                  "Local Read Blocks": 0,
+                  "Local Dirtied Blocks": 0,
+                  "Local Written Blocks": 0,
+                  "Temp Read Blocks": 0,
+                  "Temp Written Blocks": 0
+                },
+                "children": [
+                  {
+                    "id": "n6",
+                    "type": "Seq Scan",
+                    "relation": {
+                      "connectionId": "",
+                      "database": null,
+                      "schema": "public",
+                      "name": "suite_customers",
+                      "kind": "table"
+                    },
+                    "detail": null,
+                    "estimatedRows": 2,
+                    "actualRows": 2,
+                    "loops": 1,
+                    "startupCost": 0,
+                    "totalCost": 1.02,
+                    "actualTimeMs": 0.005,
+                    "buffers": {
+                      "hit": 1,
+                      "read": 0,
+                      "written": 0
+                    },
+                    "spilled": null,
+                    "fullScan": true,
+                    "extra": {
+                      "Parent Relationship": "Outer",
+                      "Async Capable": false,
+                      "Disabled": false,
+                      "Alias": "c",
+                      "Plan Width": 36,
+                      "Actual Startup Time": 0.004,
+                      "Shared Dirtied Blocks": 0,
+                      "Local Hit Blocks": 0,
+                      "Local Read Blocks": 0,
+                      "Local Dirtied Blocks": 0,
+                      "Local Written Blocks": 0,
+                      "Temp Read Blocks": 0,
+                      "Temp Written Blocks": 0
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "planningMs": 0.212,
+  "executionMs": 0.078,
+  "highlights": [],
+  "truncated": false
+}

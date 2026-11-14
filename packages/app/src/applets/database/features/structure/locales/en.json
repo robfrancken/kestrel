@@ -4,12 +4,12 @@
     "command": {
       "open": "Open structure",
       "createTable": "Create table…",
-      "drop": "Drop…",
-      "truncate": "Truncate…",
-      "rename": "Rename…",
+      "drop": "Drop table or other object…",
+      "truncate": "Truncate table…",
+      "rename": "Rename table or other object…",
       "createSchema": "Create schema…",
       "createDatabase": "Create database…",
-      "editDefinition": "Edit definition",
+      "editDefinition": "Edit definition in a query tab",
       "toolbar": "Structure"
     },
     "tab": {
@@ -29,6 +29,7 @@
       "options": "Options"
     },
     "columns": {
+      "partLocked": "This engine can’t change this on an existing column. Make the change with ALTER TABLE in a query.",
       "primaryKey": "Primary key",
       "name": "Name",
       "type": "Type",
@@ -49,8 +50,11 @@
       "empty": "No columns.",
       "add": "Add column",
       "move": "Move",
-      "moveUp": "Move up",
-      "moveDown": "Move down",
+      "moveUp": "Move column up",
+      "moveDown": "Move column down",
+      "firstAlready": "Already the first column",
+      "lastAlready": "Already the last column",
+      "keepFirst": "Keep (restore) the column first",
       "drop": "Drop",
       "dropOf": "Drop column {name}",
       "restoreOf": "Keep column {name}",
@@ -74,7 +78,7 @@
       "orderDefault": "Default",
       "asc": "Ascending",
       "desc": "Descending",
-      "removeColumn": "Remove column",
+      "removeColumn": "Remove column from the index",
       "addColumn": "Column",
       "concurrently": "Concurrently",
       "ofConstraint": "backs a unique constraint",
@@ -117,7 +121,9 @@
       "addCheck": "Add check",
       "addUnique": "Add unique constraint",
       "drop": "Drop constraint",
-      "restore": "Keep constraint"
+      "restore": "Keep constraint",
+      "addColumn": "Add a column to the unique constraint",
+      "removeColumn": "Remove column from the unique constraint"
     },
     "triggers": {
       "name": "Name",
@@ -125,7 +131,7 @@
       "events": "Events",
       "enabled": "Enabled",
       "definition": "Definition",
-      "edit": "Edit definition",
+      "edit": "Edit definition in a query tab",
       "empty": "No triggers."
     },
     "info": {
@@ -138,13 +144,24 @@
         "tablespace": "Tablespace",
         "estimatedRows": "Estimated rows",
         "rows": "Rows",
-        "size": "Size"
+        "size": "Size",
+        "distStyle": "Distribution style",
+        "distKey": "Distribution key",
+        "sortKey": "Sort key",
+        "constraints": "Constraints"
       }
     },
     "toolbar": {
       "review": "Review {count} changes",
       "reviewOne": "Review 1 change",
-      "discard": "Discard all"
+      "discard": "Discard all changes to this table",
+      "reviewNone": "No changes to review",
+      "discardNone": "No changes to discard"
+    },
+    "discard": {
+      "title": "Discard {count} change? | Discard {count} changes?",
+      "message": "Drops every change you staged for this table. Nothing has run on the server, so the table stays as it is. This can't be undone.",
+      "confirm": "Discard {count} change | Discard {count} changes"
     },
     "pending": {
       "title": "Pending changes",
@@ -219,7 +236,13 @@
       "failedNothing": "The change failed and nothing was applied.",
       "failedPartly": "Applied {executed} of {total} statements before this error. The structure has been reloaded.",
       "applied": "Applied {count} statements to {name}",
-      "appliedOne": "Applied 1 statement to {name}"
+      "appliedOne": "Applied 1 statement to {name}",
+      "blocked": {
+        "previewFailed": "These changes couldn't be prepared: see the error above",
+        "busy": "Wait for the statements to finish running",
+        "empty": "No statements to apply",
+        "stale": "Wait for the SQL to update"
+      }
     },
     "create": {
       "name": "Table name",
@@ -227,6 +250,11 @@
       "review": "Review CREATE TABLE",
       "reviewTitle": "Create table {name}",
       "created": "Created table {name}",
+      "blocked": {
+        "name": "Name the table first",
+        "columns": "Add a column first",
+        "columnParts": "Give every column a name and a type"
+      },
       "option": {
         "engine": "Storage engine",
         "charset": "Character set",
@@ -237,10 +265,24 @@
         "none": "This engine has no table options here."
       }
     },
+    "menu": {
+      "drop": "Drop…",
+      "truncate": "Truncate…",
+      "rename": "Rename…"
+    },
     "pick": {
-      "title": "Which object?",
-      "label": "Object name",
-      "notFound": "No object named {name} was found."
+      "title": {
+        "open": "Open the structure of which object?",
+        "drop": "Drop which object?",
+        "truncate": "Truncate which table?",
+        "rename": "Rename which object?",
+        "editDefinition": "Edit the definition of which view or routine?"
+      },
+      "label": "Exact object name",
+      "confirm": "Find object",
+      "notFound": "No object named {name} was found.",
+      "notFoundNear": "No object is named exactly {name}. Close matches: {near}.",
+      "ambiguous": "More than one object is named {name}: {matches}. Right-click the one you mean in the Explorer."
     },
     "kind": {
       "table": "table",
@@ -283,25 +325,71 @@
       "title": "Rename {kind} {name} on {connection} ({environment})",
       "label": "New name",
       "confirm": "Rename",
-      "done": "Renamed {name} to {newName}"
+      "done": "Renamed {name} to {newName}",
+      "blocked": {
+        "empty": "Type a new name",
+        "same": "Type a name that differs from the current one"
+      }
     },
     "createSchema": {
       "title": "Create a schema in {database} on {connection} ({environment})",
       "label": "Schema name",
       "confirm": "Create schema",
-      "done": "Created schema {name}"
+      "done": "Created schema {name}",
+      "blocked": "Type a schema name"
     },
     "createDatabase": {
       "title": "Create a database on {connection} ({environment})",
       "label": "Database name",
       "confirm": "Create database",
       "done": "Created database {name}",
+      "blocked": "Type a database name",
       "option": {
         "encoding": "Encoding",
         "lc_collate": "Collation",
         "charset": "Character set",
         "collate": "Collation"
       }
+    },
+    "words": {
+      "nextNumber": "next number",
+      "referencedByNone": "No other table points here."
+    },
+    "header": {
+      "menu": "More for {name}",
+      "status": "{columns} columns · {indexes} indexes",
+      "statusView": "{columns} columns",
+      "staged": "You've changed the structure; nothing runs until you review it.",
+      "change": "Change the structure…",
+      "done": "Done",
+      "undo": "Undo changes",
+      "copyDdl": "Copy CREATE TABLE",
+      "copied": "Copied the CREATE TABLE",
+      "showEr": "Show in the ER diagram"
+    },
+    "overview": {
+      "columns": "Columns",
+      "column": "Column",
+      "type": "Type",
+      "emptyAllowed": "Empty allowed",
+      "default": "Default",
+      "indexes": "Indexes",
+      "noIndexes": "No indexes.",
+      "referencedBy": "Pointing here",
+      "noTriggers": "No triggers.",
+      "triggers": "{count} triggers run on changes to this table.",
+      "triggersOne": "1 trigger runs on changes to this table.",
+      "more": "More: checks, triggers, the CREATE TABLE and details",
+      "moreView": "More: the definition and details",
+      "checks": "Checks and unique rules",
+      "definition": "The CREATE statement",
+      "details": "Details",
+      "key": "Key",
+      "empty": "Empty",
+      "primaryKey": "Primary key",
+      "pointsAt": "→ {target}",
+      "unique": "Unique",
+      "required": "Required"
     }
   }
 }

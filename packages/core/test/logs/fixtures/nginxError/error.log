@@ -1,0 +1,6 @@
+2026/11/14 11:00:00 [notice] 812#812: signal process started
+2026/11/14 11:00:01 [error] 813#813: *56 connect() failed (111: Connection refused) while connecting to upstream, client: 203.0.113.9, server: shop.example.com, request: "GET /orders/42?token=t-998877 HTTP/2.0", upstream: "http://127.0.0.1:8000/orders/42?token=t-998877", host: "shop.example.com"
+2026/11/14 11:00:02 [error] 813#813: *57 connect() failed (111: Connection refused) while connecting to upstream, client: 198.51.100.7, server: shop.example.com, request: "GET /cart HTTP/2.0", upstream: "http://127.0.0.1:8000/cart", host: "shop.example.com"
+2026/11/14 11:00:03 [error] 813#813: *58 FastCGI sent in stderr: "PHP message: PHP Fatal error:  Uncaught RuntimeException: Payment gateway timeout in /var/www/shop/releases/20261114093000/app/Payments/Gateway.php:88" while reading response header from upstream, client: 203.0.113.9, server: shop.example.com, request: "POST /checkout HTTP/2.0", upstream: "fastcgi://unix:/run/php/php8.3-fpm.sock:", host: "shop.example.com"
+2026/11/14 11:00:04 [warn] 812#812: conflicting server name "shop.example.com" on 0.0.0.0:80, ignored
+2026/11/14 11:00:05 [crit] 813#813: *59 SSL_do_handshake() failed (SSL: error:0A00006C:SSL routines::bad key share) while SSL handshaking, client: 198.51.100.8, server: 0.0.0.0:443

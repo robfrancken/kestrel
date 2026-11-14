@@ -85,19 +85,52 @@ export async function openProductionConfirmation(page: Page): Promise<void> {
   await expect(page.getByTestId('safety.confirm.dialog')).toBeVisible({ timeout: 20_000 });
 }
 
-/** The Project overview, reached from Home's All projects link, which runs Manage projects (labs.projects on). */
+/**
+ * The Projects page on shop, the healthy Project with its three environments: the Project switcher's Manage Projects…
+ * (labs.projects on) opens the list, and its shop row opens shop's page.
+ */
 export async function openProjectOverview(page: Page): Promise<void> {
-  await page.getByTestId('shell.rail.home').click();
-  await page.getByTestId('home.link.projects').click();
-  await expect(page.getByTestId('projects.overview')).toBeVisible();
+  await page.getByTestId('projects.picker.trigger').click();
+  await page.getByTestId('projects.picker.manage').click();
+  await expect(page.getByTestId('projects.list')).toBeVisible();
+  // shop's id in the mock's projects scenario.
+  await page.getByTestId('projects.overview.project.0191f0a0-0000-7000-8000-00000000b001').click();
+  await expect(page.getByTestId('projects.overview.name')).toHaveText('shop');
+}
+
+/** Settings → Agents (WP 5.18) with the bridge on and the connections loaded. */
+async function openAgents(page: Page): Promise<void> {
+  await runFromPalette(page, 'Open settings');
+  await page.getByTestId('settings.sections.mcp').click();
+  await expect(page.getByTestId(`mcp.connection.${LOCAL_SQLITE}`)).toBeVisible();
+  await page.getByTestId('mcp.bridge.switch').click();
+  await expect(page.getByTestId('mcp.bridge.status')).toHaveText('Listening');
+}
+
+/** Settings → AI (WP 5.16) on the `ai` scenario: AI on, Anthropic and a local Ollama, the connections loaded. */
+async function openAiSettings(page: Page): Promise<void> {
+  await runFromPalette(page, 'Open settings');
+  await page.getByTestId('settings.sections.ai').click();
+  await expect(page.getByTestId(`ai-settings.connection.${LOCAL_SQLITE}`)).toBeVisible();
 }
 
 export const SCREENS: Screen[] = [
   {
+    // WP 5.14 (PANE-5): a table and a query side by side, the query's pane active.
+    name: 'two panes',
+    open: async (page) => {
+      await openSqlite(page);
+      await openTable(page, 'customers');
+      await runQuery(page, 'select 1');
+      await page.keyboard.press('ControlOrMeta+\\');
+      await expect(page.getByTestId('shell.pane.2')).toBeVisible();
+    },
+  },
+  {
     name: 'home',
     open: async (page) => {
       await page.keyboard.press('ControlOrMeta+Alt+0');
-      await expect(page.locator('[data-testid^="home.card.connection."]').first()).toBeVisible();
+      await expect(page.getByTestId('home.empty.title')).toBeVisible();
     },
   },
   {
@@ -182,7 +215,7 @@ export const SCREENS: Screen[] = [
       await page.keyboard.press('ControlOrMeta+A');
       await page.keyboard.type('Changed');
       await page.keyboard.press('Enter');
-      await page.getByTestId('tableBrowser.toolbar.review').click();
+      await page.getByTestId('tableBrowser.changes.action').click();
       await expect(page.getByTestId('edits.review')).toBeVisible();
     },
   },
@@ -203,6 +236,106 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    // WP 5.9: the Plan sub-tab with a highlight and the details of the highlighted step open.
+    name: 'query plan',
+    open: async (page) => {
+      await openSqlite(page);
+      await runFromPalette(page, 'New query tab');
+      const editor = page.locator('[data-testid="query.editor"] .cm-content');
+      await expect(editor).toBeVisible();
+      await editor.click();
+      await page.keyboard.type('SELECT * FROM orders ORDER BY id;');
+      await page.keyboard.press('ControlOrMeta+Alt+E');
+      await expect(page.getByTestId('query.plan.tree')).toBeVisible();
+      await page.getByTestId('query.plan.row.n3').click();
+      await expect(page.getByTestId('query.plan.details.highlight.seqScanLarge')).toBeVisible();
+    },
+  },
+  {
+    // WP 5.9: the plan as a flame graph.
+    name: 'query plan flame graph',
+    settings: { 'explain.layout': 'flame' },
+    open: async (page) => {
+      await openSqlite(page);
+      await runFromPalette(page, 'New query tab');
+      const editor = page.locator('[data-testid="query.editor"] .cm-content');
+      await expect(editor).toBeVisible();
+      await editor.click();
+      await page.keyboard.type('SELECT * FROM orders ORDER BY id;');
+      await page.keyboard.press('ControlOrMeta+Alt+E');
+      await expect(page.getByTestId('query.plan.flame')).toBeVisible();
+    },
+  },
+  {
+    // WP 5.10: the Sessions view with a blocked chain, a session selected.
+    name: 'server activity',
+    open: async (page) => {
+      await openConnection(page, 'prod-eu', PROD_EU);
+      await runFromPalette(page, 'Server activity');
+      const blocked = page.locator('[data-testid="serverActivity.sessions.row"][data-process-id="4102"]');
+      await expect(blocked).toHaveAttribute('aria-level', '2');
+      await blocked.click();
+      await expect(page.getByTestId('serverActivity.detail.query')).toBeVisible();
+    },
+  },
+  {
+    // WP 5.11: the Users & roles tab on prod-eu, shop_app selected with its privileges matrix and a grant staged.
+    name: 'users and roles',
+    open: async (page) => {
+      await openConnection(page, 'prod-eu', PROD_EU);
+      await runFromPalette(page, 'Users & roles');
+      await page.locator('[data-testid="users.list.row"]', { hasText: 'shop_app' }).click();
+      await page.getByTestId('users.detail.privileges').click();
+      await page.getByTestId('users.matrix.cell').first().click();
+      await expect(page.getByTestId('users.changes.row')).toHaveCount(1);
+    },
+  },
+  {
+    // WP 5.8 (ERD-4): the diagram of prod-eu's public schema, a table focused and its details open.
+    name: 'er diagram',
+    open: async (page) => {
+      await openConnection(page, 'prod-eu', PROD_EU);
+      await runFromPalette(page, 'Show ER diagram');
+      await expect(page.getByTestId('erDiagram.root')).toHaveAttribute('data-status', 'ready');
+      await page.getByTestId('erDiagram.list.search').fill('orders');
+      await page.getByTestId('erDiagram.list.search').press('Enter');
+      await expect(page.getByTestId('erDiagram.details.name')).toHaveText('orders');
+    },
+  },
+  {
+    // WP 5.15 (CHART-4): a bar chart of the orders by status, its settings open and the cursor on a bar.
+    name: 'chart',
+    open: async (page) => {
+      await openSqlite(page);
+      await runQuery(page, 'SELECT * FROM orders');
+      await page.locator('[data-testid$=".action.charts.show"]').first().click();
+      await expect(page.getByTestId('charts.view')).toHaveAttribute('data-status', 'ready', {
+        timeout: 20_000,
+      });
+      await page.getByTestId('charts.config.x').selectOption('status');
+      await page.getByTestId('charts.config.type.bar').click();
+      await page.getByTestId('charts.config.aggregate').selectOption('sum');
+      await expect(page.getByTestId('charts.plot')).toHaveAttribute('data-type', 'bar');
+      await page.getByTestId('charts.plot').focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(page.getByTestId('charts.plot.tooltip')).toBeVisible();
+    },
+  },
+  {
+    name: 'query parameter values',
+    open: async (page) => {
+      await openSqlite(page);
+      await runFromPalette(page, 'New query tab');
+      const editor = page.locator('[data-testid="query.editor"] .cm-content');
+      await editor.click();
+      await page.keyboard.type('SELECT :name AS a, ? AS b');
+      // The editor's completion list, still open from typing, isn't this screen's.
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('ControlOrMeta+Enter');
+      await expect(page.getByTestId('query.params.dialog')).toBeVisible();
+    },
+  },
+  {
     name: 'query history',
     open: async (page) => {
       await openSqlite(page);
@@ -220,6 +353,42 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    name: 'snippets panel with a library',
+    settings: {
+      'snippets.library': [
+        {
+          id: 'screen-1',
+          name: 'Select all',
+          prefix: 'selall',
+          description: 'Every column of a table, limited',
+          body: 'SELECT * FROM ${1:table} LIMIT ${2:100};',
+          connectionId: LOCAL_SQLITE,
+        },
+        {
+          id: 'screen-2',
+          name: 'Count rows',
+          prefix: 'count',
+          description: '',
+          body: 'SELECT count(*) FROM ${1:table};',
+          connectionId: null,
+        },
+      ],
+    },
+    open: async (page) => {
+      await openSqlite(page);
+      await runFromPalette(page, 'Show snippets');
+      await expect(page.getByTestId('snippets.item.screen-1')).toBeVisible();
+    },
+  },
+  {
+    name: 'snippet dialog',
+    open: async (page) => {
+      await openSqlite(page);
+      await runFromPalette(page, 'New snippet');
+      await expect(page.getByTestId('snippets.dialog')).toBeVisible();
+    },
+  },
+  {
     name: 'console log',
     open: async (page) => {
       await openSqlite(page);
@@ -233,8 +402,9 @@ export const SCREENS: Screen[] = [
     open: async (page) => {
       await openSqlite(page);
       await openTable(page, 'customers');
-      await page.getByTestId('tableBrowser.toolbar.structure').click();
+      await page.getByTestId('tableBrowser.header.view.structure').click();
       await expect(page.getByTestId('structure.loaded')).toBeAttached();
+      await page.getByTestId('structure.edit').click();
     },
   },
   {
@@ -242,6 +412,7 @@ export const SCREENS: Screen[] = [
     open: async (page) => {
       await openSqlite(page);
       await openTable(page, 'customers');
+      await page.getByTestId('tableBrowser.header.more').click();
       await page.getByTestId('tableBrowser.toolbar.contribution.transfer.export').click();
       await expect(page.getByTestId('transfer.export.dialog')).toBeVisible();
     },
@@ -251,6 +422,7 @@ export const SCREENS: Screen[] = [
     open: async (page) => {
       await openSqlite(page);
       await openTable(page, 'customers');
+      await page.getByTestId('tableBrowser.header.more').click();
       await page.getByTestId('tableBrowser.toolbar.contribution.transfer.export').click();
       await page.getByTestId('transfer.export.path').fill('/tmp/customers.csv');
       await page.getByTestId('transfer.export.start').click();
@@ -285,11 +457,89 @@ export const SCREENS: Screen[] = [
     open: openProjectOverview,
   },
   {
+    // WP 5.18 (plan §3.8): Settings → Agents with the bridge on, then the typed opt-in for a production connection.
+    name: 'settings agents',
+    scenario: 'projects',
+    open: openAgents,
+  },
+  {
+    name: 'agents opt-in',
+    scenario: 'projects',
+    open: async (page) => {
+      await openAgents(page);
+      await page.getByTestId(`mcp.connection.${PROD_EU}.read`).click();
+      await expect(page.getByTestId('mcp.optIn.cancel')).toBeFocused();
+    },
+  },
+  {
+    // WP 5.20 (plan §3.9): Settings → Sync on the sync scenario, with its review list.
+    name: 'settings sync',
+    scenario: 'sync',
+    open: async (page) => {
+      await runFromPalette(page, 'Open settings');
+      await page.getByTestId('settings.sections.sync').click();
+      await expect(page.getByTestId('sync.review')).toBeVisible();
+    },
+  },
+  {
+    // WP 5.16 (plan §3.8): Settings → AI, then the typed opt-in for a protected connection.
+    name: 'settings ai',
+    scenario: 'ai',
+    open: openAiSettings,
+  },
+  {
+    name: 'ai opt-in',
+    scenario: 'ai',
+    open: async (page) => {
+      await openAiSettings(page);
+      await page.getByTestId('ai-settings.connection.0191f0a0-0000-7000-8000-000000000002.use').click();
+      await expect(page.getByTestId('ai-settings.access.cancel')).toBeFocused();
+    },
+  },
+  {
+    // WP 5.17 (plan §3.7): the Ask box over a query tab, then what is sent.
+    name: 'ai ask',
+    scenario: 'ai',
+    open: async (page) => {
+      await openSqlite(page);
+      await runFromPalette(page, 'New query tab');
+      await page.locator('[data-testid="query.editor"] .cm-content').click();
+      await page.keyboard.press('ControlOrMeta+L');
+      await expect(page.getByTestId('aiAssistant.ask.prompt')).toBeFocused();
+      await page.keyboard.type('customers with two orders');
+    },
+  },
+  {
+    name: 'ai context',
+    scenario: 'ai',
+    open: async (page) => {
+      await openSqlite(page);
+      await runFromPalette(page, 'New query tab');
+      await page.locator('[data-testid="query.editor"] .cm-content').click();
+      await page.keyboard.press('ControlOrMeta+L');
+      await page.keyboard.type('customers with two orders');
+      await page.keyboard.press('Enter');
+      await expect(page.getByTestId('aiAssistant.context.dialog')).toBeVisible();
+    },
+  },
+  {
     name: 'keymap',
     open: async (page) => {
       await runFromPalette(page, 'Open settings');
       await page.getByTestId('settings.sections.keymap').click();
       await expect(page.getByTestId('settings.keymap')).toBeVisible();
+    },
+  },
+  {
+    name: 'schema diff',
+    open: async (page) => {
+      await openSqlite(page);
+      await runFromPalette(page, 'New schema comparison…');
+      await expect(page.getByTestId('schemaDiff.tab')).toBeVisible();
+      // By keyboard: a click would leave the Compare button hovered.
+      await page.keyboard.press('ControlOrMeta+Enter');
+      // UI-27: the result opens on Changes (board NebDiff).
+      await expect(page.getByTestId('schemaDiff.changes')).toBeVisible();
     },
   },
   {

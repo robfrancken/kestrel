@@ -1,0 +1,66 @@
+[
+  {
+    "at": "2026-11-14T10:00:00.000Z",
+    "approx": false,
+    "level": 1,
+    "message": "database system is ready to accept connections",
+    "detail": null,
+    "unit": null,
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:00:01.120Z",
+    "approx": false,
+    "level": 4,
+    "message": "duplicate key value violates unique constraint \"users_email_key\"",
+    "detail": "DETAIL:  Key (email)=(ada@example.com) already exists.\nSTATEMENT:  INSERT INTO users (email, password_hash) VALUES (?, ?)",
+    "unit": null,
+    "fingerprint": {
+      "key": "80ced0a0d911da4c98f0c0d04094bf22",
+      "title": "duplicate key value violates unique constraint <s>",
+      "culprit": null,
+      "release": null
+    }
+  },
+  {
+    "at": "2026-11-14T10:00:02.500Z",
+    "approx": false,
+    "level": 1,
+    "message": "statement: ALTER ROLE app WITH PASSWORD ?;",
+    "detail": null,
+    "unit": null,
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:00:03.000Z",
+    "approx": false,
+    "level": 1,
+    "message": "connection received: host=203.0.113.9 port=51515",
+    "detail": null,
+    "unit": null,
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:00:03.010Z",
+    "approx": false,
+    "level": 5,
+    "message": "password authentication failed for user \"shop\"",
+    "detail": "DETAIL:  Connection matched file \"/etc/postgresql/16/main/pg_hba.conf\" line 118: \"host all all 0.0.0.0/0 scram-sha-256\"",
+    "unit": null,
+    "fingerprint": {
+      "key": "dc36bd67bdd494d55877366c2a55b993",
+      "title": "password authentication failed for user <s>",
+      "culprit": null,
+      "release": null
+    }
+  },
+  {
+    "at": "2026-11-14T10:00:04.000Z",
+    "approx": false,
+    "level": 1,
+    "message": "duration: 1532.004 ms  statement: SELECT *",
+    "detail": "\tFROM orders\n\tWHERE email = ?",
+    "unit": null,
+    "fingerprint": null
+  }
+]

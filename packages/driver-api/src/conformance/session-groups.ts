@@ -38,9 +38,16 @@ export function errorsGroup(ctx: SuiteContext): void {
     await expectCode(ctx.connect({ password: 'suite-conformance-wrong-password' }), 'AUTH_FAILED');
   });
 
-  it.skipIf(!hasField(ctx, 'database'))('maps an unknown database to DATABASE_NOT_FOUND', async () => {
-    await expectCode(ctx.connect({}, `${ctx.databaseName}_missing`), 'DATABASE_NOT_FOUND');
-  });
+  // An engine that accepts any database name at connect declares the case (WP 5.6).
+  const anyDatabase = ctx.options.skipCases?.['errors.unknownDatabase'];
+  it.skipIf(!hasField(ctx, 'database') || anyDatabase !== undefined)(
+    anyDatabase === undefined
+      ? 'maps an unknown database to DATABASE_NOT_FOUND'
+      : `maps an unknown database to DATABASE_NOT_FOUND (skipped: ${anyDatabase})`,
+    async () => {
+      await expectCode(ctx.connect({}, `${ctx.databaseName}_missing`), 'DATABASE_NOT_FOUND');
+    },
+  );
 
   it('maps a syntax error to QUERY_ERROR with a position', async () => {
     const error: unknown = await run(ctx.session, 'SELEC 1').catch((e: unknown) => e);
@@ -53,7 +60,7 @@ export function errorsGroup(ctx: SuiteContext): void {
   });
 
   it('maps an unknown table to QUERY_ERROR', async () => {
-    const sql = ctx.dialect.select({
+    const sql = await ctx.dialect.select({
       ref: ctx.ref('suite_no_such_table'),
       columns: null,
       filters: null,
@@ -81,7 +88,7 @@ export function streamingGroup(ctx: SuiteContext): void {
     let busy = false;
     let largest = 0;
     let batches = 0;
-    const sql = ctx.dialect.select({
+    const sql = await ctx.dialect.select({
       ref: ctx.ref('suite_big'),
       columns: null,
       filters: null,
@@ -115,6 +122,25 @@ export function streamingGroup(ctx: SuiteContext): void {
   });
 }
 
+/** Starts a 2-second sleep on `session`, aborts its signal after 300 ms, and expects it to end CANCELLED. */
+export async function expectAbortToCancel(ctx: SuiteContext, session: DriverSession): Promise<void> {
+  const controller = new AbortController();
+  const running = session
+    .execute(ctx.fixture.sleepSql(2), {
+      signal: controller.signal,
+      batchSize: 1,
+      onColumns: () => undefined,
+      onRows: () => Promise.resolve(),
+    })
+    .then(
+      () => null,
+      (error: unknown) => error,
+    );
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  controller.abort();
+  expect(await running).toMatchObject({ code: 'CANCELLED' });
+}
+
 /**
  * Starts a 30-second sleep on `session`, cancels it through `descriptor.cancel` with `connectAux`, and expects it
  * to end CANCELLED within 1 s with the session still usable.
@@ -144,6 +170,20 @@ export function cancelGroup(ctx: SuiteContext): void {
   });
 }
 
+/** The newest `suite_types` row's value in `column`, and its kind, as the driver reads it back. */
+async function newestTypeValue(ctx: SuiteContext, column: string) {
+  const sql = await ctx.dialect.select({
+    ref: ctx.ref('suite_types'),
+    columns: [column],
+    filters: null,
+    sort: [{ column: 'id', direction: 'desc' }],
+    limit: 1,
+    offset: 0,
+  });
+  const { columns, rows } = await run(ctx.session, sql);
+  return { value: rows[0]?.[0], kind: columns[0]?.kind };
+}
+
 export function typeSamplesGroup(ctx: SuiteContext): void {
   const samples = ctx.fixture.typeSamples;
   it.skipIf(samples.length === 0)('has type samples', () => {
@@ -152,17 +192,10 @@ export function typeSamplesGroup(ctx: SuiteContext): void {
   for (const sample of samples) {
     it(`round-trips ${sample.column} exactly`, async () => {
       await run(ctx.session, sample.insertSql);
-      const sql = ctx.dialect.select({
-        ref: ctx.ref('suite_types'),
-        columns: [sample.column],
-        filters: null,
-        sort: [{ column: 'id', direction: 'desc' }],
-        limit: 1,
-        offset: 0,
+      expect(await newestTypeValue(ctx, sample.column)).toEqual({
+        value: sample.expected,
+        kind: sample.kind,
       });
-      const { columns, rows } = await run(ctx.session, sql);
-      expect(rows[0]?.[0]).toEqual(sample.expected);
-      expect(columns[0]?.kind).toBe(sample.kind);
     });
   }
 }
@@ -242,7 +275,7 @@ export function readOnlyGroup(ctx: SuiteContext): void {
     const ref = await rowsProbe(ctx);
     const session = await ctx.connect({ readOnly: true });
     const structure = await session.introspector.table(ref);
-    const [insert = ''] = ctx.dialect.rowChanges({
+    const [insert = ''] = await ctx.dialect.rowChanges({
       ref,
       structure,
       keyColumns: ['id'],
@@ -276,7 +309,7 @@ export function timestampsGroup(ctx: SuiteContext): void {
       await run(other, setZone('Pacific/Kiritimati'));
       for (const sample of samples) {
         await run(ctx.session, sample.insertSql);
-        const sql = ctx.dialect.select({
+        const sql = await ctx.dialect.select({
           ref: ctx.ref('suite_types'),
           columns: [sample.column],
           filters: null,
@@ -289,4 +322,38 @@ export function timestampsGroup(ctx: SuiteContext): void {
       }
     },
   );
+}
+
+/**
+ * Bind parameters (WP 4.1, for WP 5.13): with `Dialect.parameterStyle` the core binds values instead of inlining
+ * them, so each type sample bound to a placeholder must come back unchanged, and a value is never read as SQL.
+ * Skipped when the dialect has none: the core then inlines values with `literal()`.
+ */
+export function bindParametersGroup(ctx: SuiteContext): void {
+  const placeholder = (n: number): string => (ctx.dialect.parameterStyle === 'dollarNumber' ? `$${n}` : '?');
+  const skipUnsupported = (skip: (note: string) => void): void => {
+    if (ctx.dialect.parameterStyle === undefined) skip('not supported: the dialect has no parameterStyle');
+  };
+  for (const sample of ctx.fixture.typeSamples) {
+    // Into the sample's typed column, not a bare `SELECT $1`, which Postgres and mysql2 return as text.
+    it(`binds ${sample.column} into its column and reads it back unchanged`, async ({ skip }) => {
+      skipUnsupported(skip);
+      const table = ctx.dialect.qualify(ctx.ref('suite_types'));
+      const column = ctx.dialect.quoteIdentifier(sample.column);
+      await run(ctx.session, `INSERT INTO ${table} (${column}) VALUES (${placeholder(1)})`, undefined, [
+        sample.expected,
+      ]);
+      expect(await newestTypeValue(ctx, sample.column)).toEqual({
+        value: sample.expected,
+        kind: sample.kind,
+      });
+    });
+  }
+  it('binds several parameters in order, and never reads one as SQL', async ({ skip }) => {
+    skipUnsupported(skip);
+    const values = ["' OR 1=1 --", "x', 'y", 'NULL'];
+    const sql = `SELECT ${values.map((_, i) => `${placeholder(i + 1)} AS ${ctx.dialect.quoteIdentifier(`v${i}`)}`).join(', ')}`;
+    const { rows } = await run(ctx.session, sql, undefined, values);
+    expect(rows).toEqual([values]);
+  });
 }

@@ -12,6 +12,7 @@ import {
 import type { ActiveRow } from '#app/shell/types';
 import { findResultEditing, type ResultEditing } from '../use-result-editing';
 import { emitFromGrid, runResult } from './helpers';
+import { inert, reasonOf } from '#app/shell/__tests__/tooltip';
 
 // Editing query results in place (WP 3.1 acceptance criteria 2 and 3, SQL-15, SAFE-5): grid edits go into the
 // staged-edit store, the badge counts them, review shows the exact SQL, commit goes through edits.preview →
@@ -190,7 +191,7 @@ describe('editing a query result', () => {
       // The inserted row has no stored row: Copy says to run the query again instead of copying other values.
       expect(await copy(app, resultId, [range(3, 5)])).toMatchObject({
         text: null,
-        toast: { kind: 'error', description: 'Run the query again to copy these rows.' },
+        toast: { kind: 'error', reason: 'Run the query again to copy these rows.' },
       });
     });
   });
@@ -215,9 +216,31 @@ describe('editing a query result', () => {
     const original = editing.source.value.getRow(0);
     editing.onEdit({ row: 0, column: 'name', value: 'gone' });
     await settle();
+    const confirm = vi.spyOn(app.shell.dialogs, 'confirm').mockResolvedValueOnce(false);
+    expect(byTestId(`query.result.${resultId}.edits.discard`)?.textContent?.trim()).toBe('Undo 1 change');
+    await click(`query.result.${resultId}.edits.discard`);
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ confirmLabel: 'Undo 1 change' }));
+    expect(editing.edits.pending.value).toBe(1);
+    confirm.mockResolvedValueOnce(true);
     await click(`query.result.${resultId}.edits.discard`);
     expect(editing.edits.pending.value).toBe(0);
     expect(editing.edits.rowValues(0)).toEqual(original);
+  });
+
+  it('says why Delete selected rows is disabled, and drops the reason once rows are selected', async () => {
+    app = await mountQuery();
+    const { resultId } = await runResult(app, 'SELECT * FROM countries');
+    const id = `query.result.${resultId}.edits.delete`;
+    const reason = (): string | null => reasonOf(id);
+    await waitFor(id);
+    expect(reason()).toBe('Select the rows to delete first');
+    expect(inert(id)).toBe(true);
+    emitFromGrid(resultId, 'selection-change', {
+      ranges: [{ rowStart: 0, rowEnd: 1, colStart: 0, colEnd: 1 }],
+      active: { row: 0, column: 'code' },
+    });
+    await until(() => reason() === null);
+    expect(inert(id)).toBe(false);
   });
 
   it('stages row detail edits through the active row', async () => {

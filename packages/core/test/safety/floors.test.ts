@@ -185,6 +185,36 @@ describe('a team floor on the SQL gate', () => {
     );
   });
 
+  it('mcp (WP 5.18): team floors still tighten, and a confirmation becomes a rejection', () => {
+    const write = 'UPDATE t SET a = 1 WHERE id = 1';
+    const mcpInput = (sql: string, mcpWrites: boolean) => ({ ...input(sql, 'mcp'), mcpWrites });
+    const { gate, floors } = setup({ environment: 'local', safeMode: 'off' });
+    expect(gate.confirmationFor(mcpInput(write, true))).toBeNull();
+    expect(gate.confirmationFor(mcpInput('SELECT 1', false))).toBeNull();
+    floors.current = team({ write: 'confirm' });
+    expect(() => gate.confirmationFor(mcpInput(write, true))).toThrow(
+      expect.objectContaining({ code: 'READ_ONLY_VIOLATION', data: { reason: 'needsConfirmation' } }),
+    );
+    floors.current = team({ write: 'block' });
+    expect(() => gate.confirmationFor(mcpInput(write, true))).toThrow(
+      expect.objectContaining({ code: 'READ_ONLY_VIOLATION' }),
+    );
+    floors.current = null;
+    expect(() => gate.confirmationFor({ ...mcpInput(write, true), atLeast: 'confirm' as const })).toThrow(
+      expect.objectContaining({ code: 'READ_ONLY_VIOLATION', data: { reason: 'needsConfirmation' } }),
+    );
+  });
+
+  it('mcp: check never returns a confirmation, and ignores a token', async () => {
+    const { gate } = setup({ environment: 'local', safeMode: 'confirmWrites' });
+    const write = { ...input('UPDATE t SET a = 1 WHERE id = 1', 'mcp'), mcpWrites: true };
+    await expect(gate.check(write)).rejects.toMatchObject({ code: 'READ_ONLY_VIOLATION' });
+    await expect(gate.check({ ...write, confirmationToken: 'anything' })).rejects.toMatchObject({
+      code: 'READ_ONLY_VIOLATION',
+    });
+    await expect(gate.check(input('SELECT 1', 'mcp'))).resolves.toEqual({ allowed: true });
+  });
+
   it('names the Project environment whose floor set the rung', () => {
     const BLOG = { projectName: 'blog', environmentKey: 'live' };
     const floors = (shop: SafetyFloor, blog: SafetyFloor): Floors => ({

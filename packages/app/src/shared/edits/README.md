@@ -58,6 +58,9 @@ const review = createReview(session); // open, loading, busy, review, error; sta
   values), `inserted` (temporary id → real key and values), `deleted`. The owner then reloads its rows.
 - `failed`: everything stays staged and the dialog shows the `SuiteError` in `ErrorBlock`.
 - `ReviewDialog` takes its text as `labels` (shared code has no locale catalog), like the grid.
+- With `changes` (`describeChanges(review, edits.columns())`, UI-4b) it lists each change in words, keyed by the row's
+  original key ("10482 status paid → shipped"; a new row, a deleted one, DEFAULT in the owner's words), and folds the
+  statements behind `labels.showSql`. Values are plain text, cut at 200 characters, never HTML.
 
 ## Selected rows and bulk edit (database 1.x §4, DATA-14)
 

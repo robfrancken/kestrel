@@ -88,7 +88,11 @@ export function useTools(ctx: FeatureContext, connectionId: () => string | null)
     // Under Electron, null means the user cancelled the picker. In browser mode there is no picker: the path is typed.
     const picked = ctx.platform.isElectron
       ? (await ctx.platform.openFile({ title }))?.[0]
-      : await ctx.dialogs.prompt({ title, label: ctx.i18n.t('transfer.tools.pathLabel', { name }) });
+      : await ctx.dialogs.prompt({
+          title,
+          label: ctx.i18n.t('transfer.tools.pathLabel', { name }),
+          confirmLabel: ctx.i18n.t('transfer.tools.chooseConfirm'),
+        });
     const path = picked?.trim();
     if (!path) return;
     try {

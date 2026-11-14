@@ -21,8 +21,9 @@ export {
   type EditTarget,
   type ReviewState,
 } from './commit';
+export { describeChanges, type ChangeCell, type ChangeLine } from './describe';
 export { default as ReviewDialog } from './ReviewDialog.vue';
-export { createReview, type ReviewController, type ReviewLabels } from './review';
+export { createReview, reviewLabels, type ReviewController, type ReviewLabels } from './review';
 export { validateStaged, type EditWarning } from './validate';
 export { fetchRows, MAX_SELECTED_ROWS, selectedRows } from './selection';
 export {

@@ -1,0 +1,79 @@
+{
+  "review": {
+    "command": {
+      "test": "Test a pull request",
+      "approvalFor": "Show the sign-off for a commit"
+    },
+    "verb": {
+      "test": "test",
+      "argument": "pr number, link or branch",
+      "notAPullRequest": "That isn’t a pull request number, link or branch.",
+      "noRepository": "This Project has no repository on a code host",
+      "noPull": "No open pull request from {branch}",
+      "others": "Opened #{number}. Also from {branch}: {others}"
+    },
+    "home": {
+      "waiting": "Nothing waiting for you to test | 1 pull request is waiting for you to test | {count} pull requests are waiting for you to test",
+      "noAccount": "Add a GitHub account in Settings to see what waits for you",
+      "stat": "Pull request | Pull requests",
+      "statWaiting": "Waiting for you"
+    },
+    "approval": {
+      "describe": {
+        "sha": "whether {sha} was signed off",
+        "branch": "whether the head of {branch} was signed off"
+      },
+      "title": {
+        "sha": "Sign-off for {sha}",
+        "branch": "Sign-off for {branch}"
+      },
+      "loading": "Asking the code host…",
+      "noProject": "Open this from a Project: a commit alone doesn’t say which repository it belongs to.",
+      "error": "The sign-off couldn’t be read",
+      "state": {
+        "approved": "Approved",
+        "changesRequested": "Changes requested",
+        "pending": "Not signed off",
+        "stale": "Out of date",
+        "none": "No pull request",
+        "unknown": "Unknown"
+      },
+      "pull": "#{number} {title}",
+      "branches": "Base {base} · head {head}",
+      "pullState": {
+        "open": "Open",
+        "merged": "Merged",
+        "closed": "Closed"
+      },
+      "record": "{kind} {name}: {conclusion} on {sha}",
+      "recordBase": "Signed off for {base}",
+      "kind": {
+        "checkRun": "Check run",
+        "status": "Status"
+      },
+      "conclusion": {
+        "success": "Success",
+        "failure": "Failure",
+        "neutral": "Neutral",
+        "other": "Other"
+      },
+      "approver": "Approved by {'@'}{login}",
+      "range": {
+        "title": "{count} pull request merged since {sha} | {count} pull requests merged since {sha}",
+        "open": "Open #{number}",
+        "unreviewed": "{count} commit came from no pull request | {count} commits came from no pull request",
+        "truncated": "More pull requests were merged than are listed here.",
+        "tooLarge": "Couldn’t trace back to the live commit {sha}, so the pull requests merged since it weren’t checked.",
+        "unknownLive": "Can’t tell what is live on this environment, so the pull requests merged since the last deploy weren’t checked."
+      },
+      "open": {
+        "pull": "Open the pull request",
+        "record": "Open check",
+        "review": "Open review"
+      },
+      "test": "Test #{number}",
+      "close": "Close",
+      "openFailed": "The page couldn’t be opened"
+    }
+  }
+}

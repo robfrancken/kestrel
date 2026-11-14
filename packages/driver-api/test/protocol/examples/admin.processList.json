@@ -1,0 +1,41 @@
+{
+  "params": {
+    "sessionId": "s1"
+  },
+  "result": [
+    {
+      "id": "1000",
+      "user": "tester",
+      "database": null,
+      "clientAddress": null,
+      "applicationName": "TestApp",
+      "state": "idle",
+      "query": null,
+      "queryTruncated": false,
+      "backendStartedAt": "2026-10-29T00:03:04.673Z",
+      "queryStartedAt": null,
+      "durationMs": null,
+      "wait": null,
+      "blockedBy": [],
+      "background": false,
+      "own": false
+    },
+    {
+      "id": "1001",
+      "user": "tester",
+      "database": "shop",
+      "clientAddress": null,
+      "applicationName": "TestApp",
+      "state": "active",
+      "query": "SELECT fake_introspect('processList')",
+      "queryTruncated": false,
+      "backendStartedAt": "2026-10-29T00:03:04.676Z",
+      "queryStartedAt": null,
+      "durationMs": null,
+      "wait": null,
+      "blockedBy": [],
+      "background": false,
+      "own": true
+    }
+  ]
+}

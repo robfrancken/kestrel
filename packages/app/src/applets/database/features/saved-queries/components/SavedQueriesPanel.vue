@@ -74,6 +74,7 @@ async function rename(kind: 'query' | 'folder', id: string): Promise<void> {
     title: t(kind === 'query' ? 'saved-queries.rename.queryTitle' : 'saved-queries.rename.folderTitle'),
     label: t('saved-queries.rename.label'),
     initial: current,
+    confirmLabel: t('saved-queries.rename.confirm'),
   });
   if (!name?.trim() || name.trim() === current) return;
   try {
@@ -114,6 +115,7 @@ async function newFolder(): Promise<void> {
   const name = await shell.dialogs.prompt({
     title: t('saved-queries.newFolderPrompt.title'),
     label: t('saved-queries.newFolderPrompt.label'),
+    confirmLabel: t('saved-queries.newFolderPrompt.confirm'),
   });
   if (!name?.trim()) return;
   try {
@@ -174,8 +176,14 @@ onMounted(() => void library.load());
       data-testid="saved-queries.empty"
     >
       <EmptyState
+        v-if="text.trim()"
+        :title="t('saved-queries.empty.noMatch', { query: text.trim() })"
+        :clear="() => (search = '')"
+      />
+      <EmptyState
+        v-else
         :title="t('saved-queries.empty.title')"
-        :description="text.trim() ? t('saved-queries.empty.noMatch') : t('saved-queries.empty.description')"
+        :description="t('saved-queries.empty.description')"
       />
     </div>
     <FolderTree

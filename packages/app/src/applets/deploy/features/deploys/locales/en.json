@@ -1,0 +1,1056 @@
+{
+  "deploy": {
+    "category": "{applet.deploy}",
+    "command": {
+      "deploy": "Deploy…",
+      "cancel": "Cancel deploy",
+      "discardPlan": "Discard plan",
+      "rollback": "Show releases to roll back to",
+      "openTarget": "Open deploys",
+      "runChecks": "Run server checks",
+      "openDeploy": "Open deploy",
+      "openFailedDeploy": "Open failed deploy",
+      "previewMigrations": "Preview a deploy’s migrations",
+      "openServer": "Open server",
+      "runSmokeChecks": "Open a deploy’s smoke checks"
+    },
+    "whyNot": {
+      "noTarget": "Pick an environment first",
+      "noRun": "No deploy is open",
+      "finished": "This deploy has finished",
+      "awaitingApproval": "Its plan is waiting for approval: use {command}",
+      "noPlan": "No plan is waiting for approval"
+    },
+    "verb": {
+      "deploy": "deploy",
+      "rollback": "roll back",
+      "open": "open deploys"
+    },
+    "handoff": {
+      "deploy": "the Deploy sheet, with the environment’s branch",
+      "deployRef": "the Deploy sheet, with {ref}",
+      "openDeploy": "the deploy",
+      "openFailedDeploy": "the failed deploy, at its failing step",
+      "previewMigrations": "the deploy’s plan, at its migrations",
+      "openServer": "the server’s page",
+      "runSmokeChecks": "the deploy’s smoke checks, ready to run"
+    },
+    "settings": {
+      "title": "{applet.deploy}",
+      "heading": {
+        "deploys": "Deploys"
+      }
+    },
+    "sidebar": {
+      "label": "Deploy targets",
+      "thisProject": "This project",
+      "where": "{server} · {path}",
+      "noServer": "No server linked",
+      "servers": "Servers",
+      "title": "Environments",
+      "state": {
+        "noServer": "No server",
+        "setUp": "Needs setting up",
+        "never": "Not deployed yet",
+        "failed": "Last deploy failed",
+        "deployed": "Deployed {age} ago"
+      },
+      "addServer": "Add a server",
+      "failed": "Failed"
+    },
+    "rung": {
+      "allow": "no confirmation",
+      "confirm": "confirm",
+      "preview": "preview first",
+      "typed": "type to confirm",
+      "block": "blocked"
+    },
+    "rungSource": {
+      "default": "default",
+      "personal": "your setting",
+      "team": "team",
+      "teamOf": "team: {project} · {environment}",
+      "connection": "connection",
+      "gate": "release gate"
+    },
+    "state": {
+      "preparing": "Preparing",
+      "awaitingApproval": "Waiting for approval",
+      "running": "Running",
+      "succeeded": "Succeeded",
+      "failed": "Failed",
+      "cancelled": "Cancelled",
+      "discarded": "Discarded",
+      "detached": "Lost contact"
+    },
+    "kind": {
+      "deploy": "Deploy",
+      "rollback": "Rollback"
+    },
+    "step": {
+      "lock": "Lock",
+      "fetch": "Fetch",
+      "checkout": "Check out",
+      "shared": "Link shared paths",
+      "pretend": "Preview migrations",
+      "migrate": "Migrate",
+      "switch": "Switch",
+      "health": "Health check",
+      "prune": "Prune releases",
+      "unlock": "Unlock",
+      "build": "Build {n}",
+      "beforeSwitch": "Before switch {n}",
+      "afterSwitch": "After switch {n}",
+      "steps": "Step {n}"
+    },
+    "stepState": {
+      "pending": "pending",
+      "running": "running",
+      "ok": "done",
+      "failed": "failed",
+      "skipped": "skipped",
+      "cancelled": "cancelled"
+    },
+    "duration": "{m}m {s}s",
+    "age": {
+      "minutes": "{n}m",
+      "hours": "{n}h",
+      "days": "{n}d"
+    },
+    "empty": {
+      "noProject": "Deploys belong to a Project.",
+      "noProjectHelp": "Open a codebase’s folder as a Project: each of its environments appears here, with its deploys.",
+      "noEnvironments": "{project} has no environment to deploy to yet.",
+      "loadFailed": "The deploy targets couldn’t be loaded.",
+      "openProject": "Open a project folder…",
+      "chooseProject": "Choose a Project…",
+      "chooseProjectHelp": "Pick which Project this window works on: each of its environments appears here, with its deploys.",
+      "folderMissing": "The folder of {project} is gone, so there is nothing to deploy.",
+      "noRecipe": "{project} has no deploy recipe yet.",
+      "createRecipe": "Create recipe",
+      "noSettings": "The deploy recipe doesn’t say where {environment} deploys to yet.",
+      "addSettings": "Add {environment} to the recipe",
+      "invalidRecipe": "The deploy recipe in the project file is invalid: {path}: {message}.",
+      "openInEditor": "Open in editor",
+      "noServer": "Link a server to {environment} to deploy there.",
+      "linkServer": "Link server…",
+      "severalServers": "{environment} links more than one server; {applet.deploy} deploys to one for now.",
+      "showOverview": "Show the Project",
+      "noDeploys": "Nothing deployed to {environment} yet.",
+      "detached": "Lost contact with {server} during this deploy. Reconnect picks up the run where it is; nothing runs again.",
+      "serverMissing": "The recipe lists a Server for {environment} that isn’t linked to it.",
+      "serverNotListed": "A Server linked to {environment} isn’t in the recipe’s list of Servers."
+    },
+    "toolbar": {
+      "deploy": "Deploy",
+      "rollback": "Roll back…",
+      "checks": "Run checks",
+      "rung": "Deploys: {rung}",
+      "deployBranch": "Deploy {branch}",
+      "menu": "More for {environment}",
+      "nothingLive": "Nothing is live here yet.",
+      "envFile": ".env on the server…",
+      "backups": "Backups and heartbeats…"
+    },
+    "tabs": {
+      "activity": "Overview",
+      "releases": "Releases",
+      "recipe": "Recipe",
+      "checks": "Checks",
+      "logs": "Logs",
+      "ci": "Push to deploy"
+    },
+    "approval": {
+      "title": "Allow this recipe to run",
+      "body": "Nothing in the recipe runs on a server until you allow its commands for {environment} on this machine. A changed recipe asks again.",
+      "review": "Review and allow…"
+    },
+    "activity": {
+      "loadFailed": "The deploys of this environment couldn’t be loaded.",
+      "timeline": "Show in timeline",
+      "more": "Show more",
+      "rollback": "Rollback to {release}",
+      "failedAt": "{state} · {step}",
+      "live": "Live",
+      "replaced": "Replaced"
+    },
+    "releases": {
+      "title": "Releases",
+      "refresh": "Refresh",
+      "current": "Live",
+      "notLive": "never live",
+      "migrations": "ran {n} migration | ran {n} migrations",
+      "rollback": "Roll back to this",
+      "none": "The server keeps no releases yet.",
+      "truncated": "The server holds more releases than are listed.",
+      "history": "More: the history from every computer",
+      "noHistory": "No deploys recorded on the server yet.",
+      "historyMeta": "{by} · {at}",
+      "rollbackHint": "A rollback rolls back every server in {environment} once you approve its plan. Migrations stay as they are.",
+      "intro": "{server} keeps the last {n} releases. Rolling back switches the site and doesn’t undo migrations.",
+      "kept": "Releases kept",
+      "onServer": "on {server}",
+      "liveFor": "Live for"
+    },
+    "recipe": {
+      "suggested": "Suggested from what {brand} detected in the Project. Nothing is written until you save.",
+      "strategy": "Strategy",
+      "strategyName": {
+        "releases": "Zero downtime",
+        "script": "Script"
+      },
+      "strategyHint": {
+        "releases": "Each deploy builds a new release folder and switches to it at once. Old releases stay for rollback.",
+        "script": "Runs your steps in place, in the environment’s path. No releases, no rollback."
+      },
+      "source": "Code comes from",
+      "sourceName": {
+        "fetch": "The server fetches",
+        "upload": "This machine uploads"
+      },
+      "sourceHint": {
+        "fetch": "The server fetches the commit from the repository with its own deploy key.",
+        "upload": "This machine sends git’s archive of the commit from the Project folder: its committed files only, without .env files or vendor/, at most 256 MiB."
+      },
+      "repository": "Repository",
+      "repositoryHint": "Where the server fetches from. Blank uses the Project’s git remote.",
+      "php": "PHP version",
+      "phpPlaceholder": "8.3",
+      "shared": "Shared paths",
+      "sharedHint": "One per line, linked into every release from shared/.",
+      "build": "Build",
+      "beforeSwitch": "Before switch",
+      "afterSwitch": "After switch",
+      "linesHint": "One command per line, run in the release folder.",
+      "migrateOn": "Run migrations before the switch",
+      "migrateRun": "Command",
+      "migrateRunHint": "Blank uses the detected default.",
+      "migratePlaceholder": "php artisan migrate --force",
+      "migratePreview": "Preview the SQL in the plan",
+      "previewName": {
+        "laravel": "Laravel",
+        "doctrine": "Doctrine (Symfony)",
+        "prisma": "Prisma",
+        "rails": "Rails",
+        "none": "None"
+      },
+      "previewHint": {
+        "laravel": "Laravel’s pretend mode shows the SQL each migration sends. A migration that reads data, or writes through raw PDO, may differ.",
+        "doctrine": "Doctrine Migrations’ dry run shows the SQL each migration adds, in a read-only session. A migration that writes through the connection itself fails the preview instead.",
+        "prisma": "Shows each migration.sql Prisma hasn’t applied, exactly as it runs it. Needs the Prisma CLI in the release’s node_modules.",
+        "rails": "Records the SQL each migration would send, without sending it, in a read-only session. PostgreSQL and SQLite only: on MySQL and MariaDB, migrations run without a preview.",
+        "none": "Migrations run without a preview: the plan says so."
+      },
+      "health": "Health check",
+      "healthOn": "Check the site after the switch, and switch back if it fails",
+      "healthUrl": "URL",
+      "healthUrlHint": "Requested on the server itself, never through DNS or a CDN.",
+      "healthStatus": "Expected status",
+      "healthTimeout": "Timeout (seconds)",
+      "keepReleases": "Releases kept on the server",
+      "timeoutMinutes": "Timeout per stage (minutes)",
+      "smoke": "Smoke checks",
+      "smokeHint": "Read-only checks of the live release: SQL through the linked database, code at the readOnly level. They run when you ask, or after each deploy where the environment says so, and each machine allows them with the recipe.",
+      "smokeName": "Name",
+      "smokeId": "Id",
+      "smokeIdHint": "Lowercase letters, digits and -, starting with a letter.",
+      "smokeKind": "Kind",
+      "smokeSql": "SQL",
+      "smokeCode": "Code",
+      "smokeExpect": "Expects",
+      "smokeCompare": "Expects the first value to compare",
+      "smokeOp": "Comparison",
+      "smokeValue": "Value",
+      "smokeValueHint": "A number, true or false, else text.",
+      "smokeAdd": "Add check",
+      "smokeRemove": "Remove",
+      "smokeRemoveLabel": "Remove the smoke check {name}",
+      "smokeMax": "A recipe holds at most {max} smoke checks.",
+      "steps": "Steps",
+      "stepsHint": "One command per line, run in the environment’s path.",
+      "environments": "Environments",
+      "environmentsHint": "Where each environment deploys on its server. Leave the path blank for an environment that isn’t deployed.",
+      "path": "Path on the server",
+      "pathPlaceholder": "/var/www/app",
+      "branch": "Branch",
+      "save": "Save to project file",
+      "reset": "Discard changes",
+      "writes": "Writes the deploy section of {file}; nothing is committed. Commit it to share it, and each machine must allow the changed recipe again.",
+      "saved": "Saved to {file}",
+      "invalid": {
+        "strategy": "Pick a strategy.",
+        "source": "Uploading needs the zero-downtime strategy.",
+        "repository": "Use user{'@'}host:path, ssh://…, https://… without a password, or a path on the server.",
+        "php": "A PHP version such as 8.3.",
+        "keepReleases": "A whole number from 2 to 50.",
+        "shared": "Paths inside the release, one per line, without . or .. segments.",
+        "build": "Command lines without control characters, at most 100.",
+        "beforeSwitch": "Command lines without control characters, at most 100.",
+        "afterSwitch": "Command lines without control characters, at most 100.",
+        "steps": "Command lines without control characters; the script strategy needs at least one.",
+        "migrateRun": "A command line without control characters.",
+        "healthUrl": "An http or https URL without a user or password.",
+        "healthStatus": "An HTTP status from 100 to 599.",
+        "healthTimeout": "A whole number of seconds from 1 to 300.",
+        "timeoutMinutes": "A whole number of minutes from 1 to 240.",
+        "path": "An absolute path of at least two folders, such as /var/www/shop.",
+        "branch": "A git branch, tag or commit.",
+        "servers": "Each line is a host name or IP address, each once, with “migrate” after one of them at most.",
+        "domains": "Use lowercase domain names such as shop.example.com, one per line, each once.",
+        "sitePhp": "Use a PHP version such as 8.3.",
+        "bodySize": "Use a size such as 64m or 512k.",
+        "workers": "Each line is a name (lowercase letters, digits and -), a number of processes from 1 to 32, and a command with no %, and no ; or # after a space: Supervisor would cut it there.",
+        "cron": "Each line is a name, five schedule fields of numbers such as 0 3 * * 1-5, and a command with no %: cron reads it as a new line.",
+        "smoke": "Each check needs its own id.",
+        "smokeId": "Lowercase letters, digits and -, starting with a letter, at most 40.",
+        "smokeName": "One line of text, at most 80 characters.",
+        "smokeText": "At most 4,000 characters, with no control characters but newline and tab.",
+        "smokeValue": "> and < compare a number; = and ≠ compare a number, true, false or text of at most 200 characters."
+      },
+      "noFile": {
+        "title": "Write the project file first?",
+        "message": "The recipe lives in the project file, which this Project doesn’t have yet. Write it now, with the Project’s environments, then save the recipe?",
+        "confirm": "Write and save"
+      },
+      "serverSettings": "Servers, site, workers and cron",
+      "servers": "Servers",
+      "serversHint": "One host per line, as saved in Servers; add “migrate” after the one that runs migrations. Empty: the one linked Server.",
+      "siteOn": "Serve a site with nginx and PHP-FPM",
+      "domains": "Domains",
+      "domainsHint": "One per line, lowercase, such as shop.example.com.",
+      "sitePhpPlaceholder": "The recipe’s",
+      "bodySize": "Upload limit",
+      "tls": "HTTPS with a Let’s Encrypt certificate",
+      "workers": "Workers",
+      "workersHint": "One per line: a name, how many processes, and the command. For example: queue 2 php artisan queue:work",
+      "schedule": "Run Laravel’s scheduler every minute",
+      "cron": "Cron jobs",
+      "cronHint": "One per line: a name, five schedule fields and the command. For example: report 0 3 * * 1-5 php artisan report:daily",
+      "keepReleasesHint": "Older releases are deleted after each deploy; you can only roll back to these.",
+      "serverSettingsHint": "Saved in the project file only: deploys don’t change these. Apply them from the server’s Sites, Workers and Cron tabs.",
+      "overrides": "Overrides for {environment}",
+      "overridesHint": "Each one replaces the recipe’s for this environment only. Leave it empty to use the recipe’s.",
+      "overrideHint": "One command per line. Empty: the recipe’s.",
+      "healthOverride": {
+        "recipe": "The recipe’s",
+        "off": "Off for this environment",
+        "on": "This environment’s own"
+      },
+      "intro": "How every environment of {project} deploys. Saved in the project file.",
+      "group": {
+        "code": "Getting the code",
+        "build": "Building",
+        "live": "Going live"
+      },
+      "more": "More: shared paths, commands before and after the switch",
+      "cancel": "Cancel",
+      "summary": {
+        "edit": "Edit recipe",
+        "addStep": "Add a step",
+        "projectRemote": "The Project’s git remote",
+        "branchFor": "Branch for {environment}",
+        "step": "Step {n}",
+        "noSteps": "No build commands",
+        "timeout": "Timeout per stage",
+        "minutes": "{n} min",
+        "migrate": "Run migrations",
+        "off": "Off",
+        "flagged": "Destructive ones flagged",
+        "keepReleases": "Keep releases",
+        "theLast": "The last {n}",
+        "health": "Check the site answers",
+        "rollsBack": "Rolls back if not",
+        "smoke": "Smoke checks",
+        "checks": "{n} check | {n} checks",
+        "more": "More: {items}"
+      }
+    },
+    "checks": {
+      "run": "Run checks",
+      "breakLock": "Clear stale deploy lock",
+      "none": "Checks run read-only commands on the server: tools, the repository, the path, shared/.env, disk and the lock.",
+      "status": {
+        "ok": "OK",
+        "warn": "Warning",
+        "fail": "Failed"
+      },
+      "id": {
+        "ssh": "SSH",
+        "bash": "bash",
+        "git": "git",
+        "repository": "Repository",
+        "path": "Path",
+        "layout": "Layout",
+        "env": "shared/.env",
+        "php": "PHP",
+        "composer": "Composer",
+        "curl": "curl",
+        "disk": "Free disk",
+        "lock": "Lock",
+        "current": "Current release"
+      },
+      "lockHeld": "Held by {by} ({state}) since {since}",
+      "breakLockHint": "The deploy that held the lock is gone; clearing it lets a new deploy start.",
+      "again": "Check again",
+      "summary": "{pass} of {total} pass",
+      "checked": "Checked {age} ago.",
+      "problems": "Checks that don’t pass",
+      "passing": "Passing",
+      "passFold": "{n} more passes | {n} more pass",
+      "readOnly": "Checks only read; fixing asks first.",
+      "checkedNow": "Checked just now."
+    },
+    "logs": {
+      "sources": "Logs to show",
+      "source": {
+        "app": "App log",
+        "nginxAccess": "nginx access",
+        "nginxError": "nginx errors",
+        "phpFpm": "PHP-FPM",
+        "worker": "Worker {name}"
+      },
+      "unavailable": {
+        "missing": "The file isn’t there yet.",
+        "sudoRequired": "Needs root, and this login’s sudo asks for a password.",
+        "unsafeLogPath": "Not read: it’s a link, its folder isn’t root’s alone, or this login is root.",
+        "noSite": "This environment has no site.",
+        "noPhp": "This environment has no PHP version."
+      },
+      "limit": "Up to {n} logs at once.",
+      "follow": "Follow",
+      "earlier": "Load earlier lines",
+      "refresh": "Refresh",
+      "dropped": "{n} line skipped to keep up | {n} lines skipped to keep up",
+      "cut": "cut",
+      "pick": "Pick a log to show.",
+      "empty": "No lines yet.",
+      "view": "Log lines from the server",
+      "ended": {
+        "timeout": "Following {source} stopped after 30 minutes.",
+        "gone": "{source} went away, or its folder is no longer safe to read."
+      },
+      "keepFollowing": "Keep following",
+      "marker": {
+        "started": "{at} · {kind} started · {ref} {sha} · {by}",
+        "finished": "{at} · {kind} · {outcome} · release {release}",
+        "finishedWithout": "{at} · {kind} · {outcome}"
+      },
+      "views": "Which logs",
+      "segments": {
+        "deploys": "Deploys",
+        "app": "The app",
+        "nginx": "nginx"
+      },
+      "deploysNone": "No deploys from this computer yet.",
+      "deployPick": "Deploy",
+      "openRun": "Open the deploy",
+      "stillGoing": "This deploy hasn’t finished. Open it to follow along.",
+      "readHint": "The app’s and nginx’s logs are read from the server when you open them; nothing is kept here."
+    },
+    "lockState": {
+      "preparing": "preparing",
+      "prepared": "prepared, waiting for approval",
+      "activating": "going live"
+    },
+    "sheet": {
+      "title": "Deploy to {environment}",
+      "description": "Prepares a release on {server}. Nothing goes live until you approve its plan.",
+      "ref": "Branch, tag or commit",
+      "invalidRef": "Not a git branch, tag or commit.",
+      "cancel": "Cancel",
+      "start": "Deploy"
+    },
+    "run": {
+      "back": "Back to {environment}",
+      "revision": "{ref}{'@'}{sha}",
+      "cancel": "Cancel",
+      "retry": "Reconnect",
+      "steps": "Steps",
+      "log": "Log",
+      "copy": "Copy",
+      "copied": "Copied the log",
+      "dropped": "{n} earlier line not shown | {n} earlier lines not shown",
+      "announce": "{step}: {state}",
+      "reverted": "The health check failed, so the server switched back to {release}. Migrations that ran stay.",
+      "cancelledLive": "Cancelled after the switch: the new release stayed live.",
+      "serversTitle": "Servers",
+      "migrates": "Migrates",
+      "live": "Live",
+      "barrier": "Waiting for {servers} to finish before the switch",
+      "partial": "{servers} stayed live on this release. Roll back all puts every Server back on the release before this deploy.",
+      "rollbackAll": "Roll back all",
+      "frame": "Open {file} at line {line} in your editor",
+      "investigate": {
+        "title": "Investigate",
+        "database": "Open",
+        "scratchpad": "New scratchpad",
+        "envKeys": "Compare",
+        "since": "Since {release}:",
+        "added": "Added: {names}",
+        "removed": "Removed: {names}",
+        "changed": "Changed: {names}",
+        "unchanged": "No .env keys changed since {release}.",
+        "noBaseline": "No snapshot to compare with: the release before this deploy didn’t record its .env keys.",
+        "databaseRow": "The environment’s database",
+        "scratchpadRow": "Try the code in a scratchpad",
+        "envKeysRow": "The .env keys since the last release"
+      },
+      "title": "Deploy {ref} to {environment}",
+      "titleRunning": "Deploying {ref} to {environment}",
+      "titleRollback": "Roll {environment} back to {release}",
+      "titleRollingBack": "Rolling {environment} back to {release}",
+      "logs": "Logs",
+      "again": "Deploy again",
+      "progress": "{n}% done",
+      "failedTitle": "Failed at {step}",
+      "exitCode": "exit code {code}",
+      "switchedBack": "Switched back to {release}",
+      "nothingLive": "Nothing went live",
+      "skipped": "Skipped"
+    },
+    "cancel": {
+      "title": "Cancel while migrating?",
+      "migrating": "Migrations are running. Cancelling stops the deploy before the switch, but migrations that already ran stay.",
+      "confirm": "Cancel deploy"
+    },
+    "plan": {
+      "title": "Deploy {ref} to {environment}",
+      "titleRollback": "Roll {environment} back to {release}",
+      "commit": "{ref} {'@'} {sha} “{subject}”",
+      "since": "{n} commit since {sha} | {n} commits since {sha}",
+      "moreCommits": "and {n} more | and {n} more",
+      "destructive": "· {n} destructive | · {n} destructive",
+      "migrationsFailed": "The migration preview failed:",
+      "migrations": {
+        "none": "No migrations to run.",
+        "notPreviewed": "Migrations run without a preview."
+      },
+      "tableMissing": "The database has no migrations table yet, so every migration counts as pending.",
+      "openInDatabase": "Open in {applet.database}",
+      "recipeChanged": "The recipe changed since this machine’s last deploy here",
+      "gates": {
+        "title": "Release gates",
+        "notMet": "Not met",
+        "state": {
+          "approved": "Approved",
+          "changesRequested": "Changes requested",
+          "pending": "Pending",
+          "stale": "Stale",
+          "none": "No pull request",
+          "unknown": "Unknown"
+        },
+        "mode": {
+          "required": "required",
+          "advisory": "advisory"
+        },
+        "open": "Open in {applet.review}",
+        "reasonLabel": "Why deploy without the sign-off?",
+        "reasonPlaceholder": "Recorded in the Project’s timeline"
+      },
+      "reaches": "The server will reach {hosts}",
+      "rung": "Deploys here: {rung} ({source})",
+      "expired": "This plan is older than 15 minutes.",
+      "changed": "The plan changed since you saw it.",
+      "discard": "Discard plan",
+      "refresh": "Refresh plan",
+      "approve": "Deploy to {environment}",
+      "approveRollback": "Roll back {environment}",
+      "ready": "The new release is built and ready. Nothing is live yet.",
+      "readyRollback": "The release is ready to switch back to. Nothing has changed yet.",
+      "whatHappens": "What happens when you deploy",
+      "sql": "Show the SQL it runs",
+      "do": {
+        "migrate": "Run the database migrations",
+        "migrateN": "Run {n} database migration | Run {n} database migrations",
+        "switch": "Switch the site to the new release",
+        "health": "Check the site answers",
+        "healthBack": "If it doesn’t, the site switches back to {release}.",
+        "prune": "Remove releases older than the last few",
+        "unlock": "Let the next deploy start",
+        "lock": "Hold other deploys back",
+        "build": "Run {n} build command | Run {n} build commands",
+        "beforeSwitch": "Run {n} command before the switch | Run {n} commands before the switch",
+        "afterSwitch": "Run {n} command after the switch | Run {n} commands after the switch",
+        "steps": "Run {n} step | Run {n} steps",
+        "other": "{step}"
+      },
+      "readyBadge": "Built · ready",
+      "readyBadgeRollback": "Ready to switch back",
+      "stat": {
+        "commits": "Commit | Commits",
+        "migrations": "Migration | Migrations",
+        "build": "Build",
+        "passed": "Passed",
+        "releases": "Releases to roll back to"
+      },
+      "fallsBack": "Falls back to",
+      "commitsTitle": "Commits",
+      "buildLog": "Build log",
+      "goesLive": "Goes live",
+      "instant": "Instant"
+    },
+    "flag": {
+      "missingWhere": "no WHERE",
+      "drop": "drop",
+      "truncate": "truncate",
+      "alterDrop": "drops a column",
+      "deleteAll": "deletes every row",
+      "disablesReadOnly": "leaves read-only",
+      "unknownStatement": "unknown statement",
+      "dataLoss": "loses data",
+      "ambiguousSql": "read two ways"
+    },
+    "warning": {
+      "notEnvironmentBranch": "This isn’t the environment’s branch.",
+      "destructiveMigrations": "Some migrations drop or delete data.",
+      "noHealthCheck": "There is no health check, so a broken release stays live.",
+      "noMigrationPreview": "The migrations couldn’t be previewed; approving needs the typed confirmation.",
+      "recipeChanged": "The recipe changed since the last deploy from this machine.",
+      "migrationsNotUndone": "The release being left ran migrations; rolling back the code doesn’t undo them.",
+      "gateNotMet": "A required release gate isn’t met: say why to deploy anyway, and approving needs the typed confirmation."
+    },
+    "reason": {
+      "folderMissing": "The Project folder is gone.",
+      "noRecipe": "The Project has no deploy recipe.",
+      "invalidRecipe": "The deploy recipe in the project file is invalid.",
+      "noSettings": "The recipe doesn’t say where this environment deploys to.",
+      "noServer": "No server is linked to this environment.",
+      "severalServers": "More than one server is linked to this environment.",
+      "recipeNotApproved": "This machine hasn’t allowed the recipe’s commands for this environment.",
+      "locked": "Another deploy holds the server lock: {by}, since {since}.",
+      "notWaiting": "This deploy isn’t waiting for approval.",
+      "alreadyFinished": "This deploy has already finished.",
+      "alreadyLive": "That release is already live.",
+      "noReleases": "The script strategy keeps no releases to roll back to.",
+      "notLocked": "The server isn’t locked.",
+      "lockOwnerMismatch": "Another deploy holds the lock now.",
+      "lockNotBreakable": "The lock is still in use, so it can’t be broken.",
+      "noProjectFile": "The Project has no project file yet.",
+      "cursorExpired": "The list changed; it starts again from the newest.",
+      "releaseMissing": "The server no longer keeps that release.",
+      "serverMissing": "A Server the recipe lists isn’t linked to this environment.",
+      "serverNotListed": "A Server linked to this environment isn’t in the recipe’s list.",
+      "envMissing": "There is no .env file to compare.",
+      "unsupportedEnvValue": "A value has a new line, or both a single quote and a variable, so the app couldn’t read it back exactly. Nothing was written.",
+      "repoKeyExists": "This server already has a deploy key.",
+      "hostKeyChanged": "The git host’s key changed since you looked. Compare it again.",
+      "noRepositoryHost": "The repository needs no SSH host key.",
+      "followLimit": "This window already follows as many logs as it can. Stop following one first.",
+      "sourceUnavailable": "That log can’t be read now. Refresh to see why.",
+      "notLinked": "That Server isn’t linked to this environment.",
+      "notCurrent": "Smoke checks run only against the release that’s live now: not while another deploy is in progress, and not for a deploy that went to another server or path.",
+      "noSmokeChecks": "The deploy recipe lists no smoke checks.",
+      "ciNeedsDirectSsh": "The Server is behind a jump host, which the CI’s ssh can’t take.",
+      "ciNotInstalled": "Push-to-deploy isn’t set up for this environment yet: its key and script go on the Server first.",
+      "workflowForeign": "A file {brand} didn’t write is at the workflow’s path, so it stays as it is. Move or remove it, then write the workflow again."
+    },
+    "error": {
+      "load": "Couldn’t load the deploy targets",
+      "loadRun": "Couldn’t load the deploy",
+      "loadRuns": "Couldn’t load the deploys",
+      "approveRecipe": "Couldn’t allow the recipe",
+      "start": "Couldn’t start the deploy",
+      "rollback": "Couldn’t start the rollback",
+      "suggest": "Couldn’t suggest a recipe",
+      "save": "Couldn’t save the recipe",
+      "writeFile": "Couldn’t write the project file",
+      "approve": "Couldn’t approve the deploy",
+      "refreshPlan": "Couldn’t refresh the plan",
+      "cancel": "Couldn’t cancel the deploy",
+      "inspect": "Couldn’t run the checks",
+      "breakLock": "Couldn’t break the lock",
+      "envKeys": "Couldn’t read the .env keys",
+      "setEnv": "Couldn’t save the .env",
+      "repoKey": "Couldn’t get the deploy key",
+      "trustHost": "Couldn’t trust the git host",
+      "changedSince": "Couldn’t compare the .env keys",
+      "handoff": "Couldn’t open that",
+      "smokeRun": "Couldn’t run the smoke checks",
+      "smokeLoad": "Couldn’t load the smoke checks",
+      "ciStatus": "Couldn’t read push-to-deploy",
+      "ciPlan": "Couldn’t plan push-to-deploy",
+      "ciApply": "Couldn’t set up push-to-deploy",
+      "ciWorkflow": "Couldn’t write the workflow file"
+    },
+    "leg": {
+      "pending": "Waiting",
+      "preparing": "Preparing",
+      "prepared": "Prepared",
+      "preswitch": "Before switch",
+      "waiting": "At the barrier",
+      "switching": "Switching",
+      "succeeded": "Succeeded",
+      "failed": "Failed",
+      "cancelled": "Cancelled",
+      "reverted": "Switched back"
+    },
+    "env": {
+      "title": ".env",
+      "server": "Server",
+      "serverMigrates": "{name} (migrates)",
+      "noFile": "No .env yet at {file}: Save creates it.",
+      "empty": "Empty",
+      "removedOnSave": "Removed on save",
+      "setValue": "Change",
+      "remove": "Remove {name}",
+      "keep": "Keep {name}",
+      "valueOf": "New value of {name}",
+      "newValue": "New value",
+      "newName": "Key name",
+      "none": "No keys yet.",
+      "truncated": "The file has more keys than shown here.",
+      "badName": "Use letters, digits and _, not starting with a digit.",
+      "exists": "That key exists: use its Set value.",
+      "add": "Add a key",
+      "save": "Write to .env on {server}",
+      "summarySet": "Set {names}",
+      "summaryRemove": "remove {names}",
+      "writeOnly": "Values go straight to the server and never come back here. Saving changes the live app’s settings at once.",
+      "saveAny": "Write to .env on the server",
+      "removeConfirm": {
+        "title": "Remove {n} key from .env on {server}? | Remove {n} keys from .env on {server}?",
+        "titleAny": "Remove {n} key from .env? | Remove {n} keys from .env?",
+        "message": "{names} and its value are deleted from the live .env and can’t be recovered. The other keys stay. | {names} and their values are deleted from the live .env and can’t be recovered. The other keys stay.",
+        "confirm": "Remove {n} key and save | Remove {n} keys and save"
+      },
+      "set": "Set",
+      "willChange": "Will change",
+      "dots": "••••••",
+      "undo": "Undo",
+      "writeN": "Write {n} change to {server} | Write {n} changes to {server}",
+      "writeNAny": "Write {n} change | Write {n} changes"
+    },
+    "repoKey": {
+      "title": "Deploy key",
+      "fingerprintLabel": "Fingerprint",
+      "copy": "Copy public key",
+      "copied": "Public key copied",
+      "addIt": "Add it to the repository host as a read-only deploy key. The private key never leaves the server.",
+      "none": "This server has no deploy key yet.",
+      "create": "Create deploy key",
+      "host": "Git host: {host}",
+      "trusted": "Trusted on this server",
+      "compare": "Compare these fingerprints with the ones your git host publishes before you trust it.",
+      "trust": "Trust its {type} key",
+      "noHost": "The repository needs no SSH host key."
+    },
+    "home": {
+      "none": "No deploys yet",
+      "stat": "Commit behind | Commits behind",
+      "state": {
+        "preparing": "Getting a deploy to {environment} ready",
+        "awaitingApproval": "A deploy to {environment} is waiting for your approval",
+        "running": "Deploying to {environment}",
+        "succeeded": "Last deployed to {environment}",
+        "failed": "The last deploy to {environment} failed",
+        "cancelled": "The last deploy to {environment} was cancelled",
+        "discarded": "The last deploy to {environment} was discarded",
+        "detached": "Lost contact with the deploy to {environment}"
+      },
+      "upToDate": "{environment} is up to date",
+      "behind": "{environment} is {count} commit behind | {environment} is {count} commits behind",
+      "failedNotice": "The last deploy to {environment} failed. Its log says where.",
+      "approvalNotice": "A deploy to {environment} is waiting for your approval.",
+      "seeWhatHappened": "See what happened",
+      "review": "Review it"
+    },
+    "smoke": {
+      "title": "Smoke checks",
+      "run": "Run smoke checks",
+      "rollback": "Roll back…",
+      "rollbackHint": "Nothing rolls back by itself. Roll back… opens Releases, where you choose the release.",
+      "intro": "Read-only checks of the live release: SQL through the linked database, code at the readOnly level. Nothing runs until you press Run smoke checks.",
+      "none": "No smoke checks have run in {environment} yet.",
+      "noChecks": "The deploy recipe lists no smoke checks. Add them in the Recipe tab.",
+      "noLive": "Nothing is live in {environment} to check.",
+      "notRun": "Not run",
+      "counts": "{passed} passed",
+      "countsFailed": "{failed} failed",
+      "countsErrors": "{errors} couldn’t run",
+      "countsSkipped": "{skipped} skipped",
+      "history": "Recent runs",
+      "startedAt": "Started {time}",
+      "ms": "{ms} ms",
+      "trigger": {
+        "user": "Run by you",
+        "afterDeploy": "After the deploy"
+      },
+      "kind": {
+        "sql": "SQL",
+        "code": "Code"
+      },
+      "kindExpect": "{kind} · {expect}",
+      "state": {
+        "running": "Running",
+        "passed": "Passed",
+        "failed": "Failed",
+        "error": "Couldn’t all run"
+      },
+      "status": {
+        "passed": "Passed",
+        "failed": "Failed",
+        "error": "Error",
+        "skipped": "Skipped"
+      },
+      "expect": {
+        "rows": "Expects rows",
+        "noRows": "Expects no rows",
+        "compare": "Expects the first value {op} {value}",
+        "noException": "Expects no exception",
+        "truthy": "Expects a value that is true"
+      },
+      "op": {
+        "eq": "=",
+        "ne": "≠",
+        "gt": ">",
+        "lt": "<"
+      },
+      "result": {
+        "rows": "{rows} rows",
+        "row": "1 row",
+        "rowsValue": "{rows} · first value {value}",
+        "errorCode": "Failed with code {code}",
+        "threw": "Threw {exception}",
+        "threwUnknown": "Threw an exception",
+        "returned": "Returned {type}",
+        "returnedValue": "Returned {type} {value}"
+      },
+      "valueType": {
+        "null": "null",
+        "bool": "a boolean",
+        "int": "an integer",
+        "float": "a number",
+        "string": "a string",
+        "array": "an array",
+        "object": "an object"
+      },
+      "reason": {
+        "notLinked": "No database is linked to this environment.",
+        "connectionFailed": "Couldn’t reach the database or the server.",
+        "refusedWrite": "Refused: a smoke check may only read, or running code is blocked in this environment.",
+        "codeUnavailable": "Code checks need the {applet.code} applet.",
+        "readOnlyUnavailable": "Couldn’t make this run read-only, so it didn’t run.",
+        "timeout": "Took longer than 30 seconds.",
+        "outOfTime": "The run’s 3 minutes were up.",
+        "failed": "Didn’t meet its expectation.",
+        "notCurrent": "Didn’t run: this deploy’s release isn’t live on the server any more."
+      }
+    },
+    "ci": {
+      "intro": "Your CI deploys each push to {branch} by running ssh to {server} with the pushed commit. A key that runs only the deploy script deploys it, and only a full commit SHA already on {branch}.",
+      "gate": "CI deploys skip {brand}’s release gate and its migration preview. Use your CI’s own required checks instead, such as needs: on your QA workflow, or branch protection.",
+      "stateLabel": "Push-to-deploy",
+      "state": {
+        "none": "Not set up",
+        "installed": "Set up",
+        "stale": "Out of date"
+      },
+      "staleBody": "The recipe changed since the deploy script went on the Servers, or a key line was changed there. Update installs the current script with a new key.",
+      "ciNeedsDirectSsh": "A jump host on the way to {environment}’s Servers is saved by its ssh config name alone, which the CI can’t take. Save it with its host, port and login in the Server’s settings.",
+      "loadFailed": "Couldn’t read push-to-deploy for this environment.",
+      "retry": "Retry",
+      "planChanged": "The plan changed or expired before it was applied, so nothing changed on the Server. Plan again to see what it does now.",
+      "planAgain": "Plan again",
+      "fingerprintLabel": "Key fingerprint",
+      "noFingerprint": "Unknown",
+      "variableLabel": "CI secret",
+      "keyPlace": {
+        "home": "The deploy user’s ~/.ssh/authorized_keys",
+        "managed": "The deploy user’s keys file that {brand} manages",
+        "jump": "The jump host login’s ~/.ssh/authorized_keys"
+      },
+      "install": "Set up push-to-deploy…",
+      "update": "Update…",
+      "rotate": "Rotate key…",
+      "revoke": "Revoke…",
+      "noReleases": "Push-to-deploy deploys releases the Server fetches from a repository. Use the releases strategy with a repository, not the script strategy or an upload.",
+      "plan": {
+        "title": {
+          "install": "Set up push-to-deploy",
+          "rotate": "Rotate the deploy key",
+          "revoke": "Revoke the deploy key"
+        },
+        "body": {
+          "install": "This puts the deploy script and a new key’s line on the Server for {environment}, and copies the new private key to the clipboard.",
+          "rotate": "This replaces the key’s line on the Server with a new key’s, and copies the new private key to the clipboard. The old key stops working.",
+          "revoke": "This removes the key’s line and the deploy script from the Server. The CI can’t deploy {environment} any more."
+        },
+        "secret": {
+          "github": "Paste the key into {variable}: a GitHub environment secret, on an environment named {environment}, limited to the branch by a deployment-branch rule. Then only workflow runs on that branch can read it.",
+          "gitlab": "Paste the key into {variable}: a GitLab CI/CD variable of type File, Protected, scoped to the environment {environment}. Protect the branch too, so only its pipelines can read it."
+        },
+        "sudo": "The deploy user has sudo. The forced command still limits this key to the deploy script.",
+        "exposure": {
+          "github": "The workflow file you commit names the Server’s host, port and login. On a public repository, anyone can read the Actions log, which shows the deploy’s output with secrets masked.",
+          "gitlab": "The job file you commit names the Servers’ and jump hosts’ hosts, ports and logins. On a public project, anyone can read the job log, which shows the deploy’s output with masked variables hidden."
+        },
+        "show": {
+          "script": "Show the deploy script",
+          "workflow": "Show the workflow",
+          "keyLine": "Show the key line"
+        },
+        "copy": {
+          "install": "Install key on {server} and copy it",
+          "rotate": "Replace key on {server} and copy it"
+        },
+        "revoke": "Revoke key",
+        "cancel": "Cancel",
+        "clipboard": "The key stays on the clipboard for 60 seconds, then {brand} clears it. Clipboard history or sync can keep a copy: on macOS, Universal Clipboard and clipboard managers do.",
+        "copyAny": {
+          "install": "Install key on the server and copy it",
+          "rotate": "Replace key on the server and copy it"
+        },
+        "applyHint": {
+          "install": "Changes the server now.",
+          "rotate": "Changes the server now. The old key stops working, so CI fails until you update its secret."
+        },
+        "migrates": "· runs the migrations",
+        "jump": "Jump host: this line only opens a tunnel to the hosts behind it, and never gives a shell.",
+        "jumpRevoke": "Jump host: its line for this key goes."
+      },
+      "result": {
+        "copied": "The private key is on the clipboard for 60 seconds: paste it into the CI secret {variable} now. {brand} keeps no copy. Key fingerprint: {fingerprint}.",
+        "notCopied": "The key’s line is on the Server, but the clipboard didn’t take its private key, and {brand} keeps no copy. Rotate the key to get a new one.",
+        "revoked": "The key is gone from the Server, and the CI can’t deploy with it any more. Remove {variable} from the CI too."
+      },
+      "workflow": {
+        "state": {
+          "absent": "Not written yet",
+          "ours": "Up to date",
+          "stale": "Out of date",
+          "foreign": "Someone else’s file"
+        },
+        "foreign": "A file {brand} didn’t write is at this path, so {brand} leaves it as it is. Move or remove it to write the workflow.",
+        "body": "Writes {path} into the Project folder. Nothing is written before you press it.",
+        "write": "Write workflow file",
+        "written": "Wrote {path}. Commit it and push to {branch}.",
+        "changed": "The workflow changed since this tab read it, so nothing was written. Press Write workflow file again to write the current one."
+      },
+      "rotateConfirm": {
+        "title": "Replace the deploy key on {server}?",
+        "titleAny": "Replace the deploy key on the server?",
+        "message": "The old key stops working at once and can’t be brought back, so CI deploys fail until you paste the new key into {variable}. The deploy script and the workflow stay as they are.",
+        "confirm": "Replace key on {server}",
+        "confirmAny": "Replace key on the server"
+      },
+      "switch": "Deploy when {branch} is pushed",
+      "switchHelp": "Your CI runs this recipe’s deploy script on {server} for each push.",
+      "details": "How it works",
+      "setUp": "Set up",
+      "keyStep": "A deploy key on {server}, for your CI only",
+      "workflowStep": "in the repository",
+      "secretStep": {
+        "github": "Add the key to the repository’s secrets as",
+        "gitlab": "Add the key as a File-type CI/CD variable, Protected and scoped to the environment {environment}, named"
+      },
+      "showFile": "Show the file",
+      "hideFile": "Hide the file",
+      "copyOnce": "Setting up or rotating puts the private key on your clipboard once; {brand} never shows it again.",
+      "keyPlaceAfter": "· {place}",
+      "skipsGate": "Skips the release gate",
+      "stepsDone": "{n} of {total}",
+      "providerLabel": "CI",
+      "providers": {
+        "github": "GitHub Actions",
+        "gitlab": "GitLab CI"
+      },
+      "places": "Where the key goes",
+      "jumpPlace": "Jump host: its line only opens a tunnel to the hosts behind it, never a shell",
+      "include": {
+        "label": "Your .gitlab-ci.yml runs the job through this line. Add it, then commit both files.",
+        "copy": "Copy",
+        "copied": "Copied the include line"
+      }
+    },
+    "off": {
+      "target": {
+        "folderMissing": "Nothing can deploy: the folder of {project} is gone.",
+        "invalidRecipe": "{environment} can’t deploy until the deploy recipe in the project file is fixed.",
+        "noServer": "{environment} can’t deploy until a server is linked to it.",
+        "severalServers": "{environment} can’t deploy while it links more than one server.",
+        "serverMissing": "{environment} can’t deploy until the server the recipe lists for it is linked to it.",
+        "serverNotListed": "{environment} can’t deploy until the recipe lists every server linked to it.",
+        "noRecipe": "{environment} can’t deploy until {project} has a deploy recipe.",
+        "noSettings": "{environment} can’t deploy until the recipe says where it deploys to."
+      },
+      "noEditor": "Opening files in an editor isn’t available in this window.",
+      "releases": {
+        "loading": "Reading the releases on the server…",
+        "starting": "Preparing the rollback to {release}…"
+      },
+      "recipe": {
+        "saving": "Saving to {file}…",
+        "invalid": "Fix the highlighted field first. | Fix the {n} highlighted fields first."
+      },
+      "logs": {
+        "loading": "Reading the logs…",
+        "pick": "Pick a log below to follow it or load its earlier lines.",
+        "atStart": "Every log on screen already starts at its first line."
+      },
+      "runLog": "Nothing to copy yet: the log has no lines.",
+      "investigate": "Comparing the .env keys with the last release…",
+      "repoKey": "Waiting for the server to answer…",
+      "approval": "Waiting for the approval to finish…",
+      "checks": "The checks are running.",
+      "plan": {
+        "busy": "Waiting for the last answer to reach the server…",
+        "blocked": "Deploys to {environment} are blocked ({source}).",
+        "reason": "Give a reason for going ahead without the gate first."
+      },
+      "smoke": "The smoke checks are running.",
+      "env": {
+        "none": "Change, add or remove a key to save.",
+        "saving": "Saving to {server}…",
+        "savingAny": "Saving to the server…"
+      },
+      "sheet": "Starting the deploy…",
+      "ci": "Waiting for the server to answer…",
+      "ciPlan": "Apply or cancel the plan below first."
+    },
+    "page": {
+      "recent": "Recent deploys",
+      "back": "{environment}",
+      "failed": "The last deploy failed at {step}. Nothing changed on the server.",
+      "failedAfterSwitch": "The last deploy failed after the switch, so the server went back to {release}.",
+      "failedNoStep": "The last deploy failed. Nothing changed on the server.",
+      "seeWhat": "See what happened"
+    },
+    "pending": {
+      "title": "Waiting to go out",
+      "destructive": "Its migration {name} can delete data | {n} of its migrations can delete data",
+      "more": "{n} more commit | {n} more commits",
+      "source": "Listed from this computer’s copy of {branch}.",
+      "nothing": "Everything on {branch} is live.",
+      "noBranch": "This computer’s copy of the project has no {branch} branch. Check {branch} out in the project folder to see what’s waiting.",
+      "notPulled": "This computer’s copy of {branch} doesn’t have the live commit {sha} yet. Pull {branch} in the project folder to see what’s waiting.",
+      "noLiveCommit": "The live release doesn’t say which commit it is, so what’s waiting can’t be listed. The next deploy records it.",
+      "failed": "What’s waiting couldn’t be read: {reason}",
+      "deletesData": "Deletes data"
+    },
+    "envPage": {
+      "title": ".env on {server}",
+      "status": "Values never shown or kept"
+    },
+    "live": {
+      "label": "Live now"
+    },
+    "overview": {
+      "ring": "{pass} of {total} checks pass",
+      "first": "{check}: {detail}",
+      "allPass": "All pass",
+      "notRun": "Not run yet: open to run them"
+    }
+  },
+  "settings": {
+    "setting": {
+      "deploy": {
+        "historyLimit": {
+          "label": "Keep history of the last",
+          "description": "Per Project and per server",
+          "details": "Deploy runs for each Project; provisioning runs and server jobs for each server. From 10 to 10,000. The oldest go when a newer run starts or finishes, so lowering it deletes nothing until then. The servers keep their own history.",
+          "unit": "runs"
+        }
+      }
+    }
+  }
+}

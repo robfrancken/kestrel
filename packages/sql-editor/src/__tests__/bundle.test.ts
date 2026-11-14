@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 const root = fileURLToPath(new URL('../..', import.meta.url));
 
 describe('bundle', () => {
-  it('keeps CodeMirror out of the entry chunk and Vim out of the editor chunk (spec 03 §12)', async () => {
+  it('keeps CodeMirror out of the entry chunk, and Vim and the diff view out of the editor chunk (spec 03 §12)', async () => {
     const outDir = await mkdtemp(path.join(tmpdir(), 'sql-editor-bundle-'));
     try {
       await build({
@@ -46,6 +46,10 @@ describe('bundle', () => {
       expect(editor).toHaveLength(1);
       expect(editor[0]).not.toMatch(/from ["']@replit\/codemirror-vim["']/);
       expect(editor[0]).toMatch(/import\(["']@replit\/codemirror-vim["']\)/);
+      // WP 5.12: the diff view's @codemirror/merge loads with the first <SqlDiffView>, never with the editor.
+      expect(entry).not.toContain('@codemirror/merge');
+      expect(editor[0]).not.toContain('@codemirror/merge');
+      expect(chunks.filter((chunk) => /from ["']@codemirror\/merge["']/.test(chunk))).toHaveLength(1);
     } finally {
       await rm(outDir, { recursive: true, force: true });
     }

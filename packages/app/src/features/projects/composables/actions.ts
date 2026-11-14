@@ -1,6 +1,9 @@
-import { toSuiteError, type Project, type ProjectEnvironment } from '@suite/contracts';
+import { toSuiteError, type Project, type ProjectEnvironment, type SafetyLadder } from '@suite/contracts';
 
+import { errorText } from '#app/shared/error-text';
 import type { FeatureContext } from '#app/shell/types';
+import { looserEnvironments } from './environments';
+import { showAllProjects } from './page';
 import { useProjectsStore } from '../stores/projects';
 import { useProjectsUiStore } from '../stores/ui';
 
@@ -18,7 +21,7 @@ export async function attempt<T>(
   } catch (error) {
     const e = toSuiteError(error);
     if (e.code !== 'PROMPT_CANCELLED' && e.code !== 'CANCELLED')
-      ctx.toasts.show({ kind: 'error', title: ctx.i18n.t(title), description: e.message });
+      ctx.toasts.show({ kind: 'error', title: ctx.i18n.t(title), reason: errorText(e, ctx.i18n) });
     return undefined;
   }
 }
@@ -26,7 +29,11 @@ export async function attempt<T>(
 /** A folder: the native dialog in the desktop app, a typed path in a browser (mock mode has no folders to show). */
 export async function pickFolder(ctx: FeatureContext, title: string): Promise<string | null> {
   if (ctx.platform.isElectron) return ctx.platform.openDirectory({ title, grant: 'project' });
-  const typed = await ctx.dialogs.prompt({ title, label: ctx.i18n.t('projects.openFolder.pathLabel') });
+  const typed = await ctx.dialogs.prompt({
+    title,
+    label: ctx.i18n.t('projects.openFolder.pathLabel'),
+    confirmLabel: ctx.i18n.t('projects.openFolder.pathConfirm'),
+  });
   return typed?.trim() || null;
 }
 
@@ -46,22 +53,36 @@ export async function locateFolder(ctx: FeatureContext, projectId: string): Prom
   });
 }
 
-/** Opens the overview on the active Project, else the first one, else starts "Open folder as Project…". */
+/**
+ * Opens the Projects page on the list of every Project, whose empty state offers "Open folder as Project…" (UI clarity
+ * audit 2, item 18: Manage never opens a folder picker by surprise).
+ */
 export async function manageProjects(ctx: FeatureContext): Promise<void> {
-  const store = useProjectsStore();
-  await attempt(ctx, 'projects.error.load', () => store.refresh(ctx.core));
-  const projectId = store.active?.project.id ?? store.projects[0]?.id;
-  if (projectId) useProjectsUiStore().showOverview(projectId);
-  else await openFolderAsProject(ctx);
+  await attempt(ctx, 'projects.error.load', () => useProjectsStore().refresh(ctx.core));
+  showAllProjects(ctx.pages);
 }
 
-/** Saves a Project's environments; removing one that has links asks first, naming them. Resolves whether it saved. */
+/**
+ * Saves a Project's environments; re-tagging one to a looser level, or removing one that has links, asks first, naming
+ * them. Resolves whether it saved.
+ */
 export async function saveEnvironments(
   ctx: FeatureContext,
   project: Project,
   next: ProjectEnvironment[],
+  ladder: SafetyLadder,
 ): Promise<boolean> {
   const t = (key: string, params?: Record<string, unknown>): string => ctx.i18n.t(key, params);
+  const looser = looserEnvironments(ladder, project.environments, next);
+  if (
+    looser.length > 0 &&
+    !(await ctx.dialogs.confirm({
+      title: t('projects.looser.title'),
+      message: t('projects.looser.environments', { names: looser.map((e) => e.name).join(', ') }),
+      confirmLabel: t('projects.looser.confirm'),
+    }))
+  )
+    return false;
   const removed = project.environments.filter((e) => !next.some((n) => n.key === e.key));
   if (removed.length > 0) {
     const linked = (
@@ -93,13 +114,13 @@ export async function saveEnvironments(
   return saved === true;
 }
 
-/** Removes a Project after asking; its folder and project file stay. The overview moves to another Project. */
+/** Removes a Project after asking; its folder and project file stay. The Projects page goes back to its list. */
 export async function removeProject(ctx: FeatureContext, project: Project): Promise<void> {
   const t = (key: string, params?: Record<string, unknown>): string => ctx.i18n.t(key, params);
   const confirmed = await ctx.dialogs.confirm({
     title: t('projects.overview.removeTitle', { name: project.name }),
     message: t('projects.overview.removeMessage'),
-    confirmLabel: t('projects.overview.remove'),
+    confirmLabel: t('projects.overview.removeConfirm'),
     destructive: true,
   });
   if (!confirmed) return;
@@ -109,6 +130,6 @@ export async function removeProject(ctx: FeatureContext, project: Project): Prom
   await attempt(ctx, 'projects.error.remove', async () => {
     await ctx.core.projects.remove({ projectId: project.id });
     await store.refresh(ctx.core);
-    useProjectsUiStore().overview = store.projects[0]?.id ?? null;
+    showAllProjects(ctx.pages);
   });
 }

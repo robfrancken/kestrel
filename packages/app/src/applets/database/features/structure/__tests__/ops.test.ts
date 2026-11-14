@@ -2,13 +2,16 @@ import type { ObjectRef } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { confirmingVariants } from '#app/shared/components/__tests__/buttons';
+import { dropTakesCascade } from '../composables/engine-options';
 import {
   byTestId,
   click,
   CONNECTION_IDS,
+  detectAsCockroachdb,
   eventually,
   findRef,
   mountStructure,
+  openEngine,
   openStructure,
   settle,
   type,
@@ -16,6 +19,7 @@ import {
   waitForEditorText,
   type TestApp,
 } from './helpers';
+import { off } from '#app/shell/__tests__/tooltip';
 
 // WP 2.4 item 5 (acceptance criterion 4): drop, truncate, rename, create schema and create database, each a dialog
 // with a preview and confirmation; dropping on prod-eu needs the typed connection name.
@@ -48,7 +52,7 @@ describe('object operations', () => {
     const sql = await run('structure.drop', { ref });
     expect(sql).toContain('DROP TABLE');
     expect(byTestId('structure.review')?.textContent).toContain(
-      'Drop table store_hours on local.sqlite (local)?',
+      'Drop table main.store_hours on local.sqlite (local)?',
     );
     expect(byTestId('structure.drop.cascade')).toBeNull();
     // One confirming button, and it is the soft destructive one (never a primary beside it).
@@ -70,6 +74,61 @@ describe('object operations', () => {
     await eventually(async () =>
       expect(await waitForEditorText('structure.review.statements')).toContain('CASCADE'),
     );
+  });
+
+  // WP 5.6 (plan §2.9): CockroachDB and Amazon Redshift both take DROP … CASCADE.
+  for (const engine of ['cockroachdb', 'redshift'] as const)
+    it(`offers cascade on ${engine}`, async () => {
+      app = await mountStructure(CONNECTION_IDS.localSqlite);
+      const id = await openEngine(app, engine);
+      const ref = await findRef(app, id, 'customers');
+      expect(await run('structure.drop', { ref })).not.toContain('CASCADE');
+      await click('structure.drop.cascade');
+      await eventually(async () =>
+        expect(await waitForEditorText('structure.review.statements')).toContain('CASCADE'),
+      );
+    });
+
+  // WP 5.6 (review of #456): CASCADE by engine and object kind. CockroachDB implements none for routines or types.
+  it('takes CASCADE only where the engine’s DROP of that kind has it', () => {
+    for (const [engine, kind, takes] of [
+      ['postgres', 'table', true],
+      ['postgres', 'function', true],
+      ['postgres', 'database', false],
+      ['cockroachdb', 'table', true],
+      ['cockroachdb', 'database', true],
+      ['cockroachdb', 'function', false],
+      ['cockroachdb', 'procedure', false],
+      ['cockroachdb', 'type', false],
+      ['redshift', 'table', true],
+      ['redshift', 'function', true],
+      ['redshift', 'procedure', false],
+      ['redshift', 'database', false],
+      ['mysql', 'table', false],
+      [null, 'table', false],
+    ] as const)
+      expect(dropTakesCascade(engine, kind), `${engine} ${kind}`).toBe(takes);
+  });
+
+  it('offers no cascade to drop a Redshift procedure', async () => {
+    app = await mountStructure(CONNECTION_IDS.localSqlite);
+    const id = await openEngine(app, 'redshift');
+    await run('structure.drop', { ref: await findRef(app, id, 'refresh_monthly_sales') });
+    expect(byTestId('structure.drop.cascade')).toBeNull();
+  });
+
+  it('offers CockroachDB’s options, not PostgreSQL’s, on a PostgreSQL connection detected as CockroachDB', async () => {
+    app = await mountStructure(CONNECTION_IDS.prodEu);
+    const fn = await findRef(app, CONNECTION_IDS.prodEu, 'order_total');
+    const table = await findRef(app, CONNECTION_IDS.prodEu, 'carts');
+    detectAsCockroachdb(CONNECTION_IDS.prodEu);
+    await run('structure.drop', { ref: fn });
+    expect(byTestId('structure.drop.cascade')).toBeNull();
+    await click('structure.review.cancel');
+    await eventually(() => expect(byTestId('structure.review')).toBeNull());
+    await run('structure.truncate', { ref: table });
+    expect(byTestId('structure.truncate.restartIdentity')).toBeNull();
+    expect(byTestId('structure.truncate.cascade')).toBeNull();
   });
 
   it('requires the typed connection name to drop on production (prod-eu)', async () => {
@@ -125,9 +184,15 @@ describe('object operations', () => {
     await openStructure(app, ref);
     await app.shell.featureContext.commands.execute('structure.rename', { ref });
     await waitFor('structure.review', 20_000);
-    expect(byTestId('structure.review.apply')?.hasAttribute('disabled')).toBe(true);
+    expect(off('structure.review.apply')).toBe(true);
+    const reason = (): string | null =>
+      byTestId('structure.review.disabledReason')?.textContent?.trim() ?? null;
+    expect(reason()).toBe('Type a name that differs from the current one');
+    await type('structure.rename.name', ' ');
+    expect(reason()).toBe('Type a new name');
     await type('structure.rename.name', 'vouchers');
     expect(await waitForEditorText('structure.review.statements')).toContain('vouchers');
+    await eventually(() => expect(reason()).toBeNull());
     await click('structure.review.apply');
     await eventually(() => expect(byTestId('structure.review')).toBeNull());
     const names = await objects(CONNECTION_IDS.localSqlite, ref.database, ref.schema);

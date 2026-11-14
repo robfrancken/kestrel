@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
-// The table browser's tab (WP 2.2): toolbar, status line and pager around the grid (see grid.ts for the cells).
+// The table browser's tab (WP 2.2): the page header (UI-4b), toolbar, status line and pager around the grid (see
+// grid.ts for the cells).
 
 export class TableBrowser {
   readonly root: Locator;
@@ -20,14 +21,22 @@ export class TableBrowser {
     await expect(this.range).toContainText('Rows');
   }
 
+  /**
+   * The bar of staged changes shows `count` of them. Checks the number only: the sentence around it ("1 unsaved
+   * change") is the locale's and has changed before.
+   */
+  async expectPending(count: number): Promise<void> {
+    await expect(this.pending).toHaveText(new RegExp(`(^|\\D)${count.toLocaleString('en')}(\\D|$)`));
+  }
+
   /** The SQL the current page ran (the status line's title). */
   async ranSql(): Promise<string> {
     return (await this.sql.getAttribute('title')) ?? '';
   }
 
-  /** Opens "Review and commit" for the staged changes. */
+  /** Opens the review of the staged changes ("Review N changes"). */
   async review(): Promise<void> {
-    await this.page.getByTestId('tableBrowser.toolbar.review').click();
+    await this.page.getByTestId('tableBrowser.changes.action').click();
   }
 
   readonly count = (): Locator => this.page.getByTestId('tableBrowser.status.count');
@@ -79,8 +88,10 @@ export class TableBrowser {
     await this.page.getByTestId('tableBrowser.toolbar.delete').click();
   }
 
+  /** Discard, then the confirmation naming how many changes go. */
   async discard(): Promise<void> {
-    await this.page.getByTestId('tableBrowser.toolbar.discard').click();
+    await this.page.getByTestId('tableBrowser.changes.undo').click();
+    await this.page.getByTestId('shell.dialog.confirm').click();
   }
 
   /** Why the table is read-only (`noKey`…), when it is. */
@@ -202,8 +213,12 @@ export class TableBrowser {
     return this.page.getByTestId(`rowDetail.field.${key}${part ? `.${part}` : ''}`);
   }
 
-  /** A toolbar button another feature contributes, by command id (`transfer.export`…). */
-  contribution(commandId: string): Locator {
-    return this.page.getByTestId(`tableBrowser.toolbar.contribution.${commandId}`).filter({ visible: true });
+  /** Opens the header's ··· menu (UI-4b) and returns an item another feature contributes, by command id
+   *  (`transfer.export`…). */
+  async contribution(commandId: string): Promise<Locator> {
+    await this.root.getByTestId('tableBrowser.header.more').filter({ visible: true }).click();
+    const item = this.page.getByTestId(`tableBrowser.toolbar.contribution.${commandId}`);
+    await expect(item).toBeVisible();
+    return item;
   }
 }

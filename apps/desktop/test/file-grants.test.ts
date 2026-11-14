@@ -120,4 +120,34 @@ describe('osOpenGrants (ROB-121)', () => {
     ]);
     expect(osOpenGrants(['/d/notes.txt', '/d/archive.db.zip'])).toEqual([]);
   });
+
+  it('grants database for DuckDB files and the data files DuckDB opens as tables (WP 5.4)', () => {
+    expect(
+      osOpenGrants([
+        '/a/b.PARQUET',
+        '/a/c.ddb',
+        '/a/shop.duckdb',
+        '/a/e.csv',
+        '/a/f.tsv',
+        '/a/g.json',
+        '/a/h.jsonl',
+        '/a/i.ndjson',
+        '/a/d.txt',
+      ]),
+    ).toEqual([
+      {
+        access: 'database',
+        paths: [
+          '/a/b.PARQUET',
+          '/a/c.ddb',
+          '/a/shop.duckdb',
+          '/a/e.csv',
+          '/a/f.tsv',
+          '/a/g.json',
+          '/a/h.jsonl',
+          '/a/i.ndjson',
+        ],
+      },
+    ]);
+  });
 });

@@ -1,4 +1,5 @@
 import {
+  isSuiteError,
   suiteError,
   type CellValue,
   type FilterCondition,
@@ -25,10 +26,7 @@ export function introspectionGroup(ctx: SuiteContext): void {
   });
 
   it('lists the fixture tables and views', async () => {
-    const nodes = await ctx.session.introspector.objects({
-      database: ctx.ref('x').database,
-      schema: ctx.defaultSchema,
-    });
+    const nodes = await ctx.session.introspector.objects(ctx.scope());
     const names = nodes.map((n) => `${n.ref.kind}:${n.ref.name}`);
     expect(names).toEqual(
       expect.arrayContaining(['table:suite_customers', 'table:suite_orders', 'view:suite_view']),
@@ -44,23 +42,57 @@ export function introspectionGroup(ctx: SuiteContext): void {
     }
   });
 
-  it('reports the primary key, unique email and comment of suite_customers', () => {
-    expect(customers.primaryKey).toHaveLength(1);
-    const unique =
-      customers.uniques.some((u) => u.columns.length === 1 && u.columns[0] === 'email') ||
-      customers.indexes.some((i) => i.unique && i.columns.length === 1 && i.columns[0]?.name === 'email');
-    expect(unique).toBe(true);
-    expect(customers.comment).toMatch(/\S/);
-    expect(customers.columns.find((c) => c.isPrimaryKey)?.name).toBe(customers.primaryKey?.[0]);
-  });
+  // An engine without unique constraints declares the case, and its fixture creates none (WP 5.5).
+  const noUniques = ctx.options.skipCases?.['introspection.uniques'];
+  it(
+    noUniques === undefined
+      ? 'reports the primary key, unique email and comment of suite_customers'
+      : `reports the primary key and comment of suite_customers, and no unique constraint (unique email skipped: ${noUniques})`,
+    () => {
+      expect(customers.primaryKey).toHaveLength(1);
+      if (noUniques === undefined) {
+        const unique =
+          customers.uniques.some((u) => u.columns.length === 1 && u.columns[0] === 'email') ||
+          customers.indexes.some((i) => i.unique && i.columns.length === 1 && i.columns[0]?.name === 'email');
+        expect(unique).toBe(true);
+      } else expect(customers.uniques).toEqual([]);
+      expect(customers.comment).toMatch(/\S/);
+      expect(customers.columns.find((c) => c.isPrimaryKey)?.name).toBe(customers.primaryKey?.[0]);
+    },
+  );
 
-  it('reports the foreign key, composite index and check of suite_orders', () => {
-    const fk = orders.foreignKeys.find((f) => f.referencedTable === 'suite_customers');
-    expect(fk?.onDelete).toBe('cascade');
-    expect(orders.indexes.some((i) => !i.primary && i.columns.length >= 2)).toBe(true);
-    expect(orders.checks.length).toBeGreaterThan(0);
-    expect(customers.referencedBy.some((r) => r.table === 'suite_orders')).toBe(true);
-  });
+  const ordersKey = () => orders.foreignKeys.find((f) => f.referencedTable === 'suite_customers');
+
+  // An engine without foreign keys declares the case, and its fixture creates none (WP 5.5).
+  const noForeignKeys = ctx.options.skipCases?.['introspection.foreignKeys'];
+  it(
+    noForeignKeys === undefined
+      ? 'reports the foreign key, composite index and check of suite_orders'
+      : `reports the composite index and check of suite_orders, and no foreign key (foreign key skipped: ${noForeignKeys})`,
+    () => {
+      expect(orders.indexes.some((i) => !i.primary && i.columns.length >= 2)).toBe(true);
+      expect(orders.checks.length).toBeGreaterThan(0);
+      if (noForeignKeys === undefined) {
+        expect(ordersKey()?.columns).toEqual(['customer_id']);
+        expect(customers.referencedBy.some((r) => r.table === 'suite_orders')).toBe(true);
+      } else {
+        expect(orders.foreignKeys).toEqual([]);
+        expect(customers.referencedBy).toEqual([]);
+      }
+    },
+  );
+
+  // An engine without cascading foreign keys declares the case, and its fixture's key has no delete action.
+  const noCascade = ctx.options.skipCases?.['introspection.foreignKeyCascade'];
+  it.skipIf(noForeignKeys !== undefined)(
+    noCascade === undefined
+      ? "reports suite_orders' foreign key as ON DELETE CASCADE"
+      : `reports suite_orders' foreign key with no delete action (ON DELETE CASCADE skipped: ${noCascade})`,
+    () => {
+      if (noCascade === undefined) expect(ordersKey()?.onDelete).toBe('cascade');
+      else expect(['noAction', 'restrict']).toContain(ordersKey()?.onDelete);
+    },
+  );
 
   it('reports no key for suite_nokey', async () => {
     const nokey = await ctx.session.introspector.table(ctx.ref('suite_nokey'));
@@ -69,10 +101,7 @@ export function introspectionGroup(ctx: SuiteContext): void {
   });
 
   it('includes suite_customers in completion data and DDL', async () => {
-    const completion = await ctx.session.introspector.completion({
-      database: ctx.ref('x').database,
-      schema: ctx.defaultSchema,
-    });
+    const completion = await ctx.session.introspector.completion(ctx.scope());
     expect(completion.tables.map((t) => t.name)).toContain('suite_customers');
     expect(await ctx.session.introspector.ddl(ctx.ref('suite_customers'))).toContain('suite_customers');
   });
@@ -85,14 +114,13 @@ export function introspectionGroup(ctx: SuiteContext): void {
  */
 export function introspectionStatementsGroup(ctx: SuiteContext): void {
   const enabled = ctx.options.introspectionStatements === true;
-  const scope = () => ({ database: ctx.ref('x').database, schema: ctx.defaultSchema });
   const calls: [string, boolean, (opts: IntrospectOptions) => Promise<unknown>][] = [
     ['databases', false, (o) => ctx.session.introspector.databases(o)],
     ['schemas', false, (o) => ctx.session.introspector.schemas(ctx.ref('x').database, o)],
-    ['objects', true, (o) => ctx.session.introspector.objects(scope(), undefined, o)],
+    ['objects', true, (o) => ctx.session.introspector.objects(ctx.scope(), undefined, o)],
     ['table', true, (o) => ctx.session.introspector.table(ctx.ref('suite_customers'), o)],
     ['ddl', true, (o) => ctx.session.introspector.ddl(ctx.ref('suite_customers'), o)],
-    ['completion', true, (o) => ctx.session.introspector.completion(scope(), o)],
+    ['completion', true, (o) => ctx.session.introspector.completion(ctx.scope(), o)],
     ['types', false, (o) => ctx.session.introspector.types(ctx.ref('x').database, o)],
     ['estimateCount', false, (o) => ctx.session.introspector.estimateCount(ctx.ref('suite_big'), o)],
   ];
@@ -114,7 +142,7 @@ export function introspectionStatementsGroup(ctx: SuiteContext): void {
   }
 
   it.skipIf(!enabled)('still answers without options', async () => {
-    const nodes = await ctx.session.introspector.objects(scope());
+    const nodes = await ctx.session.introspector.objects(ctx.scope());
     expect(nodes.map((n) => n.ref.name)).toContain('suite_customers');
   });
 }
@@ -197,7 +225,7 @@ const group = (op: 'and' | 'or', items: FilterGroup['items'], enabled = true): F
 
 async function idsMatching(ctx: SuiteContext, filters: FilterGroup | null): Promise<number[]> {
   const ref = await filterProbe(ctx);
-  const sql = ctx.dialect.select({
+  const sql = await ctx.dialect.select({
     ref,
     columns: ['id'],
     filters,
@@ -263,11 +291,11 @@ export function filtersGroup(ctx: SuiteContext): void {
 export function countGroup(ctx: SuiteContext): void {
   it('counts all rows and filtered rows', async () => {
     const ref = await filterProbe(ctx);
-    const all = await run(ctx.session, ctx.dialect.count({ ref, filters: null }));
+    const all = await run(ctx.session, await ctx.dialect.count({ ref, filters: null }));
     expect(toNumber(all.rows[0]?.[0])).toBe(5);
     const some = await run(
       ctx.session,
-      ctx.dialect.count({ ref, filters: group('and', [condition('score', 'gte', 20)]) }),
+      await ctx.dialect.count({ ref, filters: group('and', [condition('score', 'gte', 20)]) }),
     );
     expect(toNumber(some.rows[0]?.[0])).toBe(3);
   });
@@ -322,7 +350,7 @@ export function rowChangesGroup(ctx: SuiteContext): void {
       ],
       returning: true,
     };
-    expect(ctx.dialect.rowChanges(input)).toEqual(ctx.dialect.rowChanges(structuredClone(input)));
+    expect(await ctx.dialect.rowChanges(input)).toEqual(await ctx.dialect.rowChanges(structuredClone(input)));
   });
 }
 
@@ -330,7 +358,10 @@ export function structureGroup(ctx: SuiteContext): void {
   const name = 'suite_probe_structure';
   const apply = async (ref: ObjectRef, change: TableChange): Promise<TableStructure> => {
     const current = await ctx.session.introspector.table(ref);
-    const { statements } = ctx.dialect.structure({ kind: 'alterTable', ref, changes: [change] }, current);
+    const { statements } = await ctx.dialect.structure(
+      { kind: 'alterTable', ref, changes: [change] },
+      current,
+    );
     for (const sql of statements) await run(ctx.session, sql);
     return ctx.session.introspector.table(ref);
   };
@@ -347,37 +378,47 @@ export function structureGroup(ctx: SuiteContext): void {
     expect(s.columns.map((c) => c.name)).not.toContain('memo');
   });
 
-  it('adds an index', async () => {
-    const ref = await probe();
-    const s = await apply(ref, {
-      kind: 'addIndex',
-      index: { name: `${name}_name_idx`, columns: [{ name: 'name' }], unique: false },
-    });
-    expect(s.indexes.some((i) => i.name === `${name}_name_idx`)).toBe(true);
-  });
+  // An engine that can't add a plain index declares the case (WP 5.5): its dialect refuses one with UNSUPPORTED.
+  const noIndex = ctx.options.skipCases?.['structure.addIndex'];
+  const index: TableChange = {
+    kind: 'addIndex',
+    index: { name: `${name}_name_idx`, columns: [{ name: 'name' }], unique: false },
+  };
+  it(
+    noIndex === undefined
+      ? 'adds an index'
+      : `refuses to add an index with UNSUPPORTED (adding one skipped: ${noIndex})`,
+    async () => {
+      const ref = await probe();
+      if (noIndex === undefined) {
+        const s = await apply(ref, index);
+        expect(s.indexes.some((i) => i.name === `${name}_name_idx`)).toBe(true);
+        return;
+      }
+      const current = await ctx.session.introspector.table(ref);
+      let refused: unknown = null;
+      try {
+        await ctx.dialect.structure({ kind: 'alterTable', ref, changes: [index] }, current);
+      } catch (error) {
+        refused = error;
+      }
+      expect(isSuiteError(refused) && refused.code).toBe('UNSUPPORTED');
+    },
+  );
 
-  it('adds a foreign key', async () => {
-    const ref = await probe();
-    const customers = await ctx.session.introspector.table(ctx.ref('suite_customers'));
-    const key = customers.columns.find((c) => c.isPrimaryKey);
-    if (!key) throw suiteError('INTERNAL', 'suite_customers has no primary key column');
-    await apply(ref, { kind: 'addColumn', column: column('customer_id', key.dataType) });
-    const s = await apply(ref, {
-      kind: 'addForeignKey',
-      foreignKey: {
-        name: `${name}_customer_fkey`,
-        columns: ['customer_id'],
-        referencedSchema: ctx.defaultSchema,
-        referencedTable: 'suite_customers',
-        referencedColumns: [key.name],
-        onUpdate: 'noAction',
-        onDelete: 'setNull',
-      },
-    });
-    expect(
-      s.foreignKeys.some((f) => f.referencedTable === 'suite_customers' && f.columns[0] === 'customer_id'),
-    ).toBe(true);
-  });
+  const noForeignKey = ctx.options.skipCases?.['structure.addForeignKey'];
+  it.skipIf(noForeignKey !== undefined)(
+    noForeignKey === undefined ? 'adds a foreign key' : `adds a foreign key (skipped: ${noForeignKey})`,
+    async () => {
+      const ref = await probe();
+      const reference = await ctx.customerReference(name, 'setNull');
+      await apply(ref, { kind: 'addColumn', column: reference.column });
+      const s = await apply(ref, { kind: 'addForeignKey', foreignKey: reference.foreignKey });
+      expect(
+        s.foreignKeys.some((f) => f.referencedTable === 'suite_customers' && f.columns[0] === 'customer_id'),
+      ).toBe(true);
+    },
+  );
 
   it('sets a comment', async () => {
     const ref = await probe();

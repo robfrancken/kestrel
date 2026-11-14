@@ -5,19 +5,21 @@ import { vi } from 'vitest';
 
 import {
   byTestId,
+  hold,
   mountTestApp,
   settle,
   waitFor as waitForElement,
   type TestApp,
 } from '#app/shell/__tests__/harness';
 import { discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
+import { PROJECTS_PAGE, shownProjectId } from '../composables/page';
 
 vi.setConfig({ testTimeout: 30_000 });
 
 // Mounts the app with every feature (features never import each other, so they come from discovery) on the mock
 // core's `projects` scenario, with labs.projects on unless a test says otherwise.
 
-export { byTestId, settle, type TestApp };
+export { byTestId, hold, settle, type TestApp };
 export { CONNECTION_IDS, PROJECT_IDS, SAVED_SERVER_IDS } from '@suite/mock-core/testing';
 
 export async function mountProjects(
@@ -72,4 +74,11 @@ export async function openMenu(testId: string): Promise<void> {
   trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
   trigger.click();
   await settle(10);
+}
+
+/** The Projects page on screen: the Project it shows, or 'all' on its list; null when it isn't on screen. */
+export function projectsPage(app: TestApp | null): string | null {
+  const page = app?.shell.workspace.page;
+  if (page?.id !== PROJECTS_PAGE) return null;
+  return shownProjectId(page.params) ?? 'all';
 }

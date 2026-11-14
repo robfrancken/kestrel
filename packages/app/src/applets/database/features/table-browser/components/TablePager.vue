@@ -16,6 +16,17 @@ const sizes = computed(() => [...new Set([...SIZES, props.controller.pageSize.va
 const page = computed(() => props.controller.page.value);
 const pages = computed(() => props.controller.pageCount.value);
 const busy = computed(() => props.controller.loading.value);
+// UI clarity: why First/Previous and Next/Last are disabled, or null when they aren't.
+const backBlocked = computed(() =>
+  busy.value ? t('tableBrowser.pager.loading') : page.value === 0 ? t('tableBrowser.pager.atFirst') : null,
+);
+const forwardBlocked = computed(() =>
+  busy.value
+    ? t('tableBrowser.pager.loading')
+    : props.controller.hasNext.value
+      ? null
+      : t('tableBrowser.pager.atLast'),
+);
 const jump = shallowRef(String(page.value + 1));
 watch(page, (value) => (jump.value = String(value + 1)));
 
@@ -42,7 +53,8 @@ function onSize(event: Event): void {
       size="icon-sm"
       variant="ghost"
       :aria-label="t('tableBrowser.pager.first')"
-      :disabled="busy || page === 0"
+      :title="backBlocked ? undefined : t('tableBrowser.pager.first')"
+      :disabled-reason="backBlocked"
       data-testid="tableBrowser.pager.first"
       @click="controller.setPage(0)"
     >
@@ -52,7 +64,8 @@ function onSize(event: Event): void {
       size="icon-sm"
       variant="ghost"
       :aria-label="t('tableBrowser.pager.previous')"
-      :disabled="busy || page === 0"
+      :title="backBlocked ? undefined : t('tableBrowser.pager.previous')"
+      :disabled-reason="backBlocked"
       data-testid="tableBrowser.pager.previous"
       @click="controller.setPage(page - 1)"
     >
@@ -69,7 +82,8 @@ function onSize(event: Event): void {
       size="icon-sm"
       variant="ghost"
       :aria-label="t('tableBrowser.pager.next')"
-      :disabled="busy || !controller.hasNext.value"
+      :title="forwardBlocked ? undefined : t('tableBrowser.pager.next')"
+      :disabled-reason="forwardBlocked"
       data-testid="tableBrowser.pager.next"
       @click="controller.setPage(page + 1)"
     >
@@ -79,7 +93,8 @@ function onSize(event: Event): void {
       size="icon-sm"
       variant="ghost"
       :aria-label="t('tableBrowser.pager.last')"
-      :disabled="busy || !controller.hasNext.value"
+      :title="forwardBlocked ? undefined : t('tableBrowser.pager.last')"
+      :disabled-reason="forwardBlocked"
       data-testid="tableBrowser.pager.last"
       @click="controller.lastPage()"
     >

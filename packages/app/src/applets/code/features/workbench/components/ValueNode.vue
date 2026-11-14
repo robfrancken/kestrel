@@ -54,6 +54,8 @@ const TONE: Partial<Record<CodeValueNode['type'], string>> = {
   null: 'text-[var(--editor-keyword)]',
   date: 'text-[var(--editor-string)]',
   truncated: 'text-text-3 italic',
+  // UI design pass v2, board "ComRun": an object's class in bold ink (no colour per applet, principle 8).
+  object: 'text-text font-semibold',
 };
 
 function toggleTable(): void {
@@ -86,7 +88,7 @@ function toggleTable(): void {
         />
       </button>
       <span v-else class="w-5 shrink-0" aria-hidden="true" />
-      <span v-if="label !== null" class="text-text-2 shrink-0 after:content-[':']">{{ label }}</span>
+      <span v-if="label !== null" class="text-text-3 w-20 shrink-0 truncate" :title="label">{{ label }}</span>
       <span
         v-if="node.type === 'redacted'"
         class="bg-surface-2 text-text-3 shrink-0 rounded-full px-1.5 text-xs"

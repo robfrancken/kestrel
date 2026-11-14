@@ -1,4 +1,4 @@
-import { mkdir, realpath } from 'node:fs/promises';
+import { mkdir, open, realpath } from 'node:fs/promises';
 import path from 'node:path';
 
 // Folders and files a repository ships (the project file, the shared scratchpads) are used only where they resolve
@@ -47,4 +47,50 @@ export async function ensureFolderInside(
     if (!inside(root, await realpath(current))) throw errors.outside();
   }
   return current;
+}
+
+/** A file read inside a folder: its text, or why it wasn't read. */
+export type ReadInside = { text: string } | { state: 'tooLarge' | 'unreadable' };
+
+/** At most `maxBytes` of a file: its text, or why it wasn't read (over the cap, or not a regular file it can read). */
+async function readCapped(real: string, maxBytes: number): Promise<ReadInside> {
+  const unreadable = { state: 'unreadable' } as const;
+  let handle;
+  try {
+    handle = await open(real, 'r');
+  } catch {
+    return unreadable;
+  }
+  try {
+    if (!(await handle.stat()).isFile()) return unreadable;
+    // One byte past the cap tells a file that grew since apart from one that fits.
+    const buffer = Buffer.alloc(maxBytes + 1);
+    let length = 0;
+    for (;;) {
+      const { bytesRead } = await handle.read(buffer, length, buffer.length - length, length);
+      if (bytesRead === 0) break;
+      length += bytesRead;
+      if (length > maxBytes) return { state: 'tooLarge' };
+    }
+    return { text: buffer.subarray(0, length).toString('utf8') };
+  } catch {
+    return unreadable;
+  } finally {
+    await handle.close();
+  }
+}
+
+/**
+ * The file `file` (relative, `/` between its parts) of the folder, read only where it resolves inside it and up to
+ * `maxBytes`; null when it isn't there. One that leads elsewhere, or can't be resolved, is unreadable.
+ */
+export async function readFileInside(
+  rootPath: string,
+  file: string,
+  maxBytes: number,
+): Promise<ReadInside | null> {
+  const where = await resolveInside(rootPath, path.join(rootPath, ...file.split('/'))).catch(() => null);
+  if (where === null || where.state === 'outside') return { state: 'unreadable' };
+  if (where.state === 'missing') return null;
+  return readCapped(where.real, maxBytes);
 }

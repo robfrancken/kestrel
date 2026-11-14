@@ -12,7 +12,7 @@ import {
 
 import { connectTarget, type Args } from './connect-args';
 import { egressDenied } from './errors';
-import { gatedFetch } from './fetch';
+import { gatedFetch, type FetchOptions } from './fetch';
 import type { LedgerSink, LedgerUse } from './ledger';
 import { isLoopback } from './loopback';
 import { RuleSet, normalizeHost, type AllowRule, type Target } from './rules';
@@ -38,6 +38,12 @@ export interface EgressGate {
   revokeOwner(owner: EgressSource): void;
   /** Throws EGRESS_DENIED (and records it) unless a live rule or loopback covers host:port for this protocol. */
   check(target: Target, purpose: EgressPurpose): void;
+  /**
+   * check() by `purpose.source`'s own rules alone: another owner's rule never covers it, and loopback isn't exempt.
+   * The review window's proxy asks this (review Phase 3 plan §3.1.4), so a host an account or a connection reaches
+   * stays closed to a page until the tester allows it for that window.
+   */
+  checkOwn(target: Target, purpose: EgressPurpose): void;
   /** A connected TCP socket. `protocol` is what the ledger lists it as: `tcp` (the default) or `ssh`. */
   connectTcp(
     target: { host: string; port: number; protocol?: 'tcp' | 'ssh' },
@@ -54,8 +60,13 @@ export interface EgressGate {
    * nothing connects. For drivers (`ConnectParams.socketFactory`): pg and mysql2 connect it themselves.
    */
   socket(purpose: EgressPurpose): net.Socket;
-  /** fetch with redirect: 'manual'; every hop (at most 5 redirects) is checked and recorded; https only (http for loopback). */
-  fetch(url: string, init: RequestInit, purpose: EgressPurpose): Promise<Response>;
+  /**
+   * fetch with redirect: 'manual'; every hop (at most 5 redirects) is checked and recorded; https only (http for
+   * loopback). A server can't redirect it to loopback, or take a request's body to another origin (fetch.ts).
+   * `options` can refuse every redirect and admit by `purpose.source`'s own rules alone (FetchOptions); without
+   * them, any owner's rule and loopback admit, and redirects are followed.
+   */
+  fetch(url: string, init: RequestInit, purpose: EgressPurpose, options?: FetchOptions): Promise<Response>;
   /** Records a connection a child process makes (pg_dump, mysqldump); refuses like check() when nothing allows it. */
   noteUse(target: Target, purpose: EgressPurpose): void;
   isAllowed(target: Target): boolean;
@@ -115,10 +126,19 @@ export function createEgressGate(options: EgressGateOptions): EgressGate {
     if (!isAllowed(target)) refuse(target, purpose);
   };
 
-  /** check(), then counts the connection (loopback only in listed mode). */
+  const checkOwn = (target: Target, purpose: EgressPurpose): void => {
+    if (!rules.coversFor(target, purpose.source, now())) refuse(target, purpose);
+  };
+
+  /** Counts a connection that was let through (loopback only in listed mode). */
+  const counted = (target: Target, purpose: EgressPurpose): void => {
+    if (listed || !isLoopback(target.host)) record(target, purpose, 'connected');
+  };
+
+  /** check(), then counts the connection. */
   const admit = (target: Target, purpose: EgressPurpose): void => {
     check(target, purpose);
-    if (listed || !isLoopback(target.host)) record(target, purpose, 'connected');
+    counted(target, purpose);
   };
 
   return {
@@ -133,6 +153,7 @@ export function createEgressGate(options: EgressGateOptions): EgressGate {
     },
     revokeOwner: (owner) => rules.revokeOwner(owner),
     check,
+    checkOwn,
     isAllowed,
     noteUse: admit,
 
@@ -198,7 +219,21 @@ export function createEgressGate(options: EgressGateOptions): EgressGate {
       return socket;
     },
 
-    fetch: (url, init, purpose) => gatedFetch(url, init, purpose, { admit, refuse }),
+    fetch: (url, init, purpose, fetchOptions) =>
+      gatedFetch(
+        url,
+        init,
+        purpose,
+        {
+          admit,
+          admitOwn: (target, owned) => {
+            checkOwn(target, owned);
+            counted(target, owned);
+          },
+          refuse,
+        },
+        fetchOptions,
+      ),
 
     ledger: () =>
       sink.rows().map((row) => ({

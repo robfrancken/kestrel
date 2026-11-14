@@ -28,6 +28,8 @@ test('a connection URL from the command line opens the prefilled connection form
     expect(exitCode).toBe(0);
     await expect(page.getByTestId('connections.form')).toBeVisible();
     await expect(page.getByTestId('connections.form.field.host')).toHaveValue('db.example.com');
+    // The port folds under "More" (UI-4a).
+    await page.getByTestId('connections.form.more.toggle').click();
     await expect(page.getByTestId('connections.form.field.port')).toHaveValue('5433');
     await expect(page.getByTestId('connections.form.field.database')).toHaveValue('sales');
     await expect(page.getByTestId('connections.form.field.user')).toHaveValue('me');

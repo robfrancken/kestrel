@@ -10,7 +10,8 @@ import {
 import { defineStore } from 'pinia';
 import { computed, shallowReactive, shallowRef, watch } from 'vue';
 
-import { useSettingsStore } from '#app/shell/stores/settings';
+import { inProjectScope, scopedProjectId, useProjectScope } from '#app/shared/composables/project-scope';
+import { errorText } from '#app/shared/error-text';
 import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import type { FeatureContext } from '#app/shell/types';
 import { workbench } from '../composables/context';
@@ -39,11 +40,16 @@ interface Buffer {
 
 export const useScratchpadsStore = defineStore('code.scratchpads', () => {
   const workspace = useWorkspaceStore();
-  const settings = useSettingsStore();
   const list = shallowRef<CodeScratchpadList>({ personal: [], shared: [] });
+  const scope = useProjectScope();
   /** The window's Project, while the Projects UI is on. */
-  const projectId = computed(() =>
-    settings.settings['labs.projects'] ? (workspace.activeProject?.projectId ?? null) : null,
+  const projectId = computed(() => scopedProjectId(scope.value));
+  /**
+   * The personal scratchpads the window lists (UI design pass principle 9, UI-19): its Project's, or under No project
+   * those in no Project. The core lists a Project's and the global ones together.
+   */
+  const listed = computed(() =>
+    list.value.personal.filter((pad) => inProjectScope(scope.value, [pad.projectId])),
   );
   const buffers = shallowReactive(new Map<string, Buffer>());
   const refs = new Map<string, CodeScratchpadRef>();
@@ -156,7 +162,7 @@ export const useScratchpadsStore = defineStore('code.scratchpads', () => {
         ctx.toasts.show({
           kind: 'error',
           title: ctx.i18n.t('code.toast.saveFailed'),
-          description: toSuiteError(error).message,
+          reason: errorText(toSuiteError(error), ctx.i18n),
         });
       });
     saving.set(key, work);
@@ -244,7 +250,7 @@ export const useScratchpadsStore = defineStore('code.scratchpads', () => {
       if (!overwrite) return;
       result = await ctx.core.code.scratchpads.saveToRepository({ id, overwrite: true });
     }
-    ctx.toasts.show({ kind: 'success', title: t('code.toast.savedToRepository'), description: result.path });
+    ctx.toasts.show({ kind: 'success', title: t('code.toast.savedToRepository'), reason: result.path });
     await refreshQuietly();
   }
 
@@ -313,6 +319,7 @@ export const useScratchpadsStore = defineStore('code.scratchpads', () => {
 
   return {
     list,
+    listed,
     projectId,
     refresh,
     personal,

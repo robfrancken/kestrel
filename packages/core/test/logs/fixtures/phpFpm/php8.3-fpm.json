@@ -1,0 +1,78 @@
+[
+  {
+    "at": "2026-11-14T10:00:00.000Z",
+    "approx": false,
+    "level": 2,
+    "message": "fpm is running, pid 812",
+    "detail": null,
+    "unit": null,
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:00:00.000Z",
+    "approx": false,
+    "level": 2,
+    "message": "ready to handle connections",
+    "detail": null,
+    "unit": null,
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:00:01.000Z",
+    "approx": false,
+    "level": 4,
+    "message": "[pool www] server reached pm.max_children setting (5), consider raising it",
+    "detail": null,
+    "unit": "www",
+    "fingerprint": {
+      "key": "bac230fd951eec69d70ae51ebaa63196",
+      "title": "[pool www] server reached pm.max_children setting (<n>), consider raising it",
+      "culprit": null,
+      "release": null
+    }
+  },
+  {
+    "at": "2026-11-14T10:00:02.000Z",
+    "approx": false,
+    "level": 4,
+    "message": "[pool www] child 901 exited on signal 11 (SIGSEGV) after 12.408113 seconds from start",
+    "detail": null,
+    "unit": "www",
+    "fingerprint": {
+      "key": "c81069bb076b2e11b458bdd97d99853b",
+      "title": "[pool www] child <n> exited on signal <n> (SIGSEGV) after <n> seconds from start",
+      "culprit": null,
+      "release": null
+    }
+  },
+  {
+    "at": "2026-11-14T10:00:03.000Z",
+    "approx": false,
+    "level": 4,
+    "message": "[pool www] child 902 said into stderr: \"PHP Fatal error:  Allowed memory size of 134217728 bytes exhausted (tried to allocate 20480 bytes) in /var/www/shop/releases/20261114093000/vendor/league/csv/src/Reader.php on line 212\"",
+    "detail": null,
+    "unit": "www",
+    "exception": {
+      "class": "PHP Fatal error",
+      "message": "Allowed memory size of 134217728 bytes exhausted (tried to allocate 20480 bytes)",
+      "file": "/var/www/shop/releases/20261114093000/vendor/league/csv/src/Reader.php",
+      "line": 212,
+      "frames": []
+    },
+    "fingerprint": {
+      "key": "a509a93bc8e91d0194954781c8358b8f",
+      "title": "PHP Fatal error: Allowed memory size of 134217728 bytes exhausted (tried to allocate 20480 bytes)",
+      "culprit": null,
+      "release": "20261114093000"
+    }
+  },
+  {
+    "at": "2026-11-14T10:00:04.000Z",
+    "approx": false,
+    "level": 3,
+    "message": "[pool www] child 903 said into stderr: \"PHP Warning:  Undefined variable $total in /var/www/shop/releases/20261114093000/app/Cart.php on line 31\"",
+    "detail": null,
+    "unit": "www",
+    "fingerprint": null
+  }
+]

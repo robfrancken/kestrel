@@ -3,7 +3,9 @@ import type { EngineId } from '@suite/contracts';
 
 import { Editor } from './editor';
 
-// The connection form (WP 1.11): engine, identity, driver fields, secrets, SSH hops, startup, test and save.
+// The connection form (WP 1.11), a page of the start page since UI-4a (board NebAdd): engine, identity, driver fields,
+// secrets, SSH hops, startup, test and save. The port, TLS, safe mode, group and colour, the driver's advanced fields
+// and startup fold under "More", and all but four engines under "More…": the helpers here open them when needed.
 
 export interface HopFields {
   alias?: string;
@@ -15,6 +17,7 @@ export interface HopFields {
 }
 
 export class ConnectionForm {
+  /** The form's page (it was a dialog before UI-4a; the name stays for the specs). */
   readonly dialog: Locator;
   readonly body: Locator;
   readonly testResult: Locator;
@@ -27,8 +30,17 @@ export class ConnectionForm {
     this.testError = page.getByTestId('connections.test.error');
   }
 
+  /** Opens the "More" fold. */
+  async more(): Promise<void> {
+    const toggle = this.page.getByTestId('connections.form.more.toggle');
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  }
+
   async engine(engine: EngineId): Promise<void> {
     const radio = this.page.getByTestId(`connections.form.engine.${engine}`);
+    const more = this.page.getByTestId('connections.form.engine.more');
+    if (!(await radio.isVisible()) && (await more.isVisible())) await more.click();
     await radio.click();
     await expect(radio).toHaveAttribute('aria-checked', 'true');
   }
@@ -41,12 +53,16 @@ export class ConnectionForm {
   async environments(): Promise<string[]> {
     return this.page
       .getByTestId('connections.form.environment')
-      .getByRole('option')
-      .evaluateAll((options) => options.map((option) => (option as HTMLOptionElement).value));
+      .getByRole('radio')
+      .evaluateAll((radios) =>
+        radios.map((radio) =>
+          (radio.getAttribute('data-testid') ?? '').replace('connections.form.environment.', ''),
+        ),
+      );
   }
 
   async environment(environment: string): Promise<void> {
-    await this.page.getByTestId('connections.form.environment').selectOption(environment);
+    await this.page.getByTestId(`connections.form.environment.${environment}`).click();
   }
 
   /** A driver field by its descriptor key: `host`, `port`, `file`, `options.create`… */
@@ -55,7 +71,10 @@ export class ConnectionForm {
   }
 
   async fill(fields: Record<string, string | number>): Promise<void> {
-    for (const [key, value] of Object.entries(fields)) await this.field(key).fill(String(value));
+    for (const [key, value] of Object.entries(fields)) {
+      if (!(await this.field(key).isVisible())) await this.more();
+      await this.field(key).fill(String(value));
+    }
   }
 
   /**
@@ -68,15 +87,15 @@ export class ConnectionForm {
     await expect(this.page.getByTestId(`connections.form.${field}`)).toHaveValue(filePath);
   }
 
-  /** Shows the advanced driver fields (SQLite's "create the file", MySQL's socket…). */
+  /** Shows the advanced driver fields (SQLite's "create the file", MySQL's socket…), under "More". */
   async showAdvanced(): Promise<void> {
-    const toggle = this.page.getByTestId('connections.form.advanced');
-    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+    await this.more();
   }
 
   /** Turns a boolean driver field on or off. */
   async setSwitch(key: string, on: boolean): Promise<void> {
     const control = this.field(key);
+    if (!(await control.isVisible())) await this.more();
     if (((await control.getAttribute('aria-checked')) === 'true') !== on) await control.click();
   }
 
@@ -123,6 +142,12 @@ export class ConnectionForm {
     await expect(this.dialog).toBeHidden();
   }
 
+  /** The page's main action: saves, then opens the connection in this window. */
+  async saveAndOpen(): Promise<void> {
+    await this.page.getByTestId('connections.form.saveAndConnect').click();
+    await expect(this.dialog).toBeHidden();
+  }
+
   async cancel(): Promise<void> {
     await this.page.getByTestId('connections.form.cancel').click();
     await expect(this.dialog).toBeHidden();
@@ -146,16 +171,19 @@ export class ConnectionForm {
     mode: string,
     files: { caFile?: string; certFile?: string; keyFile?: string } = {},
   ): Promise<void> {
+    await this.more();
     await this.page.getByTestId('connections.form.tls.mode').selectOption(mode);
     for (const [key, value] of Object.entries(files))
       await this.page.getByTestId(`connections.form.tls.${key}`).fill(value);
   }
 
+  /** The TLS mode select; call `more()` first, it folds under "More". */
   tlsMode(): Locator {
     return this.page.getByTestId('connections.form.tls.mode');
   }
 
   async color(color: string): Promise<void> {
+    await this.more();
     await this.page.getByTestId(`connections.form.color.${color}`).click();
   }
 
@@ -182,6 +210,7 @@ export class ConnectionForm {
 
   /** Expands the Startup section, collapsed by default. */
   async openStartup(): Promise<void> {
+    await this.more();
     const sql = this.page.getByTestId('connections.form.startup.sql');
     if (!(await sql.isVisible())) await this.page.getByTestId('connections.form.startup.toggle').click();
     await expect(sql).toBeVisible();

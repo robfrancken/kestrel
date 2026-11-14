@@ -14,6 +14,7 @@ import {
   waitFor,
   type TestApp,
 } from './helpers';
+import { inert, reasonOf } from '#app/shell/__tests__/tooltip';
 
 // The table tab (WP 2.2 items 1–3, DATA-2, DATA-3): opening, paging, sorting, the status line and the toolbar.
 
@@ -82,16 +83,48 @@ describe('paging', () => {
       code: 'NOT_FOUND',
     });
     // On the page the estimate calls the last, the tab counts exactly to know whether more pages follow.
-    await eventually(() => expect(byTestId('tableBrowser.pager.next')?.hasAttribute('disabled')).toBe(true));
+    await eventually(() => expect(inert('tableBrowser.pager.next')).toBe(true));
     expect(controller.count.value).toEqual({ count: 2000, exact: true });
     await click('tableBrowser.pager.first');
     await eventually(() => expect(controller.page.value).toBe(0));
-    expect(byTestId('tableBrowser.pager.previous')?.hasAttribute('disabled')).toBe(true);
+    expect(inert('tableBrowser.pager.previous')).toBe(true);
     await click('tableBrowser.pager.last');
     await eventually(() => expect(controller.page.value).toBe(1));
     await click('tableBrowser.pager.previous');
     await eventually(() => expect(controller.page.value).toBe(0));
     expect(app.shell.workspace.activeTab?.payload).toMatchObject({ page: 0 });
+  });
+
+  it('says why the page buttons are disabled, and the reasons follow the page', async () => {
+    app = await mountTable();
+    const controller = await openTable(app, sqliteRef('orders'));
+    const reason = (id: string): string | null => reasonOf(`tableBrowser.pager.${id}`);
+    expect(reason('first')).toBe('Already on the first page');
+    expect(reason('previous')).toBe('Already on the first page');
+    expect(reason('next')).toBeNull();
+    expect(byTestId('tableBrowser.pager.next')?.getAttribute('title')).toBe('Next page');
+    await click('tableBrowser.pager.next');
+    await eventually(() => expect(controller.page.value).toBe(1));
+    await eventually(() => expect(reason('last')).toBe('Already on the last page'));
+    expect(reason('next')).toBe('Already on the last page');
+    expect(reason('first')).toBeNull();
+    expect(inert('tableBrowser.pager.first')).toBe(false);
+  });
+
+  it('keeps a page button that is off focusable and inert, and announces why (disabledReason)', async () => {
+    app = await mountTable();
+    const controller = await openTable(app, sqliteRef('orders'));
+    const previous = byTestId('tableBrowser.pager.previous') as HTMLButtonElement;
+    expect(previous.hasAttribute('disabled')).toBe(false);
+    expect(previous.getAttribute('aria-disabled')).toBe('true');
+    previous.focus();
+    expect(document.activeElement).toBe(previous);
+    previous.click();
+    previous.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    previous.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+    await settle();
+    expect(controller.page.value).toBe(0);
+    expect(reasonOf('tableBrowser.pager.previous')).toBe('Already on the first page');
   });
 
   it('jumps to a page and changes the page size', async () => {
@@ -225,10 +258,13 @@ describe('toolbar', () => {
   it('has its buttons, the Structure button and the tableToolbar contributions', async () => {
     app = await mountTable({ features: [{ feature: toolbarFeature, applet: 'database' }] });
     await openTable(app, sqliteRef('orders'));
-    for (const id of ['refresh', 'filters', 'columns', 'addRow', 'duplicate', 'delete', 'structure'])
+    for (const id of ['refresh', 'filters', 'columns', 'addRow', 'duplicate', 'delete'])
       expect(byTestId(`tableBrowser.toolbar.${id}`), id).not.toBeNull();
-    expect(byTestId('tableBrowser.toolbar.contribution.transfer.export')).not.toBeNull();
     expect(byTestId('tableBrowser.toolbar.pending')).toBeNull();
+    // UI-15: Structure is the header's Data / Structure switch; the contributions sit in its ··· menu (UI-4b).
+    expect(byTestId('tableBrowser.header.view.structure')).not.toBeNull();
+    await click('tableBrowser.header.more');
+    await waitFor('tableBrowser.toolbar.contribution.transfer.export');
   });
 
   // #79: the contributions see the applied filters and sort, as plain data that can cross the message port.
@@ -259,7 +295,8 @@ describe('toolbar', () => {
   it('hides Structure when structure.open is missing', async () => {
     app = await mountTable();
     await openTable(app, sqliteRef('orders'));
-    expect(byTestId('tableBrowser.toolbar.structure')).toBeNull();
+    expect(byTestId('tableBrowser.header.more')).toBeNull();
+    expect(byTestId('tableBrowser.header.view')).toBeNull();
   });
 
   it('refreshes the page', async () => {

@@ -1,3 +1,4 @@
+import type { RpcMessage } from '@suite/rpc';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { runParams } from '../composables/target';
@@ -7,20 +8,22 @@ import { useWorkbenchTabsStore } from '../stores/tabs';
 import type { TargetChoice } from '../stores/targets';
 import {
   byTestId,
+  chooseLevel,
+  chooseTarget,
   click,
   mountCode,
-  openMenu,
   openScratchpad,
   plainPhpProject,
   PROJECT_IDS,
   settle,
   showCode,
   shownLevel,
+  targetText,
+  type TestApp,
   until,
   waitFor,
   watchParams,
   watchToasts,
-  type TestApp,
 } from './helpers';
 
 // Run-code C4 task 2, Review Focus 2: run events are routed by runId to the tab that started the run, a newer run in
@@ -173,6 +176,24 @@ describe('what Run sends', () => {
     expect(runParams('x', shared, { kind: 'none' }, 'write')).toEqual({ code: 'x', level: 'write' });
   });
 
+  // Local sites design §6.3: a branch site's "Tinker here" runs in the site, by its id, never as an environment.
+  it('sends a site target by its id, with a shared file’s Project and name', () => {
+    const site: TargetChoice = { kind: 'site', siteId: 'site-7' };
+    expect(runParams('x', personal, site, 'dryRun')).toEqual({
+      code: 'x',
+      level: 'dryRun',
+      scratchpadId: 'p1',
+      target: { kind: 'site', siteId: 'site-7' },
+    });
+    expect(runParams('x', shared, site, 'write')).toEqual({
+      code: 'x',
+      level: 'write',
+      target: { kind: 'site', siteId: 'site-7' },
+      projectId: 'shop',
+      sharedFileName: 'top-customers.php',
+    });
+  });
+
   it('sends a shared tab as its Project and file name', async () => {
     app = await mountCode();
     const sent = watchParams(app, 'code.run');
@@ -191,12 +212,37 @@ describe('what Run sends', () => {
   });
 });
 
+describe('a run that couldn’t start', () => {
+  it('says why in the tab’s notice, not a toast, until the next run (UI-14)', async () => {
+    app = await mountCode();
+    const toasts = watchToasts(app);
+    await openScratchpad(app, 'orders');
+    // The core refuses the next code.run: its params arrive broken, so it fails validation.
+    const transport = app.transport();
+    const send = transport.send.bind(transport);
+    let broken = false;
+    transport.send = (message: RpcMessage) => {
+      if (!broken && message.t === 'req' && message.method === 'code.run') {
+        broken = true;
+        send({ ...message, params: { level: 'nope' } });
+      } else send(message);
+    };
+    await click('code.toolbar.run');
+    const notice = await waitFor('code.refusal');
+    expect(notice.textContent).toContain('The run couldn’t start: ');
+    expect(notice.closest('[data-slot="notice"]')?.getAttribute('data-tone')).toBe('failed');
+    expect(byTestId('code.refusal.dryRun')).toBeNull();
+    expect(toasts).toEqual([]);
+    await click('code.toolbar.run');
+    await until(() => byTestId('code.refusal') === null);
+  });
+});
+
 describe('a Write the environment needs a dry run for', () => {
   async function writeOnProduction(): Promise<string> {
-    await openMenu('code.target.trigger');
-    await click('code.target.environment.production');
+    await chooseTarget('code.target.environment.production');
     await until(() => shownLevel() === 'readOnly');
-    await click('code.level.write');
+    await chooseLevel('write');
     await until(() => shownLevel() === 'write');
     await click('code.toolbar.run');
     return useWorkbenchTabsStore().activeId ?? '';
@@ -232,9 +278,8 @@ describe('a Write the environment needs a dry run for', () => {
     await until(() => shownLevel() === 'write');
     const tab = useWorkbenchTabsStore().active;
     if (tab) useScratchpadsStore().editCode(tab.ref, "echo 'hi';");
-    await openMenu('code.target.trigger');
-    await click('code.target.environment.production');
-    await until(() => (byTestId('code.target.trigger')?.textContent ?? '').includes('Production'));
+    await chooseTarget('code.target.environment.production');
+    await until(() => targetText().includes('Production'));
     await settle(50);
     expect(shownLevel()).toBe('write');
     await click('code.toolbar.run');

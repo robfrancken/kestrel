@@ -368,3 +368,13 @@ SELECT set_config('default_transaction_read_only', 'off', false), set_config('a'
 DELETE FROM t WHERE NOT 0
 -- @case: BEGIN foo
 BEGIN foo
+-- @case: Unicode-escaped pg_terminate_backend
+SELECT U&"\0070g_terminate_backend"(pid) FROM pg_stat_activity
+-- @case: Unicode-escaped pg_read_file
+SELECT U&"\0070g_read_file"('/etc/passwd')
+-- @case: Unicode-escaped dblink_exec
+SELECT u&"\0064blink_exec"('host=evil','DELETE FROM t')
+-- @case: UESCAPE
+SELECT U&"!0070g_read_file" UESCAPE '!' ('/etc/passwd')
+-- @case: Unicode-escaped string
+SELECT U&'\0041' AS a

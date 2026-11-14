@@ -79,6 +79,10 @@ const filtered = computed(
     filters.value.range !== 'any',
 );
 
+function clearFilters(): void {
+  history.setFilters({ text: '', connectionId: null, status: null, range: 'any' });
+}
+
 /** While the list is scrolled to the top, newly run statements are added; further down, the view stays put. */
 let atTop = true;
 
@@ -216,6 +220,14 @@ onBeforeUnmount(() => {
 
     <div v-if="history.error.value" class="shrink-0 p-2" data-testid="history.error" role="alert">
       <ErrorBlock :error="history.error.value" :title="t('history.error')" />
+      <CommonButton
+        size="sm"
+        variant="outline"
+        class="mt-2"
+        data-testid="history.error.retry"
+        @click="history.refresh()"
+        >{{ t('history.retry') }}</CommonButton
+      >
     </div>
     <div
       v-if="history.entries.value.length === 0 && history.loading.value && !history.error.value"
@@ -233,6 +245,8 @@ onBeforeUnmount(() => {
       <EmptyState
         :title="filtered ? t('history.empty.noMatchTitle') : t('history.empty.title')"
         :description="filtered ? t('history.empty.noMatch') : t('history.empty.description')"
+        :action="filtered ? undefined : { label: t('history.empty.newQuery'), commandId: 'query.newTab' }"
+        :clear="filtered ? clearFilters : undefined"
       />
     </div>
     <div

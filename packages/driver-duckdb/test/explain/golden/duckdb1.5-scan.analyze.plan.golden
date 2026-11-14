@@ -1,0 +1,55 @@
+{
+  "engine": "duckdb",
+  "analyzed": true,
+  "root": {
+    "id": "n1",
+    "type": "PROJECTION",
+    "relation": null,
+    "detail": null,
+    "estimatedRows": 1,
+    "actualRows": 1,
+    "loops": null,
+    "startupCost": null,
+    "totalCost": null,
+    "actualTimeMs": 1.2792499999999998,
+    "buffers": null,
+    "spilled": null,
+    "fullScan": false,
+    "extra": {
+      "Projections": "id, label"
+    },
+    "children": [
+      {
+        "id": "n2",
+        "type": "SEQ_SCAN",
+        "relation": {
+          "connectionId": "",
+          "database": "memory",
+          "schema": "main",
+          "name": "suite_big",
+          "kind": "table"
+        },
+        "detail": "label='row 5'",
+        "estimatedRows": 1,
+        "actualRows": 1,
+        "loops": null,
+        "startupCost": null,
+        "totalCost": null,
+        "actualTimeMs": 1.2782079999999998,
+        "buffers": null,
+        "spilled": null,
+        "fullScan": true,
+        "extra": {
+          "Type": "Sequential Scan",
+          "Projections": "label, id",
+          "Filters": "label='row 5'"
+        },
+        "children": []
+      }
+    ]
+  },
+  "planningMs": null,
+  "executionMs": 1.744542,
+  "highlights": [],
+  "truncated": false
+}

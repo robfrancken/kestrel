@@ -17,6 +17,10 @@ export const TIMELINE_KINDS = [
   'reviewSignOff',
   'branchRun',
   'snapshotRestore',
+  'serverChange', // deploy Phase 2 plan §5.7: a change set applied to a Server, for a Project environment
+  'provision', // deploy Phase 3 plan §5.4: a provisioning run started from a Project environment
+  'smoke', // deploy Phase 4 plan §3.1.2: a deploy's smoke checks (SmokeTimelineData)
+  'ciKey', // 2.41.0: a push-to-deploy key installed, rotated or revoked (DeployCiTimelineData)
 ] as const;
 export type TimelineKind = (typeof TIMELINE_KINDS)[number];
 

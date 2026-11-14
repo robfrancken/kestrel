@@ -11,6 +11,7 @@ import {
 
 import type { NotificationsService } from '../notifications/service';
 import type { CoreServices, JobHandle, JobManager, OriginPort } from '../services';
+import type { AppStore } from '../store/types';
 import { createThrottle, type Throttle } from './throttle';
 
 // The job manager (spec 01 §4.9, 02 §6.3): each job runs on its own `job:<id>` session, reports progress at most 4
@@ -19,6 +20,8 @@ import { createThrottle, type Throttle } from './throttle';
 export type JobManagerDeps = Pick<CoreServices, 'connections' | 'events' | 'logger'> & {
   /** Where finished long jobs are announced (suite principles §7); none in tests that don't need it. */
   notifications?: Pick<NotificationsService, 'post'>;
+  /** Where a notification finds the name and database of the job's connection; none leaves them out. */
+  store?: Pick<AppStore, 'connections'>;
 };
 
 export interface JobManagerOptions {
@@ -60,6 +63,16 @@ export function createJobManager(deps: JobManagerDeps, options: JobManagerOption
   const now = options.now ?? Date.now;
   const jobs = new Map<string, Job>();
 
+  /**
+   * The connection's display name and database, as its body opens with: names the user gave, never its host, user or
+   * file. Null once the connection is gone.
+   */
+  function subjectOf(connectionId: string): string | null {
+    const config = deps.store?.connections.get(connectionId);
+    if (!config) return null;
+    return config.database === null ? config.name : `${config.name} · ${config.database}`;
+  }
+
   /** Announces a finished or failed long job. Its title and messages are secret-free; a failure here only logs. */
   function notify(job: Job, outcome: Outcome): void {
     const { notifications } = deps;
@@ -67,11 +80,16 @@ export function createJobManager(deps: JobManagerDeps, options: JobManagerOption
     if (!ALWAYS_NOTIFY.has(job.info.kind) && now() - job.startedMs < NOTIFY_AFTER_MS) return;
     const ok = outcome.status === 'ok';
     try {
+      // The renderer takes a database notification with no link to be one of these (notifications.ts,
+      // `jobNotification`) and skips its toast, since the jobs feature already shows one. A change to `applet` or
+      // `link` here needs that check changed too.
       notifications.post({
         applet: 'database',
         level: ok ? 'success' : 'error',
         title: `${job.info.title} ${ok ? 'finished' : 'failed'}`,
-        body: ok ? (outcome.summary ?? '') : outcome.error.message,
+        body: [subjectOf(job.info.connectionId), ok ? outcome.summary : outcome.error.message]
+          .filter((part) => part !== null && part !== '')
+          .join(' · '),
         link: null,
         projectId: null,
         environmentKey: null,

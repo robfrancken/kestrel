@@ -16,6 +16,8 @@ export interface EnvironmentCue {
   tag: EnvironmentTag;
   /** "shop-prod · Production", "shop · Staging"; the pill's text. */
   label: string;
+  /** The active connection's environment, rather than the Project environment's. */
+  fromConnection: boolean;
   /** production and staging: the top line and the tint; the others: the neutral pill only. */
   loud: boolean;
   /**
@@ -50,6 +52,7 @@ export function environmentCue(source: CueSource, t: (key: string) => string): E
   return {
     tag,
     label: connection ? `${connection.name} · ${name}` : (source.scopeLabel ?? name),
+    fromConnection: connection !== null,
     loud,
     color: loud ? (own ?? `var(--env-${tag})`) : null,
   };

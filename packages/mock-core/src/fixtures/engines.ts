@@ -7,7 +7,29 @@ import type { ShopColumn } from './shop';
 
 export type MockEngine = 'postgres' | 'mysql' | 'mariadb' | 'sqlite';
 
+interface ServerVersion {
+  version: string;
+  number: number;
+}
+
+/**
+ * Engines the mock serves on another's data and SQL, with their own server version: libSQL is SQLite over HTTP,
+ * DuckDB's, CockroachDB's and Amazon Redshift's SQL come from Postgres's, and ClickHouse's databases without schemas
+ * from MySQL's (the mock simulates no engine-specific SQL, WP 5.4 plan §2.13, WP 5.6 plan §2.8, WP 5.5 plan §2.17).
+ */
+const STAND_INS: Partial<Record<EngineId, ServerVersion & { as: MockEngine }>> = {
+  libsql: { as: 'sqlite', version: 'libSQL 3.45.1', number: 3045001 },
+  // The externalDrivers scenario's driver from outside {brand} (WP 5.1).
+  csv: { as: 'sqlite', version: 'CSV files 0.1.0', number: 100 },
+  duckdb: { as: 'postgres', version: 'DuckDB 1.5.6', number: 1005006 },
+  cockroachdb: { as: 'postgres', version: 'CockroachDB CCL v25.4.18', number: 250418 },
+  redshift: { as: 'postgres', version: 'Redshift 1.0.85742', number: 85742 },
+  clickhouse: { as: 'mysql', version: '26.8.36.3', number: 260836 },
+};
+
 export function asMockEngine(engine: EngineId): MockEngine {
+  const standIn = STAND_INS[engine];
+  if (standIn) return standIn.as;
   const known = (['postgres', 'mysql', 'mariadb', 'sqlite'] as const).find((e) => e === engine);
   if (known) return known;
   throw suiteError('UNSUPPORTED', `The mock core has no driver for engine "${engine}"`);
@@ -15,12 +37,16 @@ export function asMockEngine(engine: EngineId): MockEngine {
 
 export const isMysqlFamily = (engine: MockEngine): boolean => engine === 'mysql' || engine === 'mariadb';
 
-export const SERVER_VERSIONS: Record<MockEngine, { version: string; number: number }> = {
+export const SERVER_VERSIONS: Record<MockEngine, ServerVersion> = {
   postgres: { version: 'PostgreSQL 17.2', number: 170002 },
   mysql: { version: 'MySQL 8.4.3', number: 80403 },
   mariadb: { version: 'MariaDB 11.8.2', number: 110802 },
   sqlite: { version: 'SQLite 3.50.4', number: 3050004 },
 };
+
+/** The server a connection of `engine` reports. */
+export const serverVersion = (engine: EngineId): ServerVersion =>
+  STAND_INS[engine] ?? SERVER_VERSIONS[asMockEngine(engine)];
 
 export const sqlDialect = (engine: MockEngine): SqlDialect => engine;
 

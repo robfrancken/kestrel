@@ -2,7 +2,7 @@ import type { ConnectionConfig, EnvironmentTag, SafeModeLevel, Settings } from '
 
 // Small text helpers for rows and lists.
 
-/** Environments as the start page lists them (its filter, a group's environments): most protected first. */
+/** Environments as the start page lists them (a section's environments): most protected first. */
 export const ENVIRONMENT_ORDER: readonly EnvironmentTag[] = [
   'production',
   'staging',
@@ -10,16 +10,6 @@ export const ENVIRONMENT_ORDER: readonly EnvironmentTag[] = [
   'development',
   'local',
 ];
-
-/** The environments `connections` use, with how many each, in ENVIRONMENT_ORDER. */
-export function environmentCounts(
-  connections: readonly Pick<ConnectionConfig, 'environment'>[],
-): { environment: EnvironmentTag; count: number }[] {
-  return ENVIRONMENT_ORDER.map((environment) => ({
-    environment,
-    count: connections.filter((c) => c.environment === environment).length,
-  })).filter(({ count }) => count > 0);
-}
 
 /** The safe-mode level a connection runs at: its own, or `safety.defaultLevels` for its environment. */
 export function effectiveSafety(
@@ -34,6 +24,12 @@ const BADGES: Record<string, string> = { postgres: 'PG', mysql: 'MY', mariadb: '
 
 export const engineBadge = (engine: string): string => BADGES[engine] ?? engine.slice(0, 2).toUpperCase();
 
+/** The first SSH hop's alias or host, which a connection goes through, or undefined without SSH hops. */
+export function sshHopOf(connection: Pick<ConnectionConfig, 'ssh'>): string | undefined {
+  const hop = connection.ssh?.hops[0];
+  return hop?.alias ?? hop?.host ?? undefined;
+}
+
 /**
  * Where a connection points, for Home's Databases panel: the file for SQLite, else user@host:port, phrased by `via`
  * when it goes through SSH (its first hop's alias or host).
@@ -45,8 +41,7 @@ export function whereOf(
   if (connection.file) return connection.file;
   const { user, host, port } = connection;
   const address = `${user ? `${user}@` : ''}${host ?? ''}${port === null ? '' : `:${port}`}`;
-  const hop = connection.ssh?.hops[0];
-  const through = hop?.alias ?? hop?.host;
+  const through = sshHopOf(connection);
   return through ? via(address, through) : address;
 }
 

@@ -125,3 +125,124 @@ export function createMemoryPair(): [RpcTransport, RpcTransport] {
   const ends: [End, End] = [newEnd(), newEnd()];
   return [make(ends[0], ends[1]), make(ends[1], ends[0])];
 }
+
+/**
+ * The structural surface of a Node `net.Socket`, or any byte stream like it, so this package imports no Node module.
+ * `error` is always followed by `close`.
+ */
+export interface ByteStreamLike {
+  write(chunk: string): unknown;
+  on(event: 'data', listener: (chunk: Uint8Array | string) => void): unknown;
+  on(event: 'close' | 'error', listener: () => void): unknown;
+  off(event: 'data', listener: (chunk: Uint8Array | string) => void): unknown;
+  off(event: 'close' | 'error', listener: () => void): unknown;
+  destroy(): void;
+}
+
+const NEWLINE = 0x0a;
+
+function joined(parts: Uint8Array[], length: number): Uint8Array {
+  const bytes = new Uint8Array(length);
+  let at = 0;
+  for (const part of parts) {
+    bytes.set(part, at);
+    at += part.length;
+  }
+  return bytes;
+}
+
+/**
+ * One JSON message per line (NDJSON) over a byte stream: the MCP bridge's local socket or named pipe (WP 5.18). A line
+ * received longer than `maxInboundBytes`, one to send longer than `maxOutboundBytes`, a line that isn't UTF-8 JSON, or
+ * an empty line closes the stream: the other side isn't a peer this protocol knows. Each direction has its own cap, so
+ * a server can take short requests and still send long replies (review of #421). A long line is refused before its
+ * newline arrives, so a peer can't make the reader hold more than `maxInboundBytes`. Messages wait until the first
+ * listener, as a port's do.
+ */
+export function streamTransport(
+  stream: ByteStreamLike,
+  options: { maxInboundBytes: number; maxOutboundBytes: number },
+): RpcTransport {
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  const listeners = new Set<(message: unknown) => void>();
+  const closeListeners = new Set<() => void>();
+  const inbox: unknown[] = [];
+  let pending: Uint8Array[] = [];
+  let pendingBytes = 0;
+  let closed = false;
+
+  const drain = (): void => {
+    while (!closed && listeners.size > 0 && inbox.length > 0) {
+      const message = inbox.shift();
+      for (const listener of [...listeners]) listener(message);
+    }
+  };
+
+  function close(): void {
+    if (closed) return;
+    closed = true;
+    stream.off('data', onData);
+    stream.off('close', close);
+    pending = [];
+    inbox.length = 0;
+    stream.destroy();
+    for (const listener of [...closeListeners]) listener();
+  }
+
+  /** Parses the line held so far; false when it closed the stream. */
+  function endLine(): boolean {
+    const bytes = joined(pending, pendingBytes);
+    pending = [];
+    pendingBytes = 0;
+    let message: unknown;
+    try {
+      message = JSON.parse(decoder.decode(bytes));
+    } catch {
+      close();
+      return false;
+    }
+    inbox.push(message);
+    drain();
+    return !closed;
+  }
+
+  function onData(chunk: Uint8Array | string): void {
+    let bytes = typeof chunk === 'string' ? encoder.encode(chunk) : chunk;
+    while (!closed) {
+      const at = bytes.indexOf(NEWLINE);
+      const part = at === -1 ? bytes : bytes.subarray(0, at);
+      if (pendingBytes + part.length > options.maxInboundBytes) return close();
+      if (part.length > 0) {
+        pending.push(part.slice());
+        pendingBytes += part.length;
+      }
+      if (at === -1 || !endLine()) return;
+      bytes = bytes.subarray(at + 1);
+    }
+  }
+
+  stream.on('data', onData);
+  stream.on('close', close);
+  // `close` follows `error`; without a listener Node would throw it.
+  stream.on('error', () => undefined);
+
+  return {
+    send(message) {
+      if (closed) return;
+      const line = JSON.stringify(message);
+      if (encoder.encode(line).length > options.maxOutboundBytes) return close();
+      stream.write(`${line}\n`);
+    },
+    onMessage(listener) {
+      listeners.add(listener);
+      queueMicrotask(drain);
+      return () => listeners.delete(listener);
+    },
+    onClose(listener) {
+      closeListeners.add(listener);
+      return () => closeListeners.delete(listener);
+    },
+    close,
+  };
+}

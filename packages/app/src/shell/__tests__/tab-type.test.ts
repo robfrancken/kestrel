@@ -41,7 +41,8 @@ describe('TabTypeDefinition status and restoreAlways (database 1.x §6.2)', () =
 
   it('leaves both optional, so existing tab types keep compiling', () => {
     expectTypeOf<TabTypeDefinition<FilePayload>['status']>().toEqualTypeOf<
-      ((tab: TabOf<FilePayload>) => { modified: boolean; description?: string } | null) | undefined
+      | ((tab: TabOf<FilePayload>) => { modified: boolean; description?: string; count?: number } | null)
+      | undefined
     >();
     expectTypeOf<TabTypeDefinition<FilePayload>['restoreAlways']>().toEqualTypeOf<
       ((tab: TabOf<FilePayload>) => boolean) | undefined

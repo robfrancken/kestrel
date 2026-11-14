@@ -9,9 +9,10 @@ import {
   type TableChange,
 } from '@suite/contracts';
 
-import type { Dialect } from '../types';
+import type { Dialect, StructureStatements } from '../types';
 import { renderFilter, type FilterSql } from './filters';
 import { withOp, type FakeRef } from './ops';
+import { createFakeSecurity } from './security';
 
 // The FakeDriver's dialect: Postgres-flavoured readable SQL plus the `-- fake:` trailer the engine executes.
 
@@ -113,11 +114,7 @@ function changeSql(table: string, change: TableChange): string {
   }
 }
 
-function structure(op: StructureOperation): {
-  statements: string[];
-  warnings: string[];
-  transactional: boolean;
-} {
+function structure(op: StructureOperation): StructureStatements {
   switch (op.kind) {
     case 'createTable': {
       const t = op.table;
@@ -232,8 +229,21 @@ const TYPES: DataTypeSpec[] = [
   { name: 'bytea', category: 'binary', params: 'none' },
 ];
 
+/** A dialect whose builders answer synchronously, as every built-in dialect's do: the fake's. */
+export type FakeDialect = Omit<Dialect, 'select' | 'count' | 'rowChanges' | 'structure'> & {
+  select(q: Parameters<Dialect['select']>[0]): string;
+  count(q: Parameters<Dialect['count']>[0]): string;
+  rowChanges(input: Parameters<Dialect['rowChanges']>[0]): string[];
+  structure(op: StructureOperation, current: Parameters<Dialect['structure']>[1]): StructureStatements;
+};
+
 /** The FakeDriver's dialect. Deterministic: the same input gives byte-identical SQL. */
-export function createFakeDialect(engine = 'fake'): Dialect {
+export function createFakeDialect(engine = 'fake'): FakeDialect {
+  const security = createFakeSecurity({
+    quoteIdentifier: quote,
+    qualify,
+    literal: (value) => literal(value),
+  });
   return {
     engine,
     sqlToolsDialect: 'postgres',
@@ -328,5 +338,13 @@ export function createFakeDialect(engine = 'fake'): Dialect {
     structure: (op) => structure(op),
     explain: (sql) => `EXPLAIN ${sql}`,
     typeCatalog: () => structuredClone(TYPES),
+    security,
+    // fake_cancel and fake_terminate take the backend id, and the session's start when the core knows it, as string
+    // literals; they answer whether a session matched.
+    kill: ({ processId, mode, backendStartedAt }) =>
+      `SELECT ${mode === 'query' ? 'fake_cancel' : 'fake_terminate'}(${literal(processId)}${
+        backendStartedAt ? `, ${literal(backendStartedAt)}` : ''
+      })`,
+    parameterStyle: 'questionMark',
   };
 }

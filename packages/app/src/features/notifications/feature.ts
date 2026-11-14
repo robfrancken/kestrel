@@ -5,8 +5,8 @@ import { defineFeature, type FeatureContext } from '#app/shell/types';
 import { listenForNotifications } from './composables/notifications';
 import { useNotificationsStore } from './stores/notifications';
 
-// Notifications (suite principles §7): the bell in the status bar with the unread count, the list of the core's last
-// 50, and a toast for a new one while the window has focus. Suite-wide, in every applet. See README.md.
+// Notifications (suite principles §7): the sidebar's Notifications line with the unread count (UI-10), the list of the
+// core's last 50, and a toast for a new one while the window has focus. Suite-wide, on every screen. See README.md.
 
 let shared: FeatureContext | null = null;
 /** The feature context `setup` received; commands run outside components. */
@@ -17,14 +17,12 @@ function feature(): FeatureContext {
 
 export default defineFeature({
   id: 'notifications',
-  // The list as a dialog, for notifications.show while no bell is on screen.
-  overlays: [() => import('./components/NotificationsDialog.vue')],
-  statusBarItems: [
+  sidebarItems: [
     {
-      id: 'notifications.bell',
-      align: 'right',
-      order: 900,
-      component: () => import('./components/NotificationsBell.vue'),
+      id: 'notifications.item',
+      order: 10,
+      group: 'bottom',
+      component: () => import('./components/NotificationsItem.vue'),
     },
   ],
   commands: [

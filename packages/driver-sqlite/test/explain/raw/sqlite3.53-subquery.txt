@@ -1,0 +1,7 @@
+[
+  [2,0,91,"SEARCH c USING INTEGER PRIMARY KEY (rowid=?)"],
+  [6,0,0,"LIST SUBQUERY 2"],
+  [8,6,211,"SCAN suite_orders USING COVERING INDEX suite_orders_customer_placed"],
+  [21,0,0,"CORRELATED SCALAR SUBQUERY 1"],
+  [27,21,62,"SEARCH o USING INDEX suite_orders_customer_placed (customer_id=?)"]
+]

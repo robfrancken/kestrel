@@ -9,6 +9,15 @@ export type { MockCore, MockCoreOptions } from '../runtime/core';
 export { CONNECTION_IDS, GROUP_IDS } from '../fixtures/connections';
 export { FAKE_FOLDERS, PROJECT_IDS, SAVED_SERVER_IDS } from '../fixtures/projects';
 export { MOCK_SQL_FILE_PATHS, MOCK_SQL_FOLDER } from '../fixtures/files';
+// Capture and snapshot design §14: the step diff the mock serves to snapshots.diff.get.
+export { MOCK_DIFF_ID } from '../fixtures/snapshots';
+// The review applet's GitHub (review design §5.2): the fake GitHub (`@suite/fake-github`) serves the same data.
+export {
+  fixtureRepos as reviewFixtureRepos,
+  type MockPull as ReviewFixturePull,
+  type MockRepo as ReviewFixtureRepo,
+} from '../fixtures/review';
+export { MOCK_LOGIN } from '../runtime/accounts';
 
 export interface MockCoreClientOptions extends MockCoreOptions {
   windowId?: string;

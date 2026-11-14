@@ -4,8 +4,10 @@ import {
   byTestId,
   click,
   CONNECTION_IDS,
+  detectAsCockroachdb,
   findRef,
   mountStructure,
+  openEngine,
   openStructure,
   select,
   settle,
@@ -13,6 +15,7 @@ import {
   type,
   type TestApp,
 } from './helpers';
+import { inert, reasonOf } from '#app/shell/__tests__/tooltip';
 
 // WP 2.4 item 2: form edits become staged changes, highlighted with a non-colour marker, each with its own undo,
 // plus "discard all"; the type picker, the default editor, the key toggle and column reordering.
@@ -38,14 +41,38 @@ async function openTable(connectionId: string, name: string): Promise<TestApp> {
 }
 
 describe('editing', () => {
-  it('starts with no changes and a disabled review button', async () => {
+  it('starts with no changes: Done instead of Review (UI-15)', async () => {
     await openTable(CONNECTION_IDS.localSqlite, 'customers');
     expect(pending()).toEqual([]);
-    expect(byTestId('structure.toolbar.review')?.hasAttribute('disabled')).toBe(true);
+    expect(byTestId('structure.toolbar.review')).toBeNull();
+    expect(byTestId('structure.toolbar.done')).not.toBeNull();
     // Re-rendering a section doesn't stage anything.
     await showSection('indexes');
     await showSection('columns');
     expect(pending()).toEqual([]);
+  });
+
+  it('shows Review and Undo changes, enabled, once a change is staged', async () => {
+    await openTable(CONNECTION_IDS.localSqlite, 'customers');
+    const reason = (id: string): string | null => reasonOf(`structure.toolbar.${id}`);
+    expect(byTestId('structure.toolbar.discard')).toBeNull();
+    await type('structure.column.phone.comment', 'Mobile number');
+    expect(reason('review')).toBeNull();
+    expect(reason('discard')).toBeNull();
+    expect(inert('structure.toolbar.review')).toBe(false);
+  });
+
+  it('says why a new column can’t move further, and drops the reason once it can', async () => {
+    await openTable(CONNECTION_IDS.stagingShop, 'customers');
+    await click('structure.columns.add');
+    const reason = (id: string): string | null => reasonOf(`structure.column.new1.${id}`);
+    expect(reason('down')).toBe('Already the last column');
+    expect(inert('structure.column.new1.down')).toBe(true);
+    expect(reason('up')).toBeNull();
+    expect(byTestId('structure.column.new1.up')?.getAttribute('title')).toBe('Move column up');
+    await click('structure.column.new1.up');
+    expect(reason('down')).toBeNull();
+    expect(inert('structure.column.new1.down')).toBe(false);
   });
 
   it('stages a rename and an alter, marks the row, and undoes one without the other', async () => {
@@ -57,7 +84,7 @@ describe('editing', () => {
     expect(row?.getAttribute('data-change')).toBe('changed');
     expect(byTestId('structure.column.phone.marker')?.textContent?.trim()).toBe('Changed');
     expect(byTestId('structure.toolbar.review')?.textContent).toContain('Review 2 changes');
-    expect(byTestId('structure.toolbar.review')?.hasAttribute('disabled')).toBe(false);
+    expect(inert('structure.toolbar.review')).toBe(false);
 
     await click('structure.pending.undo.0');
     expect(pending()).toEqual(['alterColumn']);
@@ -65,8 +92,8 @@ describe('editing', () => {
     expect((byTestId('structure.column.phone.comment') as HTMLInputElement).value).toBe('Mobile number');
   });
 
-  it('adds, drops and restores columns; discard all resets everything', async () => {
-    await openTable(CONNECTION_IDS.localSqlite, 'customers');
+  it('adds, drops and restores columns; discard all asks, then resets everything', async () => {
+    const mounted = await openTable(CONNECTION_IDS.localSqlite, 'customers');
     await click('structure.columns.add');
     await type('structure.column.new1.name', 'nickname');
     await select('structure.column.new1.type.base', 'TEXT');
@@ -79,6 +106,14 @@ describe('editing', () => {
     await click('structure.column.phone.drop');
     expect(pending()).toEqual(['addColumn']);
 
+    const confirm = vi.spyOn(mounted.shell.dialogs, 'confirm').mockResolvedValueOnce(false);
+    expect(byTestId('structure.toolbar.discard')?.textContent?.trim()).toBe('Undo changes');
+    await click('structure.toolbar.discard');
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ confirmLabel: 'Discard 1 change', destructive: true }),
+    );
+    expect(pending()).toEqual(['addColumn']);
+    confirm.mockResolvedValueOnce(true);
     await click('structure.toolbar.discard');
     expect(pending()).toEqual([]);
     expect(byTestId('structure.column.new1')).toBeNull();
@@ -182,6 +217,27 @@ describe('editing', () => {
     expect(byTestId('structure.pending')?.textContent).toContain('first');
   });
 
+  // WP 5.6 (plan §2.9): Amazon Redshift has no indexes, so its objectKinds lack `index` and nothing offers to add one.
+  it('offers no new index on an engine without indexes', async () => {
+    app = await mountStructure(CONNECTION_IDS.localSqlite);
+    const id = await openEngine(app, 'redshift');
+    await openStructure(app, await findRef(app, id, 'orders'));
+    await showSection('indexes');
+    expect(byTestId('structure.indexes')).not.toBeNull();
+    expect(byTestId('structure.indexes.add')).toBeNull();
+  });
+
+  // WP 5.6 (review of #456): CREATE INDEX CONCURRENTLY is PostgreSQL's own; CockroachDB builds every index online.
+  it('offers CONCURRENTLY on PostgreSQL, not on a PostgreSQL connection detected as CockroachDB', async () => {
+    await openTable(CONNECTION_IDS.prodEu, 'orders');
+    await showSection('indexes');
+    await click('structure.indexes.add');
+    expect(byTestId('structure.index.new1.concurrently')).not.toBeNull();
+    detectAsCockroachdb(CONNECTION_IDS.prodEu);
+    await settle();
+    expect(byTestId('structure.index.new1.concurrently')).toBeNull();
+  });
+
   it('edits indexes, foreign keys (with pickers), checks, uniques and the comment', async () => {
     await openTable(CONNECTION_IDS.localSqlite, 'orders');
     await showSection('indexes');
@@ -225,9 +281,9 @@ describe('editing', () => {
   it('keeps generated and view columns read-only', async () => {
     app = await mountStructure(CONNECTION_IDS.localSqlite);
     await openStructure(app, await findRef(app, CONNECTION_IDS.localSqlite, 'active_products'));
-    await showSection('columns');
+    expect(byTestId('structure.edit')).toBeNull();
     expect(byTestId('structure.columns.add')).toBeNull();
-    expect(document.querySelector('[data-testid="structure.columns"] input')).toBeNull();
+    expect(document.querySelector('[data-testid="structure.overview"] input')).toBeNull();
   });
 });
 

@@ -10,11 +10,11 @@ import { createNotificationsService } from '#core/notifications/service';
 import type { ConnectionManager } from '#core/services';
 import { createMemoryStore } from '#core/store/memory';
 import { runTool } from '#core/transfer/tools/run';
-import { recordingEvents, recordingLogger, windowA } from '../runtime/fakes';
+import { connectionConfig, recordingEvents, recordingLogger, windowA } from '../runtime/fakes';
 
 // Long jobs post a notification when they finish or fail (suite principles §7): backup and restore always, other kinds
-// after 10 s or more, cancelled jobs never. The text is the job's title and its summary or error message, which hold
-// no secrets.
+// after 10 s or more, cancelled jobs never. The text is the job's title, the connection's name and database, and its
+// summary or error message, which hold no secrets.
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -26,14 +26,16 @@ function setup() {
   const logger = recordingLogger();
   const clock = { ms: 0 };
   const connections = { closeSession: () => Promise.resolve() } as unknown as ConnectionManager;
-  const notifications = createNotificationsService({ store: createMemoryStore(), events });
+  const store = createMemoryStore();
+  store.connections.save(connectionConfig({ name: 'prod-eu', database: 'shop' }));
+  const notifications = createNotificationsService({ store, events });
   const jobs = createJobManager(
-    { connections, events, logger, notifications },
+    { connections, events, logger, notifications, store },
     { now: () => clock.ms, cancelGraceMs: 10 },
   );
   const finished = (): Promise<void> =>
     expect.poll(() => events.of('job.finished').length, { timeout: 5000 }).toBeGreaterThan(0);
-  return { jobs, events, logger, clock, notifications, finished };
+  return { jobs, events, logger, clock, notifications, finished, store };
 }
 
 const meta = (title = 'Back up shop to shop.sql') => ({ connectionId: 'conn-1', title, origin: windowA });
@@ -48,7 +50,7 @@ describe('job notifications', () => {
         applet: 'database',
         level: 'success',
         title: 'Back up shop to shop.sql finished',
-        body: 'shop backed up with pg_dump',
+        body: 'prod-eu · shop · shop backed up with pg_dump',
         link: null,
         read: false,
       },
@@ -62,8 +64,35 @@ describe('job notifications', () => {
     );
     await t.finished();
     expect(t.notifications.list()).toMatchObject([
-      { level: 'error', title: 'Restore shop from shop.sql failed', body: 'psql failed (exit code 3)' },
+      {
+        level: 'error',
+        title: 'Restore shop from shop.sql failed',
+        body: 'prod-eu · shop · psql failed (exit code 3)',
+      },
     ]);
+  });
+
+  it('names the connection alone when it has no database, and nothing when it is gone', async () => {
+    const t = setup();
+    t.store.connections.save(connectionConfig({ id: 'conn-2', name: 'local', database: null }));
+    t.jobs.start('backup', { ...meta(), connectionId: 'conn-2' }, () => Promise.resolve({}));
+    t.jobs.start('backup', { ...meta(), connectionId: 'gone' }, () => Promise.resolve({ summary: 'done' }));
+    await expect.poll(() => t.events.of('job.finished').length, { timeout: 5000 }).toBe(2);
+    expect(
+      t.notifications
+        .list()
+        .map((n) => n.body)
+        .sort(),
+    ).toEqual(['done', 'local']);
+  });
+
+  it('never names the host, user or file of the connection', async () => {
+    const t = setup();
+    t.jobs.start('backup', meta(), () => Promise.resolve({}));
+    await t.finished();
+    const [posted] = t.notifications.list();
+    expect(posted?.body).toBe('prod-eu · shop');
+    expect(JSON.stringify(posted)).not.toMatch(/db\.internal|alice/);
   });
 
   it.each<[JobKind, number, number]>([

@@ -1,12 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { childEnv, localRunner } from '#core/applets/code/runners/local';
-import type { RunContext, RunnerProcess } from '#core/applets/code/runners/types';
+import { localRunner } from '#core/applets/code/runners/local';
+import { shellQuote, type RunContext, type RunnerProcess } from '#core/applets/code/runners/types';
+import { runtimeClaimed } from '#core/runtimes';
 
 import { NO_PHP_NOTICE, usablePhp } from './php';
 
@@ -48,15 +49,6 @@ const start = (code: string, cwd = folder()): Promise<RunnerProcess> =>
     return process;
   });
 
-describe('childEnv', () => {
-  it("drops the app's own variables", () => {
-    expect(childEnv({ PATH: '/bin', ELECTRON_RUN_AS_NODE: '1', SUITE_DATA: 'x', HOME: '/h' })).toEqual({
-      PATH: '/bin',
-      HOME: '/h',
-    });
-  });
-});
-
 describe.skipIf(php === null)('local runner', () => {
   it('streams stdout and stderr and reports the exit code, in the given folder', async () => {
     const cwd = folder();
@@ -69,6 +61,19 @@ describe.skipIf(php === null)('local runner', () => {
     expect(out).toBe(execFileSync(php ?? 'php', ['-r', `echo realpath('${cwd}');`], { encoding: 'utf8' }));
     expect(err).toBe('warn');
     expect(exited).toEqual({ code: 3, signal: null });
+  });
+
+  // Local sites design §6.3: a site's run gets the environment the site's resolver built (its PHP first on PATH).
+  it("runs with the target's environment when it has one", async () => {
+    const process = await localRunner.start(
+      { kind: 'local', binary: php ?? 'php', cwd: folder(), env: { SUITE_SITE_TEST: 'feature-x' } },
+      ctx,
+    );
+    process.stdin.end(
+      '<?php echo getenv("SUITE_SITE_TEST"), "|", getenv("HOME") === false ? "none" : "set";',
+    );
+    const [out] = await Promise.all([collect(process.stdout), process.exited]);
+    expect(out).toBe('feature-x|none');
   });
 
   it('reports phpNotFound for a binary that does not exist', async () => {
@@ -87,5 +92,70 @@ describe.skipIf(php === null)('local runner', () => {
     expect(Date.now() - started).toBeLessThan(3000);
     expect((await process.exited).signal).not.toBeNull();
     expect(() => globalThis.process.kill(-(pid ?? 0), 0)).toThrow(expect.objectContaining({ code: 'ESRCH' }));
+  });
+});
+
+// The follow-up to #340: a run claims its binary from start to exit, so a managed PHP isn't removed under it. Node
+// stands in for php here: the claim is the runner's, whatever the binary runs.
+describe('the runtime claim', () => {
+  const node = globalThis.process.execPath;
+  const bin = path.dirname(node);
+
+  it('holds the binary’s folder from the start of a run to its exit', async () => {
+    const run = await localRunner.start(
+      { kind: 'local', binary: node, cwd: folder() },
+      { ...ctx, interpreterArgs: [] },
+    );
+    expect(runtimeClaimed(bin)).toBe(true);
+    run.stdin.end('');
+    await run.exited;
+    expect(runtimeClaimed(bin)).toBe(false);
+  });
+
+  it('lets go when the binary does not start', async () => {
+    const missing = path.join(folder(), 'bin', 'php');
+    await expect(localRunner.start({ kind: 'local', binary: missing, cwd: folder() }, ctx)).rejects.toThrow();
+    expect(runtimeClaimed(path.dirname(missing))).toBe(false);
+  });
+});
+
+// B9: Lerd's wrapper as the binary. A fake one stands in, its `lerd` a shell function, so no real Lerd ever runs; it
+// execs Node (for PHP, as above) with what it was given, as Lerd's `podman exec -i -w <folder>` hands it to PHP. The
+// script on stdin, the folder and a cancel all reach what runs behind the wrapper.
+describe.skipIf(globalThis.process.platform === 'win32')('Lerd’s wrapper as the binary', () => {
+  const node = globalThis.process.execPath;
+  const wrapper = (): string => {
+    const file = path.join(folder(), 'php');
+    writeFileSync(file, `#!/bin/sh\nlerd() { shift; exec ${shellQuote(node)} "$@"; }\nlerd php "$@"\n`, {
+      mode: 0o755,
+    });
+    return file;
+  };
+  const through = (cwd: string) =>
+    localRunner.start(
+      { kind: 'local', binary: wrapper(), cwd, lerd: { shared: true } },
+      { ...ctx, interpreterArgs: [] },
+    );
+
+  it('runs the script from stdin in the run’s folder', async () => {
+    const cwd = folder();
+    const run = await through(cwd);
+    run.stdin.end('process.stdout.write(process.cwd()); process.exitCode = 3;');
+    const [out, exited] = await Promise.all([collect(run.stdout), run.exited]);
+    expect(out).toBe(realpathSync(cwd));
+    expect(exited).toEqual({ code: 3, signal: null });
+  });
+
+  it('stops what runs behind it on cancel', async () => {
+    const run = await through(folder());
+    run.stdin.end('console.log("ready"); setInterval(() => undefined, 1000);');
+    await new Promise<void>((resolve) => run.stdout.once('data', () => resolve()));
+    const started = Date.now();
+    await run.kill();
+    expect(Date.now() - started).toBeLessThan(3000);
+    expect((await run.exited).signal).not.toBeNull();
+    expect(() => globalThis.process.kill(-(run.pid ?? 0), 0)).toThrow(
+      expect.objectContaining({ code: 'ESRCH' }),
+    );
   });
 });

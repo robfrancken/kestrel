@@ -3,6 +3,7 @@ import type { DriverDescriptor, ServerInfo } from '@suite/driver-api';
 
 import { cancelSqlite } from './cancel';
 import { createSqliteDialect } from './dialect';
+import { explainSqlite } from './explain';
 import { connectSqlite } from './session';
 import { parseSqliteUrl } from './url';
 
@@ -62,6 +63,8 @@ export const sqliteInfo: DriverInfo = {
     objectKinds: ['table', 'view', 'trigger', 'index'],
     backup: { kind: 'builtin' },
     identifierMaxLength: 1024,
+    // EXPLAIN QUERY PLAN on every version; SQLite has no ANALYZE, so no explainAnalyze (WP 5.9).
+    features: ['explainPlan'],
   },
   urlSchemes: ['sqlite'],
   fileExtensions: ['sqlite', 'sqlite3', 'db', 'db3'],
@@ -82,4 +85,5 @@ export const sqliteDescriptor: DriverDescriptor = {
   connect: connectSqlite,
   cancel: cancelSqlite,
   capabilitiesFor,
+  explainPlan: explainSqlite,
 };

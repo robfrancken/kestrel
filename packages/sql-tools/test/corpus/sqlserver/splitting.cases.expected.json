@@ -1,0 +1,33 @@
+{
+  "variables and no GO": {
+    "statements": ["DECLARE @id int = 2; SELECT * FROM t WHERE id = @id;"]
+  },
+  "two batches": {
+    "statements": ["CREATE TABLE t (a int)", "INSERT INTO t VALUES (1)\nSELECT * FROM t"],
+    "at": [
+      { "after": "(a int)", "text": "CREATE TABLE t (a int)" },
+      { "after": "GO", "text": "CREATE TABLE t (a int)" },
+      { "before": "SELECT", "text": "INSERT INTO t VALUES (1)\nSELECT * FROM t" }
+    ]
+  },
+  "GO in lower case with a comment after it": {
+    "statements": ["SELECT 1", "SELECT 2"],
+    "at": [{ "after": "batch", "text": "SELECT 1" }]
+  },
+  "GO inside a string": {},
+  "GO inside a bracketed name": {},
+  "GO inside nested block comments": {},
+  "GO after code on its line": {},
+  "GO with a count": {
+    "statements": ["SELECT 1", "GO 3", "SELECT 2"]
+  },
+  "a routine body with semicolons": {
+    "statements": ["CREATE PROCEDURE p AS\nBEGIN\n  SET NOCOUNT ON;\n  SELECT 1;\nEND", "EXEC p"]
+  },
+  "brackets hold a closing bracket": {
+    "statements": ["SELECT [a]]b] FROM [t]; SELECT 2"]
+  },
+  "a hash is a name, not a comment": {
+    "statements": ["SELECT * FROM #t", "SELECT * FROM ##t"]
+  }
+}

@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { brand } from '@suite/brand';
 
 import { leaveHome, type MockApp, openApp, runFromPalette, test } from './_harness';
 
@@ -59,8 +60,10 @@ test('creates, tests, edits, duplicates, moves and deletes a connection with two
   await expect(page.getByTestId('connections.form.body')).toBeVisible();
   await expect(page.getByTestId('connections.form.engine.postgres')).toHaveAttribute('aria-checked', 'true');
   await typeInto(page, 'connections.form.name', 'shop-eu');
+  // The colour folds under "More" (UI-4a).
+  await press(page, 'connections.form.more.toggle');
   await press(page, 'connections.form.color.#7c3aed');
-  await page.getByTestId('connections.form.environment').selectOption('production');
+  await page.getByTestId('connections.form.environment.production').click();
   await typeInto(page, 'connections.form.field.host', 'db-eu-private.internal');
   await typeInto(page, 'connections.form.field.database', 'shop');
   await typeInto(page, 'connections.form.field.user', 'shop_rw');
@@ -90,8 +93,10 @@ test('creates, tests, edits, duplicates, moves and deletes a connection with two
   await expect(page.getByTestId('connections.form')).toBeHidden();
   const row = rowOf(page, 'shop-eu');
   await expect(row).toContainText('Production');
-  // The start page marks the row with the outlined production pill (SAFE-4: the pill uses the environment's colors).
-  await expect(row.getByTestId('shared.environmentBadge.production')).toBeVisible();
+  // The start page marks the row with production's own colour, whatever the connection's (SAFE-4).
+  expect(await row.getByTestId('shared.environmentBadge.dot').getAttribute('style')).toContain(
+    'var(--env-production)',
+  );
 
   // Edit again: the stored password shows only as "saved"; the passphrase is asked for.
   await row.focus();
@@ -143,7 +148,7 @@ test('exports and imports a connection file without secrets', async ({ page }) =
   await press(page, 'shell.dialog.confirm');
   await expect(page.getByText('Exported 1 connection')).toBeVisible();
 
-  await press(page, 'connections.welcome.import');
+  await press(page, 'connections.welcome.header.more');
   await press(page, 'connections.welcome.importFile');
   await typeInto(page, 'shell.dialog.input', '/exports/prod-eu.json');
   await press(page, 'shell.dialog.confirm');
@@ -214,6 +219,8 @@ test('sets startup SQL and a pre-connect command, tests them, and cancels a runn
   await press(page, 'connections.form.engine.sqlite');
   await typeInto(page, 'connections.form.name', 'startup-sqlite');
   await typeInto(page, 'connections.form.field.file', '/data/startup.db');
+  // Startup folds under "More" (UI-4a).
+  await press(page, 'connections.form.more.toggle');
   const toggle = page.getByTestId('connections.form.startup.toggle');
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await press(page, 'connections.form.startup.toggle');
@@ -295,6 +302,7 @@ test('sets startup SQL and a pre-connect command, tests them, and cancels a runn
   // A command that keeps running: the opening dialog says so, and Cancel stops the open.
   await rowOf(page, 'startup-sqlite').focus();
   await page.keyboard.press('F2');
+  await press(page, 'connections.form.more.toggle');
   await press(page, 'connections.form.startup.toggle');
   await typeInto(page, 'connections.form.preConnect.command', 'wait');
   await press(page, 'connections.form.save');
@@ -306,4 +314,36 @@ test('sets startup SQL and a pre-connect command, tests them, and cancels a runn
   await expect(page.getByTestId('connections.opening')).toBeHidden();
   await expect(page.getByTestId('connections.welcome')).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+// Local sites design §9.4 (WP 13.14): a link (or `sites`' Open database) opens the environment's connection on the
+// database it names, a branch site's, and the explorer follows it there.
+test("a link opens the environment's connection on the database it names", async ({ page }) => {
+  const errors: string[] = [];
+  await openApp(page, app, { scenario: 'projects', settings: { 'labs.projects': true }, errors });
+  const payload = Buffer.from(JSON.stringify({ database: 'shop_archive' })).toString('base64url');
+  const link = `${brand.executableName}://database/openConnection?project=shop&env=staging&p=${payload}`;
+  await page.goto(`${app.url}?scenario=projects&link=${encodeURIComponent(link)}`);
+  await expect(page.getByTestId('handoffs.sheet.message')).toContainText('shop_archive');
+  await press(page, 'handoffs.sheet.open');
+  await expect(page.getByTestId('explorer.header.name')).toHaveText('staging-shop');
+  await expect(page.getByTestId('explorer.header.database')).toContainText('shop_archive');
+  expect(errors).toEqual([]);
+});
+
+// The Electron smoke's check (apps/desktop/test/smoke.e2e.ts), in the browser: with no connection yet, the first-run
+// page's Add a database opens the form as a page (UI-27, board NebAdd) in the welcome view's scrolling area, which fits
+// an 800 px window and scrolls, and the form keeps its 760 px column.
+test('the form opened from the first run fits an 800 px window and scrolls inside it', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openApp(page, app, { scenario: 'empty' });
+  await page.getByTestId('connections.firstRun.add').click();
+  const form = page.getByTestId('connections.form');
+  await expect(form).toBeVisible();
+  const area = page.getByTestId('connections.welcome');
+  const box = await area.boundingBox();
+  expect(box?.y).toBeGreaterThanOrEqual(0);
+  expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(800);
+  expect(await area.evaluate((element) => getComputedStyle(element).overflowY)).toBe('auto');
+  expect((await form.boundingBox())?.width).toBeLessThanOrEqual(760);
 });

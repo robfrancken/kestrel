@@ -99,6 +99,7 @@ export async function pickFiles(ctx: FeatureContext, folder: string | undefined)
   const typed = await ctx.dialogs.prompt({
     title: t('query.file.open.title'),
     label: t('query.file.open.label'),
+    confirmLabel: t('query.file.open.confirm'),
     initial: folder === undefined ? '' : joinPath(folder, '', ctx.platform.platform),
   });
   return typed?.trim() ? [typed.trim()] : null;
@@ -128,7 +129,7 @@ function readFailed(ctx: FeatureContext, path: string, error: unknown): void {
   ctx.toasts.show({
     kind: 'error',
     title: t('query.file.toast.readFailed', { name: fileName(path) }),
-    description:
+    reason:
       typeof reason === 'string'
         ? t(`query.file.invalid.${reason}`)
         : isSuiteError(error) || error instanceof Error
@@ -220,6 +221,7 @@ export async function saveFileAs(
           await ctx.dialogs.prompt({
             title: t('query.file.saveAs.title'),
             label: t('query.file.saveAs.label'),
+            confirmLabel: t('query.file.saveAs.confirm'),
             initial: suggested,
           })
         )?.trim() || null;

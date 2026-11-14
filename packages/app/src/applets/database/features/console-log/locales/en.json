@@ -22,7 +22,10 @@
       "sqlFile": "SQL file",
       "restore": "Restore",
       "app": "App",
-      "startup": "Startup"
+      "startup": "Startup",
+      "mcp": "MCP",
+      "mcpAgent": "MCP · {agent}",
+      "ai": "AI"
     },
     "status": {
       "ok": "Succeeded",
@@ -46,7 +49,8 @@
       "title": "No statements yet",
       "description": "Every statement {brand} sends to this connection appears here.",
       "noMatch": "No statements match these filters.",
-      "noMatchTitle": "No matches"
+      "noMatchTitle": "No matches",
+      "newQuery": "New query"
     }
   }
 }

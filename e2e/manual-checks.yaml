@@ -18,3 +18,922 @@
   verified: 2026-10-12
   version: 0.0.0 (d48141e)
   os: [macOS]
+- id: DEPLOY-1
+  title: The Outpost e2e specs pass on Windows, against Docker Desktop
+  steps:
+    - On Windows with Docker Desktop running, run pnpm install, pnpm test:env:up and pnpm build.
+    - Run pnpm test:e2e e2e/specs/deploy.spec.ts with E2E_REQUIRE=php-app, so a missing php-app container fails the run instead of skipping it.
+    - Expect every test to pass. Outpost spawns no local process (deploy applet design §2.1), so a Windows-only failure is a path or line-ending bug in the core or the seed.
+  verified: not yet walked
+  version: none
+  os: [Windows]
+- id: DEPLOY-3
+  title: A real git host over SSH with a deploy key, including the server's first host-key trust for github.com
+  steps:
+    - On an Ubuntu server you reach over SSH (with git, bash and curl), create a key for the deploying user (ssh-keygen -t ed25519) and add its public half to a private GitHub repository as a read-only deploy key. Don't connect to github.com from the server first, so its host key isn't trusted there yet.
+    - In Kestrel, save the server, link it to a Project environment whose recipe's repository is the repository's git@github.com:… URL, allow the recipe, and run Checks.
+    - Expect the Repository check to fail, as git ls-remote can't trust github.com's key, with the hint "Give the server read access to the repository with a deploy key, and trust the git host’s key there." (DEPLOY-19 covers making the key and trusting the host from Outpost.) On the server, run ssh -T git@github.com once, check the fingerprint against GitHub's published one, and accept it.
+    - 'Run Checks again: expect Repository to pass. Remove the deploy key from GitHub and run Checks: expect Repository to fail again with the same hint.'
+    - 'Add the key back and deploy: expect Fetch to pass and the release to go live.'
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-4
+  title: nginx and PHP-FPM serve through the switch with no failed request
+  steps:
+    - On a server with nginx and PHP-FPM, point a site's root at <deploy path>/current/public and deploy a Laravel app there once.
+    - From another machine, run a request loop against the site that counts non-200 answers, such as while true; do curl -s -o /dev/null -w '%{http_code}\n' https://<site>/up; done | sort | uniq -c, or a load tool at about 20 requests a second.
+    - Deploy a second commit and approve it. Keep the loop running through Switch, Health check and Prune.
+    - Expect every answer to be 200, and the new commit to be served after Switch.
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-8
+  title: A real npm ci && npm run build streams its output and timings
+  steps:
+    - Deploy a Laravel app with a Vite front end whose recipe's Build includes npm ci && npm run build, to a server with Node.js and npm installed.
+    - Expect the step's output to stream in the log while it runs (npm's lines, then Vite's), the step list to show its time when it ends, and the release's public/build folder to hold the built assets.
+    - "Break the build (an import of a missing file) and deploy again: expect the run to fail at that Build step with npm's exit code and the last lines of its output, and nothing to go live."
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-11
+  title: Closing the laptop mid-deploy, then re-attaching
+  steps:
+    - Start a deploy whose Build includes sleep 120, and close the laptop's lid (or sleep it) while that step runs.
+    - Wait three minutes, then open the lid. Expect the run to show Lost contact or to reconnect by itself within about a minute; with Lost contact, press Retry.
+    - Expect the run to re-attach, its log to hold every line with none twice, and the plan to appear (or, for a local environment, the release to go live) as if nothing had happened.
+    - "Quit Kestrel during another deploy's Build, start it again, and open that run from Outpost's Activity tab: expect it to re-attach the same way."
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-19
+  title: A deploy key made on the server reaches a private GitHub repository, after trusting github.com by its fingerprint
+  steps:
+    - On an Ubuntu 24.04 server you reach over SSH, with git, bash and curl, that has never connected to github.com, link it to a Project environment whose recipe's repository is a private GitHub repository's git@github.com:… URL, and allow the recipe.
+    - "Open the environment's Environment tab and press Create deploy key, then confirm. Expect its public key and SHA256 fingerprint, and nothing else: the private key stays on the server, in <path>/.kestrel/deploy_key (mode 600)."
+    - Press Copy and add the key to the repository on GitHub as a read-only deploy key.
+    - Compare the git host's fingerprints Outpost shows with GitHub's published SSH key fingerprints (docs.github.com, "GitHub's SSH key fingerprints"). Press Trust host and confirm. Expect github.com to show as trusted, and the server's ~/.ssh/known_hosts to have gained exactly one line.
+    - 'Run Checks: expect Repository to pass. Deploy: expect Fetch to pass and the release to go live.'
+    - 'Remove the deploy key on GitHub and run Checks again: expect Repository to fail, with the hint to give the server read access with a deploy key.'
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-21
+  title: The Outpost Phase 2 e2e specs and integration tests pass on Windows, against Docker Desktop
+  steps:
+    - On Windows with Docker Desktop running, run pnpm install, pnpm test:env:up and pnpm build.
+    - Run pnpm test:e2e e2e/specs/deploy-server.spec.ts with E2E_REQUIRE=php-app,server-lab, so a missing container fails the run instead of skipping it.
+    - Run pnpm test:integration packages/core/test/integration/deploy-server.integration.test.ts packages/core/test/integration/deploy-fleet.integration.test.ts.
+    - Expect every test to pass. Outpost's change sets run on the server, so a Windows-only failure is a path or line-ending bug in the core, the seed or the test.
+  verified: not yet walked
+  version: none
+  os: [Windows]
+- id: DEPLOY-25
+  title: Let's Encrypt issues a certificate for a site on a public server, renews it, and removes it
+  steps:
+    - On an Ubuntu 24.04 VM with a public address, ports 80 and 443 open, and a throwaway DNS name pointing at it, install nginx, php8.3-fpm and certbot, and give the SSH user passwordless sudo. Save it as a Server and link it to a Project environment.
+    - In the project file, give the environment a site with that domain and "tls" set to "letsencrypt". On the Server page's Sites tab, review the site's changes and apply them. Expect http://<domain>/ to reach the app.
+    - Issue its certificate, with an email or without one. Expect the change set to show certbot certonly --webroot with the domain, the warning that Let's Encrypt must reach port 80, no DNS warning (the name resolves to the server), and Let's Encrypt's ACME endpoint among the hosts the server will reach. Apply it.
+    - Expect the job to succeed, https://<domain>/ to serve the app with a valid certificate, http:// to redirect to it, and the Server page to list the certificate with its expiry. With an email, expect the job's log, its record on the Activity tab and the timeline to show [not stored] where the email was.
+    - On the server, run sudo certbot renew --dry-run --run-deploy-hooks. Expect the renewal hook /etc/letsencrypt/renewal-hooks/deploy/kestrel-reload-nginx to reload nginx with no error.
+    - Remove the certificate. Expect the site to serve plain HTTP again and sudo certbot certificates not to list it. Point the DNS name elsewhere and review an issue again; expect the warning that a domain doesn't resolve to this server.
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-28
+  title: The firewall's lockout guard and its timed revert, on a Multipass VM
+  steps:
+    - Start an Ubuntu 24.04 VM with Multipass (multipass launch 24.04 --name fw) and add your SSH key for its ubuntu user, who has passwordless sudo. Install ufw on it (sudo apt-get install ufw), leaving it inactive, and save the VM as a Server in Kestrel.
+    - On the Server page's Firewall tab, add rules that allow 22/tcp from anywhere, 80/tcp and 443/tcp, then review and apply them. Expect the job to show Checking access while a fresh connection proves the VM is still reachable, then Succeeded, and sudo ufw status verbose to show the rules.
+    - Change the SSH rule to allow only 10.255.255.0/24, an address that isn't this computer's, and review it. Expect a refusal that names this computer's address as the VM sees it and port 22, with nothing applied.
+    - Save a second Server for the VM through a jump host. Allow SSH only from the jump host's address and expect the guard to accept it; allow it only from this computer's own address and expect a refusal naming the jump host's address.
+    - "Prove the timed revert: apply a harmless change (add 8080/tcp) and, while the job shows Checking access, drop new SSH connections on the VM from your existing session: sudo iptables -I INPUT -p tcp --dport 22 -m conntrack --ctstate NEW -j DROP. Expect the job to end Reverted after about two minutes, ufw's rules to be the ones from before the change, and your existing session to keep working. Then remove the iptables rule."
+    - Turn the firewall off from the Firewall tab, and expect sudo ufw status to say inactive.
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-34
+  title: Provisioning a real VPS hardens SSH without locking anyone out (DigitalOcean or Hetzner, root by key, cloud-init)
+  steps:
+    - Create an Ubuntu 24.04 droplet or server with your SSH key for root, and keep the provider's web console open. Save it as a Server (root, by key) and open its Provision tab.
+    - Expect every precondition met, your key offered, and Plan to list base, user, ssh, swap, time, firewall, nginx, PHP, Composer, Node, Supervisor, certbot and unattended upgrades. Apply it.
+    - While each SSH and firewall module shows Checking access, expect it to end Succeeded within two minutes, and the run Provisioning finished.
+    - From another terminal, expect ssh -o PubkeyAuthentication=no root@<server> to be refused, ssh root@<server> and ssh deploy@<server> to log in by key, and sudo sshd -T to show passwordauthentication no and permitrootlogin prohibit-password.
+    - Plan again with the same profile, and expect every module done or off.
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-34
+  title: An AWS-style ubuntu sudo login provisions with root login off
+  steps:
+    - Launch an Ubuntu 24.04 EC2 instance (or any server whose login is ubuntu with passwordless sudo and no root login), save it as a Server as ubuntu by key, and open its Provision tab.
+    - Expect the suggested profile's root login to be Off. Plan and apply.
+    - Expect ssh ubuntu@<server> and ssh deploy@<server> to log in by key, ssh root@<server> to be refused, and sudo sshd -T to show permitrootlogin no.
+    - Save a second Server for the same machine as root, open Provision from the first again, and expect the plan to refuse rootLoginInUse, naming the second record.
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-36
+  title: Closing the laptop mid-run, then re-attaching, never starts the next module on its own
+  steps:
+    - Start provisioning a fresh VM or VPS. While the user or ssh module shows Checking access, close the laptop lid for three minutes.
+    - Open it and the app. Expect the run detached, the module reverted (its timed revert fired with nobody to prove it), and the run failed when the Provision tab reads it, with sshReverted. Expect ssh root@<server> to still work.
+    - Start another run and quit the app while a package module runs. Start the app again and open the run from its notification. Expect it detached, its job followed again until it ends, and nothing more started until you click Continue; then expect each remaining module planned again before its job.
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-34
+  title: Provisioning from a machine that reaches the Server over IPv6
+  steps:
+    - On a network with IPv6, save a Server by its IPv6 address (or a name that resolves only to one), with root by key, and provision it.
+    - Expect each SSH module's guard to end Succeeded, and sudo sshd -T -C user=root,host=<your IPv6>,addr=<your IPv6> on the server to show the hardened values.
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-31
+  title: The provisioning e2e spec and a VM provision pass on Windows
+  steps:
+    - On Windows with Docker Desktop running, run pnpm install, pnpm test:env:up and pnpm build, then pnpm test:e2e e2e/specs/deploy-provision.spec.ts with E2E_REQUIRE=server-lab. Expect it to pass.
+    - Provision an Ubuntu 24.04 VM or VPS from the Windows build (a key from the Windows OpenSSH agent or a key file). Expect the run to succeed and each guard to prove access from Windows.
+  verified: not yet walked
+  version: none
+  os: [Windows]
+- id: DEPLOY-35
+  title: The provisioning VM tests pass on Ubuntu 24.04 and 26.04 (pnpm test:vm)
+  steps:
+    - On a macOS or Linux machine with Multipass, run pnpm test:vm:up (two VMs, about ten minutes), then pnpm test:vm.
+    - Expect every test in packages/core/test/vm/provision.vm.test.ts to pass. They provision both releases end to end (base, user, ssh, swap, time, the firewall, nginx, PHP, Composer, Node, MySQL, Supervisor, certbot, unattended upgrades and fail2ban), check each over SSH, plan again with nothing to apply, and prove the guards revert what they can't prove.
+    - On 26.04 they also check sudo-rs and uutils against the core's commands, a custom AuthorizedKeysFile kept, and a server set up by hand adopted. A failure at the node module there means apt refused NodeSource's key (its SHA-1 signatures): record it, and use the archive's Node on 26.04 until NodeSource re-signs.
+    - Run pnpm test:vm:down.
+    - 'Then by hand on a fresh 24.04 VM: add a NodeSource source of your own first (curl -fsSL https://deb.nodesource.com/setup_24.x | sudo bash -), then provision with NodeSource Node 24. Record what the Node module does: apt refuses two sources for one repository with different Signed-By keys.'
+  verified: not yet walked
+  version: none
+  os: [macOS, Linux]
+- id: DEPLOY-32
+  title: The profile is stored on the server without secrets and fills the form on the next run
+  steps:
+    - After a run succeeds, run sudo cat /etc/<exe>/provision.conf on the server. Expect the managed header, then the profile as JSON with names, sizes and public keys only.
+    - On another computer (or after deleting the app's data), save the same server and open its Provision tab. Expect the form filled from that file, not from the suggestion.
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-33
+  title: One approval covers the plan, and a change on the server since then stops the run before the changed module
+  steps:
+    - Plan provisioning for a fresh VM or VPS, and note the modules and change sets listed. Approve it once.
+    - While an early package module runs, create /etc/apt/apt.conf.d/<exe>-auto-upgrades by hand on the server with any content.
+    - Expect the run to stop failed at unattendedUpgrades with changedSincePlan, nothing of that module or after it applied, and the modules before it applied. Plan again and expect the file shown as foreign, with its diff.
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-37
+  title: A run stores and sends no password, reads no private key, and removes nothing
+  steps:
+    - After pnpm test:vm (or a VPS run), search the app's data folder and its logs for the VM's root password (in test/vm/.state/root-password) without printing it, for example with grep -rlF -f test/vm/.state/root-password <data folder>. Expect no match.
+    - On the server, compare dpkg -l before and after a run, and the files under /etc that the profile doesn't name (ls -la /etc/ssh /etc/apt/apt.conf.d /etc/systemd/system). Expect only additions, and the files the plan listed.
+    - Expect the deploy key, the host keys and every private key on the server to be untouched (their modification times unchanged).
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-38
+  title: Smoke checks on a real server, with a SQL check through the linked database connection and a run after each deploy
+  steps:
+    - On an Ubuntu 24.04 server with nginx, PHP-FPM and MySQL, deploy a Laravel app to staging, and link staging to a database connection that reaches the app's MySQL database over SSH through that server.
+    - 'Give the recipe two smoke checks, a sql check select count(*) from users expecting rows, and a code check return config(''app.name''); expecting truthy, and allow the recipe. Expect main''s "Run a program?" box to list both, line by line, under "Checks after a deploy:".'
+    - "Open the deploy's run and press Run smoke checks. Expect both to pass, the SQL check's result to show a row count and a number only, and the code check's result its type only, with no value from the server."
+    - 'Change the SQL check to update users set name = name where id = 0, allow the recipe again and run the checks. Expect it refused as a write before it reaches MySQL: with the general log on (SET GLOBAL general_log = ON), expect no UPDATE in it.'
+    - "Set smokeAfterDeploy to true in staging's settings in the project file and allow the recipe again (expect the box to say Run after each deploy). Deploy: expect the checks to run once by themselves after the health check, with After the deploy as their trigger, and the deploy to stay Succeeded whatever they say."
+    - 'Make the code check fail (return 0;) and deploy again. Expect a notification naming the failed check, and Roll back… to open Releases with nothing rolled back until you approve a rollback there.'
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-39
+  title: On Ubuntu 24.04, the Logs tab reads nginx's, PHP-FPM's and a worker's logs as root, under their deploy markers, and masks secrets
+  steps:
+    - On an Ubuntu 24.04 server provisioned from the Provision tab (or set up by hand with nginx, php8.3-fpm and Supervisor), whose login has passwordless sudo, deploy a Laravel app to an environment with a site and a worker running php artisan queue:work, and apply the site and the worker from the Server page.
+    - Request the site a few times (a page that exists and one that doesn't), and dispatch a job the worker logs.
+    - "Open the environment's Logs tab and show nginx access, nginx errors, PHP-FPM and Worker <name> in turn. Expect each to show the server's newest lines, named by its source, under the marker of the deploy that was live when they were written, and none to say Not read: Ubuntu's /var/log (root:syslog, 0775) and /var/log/nginx (root:adm, 0755) are accepted."
+    - 'Press Follow and request the site again. Expect the access line within a few seconds, and Follow to stop when you leave the tab.'
+    - "Write a line holding a .env value to laravel.log, for example with php artisan tinker and Log::error('db '.env('DB_PASSWORD')). Expect the App log to show the line with the value masked, and the value nowhere in the app's own logs (search them with grep -rlF, without printing it)."
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-40
+  title: The audit of a real VPS reads it without changing it, and Fix leads to a provision that clears its finding
+  steps:
+    - Create an Ubuntu 24.04 VPS (DigitalOcean or Hetzner) with your SSH key for root, wait for cloud-init to finish, save it as a Server (root, by key) and open its Audit tab.
+    - On the server, run sudo touch /tmp/before-audit. Then press Run audit.
+    - "Compare each finding with the server itself: sudo sshd -T | grep -E 'passwordauthentication|permitrootlogin', sudo ufw status, dpkg -s unattended-upgrades fail2ban, sudo ss -ltnup and apt-get -s dist-upgrade | grep -c '^Inst .*-security'. Expect every finding to agree with them, the ports listed with their processes, and no finding for anything they don't show."
+    - 'Expect the audit to have changed nothing: sudo find /etc /usr/local /root -newer /tmp/before-audit prints nothing.'
+    - "Press Fix on the finding that fail2ban isn't running. Expect the Provision tab with fail2ban ticked and the note that the audit's finding led there, and nothing planned. Plan and provision, then Run audit again: expect that finding gone."
+    - 'On the server, add a user in the sudo group with your key and a NOPASSWD line of its own in /etc/sudoers.d, and save it as a second Server. Run audit there: expect it listed among the sudo users with no finding for its own passwordless sudo, which every change set needs.'
+    - "Remove that NOPASSWD line, so its sudo asks for a password, and Run audit again. Expect it to say it couldn't read sshd's settings, the firewall, the sudo users and the ports' processes, and never Nothing found."
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-41
+  title: A MySQL backup timer on a real server dumps, keeps the newest, and is removed at its rung, with and without its dumps
+  steps:
+    - On an Ubuntu 24.04 server with mysql-server (root logs in by auth_socket, as Ubuntu installs it) and a database shop with a few rows, save it as a Server tagged staging whose login has passwordless sudo, and open its Backups tab.
+    - "Add a backup named nightly: MySQL, database shop, Daily at a time a few minutes from now in the server's time zone, keeping 2 dumps. Review changes: expect the unit, the timer and the script with no password or other credential in any of them, the folders /usr/local/lib/<exe> and /var/backups/<exe>/nightly, and the confirm rung. Apply it."
+    - "Expect systemctl list-timers to list <exe>-backup-nightly.timer and, once its time has passed, the tab to list one dump with its size and time, and its last run Succeeded. Expect sudo ls -la /var/backups/<exe>/nightly to show the folder root's with mode 0700 and the dump root's with 0600, and sudo zcat of the dump to be a mysqldump of shop."
+    - 'Press Run now three times, letting each dump finish. Expect each job to end at once, since the dump runs in the background, and the listing to keep only the newest 2 dumps.'
+    - 'Press Remove. Expect the confirm rung and the warning that the dumps stay. Apply it: expect the timer, the unit and the script gone, and the dumps still in /var/backups/<exe>/nightly.'
+    - 'Add nightly again with the same settings, then press Remove with dumps. Expect the destructive rung, which asks you to type, and after it /var/backups/<exe>/nightly gone.'
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-41
+  title: A backup is refused without socket or peer authentication, even with a password in /root/.my.cnf, and warns when the disk is low
+  steps:
+    - On the server of the check above, give MySQL's root@localhost a throwaway password (ALTER USER with IDENTIFIED WITH caching_sha2_password BY it), and put it in a /root/.my.cnf of mode 0600 under [client].
+    - "Add a backup of shop. Expect Review changes refused: MySQL's admin login needs a password, a timer never holds one, and a password in /root/.my.cnf doesn't count. Expect the throwaway password nowhere in the app's logs or data folder (grep -rlF, without printing it). Then put root back on auth_socket and remove /root/.my.cnf."
+    - "With PostgreSQL 16 instead (postgres logs in by peer authentication, as Ubuntu installs it), add a backup of a database. Expect it to plan, and its dump to run pg_dump as postgres. Change pg_hba.conf's local line for postgres to scram-sha-256 and reload PostgreSQL: expect the next plan refused, with the hint to let postgres log in by peer authentication."
+    - "On a throwaway server, fill the backup folder's disk until its free space is less than twice the last dump (sudo fallocate -l <size> /var/tmp/fill). Edit the backup and review it, then press Run now: expect the low-disk warning in both change sets. Remove /var/tmp/fill."
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-42
+  title: A heartbeat pings a real Healthchecks.io check on its timer and after a backup, with the /fail ping when the backup fails
+  steps:
+    - "On the server of DEPLOY-41's checks (Ubuntu 24.04, mysql-server with root on auth_socket, the database shop and the backup nightly installed), create two checks in a Healthchecks.io project: uptime with a 5-minute period, and nightly. Copy each check's ping URL (https://hc-ping.com/<uuid>) when you need it, and never paste it into a pull request or an issue."
+    - "Open the Server's Heartbeats tab and click Add a heartbeat. Name it uptime, paste uptime's URL, leave Ping every at 5 minutes and After backup at No backup, and press Review changes. Expect the change set to write <exe>-heartbeat-uptime.service and <exe>-heartbeat-uptime.timer, to say The server will reach hc-ping.com:443, and to show no part of the URL's path. Apply it at the confirm rung."
+    - "Within about 6 minutes, expect the uptime check on Healthchecks.io to go up, its pings coming from the server's address (never this computer's), and one every 5 minutes after that."
+    - 'Press Send a test ping on uptime. Expect the Run code rung, the job to succeed once curl has had its answer, and one more ping on the check at once.'
+    - "Add a heartbeat named nightly-hb with nightly's URL, Ping every set to Not on a schedule and After backup to nightly. Expect the change set to give nightly's service OnSuccess=<exe>-heartbeat-nightly-hb.service and OnFailure=<exe>-heartbeat-nightly-hb-fail.service, and to write the -fail unit, with no timer. Apply it: the Heartbeats tab says After backup nightly, and when it fails, and the Backups tab Pings heartbeat nightly-hb after each run."
+    - 'Press Run now on nightly. Once its Last run says Succeeded, expect a success ping on the nightly check.'
+    - "Break the backup: run sudo mysql -e 'DROP DATABASE shop' on the server, then press Run now on nightly again. Once its Last run says Failed, expect the nightly check to show a failure ping (the URL with /fail added) and go down. Create shop again, Run now once more, and expect the check up again."
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-42
+  title: A heartbeat's URL is never shown back, a URL changed after review is reviewed again, and Remove takes its files off the server
+  steps:
+    - "With the heartbeats of the check above, expect the Heartbeats tab to show •••• set · hc-ping.com for each, and Edit to show the URL field as •••• set with Replace URL, never the URL. Search the window (Cmd+F or Ctrl+F) for the first 8 characters of each check's uuid: expect no match, here, in the change sets or in the jobs on the Activity tab."
+    - "On the server, expect sudo ls -l /etc/<exe> to show heartbeat-uptime.conf, heartbeat-nightly-hb.conf and heartbeat-nightly-hb-fail.conf, each root's with mode 0600, and systemctl cat <exe>-heartbeat-uptime.service to name only the file (LoadCredential=), never the URL. Expect sudo journalctl -u '<exe>-heartbeat-*' to hold no part of either uuid (pipe it to grep -c, without printing the uuid)."
+    - "Search this computer's data folder and the app's logs for both uuids with grep -rlF, without printing them. Expect no match: the app keeps the URLs only encrypted."
+    - "Press Replace URL on uptime, paste nightly's URL, and press Review changes. Before applying, set the URL again from a second window (New window, in the command palette) on the same Server's Heartbeats tab (Replace URL, uptime's URL again, Review changes there, then Discard). Press Apply in the first window: expect These changes are out of date. Review them again before applying., Review again in place of Apply, and no approval box. Review again, then Apply: the pings carry on, now to uptime's own check."
+    - "Press Replace URL on uptime, paste nightly's URL, press Review changes, then Discard. Expect uptime's pings to keep arriving at its own check, since the server still has its URL, while this computer now holds nightly's URL though nothing was applied: a known limit until it is fixed (the docs' Known limits say so). Replace URL with uptime's URL again, and apply it."
+    - "Press Remove on uptime, and Apply at the confirm rung. Expect the timer, the service and /etc/<exe>/heartbeat-uptime.conf gone from the server, the check going down after its grace time, and uptime still listed as Not on the server yet with its host: this computer keeps its URL for an install later. Press Remove on nightly-hb: expect nightly's service rewritten without its OnSuccess= and OnFailure= lines, nightly-hb's two units and two .conf files gone, and the Backups tab no longer naming a heartbeat."
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-43
+  title: A push to GitHub deploys through the CI key, a cancelled workflow leaves no lock, and a public repository's Actions log stays masked
+  steps:
+    - "On an Ubuntu 24.04 server GitHub's runners reach over SSH directly (no jump host), link a Project's production environment to it, with a releases recipe on main whose repository the server already fetches (DEPLOY-19's deploy key), a shared .env holding DB_PASSWORD, and the recipe allowed. Use a throwaway private GitHub repository you can make public later."
+    - "Open the production target's CI tab: expect Not set up, and the note that CI deploys skip the release gate and its migration preview. Press Set up push-to-deploy…: expect the key's fingerprint, the CI secret <EXE>_DEPLOY_KEY, the note that the workflow names the Server's host, port and login, and Show the deploy script, Show the key line and Show the workflow, none of them holding a private key. Press Install key on its server and copy it, and type to confirm."
+    - 'On GitHub, add an environment named production (Settings → Environments) whose deployment branches allow main only, and paste the clipboard into its secret <EXE>_DEPLOY_KEY. Press Write workflow file: expect .github/workflows/<exe>-deploy-production.yml in the Project folder, and Up to date. Commit it and push to main.'
+    - "Expect the Actions run to succeed, the server's current release to be named after the pushed commit, and the target's Releases tab to list it deployed by ci. Push a commit to another branch: expect no workflow run and no deploy."
+    - 'Add a build step sleep 90 to the recipe, allow it, press Update… and copy the new key into the secret, then write the workflow file again and push it. While the run is in its build, cancel it on GitHub. Expect the deploy to finish on the server anyway, its lock folder (<path>/.<exe>/lock) gone within two minutes, and a deploy from the Deploy button then to start, not refused as locked.'
+    - "Make the repository public, push a commit, and open the run's log in a private browser window that isn't signed in to GitHub. Expect the deploy's output with DB_PASSWORD's value shown as ****, no private key anywhere, and the server's host, port and login in the workflow file, as the CI tab said. Make the repository private again."
+    - "Press Revoke… and confirm. Expect Not set up, the key's line gone from the deploy user's ~/.ssh/authorized_keys and the deploy script gone from ~/.<exe>/ci, and the next push's workflow to fail at ssh with Permission denied, deploying nothing. Delete the secret on GitHub."
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-43
+  title: The CI key leaves the clipboard after 60 seconds and when the app quits, and clipboard history may keep it
+  steps:
+    - "On the target of the check above, press Rotate key…, then Replace key on its server and copy it: expect a confirm that says CI fails until its secret is updated. Confirm it, and type to confirm. Paste into a text editor at once: expect an OpenSSH private key, and never the key anywhere in the app's window. Expect the result to name the CI secret and the key's fingerprint, and say the key stays on the clipboard for 60 seconds."
+    - 'Wait 60 seconds and paste again: expect nothing. Rotate again, copy some other text within the 60 seconds, wait, and paste: expect your text, which the app leaves as it is.'
+    - 'Rotate again and quit the app within the 60 seconds (Cmd+Q, or Exit on Windows). Paste: expect nothing.'
+    - "macOS: with a clipboard manager running (such as Maccy), or Universal Clipboard to another device signed in to the same Apple Account, rotate once more. Record whether the manager's history or the other device kept the key after the 60 seconds, as the CI tab warns it may. Clear the manager's history."
+    - "Windows: turn on clipboard history (Win+V), rotate once more, and record whether Win+V still lists the key after the 60 seconds, as the docs' Known limits say it may. Clear it. Then revoke the key, and delete the CI secret on GitHub."
+  verified: not yet walked
+  version: none
+  os: [macOS, Windows]
+- id: REVIEW-7
+  title: A sign-off from Airlock satisfies a protected branch on real GitHub, goes stale on a push, and a token posts a status
+  steps:
+    - "On a sandbox repository with the GitHub App installed, protect main with a ruleset or classic protection: one required approving review, the required check QA, and stale approvals dismissed on push. Build Kestrel with the App's client ID in packages/brand/brand.json (github.appClientId)."
+    - Sign in to GitHub in Kestrel with the device flow (Settings → Accounts). From a second GitHub account, open a pull request against main.
+    - 'In Airlock, open the pull request, start a session, test it at a URL, pass every step and post Approve. On GitHub, expect the pull request to become mergeable, the QA check run to show under the App, and the summary comment to be yours "via" the App.'
+    - 'From the second account, push a commit to the pull request. Expect GitHub to dismiss the approval and Airlock to show the banner "1 new commit since you tested …" with Update and Start over.'
+    - "Sign out, sign in with a classic personal access token (Use a token instead), and sign the pull request off again: expect a commit status named QA, not a check run, and the finish dialog's warning that a token posts a status."
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: REVIEW-9
+  title: Withdraw the QA check after a retarget blocks the merge on real GitHub
+  steps:
+    - 'On the REVIEW-7 sandbox, add a branch release and protect it as main is (one approval, the required check QA). Open a pull request against release from the second account, and approve it from Airlock with the device-flow sign-in: expect it to be mergeable.'
+    - 'On GitHub, change the pull request''s base to main. In Airlock, refresh: expect the banner "This pull request now targets main. You tested it against release." with Update and Withdraw the QA check…, and Approve disabled in the finish dialog.'
+    - 'Press Withdraw the QA check…, read the preview (one failing QA record, "Base changed: test again"), and press Withdraw. On GitHub, expect the newest QA check run on the head to be a failure, and the merge box to say the required check failed: the merge is blocked.'
+    - 'Repeat with a classic token sign-in, where Withdraw posts a failing QA commit status: expect the same block. This proves that a failure posted with a user token replaces the success for a required check (review Phase 2 plan Q14, fact 3).'
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: REVIEW-13
+  title: Preflight reads classic protection and rulesets with the App's read permissions, and GitHub imports the recommended ruleset
+  steps:
+    - 'On the REVIEW-7 sandbox, protect main with classic branch protection only (required check QA from the App, no required review). Sign in to Kestrel with the device flow and open a pull request against main in Airlock: expect the warning "main doesn''t require an approving review", and no warning that QA isn''t required. This proves GET /repos/{owner}/{repo}/branches/main returns its protection to the App''s read permissions (Q14, fact 2).'
+    - 'Remove the classic protection and add a ruleset on main with the same rules. Open the pull request again: expect the same warnings, read from GET /repos/{owner}/{repo}/rules/branches/main. With neither, expect "… doesn''t require the QA check on main: your sign-off is a record only."'
+    - 'Require QA from the App in the ruleset and sign in with a classic token instead: expect "main requires QA from a GitHub App: a token posts a commit status, which won''t count".'
+    - 'As a repository admin, open Recommended branch rules… from the preflight banner, press Copy, and save the text as a .json file. On GitHub, open Settings → Rules → Rulesets → New ruleset → Import a ruleset and choose the file: expect GitHub to accept it with one required approval, stale approvals dismissed and the check QA required (Q14, fact 4). Open rules on GitHub opens that page in the browser.'
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: REVIEW-15
+  title: The deploy gate counts only the App's own QA check runs, matched by app.client_id
+  steps:
+    - 'On the REVIEW-7 sandbox, add a GitHub Actions workflow with a job named QA that always succeeds, so each commit gets a QA check run from GitHub Actions as well as any from the App.'
+    - 'Open a pull request from the second account and let the workflow pass on its head, without signing it off in Airlock. In a Project whose review.repository is the sandbox, open the sign-off for the head (Open in Airlock from Outpost''s plan row, or a kestrel://review/approvalFor link): expect "Not signed off", not Approved. The Actions check run has another app.client_id (Q14, fact 1).'
+    - "Approve the pull request from Airlock with the device-flow sign-in, and look again: expect Approved, with the App's QA check run and your review as the approval."
+    - 'With review.gates set to required for production in the project file, plan a deploy of that commit in Outpost: expect its Release gates row to say Approved. Push a commit and plan its deploy: expect Stale, with "Why deploy without the sign-off?" and the typed confirmation before it deploys.'
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: REVIEW-18
+  title: 'A page that logs 50 MB console lines in a loop leaves Kestrel responsive and its memory bounded'
+  steps:
+    - 'Serve the hostile fixture page on loopback: in apps/desktop/test/fixtures/hostile-site, run python3 -m http.server 8790 --bind 127.0.0.1. In Airlock, open a pull request, start a session, test it at http://127.0.0.1:8790/ and click Open in review window.'
+    - 'Open Activity Monitor (Task Manager on Windows) and note the memory of Kestrel and of its helper processes.'
+    - 'In the review window, click 50 MB console lines in a loop (it logs 20 lines of 50 MB), three times, a few seconds apart.'
+    - "Expect the app window to stay responsive throughout: the strip's buttons, the checklist and the sidebar answer at once. Expect the main process's memory to rise while the page logs and fall back within a minute or so, ending within about 100 MB of where it started (the security review of #371, fix 3: a cut field no longer keeps its original)."
+    - "Click Capture, open the capture and its Console tab: expect each line cut to 2,000 characters, at most 500 entries kept, and a count of the earlier entries that weren't kept."
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: REVIEW-18
+  title: "DNS prefetch, WebTransport and QUIC don't get around the review window's proxy"
+  steps:
+    - "Serve the hostile fixture page on loopback: in apps/desktop/test/fixtures/hostile-site, run python3 -m http.server 8790 --bind 127.0.0.1. In Airlock, open a pull request, start a session, test it at http://127.0.0.1:8790/ and click Open in review window. Allow nothing beyond the page's own origin."
+    - "Watch the system's DNS queries with sudo tcpdump -i any -n port 53 (on Linux, or resolvectl monitor)."
+    - 'In the review window''s DevTools (F12), run document.head.insertAdjacentHTML(''beforeend'', ''<link rel="dns-prefetch" href="//prefetch-check-1.example.org">'').'
+    - 'Expect no query for prefetch-check-1.example.org. If one appears, record it and the Kestrel version: Chromium looked the name up but opened no connection, which the plan accepts (§3.1.4).'
+    - "Allow cloudflare-quic.com for the window (Blocked, Allow for this window), then in DevTools run fetch('https://cloudflare-quic.com/') and new WebTransport('https://cloudflare-quic.com/'). With sudo tcpdump -i any -n udp port 443 running, expect no UDP to port 443 from Kestrel: the fetch goes over TCP through the proxy, and WebTransport fails."
+  verified: not yet walked
+  version: none
+  os: [macOS, Linux]
+- id: REVIEW-18
+  title: "Plain ws:// to an allowed host is stopped by main's request filter"
+  steps:
+    - 'Serve the hostile fixture page on loopback: in apps/desktop/test/fixtures/hostile-site, run python3 -m http.server 8790 --bind 127.0.0.1. In Airlock, open a pull request, start a session, test it at http://127.0.0.1:8790/ and click Open in review window.'
+    - "Allow example.org for the window: in DevTools run fetch('https://example.org/'), then Blocked, Allow for this window."
+    - "In DevTools, run new WebSocket('ws://example.org/'). Expect it to fail at once, example.org:80 to appear under Blocked, and nothing to reach port 80. Chromium would send it to the proxy as CONNECT example.org:80, which only main's filter stops (the security review of #371, notes for PR 13)."
+    - "With nc -l 8791 listening, run new WebSocket('ws://127.0.0.1:8791/'): expect it to fail, 127.0.0.1:8791 under Blocked, and nc to see no connection."
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: REVIEW-18
+  title: 'A real Laravel branch site in the review window loads its assets and Vite build, and an analytics host is blocked'
+  steps:
+    - 'With Orbit, run a Laravel pull request locally (Run locally in Airlock), on a project whose pages load a Vite build and an analytics script such as Google Tag Manager.'
+    - "Click Open in review window. Expect the page to render with its CSS, JavaScript and images, and the site's DevTools console (F12) to show no failed asset."
+    - 'Expect the analytics host, such as www.googletagmanager.com:443, under Blocked. Click Allow for this window on it, then Reload: expect it to load.'
+    - 'Capture a step: expect the badge to count the console and network entries, the Network tab to mark the analytics request blocked, and no cookie, and no header but content-type, anywhere in the capture.'
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: REVIEW-20
+  title: 'The mock-up overlay lines up on a Retina and on a non-Retina display'
+  steps:
+    - "Run a site in the review window, start a session in Design mode, and take a screenshot of the page at the window's width."
+    - 'On a Retina (2x) display, click Overlay a mock-up… and pick that screenshot. At 50% opacity, expect the overlay to sit exactly on the page, with no doubled text or edges.'
+    - 'Nudge it with the arrow keys and Shift+arrow keys: expect 1 and 10 pixels a step. Scroll the page with Follow the page on: expect the overlay to stay aligned; with it off, expect it to stay put.'
+    - "Move the review window to a non-Retina (1x) display, or change the display's scaling, and repeat: expect the same alignment. Resize the review window: expect the overlay to keep covering the site only, never the strip or another app."
+    - 'Click and scroll through the overlay: expect both to reach the site. Click Remove: expect the overlay to go.'
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: REVIEW-22
+  title: "Register Kestrel's GitLab.com OAuth application (the maintainer, Q11)"
+  steps:
+    - 'On gitlab.com, add an OAuth application named Kestrel: not confidential, the api scope only, with the device authorization grant allowed.'
+    - 'Put its Application ID in packages/brand/brand.json as gitlab.appClientId, and build Kestrel.'
+    - 'In Settings → Accounts, click Sign in to GitLab, then Sign in with a code: expect the dialog to ask for no client ID, GitLab''s device page to name Kestrel''s application, and "Signed in to gitlab.com as @you" once you approve.'
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: REVIEW-22
+  title: "Real GitLab.com: the device grant, Approve, a protected branch's approval rule satisfied, and Request changes withdrawing an approval"
+  steps:
+    - 'On a GitLab.com sandbox project (Premium or an Ultimate trial, for approval rules), protect main with an approval rule needing one approval from Developers, and add an external status check named QA. Open a merge request from a second account.'
+    - 'Sign in to GitLab in Kestrel with a code (the registered application, or a custom client ID). In Airlock, choose the project by its gitlab.com/group/project address, open the merge request, start a session, pass every step and post Approve.'
+    - 'On GitLab, expect your approval on the merge request, the approval rule satisfied, one note from you with the sign-off, a commit status named QA on the tested commit, and the external status check passed. Expect the merge request to become mergeable.'
+    - 'Post Request changes from Airlock on the same commit: expect your approval withdrawn, the QA status failed, a new note, and the merge request no longer mergeable.'
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: REVIEW-22
+  title: 'The GitLab facts the build relies on (Q20)'
+  steps:
+    - '(1) The device authorization grant works on gitlab.com. On a self-managed instance, note the first version where it works.'
+    - "(2) A public client refreshes with client_id alone, and the refresh token rotates: stay signed in for more than two hours while using Airlock, and expect it to stay signed in, with one authorization listed under GitLab's Settings → Applications."
+    - '(3) Approve with a sha answers 409 when the head moved: approve from Airlock, push from the second account, then post Approve again without Update, and expect the finish dialog to say the merge request moved on, with nothing approved on the new head.'
+    - '(4) Whether a REST call sets GitLab''s own "request changes" state: after Request changes from Airlock, record whether the merge request shows Changes requested.'
+    - '(5) Which role may respond to an external status check: as a Developer, expect the response accepted; as a Reporter, expect it refused, and Airlock to say so.'
+    - "(6) The commit status description's length limit: post a sign-off from a checklist with many steps, and expect the status to post with its description cut to fit."
+    - '(7) protected_branches and approvals are readable by a Developer: as a Developer, open a merge request in Airlock and expect its preflight to read the approval rules, not answer unknown.'
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: REVIEW-22
+  title: 'GitLab answers as the security review of #358 expects'
+  steps:
+    - "Approve a merge request in GitLab's own UI, then post Approve from Airlock on the same commit: expect Airlock not to sign you out (GitLab answers 401 to a second approve), and the approval to be recorded as already there."
+    - "Approve from Airlock, push a commit from the second account, then post Approve again without Update: expect a 409, the finish dialog's message that the merge request moved, and no approval on the new head."
+    - "On a project with a project access token (a bot) that comments on merge requests, check that GitLab's approvals and members/all answers carry no bot flag, and that Airlock never counts the bot's note or approval."
+    - "As a Maintainer, edit another user's note on a merge request: expect GitLab to allow it, and Airlock's preflight to say kept approvals are trusted less."
+    - "Post a passing sign-off (QA success), then a failing one on the same commit: expect the status to go from success to failed, and Outpost's gate to read it as changes requested."
+    - "Merge one merge request with squash and one with fast-forward: for each merged commit, expect GET /projects/:id/repository/commits/:sha/merge_requests to name the merge request, and Outpost's gate to find it."
+    - "On a GitLab Free project: expect Airlock's Approve to post the approval, the note and the status, and preflight to say approval rules aren't available."
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: SITES-2
+  title: Every PHP and Node is listed with its version, the best match serves, and a wrapper never does
+  steps:
+    - 'On a Mac with Homebrew''s php and a php@8.3 keg (or MacPorts'' php83), Node, and a PHP wrapper that runs PHP in a container (such as Lerd''s ~/.local/share/lerd/bin/php) on PATH, add a Laravel site in Orbit whose composer.json requires "php": "^8.3" and whose .nvmrc names the installed Node''s major version.'
+    - 'Open the site''s Settings tab: expect every PHP found listed with its version, source and binary, and the wrapper shown disabled with "runs PHP in a container; can''t serve here".'
+    - 'Expect the PHP that best matches ^8.3 to be chosen, and Overview → Checks to show "PHP 8.3.x matches ^8.3" and a Node line that matches the .nvmrc.'
+    - "Start the site: expect it to serve, and its process's PHP (php -v, or a phpinfo() page) to be the chosen one, never the wrapper."
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: SITES-6
+  title: "A site's checks: folder, PHP, vendor/, node_modules/, .env, the local database port and each port"
+  steps:
+    - In Orbit, add a Laravel site that has vendor/, node_modules/ and a .env with DB_CONNECTION=mysql, DB_HOST=127.0.0.1 and DB_PORT=3306, with MySQL running on that port.
+    - 'Open Overview → Checks: expect "Folder found", a PHP line that matches composer.json''s constraint, "vendor/ installed", "node_modules/ installed", ".env present", "MySQL on 127.0.0.1:3306" and a Port line for each process.'
+    - 'Stop MySQL, delete vendor/ and rename .env, then open the site again: expect "Nothing answers for MySQL on 127.0.0.1:3306", "vendor/ is missing." and ".env is missing."'
+    - "Put the files back. With another program on the web process's preferred port (python3 -m http.server 8200, say), start the site: expect it to serve on the next free port, and its Port line to say the port moved."
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: SITES-7
+  title: A Project's sites come first, and the Project overview's site link opens the site
+  steps:
+    - 'Open a Project that has no site in Kestrel, then open Orbit: expect the sidebar to show "This project" ("No site yet") first, then "Other sites", with other folders'' sites still listed.'
+    - 'In the empty state, click "Add … as a site" (named after the Project): expect Add site pre-filled with the Project''s folder, and nothing added until you press Add site.'
+    - 'Add it: expect it under "This project", and the Project overview to show it as the Project''s site in its Local environment.'
+    - "From the Project overview, open the site's link: expect Orbit to open on that site's view."
+    - 'Remove the site in its Settings tab: expect its link to go from the Project overview too.'
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: SITES-10
+  title: Who resolves *.localhost names to loopback on each OS, and the router answers on both loopback addresses
+  steps:
+    - 'Ask the system resolver (getaddrinfo, which PHP''s own HTTP calls and most CLI tools use) for a few *.localhost names: node -e "for (const n of [''resolver-check.localhost'', ''shop.localhost'', ''feature.shop.localhost'']) require(''node:dns'').lookup(n, { all: true }, (e, a) => console.log(n, e ? e.code : a))".'
+    - 'Check that nothing on the machine was set up to do it: no /etc/resolver/localhost (macOS), no *.localhost line in the hosts file, and on Linux whether systemd-resolved (resolvectl status) or nss-myhostname (grep myhostname /etc/nsswitch.conf) is in use.'
+    - 'Expected, and recorded here when walked: macOS 26.6 answers ::1 and 127.0.0.1 for every *.localhost name with nothing set up (walked 2026-10-23). Windows usually answers only for localhost itself. Linux answers with systemd-resolved or nss-myhostname, otherwise not. Windows and Linux are not walked yet.'
+    - 'Check that curl resolves the name itself: curl -4 and curl -6 to http://shop.localhost:<port>/ reach 127.0.0.1 and ::1.'
+    - 'Add a site called shop in Orbit and start it: the router starts with it, on the Router port in Settings → Orbit (8180 out of the box). Expect curl -4 and curl -6 to http://shop.localhost:8180/ to reach the site, with X-Forwarded-For 127.0.0.1 and ::1, other.localhost to get 404, and curl -x http://127.0.0.1:8180 http://example.com/ to get 400.'
+  verified: 2026-10-23
+  version: 0.0.0 (3348339e)
+  os: [macOS]
+- id: SITES-12
+  title: "Compose and Sail services start on loopback with the user's own container runtime, and the services Orbit adds stay outside the repository"
+  steps:
+    - 'With Docker Desktop, OrbStack or Colima running, add a Laravel Sail project (its compose.yaml with mysql, redis, mailpit and the laravel.test app service) in Orbit and open its Services tab. Expect the runtime line to name Docker and its Compose version, "From the project''s compose.yaml", "Laravel Sail: only its services start, and the app runs here.", and mysql, redis and mailpit listed, never laravel.test.'
+    - 'Press Start all: docker compose ps shows the three services up and no app container, and lsof -nP -iTCP -sTCP:LISTEN (netstat -ano on Windows) shows each published port on 127.0.0.1 only. Logs on mysql shows its latest lines, read once.'
+    - 'With a Compose older than 2.24.4: Start lists the ports under "Other computers could reach these ports" and waits. Cancel starts nothing; Start anyway starts them.'
+    - 'Start redis yourself first (docker compose up -d redis), then Start all, then quit Kestrel with Stop sites when Kestrel quits on: the services Kestrel started stop, and redis keeps running.'
+    - "In a Laravel folder with no compose file, press Add services… and pick MySQL 8.4 and Redis 8. Expect a Confirm box (Provision), then the .env lines with Copy the lines. git status in the project stays clean, the compose file is in Kestrel's data folder (sites/<site id>/compose/), and the services listen on 127.0.0.1 from 3306 and 6379 up, MySQL's root with no password."
+    - 'With Podman only (podman compose), repeat Start all. On Windows (Docker Desktop) and Linux (Docker Engine, then Podman), repeat steps 1, 2 and 5.'
+  verified: not yet walked
+  version: none
+  os: [macOS, Windows, Linux]
+- id: SITES-13
+  title: "The health ladder marks the first failing check with its one fix, and the Laravel log follows the app's own log"
+  steps:
+    - 'In Orbit, add a Laravel site with no vendor/, no node_modules/, a .env.example and no .env. Open Overview → Checks: the vendor/ check is marked first, with Run composer install, and no other check offers a button.'
+    - 'Press Run composer install: it runs as a task the Logs tab follows (composer install), and the ladder moves on to node_modules/ with Install packages, then to .env with Create .env and its key.'
+    - "Press Create .env and its key: after its approval, .env appears with the example's content and mode 0600 (ls -l), then php artisan key:generate runs on it as a task the Logs tab follows, and the APP_KEY check is ok. Empty APP_KEY in that .env by hand: the APP_KEY check offers Copy the command (php artisan key:generate), and Orbit runs nothing on a .env it didn't just create, nor overwrites one."
+    - "Press Check migrations: the Migrations check shows how many are pending, and nothing of migrate:status's output appears in Orbit or its logs."
+    - 'Logs → Laravel log follows storage/logs/laravel.log (or the newest laravel-YYYY-MM-DD.log) as the app writes, with no Clear. Rotate it (mv laravel.log laravel.log.1, then log again): the view starts again from the new file.'
+    - 'Windows: make .env.example a link (mklink .env.example C:\Windows\win.ini, as administrator), then a folder: Create .env and its key refuses both, writes nothing and runs nothing. Add a site whose folder is under \\wsl$\: the folder''s disk check warns and changes nothing.'
+    - "Windows, and Linux without systemd-resolved or nss-myhostname: the .localhost names check warns that Safari and command-line tools can't open the names, and Open in browser opens the direct 127.0.0.1 address."
+  verified: not yet walked
+  version: none
+  os: [macOS, Windows, Linux]
+- id: SITES-14
+  title: "Home shows the running sites, the palette verbs act on the environment's site, and the hand-offs open the other applets"
+  steps:
+    - "Start a site linked to a Project's Local environment, then open Home: a Sites section after Servers shows it with its state and address, Open in browser and Stop, and All sites. Stop every site: the section goes."
+    - 'With that environment chosen in the title bar, open the command palette from another applet. start site starts the site and shows it; open site opens it in the browser; run branch feature opens Run branch pre-filled with feature, and nothing runs until you press Run.'
+    - "In the site's view, Open the site's database opens the environment's connection in Nebula, and for a branch site with its own database, that database. Tinker in the site opens a Comet scratchpad that runs in the site's folder with its PHP (check getcwd() and PHP_VERSION). Show the branch site's runs on the timeline opens the Project's timeline."
+    - "Remove the environment's Nebula connection: Open the site's database is hidden, not broken."
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: SITES-15
+  title: 'Managed PHP and Node download only after their confirmation, are checked, run on each OS, and leave nothing behind'
+  steps:
+    - 'On a computer with no PHP (Windows 11, or Ubuntu 24.04 without php), open Orbit''s Runtimes: PHP 8.2 to 8.5 and Node.js 22 and 24 are listed with their size, host and licence. Press Install on PHP 8.4: "Download PHP 8.4.x?" names them, and Cancel downloads nothing (Kestrel''s runtimes folder stays empty).'
+    - 'Press Download: the row shows Downloading, Checking the download, Unpacking and Trying it out, then Installed with its size on disk. The only connections were to the host shown (dl.static-php.dev, or nodejs.org for Node).'
+    - 'Add a Laravel site whose composer.json requires php ^8.4, with PHP on Automatic: the header shows PHP 8.4.x (Kestrel), and the site serves. Comet lists the same PHP and runs a scratchpad with it.'
+    - 'On a computer with no PHP, the PHP check offers Get PHP 8.4.x, and its confirmation names exactly that build. A site whose PHP was picked by hand gets no offer.'
+    - "Repeat for Node.js 24 with a Node site whose .nvmrc says 24, through the Node check's Get Node."
+    - 'Windows: Get-AuthenticodeSignature on the installed node.exe says Valid, signed by OpenJS Foundation, which the install checked.'
+    - 'Remove while a site uses it: refused, with In use. Windows: keep a php.exe of that version running outside Orbit (php -a in a terminal), stop the site and press Remove. It fails cleanly or finishes, never leaving half a folder, and the next start of Kestrel clears what was left.'
+    - "Pull the network in the middle of a download: within about 60 seconds the row says the download stopped, and nothing is left in the runtimes folder's .partial after the next start."
+    - "Maintainer, once gpg is installed: check Node's SHASUMS256.txt for the pinned versions with a temporary GNUPGHOME (never your own keyring), and record the result here."
+  verified: not yet walked
+  version: none
+  os: [macOS, Windows, Linux]
+- id: SITES-16
+  title: The .test responder answers only .test names with loopback; .test names, trusting the local CA and ports 80 and 443 each ask at most once, do only what the preview showed, and Undo removes only Orbit's own; the router serves HTTPS with the leaves it is given
+  steps:
+    - 'With .test names on in Orbit (macOS, or Linux with systemd-resolved), its responder listens on 127.0.0.1, port 15353.'
+    - 'Ask it directly: dig @127.0.0.1 -p 15353 shop.test A gives 127.0.0.1; dig ... shop.test AAAA gives NOERROR with no answer; dig ... example.com A gives REFUSED, with no recursion available (no "ra" flag). lsof -nP -iUDP:15353 (macOS, Linux) or netstat -ano -p udp (Windows) shows it bound to 127.0.0.1 only.'
+    - 'macOS: with /etc/resolver/test holding nameserver 127.0.0.1 and port 15353 dscacheutil -q host -a name shop.test answers 127.0.0.1, and so does Safari for http://shop.test:<router port>/.'
+    - "Linux with systemd-resolved: with a drop-in holding DNS=127.0.0.1:15353 and Domains=~test, resolvectl query shop.test answers 127.0.0.1, and resolvectl query example.com still answers through the link's own DNS. Record whether it does; if not, Linux uses the hosts method (plan §3.2.2)."
+    - 'HTTPS: start the router with an HTTPS port, a route for shop.test and a leaf for shop.test from a throwaway CA (packages/egress/test/tls-certs.ts makes both). curl --cacert ca.pem https://shop.test:<https port>/ --resolve shop.test:<https port>:127.0.0.1 reaches the site with X-Forwarded-Proto https; other.test fails the handshake; -H "Host: blog.test:<https port>" gets 421.'
+    - 'In Orbit, System integration, press Preview on .test names. The steps list the exact file, its content and any command, and the same steps run when you press Turn on. Kestrel asks for confirmation at least, even on local.'
+    - 'macOS: Turn on gives one macOS password prompt (Kestrel never asks for the password). /etc/resolver/test then holds the comment, nameserver 127.0.0.1 and port 15353; dscacheutil -q host -a name shop.test answers 127.0.0.1, and the site opens at http://shop.test:<router port>/. Cancel the prompt once: nothing changes and the row stays off.'
+    - 'Linux with systemd-resolved: Turn on gives one polkit prompt. /etc/systemd/resolved.conf.d/60-kestrel-test.conf exists, systemd-resolved restarted, resolvectl query shop.test answers 127.0.0.1 and resolvectl query example.com still resolves. Without pkexec or a polkit agent, the preview shows the script: run it with sudo, then press Check, and the row turns on.'
+    - 'Windows, and Linux without systemd-resolved: Turn on gives one UAC (or polkit) prompt, and the hosts file gains a block between "# BEGIN Kestrel sites" and "# END Kestrel sites" with one 127.0.0.1 line per main site; every other line and the line endings (CRLF on Windows) are unchanged. Add a site: it shows it is not in the hosts file yet, and nothing prompts until you press Update hosts file.'
+    - 'Undo on each OS: one prompt, then the file (or the block) is gone and nothing else changed. Edit the resolver file (or the block) by hand first: the row shows drifted, and Undo leaves your edit in place.'
+    - "Another tool's resolver file (Valet, Herd or Lerd ship /etc/resolver/test): Preview refuses it and names the file, and nothing is written. A file that already says nameserver 127.0.0.1 and port 15353 is used as it is, with no steps, and Undo leaves it."
+    - 'In Orbit, System integration, press Preview on HTTPS. The steps list the root certificate as text, its SHA-256 fingerprint, and every command with its arguments; the same steps run when you press Turn on. Kestrel asks for confirmation at least, even on local.'
+    - 'macOS: Turn on asks nothing as administrator; macOS''s own dialog asks to change your certificate trust settings. Keychain Access then shows "Kestrel sites CA" in the login keychain (not System), marked as trusted for this account. Safari, Chrome and curl (without --cacert) open https://shop.test:<https port>/ as secure. Confirm Safari and Keychain accept the leaf with an empty subject and the CA''s name constraints: the certificate viewer shows no error.'
+    - "Windows: Turn on shows Windows' own security warning to install the certificate for the current user, and no UAC prompt. certmgr.msc lists it under Trusted Root Certification Authorities, Current User, and not under Local Computer. Edge and Chrome open https://shop.test:<https port>/ as secure."
+    - "Windows: the HTTPS preview's SHA-1 matches the thumbprint in Windows' security warning, and certmgr.msc shows the CA's Intended Purposes as Server Authentication only (#382), so it can't sign code or mail."
+    - "Linux without certutil: the HTTPS row says no browser's own database took the certificate, naming libnss3-tools and nss-tools. Install it, open Firefox once, then Undo and turn HTTPS on again: Firefox's profile lists the CA, and Firefox opens the site as secure."
+    - 'Linux: Turn on gives one polkit prompt. The anchor appears as kestrel-sites.crt (Debian, Ubuntu) or kestrel-sites.pem (Fedora, openSUSE, Arch) in the distribution''s anchors folder, owned by root, and curl https://shop.test:<https port>/ succeeds without --cacert. With certutil installed (libnss3-tools or nss-tools), certutil -d sql:$HOME/.pki/nssdb -L and the same for each Firefox profile list "Kestrel sites CA", added as you, not root; Firefox and Chromium open the site as secure. Without certutil, the change says the NSS databases were skipped. Record which distribution you walked.'
+    - 'Cancel the prompt once on each OS: nothing changes and the row stays off. On macOS, Keychain Access then lists no Kestrel certificate at all, trusted or not. On Windows, the row says the prompt was cancelled, not that it failed; the warning appears even though certutil runs hidden.'
+    - "Undo on each OS: the trust is gone (Keychain Access, certmgr.msc, the anchor file and each NSS database no longer list it), the CA is destroyed, and the site's HTTPS stops working until HTTPS is turned on again, which makes a new CA with a new fingerprint. Remove the Linux anchor by hand before Undo once: the row shows drifted, and Undo leaves the system store alone."
+    - 'macOS: Keychain Access shows the certificate trusted for SSL only (Get Info, Trust: "Secure Sockets Layer (SSL)" Always Trust, every other policy unset), and Safari opens the site as secure.'
+    - 'Undo after removing the certificate by hand first (Keychain Access, certmgr.msc, or certutil -D on Linux for one NSS database): Undo still ends, removes what is left, and destroys the CA. NSS lists the CA as "Kestrel sites CA" followed by the first 16 characters of its fingerprint.'
+    - "Linux: run Firefox once with sudo so its profile's cert9.db belongs to root, then Turn on. The row shows on, with a problem; the anchor is recorded, and Undo removes it and the CA from the other databases."
+    - 'Linux: note cat /proc/sys/net/ipv4/ip_unprivileged_port_start (usually 1024). Press Preview on ports 80 and 443: it says every program on the computer may then bind ports 80 and up, and lists /etc/sysctl.d/60-kestrel-sites-ports.conf and sysctl -w net.ipv4.ip_unprivileged_port_start=80. Turn on gives one polkit prompt; the value becomes 80 and stays 80 after a reboot.'
+    - 'Linux: the router moves to ports 80 and 443, and http://shop.test/ and https://shop.test/ open with no port in the URL. Undo gives one prompt, removes the drop-in, and the value goes back to the one you noted; the router goes back to 8180 and 8443.'
+    - 'Linux without pkexec: run the previewed script with sudo, then quit Kestrel before pressing Check. Start it again and preview ports 80 and 443: the preview adopts the drop-in, which names the value before ("# Undo restores 1024"); Check turns the row on, and Undo puts that value back and removes the drop-in.'
+    - 'macOS and Windows: there is no prompt. The toggle moves the router to ports 80 and 443, and http://shop.test/ opens with no port. With another program already listening on port 80 (python3 -m http.server 80 on macOS), the toggle refuses and says the port is busy, and the router stays on 8180 and 8443. Turning it off moves the router back.'
+  verified: not yet walked
+  version: none
+  os: [macOS, Linux, Windows]
+- id: SITES-17
+  title: 'Native services run on 127.0.0.1 only with no password, on each OS where a build exists, and Remove deletes data only with the id typed'
+  steps:
+    - "macOS (Apple silicon, macOS 15 or later): in Orbit's Native services, install and start PostgreSQL 18, MySQL 8.4 and Mailpit. MariaDB 11.8 and Valkey (Redis) show No build here, with the Compose hint."
+    - "Windows 11: install and start PostgreSQL 18, MySQL 8.4, MariaDB 11.8 and Mailpit; Valkey shows No build here. Linux (Ubuntu 24.04, x64): all five. On Ubuntu 24.04 without libaio1t64, MySQL's install names the library it needs."
+    - "Each running service listens on 127.0.0.1 only (lsof -nP -iTCP -sTCP:LISTEN, or netstat -ano on Windows), and MySQL's X plugin port 33060 isn't open. PostgreSQL's pg_hba.conf (in Kestrel's data folder, sites/services/postgres-18/data) holds only the 127.0.0.1/32 and ::1/128 lines and, except on Windows, local; on Windows no Unix socket is made."
+    - "Copy .env lines into a Laravel site's .env, create its database through Open in database (Nebula's quick connect, with no password), and migrate: the site works. Stop the service, then start the site: the service starts first."
+    - "Mailpit: send a mail from the site (Mail::raw in php artisan tinker) and see the unread count. Open mail opens Mailpit's page at http://127.0.0.1:<port>/ in the browser."
+    - 'Windows: MariaDB sets up an empty data folder. A C:\my.ini with a bad option doesn''t stop MySQL or MariaDB from starting: they read only Kestrel''s own option file.'
+    - 'Linux: valkey-cli -p <port> CONFIG SET bind 0.0.0.0, and ACL SETUSER, both answer NOPERM.'
+    - "Quit Kestrel with Stop sites when Kestrel quits on: the services started in this session stop. Kill Kestrel's core instead: on the next start, the services still running show as running, and nothing else is killed."
+    - "Remove without Delete its data too: the service goes and its data folder stays, and installing and starting it again brings the databases back. With Delete its data too, Remove and delete data stays disabled until the id (postgres-18) is typed, and Cancel changes nothing; after it, the data folder and the service's short run folder are gone."
+    - "Maintainer: check the MySQL pins' .asc signatures with Oracle's key in a temporary GNUPGHOME, and whether mysqld.exe is Authenticode-signed (if it is, the manifest gets its signer). Record both here."
+  verified: not yet walked
+  version: none
+  os: [macOS, Windows, Linux]
+- id: SITES-18
+  title: A share reaches the site from another device only with its key, and ends on time, with its site, or with Orbit
+  steps:
+    - 'LAN: share a running site on your Wi-Fi address for 15 minutes. Open the QR code on a phone on the same network: the site loads, and the address bar loses ?share-key= after the first load. Open the plain URL (no key) in a private window: a "This link needs its share key" page, with nothing of the request in it.'
+    - "Without cloudflared on PATH, the Share dialog's Cloudflare choice says cloudflared wasn't found, and how to install it. Install it (brew install cloudflared, or Cloudflare's download on PATH) and open the dialog again."
+    - 'Cloudflare quick tunnel: share for 15 minutes and open the trycloudflare.com URL from a phone on mobile data. The site loads over https; with a Laravel site, links stay https (the trustProxies check is ok, or warns with the line to add). Run lsof -nP -i | grep cloudflared: it connects out, and the share listener is on 127.0.0.1 only.'
+    - 'ngrok (your own install, with its token set in Orbit): ps -E -p <pid> (macOS) or tr \0 \n < /proc/<pid>/environ (Linux) shows NGROK_AUTHTOKEN, and ps -o args -p <pid> shows no token. ngrok''s local inspector (127.0.0.1:4040) is not listening.'
+    - 'Hot reload: with Vite or Livewire, a WebSocket through each tunnel connects. If one rewrites the Host header (check Expose), the WebSocket is refused (fails safe) and the page still loads; note which tool does.'
+    - 'Every end: let a share expire (the notification says so, and the URL stops answering), stop the site, quit the tunnel tool, switch Wi-Fi during a LAN share, and quit Orbit: each ends the share, and no cloudflared or ngrok is left running (ps). Start Orbit again: no share resumes.'
+    - "Expose: while a share runs, lsof -nP -i -a -p <expose pid> lists the hosts it reaches. Expect only those Kestrel's egress ledger lists for Expose (sharedwithexpose.com:443, not confirmed yet); record any other."
+  verified: not yet walked
+  version: none
+  os: [macOS, Linux, Windows]
+- id: SITES-20
+  title: The request inspector on real apps and machines, the router within its performance budget, the hook in real Laravel apps on macOS, Windows and Linux, and a 50 MB spool
+  steps:
+    - 'Quit every other heavy app (no other build, test run or agent), plug the Mac in, and wait until uptime shows a load average under 2.'
+    - 'Run node packages/egress/test/router-capture.bench.ts (10 s cells, about 7 minutes). It prints a row per cell: capture off, then on, at 50, 200 and 1,000 requests a second with 0, 4 and 64 KiB bodies both ways.'
+    - 'Expect, for capture on against off in every cell, Δp50 ≤ 0.5 ms and Δp99 ≤ 2 ms; at 200 req/s with 64 KiB bodies, Δ loop use ≤ 15%; heap MB plus buffers MB with capture on at most 64 MB above capture off; and no failed requests at 50 and 200 req/s.'
+    - 'For reference, the security review of #362 measured on a busy machine: 200 req/s with 64 KiB bodies, Δp50 +0.08 ms, Δp99 +0.06 ms, loop use +2.4%.'
+    - 'Record the table, the Mac and the date in the pull request that walks this check. A cell over budget is a bug in WP 13.20b: file it with that row.'
+    - 'Real Laravel apps with the hook: take a Livewire 3 app, an Inertia app (Vue or React) and a Laravel app built with Vite, each on Laravel 11 or 12. Add each in Orbit, start it, and on the Requests tab press Record queries, logs and mail.'
+    - "In each app, click through a page that queries, one that logs, one that throws (reported through a reportable), one that sends mail and one that queues a job. Expect each request on the Requests tab with its route and status; its queries with their origins in your own files (a Livewire component's method, a controller), not the framework's; its log lines, exception, mail (HTML shown as source) and queued job on their tabs."
+    - "Livewire: each update (POST /livewire/update) is its own request with the component's queries. Inertia: a visit shows its JSON page. Vite: hot reload keeps working with recording on, and the asset requests hide until Show assets is ticked."
+    - 'Press Stop recording the app: the PHP processes restart, new requests show no queries, and nothing in the project changed (git status is clean, bootstrap/cache holds only what the app writes itself).'
+    - "The hook on Windows and Linux: repeat the first app on Windows 11 (PHP from windows.php.net, in a folder whose path has a space) and on Ubuntu 24.04. Expect the same records. On Windows, the site's PHP starts with the hook from a path with spaces, and stopping the site leaves no php.exe running (Task Manager)."
+    - "A 50 MB spool: add a route that writes 50 MB of log lines and runs 5,000 queries in one request, and open it. Expect the request recorded, with Only the first queries were kept, the record within its 2 MiB cap; the window stays responsive while the core reads the spool (scroll the list, switch tabs); and Kestrel's capture/sites/<id>/spool folder is empty again within a minute."
+    - 'Record what you walked (the apps and their versions, the OS) in the pull request that walks this check.'
+  verified: not yet walked
+  version: none
+  os: [macOS, Windows, Linux]
+- id: SITES-19
+  title: A snapshot of a branch database on Orbit's native Postgres takes the template path, and restores
+  steps:
+    - "Run a branch site whose database is on Orbit's native Postgres (Orbit's Services, Postgres 18), with its migrations and seed done."
+    - "Close every Nebula tab on that database, then take a snapshot of it (Orbit's Snapshots list, or snapshots.plan with action create). Expect the plan's first steps to end Kestrel's own sessions and copy with CREATE DATABASE … TEMPLATE, the snapshot made in seconds, and a <database>__snap_<id> database on the server that Nebula's database list doesn't show."
+    - "Open psql on the database from a terminal and plan another snapshot: expect the plan to say another program is connected and to use pg_dump instead, never ending psql's session."
+    - 'Restore the template snapshot into a new database, then into the branch database itself, typing its name. Expect the same rows as when the snapshot was taken, and, if you stop the native Postgres in the middle of the second restore, the branch database as it was.'
+    - 'Remove the snapshot: its __snap_ database is gone from the server.'
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: SITES-21
+  title: 'Parity compares the .env key names, PHP and its extensions with a real server, and no value leaves either file'
+  steps:
+    - "Have a Project whose production environment is linked to an Outpost server with a deploy recipe and a .env on it, and the Project's main site in Orbit. Put one distinctive value in both .env files (PARITY_CANARY=zz-canary-91), and a key on one side only."
+    - "Click Compare with server…: nothing connects until you press Compare (no ssh in ps, nothing in Outpost's activity). Press Compare: a first connection asks about the host key."
+    - 'Expect the PHP line with both versions, the extensions only one side has, and the keys table with set, empty or missing on each side. The key on one side only shows in the warning colour.'
+    - "Search for zz-canary-91: it is nowhere on screen, in Kestrel's own log files or in an error."
+    - 'Take the deploy recipe away: the .env comparison is skipped with its sentence, and PHP is still compared. Stop the server''s SSH: "Couldn''t read the server: its host key, the sign-in or the read failed."'
+    - 'Windows and Linux: repeat steps 2 to 4.'
+  verified: not yet walked
+  version: none
+  os: [macOS, Windows, Linux]
+- id: SITES-22
+  title: "An idle site stops and wakes on its next visit, simple mode's Start walks the ladder behind its approvals, and an adopted worktree is never removed"
+  steps:
+    - 'Settings → Orbit → Suspend idle sites after (minutes): 1. Start a Laravel site with a queue process and leave it: after a minute every process stops, and the header says Suspended while idle.'
+    - "Open its address (http://shop.localhost:8180/): the page loads once the site has started, never a 503 or the stopped page, and the queue worker runs again. While it's suspended, curl to its direct 127.0.0.1 address fails and doesn't wake it."
+    - 'Make the first request slow (a sleep(40) in a service provider) and open the address: after 30 seconds a starting page appears, and reloads every 2 seconds until the site answers.'
+    - "Share the site: it isn't suspended while shared. Take the Router port with another program: nothing is suspended."
+    - "Settings → Simple mode on. In a fresh clone of a Laravel app with no vendor/ and no node_modules/, the site shows Start and one sentence with Run composer install. Press Start: composer install, then the packages, then .env from .env.example with php artisan key:generate on it, each behind its usual approval, then the site starts with its key. Decline one: the walk stops, and the sentence says what's left."
+    - 'With a .env of your own whose APP_KEY is empty, the sentence offers Copy the command, and Start never writes the file. Details shows the full view.'
+    - "In a Project's repository, run git worktree add ../shop-feature feature. Orbit's sidebar lists it under Worktrees not running here; Adopt makes a branch site at once, which starts with the worktree's own .env, unchanged (compare its checksum)."
+    - "Remove… the adopted site: its plan says the database and the worktree stay, and afterwards the folder, its .env and the database are all still there. Reset database… isn't offered, and Run branch for that branch says to change it there with git."
+    - 'Windows and Linux: repeat steps 1, 2, 7 and 8.'
+  verified: not yet walked
+  version: none
+  os: [macOS, Windows, Linux]
+- id: XFER-5
+  title: A real staging-to-local masked clone over SSH, on MySQL, MariaDB and Postgres, with their collations
+  steps:
+    - "Make a Project with a staging environment linked to a MySQL 8.4 server reached through an SSH tunnel (a bastion), and a local environment linked to a local MySQL. In staging, fill users (email, full_name, password, remember_token, notes), orders (with a user_email column holding users' emails, and a trigger) and sessions, with utf8mb4_0900_ai_ci, mixed-case emails and accented names (José, Zoë)."
+    - 'Open the clone dialog for staging → local with users, orders and sessions (the hand-off database.cloneTables). Expect the masking table to list users.email, users.full_name, users.password (a secret) and users.remember_token (a secret), notes under Check by hand, the limits (no triggers copied on MySQL), and every step with argv that holds no password.'
+    - "Clone, and answer Nebula's confirmation. Expect the job to finish; in the local database, every email user-<12 hex>@example.test, full_name Person <12 hex>, passwords [masked] or NULL, sessions empty, no trigger on orders, and orders.user_email matching its user's masked email whenever it matched before (a join gives the same rows). No __masking_ database is left (SHOW DATABASES), and Kestrel's tools temporary folder is empty."
+    - 'Clone again and cancel during the stream: expect the target as it was and no __masking_ database left. Quit Kestrel during another clone: on the next start the leftover is listed with Left by an interrupted clone, and the next clone into that server removes it.'
+    - "Repeat with MariaDB 11.8 (utf8mb4_uca1400_ai_ci and utf8mb4_general_ci) and with Postgres 18 over the same tunnel. On Postgres, a pg_dump older than 17.6 is refused before anything is written; with a current one, the clone renames its staging database into place, and an enum column's table fails to clone and replaces nothing."
+    - 'Record the servers, their collations and the tool versions in the pull request that walks this check.'
+  verified: not yet walked
+  version: none
+  os: [macOS, Linux]
+- id: MCP-7
+  title: Claude Code, Cursor and a generic client reach Kestrel's MCP server on macOS, from the installed app
+  steps:
+    - Install the DMG into /Applications and start Kestrel. In Settings → Agents, turn on Let coding agents connect (Listening), make a Project for a repository folder, link a local SQLite or Postgres connection to it and turn on Read for it. Leave a second connection linked but not opted in.
+    - "Claude Code: copy the Claude Code snippet, run it in Terminal, then start claude in the Project's folder. Ask it to list the connections and to count the rows of a table. Expect only the opted-in connection, the count, and in Nebula's console log the statement marked MCP · claude-code. Settings → Agents lists the agent under Connected agents, with the Project, and its calls under Activity."
+    - Ask Claude Code to run an UPDATE through run_query. Expect a refusal that says run_query runs reads only, and no new row in the console log.
+    - Start claude in a folder in no Project. Expect it to see no connection.
+    - "Cursor: add the Cursor snippet to ~/.cursor/mcp.json, open the Project's folder and ask the agent the same questions: the same answers, marked MCP · cursor (or the name Cursor gives)."
+    - "Generic client: run npx @modelcontextprotocol/inspector, choose stdio, and enter the command, arguments and environment from the Other clients snippet plus --project and the Project's folder. Call list_connections and run_query: each result is inside an <untrusted-data-…> block."
+    - Turn Let coding agents connect off. Expect each client's next call to say the agent bridge is off, and ~/Library/Application Support/Kestrel/mcp/ to hold no bridge.json and no socket.
+    - 'Run Kestrel from the mounted DMG instead: Settings → Agents says to move it to Applications first, and offers no snippet.'
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: MCP-7
+  title: Claude Code, Cursor and a generic client reach Kestrel's MCP server on Windows, over its named pipe
+  steps:
+    - Install Kestrel per user (and once per machine) and set it up as in the macOS check, with a Project, an opted-in connection and one not opted in.
+    - "Claude Code: open PowerShell 7 (Settings → Agents says Run this in PowerShell), paste the Claude Code snippet and run it; then start claude in the Project's folder. Expect the same answers as on macOS and MCP · claude-code in the console log. Repeat with a user name holding an apostrophe or a $ if you have one: the command still adds the server unchanged (claude mcp get kestrel shows the paths as written)."
+    - "In Windows PowerShell 5.1, the docs' Known limits apply: a path that ends in \\ breaks there. The JSON snippet works in every case."
+    - "Cursor: add the Cursor snippet to %USERPROFILE%\\.cursor\\mcp.json and ask the same questions: the same answers."
+    - "Generic client: the MCP Inspector with the Other clients snippet's command, arguments and environment, plus --project: list_connections and run_query answer inside the envelope."
+    - Turn Let coding agents connect off and on again. Expect each client's next call to fail with the bridge off, then to work again after the switch is back on, without restarting the agent. %APPDATA%\Kestrel\mcp\bridge.json is gone while it's off.
+  verified: not yet walked
+  version: none
+  os: [Windows]
+- id: MCP-7
+  title: Claude Code, Cursor and a generic client reach Kestrel's MCP server on Linux, from the deb and from the AppImage
+  steps:
+    - Install the deb and set Kestrel up as in the macOS check. The Claude Code snippet's command is /usr/bin/kestrel when that link leads to the installed binary.
+    - 'Claude Code, Cursor and the MCP Inspector, each as in the macOS check: the same answers, and MCP · <agent> in the console log.'
+    - Remove the deb and run the AppImage from ~/Apps. Settings → Agents shows snippets whose command is the AppImage file itself, with -e and Kestrel's loader. Copy the Claude Code one, run it, and start claude in the Project's folder. Expect the same answers; the loader finds the script inside the AppImage's mount, which changes at every start.
+    - Move the AppImage to another folder. Expect the agent to fail to start until you copy the snippet again (the docs' Known limits).
+    - Turn Let coding agents connect off. Expect ~/.config/Kestrel/mcp/ (or the /tmp fallback for a long path) to hold no socket and no bridge.json.
+  verified: not yet walked
+  version: none
+  os: [Linux]
+- id: MCP-1
+  title: Another Windows user can't use Kestrel's MCP server, even with the pipe's name
+  steps:
+    - As user A, turn on Let coding agents connect. In PowerShell, list the pipes ([System.IO.Directory]::GetFiles('\\.\pipe\')) and note the one Kestrel opened; any local user can list it, so its name guards nothing.
+    - Sign in as user B (a standard user). Expect B can't read A's %APPDATA%\Kestrel\mcp\bridge.json (access denied), and that the snippet's command with --data-dir pointing at A's data folder says the bridge's files can't be used or the bridge is off.
+    - "As B, open the pipe with a small Node script that sends a hello with a random 43-character base64url nonce and then a prove with a random proof. Expect Kestrel to close the connection without answering the prove, B's script to receive no token, and A's Settings → Agents to show no connected agent and no activity."
+    - Back as A, call a tool from Claude Code. Expect it still to work.
+  verified: not yet walked
+  version: none
+  os: [Windows]
+- id: MCP-1
+  title: A squatted pipe or a stale bridge.json gets nothing from Kestrel's MCP server on Windows
+  steps:
+    - With Kestrel's bridge on, copy %APPDATA%\Kestrel\mcp\bridge.json somewhere safe on this machine (it holds the token, so never share it), then quit Kestrel. The file is removed.
+    - Put the copy back, and start a squatter on the pipe it names, logging what it receives (node -e "require('net').createServer(s=>s.on('data',d=>console.log(String(d)))).listen(process.argv[1])" with the pipe name from the file).
+    - From Claude Code, call list_connections. Expect the agent to say something other than Kestrel answered, so nothing was sent to it, and the squatter's log to hold only the hello with a nonce, with no folder, no Project, no client name and no token.
+    - Stop the squatter, delete the copied bridge.json and start Kestrel with the bridge on. Expect a fresh pipe name, and the agent's next call to work.
+  verified: not yet walked
+  version: none
+  os: [Windows]
+- id: PGC-4
+  title: Amazon Redshift against a real cluster, the live check of WP 5.6 PR 7
+  steps:
+    - On the maintainer's own AWS account only, make a Redshift Serverless workgroup at the smallest base capacity, and a database user with CREATE on a scratch schema.
+    - Record the fixtures, then walk every row of test/fixtures/redshift/CHECKLIST.md through the app, as its first section says.
+    - Expect each row to pass. Paste the results into PR 7, then delete the workgroup.
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: AI-2
+  title: AI answers stream and cancel against real providers, on each OS
+  steps:
+    - On macOS, Windows and Linux, build the app (pnpm build), open Settings → AI, turn AI on, and add each preset in turn - Anthropic with a real key, OpenAI with a real key, Other OpenAI-compatible at https://openrouter.ai/api/v1 with an OpenRouter key, Ollama and LM Studio running on the same computer.
+    - For each, click Test connection - expect its model list, and a model picked for a new provider. Opt in a local SQLite connection.
+    - In a Nebula query tab, press Cmd+L (Ctrl+L), ask "Count the orders", Send through the context dialog, and expect the answer to stream in and end as a suggestion. Accept it with Tab, and check nothing ran.
+    - Ask again and click Cancel while it streams - expect the box to stop at once. Run Explain with AI and Why is this slow? on a plan, and expect the side panel's sections.
+    - Note in the PR or here any request the provider refused (a model that wants max_completion_tokens instead of max_tokens, say).
+  verified: not yet walked
+  version: none
+  os: [macOS, Windows, Linux]
+- id: AI-3
+  title: A key revoked while the app runs, and a weak secret store on Linux
+  steps:
+    - With an Anthropic or OpenAI provider working in Kestrel, revoke its key in the provider's console without restarting Kestrel. Ask again - expect "<host> refused the key" with Replace the key in Settings → AI, and the key in no message, log line (the logs folder) or the diagnostics export.
+    - Replace the key in Settings → AI and ask again - expect it to work, with no restart.
+    - On Linux without a keyring (a session whose safeStorage backend is basic_text, such as a bare window manager without GNOME Keyring or KWallet), add a key - expect it to save, with the same weak-storage warning connection passwords show.
+  verified: not yet walked
+  version: none
+  os: [macOS, Linux]
+- id: AI-1
+  title: The Network ledger lists an AI provider's host only while AI is on
+  steps:
+    - Open the Network view and Settings → AI side by side. Turn AI on and add a provider (Ollama on this computer is enough), then Test connection.
+    - Expect the ledger to list the provider's host and port under the provider's name.
+    - Turn AI off, then run Test connection and Ask (both refuse) - expect no new ledger row, and no request in Ollama's own log, while AI is off. Turn AI on again - expect the next request to be listed again.
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: PLUG-1
+  title: Drivers fetches the real registry's signed list, and the ledger lists it
+  steps:
+    - On Windows and Linux, once the maintainer has landed the registry keys and signed the first list, open Settings → Drivers.
+    - Expect the registry's drivers listed, and the Network ledger to list raw.githubusercontent.com under the registry, and nothing else new.
+  verified: not yet walked
+  version: none
+  os: [Windows, Linux]
+- id: PLUG-3
+  title: The trust prompt's text on each OS
+  steps:
+    - On macOS, Windows and Linux, install a driver from Settings → Drivers. Read main's box - expect "Install this driver?", the driver's quoted name, its id and version, "Installing a driver means trusting it with your account", the publisher, repository, licence, engines, conformance and SHA-256 lines, and the line saying a decline lasts until restart.
+    - Expect "It can also decrypt every password" on Windows and Linux only, never on macOS. Cancel is the default button.
+    - Install a .suitedriver file - expect "Install a driver from an unknown publisher?" and no repository or licence line.
+  verified: not yet walked
+  version: none
+  os: [macOS, Windows, Linux]
+- id: PLUG-4
+  title: Uninstalling a running driver on Windows
+  steps:
+    - On Windows, install a driver and open a connection through it, so its process runs (Task Manager lists it).
+    - Uninstall it from Settings → Drivers - expect the connection to drop, the process gone, and <data folder>\drivers\<id> removed.
+  verified: not yet walked
+  version: none
+  os: [Windows]
+- id: PLUG-8
+  title: A driver folder copied in by hand never runs
+  steps:
+    - Quit the app. Copy an installed driver's version folder to <data folder>/drivers/<another id>/<version> by hand, renaming the id in its suite-driver.json to match.
+    - Start the app and open the connection form's engine picker - expect the copied driver listed unavailable, "copied in by hand, not installed through Drivers", and no process started for it when you try to connect.
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: SYNC-1
+  title: Two real computers sync through iCloud Drive, Dropbox and OneDrive
+  steps:
+    - On computer A, in Settings → Sync, choose an empty folder inside iCloud Drive and keep every scope on. Save two connections, a saved query, a snippet and a changed editor font size.
+    - On computer B (another macOS, Windows or Linux user with the same cloud drive), choose the same folder once the cloud app has brought it down. Expect B to show the two connections, the saved query, the snippet and the font size within a minute, and A's manifest.json to be left as it was.
+    - Rename a connection on B and wait. Expect the new name on A. Edit the same saved query on both computers within a few seconds. Expect one version on both, the other in To review as "Changed on both computers", and Use the other version to bring it back on both.
+    - Let the cloud app make a conflicted copy (edit while one computer is offline, then bring it back). Expect the conflicted copy file to be ignored and nothing deleted.
+    - Repeat with a Dropbox folder and a OneDrive folder, including a OneDrive "Files On-Demand" folder whose files aren't downloaded yet. Expect them skipped for that run, and never deleted.
+    - Unmount or disconnect the drive while sync is on. Expect Couldn't sync, no deletion on either computer, and sync to recover once the folder is back.
+  verified: not yet walked
+  version: none
+  os: [macOS, Windows]
+- id: SYNC-8
+  title: A GitHub remote over SSH and over HTTPS with a credential helper
+  steps:
+    - Create a private GitHub repository, clone it over SSH on computer A (git clone git@github.com:you/kestrel-sync.git), and choose the clone in Settings → Sync → Choose a git repository…. Expect "git connects to github.com itself…" and Branch main.
+    - Save a connection and wait. Expect a commit on GitHub with connections/<id>.json and manifest.json, by your git user, and github.com listed in Settings → Network under Sync with git.
+    - On computer B, clone over HTTPS with a credential helper (osxkeychain, manager or libsecret) holding a token, and choose it. Expect B to import the connection, and its next change to reach A.
+    - Push a commit to the repository's main from a terminal that adds notes.txt. Expect both computers to stop with "holds files sync doesn't accept" and their work trees unchanged. Remove the file and push: expect sync to recover.
+    - Remove the credential helper's token on B and press Sync now. Expect a failure within a minute naming the push or fetch, no prompt, and no token or user name in the message.
+  verified: not yet walked
+  version: none
+  os: [macOS, Windows, Linux]
+- id: SYNC-4
+  title: A weak keyring on Linux keeps the passphrase for the session only
+  steps:
+    - On Linux without GNOME Keyring or KWallet running (a minimal window manager, or kill the keyring daemon before starting Kestrel), turn on sync to a folder and choose Encrypt them with a passphrase. Set a passphrase of at least 12 characters.
+    - Expect "Enter it each time Kestrel starts", and the connection files to carry encrypted passwords only (search the folder for the password with grep -r: no match).
+    - Quit and start Kestrel again. Expect Settings → Sync to say Needs the passphrase and nothing to sync until you enter it; a wrong passphrase is refused and changes no file.
+    - Change passphrase… with the new one entered twice, then quit before it finishes (kill the process during the change on a folder with many connections). Start again: expect it to ask for the old passphrase, then the new one, and to finish the change.
+  verified: not yet walked
+  version: none
+  os: [Linux]
+- id: SYNC-1
+  title: Windows and Linux paths
+  steps:
+    - On Windows, choose a sync folder on another drive (D:\Sync), one whose path has spaces and non-ASCII letters (C:\Users\you\OneDrive - Firma\Sync Ü), and a mapped network drive. Expect each to sync, and a folder reached through a junction to be watched at its real path.
+    - Try a folder that a link or junction replaced after it was chosen. Expect "The sync folder isn't where it was" and nothing written through the link.
+    - On Linux, choose a folder under /mnt on an exFAT USB drive and one under ~/Dropbox. Expect both to sync, and a file name that differs only by case from an id to be skipped.
+  verified: not yet walked
+  version: none
+  os: [Windows, Linux]
+- id: SYNC-6
+  title: An edit beats a delete across two computers
+  steps:
+    - With two computers syncing through one folder, delete a connection on A and, before A's change arrives, edit the same connection on B.
+    - Expect the connection back on both computers with B's edit, and A's To review to list the deletion as Changed on both computers.
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: CLOUD-1
+  title: An AWS SSM tunnel to RDS PostgreSQL with an SSO profile, through the tools found by absolute path
+  steps:
+    - Needs an AWS account with an EC2 instance whose SSM agent is online and can reach an RDS PostgreSQL instance, an SSO profile in ~/.aws/config that may start sessions on it (ssm:StartSession on the instance and the AWS-StartPortForwardingSessionToRemoteHost document), and the AWS CLI v2 and the Session Manager plugin installed. Record aws --version and session-manager-plugin --version here and in the PR.
+    - Run aws sso login --profile <profile>. Build and start Kestrel (pnpm build, then pnpm dev), with Settings → Cloud tools leaving every cloud tool path empty.
+    - In Nebula, choose New connection, PostgreSQL. Host is the RDS endpoint, Port 5432, a database user with a password. TLS is Require and verify the CA and host name, with the RDS bundle (global-bundle.pem, from AWS's "Using SSL/TLS" page) as the CA certificate. Tunnel is AWS SSM, with the instance id as the target, the profile and the region.
+    - Expect the tool rows to show aws and session-manager-plugin each with its absolute path (such as /usr/local/bin/aws and /usr/local/sessionmanagerplugin/bin/session-manager-plugin) and the versions recorded above, and no warning.
+    - Click Test. Expect Cloud tunnel to read "AWS SSM through i-… to <endpoint>:5432, on local port <n>", then TCP connection, TLS, Authentication and Ready, all succeeded.
+    - Save, open the connection and run SELECT 1. While it's open, run ps -axww -o pid,args | grep session-manager-plugin. Expect the plugin's arguments to start with AWS_SSM_START_SESSION_RESPONSE, and no TokenValue or StreamUrl in them (a current plugin takes the response from its environment).
+    - Windows, with nothing set in Settings - expect aws.exe in Program Files\Amazon\AWSCLIV2 and session-manager-plugin.exe in Program Files\Amazon\SessionManagerPlugin\bin found and shown with their versions, and the same connection to work.
+  verified: not yet walked
+  version: none
+  os: [macOS, Windows, Linux]
+- id: CLOUD-1
+  title: The SSM idle timeout restarts the tunnel on the next query, and an expired SSO session names its fix
+  steps:
+    - With the SSM connection of the previous check open, leave it idle for 25 minutes (Session Manager's idle session timeout is 20 minutes unless the account changed it in Session Manager → Preferences).
+    - Run SELECT 1 again. Expect the result after a short delay, with no error, and a new session-manager-plugin pid (pgrep -fl session-manager-plugin). The connection's local port is unchanged (lsof -nP -iTCP -sTCP:LISTEN shows the same 127.0.0.1 port held by Kestrel).
+    - Run aws sso logout, close the connection and open it again. Expect the error to say the sign-in has expired, with the hint "Run `aws sso login --profile <profile>` in a terminal, then try again." naming the connection's profile. Run that command, choose Try again, and expect it to connect.
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: CLOUD-1
+  title: A configured tool path asks before it runs, a missing plugin shows its guidance, and an old plugin is flagged
+  steps:
+    - In Settings → Cloud tools, set the Session Manager plugin's path to its absolute path (such as /usr/local/sessionmanagerplugin/bin/session-manager-plugin). Open the SSM connection's form.
+    - Expect a Run a program? box naming that path before any version shows. Choose Cancel - expect the plugin row to say it isn't approved, with no version, and session-manager-plugin not to have run (it isn't in ps). Restart Kestrel, open the form again and choose Run - expect the version, and no box on the next open.
+    - Set the path to a file that doesn't exist. Expect the plugin row to say it's missing, naming the path, and Test to fail at Cloud tunnel with a hint to fix or clear the path. Clear the path.
+    - Move the plugin out of the way (or uninstall it). Expect the plugin row to show the install guidance and a link to Settings → Cloud tools, and Test to fail at Cloud tunnel with "Install the Session Manager plugin, or set its path in Settings → Cloud tools." Put it back.
+    - 'Optional, if an older plugin can be installed (any release before 1.2.536.0, from the plugin''s release history) - expect the plugin row''s outdated warning, and the Cloud tunnel step to add "This Session Manager plugin (<version>) is older than 1.2.536.0: the AWS CLI passes it the session''s token on its command line…". While connected, ps shows the StartSession response in the plugin''s arguments, which is what the warning is about. Reinstall the current plugin.'
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: CLOUD-2
+  title: An EKS cluster whose kubeconfig user signs in with aws eks get-token, through the pickers and Load namespaces
+  steps:
+    - Needs an EKS cluster in ~/.kube/config (aws eks update-kubeconfig), whose user is an exec plugin running aws eks get-token, and a Postgres service in a namespace. Record kubectl version --client and the cluster's version here and in the PR.
+    - In a new PostgreSQL connection, choose Tunnel Kubernetes and the EKS context. Expect the form to show "Signs in by running aws eks get-token …" with its arguments, and the namespace and target lists empty until Load namespaces is pressed. Check with ps that no aws eks get-token ran before the press.
+    - Press Load namespaces. Expect the namespaces, then the namespace's services and running pods with their ports. Pick the Postgres service and its port. Test - expect Cloud tunnel "kubectl port-forward service/<name> in <namespace> (<context>), on local port <n>" and Ready. Save, open and run SELECT 1.
+    - Delete the service's pod (kubectl delete pod …) and wait for the new one. Run SELECT 1 again - expect the result, through a new port-forward to the new pod.
+    - With a user that lacks create on pods/portforward in that namespace, Test - expect Cloud tunnel to fail with "Your Kubernetes user needs `create` on `pods/portforward` in `<namespace>`.". With a user that can't list pods or services, expect the lists to fail with the get and list hint.
+    - Windows - expect kubectl.exe found on PATH, or in Docker Desktop's resources\bin, with no path set.
+  verified: not yet walked
+  version: none
+  os: [macOS, Windows]
+- id: CLOUD-3
+  title: RDS IAM sign-in over verify-full for PostgreSQL and MySQL, a long session, and backups through the tunnel
+  steps:
+    - Needs RDS PostgreSQL and RDS MySQL instances with IAM database authentication on, reached through the SSM tunnel of CLOUD-1, a PostgreSQL user granted rds_iam, a MySQL user created IDENTIFIED WITH AWSAuthenticationPlugin AS 'RDS', and an IAM policy that allows rds-db:connect for both.
+    - For each, choose Sign in with AWS IAM. Expect the password field to be replaced and TLS to move off Off or Prefer. Set TLS to Require and verify the CA and host name with the RDS bundle. Test - expect Sign-in token to read "AWS IAM token for <user>, valid until HH:MM UTC", about 15 minutes ahead, then Authentication and Ready.
+    - 'Set TLS to Prefer and save - expect it refused with "Cloud sign-in sends a token as the password, so it needs TLS: choose require or stronger." Set it back.'
+    - Keep the PostgreSQL connection open for 20 minutes, running a query now and then. Then open a new query tab and run a query, and cancel a long one (SELECT pg_sleep(30)). Expect both at once, with no wait for the AWS CLI and no Authentication error.
+    - On the PostgreSQL connection, run a backup (pg_dump) and restore it into a scratch database. Expect both to succeed through the tunnel at Require and verify the CA and host name.
+    - On the MySQL connection, start a backup. Expect it refused with "Backup, restore, snapshots and copies can’t sign in to MySQL or MariaDB with a cloud token yet".
+    - Sign in as a PostgreSQL user without rds_iam. Expect Authentication to fail with the hint "Check that the user has the `rds_iam` role and that your IAM policy allows `rds-db:connect`."
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: CLOUD-5
+  title: No sign-in token or typed cloud secret is stored, logged or put on a command line
+  steps:
+    - After CLOUD-3 (and CLOUD-4, if walked), quit Kestrel. Search its data folder (pnpm dev - .suite-dev in the checkout; the built app - ~/Library/Application Support/kestrel) and its logs for token text, without printing it - grep -rlE 'X-Amz-Signature=|Action=connect|eyJ0eXAi' <data folder>. Expect no match.
+    - Make a connection whose SSM tunnel uses an access key instead of a profile, type its secret, save and open it. While it's open, check ps -axww -o args for the secret key (grep -cF with the key, not printing it). Expect no match - the key reaches aws only through its environment.
+    - Search the data folder and the logs for the same secret key (grep -rlF). Expect no match; the key lives only in the macOS Keychain, encrypted. Export the connection - expect the file to hold no secret.
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: CLOUD-4
+  title: Optional, needs Azure - Entra ID sign-in to a PostgreSQL flexible server, with az login and with a client secret
+  steps:
+    - Optional - walk it only with an Azure subscription. Needs an Azure Database for PostgreSQL flexible server with Microsoft Entra authentication on, a database user for your Entra identity and one for an app registration with a client secret, and the Azure CLI. Record az version.
+    - Run az login. In a new PostgreSQL connection, choose Sign in with Azure Entra ID, method az login, the user for your identity. Expect TLS to move to Require and verify the CA and host name, with no CA file needed. Test - expect Sign-in token "Entra token, valid until HH:MM UTC" and Ready. Save, open and run SELECT 1.
+    - Set TLS to Require and save - expect it refused with "Azure Entra ID sign-in needs TLS mode verify-full."
+    - Run az logout, then reopen the connection - expect the hint "Run `az login` in a terminal, then try again."
+    - Make a second connection with the client secret method, the tenant id, the client id and the secret. Expect it to work with no az call (ps shows none), and Settings → Network to list login.microsoftonline.com under the connection with the reason Signing in. Enter a wrong secret - expect "The client secret is wrong or expired."
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: CLOUD-6
+  title: No tunnel process outlives its connection, the app or a crash of the core
+  steps:
+    - Open the SSM connection of CLOUD-1 and the EKS connection of CLOUD-2, and run a query on each. Note the session-manager-plugin and kubectl port-forward pids (pgrep -fl 'session-manager-plugin|kubectl port-forward').
+    - Close the SSM connection. Expect its aws and session-manager-plugin gone within a few seconds, and kubectl still there.
+    - Open the SSM connection again, then kill -9 the core mid-session (its pid - in Activity Monitor the process named suite-core, or ps -axww -o pid,args | grep -- --type=utility). Expect the app to restart its core, and within a few seconds no session-manager-plugin or kubectl port-forward left (pgrep), and nothing listening on the old local ports (lsof -nP -iTCP -sTCP:LISTEN).
+    - Open both connections again and quit Kestrel with Cmd+Q. Expect no session-manager-plugin, aws or kubectl port-forward left.
+  verified: not yet walked
+  version: none
+  os: [macOS, Windows, Linux]
+- id: CLOUD-7
+  title: The Network ledger lists each tunnel's expected hosts under its connection
+  steps:
+    - After CLOUD-1 and CLOUD-2, open Settings → Network. Expect ssm.<region>.amazonaws.com and ssmmessages.<region>.amazonaws.com on port 443 under the SSM connection, and the EKS cluster's API server (host and port of the context's server URL) under the Kubernetes connection, each with the reason Tunnel.
+    - Expect no row for the database's own endpoint under either, since the database connection goes to the tunnel's local end. These rows are the hosts the tools are expected to contact, not observed traffic - the docs page says so.
+  verified: not yet walked
+  version: none
+  os: [macOS]

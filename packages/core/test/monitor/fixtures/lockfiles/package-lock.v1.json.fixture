@@ -1,0 +1,32 @@
+{
+  "name": "old",
+  "version": "1.0.0",
+  "lockfileVersion": 1,
+  "requires": true,
+  "dependencies": {
+    "lodash": {
+      "version": "4.17.20",
+      "resolved": "https://registry.npmjs.org/lodash/-/lodash-4.17.20.tgz"
+    },
+    "mocha": {
+      "version": "8.0.0",
+      "resolved": "https://registry.npmjs.org/mocha/-/mocha-8.0.0.tgz",
+      "dev": true,
+      "dependencies": {
+        "debug": {
+          "version": "4.1.1",
+          "resolved": "https://registry.npmjs.org/debug/-/debug-4.1.1.tgz",
+          "dev": true
+        }
+      }
+    },
+    "wrap": {
+      "version": "npm:wrap-ansi@7.0.0",
+      "resolved": "https://registry.npmjs.org/wrap-ansi/-/wrap-ansi-7.0.0.tgz"
+    },
+    "internal": {
+      "version": "github:acme/internal#abc123",
+      "from": "github:acme/internal"
+    }
+  }
+}

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { toSuiteError } from '@suite/contracts';
 import { CommonButton, CommonProgress } from '@suite/ui-kit';
+import { FolderOpen, Square } from '@lucide/vue';
 import { shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -48,6 +49,10 @@ async function cancel(job: JobEntry): Promise<void> {
   }
 }
 
+// UI clarity: why Stop job is disabled, or null when it isn't.
+const stopBlocked = (job: JobEntry): string | null =>
+  cancelling.value.has(job.jobId) ? t('transfer.jobs.stopping') : null;
+
 const hasLog = (job: JobEntry): boolean =>
   job.error !== null || (job.status === 'error' && job.summary !== null);
 </script>
@@ -69,6 +74,8 @@ const hasLog = (job: JobEntry): boolean =>
     <EmptyState
       v-if="jobs.jobs.length === 0"
       :title="t('transfer.jobs.empty')"
+      :description="t('transfer.jobs.emptyHelp')"
+      :action="{ label: t('transfer.jobs.backup'), commandId: 'transfer.backup' }"
       data-testid="transfer.jobs.empty"
     />
     <ul v-else class="divide-y">
@@ -79,7 +86,10 @@ const hasLog = (job: JobEntry): boolean =>
         :data-testid="`transfer.jobs.row.${job.jobId}`"
       >
         <div class="flex items-center gap-2">
-          <span class="min-w-0 flex-1 truncate font-medium" :title="job.title">{{ job.title }}</span>
+          <!-- Written by the core (WP 5.22 Q7): data. -->
+          <span class="min-w-0 flex-1 truncate font-medium" :title="job.title" translate="no">{{
+            job.title
+          }}</span>
           <StatusPill
             :tone="STATUS_TONE[job.status]"
             :label="t(`transfer.jobs.status.${job.status}`)"
@@ -89,10 +99,11 @@ const hasLog = (job: JobEntry): boolean =>
             v-if="job.status === 'running'"
             size="sm"
             variant="outline"
-            :disabled="cancelling.has(job.jobId)"
+            :disabled-reason="stopBlocked(job)"
+            :title="stopBlocked(job) ? undefined : t('transfer.jobs.stopHelp')"
             :data-testid="`transfer.jobs.row.${job.jobId}.cancel`"
             @click="cancel(job)"
-            >{{ t('transfer.cancel') }}</CommonButton
+            ><Square aria-hidden="true" />{{ t('transfer.jobs.stop') }}</CommonButton
           >
           <CommonButton
             v-if="job.status === 'ok' && job.outputPath"
@@ -100,7 +111,7 @@ const hasLog = (job: JobEntry): boolean =>
             variant="outline"
             :data-testid="`transfer.jobs.row.${job.jobId}.reveal`"
             @click="ctx.platform.showItemInFolder(job.outputPath)"
-            >{{ t('transfer.jobs.reveal') }}</CommonButton
+            ><FolderOpen aria-hidden="true" />{{ t('transfer.jobs.reveal') }}</CommonButton
           >
           <CommonButton
             v-if="hasLog(job)"

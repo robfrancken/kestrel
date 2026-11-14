@@ -219,15 +219,16 @@ describe('history panel', () => {
 
   it('filters by status', async () => {
     await openPanel();
-    // Theming design §6: an ok entry's icon takes the theme's success colour.
-    const icon = byTestId(`history.entry.${FIRST}`)?.querySelector('[role="img"]');
-    expect(icon?.classList.contains('text-success')).toBe(true);
+    // UI-15: an ok entry says nothing about its status; a failed one says so first, in the danger colour.
+    expect(byTestId(`history.entry.${FIRST}.status`)).toBeNull();
     const select = (await waitFor('history.filter.status')) as HTMLSelectElement;
     select.value = 'error';
     select.dispatchEvent(new Event('change'));
     await settle(150);
     expect(byTestId(`history.entry.${SECOND}`)).not.toBeNull();
     expect(byTestId(`history.entry.${FIRST}`)).toBeNull();
+    expect(byTestId(`history.entry.${SECOND}.status`)?.textContent).toContain('Failed');
+    expect(byTestId(`history.entry.${SECOND}.status`)?.classList.contains('text-danger')).toBe(true);
   });
 
   // WP 3.6, CONS-2: "No history yet" contradicted "No statements match these filters".
@@ -240,6 +241,10 @@ describe('history panel', () => {
     const empty = await waitFor('history.empty');
     expect(empty.textContent).toContain('No matches');
     expect(empty.textContent).not.toContain('yet');
+    await click('shared.emptyState.clearFilters');
+    await settle(150);
+    expect(search.value).toBe('');
+    expect(byTestId(`history.entry.${FIRST}`)).not.toBeNull();
   });
 
   it('opens an entry in a new tab through query.openHistoryEntry', async () => {
@@ -387,6 +392,19 @@ describe('history panel errors and loading', () => {
     expect(byTestId('history.empty')).toBeNull();
   });
 
+  it('retries a failed load', async () => {
+    let fail = true;
+    const search = vi.fn(() =>
+      fail ? Promise.reject(suiteError('INTERNAL', 'database is locked')) : Promise.resolve([]),
+    );
+    await mountWith(search);
+    await waitFor('shared.errorBlock');
+    fail = false;
+    await click('history.error.retry');
+    await waitFor('history.empty');
+    expect(byTestId('history.error')).toBeNull();
+  });
+
   it('shows a loading indicator until the first page arrives', async () => {
     let resolve: (entries: HistoryEntry[]) => void = () => undefined;
     await mountWith(() => new Promise((r) => (resolve = r)));
@@ -395,5 +413,42 @@ describe('history panel errors and loading', () => {
     resolve([]);
     await waitFor('history.empty');
     expect(byTestId('history.loading')).toBeNull();
+  });
+});
+
+describe('history entry: query parameters (WP 5.13, PARAM-4)', () => {
+  async function showWith(params: HistoryEntry['params']): Promise<void> {
+    app = await mountTestApp({ features: [{ feature, applet: 'database' }], catalogs: [catalog] });
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    app.mock.state.history.push(
+      entry(99, '2099-01-01T00:00:00.000Z', {
+        id: 'with-params',
+        connectionId: CONNECTION_IDS.localSqlite,
+        params,
+      }),
+    );
+    await app.shell.featureContext.commands.execute('history.show');
+    await waitFor('history.entry.with-params');
+  }
+  const shown = (): string[] =>
+    [...document.querySelectorAll('[data-testid="history.entry.with-params.param"]')].map(
+      (el) => el.textContent?.replace(/\s+/g, ' ').trim() ?? '',
+    );
+
+  it('lists the values under the SQL, a redacted one as hidden', async () => {
+    await showWith({ id: 7, name: 'Ada', none: null, password: '[redacted]' });
+    expect(shown()).toEqual(['id = 7', 'name = Ada', 'none = NULL', 'password = hidden']);
+    expect(byTestId('history.entry.with-params.more')).toBeNull();
+  });
+
+  it('shows five, then how many more', async () => {
+    await showWith({ a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7 });
+    expect(shown()).toHaveLength(5);
+    expect(byTestId('history.entry.with-params.more')?.textContent?.trim()).toBe('+2 more');
+  });
+
+  it('shows nothing extra for an entry without values', async () => {
+    await showWith(null);
+    expect(byTestId('history.entry.with-params.params')).toBeNull();
   });
 });

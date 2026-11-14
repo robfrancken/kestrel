@@ -1,5 +1,6 @@
 import { toSuiteError } from '@suite/contracts';
 
+import { errorText } from '#app/shared/error-text';
 import { useConnectionsStore } from '#app/shell/stores/connections';
 import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import type { FeatureContext, PlatformService } from '#app/shell/types';
@@ -21,11 +22,16 @@ let lastAttempt = 0;
 /** Attempts the user cancelled from the dialog, until their `connections.open` settles. */
 const cancelled = new Set<number>();
 
-/** Resolves true once the connection is open (or a new window was asked for), false after showing the error. */
+/**
+ * Resolves true once the connection is open (or a new window was asked for), false after showing the error. With
+ * `database` (a hand-off's, local sites design §9.4), the connection's tab set is on that database before the explorer
+ * follows it: the explorer switches its session there (sessions.configure), and shows its own error for one that
+ * doesn't exist.
+ */
 export async function openConnection(
   ctx: FeatureContext,
   connectionId: string,
-  options: { newWindow?: boolean; background?: boolean } = {},
+  options: { newWindow?: boolean; background?: boolean; database?: string } = {},
 ): Promise<boolean> {
   if (options.newWindow) {
     if (canOpenWindows(ctx.platform)) ctx.platform.newWindow({ connectionId });
@@ -50,8 +56,14 @@ export async function openConnection(
     connections.opened(info);
     const workspace = useWorkspaceStore();
     workspace.setActiveConnection(connectionId);
-    // Opening a connection shows it, even the one already behind Home; a reopen the app does on its own doesn't.
-    if (!background) workspace.home = false;
+    const tabSet = workspace.connections.find((set) => set.connectionId === connectionId);
+    if (options.database !== undefined && tabSet) {
+      tabSet.database = options.database;
+      tabSet.schema = null;
+    }
+    // Opening a connection shows it, even the one already behind Home or a page; a reopen the app does on its own
+    // doesn't.
+    if (!background) workspace.reveal();
     if (showing()) ui.opening = null;
     // lastUsedAt changed: the recents strip reads it.
     void connections.refresh(ctx.core).catch(() => undefined);
@@ -91,7 +103,7 @@ export async function cancelOpening(ctx: FeatureContext): Promise<void> {
     ctx.toasts.show({
       kind: 'error',
       title: ctx.i18n.t('connections.closeFailed'),
-      description: toSuiteError(error).message,
+      reason: errorText(toSuiteError(error), ctx.i18n),
     });
   }
 }

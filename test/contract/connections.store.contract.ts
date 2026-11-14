@@ -297,4 +297,132 @@ contract('connections.store', ({ test }) => {
     const copy = await core.connections.duplicate({ id: saved.id });
     expect(copy).toMatchObject({ startupSql: STARTUP_SQL, preConnect: PRE_CONNECT });
   });
+  // WP 4.1 for WP 5.19: cloud tunnels and sign-in. The core keeps them (its store is JSON) and refuses to use them.
+  test('tunnel and auth round-trip', async ({ core }) => {
+    const tunnel = {
+      kind: 'awsSsm' as const,
+      target: 'i-0123456789abcdef0',
+      remoteHost: 'db.internal',
+      remotePort: 5432,
+      accessKeyId: 'AKIAIOSFODNN7EXAMPLE',
+      profile: null,
+      region: 'eu-west-1',
+    };
+    const auth = { kind: 'awsRdsIam' as const, accessKeyId: null, profile: null, region: 'eu-west-1' };
+    // Sign-in needs TLS (2.45.0, authNeedsTls).
+    const ssl = { mode: 'verify-full' as const, caFile: null, certFile: null, keyFile: null };
+    const saved = await core.connections.save({ draft: draft({ tunnel, auth, ssl }) });
+    expect(saved).toMatchObject({ tunnel, auth });
+    expect(await core.connections.get({ id: saved.id })).toMatchObject({ tunnel, auth });
+    await expect(
+      core.connections.save({
+        draft: draft({
+          tunnel,
+          ssh: { hops: [{ alias: 'b', host: null, port: null, user: null, auth: 'agent', keyFile: null }] },
+        }),
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'tunnelConflict', field: 'tunnel' } });
+  });
+
+  // Review of #141: a conflict is the same INVALID_INPUT on both targets, from save and from test, before the core's
+  // refusal of cloud connections.
+  test('refuses a tunnel with SSH, and cloud sign-in with a password-printing command, with a stable reason', async ({
+    core,
+  }) => {
+    const hops = [{ alias: 'b', host: null, port: null, user: null, auth: 'agent' as const, keyFile: null }];
+    const tunnel = {
+      kind: 'kubernetes' as const,
+      kubeconfig: null,
+      context: null,
+      namespace: 'data',
+      resource: { kind: 'service' as const, name: 'postgres' },
+      remotePort: 5432,
+    };
+    const auth = { kind: 'gcpCloudSqlIam' as const, instance: 'p:r:db', ipType: 'private' as const };
+    const conflicts = [
+      [draft({ tunnel, ssh: { hops } }), 'tunnelConflict', 'tunnel'],
+      [draft({ auth, preConnect: { ...PRE_CONNECT, output: 'password' } }), 'authConflict', 'auth'],
+    ] as const;
+    for (const [conflicting, reason, field] of conflicts) {
+      for (const call of [core.connections.save, core.connections.test])
+        await expect(call({ draft: conflicting })).rejects.toMatchObject({
+          code: 'INVALID_INPUT',
+          data: { reason, field },
+        });
+    }
+  });
+
+  // 2.55.0: a connection can name a saved Server to tunnel through; the id is all it keeps of the Server.
+  test('saves a connection through a saved Server, and refuses an unknown one or one with its own hops too', async ({
+    core,
+  }) => {
+    const server = await core.servers.create({
+      draft: {
+        name: 'contract-bastion',
+        host: 'bastion.example.com',
+        port: 22,
+        user: 'ops',
+        auth: 'password',
+        keyPath: null,
+        jumpHosts: [],
+        environment: 'production',
+        color: null,
+        secretPolicy: 'store',
+      },
+    });
+    const saved = await core.connections.save({ draft: draft({ sshServerId: server.id }) });
+    expect(saved).toMatchObject({ sshServerId: server.id, ssh: null, storedSecrets: [] });
+    expect(await core.connections.get({ id: saved.id })).toEqual(saved);
+    expect((await core.connections.duplicate({ id: saved.id })).sshServerId).toBe(server.id);
+    await expect(
+      core.connections.save({ draft: draft({ sshServerId: 'no-such-server' }) }),
+    ).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    const hops = [{ alias: 'b', host: null, port: null, user: null, auth: 'agent' as const, keyFile: null }];
+    for (const call of [core.connections.save, core.connections.test])
+      await expect(call({ draft: draft({ sshServerId: server.id, ssh: { hops } }) })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { field: 'sshServerId' },
+      });
+  });
+
+  // 2.56.0: a Server a connection tunnels through can't be removed, so the connection never names one that's gone.
+  test('refuses to remove a Server a connection tunnels through, naming the connection', async ({ core }) => {
+    const server = await core.servers.create({
+      draft: {
+        name: 'contract-in-use',
+        host: 'bastion.example.com',
+        port: 22,
+        user: 'ops',
+        auth: 'agent',
+        keyPath: null,
+        jumpHosts: [],
+        environment: 'production',
+        color: null,
+        secretPolicy: 'store',
+      },
+    });
+    const saved = await core.connections.save({
+      draft: draft({ name: 'through-server', sshServerId: server.id }),
+    });
+    await expect(core.servers.remove({ id: server.id })).rejects.toMatchObject({
+      code: 'SERVER_IN_USE',
+      data: { uses: [{ kind: 'connection', connectionId: saved.id, connectionName: 'through-server' }] },
+    });
+    await core.connections.delete({ id: saved.id });
+    await core.servers.remove({ id: server.id });
+    await expect(core.servers.get({ id: server.id })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  // WP 5.20 (2.47.0): every writer says so to every window, so sync's imports reach open lists too.
+  test('connections.save broadcasts connections.changed', async ({ core, openWindow }) => {
+    const other = openWindow('w2');
+    let heard = 0;
+    other.on('connections.changed', () => heard++);
+    const saved = await core.connections.save({ draft: draft() });
+    await expect.poll(() => heard).toBe(1);
+    await core.connections.delete({ id: saved.id });
+    await expect.poll(() => heard).toBe(2);
+  });
 });

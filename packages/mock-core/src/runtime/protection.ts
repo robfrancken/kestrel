@@ -4,11 +4,15 @@ import {
   mergeFloors,
   PREVIEW_TTL_MS,
   PreviewRegistrationSchema,
+  stricterRung,
   suiteError,
   type ApprovalContext,
   type ApprovalRequest,
   type PreviewRegistration,
+  type DeployRungInfo,
   type PreviewRequiredData,
+  type RiskClass,
+  type Rung,
   type EffectiveSafetyPolicy,
   type EnvironmentTag,
   type SafetyFloor,
@@ -16,7 +20,7 @@ import {
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 
-import { projectFileAt, projectRecord, projectView } from './projects';
+import { connectionLinks, projectFileAt, projectRecord, projectView } from './projects';
 import type { MockState } from './state';
 import { appendTimeline, invalidInput } from './timeline';
 
@@ -56,12 +60,10 @@ export function floorForConnection(
   mock: MockState,
   connectionId: string,
 ): { floor: SafetyFloor; from: (TeamOrigin & { rungs: SafetyFloor })[] } | null {
-  const found = mock.projectLinks
-    .filter((l) => l.applet === 'database' && l.kind === 'connection' && l.targetId === connectionId)
-    .flatMap((link) => {
-      const floor = floorFor(mock, link.projectId, link.environmentKey);
-      return floor ? [{ ...floor, environmentKey: link.environmentKey }] : [];
-    });
+  const found = connectionLinks(mock, connectionId).flatMap((link) => {
+    const floor = floorFor(mock, link.projectId, link.environmentKey);
+    return floor ? [{ ...floor, environmentKey: link.environmentKey }] : [];
+  });
   if (found.length === 0) return null;
   return {
     floor: mergeFloors(found.map((f) => f.rungs)),
@@ -71,6 +73,25 @@ export function floorForConnection(
       rungs: f.rungs,
     })),
   };
+}
+
+/**
+ * A database connection's policy, the twin of the core's connectionPolicy: its own environment tag under the personal
+ * `safety.ladder`, tightened by floorForConnection. The team named is the linked environment whose `execute` rung is
+ * the merged one, else the first with a floor. `protected` is what explain.plan asks before ANALYZE (WP 5.9).
+ */
+export function connectionPolicy(mock: MockState, connectionId: string): EffectiveSafetyPolicy {
+  const floors = floorForConnection(mock, connectionId);
+  const team = floors?.from.find((f) => f.rungs.execute === floors.floor.execute) ?? floors?.from[0];
+  return effectivePolicy({
+    tag: mock.connection(connectionId).environment,
+    environment: null,
+    personal: mock.settings['safety.ladder'],
+    floor:
+      floors && team
+        ? { projectName: team.projectName, environmentKey: team.environmentKey, rungs: floors.floor }
+        : null,
+  });
 }
 
 /** safety.effectivePolicy's body, and requireApproval's view of its context. */
@@ -202,12 +223,38 @@ function recordDecision(
   }
 }
 
-/** The twin of the core's requireApproval: the same rungs, prompts, errors and timeline entries. */
+/** The rung a server change walks for its risk class in `context` (deploy's change sets, the monitor applet's plans). */
+export function rungFor(mock: MockState, context: ApprovalContext, riskClass: RiskClass): DeployRungInfo {
+  const { policy } = effective(mock, context);
+  const source = policy.sources[riskClass];
+  return { rung: policy.rungs[riskClass], source, team: source === 'team' ? policy.team : null };
+}
+
+/** PREVIEW_REQUIRED, as every approval in the suite: the plan the user saw isn't the one that would run. */
+export const stalePreview = (riskClass: RiskClass, target: string, reason: PreviewRequiredData['reason']) =>
+  suiteError(
+    'PREVIEW_REQUIRED',
+    reason === 'missing'
+      ? 'Review the changes first'
+      : reason === 'expired'
+        ? 'The changes are older than 15 minutes'
+        : 'The changes differ from the ones you saw',
+    {
+      hint: 'Review the changes again, then apply them.',
+      data: { riskClass, target, reason } satisfies PreviewRequiredData,
+    },
+  );
+
+/**
+ * The twin of the core's requireApproval: the same rungs, prompts, errors and timeline entries. `atLeast` raises the
+ * rung (a deploy whose migration preview failed is typed at least, deploy applet design §3.5); the source stays.
+ */
 export async function requireApproval(
   mock: MockState,
   input: ApprovalRequest,
   origin: OriginPort,
   signal?: AbortSignal,
+  options: { atLeast?: Rung } = {},
 ): Promise<{ approvalId: string }> {
   const parsed = ApprovalRequestSchema.safeParse(input);
   if (!parsed.success) throw invalidInput('the approval request', parsed.error);
@@ -216,7 +263,8 @@ export async function requireApproval(
   const { policy, environment } = resolved;
   // Typed confirmation never degrades to a plain confirm: a blank name types the target instead.
   const typed = resolved.typed.trim() === '' ? request.target : resolved.typed;
-  const rung = policy.rungs[request.riskClass];
+  const own = policy.rungs[request.riskClass];
+  const rung = options.atLeast === undefined ? own : stricterRung(own, options.atLeast);
   const source = policy.sources[request.riskClass];
   const approvalId = `apr_${mock.id()}`;
   const decide = (outcome: 'approved' | 'blocked' | 'cancelled'): void =>
@@ -278,4 +326,26 @@ export async function requireApproval(
   }
   decide('approved');
   return { approvalId };
+}
+
+const PROTECTED_TAGS: ReadonlySet<EnvironmentTag> = new Set(['staging', 'production']);
+
+/**
+ * The MCP plan's §3.1.4 and the coordinator's rule (review of #430): protected when its own tag is staging or production, when
+ * its effective policy is, or when it is linked to a staging or production Project environment. The tag counts on its
+ * own, so lowering production's execute rung doesn't unprotect it. MCP's access and AI's (WP 5.16) both use it.
+ */
+export function isProtectedConnection(mock: MockState, connectionId: string): boolean {
+  const config = mock.connections.get(connectionId);
+  if (config && PROTECTED_TAGS.has(config.environment)) return true;
+  if (connectionPolicy(mock, connectionId).protected) return true;
+  return connectionLinks(mock, connectionId).some((link) => {
+    const record = mock.projectRecords.get(link.projectId);
+    const tag = record
+      ? projectView(mock, projectRecord(mock, link.projectId)).environments.find(
+          (e) => e.key === link.environmentKey,
+        )?.tag
+      : undefined;
+    return tag !== undefined && PROTECTED_TAGS.has(tag);
+  });
 }

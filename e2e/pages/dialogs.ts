@@ -69,7 +69,8 @@ export class ReviewSqlDialog {
   }
 }
 
-/** The table browser's "Review and commit" dialog (WP 2.2): the exact statements of the staged edits, then commit. */
+/** The review of staged edits (WP 2.2; UI-4b): each change in words, the exact statements behind "Show the SQL that
+ *  runs", then save. */
 export class EditsReview {
   readonly root: Locator;
   readonly sql: Locator;
@@ -79,10 +80,37 @@ export class EditsReview {
     this.sql = page.getByTestId('edits.review.sql');
   }
 
-  /** One entry per line of the read-only editor (one statement per line). */
+  /** Opens "Show the SQL that runs" when the dialog lists the changes in words (UI-4b), so the statements show. */
+  async showSql(): Promise<void> {
+    await expect(this.root).toBeVisible();
+    const toggle = this.page.getByTestId('edits.review.sqlFold.toggle');
+    // The dialog loads its words first: wait for the fold or the bare SQL, or a count would find neither.
+    await expect(toggle.or(this.sql).first()).toBeVisible();
+    if ((await toggle.count()) > 0 && (await toggle.getAttribute('aria-expanded')) !== 'true')
+      await toggle.click();
+  }
+
+  /**
+   * One entry per line of the read-only editor (one statement per line). CodeMirror draws only the lines near the view,
+   * so when it has drawn fewer than the dialog's "N statements" chip counts (25 wrapped INSERTs, DATA-15), the rest are
+   * read by scrolling down, each line kept once.
+   */
   async statementTexts(): Promise<string[]> {
-    await expect(this.sql.locator('.cm-line').first()).toBeVisible();
-    return (await this.sql.locator('.cm-line').allInnerTexts()).map((text) => text.trim()).filter(Boolean);
+    await this.showSql();
+    const lines = this.sql.locator('.cm-line');
+    await expect(lines.first()).toBeVisible();
+    const drawn = async (): Promise<string[]> =>
+      (await lines.allInnerTexts()).map((text) => text.trim()).filter(Boolean);
+    const first = await drawn();
+    const chip = this.root.getByTestId('edits.review.statements');
+    const total = (await chip.count()) > 0 ? Number((await chip.innerText()).replace(/\D/g, '')) : 0;
+    if (first.length >= total) return first;
+    const seen = [...new Set(first)];
+    for (let tries = 0; seen.length < total && tries < 50; tries++) {
+      await lines.last().scrollIntoViewIfNeeded();
+      for (const line of await drawn()) if (!seen.includes(line)) seen.push(line);
+    }
+    return seen;
   }
 
   async commit(): Promise<void> {
@@ -116,18 +144,14 @@ export class Prompts {
     this.keyboardInteractive = page.getByTestId('connections.prompt.keyboardInteractive');
   }
 
-  /**
-   * Answers the host-key prompt on screen and waits for that prompt's dialog to go. Each prompt gets a dialog of its
-   * own (PromptHost keys them by prompt id), and a two-hop connection asks the next hop's key as soon as the first is
-   * answered, so waiting for "no host-key dialog" could see the next hop's dialog and wait forever.
-   */
+  /** Answers the host-key prompt on screen and waits for that prompt's dialog to go. */
   async answerHostKey(decision: 'acceptOnce' | 'acceptAndSave' | 'cancel'): Promise<string> {
     await expect(this.hostKey).toBeVisible();
-    const dialog = await this.hostKey.elementHandle();
     const shown = await this.hostKey.innerText();
-    await this.page.getByTestId(`connections.prompt.hostKey.${decision}`).click();
-    await dialog.waitForElementState('hidden');
-    await dialog.dispose();
+    await this.clickAndWaitGone(
+      this.hostKey,
+      this.page.getByTestId(`connections.prompt.hostKey.${decision}`),
+    );
     return shown;
   }
 
@@ -141,7 +165,7 @@ export class Prompts {
 
   /**
    * Answers one keyboard-interactive round, choosing each answer from its prompt's text ("Password:",
-   * "Verification code:"…). Returns without waiting for the dialog to close: a server may ask another round at once.
+   * "Verification code:"…), and waits for that round's dialog to go. The next round's dialog may already be showing.
    */
   async answerKeyboardInteractiveBy(answer: (prompt: string) => string): Promise<void> {
     await expect(this.keyboardInteractive).toBeVisible();
@@ -153,14 +177,21 @@ export class Prompts {
       const label = await input.evaluate((el) => (el as HTMLInputElement).labels?.[0]?.textContent ?? '');
       await input.fill(answer(label));
     }
-    await this.page.getByTestId('connections.prompt.keyboardInteractive.submit').click();
+    await this.clickAndWaitGone(
+      this.keyboardInteractive,
+      this.page.getByTestId('connections.prompt.keyboardInteractive.submit'),
+    );
   }
 
-  async answerKeyboardInteractive(answers: string[]): Promise<void> {
-    await expect(this.keyboardInteractive).toBeVisible();
-    for (const [index, answer] of answers.entries())
-      await this.page.getByTestId(`connections.prompt.keyboardInteractive.answer.${index}`).fill(answer);
-    await this.page.getByTestId('connections.prompt.keyboardInteractive.submit').click();
-    await expect(this.keyboardInteractive).toBeHidden();
+  /**
+   * Clicks `button` and waits for the prompt dialog on screen to go. Each prompt gets a dialog of its own (PromptHost
+   * keys them by prompt id), and the core can ask the next prompt as soon as this one is answered (the next hop's host
+   * key, the server's next keyboard-interactive round), so waiting for "no such dialog" could see the next one.
+   */
+  private async clickAndWaitGone(dialog: Locator, button: Locator): Promise<void> {
+    const shown = await dialog.elementHandle();
+    await button.click();
+    await shown.waitForElementState('hidden');
+    await shown.dispose();
   }
 }

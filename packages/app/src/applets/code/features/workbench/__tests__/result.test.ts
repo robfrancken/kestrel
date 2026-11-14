@@ -14,16 +14,16 @@ import { useRunsStore } from '../stores/runs';
 import { useWorkbenchTabsStore } from '../stores/tabs';
 import {
   byTestId,
+  chooseTarget,
   click,
   editorView,
   mountCode,
-  openMenu,
   openScratchpad,
   settle,
   shownLevel,
+  type TestApp,
   until,
   waitFor,
-  type TestApp,
 } from './helpers';
 
 // Run-code C4 task 5, Review Focus 5: the value tree's summaries, big results that stay responsive, View as table for
@@ -243,7 +243,12 @@ describe('the output tabs', () => {
     await click('code.output.tab.output');
     expect((await waitFor('code.output.text')).textContent).toContain('Loaded 1 user');
     await click('code.output.tab.dumps');
-    expect(await waitFor('code.dumps.0')).not.toBeNull();
+    // UI design pass v2, board ComResults: a dump is a card; a list shows its first fields as chips, then Show all.
+    const dump = await waitFor('code.dumps.0');
+    expect(dump.querySelectorAll('[data-slot="chip"]').length).toBeGreaterThan(1);
+    expect(dump.querySelector('[data-testid="code.result.tree"]')).toBeNull();
+    await click('code.dumps.0.showAll');
+    expect(dump.querySelector('[data-testid="code.result.tree"]')).not.toBeNull();
     await click('code.output.tab.queries');
     expect((await waitFor('code.queries.1.sql')).textContent).toContain('select * from `posts`');
     expect(byTestId('code.queries.1.bindings')?.textContent).toContain('42');
@@ -363,8 +368,7 @@ describe('what the safety levels stopped', () => {
     app = await mountCode();
     await openScratchpad(app, 'orders');
     const tabId = useWorkbenchTabsStore().activeId ?? '';
-    await openMenu('code.target.trigger');
-    await click('code.target.environment.production');
+    await chooseTarget('code.target.environment.production');
     await until(() => shownLevel() === 'readOnly');
     const view = await editorView();
     view.dispatch({
@@ -389,8 +393,7 @@ describe('what the safety levels stopped', () => {
     app = await mountCode();
     await openScratchpad(app, 'orders');
     const tabId = useWorkbenchTabsStore().activeId ?? '';
-    await openMenu('code.target.trigger');
-    await click('code.target.environment.production');
+    await chooseTarget('code.target.environment.production');
     await until(() => shownLevel() === 'readOnly');
     const view = await editorView();
     view.dispatch({
@@ -404,14 +407,14 @@ describe('what the safety levels stopped', () => {
     await click('projects.confirm.run');
     await until(() => useRunsStore().current(tabId)?.finished != null);
     await waitFor('code.hint.readOnlyBlocked.dryRun');
-    await openMenu('code.target.trigger');
-    await click('code.target.environment.local');
+    await chooseTarget('code.target.environment.local');
     await until(() => byTestId('code.hint.readOnlyBlocked.dryRun') === null);
     expect(byTestId('code.hint.readOnlyBlocked')).not.toBeNull();
   });
 
   it('says a Dry run without Laravel’s database layer stopped before the code ran', async () => {
-    app = await mountCode();
+    // scratch is in no Project, so it shows under No project (UI-19).
+    app = await mountCode({ project: null });
     await openScratchpad(app, 'scratch');
     const tabId = useWorkbenchTabsStore().activeId ?? '';
     // The control offers only Write here; any other caller can still ask the core for a Dry run.

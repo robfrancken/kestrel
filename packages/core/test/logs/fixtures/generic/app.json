@@ -1,0 +1,57 @@
+[
+  {
+    "at": "2026-11-14T10:00:00.000Z",
+    "approx": false,
+    "level": 1,
+    "message": "2026-11-14 11:00:00 INFO  started worker",
+    "detail": null,
+    "unit": null,
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:05:00.000Z",
+    "approx": true,
+    "level": 4,
+    "message": "ERROR could not reach https://api.example.com/v1/charge?key=[redacted]",
+    "detail": null,
+    "unit": null,
+    "fingerprint": {
+      "key": "24f29879a04d3976cb23c4f50d925baa",
+      "title": "ERROR could not reach /v1/charge",
+      "culprit": null,
+      "release": null
+    }
+  },
+  {
+    "at": "2026-11-14T10:05:00.000Z",
+    "approx": true,
+    "level": 3,
+    "message": "level=warn msg=\"disk 91% full\"",
+    "detail": null,
+    "unit": null,
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:05:00.000Z",
+    "approx": true,
+    "level": 1,
+    "message": "plain line without a level",
+    "detail": null,
+    "unit": null,
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:05:00.000Z",
+    "approx": true,
+    "level": 5,
+    "message": "panic: runtime error: index out of range [3] with length 3",
+    "detail": null,
+    "unit": null,
+    "fingerprint": {
+      "key": "33829674e28e46906910e22ea243a0f8",
+      "title": "panic: runtime error: index out of range [<n>] with length <n>",
+      "culprit": null,
+      "release": null
+    }
+  }
+]

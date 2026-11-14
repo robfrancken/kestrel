@@ -1,0 +1,157 @@
+{
+  "engine": "mysql",
+  "analyzed": false,
+  "root": {
+    "id": "n1",
+    "type": "query_block",
+    "relation": null,
+    "fullScan": false,
+    "detail": null,
+    "estimatedRows": null,
+    "actualRows": null,
+    "loops": null,
+    "startupCost": null,
+    "totalCost": 1.05,
+    "actualTimeMs": null,
+    "buffers": null,
+    "spilled": null,
+    "extra": {
+      "select_id": 1,
+      "cost_info.query_cost": "1.05"
+    },
+    "children": [
+      {
+        "id": "n2",
+        "type": "ordering_operation",
+        "relation": null,
+        "fullScan": false,
+        "detail": null,
+        "estimatedRows": null,
+        "actualRows": null,
+        "loops": null,
+        "startupCost": null,
+        "totalCost": null,
+        "actualTimeMs": null,
+        "buffers": null,
+        "spilled": null,
+        "extra": {
+          "using_filesort": true
+        },
+        "children": [
+          {
+            "id": "n3",
+            "type": "grouping_operation",
+            "relation": null,
+            "fullScan": false,
+            "detail": null,
+            "estimatedRows": null,
+            "actualRows": null,
+            "loops": null,
+            "startupCost": null,
+            "totalCost": null,
+            "actualTimeMs": null,
+            "buffers": null,
+            "spilled": null,
+            "extra": {
+              "using_temporary_table": true,
+              "using_filesort": false
+            },
+            "children": [
+              {
+                "id": "n4",
+                "type": "nested_loop",
+                "relation": null,
+                "fullScan": false,
+                "detail": null,
+                "estimatedRows": null,
+                "actualRows": null,
+                "loops": null,
+                "startupCost": null,
+                "totalCost": null,
+                "actualTimeMs": null,
+                "buffers": null,
+                "spilled": null,
+                "extra": {},
+                "children": [
+                  {
+                    "id": "n5",
+                    "type": "ALL",
+                    "relation": {
+                      "connectionId": "",
+                      "database": null,
+                      "schema": null,
+                      "name": "suite_customers",
+                      "kind": "table"
+                    },
+                    "fullScan": true,
+                    "detail": null,
+                    "estimatedRows": 2,
+                    "actualRows": null,
+                    "loops": null,
+                    "startupCost": null,
+                    "totalCost": 0.45,
+                    "actualTimeMs": null,
+                    "buffers": null,
+                    "spilled": null,
+                    "extra": {
+                      "possible_keys": "PRIMARY",
+                      "rows_examined_per_scan": 2,
+                      "rows_produced_per_join": 2,
+                      "filtered": "100.00",
+                      "cost_info.read_cost": "0.25",
+                      "cost_info.eval_cost": "0.20",
+                      "cost_info.prefix_cost": "0.45",
+                      "cost_info.data_read_per_join": "1K"
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "n6",
+                    "type": "ref",
+                    "relation": {
+                      "connectionId": "",
+                      "database": null,
+                      "schema": null,
+                      "name": "suite_orders",
+                      "kind": "table"
+                    },
+                    "fullScan": false,
+                    "detail": null,
+                    "estimatedRows": 1,
+                    "actualRows": null,
+                    "loops": null,
+                    "startupCost": null,
+                    "totalCost": 1.05,
+                    "actualTimeMs": null,
+                    "buffers": null,
+                    "spilled": null,
+                    "extra": {
+                      "possible_keys": "suite_orders_customer_placed",
+                      "key": "suite_orders_customer_placed",
+                      "used_key_parts": "customer_id",
+                      "key_length": "4",
+                      "ref": "suite_explain.c.id",
+                      "rows_examined_per_scan": 1,
+                      "rows_produced_per_join": 2,
+                      "filtered": "100.00",
+                      "using_index": true,
+                      "cost_info.read_cost": "0.50",
+                      "cost_info.eval_cost": "0.10",
+                      "cost_info.prefix_cost": "1.05",
+                      "cost_info.data_read_per_join": "1K"
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "planningMs": null,
+  "executionMs": null,
+  "highlights": [],
+  "truncated": false
+}

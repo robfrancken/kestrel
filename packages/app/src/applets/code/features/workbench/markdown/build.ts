@@ -8,7 +8,7 @@ import {
 import { formatDuration, formatMs } from '../composables/format';
 import { summaryText } from '../composables/lens';
 import { childrenOf, hiddenCount, summarize } from '../composables/values';
-import { analyse, type LensQuery } from '../lens';
+import { analyse, type LensQuery } from '#app/shared/lens';
 import { foldEvents, type ExceptionEvent } from '../stores/runs';
 import { fence, inlineText, tableCell } from './escape';
 
@@ -35,7 +35,7 @@ const bytes = (text: string): number => encoder.encode(text).length;
 export const runTime = (iso: string): string => iso.replace('T', ' ').replace(/(\.\d+)?Z$/, ' UTC');
 
 /** The value as indented lines, one node per line: `key: summary`. Lists the encoder cut say how many are missing. */
-function valueTree(node: CodeValueNode, t: Translate): string {
+export function valueTree(node: CodeValueNode, t: Translate): string {
   const lines: string[] = [];
   const walk = (current: CodeValueNode, label: string, depth: number): void => {
     lines.push(`${'  '.repeat(depth)}${label}${summarize(current, t)}`);

@@ -1,3 +1,4 @@
+import type { ConnectionDraft } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { scenarioFromSearch } from '../src';
@@ -65,6 +66,72 @@ describe('scenarios', () => {
         limit: 10,
       }),
     ).rejects.toMatchObject({ code: 'QUERY_ERROR', engineCode: '42501' });
+    close();
+  });
+});
+
+// WP 5.1 (plan §5.3): drivers from outside {brand}, one served by the SQLite mock and one it can't use.
+describe('external drivers', () => {
+  const csvDraft: ConnectionDraft = {
+    name: 'sales',
+    engine: 'csv',
+    groupId: null,
+    color: null,
+    environment: 'development',
+    safeMode: 'default',
+    host: null,
+    port: null,
+    socketPath: null,
+    database: null,
+    user: null,
+    file: '/data/sales',
+    ssl: { mode: 'disable', caFile: null, certFile: null, keyFile: null },
+    ssh: null,
+    options: {},
+    secretPolicy: {},
+  };
+
+  it('default scenario lists the built-in drivers only', async () => {
+    const { core, close } = setup();
+    const drivers = await core.drivers.list();
+    expect(drivers.map((d) => d.engine)).not.toContain('csv');
+    expect(drivers.every((d) => d.external === undefined && d.unavailable === undefined)).toBe(true);
+    await expect(core.connections.save({ draft: csvDraft })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    close();
+  });
+
+  it('externalDrivers lists csv and an unavailable legacy-x', async () => {
+    const { core, close } = setup({ scenario: 'externalDrivers' });
+    const drivers = await core.drivers.list();
+    expect(drivers.find((d) => d.engine === 'csv')).toMatchObject({
+      external: { driverId: 'csv-files', version: '0.1.0' },
+    });
+    expect(drivers.find((d) => d.engine === 'csv')?.unavailable).toBeUndefined();
+    expect(drivers.find((d) => d.engine === 'legacy-x')).toMatchObject({
+      external: { driverId: 'legacy-x', version: '2.0.0' },
+      unavailable: { reason: 'protocol' },
+    });
+    expect(drivers.filter((d) => d.external === undefined)).toHaveLength(drivers.length - 2);
+    close();
+  });
+
+  it('connects the csv driver through the SQLite mock', async () => {
+    const { core, close } = setup({ scenario: 'externalDrivers' });
+    const saved = await core.connections.save({ draft: csvDraft });
+    const info = await core.connections.open({ id: saved.id });
+    expect(info).toMatchObject({
+      engine: 'csv',
+      serverVersion: 'CSV files 0.1.0',
+      capabilities: { backup: null },
+    });
+    expect(await core.schema.databases({ connectionId: saved.id })).toEqual(['main']);
+    close();
+  });
+
+  it('refuses to connect the unavailable driver with UNSUPPORTED', async () => {
+    const { core, close } = setup({ scenario: 'externalDrivers' });
+    const saved = await core.connections.save({ draft: { ...csvDraft, name: 'old', engine: 'legacy-x' } });
+    await expect(core.connections.open({ id: saved.id })).rejects.toMatchObject({ code: 'UNSUPPORTED' });
     close();
   });
 });

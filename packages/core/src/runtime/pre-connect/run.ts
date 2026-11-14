@@ -42,7 +42,14 @@ export interface RunDeps {
   kill?: (child: ChildProcess) => void;
   /** The environment the child inherits (see `invocationChildEnvironment`); default `process.env`. */
   baseEnv?: NodeJS.ProcessEnv;
+  /** The most stdout read, and the stderr tail kept, in bytes (WP 5.19's pickers read more); default OUTPUT_CAP. */
+  outputCap?: number;
+  /** The errors' `data.phase` (WP 5.19: a cloud tool's `tunnel` or `token`); default `preConnect`. */
+  phase?: RunPhase;
 }
+
+/** Which step a run belongs to: the pre-connect command, or a cloud tool's tunnel or sign-in (WP 5.19). */
+export type RunPhase = 'preConnect' | 'tunnel' | 'token';
 
 /**
  * The child's environment, lowest to highest: the inherited one without its secrets, `PATH` = the invocation's, then
@@ -65,17 +72,28 @@ const secretValues = (env: NodeJS.ProcessEnv): string[] =>
       : [],
   );
 
-const failure = (
+type Failure = (
   code: 'TOOL_NOT_FOUND' | 'TOOL_FAILED' | 'TIMEOUT' | 'CANCELLED',
   message: string,
-  extras: { hint?: string; detail?: string; data?: Record<string, unknown> } = {},
-): SuiteErrorException =>
-  suiteError(code, message, { ...extras, data: { phase: 'preConnect', ...extras.data } });
+  extras?: { hint?: string; detail?: string; data?: Record<string, unknown> },
+) => SuiteErrorException;
 
-const cancelled = () => failure('CANCELLED', 'The pre-connect command was cancelled');
+const failureIn =
+  (phase: RunPhase): Failure =>
+  (code, message, extras = {}) =>
+    suiteError(code, message, { ...extras, data: { phase, ...extras.data } });
+
+const cancelled = (failure: Failure, phase: RunPhase, name: string) =>
+  failure(
+    'CANCELLED',
+    phase === 'preConnect' ? 'The pre-connect command was cancelled' : `${name} was cancelled`,
+  );
+
+/** A cap for messages: "64 kB", or bytes when it isn't whole kilobytes. */
+const capText = (bytes: number): string => (bytes % 1024 === 0 ? `${bytes / 1024} kB` : `${bytes} bytes`);
 
 /** A spawn failure, by its errno code only: Node's message and error carry the arguments. */
-function spawnFailure(name: string, code: string | undefined): SuiteErrorException {
+function spawnFailure(failure: Failure, name: string, code: string | undefined): SuiteErrorException {
   if (code === 'ENOENT' || code === 'EACCES')
     return failure('TOOL_NOT_FOUND', `${name} could not be started`, {
       hint: "Check that the program exists and can be run, and that the command's folder exists.",
@@ -106,17 +124,20 @@ function errorDetail(
 
 /**
  * Runs `invocation` with `spawnInGroup(program, args, { shell: false, stdio: ['ignore', 'pipe', 'pipe'], cwd, env })`.
- * Resolves on exit 0 with stdout (UTF-8). Rejects, each with `data.phase: 'preConnect'`: TIMEOUT after
- * `timeoutMs`, CANCELLED when `signal` aborts (nothing is spawned if it already has), TOOL_FAILED for stdout over
- * 64 kB or a non-zero exit (detail: the end of stderr, scrubbed of the output, the scrub values, the variables' values
+ * Resolves on exit 0 with stdout (UTF-8). Rejects, each with `data.phase` (`deps.phase`, default `preConnect`): TIMEOUT
+ * after `timeoutMs`, CANCELLED when `signal` aborts (nothing is spawned if it already has), TOOL_FAILED for stdout over
+ * `deps.outputCap` (default 64 kB) or a non-zero exit (detail: the end of stderr, scrubbed of the output, the scrub values, the variables' values
  * and the values of the child's secret-named variables), TOOL_NOT_FOUND when the program can't be started.
  * Pipes still open 500 ms after the exit are closed (the tree killed) and what was read is used.
  */
 export function runInvocation(invocation: Invocation, deps: RunDeps): Promise<RunResult> {
   const { signal } = deps;
-  if (signal.aborted) return Promise.reject(cancelled());
-  const kill = deps.kill ?? killProcessTree;
+  const phase = deps.phase ?? 'preConnect';
+  const cap = deps.outputCap ?? OUTPUT_CAP;
+  const failure = failureIn(phase);
   const name = path.basename(invocation.program);
+  if (signal.aborted) return Promise.reject(cancelled(failure, phase, name));
+  const kill = deps.kill ?? killProcessTree;
   const started = performance.now();
 
   const env = invocationChildEnvironment(invocation, deps.baseEnv);
@@ -130,7 +151,7 @@ export function runInvocation(invocation: Invocation, deps: RunDeps): Promise<Ru
     });
   } catch {
     // A synchronous throw (an invalid argument, an unexpected errno): its message can quote the arguments.
-    return Promise.reject(spawnFailure(name, undefined));
+    return Promise.reject(spawnFailure(failure, name, undefined));
   }
 
   return new Promise<RunResult>((resolve, reject) => {
@@ -194,14 +215,18 @@ export function runInvocation(invocation: Invocation, deps: RunDeps): Promise<Ru
       );
     };
 
-    const onAbort = (): void => fail(cancelled());
+    const onAbort = (): void => fail(cancelled(failure, phase, name));
     signal.addEventListener('abort', onAbort, { once: true });
     const timeout = setTimeout(
       () =>
         fail(
-          failure('TIMEOUT', `${name} didn't finish within ${invocation.timeoutMs / 1000} s`, {
-            hint: "Raise the pre-connect command's timeout, or check that it doesn't wait for input.",
-          }),
+          failure(
+            'TIMEOUT',
+            `${name} didn't finish within ${invocation.timeoutMs / 1000} s`,
+            phase === 'preConnect'
+              ? { hint: "Raise the pre-connect command's timeout, or check that it doesn't wait for input." }
+              : {},
+          ),
         ),
       invocation.timeoutMs,
     );
@@ -221,20 +246,25 @@ export function runInvocation(invocation: Invocation, deps: RunDeps): Promise<Ru
     };
     watch(child.stdout, (chunk) => {
       stdoutBytes += chunk.length;
-      if (stdoutBytes > OUTPUT_CAP) fail(failure('TOOL_FAILED', `${name} printed more than 64 kB`));
+      if (stdoutBytes > cap)
+        fail(
+          failure('TOOL_FAILED', `${name} printed more than ${capText(cap)}`, {
+            data: { reason: 'outputCap' },
+          }),
+        );
       else stdout.push(chunk);
     });
     watch(child.stderr, (chunk) => {
       stderr = Buffer.concat([stderr, chunk]);
-      if (stderr.length > OUTPUT_CAP) {
-        stderr = stderr.subarray(stderr.length - OUTPUT_CAP);
+      if (stderr.length > cap) {
+        stderr = stderr.subarray(stderr.length - cap);
         stderrCut = true;
       }
     });
 
     // Only a spawn failure: the tree is killed with process.kill, never child.kill, and there's no IPC.
     child.on('error', (error: NodeJS.ErrnoException) => {
-      if (!exit) fail(spawnFailure(name, error.code));
+      if (!exit) fail(spawnFailure(failure, name, error.code));
     });
     child.once('exit', (code: number | null, exitSignal: NodeJS.Signals | null) => {
       if (settled) return; // killed after a timeout, a cancel or too much output

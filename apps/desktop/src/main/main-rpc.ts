@@ -1,8 +1,11 @@
 import { createMainServer, type RpcTransport } from '@suite/rpc';
 
 import type { CommandConfirmer } from './confirm-command';
+import type { PluginConfirmer } from './confirm-plugin';
 import type { ProgramConfirmer } from './confirm-program';
+import type { SecretCopier } from './copy-secret';
 import type { MainEgress } from './egress';
+import type { ReviewWindows } from './review-window';
 import type { SecretService } from './secrets';
 
 // The `main.*` API (spec 02 §5.21) the core calls over its parent port. Only the core reaches it: renderers talk to
@@ -11,7 +14,9 @@ import type { SecretService } from './secrets';
 /**
  * Serves `main.*` over `transport`; returns a function that stops serving. Without `confirmCommand`,
  * `main.confirmCommand` answers UNSUPPORTED, so the core approves no pre-connect command; without `confirmProgram`,
- * `main.confirmProgram` does, so no configured program runs.
+ * `main.confirmProgram` does, so no configured program runs; without `reviewWindows`, `main.reviewWindow.*` does;
+ * without `copySecret`, `main.copySecret` does, so a key the core made goes nowhere; without `confirmPlugin`,
+ * `main.confirmPlugin` does, so no driver installs.
  */
 export function serveMainRpc(
   transport: RpcTransport,
@@ -19,6 +24,9 @@ export function serveMainRpc(
   egress: Pick<MainEgress, 'ledger'>,
   confirmCommand?: CommandConfirmer,
   confirmProgram?: ProgramConfirmer,
+  reviewWindows?: ReviewWindows,
+  copySecret?: SecretCopier,
+  confirmPlugin?: PluginConfirmer,
 ): () => void {
   const server = createMainServer({
     handlers: {
@@ -36,10 +44,33 @@ export function serveMainRpc(
       ...(confirmProgram && {
         'main.confirmProgram': (params, { signal }) => confirmProgram(params, signal),
       }),
+      // Deploy Phase 4 plan §3.6: push-to-deploy's private key, onto the clipboard and never into a window. Its params
+      // name the field `secret`, which the redactors scrub, and nothing here logs it.
+      ...(copySecret && { 'main.copySecret': (params) => copySecret(params) }),
+      // WP 5.2 plan §3.6: the trust prompt before a driver installs, closed when the core cancels the question.
+      ...(confirmPlugin && {
+        'main.confirmPlugin': (params, { signal }) => confirmPlugin(params, signal),
+      }),
+      // Review Phase 3 plan §3.1: the review window. The server logs nothing, and nothing here logs either: open's
+      // params carry the proxy password.
+      ...(reviewWindows && {
+        'main.reviewWindow.open': async (params) => (await reviewWindows.open(params), null),
+        'main.reviewWindow.navigate': async (params) => (await reviewWindows.navigate(params), null),
+        'main.reviewWindow.allow': (params) => (reviewWindows.allow(params), null),
+        'main.reviewWindow.capture': (params) => reviewWindows.capture(params),
+        'main.reviewWindow.overlay': async (params) => (await reviewWindows.overlay(params), null),
+        'main.reviewWindow.sync': async (params) => (await reviewWindows.sync(params), null),
+        'main.reviewWindow.close': (params) => (reviewWindows.close(params), null),
+      }),
     },
   });
   const origin = server.connect(transport);
-  return () => server.disconnect(origin);
+  // What happens in a review window goes to this core, the one that opened it.
+  const unlisten = reviewWindows?.listen((change) => server.broadcast('main.reviewWindow.changed', change));
+  return () => {
+    unlisten?.();
+    server.disconnect(origin);
+  };
 }
 
 /**

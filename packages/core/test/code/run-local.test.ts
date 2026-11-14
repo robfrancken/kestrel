@@ -5,10 +5,12 @@ import { fileURLToPath } from 'node:url';
 import type { CodeRunEvent, CodeRunOutcome } from '@suite/contracts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { grantProjectFolder } from '../runtime/fakes';
 import { FIXTURES, useCore, type TestCore, type Window } from './core';
 import { fixtureCopy, hasPhp, NO_PHP_NOTICE, removeFixtureCopies } from './php';
 
-// code.run end to end with the real php on the laravel fixture (run-code design §1 "Success").
+// code.run end to end with the real php on the laravel fixture (run-code design §1 "Success"). The Projects' folders
+// are granted as main's Locate… dialog would (ROB-121).
 
 const start = useCore();
 const SETUP = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'setup.mjs');
@@ -41,7 +43,9 @@ describe.skipIf(!hasPhp())('code.run on the local laravel fixture', () => {
 
   it('runs User::latest()->first() and streams started, queries, the model and complete', async () => {
     const t = start();
-    const { id } = await t.client.projects.create({ rootPath: path.join(FIXTURES, 'laravel') });
+    const root = path.join(FIXTURES, 'laravel');
+    grantProjectFolder(t.store, root);
+    const { id } = await t.client.projects.create({ rootPath: root });
     const { runId } = await t.client.code.run({
       code: 'User::latest()->first()',
       projectId: id,
@@ -115,7 +119,9 @@ describe.skipIf(!hasPhp())('code.run on the local laravel fixture', () => {
   // Query-lens design §5.5 and §1 "Success": a reviewed dry run applied, and an Apply refused on drifted data.
   describe('Apply', () => {
     async function project(t: TestCore & Window) {
-      const { id } = await t.client.projects.create({ rootPath: await fixtureCopy() });
+      const root = await fixtureCopy();
+      grantProjectFolder(t.store, root);
+      const { id } = await t.client.projects.create({ rootPath: root });
       const run = (code: string, level: 'dryRun' | 'write') =>
         runToEnd(t, () => t.client.code.run({ code, projectId: id, environmentKey: 'local', level }));
       const users = async () => (await run('User::count()', 'write')).events.find((e) => e.type === 'result');

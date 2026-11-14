@@ -25,14 +25,32 @@
       "closeAllTabs": "Close all tabs",
       "togglePinTab": "Pin or unpin tab",
       "openDocs": "Documentation",
+      "openDocsOnGitHub": "Documentation on GitHub",
       "showShortcuts": "Keyboard shortcuts",
       "reportIssue": "Report an issue",
       "toggleSidebar": "Toggle sidebar",
-      "toggleRightPanel": "Toggle right panel",
-      "toggleBottomPanel": "Toggle bottom panel",
-      "toggleTheme": "Toggle light and dark theme",
+      "toggleRightPanel": "Show or hide the right panel",
+      "toggleBottomPanel": "Show or hide the bottom panel",
+      "toggleTheme": "Toggle light and dark theme (stops following the system)",
       "switchApplet": "Switch applet",
-      "home": "Go to Home"
+      "switchToApplet": "Switch to {applet}",
+      "switchToAppletN": "Switch to applet {n}",
+      "home": "Go to Home",
+      "splitRight": "Split right (moves the tab into a new pane)",
+      "splitDown": "Split down (moves the tab into a new pane)",
+      "focusPane1": "Focus pane 1",
+      "focusPane2": "Focus pane 2",
+      "focusPane3": "Focus pane 3",
+      "focusPane4": "Focus pane 4",
+      "focusNextPane": "Focus next pane",
+      "focusPreviousPane": "Focus previous pane",
+      "moveTabToNextPane": "Move tab to next pane",
+      "moveTabToPreviousPane": "Move tab to previous pane",
+      "closePane": "Close pane (its tabs move to the pane beside it)"
+    },
+    "whyNot": {
+      "noTab": "No tab is open",
+      "noClosedTab": "No closed tab to reopen here"
     },
     "menu": {
       "file": "File",
@@ -47,22 +65,37 @@
       "title": "Command palette",
       "placeholder": "Type a command",
       "empty": "No matching commands.",
-      "verbs": "Verbs",
+      "emptyHere": "No command you can run here matches.",
+      "onlyIn": "Only in {applet}",
+      "off": "Not available right now",
       "scope": "{project} · {environment}",
       "hint": {
-        "run": "Run"
+        "move": "move",
+        "run": "open",
+        "commands": "commands only"
       },
       "linkStep": "Link a {kind} to {project} · {environment}…",
-      "argument": "{phrase} ‹{placeholder}›"
+      "argument": "{phrase} ‹{placeholder}›",
+      "group": {
+        "goTo": "Go to",
+        "actions": "Actions",
+        "otherProjects": "In other projects"
+      },
+      "esc": "esc",
+      "switchesProject": "Switches project",
+      "noProject": "No project"
     },
     "tabs": {
       "label": "Open tabs",
       "close": "Close tab",
+      "closeTip": "Close {title}",
       "closeOthers": "Close other tabs",
       "closeToRight": "Close tabs to the right",
       "pin": "Pin tab",
       "unpin": "Unpin tab",
       "more": "More tabs",
+      "moreTip": "List this pane's tabs, and split or close the pane",
+      "needsTab": "Open a tab first",
       "unavailable": "This tab's feature isn't available.",
       "empty": "No tabs open.",
       "closeFailed": "Couldn't close the tab",
@@ -71,6 +104,10 @@
     },
     "panel": {
       "close": "Close panel",
+      "closeTip": {
+        "right": "Close the right panel",
+        "bottom": "Close the bottom panel"
+      },
       "tabs": "Panels"
     },
     "reconnecting": "Reconnecting to the core…",
@@ -80,21 +117,140 @@
       "title": "{brand}",
       "body": "Open a connection to start."
     },
+    "edits": {
+      "separator": ",",
+      "becomes": "→",
+      "updated": "updated",
+      "added": "added",
+      "deleted": "deleted",
+      "statements": "{count} statement | {count} statements",
+      "rowKey": "#{key}"
+    },
     "dialog": {
       "ok": "OK",
       "cancel": "Cancel",
       "close": "Close",
+      "export": "Export",
       "execution": {
         "title": "Run {count} statement? | Run {count} statements?",
         "message": "These statements will run on {connection} ({environment}).",
         "typeName": "Type {name} to confirm",
-        "confirm": "Run"
+        "confirm": "Run",
+        "countOne": "1 statement",
+        "count": "{count} statements",
+        "destructive": "Destructive"
       }
     },
     "error": {
       "copy": "Copy error",
       "copied": "Copied",
-      "codeWithEngine": "{code} · {engineCode}"
+      "codeWithEngine": "{code} · {engineCode}",
+      "signIn": "Sign in…",
+      "next": {
+        "INVALID_INPUT": "Check the values you entered, then try again.",
+        "NOT_FOUND": "It may have been renamed or removed. Refresh the list, then try again.",
+        "UNSUPPORTED": "This engine, version or setup doesn't offer it. Choose another option, or use a connection that supports it.",
+        "INTERNAL": "Try again. If it keeps happening, copy the error and report it.",
+        "CORE_RESTARTED": "The app's background service restarted while this was running. Try again.",
+        "CONTRACT_MISMATCH": "This window and the app's background service are from different versions. Restart the app.",
+        "CONNECTION_REFUSED": "Check the host and port, and that the server is running, then try again.",
+        "CONNECTION_TIMEOUT": "Check the host, the port and your network (a VPN or firewall can block it), then try again.",
+        "CONNECTION_LOST": "Reconnect, then try again.",
+        "AUTH_FAILED": "Check the user name and the password, key or token, then try again.",
+        "TLS_ERROR": "Check the TLS mode and the CA certificate, then try again.",
+        "DATABASE_NOT_FOUND": "Check the database name, or pick one the server lists.",
+        "SSH_CONNECT_FAILED": "Check the SSH host and port, and that the server accepts SSH connections, then try again.",
+        "SSH_AUTH_FAILED": "Check the SSH user and its key or password, then try again.",
+        "SSH_HOST_KEY_UNKNOWN": "Check the fingerprint with the server's administrator before you trust it.",
+        "SSH_HOST_KEY_MISMATCH": "The server's SSH host key changed, which can mean someone is intercepting the connection. If its administrator confirms the change, remove the old key from known hosts, then connect again.",
+        "SSH_TUNNEL_FAILED": "Check that the SSH server may forward to the target's host and port, then try again.",
+        "SSH_CONFIG_ERROR": "Fix the SSH settings or the ssh config file named above, then try again.",
+        "QUERY_ERROR": "Fix the statement, then run it again.",
+        "CANCELLED": "It stopped before it finished. Run it again when you're ready.",
+        "TIMEOUT": "It took too long. Try again, or narrow what it has to do.",
+        "READ_ONLY_VIOLATION": "This connection or the project's rules don't allow it. Use a connection that allows it, or change its protection settings.",
+        "CONFIRMATION_REQUIRED": "Start the action again and confirm it when asked.",
+        "CONFIRMATION_INVALID": "The confirmation didn't match or has expired. Start the action again and confirm it.",
+        "NOT_EDITABLE": "Only a table's rows can be edited. Open the table itself to change them.",
+        "SECRET_UNAVAILABLE": "Enter the password, key or token again in the connection's settings.",
+        "PROMPT_CANCELLED": "Nothing changed. Try again when you're ready.",
+        "TOOL_NOT_FOUND": "Install the tool, or make sure it's on your PATH, then try again.",
+        "TOOL_FAILED": "Read the tool's output above, fix what it reports, then try again.",
+        "IO_ERROR": "Check that the file or folder exists and that you may read and write it, then try again.",
+        "PROJECT_FOLDER_MISSING": "The folder was moved or deleted. Put it back, or open the project from its new place.",
+        "PROJECT_FOLDER_TAKEN": "Another project already uses this folder. Open that project, or choose another folder.",
+        "PROJECT_FILE_INVALID": "Fix the project file named above, then open the folder again.",
+        "SERVER_IN_USE": "Unlink it from the projects and connections that use it, then try again.",
+        "THEME_EXISTS": "A theme with this id is installed already. Remove that theme, or change the new theme's id.",
+        "THEME_INVALID": "Fix the theme file, then import it again.",
+        "EGRESS_DENIED": "This applet may not reach that host. Open the Network ledger to see what it may reach.",
+        "PREVIEW_REQUIRED": "Look over the preview, then confirm to go ahead.",
+        "ACCOUNT_REQUIRED": "Sign in to an account on the repository's host, then try again.",
+        "REMOTE_FORBIDDEN": "Ask the repository's owner for access, or sign in with an account that has it.",
+        "RATE_LIMITED": "The host limits how many requests it takes. Wait a few minutes, then try again.",
+        "REVIEW_STALE": "New commits arrived after the checks ran. Update the review, then sign off again.",
+        "DEPLOY_LOCKED": "Another deploy holds the lock. Wait for it to finish, then try again.",
+        "DEPLOY_TARGET_INVALID": "Check the target's settings, then try again.",
+        "unknown": "Try again. If it keeps happening, copy the error and report it."
+      },
+      "named": {
+        "ACCOUNT_REQUIRED": "Sign in to an account on {host}, then try again.",
+        "RATE_LIMITED": "The host limits how many requests it takes. Try again after {time}.",
+        "CONNECTION_REFUSED": "Check that {address} is reachable and that the server is running there, then try again.",
+        "CONNECTION_TIMEOUT": "Check that {address} is reachable from this computer (a VPN or firewall can block it), then try again.",
+        "SSH_CONNECT_FAILED": "Check that {address} is reachable and accepts SSH connections, then try again.",
+        "TOOL_NOT_FOUND": "Install {tool}, or put it on your PATH, then try again.",
+        "SERVER_IN_USE": "Unlink it from these projects and connections, then try again: {uses}."
+      },
+      "tools": {
+        "git": "git",
+        "node": "Node.js",
+        "php": "PHP",
+        "npm": "npm",
+        "pnpm": "pnpm",
+        "yarn": "Yarn",
+        "bun": "Bun",
+        "pg_dump": "pg_dump",
+        "pg_restore": "pg_restore",
+        "psql": "psql",
+        "mysqldump": "mysqldump",
+        "mysql": "the mysql client",
+        "mariadb-dump": "mariadb-dump",
+        "mariadb": "the mariadb client",
+        "aws": "the AWS CLI",
+        "sessionManagerPlugin": "the AWS Session Manager plugin",
+        "kubectl": "kubectl",
+        "az": "the Azure CLI",
+        "cloudSqlProxy": "the Cloud SQL Auth Proxy"
+      },
+      "locateTool": "Set its path in Settings…"
+    },
+    "emptyState": {
+      "clearFilters": "Clear filters",
+      "retry": "Retry"
+    },
+    "errorNotice": {
+      "details": "Show the details"
+    },
+    "connectionPicker": {
+      "title": "Choose a connection",
+      "titleMenu": "Choose a linked connection",
+      "label": "Connections",
+      "reason": {
+        "menu": "{environment} links several connections that fit this query.",
+        "engineMismatch": "This query ran on {driver}, and no connection linked to {environment} runs that. Choose one that does.",
+        "noLinks": "{environment} has no database connection linked yet. Choose a saved one.",
+        "noProject": "This query wasn’t in a Project environment. Choose a saved connection to open it on."
+      },
+      "empty": "No saved connection fits this query ({driver}).",
+      "newConnection": "New connection…",
+      "noDatabase": "default database",
+      "matches": "Same database as the query",
+      "link": "Link to {project} · {environment}",
+      "cancel": "Cancel",
+      "continue": "Continue",
+      "tagMismatch": "This connection is tagged {connection}, and {environment} is tagged {tag}. Link it only if it really is that environment’s database.",
+      "chooseFirst": "Choose a connection first."
     },
     "environment": {
       "local": "Local",
@@ -102,6 +258,16 @@
       "testing": "Testing",
       "staging": "Staging",
       "production": "Production"
+    },
+    "projectSwitch": {
+      "to": "Switched to {project} to show {what}.",
+      "none": "Switched to No Project to show {what}."
+    },
+    "envCue": {
+      "tooltip": "{label}: this window has a connection open in that environment. Its colour shows in every applet."
+    },
+    "toast": {
+      "reason": "{title}: {reason}"
     },
     "riskClass": {
       "write": "Write",
@@ -111,11 +277,12 @@
       "provision": "Provision"
     },
     "switcher": {
-      "label": "Applets",
+      "label": "{brand}",
+      "search": "Search",
+      "searchTip": "Search or run a command",
       "settings": "Settings"
     },
     "titlebar": {
-      "search": "Search or run a command",
       "location": "Location"
     },
     "links": {
@@ -123,9 +290,11 @@
     },
     "home": {
       "title": "Home",
-      "search": "Jump to a project, database, table or server",
-      "newProject": "New project",
-      "newConnection": "New connection",
+      "more": "More",
+      "project": "Project",
+      "environments": "{count} environment | {count} environments",
+      "workingHere": "Working here",
+      "jumpBackIn": "Jump back in",
       "age": {
         "now": "Just now",
         "yesterday": "Yesterday",
@@ -136,24 +305,47 @@
       },
       "welcome": {
         "title": "Welcome to {brand}",
-        "body": "Connect your first database to get started. Projects and servers can come later, and everything stays on this machine.",
+        "body": "Start with what you need today.",
+        "project": {
+          "title": "Open a project folder",
+          "finds": {
+            "databases": "Finds databases",
+            "site": "site",
+            "servers": "servers"
+          }
+        },
         "connect": {
-          "title": "Connect a database",
-          "body": "PostgreSQL, MySQL, MariaDB or SQLite. Paste a connection URL or fill in the details.",
-          "action": "New connection"
+          "title": "Add a database",
+          "more": "and more"
         },
         "import": {
-          "title": "Import connections",
-          "body": "Bring them over from TablePlus, DBeaver, Beekeeper Studio or Sequel Ace. Nothing leaves this computer.",
-          "action": "Import…"
+          "title": "Bring your connections",
+          "found": "1 found | {count} found"
         },
-        "project": {
-          "title": "Create a project",
-          "body": "Group a codebase's databases, servers and environments, with safety rules for production.",
-          "action": "New project"
-        },
-        "palette": "Search or run any command",
-        "home": "Come back Home"
+        "local": "Stays on this computer",
+        "noAccount": "No account needed"
+      }
+    },
+    "split": {
+      "pane": "Pane {n} of {count}",
+      "close": "Close pane",
+      "tabsIn": "Tabs in pane {n}",
+      "resize": "Resize panes",
+      "empty": "Nothing open in this pane.",
+      "dropOpen": "Drop to open here",
+      "dropSplit": "Drop to split here",
+      "limit": "A window shows at most {max} panes.",
+      "panes": "Pane {n} of {count}",
+      "panesTip": "This window is too small to show its panes side by side. Choose the pane to show.",
+      "paneItem": "Pane {n}: {title}",
+      "paneEmpty": "Pane {n}, empty",
+      "announce": {
+        "focused": "Pane {n} of {count}: {title}",
+        "focusedEmpty": "Pane {n} of {count}, empty",
+        "split": "Split. Pane {n} of {count}.",
+        "moved": "Moved {title} to pane {n}.",
+        "closed": "Pane closed. Its tabs moved to pane {n}.",
+        "narrow": "Showing one pane at a time: the window is too small."
       }
     }
   }

@@ -6,11 +6,41 @@ import { shallowRef, type ShallowRef } from 'vue';
 
 export type CloseChoice = 'commit' | 'rollback' | 'cancel';
 
-export interface ChoicePromptRequest<C extends string> {
-  id: number;
-  tabTitle: string;
-  resolve(choice: C): void;
+/** A question waiting for its answer: what was asked, plus an id for the dialog to key on. */
+export type QueuedRequest<Q, A> = Q & { id: number; resolve(answer: A): void };
+
+/** Questions answered one at a time by a feature dialog that reads `pending`. */
+export interface QueuedPrompt<Q, A> {
+  readonly pending: ShallowRef<QueuedRequest<Q, A> | null>;
+  ask(question: Q): Promise<A>;
+  answer(answer: A): void;
 }
+
+/** `onAsk` runs before each question, so the dialog can be mounted the first time it is needed. */
+export function createQueuedPrompt<Q extends object, A>(onAsk?: () => void): QueuedPrompt<Q, A> {
+  const pending: ShallowRef<QueuedRequest<Q, A> | null> = shallowRef(null);
+  const queue: QueuedRequest<Q, A>[] = [];
+  let next = 1;
+  const show = (): void => {
+    pending.value = queue[0] ?? null;
+  };
+  return {
+    pending,
+    ask: (question) =>
+      new Promise((resolve) => {
+        onAsk?.();
+        queue.push({ ...question, id: next++, resolve });
+        if (queue.length === 1) show();
+      }),
+    answer(answer) {
+      const request = queue.shift();
+      request?.resolve(answer);
+      show();
+    },
+  };
+}
+
+export type ChoicePromptRequest<C extends string> = QueuedRequest<{ tabTitle: string }, C>;
 
 export interface ChoicePrompt<C extends string> {
   readonly pending: ShallowRef<ChoicePromptRequest<C> | null>;
@@ -21,27 +51,12 @@ export interface ChoicePrompt<C extends string> {
 export type ClosePromptRequest = ChoicePromptRequest<CloseChoice>;
 export type ClosePrompt = ChoicePrompt<CloseChoice>;
 
-/** `onAsk` runs before each question, so the dialog can be mounted the first time it is needed. */
 export function createChoicePrompt<C extends string>(onAsk?: () => void): ChoicePrompt<C> {
-  const pending = shallowRef<ChoicePromptRequest<C> | null>(null);
-  const queue: ChoicePromptRequest<C>[] = [];
-  let next = 1;
-  const show = (): void => {
-    pending.value = queue[0] ?? null;
-  };
+  const queue = createQueuedPrompt<{ tabTitle: string }, C>(onAsk);
   return {
-    pending,
-    ask: (tabTitle) =>
-      new Promise((resolve) => {
-        onAsk?.();
-        queue.push({ id: next++, tabTitle, resolve });
-        if (queue.length === 1) show();
-      }),
-    answer(choice) {
-      const request = queue.shift();
-      request?.resolve(choice);
-      show();
-    },
+    pending: queue.pending,
+    ask: (tabTitle) => queue.ask({ tabTitle }),
+    answer: (choice) => queue.answer(choice),
   };
 }
 

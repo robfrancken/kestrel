@@ -15,8 +15,11 @@ export default defineMockHandlers({
     if (query.id !== undefined && !existing)
       throw suiteError('NOT_FOUND', `Saved query ${query.id} not found`);
     const now = mock.iso();
+    // WP 5.15: a save without `meta` keeps the stored one, as the core does.
+    const meta = query.meta ?? existing?.meta;
     const saved = {
       ...query,
+      ...(meta ? { meta } : {}),
       id: existing?.id ?? mock.id(),
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,

@@ -1,0 +1,18 @@
+{
+  "name": "@suite/fake-github",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run --root ../.. --project @suite/fake-github"
+  },
+  "dependencies": {
+    "@suite/brand": "workspace:*",
+    "@suite/mock-core": "workspace:*"
+  }
+}

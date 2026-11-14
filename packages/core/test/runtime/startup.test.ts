@@ -425,6 +425,16 @@ describe('startup SQL: failures', () => {
     expect(env.sessions.map((s) => s.sql)).toEqual([[]]);
   });
 
+  it('counts the statements inside a SQL Server batch against the limit, running none', async () => {
+    const startupSql = 'SET NOCOUNT ON\n'.repeat(STARTUP_SQL_MAX_STATEMENTS + 1);
+    const env = setup({ dialect: 'sqlserver', config: { startupSql } });
+    await expect(env.manager.open('conn-1', windowA)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: `Startup SQL may have at most ${STARTUP_SQL_MAX_STATEMENTS} statements`,
+    });
+    expect(env.sessions.map((s) => s.sql)).toEqual([[]]);
+  });
+
   it('fails closed when the gate answers anything but allowed', async () => {
     const env = setup({
       config: { startupSql: "SET TIME ZONE 'UTC'" },

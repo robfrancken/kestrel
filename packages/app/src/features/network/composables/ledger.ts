@@ -1,7 +1,9 @@
-import { appletName, brand, type BrandAppletId } from '@suite/brand';
+import { brand } from '@suite/brand';
 import { APPLET_IDS, toSuiteError, type LedgerEntry, type SuiteError } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { computed, ref, shallowRef } from 'vue';
+
+import { brandAppletName } from '#app/shared/applet-name';
 
 // The Network ledger as Settings → Network shows it (suite principles §3.4): rows grouped by applet, each with the
 // configuration that owns it.
@@ -17,8 +19,7 @@ export interface LedgerGroup {
 const SUITE_APPLETS = new Set(['shell', 'core']);
 const SWITCHER: readonly string[] = APPLET_IDS;
 
-const appletLabel = (id: string): string =>
-  Object.hasOwn(brand.applets, id) ? appletName(id as BrandAppletId) : id;
+const appletLabel = (id: string): string => brandAppletName(id) ?? id;
 
 /** Applets in switcher order, then any this version doesn't know, then {brand}; hosts sorted in each group. */
 export function groupLedger(rows: readonly LedgerEntry[]): LedgerGroup[] {
@@ -50,7 +51,17 @@ export type OwnerKey =
   | 'providerGone'
   | 'download'
   | 'update'
-  | 'tunnel';
+  | 'tunnel'
+  | 'site'
+  | 'siteGone'
+  // Review Phase 3 plan §3.1.4: a review window's hosts, while it is open.
+  | 'reviewWindow'
+  // WP 5.20: a git sync target's remote, noted (git's own sockets bypass the gate).
+  | 'sync'
+  // WP 5.2: the driver registry's signed list, by host.
+  | 'registry'
+  // Monitor applet design §4.15 (2.59.0): vulnerability and end-of-life data, while its setting is on.
+  | 'feed';
 
 /** The locale key (network.owner.<key>) and name for what configured a row. */
 export function ownerOf(row: LedgerEntry): { key: OwnerKey; name: string | null } {
@@ -66,6 +77,8 @@ export function ownerOf(row: LedgerEntry): { key: OwnerKey; name: string | null 
       return { key: name === null ? 'accountGone' : 'account', name };
     case 'provider':
       return { key: name === null ? 'providerGone' : 'provider', name };
+    case 'site':
+      return { key: name === null ? 'siteGone' : 'site', name };
     default:
       return { key: source.kind, name };
   }
@@ -79,6 +92,7 @@ export function ownerLink(row: LedgerEntry): { command: string; args: unknown } 
   if (source.kind === 'server' && sourceName !== null)
     return { command: 'settings.open', args: { section: 'servers' } };
   if (source.kind === 'update') return { command: 'settings.open', args: { section: 'general' } };
+  if (source.kind === 'registry') return { command: 'settings.open', args: { section: 'drivers' } };
   return null;
 }
 

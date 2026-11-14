@@ -12,7 +12,7 @@ import {
   type UpdaterDeps,
   type UpdaterLike,
 } from '../src/main/updater/controller';
-import { detectInstallKind, releasePageUrl } from '../src/main/updater/install-kind';
+import { checksForUpdates, detectInstallKind, releasePageUrl } from '../src/main/updater/install-kind';
 import {
   compareVersions,
   createLastRunStore,
@@ -47,6 +47,10 @@ class FakeUpdater implements UpdaterLike {
   }
   emit(event: string, payload: unknown): void {
     for (const listener of this.listeners.get(event) ?? []) listener(payload as { version: string });
+  }
+  /** The events something listens to. */
+  events(): string[] {
+    return [...this.listeners.keys()];
   }
 }
 
@@ -237,6 +241,35 @@ describe('startUpdater', () => {
     expect(h.updater.installs).toBe(0);
   });
 
+  it('never checks from a Flatpak, and leaves What’s new to the software centre', async () => {
+    const h = harness({ installKind: 'flatpak', appVersion: '1.1.0' });
+    startUpdater(h.deps);
+    await vi.advanceTimersByTimeAsync(7 * 60 * 60 * 1000);
+    expect(h.updater.checks).toBe(0);
+    expect(h.updater.events()).toEqual([]);
+    // FakeUpdater's defaults, untouched.
+    expect(h.updater).toMatchObject({ autoDownload: true, autoInstallOnAppQuit: false, channel: null });
+    expect(vi.getTimerCount()).toBe(0);
+    expect(h.dialogs).toHaveLength(0);
+    expect(h.logs).toContainEqual({
+      level: 'info',
+      message: 'Updates come from the package manager',
+      fields: { installKind: 'flatpak' },
+    });
+  });
+
+  it('never checks from an AUR install, which has no updater, and shows What’s new once', async () => {
+    const h = harness({ installKind: 'pacman', updater: null, appVersion: '1.1.0' });
+    startUpdater(h.deps);
+    await vi.advanceTimersByTimeAsync(7 * 60 * 60 * 1000);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(h.dialogs).toHaveLength(1);
+    expect(h.dialogs[0]?.message).toContain('1.1.0');
+    startUpdater({ ...h.deps });
+    await settle();
+    expect(h.dialogs).toHaveLength(1);
+  });
+
   it('shows What’s new once after an update', async () => {
     const h = harness({ appVersion: '1.1.0' });
     startUpdater(h.deps);
@@ -302,30 +335,70 @@ describe('startUpdater', () => {
 });
 
 describe('detectInstallKind', () => {
-  const signed = () => true;
-  const unsigned = () => false;
+  const RESOURCES = '/opt/app/resources';
+  const PACKAGE_TYPE = path.join(RESOURCES, 'package-type');
+  const FLATPAK_INFO = { '/.flatpak-info': '[Application]\nname=org.example.App\n' };
+
+  /** An install on `platform` with these files (path → contents); any other file is missing. */
+  const detect = (
+    platform: NodeJS.Platform,
+    {
+      env = {},
+      files = {},
+      signed = false,
+    }: { env?: Record<string, string>; files?: Record<string, string>; signed?: boolean } = {},
+  ) =>
+    detectInstallKind({
+      platform,
+      env,
+      macBundleSigned: () => signed,
+      isFile: (file) => file in files,
+      readText: (file) => files[file] ?? null,
+      resourcesPath: RESOURCES,
+    });
 
   it('self-updates on Windows', () => {
-    expect(detectInstallKind({ platform: 'win32', env: {}, macBundleSigned: unsigned })).toBe('self-update');
+    expect(detect('win32')).toBe('self-update');
   });
 
   it('self-updates a signed macOS app, and only notifies from an unsigned one (Squirrel.Mac rejects it)', () => {
-    expect(detectInstallKind({ platform: 'darwin', env: {}, macBundleSigned: signed })).toBe('self-update');
-    expect(detectInstallKind({ platform: 'darwin', env: {}, macBundleSigned: unsigned })).toBe('notify-only');
+    expect(detect('darwin', { signed: true })).toBe('self-update');
+    expect(detect('darwin')).toBe('notify-only');
+  });
+
+  it('never reads the Linux markers on macOS or Windows', () => {
+    const files = { ...FLATPAK_INFO, [PACKAGE_TYPE]: 'pacman' };
+    expect(detect('darwin', { files, signed: true })).toBe('self-update');
+    expect(detect('win32', { files })).toBe('self-update');
   });
 
   it('self-updates an AppImage', () => {
-    expect(
-      detectInstallKind({
-        platform: 'linux',
-        env: { APPIMAGE: '/opt/app.AppImage' },
-        macBundleSigned: unsigned,
-      }),
-    ).toBe('self-update');
+    expect(detect('linux', { env: { APPIMAGE: '/opt/app.AppImage' } })).toBe('self-update');
+  });
+
+  it('leaves a Flatpak to Flatpak, even an AppImage run inside one', () => {
+    expect(detect('linux', { files: FLATPAK_INFO })).toBe('flatpak');
+    expect(detect('linux', { files: FLATPAK_INFO, env: { APPIMAGE: '/opt/app.AppImage' } })).toBe('flatpak');
+  });
+
+  it('leaves an AUR install to pacman: its package writes pacman into resources/package-type', () => {
+    expect(detect('linux', { files: { [PACKAGE_TYPE]: 'pacman\n' } })).toBe('pacman');
   });
 
   it('only notifies for deb, rpm or any other Linux install', () => {
-    expect(detectInstallKind({ platform: 'linux', env: {}, macBundleSigned: unsigned })).toBe('notify-only');
+    expect(detect('linux', { files: { [PACKAGE_TYPE]: 'deb\n' } })).toBe('notify-only');
+    expect(detect('linux', { files: { [PACKAGE_TYPE]: 'rpm\n' } })).toBe('notify-only');
+    // No marker, or one that can't be read (readText answers null for either).
+    expect(detect('linux')).toBe('notify-only');
+  });
+});
+
+describe('checksForUpdates', () => {
+  it('is true only for installs whose updates the app checks', () => {
+    expect(checksForUpdates('self-update')).toBe(true);
+    expect(checksForUpdates('notify-only')).toBe(true);
+    expect(checksForUpdates('flatpak')).toBe(false);
+    expect(checksForUpdates('pacman')).toBe(false);
   });
 });
 

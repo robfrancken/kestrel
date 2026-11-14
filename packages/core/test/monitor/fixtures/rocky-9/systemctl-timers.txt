@@ -1,0 +1,7 @@
+Sat 2026-11-14 10:52:13 CET 37min left Sat 2026-11-14 09:41:05 CET    33min ago dnf-makecache.timer          dnf-makecache.service
+Sat 2026-11-14 16:17:51 CET    6h left Fri 2026-11-13 16:17:51 CET      17h ago systemd-tmpfiles-clean.timer systemd-tmpfiles-clean.service
+Sat 2026-11-14 19:08:36 CET    8h left Sat 2026-11-14 07:21:58 CET 2h 53min ago certbot-renew.timer          certbot-renew.service
+Sun 2026-11-15 00:00:00 CET   13h left Sat 2026-11-14 00:00:06 CET      10h ago logrotate.timer              logrotate.service
+Sun 2026-11-15 00:43:22 CET   14h left -                                      - mlocate-updatedb.timer       mlocate-updatedb.service
+Sun 2026-11-15 02:30:00 CET   16h left Sat 2026-11-14 02:30:00 CET       7h ago suite-backup-shop.timer      suite-backup-shop.service
+-                                    - -                                      - fstrim.timer                 fstrim.service

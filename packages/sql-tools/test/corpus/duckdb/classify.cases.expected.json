@@ -1,0 +1,290 @@
+{
+  "FROM t": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "FROM t SELECT a": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "FROM t WHERE a > 1 SELECT a": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "FROM-first with a side-effect function": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "WITH x AS (SELECT 1) FROM x": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "SUMMARIZE t": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "PIVOT t ON a USING sum(b)": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "UNPIVOT t ON a, b INTO NAME k VALUE v": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "SELECT INTO, which DuckDB refuses": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "DESCRIBE t": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "CREATE OR REPLACE TABLE t AS SELECT 1": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"]
+      }
+    ]
+  },
+  "CREATE OR REPLACE TEMP TABLE t (a INT)": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"]
+      }
+    ]
+  },
+  "CREATE OR REPLACE VIEW v AS SELECT 1": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "CREATE OR REPLACE MACRO m() AS TABLE SELECT 1": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "CREATE TABLE t (a INT)": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "INSERT OR REPLACE INTO t VALUES (1)": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "SET VARIABLE x = 1": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "PRAGMA database_size": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "CALL f()": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "CHECKPOINT": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "COPY t TO STDOUT": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "EXPLAIN ANALYZE FROM t": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN (ANALYZE false) DELETE FROM t runs the delete": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN ANALYZE DROP TABLE t": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN (ANALYZE, FORMAT json) DROP TABLE t": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN ANALYZE TRUNCATE TABLE t": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["truncate"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN ANALYZE ALTER TABLE t RENAME TO u": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN ANALYZE UPDATE t SET a = (SELECT 1)": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN DROP TABLE t only plans": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN (FORMAT json) DELETE FROM t only plans": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "CREATE OR REPLACE UNLOGGED TABLE t AS SELECT 1": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"]
+      }
+    ]
+  },
+  "CREATE OR REPLACE LOCAL TEMP TABLE t (a INT)": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"]
+      }
+    ]
+  },
+  "SELECT * FROM enable_peg_parser()": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "FROM checkpoint()": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "SELECT * FROM truncate_duckdb_logs()": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "PREPARE p AS DELETE FROM t": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  }
+}

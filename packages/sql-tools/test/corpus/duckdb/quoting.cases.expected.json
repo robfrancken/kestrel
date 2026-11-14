@@ -1,0 +1,7 @@
+{
+  "semicolon in a quoted identifier": { "statements": ["SELECT 1 AS \"a;b\"", "SELECT 2"] },
+  "doubled quote in a quoted identifier": { "statements": ["SELECT 1 AS \"a\"\";b\"", "SELECT 2"] },
+  "doubled quote in a string": { "statements": ["SELECT 'it''s; fine'", "SELECT 2"] },
+  "a hash is not a comment": { "statements": ["SELECT 1 # 2", "SELECT 3"] },
+  "semicolon in a line comment": { "statements": ["SELECT 1 -- a; comment", "SELECT 2"] }
+}

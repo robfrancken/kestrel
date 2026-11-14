@@ -16,11 +16,27 @@ import {
 // Suite integration §3.5 and §4.3, I4 task 5, Review Focus 4: the confirm and Server-secret prompts. Suite principles
 // §4.4 (F3 Review Focus 5): the safety ladder's typed and preview states, the summary and where the rung came from.
 
-let app: TestApp | null = null;
+// A test past its time keeps running in the background: Vitest can't stop it. When the Mac slept mid-run (dev run
+// 2026-11-14 night), one did, and through a shared `app` it asked its prompts into the next tests' windows. So each
+// test holds its own app, and a test whose mount ends after the test did unmounts it and stops there.
+let current: TestApp | null = null;
+let ended = 0;
 afterEach(() => {
-  app?.unmount();
-  app = null;
+  ended += 1;
+  current?.unmount();
+  current = null;
 });
+
+async function mount(options?: Parameters<typeof mountProjects>[0]): Promise<TestApp> {
+  const mine = ended;
+  const app = await mountProjects(options);
+  if (mine !== ended) {
+    app.unmount();
+    throw new Error('This test ended before its app mounted');
+  }
+  current = app;
+  return app;
+}
 
 type Ask = Omit<Extract<PromptRequest, { kind: 'confirm' }>, 'promptId'>;
 const confirmRequest: Ask = {
@@ -31,16 +47,14 @@ const confirmRequest: Ask = {
   environment: { name: 'Production', tag: 'production' },
 };
 
-/** Asks this window, as an applet's core code would through requireApproval. */
-const ask = (request: Ask = confirmRequest) => {
-  if (!app) throw new Error('no app');
-  return app.mock.state.prompts.ask<'confirm'>(app.origin(), request);
-};
+/** Asks `app`'s window, as an applet's core code would through requireApproval. */
+const ask = (app: TestApp, request: Ask = confirmRequest) =>
+  app.mock.state.prompts.ask<'confirm'>(app.origin(), request);
 
 describe('confirm prompt', () => {
   it('shows the applet, action, target and environment; Run confirms', async () => {
-    app = await mountProjects();
-    const answer = ask();
+    const app = await mount();
+    const answer = ask(app);
     const dialog = await waitFor('projects.confirm');
     expect(dialog.textContent).toContain('Run scratchpad');
     expect(dialog.textContent).toContain('scratch.php');
@@ -51,28 +65,28 @@ describe('confirm prompt', () => {
   });
 
   it('Escape and Cancel decline', async () => {
-    app = await mountProjects();
-    const first = ask();
+    const app = await mount();
+    const first = ask(app);
     await waitFor('projects.confirm');
     document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(await first).toEqual({ kind: 'confirm', confirmed: false });
-    const second = ask();
+    const second = ask(app);
     await until(() => byTestId('projects.confirm') !== null);
     await click('projects.confirm.cancel');
     expect(await second).toEqual({ kind: 'confirm', confirmed: false });
   });
 
   it('works with labs.projects off', async () => {
-    app = await mountProjects({ settings: { 'labs.projects': false } });
-    const answer = ask();
+    const app = await mount({ settings: { 'labs.projects': false } });
+    const answer = ask(app);
     await click('projects.confirm.run');
     expect(await answer).toEqual({ kind: 'confirm', confirmed: true });
   });
 
   it('queues: the second waits until the first settles, and a cancelled one goes away', async () => {
-    app = await mountProjects();
-    const first = ask();
-    const second = ask({ ...confirmRequest, target: 'second.php' });
+    const app = await mount();
+    const first = ask(app);
+    const second = ask(app, { ...confirmRequest, target: 'second.php' });
     expect((await waitFor('projects.confirm')).textContent).toContain('scratch.php');
     await click('projects.confirm.run');
     await first;
@@ -82,8 +96,8 @@ describe('confirm prompt', () => {
   });
 
   it('only this feature shows it', async () => {
-    app = await mountProjects();
-    void ask().catch(() => undefined);
+    const app = await mount();
+    void ask(app).catch(() => undefined);
     await waitFor('projects.confirm');
     expect(document.querySelector('[data-testid^="connections.prompt"]')).toBeNull();
   });
@@ -107,26 +121,30 @@ const ladderRequest: Ask = {
 
 describe('confirm prompt: the safety ladder (F3)', () => {
   it("titles itself with the risk class as the ladder names it, never the core's summary", async () => {
-    app = await mountProjects();
-    void ask({ ...ladderRequest, action: 'dryRun · echo 1;', summary: 'dryRun · echo 1;' });
+    const app = await mount();
+    void ask(app, { ...ladderRequest, action: 'dryRun · echo 1;', summary: 'dryRun · echo 1;' });
     await waitFor('projects.confirm');
     const title = document.querySelector('[data-testid="projects.confirm"] h2')?.textContent ?? '';
     expect(title).toBe('Confirm: Run code');
+    expect(byTestId('projects.confirm.run')?.textContent?.trim()).toBe('Run code');
     await click('projects.confirm.cancel');
     await until(() => byTestId('projects.confirm') === null);
-    void ask({ ...ladderRequest, riskClass: 'destructive' });
+    void ask(app, { ...ladderRequest, riskClass: 'destructive' });
     await waitFor('projects.confirm');
     expect(document.querySelector('[data-testid="projects.confirm"] h2')?.textContent).toBe(
       'Confirm: Destructive',
     );
+    expect(byTestId('projects.confirm.run')?.textContent?.trim()).toBe('Run destructive change');
   });
 
   it('typed: Run stays disabled until the expected text is typed, Enter does nothing before, and the answer carries it', async () => {
-    app = await mountProjects();
+    const app = await mount();
     let settled = false;
-    const answer = ask({ ...ladderRequest, rung: 'typed', typed: { expected: 'production' } }).finally(() => {
-      settled = true;
-    });
+    const answer = ask(app, { ...ladderRequest, rung: 'typed', typed: { expected: 'production' } }).finally(
+      () => {
+        settled = true;
+      },
+    );
     await waitFor('projects.confirm');
     expect(byTestId('projects.confirm.typedExplanation')?.textContent).toContain('production');
     const run = byTestId('projects.confirm.run') as HTMLButtonElement;
@@ -134,6 +152,9 @@ describe('confirm prompt: the safety ladder (F3)', () => {
     type('projects.confirm.typed', 'Production');
     await settle();
     expect(run.disabled).toBe(true);
+    // v2 (board OrbConfirm): the field counts what is typed against the name, and says it doesn't match yet.
+    expect(byTestId('projects.confirm.counter')?.textContent).toBe('10/10');
+    expect(byTestId('projects.confirm.typed')?.getAttribute('aria-invalid')).toBe('true');
     byTestId('projects.confirm.typed')?.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
     );
@@ -149,9 +170,9 @@ describe('confirm prompt: the safety ladder (F3)', () => {
   });
 
   it('preview: shows what was previewed and how long ago', async () => {
-    app = await mountProjects();
+    const app = await mount();
     const registeredAt = new Date(Date.now() - 3 * 60 * 1000).toISOString();
-    void ask({ ...ladderRequest, preview: { summary: 'UPDATE orders … (3 rows)', registeredAt } });
+    void ask(app, { ...ladderRequest, preview: { summary: 'UPDATE orders … (3 rows)', registeredAt } });
     await waitFor('projects.confirm');
     const preview = byTestId('projects.confirm.preview')?.textContent ?? '';
     expect(preview).toContain('UPDATE orders … (3 rows)');
@@ -159,8 +180,8 @@ describe('confirm prompt: the safety ladder (F3)', () => {
   });
 
   it('shows the summary as plain text', async () => {
-    app = await mountProjects();
-    void ask({ ...ladderRequest, summary: '<script>window.hacked = true</script>\nsecond <b>line</b>' });
+    const app = await mount();
+    void ask(app, { ...ladderRequest, summary: '<script>window.hacked = true</script>\nsecond <b>line</b>' });
     const dialog = await waitFor('projects.confirm');
     const summary = byTestId('projects.confirm.summary');
     expect(summary?.textContent).toBe('<script>window.hacked = true</script>\nsecond <b>line</b>');
@@ -168,9 +189,9 @@ describe('confirm prompt: the safety ladder (F3)', () => {
   });
 
   it('says where the rung came from', async () => {
-    app = await mountProjects();
+    const app = await mount();
     const source = async (extra: Partial<Ask>) => {
-      const answer = ask({ ...ladderRequest, ...extra });
+      const answer = ask(app, { ...ladderRequest, ...extra });
       const text = (await waitFor('projects.confirm.source')).textContent ?? '';
       await click('projects.confirm.cancel');
       await answer;
@@ -182,22 +203,28 @@ describe('confirm prompt: the safety ladder (F3)', () => {
     expect(
       await source({ rungSource: 'team', team: { projectName: 'shop', environmentKey: 'production' } }),
     ).toContain('The team’s project file for shop requires this');
+    // Deploy WP 15.8: an unmet required release gate raised the rung.
+    expect(await source({ rungSource: 'gate' })).toContain(
+      'A required release gate isn’t met, so this asks for more',
+    );
   });
 
   it('a prompt without the ladder fields renders as before', async () => {
-    app = await mountProjects();
-    void ask();
+    const app = await mount();
+    void ask(app);
     await waitFor('projects.confirm');
     for (const id of ['summary', 'source', 'preview', 'typed', 'typedExplanation'])
       expect(byTestId(`projects.confirm.${id}`), id).toBeNull();
     expect((byTestId('projects.confirm.run') as HTMLButtonElement).disabled).toBe(false);
+    // Its button names the action, as the title does.
+    expect(byTestId('projects.confirm.run')?.textContent?.trim()).toBe('Run scratchpad');
   });
 });
 
 describe('prompt dialogs: one confirming button (D4)', () => {
   it('the confirm prompt confirms with the soft destructive button and has no default one', async () => {
-    app = await mountProjects();
-    void ask();
+    const app = await mount();
+    void ask(app);
     const dialog = await waitFor('projects.confirm');
     expect(byTestId('projects.confirm.run')?.getAttribute('data-variant')).toBe('destructive');
     expect(dialog.querySelectorAll(PRIMARY_BUTTON)).toHaveLength(0);
@@ -205,7 +232,7 @@ describe('prompt dialogs: one confirming button (D4)', () => {
   });
 
   it('the Server-secret prompt has one default button', async () => {
-    app = await mountProjects();
+    const app = await mount();
     const server = app.mock.state.savedServers.get(SAVED_SERVER_IDS.shopProd);
     if (server) server.auth = 'password';
     void app.shell.core.client.servers.test({ id: SAVED_SERVER_IDS.shopProd }).catch(() => undefined);
@@ -218,7 +245,7 @@ describe('prompt dialogs: one confirming button (D4)', () => {
 
 describe('Server-secret prompt', () => {
   it('asks for a Server password from Test and answers with it, never keeping it', async () => {
-    app = await mountProjects();
+    const app = await mount();
     const server = app.mock.state.savedServers.get(SAVED_SERVER_IDS.shopProd);
     if (server) server.auth = 'password';
     const testing = app.shell.core.client.servers.test({ id: SAVED_SERVER_IDS.shopProd });
@@ -234,7 +261,7 @@ describe('Server-secret prompt', () => {
   });
 
   it('Cancel fails the action with PROMPT_CANCELLED', async () => {
-    app = await mountProjects();
+    const app = await mount();
     const server = app.mock.state.savedServers.get(SAVED_SERVER_IDS.shopProd);
     if (server) server.auth = 'password';
     const failed = app.shell.core.client.servers

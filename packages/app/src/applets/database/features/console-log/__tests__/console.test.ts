@@ -1,4 +1,4 @@
-import type { ConsoleEntry } from '@suite/contracts';
+import { defaultSettings, type ConsoleEntry } from '@suite/contracts';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { watch } from 'vue';
@@ -12,6 +12,7 @@ import {
   waitFor,
   type TestApp,
 } from '#app/shell/__tests__/harness';
+import { sidebarRowHeight } from '#app/shared/row-height';
 import feature from '../feature';
 import catalog from '../locales/en.json';
 import { MAX_ENTRIES, useConsoleLogStore } from '../stores/console';
@@ -212,6 +213,12 @@ describe('console panel', () => {
     expect(shown[1]?.textContent).toContain('1.5 s');
     expect(shown[1]?.getAttribute('data-status')).toBe('error');
     expect(shown[1]?.textContent).toContain('syntax error');
+    // UI-27 (board NebConsole): a failed row is tinted red, and each origin has its dot: grey, amber where data comes in.
+    expect(shown[1]?.className).toContain('bg-danger-soft');
+    expect(shown[1]?.querySelector('[data-testid="console-log.entry.dot"]')?.className).toContain(
+      'bg-text-3',
+    );
+    expect(byTestId('console-log.count')?.getAttribute('data-slot')).toBe('chip');
   });
 
   it('shows statements the editor runs', async () => {
@@ -253,6 +260,31 @@ describe('console panel', () => {
     expect(rows()[0]?.textContent).toContain('Startup');
   });
 
+  // WP 5.18 (MCP-6): an agent's statement over the MCP bridge names the agent, as text, and has its own filter.
+  it('labels an agent’s statements "MCP · <agent>" and filters by them', async () => {
+    await openPanel();
+    await emit({ sql: 'SELECT agent', origin: 'mcp', agent: 'claude-code' });
+    await emit({ sql: 'SELECT unnamed', origin: 'mcp', agent: null });
+    await emit({ sql: 'SELECT editor', origin: 'editor' });
+    await emit({ sql: 'SELECT tag', origin: 'mcp', agent: '<b>x</b>' });
+    const options = [...((await waitFor('console-log.filter.origin')) as HTMLSelectElement).options].map(
+      (o) => [o.value, o.textContent?.trim()],
+    );
+    expect(options).toContainEqual(['mcp', 'MCP']);
+    await choose('console-log.filter.origin', 'mcp');
+    // The label beside the origin's dot is text only: no element is made from an agent's name.
+    const pills = [...document.querySelectorAll('[data-testid="console-log.entry.origin"]')].map((el) => [
+      el.textContent?.trim(),
+      el.lastElementChild?.children.length,
+    ]);
+    expect(document.querySelector('[data-testid="console-log.list"] b')).toBeNull();
+    expect(pills).toEqual([
+      ['MCP · claude-code', 0],
+      ['MCP', 0],
+      ['MCP · <b>x</b>', 0],
+    ]);
+  });
+
   // WP 3.6, CONS-2: "No statements yet" contradicted "No statements match these filters".
   it('says no matches, not "yet", when the filters hide every statement', async () => {
     await openPanel();
@@ -261,6 +293,10 @@ describe('console panel', () => {
     const empty = await waitFor('console-log.empty');
     expect(empty.textContent).toContain('No matches');
     expect(empty.textContent).not.toContain('yet');
+    (await waitFor('shared.emptyState.clearFilters')).click();
+    await settle();
+    expect(byTestId('console-log.empty')).toBeNull();
+    expect((byTestId('console-log.filter.origin') as HTMLSelectElement).value).toBe('');
   });
 
   it('copies the SQL of an entry', async () => {
@@ -296,12 +332,15 @@ describe('console panel', () => {
   });
 });
 
-// WP 3.6, CONS-15: rows had a fixed 24 px height whatever the density and UI font size.
+// WP 3.6, CONS-15: rows had a fixed 24 px height whatever the density and UI font size. The console log is a panel
+// list like the explorer's tree, not the data grid or an editor (which keep their own sizes, UI design pass §1), so
+// its rows follow the UI font: 30 px at the default 14 px since contracts 2.53.0.
 describe('console row height', () => {
   it('follows density and the UI font size', async () => {
     await openPanel();
     await emit({ sql: 'SELECT 1' });
-    expect(rows()[0]?.style.height).toBe('28px');
+    const fontSize = defaultSettings()['appearance.uiFontSize'];
+    expect(rows()[0]?.style.height).toBe(`${sidebarRowHeight('compact', fontSize)}px`);
     await app!.shell.core.client.settings.set({ key: 'appearance.density', value: 'comfortable' });
     await app!.shell.core.client.settings.set({ key: 'appearance.uiFontSize', value: 16 });
     await settle();

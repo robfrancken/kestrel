@@ -59,7 +59,10 @@ export default defineMockHandlers({
       .map((record) => projectView(mock, record))
       .sort((a, b) => a.name.localeCompare(b.name)),
   'projects.get': ({ projectId }, { mock }) => projectView(mock, projectRecord(mock, projectId)),
-  'projects.detect': ({ rootPath }) => structuredClone(existingFolder(rootPath).facts),
+  'projects.detect': ({ rootPath }, { mock }) => {
+    const folder = existingFolder(rootPath);
+    return { ...structuredClone(folder.facts), fileState: readProjectFile(mock, folder).state };
+  },
   'projects.create': ({ rootPath, name }, { mock }) => {
     const folder = existingFolder(rootPath);
     refuseTaken(mock, folder.rootPath);

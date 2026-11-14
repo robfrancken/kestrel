@@ -19,6 +19,12 @@ const { t } = useI18n();
 const args = computed(() => store.draft?.preConnect?.args ?? []);
 const pasteError = shallowRef<string | null>(null);
 const base = 'connections.form.preConnect.args';
+// UI clarity: why Add argument is disabled, or null when it isn't.
+const addBlocked = computed(() =>
+  args.value.length >= PRE_CONNECT_LIMITS.args
+    ? t('connections.preConnect.maxArguments', { max: PRE_CONNECT_LIMITS.args })
+    : null,
+);
 
 function edit(change: (list: string[]) => string[]): void {
   const command = store.draft?.preConnect;
@@ -30,6 +36,7 @@ async function paste(): Promise<void> {
   const line = await ctx.dialogs.prompt({
     title: t('connections.preConnect.pasteTitle'),
     label: t('connections.preConnect.pasteLabel'),
+    confirmLabel: t('connections.preConnect.pasteConfirm'),
   });
   if (line === null) return;
   const split = splitCommandLine(line);
@@ -60,17 +67,18 @@ async function paste(): Promise<void> {
         variant="ghost"
         size="icon-sm"
         :aria-label="t('connections.preConnect.removeArgument', { n: index + 1 })"
+        :title="t('connections.preConnect.removeArgument', { n: index + 1 })"
         :data-testid="`${base}.${index}.remove`"
         @click="edit((list) => list.filter((_, i) => i !== index))"
       >
         <X class="size-3.5" />
       </CommonButton>
     </div>
-    <div class="flex flex-wrap gap-1.5">
+    <div class="flex flex-wrap items-center gap-1.5">
       <CommonButton
         type="button"
         variant="outline"
-        :disabled="args.length >= PRE_CONNECT_LIMITS.args"
+        :disabled-reason="addBlocked"
         :data-testid="`${base}.add`"
         @click="edit((list) => [...list, ''])"
       >
@@ -79,6 +87,9 @@ async function paste(): Promise<void> {
       <CommonButton type="button" variant="outline" :data-testid="`${base}.paste`" @click="paste">
         <ClipboardPaste class="size-3.5" />{{ t('connections.preConnect.paste') }}
       </CommonButton>
+      <p v-if="addBlocked" class="text-muted-foreground text-xs" :data-testid="`${base}.add.reason`">
+        {{ addBlocked }}
+      </p>
     </div>
     <p v-if="pasteError" class="text-destructive text-xs" role="alert" :data-testid="`${base}.pasteError`">
       {{ pasteError }}

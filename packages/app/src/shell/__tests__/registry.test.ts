@@ -31,13 +31,35 @@ describe('the feature registry', () => {
     expect(() =>
       buildRegistry([feature('a', { statusBarItems: [item] }), feature('b', { statusBarItems: [item] })]),
     ).toThrow(/Duplicate status bar item/);
-    const section = { id: 'k', title: 't', order: 1 };
+    const section = { id: 'k', title: 't', order: 1, group: 'you' as const };
     expect(() =>
       buildRegistry([
         feature('a', { settingsSections: [section] }),
         feature('b', { settingsSections: [section] }),
       ]),
     ).toThrow(/Duplicate settings section/);
+  });
+
+  it('collects result views, sorted by order, and throws on a duplicate or a malformed id (WP 5.15)', () => {
+    const view = (id: string, order?: number) => ({
+      id,
+      title: 't',
+      component,
+      ...(order === undefined ? {} : { order }),
+    });
+    const registry = buildRegistry([
+      feature('a', { resultViews: [view('late', 2)] }),
+      feature('b', { resultViews: [view('early', 1)] }),
+    ]);
+    expect(registry.resultViews.map((v) => v.id)).toEqual(['early', 'late']);
+    expect(() =>
+      buildRegistry([
+        feature('a', { resultViews: [view('chart')] }),
+        feature('b', { resultViews: [view('chart')] }),
+      ]),
+    ).toThrow('Duplicate result view "chart" in "a" and "b"');
+    for (const id of ['Chart', '__proto__', 'a b', '', 'constructor'])
+      expect(() => buildRegistry([feature('a', { resultViews: [view(id)] })]), id).toThrow(/result view/);
   });
 
   it('allows one welcome view per applet and kebab-case ids only', () => {
@@ -103,6 +125,31 @@ describe('the feature registry', () => {
     expect([...registry.welcomeViews.keys()]).toEqual(['labs', 'database']);
   });
 
+  it("knows each settings section's applet, and throws on a suite-wide section with neither a group nor an applet (UI-2)", () => {
+    const icon = FileText;
+    const registry = buildRegistry(
+      [
+        feature('settings', {
+          settingsSections: [
+            { id: 'general', title: 't', order: 1, group: 'you' },
+            { id: 'grid', title: 't', order: 2, applet: 'labs' },
+          ],
+        }),
+        {
+          applet: 'labs',
+          feature: feature('bench', { settingsSections: [{ id: 'bench', title: 't', order: 2 }] }),
+        },
+      ],
+      [{ id: 'labs', title: 't', icon, order: 1 }],
+    );
+    expect(registry.appletOf.settingsSection.get('general')).toBeNull();
+    expect(registry.appletOf.settingsSection.get('grid')).toBe('labs');
+    expect(registry.appletOf.settingsSection.get('bench')).toBe('labs');
+    expect(() =>
+      buildRegistry([feature('loose', { settingsSections: [{ id: 'loose', title: 't', order: 1 }] })]),
+    ).toThrow(/Settings section "loose" of "loose" needs a group or an applet/);
+  });
+
   it('throws on a duplicate or malformed applet id, and on a feature of an unregistered applet', () => {
     const applet = { id: 'labs', title: 't', icon: FileText, order: 1 };
     expect(() => buildRegistry([], [applet, applet])).toThrow(/Duplicate applet "labs"/);
@@ -141,7 +188,7 @@ describe('the feature registry', () => {
     expect(() => appletsFromModules({ '../applets/x/applet.ts': {} })).toThrow(/no default export/);
   });
 
-  it('discovers the database and code applets', () => {
-    expect(discoverApplets().map((a) => a.id)).toEqual(['code', 'database']);
+  it('discovers every applet', () => {
+    expect(discoverApplets().map((a) => a.id)).toEqual(['code', 'database', 'deploy', 'review', 'sites']);
   });
 });

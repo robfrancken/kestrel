@@ -22,7 +22,7 @@ import type { TreeRow } from '#app/applets/database/features/connections/stores/
 // `connectionContext` contributions, then duplicate, move to group, export and delete; for a group, new connection,
 // new group inside, rename and delete. The button shows while the row is hovered or focused, or the menu is open.
 const props = defineProps<{
-  row: Exclude<TreeRow, { kind: 'ungrouped' }>;
+  row: Extract<TreeRow, { kind: 'connection' | 'group' }>;
   name: string;
   groups: readonly { id: string; name: string }[];
   actions: ConnectionActions;
@@ -47,6 +47,7 @@ const contextEntries = useMenuEntries(
         tabindex="-1"
         class="text-text-3 opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 data-[state=open]:opacity-100"
         :aria-label="t('connections.tree.actions', { name })"
+        :title="t('connections.tree.actions', { name })"
         :data-testid="`connections.tree.menu.${row.id}`"
         @click.stop
       >
@@ -80,7 +81,13 @@ const contextEntries = useMenuEntries(
               :disabled="row.connection.groupId === group.id"
               :data-testid="`connections.tree.menuItem.moveTo.${group.id}`"
               @select="actions.moveConnection(row.id, { kind: 'group', id: group.id }, 'inside')"
-              >{{ group.name }}</CommonDropdownMenuItem
+              >{{ group.name
+              }}<span
+                v-if="row.connection.groupId === group.id"
+                class="text-text-3 ml-auto text-xs"
+                :data-testid="`connections.tree.menuItem.moveTo.${group.id}.reason`"
+                >{{ t('connections.tree.alreadyInGroup') }}</span
+              ></CommonDropdownMenuItem
             >
           </CommonDropdownMenuSubContent>
         </CommonDropdownMenuSub>

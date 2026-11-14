@@ -21,6 +21,7 @@ import {
   CommonLabel,
   CommonNativeSelect,
   CommonNativeSelectOption,
+  CommonSegmented,
 } from '@suite/ui-kit';
 import { Plus } from '@lucide/vue';
 import { computed, shallowRef } from 'vue';
@@ -28,7 +29,8 @@ import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import FileInput from '#app/shared/components/FileInput.vue';
-import { useShell } from '#app/shell/use-shell';
+import { useShell, useShellInternal } from '#app/shell/use-shell';
+import { tagLooser } from '../composables/environments';
 import {
   draftOf,
   emptyServer,
@@ -43,26 +45,42 @@ import JumpHostRow from './JumpHostRow.vue';
 import ServerTestOutcome from './ServerTestOutcome.vue';
 
 // Create or edit a Server (suite integration §3.5, §5.4), from Settings → Servers or the overview's Create new….
-// A new Server created from an environment is linked to it. Test connects with the saved settings.
+// A new Server created from an environment is linked to it. Test connects with the saved settings. Moving a saved
+// Server to a looser protection level says so, and Save asks first. Settings v2 (board SetServerForm): Sign in
+// with as segmented choices, small labels over the sign-in and the jump hosts, and Cancel as
+// the secondary button.
 const props = defineProps<{
   serverId: string | null;
   linkTo: { projectId: string; environmentKey: string } | null;
 }>();
 const ctx = useShell();
+const settings = useShellInternal().settings;
 const { t } = useI18n();
 const servers = useServersStore();
 const ui = useProjectsUiStore();
 const AUTH: SshAuthMethod[] = ['auto', 'agent', 'key', 'password', 'keyboardInteractive'];
 const POLICIES: SecretPolicy[] = ['store', 'ask'];
+/** Sign in with, as segmented choices (board SetServerForm v2). */
+const authOptions = computed(() =>
+  AUTH.map((method) => ({ value: method, label: t(`projects.servers.authMethods.${method}`) })),
+);
+/** A small section label over a group of fields ("SIGN IN WITH", "JUMP HOSTS"). */
+const SECTION = 'text-text-3 text-xs font-medium tracking-wide uppercase';
 const TAGS = EnvironmentTagSchema.options;
 
 const existing = props.serverId === null ? undefined : servers.servers.find((s) => s.id === props.serverId);
 const draft = shallowRef<ServerDraft>(existing ? draftOf(existing) : emptyServer());
 const errors = computed(() => serverErrors(draft.value));
 const error = shallowRef<SuiteError | null>(null);
-const busy = shallowRef(false);
+/** What runs now; Save and Test wait for it. */
+const busy = shallowRef<'saving' | 'testing' | null>(null);
 const tested = shallowRef<TestOutcome | null>(null);
 const savedId = shallowRef<string | null>(props.serverId);
+const looser = computed(
+  () =>
+    existing !== undefined &&
+    tagLooser(settings.settings['safety.ladder'], existing.environment, draft.value.environment),
+);
 
 const set = <K extends keyof ServerDraft>(key: K, value: ServerDraft[K]): void => {
   draft.value = { ...draft.value, [key]: value };
@@ -93,11 +111,21 @@ const close = (): void => {
 };
 
 async function save(): Promise<void> {
-  if (Object.keys(errors.value).length > 0) return;
-  const clean = draft.value;
-  busy.value = true;
+  if (busy.value !== null || Object.keys(errors.value).length > 0) return;
+  // Busy before the confirm, so a double press asks, and saves, once.
+  busy.value = 'saving';
   error.value = null;
   try {
+    if (
+      looser.value &&
+      !(await ctx.dialogs.confirm({
+        title: t('projects.looser.title'),
+        message: t('projects.looser.server', { name: draft.value.name }),
+        confirmLabel: t('projects.looser.confirm'),
+      }))
+    )
+      return;
+    const clean = draft.value;
     if (savedId.value === null) {
       const created = await ctx.core.servers.create({ draft: clean });
       savedId.value = created.id;
@@ -114,27 +142,42 @@ async function save(): Promise<void> {
   } catch (cause) {
     error.value = toSuiteError(cause);
   } finally {
-    busy.value = false;
+    busy.value = null;
   }
 }
 
 async function test(): Promise<void> {
-  if (savedId.value === null) return;
+  if (savedId.value === null || busy.value !== null) return;
   tested.value = null;
-  busy.value = true;
+  busy.value = 'testing';
   tested.value = await testServer(ctx, savedId.value);
-  busy.value = false;
+  busy.value = null;
 }
+
+// UI clarity, pass 2: why a button is off, the first reason that applies; null while it's on.
+const busyReason = (): string | null =>
+  busy.value === null ? null : t(`projects.servers.form.${busy.value}`);
+const saveBlocked = computed(
+  (): string | null =>
+    busyReason() ?? (Object.keys(errors.value).length > 0 ? t('projects.servers.form.fixFields') : null),
+);
+const addJumpBlocked = computed((): string | null =>
+  draft.value.jumpHosts.length >= MAX_JUMP_HOSTS
+    ? t('projects.servers.form.jumpLimit', { max: MAX_JUMP_HOSTS })
+    : null,
+);
 </script>
 
 <template>
   <CommonDialog :open="true" @update:open="(open: boolean) => !open && close()">
     <CommonDialogContent class="max-h-[85vh] overflow-auto sm:max-w-xl" data-testid="projects.servers.form">
-      <CommonDialogHeader>
-        <CommonDialogTitle>{{
-          serverId === null ? t('projects.servers.form.newTitle') : t('projects.servers.form.editTitle')
-        }}</CommonDialogTitle>
-        <CommonDialogDescription>{{ t('projects.servers.form.description') }}</CommonDialogDescription>
+      <CommonDialogHeader class="flex-row items-center gap-3 text-left">
+        <div class="grid gap-0.5">
+          <CommonDialogTitle>{{
+            serverId === null ? t('projects.servers.form.newTitle') : t('projects.servers.form.editTitle')
+          }}</CommonDialogTitle>
+          <CommonDialogDescription>{{ t('projects.servers.form.description') }}</CommonDialogDescription>
+        </div>
       </CommonDialogHeader>
       <form class="grid gap-3" @submit.prevent="save">
         <div class="grid grid-cols-2 gap-2">
@@ -178,19 +221,19 @@ async function test(): Promise<void> {
               @update:model-value="(v) => set('user', text(v).trim())"
             />
           </div>
-          <div class="grid gap-1">
-            <CommonLabel for="projects-server-auth">{{ t('projects.servers.form.auth') }}</CommonLabel>
-            <CommonNativeSelect
+          <div class="col-span-2 grid gap-1">
+            <span id="projects-server-auth-label" :class="SECTION">{{
+              t('projects.servers.form.auth')
+            }}</span>
+            <CommonSegmented
               id="projects-server-auth"
+              aria-labelledby="projects-server-auth-label"
               :model-value="draft.auth"
-              class="w-full"
+              :options="authOptions"
+              class="max-w-full flex-wrap"
               data-testid="projects.servers.form.auth"
-              @change="(e: Event) => set('auth', (e.target as HTMLSelectElement).value as SshAuthMethod)"
-            >
-              <CommonNativeSelectOption v-for="method in AUTH" :key="method" :value="method">{{
-                t(`projects.servers.authMethods.${method}`)
-              }}</CommonNativeSelectOption>
-            </CommonNativeSelect>
+              @update:model-value="(value) => set('auth', value as SshAuthMethod)"
+            />
           </div>
           <div v-if="draft.auth === 'auto' || draft.auth === 'key'" class="col-span-2 grid gap-1">
             <CommonLabel for="projects-server-key">{{ t('projects.servers.form.keyPath') }}</CommonLabel>
@@ -219,6 +262,10 @@ async function test(): Promise<void> {
                 t(`shell.environment.${tag}`)
               }}</CommonNativeSelectOption>
             </CommonNativeSelect>
+            <p class="text-text-2 text-xs">{{ t('projects.servers.form.environmentHint') }}</p>
+            <p v-if="looser" class="text-warning text-xs" data-testid="projects.servers.form.looser">
+              {{ t('projects.looser.warning') }}
+            </p>
           </div>
           <div class="grid gap-1">
             <CommonLabel for="projects-server-policy">{{
@@ -239,6 +286,9 @@ async function test(): Promise<void> {
             </CommonNativeSelect>
           </div>
         </div>
+        <span v-if="draft.jumpHosts.length > 0" :class="SECTION">{{
+          t('projects.servers.form.jumpHosts')
+        }}</span>
         <JumpHostRow
           v-for="(hop, index) in draft.jumpHosts"
           :key="index"
@@ -260,34 +310,45 @@ async function test(): Promise<void> {
           variant="outline"
           size="sm"
           class="justify-self-start"
-          :disabled="draft.jumpHosts.length >= MAX_JUMP_HOSTS"
+          :disabled-reason="addJumpBlocked"
           data-testid="projects.servers.form.addJump"
           @click="addHop"
         >
           <Plus class="size-3.5" />{{ t('projects.servers.form.addJump') }}
         </CommonButton>
+        <p
+          v-if="addJumpBlocked"
+          class="text-text-2 text-xs"
+          data-testid="projects.servers.form.addJumpBlocked"
+        >
+          {{ addJumpBlocked }}
+        </p>
         <ServerTestOutcome :outcome="tested" testid="projects.servers.form.testOk" />
         <ErrorBlock v-if="error" :error="error" :title="t('projects.error.saveServer')" />
       </form>
-      <CommonDialogFooter>
+      <CommonDialogFooter class="items-center">
+        <p
+          v-if="saveBlocked"
+          class="text-text-2 me-auto text-xs"
+          data-testid="projects.servers.form.saveBlocked"
+        >
+          {{ saveBlocked }}
+        </p>
         <CommonButton
           v-if="savedId !== null"
           variant="outline"
           class="mr-auto"
-          :disabled="busy"
+          :disabled-reason="busyReason()"
           data-testid="projects.servers.form.test"
           @click="test"
           >{{ t('projects.servers.test') }}</CommonButton
         >
-        <CommonButton variant="outline" data-testid="projects.servers.form.cancel" @click="close">{{
+        <CommonButton variant="secondary" data-testid="projects.servers.form.cancel" @click="close">{{
           t('projects.action.cancel')
         }}</CommonButton>
-        <CommonButton
-          :disabled="busy || Object.keys(errors).length > 0"
-          data-testid="projects.servers.form.save"
-          @click="save"
-          >{{ t('projects.action.save') }}</CommonButton
-        >
+        <CommonButton :disabled-reason="saveBlocked" data-testid="projects.servers.form.save" @click="save">{{
+          t('projects.action.save')
+        }}</CommonButton>
       </CommonDialogFooter>
     </CommonDialogContent>
   </CommonDialog>

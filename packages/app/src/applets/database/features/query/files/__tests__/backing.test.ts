@@ -174,8 +174,33 @@ describe('file backing', () => {
     );
     expect(await backing.save()).toBe('failed');
     expect(backing.modified.value).toBe(true);
-    expect(toasts[0]?.kind).toBe('error');
-    expect(toasts[0]?.title).toContain('saveFailed');
+    // A decision to make (try again, or save elsewhere): the tab's banner, not a toast (UI-14).
+    expect(toasts).toEqual([]);
+    expect(backing.banner.value).toBe('saveFailed');
+    expect(backing.failure.value).toEqual({
+      name: 'orders.sql',
+      reason: 'orders.sql could not be written (EACCES)',
+    });
+    // Saving again clears it.
+    expect(await backing.save()).toBe('saved');
+    expect(backing.banner.value).toBeNull();
+    expect(backing.failure.value).toBeNull();
+  });
+
+  it('a reload that fails shows the banner with why, and keeps the text', async () => {
+    const { backing, tabText, core, toasts } = await setup();
+    tabText.value = 'mine\n';
+    vi.spyOn(core.sqlFiles, 'read').mockRejectedValueOnce(
+      Object.assign(new Error('Permission denied'), { code: 'IO_ERROR', retryable: false }),
+    );
+    expect(await backing.reload()).toBe(false);
+    expect(toasts).toEqual([]);
+    expect(tabText.value).toBe('mine\n');
+    expect(backing.banner.value).toBe('readFailed');
+    expect(backing.failure.value).toEqual({ name: 'orders.sql', reason: 'Permission denied' });
+    backing.dismiss();
+    expect(backing.banner.value).toBeNull();
+    expect(backing.failure.value).toBeNull();
   });
 
   it('restores a draft against the disk by the restore table', async () => {
