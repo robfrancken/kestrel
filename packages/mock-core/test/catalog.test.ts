@@ -56,6 +56,8 @@ function reviewFile(method: string): string {
   if (method.startsWith('review.browser.') || method.startsWith('review.captures.')) return 'browser.ts';
   // WP 14.14a (2.35.0): findings.
   if (method.startsWith('review.findings.')) return 'findings.ts';
+  // Phase 3 plan §3.2.4 (2.71.0): steps suggested by AI.
+  if (method.startsWith('review.steps.')) return 'steps.ts';
   return 'submit.ts';
 }
 

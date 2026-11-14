@@ -7,6 +7,7 @@ import {
   suiteError,
   uniqueStepId,
   type ChecklistChoice,
+  type ExtraStep,
   type PullSummary,
   type RepoRef,
   type ReviewCapture,
@@ -299,25 +300,31 @@ export function newSession(
   return session;
 }
 
-/** The tester's extra steps, after the checklist's: ids `added-<slug>`, results kept for titles that stay. */
-export function withExtraSteps(s: ReviewSession, titles: readonly string[]): ReviewStep[] {
+/**
+ * The tester's extra steps, after the checklist's: ids `added-<slug>`, results kept for titles that stay. A suggestion
+ * the tester added (plan §3.2.4) keeps its detail and is marked `suggested`.
+ */
+export function withExtraSteps(s: ReviewSession, extras: readonly ExtraStep[]): ReviewStep[] {
   const size = checklistSizes.get(s) ?? s.steps.length;
   const own = s.steps.slice(0, size);
   const previous = new Map(s.steps.slice(size).map((step) => [step.id, step]));
   const taken = new Set(own.map((step) => step.id));
-  const added = titles.map((title): ReviewStep => {
+  const added = extras.map((extra): ReviewStep => {
+    const title = typeof extra === 'string' ? extra : extra.title;
     const id = uniqueStepId(`added ${title}`, taken);
-    const kept = previous.get(id);
-    return {
+    const step: ReviewStep = {
       ...FRESH_STEP,
-      ...(kept ?? {}),
+      ...(previous.get(id) ?? {}),
       id,
       title,
-      detail: null,
+      detail: typeof extra === 'string' ? null : extra.detail,
       paths: [],
       roles: [],
       addedByTester: true,
     };
+    if (typeof extra === 'string') delete step.suggested;
+    else step.suggested = true;
+    return step;
   });
   return [...own, ...added];
 }

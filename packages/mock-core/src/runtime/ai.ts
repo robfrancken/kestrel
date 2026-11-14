@@ -4,7 +4,6 @@ import {
   type AiProvider,
   type AiProviderDraft,
   type AiStatus,
-  type AiTask,
   type SuiteError,
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
@@ -32,7 +31,8 @@ export interface StoredContext {
   kind: AiProvider['kind'];
   baseUrl: string;
   model: string;
-  task: AiTask;
+  /** The canned answer complete streams: the task's, or (2.71.0) review's suggested steps. */
+  answer: string;
   prompt: string;
   host: string;
   /** The pair counted as reviewed once this context is sent. */
