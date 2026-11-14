@@ -1329,6 +1329,22 @@ describe('every RPC method', () => {
       }
     }
 
+    // connections.fromEnv (B7, 2.71.0): shop's site's `.env` in the sites scenario fills the form; the save takes its
+    // password from `.env`.
+    {
+      const seeded = setup({ scenario: 'sites' });
+      try {
+        const [shopSite] = await seeded.core.sites.list({ projectId: PROJECT_IDS.shop });
+        const filled = await call('connections.fromEnv', () =>
+          seeded.core.connections.fromEnv({ siteId: shopSite!.id }),
+        );
+        await seeded.core.connections.save({ draft: filled.draft, passwordFrom: filled.passwordFrom! });
+      } finally {
+        seeded.close();
+      }
+    }
+
     expect([...called].sort()).toEqual((Object.keys(CORE_METHODS) as CoreMethodName[]).sort());
-  }, 20_000);
+    // Every method, through five scenarios: about 20 s on a loaded machine (2026-11-14), so three times that.
+  }, 60_000);
 });

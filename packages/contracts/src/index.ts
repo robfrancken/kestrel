@@ -15,6 +15,7 @@ export * from './catalog';
 export * from './charts';
 export * from './cloud';
 export * from './connections';
+export * from './env-connection';
 export * from './console';
 export * from './diagram';
 export * from './diff';
