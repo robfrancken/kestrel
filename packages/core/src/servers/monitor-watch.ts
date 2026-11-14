@@ -33,6 +33,13 @@ export const MONITOR_WATCH = {
    * home (`/var/lib/<exe>-monitor`), which only it can enter, so the app reads it whichever login watches.
    */
   stateDir: `/var/lib/${exe}-monitor-watch`,
+  /**
+   * The Server's sendmail, which e-mail goes through, and Postfix's setgid postdrop, which Postfix's sendmail hands
+   * mail to: under the unit's NoNewPrivileges, a sendmail that is setuid or setgid itself (Exim's, Sendmail's) or
+   * Postfix's can't deliver. One that needs no privilege (msmtp-mta's) can.
+   */
+  sendmail: '/usr/sbin/sendmail',
+  postdrop: '/usr/sbin/postdrop',
 } as const;
 
 /** The channels' store keys among the Server's secrets: only the core reads them, and only to write the file. */

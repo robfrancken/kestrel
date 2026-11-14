@@ -410,6 +410,8 @@ export function watcherScript(marker: string, since: number): string {
       list('MON_W_FILES', MONITOR_WATCH_FILES),
       assign('MON_W_CONF', MONITOR_WATCH.conf),
       assign('MON_W_STATE', MONITOR_WATCH.stateDir),
+      assign('MON_W_SENDMAIL', MONITOR_WATCH.sendmail),
+      assign('MON_W_POSTDROP', MONITOR_WATCH.postdrop),
       whole('MON_W_SINCE', since),
     ],
     'mon_watcher',

@@ -188,6 +188,13 @@ export function createWatcher(deps: WatcherDeps) {
           'This server has no /usr/sbin/sendmail to send e-mail with',
           'Install a mail transfer agent that provides sendmail, or use a webhook.',
         );
+      // The watcher runs with NoNewPrivileges: Postfix's and Exim's sendmail can't deliver under it.
+      if (channels.email && read.sendmailPrivileged)
+        refuse(
+          'sendmailMissing',
+          'This server’s sendmail needs privileges the watcher doesn’t run with',
+          'Use a webhook, or install msmtp-mta.',
+        );
       const action = watcherDrift(read.files).installed ? 'apply' : 'install';
       const config = configOf(serverId, {
         webhook: channels.webhook ? (format ?? null) : null,

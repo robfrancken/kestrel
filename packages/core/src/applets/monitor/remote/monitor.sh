@@ -621,7 +621,8 @@ mon_lockfile() {
 }
 
 # The monitor watcher (Phase 3, WP 16.20; monitor applet design §4.10): whether its login and the Server's sendmail are
-# there; each of its managed files as `absent`, `foreign` (no header, or not a plain file) or its header's hash and
+# there, and whether that sendmail needs privileges the watcher runs without (NoNewPrivileges): setuid or setgid itself
+# (Exim's, Sendmail's), or Postfix's, which hands mail to the setgid postdrop; each of its managed files as `absent`, `foreign` (no header, or not a plain file) or its header's hash and
 # its body's, which the core compares for drift; its config; when it last ran; what it fired and sent; and its samples
 # newer than MON_W_SINCE (epoch seconds), at most 4 MiB. The files are 0644 and the state the watcher's own: a root
 # login reads the state as the monitor login (runuser), so a link the watcher's user planted there is never followed
@@ -630,8 +631,12 @@ MANAGED_RE='^# [A-Za-z0-9_-]{1,64}-managed v1 sha256:([0-9a-f]{64})'
 as_watcher() { if [ "$(id -u)" = 0 ]; then t runuser -u "$MON_W_USER" -- "$@"; else t "$@"; fi; }
 mon_watcher() {
   if getent passwd -- "$MON_W_USER" >/dev/null 2>&1; then say w.user 1; fi
-  if [ -x /usr/sbin/sendmail ]; then say w.sendmail 1; fi
-  local f h line
+  local f h line mta
+  if [ -x "$MON_W_SENDMAIL" ]; then
+    say w.sendmail 1
+    mta=$(readlink -f -- "$MON_W_SENDMAIL" 2>/dev/null)
+    if [ -u "$mta" ] || [ -g "$mta" ] || [ -g "$MON_W_POSTDROP" ]; then say w.sendmail.privileged 1; fi
+  fi
   for f in "${MON_W_FILES[@]}"; do
     if [ ! -e "$f" ] && [ ! -L "$f" ]; then
       say w.file "$f" absent

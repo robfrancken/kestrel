@@ -162,7 +162,19 @@ describe('the monitor watcher', () => {
     expect(await reason(watcher.plan(SERVER, { webhook: false, email: true }, origin))).toBe(
       'sendmailMissing',
     );
+    // Postfix's or Exim's: there, but it can't deliver under the watcher's NoNewPrivileges.
+    read = { ...read, sendmail: true, sendmailPrivileged: true };
+    await expect(watcher.plan(SERVER, { webhook: false, email: true }, origin)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: 'This server’s sendmail needs privileges the watcher doesn’t run with',
+      hint: 'Use a webhook, or install msmtp-mta.',
+      data: { reason: 'sendmailMissing' },
+    });
     expect(planned).toEqual([]);
+    // The webhook alone is fine there.
+    await watcher.setWebhook(SERVER, 'json', URL);
+    await watcher.plan(SERVER, { webhook: true, email: false }, origin);
+    expect(planned).toHaveLength(1);
   });
 
   it('plans with the app’s rules as this server has them, its watched units and the file sources the login reads', async () => {
