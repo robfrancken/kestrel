@@ -12,8 +12,11 @@ import { DeploySmokeSchema, type DeploySmoke } from './smoke-checks';
 /** `releases`: zero downtime, a folder per release and an atomic `current` switch. `script`: steps in place (D1). */
 export type DeployStrategy = 'releases' | 'script';
 
-/** How the plan previews migrations: Laravel's pretend mode on the server, or no preview. */
-export type DeployMigratePreview = 'laravel' | 'none';
+/**
+ * How the plan previews migrations, on the server in the new release: Laravel's pretend mode, Doctrine Migrations'
+ * dry run (a Symfony app, 2.65.0), Prisma's own migration files with the ones not yet applied (2.65.0), or no preview.
+ */
+export type DeployMigratePreview = 'laravel' | 'doctrine' | 'prisma' | 'none';
 
 export interface DeployMigrate {
   run: string; // a command line, run in the release folder before the switch
@@ -321,7 +324,7 @@ const uniqueNames = <T extends { name: string }>(items: T[]): boolean =>
 
 export const DeploySourceSchema = z.enum(['fetch', 'upload']);
 export const DeployStrategySchema = z.enum(['releases', 'script']);
-export const DeployMigratePreviewSchema = z.enum(['laravel', 'none']);
+export const DeployMigratePreviewSchema = z.enum(['laravel', 'doctrine', 'prisma', 'none']);
 
 export const DeployMigrateSchema = z.strictObject({
   run: DeployCommandSchema,
