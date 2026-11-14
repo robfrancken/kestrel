@@ -1,3 +1,6 @@
+import { copyFileSync } from 'node:fs';
+import path from 'node:path';
+
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 
 import { freshDataDir, removeDataDir } from '../fixtures/data-dir';
@@ -8,7 +11,14 @@ import {
   type PackedDriver,
 } from '../fixtures/driver-registry';
 import { pagesFor } from '../pages';
-import { closeApp, launchWith, recordedMessageBoxes, stubFileDialogs, stubMessageBoxes } from './helpers';
+import {
+  closeApp,
+  launchWith,
+  recordedMessageBoxes,
+  stubFileDialogs,
+  stubMessageBoxes,
+  userFolder,
+} from './helpers';
 
 // WP 5.2 PR 8 (plan §6 PR 8): the plugin manager end to end, through Settings → Drivers, against a fake driver
 // registry on loopback that lists csv-files 0.1.0, then 0.1.0 and 0.2.0 (e2e/fixtures/driver-registry.ts), each
@@ -175,7 +185,11 @@ test('a list that revokes the installed version lists it revoked', { tag: ['@PLU
 test('a .suitedriver file installs offline, from an unknown publisher', { tag: ['@PLUG-6'] }, async () => {
   await registry.close();
   const stranger = await packCsvDriver('0.1.0', 'a stranger’s build');
-  await stubFileDialogs(app, { open: [stranger.file] });
+  // Picked from a folder of the user's: packCsvDriver's stage is a <tmp>/suite-* folder, which the core refuses even
+  // for a file the user chose, since it is named like an earlier core's temp folder (files/paths.ts, inTempSibling).
+  const picked = path.join(userFolder(), path.basename(stranger.file));
+  copyFileSync(stranger.file, picked);
+  await stubFileDialogs(app, { open: [picked] });
   await page.getByTestId('plugins.installFile').click();
   await expectInstalled('0.1.0');
   const [box] = (await recordedMessageBoxes(app)).slice(-1);

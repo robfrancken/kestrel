@@ -67,8 +67,10 @@ test(
       observer.disconnect();
       return found;
     });
-    // The last row of the tree (public sorts after bulk), and only a window of rows in the DOM.
-    await expect(page.getByTestId('explorer.node.type.public.product_status')).toBeVisible();
+    // The last row of the tree (public sorts after bulk), and only a window of rows in the DOM. Since UI-4a, a scope's
+    // kinds after its tables fold into one row of their counts while they're closed, so that row ends the tree.
+    await expect(page.getByTestId('explorer.node.more.public')).toBeVisible();
+    await expect(page.getByTestId('explorer.node.more.public')).toContainText('3 types');
     expect(await page.locator('[role="treeitem"]').count()).toBeLessThan(200);
 
     // Filter: from the keystroke to the one matching row.
