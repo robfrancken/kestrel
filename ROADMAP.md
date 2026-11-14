@@ -1,6 +1,6 @@
 # Kestrel roadmap
 
-Kestrel is a free, open-source suite of desktop developer tools for macOS, Windows and Linux. It is five applets in one app, **Nebula**, **Comet**, **Outpost**, **Airlock** and **Orbit**, that work together through **Projects**: a Project ties a code folder to its environments, databases and servers, so every applet knows what it's working on and how careful to be.
+Kestrel is a free, open-source suite of desktop developer tools for macOS, Windows and Linux. It is five applets in one app, **Nebula**, **Comet**, **Orbit**, **Airlock** and **Outpost**, that work together through **Projects**: a Project ties a code folder to its environments, databases and servers, so every applet knows what it's working on and how careful to be.
 
 This file lays out the plan for the suite and for each applet, and says where each part stands. Read it top to bottom: first what every applet shares, then the applets in the order they ship, then what a release still needs. It lists features, not dates, and it isn't a promise: the order can change as people use Kestrel and tell us what they need.
 
@@ -113,7 +113,7 @@ Run PHP against your own projects, locally, in a container or on a server, and s
 **Done**
 
 - **Scratchpads,** personal or shared through the Project's repository. [Guide](docs/site/code/scratchpads.md)
-- **Run against** a local folder, a Docker or Laravel Sail container, a server over SSH, or the environment of a local site in Outpost. [Guide](docs/site/code/targets.md)
+- **Run against** a local folder, a Docker or Laravel Sail container, a server over SSH, or the environment of a local site in Orbit. [Guide](docs/site/code/targets.md)
 - **Results** as a value tree, with Dumps, Output and Queries. [Guide](docs/site/code/runs.md)
 - **Laravel support:** the app boots before your code runs, with its class aliases.
 - **The query lens:** badges for each query and the gutter in the editor, run levels (Read-only, Dry run and full), the Writes view and Apply after a dry run, a lint before the run, and approvals through the safety ladder. [Guide](docs/site/code/query-lens.md)
@@ -124,7 +124,7 @@ Run PHP against your own projects, locally, in a container or on a server, and s
 - **Open a row as its model:** from a row in Nebula, a scratchpad that loads it as the app's model.
 - **Run through Lerd's containerised PHP.** [Guide](docs/site/code/targets.md#which-php-runs)
 
-## Outpost: Local sites
+## Orbit: Local sites
 
 Local development sites, in the spirit of Laravel Herd and Lerd, without leaving Kestrel.
 
@@ -155,22 +155,22 @@ Branch testing and approval for developers, QA and designers. GitHub or GitLab h
 - **Sign in to GitHub,** including GitHub Enterprise. [Guide](docs/site/review/accounts.md)
 - **GitLab** merge requests, sign-in and sign-offs. [Guide](docs/site/review/gitlab.md)
 - **Pull requests** of a repository, with checks before you test. [Guide](docs/site/review/pull-requests.md)
-- **Run any branch locally in one click,** through Outpost, or test at a URL. [Guide](docs/site/review/testing.md#run-locally)
+- **Run any branch locally in one click,** through Orbit, or test at a URL. [Guide](docs/site/review/testing.md#run-locally)
 - **Checklists:** the team's own, the pull request's checkboxes, a built-in smoke test and custom steps. [Guide](docs/site/review/checklists.md)
 - **Re-test after new commits** or a new base, and withdraw a sign-off. [Guide](docs/site/review/testing.md#new-commits)
 - **Screenshots** kept as evidence, with export. [Guide](docs/site/review/evidence.md)
-- **The review window:** a browser window for testing a branch site that Outpost serves, or a URL, with captures, allowed hosts and a design mock-up over the page, blended by Difference and hidden or shown with a key. [Guide](docs/site/review/review-window.md)
+- **The review window:** a browser window for testing a branch site that Orbit serves, or a URL, with captures, allowed hosts and a design mock-up over the page, blended by Difference and hidden or shown with a key. [Guide](docs/site/review/review-window.md)
 - **Exploratory sessions:** a charter, a timer and notes, wrapped up in one comment. [Guide](docs/site/review/exploratory.md)
 - **Modes and roles:** QA, Design and Product sessions, each keeping its own steps. [Guide](docs/site/review/modes.md)
 - **Findings:** file a problem from a step, with the database changes the step made, and post it as a comment or an issue.
 - **Sign off:** check runs, a summary comment and approvals as pull request reviews. [Guide](docs/site/review/signing-off.md)
 - **Home, the palette, notifications and links.** [Guide](docs/site/review/links.md)
-- **The deploy gate:** Orbit deploys a commit only once it's approved, or every pull request since the last deploy. [Guide](docs/site/review/deploy-gate.md)
+- **The deploy gate:** Outpost deploys a commit only once it's approved, or every pull request since the last deploy. [Guide](docs/site/review/deploy-gate.md)
 - **Test personas:** open the site signed in as a given user, and the base and the branch side by side. [Guide](docs/site/review/review-window.md#sign-in-as-a-test-user)
 - **Test a built image** instead of a branch. [Guide](docs/site/review/testing.md#run-image)
 - **Steps suggested by AI** from the pull request. [Guide](docs/site/review/testing.md#suggested-steps)
 
-## Orbit: Servers & deploys
+## Outpost: Servers & deploys
 
 Servers and deploys in the spirit of Laravel Forge, from the desktop and over SSH only: there's no hosted service.
 

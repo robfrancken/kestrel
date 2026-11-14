@@ -19,11 +19,11 @@
   version: 0.0.0 (d48141e)
   os: [macOS]
 - id: DEPLOY-1
-  title: The Orbit e2e specs pass on Windows, against Docker Desktop
+  title: The Outpost e2e specs pass on Windows, against Docker Desktop
   steps:
     - On Windows with Docker Desktop running, run pnpm install, pnpm test:env:up and pnpm build.
     - Run pnpm test:e2e e2e/specs/deploy.spec.ts with E2E_REQUIRE=php-app, so a missing php-app container fails the run instead of skipping it.
-    - Expect every test to pass. Orbit spawns no local process (deploy applet design §2.1), so a Windows-only failure is a path or line-ending bug in the core or the seed.
+    - Expect every test to pass. Outpost spawns no local process (deploy applet design §2.1), so a Windows-only failure is a path or line-ending bug in the core or the seed.
   verified: not yet walked
   version: none
   os: [Windows]
@@ -32,7 +32,7 @@
   steps:
     - On an Ubuntu server you reach over SSH (with git, bash and curl), create a key for the deploying user (ssh-keygen -t ed25519) and add its public half to a private GitHub repository as a read-only deploy key. Don't connect to github.com from the server first, so its host key isn't trusted there yet.
     - In Kestrel, save the server, link it to a Project environment whose recipe's repository is the repository's git@github.com:… URL, allow the recipe, and run Checks.
-    - Expect the Repository check to fail, as git ls-remote can't trust github.com's key, with the hint "Give the server read access to the repository with a deploy key, and trust the git host’s key there." (DEPLOY-19 covers making the key and trusting the host from Orbit.) On the server, run ssh -T git@github.com once, check the fingerprint against GitHub's published one, and accept it.
+    - Expect the Repository check to fail, as git ls-remote can't trust github.com's key, with the hint "Give the server read access to the repository with a deploy key, and trust the git host’s key there." (DEPLOY-19 covers making the key and trusting the host from Outpost.) On the server, run ssh -T git@github.com once, check the fingerprint against GitHub's published one, and accept it.
     - 'Run Checks again: expect Repository to pass. Remove the deploy key from GitHub and run Checks: expect Repository to fail again with the same hint.'
     - 'Add the key back and deploy: expect Fetch to pass and the release to go live.'
   verified: not yet walked
@@ -63,7 +63,7 @@
     - Start a deploy whose Build includes sleep 120, and close the laptop's lid (or sleep it) while that step runs.
     - Wait three minutes, then open the lid. Expect the run to show Lost contact or to reconnect by itself within about a minute; with Lost contact, press Retry.
     - Expect the run to re-attach, its log to hold every line with none twice, and the plan to appear (or, for a local environment, the release to go live) as if nothing had happened.
-    - "Quit Kestrel during another deploy's Build, start it again, and open that run from Orbit's Activity tab: expect it to re-attach the same way."
+    - "Quit Kestrel during another deploy's Build, start it again, and open that run from Outpost's Activity tab: expect it to re-attach the same way."
   verified: not yet walked
   version: none
   os: [macOS]
@@ -73,19 +73,19 @@
     - On an Ubuntu 24.04 server you reach over SSH, with git, bash and curl, that has never connected to github.com, link it to a Project environment whose recipe's repository is a private GitHub repository's git@github.com:… URL, and allow the recipe.
     - "Open the environment's Environment tab and press Create deploy key, then confirm. Expect its public key and SHA256 fingerprint, and nothing else: the private key stays on the server, in <path>/.kestrel/deploy_key (mode 600)."
     - Press Copy and add the key to the repository on GitHub as a read-only deploy key.
-    - Compare the git host's fingerprints Orbit shows with GitHub's published SSH key fingerprints (docs.github.com, "GitHub's SSH key fingerprints"). Press Trust host and confirm. Expect github.com to show as trusted, and the server's ~/.ssh/known_hosts to have gained exactly one line.
+    - Compare the git host's fingerprints Outpost shows with GitHub's published SSH key fingerprints (docs.github.com, "GitHub's SSH key fingerprints"). Press Trust host and confirm. Expect github.com to show as trusted, and the server's ~/.ssh/known_hosts to have gained exactly one line.
     - 'Run Checks: expect Repository to pass. Deploy: expect Fetch to pass and the release to go live.'
     - 'Remove the deploy key on GitHub and run Checks again: expect Repository to fail, with the hint to give the server read access with a deploy key.'
   verified: not yet walked
   version: none
   os: [macOS]
 - id: DEPLOY-21
-  title: The Orbit Phase 2 e2e specs and integration tests pass on Windows, against Docker Desktop
+  title: The Outpost Phase 2 e2e specs and integration tests pass on Windows, against Docker Desktop
   steps:
     - On Windows with Docker Desktop running, run pnpm install, pnpm test:env:up and pnpm build.
     - Run pnpm test:e2e e2e/specs/deploy-server.spec.ts with E2E_REQUIRE=php-app,server-lab, so a missing container fails the run instead of skipping it.
     - Run pnpm test:integration packages/core/test/integration/deploy-server.integration.test.ts packages/core/test/integration/deploy-fleet.integration.test.ts.
-    - Expect every test to pass. Orbit's change sets run on the server, so a Windows-only failure is a path or line-ending bug in the core, the seed or the test.
+    - Expect every test to pass. Outpost's change sets run on the server, so a Windows-only failure is a path or line-ending bug in the core, the seed or the test.
   verified: not yet walked
   version: none
   os: [Windows]
@@ -338,9 +338,9 @@
   title: The deploy gate counts only the App's own QA check runs, matched by app.client_id
   steps:
     - 'On the REVIEW-7 sandbox, add a GitHub Actions workflow with a job named QA that always succeeds, so each commit gets a QA check run from GitHub Actions as well as any from the App.'
-    - 'Open a pull request from the second account and let the workflow pass on its head, without signing it off in Airlock. In a Project whose review.repository is the sandbox, open the sign-off for the head (Open in Airlock from Orbit''s plan row, or a kestrel://review/approvalFor link): expect "Not signed off", not Approved. The Actions check run has another app.client_id (Q14, fact 1).'
+    - 'Open a pull request from the second account and let the workflow pass on its head, without signing it off in Airlock. In a Project whose review.repository is the sandbox, open the sign-off for the head (Open in Airlock from Outpost''s plan row, or a kestrel://review/approvalFor link): expect "Not signed off", not Approved. The Actions check run has another app.client_id (Q14, fact 1).'
     - "Approve the pull request from Airlock with the device-flow sign-in, and look again: expect Approved, with the App's QA check run and your review as the approval."
-    - 'With review.gates set to required for production in the project file, plan a deploy of that commit in Orbit: expect its Release gates row to say Approved. Push a commit and plan its deploy: expect Stale, with "Why deploy without the sign-off?" and the typed confirmation before it deploys.'
+    - 'With review.gates set to required for production in the project file, plan a deploy of that commit in Outpost: expect its Release gates row to say Approved. Push a commit and plan its deploy: expect Stale, with "Why deploy without the sign-off?" and the typed confirmation before it deploys.'
   verified: not yet walked
   version: none
   os: [macOS]
@@ -379,7 +379,7 @@
 - id: REVIEW-18
   title: 'A real Laravel branch site in the review window loads its assets and Vite build, and an analytics host is blocked'
   steps:
-    - 'With Outpost, run a Laravel pull request locally (Run locally in Airlock), on a project whose pages load a Vite build and an analytics script such as Google Tag Manager.'
+    - 'With Orbit, run a Laravel pull request locally (Run locally in Airlock), on a project whose pages load a Vite build and an analytics script such as Google Tag Manager.'
     - "Click Open in review window. Expect the page to render with its CSS, JavaScript and images, and the site's DevTools console (F12) to show no failed asset."
     - 'Expect the analytics host, such as www.googletagmanager.com:443, under Blocked. Click Allow for this window on it, then Reload: expect it to load.'
     - 'Capture a step: expect the badge to count the console and network entries, the Network tab to mark the analytics request blocked, and no cookie, and no header but content-type, anywhere in the capture.'
@@ -436,8 +436,8 @@
     - "Approve from Airlock, push a commit from the second account, then post Approve again without Update: expect a 409, the finish dialog's message that the merge request moved, and no approval on the new head."
     - "On a project with a project access token (a bot) that comments on merge requests, check that GitLab's approvals and members/all answers carry no bot flag, and that Airlock never counts the bot's note or approval."
     - "As a Maintainer, edit another user's note on a merge request: expect GitLab to allow it, and Airlock's preflight to say kept approvals are trusted less."
-    - "Post a passing sign-off (QA success), then a failing one on the same commit: expect the status to go from success to failed, and Orbit's gate to read it as changes requested."
-    - "Merge one merge request with squash and one with fast-forward: for each merged commit, expect GET /projects/:id/repository/commits/:sha/merge_requests to name the merge request, and Orbit's gate to find it."
+    - "Post a passing sign-off (QA success), then a failing one on the same commit: expect the status to go from success to failed, and Outpost's gate to read it as changes requested."
+    - "Merge one merge request with squash and one with fast-forward: for each merged commit, expect GET /projects/:id/repository/commits/:sha/merge_requests to name the merge request, and Outpost's gate to find it."
     - "On a GitLab Free project: expect Airlock's Approve to post the approval, the note and the status, and preflight to say approval rules aren't available."
   verified: not yet walked
   version: none
@@ -445,7 +445,7 @@
 - id: SITES-2
   title: Every PHP and Node is listed with its version, the best match serves, and a wrapper never does
   steps:
-    - 'On a Mac with Homebrew''s php and a php@8.3 keg (or MacPorts'' php83), Node, and a PHP wrapper that runs PHP in a container (such as Lerd''s ~/.local/share/lerd/bin/php) on PATH, add a Laravel site in Outpost whose composer.json requires "php": "^8.3" and whose .nvmrc names the installed Node''s major version.'
+    - 'On a Mac with Homebrew''s php and a php@8.3 keg (or MacPorts'' php83), Node, and a PHP wrapper that runs PHP in a container (such as Lerd''s ~/.local/share/lerd/bin/php) on PATH, add a Laravel site in Orbit whose composer.json requires "php": "^8.3" and whose .nvmrc names the installed Node''s major version.'
     - 'Open the site''s Settings tab: expect every PHP found listed with its version, source and binary, and the wrapper shown disabled with "runs PHP in a container; can''t serve here".'
     - 'Expect the PHP that best matches ^8.3 to be chosen, and Overview → Checks to show "PHP 8.3.x matches ^8.3" and a Node line that matches the .nvmrc.'
     - "Start the site: expect it to serve, and its process's PHP (php -v, or a phpinfo() page) to be the chosen one, never the wrapper."
@@ -455,7 +455,7 @@
 - id: SITES-6
   title: "A site's checks: folder, PHP, vendor/, node_modules/, .env, the local database port and each port"
   steps:
-    - In Outpost, add a Laravel site that has vendor/, node_modules/ and a .env with DB_CONNECTION=mysql, DB_HOST=127.0.0.1 and DB_PORT=3306, with MySQL running on that port.
+    - In Orbit, add a Laravel site that has vendor/, node_modules/ and a .env with DB_CONNECTION=mysql, DB_HOST=127.0.0.1 and DB_PORT=3306, with MySQL running on that port.
     - 'Open Overview → Checks: expect "Folder found", a PHP line that matches composer.json''s constraint, "vendor/ installed", "node_modules/ installed", ".env present", "MySQL on 127.0.0.1:3306" and a Port line for each process.'
     - 'Stop MySQL, delete vendor/ and rename .env, then open the site again: expect "Nothing answers for MySQL on 127.0.0.1:3306", "vendor/ is missing." and ".env is missing."'
     - "Put the files back. With another program on the web process's preferred port (python3 -m http.server 8200, say), start the site: expect it to serve on the next free port, and its Port line to say the port moved."
@@ -465,10 +465,10 @@
 - id: SITES-7
   title: A Project's sites come first, and the Project overview's site link opens the site
   steps:
-    - 'Open a Project that has no site in Kestrel, then open Outpost: expect the sidebar to show "This project" ("No site yet") first, then "Other sites", with other folders'' sites still listed.'
+    - 'Open a Project that has no site in Kestrel, then open Orbit: expect the sidebar to show "This project" ("No site yet") first, then "Other sites", with other folders'' sites still listed.'
     - 'In the empty state, click "Add … as a site" (named after the Project): expect Add site pre-filled with the Project''s folder, and nothing added until you press Add site.'
     - 'Add it: expect it under "This project", and the Project overview to show it as the Project''s site in its Local environment.'
-    - "From the Project overview, open the site's link: expect Outpost to open on that site's view."
+    - "From the Project overview, open the site's link: expect Orbit to open on that site's view."
     - 'Remove the site in its Settings tab: expect its link to go from the Project overview too.'
   verified: not yet walked
   version: none
@@ -480,14 +480,14 @@
     - 'Check that nothing on the machine was set up to do it: no /etc/resolver/localhost (macOS), no *.localhost line in the hosts file, and on Linux whether systemd-resolved (resolvectl status) or nss-myhostname (grep myhostname /etc/nsswitch.conf) is in use.'
     - 'Expected, and recorded here when walked: macOS 26.6 answers ::1 and 127.0.0.1 for every *.localhost name with nothing set up (walked 2026-10-23). Windows usually answers only for localhost itself. Linux answers with systemd-resolved or nss-myhostname, otherwise not. Windows and Linux are not walked yet.'
     - 'Check that curl resolves the name itself: curl -4 and curl -6 to http://shop.localhost:<port>/ reach 127.0.0.1 and ::1.'
-    - 'Add a site called shop in Outpost and start it: the router starts with it, on the Router port in Settings → Outpost (8180 out of the box). Expect curl -4 and curl -6 to http://shop.localhost:8180/ to reach the site, with X-Forwarded-For 127.0.0.1 and ::1, other.localhost to get 404, and curl -x http://127.0.0.1:8180 http://example.com/ to get 400.'
+    - 'Add a site called shop in Orbit and start it: the router starts with it, on the Router port in Settings → Orbit (8180 out of the box). Expect curl -4 and curl -6 to http://shop.localhost:8180/ to reach the site, with X-Forwarded-For 127.0.0.1 and ::1, other.localhost to get 404, and curl -x http://127.0.0.1:8180 http://example.com/ to get 400.'
   verified: 2026-10-23
   version: 0.0.0 (3348339e)
   os: [macOS]
 - id: SITES-12
-  title: "Compose and Sail services start on loopback with the user's own container runtime, and the services Outpost adds stay outside the repository"
+  title: "Compose and Sail services start on loopback with the user's own container runtime, and the services Orbit adds stay outside the repository"
   steps:
-    - 'With Docker Desktop, OrbStack or Colima running, add a Laravel Sail project (its compose.yaml with mysql, redis, mailpit and the laravel.test app service) in Outpost and open its Services tab. Expect the runtime line to name Docker and its Compose version, "From the project''s compose.yaml", "Laravel Sail: only its services start, and the app runs here.", and mysql, redis and mailpit listed, never laravel.test.'
+    - 'With Docker Desktop, OrbStack or Colima running, add a Laravel Sail project (its compose.yaml with mysql, redis, mailpit and the laravel.test app service) in Orbit and open its Services tab. Expect the runtime line to name Docker and its Compose version, "From the project''s compose.yaml", "Laravel Sail: only its services start, and the app runs here.", and mysql, redis and mailpit listed, never laravel.test.'
     - 'Press Start all: docker compose ps shows the three services up and no app container, and lsof -nP -iTCP -sTCP:LISTEN (netstat -ano on Windows) shows each published port on 127.0.0.1 only. Logs on mysql shows its latest lines, read once.'
     - 'With a Compose older than 2.24.4: Start lists the ports under "Other computers could reach these ports" and waits. Cancel starts nothing; Start anyway starts them.'
     - 'Start redis yourself first (docker compose up -d redis), then Start all, then quit Kestrel with Stop sites when Kestrel quits on: the services Kestrel started stop, and redis keeps running.'
@@ -499,10 +499,10 @@
 - id: SITES-13
   title: "The health ladder marks the first failing check with its one fix, and the Laravel log follows the app's own log"
   steps:
-    - 'In Outpost, add a Laravel site with no vendor/, no node_modules/, a .env.example and no .env. Open Overview → Checks: the vendor/ check is marked first, with Run composer install, and no other check offers a button.'
+    - 'In Orbit, add a Laravel site with no vendor/, no node_modules/, a .env.example and no .env. Open Overview → Checks: the vendor/ check is marked first, with Run composer install, and no other check offers a button.'
     - 'Press Run composer install: it runs as a task the Logs tab follows (composer install), and the ladder moves on to node_modules/ with Install packages, then to .env with Create .env and its key.'
-    - "Press Create .env and its key: after its approval, .env appears with the example's content and mode 0600 (ls -l), then php artisan key:generate runs on it as a task the Logs tab follows, and the APP_KEY check is ok. Empty APP_KEY in that .env by hand: the APP_KEY check offers Copy the command (php artisan key:generate), and Outpost runs nothing on a .env it didn't just create, nor overwrites one."
-    - "Press Check migrations: the Migrations check shows how many are pending, and nothing of migrate:status's output appears in Outpost or its logs."
+    - "Press Create .env and its key: after its approval, .env appears with the example's content and mode 0600 (ls -l), then php artisan key:generate runs on it as a task the Logs tab follows, and the APP_KEY check is ok. Empty APP_KEY in that .env by hand: the APP_KEY check offers Copy the command (php artisan key:generate), and Orbit runs nothing on a .env it didn't just create, nor overwrites one."
+    - "Press Check migrations: the Migrations check shows how many are pending, and nothing of migrate:status's output appears in Orbit or its logs."
     - 'Logs → Laravel log follows storage/logs/laravel.log (or the newest laravel-YYYY-MM-DD.log) as the app writes, with no Clear. Rotate it (mv laravel.log laravel.log.1, then log again): the view starts again from the new file.'
     - 'Windows: make .env.example a link (mklink .env.example C:\Windows\win.ini, as administrator), then a folder: Create .env and its key refuses both, writes nothing and runs nothing. Add a site whose folder is under \\wsl$\: the folder''s disk check warns and changes nothing.'
     - "Windows, and Linux without systemd-resolved or nss-myhostname: the .localhost names check warns that Safari and command-line tools can't open the names, and Open in browser opens the direct 127.0.0.1 address."
@@ -522,33 +522,33 @@
 - id: SITES-15
   title: 'Managed PHP and Node download only after their confirmation, are checked, run on each OS, and leave nothing behind'
   steps:
-    - 'On a computer with no PHP (Windows 11, or Ubuntu 24.04 without php), open Outpost''s Runtimes: PHP 8.2 to 8.5 and Node.js 22 and 24 are listed with their size, host and licence. Press Install on PHP 8.4: "Download PHP 8.4.x?" names them, and Cancel downloads nothing (Kestrel''s runtimes folder stays empty).'
+    - 'On a computer with no PHP (Windows 11, or Ubuntu 24.04 without php), open Orbit''s Runtimes: PHP 8.2 to 8.5 and Node.js 22 and 24 are listed with their size, host and licence. Press Install on PHP 8.4: "Download PHP 8.4.x?" names them, and Cancel downloads nothing (Kestrel''s runtimes folder stays empty).'
     - 'Press Download: the row shows Downloading, Checking the download, Unpacking and Trying it out, then Installed with its size on disk. The only connections were to the host shown (dl.static-php.dev, or nodejs.org for Node).'
     - 'Add a Laravel site whose composer.json requires php ^8.4, with PHP on Automatic: the header shows PHP 8.4.x (Kestrel), and the site serves. Comet lists the same PHP and runs a scratchpad with it.'
     - 'On a computer with no PHP, the PHP check offers Get PHP 8.4.x, and its confirmation names exactly that build. A site whose PHP was picked by hand gets no offer.'
     - "Repeat for Node.js 24 with a Node site whose .nvmrc says 24, through the Node check's Get Node."
     - 'Windows: Get-AuthenticodeSignature on the installed node.exe says Valid, signed by OpenJS Foundation, which the install checked.'
-    - 'Remove while a site uses it: refused, with In use. Windows: keep a php.exe of that version running outside Outpost (php -a in a terminal), stop the site and press Remove. It fails cleanly or finishes, never leaving half a folder, and the next start of Kestrel clears what was left.'
+    - 'Remove while a site uses it: refused, with In use. Windows: keep a php.exe of that version running outside Orbit (php -a in a terminal), stop the site and press Remove. It fails cleanly or finishes, never leaving half a folder, and the next start of Kestrel clears what was left.'
     - "Pull the network in the middle of a download: within about 60 seconds the row says the download stopped, and nothing is left in the runtimes folder's .partial after the next start."
     - "Maintainer, once gpg is installed: check Node's SHASUMS256.txt for the pinned versions with a temporary GNUPGHOME (never your own keyring), and record the result here."
   verified: not yet walked
   version: none
   os: [macOS, Windows, Linux]
 - id: SITES-16
-  title: The .test responder answers only .test names with loopback; .test names, trusting the local CA and ports 80 and 443 each ask at most once, do only what the preview showed, and Undo removes only Outpost's own; the router serves HTTPS with the leaves it is given
+  title: The .test responder answers only .test names with loopback; .test names, trusting the local CA and ports 80 and 443 each ask at most once, do only what the preview showed, and Undo removes only Orbit's own; the router serves HTTPS with the leaves it is given
   steps:
-    - 'With .test names on in Outpost (macOS, or Linux with systemd-resolved), its responder listens on 127.0.0.1, port 15353.'
+    - 'With .test names on in Orbit (macOS, or Linux with systemd-resolved), its responder listens on 127.0.0.1, port 15353.'
     - 'Ask it directly: dig @127.0.0.1 -p 15353 shop.test A gives 127.0.0.1; dig ... shop.test AAAA gives NOERROR with no answer; dig ... example.com A gives REFUSED, with no recursion available (no "ra" flag). lsof -nP -iUDP:15353 (macOS, Linux) or netstat -ano -p udp (Windows) shows it bound to 127.0.0.1 only.'
     - 'macOS: with /etc/resolver/test holding nameserver 127.0.0.1 and port 15353 dscacheutil -q host -a name shop.test answers 127.0.0.1, and so does Safari for http://shop.test:<router port>/.'
     - "Linux with systemd-resolved: with a drop-in holding DNS=127.0.0.1:15353 and Domains=~test, resolvectl query shop.test answers 127.0.0.1, and resolvectl query example.com still answers through the link's own DNS. Record whether it does; if not, Linux uses the hosts method (plan §3.2.2)."
     - 'HTTPS: start the router with an HTTPS port, a route for shop.test and a leaf for shop.test from a throwaway CA (packages/egress/test/tls-certs.ts makes both). curl --cacert ca.pem https://shop.test:<https port>/ --resolve shop.test:<https port>:127.0.0.1 reaches the site with X-Forwarded-Proto https; other.test fails the handshake; -H "Host: blog.test:<https port>" gets 421.'
-    - 'In Outpost, System integration, press Preview on .test names. The steps list the exact file, its content and any command, and the same steps run when you press Turn on. Kestrel asks for confirmation at least, even on local.'
+    - 'In Orbit, System integration, press Preview on .test names. The steps list the exact file, its content and any command, and the same steps run when you press Turn on. Kestrel asks for confirmation at least, even on local.'
     - 'macOS: Turn on gives one macOS password prompt (Kestrel never asks for the password). /etc/resolver/test then holds the comment, nameserver 127.0.0.1 and port 15353; dscacheutil -q host -a name shop.test answers 127.0.0.1, and the site opens at http://shop.test:<router port>/. Cancel the prompt once: nothing changes and the row stays off.'
     - 'Linux with systemd-resolved: Turn on gives one polkit prompt. /etc/systemd/resolved.conf.d/60-kestrel-test.conf exists, systemd-resolved restarted, resolvectl query shop.test answers 127.0.0.1 and resolvectl query example.com still resolves. Without pkexec or a polkit agent, the preview shows the script: run it with sudo, then press Check, and the row turns on.'
     - 'Windows, and Linux without systemd-resolved: Turn on gives one UAC (or polkit) prompt, and the hosts file gains a block between "# BEGIN Kestrel sites" and "# END Kestrel sites" with one 127.0.0.1 line per main site; every other line and the line endings (CRLF on Windows) are unchanged. Add a site: it shows it is not in the hosts file yet, and nothing prompts until you press Update hosts file.'
     - 'Undo on each OS: one prompt, then the file (or the block) is gone and nothing else changed. Edit the resolver file (or the block) by hand first: the row shows drifted, and Undo leaves your edit in place.'
     - "Another tool's resolver file (Valet, Herd or Lerd ship /etc/resolver/test): Preview refuses it and names the file, and nothing is written. A file that already says nameserver 127.0.0.1 and port 15353 is used as it is, with no steps, and Undo leaves it."
-    - 'In Outpost, System integration, press Preview on HTTPS. The steps list the root certificate as text, its SHA-256 fingerprint, and every command with its arguments; the same steps run when you press Turn on. Kestrel asks for confirmation at least, even on local.'
+    - 'In Orbit, System integration, press Preview on HTTPS. The steps list the root certificate as text, its SHA-256 fingerprint, and every command with its arguments; the same steps run when you press Turn on. Kestrel asks for confirmation at least, even on local.'
     - 'macOS: Turn on asks nothing as administrator; macOS''s own dialog asks to change your certificate trust settings. Keychain Access then shows "Kestrel sites CA" in the login keychain (not System), marked as trusted for this account. Safari, Chrome and curl (without --cacert) open https://shop.test:<https port>/ as secure. Confirm Safari and Keychain accept the leaf with an empty subject and the CA''s name constraints: the certificate viewer shows no error.'
     - "Windows: Turn on shows Windows' own security warning to install the certificate for the current user, and no UAC prompt. certmgr.msc lists it under Trusted Root Certification Authorities, Current User, and not under Local Computer. Edge and Chrome open https://shop.test:<https port>/ as secure."
     - "Windows: the HTTPS preview's SHA-1 matches the thumbprint in Windows' security warning, and certmgr.msc shows the CA's Intended Purposes as Server Authentication only (#382), so it can't sign code or mail."
@@ -569,7 +569,7 @@
 - id: SITES-17
   title: 'Native services run on 127.0.0.1 only with no password, on each OS where a build exists, and Remove deletes data only with the id typed'
   steps:
-    - "macOS (Apple silicon, macOS 15 or later): in Outpost's Native services, install and start PostgreSQL 18, MySQL 8.4 and Mailpit. MariaDB 11.8 and Valkey (Redis) show No build here, with the Compose hint."
+    - "macOS (Apple silicon, macOS 15 or later): in Orbit's Native services, install and start PostgreSQL 18, MySQL 8.4 and Mailpit. MariaDB 11.8 and Valkey (Redis) show No build here, with the Compose hint."
     - "Windows 11: install and start PostgreSQL 18, MySQL 8.4, MariaDB 11.8 and Mailpit; Valkey shows No build here. Linux (Ubuntu 24.04, x64): all five. On Ubuntu 24.04 without libaio1t64, MySQL's install names the library it needs."
     - "Each running service listens on 127.0.0.1 only (lsof -nP -iTCP -sTCP:LISTEN, or netstat -ano on Windows), and MySQL's X plugin port 33060 isn't open. PostgreSQL's pg_hba.conf (in Kestrel's data folder, sites/services/postgres-18/data) holds only the 127.0.0.1/32 and ::1/128 lines and, except on Windows, local; on Windows no Unix socket is made."
     - "Copy .env lines into a Laravel site's .env, create its database through Open in database (Nebula's quick connect, with no password), and migrate: the site works. Stop the service, then start the site: the service starts first."
@@ -583,14 +583,14 @@
   version: none
   os: [macOS, Windows, Linux]
 - id: SITES-18
-  title: A share reaches the site from another device only with its key, and ends on time, with its site, or with Outpost
+  title: A share reaches the site from another device only with its key, and ends on time, with its site, or with Orbit
   steps:
     - 'LAN: share a running site on your Wi-Fi address for 15 minutes. Open the QR code on a phone on the same network: the site loads, and the address bar loses ?share-key= after the first load. Open the plain URL (no key) in a private window: a "This link needs its share key" page, with nothing of the request in it.'
     - "Without cloudflared on PATH, the Share dialog's Cloudflare choice says cloudflared wasn't found, and how to install it. Install it (brew install cloudflared, or Cloudflare's download on PATH) and open the dialog again."
     - 'Cloudflare quick tunnel: share for 15 minutes and open the trycloudflare.com URL from a phone on mobile data. The site loads over https; with a Laravel site, links stay https (the trustProxies check is ok, or warns with the line to add). Run lsof -nP -i | grep cloudflared: it connects out, and the share listener is on 127.0.0.1 only.'
-    - 'ngrok (your own install, with its token set in Outpost): ps -E -p <pid> (macOS) or tr \0 \n < /proc/<pid>/environ (Linux) shows NGROK_AUTHTOKEN, and ps -o args -p <pid> shows no token. ngrok''s local inspector (127.0.0.1:4040) is not listening.'
+    - 'ngrok (your own install, with its token set in Orbit): ps -E -p <pid> (macOS) or tr \0 \n < /proc/<pid>/environ (Linux) shows NGROK_AUTHTOKEN, and ps -o args -p <pid> shows no token. ngrok''s local inspector (127.0.0.1:4040) is not listening.'
     - 'Hot reload: with Vite or Livewire, a WebSocket through each tunnel connects. If one rewrites the Host header (check Expose), the WebSocket is refused (fails safe) and the page still loads; note which tool does.'
-    - 'Every end: let a share expire (the notification says so, and the URL stops answering), stop the site, quit the tunnel tool, switch Wi-Fi during a LAN share, and quit Outpost: each ends the share, and no cloudflared or ngrok is left running (ps). Start Outpost again: no share resumes.'
+    - 'Every end: let a share expire (the notification says so, and the URL stops answering), stop the site, quit the tunnel tool, switch Wi-Fi during a LAN share, and quit Orbit: each ends the share, and no cloudflared or ngrok is left running (ps). Start Orbit again: no share resumes.'
     - "Expose: while a share runs, lsof -nP -i -a -p <expose pid> lists the hosts it reaches. Expect only those Kestrel's egress ledger lists for Expose (sharedwithexpose.com:443, not confirmed yet); record any other."
   verified: not yet walked
   version: none
@@ -603,7 +603,7 @@
     - 'Expect, for capture on against off in every cell, Δp50 ≤ 0.5 ms and Δp99 ≤ 2 ms; at 200 req/s with 64 KiB bodies, Δ loop use ≤ 15%; heap MB plus buffers MB with capture on at most 64 MB above capture off; and no failed requests at 50 and 200 req/s.'
     - 'For reference, the security review of #362 measured on a busy machine: 200 req/s with 64 KiB bodies, Δp50 +0.08 ms, Δp99 +0.06 ms, loop use +2.4%.'
     - 'Record the table, the Mac and the date in the pull request that walks this check. A cell over budget is a bug in WP 13.20b: file it with that row.'
-    - 'Real Laravel apps with the hook: take a Livewire 3 app, an Inertia app (Vue or React) and a Laravel app built with Vite, each on Laravel 11 or 12. Add each in Outpost, start it, and on the Requests tab press Record queries, logs and mail.'
+    - 'Real Laravel apps with the hook: take a Livewire 3 app, an Inertia app (Vue or React) and a Laravel app built with Vite, each on Laravel 11 or 12. Add each in Orbit, start it, and on the Requests tab press Record queries, logs and mail.'
     - "In each app, click through a page that queries, one that logs, one that throws (reported through a reportable), one that sends mail and one that queues a job. Expect each request on the Requests tab with its route and status; its queries with their origins in your own files (a Livewire component's method, a controller), not the framework's; its log lines, exception, mail (HTML shown as source) and queued job on their tabs."
     - "Livewire: each update (POST /livewire/update) is its own request with the component's queries. Inertia: a visit shows its JSON page. Vite: hot reload keeps working with recording on, and the asset requests hide until Show assets is ticked."
     - 'Press Stop recording the app: the PHP processes restart, new requests show no queries, and nothing in the project changed (git status is clean, bootstrap/cache holds only what the app writes itself).'
@@ -614,10 +614,10 @@
   version: none
   os: [macOS, Windows, Linux]
 - id: SITES-19
-  title: A snapshot of a branch database on Outpost's native Postgres takes the template path, and restores
+  title: A snapshot of a branch database on Orbit's native Postgres takes the template path, and restores
   steps:
-    - "Run a branch site whose database is on Outpost's native Postgres (Outpost's Services, Postgres 18), with its migrations and seed done."
-    - "Close every Nebula tab on that database, then take a snapshot of it (Outpost's Snapshots list, or snapshots.plan with action create). Expect the plan's first steps to end Kestrel's own sessions and copy with CREATE DATABASE … TEMPLATE, the snapshot made in seconds, and a <database>__snap_<id> database on the server that Nebula's database list doesn't show."
+    - "Run a branch site whose database is on Orbit's native Postgres (Orbit's Services, Postgres 18), with its migrations and seed done."
+    - "Close every Nebula tab on that database, then take a snapshot of it (Orbit's Snapshots list, or snapshots.plan with action create). Expect the plan's first steps to end Kestrel's own sessions and copy with CREATE DATABASE … TEMPLATE, the snapshot made in seconds, and a <database>__snap_<id> database on the server that Nebula's database list doesn't show."
     - "Open psql on the database from a terminal and plan another snapshot: expect the plan to say another program is connected and to use pg_dump instead, never ending psql's session."
     - 'Restore the template snapshot into a new database, then into the branch database itself, typing its name. Expect the same rows as when the snapshot was taken, and, if you stop the native Postgres in the middle of the second restore, the branch database as it was.'
     - 'Remove the snapshot: its __snap_ database is gone from the server.'
@@ -627,8 +627,8 @@
 - id: SITES-21
   title: 'Parity compares the .env key names, PHP and its extensions with a real server, and no value leaves either file'
   steps:
-    - "Have a Project whose production environment is linked to an Orbit server with a deploy recipe and a .env on it, and the Project's main site in Outpost. Put one distinctive value in both .env files (PARITY_CANARY=zz-canary-91), and a key on one side only."
-    - "Click Compare with server…: nothing connects until you press Compare (no ssh in ps, nothing in Orbit's activity). Press Compare: a first connection asks about the host key."
+    - "Have a Project whose production environment is linked to an Outpost server with a deploy recipe and a .env on it, and the Project's main site in Orbit. Put one distinctive value in both .env files (PARITY_CANARY=zz-canary-91), and a key on one side only."
+    - "Click Compare with server…: nothing connects until you press Compare (no ssh in ps, nothing in Outpost's activity). Press Compare: a first connection asks about the host key."
     - 'Expect the PHP line with both versions, the extensions only one side has, and the keys table with set, empty or missing on each side. The key on one side only shows in the warning colour.'
     - "Search for zz-canary-91: it is nowhere on screen, in Kestrel's own log files or in an error."
     - 'Take the deploy recipe away: the .env comparison is skipped with its sentence, and PHP is still compared. Stop the server''s SSH: "Couldn''t read the server: its host key, the sign-in or the read failed."'
@@ -639,13 +639,13 @@
 - id: SITES-22
   title: "An idle site stops and wakes on its next visit, simple mode's Start walks the ladder behind its approvals, and an adopted worktree is never removed"
   steps:
-    - 'Settings → Outpost → Suspend idle sites after (minutes): 1. Start a Laravel site with a queue process and leave it: after a minute every process stops, and the header says Suspended while idle.'
+    - 'Settings → Orbit → Suspend idle sites after (minutes): 1. Start a Laravel site with a queue process and leave it: after a minute every process stops, and the header says Suspended while idle.'
     - "Open its address (http://shop.localhost:8180/): the page loads once the site has started, never a 503 or the stopped page, and the queue worker runs again. While it's suspended, curl to its direct 127.0.0.1 address fails and doesn't wake it."
     - 'Make the first request slow (a sleep(40) in a service provider) and open the address: after 30 seconds a starting page appears, and reloads every 2 seconds until the site answers.'
     - "Share the site: it isn't suspended while shared. Take the Router port with another program: nothing is suspended."
     - "Settings → Simple mode on. In a fresh clone of a Laravel app with no vendor/ and no node_modules/, the site shows Start and one sentence with Run composer install. Press Start: composer install, then the packages, then .env from .env.example with php artisan key:generate on it, each behind its usual approval, then the site starts with its key. Decline one: the walk stops, and the sentence says what's left."
     - 'With a .env of your own whose APP_KEY is empty, the sentence offers Copy the command, and Start never writes the file. Details shows the full view.'
-    - "In a Project's repository, run git worktree add ../shop-feature feature. Outpost's sidebar lists it under Worktrees not running here; Adopt makes a branch site at once, which starts with the worktree's own .env, unchanged (compare its checksum)."
+    - "In a Project's repository, run git worktree add ../shop-feature feature. Orbit's sidebar lists it under Worktrees not running here; Adopt makes a branch site at once, which starts with the worktree's own .env, unchanged (compare its checksum)."
     - "Remove… the adopted site: its plan says the database and the worktree stay, and afterwards the folder, its .env and the database are all still there. Reset database… isn't offered, and Run branch for that branch says to change it there with git."
     - 'Windows and Linux: repeat steps 1, 2, 7 and 8.'
   verified: not yet walked
