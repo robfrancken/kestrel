@@ -36,7 +36,8 @@ export const STATE = process.env['SUITE_VM_STATE']?.trim() ?? '';
 
 export interface Vm {
   name: string;
-  release: '24.04' | '26.04';
+  /** `rocky9`: the Rocky Linux 9 VM, launched only with SUITE_VM_ROCKY_IMAGE (server observability, item 6). */
+  release: '24.04' | '26.04' | 'rocky9';
   address: string;
 }
 

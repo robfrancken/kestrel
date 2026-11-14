@@ -12,7 +12,8 @@ import { chooseTunnel, input, newPostgres, offered, savedNamed } from './helpers
 import { off } from '#app/shell/__tests__/tooltip';
 
 // WP 5.19 PR 7 (plan §3.10): "Sign in with" a cloud identity instead of a password, and the field errors the core
-// (and the mock) send back for a cloud field as INVALID_INPUT with `reason: 'cloudField'`.
+// (and the mock) send back for a cloud field as INVALID_INPUT with `reason: 'cloudField'`. B10 (2.75.0): Google Cloud
+// SQL IAM through the Cloud SQL Auth Proxy, and Redshift IAM.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -22,7 +23,9 @@ afterEach(() => {
 
 const saveDisabled = (): boolean => off('connections.form.save');
 
-async function chooseSignIn(kind: 'password' | 'awsRdsIam' | 'azureEntra'): Promise<void> {
+async function chooseSignIn(
+  kind: 'password' | 'awsRdsIam' | 'azureEntra' | 'gcpCloudSqlIam' | 'awsRedshiftIam',
+): Promise<void> {
   await click(`connections.cloud.signIn.kind.${kind}`);
   await settle(20);
 }
@@ -32,7 +35,12 @@ describe('the sign-in section', () => {
     app = await mountConnections();
     await newPostgres('iam-db');
     expect(input('connections.form.tls.mode').value).toBe('prefer');
-    expect(offered('connections.cloud.signIn.kind')).toEqual(['password', 'awsRdsIam', 'azureEntra']);
+    expect(offered('connections.cloud.signIn.kind')).toEqual([
+      'password',
+      'awsRdsIam',
+      'azureEntra',
+      'gcpCloudSqlIam',
+    ]);
     await chooseSignIn('awsRdsIam');
     expect(byTestId('connections.form.secret.dbPassword')).toBeNull();
     expect(byTestId('connections.form.passwordBySignIn')?.textContent).toContain('AWS IAM');
@@ -122,6 +130,60 @@ describe('the sign-in section', () => {
       kind: 'awsRdsIam',
       accessKeyId: null,
       profile: 'staging-admin',
+      region: 'eu-west-1',
+    });
+  });
+
+  it('Google Cloud SQL IAM hides Host and Port, moves TLS to Off, and asks for the instance', async () => {
+    app = await mountConnections();
+    await newPostgres('sql-db');
+    await chooseSignIn('gcpCloudSqlIam');
+    expect(byTestId('connections.form.field.host')).toBeNull();
+    expect(byTestId('connections.form.field.port')).toBeNull();
+    expect(byTestId('connections.form.field.user')).not.toBeNull();
+    expect(input('connections.form.tls.mode').value).toBe('disable');
+    expect(byTestId('connections.cloud.signIn.tlsNote')?.textContent).toContain('Cloud SQL Auth Proxy');
+    expect(byTestId('connections.cloud.explain.gcpCloudSqlIam')?.textContent).toContain(
+      'application-default login',
+    );
+    await type(input('connections.cloud.cloudSql.instance'), 'shop-db');
+    expect(byTestId('connections.form.error.auth.instance')?.textContent).toContain(
+      'project:region:instance',
+    );
+    expect(saveDisabled()).toBe(true);
+    await type(input('connections.cloud.cloudSql.instance'), 'shop-prod:europe-west4:shop-db');
+    await type(input('connections.cloud.cloudSql.ipType'), 'private');
+    await click('connections.form.save');
+    expect(savedNamed(app, 'sql-db')?.auth).toEqual({
+      kind: 'gcpCloudSqlIam',
+      instance: 'shop-prod:europe-west4:shop-db',
+      ipType: 'private',
+    });
+    expect(savedNamed(app, 'sql-db')?.ssl.mode).toBe('disable');
+  });
+
+  it('Redshift IAM hides User, moves TLS to require, and asks for a cluster or a workgroup', async () => {
+    app = await mountConnections();
+    await newPostgres('rs-db');
+    await click('connections.form.engine.redshift');
+    await settle(20);
+    expect(offered('connections.cloud.signIn.kind')).toEqual(['password', 'awsRedshiftIam']);
+    await chooseSignIn('awsRedshiftIam');
+    expect(byTestId('connections.form.field.user')).toBeNull();
+    expect(byTestId('connections.form.field.host')).not.toBeNull();
+    expect(input('connections.form.tls.mode').value).toBe('require');
+    expect(byTestId('connections.cloud.explain.awsRedshiftIam')?.textContent).toContain('Redshift names');
+    await type(input('connections.cloud.redshift.clusterId'), 'Analytics_1');
+    expect(byTestId('connections.form.error.auth.target.clusterId')?.textContent).toContain('lowercase');
+    await type(input('connections.cloud.redshift.target'), 'serverless');
+    await type(input('connections.cloud.redshift.workgroup'), 'default-wg');
+    await type(input('connections.cloud.signIn.region'), 'eu-west-1');
+    await click('connections.form.save');
+    expect(savedNamed(app, 'rs-db')?.auth).toEqual({
+      kind: 'awsRedshiftIam',
+      target: { kind: 'serverless', workgroup: 'default-wg' },
+      accessKeyId: null,
+      profile: null,
       region: 'eu-west-1',
     });
   });

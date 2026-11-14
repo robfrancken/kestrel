@@ -156,6 +156,8 @@ describe('typed helpers', () => {
         | 'sites.log'
         | 'sites.branches.progress'
         | 'sites.branches.finished'
+        | 'sites.images.progress'
+        | 'sites.images.finished'
         | 'sites.managed.progress'
         | 'sites.native.changed'
         | 'sites.system.changed'
@@ -181,6 +183,13 @@ describe('typed helpers', () => {
         | 'plugins.progress'
         | 'connections.changed'
         | 'savedQueries.changed'
+        | 'monitor.server.changed'
+        | 'monitor.health.sample'
+        | 'monitor.logs.appended'
+        | 'monitor.errors.changed'
+        | 'monitor.alert.changed'
+        | 'monitor.scan.changed'
+        | 'monitor.reboot.changed'
       >();
     expectTypeOf<Parameters<Parameters<CoreClient['on']>[1]>[0]>().not.toBeAny();
     expectTypeOf<CoreClient>().not.toHaveProperty('nope');

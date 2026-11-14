@@ -5,6 +5,8 @@ import {
   blankHeartbeat,
   draftOfHeartbeat,
   heartbeatRequest,
+  lastPingLine,
+  pingResult,
   type HeartbeatDraft,
 } from '../composables/heartbeats';
 
@@ -110,5 +112,25 @@ describe('the heartbeat form', () => {
       expect(heartbeatRequest(draft({ slug }), [], null), slug).toEqual({ problems: { slug: 'invalid' } });
     expect(heartbeatRequest(draft(), ['app'], null)).toEqual({ problems: { slug: 'taken' } });
     expect(heartbeatRequest(draft(), ['app'], HEARTBEAT)).toMatchObject({ request: { slug: 'app' } });
+  });
+});
+
+// 2.63.0 (DEPLOY-42): what the last ping says, for the tab's line.
+describe('the last ping', () => {
+  const at = '2026-11-14T03:15:42.000Z';
+  it('says whether it got through, and whether it reported a failed backup', () => {
+    expect(pingResult({ at, ok: true, fail: false })).toBe('ok');
+    expect(pingResult({ at, ok: false, fail: false })).toBe('failed');
+    expect(pingResult({ at, ok: true, fail: true })).toBe('reportedFailure');
+    expect(pingResult({ at, ok: false, fail: true })).toBe('failureFailed');
+  });
+
+  it('words the line with when it pinged, or that none came yet', () => {
+    const t = (key: string, values?: Record<string, unknown>) =>
+      values ? `${key} ${JSON.stringify(values)}` : key;
+    const line = lastPingLine(t, { ...HEARTBEAT, lastPing: { at, ok: false, fail: true } });
+    expect(line).toMatch(/^deploy\.server\.heartbeats\.lastPing /);
+    expect(line).toContain('deploy.server.heartbeats.pingResult.failureFailed');
+    expect(lastPingLine(t, HEARTBEAT)).toBe('deploy.server.heartbeats.noPing');
   });
 });

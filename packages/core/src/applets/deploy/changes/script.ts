@@ -1,24 +1,31 @@
-import { brand } from '@suite/brand';
+import { brand, withBrand } from '@suite/brand';
 import {
+  APT_PACKAGE_PATTERN,
   BACKUP_SLUG_PATTERN,
   DEPLOY_ID_PATTERN,
-  DEPLOY_LOG_FOLLOW_MAX_SECONDS,
   DEPLOY_PROCESS_NAME_PATTERN,
   isCidr,
+  MONITOR_PINNED_VERSION_PATTERN,
   ProvisionDeployUserSchema,
   ProvisionSwapMiBSchema,
   ProvisionTimezoneSchema,
+  RESTART_UNIT_PATTERN,
+  SERVER_ARGV_MAX,
   SERVER_OPERATIONS_MAX,
   ServerOperationSchema,
   type ServerJobStepId,
   type ServerOperation,
 } from '@suite/contracts';
 
+import { CHECK_UPDATE_AWK, NEVRA_PATTERN } from '#core/servers/dnf';
+import { checkMarker } from '#core/servers/frame';
+import { MONITOR_WATCH } from '#core/servers/monitor-watch';
+import { MONITOR_READ } from '#core/servers/root-reads';
 import { shellQuote } from '#core/util/shell-quote';
 import type { RootPrivilege } from '../jobs/privilege';
 import { checkRunDir } from '../jobs/protocol';
 import type { DetachedFiles } from '../runner/detached';
-import { isManagedPath, UNIX_NAME } from './templates';
+import { isManagedPath, managedArea, managedMode, UNIX_NAME } from './templates';
 
 // The change-set job's script builder (deploy Phase 2 plan §3.1, §2 choice 4): one pure function from an approved
 // change set to the bash text that runs on the Server, the named builder `suite/no-shell-string` asks for. Every value
@@ -51,12 +58,11 @@ export const SERVER_LOCK_DIR = `/run/lock/${brand.executableName}-server`;
 /** The job's own watchdog (`apt-get` can be slow); the core follows it for a little longer. */
 export const JOB_TIMEOUT_SECONDS = 30 * 60;
 
-const MARKER = /^[0-9a-f]{32}$/;
 const PLAIN_PATH = /^(?:\/[A-Za-z0-9._-]+)+$/;
 /**
  * The programs a change set may run with any arguments (review of #284): the tools the areas drive, by name on root's
- * PATH. Never a shell or `env`; apt and dpkg run only from the packages operation, as apply.sh shapes them; `ln` only
- * as a site's link, and the programs in SHAPES only in their exact argv.
+ * PATH. Never a shell or `env`; apt and dpkg run only from the packages operation and an upgrade, as apply.sh shapes
+ * them; `ln` only as a site's link, and the programs in SHAPES only in their exact argv.
  */
 const PROGRAMS: ReadonlySet<string> = new Set([
   'nginx',
@@ -114,6 +120,16 @@ const FOLDERS: readonly (readonly string[])[] = [
 const WORKER_LOGS = `/var/log/${exe}/`;
 const SLUG = /^[A-Za-z0-9_-]{1,60}$/;
 
+/** A backup's restore script (WP 15.28): it holds the dump and the app it restores, so it runs with no argument. */
+const isRestoreScript = (program: string): boolean => {
+  const prefix = `${BACKUP_SCRIPTS}/restore-`;
+  return (
+    program.startsWith(prefix) &&
+    program.endsWith('.sh') &&
+    BACKUP_SLUG_PATTERN.test(program.slice(prefix.length, -'.sh'.length))
+  );
+};
+
 /** A backup's own folder, `/var/backups/<exe>/<slug>`: only root reads its dumps. */
 const isBackupFolder = (path: string | undefined): boolean =>
   path !== undefined && path.startsWith(BACKUPS) && BACKUP_SLUG_PATTERN.test(path.slice(BACKUPS.length));
@@ -157,6 +173,51 @@ const UNITS: ReadonlySet<string> = new Set([
 ]);
 const PHP_UNIT = /^php\d{1,2}\.\d{1,2}-fpm$/;
 const isUnit = (name: string): boolean => UNITS.has(name) || PHP_UNIT.test(name);
+
+// A server's upkeep (monitor applet design §4.9, WP 16.18). Updates upgrade only installed packages, each pinned to the
+// version the plan's simulation found, and keep a hand-edited config file; the job simulates them again before it
+// installs anything (apply.sh's job_upgrade_check). A reboot is scheduled a minute out, so it can still be cancelled.
+// A restart takes a service by its unit name, but never one whose restart would end the session or the system's own
+// plumbing.
+
+/** An upgrade's argv before its pins, `<name>=<version>`. */
+export const UPGRADE_ARGV: readonly string[] = [
+  'apt-get',
+  'install',
+  '--only-upgrade',
+  '-y',
+  '-o',
+  'Dpkg::Options::=--force-confold',
+];
+/** How many packages one upgrade command pins. */
+export const PINS_PER_COMMAND = SERVER_ARGV_MAX - UPGRADE_ARGV.length;
+const PIN = new RegExp(
+  `^${APT_PACKAGE_PATTERN.source.slice(1, -1)}=${MONITOR_PINNED_VERSION_PATTERN.source.slice(1, -1)}$`,
+);
+/**
+ * On the RHEL family, an upgrade's argv before its pins, each a NEVRA (apply.sh's job_dnf_check checks them first). No
+ * weak dependency comes in new: what installs is what the plan names, and the packages they require.
+ */
+export const DNF_UPGRADE_ARGV: readonly string[] = [
+  'dnf',
+  'upgrade',
+  '-y',
+  '--setopt=install_weak_deps=False',
+];
+export const DNF_PINS_PER_COMMAND = SERVER_ARGV_MAX - DNF_UPGRADE_ARGV.length;
+export const REBOOT_ARGV: readonly string[] = [
+  'shutdown',
+  '-r',
+  '+1',
+  withBrand('Rebooting in a minute, as approved in {brand}. Cancel with: shutdown -c'),
+];
+/** The units a restart never takes: sshd's, D-Bus, systemd's own, the logins' and the network's. */
+const KEEP_RUNNING =
+  /^(?:sshd?(?:@.*)?|dbus|dbus-broker|networking|NetworkManager|emergency|rescue|systemd-.+|(?:serial-|container-)?getty@.*|user@.*|user-runtime-dir@.*)\.service$/;
+/** {brand}'s own units (a backup, a heartbeat, the swap, the watcher): only their own areas run them. */
+const isOwnUnit = (unit: string): boolean => unit.startsWith(`${exe}-`);
+export const isRestartable = (unit: string): boolean =>
+  RESTART_UNIT_PATTERN.test(unit) && !KEEP_RUNNING.test(unit) && !isOwnUnit(unit);
 /**
  * A timer area's unit of this kind (deploy Phase 4 plan §3.4, §3.5): `<exe>-backup-<slug>.<kind>`, or
  * `<exe>-heartbeat-<slug>.<kind>`. No slug ends in `-fail`, so a heartbeat's failure unit is never one: only systemd
@@ -172,7 +233,9 @@ const isTimerUnit = (name: string, area: 'backup' | 'heartbeat', kind: 'service'
   );
 };
 const isAreaTimer = (name: string): boolean =>
-  isTimerUnit(name, 'backup', 'timer') || isTimerUnit(name, 'heartbeat', 'timer');
+  isTimerUnit(name, 'backup', 'timer') ||
+  isTimerUnit(name, 'heartbeat', 'timer') ||
+  name === `${MONITOR_WATCH.unit}.timer`;
 
 /**
  * systemctl's argv: daemon-reload, a reload of nginx, a PHP-FPM or sshd, or a unit enabled, started, stopped…; a
@@ -194,17 +257,20 @@ function isSystemctl(args: readonly string[]): boolean {
   if (verb === 'reload') return first === 'nginx' || first === 'ssh' || PHP_UNIT.test(first);
   if (verb === 'restart' && isAreaTimer(first)) return true;
   if (verb === 'start' && isTimerUnit(first, 'heartbeat', 'service')) return true;
+  if (verb === 'restart' && isRestartable(first)) return true;
   return ['start', 'stop', 'restart'].includes(verb) && isUnit(first);
 }
 
 /**
- * A heartbeat's file, which holds its URL (deploy Phase 4 plan §3.5): `/etc/<exe>/heartbeat-<slug>[-fail].conf`, or
- * the `.new` file beside it that a write fills before moving it in place. Never a managed path, so no change set holds
- * one as an operation.
+ * A file that holds a secret: a heartbeat's, which holds its URL (deploy Phase 4 plan §3.5),
+ * `/etc/<exe>/heartbeat-<slug>[-fail].conf`, or the monitor watcher's channels file (monitor applet design §4.10); or
+ * the `.new` file beside one that a write fills before moving it in place. Never a managed path, so no change set
+ * holds one as an operation.
  */
 export function isSecretFile(path: string): boolean {
   const prefix = `/etc/${exe}/heartbeat-`;
   const file = path.endsWith('.conf.new') ? path.slice(0, -'.new'.length) : path;
+  if (file === MONITOR_WATCH.channels) return true;
   if (!file.startsWith(prefix) || !file.endsWith('.conf')) return false;
   const name = file.slice(prefix.length, -'.conf'.length);
   return BACKUP_SLUG_PATTERN.test(name.endsWith('-fail') ? name.slice(0, -'-fail'.length) : name);
@@ -218,7 +284,7 @@ export function isSecretFile(path: string): boolean {
 export function secretFileArgv(
   path: string,
 ): Record<'empty' | 'fill' | 'move' | 'discard' | 'remove', string[]> {
-  if (!isSecretFile(path) || !path.endsWith('.conf')) throw new Error(`${path} is not a heartbeat’s file`);
+  if (!isSecretFile(path) || !path.endsWith('.conf')) throw new Error(`${path} is not a secret file`);
   const fresh = `${path}.new`;
   return {
     empty: ['install', '-m', '0600', '-o', 'root', '-g', 'root', '/dev/null', fresh],
@@ -229,11 +295,27 @@ export function secretFileArgv(
   };
 }
 
+/** The monitor login's own commands (monitor applet design §4.8): one fixed argv each, for its one fixed name. */
+const MONITOR_GROUPS = MONITOR_READ.groups.join(',');
+const MONITOR_USERADD = [
+  '--system',
+  '--create-home',
+  '--home-dir',
+  MONITOR_READ.home,
+  '--shell',
+  '/bin/bash',
+  '--groups',
+  MONITOR_GROUPS,
+  '--',
+  MONITOR_READ.user,
+];
+
 /**
  * The programs allowed only in the exact argv the areas need, as a link is: the folders, the staging files and the
  * units (review of #318), and provisioning's own (deploy Phase 3 plan §3.2: a user without sudo or a password, the swap
  * file, the clock, sshd's own check, and Composer's verified installer from its two fixed URLs). Each value in them is
- * the contract's own check (a deploy user's name, a time zone, a swap size).
+ * the contract's own check (a deploy user's name, a time zone, a swap size). The monitor login's are fixed: made in
+ * `adm` and `systemd-journal` only, its sudoers file checked with visudo, and removed (monitorAccess).
  */
 const SHAPES: ReadonlyMap<string, (args: readonly string[]) => boolean> = new Map([
   ['install', isFolder],
@@ -241,15 +323,21 @@ const SHAPES: ReadonlyMap<string, (args: readonly string[]) => boolean> = new Ma
     'rm',
     (args) =>
       same(args, ['-f', '--', COMPOSER_SETUP, COMPOSER_SIG]) ||
-      (isBackupFolder(args[2]) && same(args, ['-rf', '--', args[2] ?? ''])), // a backup's dumps, on purge
+      (isBackupFolder(args[2]) && same(args, ['-rf', '--', args[2] ?? ''])) || // a backup's dumps, on purge
+      same(args, ['-rf', '--', MONITOR_WATCH.stateDir]), // what the monitor watcher kept, once it is removed
   ],
   ['systemctl', isSystemctl],
   [
     'useradd',
     (args) =>
-      same(args.slice(0, -1), ['--create-home', '--user-group', '--shell', '/bin/bash', '--']) &&
-      ProvisionDeployUserSchema.safeParse(args.at(-1)).success,
+      same(args, MONITOR_USERADD) ||
+      (same(args.slice(0, -1), ['--create-home', '--user-group', '--shell', '/bin/bash', '--']) &&
+        ProvisionDeployUserSchema.safeParse(args.at(-1)).success &&
+        args.at(-1) !== MONITOR_READ.user),
   ],
+  ['usermod', (args) => same(args, ['--append', '--groups', MONITOR_GROUPS, '--', MONITOR_READ.user])],
+  ['visudo', (args) => same(args, ['-cf', MONITOR_READ.sudoers])],
+  ['userdel', (args) => same(args, ['--force', '--remove', '--', MONITOR_READ.user])],
   [
     'fallocate',
     (args) =>
@@ -263,6 +351,21 @@ const SHAPES: ReadonlyMap<string, (args: readonly string[]) => boolean> = new Ma
       (args.length === 2 && args[0] === 'set-timezone' && ProvisionTimezoneSchema.safeParse(args[1]).success),
   ],
   ['sshd', (args) => same(args, ['-t'])],
+  [
+    'apt-get',
+    (args) =>
+      args.length > UPGRADE_ARGV.length - 1 &&
+      same(args.slice(0, UPGRADE_ARGV.length - 1), UPGRADE_ARGV.slice(1)) &&
+      args.slice(UPGRADE_ARGV.length - 1).every((pin) => PIN.test(pin)),
+  ],
+  [
+    'dnf',
+    (args) =>
+      args.length > DNF_UPGRADE_ARGV.length - 1 &&
+      same(args.slice(0, DNF_UPGRADE_ARGV.length - 1), DNF_UPGRADE_ARGV.slice(1)) &&
+      args.slice(DNF_UPGRADE_ARGV.length - 1).every((pin) => NEVRA_PATTERN.test(pin)),
+  ],
+  ['shutdown', (args) => same(args, REBOOT_ARGV.slice(1))],
   [
     'curl',
     (args) =>
@@ -279,59 +382,13 @@ const SHAPES: ReadonlyMap<string, (args: readonly string[]) => boolean> = new Ma
 ]);
 
 /**
- * `stat`'s format for a log read's check (deploy Phase 4 plan §3.2): the name, owner, group, mode, link count, size
- * and type of each file and folder, links not followed, so the core reads only a regular file with one name, in
- * folders from /var/log down that only root (or Ubuntu's syslog group) can write.
+ * Where root reads a deploy log (deploy Phase 4 plan §3.2): a site's nginx logs, a PHP version's FPM log, and a worker's
+ * under its site's folder. The shapes root runs to read them are the shared ones (servers/logs/shapes.ts).
  */
-export const LOG_STAT_FORMAT = '%n %U %G %a %h %s %F';
-const LOG_ROOT = '/var/log';
-
-/** The folders from /var/log down to a log's own, which the check stats before the log (#405's review, item 3). */
-export function logFolders(path: string): string[] {
-  const parts = path
-    .slice(LOG_ROOT.length + 1)
-    .split('/')
-    .slice(0, -1);
-  return [LOG_ROOT, ...parts.map((_part, n) => `${LOG_ROOT}/${parts.slice(0, n + 1).join('/')}`)];
-}
-
-/** Where root reads a log: a site's nginx logs, a PHP version's FPM log, and a worker's under its site's folder. */
-const ROOT_LOG = new RegExp(
+export const DEPLOY_ROOT_LOGS = new RegExp(
   `^(?:/var/log/nginx/[A-Za-z0-9_-]{1,120}\\.(?:access|error)\\.log|/var/log/php\\d{1,2}\\.\\d{1,2}-fpm\\.log|` +
     `${WORKER_LOGS.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[A-Za-z0-9_-]{1,60}/${DEPLOY_PROCESS_NAME_PATTERN.source.slice(1, -1)}\\.log)$`,
 );
-const LOG_FROM_BYTE = /^\+[1-9]\d{0,15}$/;
-const LOG_FOLLOW = ['timeout', String(DEPLOY_LOG_FOLLOW_MAX_SECONDS), 'tail', '-n', '0', '-F', '--'];
-
-/**
- * The argv root runs to read a log (deploy Phase 4 plan §3.2, review focus 3), each of a path in `paths` (the source
- * list the core resolved from the environment) inside root's log folders: `stat` of each file after every folder from
- * /var/log down to it, `tail` from a byte, and a follow that `timeout` ends. Each runs as `sudo -n -- <argv>`; the cut
- * and the mask after it run as the login, never as root. No change set runs them.
- */
-export function isLogRead(argv: readonly string[], paths: ReadonlySet<string>): boolean {
-  const log = (path: string | undefined): boolean =>
-    path !== undefined && paths.has(path) && ROOT_LOG.test(path);
-  const [program = '', ...args] = argv;
-  if (program === 'tail')
-    return (
-      args.length === 4 &&
-      args[0] === '-c' &&
-      LOG_FROM_BYTE.test(args[1] ?? '') &&
-      args[2] === '--' &&
-      log(args[3])
-    );
-  if (program === 'timeout')
-    return argv.length === LOG_FOLLOW.length + 1 && same(argv.slice(0, -1), LOG_FOLLOW) && log(argv.at(-1));
-  if (program !== 'stat' || !same(args.slice(0, 3), ['-c', LOG_STAT_FORMAT, '--'])) return false;
-  const files = args.slice(3);
-  for (let n = 0; n < files.length;) {
-    const end = files.findIndex((file, at) => at >= n && log(file));
-    if (end === -1 || !same(files.slice(n, end + 1), [...logFolders(files[end]!), files[end]!])) return false;
-    n = end + 1;
-  }
-  return files.length > 0;
-}
 
 /** Managed files are root's, readable by all; the renewal hook is a script, 0755 (§3.4). */
 const MODES: ReadonlySet<string> = new Set(['0644', '0755']);
@@ -510,6 +567,40 @@ function checkComposer(operations: readonly ServerOperation[]): void {
     );
 }
 
+/** Every package an upgrade pins, `<name>=<version>`, in its commands' order. */
+const pinsOf = (operations: readonly ServerOperation[]): string[] =>
+  operations.flatMap((op) =>
+    op.kind === 'command' && op.argv[0] === 'apt-get' ? op.argv.slice(UPGRADE_ARGV.length) : [],
+  );
+
+/** Every NEVRA a dnf upgrade pins, in its commands' order. */
+const dnfPinsOf = (operations: readonly ServerOperation[]): string[] =>
+  operations.flatMap((op) =>
+    op.kind === 'command' && op.argv[0] === 'dnf' ? op.argv.slice(DNF_UPGRADE_ARGV.length) : [],
+  );
+
+/** An upgrade's program: apt's, or dnf's on the RHEL family. */
+const UPGRADES = new Set(['apt-get', 'dnf']);
+
+/**
+ * An upgrade or a reboot is a change set of its own: an upgrade's are all `install` commands, which pin each package
+ * once between them; a reboot is its one command.
+ */
+function checkUpkeep(operations: readonly ServerOperation[]): void {
+  const runs = (op: ServerOperation, program: string) => op.kind === 'command' && op.argv[0] === program;
+  if (operations.some((op) => runs(op, 'shutdown')) && operations.length !== 1)
+    throw new Error('A reboot is a change set of its own');
+  const program = operations.find((op) => op.kind === 'command' && UPGRADES.has(op.argv[0] ?? ''));
+  if (program?.kind !== 'command') return;
+  if (!operations.every((op) => runs(op, program.argv[0]!) && op.kind === 'command' && op.why === 'install'))
+    throw new Error('An upgrade is a change set of its own, of install commands of one package manager');
+  const names = [
+    ...pinsOf(operations).map((pin) => pin.slice(0, pin.indexOf('='))),
+    ...dnfPinsOf(operations),
+  ];
+  if (new Set(names).size !== names.length) throw new Error('An upgrade pins each package once');
+}
+
 /**
  * The engine's operations, checked where they meet bash (and when a change set is planned): each valid, files only at
  * managed paths and root's with a managed mode, commands only of allowed programs, links only a managed site's, in
@@ -523,7 +614,9 @@ export function checkOperations(operations: readonly ServerOperation[]): Phase[]
       if (!isManagedPath(op.path)) throw new Error(`${op.path} is not a managed path`);
       if (op.owner !== 'root' || op.group !== 'root')
         throw new Error(`${op.path} must be owned by root:root`);
-      if (!MODES.has(op.mode)) throw new Error(`${op.path} must have mode 0644 or 0755`);
+      // The monitor login's files have exactly their own modes (its sudoers file 0440, as visudo writes them).
+      if (managedArea(op.path) === 'monitorAccess' ? op.mode !== managedMode(op.path) : !MODES.has(op.mode))
+        throw new Error(`${op.path} must have mode 0644 or 0755, or the monitor login's file's own`);
       if ((op.before === null) !== (op.beforeHash === null))
         throw new Error('A file’s hash goes with its text');
       if (op.after?.includes('\u0000')) throw new Error('A managed file can’t hold NUL');
@@ -540,7 +633,9 @@ export function checkOperations(operations: readonly ServerOperation[]): Phase[]
         !same(op.argv, SSHD_RELOAD)
       )
         throw new Error('sshd is reloaded only with systemctl reload ssh, behind its timed revert');
-      else if (shape !== undefined) {
+      else if (isRestoreScript(program)) {
+        if (op.argv.length !== 1) throw new Error('A restore script runs with no argument');
+      } else if (shape !== undefined) {
         if (!shape(op.argv.slice(1)))
           throw new Error(
             `A change set runs ${program} only in the shapes its areas need: this argv isn’t allowed`,
@@ -550,18 +645,19 @@ export function checkOperations(operations: readonly ServerOperation[]): Phase[]
     }
   }
   checkComposer(operations);
+  checkUpkeep(operations);
   return phases(operations);
 }
 
 function check(input: JobScriptInput): Phase[] {
-  if (!MARKER.test(input.marker)) throw new Error('A job marker is 32 hex characters');
+  checkMarker(input.marker, 'A job marker');
   if (!DEPLOY_ID_PATTERN.test(input.jobId)) throw new Error('A job id is one path segment');
   checkRunDir(input.files.runDir);
   if (!input.files.runDir.endsWith(`/${input.jobId}`)) throw new Error('The run folder is another job’s');
   if (!PLAIN_PATH.test(input.lockDir)) throw new Error('The lock folder is a plain absolute path');
   const phaseList = checkOperations(input.operations);
   for (const path of [...(input.secrets ?? []).map((secret) => secret.path), ...(input.dropSecrets ?? [])])
-    if (!isSecretFile(path)) throw new Error(`${path} is not a heartbeat’s file`);
+    if (!isSecretFile(path)) throw new Error(`${path} is not a secret file`);
   if ((input.secrets?.length ?? 0) + (input.dropSecrets?.length ?? 0) > 0 && input.guard !== undefined)
     throw new Error('A guarded change set writes no heartbeat’s file');
   const ufw = input.operations.filter((op) => op.kind === 'command' && op.why === 'firewall').length;
@@ -670,6 +766,8 @@ export function buildJobScript(input: JobScriptInput): { text: string; steps: Se
     else if (op.kind === 'command') commands.push([index, op]);
   });
   const packages = operations.find((op) => op.kind === 'packages');
+  const pins = pinsOf(operations);
+  const dnfPins = dnfPinsOf(operations);
   const argv: string[] = [];
   const argvAt: Array<[number, string]> = [];
   for (const [index, op] of commands) {
@@ -742,6 +840,9 @@ export function buildJobScript(input: JobScriptInput): { text: string; steps: Se
     list('JOB_INSTALL', packages?.install ?? []),
     list('JOB_REMOVE', packages?.remove ?? []),
     list('JOB_SOURCES', packages?.sources ?? []),
+    list('JOB_PINS', pins),
+    list('JOB_DNF_PINS', dnfPins),
+    assign('JOB_DNF_AWK', CHECK_UPDATE_AWK),
     list(
       'JOB_SECRETS',
       (input.secrets ?? []).map((secret) => secret.path),
@@ -782,7 +883,7 @@ export function buildJobScript(input: JobScriptInput): { text: string; steps: Se
     );
     return { text: jobText(input.jobId, assignments, body), steps };
   }
-  if (files.length > 0 || (input.secrets?.length ?? 0) > 0) {
+  if (files.length > 0 || (input.secrets?.length ?? 0) > 0 || pins.length > 0 || dnfPins.length > 0) {
     steps.push('verify');
     body.push('job_verify');
   }
@@ -798,7 +899,9 @@ export function buildJobScript(input: JobScriptInput): { text: string; steps: Se
           ? `job_file ${index}`
           : op.kind === 'command' && op.why === 'link'
             ? `job_link ${index}`
-            : `job_command ${index}`,
+            : op.kind === 'command' && UPGRADES.has(op.argv[0] ?? '')
+              ? `job_upgrade ${index}`
+              : `job_command ${index}`,
       );
     }
     body.push(`job_end ${step}`);
@@ -812,6 +915,8 @@ export function buildJobScript(input: JobScriptInput): { text: string; steps: Se
   run('validate', 'validate');
   run('reload', 'reload', 'job_reload_begin');
   run('commands', 'after');
+  // An upgrade's dependencies, marked as such again once every upgrade ran (apply.sh's job_upgrade_marks).
+  if (pins.length > 0) body.splice(body.lastIndexOf('job_end commands'), 0, 'job_upgrade_marks');
   if (input.guard?.kind === 'sshd') {
     // sshd's settings are checked last in `validate`, and the revert armed first in `reload` (checkSshd made sure
     // both steps are there): nothing reloads sshd before its revert can put the files back.

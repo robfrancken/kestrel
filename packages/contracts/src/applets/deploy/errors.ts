@@ -74,6 +74,22 @@ export const DEPLOY_SERVER_REASONS = [
   'ciNeedsDirectSsh', // the Server is behind a jump host, which the CI's ssh can't take
   'ciNotInstalled', // a workflow file before the key and script are on the Server
   'workflowForeign', // a file {brand} didn't write is at the workflow's path: it is never overwritten
+  // Monitor applet design §4.8 (2.60.0): the monitor login.
+  'monitorUserExists', // a user named <exe>-monitor is there, and the monitorAccess area didn't make it
+  // Monitor applet design §4.9–§4.10 (2.61.0): upkeep and the watcher.
+  'noUpdates', // nothing pending matches the selection
+  'updatesWouldRemove', // the simulation removes a package (a `Remv` line): never planned
+  'unitNotRestartable', // a unit the server doesn't list as a service, or one needrestart doesn't name
+  'noRebootScheduled', // a cancel with no reboot of {brand}'s waiting
+  'watcherNeedsAccess', // the watcher runs as the monitor login: install monitorAccess first
+  'channelMissing', // a channel is on without its address: set it first (monitor.channels.*)
+  'sendmailMissing', // e-mail is on and the Server has no /usr/sbin/sendmail
+  // 2.67.0 (WP 15.28): restores, and SQLite backups.
+  'restoreNewerDumps', // the backup has a newer dump than the one chosen, and the user didn't say to restore it anyway
+  'restoreNeedsLaravel', // the environment's live release has no artisan: its maintenance mode can't be turned on
+  'backupDumpMissing', // the dump isn't on the Server (any more)
+  'backupFileMissing', // the SQLite file isn't there, isn't a plain file, or is root's
+  'restoreDiskLow', // the backups folder's disk can't hold the dump a restore takes first
 ] as const;
 
 export type DeployServerReason = (typeof DEPLOY_SERVER_REASONS)[number];

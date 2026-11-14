@@ -8,6 +8,7 @@ import {
   SERVER_FILE_MAX_BYTES,
   suiteError,
   type ApprovalContext,
+  type MonitorChangeDetail,
   type PreviewRequiredData,
   type RiskClass,
   type Server,
@@ -21,14 +22,15 @@ import {
 import type { SshSession } from '@suite/ssh';
 
 import type { Protection } from '#core/runtime/protection';
-import { probeServer } from '#core/servers/probe';
+import { packageManagerOf } from '#core/servers/dnf';
+import { probeServer, rootOf } from '#core/servers/probe';
 import type { OriginPort } from '#core/services';
 import type { AppStore } from '#core/store/types';
 import { lineDiff } from '#core/util/line-diff';
 import type { ServerJobs } from '../jobs/jobs';
 import { checkSshdLogins } from '../jobs/guard';
 import { requireRoot, type RootPrivilege } from '../jobs/privilege';
-import { storedChangeSet } from '../jobs/records';
+import { actionOf, storedChangeSet } from '../jobs/records';
 import { removeSecretFiles, writeSecretFiles } from '../jobs/secrets';
 import { recipeProcesses, type RecipeProcess } from '../recipe-approval';
 import { refusal } from '../refusals';
@@ -42,8 +44,15 @@ import type {
   SecretFile,
 } from './area';
 import { AREAS } from './areas';
+import { cancelReboot } from './areas/upkeep-read';
 import { driftOf } from './drift';
-import { appUserOf, linkedEnvironment, linkedEnvironments, type EnvironmentDeps } from './environments';
+import {
+  appUserOf,
+  linkedEnvironment,
+  linkedEnvironments,
+  machineServes,
+  type EnvironmentDeps,
+} from './environments';
 import { changeSetHash, secretsDigest } from './hash';
 import { parseManaged, stampHeader, type HeaderLabel } from './header';
 import { readServer, type LiveFile } from './read';
@@ -103,6 +112,16 @@ export interface ServerChanges {
     origin: OriginPort,
     signal?: AbortSignal,
   ): Promise<ServerChangeSet>;
+  /**
+   * As plan(), with what the area adds for {applet.monitor}'s plan (servers/changes.ts, monitor applet design §4.9):
+   * the packages, what a reboot stops, the units; null for an area that adds nothing.
+   */
+  planDetailed(
+    serverId: string,
+    request: ServerChangeRequest,
+    origin: OriginPort,
+    signal?: AbortSignal,
+  ): Promise<{ changeSet: ServerChangeSet; detail: MonitorChangeDetail | null }>;
   /** PREVIEW_REQUIRED `missing`, `mismatch` or `expired` unless `hash` is a change set's that is still valid. */
   apply(
     changeSetId: string,
@@ -112,6 +131,11 @@ export interface ServerChanges {
   ): Promise<{ jobId: string }>;
   discard(changeSetId: string): void;
   state(serverId: string, origin: OriginPort, signal?: AbortSignal): Promise<ServerManagedState>;
+  /**
+   * Cancels the reboot a `reboot` change set scheduled (monitor applet design §4.9), as root: INVALID_INPUT
+   * `noRebootScheduled` when none is.
+   */
+  cancelReboot(serverId: string, origin: OriginPort, signal?: AbortSignal): Promise<void>;
   /**
    * A change set over a session the caller opened and probed, for a provisioning plan (deploy Phase 3 plan §2 choice
    * 5): exactly as plan() builds it, `provision` steps included, but neither registered as a preview nor kept, and
@@ -190,6 +214,8 @@ export interface PlannedChangeSet {
     drop: string[];
     keep: KeptValue[];
   } | null;
+  /** What the area adds for {applet.monitor} (AreaPlan.detail). */
+  detail: MonitorChangeDetail | null;
 }
 
 /** The most change sets the core keeps; the oldest go first. */
@@ -224,7 +250,7 @@ function summaryOf(
   const { request, operations } = changeSet;
   const count = (kind: ServerOperation['kind']) => operations.filter((op) => op.kind === kind).length;
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-  const action = 'action' in request ? request.action : 'apply';
+  const action = actionOf(request);
   const counts = `${plural(count('file'), 'file')}, ${plural(count('command'), 'command')}`;
   const pings =
     request.area === 'heartbeat' && changeSet.serverReaches.length > 0
@@ -233,14 +259,20 @@ function summaryOf(
   return `${request.area} ${action} · ${changeSet.serverName}${pings} · ${counts}`;
 }
 
-/** INVALID_INPUT `unsupportedOs` unless the probe found a system server changes support. */
-function requireSupported(server: Server, probe: ServerProbe): void {
-  if (!probe.supported)
-    throw refusal(
-      'INVALID_INPUT',
-      'unsupportedOs',
-      `${server.name} runs ${probe.os?.pretty || 'an unknown system'}: server changes need Ubuntu 24.04 or 26.04, or Debian 12`,
-    );
+/** A server's upkeep, which also runs on the RHEL family's dnf-based systems (server observability, item 6). */
+const UPKEEP_AREAS: ReadonlySet<ServerChangeRequest['area']> = new Set(['updates', 'reboot', 'restart']);
+
+/**
+ * INVALID_INPUT `unsupportedOs` unless the probe found a system server changes support: Ubuntu 24.04 or 26.04, or
+ * Debian 12; and for updates, a reboot or a restart, a dnf-based one too.
+ */
+function requireSupported(server: Server, probe: ServerProbe, area: ServerChangeRequest['area']): void {
+  if (probe.supported || (UPKEEP_AREAS.has(area) && packageManagerOf(probe.os) === 'dnf')) return;
+  throw refusal(
+    'INVALID_INPUT',
+    'unsupportedOs',
+    `${server.name} runs ${probe.os?.pretty || 'an unknown system'}: server changes need Ubuntu 24.04 or 26.04, or Debian 12`,
+  );
 }
 
 const DESCRIBED: Record<Exclude<LiveFile['kind'], 'file' | 'absent'>, string> = {
@@ -422,10 +454,13 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
           )
         : null;
     // A caller that read the area's state itself (a provisioning plan, for a ufw not installed yet) passes it.
+    const serves = wants.serves === true ? machineServes(deps, server) : undefined;
     const inspected =
       options.inspected !== undefined
         ? options.inspected
         : await module.inspect?.({
+            request,
+            environment,
             session,
             server,
             probe,
@@ -447,6 +482,7 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
       ...(wants.certificates === true ? { certificates: read.certificates } : {}),
       dns: read.dns,
       ...(wants.secrets === undefined ? {} : { secrets: secretValues }),
+      ...(serves === undefined ? {} : { serves }),
     });
     const secretFiles = planned.secretFiles ?? [];
     const drop = planned.dropSecrets ?? [];
@@ -489,7 +525,7 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
           context: environmentContext,
           rung: await rungFor(protection, environmentContext, planned.riskClass),
         }
-      : await serverContext(deps, server, planned.riskClass);
+      : await serverContext(deps, server, planned.riskClass, serves?.environments);
     const at = now();
     const facts = {
       serverId: server.id,
@@ -530,6 +566,7 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
             }
           : null,
       secrets,
+      detail: planned.detail ?? null,
     };
   }
 
@@ -594,44 +631,55 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
     }
   }
 
+  async function planDetailed(
+    serverId: string,
+    request: ServerChangeRequest,
+    origin: OriginPort,
+    signal: AbortSignal | undefined,
+  ): Promise<{ changeSet: ServerChangeSet; detail: MonitorChangeDetail | null }> {
+    // A provisioning step is one change set of a provisioning plan, which one `provision` approval covers with the
+    // rest (deploy Phase 3 plan §3.3): deploy.changes.plan never plans one alone (review of #315).
+    if (request.area === 'provision')
+      throw refusal(
+        'INVALID_INPUT',
+        'provisionOnly',
+        'Provisioning steps are planned with the rest of a provisioning run',
+        'Plan them from the Server’s Provision tab.',
+      );
+    const server = serverOf(serverId);
+    const module = moduleOf(request);
+    const environment =
+      'projectId' in request
+        ? await linkedEnvironment(deps, server, request.projectId, request.environmentKey)
+        : null;
+    return withSession(serverId, origin, signal, async (session) => {
+      const probe = await probeServer(session, signal);
+      const privilege = requireRoot(probe.privilege, server.user);
+      requireSupported(server, probe, request.area);
+      const planned = await render(
+        server,
+        request,
+        module,
+        environment,
+        { session, probe, privilege },
+        {
+          ...(signal === undefined ? {} : { signal }),
+        },
+      );
+      register(planned.changeSet);
+      keep(planned);
+      // The core applies the files exactly as hashed; what the window shows has secret-named settings (a hand-edited
+      // pool's env[DB_PASSWORD]) and the Let's Encrypt email masked, as a job record does.
+      return { changeSet: storedChangeSet(planned.changeSet), detail: planned.detail };
+    });
+  }
+
   return {
     async plan(serverId, request, origin, signal) {
-      // A provisioning step is one change set of a provisioning plan, which one `provision` approval covers with the
-      // rest (deploy Phase 3 plan §3.3): deploy.changes.plan never plans one alone (review of #315).
-      if (request.area === 'provision')
-        throw refusal(
-          'INVALID_INPUT',
-          'provisionOnly',
-          'Provisioning steps are planned with the rest of a provisioning run',
-          'Plan them from the Server’s Provision tab.',
-        );
-      const server = serverOf(serverId);
-      const module = moduleOf(request);
-      const environment =
-        'projectId' in request
-          ? await linkedEnvironment(deps, server, request.projectId, request.environmentKey)
-          : null;
-      return withSession(serverId, origin, signal, async (session) => {
-        const probe = await probeServer(session, signal);
-        const privilege = requireRoot(probe.privilege, server.user);
-        requireSupported(server, probe);
-        const planned = await render(
-          server,
-          request,
-          module,
-          environment,
-          { session, probe, privilege },
-          {
-            ...(signal === undefined ? {} : { signal }),
-          },
-        );
-        register(planned.changeSet);
-        keep(planned);
-        // The core applies the files exactly as hashed; what the window shows has secret-named settings (a hand-edited
-        // pool's env[DB_PASSWORD]) and the Let's Encrypt email masked, as a job record does.
-        return storedChangeSet(planned.changeSet);
-      });
+      return (await planDetailed(serverId, request, origin, signal)).changeSet;
     },
+
+    planDetailed,
 
     async apply(changeSetId, hash, origin, signal) {
       const stored = changeSets.get(changeSetId);
@@ -706,7 +754,7 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
     start,
 
     async planWith(server, request, on, options = {}) {
-      requireSupported(server, on.probe);
+      requireSupported(server, on.probe, request.area);
       const module = moduleOf(request);
       const environment =
         'projectId' in request
@@ -715,12 +763,20 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
       return render(server, request, module, environment, on, options);
     },
 
+    async cancelReboot(serverId, origin, signal) {
+      const server = serverOf(serverId);
+      await withSession(serverId, origin, signal, async (session) => {
+        const probe = await probeServer(session, signal);
+        await cancelReboot(session, requireRoot(probe.privilege, server.user), server, signal);
+      });
+    },
+
     async state(serverId, origin, signal) {
       const server = serverOf(serverId);
       const environments = await linkedEnvironments(deps, server);
       return withSession(serverId, origin, signal, async (session) => {
         const probe = await probeServer(session, signal);
-        const root = probe.privilege === 'root' || probe.privilege === 'sudo' ? probe.privilege : null;
+        const root = rootOf(probe.privilege);
         const owners = ownersToRead(environments, areas);
         const read = await readServer(
           session,

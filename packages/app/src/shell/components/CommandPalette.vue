@@ -26,7 +26,7 @@ import { useShellInternal } from '../use-shell';
 // scratchpads, Servers). A Project is a workspace (UI design pass principle 9, UI-19): the window's Project's things
 // come first, under Go to; another Project's (or, in a Project, those in none) come under In other projects, and
 // choosing one switches the window's Project first, with a toast. Arrow keys move, Enter runs, Escape closes; a query
-// starting with ">" asks for commands only. The applets' commands are one group, Actions, each tile in its applet's accent and its category on
+// starting with ">" asks for commands only. The applets' commands are one group, Actions, each with its applet's icon in a grey tile and its category on
 // the right; the shell's own keep their groups (Window, Tabs, View…). With labs.projects on and a Project active, the
 // Project's verbs come first in Actions (suite principles §5.4), with the environment they act in: a verb runs with the
 // window's Project and environment, and a verb whose link the environment lacks offers the link step instead. It draws
@@ -119,6 +119,7 @@ const verbEntries = computed((): Entry[] => {
       applet: shell.commands.appletOf(command.id),
       note: null,
       environment: true,
+      elsewhere: null,
       commandId: command.id,
       run: () =>
         void shell.commands
@@ -375,7 +376,6 @@ function onKeydown(event: KeyboardEvent): void {
         :key="item.key"
         :selected="item.index === highlighted"
         :icon="item.icon"
-        :applet="item.applet"
         :subtitle="item.detail"
         :data-testid="item.testId"
         @highlight="highlighted = item.index"

@@ -1,0 +1,43 @@
+[
+  {
+    "at": "2026-11-14T10:00:00.123Z",
+    "approx": false,
+    "level": 2,
+    "message": "[MY-010116] [Server] /usr/sbin/mysqld (mysqld 8.4.3) starting as process 1",
+    "detail": null,
+    "unit": null,
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:00:01.000Z",
+    "approx": false,
+    "level": 3,
+    "message": "[MY-013360] [Server] Plugin mysql_native_password reported: ''mysql_native_password' is deprecated and will be removed in a future release.'",
+    "detail": null,
+    "unit": null,
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:00:02.000Z",
+    "approx": false,
+    "level": 2,
+    "message": "[MY-010931] [Server] /usr/sbin/mysqld: ready for connections. Version: '8.4.3'  socket: '/var/run/mysqld/mysqld.sock'  port: 3306  MySQL Community Server - GPL.",
+    "detail": null,
+    "unit": null,
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:00:03.000Z",
+    "approx": false,
+    "level": 4,
+    "message": "[MY-010584] [Repl] Replica SQL for channel '': Worker 1 failed executing transaction 'ANONYMOUS' at source log binlog.000042, end_log_pos 1234; Error 'Duplicate entry for key PRIMARY' on query. Default database: 'shop'. Query: 'INSERT INTO users (id, email, password) VALUES (?, ?, ?)', Error_code: MY-001062",
+    "detail": null,
+    "unit": null,
+    "fingerprint": {
+      "key": "dd3e941e7a3b34f81edc2e61d3665485",
+      "title": "[MY-<n>] [Repl] Replica SQL for channel <s>: Worker <n> failed executing transaction <s> at source log binlog.000042, end_log_pos <n>; Error <s> on query. Default database: <s>. Query: <s>, Error_code: MY-<n>",
+      "culprit": null,
+      "release": null
+    }
+  }
+]

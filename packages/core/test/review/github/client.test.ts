@@ -902,6 +902,29 @@ describe('the GitHub client, Phase 2 hardening', () => {
     expect((await github.statuses(id, shop, commit, signal())).map((s) => s.id)).toEqual(['3']);
   });
 
+  // 2.74.0 (review Phase 3 plan §3.5): whether a preview-image status's creator may write to the repository.
+  it('asks a login’s permission on the repository, and reads none for a login it doesn’t know or can’t name', async () => {
+    const { id, github } = await app();
+    for (const [permission, writes] of [
+      ['admin', true],
+      ['maintain', true],
+      ['write', true],
+      ['triage', false],
+      ['read', false],
+    ] as const) {
+      h.fake.respondNext(
+        { path: '/repos/acme/shop/collaborators/ana/permission' },
+        { status: 200, body: { permission } },
+      );
+      expect(await github.canWrite(id, shop, 'ana', signal()), permission).toBe(writes);
+    }
+    h.fake.respondNext({ path: '/repos/acme/shop/collaborators/bob/permission' }, { status: 404, body: {} });
+    expect(await github.canWrite(id, shop, 'bob', signal())).toBe(false);
+    const before = h.fake.requests.length;
+    expect(await github.canWrite(id, shop, '../admin', signal())).toBe(false);
+    expect(h.fake.requests.length).toBe(before);
+  });
+
   it('skips items whose timestamps aren’t ISO dates, or whose ids are too long', async () => {
     const { id, github } = await app();
     const commit = sha('7e7e7e1');

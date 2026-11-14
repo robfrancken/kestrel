@@ -5,9 +5,9 @@ shopt -s nullglob
 say() { local IFS=$'\037'; printf '\036%s\037%s\n' "$K" "$*"; }
 first() { head -c 512 | head -n 1 | tr -d '\000-\037\177'; }
 t() { if command -v timeout >/dev/null 2>&1; then timeout 5 "$@"; else "$@"; fi; }
-o=/etc/os-release
-os() { say "os.$1" "$(sed -n "s/^$2=//p" "$o" 2>/dev/null | first)"; }
-if [ -r "$o" ]; then os id ID; os version VERSION_ID; os pretty PRETTY_NAME; fi
+os_value() { sed -n "s/^$1=//p" /etc/os-release 2>/dev/null | head -n 1; }
+os() { say "os.$1" "$(os_value "$2" | first)"; }
+if [ -r /etc/os-release ]; then os id ID; os version VERSION_ID; os pretty PRETTY_NAME; fi
 say uptime "$(cut -d' ' -f1 /proc/uptime 2>/dev/null | first)"
 say load "$(cut -d' ' -f1-3 /proc/loadavg 2>/dev/null | first)"
 say memory "$(awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} END{print t" "a}' /proc/meminfo 2>/dev/null | first)"

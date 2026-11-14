@@ -527,10 +527,24 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.ServerAuditSchema>>().toEqualTypeOf<c.ServerAudit>();
     expectTypeOf<Out<typeof c.BackupChangeRequestSchema>>().toEqualTypeOf<c.BackupChangeRequest>();
     expectTypeOf<Out<typeof c.HeartbeatChangeRequestSchema>>().toEqualTypeOf<c.HeartbeatChangeRequest>();
+    expectTypeOf<
+      Out<typeof c.MonitorAccessChangeRequestSchema>
+    >().toEqualTypeOf<c.MonitorAccessChangeRequest>();
+    expectTypeOf<Out<typeof c.MonitorAccessSourceSchema>>().toEqualTypeOf<c.MonitorAccessSource>();
     expectTypeOf<Out<typeof c.ServerBackupSchema>>().toEqualTypeOf<c.ServerBackup>();
     expectTypeOf<Out<typeof c.ServerHeartbeatSchema>>().toEqualTypeOf<c.ServerHeartbeat>();
     expectTypeOf<Out<typeof c.DeployCiStatusSchema>>().toEqualTypeOf<c.DeployCiStatus>();
     expectTypeOf<Out<typeof c.DeployCiPlanSchema>>().toEqualTypeOf<c.DeployCiPlan>();
+    expectTypeOf<Out<typeof c.DeployCiServerStatusSchema>>().toEqualTypeOf<c.DeployCiServerStatus>();
+    expectTypeOf<Out<typeof c.DeployCiJumpStatusSchema>>().toEqualTypeOf<c.DeployCiJumpStatus>();
+    expectTypeOf<Out<typeof c.DeployCiPlanServerSchema>>().toEqualTypeOf<c.DeployCiPlanServer>();
+    expectTypeOf<Out<typeof c.DeployCiPlanJumpSchema>>().toEqualTypeOf<c.DeployCiPlanJump>();
+    expectTypeOf<Out<typeof c.DeployCiProviderSchema>>().toEqualTypeOf<c.DeployCiProvider>();
+    expectTypeOf<Out<typeof c.SiteImageSchema>>().toEqualTypeOf<c.SiteImage>();
+    expectTypeOf<Out<typeof c.ImagePlanSchema>>().toEqualTypeOf<c.ImagePlan>();
+    expectTypeOf<Out<typeof c.ImagePlanRequestSchema>>().toEqualTypeOf<c.ImagePlanRequest>();
+    expectTypeOf<Out<typeof c.ReviewSessionImageSchema>>().toEqualTypeOf<c.ReviewSessionImage>();
+    expectTypeOf<Out<typeof c.ReviewTargetSchema>>().toEqualTypeOf<c.ReviewTarget>();
     expectTypeOf<(typeof c.AUDIT_FINDING_IDS)[number]>().toEqualTypeOf<c.AuditFindingId>();
   });
 
@@ -611,5 +625,25 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.PluginIndexSchema>>().toEqualTypeOf<c.PluginIndex>();
     expectTypeOf<Out<typeof c.InstalledPluginSchema>>().toEqualTypeOf<c.InstalledPlugin>();
     expectTypeOf<Out<typeof c.PluginProgressSchema>>().toEqualTypeOf<c.PluginProgress>();
+  });
+
+  it('the monitor applet, Phase 1 (monitor applet design §4.13, 2.58.0)', () => {
+    expectTypeOf<Out<typeof c.MonitorAccessSchema>>().toEqualTypeOf<c.MonitorAccess>();
+    expectTypeOf<Out<typeof c.MonitoredServerSchema>>().toEqualTypeOf<c.MonitoredServer>();
+    expectTypeOf<Out<typeof c.MonitorServerDetailSchema>>().toEqualTypeOf<c.MonitorServerDetail>();
+    expectTypeOf<Out<typeof c.MonitorAvailableServerSchema>>().toEqualTypeOf<c.MonitorAvailableServer>();
+    expectTypeOf<Out<typeof c.MonitorServerListSchema>>().toEqualTypeOf<c.MonitorServerList>();
+    expectTypeOf<Out<typeof c.MonitorSeriesSchema>>().toEqualTypeOf<c.MonitorSeries>();
+    expectTypeOf<Out<typeof c.MonitorSampleValueSchema>>().toEqualTypeOf<c.MonitorSampleValue>();
+    expectTypeOf<Out<typeof c.MonitorServiceSchema>>().toEqualTypeOf<c.MonitorService>();
+    expectTypeOf<Out<typeof c.MonitorLogSourceSchema>>().toEqualTypeOf<c.MonitorLogSource>();
+    expectTypeOf<Out<typeof c.MonitorLogEntrySchema>>().toEqualTypeOf<c.MonitorLogEntry>();
+    expectTypeOf<Out<typeof c.MonitorLogFilterSchema>>().toEqualTypeOf<c.MonitorLogFilter>();
+    expectTypeOf<Out<typeof c.MonitorErrorGroupSummarySchema>>().toEqualTypeOf<c.MonitorErrorGroupSummary>();
+    expectTypeOf<Out<typeof c.MonitorErrorGroupSchema>>().toEqualTypeOf<c.MonitorErrorGroup>();
+    expectTypeOf<Out<typeof c.MonitorUpdatesSchema>>().toEqualTypeOf<c.MonitorUpdates>();
+    expectTypeOf<Out<typeof c.MonitorRulesSchema>>().toEqualTypeOf<c.MonitorRules>();
+    expectTypeOf<Out<typeof c.MonitorAlertSchema>>().toEqualTypeOf<c.MonitorAlert>();
+    expectTypeOf<Out<typeof c.MonitorRuleIdSchema>>().toEqualTypeOf<c.MonitorRuleId>();
   });
 });

@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import type { AuthConfig, ConnectionDraft, TunnelConfig } from '@suite/contracts';
+import { CLOUD_TOOLS, type AuthConfig, type ConnectionDraft, type TunnelConfig } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { expect } from 'vitest';
 
@@ -62,7 +62,8 @@ const tls = (mode: ConnectionDraft['ssl']['mode']): ConnectionDraft['ssl'] => ({
 contract('connections.cloud', ({ test }) => {
   test('lists the cloud tools with their status', async ({ core }) => {
     const { tools } = await core.connections.cloud.tools();
-    expect(tools.map((t) => t.tool)).toEqual(['aws', 'sessionManagerPlugin', 'kubectl', 'az']);
+    // Every tool the contract names, in its order (B10, 2.75.0, added the Cloud SQL Auth Proxy as the fifth).
+    expect(tools.map((t) => t.tool)).toEqual([...CLOUD_TOOLS]);
     // A tool found nowhere has no path; one whose configured path can't run keeps it (review of #490, L4).
     for (const tool of tools)
       if (!tool.configured) expect(tool.path === null).toBe(tool.problem === 'missing');

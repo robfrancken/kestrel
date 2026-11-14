@@ -28,7 +28,7 @@ import type { SshSession } from '@suite/ssh';
 
 import type { Protection } from '#core/runtime/protection';
 import type { AppStore, ProvisionRunPlan } from '#core/store/types';
-import { probeServer } from '#core/servers/probe';
+import { probeServer, rootOf } from '#core/servers/probe';
 import type { OriginPort } from '#core/services';
 import { PROVISION_MODULE_CHECKS } from '../changes/areas/provision';
 import {
@@ -46,20 +46,22 @@ import {
   type ServerBinding,
   type ServerChanges,
 } from '../changes/plan';
-import { emptyFirewallRead, readFirewall } from '../changes/areas/firewall';
+import { emptyFirewallRead } from '../changes/areas/firewall';
+import { monitorAccessFacts } from '../changes/areas/monitor-access';
 import { refuseSystemAccount } from '../changes/areas/provision/user';
-import { parseSshConnection } from '../changes/guard';
+import { parseSshConnection } from '#core/servers/addresses';
+import { readFirewall } from '#core/servers/firewall-read';
+import { MONITOR_READ } from '#core/servers/monitor-read';
 import { readServer, type LiveFile } from '../changes/read';
 import { UNIX_NAME } from '../changes/templates';
 import { rungFor, serverContext } from '../changes/rung';
 import { storedChangeSet } from '../jobs/records';
 import { refusal } from '../refusals';
-import { newMarker, withSession } from '../remote';
+import { newMarker, withSession } from '#core/servers/remote';
 import {
   deployUserSudo,
   preconditionsOf,
   PRECONDITION_REASONS,
-  rootOf,
   warningsIn,
   type ProvisionCheckDeps,
 } from './check';
@@ -212,7 +214,10 @@ function refuseProfile(
       `${server.name} is provisioned as root: turning root login off would lock that login out`,
       'Keep root login by key, or provision as a sudo user.',
     );
-  if ((PROVISION_RESERVED_USERS as readonly string[]).includes(profile.deployUser))
+  if (
+    (PROVISION_RESERVED_USERS as readonly string[]).includes(profile.deployUser) ||
+    profile.deployUser === MONITOR_READ.user
+  )
     throw refusal(
       'INVALID_INPUT',
       'deployUserReserved',
@@ -309,13 +314,19 @@ export function createProvisionPlanner(deps: ProvisionPlannerDeps): ProvisionPla
     signal?: AbortSignal,
   ) {
     const probe = await probeServer(session, signal);
-    const root = rootOf(probe);
+    const root = rootOf(probe.privilege);
     const ids = PROVISION_MODULES.filter((id) => modules[id] !== undefined);
     const read: ProvisionRead = await readFacts(
       session,
       {
         root,
-        users: [...new Set([server.user, profile.deployUser])],
+        users: [
+          ...new Set([
+            server.user,
+            profile.deployUser,
+            ...(profile.monitorAccess === true ? [MONITOR_READ.user] : []),
+          ]),
+        ],
         sshdLogins: root === null ? [] : [...new Set([server.user, profile.deployUser])],
         timezone: profile.timezone,
         packages: [...new Set(ids.flatMap((id) => modules[id]?.packages ?? []))],
@@ -351,7 +362,8 @@ export function createProvisionPlanner(deps: ProvisionPlannerDeps): ProvisionPla
   /**
    * A change set over the plan's session, against the probe its module planned it for (check.probe: PHP's CLI default
    * after the versions it installs). The `provision` area's steps plan from what the plan read; the firewall from ufw
-   * as the plan read it, or an empty ufw before `base` installs it (the run plans it again over ufw's real files).
+   * as the plan read it, or an empty ufw before `base` installs it (the run plans it again over ufw's real files); the
+   * monitor login from the users the plan read, with sshd reading root's keys, as the run's `user` step leaves it.
    */
   function planOne(
     server: Server,
@@ -365,9 +377,11 @@ export function createProvisionPlanner(deps: ProvisionPlannerDeps): ProvisionPla
     const inspected =
       request.area === 'provision'
         ? found.read
-        : request.area !== 'firewall'
-          ? undefined
-          : (found.firewall ?? (client === null ? undefined : emptyFirewallRead(client)));
+        : request.area === 'monitorAccess'
+          ? monitorAccessFacts(found.read)
+          : request.area !== 'firewall'
+            ? undefined
+            : (found.firewall ?? (client === null ? undefined : emptyFirewallRead(client)));
     return deps.changes.planWith(server, request, on, {
       ...(inspected === undefined ? {} : { inspected }),
       ...(signal === undefined ? {} : { signal }),

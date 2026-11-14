@@ -63,7 +63,6 @@ function set(index: number, value: string): void {
       <CommonStatTile
         :value="t('transfer.import.page.mapping.matchedValue', { file: columns.length, table: mapped })"
         :label="t('transfer.import.page.mapping.matched')"
-        applet="database"
         data-testid="transfer.import.stat.matched"
       >
         <template #icon><Columns3 aria-hidden="true" /></template>

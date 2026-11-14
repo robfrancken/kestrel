@@ -537,6 +537,7 @@ describe('every RPC method', () => {
     await call('code.cancel', () => core.code.cancel({ runId }));
     await call('code.detect', () => core.code.detect({ projectId: codeProject.id }));
     await call('code.classNames', () => core.code.classNames({ projectId: codeProject.id }));
+    await call('code.runtimes', () => core.code.runtimes({}));
     // The query-lens methods (WP 8.7): a dry run of the scratchpad that writes, its Apply, its history.
     const runsDone = new Set<string>();
     const offFinished = core.on('code.run.finished', (p) => runsDone.add(p.runId));
@@ -631,6 +632,21 @@ describe('every RPC method', () => {
           response: { kind: 'confirm', confirmed: true },
         });
     });
+    // 2.73.0: an image site, by digest; its apply asks, which the responder above confirms.
+    const imagesDone = new Set<string>();
+    const offImage = core.on('sites.images.finished', (p) => imagesDone.add(p.runId));
+    const image = { projectId: codeProject.id, reference: 'ghcr.io/acme/app' };
+    const imagePlan = await call('sites.images.plan', () =>
+      core.sites.images.plan({ ...image, digest: `sha256:${'a'.repeat(64)}` }),
+    );
+    const imageRun = await call('sites.images.apply', () =>
+      core.sites.images.apply({ planId: imagePlan.planId }),
+    );
+    await until(() => imagesDone.has(imageRun.runId));
+    const nextImage = await core.sites.images.plan({ ...image, digest: `sha256:${'b'.repeat(64)}` });
+    const toCancel = await core.sites.images.apply({ planId: nextImage.planId });
+    await call('sites.images.cancel', () => core.sites.images.cancel({ runId: toCancel.runId }));
+    offImage();
     await call('sites.managed.list', () => core.sites.managed.list({}));
     const installs = new Set<string>();
     const offInstall = core.on('sites.managed.progress', (p) => {
@@ -642,7 +658,32 @@ describe('every RPC method', () => {
     await call('sites.managed.cancel', () => core.sites.managed.cancel({ installId: cancelled2.installId }));
     const mailpit = await core.sites.managed.install({ kind: 'mailpit', version: '1.32.0' });
     await until(() => installs.has(mailpit.installId));
+    const s3 = await core.sites.managed.install({ kind: 's3', version: '1.0.5' });
+    await until(() => installs.has(s3.installId));
     offInstall();
+    // B8 (2.76.0): a running S3 instance's buckets.
+    let s3Running = false;
+    const offS3 = core.on('sites.native.changed', (p) => {
+      if (p.id !== 's3-1') return;
+      void core.sites.native.list({}).then((list) => {
+        s3Running ||= list.some((s) => s.id === 's3-1' && s.state === 'running');
+      });
+    });
+    await core.sites.native.start({ id: 's3-1' });
+    await until(() => s3Running);
+    offS3();
+    await call('sites.native.entities.list', () => core.sites.native.entities.list({ id: 's3-1' }));
+    const s3Lines = (await core.sites.native.list({})).find((s) => s.id === 's3-1')?.env ?? [];
+    await call('sites.services.copyEnv', () => core.sites.services.copyEnv({ lines: s3Lines }));
+    const bucket = { id: 's3-1', kind: 'bucket', name: 'media' } as const;
+    await call('sites.native.entities.create', () => core.sites.native.entities.create(bucket));
+    await call('sites.native.entities.empty', () =>
+      core.sites.native.entities.empty({ ...bucket, typed: 'media' }),
+    );
+    await call('sites.native.entities.remove', () =>
+      core.sites.native.entities.remove({ ...bucket, typed: 'media' }),
+    );
+    await core.sites.native.stop({ id: 's3-1' });
     await call('sites.native.list', () => core.sites.native.list({}));
     await call('sites.native.start', () => core.sites.native.start({ id: 'mailpit-1' }));
     await call('sites.native.logs', () => core.sites.native.logs({ id: 'mailpit-1' }));
@@ -971,6 +1012,29 @@ describe('every RPC method', () => {
           seeded.core.review.captures.remove({ captureId: capture.id }),
         );
         await call('review.browser.close', () => seeded.core.review.browser.close({ browserId: window.id }));
+        // Phase 3 plan §3.2.4 (2.73.0): what suggesting steps would send; with AI off here, why it can't.
+        await call('review.steps.suggest', () => seeded.core.review.steps.suggest({ sessionId: updated.id }));
+        // Plan §3.5 (2.74.0): the image CI built from the tested commit, or why there is none.
+        await call('review.images.forSession', () =>
+          seeded.core.review.images.forSession({ sessionId: updated.id }),
+        );
+        // Plan §3.6 (2.65.0): #131's branch site, signed in as a persona, beside the base site.
+        await seeded.core.review.sessions.update({
+          sessionId: updated.id,
+          patch: { target: { kind: 'site', branch: 'pr-131', siteId: null } },
+        });
+        const [admin] = await call('review.browser.personas', () =>
+          seeded.core.review.browser.personas({ sessionId: updated.id }),
+        );
+        const sideBySide = await seeded.core.review.browser.open({
+          sessionId: updated.id,
+          persona: admin!.id,
+          baseSiteId: 'site-base',
+        });
+        await call('review.browser.sync', () =>
+          seeded.core.review.browser.sync({ browserId: sideBySide.id, from: 'branch' }),
+        );
+        await seeded.core.review.browser.close({ browserId: sideBySide.id });
       } finally {
         seeded.close();
       }
@@ -1137,6 +1201,15 @@ describe('every RPC method', () => {
         await call('deploy.audit.run', () => seeded.core.deploy.audit.run({ serverId }));
         await call('deploy.audit.last', () => seeded.core.deploy.audit.last({ serverId }));
         await call('deploy.backups.list', () => seeded.core.deploy.backups.list({ serverId }));
+        const [nightly] = (await seeded.core.deploy.backups.list({ serverId })).backups;
+        await call('deploy.backups.download', () =>
+          seeded.core.deploy.backups.download({
+            serverId,
+            slug: nightly!.slug,
+            dump: nightly!.dumps[0]!.name,
+            path: '/tmp/nightly.sql.gz',
+          }),
+        );
         await call('deploy.heartbeats.setUrl', () =>
           seeded.core.deploy.heartbeats.setUrl({
             serverId,
@@ -1163,6 +1236,162 @@ describe('every RPC method', () => {
       offApprove();
     }
 
+    // monitor.* (monitor applet design §4.13; contracts 2.58.0–2.64.0): the monitor scenario's watched web-1, its root
+    // record, staging-1 and db-1. Each change set is approved by answering its confirm, typed ones with their text.
+    {
+      const seeded = setup({ scenario: 'monitor' });
+      const m = seeded.core.monitor;
+      const offConfirm = seeded.core.on('prompt.request', (prompt) => {
+        if (prompt.kind === 'confirm')
+          void seeded.core.prompts.respond({
+            promptId: prompt.promptId,
+            response: {
+              kind: 'confirm',
+              confirmed: true,
+              ...(prompt.typed ? { typedText: prompt.typed.expected } : {}),
+            },
+          });
+      });
+      try {
+        const { watched, available } = await call('monitor.servers.list', () => m.servers.list({}));
+        const named = (name: string) => watched.find((server) => server.name === name)!.serverId;
+        const web1 = named('web-1');
+        const staging = named('staging-1');
+        const db1 = named('db-1');
+        const root = available.find((server) => server.name === 'web-1 (root)')!.serverId;
+        const serverId = web1;
+        await call('monitor.servers.get', () => m.servers.get({ serverId }));
+        await call('monitor.servers.focus', () => m.servers.focus({ serverId }));
+        await call('monitor.servers.unfocus', () => m.servers.unfocus({ serverId }));
+        await call('monitor.servers.check', () => m.servers.check({ serverId, checks: ['cycle'] }));
+        await call('monitor.servers.setLogin', () => m.servers.setLogin({ serverId, loginServerId: root }));
+        await call('monitor.health.series', () =>
+          m.health.series({
+            serverId,
+            metrics: ['cpu.busy'],
+            from: new Date(Date.now() - 3_600_000).toISOString(),
+            to: new Date().toISOString(),
+            maxPoints: 60,
+          }),
+        );
+        await call('monitor.services.list', () => m.services.list({ serverId }));
+        await call('monitor.services.pin', () =>
+          m.services.pin({ serverId, unit: 'nginx.service', pinned: true }),
+        );
+        await call('monitor.sites.list', () => m.sites.list({ serverId }));
+        await call('monitor.logs.sources', () => m.logs.sources({ serverId }));
+        await call('monitor.logs.search', () => m.logs.search({ serverId, filter: {}, limit: 20 }));
+        const added = await call('monitor.logs.addSource', () =>
+          m.logs.addSource({
+            serverId,
+            path: '/home/deploy/shop/shared/storage/logs/import.log',
+            kind: 'laravel',
+          }),
+        );
+        await call('monitor.logs.setSource', () =>
+          m.logs.setSource({ serverId, sourceId: added.id, enabled: false }),
+        );
+        await call('monitor.logs.removeSource', () => m.logs.removeSource({ serverId, sourceId: added.id }));
+        await call('monitor.logs.live', () => m.logs.live({ serverId, on: true }));
+        const { groups } = await call('monitor.errors.list', () => m.errors.list({ serverId }));
+        const groupId = groups[0]!.groupId;
+        await call('monitor.errors.get', () => m.errors.get({ groupId }));
+        await call('monitor.errors.setStatus', () => m.errors.setStatus({ groupId, status: 'resolved' }));
+        const { alerts } = await call('monitor.alerts.list', () => m.alerts.list({}));
+        await call('monitor.alerts.snooze', () =>
+          m.alerts.snooze({
+            alertId: alerts[0]!.alertId,
+            until: new Date(Date.now() + 3_600_000).toISOString(),
+          }),
+        );
+        await call('monitor.rules.setForServer', () =>
+          m.rules.setForServer({ serverId, ruleId: 'disk', enabled: false }),
+        );
+        await call('monitor.updates.get', () => m.updates.get({ serverId }));
+        const updates = await call('monitor.updates.plan', () =>
+          m.updates.plan({ serverId, packages: 'security' }),
+        );
+        await call('monitor.updates.apply', () =>
+          m.updates.apply({ planId: updates.planId, hash: updates.hash }),
+        );
+        await call('monitor.reboot.get', () => m.reboot.get({ serverId }));
+        const reboot = await call('monitor.reboot.plan', () => m.reboot.plan({ serverId }));
+        await call('monitor.reboot.apply', () =>
+          m.reboot.apply({ planId: reboot.planId, hash: reboot.hash }),
+        );
+        await call('monitor.reboot.cancel', () => m.reboot.cancel({ serverId }));
+        const restart = await call('monitor.restart.plan', () =>
+          m.restart.plan({ serverId, units: ['nginx.service'] }),
+        );
+        await call('monitor.restart.apply', () =>
+          m.restart.apply({ planId: restart.planId, hash: restart.hash }),
+        );
+        // Phase 2: the data feeds, a scan, the inventory and its findings, end of life, hardening and certificates.
+        await seeded.core.settings.set({ key: 'monitor.vulnerabilityData', value: true });
+        await call('monitor.feeds.status', () => m.feeds.status({}));
+        await call('monitor.feeds.refresh', () => m.feeds.refresh({ feed: 'osv' }));
+        const { scanId } = await call('monitor.scans.run', () => m.scans.run({ serverId }));
+        await call('monitor.scans.get', () => m.scans.get({ scanId }));
+        await call('monitor.scans.list', () => m.scans.list({ serverId }));
+        await call('monitor.inventory.list', () => m.inventory.list({ serverId }));
+        const { findings } = await call('monitor.vulns.list', () => m.vulns.list({ serverId }));
+        const findingId = findings[0]!.findingId;
+        await call('monitor.vulns.get', () => m.vulns.get({ findingId }));
+        await call('monitor.vulns.ignore', () =>
+          m.vulns.ignore({ findingId, reason: 'Not reachable', team: false }),
+        );
+        await call('monitor.vulns.unignore', () => m.vulns.unignore({ findingId }));
+        await call('monitor.eol.list', () => m.eol.list({ serverId }));
+        await call('monitor.hardening.list', () => m.hardening.list({ serverId }));
+        await call('monitor.certificates.list', () => m.certificates.list({ serverId: staging }));
+        // Phase 3: the watcher and its channels, taken write-only.
+        await call('monitor.watcher.get', () => m.watcher.get({ serverId }));
+        await call('monitor.channels.setWebhook', () =>
+          m.channels.setWebhook({
+            serverId,
+            format: 'slack',
+            secret: 'https://hooks.slack.com/services/T0/B0/x',
+          }),
+        );
+        await call('monitor.channels.setEmail', () =>
+          m.channels.setEmail({ serverId, secret: 'ops@example.com' }),
+        );
+        const watcher = await call('monitor.watcher.plan', () =>
+          m.watcher.plan({ serverId, channels: { webhook: true, email: false } }),
+        );
+        await call('monitor.watcher.apply', () =>
+          m.watcher.apply({ planId: watcher.planId, hash: watcher.hash }),
+        );
+        await call('monitor.watcher.remove', () => m.watcher.remove({ serverId }));
+        await call('monitor.channels.clear', () => m.channels.clear({ serverId, channel: 'email' }));
+        await call('monitor.servers.mute', () => m.servers.mute({ serverId, until: 'forever' }));
+        await call('monitor.servers.unwatch', () =>
+          m.servers.unwatch({ serverId: staging, deleteData: false }),
+        );
+        await call('monitor.servers.watch', () => m.servers.watch({ serverId: staging }));
+        await call('monitor.servers.deleteData', () => m.servers.deleteData({ serverId: db1 }));
+      } finally {
+        offConfirm();
+        seeded.close();
+      }
+    }
+
+    // connections.fromEnv (B7, 2.72.0): shop's site's `.env` in the sites scenario fills the form; the save takes its
+    // password from `.env`.
+    {
+      const seeded = setup({ scenario: 'sites' });
+      try {
+        const [shopSite] = await seeded.core.sites.list({ projectId: PROJECT_IDS.shop });
+        const filled = await call('connections.fromEnv', () =>
+          seeded.core.connections.fromEnv({ siteId: shopSite!.id }),
+        );
+        await seeded.core.connections.save({ draft: filled.draft, passwordFrom: filled.passwordFrom! });
+      } finally {
+        seeded.close();
+      }
+    }
+
     expect([...called].sort()).toEqual((Object.keys(CORE_METHODS) as CoreMethodName[]).sort());
-  }, 20_000);
+    // Every method, through five scenarios: about 20 s on a loaded machine (2026-11-14), so three times that.
+  }, 60_000);
 });

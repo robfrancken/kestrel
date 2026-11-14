@@ -12,6 +12,8 @@ import AddSiteDialog from './AddSiteDialog.vue';
 import RuntimeInstallConfirm from './RuntimeInstallConfirm.vue';
 import RuntimesPanel from './RuntimesPanel.vue';
 import BranchDialog from './BranchDialog.vue';
+import BucketDropDialog from './BucketDropDialog.vue';
+import ImageDialog from './ImageDialog.vue';
 import NativeRemoveDialog from './NativeRemoveDialog.vue';
 import ParityView from './ParityView.vue';
 import ShareDialog from './ShareDialog.vue';
@@ -78,9 +80,11 @@ function onResize(size: number): void {
     </CommonResizablePanelGroup>
     <AddSiteDialog />
     <BranchDialog />
+    <ImageDialog />
     <RuntimesPanel />
     <NativeServicesPanel />
     <NativeRemoveDialog />
+    <BucketDropDialog />
     <ShareDialog />
     <ParityView />
     <RuntimeInstallConfirm />

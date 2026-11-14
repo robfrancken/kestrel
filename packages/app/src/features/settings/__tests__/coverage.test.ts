@@ -13,10 +13,33 @@ const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
   'labs.projects': 'on by default since C1b and still listed in no section: no toggle for the Projects UI',
   'protection.confirmTags':
     'retired by 11.3 (suite principles F3), migrated into safety.ladder; kept so old settings files load',
-  'connections.ssmPluginPath': 'UI arrives with WP 5.19 (frozen by WP 4.1)',
-  'connections.awsCliPath': 'UI arrives with WP 5.19 PR 7',
-  'connections.kubectlPath': 'UI arrives with WP 5.19 PR 7',
-  'connections.azCliPath': 'UI arrives with WP 5.19 PR 7',
+  'monitor.focusedSeconds':
+    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
+  'monitor.backgroundMinutes':
+    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
+  'monitor.concurrency':
+    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
+  'monitor.maxSessions':
+    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
+  'monitor.logs.retentionDays':
+    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
+  'monitor.logs.maxMiB':
+    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
+  'monitor.logs.accessLines':
+    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
+  'monitor.notifications.perServerPerHour':
+    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
+  'monitor.rules': 'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
+  'monitor.vulnerabilityData':
+    'the monitor applet’s Phase 2 settings arrive with WP 16.15 (monitor applet design §5.4)',
+  'monitor.endOfLifeData':
+    'the monitor applet’s Phase 2 settings arrive with WP 16.15 (monitor applet design §5.4)',
+  'monitor.vulns.source':
+    'the monitor applet’s Phase 2 settings arrive with WP 16.15 (monitor applet design §5.4)',
+  'monitor.vulns.osFixableOnly':
+    'the monitor applet’s Phase 2 settings arrive with WP 16.15 (monitor applet design §5.4)',
+  'monitor.vulns.alertDev':
+    'the monitor applet’s Phase 2 settings arrive with WP 16.15 (monitor applet design §5.4)',
 };
 
 // Each section loads lazily: in a busy full run that takes longer than the harness's 2 s wait. (The helpers set the

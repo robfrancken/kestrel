@@ -18,6 +18,8 @@ import type { DeployRunner, StageInput, StageScript } from './runner/types';
 export interface DeployBackend {
   /** A connected session to the Server, or as another of its users by key (servers.open's `login`); the caller closes it. */
   open(serverId: string, origin: OriginPort, signal?: AbortSignal, login?: ServerLogin): Promise<SshSession>;
+  /** A session that ends at the Server's jump host `hop`, as that hop's own login (servers.openHop, 2.69.0). */
+  openHop(serverId: string, hop: number, origin: OriginPort, signal?: AbortSignal): Promise<SshSession>;
   runner: DeployRunner;
   script(input: StageInput): StageScript;
 }
@@ -32,10 +34,11 @@ export function useTestDeployBackend(backend: DeployBackend | null): void {
   testBackend = backend;
 }
 
-export function deployBackend(servers: Pick<ServersService, 'open'>): DeployBackend {
+export function deployBackend(servers: Pick<ServersService, 'open' | 'openHop'>): DeployBackend {
   return (
     testBackend ?? {
       open: (serverId, origin, signal, login) => servers.open(serverId, origin, signal, 'deploy', login),
+      openHop: (serverId, hop, origin, signal) => servers.openHop(serverId, hop, origin, signal, 'deploy'),
       runner: createDeployRunner(),
       script: buildStageScript,
     }

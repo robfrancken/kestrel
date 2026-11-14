@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import type { DeployRelease, DeployTarget } from '@suite/contracts';
-import { Check, Clock, Layers, RefreshCw, RotateCcw, TriangleAlert } from '@lucide/vue';
+import { Clock, Layers, RefreshCw, RotateCcw, TriangleAlert } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
   CommonChip,
-  CommonIconTile,
   CommonListCard,
   CommonListRow,
   CommonMoreFold,
@@ -24,7 +23,7 @@ import { useDeployUiStore } from '../stores/ui';
 import PersonAvatar from './PersonAvatar.vue';
 
 // Releases (deploy applet design §4.1, §3.7; UI design pass v2, board OrbReleases): how many releases are kept and how
-// long the live one has been live, as stat tiles; each kept release from every machine as a row (its tile, branch,
+// long the live one has been live, as stat tiles; each kept release from every machine as a row (its branch,
 // commit, who and when) with Live or Roll back to this (its own run and approval); one amber strip saying rolling
 // back doesn't undo migrations (UI clarity audit 36). The server's
 // history folds under "More". A release's branch, commit and author are the Server's own text: text nodes.
@@ -94,7 +93,7 @@ async function rollBack(release: DeployRelease): Promise<void> {
     </p>
     <template v-else-if="releases.data.value">
       <div class="grid grid-cols-2 gap-3" data-testid="deploy.releases.stats">
-        <CommonStatTile :value="kept ?? count" :label="t('deploy.releases.kept')" applet="deploy">
+        <CommonStatTile :value="kept ?? count" :label="t('deploy.releases.kept')">
           <template #icon><Layers aria-hidden="true" /></template>
           <CommonChip v-if="target.server">{{
             t('deploy.releases.onServer', { server: target.server.name })
@@ -131,12 +130,6 @@ async function rollBack(release: DeployRelease): Promise<void> {
             :data-testid="`deploy.releases.row.${release.releaseId}`"
           >
             <CommonListRow :title="title(release)">
-              <template #lead>
-                <CommonIconTile :size="32" :tone="release.current ? 'success' : 'neutral'">
-                  <Check v-if="release.current" aria-hidden="true" />
-                  <Layers v-else aria-hidden="true" />
-                </CommonIconTile>
-              </template>
               <template #meta>
                 <CommonChip v-if="release.sha" mono>{{ shortSha(release.sha) }}</CommonChip>
                 <PersonAvatar v-if="release.by" :name="release.by" />

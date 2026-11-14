@@ -129,7 +129,7 @@ async function save(): Promise<void> {
     <form v-if="editable" class="grid gap-4" novalidate @submit.prevent="save" @input="edited">
       <CommonCard class="gap-3 px-5 py-4" role="group" aria-labelledby="sites-recipe-runtime">
         <h3 id="sites-recipe-runtime" class="text-text flex items-center gap-2 text-sm font-semibold">
-          <Cpu class="text-applet-sites size-4" aria-hidden="true" />
+          <Cpu class="text-text-3 size-4" aria-hidden="true" />
           {{ t('sites.recipe.runtime') }}
         </h3>
         <div class="grid gap-3 sm:grid-cols-3">
@@ -225,7 +225,7 @@ async function save(): Promise<void> {
 
       <CommonCard class="gap-3 px-5 py-4" role="group" aria-labelledby="sites-recipe-services">
         <h3 id="sites-recipe-services" class="text-text flex items-center gap-2 text-sm font-semibold">
-          <Container class="text-applet-sites size-4" aria-hidden="true" />
+          <Container class="text-text-3 size-4" aria-hidden="true" />
           {{ t('sites.recipe.services.title') }}
         </h3>
         <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">

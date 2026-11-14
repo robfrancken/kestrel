@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { reviewProxy } from '../browser/proxy';
 import { createBrowsers, type Browsers } from '../browser/service';
+import { createTestedAs } from '../tested-as';
 import { harness, type Harness } from './fakes';
 
 // Review Phase 3 plan §3.1.4 and review focus 1 and 2 (REVIEW-18): the core's review windows with the real proxy and a
@@ -85,6 +86,7 @@ beforeEach(async () => {
       capture: () => Promise.reject(new Error('not captured here')),
       overlay: ok,
       close: ok,
+      sync: ok,
     },
     startProxy: reviewProxy(
       gate,
@@ -97,7 +99,11 @@ beforeEach(async () => {
         },
       },
     ),
+    // These windows open URL targets: no site, so no personas to sign in as.
     siteUrl: () => Promise.resolve(null),
+    personas: () => Promise.resolve(null),
+    login: () => Promise.resolve(null),
+    testedAs: createTestedAs(),
     gate,
     emit: (_origin, change) => void emitted.push(change),
     newId: (() => {
@@ -126,7 +132,7 @@ async function openAt(url: string) {
     h.signal,
   );
   h.service.sessions.update(session.id, { target: { kind: 'url', url } });
-  const browser = await browsers.open(session.id, app);
+  const browser = await browsers.open({ sessionId: session.id }, app, h.signal);
   return { browser, proxy: opened.at(-1)! };
 }
 

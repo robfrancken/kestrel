@@ -1,12 +1,13 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
-// Safety cues and controls (WP 2.6, design language D3): the environment's top line, the untinted title bar, the
-// environment badge, the safe-mode status and its menu, and the dialog that confirms lowering the level.
+// Safety cues and controls (WP 2.6, design language D3): the environment's top line, the title bar (tinted red on
+// production only), the environment badge, the safe-mode status and its menu, and the dialog that confirms lowering
+// the level.
 
 export class Safety {
   /** The solid 2 px line across the top of the window, for production and staging only. */
   readonly hairline: Locator;
-  /** The title bar, which keeps its own surface: the line is the cue (UI design pass §1.1). */
+  /** The title bar: its own surface, except on production, where the whole bar is tinted red (#859). */
   readonly titleBar: Locator;
   readonly badge: Locator;
   readonly statusLabel: Locator;

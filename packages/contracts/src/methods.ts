@@ -14,13 +14,14 @@ import { CODE_METHODS } from './applets/code/methods';
 import { SITES_METHODS } from './applets/sites/methods';
 import { REVIEW_METHODS } from './applets/review/methods';
 import { DEPLOY_METHODS } from './applets/deploy/methods';
+import { MONITOR_METHODS } from './applets/monitor/methods';
 import { CAPTURE_METHODS } from './capture';
 import { MCP_METHODS } from './mcp';
 import { AI_METHODS } from './ai';
 import { PLUGINS_METHODS } from './plugins';
 import { SYNC_METHODS } from './sync';
 import { method, NoParams, VoidResult, type ParamsOf, type ResultOf } from './catalog';
-import { CloudToolStatusSchema, KubeContextSchema, KubeTargetSchema } from './cloud';
+import { CLOUD_TOOLS, CloudToolStatusSchema, KubeContextSchema, KubeTargetSchema } from './cloud';
 import {
   ConnectionConfigSchema,
   EnvironmentTagSchema,
@@ -37,6 +38,7 @@ import {
   TestResultSchema,
 } from './connections';
 import { DriverInfoSchema, EngineIdSchema, ObjectKindSchema } from './drivers';
+import { ConnectionFromEnvSchema, EnvPasswordSourceSchema } from './env-connection';
 import {
   DiffIdSchema,
   DiffOptionsSchema,
@@ -131,6 +133,13 @@ import { DraftSchema, WorkspaceStateSchema } from './workspace';
 // database 1.x work packages 10.x, and the suite principles and shell work packages 11.x (F1 = 11.1 … F4 = 11.4).
 
 const byId = z.object({ id: z.string() });
+/** A draft to save or test; B7 (2.72.0): its password from a site's `.env` instead, never both. */
+const withEnvPassword = z
+  .object({ draft: ConnectionDraftSchema, passwordFrom: EnvPasswordSourceSchema.optional() })
+  .refine(
+    ({ draft, passwordFrom }) => passwordFrom === undefined || draft.secrets?.dbPassword === undefined,
+    'A password from .env, or one typed: never both',
+  );
 const connection = { connectionId: z.string() };
 const project = { projectId: z.string() };
 const nullableDatabase = { database: z.string().nullable() };
@@ -201,7 +210,9 @@ export const CORE_METHODS = {
     '1.7',
   ),
   'connections.get': method(byId, ConnectionConfigSchema, '1.7'),
-  'connections.save': method(z.object({ draft: ConnectionDraftSchema }), ConnectionConfigSchema, '1.7'),
+  // B7 (2.72.0): `passwordFrom` takes the password from the site's `.env` the form was filled from, in the core, never
+  // with one in `draft.secrets` too. INVALID_INPUT `envChanged` when `.env` no longer holds it.
+  'connections.save': method(withEnvPassword, ConnectionConfigSchema, '1.7'),
   'connections.delete': method(byId, VoidResult, '1.7'),
   'connections.duplicate': method(byId, ConnectionConfigSchema, '1.7'),
   'connections.move': method(connectionMoves, VoidResult, '1.7'),
@@ -228,12 +239,20 @@ export const CORE_METHODS = {
     }),
     '1.7',
   ),
-  'connections.test': method(z.object({ draft: ConnectionDraftSchema }), TestResultSchema, '1.6'),
+  'connections.test': method(withEnvPassword, TestResultSchema, '1.6'),
+  // B7 (2.72.0; WP 13.23): the connection form filled from a site's `.env`, read in the core; nothing is saved.
+  // INVALID_INPUT with an ENV_CONNECTION_REASONS reason when it can't be.
+  'connections.fromEnv': method(
+    z.strictObject({ siteId: z.string().min(1).max(64) }),
+    ConnectionFromEnvSchema,
+    '13.23',
+  ),
   // WP 5.19 (2.45.0, 02 §5.av): the connection form's cloud pickers, from the user's own cloud tools. `kubeconfig` is a
   // path the user chose (granted for 'key'), or null for the default.
   'connections.cloud.tools': method(
     NoParams,
-    z.object({ tools: z.array(CloudToolStatusSchema).max(4) }),
+    // One per cloud tool (2.75.0: CLOUD_TOOLS.length, the Cloud SQL Auth Proxy among them).
+    z.object({ tools: z.array(CloudToolStatusSchema).max(CLOUD_TOOLS.length) }),
     '5.19',
   ),
   'connections.cloud.awsProfiles': method(
@@ -958,6 +977,8 @@ export const CORE_METHODS = {
   ...REVIEW_METHODS,
   // Deploy applet design §3.8.
   ...DEPLOY_METHODS,
+  // Monitor applet design §4.13 (WP 16.1).
+  ...MONITOR_METHODS,
   // Capture and snapshot design §8.2 and §16.2: the shared capture.* and snapshots.* namespaces.
   ...CAPTURE_METHODS,
   ...SNAPSHOTS_METHODS,

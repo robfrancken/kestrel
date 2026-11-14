@@ -15,6 +15,7 @@ import { errnoCode } from '#core/themes/util';
 import { writeAtomically } from '#core/util/atomic-write';
 import {
   checklistSource,
+  imageName,
   inline,
   postedUrl,
   quiet,
@@ -123,6 +124,7 @@ function target(session: ReviewSession): string {
   const { target } = session;
   if (target.kind === 'url') return inline(postedUrl(target.url));
   if (target.kind === 'site') return `its local branch site ${inline(target.branch)}`;
+  if (target.kind === 'image') return `the image ${inline(imageName(target))}`;
   return 'Not given';
 }
 

@@ -1,0 +1,13 @@
+#!/usr/bin/env php
+<?php
+
+// A stub of Laravel's artisan for server-lab's monitor app (test/env/README.md, "Lab server"): a root ending in /public
+// whose parent holds `artisan` is how the monitor recognises a Laravel app. It answers --version and runs nothing else.
+
+if (in_array('--version', $argv, true)) {
+    echo "Laravel Framework 8.0.0\n";
+    exit(0);
+}
+
+fwrite(STDERR, "This artisan is a test stub: it runs no commands.\n");
+exit(1);

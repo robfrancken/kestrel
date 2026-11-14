@@ -21,6 +21,8 @@ Needs [Multipass](https://canonical.com/multipass), bash, `ssh-keygen` and Node 
 
 `<exe>` is `executableName` from `packages/brand/brand.json`. If Multipass doesn't know an image yet, `multipass find` lists the ones it has.
 
+**A Rocky Linux 9 VM, for dnf** (server observability, item 6), is launched only when `SUITE_VM_ROCKY_IMAGE` names a Rocky Linux 9 GenericCloud image Multipass can launch: a URL, or a `file://` path to one you downloaded. It is `<exe>-vm-rocky9`, the same size, with release `rocky9` in `vms.json`. Its cloud-init (`cloud-init-rocky.yaml`) is the same without the `ubuntu` user, which Rocky's image doesn't have. `down` and `status` cover it whether or not the variable is set. `packages/core/test/vm/monitor-dnf.vm.test.ts` runs only when it is there: updates pinned to the NEVRA dnf offers, a newer build after the plan stopping the job, and a reboot planned while other areas still refuse the system.
+
 `up` gives both VMs the same cloud-init, rendered per run:
 
 - **root logs in with the run's test key** (`disable_root: false`), as on a fresh VPS;
@@ -148,3 +150,14 @@ Two things from that review stay open, for the maintainer:
 - **Phase 2's PHP install** fetches the ondrej PPA's key from Launchpad over https (`add-apt-repository`) instead of pinning it, as NodeSource's is. Decide whether to pin it.
 
 Until the tests have passed on 26.04, the docs call it a preview.
+
+### Monitor Phase 3
+
+`monitor.vm.test.ts` (MON-32–MON-34), a server's upkeep through the change-set engine, as the monitor applet reaches it through the core's server-changes seam, then through the monitor's own methods. It needs no provisioning: it adds a flat apt repository, `/srv/vm-upkeep`, with a `vm-upkeep-dummy` package (its one config file `/etc/vm-upkeep-dummy.conf`) in a `-security` suite, and removes it after. The last scenario reboots the VM.
+
+1. Updates by name: the plan pins `vm-upkeep-dummy=1.1`, the job installs exactly that, and a hand-edited config file stays.
+2. A newer version published and fetched after the plan: the job stops in `verify` with `changedSincePlan`, and nothing installs.
+3. A version that conflicts with an installed package: the plan refuses `updatesWouldRemove`.
+4. A restart of `cron.service` restarts it. `ssh.service` is refused (`unitNotRestartable`).
+5. Through the monitor's methods: a newer version of the dummy is planned and installed, and an updates check then finds nothing pending.
+6. Through the monitor's methods, a reboot is scheduled a minute out. While it is, the monitor plans nothing else and deploy's jobs refuse `serverLocked`. Cancel removes it, and a second cancel refuses `noRebootScheduled`. Applied again, `monitor.reboot.changed` follows the VM down and back to `done`, with the kernel the plan named and its watched services running, and no `rebootFailed` alert.

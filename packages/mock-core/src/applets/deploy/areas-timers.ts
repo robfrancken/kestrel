@@ -1,16 +1,20 @@
 import { brand } from '@suite/brand';
 import {
+  BACKUP_BEFORE_RESTORE_MAX,
   suiteError,
   type BackupChangeRequest,
   type BackupEngine,
   type HeartbeatChangeRequest,
+  type Server,
   type ServerBackup,
+  type ServerBackupDump,
+  type ServerChangeWarning,
   type ServerHeartbeat,
 } from '@suite/contracts';
 
 import { sha256Hex } from '#mock-core/runtime/hash';
 import type { MockState } from '#mock-core/runtime/state';
-import { command, fileOp, writeFiles, type Planned } from './change-ops';
+import { command, fileOp, linkedEnvironment, writeFiles, type Planned } from './change-ops';
 import { FAKE_DISK, type FakeMachine } from './machine';
 import { refusal } from './refusals';
 import { deployStore, type FakeBackup, type ServerTimers } from './store';
@@ -20,6 +24,9 @@ import type { Rendered } from './templates';
 // change set renders, and what applying them leaves on the fake Server. A dump runs as root by socket or peer
 // authentication, so no file holds a credential; a heartbeat pings as a throwaway user from a root-only file that
 // no change set shows. The heartbeat URLs live only in the store (deploy.heartbeats.setUrl), never in a change set.
+// 2.67.0 (WP 15.28): a SQLite backup copies its file with sqlite3's online backup, as the file's owner; a restore runs
+// a script of the backup's own that puts the app in maintenance mode, dumps the database as it is now into the
+// `before-restore` dumps, then loads the dump.
 
 const exe = brand.executableName;
 const UNITS = '/etc/systemd/system';
@@ -33,6 +40,7 @@ const heartbeatName = (slug: string) => `${exe}-heartbeat-${slug}`;
 /** A backup's files and folder, by its slug, as the core names them. */
 const backupPaths = (slug: string) => ({
   script: `${LIB}/backup-${slug}.sh`,
+  restore: `${LIB}/restore-${slug}.sh`,
   service: `${UNITS}/${backupName(slug)}.service`,
   timer: `${UNITS}/${backupName(slug)}.timer`,
   folder: `${BACKUPS}/${slug}`,
@@ -58,6 +66,27 @@ const onCalendar = (schedule: string): string =>
       ? 'daily'
       : `*-*-* ${schedule.slice('daily at '.length)}:00`;
 
+const extensionOf = (backup: Pick<FakeBackup, 'engine'>): string =>
+  backup.engine === 'sqlite' ? 'sqlite3.gz' : 'sql.gz';
+
+/** The commands that dump the database, gzipped, to `to` (a shell word): the timer's script and a restore's. */
+function dumpLines(backup: FakeBackup, to: string): string[] {
+  const file = backup.path ?? '';
+  if (backup.engine === 'sqlite')
+    return [
+      // As the core: the file's owner copies it into a folder of its own and writes the copy to stdout, so sqlite3 leaves
+      // no file of root's beside it, and root opens no file the owner can change (review of #868).
+      `runuser -u "$(stat -c %U -- '${file}')" -- bash -c 'd=$(mktemp -d) && sqlite3 -init /dev/null -- "$1" ".backup $d/copy" >/dev/null && cat -- "$d/copy"; s=$?; rm -rf -- "$d"; exit $s' _ '${file}' | gzip > ${to}`,
+    ];
+  return [
+    `${
+      backup.engine === 'postgresql'
+        ? `runuser -u postgres -- pg_dump --no-owner -- '${backup.database}'`
+        : `mysqldump --single-transaction --routines -- '${backup.database}'`
+    } | gzip > ${to}`,
+  ];
+}
+
 /** The backup's script, service and timer, in the order the core writes them. */
 function backupFiles(slug: string, backup: FakeBackup, heartbeat: string | null): Rendered[] {
   const paths = backupPaths(slug);
@@ -81,7 +110,8 @@ function backupFiles(slug: string, backup: FakeBackup, heartbeat: string | null)
     'ProtectSystem=strict',
     'ProtectHome=yes',
     'NoNewPrivileges=yes',
-    `ReadWritePaths=${paths.folder}`,
+    // sqlite3 writes beside a file in WAL mode, even to read it.
+    `ReadWritePaths=${paths.folder}${backup.path === null ? '' : ` ${backup.path.slice(0, backup.path.lastIndexOf('/'))}`}`,
     '',
   ].join('\n');
   const timer = [
@@ -97,19 +127,16 @@ function backupFiles(slug: string, backup: FakeBackup, heartbeat: string | null)
     'WantedBy=timers.target',
     '',
   ].join('\n');
-  const dump =
-    backup.engine === 'postgresql'
-      ? `runuser -u postgres -- pg_dump --no-owner -- '${backup.database}'`
-      : `mysqldump --single-transaction --routines -- '${backup.database}'`;
+  const extension = extensionOf(backup);
   const script = [
     '#!/usr/bin/env bash',
     'set -Eeuo pipefail',
     'umask 077',
     `folder='${paths.folder}'`,
-    `name="${backup.database}-$(date -u +%Y%m%d-%H%M%S).sql.gz"`,
-    `${dump} | gzip > "$folder/.partial-$name"`,
+    `name="${backup.database}-$(date -u +%Y%m%d-%H%M%S).${extension}"`,
+    ...dumpLines(backup, '"$folder/.partial-$name"'),
     'mv -- "$folder/.partial-$name" "$folder/$name"',
-    `find "$folder" -maxdepth 1 -name '${backup.database}-*.sql.gz' -printf '%T@ %p\\n' | sort -rn | tail -n +${backup.keep + 1} | cut -d' ' -f2- | xargs -r rm --`,
+    `find "$folder" -maxdepth 1 -name '${backup.database}-*.${extension}' -printf '%T@ %p\\n' | sort -rn | tail -n +${backup.keep + 1} | cut -d' ' -f2- | xargs -r rm --`,
     '',
   ].join('\n');
   return [
@@ -182,11 +209,22 @@ const ENGINES: Record<BackupEngine, { name: string; tool: string }> = {
   mysql: { name: 'MySQL', tool: 'mysqldump' },
   mariadb: { name: 'MariaDB', tool: 'mariadb-dump' },
   postgresql: { name: 'PostgreSQL', tool: 'pg_dump' },
+  sqlite: { name: 'SQLite', tool: 'sqlite3' },
 };
 
-/** As the core's checks: the engine is installed and running, has its dump tool, and its admin logs in by socket. */
-function engineReady(machine: FakeMachine, engine: BackupEngine): void {
+/**
+ * As the core's checks: the engine is installed and running, has its dump tool, and its admin logs in by socket. A
+ * SQLite backup needs sqlite3 and its file: the mock's has none under a folder named `missing`.
+ */
+function engineReady(machine: FakeMachine, engine: BackupEngine, path: string | null): void {
   const { name, tool } = ENGINES[engine];
+  if (engine === 'sqlite') {
+    if (machine.backupHost.noDumpTool.has(engine))
+      throw refusal('INVALID_INPUT', 'toolMissing', `${tool} isn’t installed on this server`);
+    if (path === null || path.includes('/missing/'))
+      throw refusal('INVALID_INPUT', 'backupFileMissing', `${path ?? 'The file'} isn’t on this server`);
+    return;
+  }
   const service = machine.services.find((s) => s.id === engine);
   if (!service?.installed)
     throw refusal('INVALID_INPUT', 'toolMissing', `${name} isn’t installed on this server`);
@@ -217,17 +255,17 @@ function foldersSafe(machine: FakeMachine, folders: readonly string[], purge: bo
 
 export async function planBackup(
   mock: MockState,
-  serverId: string,
+  server: Server,
   machine: FakeMachine,
   request: BackupChangeRequest,
 ): Promise<Planned> {
-  const timers = timersOf(mock, serverId);
+  const timers = timersOf(mock, server.id);
   const { slug } = request;
   const paths = backupPaths(slug);
   const timer = `${backupName(slug)}.timer`;
   const heartbeatAfter = [...timers.heartbeats].find(([, h]) => h.after === slug)?.[0] ?? null;
   if (request.action === 'install') {
-    engineReady(machine, request.engine);
+    engineReady(machine, request.engine, request.path ?? null);
     // The mock's engines hold the databases a test names, but not `missing`.
     if (request.database === 'missing')
       throw refusal(
@@ -238,10 +276,12 @@ export async function planBackup(
     const backup: FakeBackup = {
       engine: request.engine,
       database: request.database,
+      path: request.path ?? null,
       schedule: request.schedule,
       keep: request.keep,
       lastRun: timers.backups.get(slug)?.lastRun ?? null,
       dumps: timers.backups.get(slug)?.dumps ?? timers.kept.get(slug) ?? [],
+      beforeRestore: timers.backups.get(slug)?.beforeRestore ?? [],
     };
     foldersSafe(machine, [LIB, BACKUPS, paths.folder], false);
     const files = backupFiles(slug, backup, heartbeatAfter);
@@ -268,6 +308,10 @@ export async function planBackup(
     };
   }
   const backup = timers.backups.get(slug);
+  if (request.action === 'restore') {
+    if (!backup) throw notFound('backup', slug);
+    return planRestore(mock, server, machine, slug, backup, request);
+  }
   const purge = request.action === 'remove' && request.purge;
   if (purge) foldersSafe(machine, [BACKUPS, paths.folder], true);
   // A plain remove kept the dumps (as the core since #403): the purge is their folder alone.
@@ -290,13 +334,9 @@ export async function planBackup(
       warnings: diskLow(backup) ? ['backupDiskLow'] : [],
       serverReaches: [],
       effect: () => {
-        const at = mock.iso();
-        const stamp = at.replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
-        backup.dumps = [
-          { name: `${backup.database}-${stamp}.sql.gz`, bytes: 48_213_504, at },
-          ...backup.dumps,
-        ].slice(0, backup.keep);
-        backup.lastRun = { at, ok: true };
+        const dump = newDump(mock, backup, 48_213_504);
+        backup.dumps = [dump, ...backup.dumps].slice(0, backup.keep);
+        backup.lastRun = { at: dump.at, ok: true };
       },
     };
   const files = backupFiles(slug, backup, null).map((file) => ({ path: file.path, remove: true as const }));
@@ -317,6 +357,119 @@ export async function planBackup(
       timers.backups.delete(slug);
       if (request.purge) timers.kept.delete(slug);
       else timers.kept.set(slug, backup.dumps);
+    },
+  };
+}
+
+/** A dump the fake Server writes now: the database's name, the UTC time, and the engine's extension. */
+function newDump(mock: MockState, backup: FakeBackup, bytes: number): ServerBackupDump {
+  const at = mock.iso();
+  const stamp = at.replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+  return { name: `${backup.database}-${stamp}.${extensionOf(backup)}`, bytes, at };
+}
+
+/** One of the backup's dumps: its own, or (`beforeRestore`) one a restore took first. */
+export function dumpOf(
+  backup: FakeBackup,
+  name: string,
+  beforeRestore: boolean,
+  server: Pick<Server, 'name'>,
+): ServerBackupDump {
+  const dump = (beforeRestore ? backup.beforeRestore : backup.dumps).find((found) => found.name === name);
+  if (!dump) throw refusal('NOT_FOUND', 'backupDumpMissing', `${name} isn’t on ${server.name}`);
+  return dump;
+}
+
+/** The commands that load a dump into the database, after emptying it, for the restore script. */
+function loadOf(backup: FakeBackup): string[] {
+  const db = backup.database;
+  switch (backup.engine) {
+    case 'sqlite':
+      return [
+        `gunzip -c -- "$1" | runuser -u "$(stat -c %U -- '${backup.path ?? ''}')" -- bash -c 'd=$(mktemp -d) && cat >"$d/copy" && sqlite3 -init /dev/null -- "$1" ".restore $d/copy"; s=$?; rm -rf -- "$d"; exit $s' _ '${backup.path ?? ''}'`,
+      ];
+    case 'postgresql':
+      return [
+        `runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -c 'DROP DATABASE IF EXISTS "${db}" WITH (FORCE)' -c 'CREATE DATABASE "${db}" OWNER "${db}"'`,
+        `gunzip -c -- "$1" | runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 --single-transaction -d '${db}'`,
+      ];
+    default:
+      return [
+        `mysql --no-defaults -e 'DROP DATABASE IF EXISTS \`${db}\`; CREATE DATABASE \`${db}\`'`,
+        `gunzip -c -- "$1" | mysql --no-defaults -- '${db}'`,
+      ];
+  }
+}
+
+/**
+ * As the core (2.67.0): the dump must be on the Server, and none of the backup's newer than it unless the user said to
+ * restore it anyway; the environment's app shows Laravel's maintenance page while the script runs, which first dumps
+ * the database as it is now into `before-restore`, and loads that back if the restore fails. A Project environment
+ * whose deploy path ends in `-static` has no artisan in the mock.
+ */
+async function planRestore(
+  mock: MockState,
+  server: Server,
+  machine: FakeMachine,
+  slug: string,
+  backup: FakeBackup,
+  request: Extract<BackupChangeRequest, { action: 'restore' }>,
+): Promise<Planned> {
+  const dump = dumpOf(backup, request.dump, request.beforeRestore, server);
+  const newer = [...backup.dumps, ...backup.beforeRestore].some((found) => found.at > dump.at);
+  if (newer && !request.olderAnyway)
+    throw refusal(
+      'INVALID_INPUT',
+      'restoreNewerDumps',
+      `${slug} has a newer dump than ${dump.name}: restoring it loses that one’s changes too`,
+    );
+  const env = linkedEnvironment(mock, server, request);
+  if (env.settings.path.endsWith('-static'))
+    throw refusal(
+      'INVALID_INPUT',
+      'restoreNeedsLaravel',
+      `${env.settings.path} has no artisan: its app can’t show a maintenance page while the restore runs`,
+    );
+  const paths = backupPaths(slug);
+  const app = `${env.settings.path}/current`;
+  const script = [
+    '#!/usr/bin/env bash',
+    `# Restores ${dump.name} into ${backup.database}, with ${env.projectId} · ${env.environmentKey} in maintenance mode`,
+    'set -Eeuo pipefail',
+    'umask 077',
+    `folder='${paths.folder}'`,
+    `dump="$folder/${request.beforeRestore ? 'before-restore/' : ''}${dump.name}"`,
+    `before="$folder/before-restore/${backup.database}-$(date -u +%Y%m%d-%H%M%S).${extensionOf(backup)}"`,
+    `artisan() { runuser -u deploy -- php '${app}/artisan' "$@"; }`,
+    'artisan down --retry=60',
+    'trap "artisan up" EXIT',
+    'install -d -m 0700 -- "$folder/before-restore"',
+    ...dumpLines(backup, '"$before.partial"'),
+    'mv -- "$before.partial" "$before"',
+    `load() {`,
+    ...loadOf(backup).map((line) => `  ${line}`),
+    '}',
+    // A load that fails puts back the database as it was.
+    'load "$dump" || { load "$before"; exit 1; }',
+    '',
+  ].join('\n');
+  const file: Rendered = { path: paths.restore, body: script, area: 'backup', mode: '0700' };
+  const warnings: ServerChangeWarning[] = [
+    'restoreLosesChanges',
+    ...(newer ? (['restoreOlderDump'] as const) : []),
+    'restoreAppDown',
+  ];
+  return {
+    operations: [await fileOp(machine, file, null), command(machine, 'other', paths.restore)],
+    riskClass: 'destructive',
+    warnings,
+    serverReaches: [],
+    effect: () => {
+      writeFiles(machine, [file], null);
+      backup.beforeRestore = [
+        newDump(mock, backup, backup.dumps[0]?.bytes ?? 1_048_576),
+        ...backup.beforeRestore,
+      ];
     },
   };
 }
@@ -358,7 +511,9 @@ export async function planHeartbeat(
       serverReaches: [`${new URL(url).host}:443`],
       effect: () => {
         writeFiles(machine, files, null);
-        timers.heartbeats.set(slug, { every, after });
+        // A replaced heartbeat keeps its last ping until it pings again.
+        const lastPing = timers.heartbeats.get(slug)?.lastPing;
+        timers.heartbeats.set(slug, { every, after, ...(lastPing === undefined ? {} : { lastPing }) });
       },
       // The URL this change set writes is the one the user saw it with (review of #394).
       bound: () =>
@@ -373,7 +528,10 @@ export async function planHeartbeat(
       riskClass: 'execute',
       warnings: [],
       serverReaches: url === undefined ? [] : [`${new URL(url).host}:443`],
-      effect: () => undefined,
+      // Send a test ping: the fake check answers, so it got through.
+      effect: () => {
+        heartbeat.lastPing = { at: mock.iso(), ok: true, fail: false };
+      },
     };
   const files = heartbeatFiles(slug, heartbeat.every, heartbeat.after).map((file) => ({
     path: file.path,
@@ -419,12 +577,14 @@ export function listBackups(mock: MockState, serverId: string): { backups: Serve
       slug,
       engine: backup.engine,
       database: backup.database,
+      path: backup.path,
       schedule: backup.schedule,
       keep: backup.keep,
       nextRunAt: nextRun(mock, backup.schedule),
       lastRun: backup.lastRun && { ...backup.lastRun },
       heartbeat: [...timers.heartbeats].find(([, h]) => h.after === slug)?.[0] ?? null,
       dumps: backup.dumps.map((dump) => ({ ...dump })),
+      beforeRestore: backup.beforeRestore.slice(0, BACKUP_BEFORE_RESTORE_MAX).map((dump) => ({ ...dump })),
     })),
   };
 }
@@ -450,6 +610,7 @@ export function listHeartbeats(mock: MockState, serverId: string): { heartbeats:
         every: (heartbeat?.every ?? null) as ServerHeartbeat['every'],
         after: heartbeat?.after ?? null,
         installed: heartbeat !== undefined,
+        ...(heartbeat?.lastPing === undefined ? {} : { lastPing: { ...heartbeat.lastPing } }),
       };
     }),
   };
@@ -479,13 +640,20 @@ export function seedTimers(mock: MockState, serverId: string, machine: FakeMachi
   const backup: FakeBackup = {
     engine: 'mysql',
     database: 'shop',
+    path: null,
     schedule: 'daily at 03:15',
     keep: 7,
     lastRun: { at: dumps[0]!.at, ok: true },
     dumps,
+    beforeRestore: [],
   };
   timers.backups.set('shop', backup);
-  timers.heartbeats.set('shop', { every: null, after: 'shop' });
+  // It pinged after the backup's last run.
+  timers.heartbeats.set('shop', {
+    every: null,
+    after: 'shop',
+    lastPing: { at: dumps[0]!.at, ok: true, fail: false },
+  });
   deployStore(mock).heartbeatUrls.set(
     urlKey(serverId, 'shop'),
     'https://ping.example.com/0f3c5d7e-1b2a-4c3d-9e8f-7a6b5c4d3e2f',

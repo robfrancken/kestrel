@@ -2,8 +2,15 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { brand } from '@suite/brand';
-import { ProjectFileSchema, suiteError, type ProjectEnvironment, type ProjectFile } from '@suite/contracts';
+import {
+  ProjectFileSchema,
+  suiteError,
+  type Project,
+  type ProjectEnvironment,
+  type ProjectFile,
+} from '@suite/contracts';
 
+import type { AppStore } from '../store/types';
 import { writeAtomically } from '../util/atomic-write';
 import { ensureFolderInside, resolveInside } from '../util/inside-root';
 import { jsonErrorOffset } from '../util/json-error';
@@ -75,6 +82,26 @@ async function readInside(rootPath: string): Promise<ReadResult | { state: 'outs
 export async function readProjectFile(rootPath: string): Promise<ReadResult> {
   const read = await readInside(rootPath);
   return read.state === 'outside' ? { state: 'invalid', message: OUTSIDE, line: null } : read;
+}
+
+/**
+ * An applet's key in the project file as the core sees it now (unparsed; the applet checks it against its schema): the
+ * file in the Project folder, or the last valid copy the core keeps while the file is invalid or the folder is gone.
+ * Undefined when the file has no such key, or there is no file.
+ */
+export async function projectSection(
+  store: Pick<AppStore, 'projects'>,
+  project: Pick<Project, 'id' | 'rootPath' | 'missing'>,
+  key: string,
+): Promise<unknown> {
+  const file = project.missing ? null : await readProjectFile(project.rootPath);
+  const source =
+    file?.state === 'ok'
+      ? file.file
+      : file === null || file.state === 'invalid'
+        ? (store.projects.get(project.id)?.data.lastGoodFile ?? null)
+        : null;
+  return (source as Record<string, unknown> | null)?.[key];
 }
 
 /** Validates `updated` as a project file and writes it atomically, creating its folder. */

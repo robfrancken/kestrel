@@ -1,20 +1,6 @@
 <script setup lang="ts">
 import type { Site, SiteServicePort } from '@suite/contracts';
-import {
-  CircleAlert,
-  Container,
-  Database,
-  Layers,
-  Mail,
-  Play,
-  Plus,
-  ScrollText,
-  Search,
-  Server,
-  Square,
-  X,
-  type LucideIcon,
-} from '@lucide/vue';
+import { CircleAlert, Container, Play, Plus, ScrollText, Server, Square, X } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
@@ -26,30 +12,22 @@ import {
   CommonDialogFooter,
   CommonDialogHeader,
   CommonDialogTitle,
-  CommonIconTile,
-  type CommonStatusTone,
 } from '@suite/ui-kit';
 import { computed, onBeforeUnmount, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { nativeTone, siteNativeName } from '../composables/native';
-import {
-  canAddServices,
-  isUp,
-  serviceKind,
-  serviceTone,
-  startable,
-  type ServiceKind,
-} from '../composables/services';
+import { canAddServices, isUp, serviceTone, startable } from '../composables/services';
 import { useNativeStore } from '../stores/native';
 import { useServicesStore } from '../stores/services';
 import AddServicesDialog from './AddServicesDialog.vue';
 
 // The Services tab (local sites design §8, §11.1, SITES-12; UI design pass v2, board OutServices): the container
-// runtime and where the services come from, Start all, then a grid of cards: each service with its tile, state badge,
+// runtime and where the services come from, Start all, then a grid of cards: each service with its state badge,
 // image and port chips, and its logs and Start or Stop in a footer; the native instances its .env points at (Phase 3
 // plan §3.3); and Add services as a dashed card for a site whose project has no compose file. Container output is untrusted
-// text: it renders as text, never HTML.
+// text: it renders as text, never HTML. #886's follow-up (2.80.0): a generated web UI the user's edits left outside the
+// router gets a warning that says what that means, and how to fix it.
 const props = defineProps<{ site: Site }>();
 const { t } = useI18n();
 const store = useServicesStore();
@@ -66,14 +44,6 @@ const listed = computed(() => (store.siteId === props.site.id ? store.services :
 const ready = computed(() => listed.value?.runtime.state === 'ready');
 const toStart = computed(() => (listed.value ? startable(listed.value) : []));
 const adding = shallowRef(false);
-/** Each kind of service's tile: its icon and colour. */
-const KIND: Readonly<Record<ServiceKind, { icon: LucideIcon; tone: CommonStatusTone }>> = {
-  database: { icon: Database, tone: 'warning' },
-  cache: { icon: Layers, tone: 'danger' },
-  mail: { icon: Mail, tone: 'info' },
-  search: { icon: Search, tone: 'info' },
-  other: { icon: Container, tone: 'neutral' },
-};
 // Why the buttons are off (UI clarity, pass 2): their tooltip says so.
 const why = computed(() => (store.busy ? t('sites.why.busy') : undefined));
 
@@ -88,6 +58,10 @@ const sourceText = computed(() => {
   const source = listed.value?.source;
   return source ? t(`sites.services.sourceKind.${source.kind}`, { file: source.file ?? '' }) : '';
 });
+
+/** A generated web UI's name: Mailpit's, or the S3 storage console. */
+const uiName = (service: string): string =>
+  service === 'mailpit' || service === 's3' ? t(`sites.services.exposedUi.${service}`) : service;
 
 const portText = (port: SiteServicePort): string =>
   t('sites.services.port', {
@@ -128,6 +102,16 @@ const portText = (port: SiteServicePort): string =>
               })
             }}
           </p>
+          <p
+            v-for="ui in listed.exposedUis"
+            :key="ui.service"
+            role="note"
+            class="text-warning flex items-start gap-2"
+            :data-testid="`sites.services.exposedUi.${ui.service}`"
+          >
+            <CircleAlert class="mt-px size-3.5 shrink-0" aria-hidden="true" />
+            {{ t('sites.services.exposedUi.text', { name: uiName(ui.service), port: ui.port }) }}
+          </p>
         </template>
       </div>
 
@@ -156,9 +140,6 @@ const portText = (port: SiteServicePort): string =>
           :data-testid="`sites.services.${service.name}`"
         >
           <div class="flex items-center gap-3">
-            <CommonIconTile :size="36" :tone="KIND[serviceKind(service.image ?? service.name)].tone"
-              ><component :is="KIND[serviceKind(service.image ?? service.name)].icon" aria-hidden="true"
-            /></CommonIconTile>
             <span class="text-text min-w-0 flex-1 truncate font-mono font-semibold">{{ service.name }}</span>
             <CommonBadge :tone="serviceTone(service)">{{
               t(`sites.services.state.${service.health === 'unhealthy' ? 'unhealthy' : service.state}`)
@@ -209,9 +190,6 @@ const portText = (port: SiteServicePort): string =>
           :data-testid="`sites.services.native.${service.id}`"
         >
           <div class="flex items-center gap-3">
-            <CommonIconTile :size="36" :tone="KIND[serviceKind(service.kind)].tone"
-              ><component :is="KIND[serviceKind(service.kind)].icon" aria-hidden="true"
-            /></CommonIconTile>
             <span class="text-text min-w-0 flex-1 truncate font-semibold">{{
               siteNativeName(t, service)
             }}</span>

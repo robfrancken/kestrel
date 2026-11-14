@@ -11,16 +11,16 @@ import type { SshSession } from '@suite/ssh';
 import type { Protection } from '#core/runtime/protection';
 import type { OriginPort } from '#core/services';
 import { refusal } from './refusals';
+import { framedLines } from '#core/servers/frame';
 import {
   assign,
   bashCommand,
-  framedLines,
   libraryScript,
   newMarker,
   runRemote,
   withSession,
   withSignal,
-} from './remote';
+} from '#core/servers/remote';
 import { deployKeyFile, deployKeySsh, deployMetaDir } from './runner/layout';
 import { REPO_KEY_LIBRARY } from './runner/script';
 import type { UsableTarget } from './targets';

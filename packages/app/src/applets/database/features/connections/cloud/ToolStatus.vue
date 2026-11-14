@@ -26,6 +26,7 @@ const INSTALL: Record<CloudTool, string> = {
     'https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html',
   kubectl: 'https://kubernetes.io/docs/tasks/tools/',
   az: 'https://learn.microsoft.com/cli/azure/install-azure-cli',
+  cloudSqlProxy: 'https://cloud.google.com/sql/docs/postgres/connect-auth-proxy#install',
 };
 /** The oldest Session Manager plugin that reads the session from its environment rather than its arguments. */
 const PLUGIN_ENV_VERSION = '1.2.536.0';
@@ -61,7 +62,7 @@ function describe(tool: CloudTool, status: CloudToolStatus): string {
 const install = (tool: CloudTool): void =>
   void ctx.platform.openExternal(INSTALL[tool]).catch(() => undefined);
 const openSettings = (): void =>
-  void ctx.commands.execute('settings.open', { section: 'connections' }).catch(() => undefined);
+  void ctx.commands.execute('settings.open', { section: 'cloudTools' }).catch(() => undefined);
 </script>
 
 <template>

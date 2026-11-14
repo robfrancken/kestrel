@@ -22,7 +22,7 @@ import {
   which,
   type ToolFileSystem,
 } from '#core/util/which';
-import type { CloudPhase } from './errors';
+import { TOOL_SETTINGS, type CloudPhase } from './errors';
 import { cloudToolOnce } from './one-shot';
 
 export type { ToolFileSystem };
@@ -45,7 +45,8 @@ type CloudToolSetting =
   | 'connections.awsCliPath'
   | 'connections.ssmPluginPath'
   | 'connections.kubectlPath'
-  | 'connections.azCliPath';
+  | 'connections.azCliPath'
+  | 'connections.cloudSqlProxyPath';
 
 export interface CloudToolSearch {
   settings: Pick<Settings, CloudToolSetting>;
@@ -61,7 +62,7 @@ interface ToolInfo {
   /** The bare name, which is also the approval's name. */
   binary: string;
   setting: CloudToolSetting;
-  use: Extract<ProgramUse['use'], 'awsCli' | 'ssmPlugin' | 'kubectl' | 'azCli'>;
+  use: Extract<ProgramUse['use'], 'awsCli' | 'ssmPlugin' | 'kubectl' | 'azCli' | 'cloudSqlProxy'>;
   /** How messages name it, and what to install. */
   label: string;
   install: string;
@@ -140,11 +141,21 @@ const TOOLS: Record<CloudTool, ToolInfo> = {
     versionArgs: ['version', '--output=json'],
     version: jsonVersion((json) => json['azure-cli']),
   },
+  // B10 (2.75.0): Google's Cloud SQL Auth Proxy, version 2 (`cloud-sql-proxy version 2.14.1+linux.amd64`).
+  cloudSqlProxy: {
+    binary: 'cloud-sql-proxy',
+    setting: 'connections.cloudSqlProxyPath',
+    use: 'cloudSqlProxy',
+    label: 'The Cloud SQL Auth Proxy',
+    install: 'the Cloud SQL Auth Proxy (version 2)',
+    folders: () => [],
+    versionArgs: ['--version'],
+    version: (stdout) => /version (\d+\.\d+\.\d+)/.exec(stdout)?.[1] ?? null,
+  },
 };
 
 /** The Azure CLI's module, run by its own interpreter: isolated (-I), no .pyc writes (-B), as a module (-m). */
 const AZ_PREFIX = ['-IBm', 'azure.cli'];
-const SETTINGS_PAGE = 'Settings → Connections';
 /** The first Session Manager plugin that takes the StartSession response in its environment, not argv (§3.2, Q13). */
 export const PLUGIN_ENV_VERSION = '1.2.536.0';
 const VERSION_TIMEOUT_MS = 5000;
@@ -255,7 +266,7 @@ const programUse = (found: CloudToolLaunch): ProgramUse => ({
 
 /** What to do about a missing tool. */
 function installHint(tool: CloudTool, platform: NodeJS.Platform): string {
-  const hint = `Install ${TOOLS[tool].install}, or set its path in ${SETTINGS_PAGE}.`;
+  const hint = `Install ${TOOLS[tool].install}, or set its path in ${TOOL_SETTINGS}.`;
   return tool === 'az' && platform === 'win32'
     ? withBrand(`${hint} {brand} runs the CLI's own python.exe, found two folders above its wbin\\az.cmd.`)
     : hint;
@@ -283,7 +294,7 @@ export async function ensureCloudTool(
       hint:
         refusal === null
           ? installHint(tool, ctx.search.platform)
-          : `${refusal} Fix its path in ${SETTINGS_PAGE}, or clear it to look on PATH.`,
+          : `${refusal} Fix its path in ${TOOL_SETTINGS}, or clear it to look on PATH.`,
       data: { phase: ctx.phase, tool },
     });
   }

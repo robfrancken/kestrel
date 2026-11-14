@@ -165,11 +165,12 @@ test(
     try {
       let running = await launchWith(appDir);
       let projectId = '';
+      let siteId = '';
       try {
         const core = reconnectingCoreClient(running.page);
         await needSitesCore(core);
         projectId = await seedProject(core, pathPicker(running.app, running.page), root);
-        const siteId = (await core.sites.create({ rootPath: root, projectId })).id;
+        siteId = (await core.sites.create({ rootPath: root, projectId })).id;
         await core.sites.start({ siteId });
         await expect
           .poll(async () => (await webProcess(core, siteId))?.state, { timeout: 30_000 })
@@ -192,8 +193,13 @@ test(
         await sites.show();
         await expect(sites.name).toHaveText('notes');
         await sites.expectState('Running');
-        await expect(sites.url).toHaveText(`http://127.0.0.1:${port}`);
         const core = reconnectingCoreClient(running.page);
+        // The same process, found again: its pid and port. The header shows the site's URL, the router's
+        // <slug>.localhost one while the router listens (§7.2), so the direct address is the core's directUrl.
+        expect(await webProcess(core, siteId)).toMatchObject({ state: 'running', pid, port });
+        const site = await core.sites.get({ siteId });
+        expect(site.directUrl).toBe(`http://127.0.0.1:${port}`);
+        await expect(sites.url).toHaveText(site.url ?? '');
         await core.settings.set({ key: 'sites.stopOnQuit', value: true });
         core.close();
       } finally {

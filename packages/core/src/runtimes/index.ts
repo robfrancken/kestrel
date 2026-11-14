@@ -25,10 +25,17 @@ export {
   type PhpSearch,
 } from './php';
 export {
+  personaLogin,
+  registerPersonaLogins,
+  registerSitePersonas,
   registerSiteTargets,
   registerSiteUrls,
   resolveSiteTarget,
   servingSiteUrl,
+  sitePersonas,
+  type PersonaLoginQuery,
+  type PersonaLoginResolver,
+  type SitePersonasResolver,
   type SiteTarget,
   type SiteTargetQuery,
   type SiteTargetResolver,

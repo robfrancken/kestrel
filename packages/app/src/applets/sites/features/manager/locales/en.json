@@ -22,7 +22,8 @@
       "tinker": "Tinker in the site",
       "showBranchRuns": "Show the branch site’s runs on the timeline",
       "openRequest": "Open a recorded request",
-      "compareEnvironment": "Compare a site with its server"
+      "compareEnvironment": "Compare a site with its server",
+      "runImage": "Run an image"
     },
     "whyNot": {
       "noSite": "Pick a site first",
@@ -39,7 +40,8 @@
       "openRequest": "the recorded request, in its site’s Requests tab",
       "compareEnvironment": "a comparison of the site with this environment’s server",
       "siteNotFound": "Site not found",
-      "siteNotFoundHint": "The link names a site that isn’t in its project’s environment on this computer. It may have been removed."
+      "siteNotFoundHint": "The link names a site that isn’t in its project’s environment on this computer. It may have been removed.",
+      "runImage": "Run the image {reference}"
     },
     "settings": {
       "title": "{applet.sites}",
@@ -140,7 +142,9 @@
         "only": "Also served by {tool}"
       },
       "more": "More for {name}",
-      "openFolder": "Open the folder"
+      "openFolder": "Open the folder",
+      "connectionFromEnv": "New {applet.database} connection from .env",
+      "runImage": "Run again"
     },
     "tabs": {
       "overview": "Overview",
@@ -342,7 +346,8 @@
       "pause": "Pause",
       "following": "Following live",
       "paused": "Paused: scroll to the end, or press Pause again, to follow",
-      "errorLine": "Error"
+      "errorLine": "Error",
+      "imageRunLog": "Image run"
     },
     "siteSettings": {
       "name": "Name",
@@ -747,7 +752,8 @@
         "postgres": "PostgreSQL",
         "redis": "Valkey (Redis)",
         "mailpit": "Mailpit",
-        "cloudflared": "cloudflared"
+        "cloudflared": "cloudflared",
+        "s3": "RustFS (S3 storage)"
       },
       "installed": "Installed",
       "download": "{size} from {host} · {licence}",
@@ -956,6 +962,11 @@
         "notNeeded": "Published ports stay on this computer (127.0.0.1).",
         "unsupported": "Compose {version} can’t keep published ports on this computer, so other computers on your network could reach them. Starting asks first."
       },
+      "exposedUi": {
+        "text": "{name} on 127.0.0.1:{port} isn’t behind {brand}’s router, because its compose file was changed by hand. Any web page you open could read and delete what it holds. To fix it, undo the changes, or delete the file and add the services again.",
+        "mailpit": "Mailpit’s web UI",
+        "s3": "The S3 storage console"
+      },
       "startAll": "Start all",
       "addServices": "Add services…",
       "state": {
@@ -975,7 +986,7 @@
       "logsOf": "Logs of {name}",
       "truncated": "Last lines only",
       "noLogs": "No output yet.",
-      "none": "This site has no compose file. Add services runs MySQL, Postgres, Redis or Mailpit from {brand}’s own compose file, with no passwords and ports on this computer only.",
+      "none": "This site has no compose file. Add services runs MySQL, Postgres, Redis, Mailpit or S3 storage from {brand}’s own compose file, with no passwords and ports on this computer only.",
       "lan": {
         "title": "Other computers could reach these ports",
         "description": "Compose {version} can’t keep them on this computer, so anyone on your network could connect while the services run.",
@@ -987,7 +998,8 @@
         "mysql": "MySQL 8.4",
         "postgres": "Postgres 18",
         "redis": "Redis 8",
-        "mailpit": "Mailpit (catches the mail the app sends)"
+        "mailpit": "Mailpit (catches the mail the app sends)",
+        "s3": "S3 storage (RustFS)"
       },
       "add": {
         "title": "Add services",
@@ -1006,7 +1018,10 @@
         "description": "{brand} doesn’t change your .env. Copy the lines and add them yourself.",
         "key": "{key}=",
         "copy": "Copy the lines",
-        "copied": ".env lines copied"
+        "copied": ".env lines copied",
+        "copyFailed": "Couldn’t copy the lines",
+        "masked": "••••••••",
+        "hidden": "Hidden: Copy puts it on the clipboard"
       },
       "native": {
         "title": "Native services",
@@ -1048,6 +1063,7 @@
       "stopConfirm": "Stop {name}",
       "openDatabase": "Open in database",
       "openMail": "Open mail",
+      "openConsole": "Open console",
       "unread": "No unread mail | {n} unread | {n} unread",
       "logs": "Logs",
       "logsOf": "Logs of {name}",
@@ -1057,7 +1073,8 @@
       "env": {
         "copy": "Copy .env lines",
         "copyOf": "Copy the .env lines for {name}",
-        "copied": ".env lines copied"
+        "copied": ".env lines copied",
+        "copyFailed": "Couldn’t copy the .env lines"
       },
       "remove": "Remove",
       "removeOf": "Remove {name}",
@@ -1071,6 +1088,39 @@
         "deleteData": "Remove and delete data",
         "why": {
           "typed": "Type {id} above first."
+        }
+      },
+      "buckets": {
+        "title": "Buckets",
+        "none": "No buckets yet.",
+        "made": "Made {date}",
+        "name": "New bucket",
+        "placeholder": "shop-uploads",
+        "create": "Create bucket",
+        "invalid": "3 to 63 lowercase letters, digits, dots and hyphens, a letter or digit at each end",
+        "empty": "Empty",
+        "emptyOf": "Empty {name}",
+        "remove": "Remove",
+        "removeOf": "Remove {name}",
+        "why": {
+          "name": "Type a name first"
+        },
+        "dialog": {
+          "emptyTitle": "Empty {name}?",
+          "emptyDescription": "Every object in it is deleted, each version too. This can’t be undone.",
+          "removeTitle": "Remove {name}?",
+          "removeDescription": "The bucket is deleted with everything in it. This can’t be undone.",
+          "typed": "Type {name} to go on",
+          "why": "Type {name} first",
+          "cancel": "Cancel",
+          "empty": "Empty bucket",
+          "remove": "Remove bucket"
+        },
+        "error": {
+          "list": "Couldn’t list the buckets",
+          "create": "Couldn’t create the bucket",
+          "empty": "Couldn’t empty the bucket",
+          "remove": "Couldn’t remove the bucket"
         }
       },
       "error": {
@@ -1451,6 +1501,57 @@
       "lerd": "Lerd",
       "ddev": "DDEV",
       "sail": "Sail"
+    },
+    "image": {
+      "title": "Run image {name}",
+      "description": "A pull request’s image, built by its CI and pulled by its digest. It runs in your container runtime, reachable on this computer only. Nothing runs until you press Run image.",
+      "planning": "Reading what the run would do…",
+      "changed": "The plan changed since you read it, so nothing ran. This is the plan now: read it, then run it again.",
+      "image": "Image",
+      "registry": "Pulled from",
+      "runtime": "Runs in",
+      "port": "Port",
+      "portValue": "{port}, on this computer only",
+      "health": "Ready when",
+      "healthPort": "Its port answers",
+      "url": "Address",
+      "env": "What goes into the container",
+      "runtimes": {
+        "docker": "Docker",
+        "podman": "Podman"
+      },
+      "warning": {
+        "secretsWithheld": "No secret goes into the container: only the values above. Your .env and your files stay out.",
+        "replacesDigest": "It replaces the image this site runs now ({digest}), and that image’s data.",
+        "noHealthPath": "The project file names no health path, so the run waits for the port to answer."
+      },
+      "step": {
+        "pull": "Pull the image by its digest",
+        "start": "Start the container",
+        "health": "Wait until it answers"
+      },
+      "state": {
+        "waiting": "Waiting",
+        "running": "Running",
+        "done": "Done",
+        "failed": "Failed"
+      },
+      "outcome": {
+        "ok": "The image runs at {url}.",
+        "failed": "The run stopped, and nothing of it answers.",
+        "cancelled": "The run was cancelled."
+      },
+      "run": "Run image",
+      "cancel": "Cancel run",
+      "close": "Close",
+      "showSite": "Show site",
+      "why": {
+        "planning": "Wait for the plan.",
+        "noPlan": "There is no plan to run."
+      },
+      "error": {
+        "cancel": "Couldn’t cancel the image run"
+      }
     }
   },
   "settings": {

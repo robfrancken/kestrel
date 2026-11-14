@@ -4,6 +4,7 @@ import {
   type BaseChecklists,
   type PreflightWarning,
   type ChecklistChoice,
+  type ExtraStep,
   type PullSummary,
   type RepoRef,
   type ReviewSession,
@@ -223,8 +224,16 @@ export function stepMark(step: Pick<ReviewStep, 'retest' | 'previous' | 'result'
 const isExtra = (step: Pick<ReviewStep, 'id' | 'addedByTester'>): boolean =>
   step.addedByTester && step.id.startsWith('added-');
 
-export const extraStepTitles = (steps: readonly ReviewStep[]): string[] =>
-  steps.filter(isExtra).map((step) => step.title);
+/**
+ * The tester's own steps as review.sessions.update takes them: a typed title, or (review Phase 3 plan §3.2.4) a
+ * suggestion they added, with its detail and mark, so editing the list never drops one.
+ */
+export const extraStepsOf = (steps: readonly ReviewStep[]): ExtraStep[] =>
+  steps
+    .filter(isExtra)
+    .map((step) =>
+      step.suggested ? { title: step.title, detail: step.detail, suggested: true as const } : step.title,
+    );
 
 /** The checklist a session started with, to start it over (Start over at <head>). */
 export function checklistChoiceOf(

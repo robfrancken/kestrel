@@ -9,7 +9,10 @@ function specFile(method: string): string {
   if (method.startsWith('sites.')) return `applets/sites/handlers/${sitesFile(method)}`;
   if (method.startsWith('review.')) return `applets/review/handlers/${reviewFile(method)}`;
   if (method.startsWith('deploy.')) return `applets/deploy/handlers/${deployFile(method)}`;
+  if (method.startsWith('monitor.')) return `applets/monitor/handlers/${monitorFile(method)}`;
   if (method.startsWith('connections.external.')) return 'connections.external.ts';
+  // B7 (2.71.0): a connection form filled from a site's `.env`.
+  if (method === 'connections.fromEnv') return 'connections.env.ts';
   // WP 5.19 (2.45.0): each picker's file belongs to the PR that implements it (tools, AWS, Kubernetes).
   if (method === 'connections.cloud.tools') return 'connections.cloud-tools.ts';
   if (method === 'connections.cloud.awsProfiles') return 'connections.cloud-aws.ts';
@@ -30,7 +33,7 @@ function codeFile(method: string): string {
   if (method === 'code.lint') return 'lint.ts';
   if (method.startsWith('code.queries.')) return 'queries.ts';
   if (method.startsWith('code.history.') || method === 'code.exportMarkdown') return 'history.ts';
-  return 'detect.ts'; // code.detect, code.classNames
+  return 'detect.ts'; // code.detect, code.classNames, code.runtimes
 }
 
 // Local sites design §4.1: the sites applet's handler files.
@@ -38,6 +41,7 @@ function sitesFile(method: string): string {
   if (['sites.start', 'sites.restart', 'sites.stop'].includes(method)) return 'run.ts';
   if (method.startsWith('sites.logs.')) return 'logs.ts';
   if (method.startsWith('sites.branches.')) return 'branches.ts';
+  if (method.startsWith('sites.images.')) return 'images.ts';
   if (method.startsWith('sites.recipe.')) return 'recipe.ts';
   if (method.startsWith('sites.services.')) return 'services.ts';
   // Phase 3 plan §6 (2.32.0)
@@ -63,7 +67,24 @@ function reviewFile(method: string): string {
   if (method.startsWith('review.evidence.')) return 'evidence.ts';
   if (method === 'review.preflight') return 'preflight.ts';
   if (method.startsWith('review.approvals.')) return 'approvals.ts';
+  if (method.startsWith('review.steps.')) return 'steps.ts';
+  if (method.startsWith('review.images.')) return 'images.ts';
   return 'submit.ts';
+}
+
+// Monitor applet design §4.13 (WP 16.1): a file per sub-namespace; alerts.ts holds the rules' switches too. Phase 2
+// (WP 16.9, 2.59.0): a file per building WP, 16.10's scans.ts, 16.11's vulns.ts, 16.12's eol.ts and 16.13's
+// hardening.ts. Phase 3 (WP 16.17, 2.61.0): reboot.ts and restart.ts, and watcher.ts with the channels.
+const MONITOR_FILES: Record<string, string> = {
+  rules: 'alerts.ts',
+  inventory: 'scans.ts',
+  feeds: 'vulns.ts',
+  certificates: 'hardening.ts',
+  channels: 'watcher.ts',
+};
+function monitorFile(method: string): string {
+  const ns = method.split('.')[1] ?? '';
+  return MONITOR_FILES[ns] ?? `${ns}.ts`;
 }
 
 // Deploy applet design §3.8 and deploy Phase 2 plan §5: the deploy applet's handler files.
@@ -92,8 +113,8 @@ describe('handler discovery', () => {
     for (const method of methods) expect(handlers.get(method)?.file, method).toBe(specFile(method));
   });
 
-  it("finds the 23 handler files of spec 02 §6.4, the 2 of suite integration design §4, themes.ts, the code applet's 7, the 3 of suite principles §3–§7, sqlFiles.ts (database 1.x §6.2), WP 4.1's 4 stubs, the sites applet's 11, accounts.ts, the review applet's 13 (findings.ts, 2.35.0), the deploy applet's 15 (6 of them deploy Phase 4's, 2.36.0), WP 5.13's snippets.ts, WP 5.8's diagram.ts, WP 5.15's chart.ts, capture.ts and snapshots.ts (2.34.0), mcp.ts (WP 5.18, 2.39.0), ai.ts (WPs 5.16 and 5.17, 2.42.0), WP 5.19's 3 cloud files (2.45.0) and sync.ts (WP 5.20, 2.47.0) and plugins.ts (WP 5.2, 2.48.0)", () => {
-    expect(new Set([...handlers.values()].map((h) => h.file)).size).toBe(93);
+  it("finds the 23 handler files of spec 02 §6.4, the 2 of suite integration design §4, themes.ts, the code applet's 7, the 3 of suite principles §3–§7, sqlFiles.ts (database 1.x §6.2), WP 4.1's 4 stubs, the sites applet's 12 (images.ts, 2.73.0), accounts.ts, the review applet's 15 (findings.ts, 2.35.0; steps.ts, 2.71.0; images.ts, 2.74.0), the deploy applet's 15 (6 of them deploy Phase 4's, 2.36.0), WP 5.13's snippets.ts, WP 5.8's diagram.ts, WP 5.15's chart.ts, capture.ts and snapshots.ts (2.34.0), mcp.ts (WP 5.18, 2.39.0), ai.ts (WPs 5.16 and 5.17, 2.42.0), WP 5.19's 3 cloud files (2.45.0) and sync.ts (WP 5.20, 2.47.0) and plugins.ts (WP 5.2, 2.48.0), and the monitor applet's 15 (WPs 16.1, 16.9 and 16.17, 2.58.0, 2.59.0 and 2.61.0, and sites.ts, 2.64.0), and connections.env.ts (B7, 2.72.0)", () => {
+    expect(new Set([...handlers.values()].map((h) => h.file)).size).toBe(112);
   });
 
   it('throws when two files register the same method, naming both', () => {
@@ -110,12 +131,12 @@ describe('handler discovery', () => {
     expect(() => collectHandlers({ './y.ts': {} })).toThrow(/y\.ts has no default export/);
   });
 
-  it('finds applet handler files only for the code, sites, review and deploy applets: the database applet is grandfathered in src/handlers/', () => {
+  it('finds applet handler files only for the code, sites, review, deploy and monitor applets: the database applet is grandfathered in src/handlers/', () => {
     const applets = Object.keys(loadHandlerModules()).filter((path) => !path.startsWith('../handlers/'));
     expect(
-      applets.every((path) => /^\.\.\/applets\/(?:code|sites|review|deploy)\/handlers\//.test(path)),
+      applets.every((path) => /^\.\.\/applets\/(?:code|sites|review|deploy|monitor)\/handlers\//.test(path)),
     ).toBe(true);
-    expect(applets).toHaveLength(46);
+    expect(applets).toHaveLength(64);
   });
 
   it('accepts an applet folder registering its own namespace, and names the file with its applet', () => {

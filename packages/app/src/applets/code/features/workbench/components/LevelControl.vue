@@ -7,6 +7,7 @@ import {
   CommonPopoverContent,
   CommonPopoverTrigger,
   CommonSegmented,
+  type CommonStatusTone,
 } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -47,8 +48,9 @@ function choose(value: string): void {
 const options = computed(() =>
   ORDER.filter((value) => props.levels.includes(value)).map((value) => {
     const tag = props.isProtected && value === 'write' ? props.environment?.tag : undefined;
-    const tone = tag === 'production' ? 'danger' : tag === 'staging' ? 'warning' : undefined;
-    return { value, label: t(`code.level.short.${value}`), ...(tone ? { tone } : {}) } as const;
+    const tone: CommonStatusTone | undefined =
+      tag === 'production' ? 'danger' : tag === 'staging' ? 'warning' : undefined;
+    return { value, label: t(`code.level.short.${value}`), ...(tone ? { tone } : {}) };
   }),
 );
 </script>

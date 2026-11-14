@@ -46,6 +46,17 @@ export interface ServersService {
     applet?: string,
     login?: ServerLogin,
   ): Promise<SshSession>;
+  /**
+   * A session that ends at the Server's jump host `hop` (0 is the first), signed in as that hop's own login with its
+   * own secrets (2.69.0: push-to-deploy writes a jump host's line there). INVALID_INPUT for a hop the route hasn't.
+   */
+  openHop(
+    serverId: string,
+    hop: number,
+    origin: OriginPort,
+    signal?: AbortSignal,
+    applet?: string,
+  ): Promise<SshSession>;
 }
 
 export interface ServersDeps {
@@ -83,12 +94,14 @@ export function createServersService(deps: ServersDeps): ServersService {
   const changed = (serverId: string, reason: 'created' | 'updated' | 'removed') =>
     events.broadcast('servers.changed', { serverId, reason });
 
-  const open = async (
+  /** A session along the Server's route, up to its hop `end` (the Server itself by default). */
+  const connect = async (
     serverId: string,
     origin: OriginPort,
-    signal?: AbortSignal,
-    applet = 'shell',
-    login?: ServerLogin,
+    signal: AbortSignal | undefined,
+    applet: string,
+    login: ServerLogin | undefined,
+    end?: number,
   ): Promise<SshSession> => {
     const record = get(serverId);
     if (login !== undefined && (record.auth === 'password' || record.auth === 'keyboardInteractive'))
@@ -97,8 +110,13 @@ export function createServersService(deps: ServersDeps): ServersService {
         `${record.name} logs in with a password, so it can't log in as ${login.user} with a key`,
       );
     const server = login === undefined ? record : { ...record, user: login.user };
+    const route = serverHops(server);
+    // The secrets stay named by each hop's place on the whole route, wherever this session ends.
+    const target = route.length - 1;
     // ROB-121: a key the user never chose is refused here, before @suite/ssh could read it.
-    const hops = await ssh.resolveHops(await requireHopKeys(serverHops(server), savedGrants));
+    const hops = await ssh.resolveHops(
+      await requireHopKeys(route.slice(0, (end ?? target) + 1), savedGrants),
+    );
     // The Server's rule (its resolved first hop), replaced on each connect and revoked when it changes or goes.
     const grant = standingGrant(egress, serverOwner(serverId), applet);
     const last = hops.length - 1;
@@ -120,11 +138,29 @@ export function createServersService(deps: ServersDeps): ServersService {
         getSecret: (hop, kind) =>
           keysOnly(hop) && kind === 'password'
             ? Promise.resolve(null)
-            : secrets.getForServer(serverId, serverSecretKey(hop, last, kind), origin, signal),
+            : secrets.getForServer(serverId, serverSecretKey(hop, target, kind), origin, signal),
       });
     } catch (error) {
       throw sshFailure(verifier, error, 'The SSH connection failed');
     }
+  };
+  const open = (
+    serverId: string,
+    origin: OriginPort,
+    signal?: AbortSignal,
+    applet = 'shell',
+    login?: ServerLogin,
+  ): Promise<SshSession> => connect(serverId, origin, signal, applet, login);
+  const openHop = async (
+    serverId: string,
+    hop: number,
+    origin: OriginPort,
+    signal?: AbortSignal,
+    applet = 'shell',
+  ): Promise<SshSession> => {
+    if (!Number.isInteger(hop) || hop < 0 || hop >= get(serverId).jumpHosts.length)
+      throw suiteError('INVALID_INPUT', `That Server has no jump host ${hop + 1}`);
+    return connect(serverId, origin, signal, applet, undefined, hop);
   };
 
   return {
@@ -189,5 +225,6 @@ export function createServersService(deps: ServersDeps): ServersService {
       }
     },
     open,
+    openHop,
   };
 }

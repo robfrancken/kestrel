@@ -112,7 +112,8 @@ const setWidthBy = (value: WidthBy): void =>
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col" data-testid="query.plan.root">
+  <!-- The plan keeps room for a few steps: a results pane too short for them scrolls the tab instead. -->
+  <div class="flex h-full min-h-0 flex-col overflow-y-auto" data-testid="query.plan.root">
     <div
       v-if="state?.status === 'running'"
       class="text-text-2 flex items-center gap-2 p-3 text-sm"
@@ -166,7 +167,7 @@ const setWidthBy = (value: WidthBy): void =>
       >
         {{ t('query.plan.truncated') }}
       </p>
-      <div class="flex min-h-0 flex-1">
+      <div class="flex min-h-40 flex-1">
         <div v-if="view === 'raw'" class="flex min-w-0 flex-1 flex-col">
           <PlanRaw :plan="plan" class="h-full" />
         </div>

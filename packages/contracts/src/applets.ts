@@ -3,13 +3,16 @@ import { z } from 'zod';
 // Applets of the suite (spec 00 §1.1, 01 §3.3). A later applet adds its id here and its contracts under
 // src/applets/<id>/, and spreads its methods and events into CORE_METHODS and CORE_EVENTS.
 
-/** Lowercase letters and digits, starting with a letter: 'database', 'code', 'sites', 'deploy', 'review'. */
+/** Lowercase letters and digits, starting with a letter: 'database', 'code', 'sites', 'deploy', 'review', 'monitor'. */
 export const APPLET_ID_PATTERN = /^[a-z][a-z0-9]*$/;
 
 export const AppletIdSchema = z.string().regex(APPLET_ID_PATTERN);
 
-/** Applets that exist in this version, in switcher order: database, code, sites, review, deploy (2026-10-20). */
-export const APPLET_IDS = ['database', 'code', 'sites', 'review', 'deploy'] as const;
+/**
+ * Applets that exist in this version, in switcher order: database, code, sites, review, deploy (2026-10-20), then
+ * monitor (monitor applet design §4.13, 2.58.0).
+ */
+export const APPLET_IDS = ['database', 'code', 'sites', 'review', 'deploy', 'monitor'] as const;
 
 /** A later applet's RPC namespaces → its id (spec 02 §5): checked by catalogNameProblems. */
 export const APPLET_NAMESPACES = {
@@ -17,6 +20,7 @@ export const APPLET_NAMESPACES = {
   sites: 'sites',
   review: 'review',
   deploy: 'deploy',
+  monitor: 'monitor',
 } as const;
 
 export function isAppletId(value: string): boolean {

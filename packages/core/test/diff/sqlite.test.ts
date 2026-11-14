@@ -51,4 +51,27 @@ describe('schema diff on SQLite', () => {
     await expect(apply(diff)).resolves.toEqual({ status: 'done', executed: scripted.statements.length });
     expect(summary(await compare())).toEqual([]);
   });
+
+  // The daily e2e run (DIFF-3): the rebuild that drops a column already drops the index on it, so the index's own
+  // drop must come first, or it finds no index to drop.
+  it('drops a column and the index on it in one rebuild, keeping the rows', async () => {
+    const { compare, script, apply, rows } = await twoFiles(
+      ['CREATE TABLE customers (id INTEGER PRIMARY KEY, email TEXT NOT NULL)'],
+      [
+        'CREATE TABLE customers (id INTEGER PRIMARY KEY, email TEXT NOT NULL, name TEXT)',
+        'CREATE INDEX customers_by_name ON customers (name)',
+        "INSERT INTO customers (email, name) VALUES ('ada@example.com', 'Ada')",
+      ],
+    );
+    const diff = await compare();
+    expect(summary(diff)).toEqual([
+      'table:changed:customers',
+      'column:removed:name',
+      'index:removed:customers_by_name',
+    ]);
+    const scripted = await script(diff);
+    await expect(apply(diff)).resolves.toEqual({ status: 'done', executed: scripted.statements.length });
+    expect(summary(await compare())).toEqual([]);
+    expect(await rows('dst', 'SELECT id, email FROM customers')).toEqual([[1, 'ada@example.com']]);
+  });
 });

@@ -31,7 +31,8 @@ async function openSites(
   if (options.project) {
     await page.getByTestId('projects.picker.trigger').click();
     const item = page.getByTestId(`projects.picker.project.${options.project}`);
-    const name = (await item.innerText()).trim();
+    // The item's name, not the badge beside it (a broken project file says so).
+    const name = (await item.locator('[translate="no"]').innerText()).trim();
     await item.click();
     // The environment switcher shows only when there is a choice (not for broken), so the Project's name says the pick took.
     await expect(page.getByTestId('projects.switcher.name')).toHaveText(name);
@@ -220,10 +221,10 @@ test('a folder it can’t serve offers Add a process, which opens Settings to ad
 
 test('works from the keyboard alone', async ({ page }) => {
   await openSites(page, { project: PROJECTS.shop });
-  // The tabs are a tablist: arrows move between them, and Recipe comes after Settings.
+  // The tabs are a tablist: arrows move between them, and Recipe comes before Settings (the board's order).
   await openSiteDetails(page);
   await page.getByTestId('sites.tabs.settings').focus();
-  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowLeft');
   await expect(page.getByTestId('sites.tabs.recipe')).toHaveAttribute('data-state', 'active');
   await page.getByTestId('sites.recipe.process.horizon.run').focus();
   await page.keyboard.press('ControlOrMeta+A');
@@ -248,7 +249,7 @@ test('works from the keyboard alone', async ({ page }) => {
   // Settings: Add a process, typed and added with Enter.
   await openSiteDetails(page);
   await page.getByTestId('sites.tabs.recipe').focus();
-  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowRight');
   await expect(page.getByTestId('sites.tabs.settings')).toHaveAttribute('data-state', 'active');
   await page.getByTestId('sites.settings.addProcess').focus();
   await page.keyboard.press('Enter');

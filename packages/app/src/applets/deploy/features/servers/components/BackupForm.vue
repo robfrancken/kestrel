@@ -24,8 +24,9 @@ import { useChangesStore } from '../stores/changes';
 // Add or edit a backup timer (deploy Phase 4 plan §3.4, PR 8; DEPLOY-41). Each value is read with the contract's own
 // schema and a bad one is refused on its field, once it was changed or Review was pressed, so nothing the Server can't
 // hold reaches the core. Review changes plans the install, and the change set's sheet shows it exactly, then Apply
-// asks at its rung. There is no field for a password: the dump logs in by socket or peer authentication. Editing keeps
-// the backup's name, which names its timer and folder.
+// asks at its rung. There is no field for a password: the dump logs in by socket or peer authentication, or copies a
+// SQLite file as its owner (WP 15.28), whose path the form then asks for. Editing keeps the backup's name, which names
+// its timer and folder.
 const props = defineProps<{ backup: ServerBackup | null; taken: readonly string[]; engine: BackupEngine }>();
 const emit = defineEmits<{ close: [] }>();
 const { t } = useI18n();
@@ -47,6 +48,10 @@ const errorId = (field: BackupField): string | undefined =>
   problem(field) ? `${id(field)}-error` : undefined;
 
 const folder = computed(() => backupFolder(draft.value.slug.trim() || '…'));
+const sqlite = computed(() => draft.value.engine === 'sqlite');
+/** SQLite's dumps are named by the database field, and its hint says so. */
+const hintKey = (field: (typeof TEXT)[number]): string =>
+  field === 'database' && sqlite.value ? 'databaseSqlite' : field;
 
 async function review(): Promise<void> {
   reviewed.value = true;
@@ -85,6 +90,34 @@ const TEXT = ['slug', 'database', 'keep'] as const;
         }}</CommonNativeSelectOption>
       </CommonNativeSelect>
     </div>
+    <div v-if="sqlite" :class="ROW">
+      <CommonLabel :for="id('path')" class="sm:pt-2">{{ t('deploy.server.backups.field.path') }}</CommonLabel>
+      <div class="grid gap-1">
+        <CommonInput
+          :id="id('path')"
+          v-model="draft.path"
+          class="w-full font-mono"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="/var/www/app/shared/database/database.sqlite"
+          :aria-invalid="problem('path') ? true : undefined"
+          :aria-describedby="errorId('path') ?? `${id('path')}-hint`"
+          data-testid="deploy.server.backups.form.path"
+        />
+        <p
+          v-if="problem('path')"
+          :id="errorId('path')"
+          class="text-danger text-xs"
+          role="alert"
+          data-testid="deploy.server.backups.form.path.error"
+        >
+          {{ t('deploy.server.backups.invalid.path') }}
+        </p>
+        <p v-else :id="`${id('path')}-hint`" class="text-text-3 text-xs">
+          {{ t('deploy.server.backups.hint.path') }}
+        </p>
+      </div>
+    </div>
     <div v-for="field in TEXT" :key="field" :class="ROW">
       <CommonLabel :for="id(field)" class="sm:pt-2">{{
         t(`deploy.server.backups.field.${field}`)
@@ -117,7 +150,7 @@ const TEXT = ['slug', 'database', 'keep'] as const;
           }}
         </p>
         <p v-else :id="`${id(field)}-hint`" class="text-text-3 text-xs">
-          {{ t(`deploy.server.backups.hint.${field}`, { folder }) }}
+          {{ t(`deploy.server.backups.hint.${hintKey(field)}`, { folder }) }}
         </p>
       </div>
     </div>
@@ -165,7 +198,9 @@ const TEXT = ['slug', 'database', 'keep'] as const;
         </p>
       </div>
     </div>
-    <p class="text-text-2 text-xs">{{ t('deploy.server.backups.noPassword') }}</p>
+    <p class="text-text-2 text-xs">
+      {{ t(sqlite ? 'deploy.server.backups.noPasswordSqlite' : 'deploy.server.backups.noPassword') }}
+    </p>
     <div class="flex flex-wrap justify-end gap-2">
       <CommonButton
         type="button"

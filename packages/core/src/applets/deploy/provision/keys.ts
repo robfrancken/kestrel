@@ -11,8 +11,10 @@ import {
 } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
+import { checkMarker } from '#core/servers/frame';
 import { shellQuote } from '#core/util/shell-quote';
-import { framedLines, runRemote, withSignal } from '../remote';
+import { framedLines } from '#core/servers/frame';
+import { runRemote, withSignal } from '#core/servers/remote';
 import { cutUtf8 } from '../text';
 
 // The provisioning login's public keys (deploy Phase 3 plan §3.1): its `~/.ssh/authorized_keys`, which the Server
@@ -76,7 +78,7 @@ export function suggestedKeys(keys: readonly ProvisionLoginKey[]): string[] {
 
 /** The login's own `~/.ssh/authorized_keys`, read as the login: its first LOGIN_KEYS_MAX_BYTES, as base64, framed. */
 export function loginKeysScript(marker: string): string {
-  if (!/^[0-9a-f]{32}$/.test(marker)) throw new Error('A marker is 32 hex characters');
+  checkMarker(marker);
   return [
     LOGIN_KEYS_HEADER,
     `K=${shellQuote(marker)}`,

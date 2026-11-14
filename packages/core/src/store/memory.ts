@@ -33,6 +33,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { folderTaken, notFound } from './errors';
 import { definedOnly } from './patch';
 import { withChangeHook } from './change-hook';
+import { createMemoryMonitor } from './memory-monitor';
 import {
   SYNC_ITEMS_KEPT,
   TIMELINE_EXPORT_MAX,
@@ -67,6 +68,7 @@ import {
   type SiteShareRow,
   type SystemChangeRow,
   type TunnelProvider,
+  type LocalS3KeysRow,
   type SqlFileGrant,
   type StoredAccount,
   type StoredDeployRun,
@@ -155,6 +157,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   const snapshots = new Map<string, SnapshotRow>();
   const siteShares = new Map<string, SiteShareRow>();
   const tunnelSecrets = new Map<TunnelProvider, StoredSecret>();
+  let localS3Keys: LocalS3KeysRow | null = null;
   /** Rows in the order of their key, as SQLite's ORDER BY gives them. */
   const byKey = <T>(rows: Map<string, T>): T[] =>
     [...rows.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, row]) => copy(row));
@@ -307,6 +310,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   const open = (): void => {
     if (closed) throw suiteError('INTERNAL', 'The app store is closed');
   };
+  const monitor = createMemoryMonitor({ open, newId, hasServer: (id) => servers.has(id) });
   const secretId = (connectionId: string, key: SecretKey): string => `${connectionId}\u0000${key}`;
   const secretKeys = (connectionId: string): SecretKey[] =>
     [...secrets.keys()]
@@ -737,6 +741,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         serverJobs = serverJobs.filter((row) => row.job.serverId !== id);
         provisionRuns = provisionRuns.filter((row) => row.run.serverId !== id);
         serverAudits.delete(id);
+        monitor.removeServer(id);
       },
     },
     accounts: {
@@ -968,6 +973,8 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         return before - provisionRuns.length;
       },
     },
+    monitorServers: monitor.monitorServers,
+    monitorAlerts: monitor.monitorAlerts,
     serverAudits: {
       get(serverId) {
         open();
@@ -1198,6 +1205,17 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         open();
         if (value === null) tunnelSecrets.delete(provider);
         else tunnelSecrets.set(provider, copy(value));
+      },
+    },
+    localS3Keys: {
+      get() {
+        open();
+        return localS3Keys === null ? null : copy(localS3Keys);
+      },
+      create(row) {
+        open();
+        localS3Keys ??= copy(row);
+        return copy(localS3Keys);
       },
     },
     codeRuns: {

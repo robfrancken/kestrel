@@ -57,6 +57,7 @@ describe('the Locks view', () => {
     await view('locks');
     await until(() => all('serverActivity.locks.relation').length > 0);
     all('serverActivity.locks.relation')[0]?.click();
+    await settle();
     expect(app.calls.get('explorer.reveal')).toEqual([
       { ref: expect.objectContaining({ name: 'orders', kind: 'table', schema: 'public' }) as unknown },
     ]);

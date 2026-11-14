@@ -155,7 +155,7 @@ function refresh(): void {
             <span data-testid="deploy.server.name">{{ server?.name ?? '' }}</span>
           </template>
           <template #lead>
-            <CommonIconTile applet="deploy" :size="44"><ServerIcon aria-hidden="true" /></CommonIconTile>
+            <CommonIconTile :size="44"><ServerIcon aria-hidden="true" /></CommonIconTile>
           </template>
           <template #status>
             <div class="mt-0.5 flex flex-wrap items-center gap-1.5">

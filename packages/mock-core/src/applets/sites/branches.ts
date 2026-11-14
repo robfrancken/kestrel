@@ -173,7 +173,7 @@ async function createPlan(
         : ['git', 'worktree', 'add', '--', worktreePath, request.branch],
     ),
     step('env', 'Write the branch’s .env'),
-    step('vendor', 'Install Composer packages', ['composer', 'install', '--no-interaction'], true),
+    step('vendor', 'Install Composer packages', [php, 'composer', 'install', '--no-interaction'], true),
     ...(folder?.packageManager ? [step('nodeModules', 'Install npm packages', [pm, 'ci'], true)] : []),
     step('database', `Create the database ${name}`),
     ...(mode === 'empty' ? [] : [step('migrate', 'Migrate', [php, 'artisan', 'migrate', '--force'])]),
@@ -306,7 +306,7 @@ async function updatePlan(
       ? [step('fetch', 'Fetch the branch', ['git', 'fetch', '--', 'origin', branch.ref], true)]
       : []),
     step('checkout', 'Check out the new head', ['git', 'checkout', '--detach', target]),
-    step('vendor', 'Install Composer packages', ['composer', 'install', '--no-interaction'], true),
+    step('vendor', 'Install Composer packages', ['php', 'composer', 'install', '--no-interaction'], true),
     ...(folder?.packageManager ? [step('nodeModules', 'Install npm packages', [pm, 'ci'], true)] : []),
     step('migrate', 'Migrate', ['php', 'artisan', 'migrate', '--force']),
     ...(folder?.vite ? [step('build.1', 'Build the assets', [pm, 'run', 'build'])] : []),

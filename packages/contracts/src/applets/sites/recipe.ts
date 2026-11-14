@@ -1,7 +1,9 @@
 import { z } from 'zod';
 
+import { PERSONA_PLACEHOLDER, PERSONAS_MAX, PersonaSchema, type Persona } from '#contracts/personas';
 import { FORBIDDEN_FILE_KEYS, isSecretKeyName, keyPathsNamed } from '#contracts/projects';
 import { BranchDatabaseModeSchema, type BranchDatabaseMode } from './branches';
+import { IMAGE_RUN_ENV_KEYS, SiteImageHealthPathSchema } from './images';
 import {
   isReservedProcessKey,
   MAX_SITE_PROCESSES,
@@ -55,6 +57,21 @@ export interface SitesProjectSection {
     env?: Record<string, string>; // non-secret values only
     [key: string]: unknown;
   };
+  personas?: SitesPersonas;
+  // 2.73.0: how an image site runs this Project's image (images.ts): its HTTP port (default 8080), non-secret env, and
+  // the path its health check reads.
+  image?: { port?: number; env?: Record<string, string>; healthPath?: string; [key: string]: unknown };
+  [key: string]: unknown;
+}
+
+/**
+ * Review Phase 3 plan §3.6 (2.65.0): the users a tester can sign in as, and the command that prints a one-time login
+ * URL for one. `login` is argv with `{persona}` for the persona's id; it runs in the site's folder with its `.env`,
+ * behind the recipe's approval (its line is one of the recipe's), and its output never leaves the core.
+ */
+export interface SitesPersonas {
+  list: (Persona & { [key: string]: unknown })[];
+  login: string[];
   [key: string]: unknown;
 }
 
@@ -91,7 +108,7 @@ export interface SitesRecipeState {
   section: SitesProjectSection | null;
   error: { path: string; message: string } | null; // the first problem of an invalid section
   approval: 'notNeeded' | 'needed' | 'approved';
-  commands: string[]; // the command lines main's box shows, `<key>: <command line>`
+  commands: string[]; // the command lines main's box shows, `<key>: <command line>`; `personas: …` for the login
 }
 
 const NUL = /\0/;
@@ -139,20 +156,30 @@ export const ComposeServiceSchema = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]
 
 const commands = z.array(SiteCommandSchema).max(MAX_RECIPE_COMMANDS);
 
-const BranchEnvSchema = z
-  .record(
-    z
-      .string()
-      .regex(/^[A-Z_][A-Z0-9_]*$/)
-      .max(128)
-      .refine((key) => !isSecretKeyName(key), 'Secret values never go in the project file')
-      .refine((key) => !BRANCH_RUN_ENV_KEYS.includes(key), 'The branch run sets this key itself'),
-    z
-      .string()
-      .max(4096)
-      .refine((value) => !/[\r\n\0]/.test(value), 'A value is one line'),
-  )
-  .refine((env) => Object.keys(env).length <= MAX_RECIPE_ENV_KEYS, `At most ${MAX_RECIPE_ENV_KEYS} keys`);
+/** Non-secret env for a run, without the keys the run sets itself (`reserved`). */
+const runEnvSchema = (reserved: readonly string[], what: string) =>
+  z
+    .record(
+      z
+        .string()
+        .regex(/^[A-Z_][A-Z0-9_]*$/)
+        .max(128)
+        .refine((key) => !isSecretKeyName(key), 'Secret values never go in the project file')
+        .refine((key) => !reserved.includes(key), `The ${what} sets this key itself`),
+      z
+        .string()
+        .max(4096)
+        .refine((value) => !/[\r\n\0]/.test(value), 'A value is one line'),
+    )
+    .refine((env) => Object.keys(env).length <= MAX_RECIPE_ENV_KEYS, `At most ${MAX_RECIPE_ENV_KEYS} keys`);
+const BranchEnvSchema = runEnvSchema(BRANCH_RUN_ENV_KEYS, 'branch run');
+
+/** 2.73.0: the project file's `sites.image` (images.ts). */
+export const SitesRecipeImageSchema = z.looseObject({
+  port: z.number().int().min(1).max(65_535).optional(),
+  env: runEnvSchema(IMAGE_RUN_ENV_KEYS, 'image run').optional(),
+  healthPath: SiteImageHealthPathSchema.optional(),
+});
 
 export const SitesRecipeProcessSchema = z.looseObject({
   run: SiteCommandSchema,
@@ -165,6 +192,21 @@ export const SitesRecipeBranchSchema = z.looseObject({
   setup: commands.optional(),
   build: commands.optional(),
   env: BranchEnvSchema.optional(),
+});
+
+export const SitesPersonasSchema = z.looseObject({
+  list: z
+    .array(z.looseObject(PersonaSchema.shape))
+    .min(1)
+    .max(PERSONAS_MAX)
+    .refine(
+      (list) => new Set(list.map((persona) => persona.id)).size === list.length,
+      'Each persona id once',
+    ),
+  login: SiteCommandSchema.refine(
+    (argv) => argv.some((arg) => arg.includes(PERSONA_PLACEHOLDER)),
+    `The login command takes the persona as ${PERSONA_PLACEHOLDER}`,
+  ),
 });
 
 export const SitesProjectSectionSchema = z
@@ -186,6 +228,8 @@ export const SitesProjectSectionSchema = z
       })
       .optional(),
     branch: SitesRecipeBranchSchema.optional(),
+    personas: SitesPersonasSchema.optional(),
+    image: SitesRecipeImageSchema.optional(),
   })
   .superRefine((section, ctx) => {
     if (encoder.encode(JSON.stringify(section)).length > MAX_RECIPE_SECTION_BYTES)
@@ -218,5 +262,6 @@ export const SitesRecipeStateSchema = z.object({
   section: SitesProjectSectionSchema.nullable(),
   error: z.object({ path: z.string().max(512), message: z.string().max(1000) }).nullable(),
   approval: z.enum(['notNeeded', 'needed', 'approved']),
-  commands: z.array(z.string().max(1024 * 1024)).max(MAX_SITE_PROCESSES),
+  // Each process's line, and (2.65.0) the personas' login command as `personas: <command line>`.
+  commands: z.array(z.string().max(1024 * 1024)).max(MAX_SITE_PROCESSES + 1),
 });

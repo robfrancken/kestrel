@@ -4,7 +4,6 @@ import type { ObjectRef, ServerProcess } from '@suite/contracts';
 import {
   CommonButton,
   CommonCard,
-  CommonIconTile,
   CommonInput,
   CommonLabel,
   CommonNativeSelect,
@@ -212,9 +211,6 @@ onMounted(() => {
       class="px-6 pt-5 pb-3"
       data-testid="serverActivity.header"
     >
-      <template #lead>
-        <CommonIconTile :size="44" applet="database"><Activity aria-hidden="true" /></CommonIconTile>
-      </template>
       <template #breadcrumb>
         <span translate="no">{{ connectionName }}</span>
       </template>
@@ -270,7 +266,6 @@ onMounted(() => {
           :value="pool.current"
           :max="pool.max"
           :size="44"
-          applet="database"
           :label="t('serverActivity.stat.connectionsOf', { current: pool.current, max: pool.max })"
         />
         <span class="grid min-w-0">

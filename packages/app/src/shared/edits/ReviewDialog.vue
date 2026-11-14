@@ -78,7 +78,7 @@ const counts = computed(() =>
       data-testid="edits.review"
     >
       <CommonDialogHeader v-if="inWords && labels.place" class="flex-row items-start gap-3">
-        <CommonIconTile :size="40" applet="database"><Table2 aria-hidden="true" /></CommonIconTile>
+        <CommonIconTile :size="40"><Table2 aria-hidden="true" /></CommonIconTile>
         <div class="flex min-w-0 flex-col gap-1.5">
           <CommonDialogTitle>{{ labels.title }}</CommonDialogTitle>
           <CommonDialogDescription class="sr-only">{{ labels.description }}</CommonDialogDescription>

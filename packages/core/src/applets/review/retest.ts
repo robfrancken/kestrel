@@ -14,7 +14,7 @@ import { requireAccount, sameLogin, type ReviewDeps } from './deps';
 import type { RawComparison } from './hosting/api';
 import { compileGlob } from './glob';
 import type { Sessions } from './sessions';
-import { checkboxSteps, choiceOf, withExtraSteps } from './steps';
+import { checkboxSteps, choiceOf, extraStepsOf, withExtraSteps } from './steps';
 import { cut } from './text';
 
 // Review Phase 2 plan §3.1: what changed since the tested commit (review.sessions.compare), and Update
@@ -114,8 +114,7 @@ export function createRetest(deps: ReviewDeps, sessions: Sessions): Retest {
   } {
     const taken = new Set(listed.map((step) => step.id));
     const fromPull = old.steps.some((step) => step.fromPullRequest) ? checkboxSteps(body, taken) : [];
-    const extras = old.steps.filter((step) => step.extra).map((step) => step.title);
-    const fresh = withExtraSteps([...listed, ...fromPull], extras);
+    const fresh = withExtraSteps([...listed, ...fromPull], extraStepsOf(old.steps));
     const retest = new Set(affectedSteps(fresh, comparison, baseChanged));
     const before = new Map(old.steps.map((step) => [step.id, step]));
     const results = new Map(store.reviewResults.list(old.id).map((result) => [result.stepId, result]));
@@ -196,6 +195,8 @@ export function createRetest(deps: ReviewDeps, sessions: Sessions): Retest {
         baseRef: pull.baseRef,
         testedSha: pull.headSha,
         headSha: pull.headSha,
+        // An image was built from the old head (2.74.0, review Phase 3 plan §3.5): the new head's is offered instead.
+        ...(current.target.kind === 'image' ? { target: { kind: 'none' as const } } : {}),
         checklist: listed.checklist,
         steps,
         leftOut: listed.leftOut,

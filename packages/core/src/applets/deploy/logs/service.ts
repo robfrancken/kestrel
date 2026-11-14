@@ -13,12 +13,13 @@ import type { CoreServices, OriginPort } from '#core/services';
 import { deployBackend, type DeployBackend } from '../backend';
 import { deployPath } from '../changes/templates';
 import { refusal } from '../refusals';
-import { withSession } from '../remote';
+import { withSession } from '#core/servers/remote';
 import { deployEnvFile } from '../runner/layout';
 import { serverOf, usableTarget, type TargetDeps } from '../targets';
 import { createLogFollows } from './follow';
-import type { CheckedSource } from './scripts';
-import { checkSources, readSource, startFollow } from './server';
+import { DEPLOY_ROOT_LOGS } from '#core/applets/deploy/changes/script';
+import type { CheckedSource } from '#core/servers/logs/scripts';
+import { checkSources, readSource, startFollow } from '#core/servers/logs/server';
 import { logSources, type LogSource } from './sources';
 
 // deploy.logs.* (deploy Phase 4 plan §3.2, DEPLOY-39): an environment's logs on one of its Servers, read and followed
@@ -55,7 +56,7 @@ export function deployLogs(core: CoreServices): DeployLogs {
 const followLimit = () =>
   refusal('INVALID_INPUT', 'followLimit', `A window follows at most ${DEPLOY_LOG_FOLLOWS_MAX} logs at once`);
 
-function available(source: CheckedSource | undefined, id: string): CheckedSource {
+function available(source: CheckedSource<LogSource> | undefined, id: string): CheckedSource<LogSource> {
   if (source?.available !== true)
     throw refusal(
       'INVALID_INPUT',
@@ -96,7 +97,7 @@ function createDeployLogs(core: CoreServices, backend: DeployBackend): DeployLog
       const { server, sources } = await resolve(params);
       const checked = await withSession(
         () => backend.open(server.id, origin, signal),
-        (session) => checkSources(session, { sources, signal }),
+        (session) => checkSources(session, { sources, rootLogs: DEPLOY_ROOT_LOGS, signal }),
       );
       return checked.map(({ id, kind, path, available: canRead, reason }) => ({
         id,
@@ -113,9 +114,19 @@ function createDeployLogs(core: CoreServices, backend: DeployBackend): DeployLog
       return withSession(
         () => backend.open(server.id, origin, signal),
         async (session) => {
-          const [checked] = await checkSources(session, { sources: [wanted], signal });
+          const [checked] = await checkSources(session, {
+            sources: [wanted],
+            rootLogs: DEPLOY_ROOT_LOGS,
+            signal,
+          });
           const source = available(checked, wanted.id);
-          return readSource(session, { source, envFile, before: params.before, signal });
+          return readSource(session, {
+            source,
+            envFile,
+            rootLogs: DEPLOY_ROOT_LOGS,
+            before: params.before,
+            signal,
+          });
         },
       );
     },
@@ -127,9 +138,13 @@ function createDeployLogs(core: CoreServices, backend: DeployBackend): DeployLog
       // The follow outlives this call: its session isn't bound to the call's signal.
       const session = await backend.open(server.id, origin);
       try {
-        const [checked] = await checkSources(session, { sources: [wanted], signal });
+        const [checked] = await checkSources(session, {
+          sources: [wanted],
+          rootLogs: DEPLOY_ROOT_LOGS,
+          signal,
+        });
         const source = available(checked, wanted.id);
-        const process = await startFollow(session, { source, envFile });
+        const process = await startFollow(session, { source, envFile, rootLogs: DEPLOY_ROOT_LOGS });
         // The window may have gone while the follow started (#405's review, item 6): its follows were released already.
         if (signal.aborted) {
           process.kill();

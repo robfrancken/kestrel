@@ -28,6 +28,8 @@ import {
   type DiscoveredRuntimes,
 } from '#core/runtimes';
 import type { SiteRecord } from '#core/store/types';
+import { composerMissing, findComposer } from '#core/runtimes/composer';
+import { realRuntimeFileSystem } from '#core/runtimes/wrappers';
 import { GUI_EXTRA_DIRS, realFileSystem, which } from '#core/util/which';
 import { fillArgv } from './argv';
 import { detectSite, processTemplates, type SiteFacts } from './detect';
@@ -120,7 +122,7 @@ export async function siteContext(record: SiteRecord, deps: ContextDeps): Promis
     };
   const facts = recipeFacts(detected, read.section, read.section?.docroot ?? null);
   const templates = layeredTemplates(processTemplates(facts, deps.platform), read.section, record.processes);
-  const lines = recipeLines(templates);
+  const lines = recipeLines(templates, read.section);
   const usesNode = templates.some((template) => template.argv[0] === '{pm}');
   const node = usesNode ? pickNode(runtimes.node, facts.nodeConstraint) : null;
   return {
@@ -182,11 +184,21 @@ export function siteView(
   tasks: readonly string[] = [],
   share: Site['share'] = null,
   suspended = false,
+  /** An image site's container runs (images/service.ts `alive`): its site runs with no process of its own. */
+  imageRunning = false,
 ): Site {
   const { record } = context;
-  const processes = processesOf(context);
-  const runtime = siteRuntime(processes, runtimeOf, tasks, suspended);
-  const port = servedPort((key) => runtime.processes[key]);
+  // An image site (2.73.0) runs its container, never the folder's processes: its port is the container's.
+  const image = record.image ?? null;
+  const processes = image ? [] : processesOf(context);
+  const runtime: SiteRuntime = image
+    ? { state: imageRunning ? 'running' : 'stopped', processes: {} }
+    : siteRuntime(processes, runtimeOf, tasks, suspended);
+  const port = image
+    ? imageRunning && image.hostPort > 0
+      ? image.hostPort
+      : null
+    : servedPort((key) => runtime.processes[key]);
   const direct = port === null ? null : `http://127.0.0.1:${port}`;
   return {
     id: record.id,
@@ -203,10 +215,16 @@ export function siteView(
     branch: record.branch,
     url: direct === null ? null : (routed ?? direct),
     directUrl: direct,
-    missing: context.missing,
+    missing: image ? false : context.missing,
     runtime,
     recipe: { state: context.recipe.read.state, approval: context.recipe.approval },
     share,
+    image: image && {
+      reference: image.reference,
+      digest: image.digest,
+      pulledAt: image.pulledAt,
+      pullRequest: image.pullRequest,
+    },
   };
 }
 
@@ -234,9 +252,10 @@ const pathEnv = (env: NodeJS.ProcessEnv): string | undefined =>
   Object.entries(env).find(([key]) => key.toUpperCase() === 'PATH')?.[1];
 
 export interface SiteTools {
-  /** The PHP binary for `{php}`, the package manager for `{pm}`: set when argv names them. */
+  /** The PHP binary for `{php}`, the package manager for `{pm}`, the Composer file for `{composer}`: set when argv names them. */
   php: string | undefined;
   pm: string | undefined;
+  composer: string | undefined;
   /** The core's environment with the site's runtimes first on PATH. */
   env: NodeJS.ProcessEnv;
   /** "PHP 8.4.3", "Node 22.1.0": what the start marker names. */
@@ -305,17 +324,32 @@ export function siteTools(
       );
     pm = found;
   }
-  return { php, pm, env, label };
+  // Composer runs with the site's PHP, `{php} {composer}`: a container tool's shim on PATH is passed over (#911's note).
+  let composer: string | undefined;
+  if (argv.includes('{composer}')) {
+    const found = findComposer({ ...programDirs(env, platform), fs: realRuntimeFileSystem });
+    if (found.file === null) {
+      const { message, hint } = composerMissing(found.wrapper);
+      throw suiteError('TOOL_NOT_FOUND', message, { hint, data: { ...toolData('composer') } });
+    }
+    composer = found.file;
+  }
+  return { php, pm, composer, env, label };
 }
+
+/** Where a site's programs are looked for: the environment's PATH, then the install folders a GUI app's short PATH misses. */
+const programDirs = (env: NodeJS.ProcessEnv, platform: NodeJS.Platform) => ({
+  pathEnv: pathEnv(env),
+  platform,
+  ...(platform === 'win32' ? {} : { extraDirs: GUI_EXTRA_DIRS(homedir()) }),
+});
 
 /** A program on the environment's PATH, then the usual install folders a GUI app's short PATH misses. */
 export function findProgram(name: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string | null {
-  const windows = platform === 'win32';
   return which(name, {
-    pathEnv: pathEnv(env),
-    platform,
+    ...programDirs(env, platform),
     fs: realFileSystem,
-    ...(windows ? { extensions: ['.cmd', '.exe', '.bat'] } : { extraDirs: GUI_EXTRA_DIRS(homedir()) }),
+    ...(platform === 'win32' ? { extensions: ['.cmd', '.exe', '.bat'] } : {}),
   });
 }
 
@@ -379,7 +413,7 @@ export function commandPlan(
   everyRuntime: boolean,
 ): Pick<LaunchPlan, 'argv' | 'baseEnv' | 'runtime'> {
   const tools = siteTools(context, argv, platform, { everyRuntime });
-  const [program = '', ...rest] = fillArgv(argv, { php: tools.php, pm: tools.pm });
+  const [program = '', ...rest] = fillArgv(argv, { php: tools.php, pm: tools.pm, composer: tools.composer });
   return {
     argv: [programFor(argv[0] ?? '', program, context.record.rootPath, tools.env, platform), ...rest],
     baseEnv: tools.env,

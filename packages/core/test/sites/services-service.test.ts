@@ -124,6 +124,7 @@ function setup(
     detached,
     approve,
     probe: () => Promise.resolve(true),
+    s3Keys: { ensure: () => Promise.reject(new Error('No S3 storage here')) },
     logger,
     now: () => now,
     platform: process.platform,
@@ -174,6 +175,7 @@ describe('sites.services.list', () => {
       ],
       loopbackOnly: 'enforced',
       native: [],
+      exposedUis: [],
     });
     expect(
       docker.calls.map(({ file, args, options }) => [file, args, options.cwd, options.timeoutMs]),
@@ -212,6 +214,7 @@ describe('sites.services.list', () => {
       services: [],
       loopbackOnly: 'notNeeded',
       native: [],
+      exposedUis: [],
     });
     await services.list('site-1');
     expect(docker.commands()).toEqual([
@@ -241,6 +244,7 @@ describe('sites.services.list', () => {
       services: [],
       loopbackOnly: 'notNeeded',
       native: [],
+      exposedUis: [],
     });
     expect(docker.commands()).toEqual(['compose version --short', 'info --format {{.ServerVersion}}']);
   });

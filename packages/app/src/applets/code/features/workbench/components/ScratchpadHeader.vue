@@ -118,7 +118,7 @@ async function saveCopy(): Promise<void> {
   <div class="grid gap-5">
     <CommonPageHeader :menu-label="t('code.toolbar.more')" class="items-center" data-testid="code.header">
       <template #lead>
-        <CommonIconTile applet="code" :size="40">
+        <CommonIconTile :size="40">
           <SquareTerminal aria-hidden="true" />
         </CommonIconTile>
       </template>

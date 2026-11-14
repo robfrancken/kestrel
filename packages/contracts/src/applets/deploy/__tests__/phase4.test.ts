@@ -33,6 +33,7 @@ import {
   ServerBackupSchema,
   ServerChangeRequestSchema,
   ServerChangeWarningSchema,
+  ServerHeartbeatSchema,
   SMOKE_CHECK_REASONS,
   SMOKE_CHECKS_MAX,
   SMOKE_TEXT_MAX_LENGTH,
@@ -412,6 +413,28 @@ describe('backup and heartbeat timers (§3.4, §3.5)', () => {
     ).toBe(true);
   });
 
+  // 2.63.0 (DEPLOY-42): when the Server last pinged, and whether the ping got through; never where it pinged.
+  it('lists a heartbeat with its last ping, a failed backup’s too, and never its URL', () => {
+    const heartbeat = {
+      slug: 'shop',
+      host: 'ping.example.com',
+      urlSet: true,
+      every: null,
+      after: 'shop',
+      installed: true,
+      lastPing: { at: '2026-11-14T03:15:42.000Z', ok: true, fail: false },
+    };
+    expect(ServerHeartbeatSchema.parse(heartbeat)).toEqual(heartbeat);
+    // None before the first ping (and none from a core before 2.63.0).
+    const never = { ...heartbeat, lastPing: undefined };
+    expect(ServerHeartbeatSchema.safeParse(never).success).toBe(true);
+    const failed = { at: '2026-11-14T03:15:42.000Z', ok: false, fail: true };
+    expect(ServerHeartbeatSchema.safeParse({ ...heartbeat, lastPing: failed }).success).toBe(true);
+    for (const lastPing of [{ at: '2026-11-14T03:15:42.000Z', ok: true }, 'yesterday', null])
+      expect(ServerHeartbeatSchema.safeParse({ ...heartbeat, lastPing }).success).toBe(false);
+    expect(schemaKeys(ServerHeartbeatSchema)).not.toContain('url');
+  });
+
   it('takes a heartbeat URL that is https, with no user, fragment, quote or backslash', () => {
     const ok = 'https://ping.example.com/0f3c5d7e-1b2a-4c3d-9e8f-7a6b5c4d3e2f';
     expect(HeartbeatUrlSchema.safeParse({ secret: ok }).success).toBe(true);
@@ -457,12 +480,14 @@ describe('backup and heartbeat timers (§3.4, §3.5)', () => {
       slug: 'shop',
       engine: 'mysql',
       database: 'shop',
+      path: null,
       schedule: 'daily',
       keep: 7,
       nextRunAt: null,
       lastRun: { at: '2026-10-28T03:15:00.000Z', ok: true },
       heartbeat: null,
       dumps: [{ name: 'shop-20261028-031500.sql.gz', bytes: 1024, at: '2026-10-28T03:15:00.000Z' }],
+      beforeRestore: [],
     };
     expect(ServerBackupSchema.safeParse(backup).success).toBe(true);
     expect(
@@ -606,6 +631,7 @@ describe('the Phase 4 catalogue', () => {
       'deploy.audit.run': '15.24',
       'deploy.audit.last': '15.24',
       'deploy.backups.list': '15.25',
+      'deploy.backups.download': '15.28',
       'deploy.heartbeats.list': '15.25',
       'deploy.heartbeats.setUrl': '15.25',
       'deploy.ci.status': '15.26',

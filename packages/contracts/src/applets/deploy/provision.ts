@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { SuiteErrorSchema, type SuiteError } from '#contracts/errors';
 import { EnvironmentKeySchema } from '#contracts/projects';
 import { ApprovalContextSchema, Sha256HexSchema, type ApprovalContext } from '#contracts/protection';
+import { DeployRungInfoSchema, type DeployRungInfo } from '#contracts/server-changes/operations';
 import { utf8Text } from '#contracts/text';
 import { ServerChangeSetSchema, ServerJobIdSchema, type ServerChangeSet } from './changes';
 import { DeploySshFingerprintSchema } from './env';
@@ -12,13 +13,7 @@ import {
   SshPublicKeyLineSchema,
   type ProvisionProfile,
 } from './provision-profile';
-import {
-  DEPLOY_SERVER_REACHES_MAX,
-  DeployIdSchema,
-  DeployRecordIdSchema,
-  DeployRungInfoSchema,
-  type DeployRungInfo,
-} from './runs';
+import { DEPLOY_SERVER_REACHES_MAX, DeployIdSchema, DeployRecordIdSchema } from './runs';
 
 // Deploy Phase 3 plan §3.1–§3.3 and §5.2 (2.31.0): provisioning a fresh Ubuntu 24.04 or 26.04 server. The check is
 // read-only. The plan lists every module with what its check found and the exact change sets it would apply (Phase 2
@@ -26,7 +21,12 @@ import {
 // applies one job per change set, in module order; before each, the core plans that change set again and runs it
 // only if its operations are the ones approved. No field carries a password or a private key.
 
-/** The modules, in the order a run applies them (§3.4). */
+/**
+ * The modules, in the order a run applies them (§3.4). `monitorAccess` (monitor applet design §4.8, MON-29, 2.59.0): a
+ * key-only monitor login with read groups and a narrow sudoers file for one read helper, on when the profile's
+ * `monitorAccess` is (2.60.0), and planned as the `monitorAccess` area's `install`. WP 16.14 builds it; until then a
+ * plan leaves it out, and refuses a profile that turns it on.
+ */
 export const PROVISION_MODULES = [
   'base',
   'user',
@@ -44,6 +44,7 @@ export const PROVISION_MODULES = [
   'certbot',
   'unattendedUpgrades',
   'fail2ban',
+  'monitorAccess',
   'profile',
 ] as const;
 export type ProvisionModuleId = (typeof PROVISION_MODULES)[number];

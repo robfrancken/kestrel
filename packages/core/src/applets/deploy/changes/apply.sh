@@ -5,8 +5,8 @@
 #
 # The job runs detached as the SSH user. Each privileged action is one argv run as root (`sudo -n -- <argv>`, or as it
 # is when the SSH user is root): the change set's own commands exactly as shown, and this library's fixed file
-# handling (test, cat, cp -p, install, rm, ln, readlink, mkdir, ps, and find for a heartbeat file's mode) and, for the
-# firewall, its timed revert (setsid -f nohup bash revert.sh). Events are lines "\x1e<marker>\x1f<JSON>"; every
+# handling (test, cat, cp -p, install, rm, ln, readlink, mkdir, ps, find for a heartbeat file's mode, and apt-mark for an
+# upgrade's dependencies) and, for the firewall, its timed revert (setsid -f nohup bash revert.sh). Events are lines "\x1e<marker>\x1f<JSON>"; every
 # other line is output of the step that is running. On exit it writes job.status with the same outcome as its last
 # event.
 
@@ -39,6 +39,7 @@ JOB_GUARD_ARMED=false     # a timed revert (the firewall's or sshd's) is armed a
 JOB_GUARD_SINCE=0         # when the revert was armed (seconds since the epoch)
 JOB_GUARD_KIND=''         # firewall or sshd: whose revert.sh is armed
 JOB_SSHD_REVERT_ARGS=()   # sshd's revert: each written file's operation index, path, and whether it had a backup
+JOB_AUTO=()               # the packages an upgrade pins that apt had installed as dependencies
 
 job_now() { date -u +%Y-%m-%dT%H:%M:%S.%3NZ; }
 
@@ -135,6 +136,11 @@ job_owner_runs() { # <job id> <pid>
 job_lock() {
   local owner held pid key
   job_begin lock
+  # A scheduled shutdown holds the server too (monitor applet design §4.9): nothing changes until the reboot is over,
+  # or cancelled.
+  if job_root test -e /run/systemd/shutdown/scheduled; then
+    job_refuse serverLocked "A reboot or shutdown is scheduled on this server: changes wait until it is over, or cancelled."
+  fi
   if ! job_root mkdir -m 0755 -- "$JOB_LOCK" 2>/dev/null; then
     if job_root test -L "$JOB_LOCK" || ! job_root test -d "$JOB_LOCK" || ! job_root test -O "$JOB_LOCK"; then
       job_refuse serverLocked "$JOB_LOCK is not a folder root owns: no change can take the server lock."
@@ -213,7 +219,57 @@ job_verify() {
       job_changed "$p"
     fi
   done
+  [ "${#JOB_PINS[@]}" -eq 0 ] || job_upgrade_check
+  [ "${#JOB_DNF_PINS[@]}" -eq 0 ] || job_dnf_check
   job_end verify
+}
+
+# The updates as planned, still (monitor applet design §4.9): apt simulates the plan's upgrade again, as the SSH user,
+# and must install exactly the pinned versions and remove nothing. Anything else stops the job before it installs.
+job_upgrade_check() {
+  local -a names
+  local pin name line out want got
+  for pin in "${JOB_PINS[@]}"; do names+=("${pin%%=*}"); done
+  out=$(LC_ALL=C apt-get -s -o Debug::NoLocking=1 install --only-upgrade -o Dpkg::Options::=--force-confold \
+    "${names[@]}" 2>/dev/null </dev/null) ||
+    job_refuse changedSincePlan "apt couldn't simulate the updates again: nothing was installed."
+  if printf '%s\n' "$out" | grep -q '^Remv '; then
+    job_refuse changedSincePlan "apt would now remove a package to install these updates: nothing was installed."
+  fi
+  got=$(printf '%s\n' "$out" | sed -n 's/^Inst \([^ ]*\) \(\[[^]]*\] \)\{0,1\}(\([^ ]*\) .*/\1=\3/p' | LC_ALL=C sort)
+  want=$(printf '%s\n' "${JOB_PINS[@]}" | LC_ALL=C sort)
+  [ "$got" = "$want" ] ||
+    job_refuse changedSincePlan "The updates apt would install changed since the plan: nothing was installed."
+  job_say "apt would install exactly the ${#JOB_PINS[@]} planned versions."
+  # apt marks each package it upgrades by name as installed by hand: note those it had as dependencies, each of them
+  # one of the names pinned, so job_upgrade_marks puts them back.
+  while IFS= read -r line; do
+    for name in "${names[@]}"; do [ "$line" != "$name" ] || JOB_AUTO+=("$name"); done
+  done < <(apt-mark showauto "${names[@]}" 2>/dev/null </dev/null || true)
+}
+
+# The updates as planned, still, on the RHEL family: dnf's check for updates, read again as root with its metadata as
+# the plan left it, must still offer each pinned build (its NEVRA). Anything else stops the job before it installs.
+job_dnf_check() {
+  local out status=0 got pin
+  # 100: updates are offered (0: none); under errexit, the status is taken rather than ending the job.
+  out=$(job_root env LC_ALL=C dnf -q check-update 2>/dev/null </dev/null) || status=$?
+  [ "$status" -eq 100 ] ||
+    job_refuse changedSincePlan "dnf couldn't check the updates again, or offers none now: nothing was installed."
+  got=$(printf '%s\n' "$out" | awk "$JOB_DNF_AWK" |
+    awk '{ n = $1; a = $1; v = $2; sub(/\.[^.]*$/, "", n); sub(/^.*\./, "", a); sub(/^0:/, "", v); print n "-" v "." a }')
+  for pin in "${JOB_DNF_PINS[@]}"; do
+    grep -qxF -- "$pin" <<<"$got" ||
+      job_refuse changedSincePlan "The updates dnf offers changed since the plan: nothing was installed."
+  done
+  job_say "dnf still offers exactly the ${#JOB_DNF_PINS[@]} planned versions."
+}
+
+# The dependencies an upgrade installed by name, marked as dependencies again (so autoremove still sees them).
+job_upgrade_marks() {
+  [ "${#JOB_AUTO[@]}" -gt 0 ] || return 0
+  job_root apt-mark auto "${JOB_AUTO[@]}" >/dev/null ||
+    job_say "Could not mark ${JOB_AUTO[*]} as installed as dependencies again: apt autoremove leaves them."
 }
 
 # The heartbeat files the change no longer needs, once every step went well. What they held is gone with them.
@@ -242,6 +298,14 @@ job_apt() { # <apt-get arguments>
   fi
 }
 
+job_dnf() { # <dnf arguments>
+  if $JOB_SUDO; then
+    (umask 022; job_shielded sudo -n -- dnf "$@")
+  else
+    (umask 022; job_shielded dnf "$@")
+  fi
+}
+
 # Packages stay installed whatever happens next: a revert never uninstalls.
 job_packages() {
   local source
@@ -259,6 +323,15 @@ job_packages() {
   fi
   if [ "${#JOB_REMOVE[@]}" -gt 0 ]; then job_apt -y remove "${JOB_REMOVE[@]}"; fi
   job_end packages
+}
+
+# Operation <i>: an upgrade as approved, its packages pinned and local config files kept (its argv as shown), through apt
+# with the engine's non-interactive options, in a session of its own as `packages` runs it.
+job_upgrade() { # <operation index>
+  local -a argv
+  argv=("${JOB_ARGV[@]:${JOB_ARGV_AT[$1]}:${JOB_ARGC[$1]}}")
+  job_say "\$ ${argv[*]}"
+  if [ "${argv[0]}" = dnf ]; then job_dnf "${argv[@]:1}"; else job_apt "${argv[@]:1}"; fi
 }
 
 job_files_begin() {

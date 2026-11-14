@@ -201,7 +201,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col" data-testid="tableBrowser.tab" @focusin="onFocusIn">
+  <!-- The grid keeps room for a few rows: a window too short for them (200% zoom) scrolls the tab instead. -->
+  <div
+    class="flex h-full min-h-0 flex-col overflow-y-auto"
+    data-testid="tableBrowser.tab"
+    @focusin="onFocusIn"
+  >
     <TableHeader :controller="controller" :fix="fix" />
     <div class="flex flex-wrap items-center justify-between gap-2 px-8 pb-3">
       <TableViewSwitch
@@ -234,7 +239,7 @@ onBeforeUnmount(() => {
     >
       {{ editDisabledReason }}
     </CommonNotice>
-    <div class="relative mx-8 flex min-h-0 flex-1 flex-col">
+    <div class="relative mx-8 flex min-h-40 flex-1 flex-col">
       <CommonCard
         class="relative min-h-0 flex-1 gap-0 overflow-hidden py-0"
         data-testid="tableBrowser.grid"

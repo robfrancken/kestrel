@@ -1,4 +1,3 @@
-import { isUtf8 } from 'node:buffer';
 import { createHash } from 'node:crypto';
 
 import { withBrand } from '@suite/brand';
@@ -9,22 +8,19 @@ import {
   type Server,
   type ServerChangeRequest,
   type ServerChangeWarning,
-  type ServerFirewall,
 } from '@suite/contracts';
-import type { SshSession } from '@suite/ssh';
 
 import type { RootPrivilege } from '#core/applets/deploy/jobs/privilege';
 import { refusal } from '#core/applets/deploy/refusals';
-import { bashCommand, framedLines, newMarker } from '#core/applets/deploy/remote';
-import { unquote } from '#core/servers/probe';
-import { shellQuote } from '#core/util/shell-quote';
+import type { GuardClient } from '#core/servers/addresses';
+import { liveOf, readFirewall, type FirewallRead } from '#core/servers/firewall-read';
 import type { AreaGuard, AreaModule } from '../area';
-import { checkGuard, parseSshConnection, type GuardClient } from '../guard';
-import { checkRules, liveRules, ruleCommands, type LiveRules } from './firewall-rules';
+import { checkGuard } from '../guard';
+import { checkRules, ruleCommands } from './firewall-rules';
 
 // The firewall area (deploy Phase 2 plan §3.5, §4.2; DEPLOY-28): ufw, server-level, at the `provision` rung.
 //
-// It reads ufw's rules from ufw's own files, as root (firewall-rules.ts parses them). A rule FirewallRule can't hold
+// It reads ufw's rules from ufw's own files, as root (servers/firewall-read.ts, shared core). A rule FirewallRule can't hold
 // (every port, several ports, an interface, an outgoing or routed rule, `reject`, logging) is never shown, so it is
 // never deleted unseen: the firewall then shows as null and its change sets refuse.
 //
@@ -38,91 +34,10 @@ import { checkRules, liveRules, ruleCommands, type LiveRules } from './firewall-
 
 type FirewallRequest = Extract<ServerChangeRequest, { area: 'firewall' }>;
 
-/** The read script's first line, so tests can tell it apart. */
-export const FIREWALL_READ_HEADER = '# firewall (read-only)';
 /** How long the core has after a firewall change to reach the Server from a new connection. */
 export const GUARD_SECONDS = 120;
 /** What each ufw argv may take before the guard's time starts (ufw reloads its chains on each one). */
 export const COMMAND_SECONDS = 5;
-
-const RULES_MAX_BYTES = 1024 * 1024;
-const POLICIES: Record<string, ServerFirewall['defaultIncoming']> = {
-  DROP: 'deny',
-  ACCEPT: 'allow',
-  REJECT: 'reject',
-};
-
-// ── Reading ufw ──────────────────────────────────────────────────────────────────────────────────────────────
-
-interface RulesFile {
-  text: string;
-  /** SHA-256 of its bytes: what the job checks before it deletes anything by number. */
-  hash: string;
-}
-
-export interface FirewallRead {
-  client: GuardClient | null;
-  /** ufw's own switch, ENABLED in /etc/ufw/ufw.conf, which `ufw enable` and `ufw disable` write. */
-  active: boolean;
-  /** IPV6=yes in /etc/default/ufw: ufw filters IPv6 too, and a rule from anywhere is two tuples. */
-  ipv6: boolean;
-  defaultIncoming: ServerFirewall['defaultIncoming'];
-  v4: RulesFile | null;
-  v6: RulesFile | null;
-}
-
-/** The read-only script: values from ufw's files and the session's $SSH_CONNECTION, framed with `marker`. */
-export function firewallReadScript(marker: string, root: RootPrivilege): string {
-  return [
-    FIREWALL_READ_HEADER,
-    `K=${shellQuote(marker)}`,
-    'PATH="$PATH:/usr/local/sbin:/usr/sbin:/sbin"',
-    `say() { local IFS=$'\\037'; printf '\\036%s\\037%s\\n' "$K" "$*"; }`,
-    // One line of a value, cut on the server, with no control character that could frame a line of its own.
-    `line() { head -c 512 | head -n 1 | tr -d '\\000-\\037\\177'; }`,
-    root === 'sudo' ? 'r() { sudo -n -- "$@"; }' : 'r() { "$@"; }',
-    `say ssh "$(printf '%s' "\${SSH_CONNECTION:-}" | line)"`,
-    `say enabled "$(sed -n 's/^ENABLED=//p' /etc/ufw/ufw.conf 2>/dev/null | line)"`,
-    `say ipv6 "$(sed -n 's/^IPV6=//p' /etc/default/ufw 2>/dev/null | line)"`,
-    `say input "$(sed -n 's/^DEFAULT_INPUT_POLICY=//p' /etc/default/ufw 2>/dev/null | line)"`,
-    `for f in user.rules user6.rules; do if r test -f "/etc/ufw/$f"; then ` +
-      `say rules "$f" file "$(r head -c ${RULES_MAX_BYTES + 1} -- "/etc/ufw/$f" | base64 | tr -d '\\n')"; ` +
-      `else say rules "$f" absent; fi; done`,
-    'true',
-  ].join('\n');
-}
-
-export function parseFirewallRead(output: string, marker: string): FirewallRead {
-  const read: FirewallRead = {
-    client: null,
-    active: false,
-    ipv6: false,
-    defaultIncoming: 'deny',
-    v4: null,
-    v6: null,
-  };
-  const seen = new Set<string>();
-  for (const [key = '', first = '', kind = '', data = ''] of framedLines(output, marker)) {
-    const id = key === 'rules' ? `${key}.${first}` : key;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    const value = unquote(first);
-    if (key === 'ssh') read.client = parseSshConnection(first);
-    else if (key === 'enabled') read.active = value === 'yes';
-    // ufw filters IPv6 only with IPV6=yes; without it, it drops all IPv6 but loopback.
-    else if (key === 'ipv6') read.ipv6 = value === 'yes';
-    else if (key === 'input') read.defaultIncoming = POLICIES[value] ?? 'deny';
-    else if (key === 'rules' && kind === 'file' && (first === 'user.rules' || first === 'user6.rules')) {
-      const bytes = Buffer.from(data, 'base64');
-      if (bytes.length > RULES_MAX_BYTES || !isUtf8(bytes)) continue;
-      read[first === 'user.rules' ? 'v4' : 'v6'] = {
-        text: bytes.toString('utf8'),
-        hash: createHash('sha256').update(bytes).digest('hex'),
-      };
-    }
-  }
-  return read;
-}
 
 /**
  * ufw as a fresh install of it is (deploy Phase 3 plan §1.2 item 11): off, IPv6 on, incoming denied, and no rule, for a
@@ -133,26 +48,6 @@ export function emptyFirewallRead(client: GuardClient): FirewallRead {
   const empty = { text: '', hash: createHash('sha256').update('').digest('hex') };
   return { client, active: false, ipv6: true, defaultIncoming: 'deny', v4: empty, v6: { ...empty } };
 }
-
-/** Reads ufw over `session`: TOOL_FAILED (never the server's stderr) when the script fails. */
-export async function readFirewall(
-  session: SshSession,
-  root: RootPrivilege,
-  signal?: AbortSignal,
-): Promise<FirewallRead> {
-  const marker = newMarker();
-  const result = await session.exec(bashCommand(firewallReadScript(marker, root)), {
-    maxOutputBytes: 8 * 1024 * 1024,
-    ...(signal === undefined ? {} : { signal }),
-  });
-  if (result.code !== 0)
-    throw suiteError('TOOL_FAILED', `Could not read the firewall (exit ${result.code ?? 'signal'}).`);
-  return parseFirewallRead(result.stdout, marker);
-}
-
-/** The rules the read found, as one list; null when a file is missing or a rule can't be shown. */
-export const liveOf = (read: FirewallRead): LiveRules | null =>
-  read.v4 === null || read.v6 === null ? null : liveRules({ v4: read.v4.text, v6: read.v6.text }, read.ipv6);
 
 const noClient = (server: Server) =>
   suiteError(

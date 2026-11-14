@@ -1,17 +1,15 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { lstat, mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { brand } from '@suite/brand';
 import {
   isSuiteError,
   PREVIEW_TTL_MS,
   suiteError,
   type DeployCiAction,
   type DeployCiPlan,
+  type DeployCiProvider,
   type DeployCiStatus,
   type DeployCiTimelineData,
-  type DeployCiWorkflowState,
   type Server,
 } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
@@ -24,12 +22,14 @@ import { summaryLine } from '#core/timeline/text';
 import { serverLink, stale } from '../changes/plan';
 import { recipeApproved, recipeUse } from '../recipe-approval';
 import { refusal } from '../refusals';
-import { withSession } from '../remote';
-import { buildCiScript } from '../runner/script';
+import { withSession } from '#core/servers/remote';
 import { onOneServer, rungInfo, type UsableTarget } from '../targets';
+import { blobOf, installedFingerprint, readAll, scriptsOf, stateOf, workflowOf } from './environment';
 import { ciKeyPair, fingerprintOf } from './keys';
-import { readCi, writeCi, type CiRead } from './remote';
-import { CI_VARIABLE, ciComment, ciKeyLine, workflowHeader, workflowPath, workflowText } from './render';
+import { writeCi, writeCiJump } from './remote';
+import { CI_VARIABLE, ciComment, ciJumpKeyLine, ciKeyLine, workflowPath } from './render';
+import { blocked, jumpsOf, loginKey } from './routes';
+import { workflowState, writeWorkflowFile } from './workflow-file';
 
 // deploy.ci.* (deploy Phase 4 plan §3.6; DEPLOY-43, review focus 6): push-to-deploy through the user's own CI. A plan
 // renders the deploy script from the approved recipe (the same stage library a deploy runs), the key line whose forced
@@ -41,8 +41,13 @@ import { CI_VARIABLE, ciComment, ciKeyLine, workflowHeader, workflowPath, workfl
 // only through writeWorkflow, for the text the user saw, never over a file {brand} didn't write, never through a link.
 // Each apply leaves a `ciKey` timeline entry (2.41.0, the review of #411) with the public fingerprint of the key it put
 // on the Server, or for a revoke of the one it took away, as the plan read it.
+//
+// 2.69.0 (brief 2026-11-14, B3): the workflow is GitHub's or GitLab's (`provider`). A plan covers every Server of the
+// environment, one key for all: on several, each Server's script takes `<sha> <stage>` and only the migrate Server's
+// migrates, and the workflow deploys them stage by stage as the app does. It covers every jump host login on their
+// routes too: each gets a line, written in that login's own session, that only opens tunnels to the hosts it leads to.
 
-type OnServer = { projectId: string; environmentKey: string; serverId?: string };
+type OnServer = { projectId: string; environmentKey: string; serverId?: string; provider?: DeployCiProvider };
 
 export interface DeployCiDeps {
   /** The environment as it deploys, on every one of its Servers. */
@@ -50,6 +55,8 @@ export interface DeployCiDeps {
   store: Pick<AppStore, 'servers' | 'programApprovals'>;
   protection: Pick<Protection, 'registerPreview' | 'requireApproval' | 'effective'>;
   open(serverId: string, origin: OriginPort, signal: AbortSignal): Promise<SshSession>;
+  /** A session that ends at the Server's jump host `hop`, as that hop's own login. */
+  openHop(serverId: string, hop: number, origin: OriginPort, signal: AbortSignal): Promise<SshSession>;
   /** main.copySecret: whether main's clipboard took the private key. */
   copySecret(secret: string, signal: AbortSignal): Promise<boolean>;
   timeline: Pick<TimelineService, 'append'>;
@@ -87,7 +94,8 @@ interface HeldPlan {
   label: string;
   /** For a revoke, the fingerprint of the key it takes away, as the plan read it. */
   revoked: string | null;
-  binding: Pick<Server, 'host' | 'port' | 'user'>;
+  /** Each Server's address, login and route as the plan read them, by id. */
+  bindings: Map<string, string>;
   privateKey: string | null;
   expiry: ReturnType<typeof setTimeout> | null;
 }
@@ -98,102 +106,22 @@ function drop(held: HeldPlan): void {
   held.privateKey = null;
 }
 
-/** The ed25519 key's blob in a key line, as it was found; null when it has none. */
-const blobOf = (line: string): string | null =>
-  / ssh-ed25519 ([A-Za-z0-9+/]+={0,2})(?: |$)/.exec(line)?.[1] ?? null;
-
-/** The fingerprint of the key the Server has for the environment: its own line's, else the first that names it. */
-function installedFingerprint(read: CiRead): string | null {
-  const found = read.keyLine ?? read.keyLines[0] ?? null;
-  const blob = found === null ? null : blobOf(found);
-  return blob === null ? null : fingerprintOf(blob);
-}
-
 const PLANS_MAX = 20;
 const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
 
-/** The recipe the CI deploys: the releases strategy, fetched on the Server. */
-function ciRecipe(target: UsableTarget) {
-  const { strategy, repository, uploadFrom, ...rest } = target.recipe;
-  if (strategy !== 'releases' || repository === null || uploadFrom !== undefined)
-    throw refusal(
-      'INVALID_INPUT',
-      'noReleases',
-      `Push-to-deploy deploys releases the Server fetches, and ${target.environment.name}’s recipe ${strategy === 'releases' ? 'uploads its code' : 'uses the script strategy'}`,
-      'Use the releases strategy with a repository the Server fetches from.',
-    );
-  return { ...rest, repository };
-}
-
-const scriptOf = (target: UsableTarget): string =>
-  buildCiScript({
-    path: target.settings.path,
-    environmentKey: target.environment.key,
-    branch: target.branch,
-    recipe: ciRecipe(target),
-  });
-
-const serverOf = (store: DeployCiDeps['store'], target: UsableTarget): Server => {
-  const server = store.servers.get(target.server.id);
-  if (!server) throw suiteError('NOT_FOUND', `Server ${target.server.id} not found`);
+const serverOf = (store: DeployCiDeps['store'], serverId: string): Server => {
+  const server = store.servers.get(serverId);
+  if (!server) throw suiteError('NOT_FOUND', `Server ${serverId} not found`);
   return server;
 };
 
-const workflowOf = (target: UsableTarget, server: Server, read: CiRead): string =>
-  workflowText({
-    environmentKey: target.environment.key,
-    branch: target.branch,
-    host: server.host,
-    port: server.port,
-    user: server.user,
-    hostKeys: read.hostKeys,
-  });
-
-/** The workflow file in the Project folder, as {brand} tells it apart. */
-async function workflowState(
-  file: string,
-  environmentKey: string,
-  rendered: string,
-): Promise<DeployCiWorkflowState> {
-  const found = await lstat(file).catch(() => null);
-  if (found === null) return 'absent';
-  if (!found.isFile()) return 'foreign';
-  const text = await readFile(file, 'utf8').catch(() => '');
-  if (text.split('\n')[0] !== workflowHeader(environmentKey)) return 'foreign';
-  return text === rendered ? 'ours' : 'stale';
-}
-
-/** Each folder from the Project folder down to the workflow's, made when missing; never a link, never outside. */
-async function workflowFolder(root: string, relative: string): Promise<string> {
-  const rootReal = await realpath(root);
-  let folder = rootReal;
-  for (const part of path.dirname(relative).split('/')) {
-    folder = path.join(folder, part);
-    const found = await lstat(folder).catch(() => null);
-    if (found === null) await mkdir(folder);
-    else if (!found.isDirectory())
-      throw suiteError(
-        'TOOL_FAILED',
-        `${path.relative(rootReal, folder)} in the Project folder isn’t a folder.`,
-        {
-          hint: 'Make it a plain folder, then write the workflow again.',
-        },
-      );
-  }
-  if (path.relative(rootReal, await realpath(folder)).startsWith('..'))
-    throw suiteError('TOOL_FAILED', 'The workflow’s folder leads out of the Project folder.');
-  return folder;
-}
+/** What a plan binds of a Server: where its line goes, and the route to it. */
+const bindingOf = (server: Server): string =>
+  JSON.stringify([server.host, server.port, server.user, server.jumpHosts]);
 
 export function createDeployCi(deps: DeployCiDeps): DeployCi {
   const { store, protection, now = () => new Date() } = deps;
   const plans = new Map<string, HeldPlan>();
-  const onServer = <T>(
-    target: UsableTarget,
-    origin: OriginPort,
-    signal: AbortSignal,
-    use: (s: SshSession) => Promise<T>,
-  ) => withSession(() => deps.open(target.server.id, origin, signal), use);
   const summaryOf = (plan: DeployCiPlan, label: string) => `push-to-deploy ${plan.action} · ${label}`;
   const register = (held: HeldPlan) =>
     protection.registerPreview({
@@ -217,83 +145,102 @@ export function createDeployCi(deps: DeployCiDeps): DeployCi {
     held.expiry = setTimeout(() => drop(held), Math.max(0, Date.parse(held.plan.expiresAt) - at));
     held.expiry.unref?.();
   };
-  /** The environment on the Server asked for (else its migrate one), and whether it deploys to more than that one. */
+  /** The environment on all its Servers (the migrate one first), and their records. */
   const resolve = async (params: OnServer) => {
-    const all = await deps.target(params);
-    return { target: onOneServer(all, params.serverId), several: all.servers.length > 1 };
+    const target = await deps.target(params);
+    return { target, servers: target.servers.map((server) => serverOf(store, server.id)) };
   };
-  const severalServers = (target: UsableTarget) =>
-    refusal(
-      'DEPLOY_TARGET_INVALID',
-      'severalServers',
-      `Push-to-deploy deploys to one Server, and ${target.environment.name} deploys to several`,
-      'Deploy an environment with several Servers from the app for now.',
-    );
   const notInstalled = (target: UsableTarget) =>
     refusal(
       'INVALID_INPUT',
       'ciNotInstalled',
-      `Push-to-deploy isn’t set up for ${target.environment.name} on ${target.server.name}`,
-      'Set it up first: its key and script go on the Server before the workflow.',
+      `Push-to-deploy isn’t set up for ${target.environment.name}`,
+      'Set it up first: its key and script go on the Servers before the workflow.',
+    );
+  const needsDirectSsh = (target: UsableTarget) =>
+    refusal(
+      'INVALID_INPUT',
+      'ciNeedsDirectSsh',
+      `A jump host on the way to ${target.environment.name} is saved by its ssh config name alone, which the CI can’t take`,
+      'Save the jump host with its host, port and login, then set up push-to-deploy.',
     );
 
-  /** The applied plan's timeline entry: the action and a public fingerprint, never the key line or the script. */
+  /** The applied plan's timeline entries, one per Server: the action and a public fingerprint, never a line or script. */
   const record = (plan: DeployCiPlan, label: string, revoked: string | null): void => {
-    const data: DeployCiTimelineData = {
-      serverId: plan.serverId,
-      action: plan.action,
-      fingerprint: plan.fingerprint ?? revoked,
-    };
-    try {
-      deps.timeline.append({
-        projectId: plan.projectId,
-        environmentKey: plan.environmentKey,
-        applet: 'deploy',
-        kind: 'ciKey',
-        outcome: 'ok',
-        summary: summaryLine(summaryOf(plan, label)),
-        targetRef: plan.serverId,
-        rung: plan.rung.rung,
-        rungSource: plan.rung.source,
-        link: serverLink(plan.serverId),
-        data: { ...data },
-      });
-    } catch (error) {
-      // The Project may have gone meanwhile: recording never fails an apply that changed the Server.
-      deps.logger.warn('Recording a push-to-deploy key change failed', {
-        code: isSuiteError(error) ? error.code : undefined,
-      });
+    for (const { serverId } of plan.servers) {
+      const data: DeployCiTimelineData = {
+        serverId,
+        action: plan.action,
+        fingerprint: plan.fingerprint ?? revoked,
+      };
+      try {
+        deps.timeline.append({
+          projectId: plan.projectId,
+          environmentKey: plan.environmentKey,
+          applet: 'deploy',
+          kind: 'ciKey',
+          outcome: 'ok',
+          summary: summaryLine(summaryOf(plan, label)),
+          targetRef: serverId,
+          rung: plan.rung.rung,
+          rungSource: plan.rung.source,
+          link: serverLink(serverId),
+          data: { ...data },
+        });
+      } catch (error) {
+        // The Project may have gone meanwhile: recording never fails an apply that changed the Servers.
+        deps.logger.warn('Recording a push-to-deploy key change failed', {
+          code: isSuiteError(error) ? error.code : undefined,
+        });
+      }
     }
   };
 
   return {
     async status(params, origin, signal) {
-      const { target } = await resolve(params);
-      const server = serverOf(store, target);
-      const read = await onServer(target, origin, signal, (session) =>
-        readCi(session, target.environment.key, signal),
-      );
-      const rendered = workflowOf(target, server, read);
-      const relative = workflowPath(target.environment.key);
-      let expected: string | null = null;
+      const { target, servers } = await resolve(params);
+      const asked = onOneServer(target, params.serverId).server.id;
+      const provider = params.provider ?? 'github';
+      const reads = await readAll(deps, servers, target.environment.key, origin, signal);
+      const rendered = workflowOf(target, provider, reads);
+      const relative = workflowPath(provider, target.environment.key);
+      let expected: string[] = [];
       try {
-        expected = scriptOf(target);
+        expected = scriptsOf(target);
       } catch {
         // A recipe push-to-deploy can't run: whatever is installed is stale.
       }
+      // One key for every Server and jump host: the migrate Server's, as its line has it.
+      const blob = blobOf(reads.servers[0]?.read.keyLine ?? '');
+      const fingerprint = blob === null ? null : fingerprintOf(blob);
+      const serverStatus = reads.servers.map(({ server, read }, i) => ({
+        serverId: server.id,
+        // A line someone changed, or more than one, is stale: never none, so it is never left on the Server unseen.
+        state: stateOf(
+          read,
+          read.script !== null && read.script === expected[i] && installedFingerprint(read) === fingerprint,
+        ),
+        fingerprint: installedFingerprint(read),
+        keyPlace: read.keyLines.length === 0 ? null : ('home' as const),
+      }));
+      const jumpStatus = reads.jumps.map(({ jump, read }) => {
+        const line =
+          blob === null ? null : ciJumpKeyLine(target.environment.key, `ssh-ed25519 ${blob}`, jump.ends);
+        return {
+          host: jump.host,
+          port: jump.port,
+          user: jump.user,
+          state: stateOf(read, read.keyLine !== null && read.keyLine === line),
+          fingerprint: installedFingerprint(read),
+          keyPlace: read.keyLines.length === 0 ? null : ('jump' as const),
+        };
+      });
+      const { serverId, ...mine } = serverStatus.find((s) => s.serverId === asked) ?? serverStatus[0]!;
       return {
         projectId: target.project.id,
         environmentKey: target.environment.key,
-        serverId: target.server.id,
-        // A line someone changed, or more than one, is stale: never none, so it is never left on the Server unseen.
-        state:
-          read.keyLines.length === 0
-            ? 'none'
-            : read.keyLine !== null && read.script !== null && read.script === expected
-              ? 'installed'
-              : 'stale',
-        fingerprint: installedFingerprint(read),
-        keyPlace: read.keyLines.length === 0 ? null : 'home',
+        serverId,
+        ...mine,
         workflow: {
           path: relative,
           state: await workflowState(
@@ -305,24 +252,20 @@ export function createDeployCi(deps: DeployCiDeps): DeployCi {
           hash: sha256(rendered),
         },
         ciVariable: CI_VARIABLE,
-        problems: server.jumpHosts.length > 0 ? ['ciNeedsDirectSsh'] : [],
+        problems: blocked(servers) ? ['ciNeedsDirectSsh'] : [],
+        provider,
+        servers: serverStatus,
+        jumps: jumpStatus,
       };
     },
 
     async plan(params, origin, signal) {
-      const { target, several } = await resolve(params);
-      const server = serverOf(store, target);
-      if (server.jumpHosts.length > 0)
-        throw refusal(
-          'INVALID_INPUT',
-          'ciNeedsDirectSsh',
-          `${server.name} is behind a jump host, which the CI’s ssh can’t take`,
-          'Push-to-deploy needs a Server the CI reaches directly.',
-        );
+      const { target, servers } = await resolve(params);
+      onOneServer(target, params.serverId);
+      if (blocked(servers)) throw needsDirectSsh(target);
+      const provider = params.provider ?? 'github';
       const revoke = params.action === 'revoke';
-      // One Server for now (review of #411): the workflow reaches one host. Revoke still takes a key away.
-      if (several && !revoke) throw severalServers(target);
-      const script = revoke ? null : scriptOf(target);
+      const scripts = revoke ? null : scriptsOf(target);
       if (!revoke && !recipeApproved(store, recipeUse(target)))
         throw refusal(
           'DEPLOY_TARGET_INVALID',
@@ -330,43 +273,60 @@ export function createDeployCi(deps: DeployCiDeps): DeployCi {
           `This machine hasn’t allowed ${target.environment.name}’s recipe`,
           'Approve the recipe, then set up push-to-deploy.',
         );
-      const read = await onServer(target, origin, signal, (session) =>
-        readCi(session, target.environment.key, signal),
-      );
-      if (params.action !== 'install' && read.keyLines.length === 0) throw notInstalled(target);
-      const workflow = revoke ? null : workflowOf(target, server, read);
-      const pair = revoke ? null : ciKeyPair(ciComment(target.environment.key));
-      const keyLine = pair === null ? null : ciKeyLine(read.home, target.environment.key, pair.publicKey);
+      const environmentKey = target.environment.key;
+      const reads = await readAll(deps, servers, environmentKey, origin, signal);
+      const lines = [...reads.servers, ...reads.jumps].flatMap(({ read }) => read.keyLines);
+      if (params.action !== 'install' && lines.length === 0) throw notInstalled(target);
+      const workflow = revoke ? null : workflowOf(target, provider, reads);
+      const pair = revoke ? null : ciKeyPair(ciComment(environmentKey));
+      const planServers = reads.servers.map(({ server, read }, i) => ({
+        serverId: server.id,
+        script: scripts?.[i] ?? null,
+        keyLine: pair === null ? null : ciKeyLine(read.home, environmentKey, pair.publicKey),
+        keyPlace: 'home' as const,
+        migrate: i === 0,
+      }));
+      const planJumps = reads.jumps.map(({ jump }) => ({
+        host: jump.host,
+        port: jump.port,
+        user: jump.user,
+        keyLine: pair === null ? null : ciJumpKeyLine(environmentKey, pair.publicKey, jump.ends),
+        keyPlace: 'jump' as const,
+      }));
+      const [first] = planServers;
       const created = now();
       const facts = {
         projectId: target.project.id,
-        environmentKey: target.environment.key,
-        serverId: target.server.id,
+        environmentKey,
+        serverId: first!.serverId,
         action: params.action,
-        script,
-        keyLine,
+        script: first!.script,
+        keyLine: first!.keyLine,
         fingerprint: pair?.fingerprint ?? null,
-        keyPlace: 'home' as const,
+        keyPlace: first!.keyPlace,
         workflow:
           workflow === null
             ? null
-            : { path: workflowPath(target.environment.key), text: workflow, hash: sha256(workflow) },
+            : { path: workflowPath(provider, environmentKey), text: workflow, hash: sha256(workflow) },
         riskClass: 'deploy' as const,
         createdAt: created.toISOString(),
+        provider,
+        servers: planServers,
+        jumps: planJumps,
       };
       const plan: DeployCiPlan = {
         planId: `ci_${randomUUID()}`,
         ...facts,
-        rung: await rungInfo(protection, target.project.id, target.environment.key),
-        warnings: read.sudo ? ['deployUserSudo'] : [],
+        rung: await rungInfo(protection, target.project.id, environmentKey),
+        warnings: reads.servers.some(({ read }) => read.sudo) ? ['deployUserSudo'] : [],
         hash: sha256(JSON.stringify({ applet: 'deploy', ...facts })),
         expiresAt: new Date(created.getTime() + PREVIEW_TTL_MS).toISOString(),
       };
       const held: HeldPlan = {
         plan,
         label: target.label,
-        revoked: revoke ? installedFingerprint(read) : null,
-        binding: { host: server.host, port: server.port, user: server.user },
+        revoked: revoke ? installedFingerprint(reads.servers[0]!.read) : null,
+        bindings: new Map(servers.map((server) => [server.id, bindingOf(server)])),
         privateKey: pair?.privateKey ?? null,
         expiry: null,
       };
@@ -388,13 +348,11 @@ export function createDeployCi(deps: DeployCiDeps): DeployCi {
         forget(planId);
         throw stale('deploy', label, 'expired');
       }
-      // The Server the plan read, still: the same address and login (so the key line goes where the plan said).
-      const server = store.servers.get(plan.serverId);
-      if (
-        !server ||
-        Object.entries(held.binding).some(([key, value]) => server[key as keyof Server] !== value)
-      )
-        throw stale('deploy', label, 'mismatch');
+      // Every Server the plan read, still: the same address, login and route (so each line goes where the plan said).
+      for (const [serverId, binding] of held.bindings) {
+        const server = store.servers.get(serverId);
+        if (!server || bindingOf(server) !== binding) throw stale('deploy', label, 'mismatch');
+      }
       try {
         await protection.requireApproval(
           {
@@ -419,14 +377,28 @@ export function createDeployCi(deps: DeployCiDeps): DeployCi {
       if (plans.get(planId) !== held) throw stale('deploy', label, 'missing');
       const secret = held.privateKey;
       forget(planId);
-      // The key went at the expiry while the prompt was open: no line goes on the Server without its key in hand.
+      // The key went at the expiry while the prompt was open: no line goes on a Server without its key in hand.
       if (plan.action !== 'revoke' && secret === null) throw stale('deploy', label, 'expired');
-      const change =
-        plan.keyLine === null || plan.script === null ? null : { keyLine: plan.keyLine, script: plan.script };
-      await withSession(
-        () => deps.open(plan.serverId, origin, signal),
-        (session) => writeCi(session, plan.environmentKey, change, signal),
-      );
+      for (const { serverId, keyLine, script } of plan.servers)
+        await withSession(
+          () => deps.open(serverId, origin, signal),
+          (session) =>
+            writeCi(
+              session,
+              plan.environmentKey,
+              keyLine === null || script === null ? null : { keyLine, script },
+              signal,
+            ),
+        );
+      const jumps = jumpsOf(plan.servers.map(({ serverId }) => serverOf(store, serverId)));
+      for (const { host, port, user, keyLine } of plan.jumps) {
+        const jump = jumps.find((j) => loginKey(j) === loginKey({ host, port, user }));
+        if (!jump) throw stale('deploy', label, 'mismatch');
+        await withSession(
+          () => deps.openHop(jump.via.serverId, jump.via.hop, origin, signal),
+          (session) => writeCiJump(session, plan.environmentKey, keyLine, signal),
+        );
+      }
       record(plan, label, held.revoked);
       const copied = secret === null ? false : await deps.copySecret(secret, signal).catch(() => false);
       return { fingerprint: plan.fingerprint, copied, jobId: null };
@@ -437,34 +409,15 @@ export function createDeployCi(deps: DeployCiDeps): DeployCi {
     },
 
     async writeWorkflow(params, origin, signal) {
-      const { target, several } = await resolve(params);
-      if (several) throw severalServers(target);
-      const server = serverOf(store, target);
-      const read = await onServer(target, origin, signal, (session) =>
-        readCi(session, target.environment.key, signal),
-      );
-      if (read.keyLines.length === 0) throw notInstalled(target);
-      const rendered = workflowOf(target, server, read);
+      const { target, servers } = await resolve(params);
+      if (blocked(servers)) throw needsDirectSsh(target);
+      const provider = params.provider ?? 'github';
+      const reads = await readAll(deps, servers, target.environment.key, origin, signal);
+      if (reads.servers.every(({ read }) => read.keyLines.length === 0)) throw notInstalled(target);
+      const rendered = workflowOf(target, provider, reads);
       if (sha256(rendered) !== params.hash) throw stale('deploy', target.label, 'mismatch');
-      const relative = workflowPath(target.environment.key);
-      const folder = await workflowFolder(target.project.rootPath, relative);
-      const file = path.join(folder, path.basename(relative));
-      if ((await workflowState(file, target.environment.key, rendered)) === 'foreign')
-        throw refusal(
-          'INVALID_INPUT',
-          'workflowForeign',
-          `${relative} in the Project folder is a file ${brand.name} didn’t write, so it stays as it is`,
-          'Move or remove it, then write the workflow again.',
-        );
-      // Atomically: a new file beside it, renamed over it.
-      const temporary = path.join(folder, `.${path.basename(relative)}.${randomUUID()}.tmp`);
-      await writeFile(temporary, rendered, { flag: 'wx', mode: 0o644 });
-      try {
-        await rename(temporary, file);
-      } catch (error) {
-        await rm(temporary, { force: true });
-        throw error;
-      }
+      const relative = workflowPath(provider, target.environment.key);
+      await writeWorkflowFile(target.project.rootPath, relative, target.environment.key, rendered);
       return { path: relative };
     },
   };

@@ -9,16 +9,9 @@ import {
   type ReleaseGateResult,
   type ReleaseGateState,
 } from '#contracts/gates';
-import {
-  Sha256HexSchema,
-  RungSchema,
-  RungSourceSchema,
-  TeamOriginSchema,
-  type Rung,
-  type RungSource,
-  type TeamOrigin,
-} from '#contracts/protection';
+import { Sha256HexSchema } from '#contracts/protection';
 import { SafetyReasonSchema, type SafetyReason } from '#contracts/safety';
+import { DeployRungInfoSchema, type DeployRungInfo } from '#contracts/server-changes/operations';
 import { utf8Text } from '#contracts/text';
 import { DEPLOY_SERVERS_MAX, DeployStrategySchema, type DeployStrategy } from './recipe';
 
@@ -101,11 +94,13 @@ export interface DeployStatement {
  * may migrate. 'failed': the preview itself failed: `error` says why, the plan warns `noMigrationPreview`, and the
  * deploy can still be approved, at the `typed` rung at least. `error` is masked on the server and by the core's
  * redactor, but it is the server's own text and may still hold a secret: never log it. beyond spec §3.8:
- * `tableMissing` says the database has no migrations table, so every migration counts as pending.
+ * `tableMissing` says the database has no migrations table (or Doctrine's, Prisma's or Rails' schema_migrations), so
+ * every migration counts as pending.
  */
 export interface DeployMigrations {
   status: DeployMigrationsStatus;
-  driver: string | null; // Laravel's driver name: mysql, mariadb, pgsql, sqlite, sqlsrv
+  // The database the preview reported, as one of the classifier's engines: mysql, mariadb, pgsql, sqlite, sqlsrv.
+  driver: string | null;
   pending: { name: string; statements: DeployStatement[] }[];
   tableMissing: boolean;
   error: string | null;
@@ -121,12 +116,6 @@ export type DeployWarning =
   | 'gateNotMet'; // a `required` release gate isn't approved (WP 15.8)
 
 /** The effective `deploy` rung for the run's environment, and where it came from. */
-export interface DeployRungInfo {
-  rung: Rung;
-  source: RungSource;
-  team: TeamOrigin | null;
-}
-
 /** A step still to run, as the plan shows it: every command that runs after approval. */
 export interface DeployPlanStep {
   id: string;
@@ -394,12 +383,6 @@ export const DeployWarningSchema = z.enum([
   'migrationsNotUndone',
   'gateNotMet',
 ]);
-
-export const DeployRungInfoSchema = z.object({
-  rung: RungSchema,
-  source: RungSourceSchema,
-  team: TeamOriginSchema.nullable(),
-});
 
 export const DeployPlanStepSchema = z.object({
   id: DeployStepIdSchema,

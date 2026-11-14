@@ -1,6 +1,7 @@
 import {
   SERVICE_LOG_BYTES,
   type SiteService,
+  type SiteServiceExposedUi,
   type SiteServiceNative,
   type SiteServicePort,
   type SiteServices,
@@ -29,6 +30,13 @@ export interface ServicesLook {
   plan: LoopbackPlan;
   /** Phase 3 (§3.3): the native instances the site's `.env` points at. */
   native?: SiteServiceNative[];
+  /**
+   * #886's follow-up: the generated file's hidden web UI ports, each to the advertised port the router serves in front
+   * of it, which the panel shows instead.
+   */
+  routed?: ReadonlyMap<number, number>;
+  /** A generated file's web UIs the user's edits left outside the router. */
+  exposedUis?: SiteServiceExposedUi[];
 }
 
 function stateOf(container: ComposeContainer | undefined): SiteService['state'] {
@@ -50,10 +58,19 @@ function stateOf(container: ComposeContainer | undefined): SiteService['state'] 
 
 const HEALTH = new Set(['healthy', 'unhealthy', 'starting']);
 
-/** A running container's ports as published; else the compose file's, as they will be. */
-function portsOf(service: ComposeService, container: ComposeContainer | undefined, plan: LoopbackPlan) {
+/**
+ * A running container's ports as published; else the compose file's, as they will be. A web UI's hidden port shows as
+ * the router's, which is where the UI is reached.
+ */
+function portsOf(
+  service: ComposeService,
+  container: ComposeContainer | undefined,
+  plan: LoopbackPlan,
+  routed: ReadonlyMap<number, number>,
+) {
   const ports: SiteServicePort[] = [];
-  const add = (hostIp: string, published: number, target: number) => {
+  const add = (hostIp: string, hidden: number, target: number) => {
+    const published = routed.get(hidden) ?? hidden;
     if (!ports.some((port) => port.published === published && port.target === target))
       ports.push({ hostIp: hostIp.slice(0, 64), published, target, loopback: isLoopback(hostIp) });
   };
@@ -88,13 +105,14 @@ export function servicesView(look: ServicesLook, startedHere: ReadonlySet<string
         image: service.image?.slice(0, 512) ?? null,
         state: stateOf(container),
         health: HEALTH.has(container?.health ?? '') ? (container!.health as SiteService['health']) : null,
-        ports: portsOf(service, container, plan),
+        ports: portsOf(service, container, plan, look.routed ?? new Map()),
         wanted: wanted === undefined || wanted.includes(service.name),
         startedHere: startedHere.has(service.name),
       };
     }),
     loopbackOnly: plan.loopbackOnly,
     native: look.native ?? [],
+    exposedUis: look.exposedUis ?? [],
   };
 }
 

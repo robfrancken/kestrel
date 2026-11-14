@@ -50,13 +50,22 @@ chpasswd:
       type: text
 YAML
 
+# The same, without the ubuntu user's entry (its name, password and type lines).
+awk '/- name: ubuntu$/ { skip = 3 } skip > 0 { skip--; next } { print }' "$CLOUD_INIT_FILE" >"$ROCKY_CLOUD_INIT_FILE"
+
 entries=()
 ssh_config=""
 for release in "${RELEASES[@]}"; do
   name="$(vm_name "$release")"
-  printf 'Launching %s (Ubuntu %s)…\n' "$name" "$release"
-  multipass launch "$release" --name "$name" --cpus 2 --memory 2G --disk 12G \
-    --cloud-init "$CLOUD_INIT_FILE" --timeout 900
+  image="$release"
+  init="$CLOUD_INIT_FILE"
+  if [[ "$release" == rocky9 ]]; then
+    image="$SUITE_VM_ROCKY_IMAGE"
+    init="$ROCKY_CLOUD_INIT_FILE"
+  fi
+  printf 'Launching %s (%s)…\n' "$name" "$release"
+  multipass launch "$image" --name "$name" --cpus 2 --memory 2G --disk 12G \
+    --cloud-init "$init" --timeout 900
   # cloud-init exits 2 when it finished with warnings (a deprecated key, say): the VM is still usable.
   status=0
   multipass exec "$name" -- cloud-init status --wait >/dev/null || status=$?

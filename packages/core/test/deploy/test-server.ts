@@ -27,10 +27,16 @@ import type {
   StageInput,
   StageOutcome,
 } from '#core/applets/deploy/runner/types';
-import { BACKUP_CHECKS_HEADER, BACKUP_LIST_HEADER } from '#core/applets/deploy/changes/areas/backup-read';
+import {
+  BACKUP_CHECKS_HEADER,
+  BACKUP_LIST_HEADER,
+  DUMP_MISSING_EXIT,
+  DUMP_READ_HEADER,
+} from '#core/applets/deploy/changes/areas/backup-read';
 import { HEARTBEAT_LIST_HEADER } from '#core/applets/deploy/changes/areas/heartbeat-read';
+import { REBOOT_CANCEL_HEADER, REBOOT_CHECK_HEADER } from '#core/applets/deploy/changes/areas/upkeep-read';
 import { READ_HEADER } from '#core/applets/deploy/changes/read';
-import { LOGS_HEADER } from '#core/applets/deploy/logs/scripts';
+import { LOGS_HEADER } from '#core/servers/logs/scripts';
 import { LOG_HEADER } from '#core/applets/deploy/server';
 import { AUDIT_HEADER } from '#core/servers/audit';
 import { PROBE_HEADER } from '#core/servers/probe';
@@ -918,6 +924,11 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
         }
     },
 
+    // A jump host is a host of its own here: its push-to-deploy line is kept apart from the Server's (2.69.0).
+    openHop(serverId, hop, origin, signal) {
+      return this.open(`${serverId}~hop${hop}`, origin, signal);
+    },
+
     open(serverId) {
       const session: SshSession = {
         exec: (command) => {
@@ -934,6 +945,14 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
             script.startsWith(HEARTBEAT_LIST_HEADER)
           )
             return Promise.resolve(answer(''));
+          // A server's upkeep (monitor applet design §4.9): its kernel and nginx running, and no reboot scheduled.
+          if (script.startsWith(REBOOT_CHECK_HEADER)) {
+            const marker = quoted(script, 'K');
+            const say = (...fields: string[]) => `\x1e${marker}\x1f${fields.join('\x1f')}\n`;
+            return Promise.resolve(answer(say('kernel', '6.8.0-50-generic') + say('unit', 'nginx.service')));
+          }
+          if (script.startsWith(REBOOT_CANCEL_HEADER))
+            return Promise.resolve({ stdout: '', stderr: '', code: 3 });
           if (script.startsWith(ENV_KEYS_HEADER)) return Promise.resolve(envKeys(serverId, script));
           if (script.startsWith(ENV_CHANGED_HEADER)) return Promise.resolve(envChanged(serverId, script));
           if (script.startsWith(REPO_KEY_HEADER)) return Promise.resolve(repoKey(serverId, script));
@@ -949,6 +968,15 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
           if (script.startsWith(CI_WRITE_HEADER)) return Promise.resolve(ciWrite(serverId, script));
           if (script.startsWith(LOGS_HEADER))
             return (options.holdFollow?.() ?? Promise.resolve()).then(() => followLog(serverId));
+          // No backup has a dump yet (WP 15.28): the read says so.
+          if (script.startsWith(DUMP_READ_HEADER))
+            return Promise.resolve({
+              stdin: new PassThrough(),
+              stdout: Readable.from([]),
+              stderr: Readable.from([]),
+              exited: Promise.resolve({ code: DUMP_MISSING_EXIT, signal: null }),
+              kill: () => undefined,
+            });
           return Promise.reject(new Error('The fake deploy server runs no other processes'));
         },
         close: () => Promise.resolve(),

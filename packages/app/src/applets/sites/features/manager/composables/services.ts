@@ -3,8 +3,8 @@ import type { SiteService, SiteServicePort, SiteServices } from '@suite/contract
 import type { Tone } from './view';
 
 // The Services tab's rules (local sites design §8, plan §3.4) as plain functions: what Start all starts, the ports
-// other computers could reach when this Compose can't keep them on loopback, the .env lines to copy, and when Add
-// services applies.
+// other computers could reach when this Compose can't keep them on loopback, and when Add services applies. The .env
+// lines' text is the contract's serviceEnvText (copy-env.ts copies them).
 
 /** The wanted services that aren't running: what Start all starts. */
 export const startable = (services: SiteServices): string[] =>
@@ -35,24 +35,7 @@ export function exposedPorts(
 export const needsLanConfirm = (services: SiteServices, names?: readonly string[]): boolean =>
   services.loopbackOnly === 'unsupported' && exposedPorts(services, names).length > 0;
 
-/** `.env` lines as the user pastes them: KEY=value, a value with anything but plain characters in double quotes. */
-export const envText = (lines: readonly { key: string; value: string }[]): string =>
-  lines
-    .map(({ key, value }) => `${key}=${/^[\w.:/@-]*$/.test(value) ? value : JSON.stringify(value)}`)
-    .join('\n');
-
 /** {brand} writes its own compose file only for a site whose project has none (or has {brand}'s already). */
 export const canAddServices = (services: SiteServices): boolean =>
   services.runtime.state === 'ready' &&
   (services.source.kind === 'none' || services.source.kind === 'generated');
-
-/** What a service is, by its name or image (UI design pass v2, board OutServices): its card's icon and colour. */
-export type ServiceKind = 'database' | 'cache' | 'mail' | 'search' | 'other';
-export function serviceKind(name: string): ServiceKind {
-  const n = name.toLowerCase();
-  if (/mysql|maria|postgres|pgsql|mongo|sqlserver|mssql/.test(n)) return 'database';
-  if (/redis|valkey|memcache|keydb/.test(n)) return 'cache';
-  if (/mail|smtp/.test(n)) return 'mail';
-  if (/meili|elastic|typesense|opensearch|solr/.test(n)) return 'search';
-  return 'other';
-}

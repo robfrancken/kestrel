@@ -10,7 +10,7 @@ defineProps<{ name: string }>();
 
 <template>
   <CommonAvatar class="size-[22px] shrink-0" :title="name">
-    <CommonAvatarFallback class="bg-applet-deploy/15 text-applet-deploy text-[9px] font-semibold">
+    <CommonAvatarFallback class="bg-neutral-soft text-text-2 text-[9px] font-semibold">
       <span aria-hidden="true">{{ initialsOf(name) }}</span>
       <span class="sr-only">{{ name }}</span>
     </CommonAvatarFallback>

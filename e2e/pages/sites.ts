@@ -110,6 +110,17 @@ export class SitesApplet {
     return this.page.locator('[data-testid^="sites.branch.progress."]');
   }
 
+  /**
+   * Run, then the dialog closed while the run goes on: Close, once the progress shows. Escape right after Run closes
+   * the busy Run button's tooltip instead (the topmost layer), which leaves the dialog over the page.
+   */
+  async runAndClose(): Promise<void> {
+    await this.branchRun.click();
+    await expect(this.progress().first()).toBeVisible();
+    await this.page.getByTestId('sites.branch.close').click();
+    await expect(this.branchDialog).toBeHidden();
+  }
+
   /** Opens Run branch from the shown main site's ··· menu and types a branch; resolves once its plan is shown. */
   async planBranch(branch: string): Promise<void> {
     await this.menu('runBranch');

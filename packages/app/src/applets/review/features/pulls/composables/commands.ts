@@ -51,7 +51,7 @@ export function pullsCommands(): CommandDefinition<unknown>[] {
         kinds: [],
         describe: (payload, t) => t('review.handoff.describe', payload as { pr: string }),
       },
-      run: (args) => store().testPullRequest(args as HandoffArgs<{ pr: string }>),
+      run: (args) => store().testPullRequest(args as HandoffArgs<{ pr: string; target?: 'image' }>),
     },
     // WP 14.14b (2.35.0, final): the finding view, and nothing more; never from a link (`link: false`).
     {

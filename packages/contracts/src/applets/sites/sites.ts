@@ -1,6 +1,13 @@
 import { z } from 'zod';
 
 import { EnvironmentKeySchema } from '#contracts/projects';
+import {
+  PhpRuntimeSchema,
+  RuntimeWrapperSchema,
+  type PhpRuntime,
+  type RuntimeWrapper,
+} from '#contracts/runtimes';
+import { SiteImageSchema, type SiteImage } from './images';
 import { SiteShareSchema, type SiteShare } from './shares';
 
 // Local sites design §4.2: a site, its processes, the runtimes that serve it, and what detection found. Phase 1 fills
@@ -55,24 +62,6 @@ export const SITE_PROBLEMS = [
 ] as const;
 export type SiteProblem = (typeof SITE_PROBLEMS)[number];
 
-/** A script that runs the runtime in a container or VM: listed, never used to serve (§6.1, D11). */
-export const RUNTIME_WRAPPERS = ['lerd', 'sail', 'container'] as const;
-export type RuntimeWrapper = (typeof RUNTIME_WRAPPERS)[number];
-
-export const PHP_SOURCES = [
-  'path',
-  'herd',
-  'homebrew',
-  'macports',
-  'scoop',
-  'laragon',
-  'xampp',
-  'system',
-  'picked',
-  'managed',
-] as const;
-export type PhpSource = (typeof PHP_SOURCES)[number];
-
 // beyond spec §4.2: Node's source and wrapper are enums too (the spec left them strings), so the UI can label them.
 export const NODE_SOURCES = [
   'path',
@@ -87,14 +76,6 @@ export const NODE_SOURCES = [
   'managed',
 ] as const;
 export type NodeSource = (typeof NODE_SOURCES)[number];
-
-export interface PhpRuntime {
-  binary: string; // absolute path
-  version: string; // PHP_VERSION
-  source: PhpSource;
-  wrapper: RuntimeWrapper | null;
-  usable: boolean;
-}
 
 export interface NodeRuntime {
   binary: string;
@@ -201,6 +182,7 @@ export interface Site {
   runtime: SiteRuntime;
   recipe: SiteRecipeSummary;
   share: SiteShare | null; // Phase 3 (2.32.0): the site's share while it lasts
+  image: SiteImage | null; // 2.73.0: an image site's image (images.ts); null for any other site
 }
 
 /** The recipe at a glance (§10.1): whether the file's section parses, and whether the next start must ask first. */
@@ -320,6 +302,14 @@ export const SITES_REASONS = [
   'serviceNotInstalled', // INVALID_INPUT: a native service whose runtime isn't installed yet
   // 2.37.0
   'targetExists', // INVALID_INPUT: a branch's copy of the main database would replace a database that exists
+  // 2.73.0: image sites (images.ts)
+  'imagePullFailed', // TOOL_FAILED: the container runtime couldn't pull the image by its digest
+  'imageUnhealthy', // TOOL_FAILED: the container didn't answer on its port, or its health path, in time
+  // 2.76.0: a native service's entities (native.ts, B8)
+  'serviceNotRunning', // INVALID_INPUT: its entities are read and changed through the running instance
+  'entityExists', // INVALID_INPUT: a bucket with that name exists
+  'entityNotFound', // NOT_FOUND: no bucket with that name
+  'serviceRefused', // IO_ERROR: the instance answered with an error; the message names its code
 ] as const;
 export type SitesReason = (typeof SITES_REASONS)[number];
 
@@ -327,7 +317,6 @@ export const MAX_ARGV_TOKENS = 64;
 export const MAX_ARGV_TOKEN_LENGTH = 4096;
 export const MAX_SITE_PROCESSES = 32;
 export const MAX_SITES = 1000;
-export const MAX_RUNTIMES = 64;
 
 const NUL = /\0/;
 const ISO = z.string().min(1).max(64);
@@ -340,7 +329,6 @@ export const ProcessKeySchema = z.string().regex(PROCESS_KEY_PATTERN);
 export const ProcessStateSchema = z.enum(PROCESS_STATES);
 export const SiteStateSchema = z.union([ProcessStateSchema, z.literal('partial')]);
 export const SiteProblemSchema = z.enum(SITE_PROBLEMS);
-export const RuntimeWrapperSchema = z.enum(RUNTIME_WRAPPERS);
 export const PackageManagerSchema = z.enum(PACKAGE_MANAGERS);
 export const SitesReasonSchema = z.enum(SITES_REASONS);
 export const SitesReasonDataSchema = z.object({ reason: SitesReasonSchema });
@@ -359,14 +347,6 @@ export const SiteArgvSchema = z
   )
   .min(1)
   .max(MAX_ARGV_TOKENS);
-
-export const PhpRuntimeSchema = z.object({
-  binary: path,
-  version: label,
-  source: z.enum(PHP_SOURCES),
-  wrapper: RuntimeWrapperSchema.nullable(),
-  usable: z.boolean(),
-});
 
 export const NodeRuntimeSchema = z.object({
   binary: path,
@@ -467,6 +447,7 @@ export const SiteSchema = z.object({
     approval: z.enum(['notNeeded', 'needed', 'approved']),
   }),
   share: SiteShareSchema.nullable().default(null),
+  image: SiteImageSchema.nullable().default(null),
 });
 
 export const SiteDetectionSchema = z.object({

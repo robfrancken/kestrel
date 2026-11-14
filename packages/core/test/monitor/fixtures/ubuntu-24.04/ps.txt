@@ -1,0 +1,6 @@
+mysqld          18.3  9.6 781204
+php-fpm8.3       7.9  1.7 141560
+PM2 v5.4.2: God  2.1  0.6 52404
+containerd-shim  1.0  0.2 16212
+dockerd          0.6  1.1 92116
+nginx            0.4  0.1 11264

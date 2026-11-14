@@ -19,7 +19,7 @@ import HighlightPill from './HighlightPill.vue';
 
 // The plan as a tree (WP 5.9 plan Task F1b; UI-15, board NebPlan): a virtualised WAI-ARIA treegrid, one row per step
 // leading with a small icon for its kind and what it does in words (words.ts), then its rows as a chip and a bar for its
-// share of the whole in the database accent; the costliest step is tinted red, with a red bar (UI-27, board NebPlan). The engine's step names, loops, times and costs are in the details panel and the Text view. Focus stays on the grid and aria-activedescendant names
+// share of the whole in grey; the costliest step is tinted red, with a red bar (UI-27, board NebPlan). The engine's step names, loops, times and costs are in the details panel and the Text view. Focus stays on the grid and aria-activedescendant names
 // the current row: ↑ ↓ move, → ← expand and collapse (← on a leaf goes to its parent), Home and End, Enter or Space
 // selects, and the context-menu key opens the row's menu. Every step starts expanded. The grid is its own scroll
 // element, so the region that scrolls is the one the keyboard focuses.
@@ -172,6 +172,7 @@ const percent = (node: ExplainNode): string => `${Math.round(share(node, measure
         tabindex="0"
         class="focus-visible:ring-ring h-full min-h-0 overflow-auto text-sm outline-none focus-visible:ring-1 focus-visible:ring-inset"
         :aria-label="t('query.plan.tree.label')"
+        :style="{ scrollPaddingTop: `${ROW}px` }"
         :aria-rowcount="rows.length + 1"
         :aria-activedescendant="cursorRow ? rowId(cursorRow.node.id) : undefined"
         data-testid="query.plan.tree"
@@ -261,14 +262,14 @@ const percent = (node: ExplainNode): string => `${Math.round(share(node, measure
               >
                 <span
                   class="block h-full rounded-full"
-                  :class="row.node.id === hottest ? 'bg-danger' : 'bg-applet-database'"
+                  :class="row.node.id === hottest ? 'bg-danger' : 'bg-text-3'"
                   :data-hottest="row.node.id === hottest ? 'true' : undefined"
                   :style="{ width: percent(row.node) }"
                 />
               </span>
               <span
                 class="w-9 text-right text-xs font-semibold tabular-nums"
-                :class="row.node.id === hottest ? 'text-danger' : 'text-applet-database'"
+                :class="row.node.id === hottest ? 'text-danger' : 'text-text-2'"
                 >{{ percent(row.node) }}</span
               >
             </div>

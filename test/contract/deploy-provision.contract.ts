@@ -5,7 +5,8 @@ import { expect } from 'vitest';
 import { contract } from './_harness';
 
 // deploy.provision.* (deploy Phase 3 plan §3.1–§3.3, §5.2): provisioning. Frozen by deploy Phase 3's contract PR
-// (2.31.0). The core rejects every method UNSUPPORTED until WP 15.18c (Phase 3 PR 4) builds the provisioner, so each
+// (2.31.0), and the monitor login's profile flag and area by 2.60.0 (monitor applet design §4.8; WP 16.14 builds
+// them). The core rejects every method UNSUPPORTED until WP 15.18c (Phase 3 PR 4) builds the provisioner, so each
 // case runs on the mock only until then. Each case saves its own Server: the mock's fake Server for a new record is a
 // fresh Ubuntu 24.04 reached as root by key, with nothing provisioned.
 
@@ -100,6 +101,7 @@ contract('deploy-provision', ({ test }) => {
         'certbot',
         'unattendedUpgrades',
         'fail2ban',
+        'monitorAccess',
         'profile',
       ]);
       expect(plan.modules.every((m) => (m.state === 'apply') === m.changeSets.length > 0)).toBe(true);
@@ -159,6 +161,73 @@ contract('deploy-provision', ({ test }) => {
     },
     { mockOnly: '15.18c' },
   );
+
+  // Monitor applet design §4.8 (2.60.0): the monitor login, through the profile and as its own change sets.
+  test(
+    'turns the monitor login on with the profile, as the monitorAccess area’s install',
+    async ({ core }) => {
+      const serverId = await saved(core);
+      const { suggested: profile } = await core.deploy.provision.check({ serverId });
+      const off = await core.deploy.provision.plan({ serverId, profile });
+      expect(off.modules.find((m) => m.id === 'monitorAccess')?.state).toBe('off');
+      const plan = await core.deploy.provision.plan({
+        serverId,
+        profile: { ...profile, monitorAccess: true },
+      });
+      const module = plan.modules.find((m) => m.id === 'monitorAccess');
+      expect(module?.state).toBe('apply');
+      expect(module?.changeSets.map((c) => [c.request, c.riskClass])).toEqual([
+        [
+          { area: 'monitorAccess', action: 'install', keys: profile.authorizedKeys, sources: [] },
+          'provision',
+        ],
+      ]);
+    },
+    // The core plans these since WP 16.14 (test/deploy/changes/monitor-access.test.ts, provision/plan.test.ts), but
+    // the contract's core reaches no Server.
+    { mockOnly: '16.14' },
+  );
+
+  test(
+    'installs the monitor login, updates its sources, and removes it, each planned first',
+    async ({ core }) => {
+      const serverId = await saved(core);
+      const { suggested: profile } = await core.deploy.provision.check({ serverId });
+      await expect(
+        core.deploy.changes.plan({ serverId, request: { area: 'monitorAccess', action: 'remove' } }),
+      ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'notManaged' } });
+      const install = await core.deploy.changes.plan({
+        serverId,
+        request: { area: 'monitorAccess', action: 'install', keys: profile.authorizedKeys, sources: [] },
+      });
+      expect(install.riskClass).toBe('provision');
+      expect(install.operations.some((op) => op.kind === 'command' && op.argv[0] === 'visudo')).toBe(true);
+      const off = answerConfirms(core);
+      const { jobId } = await core.deploy.changes.apply({
+        changeSetId: install.changeSetId,
+        hash: install.hash,
+      });
+      off();
+      expect(jobId).toBeTruthy();
+    },
+    // The core plans these since WP 16.14 (test/deploy/changes/monitor-access.test.ts, provision/plan.test.ts), but
+    // the contract's core reaches no Server.
+    { mockOnly: '16.14' },
+  );
+
+  test('refuses a monitorAccess request the contract doesn’t take, on the core’s stub too', async ({
+    core,
+  }) => {
+    const serverId = await saved(core);
+    for (const request of [
+      { area: 'monitorAccess', action: 'install', keys: [], sources: [] },
+      { area: 'monitorAccess', action: 'apply', sources: [{ id: 'shadow', path: '/etc/shadow' }] },
+      { area: 'monitorAccess', action: 'remove', user: 'deploy' },
+    ])
+      await expect(core.deploy.changes.plan({ serverId, request: request as never })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+      });
+  });
 
   test('refuses a provisioning step outside a provisioning plan', async ({ core }) => {
     const serverId = await saved(core);

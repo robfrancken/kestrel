@@ -92,6 +92,16 @@ status bar item (`connections.overlay`) while a connection is open: the shell ha
 | `connections.newGroup`                             | `{ parentId? }`                                                             | —           |
 | `connections.exportFile`, `connections.importFile` | `{ ids? }` (every connection without), —                                    | —           |
 
+The hand-off `database.newConnection` (server observability, contract 2.64.0) opens the same empty form for
+{applet.monitor}'s "Add a connection", and nothing else.
+
+The hand-off `database.connectionFromEnv` (B7, contract 2.72.0; `composables/env-fill.ts`) opens the form filled from a
+site's `.env`, from the site's ··· menu or its Project environment's Site row. The core reads the file
+(`connections.fromEnv`) and keeps the password: the password field says "From .env" (or a password can be typed
+instead), and Test and Save send `passwordFrom`, never a password. A notice says where the form came from, names each
+field left blank and why, and, once the core says `.env` changed since (`envChanged`), offers to fill it again. Saved, the
+connection joins the site's Project environment. Nothing is saved until Save.
+
 Menus: `app.file` (new, quick connect), `app.connection` (close, known hosts), `welcomeActions` (known hosts),
 `connectionContext` (connect, open in new window, close when it is this window's connection, edit).
 

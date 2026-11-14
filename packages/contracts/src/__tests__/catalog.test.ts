@@ -27,6 +27,7 @@ const SPEC_METHODS = [
   'connections.list',
   'connections.get',
   'connections.save',
+  'connections.fromEnv',
   'connections.delete',
   'connections.duplicate',
   'connections.move',
@@ -147,6 +148,8 @@ const SPEC_METHODS = [
   'code.run',
   'code.cancel',
   'code.detect',
+  // 2.77.0: the PHP picker's runtimes, Lerd's wrapper among them.
+  'code.runtimes',
   'code.classNames',
   // Query-lens design §7
   'code.apply',
@@ -215,6 +218,9 @@ const SPEC_METHODS = [
   'sites.branches.plan',
   'sites.branches.apply',
   'sites.branches.cancel',
+  'sites.images.plan',
+  'sites.images.apply',
+  'sites.images.cancel',
   'sites.branches.get',
   'sites.branches.refs', // beyond spec §9.1: the Run branch dialog's suggestions (2.21.0)
   // Local sites design §4.3, §8 and §10 (WP 13.6, 2.28.0)
@@ -242,6 +248,11 @@ const SPEC_METHODS = [
   'sites.native.stop',
   'sites.native.logs',
   'sites.native.remove',
+  'sites.native.entities.list', // B8 (2.76.0): an S3 service's buckets
+  'sites.native.entities.create',
+  'sites.native.entities.empty',
+  'sites.native.entities.remove',
+  'sites.services.copyEnv', // B8 (2.78.0): .env lines with a hidden value, through main's clipboard
   'sites.shares.tools',
   'sites.shares.start',
   'sites.shares.stop',
@@ -272,6 +283,10 @@ const SPEC_METHODS = [
   'review.submit.post',
   'review.sessions.compare',
   'review.sessions.updateHead',
+  // Review Phase 3 plan §3.2.4 (2.71.0)
+  'review.steps.suggest',
+  // Review Phase 3 plan §3.5 (2.74.0)
+  'review.images.forSession',
   'review.withdraw.preview',
   'review.withdraw.post',
   'review.pulls.toTest',
@@ -299,6 +314,9 @@ const SPEC_METHODS = [
   'review.browser.overlay',
   'review.browser.close',
   'review.browser.list',
+  // Review Phase 3 plan §3.6 (2.65.0)
+  'review.browser.personas',
+  'review.browser.sync',
   'review.captures.list',
   'review.captures.get',
   'review.captures.remove',
@@ -370,6 +388,7 @@ const SPEC_METHODS = [
   'deploy.audit.run',
   'deploy.audit.last',
   'deploy.backups.list',
+  'deploy.backups.download',
   'deploy.heartbeats.list',
   'deploy.heartbeats.setUrl',
   'deploy.ci.status',
@@ -377,6 +396,65 @@ const SPEC_METHODS = [
   'deploy.ci.apply',
   'deploy.ci.discard',
   'deploy.ci.writeWorkflow',
+  // Monitor applet design §4.13 (WP 16.1, 2.58.0): Phase 1.
+  'monitor.servers.list',
+  'monitor.servers.watch',
+  'monitor.servers.unwatch',
+  'monitor.servers.setLogin',
+  'monitor.servers.get',
+  'monitor.servers.focus',
+  'monitor.servers.unfocus',
+  'monitor.servers.mute',
+  'monitor.servers.deleteData',
+  'monitor.servers.check',
+  'monitor.health.series',
+  'monitor.services.list',
+  'monitor.services.pin',
+  'monitor.logs.sources',
+  'monitor.logs.setSource',
+  'monitor.logs.addSource',
+  'monitor.logs.removeSource',
+  'monitor.logs.search',
+  'monitor.logs.live',
+  'monitor.errors.list',
+  'monitor.errors.get',
+  'monitor.errors.setStatus',
+  'monitor.updates.get',
+  'monitor.alerts.list',
+  'monitor.alerts.snooze',
+  'monitor.rules.setForServer',
+  // Monitor applet design §4.13 Phase 2 (2.59.0).
+  'monitor.feeds.status',
+  'monitor.feeds.refresh',
+  'monitor.scans.run',
+  'monitor.scans.get',
+  'monitor.scans.list',
+  'monitor.inventory.list',
+  'monitor.vulns.list',
+  'monitor.vulns.get',
+  'monitor.vulns.ignore',
+  'monitor.vulns.unignore',
+  'monitor.hardening.list',
+  'monitor.certificates.list',
+  'monitor.eol.list',
+  // Monitor applet design §4.13 Phase 3 (2.61.0).
+  'monitor.updates.plan',
+  'monitor.updates.apply',
+  'monitor.reboot.plan',
+  'monitor.reboot.apply',
+  'monitor.reboot.cancel',
+  'monitor.reboot.get',
+  'monitor.restart.plan',
+  'monitor.restart.apply',
+  'monitor.watcher.get',
+  'monitor.watcher.plan',
+  'monitor.watcher.remove',
+  'monitor.watcher.apply',
+  'monitor.channels.setWebhook',
+  'monitor.channels.setEmail',
+  'monitor.channels.clear',
+  // Server observability (2.64.0).
+  'monitor.sites.list',
   // Capture and snapshot design §8.2 and §16.2 (2.34.0): the shared capture.* and snapshots.* namespaces.
   'capture.requests.list',
   'capture.requests.get',
@@ -452,6 +530,12 @@ const BROADCAST = [
   'deploy.job.changed',
   'deploy.provision.changed',
   'deploy.smoke.changed',
+  // Monitor applet design §4.13 (2.58.0).
+  'monitor.server.changed',
+  'monitor.errors.changed',
+  'monitor.alert.changed',
+  'monitor.scan.changed',
+  'monitor.reboot.changed',
   'capture.requests.added',
   'snapshots.changed',
   'mcp.changed',
@@ -481,6 +565,8 @@ const ORIGIN_ROUTED = [
   'sites.log',
   'sites.branches.progress',
   'sites.branches.finished',
+  'sites.images.progress',
+  'sites.images.finished',
   'accounts.signIn.changed',
   'review.browser.changed',
   'deploy.run.output',
@@ -488,6 +574,8 @@ const ORIGIN_ROUTED = [
   'deploy.job.step',
   'deploy.job.output',
   'deploy.logs.lines',
+  'monitor.health.sample',
+  'monitor.logs.appended',
   'ai.delta',
   'ai.finished',
 ];
@@ -495,7 +583,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(385);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(455);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
@@ -521,6 +609,7 @@ describe('RPC catalog (spec 02 §5)', () => {
       'main.reviewWindow.navigate',
       'main.reviewWindow.open',
       'main.reviewWindow.overlay',
+      'main.reviewWindow.sync',
       'main.secrets.decrypt',
       'main.secrets.encrypt',
       'main.secrets.status',
@@ -598,11 +687,15 @@ describe('RPC catalog (spec 02 §5)', () => {
     ]);
   });
 
-  it('gives review Phase 3 to WPs 14.15 and 14.17 (review Phase 3 plan §6)', () => {
+  it('gives review Phase 3 to WPs 14.15, 14.16 and 14.17 (review Phase 3 plan §6)', () => {
     const names = Object.keys(CORE_METHODS) as (keyof typeof CORE_METHODS)[];
     const impl = (prefix: string) =>
       new Set(names.filter((name) => name.startsWith(prefix)).map((name) => CORE_METHODS[name].impl));
-    expect(impl('review.browser.')).toEqual(new Set(['14.15']));
+    expect(impl('review.browser.')).toEqual(new Set(['14.15', '14.16']));
+    expect([CORE_METHODS['review.browser.personas'].impl, CORE_METHODS['review.browser.sync'].impl]).toEqual([
+      '14.16',
+      '14.16',
+    ]);
     expect(impl('review.captures.')).toEqual(new Set(['14.15']));
     expect(impl('review.explore.')).toEqual(new Set(['14.17']));
     expect(impl('review.notes.')).toEqual(new Set(['14.17']));
@@ -836,6 +929,11 @@ describe('derived catalog types', () => {
       | 'deploy.job.changed'
       | 'deploy.provision.changed'
       | 'deploy.smoke.changed'
+      | 'monitor.server.changed'
+      | 'monitor.errors.changed'
+      | 'monitor.alert.changed'
+      | 'monitor.scan.changed'
+      | 'monitor.reboot.changed'
       | 'capture.requests.added'
       | 'snapshots.changed'
       | 'mcp.changed'

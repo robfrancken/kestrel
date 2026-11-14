@@ -1,19 +1,15 @@
 <script setup lang="ts">
 import type { DeployRun } from '@suite/contracts';
 import {
-  Activity,
   ArrowLeft,
   ArrowRight,
-  Check,
   ChevronDown,
   Clock,
   Database,
   ExternalLink,
   FileText,
   GitBranch,
-  Layers,
   RotateCcw,
-  RotateCw,
   Rocket,
   ShieldCheck,
   TriangleAlert,
@@ -35,7 +31,6 @@ import {
   CommonListRow,
   CommonPageHeader,
   CommonStatTile,
-  type CommonStatusTone,
 } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -180,16 +175,6 @@ const build = computed(() => {
   };
 });
 const showLog = shallowRef(false);
-/** Each step's tile: its icon and tone. */
-const TILES: Record<string, { icon: typeof Database; tone?: CommonStatusTone; applet?: string }> = {
-  migrate: { icon: Database, tone: 'neutral' },
-  switch: { icon: Layers, applet: 'deploy' },
-  health: { icon: Activity, tone: 'success' },
-};
-const tileOf = (key: string) =>
-  key === 'migrate' && destructive.value > 0
-    ? { icon: Database, tone: 'danger' as const }
-    : (TILES[key] ?? { icon: RotateCw, tone: 'neutral' as const });
 
 const SQL_REVIEW = 'database.openSqlReview';
 const connections = shallowRef<string[]>([]);
@@ -219,7 +204,7 @@ const review = computed(() =>
   >
     <CommonPageHeader :menu-label="t('deploy.plan.title', { ref: plan.ref, environment })">
       <template #lead>
-        <CommonIconTile applet="deploy" :size="44">
+        <CommonIconTile :size="44">
           <RotateCcw v-if="rollback" aria-hidden="true" />
           <Rocket v-else aria-hidden="true" />
         </CommonIconTile>
@@ -295,7 +280,6 @@ const review = computed(() =>
         <CommonCard class="gap-2 px-4 py-3.5">
           <span class="text-text-3 text-xs">{{ t('deploy.live.label') }}</span>
           <span class="flex min-w-0 items-center gap-2">
-            <CommonIconTile :size="30" tone="success"><Check aria-hidden="true" /></CommonIconTile>
             <span class="text-text min-w-0 truncate font-semibold">{{
               plan.previous?.releaseId ?? t('deploy.toolbar.nothingLive')
             }}</span>
@@ -310,7 +294,6 @@ const review = computed(() =>
         <CommonCard class="gap-2 px-4 py-3.5">
           <span class="text-text-3 text-xs">{{ t('deploy.plan.goesLive') }}</span>
           <span class="flex min-w-0 items-center gap-2">
-            <CommonIconTile :size="30" applet="deploy"><Layers aria-hidden="true" /></CommonIconTile>
             <span class="text-text min-w-0 truncate font-semibold">{{
               plan.commit?.subject ?? plan.releaseId ?? plan.ref
             }}</span>
@@ -339,11 +322,7 @@ const review = computed(() =>
       </CommonCard>
     </template>
     <div v-else class="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="deploy.plan.stats">
-      <CommonStatTile
-        :value="commitCount"
-        :label="t('deploy.plan.stat.commits', commitCount)"
-        applet="deploy"
-      >
+      <CommonStatTile :value="commitCount" :label="t('deploy.plan.stat.commits', commitCount)">
         <template #icon><GitBranch aria-hidden="true" /></template>
       </CommonStatTile>
       <CommonStatTile
@@ -374,18 +353,10 @@ const review = computed(() =>
           <li
             v-for="(step, n) in happens"
             :key="`${step.key}-${n}`"
-            class="relative flex gap-3 pb-5 text-sm last:pb-0"
+            class="flex gap-3 pb-5 text-sm last:pb-0"
             :data-testid="`deploy.plan.step.${step.key}`"
           >
-            <span
-              v-if="n < happens.length - 1"
-              class="bg-line absolute top-9 bottom-0 left-[17px] w-px"
-              aria-hidden="true"
-            />
-            <CommonIconTile :size="36" :tone="tileOf(step.key).tone" :applet="tileOf(step.key).applet">
-              <component :is="tileOf(step.key).icon" aria-hidden="true" />
-            </CommonIconTile>
-            <div class="grid min-w-0 flex-1 gap-1.5 pt-2">
+            <div class="grid min-w-0 flex-1 gap-1.5">
               <span class="text-text font-medium"
                 ><span class="text-text-3 mr-2 font-normal tabular-nums">{{ n + 1 }}</span
                 >{{ step.text }}</span

@@ -2,6 +2,7 @@ import { SITE_CHECK_IDS } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { SITE_IDS } from '#mock-core/applets/sites/fixtures';
+import { sitesOf } from '#mock-core/applets/sites/store';
 import { memoryStorage, setup } from '../helpers';
 
 // The rest of the sites applet's Phase 2 in the mock (WP 13.6 with 13.11, 2.28.0): the project file's recipe and its
@@ -172,6 +173,17 @@ describe('services', () => {
       DB_PASSWORD: '',
       MAIL_MAILER: 'smtp',
     });
+  });
+
+  // 2.80.0: a generated UI is behind the router, unless the user edited the generated file: then the tab says so.
+  it('lists the web UIs of a generated file the user edited as exposed', async () => {
+    const { core, mock } = sites();
+    await core.sites.services.add({ siteId: SITE_IDS.blog, kinds: ['mysql', 'mailpit'] });
+    expect((await core.sites.services.list({ siteId: SITE_IDS.blog })).exposedUis).toEqual([]);
+    sitesOf(mock.state).editedGenerated.add(SITE_IDS.blog);
+    expect((await core.sites.services.list({ siteId: SITE_IDS.blog })).exposedUis).toEqual([
+      { service: 'mailpit', port: 8025 },
+    ]);
   });
 
   it('says plainly when Docker isn’t installed', async () => {

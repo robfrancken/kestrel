@@ -6,8 +6,18 @@ import type { OriginPort } from '#core/services';
 // are language-neutral: they know nothing of PHP beyond the interpreter name and arguments the run manager gives.
 
 export type ResolvedTarget =
-  /** `env`: a site's (local sites design §6.3), its PHP first on PATH; the core's child environment without one. */
-  | { kind: 'local'; binary: string; cwd: string; env?: Record<string, string> }
+  /**
+   * `env`: a site's (local sites design §6.3), its PHP first on PATH; the core's child environment without one. `lerd`
+   * (B9): the binary is Lerd's wrapper, which runs PHP in its container in the same folder; `shared` is whether `cwd`
+   * is inside the home folder, which Lerd always shares with its container.
+   */
+  | {
+      kind: 'local';
+      binary: string;
+      cwd: string;
+      env?: Record<string, string>;
+      lerd?: { shared: boolean };
+    }
   | { kind: 'server'; serverId: string; path: string }
   | { kind: 'docker'; projectPath: string; composeFile: string | null; service: string; path: string };
 

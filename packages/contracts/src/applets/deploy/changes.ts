@@ -9,15 +9,34 @@ import {
   type ApprovalContext,
   type RiskClass,
 } from '#contracts/protection';
-import { hasControl, utf8Text } from '#contracts/text';
+import {
+  RebootChangeRequestSchema,
+  RestartChangeRequestSchema,
+  UpdatesChangeRequestSchema,
+  type ServerMaintenanceRequest,
+} from '#contracts/server-changes/maintenance';
+import {
+  DeployRungInfoSchema,
+  ManagedPathSchema,
+  SERVER_CHANGE_WARNINGS,
+  SERVER_OPERATIONS_MAX,
+  ServerChangeWarningSchema,
+  ServerOperationSchema,
+  type DeployRungInfo,
+  type ServerChangeWarning,
+  type ServerOperation,
+} from '#contracts/server-changes/operations';
+import {
+  MonitorWatcherChangeRequestSchema,
+  type MonitorWatcherChangeRequest,
+} from '#contracts/server-changes/watcher';
+import { utf8Text } from '#contracts/text';
 import {
   DeployIdSchema,
   DeployRecordIdSchema,
-  DeployRungInfoSchema,
   DeployStepStateSchema,
   DEPLOY_FAILED_TAIL_MAX_BYTES,
   DEPLOY_SERVER_REACHES_MAX,
-  type DeployRungInfo,
   type DeployStepState,
 } from './runs';
 import {
@@ -26,24 +45,32 @@ import {
   type BackupChangeRequest,
   type HeartbeatChangeRequest,
 } from './backups';
+import { MonitorAccessChangeRequestSchema, type MonitorAccessChangeRequest } from './monitor-access';
 import { ProvisionStepRequestSchema, type ProvisionStepRequest } from './provision-profile';
 import {
   FIREWALL_RULES_MAX,
   FirewallRuleSchema,
-  ManagedDriftSchema,
-  ManagedPathSchema,
   ServerServiceIdSchema,
   type FirewallRule,
-  type ManagedDrift,
   type ServerServiceId,
 } from './server';
+
+// The change-set vocabulary is shared with {applet.monitor} (monitor applet design §4.9, 2.61.0): it lives in
+// server-changes/, and is re-exported here under its names. So are the upkeep and watcher areas' requests.
+export * from '#contracts/server-changes/operations';
+export * from '#contracts/server-changes/maintenance';
+export * from '#contracts/server-changes/secrets';
+export * from '#contracts/server-changes/watcher';
 
 // Deploy Phase 2 plan §3.1 and §5.6: server changes. Every change is shown exactly (file diffs, argv commands,
 // packages), approved by its hash, and applied by a detached job on the Server that validates before any reload and
 // restores the files on failure. No field carries a sudo password: privileged commands run as `sudo -n` or not at all.
 // Deploy Phase 3 plan §3.4 and §5.3 (2.31.0): the `provision` area's steps, and a firewall `apply` that also turns ufw
 // on, so a fresh server's rules and its switch are one guarded change set. Deploy Phase 4 plan §3.4 and §3.5 (2.36.0):
-// the `backup` and `heartbeat` areas' timers (backups.ts); a heartbeat's request never holds its URL.
+// the `backup` and `heartbeat` areas' timers (backups.ts); a heartbeat's request never holds its URL. Monitor applet
+// design §4.8 (2.60.0): the `monitorAccess` area, the monitor applet's login and read helper (monitor-access.ts).
+// Monitor applet design §4.9–§4.10 (2.61.0): a Server's upkeep, `updates`, `reboot` and `restart`, and the monitor
+// applet's watcher, `monitorWatcher` (server-changes/maintenance.ts, server-changes/watcher.ts).
 
 /**
  * The areas a change request names. `keepLive` re-stamps a hand-edited file's header without changing its body;
@@ -61,6 +88,11 @@ export const SERVER_AREAS = [
   'provision',
   'backup',
   'heartbeat',
+  'monitorAccess',
+  'updates',
+  'reboot',
+  'restart',
+  'monitorWatcher',
 ] as const;
 export type ServerArea = (typeof SERVER_AREAS)[number];
 
@@ -82,9 +114,15 @@ export type ServerChangeRequest =
   | { area: 'keepLive'; path: string }
   | ProvisionStepRequest
   | BackupChangeRequest
-  | HeartbeatChangeRequest;
+  | HeartbeatChangeRequest
+  | MonitorAccessChangeRequest
+  | ServerMaintenanceRequest
+  | MonitorWatcherChangeRequest;
 
-/** Every action a request names; a keepLive or provision job's is `apply`. */
+/**
+ * Every action a request names; a keepLive or provision job's is `apply`, an `updates` job's `install`, a `reboot`
+ * job's `reboot`, a `restart` job's `restart` and a backup's restore `restore`.
+ */
 export const SERVER_CHANGE_ACTIONS = [
   'apply',
   'remove',
@@ -96,61 +134,12 @@ export const SERVER_CHANGE_ACTIONS = [
   'restart',
   'enable',
   'disable',
+  'reboot',
+  'restore', // a backup's dump into its database (2.67.0)
 ] as const;
 export type ServerChangeAction = (typeof SERVER_CHANGE_ACTIONS)[number];
 
 // ── Change sets ──────────────────────────────────────────────────────────────────────────────────────────────────
-
-export const SERVER_COMMAND_PURPOSES = [
-  'validate',
-  'reload',
-  'install',
-  'remove',
-  'start',
-  'stop',
-  'restart',
-  'enable',
-  'link',
-  'issue',
-  'firewall',
-  'other',
-] as const;
-
-/**
- * One step of a change set, exactly as it runs. `file`: `before` is the live text (null when new) and `beforeHash` its
- * SHA-256, which apply checks on the Server before writing; `after` is null when the file goes; `diff` is unified with
- * three lines of context. `command`: an argv, run as `sudo -n -- <argv>` when `sudo` (never a shell string under sudo).
- */
-export type ServerOperation =
-  | {
-      kind: 'file';
-      path: string;
-      owner: string;
-      group: string;
-      mode: string; // '0644'
-      before: string | null;
-      beforeHash: string | null;
-      after: string | null;
-      diff: string;
-      drift: ManagedDrift | null;
-    }
-  | { kind: 'command'; argv: string[]; sudo: boolean; why: (typeof SERVER_COMMAND_PURPOSES)[number] }
-  | { kind: 'packages'; install: string[]; remove: string[]; sources: string[] };
-
-export const SERVER_CHANGE_WARNINGS = [
-  'handEditedOverwritten',
-  'foreignFile',
-  'packagesStay', // a revert never uninstalls
-  'dataStays', // removing a service keeps its data
-  'dnsNotHere',
-  'acmeNeedsPort80',
-  'appUserSudo', // the app's user has passwordless sudo: a bug in the app can run commands as root
-  'sshRestricted', // the SSH rule allows only some sources: teammates elsewhere may lose access
-  'firewallInactive',
-  // 2.38.0 (deploy Phase 4 plan §3.4): the backup folder's disk has less free space than twice the last dump.
-  'backupDiskLow',
-] as const;
-export type ServerChangeWarning = (typeof SERVER_CHANGE_WARNINGS)[number];
 
 /**
  * What gets approved (§3.1). `hash` is SHA-256 of canonical JSON over the applet, the Server, the request, every field
@@ -255,11 +244,6 @@ export interface ServerChangeTimelineData {
 
 // ── Limits ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export const SERVER_OPERATIONS_MAX = 200;
-export const SERVER_ARGV_MAX = 64;
-export const SERVER_ARG_MAX_BYTES = 4096;
-/** A managed file's text, before or after, and its diff. */
-export const SERVER_FILE_MAX_BYTES = 256 * 1024;
 export const SERVER_JOBS_PAGE_MAX = 200;
 export const SERVER_JOB_OUTPUT_EVENT_MAX_BYTES = 64 * 1024;
 export const SERVER_JOB_LOG_CHUNK_MAX_BYTES = 256 * 1024;
@@ -270,12 +254,9 @@ const iso = z.string();
 const count = z.number().int().nonnegative();
 const text = (max: number) => z.string().max(max);
 const PHP_VERSION = /^\d{1,2}\.\d{1,2}$/;
-/** A user or group name inserted into a file or an `install -o`. */
-const UNIX_NAME = /^[a-z_][a-z0-9_-]{0,31}$/;
 
 export const ServerAreaSchema = z.enum(SERVER_AREAS);
 export const ServerChangeActionSchema = z.enum(SERVER_CHANGE_ACTIONS);
-export const ServerChangeWarningSchema = z.enum(SERVER_CHANGE_WARNINGS);
 export const ServerJobStateSchema = z.enum(SERVER_JOB_STATES);
 export const ServerJobStepIdSchema = z.enum(SERVER_JOB_STEP_IDS);
 
@@ -318,43 +299,11 @@ export const ServerChangeRequestSchema = z.discriminatedUnion('area', [
   ProvisionStepRequestSchema,
   BackupChangeRequestSchema,
   HeartbeatChangeRequestSchema,
-]);
-
-const fileText = utf8Text(SERVER_FILE_MAX_BYTES, 'A managed file');
-
-export const ServerOperationSchema = z.discriminatedUnion('kind', [
-  z.object({
-    kind: z.literal('file'),
-    path: ManagedPathSchema,
-    owner: z.string().regex(UNIX_NAME),
-    group: z.string().regex(UNIX_NAME),
-    mode: z.string().regex(/^0[0-7]{3}$/),
-    before: fileText.nullable(),
-    beforeHash: Sha256HexSchema.nullable(),
-    after: fileText.nullable(),
-    diff: utf8Text(SERVER_FILE_MAX_BYTES, 'A diff'),
-    drift: ManagedDriftSchema.nullable(),
-  }),
-  z.object({
-    kind: z.literal('command'),
-    argv: z
-      .array(
-        utf8Text(SERVER_ARG_MAX_BYTES, 'An argument').refine(
-          (arg) => !hasControl(arg),
-          'An argument may not contain control characters',
-        ),
-      )
-      .min(1)
-      .max(SERVER_ARGV_MAX),
-    sudo: z.boolean(),
-    why: z.enum(SERVER_COMMAND_PURPOSES),
-  }),
-  z.object({
-    kind: z.literal('packages'),
-    install: z.array(z.string().regex(/^[a-z0-9][a-z0-9+.-]{1,62}$/)).max(100),
-    remove: z.array(z.string().regex(/^[a-z0-9][a-z0-9+.-]{1,62}$/)).max(100),
-    sources: z.array(z.string().regex(/^ppa:[a-z0-9][a-z0-9.-]*\/[a-z0-9][a-z0-9.+-]*$/)).max(10),
-  }),
+  MonitorAccessChangeRequestSchema,
+  UpdatesChangeRequestSchema,
+  RebootChangeRequestSchema,
+  RestartChangeRequestSchema,
+  MonitorWatcherChangeRequestSchema,
 ]);
 
 export const ServerChangeSetSchema = z.object({

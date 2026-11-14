@@ -1,10 +1,8 @@
-import http from 'node:http';
-import type { AddressInfo } from 'node:net';
-
 import type { CoreClient } from '@suite/rpc';
 
 import { expect, test } from '../fixtures/app';
 import { pagesFor } from '../pages';
+import { startProvider, type LocalProvider } from './ai-provider';
 import { newQuery, openSqlite } from './helpers';
 
 // WPs 5.16 and 5.17 PR 9 against the real core and a local OpenAI-compatible provider on loopback, which answers every
@@ -16,51 +14,6 @@ import { newQuery, openSqlite } from './helpers';
 
 const ANSWER = "```sql\nUPDATE suite_customers SET name = 'Ada L.' WHERE id = 1;\n```";
 
-interface LocalProvider {
-  origin: string;
-  /** The user text of every completion, in order. */
-  sent: string[];
-  close(): Promise<void>;
-}
-
-/** An OpenAI-compatible provider on loopback: a model list, and the answer streamed in two pieces. */
-function startProvider(): Promise<LocalProvider> {
-  const sent: string[] = [];
-  const server = http.createServer((req, res) => {
-    const chunks: Buffer[] = [];
-    req.on('data', (chunk: Buffer) => chunks.push(chunk));
-    req.on('end', () => {
-      if (req.method === 'GET') {
-        res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ data: [{ id: 'local-model' }] }));
-        return;
-      }
-      const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
-        messages: { role: string; content: string }[];
-      };
-      sent.push(body.messages.find((m) => m.role === 'user')?.content ?? '');
-      res.writeHead(200, { 'content-type': 'text/event-stream' });
-      const half = Math.floor(ANSWER.length / 2);
-      for (const content of [ANSWER.slice(0, half), ANSWER.slice(half)])
-        res.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content } }] })}\n\n`);
-      res.end('data: [DONE]\n\n');
-    });
-  });
-  return new Promise((resolve) =>
-    server.listen(0, '127.0.0.1', () =>
-      resolve({
-        origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
-        sent,
-        close: () =>
-          new Promise((done) => {
-            server.closeAllConnections();
-            server.close(() => done());
-          }),
-      }),
-    ),
-  );
-}
-
 /**
  * The connection's history, newest first, as entry ids. Opening the fixture records its four seeding statements
  * (`loadFixture` runs them through query.run), so the AI step is judged by what it adds: nothing (AI-6, AI-7).
@@ -70,7 +23,7 @@ const historyIds = async (core: CoreClient, connectionId: string): Promise<strin
 
 let provider: LocalProvider;
 test.beforeEach(async () => {
-  provider = await startProvider();
+  provider = await startProvider(ANSWER);
 });
 test.afterEach(async () => {
   await provider.close();

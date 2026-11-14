@@ -173,6 +173,21 @@ describe('code.run', () => {
     code.close();
   });
 
+  it('fails a run through Lerd’s PHP in a folder its container can’t reach (2.77.0)', async () => {
+    const { core, mock, close } = setup({ scenario: 'code' });
+    mock.state.settings['code.phpBinary'] = '/Users/dev/.local/share/lerd/bin/php';
+    expect((await runLocal(core, 'return 1;', '/Volumes/Work/blog')).events).toEqual([
+      { type: 'status', code: 'folderUnreachable', detail: '/Volumes/Work/blog' },
+    ]);
+    expect((await runLocal(core, 'return 1;')).finished.outcome).toBe('ok');
+    // A global scratchpad runs from the app's temp folder, which Lerd reaches.
+    const global = watch(core);
+    await core.code.run({ code: 'return 1;', rollback: false });
+    await done(global);
+    expect(finished(global)?.outcome).toBe('ok');
+    close();
+  });
+
   it('fails docker and server targets in the errors scenario, and an invalid target anywhere', async () => {
     const errors = setup({ scenario: 'errors' });
     const shop = await errors.core.projects.create({ rootPath: '/Users/dev/Code/shop' });

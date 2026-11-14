@@ -3,6 +3,8 @@ import {
   formatDeepLink,
   isSuiteError,
   SECRET_NAME_PATTERN,
+  type ServerChangeAction,
+  type ServerChangeRequest,
   type ServerChangeSet,
   type ServerChangeTimelineData,
   type ServerJob,
@@ -88,6 +90,19 @@ export function storedChangeSet(changeSet: ServerChangeSet): ServerChangeSet {
   };
 }
 
+/**
+ * The action a request names: its own, or for a request without one, `install` for updates, `reboot`, `restart`, and
+ * `apply` for the rest (Keep live, a provisioning step).
+ */
+export const actionOf = (request: ServerChangeRequest): ServerChangeAction =>
+  'action' in request
+    ? request.action
+    : request.area === 'updates'
+      ? 'install'
+      : request.area === 'reboot' || request.area === 'restart'
+        ? request.area
+        : 'apply';
+
 /** A new, running job for the change set, with the steps its script runs. */
 export function newJob(
   changeSet: ServerChangeSet,
@@ -101,7 +116,7 @@ export function newJob(
     serverId: changeSet.serverId,
     serverName: changeSet.serverName,
     area: request.area,
-    action: 'action' in request ? request.action : 'apply',
+    action: actionOf(request),
     projectId: 'projectId' in request ? request.projectId : null,
     environmentKey: 'environmentKey' in request ? request.environmentKey : null,
     state: 'running',
@@ -147,7 +162,10 @@ function revertText(revert: RevertState | null): string {
 }
 
 /** Why a job ended other than in success: a refusal with its reason, a timeout, a failed step or a failed revert. */
-export function jobError(job: Pick<ServerJob, 'serverName'>, outcome: JobOutcome): SuiteError | null {
+export function jobError(
+  job: Pick<ServerJob, 'serverName' | 'area'>,
+  outcome: JobOutcome,
+): SuiteError | null {
   const refused = (reason: string, message: string, hint: string): SuiteError => ({
     code: 'INVALID_INPUT',
     message,
@@ -171,6 +189,13 @@ export function jobError(job: Pick<ServerJob, 'serverName'>, outcome: JobOutcome
         'Wait for it to finish, then apply again.',
       );
     case 'changedSincePlan':
+      // An upgrade's job simulates it again before installing anything (monitor applet design §4.9).
+      if (job.area === 'updates')
+        return refused(
+          'changedSincePlan',
+          `The updates apt would install on ${job.serverName} changed since the plan: nothing was installed`,
+          'Plan the updates again to see what apt would install now.',
+        );
       // Nothing was written only when no revert had anything to put back.
       if (revert === null)
         return refused(

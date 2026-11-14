@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { DeployRungInfoSchema, type DeployRungInfo } from '#contracts/server-changes/operations';
 import { utf8Text } from '#contracts/text';
 import {
   DEPLOY_SERVERS_MAX,
@@ -10,10 +11,8 @@ import {
   DeployIdSchema,
   DeployRunKindSchema,
   DeployRunSummarySchema,
-  DeployRungInfoSchema,
   type DeployRunKind,
   type DeployRunSummary,
-  type DeployRungInfo,
 } from './runs';
 
 // Deploy applet design §3.3, §3.7 and §3.8: a Project environment as a deploy target, the read-only checks, and what

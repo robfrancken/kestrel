@@ -177,6 +177,7 @@ describe('planning a provisioning run', () => {
       certbot: 'apply',
       unattendedUpgrades: 'apply',
       fail2ban: 'off',
+      monitorAccess: 'off',
       profile: 'apply',
     });
     expect(plan.modules.map((m) => m.id)).toEqual(Object.keys(states(plan)));
@@ -517,6 +518,29 @@ describe('planning a provisioning run', () => {
     const error = await rejection(setup({ modules }).plan());
     expect(error).toMatchObject({ code: 'UNSUPPORTED' });
     expect((error as Error).message).toContain('firewall');
+  });
+
+  it('plans the monitor login when the profile turns it on, its keys the deploy user’s, before the profile', async () => {
+    const plan = await setup().plan({ ...profile, monitorAccess: true });
+    const module = plan.modules.find((m) => m.id === 'monitorAccess')!;
+    expect(module.state).toBe('apply');
+    expect(module.found).toBe(`No ${exe}-monitor login`);
+    expect(module.changeSets.map((c) => [c.request, c.riskClass])).toEqual([
+      [{ area: 'monitorAccess', action: 'install', keys: profile.authorizedKeys, sources: [] }, 'provision'],
+    ]);
+    const ops = module.changeSets[0]!.operations;
+    expect(ops.flatMap((op) => (op.kind === 'file' ? [[op.path, op.mode]] : []))).toEqual([
+      [`/etc/ssh/${exe}-keys/${exe}-monitor`, '0644'],
+      [`/usr/local/lib/${exe}/monitor-read`, '0755'],
+      [`/etc/${exe}/monitor-sources.conf`, '0644'],
+      [`/etc/sudoers.d/${exe}-monitor`, '0440'],
+    ]);
+    expect(plan.modules.map((m) => m.id).slice(-2)).toEqual(['monitorAccess', 'profile']);
+    // The deploy user can't take the monitor login's name.
+    expect(await rejection(setup().plan({ ...profile, deployUser: `${exe}-monitor` }))).toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'deployUserReserved' },
+    });
   });
 
   it('shows the change sets masked, as a record keeps them', async () => {

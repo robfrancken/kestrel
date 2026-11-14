@@ -181,7 +181,7 @@
         }
       },
       "backups": {
-        "intro": "Timers on this server that dump a database to /var/backups on a schedule, keeping the newest dumps. Every change shows here first, and Apply asks before it runs.",
+        "intro": "Timers on this server that dump a database to /var/backups on a schedule, keeping the newest dumps, and restore one when you need it. Every change shows here first, and Apply asks before it runs.",
         "add": "Add a backup",
         "addTitle": "New backup",
         "editTitle": "Edit backup {slug}",
@@ -194,13 +194,16 @@
           "start": "Run now",
           "remove": "Remove",
           "purge": "Remove with dumps",
-          "deleteDumps": "Delete the dumps"
+          "deleteDumps": "Delete the dumps",
+          "restore": "Restore…",
+          "download": "Download"
         },
         "withDumps": "with dumps",
         "engine": {
           "mysql": "MySQL",
           "mariadb": "MariaDB",
-          "postgresql": "PostgreSQL"
+          "postgresql": "PostgreSQL",
+          "sqlite": "SQLite"
         },
         "schedule": {
           "hourly": "Hourly",
@@ -234,23 +237,48 @@
           "database": "Database",
           "keep": "Dumps to keep",
           "schedule": "Schedule",
-          "time": "Time of day"
+          "time": "Time of day",
+          "path": "Database file"
         },
         "hint": {
           "slug": "Names the timer and its folder, {folder}.",
           "database": "The database to dump, as the engine names it.",
           "keep": "Older dumps are deleted after each run.",
-          "schedule": "Times are in the server’s time zone."
+          "schedule": "Times are in the server’s time zone.",
+          "path": "The app’s SQLite file on the server, under /var/www, /srv, /opt or a home folder.",
+          "databaseSqlite": "Names the dumps, such as database-20261114-031500.sqlite3.gz: letters, digits and _."
         },
         "invalid": {
           "slug": "Use lowercase letters, digits and -, at most 32, not ending in -fail.",
           "taken": "This server already has a backup named {slug}. Edit that one instead.",
-          "engine": "Choose MySQL, MariaDB or PostgreSQL.",
+          "engine": "Choose MySQL, MariaDB, PostgreSQL or SQLite.",
           "database": "Use letters, digits and _, at most 64.",
           "time": "Use a time from 00:00 to 23:59, as HH:MM.",
-          "keep": "Keep from 1 to 90 dumps."
+          "keep": "Keep from 1 to 90 dumps.",
+          "path": "Use the file’s full path, ending in .sqlite, .sqlite3 or .db, under /var/www, /srv, /opt or /home/<user>."
         },
-        "noPassword": "Dumps log in through the engine’s socket as root (or postgres), so nothing here asks for a password, and no file on the server holds one."
+        "noPassword": "Dumps log in through the engine’s socket as root (or postgres), so nothing here asks for a password, and no file on the server holds one.",
+        "noPasswordSqlite": "The file is copied with sqlite3’s own backup, as the file’s owner, so nothing here asks for a password.",
+        "beforeRestore": "Taken before a restore",
+        "restore": {
+          "title": "Restore {dump}",
+          "label": "Restore {dump}",
+          "intro": "Loads this dump into {database}, as it was on {time}. The database is dumped as it is now first, under Taken before a restore, so restoring that dump undoes this.",
+          "app": "App",
+          "appHint": "Its Laravel app shows its maintenance page while the restore runs.",
+          "chooseApp": "Choose the app that uses this database.",
+          "noApps": "No Project environment is linked to this server. Link the one whose app uses this database: its app shows a maintenance page while the restore runs.",
+          "newer": "A newer dump is on the server: {dump}, from {time}. Restoring this one loses that dump’s changes too.",
+          "olderAnyway": "Restore this older dump anyway",
+          "confirmOlder": "Tick Restore this older dump anyway first."
+        },
+        "download": {
+          "title": "Save {dump}",
+          "label": "Download {dump}",
+          "busy": "Another dump is downloading.",
+          "saved": "Saved {dump} ({size})",
+          "failed": "Couldn’t download {dump}"
+        }
       },
       "heartbeats": {
         "intro": "Pings this server sends to a URL you choose, such as a Healthchecks.io check, every few minutes or after a backup. {brand} keeps the URL encrypted and writes it to one file on the server that only root reads. Every change shows here first, and Apply asks before it runs.",
@@ -268,6 +296,14 @@
         "urlSet": "•••• set · {host}",
         "urlSetNoHost": "•••• set",
         "noUrl": "No URL yet",
+        "lastPing": "Last ping {time} · {result}",
+        "noPing": "No ping yet",
+        "pingResult": {
+          "ok": "Got through",
+          "failed": "Failed",
+          "reportedFailure": "Reported a failed backup",
+          "failureFailed": "A failed backup’s ping failed"
+        },
         "when": {
           "every": "Every {n} minute | Every {n} minutes",
           "after": "After backup {slug}, and when it fails",
@@ -342,7 +378,10 @@
         "revertFailed": "The revert couldn’t restore every file. Look at the server before you change it again.",
         "notWaiting": "This run isn’t waiting to continue.",
         "backupNeedsSocketAuth": "The database engine’s admin login needs a password, and {brand} never puts one in a timer.",
-        "backupDatabaseMissing": "That database doesn’t exist on the server."
+        "backupDatabaseMissing": "That database doesn’t exist on the server.",
+        "restoreNewerDumps": "A newer dump of this backup is on the server. Tick Restore this older dump anyway to restore this one.",
+        "restoreNeedsLaravel": "That app has no artisan, so it can’t show a maintenance page while the restore runs.",
+        "backupDumpMissing": "That dump isn’t on the server any more."
       },
       "files": "Managed files",
       "environment": "{projectName} · {environmentKey}",
@@ -414,7 +453,12 @@
         "appUserSudo": "The app’s user has passwordless sudo: a bug in the app can run commands as root.",
         "sshRestricted": "SSH is allowed only from some addresses: teammates elsewhere may lose access.",
         "firewallInactive": "ufw is off: these rules apply once it is on.",
-        "backupDiskLow": "The backup folder’s disk has less free space than twice the last dump: the next dump may fill it."
+        "backupDiskLow": "The backup folder’s disk has less free space than twice the last dump: the next dump may fill it.",
+        "rebootAfter": "A kernel or the C library is among these updates: the server needs a reboot afterwards.",
+        "rebootOneAtATime": "Other servers serve the same environment: reboot them one at a time.",
+        "restoreLosesChanges": "The database loses every change made since this dump. It’s dumped as it is now first, so restoring that dump undoes this.",
+        "restoreOlderDump": "A newer dump of this backup is on the server: restoring this older one loses that dump’s changes too.",
+        "restoreAppDown": "The app shows its maintenance page until the restore ends, whether it works or not."
       },
       "operations": "Changes",
       "nothing": "Nothing to change.",
@@ -492,7 +536,12 @@
         "keepLive": "Keep live",
         "provision": "Provisioning",
         "backup": "Backup",
-        "heartbeat": "Heartbeat"
+        "heartbeat": "Heartbeat",
+        "monitorAccess": "Monitoring login",
+        "updates": "Updates",
+        "reboot": "Reboot",
+        "restart": "Restart services",
+        "monitorWatcher": "Watcher"
       },
       "action": {
         "apply": "apply",
@@ -504,7 +553,9 @@
         "stop": "stop",
         "restart": "restart",
         "enable": "enable",
-        "disable": "disable"
+        "disable": "disable",
+        "reboot": "reboot",
+        "restore": "restore"
       },
       "error": {
         "plan": "Couldn’t review the changes",

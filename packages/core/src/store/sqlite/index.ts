@@ -35,6 +35,7 @@ import { createSavedQueriesRepo } from './saved-queries';
 import { createSecretsRepo } from './secrets';
 import { createProvisionRunsRepo } from './provision-runs';
 import { createServerAuditsRepo } from './server-audits';
+import { createMonitorAlertsRepo, createMonitorServersRepo } from './monitor';
 import { createServerJobsRepo } from './server-jobs';
 import { createServerSecretsRepo } from './server-secrets';
 import { createServersRepo } from './servers';
@@ -48,6 +49,7 @@ import {
   createSitesRepo,
   createSiteSystemChangesRepo,
   createTunnelSecretsRepo,
+  createLocalS3KeysRepo,
 } from './sites';
 import { createSnapshotsRepo } from './snapshots';
 import { createSqlFileGrantsRepo } from './sql-file-grants';
@@ -97,6 +99,8 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     serverJobs: createServerJobsRepo(ctx),
     provisionRuns: createProvisionRunsRepo(ctx),
     serverAudits: createServerAuditsRepo(ctx),
+    monitorServers: createMonitorServersRepo(ctx),
+    monitorAlerts: createMonitorAlertsRepo(ctx),
     codeScratchpads: createCodeScratchpadsRepo(ctx),
     codeRuns: createCodeRunsRepo(ctx),
     sites: createSitesRepo(ctx),
@@ -107,6 +111,7 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     nativeServices: createNativeServicesRepo(ctx),
     siteShares: createSiteSharesRepo(ctx),
     tunnelSecrets: createTunnelSecretsRepo(ctx),
+    localS3Keys: createLocalS3KeysRepo(ctx),
     timeline: createTimelineRepo(ctx),
     notifications: createNotificationsRepo(ctx),
     egressLedger: createEgressLedgerRepo(ctx),

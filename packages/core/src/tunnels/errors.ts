@@ -23,7 +23,8 @@ export interface CloudFailureContext {
 /** The end of stderr kept as the detail, in characters. */
 const DETAIL_LENGTH = 2048;
 
-const SETTINGS = 'Settings → Connections';
+/** Where a cloud tool's path is set: the settings' own words, in every hint that sends you there. */
+export const TOOL_SETTINGS = 'Settings → Cloud tools';
 
 type Hint = string | ((context: CloudFailureContext) => string);
 
@@ -101,7 +102,7 @@ const AWS_ROWS: Row[] = [
   {
     patterns: [/SessionManagerPlugin is not found/i],
     reason: 'toolMissing',
-    hint: `Install the Session Manager plugin, or set its path in ${SETTINGS}.`,
+    hint: `Install the Session Manager plugin, or set its path in ${TOOL_SETTINGS}.`,
   },
   { patterns: [/bind: address already in use/i], reason: 'portInUse', hint: PORT_IN_USE },
 ];
@@ -165,11 +166,46 @@ const AZ_ROWS: Row[] = [
   },
 ];
 
+/** `cloud-sql-proxy` (B10, 2.75.0): its Application Default Credentials, IAM roles and the instance it names. */
+const CLOUD_SQL_PROXY_ROWS: Row[] = [
+  {
+    patterns: [/invalid_grant/i, /invalid_rapt/i, /Reauthentication (?:is )?(?:failed|needed)/i],
+    reason: 'signInExpired',
+    hint: 'Run `gcloud auth application-default login` in a terminal, then try again.',
+  },
+  {
+    patterns: [/could not find default credentials/i],
+    reason: 'noCredentials',
+    hint: 'Run `gcloud auth application-default login` in a terminal, or set GOOGLE_APPLICATION_CREDENTIALS.',
+  },
+  {
+    patterns: [/Error 403/i, /PERMISSION_DENIED/i, /NOT_AUTHORIZED/i, /has not been used in project/i],
+    reason: 'denied',
+    hint: 'Your identity needs the Cloud SQL Client and Cloud SQL Instance User roles, and the Cloud SQL Admin API must be on.',
+  },
+  {
+    patterns: [/Error 404/i, /invalid instance connection name/i, /instance does not exist/i],
+    reason: 'targetNotFound',
+    hint: 'Check the instance connection name, project:region:instance.',
+  },
+  {
+    patterns: [/does not have IP of type/i],
+    reason: 'targetUnreachable',
+    hint: 'The instance has no IP of that type: choose public, private or Private Service Connect as it has.',
+  },
+  {
+    patterns: [/address already in use/i],
+    reason: 'portInUse',
+    hint: 'Try again: another local port is chosen.',
+  },
+];
+
 const ROWS: Record<CloudTool, Row[]> = {
   aws: AWS_ROWS,
   sessionManagerPlugin: AWS_ROWS,
   kubectl: KUBECTL_ROWS,
   az: AZ_ROWS,
+  cloudSqlProxy: CLOUD_SQL_PROXY_ROWS,
 };
 
 /** How each tool is named in a message. */
@@ -178,6 +214,7 @@ const TOOL_NAMES: Record<CloudTool, string> = {
   sessionManagerPlugin: 'session-manager-plugin',
   kubectl: 'kubectl',
   az: 'az',
+  cloudSqlProxy: 'cloud-sql-proxy',
 };
 
 /** The message's end, by reason. */

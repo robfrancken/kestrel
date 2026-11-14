@@ -1,0 +1,33 @@
+#!/bin/bash
+# suite-monitor-exception (test/env/server-lab, monitor applet design §6): appends one known exception to the monitor
+# app's log, /srv/monitor-app/storage/logs/laravel.log, in Laravel's own format (Monolog's line format, the JSON context
+# with its line breaks), dated now in UTC, Laravel's default. Every call writes the same exception, so the monitor
+# groups them as one. Its message carries the test secret, MONITOR_TEST_SECRET in the app's .env, so a test can prove
+# the monitor masks it on the server. The SSH user runs it: the entrypoint adds that user to www-data, which owns the
+# log's folder. Test-only.
+set -eu
+
+log=/srv/monitor-app/storage/logs/laravel.log
+# The same test-only value as MONITOR_TEST_SECRET in /srv/monitor-app/.env (monitor-setup.sh).
+secret=suite-test-secret-4242
+message="Undefined variable \$order while charging $secret"
+at=/srv/monitor-app/app/Http/Controllers/OrderController.php:42
+
+printf -v head '[%s] production.ERROR: %s {"exception":"[object] (ErrorException(code: 0): %s at %s)\n' \
+  "$(date -u '+%Y-%m-%d %H:%M:%S')" "$message" "$message" "$at"
+# Backslashes as JSON escapes them in the context; read keeps the text as written (it ends at the end of input).
+IFS= read -r -d '' trace <<'TRACE' || true
+[stacktrace]
+#0 /srv/monitor-app/vendor/laravel/framework/src/Illuminate/Foundation/Bootstrap/HandleExceptions.php(255): Illuminate\\Foundation\\Bootstrap\\HandleExceptions->handleError(2, 'Undefined varia...', '/srv/monitor-ap...', 42)
+#1 /srv/monitor-app/app/Http/Controllers/OrderController.php(42): Illuminate\\Foundation\\Bootstrap\\HandleExceptions->Illuminate\\Foundation\\Bootstrap\\{closure}(2, 'Undefined varia...', '/srv/monitor-ap...', 42)
+#2 /srv/monitor-app/vendor/laravel/framework/src/Illuminate/Routing/Controller.php(54): App\\Http\\Controllers\\OrderController->show(Object(Illuminate\\Http\\Request))
+#3 /srv/monitor-app/vendor/laravel/framework/src/Illuminate/Routing/ControllerDispatcher.php(43): Illuminate\\Routing\\Controller->callAction('show', Array)
+#4 /srv/monitor-app/vendor/laravel/framework/src/Illuminate/Routing/Route.php(260): Illuminate\\Routing\\ControllerDispatcher->dispatch(Object(Illuminate\\Routing\\Route), Object(App\\Http\\Controllers\\OrderController), 'show')
+#5 /srv/monitor-app/public/index.php(52): Illuminate\\Foundation\\Http\\Kernel->handle(Object(Illuminate\\Http\\Request))
+#6 {main}
+TRACE
+
+# A log this creates (after a test renames the old one) stays writable by its group, www-data, so PHP-FPM can append
+# to it too. The entry goes out in one write, so a reader never meets half of it.
+umask 0002
+printf '%s%s"} \n' "$head" "$trace" >> "$log"

@@ -1,10 +1,13 @@
+import type { ChildProcess } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { PassThrough } from 'node:stream';
 
 import type { CellValue } from '@suite/contracts';
 import type { ConnectParams, DriverDescriptor, DriverSession } from '@suite/driver-api';
-import type { DriverManifest } from '@suite/driver-api/protocol';
+import { createStreamTransport, type DriverManifest } from '@suite/driver-api/protocol';
 import { afterEach } from 'vitest';
 
 import { createExternalDescriptor } from '#core/external-drivers/adapter/descriptor';
@@ -14,6 +17,7 @@ import { verifyBinary } from '#core/external-drivers/launch';
 import { spawnInGroup } from '#core/jobs/process-tree';
 import { recordingLogger } from './fixtures';
 import { installFakeDriver, type InstallFakeOptions } from './fixtures/install-fake';
+import { SCRIPTED_MANIFEST, serveScripted, type ScriptedServer } from './scripted';
 
 // The fake driver as a real process behind a real host (WP 5.1 PR 6): installed in a temporary data folder, found by
 // discovery, and wrapped in the adapter's descriptor, as the core registers it. Every host started here is stopped
@@ -79,6 +83,85 @@ export async function hostedFake(
   return { host, descriptor, manifest, binary, logger, spawns: () => spawns };
 }
 
+/**
+ * A driver process that isn't one: the scripted driver behind a child's pipes, for the host's own bookkeeping (the
+ * crash back-off, each process's idle count) without a real start-up's time in the way (dev run 2026-11-14, where
+ * those tests ran past their limit under load). Its pid is past every system's range, so a group kill finds nothing.
+ */
+export interface ScriptedChild {
+  child: ChildProcess;
+  driver: ScriptedServer;
+  /** Ends it as a SIGKILL does: its pipes close, then `close` with the signal. */
+  crash(): void;
+}
+
+let fakePid = 2_000_000_000;
+
+function scriptedChild(): ScriptedChild {
+  const stdin = new PassThrough();
+  const stdout = new PassThrough();
+  const stderr = new PassThrough();
+  const child = Object.assign(new EventEmitter(), {
+    stdin,
+    stdout,
+    stderr,
+    pid: fakePid++,
+    kill: () => true,
+  });
+  const driver = serveScripted(createStreamTransport(stdin, stdout), SCRIPTED_MANIFEST);
+  let exited = false;
+  const exit = (code: number | null, signal: NodeJS.Signals | null): void => {
+    if (exited) return;
+    exited = true;
+    stdout.end();
+    stderr.end();
+    child.emit('close', code, signal);
+  };
+  // stdin's end is a driver's cue to exit cleanly, as the fake driver does.
+  stdin.on('finish', () => exit(0, null));
+  return { child: child as unknown as ChildProcess, driver, crash: () => exit(null, 'SIGKILL') };
+}
+
+export interface HostedScripted {
+  host: DriverHost;
+  descriptor: DriverDescriptor;
+  /** Every child the host spawned, in order. */
+  children: ScriptedChild[];
+}
+
+/** A real host whose processes are scripted children; `setup` scripts each one as it spawns. */
+export function hostedScripted(
+  deps: Partial<HostDeps> = {},
+  setup: (child: ScriptedChild) => void = () => undefined,
+): HostedScripted {
+  const children: ScriptedChild[] = [];
+  const engine = SCRIPTED_MANIFEST.engines[0]!;
+  const ids = { driverId: SCRIPTED_MANIFEST.id, version: SCRIPTED_MANIFEST.version };
+  const host = createDriverHost(
+    {
+      ...ids,
+      displayName: 'Scripted',
+      engines: SCRIPTED_MANIFEST.engines.map((each) => each.info.engine),
+      launch: { command: 'scripted', args: [], cwd: tmpdir(), sha256: '0'.repeat(64), label: 'bin/driver' },
+      unavailable: null,
+    },
+    {
+      logger: recordingLogger(),
+      verify: () => Promise.resolve(),
+      ...deps,
+      spawn: () => {
+        const spawned = scriptedChild();
+        children.push(spawned);
+        setup(spawned);
+        return spawned.child;
+      },
+    },
+  );
+  cleanups.push(() => host.stop());
+  const descriptor = createExternalDescriptor(engine, host, ids, { openRelay: () => Promise.resolve(null) });
+  return { host, descriptor, children };
+}
+
 export const params = (extra: Partial<ConnectParams> = {}): ConnectParams => ({
   host: null,
   port: null,
@@ -96,7 +179,10 @@ export const params = (extra: Partial<ConnectParams> = {}): ConnectParams => ({
   ...extra,
 });
 
-export async function connect(hosted: Hosted, extra: Partial<ConnectParams> = {}): Promise<DriverSession> {
+export async function connect(
+  hosted: Pick<Hosted, 'descriptor'>,
+  extra: Partial<ConnectParams> = {},
+): Promise<DriverSession> {
   const session = await hosted.descriptor.connect(params(extra), new AbortController().signal);
   cleanups.push(() => session.close().catch(() => undefined));
   return session;

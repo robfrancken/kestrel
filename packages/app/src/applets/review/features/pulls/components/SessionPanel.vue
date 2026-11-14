@@ -39,6 +39,7 @@ import { useEvidenceStore } from '../stores/evidence';
 import { useExploreStore } from '../stores/explore';
 import { useReviewStore } from '../stores/review';
 import { useSessionStore } from '../stores/session';
+import { useImageSiteStore } from '../stores/image-site';
 import { useBranchSiteStore } from '../stores/site';
 import ChecklistPicker from './ChecklistPicker.vue';
 import ChecklistSection from './ChecklistSection.vue';
@@ -77,6 +78,7 @@ const sessions = useSessionStore();
 const evidence = useEvidenceStore();
 const explore = useExploreStore();
 const sites = useBranchSiteStore();
+const images = useImageSiteStore();
 
 const session = computed(() => sessions.session);
 const moved = computed(() => session.value !== null && headMoved(session.value));
@@ -85,7 +87,10 @@ const withdrawable = computed(() => session.value !== null && canWithdraw(sessio
 const readOnly = computed(() => session.value?.state === 'superseded');
 const plain = computed(() => session.value?.mode === 'product');
 /** No address to test at yet, and Run locally can give it one: the page's main action. */
-const runFirst = computed(() => session.value?.target.kind === 'none' && !readOnly.value && sites.canRun());
+// Run locally or Run image (§3.5) is the page's main action while there's no target.
+const runFirst = computed(
+  () => session.value?.target.kind === 'none' && !readOnly.value && (sites.canRun() || images.canRun()),
+);
 /**
  * Where it's tested goes across the page while there's nothing to test at yet or it's a branch site (board AirRunLocal),
  * and beside the checklist once it's an address (board AirSession).
@@ -205,7 +210,7 @@ const finish = (): void => store.runCommand('review.finish');
         data-testid="review.session.header"
       >
         <template #lead>
-          <CommonIconTile applet="review" :size="44">
+          <CommonIconTile :size="44">
             <Search v-if="session?.explore" aria-hidden="true" />
             <GitPullRequest v-else aria-hidden="true" />
           </CommonIconTile>
@@ -424,7 +429,6 @@ const finish = (): void => store.runCommand('review.finish');
                 :value="counts.total - counts.left"
                 :max="counts.total"
                 :size="52"
-                applet="review"
                 :aria-label="resultsLabel(counts, t, locale)"
               />
               <div class="grid min-w-0 gap-1.5">

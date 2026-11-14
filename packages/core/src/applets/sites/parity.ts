@@ -3,6 +3,7 @@ import {
   MAX_PARITY_KEYS,
   PARITY_KEY_PATTERN,
   PARITY_PROBLEMS,
+  PHP_VERSION_PATTERN,
   type SiteParity,
 } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
@@ -45,10 +46,9 @@ export interface ParityDeps {
   logger: Logger;
 }
 
-/** A PHP line a server command may name. */
-const PHP_LINE = /^\d{1,2}\.\d{1,2}$/;
 /** The line, only when it is one: anything else is never named in a command or the result (review of #360). */
-const phpLine = (php: string | null): string | null => (php !== null && PHP_LINE.test(php) ? php : null);
+const phpLine = (php: string | null): string | null =>
+  php !== null && PHP_VERSION_PATTERN.test(php) ? php : null;
 /** An extension as `php -m` lists it ("Zend OPcache" has a space). */
 const MODULE = /^[A-Za-z0-9_ ]{1,64}$/;
 const MAX_EXTENSIONS = 200;

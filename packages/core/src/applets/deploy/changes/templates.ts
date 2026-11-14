@@ -64,7 +64,9 @@ export const managedName = (path: string): string => `${PREFIX}${slug(path)}`;
 
 /**
  * The area whose change set writes each of MANAGED_PATH_PATTERNS, in its order: provisioning's six, then a backup's
- * timer and script and a heartbeat's timer (deploy Phase 4 plan §3.4, §3.5).
+ * timer and script and a heartbeat's timer (deploy Phase 4 plan §3.4, §3.5), then the monitor login's sudoers file,
+ * read helper and sources (monitor applet design §4.8; WP 16.14 builds the area that writes them), then the monitor
+ * watcher's script, config and timer (§4.10, WP 16.20), then a backup's restore script (2.67.0, WP 15.28).
  */
 const AREAS: readonly ManagedFileArea[] = [
   'site',
@@ -76,16 +78,21 @@ const AREAS: readonly ManagedFileArea[] = [
   'backup',
   'backup',
   'heartbeat',
+  ...Array<ManagedFileArea>(3).fill('monitorAccess'),
+  ...Array<ManagedFileArea>(3).fill('monitorWatcher'),
+  'backup',
 ];
 
 const UNITS = '/etc/systemd/system/';
 /**
  * The service units that systemd's one pattern holds besides provisioning's swap unit, each area's by its name: a
- * backup's `<exe>-backup-<slug>.service`, and a heartbeat's `<exe>-heartbeat-<slug>[-fail].service`.
+ * backup's `<exe>-backup-<slug>.service`, a heartbeat's `<exe>-heartbeat-<slug>[-fail].service`, and the monitor
+ * watcher's `<exe>-monitor-watch.service`.
  */
 const UNIT_AREAS: ReadonlyArray<[string, ManagedFileArea]> = [
   [`${UNITS}${PREFIX}backup-`, 'backup'],
   [`${UNITS}${PREFIX}heartbeat-`, 'heartbeat'],
+  [`${UNITS}${PREFIX}monitor-watch.service`, 'monitorWatcher'],
 ];
 
 /** The two sshd drop-ins provisioning writes, by their whole names (review of #318). */
@@ -98,14 +105,22 @@ export const SSHD_DROP_INS = [`00-${PREFIX}keys.conf`, `00-${PREFIX}hardening.co
  */
 const FOLDER_NAMES: ReadonlyMap<string, (name: string) => boolean> = new Map([
   ['/etc/ssh/sshd_config.d/', (name: string) => (SSHD_DROP_INS as readonly string[]).includes(name)],
-  // A backup's script, named for its backup in {brand}'s own folder (deploy Phase 4 plan §3.4).
+  // A backup's script and its restore's, named for its backup in {brand}'s own folder (deploy Phase 4 plan §3.4,
+  // WP 15.28), the monitor login's read helper (monitor applet design §4.8) and the monitor watcher's script (§4.10).
   [
     `/usr/local/lib/${brand.executableName}/`,
-    (name: string) => BACKUP_SLUG_PATTERN.test(/^backup-(.*)\.sh$/.exec(name)?.[1] ?? ''),
+    (name: string) =>
+      name === 'monitor-read' ||
+      name === 'monitor-watch.sh' ||
+      BACKUP_SLUG_PATTERN.test(/^(?:backup|restore)-(.*)\.sh$/.exec(name)?.[1] ?? ''),
   ],
   // Named for a deploy user, never root or a system account: sshd reads the file as that user's keys (review of #320).
   [`/etc/ssh/${PREFIX}keys/`, (name: string) => ProvisionDeployUserSchema.safeParse(name).success],
-  [`/etc/${brand.executableName}/`, (name: string) => name === 'provision.conf'],
+  [
+    `/etc/${brand.executableName}/`,
+    (name: string) =>
+      name === 'provision.conf' || name === 'monitor-sources.conf' || name === 'monitor-watch.conf',
+  ],
 ]);
 
 /** A path in one of the managed folders, named as that folder's managed files are: the only files a change set writes. */
@@ -124,10 +139,17 @@ export function managedArea(path: string): ManagedFileArea | null {
   return UNIT_AREAS.find(([prefix]) => path.startsWith(prefix))?.[1] ?? area;
 }
 
-/** Root-owned, 0644; the renewal hook and a backup's script are scripts root runs, 0755. */
-export const managedMode = (path: string): '0644' | '0755' => {
+/**
+ * Root-owned, 0644; the renewal hook, a backup's script, the monitor login's read helper and the monitor watcher's
+ * script are scripts that run, 0755; the monitor login's sudoers file is 0440, as visudo writes them.
+ */
+export const managedMode = (path: string): '0644' | '0755' | '0440' => {
   const area = managedArea(path);
-  return area === 'tls' || (area === 'backup' && path.endsWith('.sh')) ? '0755' : '0644';
+  if (area === 'monitorAccess')
+    return path.startsWith('/etc/sudoers.d/') ? '0440' : path.endsWith('/monitor-read') ? '0755' : '0644';
+  return area === 'tls' || ((area === 'backup' || area === 'monitorWatcher') && path.endsWith('.sh'))
+    ? '0755'
+    : '0644';
 };
 
 /** INVALID_INPUT `unsafeValue`: `field` (a project file path such as `site.domains.0`) can't go into its file. */
@@ -215,6 +237,7 @@ export type TemplateName =
   | 'backup.service'
   | 'backup.timer'
   | 'backup.sh'
+  | 'restore.sh'
   | 'heartbeat.service'
   | 'heartbeat.timer';
 

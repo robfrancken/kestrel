@@ -43,6 +43,8 @@ import {
   nodeSatisfies,
   phpSatisfies,
   phpVersion,
+  registerPersonaLogins,
+  registerSitePersonas,
   registerSiteTargets,
   registerSiteUrls,
   versionOutput,
@@ -54,6 +56,8 @@ import type { CoreServices } from '#core/services';
 import type { SiteRecord, SiteRecordPatch } from '#core/store/types';
 import { laravelLog } from './app-log';
 import { siteHost } from './branches/names';
+import { IMAGE_RUN_LOG } from './images/service';
+import { imagesOf } from './images/wire';
 import { RUN_LOG } from './branches/steps';
 import { siteChecks } from './checks';
 import { processTemplates, withCaptureHook } from './detect';
@@ -61,6 +65,7 @@ import { localhostNamesCheck } from './health/localhost';
 import { MIGRATE_STATUS, migrationStatus, type MigrationsOutcome } from './health/migrations';
 import { runsUnderWsl, wslPath } from './health/wsl';
 import { processIdentity, processIdentityNow } from '#core/jobs/identity';
+import { personaResolvers, runLogin } from './personas';
 import { ensureRecipeApproved, recipeApproval } from './recipe/approval';
 import { readSitesSection, saveSitesSection } from './recipe/section';
 import { suggestRecipe } from './recipe/suggest';
@@ -83,6 +88,7 @@ import {
 } from './records';
 import { commandFor } from './argv';
 import { idleWatch } from './idle';
+import { localUisOf } from './local-uis';
 import { createSiteRouter, leafSlugs, siteNames, siteRoutes, type SiteRouter } from './router';
 import { routerPages } from './router-pages';
 import { isAlive, spawnSiteProcess } from './spawn';
@@ -383,13 +389,7 @@ export function sitesService(core: CoreServices): SitesService {
         : null,
     certs: () => leaves.certs(leafSlugs(store)),
     pages: routerPages,
-    routes: () =>
-      siteRoutes(
-        store,
-        (siteId) => servedPort(runtimeOf(siteId)),
-        testNames(),
-        (siteId) => idle.wakes(siteId),
-      ),
+    routes: () => siteRoutes(store, servingPort, testNames(), (siteId) => idle.wakes(siteId)),
     logger,
   });
   // Idle-suspend (Phase 3 plan §3.6, Q16): a site the router served nothing for sites.idleMinutes is stopped, and a
@@ -427,6 +427,14 @@ export function sitesService(core: CoreServices): SitesService {
   });
   router.onActivity((hosts) => idle.touch(hosts));
   router.onWake((host) => void idle.wake(host));
+  // #886's follow-up: the web UIs of the native instances that are up, and of the generated services the core last saw
+  // running, behind the router's Host check.
+  const uis = localUisOf(core);
+  uis.onChange(() => router.setLocalUis(uis.all()));
+  router.onLocalUi((event) => {
+    if ('error' in event) logger.warn('A local web UI could not listen', { id: event.id, code: event.error });
+  });
+  if (uis.all().length > 0) router.setLocalUis(uis.all());
   // Capture (capture and snapshot design §4.2, §4.5): the router records the sites whose capture is on, and the
   // capture service keeps each site's mode. The app side records only a Laravel site whose web process {brand} runs
   // with its own PHP; changing it restarts the site's running PHP processes, which start with or without the hook.
@@ -458,6 +466,23 @@ export function sitesService(core: CoreServices): SitesService {
       },
     },
   );
+  /** An image site's container port on 127.0.0.1 (2.73.0), once started; hoisted, as the router reads it. */
+  function imagePort(siteId: string): number | null {
+    const record = store.sites.get(siteId);
+    return record?.image ? imagesOf(core).portOf(record) : null;
+  }
+  /** The port a site serves on 127.0.0.1, its container's or its web process's; hoisted, as the router reads it. */
+  function servingPort(siteId: string): number | null {
+    return imagePort(siteId) ?? servedPort(runtimeOf(siteId));
+  }
+  // A serving site's URL is the router's while it listens, else its direct one: each change of the router's state
+  // changes theirs (dev run 2026-11-15, SITES-5: a window that loaded a site before the router listened kept its
+  // direct URL).
+  router.onState(() => {
+    for (const record of store.sites.list())
+      if (servingPort(record.id) !== null)
+        events.broadcast('sites.changed', { siteId: record.id, reason: 'updated' });
+  });
   /** A site's URL on the router, or null while the router doesn't listen. */
   const routedUrl = (record: SiteRecord): string | null =>
     router.urlFor(siteHost(record, store), siteNames(record, store, testNames()).test[0] ?? null);
@@ -577,6 +602,7 @@ export function sitesService(core: CoreServices): SitesService {
     },
   });
 
+  // An image site's container is read by its name each time (briefly cached): a reboot shows it stopped.
   const viewOf = async (record: SiteRecord): Promise<Site> =>
     siteView(
       await contextOf(record),
@@ -585,9 +611,34 @@ export function sitesService(core: CoreServices): SitesService {
       tasksOf(record.id),
       shares.shareOf(record.id),
       idle.isSuspended(record.id),
+      record.image ? await imagesOf(core).alive(record) : false,
     );
   // Review Phase 3 plan §3.1.1: `review`'s window opens a branch site where its view says it serves.
   onLifecycle(core, { close: registerSiteUrls(siteUrlResolver({ store, view: viewOf })) });
+  // §3.6: the personas a site lists, and a persona's login URL, run behind the same approvals as a start.
+  const personas = personaResolvers({
+    store,
+    context: contextOf,
+    servingUrl: async (record) => (await viewOf(record)).url,
+    approve: async (context, persona, origin, signal) => {
+      await approveRun(
+        context.record,
+        `Sign in to ${context.record.name} as ${persona.label}`,
+        origin,
+        signal,
+      );
+      await ensureRecipeApproved(
+        context.recipe.lines,
+        context.recipe.key,
+        { windowId: origin.windowId, signal },
+        core,
+      );
+    },
+    run: runLogin,
+    platform,
+  });
+  onLifecycle(core, { close: registerSitePersonas(personas.personas) });
+  onLifecycle(core, { close: registerPersonaLogins(personas.login) });
 
   // The health ladder's state (§10.4): the *.localhost lookup once per core, and each site's last Check migrations.
   const localhostNames = localhostNamesCheck();
@@ -635,6 +686,11 @@ export function sitesService(core: CoreServices): SitesService {
   ): Promise<{ record: SiteRecord; keys: string[]; context: SiteContext }> {
     await ready;
     let record = recordOf(siteId);
+    if (record.image)
+      throw suiteError(
+        'INVALID_INPUT',
+        `${record.name} runs its image's container: run the image again to restart it`,
+      );
     const context = await contextOf(record);
     if (context.missing)
       throw sitesError('IO_ERROR', `The folder of ${record.name} is gone`, 'folderMissing');
@@ -738,6 +794,7 @@ export function sitesService(core: CoreServices): SitesService {
     const record = recordOf(siteId);
     if (supervisor.runtime(siteId, key) !== null) return;
     if (log && key === RUN_LOG && record.branch !== null) return;
+    if (log && key === IMAGE_RUN_LOG && record.image) return;
     if (log && key === APP_LOG && (await laravelOf(record))) return;
     if (!(await contextOf(record)).templates.some((template) => template.key === key))
       throw suiteError('NOT_FOUND', `${record.name} has no process ${key}`);
@@ -864,6 +921,8 @@ export function sitesService(core: CoreServices): SitesService {
       const record = recordOf(siteId);
       if (record.branch !== null)
         throw suiteError('INVALID_INPUT', `${record.name} is a branch site: remove it with its plan`);
+      // An image site's container and its volumes go first (2.73.0).
+      if (record.image) await imagesOf(core).remove(record);
       await service.forget(siteId);
     },
 

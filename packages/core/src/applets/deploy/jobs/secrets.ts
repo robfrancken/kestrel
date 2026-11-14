@@ -2,11 +2,12 @@ import { withBrand } from '@suite/brand';
 import { suiteError } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
+import { rootFunction } from '#core/servers/root-reads';
 import { shellQuote } from '#core/util/shell-quote';
 import type { SecretFile } from '../changes/area';
 import { secretFileArgv } from '../changes/script';
 import { refusal } from '../refusals';
-import { runRemote, runWithInput, withSignal } from '../remote';
+import { runRemote, runWithInput, withSignal } from '#core/servers/remote';
 import type { RootPrivilege } from './privilege';
 
 // A change set's secret files, written before its job (deploy Phase 4 plan §3.5, review focus 5): a heartbeat's URL
@@ -30,8 +31,7 @@ const CREATED = 10;
 const REFUSED = 3;
 
 const argvText = (argv: readonly string[]): string => argv.map((arg) => shellQuote(arg)).join(' ');
-const asRoot = (root: RootPrivilege): string =>
-  root === 'sudo' ? 'r() { sudo -n -- "$@"; }' : 'r() { "$@"; }';
+const asRoot = (root: RootPrivilege): string => rootFunction(root, 'kept');
 /** A link, or something there that isn't a regular file. */
 const notAFile = (name: string): string =>
   `r test -L "$${name}" || { r test -e "$${name}" && ! r test -f "$${name}"; }`;

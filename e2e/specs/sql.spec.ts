@@ -611,11 +611,12 @@ test(
 
     running = await launchWith(appDir, { welcome: false });
     try {
-      // restoreTabs is off: only the modified file tab came back, behind the welcome view, and a toast offers Open.
+      // restoreTabs is off: only the modified file tab came back, behind the welcome view, and a toast offers to open
+      // its connection, by name ("Open files": the connection is called files).
       const { shell } = pagesFor(running.page);
       await shell
         .toast(/Unsaved changes in SQL files of files/)
-        .getByRole('button', { name: 'Open', exact: true })
+        .getByRole('button', { name: 'Open files', exact: true })
         .click();
       await expect(shell.tabs()).toHaveCount(1);
       await expect(shell.tab(/^monthly\.sql/)).toBeVisible();

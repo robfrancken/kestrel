@@ -56,7 +56,7 @@ async function start(): Promise<void> {
     class="mx-auto grid w-full max-w-[620px] content-start justify-items-center gap-4 px-6 pt-16 pb-10"
     data-testid="sites.simple"
   >
-    <CommonIconTile applet="sites" :size="44"><Globe aria-hidden="true" /></CommonIconTile>
+    <CommonIconTile :size="44"><Globe aria-hidden="true" /></CommonIconTile>
     <h2 class="text-text text-[calc(var(--suite-ui-font-size)*26/14)] font-semibold">{{ site.name }}</h2>
     <CommonBadge :tone="stateTone(state)" data-testid="sites.simple.state">{{
       t(`sites.state.${state}`)

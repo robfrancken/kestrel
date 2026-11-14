@@ -111,11 +111,7 @@ const preview = computed(() => {
   <CommonAlertDialog :open="sheet.view !== null" @update:open="(open: boolean) => !open && sheet.close()">
     <CommonAlertDialogContent v-if="sheet.view" class="sm:max-w-lg" data-testid="handoffs.sheet">
       <div v-if="sheet.view.kind === 'ready'" class="flex items-start gap-3">
-        <CommonIconTile
-          :size="40"
-          :applet="appletId === 'shell' ? undefined : appletId"
-          data-testid="handoffs.sheet.tile"
-        >
+        <CommonIconTile :size="40" data-testid="handoffs.sheet.tile">
           <component :is="appletIcon" aria-hidden="true" />
         </CommonIconTile>
         <div class="grid min-w-0 gap-1.5">

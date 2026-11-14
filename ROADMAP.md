@@ -1,6 +1,6 @@
 # Kestrel roadmap
 
-Kestrel is a free, open-source suite of desktop developer tools for macOS, Windows and Linux. It is five applets in one app, **Nebula**, **Comet**, **Outpost**, **Airlock** and **Orbit**, that work together through **Projects**: a Project ties a code folder to its environments, databases and servers, so every applet knows what it's working on and how careful to be.
+Kestrel is a free, open-source suite of desktop developer tools for macOS, Windows and Linux. It is five applets in one app, **Nebula**, **Comet**, **Orbit**, **Airlock** and **Outpost**, that work together through **Projects**: a Project ties a code folder to its environments, databases and servers, so every applet knows what it's working on and how careful to be.
 
 This file lays out the plan for the suite and for each applet, and says where each part stands. Read it top to bottom: first what every applet shares, then the applets in the order they ship, then what a release still needs. It lists features, not dates, and it isn't a promise: the order can change as people use Kestrel and tell us what they need.
 
@@ -86,6 +86,7 @@ After feedback from the 1.0 beta.
 - **AI, on your terms:** a layer for the AI provider you choose, including local models, and an assistant in the SQL editor that also explains why a query is slow. Every connection is off until you opt it in. [Guide](docs/site/guide/ai.md)
 - **The MCP server** for coding agents. [Guide](docs/site/guide/mcp.md)
 - **Reach more places:** tunnels through AWS SSM and Kubernetes, and sign-in with AWS IAM (RDS) and Azure Entra ID. [Guide](docs/site/database/cloud-connections.md)
+- **More cloud sign-in:** Google Cloud SQL IAM and Redshift IAM. [Guide](docs/site/database/cloud-connections.md#google-cloud-sql-iam-sign-in)
 - **Connect through a saved Server:** a connection's SSH goes through a Server saved once, and Settings names the connections that use each Server. [Guide](docs/site/guide/servers.md)
 - **Settings and connection sync.** [Guide](docs/site/guide/sync.md)
 
@@ -95,7 +96,6 @@ After feedback from the 1.0 beta.
 
 **Planned**
 
-- **More cloud sign-in:** Google Cloud SQL IAM and Redshift IAM.
 - **SQL Server** sign-in with Entra ID, server activity, and users and privileges.
 - **The community driver registry:** its signing keys and repository, so Nebula can list, install and update drivers from it. Installing a driver from a file works today.
 - **A sample external driver in Go,** next to the Node one.
@@ -113,7 +113,7 @@ Run PHP against your own projects, locally, in a container or on a server, and s
 **Done**
 
 - **Scratchpads,** personal or shared through the Project's repository. [Guide](docs/site/code/scratchpads.md)
-- **Run against** a local folder, a Docker or Laravel Sail container, a server over SSH, or the environment of a local site in Outpost. [Guide](docs/site/code/targets.md)
+- **Run against** a local folder, a Docker or Laravel Sail container, a server over SSH, or the environment of a local site in Orbit. [Guide](docs/site/code/targets.md)
 - **Results** as a value tree, with Dumps, Output and Queries. [Guide](docs/site/code/runs.md)
 - **Laravel support:** the app boots before your code runs, with its class aliases.
 - **The query lens:** badges for each query and the gutter in the editor, run levels (Read-only, Dry run and full), the Writes view and Apply after a dry run, a lint before the run, and approvals through the safety ladder. [Guide](docs/site/code/query-lens.md)
@@ -122,12 +122,9 @@ Run PHP against your own projects, locally, in a container or on a server, and s
 - **Run history:** every run kept, with bindings inlined into its SQL, a diff between two runs, a Markdown export and the audit trail in the Project timeline. [Guide](docs/site/code/runs.md#history)
 - **Fixing data through the app:** from changes waiting in Nebula, a scratchpad that makes them through your app's code, starting as a dry run.
 - **Open a row as its model:** from a row in Nebula, a scratchpad that loads it as the app's model.
+- **Run through Lerd's containerised PHP.** [Guide](docs/site/code/targets.md#which-php-runs)
 
-**Planned**
-
-- **Run through Lerd's containerised PHP.** Comet already skips these wrappers when it looks for PHP.
-
-## Outpost: Local sites
+## Orbit: Local sites
 
 Local development sites, in the spirit of Laravel Herd and Lerd, without leaving Kestrel.
 
@@ -146,10 +143,7 @@ Local development sites, in the spirit of Laravel Herd and Lerd, without leaving
 - **Simple mode, idle sites and worktrees you made yourself.** [Guide](docs/site/sites/simple-mode.md)
 - **The request inspector:** each request with its queries, logs, exceptions, mail and queued jobs, redacted before it's stored, with a captured query explained in Nebula in one click and the requests exported. [Guide](docs/site/sites/requests.md)
 - **Other tools serving the same project,** such as Herd, Valet, Lerd or DDEV, shown with their address on the site's page.
-
-**Planned**
-
-- **S3-compatible storage** as a service.
+- **S3-compatible storage** as a service. [Guide](docs/site/sites/services.md#s3-storage)
 - **A Nebula connection made from a site's `.env`.**
 
 ## Airlock: Test & approve
@@ -161,25 +155,22 @@ Branch testing and approval for developers, QA and designers. GitHub or GitLab h
 - **Sign in to GitHub,** including GitHub Enterprise. [Guide](docs/site/review/accounts.md)
 - **GitLab** merge requests, sign-in and sign-offs. [Guide](docs/site/review/gitlab.md)
 - **Pull requests** of a repository, with checks before you test. [Guide](docs/site/review/pull-requests.md)
-- **Run any branch locally in one click,** through Outpost, or test at a URL. [Guide](docs/site/review/testing.md#run-locally)
+- **Run any branch locally in one click,** through Orbit, or test at a URL. [Guide](docs/site/review/testing.md#run-locally)
 - **Checklists:** the team's own, the pull request's checkboxes, a built-in smoke test and custom steps. [Guide](docs/site/review/checklists.md)
 - **Re-test after new commits** or a new base, and withdraw a sign-off. [Guide](docs/site/review/testing.md#new-commits)
 - **Screenshots** kept as evidence, with export. [Guide](docs/site/review/evidence.md)
-- **The review window:** a browser window for testing a branch site that Outpost serves, or a URL, with captures, allowed hosts and a design mock-up over the page, blended by Difference and hidden or shown with a key. [Guide](docs/site/review/review-window.md)
+- **The review window:** a browser window for testing a branch site that Orbit serves, or a URL, with captures, allowed hosts and a design mock-up over the page, blended by Difference and hidden or shown with a key. [Guide](docs/site/review/review-window.md)
 - **Exploratory sessions:** a charter, a timer and notes, wrapped up in one comment. [Guide](docs/site/review/exploratory.md)
 - **Modes and roles:** QA, Design and Product sessions, each keeping its own steps. [Guide](docs/site/review/modes.md)
 - **Findings:** file a problem from a step, with the database changes the step made, and post it as a comment or an issue.
 - **Sign off:** check runs, a summary comment and approvals as pull request reviews. [Guide](docs/site/review/signing-off.md)
 - **Home, the palette, notifications and links.** [Guide](docs/site/review/links.md)
-- **The deploy gate:** Orbit deploys a commit only once it's approved, or every pull request since the last deploy. [Guide](docs/site/review/deploy-gate.md)
+- **The deploy gate:** Outpost deploys a commit only once it's approved, or every pull request since the last deploy. [Guide](docs/site/review/deploy-gate.md)
+- **Test personas:** open the site signed in as a given user, and the base and the branch side by side. [Guide](docs/site/review/review-window.md#sign-in-as-a-test-user)
+- **Test a built image** instead of a branch. [Guide](docs/site/review/testing.md#run-image)
+- **Steps suggested by AI** from the pull request. [Guide](docs/site/review/testing.md#suggested-steps)
 
-**Planned**
-
-- **Test personas:** open the site signed in as a given user, and the base and the branch side by side.
-- **Test a built image** instead of a branch.
-- **Steps suggested by AI** from the pull request.
-
-## Orbit: Servers & deploys
+## Outpost: Servers & deploys
 
 Servers and deploys in the spirit of Laravel Forge, from the desktop and over SSH only: there's no hosted service.
 
@@ -218,13 +209,14 @@ Servers and deploys in the spirit of Laravel Forge, from the desktop and over SS
 
 - **Provision from a Project's environment,** so the run shows on the Project's timeline.
 - **Smoke checks and per-environment overrides** in the Recipe tab's form, not only in the project file.
+- **Restore from a server backup,** SQLite backups, and downloading a backup's dumps. [Guide](docs/site/deploy/backups.md#restore-a-dump)
+- **Push-to-deploy** from GitLab CI, to several servers, and through a jump host. [Guide](docs/site/deploy/push-to-deploy.md)
+- **Migration previews** for Doctrine and Prisma. [Guide](docs/site/deploy/deploying.md#migrations)
 
 **Planned**
 
-- **Push-to-deploy** from GitLab CI, to several servers, and through a jump host.
-- **Restore from a server backup,** SQLite backups, and copying backups off the server.
 - **A heartbeat's last ping** in the app.
-- **Migration previews** for tools other than Laravel.
+- **Migration previews** for Rails.
 
 **Needs a spec**
 

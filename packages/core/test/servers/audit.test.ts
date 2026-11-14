@@ -128,6 +128,13 @@ describe('the audit script', () => {
       expect([root, status, stderr.toString()]).toEqual([root, 0, '']);
     }
   });
+
+  it('leaves out the update simulation when asked: the monitor applet reads its updates on their own', () => {
+    const script = auditScript(MARKER, 'sudo', { updates: false });
+    expect(script).not.toContain('apt-get');
+    expect(script).toContain('sshd -T');
+    expect(spawnSync('bash', ['-n', '-c', script]).status).toBe(0);
+  });
 });
 
 describe('the audit parser', () => {
@@ -209,16 +216,6 @@ describe('the audit parser', () => {
     expect(uu('install ok installed', '"";', '"1";')).toBe(false);
     expect(uu('deinstall ok config-files', '"1";', '"1";')).toBe(false);
     expect(parseAudit(say('uu', 'install ok installed'), MARKER).unattendedUpgrades).toBe(false);
-  });
-
-  // Security review of #402, item 3: the 64 KiB cap can cut the last line, and `0.0.0.0:3306` cut to `0.0.0.0:33`
-  // would read as port 33.
-  it('drops a last line the output cap cut short', () => {
-    const cut = `${say('fail2ban', 'active')}${say('port', 'tcp LISTEN 0 151 0.0.0.0:3306 0.0.0.0:*').slice(0, -13)}`;
-    expect(cut.endsWith('0.0.0.0:33')).toBe(true);
-    const read = parseAudit(cut, MARKER);
-    expect(read.ports).toEqual([]);
-    expect(read.fail2ban).toBe(true);
   });
 
   it('reads only its own lines, each field checked: the rest of the output is the Server’s and is dropped', () => {
@@ -320,6 +317,29 @@ describe('reading the audit', () => {
     expect(sent.startsWith("bash -c '# server audit (read-only)")).toBe(true);
     expect(options?.maxOutputBytes).toBe(AUDIT_OUTPUT_MAX_BYTES);
     expect(AUDIT_OUTPUT_MAX_BYTES).toBe(64 * 1024);
+    expect(read.fail2ban).toBe(true);
+  });
+
+  // Security review of #402, item 3: the 64 KiB cap can cut the last line, and `0.0.0.0:3306` cut to `0.0.0.0:33`
+  // would read as port 33. The session says it cut the output; the audit reads its whole lines.
+  it('reads the whole lines of an output the cap cut, and drops the last one it cut short', async () => {
+    const cut = `${say('fail2ban', 'active')}${say('port', 'tcp LISTEN 0 151 0.0.0.0:3306 0.0.0.0:*').slice(0, -13)}`;
+    expect(cut.endsWith('0.0.0.0:33')).toBe(true);
+    const session: SshSession = {
+      exec: (command) => {
+        const marker = /K=\W*([0-9a-f]{32})/.exec(command)?.[1] ?? '';
+        return Promise.resolve({
+          stdout: cut.replaceAll(MARKER, marker),
+          stderr: '',
+          code: 0,
+          truncated: true,
+        });
+      },
+      spawn: () => Promise.reject(new Error('no')),
+      close: () => Promise.resolve(),
+    };
+    const read = await readAudit(session, 'sudo');
+    expect(read.ports).toEqual([]);
     expect(read.fail2ban).toBe(true);
   });
 

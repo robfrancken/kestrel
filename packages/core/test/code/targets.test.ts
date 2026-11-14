@@ -4,6 +4,7 @@ import path from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
 
 import { planRun, targetIdentity, type RunPlan } from '#core/applets/code/targets';
+import { programHash } from '#core/programs/approve';
 import { registerSiteTargets, type SiteTargetQuery } from '#core/runtimes';
 import { grantProjectFolder } from '../runtime/fakes';
 import { useCore } from './core';
@@ -45,6 +46,30 @@ describe('planRun', () => {
       t.store.settings.set('code.phpBinary', php);
       await expect(plan(t, {})).rejects.toMatchObject({ code: 'UNSUPPORTED', data: { use: 'php' } });
       expect(existsSync(`${php}.ran`)).toBe(false);
+    },
+  );
+
+  // B9: Lerd's wrapper, picked and approved, runs code in its container in the same folder; the target says whether the
+  // folder is inside the home folder Lerd shares. A fake wrapper: its `lerd` is a shell function, so no real Lerd runs.
+  it.skipIf(process.platform === 'win32')(
+    'runs through Lerd’s wrapper, knowing whether home holds the folder',
+    async () => {
+      const t = start();
+      const wrapper = path.join(t.folder(), 'php');
+      writeFileSync(wrapper, '#!/bin/sh\nlerd() { echo 8.4.15; }\nlerd php "$@"\n', { mode: 0o755 });
+      t.store.settings.set('code.phpBinary', wrapper);
+      t.store.programApprovals.add(programHash({ use: 'php', name: '', program: wrapper, args: [] }));
+      const dir = t.folder();
+      const params = { code, rollback: false, target: { kind: 'local', path: dir } } as const;
+      const deps = { services: t.core.services, windowId: 'w1' };
+      const away = await planRun(params, { ...deps, home: '/nowhere/home' });
+      expect(away).toMatchObject({ php: { version: '8.4.15' } });
+      expect(away.target).toEqual({ kind: 'local', binary: wrapper, cwd: dir, lerd: { shared: false } });
+      const home = await planRun(params, { ...deps, home: path.dirname(dir) });
+      expect(home.target).toMatchObject({ lerd: { shared: true } });
+      // PHP itself has no such flag.
+      t.store.settings.set('code.phpBinary', '/no/such/php');
+      expect((await planRun(params, deps)).target).not.toHaveProperty('lerd');
     },
   );
 

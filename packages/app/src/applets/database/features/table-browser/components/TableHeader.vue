@@ -91,7 +91,7 @@ function run(command: string, args: unknown): void {
     data-testid="tableBrowser.header"
   >
     <template #lead>
-      <CommonIconTile :size="44" applet="database"><Table2 aria-hidden="true" /></CommonIconTile>
+      <CommonIconTile :size="44"><Table2 aria-hidden="true" /></CommonIconTile>
     </template>
     <template #title>
       <span translate="no" data-testid="tableBrowser.header.title">{{ ref.name }}</span>

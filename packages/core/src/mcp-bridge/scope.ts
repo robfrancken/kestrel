@@ -129,21 +129,40 @@ const SOURCE_TOOLS: Record<McpSource, McpTool[]> = {
   deploys: ['list_deploys'],
 };
 
-/** The source a tool reads; null for a database tool, which each connection's access decides. */
-export const sourceOf = (tool: McpTool): McpSource | null =>
+/** Server observability: the monitor's tools, switched by the setting `mcp.monitor` rather than a source. */
+const MONITOR_TOOLS: McpTool[] = [
+  'monitor_list_servers',
+  'monitor_list_alerts',
+  'monitor_list_error_groups',
+  'monitor_search_logs',
+];
+/** The tools behind a switch, in the order they are listed. */
+const SWITCHED: McpTool[] = [...Object.values(SOURCE_TOOLS).flat(), ...MONITOR_TOOLS];
+
+/** The source a tool reads; null for a database or monitor tool. */
+const sourceOf = (tool: McpTool): McpSource | null =>
   (Object.keys(SOURCE_TOOLS) as McpSource[]).find((source) => SOURCE_TOOLS[source].includes(tool)) ?? null;
 
-/** The tools an agent in `project` has now (plan §3.3): `run_write` with a writable connection, sources with a Project. */
+/**
+ * Whether the user has the tool's switch on now: its source's, or `mcp.monitor` for the monitor's. A database tool has
+ * none: each connection's access decides.
+ */
+export function switchedOn(services: Pick<CoreServices, 'store'>, tool: McpTool): boolean {
+  if (MONITOR_TOOLS.includes(tool)) return services.store.settings.get()['mcp.monitor'];
+  const source = sourceOf(tool);
+  return source === null || services.store.mcp.state().sources[source];
+}
+
+/**
+ * The tools an agent in `project` has now (plan §3.3): `run_write` with a writable connection, and with a Project, those
+ * whose switch is on.
+ */
 export function toolsFor(
   services: Pick<CoreServices, 'store' | 'connections'>,
   project: ProjectRef,
 ): McpTool[] {
   const tools = [...ALWAYS];
   if (visibleConnections(services, project).some(writable)) tools.push('run_write');
-  if (project !== null) {
-    const { sources } = services.store.mcp.state();
-    for (const [source, named] of Object.entries(SOURCE_TOOLS) as [McpSource, McpTool[]][])
-      if (sources[source]) tools.push(...named);
-  }
+  if (project !== null) tools.push(...SWITCHED.filter((tool) => switchedOn(services, tool)));
   return tools;
 }

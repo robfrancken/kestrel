@@ -118,7 +118,7 @@ describe('the link sheet', () => {
     expect(byTestId('handoffs.sheet.title')?.textContent).toBe('Open this link?');
     expect(byTestId('handoffs.sheet.source')?.textContent?.trim()).toBe('From a link');
     // v2 (board ShellLink): the applet's tile, the Project and environment as chips, and the green strip.
-    expect(byTestId('handoffs.sheet.tile')?.getAttribute('data-applet')).toBe('database');
+    expect(byTestId('handoffs.sheet.tile')?.getAttribute('data-tone')).toBe('neutral');
     expect(byTestId('handoffs.sheet.chip.project')?.textContent?.trim()).toBe('shop');
     expect(
       byTestId('handoffs.sheet.chips')?.querySelector('[data-testid^="shared.environmentBadge."]'),

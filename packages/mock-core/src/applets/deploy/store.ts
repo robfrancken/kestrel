@@ -11,8 +11,10 @@ import type {
   DeployRunServerState,
   DeploySmokeCheck,
   DeployStrategy,
+  MonitorAccessSource,
   ServerAudit,
   ServerBackupDump,
+  ServerHeartbeatPing,
   ServerChangeSet,
   ServerJob,
   ProvisionModuleId,
@@ -100,6 +102,8 @@ export interface FakeHost {
   profile: ProvisionProfile | null;
   /** The `user` step's guard never sees a fresh session (the scenario's lockout-1). */
   lockout: boolean;
+  /** The monitor login the `monitorAccess` area made (2.60.0): its keys and the logs its helper may read. */
+  monitorAccess: { keys: string[]; sources: MonitorAccessSource[] } | null;
 }
 
 /** A provisioning plan, kept until it is applied or discarded. */
@@ -227,7 +231,10 @@ export interface DeployStore {
   readonly timers: Map<string, ServerTimers>;
   /** The heartbeat URLs set per Server and slug: the mock's only copy, never sent back. */
   readonly heartbeatUrls: Map<string, string>;
-  /** Push-to-deploy's plans (with the key pair they made), and the keys installed per Project environment and Server. */
+  /**
+   * Push-to-deploy's plans (with the key pair they made), and the keys installed per Project environment and Server or
+   * jump host login (`jump:<user>@<host>:<port>`).
+   */
   readonly ciPlans: Map<string, CiPlanRecord>;
   readonly ciKeys: Map<string, CiKeyRecord>;
 }
@@ -241,15 +248,21 @@ export interface FollowRecord {
 export interface FakeBackup {
   engine: BackupEngine;
   database: string;
+  /** A SQLite backup's file (2.67.0). */
+  path: string | null;
   schedule: string;
   keep: number;
   lastRun: { at: string; ok: boolean } | null;
   dumps: ServerBackupDump[];
+  /** The dumps restores took first, newest first (2.67.0): no retention removes them. */
+  beforeRestore: ServerBackupDump[];
 }
 
 export interface FakeHeartbeat {
   every: number | null;
   after: string | null;
+  /** The last ping the fake Server sent (2.63.0): its backup's, or a test ping. */
+  lastPing?: ServerHeartbeatPing;
 }
 
 /** The backup and heartbeat timers a Server has (deploy Phase 4 plan §3.4, §3.5). */
@@ -265,6 +278,8 @@ export interface CiPlanRecord {
   plan: DeployCiPlan;
   privateKey: string | null;
   recipeHash: string;
+  /** The approval's target: the environment's Servers and path. */
+  label: string;
 }
 
 export interface CiKeyRecord {

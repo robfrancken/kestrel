@@ -95,6 +95,23 @@ export function loopbackProbe(gate: EgressGate, purpose: EgressPurpose): PortPro
 /** How many busy ports a service's port moves past before giving up. */
 const PORT_TRIES = 100;
 
+/** Where a web UI's hidden port is chosen from: IANA's dynamic range. */
+const HIDDEN_FROM = 49_152;
+
+/**
+ * #886's follow-up: a free loopback port for a web UI to listen on behind the router (Mailpit's, RustFS's console),
+ * which only the core knows. It starts at a random point of the dynamic range, so it differs between starts and
+ * computers; null when none near it is free.
+ */
+export function hiddenPort(
+  avoid: (port: number) => boolean,
+  probe: PortProbe,
+  random: () => number = Math.random,
+): Promise<number | null> {
+  const span = 65_535 - HIDDEN_FROM - PORT_TRIES;
+  return freePortFrom(HIDDEN_FROM + Math.floor(random() * span), avoid, probe);
+}
+
 /**
  * The first port from `from` up that `avoid` leaves and `probe` finds free; null after 100 busy ones. A service's port
  * (Phase 2's Compose services, Phase 3's native instances) starts at its kind's standard one.

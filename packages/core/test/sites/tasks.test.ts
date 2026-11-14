@@ -137,12 +137,14 @@ describe('the fix tasks', () => {
     );
   });
 
-  it('runs composer install --no-interaction in the folder, the site’s PHP first on PATH', async () => {
-    const composer = tool('composer');
+  // Composer runs with the site's own PHP (#911's note): a fake Composer, never run here, first on PATH.
+  it('runs composer install --no-interaction with the site’s PHP, in the folder, the site’s PHP first on PATH', async () => {
+    const composer = path.join(bin, 'composer');
+    writeFileSync(composer, '#!/usr/bin/env php\n<?php // a stand-in for Composer\n');
     const root = laravel();
     const plan = taskPlan(await siteContext(record(root), deps), 'task-vendor', process.platform);
     expect(plan).toMatchObject({
-      argv: [composer, 'install', '--no-interaction'],
+      argv: [PHP.binary, composer, 'install', '--no-interaction'],
       cwd: root,
       env: {},
       preferredPort: null,

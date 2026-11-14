@@ -2,6 +2,8 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import { suiteError } from '@suite/contracts';
+
 import { createGitHubApi } from '#core/applets/review/github/client';
 import { createGitLabApi } from '#core/applets/review/gitlab/client';
 import { createReviewService, type ReviewService } from '#core/applets/review/service';
@@ -44,6 +46,12 @@ export async function gitlabReview(token = 'glpat-ana'): Promise<GitLabReview> {
     now,
     newId: () => `id-${++ids}`,
     evidenceDir: path.join(mkdtempSync(path.join(tmpdir(), 'suite-gitlab-review-')), 'evidence'),
+    // GitLab's review never asks AI for steps here.
+    suggester: {
+      preview: () => {
+        throw suiteError('UNSUPPORTED', 'AI steps are not asked for in these tests');
+      },
+    },
   });
   return { h, accountId: account.id, review, signal: AbortSignal.timeout(10_000) };
 }

@@ -12,7 +12,8 @@ import type { Tone } from './view';
 
 // The native services panel's rules (local sites Phase 3 plan §3.3) as plain functions: each state's tone and the one
 // action a row offers, the manifest build Install downloads, the loopback URL Open in database hands to quick
-// connect, and Mailpit's own UI. Instances have no password (Q10), so no URL carries one.
+// connect, and Mailpit's and RustFS's own UIs. Instances have no password (Q10), so no URL carries one; S3 storage's
+// key stays in the core (B8).
 
 type T = (key: string, params?: Record<string, unknown>) => string;
 
@@ -68,8 +69,21 @@ export function nativeDatabaseHandoff(
   };
 }
 
+/** Where each kind's own web UI lives on its UI port: Mailpit's mail, RustFS's console (B8). */
+const UI_PATHS: Partial<Record<NativeServiceKind, string>> = { mailpit: '/', s3: '/rustfs/console/' };
+
+const uiUrl = (
+  service: Pick<NativeService, 'kind' | 'state' | 'uiPort'>,
+  kind: NativeServiceKind,
+): string | null =>
+  service.kind === kind && service.state === 'running' && service.uiPort !== null
+    ? `http://127.0.0.1:${service.uiPort}${UI_PATHS[kind] ?? '/'}`
+    : null;
+
 /** Mailpit's own UI on loopback, while it runs. */
 export const mailUrl = (service: Pick<NativeService, 'kind' | 'state' | 'uiPort'>): string | null =>
-  service.kind === 'mailpit' && service.state === 'running' && service.uiPort !== null
-    ? `http://127.0.0.1:${service.uiPort}/`
-    : null;
+  uiUrl(service, 'mailpit');
+
+/** RustFS's console on loopback, while an S3 instance runs (B8): it signs in with this computer's pair. */
+export const consoleUrl = (service: Pick<NativeService, 'kind' | 'state' | 'uiPort'>): string | null =>
+  uiUrl(service, 's3');

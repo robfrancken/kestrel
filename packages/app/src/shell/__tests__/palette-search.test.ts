@@ -1,13 +1,16 @@
 import { File } from '@lucide/vue';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { PROJECT_IDS } from '@suite/mock-core/testing';
+
 import { defineFeature } from '../types';
 import { byTestId, mountTestApp, settle, waitFor, type TestApp } from './harness';
 
 // UI design pass principle 9 (UI-19; board ShellPalette): Search finds the things features register by name. The
 // window's Project's come under Go to, first; the rest under In other projects, with their Project and "Switches
 // project", and choosing one switches the window's Project before it opens. A query starting with ">" lists commands
-// only.
+// only. Since #865 the switch looks the Project up first and stays put for one that isn't there, so the thing belongs
+// to the mock's shop, which the `projects` scenario holds.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -15,7 +18,7 @@ afterEach(() => {
   app = null;
 });
 
-const SHOP = 'project-shop';
+const SHOP = PROJECT_IDS.shop;
 
 async function until(check: () => boolean): Promise<void> {
   for (let i = 0; i < 100 && !check(); i++) await settle(10);
@@ -81,7 +84,7 @@ describe('Search in the palette', () => {
 
   it('switches the window’s Project first when a thing belongs to another', async () => {
     calls.length = 0;
-    app = await mountTestApp({ features: [{ feature: searchFixture, applet: null }] });
+    app = await mountTestApp({ scenario: 'projects', features: [{ feature: searchFixture, applet: null }] });
     await open(app, 'orders-shop');
     (await waitFor('shell.palette.elsewhere.fixture.things.shop')).click();
     await until(() => calls.length === 2);

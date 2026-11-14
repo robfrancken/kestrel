@@ -1,0 +1,116 @@
+[
+  {
+    "at": "2026-11-14T10:00:00.000Z",
+    "approx": false,
+    "level": 1,
+    "message": "203.0.113.9 - - [14/Nov/2026:11:00:00 +0100] \"GET / HTTP/1.1\" 200 5120 \"-\" \"Mozilla/5.0 (X11; Linux x86_64)\" 0.012",
+    "detail": null,
+    "unit": null,
+    "access": {
+      "address": "203.0.113.9",
+      "method": "GET",
+      "path": "/",
+      "status": 200,
+      "bytes": 5120,
+      "referer": null,
+      "agent": "Mozilla/5.0 (X11; Linux x86_64)",
+      "seconds": 0.012
+    },
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:00:01.000Z",
+    "approx": false,
+    "level": 4,
+    "message": "203.0.113.9 - - [14/Nov/2026:11:00:01 +0100] \"GET /orders/42?page=2 HTTP/2.0\" 502 157 \"https://shop.example.com/orders\" \"Mozilla/5.0\" 0.051",
+    "detail": null,
+    "unit": null,
+    "access": {
+      "address": "203.0.113.9",
+      "method": "GET",
+      "path": "/orders/42?page=2",
+      "status": 502,
+      "bytes": 157,
+      "referer": "https://shop.example.com/orders",
+      "agent": "Mozilla/5.0",
+      "seconds": 0.051
+    },
+    "fingerprint": {
+      "key": "bf618235a136407fffca5d65fdb25c74",
+      "title": "GET /orders/<n> 502",
+      "culprit": null,
+      "release": null
+    }
+  },
+  {
+    "at": "2026-11-14T10:00:02.000Z",
+    "approx": false,
+    "level": 4,
+    "message": "198.51.100.7 - - [14/Nov/2026:11:00:02 +0100] \"GET /orders/43 HTTP/2.0\" 502 157 \"-\" \"curl/8.5.0\" 30.001",
+    "detail": null,
+    "unit": null,
+    "access": {
+      "address": "198.51.100.7",
+      "method": "GET",
+      "path": "/orders/43",
+      "status": 502,
+      "bytes": 157,
+      "referer": null,
+      "agent": "curl/8.5.0",
+      "seconds": 30.001
+    },
+    "fingerprint": {
+      "key": "bf618235a136407fffca5d65fdb25c74",
+      "title": "GET /orders/<n> 502",
+      "culprit": null,
+      "release": null
+    }
+  },
+  {
+    "at": "2026-11-14T10:00:03.000Z",
+    "approx": false,
+    "level": 3,
+    "message": "198.51.100.7 - - [14/Nov/2026:11:00:03 +0100] \"GET /password/reset?token=[redacted]&email=ada%40example.com HTTP/1.1\" 404 0 \"-\" \"curl/8.5.0\" 0.004",
+    "detail": null,
+    "unit": null,
+    "access": {
+      "address": "198.51.100.7",
+      "method": "GET",
+      "path": "/password/reset?token=[redacted]&email=ada%40example.com",
+      "status": 404,
+      "bytes": 0,
+      "referer": null,
+      "agent": "curl/8.5.0",
+      "seconds": 0.004
+    },
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:00:04.000Z",
+    "approx": false,
+    "level": 3,
+    "message": "198.51.100.7 - ada [14/Nov/2026:11:00:04 +0100] \"POST /login HTTP/1.1\" 419 0 \"https://shop.example.com/login?api_key=[redacted]\" \"Mozilla/5.0\"",
+    "detail": null,
+    "unit": null,
+    "access": {
+      "address": "198.51.100.7",
+      "method": "POST",
+      "path": "/login",
+      "status": 419,
+      "bytes": 0,
+      "referer": "https://shop.example.com/login?api_key=[redacted]",
+      "agent": "Mozilla/5.0",
+      "seconds": null
+    },
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:05:00.000Z",
+    "approx": true,
+    "level": 1,
+    "message": "203.0.113.66 - - [14/Nov/2026:11:00:05 +0100] \"\\x16\\x03\\x01\\x02\\x00\" 400 157 \"-\" \"-\"",
+    "detail": null,
+    "unit": null,
+    "fingerprint": null
+  }
+]

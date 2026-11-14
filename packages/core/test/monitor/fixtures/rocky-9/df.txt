@@ -1,0 +1,6 @@
+Filesystem          Type 1024-blocks     Used Available Capacity Mounted on
+/dev/mapper/rl-root xfs     36608000 14212844  22395156      39% /
+/dev/vda2           xfs      1038336   412908    625428      40% /boot
+/dev/vda1           vfat      613160     7480    605680       2% /boot/efi
+/dev/mapper/rl-home xfs     17758208   731648  17026560       5% /home
+/dev/vdb1           xfs    104805380 61204180  43601200      59% /srv/shop backups

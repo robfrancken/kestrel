@@ -374,7 +374,8 @@ describe('the first run', () => {
     app = await mountConnections({ scenario: 'empty' });
     const empty = await waitFor('connections.firstRun');
     expect(empty.querySelector('h3')?.textContent?.trim()).toBe('No databases yet');
-    expect(empty.querySelector('[data-slot="icon-tile"]')?.getAttribute('data-applet')).toBe('database');
+    // One accent for the whole app (principle 8): the applet's tile is the grey one.
+    expect(empty.querySelector('[data-slot="icon-tile"]')?.getAttribute('data-tone')).toBe('neutral');
     expect(primaryButtons(byTestId('connections.welcome')).map((b) => b.getAttribute('data-testid'))).toEqual(
       ['connections.firstRun.add'],
     );

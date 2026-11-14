@@ -9,7 +9,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 // Deploy applet design §3.4 (DEPLOY-14): the output mask runs on the server with its own awk. Here it runs with this
 // machine's awk (BSD awk on macOS, gawk or mawk on Linux), which the POSIX-only program must suit alike.
 
-const program = fileURLToPath(new URL('../../src/applets/deploy/runner/mask.awk', import.meta.url));
+const program = fileURLToPath(new URL('../../src/servers/logs/mask.awk', import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), 'deploy-mask-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -65,6 +65,20 @@ describe.runIf(process.platform !== 'win32')('the output mask', () => {
 
   it('matches values as text, not as patterns', () => {
     expect(mask('API_KEY=a.b*c[d]e\n', 'axbbbcde a.b*c[d]e\n')).toBe('axbbbcde ****\n');
+  });
+
+  it('keeps masking after a quoted value with a comment, which never opens a value spanning lines', () => {
+    const env = [
+      'APP_NAME="Shop" # shown in mails',
+      'APP_KEY=base64:Zm9vYmFyYmF6cXV4',
+      'DB_PASSWORD=hunter22secret',
+      "MAIL_FROM_NAME='${APP_NAME}' # the name",
+      'STRIPE_SECRET="sk_test_abcdef" # test mode',
+      'STRIPE_KEY=sk_test_ghijkl',
+    ].join('\n');
+    expect(
+      mask(env, 'pw=hunter22secret key=base64:Zm9vYmFyYmF6cXV4 s=sk_test_abcdef k=sk_test_ghijkl Shop\n'),
+    ).toBe('pw=**** key=**** s=**** k=**** Shop\n');
   });
 
   it('passes input through when no value qualifies', () => {

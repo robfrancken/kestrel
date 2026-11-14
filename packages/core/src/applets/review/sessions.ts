@@ -151,6 +151,7 @@ export function createSessions(deps: ReviewDeps): Sessions {
         captures: captures.get(step.id) ?? 0,
         result: results.get(step.id)?.result ?? null,
         note: results.get(step.id)?.note ?? '',
+        ...(step.suggested ? { suggested: true } : {}),
       })),
       target: row.target,
       environment: row.environment,

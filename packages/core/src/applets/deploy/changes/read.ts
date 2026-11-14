@@ -10,9 +10,11 @@ import {
 } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
+import { rootFunction } from '#core/servers/root-reads';
 import { shellQuote } from '#core/util/shell-quote';
 import type { RootPrivilege } from '../jobs/privilege';
-import { bashCommand, framedLines, newMarker } from '../remote';
+import { framedLines } from '#core/servers/frame';
+import { bashCommand, newMarker, refuseCut } from '#core/servers/remote';
 import { isManagedPath } from './templates';
 
 // What a change set and the Server page read before anything changes (deploy Phase 2 plan §3.1 step 1, §3.2): one
@@ -101,7 +103,8 @@ export function readScript(marker: string, request: ReadRequest): string {
     'PATH="$PATH:/usr/local/sbin:/usr/sbin:/sbin"',
     'shopt -s nullglob',
     `say() { local IFS=$'\\037'; printf '\\036%s\\037%s\\n' "$K" "$*"; }`,
-    request.root === 'sudo' ? 'r() { sudo -n -- "$@"; }' : 'r() { "$@"; }',
+    // Without root, `r` reads as the login itself.
+    rootFunction(request.root ?? 'root', 'kept'),
     // A name with a control character in it could frame a line of its own: never read.
     `one() { case "$1" in *[[:cntrl:]]*) return ;; esac; if [ -L "$1" ]; then say file "$1" link; ` +
       `elif [ ! -e "$1" ]; then say file "$1" absent; elif [ ! -f "$1" ]; then say file "$1" other; ` +
@@ -241,6 +244,8 @@ export async function readServer(
   });
   if (result.code !== 0)
     throw suiteError('TOOL_FAILED', `Could not read the server’s files (exit ${result.code ?? 'signal'}).`);
+  // A cut read could take a file's first part for the whole file.
+  refuseCut(result, 'Could not read the server’s files');
   const read = parseRead(result.stdout, marker);
   // Every path asked for is reported; one the server left out is read as unreadable, never as absent.
   for (const path of request.paths) if (!read.files.has(path)) read.files.set(path, { kind: 'unreadable' });

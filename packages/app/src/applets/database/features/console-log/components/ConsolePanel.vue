@@ -35,12 +35,8 @@ const ORIGINS: SafetyOrigin[] = [
   'ai',
 ];
 const STATUSES: ConsoleEntry['status'][] = ['ok', 'error', 'cancelled'];
-/** An origin's colour, from the applet accents and the status tones; the rest stay grey. */
+/** An origin's colour: amber where data comes in, the rest grey (no colour per applet, principle 8). */
 const ORIGIN_COLORS: Partial<Record<SafetyOrigin, { dot: string; text: string }>> = {
-  editor: { dot: 'bg-applet-database', text: 'text-applet-database' },
-  grid: { dot: 'bg-applet-sites', text: 'text-applet-sites' },
-  ai: { dot: 'bg-applet-code', text: 'text-applet-code' },
-  mcp: { dot: 'bg-applet-review', text: 'text-applet-review' },
   import: { dot: 'bg-warning', text: 'text-warning' },
   restore: { dot: 'bg-warning', text: 'text-warning' },
 };

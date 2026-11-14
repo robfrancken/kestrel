@@ -1,3 +1,6 @@
+import { copyFileSync } from 'node:fs';
+import path from 'node:path';
+
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 
 import { freshDataDir, removeDataDir } from '../fixtures/data-dir';
@@ -8,14 +11,21 @@ import {
   type PackedDriver,
 } from '../fixtures/driver-registry';
 import { pagesFor } from '../pages';
-import { closeApp, launchWith, recordedMessageBoxes, stubFileDialogs, stubMessageBoxes } from './helpers';
+import {
+  closeApp,
+  launchWith,
+  recordedMessageBoxes,
+  stubFileDialogs,
+  stubMessageBoxes,
+  userFolder,
+} from './helpers';
 
 // WP 5.2 PR 8 (plan §6 PR 8): the plugin manager end to end, through Settings → Drivers, against a fake driver
-// registry on loopback that lists csv-files 0.1.0 and 0.2.0 (e2e/fixtures/driver-registry.ts), each packed with
-// `driver:pack` (Go isn't needed; the Go sample's run is a maintainer's manual step). The test build is given the fake
-// registry's key and artifact origin, which main passes to the core only in a test build that isn't packaged (review
-// of #506), so this spec never runs against a packaged app. Main's trust prompt is answered by stubMessageBoxes and
-// read back with recordedMessageBoxes.
+// registry on loopback that lists csv-files 0.1.0, then 0.1.0 and 0.2.0 (e2e/fixtures/driver-registry.ts), each
+// packed with `driver:pack` (Go isn't needed; the Go sample's run is a maintainer's manual step). The test build is
+// given the fake registry's key and artifact origin, which main passes to the core only in a test build that isn't
+// packaged (review of #506), so this spec never runs against a packaged app. Main's trust prompt is answered by
+// stubMessageBoxes and read back with recordedMessageBoxes.
 
 test.skip(
   process.env['E2E_PACKAGED'] === '1',
@@ -31,6 +41,15 @@ let app: ElectronApplication;
 let page: Page;
 const packed: Record<string, PackedDriver> = {};
 const artifactPath = (version: string) => registry.artifactPath(version);
+/** The packed drivers of these versions, for a list that offers only them. */
+const only = (...versions: (typeof VERSIONS)[number][]) =>
+  Object.fromEntries(versions.map((version) => [version, packed[version]!]));
+/** A driver installed at `version`, with no unavailable or revoked line under it. */
+async function expectInstalled(version: string): Promise<void> {
+  await page.getByTestId('plugins.tab.installed').click();
+  await expect(row('.version')).toContainText(version);
+  await expect(row('.status')).toHaveCount(0);
+}
 
 const row = (suffix = '') => page.getByTestId(`plugins.row.csv-files${suffix}`);
 const archiveRequests = () => registry.requests.filter((r) => r.path.endsWith('.suitedriver'));
@@ -53,7 +72,9 @@ test.beforeAll(async () => {
     packed[version] = await packCsvDriver(version);
     registry.serve(artifactPath(version), packed[version].bytes);
   }
-  registry.publish(packed);
+  // Install takes a driver's newest listed version (there's no version picker), so the list starts with 0.1.0 alone;
+  // the update test lists 0.2.0 too.
+  registry.publish(only('0.1.0'));
   dataDir = freshDataDir();
   ({ app, page } = await launchWith(dataDir, { env: testRegistryEnv() }));
   await stubMessageBoxes(app, { response: 0 });
@@ -102,9 +123,6 @@ test(
     bad[bad.length - 30] = (bad[bad.length - 30] ?? 0) ^ 0xff;
     registry.serve(artifactPath('0.1.0'), bad);
     await page.getByTestId('plugins.tab.available').click();
-    await row('.version')
-      .selectOption('0.1.0')
-      .catch(() => undefined);
     await row('.install').click();
     await expect(page.getByTestId('plugins.progress')).toContainText(/checksum/i);
     await page.getByTestId('plugins.tab.installed').click();
@@ -114,16 +132,12 @@ test(
 );
 
 test(
-  'installing 0.1.0 shows main’s trust prompt, and the driver is ready',
+  'installing 0.1.0 shows main’s trust prompt, and the driver is installed',
   { tag: ['@PLUG-2', '@PLUG-3'] },
   async () => {
     await page.getByTestId('plugins.tab.available').click();
-    await row('.version')
-      .selectOption('0.1.0')
-      .catch(() => undefined);
     await row('.install').click();
-    await page.getByTestId('plugins.tab.installed').click();
-    await expect(row('.status')).toContainText(/ready/i);
+    await expectInstalled('0.1.0');
     const [box] = (await recordedMessageBoxes(app)).slice(-1);
     expect(box).toMatchObject({
       type: 'warning',
@@ -140,6 +154,8 @@ test(
   { tag: ['@PLUG-4'] },
   async () => {
     const boxes = (await recordedMessageBoxes(app)).length;
+    registry.publish(packed);
+    await page.getByTestId('plugins.checkNow').click();
     await row('.update').click();
     await expect(row('.version')).toContainText('0.2.0');
     expect((await recordedMessageBoxes(app)).length).toBe(boxes);
@@ -153,14 +169,11 @@ test(
 );
 
 test('a list that revokes the installed version lists it revoked', { tag: ['@PLUG-5'] }, async () => {
+  // The list offers 0.1.0 and 0.2.0 now: Install takes 0.2.0, and the list then revokes it.
   await page.getByTestId('plugins.tab.available').click();
-  await row('.version')
-    .selectOption('0.1.0')
-    .catch(() => undefined);
   await row('.install').click();
-  await page.getByTestId('plugins.tab.installed').click();
-  await expect(row('.status')).toContainText(/ready/i);
-  registry.publish(packed, ['0.1.0']);
+  await expectInstalled('0.2.0');
+  registry.publish(packed, ['0.2.0']);
   await page.getByTestId('plugins.checkNow').click();
   await expect(row('.status')).toContainText(/revoked/i);
   await row('.uninstall').click();
@@ -172,10 +185,13 @@ test('a list that revokes the installed version lists it revoked', { tag: ['@PLU
 test('a .suitedriver file installs offline, from an unknown publisher', { tag: ['@PLUG-6'] }, async () => {
   await registry.close();
   const stranger = await packCsvDriver('0.1.0', 'a stranger’s build');
-  await stubFileDialogs(app, { open: [stranger.file] });
+  // Picked from a folder of the user's: packCsvDriver's stage is a <tmp>/suite-* folder, which the core refuses even
+  // for a file the user chose, since it is named like an earlier core's temp folder (files/paths.ts, inTempSibling).
+  const picked = path.join(userFolder(), path.basename(stranger.file));
+  copyFileSync(stranger.file, picked);
+  await stubFileDialogs(app, { open: [picked] });
   await page.getByTestId('plugins.installFile').click();
-  await page.getByTestId('plugins.tab.installed').click();
-  await expect(row('.status')).toContainText(/ready/i);
+  await expectInstalled('0.1.0');
   const [box] = (await recordedMessageBoxes(app)).slice(-1);
   expect(box?.title).toBe('Install a driver from an unknown publisher?');
   expect(box?.detail).not.toContain('Repository:');

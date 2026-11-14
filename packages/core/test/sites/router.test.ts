@@ -1,6 +1,14 @@
 import { brand } from '@suite/brand';
 import { parseDeepLink, suiteError } from '@suite/contracts';
-import type { CaptureBatch, CaptureSite, LoopbackRouter, RouterPages, RouterRoute } from '@suite/egress';
+import type {
+  CaptureBatch,
+  CaptureSite,
+  LocalUiEvent,
+  LocalUiRoute,
+  LoopbackRouter,
+  RouterPages,
+  RouterRoute,
+} from '@suite/egress';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createSiteRouter, openSiteLink, siteRoutes, type SiteRouterDeps } from '#core/applets/sites/router';
@@ -19,6 +27,10 @@ interface Started {
   capture: [CaptureSite[], number][];
   /** Hands the core a batch, as the worker does. */
   captured(batch: Omit<CaptureBatch, 'seq'>): void;
+  /** Each setLocalUis call. */
+  localUis: LocalUiRoute[][];
+  /** Tells the core a local UI's listener opened or couldn't, as the worker does. */
+  localUi(event: LocalUiEvent): void;
   exit(error?: Error): void;
   closed: boolean;
 }
@@ -31,11 +43,14 @@ function fakeStarter(refuse?: (port: number) => Error | null) {
     if (failure) return Promise.reject(failure);
     const listeners: ((error: Error | null) => void)[] = [];
     const capturedListeners: ((batch: Omit<CaptureBatch, 'seq'>) => void)[] = [];
+    const uiListeners: ((event: LocalUiEvent) => void)[] = [];
     const entry: Started = {
       port,
       routes: [],
       capture: [],
       captured: (batch) => capturedListeners.forEach((l) => l(batch)),
+      localUis: [],
+      localUi: (event) => uiListeners.forEach((l) => l(event)),
       exit: (error) => listeners.forEach((l) => l(error ?? null)),
       closed: false,
     };
@@ -48,6 +63,8 @@ function fakeStarter(refuse?: (port: number) => Error | null) {
       setCerts: () => undefined,
       setShares: () => undefined,
       onShare: () => undefined,
+      setLocalUis: (routes) => void entry.localUis.push([...routes]),
+      onLocalUi: (listener) => void uiListeners.push(listener),
       onActivity: () => undefined,
       onWake: () => undefined,
       setCapture: (sites, bodyBytes) => void entry.capture.push([[...sites], bodyBytes]),
@@ -137,6 +154,34 @@ describe('the site router', () => {
     expect(lost).toBe(2);
   });
 
+  // A site's URL is the router's only while it listens: each change of state is told, so the sites' views follow it
+  // (dev run 2026-11-15, SITES-5: a window that loaded a site before the router listened kept its direct URL).
+  it('says each time its state changes, and nothing at close', async () => {
+    let busy = 0;
+    const refused = (port: number) =>
+      port === busy
+        ? suiteError('IO_ERROR', 'in use', { data: { reason: 'routerPortInUse', port, code: 'EADDRINUSE' } })
+        : null;
+    const { router, started, state } = setup({ refuse: refused });
+    const seen: string[] = [];
+    router.onState(() => seen.push(router.state().state));
+    router.refresh();
+    await settle();
+    expect(seen).toEqual(['listening']);
+    router.refresh(); // new routes, the same state: nothing to tell
+    await settle();
+    started[0]!.exit(new Error('boom'));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(seen).toEqual(['listening', 'stopped', 'listening']);
+    busy = 8280;
+    state.port = 8280;
+    router.refresh();
+    await settle();
+    expect(seen).toEqual(['listening', 'stopped', 'listening', 'stopped', 'portInUse']);
+    await router.close();
+    expect(seen).toHaveLength(5);
+  });
+
   it('restarts on a new sites.routerPort', async () => {
     const { router, started, state } = setup();
     router.refresh();
@@ -200,6 +245,28 @@ describe('the site router', () => {
       { records: [], dropped: { s1: 1 } },
       { records: [], dropped: { s1: 2 } },
     ]);
+  });
+
+  // #886's follow-up: a local web UI goes behind the router, so one alone starts it, as a running site does.
+  it('starts for a local web UI with no site running, and gives every worker it starts the UIs', async () => {
+    const { router, started } = setup({ routes: [stopped] });
+    const events: LocalUiEvent[] = [];
+    router.onLocalUi((event) => events.push(event));
+    const mailpit: LocalUiRoute = { id: 'native:mailpit-1', port: 8025, target: 51_234 };
+    router.setLocalUis([mailpit]);
+    await settle();
+    expect(started.map((s) => s.port)).toEqual([8180]);
+    expect(started[0]?.localUis).toEqual([[mailpit]]);
+    started[0]?.localUi({ id: mailpit.id, error: 'EADDRINUSE' });
+    expect(events).toEqual([{ id: mailpit.id, error: 'EADDRINUSE' }]);
+    // A change goes to the running worker; a worker started after a crash gets the UIs too.
+    router.setLocalUis([]);
+    router.setLocalUis([mailpit]);
+    expect(started[0]?.localUis).toEqual([[mailpit], [], [mailpit]]);
+    started[0]?.exit(new Error('crashed'));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(started.map((s) => s.port)).toEqual([8180, 8180]);
+    expect(started[1]?.localUis).toEqual([[mailpit]]);
   });
 
   it('restarts after a crash with a growing delay, and gives up after five in two minutes', async () => {

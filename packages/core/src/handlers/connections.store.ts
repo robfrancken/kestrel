@@ -16,6 +16,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { pathGrantsOf } from '../files';
 import { uniqueName } from '../importers/common';
 import { readSourceFile } from '../importers/source-file';
+import { withEnvPassword } from '../importers/site-env';
 import { removeTargetLinks } from '../projects/service';
 import { endpointChanged } from '../runtime/endpoint';
 import { forgetEndpoint } from '../runtime/internals';
@@ -296,7 +297,8 @@ export default defineHandlers({
     groups: store.groups.list(),
   }),
   'connections.get': ({ id }, { services }) => connection(services.store, id),
-  'connections.save': ({ draft }, { services }) => saveDraft(services, draft),
+  'connections.save': async ({ draft, passwordFrom }, { services }) =>
+    saveDraft(services, await withEnvPassword(services, draft, passwordFrom)),
   'connections.delete': ({ id }, ctx) => deleteConnection(ctx, id),
   'connections.duplicate': ({ id }, { services }) => duplicate(services.store, id),
   'connections.move': ({ items }, { services }) => services.store.connections.move(items),

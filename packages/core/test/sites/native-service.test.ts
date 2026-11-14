@@ -10,14 +10,15 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import type { LocalUiRoute } from '@suite/egress';
 import type { OriginPort } from '@suite/rpc';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { choosePorts, nativeFolders, type Argv, type NativeContext } from '#core/applets/sites/native/config';
 import { runFolder } from '#core/applets/sites/native/folders';
 import { mailpit } from '#core/applets/sites/native/mailpit';
 import { postgres } from '#core/applets/sites/native/postgres';
-import { createNativeService, type NativeServiceDeps } from '#core/applets/sites/native/service';
+import { createNativeService, pointsAt, type NativeServiceDeps } from '#core/applets/sites/native/service';
 import {
   createNativeSupervisor,
   type NativeSupervisor,
@@ -304,6 +305,7 @@ function row(id: string, patch: Partial<Omit<NativeServiceRow, 'startedAt'>> & {
     version: kind === 'postgres' ? '18.6' : '1.32.0',
     port: kind === 'postgres' ? 5432 : 1025,
     uiPort: kind === 'mailpit' ? 8025 : null,
+    uiTarget: null,
     pid: null,
     startedAt: startedAt?.toISOString() ?? null,
     program: null,
@@ -419,6 +421,11 @@ describe('the service', () => {
       },
       probe: () => Promise.resolve(true),
       unread: () => Promise.resolve(null),
+      s3Keys: {
+        accessKeyId: () => null,
+        ensure: () => Promise.reject(new Error('No S3 storage here')),
+        secretKey: () => Promise.resolve(null),
+      },
       siteEnv: () => Promise.resolve(env),
       changed: () => undefined,
     };
@@ -438,7 +445,10 @@ describe('the service', () => {
       ['postgres-18', 'stopped', null],
       ['redis-9', 'notInstalled', null],
       ['mailpit-1', 'notInstalled', 'serviceNotInstalled'],
+      ['s3-1', 'notInstalled', 'serviceNotInstalled'],
     ]);
+    // B8: no .env lines for S3 storage before this computer has its pair: they would name no key.
+    expect(list.find((s) => s.id === 's3-1')).toMatchObject({ port: 9000, uiPort: 9001, env: [] });
     const pg = list.find((s) => s.id === 'postgres-18');
     expect(pg).toMatchObject({ version: '18.6', available: true, port: 5432 });
     expect(pg?.env).toEqual([
@@ -461,7 +471,11 @@ describe('the service', () => {
       'mysql-8.4': true,
       'mariadb-11.8': false,
       'redis-9': false,
+      's3-1': true,
     });
+    // B8: RustFS builds nothing for Intel Macs or Windows on Arm.
+    expect(await availability('darwin', 'x64')).toMatchObject({ 's3-1': false });
+    expect(await availability('win32', 'arm64')).toMatchObject({ 's3-1': false });
     expect(await availability('win32', 'x64')).toMatchObject({
       'mysql-8.4': true,
       'mariadb-11.8': true,
@@ -506,6 +520,44 @@ describe('the service', () => {
     expect(f.deps.store.nativeServices.list()).toEqual([
       expect.objectContaining({ id: 'postgres-18', port: 5432 }),
     ]);
+  });
+
+  // #886's follow-up: Mailpit's UI listens on a hidden port, new at each start, and the router serves the instance's kept
+  // port in front of it while it is up. The unread count reads the hidden port, as only the core knows it.
+  it('starts a web UI on a hidden port behind the router, and drops its route when it stops', async () => {
+    const f = serviceHarness();
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+    onTestFinished(() => random.mockRestore());
+    const bin = path.join(f.deps.dataDir, 'runtimes', 'mailpit', '1.32.0', 'mailpit');
+    f.deps.installed = () =>
+      Promise.resolve([{ kind: 'mailpit', version: '1.32.0', path: path.dirname(bin), bin }]);
+    const contexts: NativeContext[] = [];
+    const supervisor = f.deps.supervisor;
+    f.deps.supervisor = {
+      ...supervisor,
+      start: (ctx, kind) => {
+        contexts.push(ctx);
+        return supervisor.start(ctx, kind);
+      },
+    };
+    const routes: LocalUiRoute[][] = [];
+    f.deps.uis = (next) => void routes.push(next);
+    const read: number[] = [];
+    f.deps.unread = (port) => {
+      read.push(port);
+      return Promise.resolve(3);
+    };
+    const service = createNativeService(f.deps);
+    const view = await service.start('mailpit-1', origin, signal);
+    expect(view).toMatchObject({ port: 1025, uiPort: 8025, unread: 3 });
+    expect(contexts.map((ctx) => ctx.uiPort)).toEqual([49_152]);
+    expect(f.deps.store.nativeServices.list()).toEqual([
+      expect.objectContaining({ id: 'mailpit-1', uiPort: 8025, uiTarget: 49_152 }),
+    ]);
+    expect(routes.at(-1)).toEqual([{ id: 'native:mailpit-1', port: 8025, target: 49_152 }]);
+    expect(read).toEqual([49_152]);
+    await service.stop('mailpit-1');
+    expect(routes.at(-1)).toEqual([]);
   });
 
   it('refuses an instance whose runtime isn’t installed', async () => {
@@ -580,6 +632,18 @@ describe('the service', () => {
     expect(f.starts).toEqual([]);
   });
 
+  it('takes this computer’s S3 secret key out of an S3 instance’s log before it reaches a window (B8)', async () => {
+    const f = serviceHarness();
+    const secret = 'SecretKey'.padEnd(40, '7');
+    f.deps = { ...f.deps, s3Keys: { ...f.deps.s3Keys, secretKey: () => Promise.resolve(secret) } };
+    const { log } = nativeFolders(f.deps.dataDir, 's3-1');
+    mkdirSync(path.dirname(log), { recursive: true });
+    writeFileSync(log, `RustFS Http API: http://127.0.0.1:9000\nkey=${secret}\n`);
+    const read = await createNativeService(f.deps).logs('s3-1');
+    expect(read.lines.join('\n')).not.toContain(secret);
+    expect(read.lines[0]).toBe('RustFS Http API: http://127.0.0.1:9000');
+  });
+
   it('deletes data only with the id typed, after the destructive rung; without data it keeps the folder', async () => {
     const f = serviceHarness();
     const service = createNativeService(f.deps);
@@ -625,4 +689,15 @@ describe('the service', () => {
       expect(existsSync(run)).toBe(false);
     },
   );
+});
+
+describe('which instance a site’s .env points at', () => {
+  it('an S3 service: AWS_ENDPOINT on a loopback host and its port, over http (B8)', () => {
+    expect(pointsAt('s3', { AWS_ENDPOINT: 'http://127.0.0.1:9000' }, 9000)).toBe(true);
+    expect(pointsAt('s3', { AWS_ENDPOINT: 'http://localhost:9000/' }, 9000)).toBe(true);
+    expect(pointsAt('s3', { AWS_ENDPOINT: 'http://127.0.0.1:9100' }, 9000)).toBe(false);
+    expect(pointsAt('s3', { AWS_ENDPOINT: 'https://s3.eu-west-1.amazonaws.com' }, 9000)).toBe(false);
+    expect(pointsAt('s3', { AWS_ENDPOINT: 'not a url' }, 9000)).toBe(false);
+    expect(pointsAt('s3', {}, 9000)).toBe(false);
+  });
 });

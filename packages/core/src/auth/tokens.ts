@@ -14,12 +14,32 @@ import { clampExpiry } from './expiry';
 // mints its own, with its own prompts and errors (review of #514, 5). Tokens stay sealed: the provider never sees one
 // in the clear.
 
-export type TokenKind = 'awsRdsIam' | 'azureEntra';
+export type TokenKind = 'awsRdsIam' | 'azureEntra' | 'awsRedshiftIam';
 
-/** A minted token, sealed, and when it stops working (epoch ms). */
+const TOKEN_KINDS: ReadonlySet<string> = new Set<TokenKind>(['awsRdsIam', 'azureEntra', 'awsRedshiftIam']);
+
+/**
+ * Whether the sign-in mints a token the core sends as the password. Google Cloud SQL IAM (B10) doesn't: its Cloud SQL
+ * Auth Proxy signs in itself, so no token passes through the core.
+ */
+export const mintsToken = (auth: { kind: string } | null | undefined): auth is { kind: TokenKind } =>
+  auth !== null && auth !== undefined && TOKEN_KINDS.has(auth.kind);
+
+/**
+ * What the driver is told of a token (driver-api's `cloudToken`): that `password` is a short-lived cloud token, sent
+ * over TLS only. A Redshift password from the AWS CLI is one, as an RDS IAM token is.
+ */
+export const driverCloudToken = (kind: TokenKind): 'awsRdsIam' | 'azureEntra' =>
+  kind === 'azureEntra' ? 'azureEntra' : 'awsRdsIam';
+
+/**
+ * A minted token, sealed, and when it stops working (epoch ms). `user`: the database user it signs in as, when the
+ * sign-in names one itself (Redshift's `IAM:alice`); else the connection's.
+ */
 export interface MintedToken {
   value: Sealed;
   expiresAt: number;
+  user?: string;
 }
 
 export interface CloudToken extends MintedToken {
@@ -70,8 +90,8 @@ const marginOf = ({ token, mintedAt }: Cached): number =>
 
 /** The sign-in's kind, or UNSUPPORTED for a connection without a token sign-in. */
 function kindOf(config: ConnectionConfig): TokenKind {
-  const kind = config.auth?.kind;
-  if (kind === 'awsRdsIam' || kind === 'azureEntra') return kind;
+  const auth = config.auth;
+  if (mintsToken(auth)) return auth.kind;
   throw suiteError('UNSUPPORTED', 'This connection doesn’t sign in with a cloud token', {
     data: { reason: 'auth' },
   });
@@ -85,7 +105,17 @@ function keyOf(config: ConnectionConfig): string {
       ? [auth.profile, auth.region, auth.accessKeyId]
       : auth?.kind === 'azureEntra'
         ? [entraTenant(auth.tenantId), auth.clientId?.trim().toLowerCase() ?? null, auth.method]
-        : [];
+        : auth?.kind === 'awsRedshiftIam'
+          ? [
+              auth.target.kind,
+              auth.target.kind === 'cluster' ? auth.target.clusterId : auth.target.workgroup,
+              // Its credentials are for this database (`--db-name`).
+              config.database,
+              auth.profile,
+              auth.region,
+              auth.accessKeyId,
+            ]
+          : [];
   return JSON.stringify([
     config.id,
     auth?.kind ?? null,
@@ -143,7 +173,12 @@ export function createTokenProvider(deps: TokenDeps): TokenProvider {
     const mintedAt = now();
     const minted = await minter(config, { origin, signal: controller.signal });
     // Whatever the minter claims, a token lasts at most 24 hours here (review of #514, 4).
-    const token: CloudToken = { kind, value: minted.value, expiresAt: clampExpiry(minted.expiresAt, now()) };
+    const token: CloudToken = {
+      kind,
+      value: minted.value,
+      expiresAt: clampExpiry(minted.expiresAt, now()),
+      ...(minted.user === undefined ? {} : { user: minted.user }),
+    };
     if (!controller.signal.aborted) {
       cache.set(config.id, { key, token, mintedAt });
       schedule(config.id);

@@ -20,6 +20,18 @@ With the pull request's repository open as a [Project](../guide/projects.md) and
 
 If a step fails, the card names it, with **Open in {applet.sites}**, where its log is. Without a Project for the repository, the first card is **Open a project folder…** instead.
 
+## Run image
+
+When your CI builds an image of each pull request and records it on the commit, a designer or QA can try the change without staging and without checking anything out. {applet.review} reads the tested commit's `preview-image` status, and offers **Run image** beside **Run locally**. A link sent with `target: 'image'` puts it first.
+
+1. **Run image** opens {applet.sites}'s **Run image** dialog with the image, pulled by its digest (never a tag). The dialog shows where it comes from, which container runtime runs it, its port, and every value that goes into the container. No secret does.
+2. Nothing runs until you press **Run image** there, and you confirm.
+3. The session then tests on that image: the card shows the image and who built it, and **Open site** once it answers.
+
+An image is offered only when the status names an image by its digest, from the code host's registry (`ghcr.io` for GitHub, `registry.gitlab.com` for GitLab), set by the CI's bot or someone who can write to the repository. Otherwise the page says why, such as **No image for 9b8e7d1 yet: CI hasn't built it.** **Set up images in CI…** shows a workflow that builds the image and records it, to copy into the repository.
+
+**Update** at a new head drops the old head's image: the new head's is offered, once CI has built it.
+
 ## Test at a URL
 
 Or run the branch yourself, such as with `php artisan serve`, a staging server or a hosted preview, and tell {applet.review} where it is:
@@ -52,6 +64,15 @@ The next step to test is highlighted in blue and shows **Fail** and **Pass**, wi
 - The arrow beside a step's title, **Show the details of "**_step_**"**, opens the step's detail, when the checklist gives one.
 - **Notes**: a note field (**What did you see?**) opens when you choose **Fail** or **Blocked**; **Add a note** opens one on any step. Notes save as you type, and show as their first line once you leave them; click it to edit.
 - **Add a step** adds a step of your own, marked **Added by the tester** here and on GitHub.
+- **Suggest steps…**, beside it while [AI is on](../guide/ai.md), asks your AI provider for steps worth checking. See [Suggested steps](#suggested-steps).
+
+### Suggested steps
+
+**Suggest steps…** first shows exactly what would be sent, and to which provider and model: the pull request's title and description (the first 8 KB), the names of the files it changes (the first 300) and the titles of your steps. Never its code, a `.env` file, a token, your screenshots, captures or notes. Nothing goes until you press **Send**; **Stop** stops the answer.
+
+What comes back is shown as plain text, at most 10 suggestions, each with **Add**. A suggestion you add becomes one of your own steps, with its detail, marked **Added by the tester (suggested)** here and on GitHub. Nothing is added, answered or posted by itself.
+
+If AI is off, or the provider has no key or model, the dialog says so, with **Open AI settings**.
 
 The checklist works from the keyboard too. With a step in focus:
 

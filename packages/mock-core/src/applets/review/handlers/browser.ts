@@ -7,17 +7,22 @@ import {
   getCapture,
   listBrowsers,
   listCaptures,
+  listPersonas,
   navigateBrowser,
   openBrowser,
   overlay,
   rememberedHosts,
   removeCapture,
+  syncBrowser,
 } from '../browser';
 
-// The review window and its captures (review Phase 3 plan §3.1) in the mock: its state, without a window.
+// The review window and its captures (review Phase 3 plan §3.1) in the mock: its state, without a window. Personas and
+// side by side (§3.6, 2.65.0) too.
 
 export default defineMockHandlers({
-  'review.browser.open': ({ sessionId }, ctx) => openBrowser(ctx.mock, sessionId, ctx),
+  'review.browser.open': (params, ctx) => openBrowser(ctx.mock, params, ctx),
+  'review.browser.personas': ({ sessionId }, { mock }) => listPersonas(mock, sessionId),
+  'review.browser.sync': (params, ctx) => syncBrowser(ctx.mock, params, ctx),
   'review.browser.navigate': (params, ctx) => navigateBrowser(ctx.mock, params, ctx),
   'review.browser.allow': (params, ctx) => allowHost(ctx.mock, params, ctx),
   'review.browser.hosts': ({ repository }, { mock }) => rememberedHosts(mock, repository),

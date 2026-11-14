@@ -7,7 +7,7 @@ import { DEPLOY_CHECK_IDS, DEPLOY_LOG_CHUNK_MAX_BYTES, suiteError } from '@suite
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { checksScript, inspectTarget, lockView } from '#core/applets/deploy/inspect';
-import { framedLines } from '#core/applets/deploy/remote';
+import { framedLines } from '#core/servers/frame';
 import { deployMetaDir, deployRunDir } from '#core/applets/deploy/runner/layout';
 import type { ServerDeployState } from '#core/applets/deploy/runner/types';
 import { readLog, releasesView } from '#core/applets/deploy/server';

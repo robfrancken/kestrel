@@ -76,6 +76,7 @@ type Reads = Pick<
   | 'commitPulls'
   | 'checkRuns'
   | 'statuses'
+  | 'canWrite'
   | 'reviews'
   | 'searchRequested'
 >;
@@ -83,6 +84,10 @@ type Reads = Pick<
 /** A check run's summary is kept up to GitHub's own limit. */
 const SUMMARY_MAX = 65_536;
 const STATUS_DESCRIPTION_MAX = 140;
+/** The permissions that write to a repository, as GitHub's collaborator permission names them. */
+const WRITE_PERMISSIONS = new Set(['admin', 'maintain', 'write']);
+/** A GitHub login, or an App's bot (`name[bot]`): nothing else goes in the path. */
+const GITHUB_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:\[bot\])?$/;
 /** Pages of reviews read at most (100 each). */
 const REVIEW_PAGES = 10;
 const COMPARISON_STATUSES = new Set(['ahead', 'behind', 'diverged', 'identical']);
@@ -446,6 +451,19 @@ export function phase2Reads({ check, call, cachedGet }: Transport): Reads {
       return list(answer?.['check_runs'])
         .slice(0, 100)
         .flatMap((item) => checkRunOf(item, repo.host) ?? []);
+    },
+
+    async canWrite(accountId, repo, login, signal) {
+      check(accountId, repo);
+      if (!GITHUB_LOGIN.test(login)) return false;
+      try {
+        const path = `${repoPath(repo)}/collaborators/${encodeURIComponent(login)}/permission`;
+        const answer = obj(await call(accountId, { method: 'GET', path }, signal));
+        return WRITE_PERMISSIONS.has(str(answer?.['permission']) ?? '');
+      } catch (error) {
+        if (isSuiteError(error) && error.code === 'NOT_FOUND') return false;
+        throw error;
+      }
     },
 
     async statuses(accountId, repo, sha, signal) {

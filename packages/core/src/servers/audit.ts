@@ -6,13 +6,14 @@ import {
   ServerAuditSudoUserSchema,
   type ServerAuditPort,
   type ServerAuditSudoUser,
-  type ServerPrivilege,
 } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
+import { checkMarker, framedLines } from './frame';
 import { shellQuote } from '#core/util/shell-quote';
 import { ADMIN_GROUPS } from './probe';
-import { runRead } from './read';
+import { runReadOutput } from './read';
+import { MONITOR_READ, rootFunction, type RootReads } from './root-reads';
 
 // The read-only security audit's script (deploy Phase 4 plan §3.3, §2 choice 6; DEPLOY-40), beside the probe, which
 // stays fast and sudo-free. One bash script reads sshd's effective settings (`sshd -T`), whether unattended upgrades
@@ -21,7 +22,8 @@ import { runRead } from './read';
 // nftables rules neither ufw nor fail2ban made. ufw's own state is the firewall area's reader's.
 //
 // It changes nothing, and inserts nothing but a random marker. What needs root runs as `sudo -n -- <argv>` (or as it
-// is for root), one fixed command at a time, never a shell; without root or passwordless sudo those reads are left out
+// is for root), one fixed command at a time, never a shell, or for the monitor applet's own login through its read
+// helper (servers/monitor-read.ts: `sshd`, `admins`, `firewall`, `ports`); without root those reads are left out
 // and the caller reports them in `needsSudo`. Commands that can hang run under `timeout`, the whole read has a deadline,
 // and its output is capped at 64 KiB: each line is framed with the marker, each field stripped of control characters
 // and cut on the server, then checked here against its format, and anything else is dropped. It is the Server's own
@@ -34,8 +36,16 @@ export const AUDIT_OUTPUT_MAX_BYTES = 64 * 1024;
 /** How long the whole audit may take (the update simulation can be slow). */
 export const AUDIT_TIMEOUT_MS = 90_000;
 
-/** The privilege the root reads run with; null reads nothing that needs root. */
-export type AuditRoot = Extract<ServerPrivilege, 'root' | 'sudo'> | null;
+/** How the root reads run; null reads nothing that needs root. */
+export type AuditRoot = RootReads | null;
+
+export interface AuditOptions {
+  /**
+   * Counts the security updates waiting with apt-get's simulation, the slow read (true by default). {applet.monitor}
+   * reads its updates on their own (monitor applet design §4.4), so its hardening read leaves it out.
+   */
+  updates?: boolean;
+}
 
 /** sshd's effective settings, as `sshd -T` prints them. */
 export interface AuditSshd {
@@ -61,7 +71,6 @@ export interface AuditRead {
   foreignRules: number | null;
 }
 
-const MARKER = /^[0-9a-f]{32}$/;
 const FIELD_MAX_BYTES = 256;
 const SUDO_LINES = 64;
 const COMMAND_SECONDS = 10;
@@ -99,15 +108,18 @@ const NFT_FOREIGN =
   'c && f && NF > 0 && $1 != "type" && $1 != "policy" && $1 != "comment" && $1 != "devices" { n++ } ' +
   'END { print n+0 }';
 
-const ROOT = {
-  sudo: 'r() { sudo -n -- "$@" </dev/null; }',
-  root: 'r() { "$@" </dev/null; }',
-  none: 'r() { return 1; }',
-};
+/** Root's `r`, and through the read helper its `h`, which runs a subcommand of it. */
+const rootLine = (root: AuditRoot): string =>
+  root === 'helper'
+    ? `${rootFunction(root, 'closed')}; h() { sudo -n -- ${shellQuote(MONITOR_READ.helper)} "$@" </dev/null; }`
+    : rootFunction(root, 'closed');
+
+/** Each of sshd -T's lines whose keyword the audit reads, framed. */
+const SSHD_LINES = `while read -r k v; do case "$k" in ${SSHD_KEYWORDS.join('|')}) say sshd "$k" "$(printf '%s' "$v" | first)" ;; esac; done`;
 
 /** The read-only script. `marker` is 32 hex characters; it is the only value the script inserts. */
-export function auditScript(marker: string, root: AuditRoot): string {
-  if (!MARKER.test(marker)) throw new Error('A marker is 32 hex characters');
+export function auditScript(marker: string, root: AuditRoot, { updates = true }: AuditOptions = {}): string {
+  checkMarker(marker);
   const groups = [...ADMIN_GROUPS].map((group) => shellQuote(group)).join(' ');
   return [
     AUDIT_HEADER,
@@ -120,37 +132,56 @@ export function auditScript(marker: string, root: AuditRoot): string {
     // t <seconds> <command…>: a command that can hang, cut off where coreutils' timeout is there; rt the same as root.
     'tm() { command -v timeout >/dev/null 2>&1; }',
     't() { local s=$1; shift; if tm; then timeout "$s" "$@"; else "$@"; fi; }',
-    ROOT[root ?? 'none'],
+    rootLine(root),
     'rt() { local s=$1; shift; if tm; then r timeout "$s" "$@"; else r "$@"; fi; }',
     // sshd's effective settings: `sshd -T` reads its host keys, so only root can run it.
-    `if s=$(rt ${COMMAND_SECONDS} sshd -T 2>/dev/null); then say sshd.read yes; printf '%s\\n' "$s" | ` +
-      `while read -r k v; do case "$k" in ${SSHD_KEYWORDS.join('|')}) say sshd "$k" "$(printf '%s' "$v" | first)" ;; esac; done; fi`,
+    root === 'helper'
+      ? `s=$(h sshd 2>/dev/null); if [ -n "$s" ]; then say sshd.read yes; printf '%s\\n' "$s" | ${SSHD_LINES}; fi`
+      : `if s=$(rt ${COMMAND_SECONDS} sshd -T 2>/dev/null); then say sshd.read yes; printf '%s\\n' "$s" | ${SSHD_LINES}; fi`,
     `say uu "$(dpkg-query -W -f='\${Status}' -- unattended-upgrades 2>/dev/null | first)"`,
     `t ${COMMAND_SECONDS} apt-config dump 2>/dev/null | grep -E ${shellQuote(`^(${PERIODIC.join('|')}) `)} | head -n 8 | ` +
       `while read -r k v; do say periodic "$k" "$(printf '%s' "$v" | first)"; done`,
     // The admin groups' members, each a plain name; as root, whether sudo asks them for a password (NOPASSWD in what
     // `sudo -l -U` lists, as provisioning's facts read it).
     "n='^[a-z_][a-z0-9_-]{0,31}[$]?$'",
-    `for g in ${groups}; do getent group -- "$g" 2>/dev/null | cut -d: -f4 | tr ',' '\\n'; done | sort -u | ` +
-      `head -n ${SUDO_LINES} | while IFS= read -r u; do [[ $u =~ $n ]] || continue; ` +
-      `p=''; if l=$(rt ${COMMAND_SECONDS} sudo -n -l -U "$u" 2>/dev/null); then case "$l" in *NOPASSWD*) p=yes ;; *) p=no ;; esac; fi; ` +
-      'say sudo "$u" "$p"; done',
+    root === 'helper'
+      ? `h admins 2>/dev/null | head -n ${SUDO_LINES} | while IFS=$'\\t' read -r u p; do [[ $u =~ $n ]] || continue; ` +
+        `case "$p" in yes|no) ;; *) p='' ;; esac; say sudo "$u" "$p"; done`
+      : `for g in ${groups}; do getent group -- "$g" 2>/dev/null | cut -d: -f4 | tr ',' '\\n'; done | sort -u | ` +
+        `head -n ${SUDO_LINES} | while IFS= read -r u; do [[ $u =~ $n ]] || continue; ` +
+        `p=''; if l=$(rt ${COMMAND_SECONDS} sudo -n -l -U "$u" 2>/dev/null); then case "$l" in *NOPASSWD*) p=yes ;; *) p=no ;; esac; fi; ` +
+        'say sudo "$u" "$p"; done',
     'if [ -e /var/run/reboot-required ]; then say reboot yes; fi',
     `say fail2ban "$(t ${COMMAND_SECONDS} systemctl is-active fail2ban 2>/dev/null | first)"`,
     // A simulation: apt-get -s installs nothing and needs no root, and writes no package cache, even as root (review
     // of #402). Only the count crosses.
-    `if u=$(t ${UPDATES_SECONDS} apt-get -s -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= ` +
-      `-o Debug::NoLocking=1 dist-upgrade 2>/dev/null </dev/null); then ` +
-      `say updates "$(printf '%s\\n' "$u" | grep -c '^Inst .*-security' | first)"; fi`,
+    ...(updates
+      ? [
+          `if u=$(t ${UPDATES_SECONDS} apt-get -s -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= ` +
+            `-o Debug::NoLocking=1 dist-upgrade 2>/dev/null </dev/null); then ` +
+            `say updates "$(printf '%s\\n' "$u" | grep -c '^Inst .*-security' | first)"; fi`,
+        ]
+      : []),
     // Rules {applet.deploy} doesn't manage, counted on the Server: only the counts cross.
     "f=0; c=''",
-    `for x in iptables-save ip6tables-save; do if s=$(rt ${COMMAND_SECONDS} "$x" 2>/dev/null); then c=yes; ` +
-      `f=$((f + $(printf '%s\\n' "$s" | awk ${shellQuote(IPTABLES_FOREIGN)}))); fi; done`,
-    `if s=$(rt ${COMMAND_SECONDS} nft list ruleset 2>/dev/null); then c=yes; ` +
-      `f=$((f + $(printf '%s\\n' "$s" | awk ${shellQuote(NFT_FOREIGN)}))); fi`,
+    // The helper's `firewall` prints each tool's output that ran, as base64 after `saved <tool>`.
+    ...(root === 'helper'
+      ? [
+          `while IFS=$'\\t' read -r k x d; do [ "$k" = saved ] || continue; s=$(printf '%s' "$d" | base64 -d 2>/dev/null); c=yes; ` +
+            `case "$x" in nft) a=${shellQuote(NFT_FOREIGN)} ;; *) a=${shellQuote(IPTABLES_FOREIGN)} ;; esac; ` +
+            `f=$((f + $(printf '%s\\n' "$s" | awk "$a"))); done < <(h firewall 2>/dev/null)`,
+        ]
+      : [
+          `for x in iptables-save ip6tables-save; do if s=$(rt ${COMMAND_SECONDS} "$x" 2>/dev/null); then c=yes; ` +
+            `f=$((f + $(printf '%s\\n' "$s" | awk ${shellQuote(IPTABLES_FOREIGN)}))); fi; done`,
+          `if s=$(rt ${COMMAND_SECONDS} nft list ruleset 2>/dev/null); then c=yes; ` +
+            `f=$((f + $(printf '%s\\n' "$s" | awk ${shellQuote(NFT_FOREIGN)}))); fi`,
+        ]),
     'if [ -n "$c" ]; then say foreign "$f"; fi',
     // The listening sockets last, so a cut output loses only some of them; process names need root.
-    `if s=$(rt ${COMMAND_SECONDS} ss -Hltnup 2>/dev/null); then say ports.root yes; else s=$(t ${COMMAND_SECONDS} ss -Hltnu 2>/dev/null); fi`,
+    root === 'helper'
+      ? `if s=$(h ports 2>/dev/null) && [ -n "$s" ]; then say ports.root yes; else s=$(t ${COMMAND_SECONDS} ss -Hltnu 2>/dev/null); fi`
+      : `if s=$(rt ${COMMAND_SECONDS} ss -Hltnup 2>/dev/null); then say ports.root yes; else s=$(t ${COMMAND_SECONDS} ss -Hltnu 2>/dev/null); fi`,
     `printf '%s\\n' "$s" | head -n ${AUDIT_PORTS_MAX} | while IFS= read -r l; do if [ -n "$l" ]; then say port "$(printf '%s' "$l" | first)"; fi; done`,
     'true',
   ].join('\n');
@@ -198,18 +229,13 @@ function portOf(line: string, asRoot: boolean): ServerAuditPort | null {
 
 /** The script's output as an AuditRead: each field checked, the first line of each kind kept, the lists capped. */
 export function parseAudit(output: string, marker: string): AuditRead {
-  const prefix = `\u001e${marker}\u001f`;
   const single = new Map<string, string[]>();
   const sshd = new Map<string, string>();
   const sshPorts: string[] = [];
   const periodic = new Map<string, string>();
   const sudo = new Map<string, boolean | null>();
   const lines: string[] = [];
-  // Every line the script prints ends with a newline: the last piece is empty, or a line the output cap cut short,
-  // whose fields could read as others (`0.0.0.0:3306` cut to `0.0.0.0:33`; review of #402).
-  for (const line of output.split('\n').slice(0, -1)) {
-    if (!line.startsWith(prefix)) continue;
-    const [key = '', a = '', b = ''] = line.slice(prefix.length).split('\u001f');
+  for (const [key = '', a = '', b = ''] of framedLines(output, marker)) {
     if (key === 'sshd') {
       if (a === 'port') sshPorts.push(b);
       else if (!sshd.has(a)) sshd.set(a, b);
@@ -257,13 +283,16 @@ export async function readAudit(
   session: SshSession,
   root: AuditRoot,
   signal?: AbortSignal,
+  options: AuditOptions = {},
 ): Promise<AuditRead> {
   const marker = randomBytes(16).toString('hex');
-  const output = await runRead(
+  // A Server with more to say than the cap is still audited, from the whole lines that came (security review of #402,
+  // item 3: a last line the cap cut short could read as another, `0.0.0.0:3306` as port 33).
+  const { stdout } = await runReadOutput(
     session,
-    auditScript(marker, root),
+    auditScript(marker, root, options),
     { name: 'audit', timeoutMs: AUDIT_TIMEOUT_MS, maxOutputBytes: AUDIT_OUTPUT_MAX_BYTES },
     signal,
   );
-  return parseAudit(output, marker);
+  return parseAudit(stdout, marker);
 }

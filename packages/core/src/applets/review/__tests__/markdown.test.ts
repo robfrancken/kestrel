@@ -124,6 +124,17 @@ describe('signOffText', () => {
     ).toContain('Checklist: Quick (added by the tester)');
   });
 
+  it('says which personas the review windows signed in as, under the tester (Phase 3 plan §3.6)', () => {
+    const posted = text(session(), { personas: ['Admin'] });
+    const record = posted.record.kind === 'checkRun' ? posted.record.summary : '';
+    for (const body of [posted.review.body, record, posted.comment.body])
+      expect(body).toContain('Safari, at https://staging.acme.test/orders\nTested as Admin (persona)');
+    expect(text(session(), { personas: ['Admin', 'Support @ops'] }).review.body).toContain(
+      'Tested as Admin, Support @\u200cops (personas)',
+    );
+    expect(text(session()).review.body).not.toContain('Tested as');
+  });
+
   it("lists the failing and blocked steps with their notes in the review, after the tester's summary", () => {
     const posted = text(
       session({
@@ -184,6 +195,17 @@ describe('signOffText', () => {
       expect(body).toMatch(/at https:\/\/staging\.acme\.test\/orders(?:\n|$)/);
       expect(body).not.toContain('s3cret');
     }
+  });
+
+  // Review Phase 3 plan §3.5 (2.74.0): an image is named by its reference and the digest's first 12 hex.
+  it('names an image target and the commit it was built from', () => {
+    const digest = `sha256:${'ab12cd34ef56'}${'0'.repeat(52)}`;
+    const posted = text(
+      session({ target: { kind: 'image', reference: 'ghcr.io/acme/shop', digest, siteId: null } }),
+    );
+    expect(posted.comment.body).toContain(
+      'Tested by @ana on macOS 26 · Safari, on the image ghcr.io/acme/shop@sha256:ab12cd34ef56… built from 3f2a1c0',
+    );
   });
 
   it('posts a commit status signed in with a token, and nothing for Comment only', () => {
@@ -328,6 +350,10 @@ describe('signOffText, Phase 2', () => {
           step('img', '![](https://evil.example/x.png) or WWW.evil.example', 'fail'),
           step('pr-ref', 'Fixes #12 and acme/shop#3, see GH-4', 'fail', { fromPullRequest: true }),
           step('mine', 'My [link](https://ok.example) #5', 'fail', { addedByTester: true }),
+          step('ai', 'Ask @bob, see [docs](https://evil.example) #9', 'fail', {
+            addedByTester: true,
+            suggested: true,
+          }),
         ],
       }),
       { verdict: 'requestChanges' },
@@ -339,6 +365,10 @@ describe('signOffText, Phase 2', () => {
       );
       // The tester's own text is theirs: posted as written.
       expect(body).toContain('My [link](https://ok.example) #5 · *Added by the tester*');
+      // Plan §3.2.4: a suggestion came from AI reading the pull request, so it mentions and links nothing.
+      expect(body).toContain(
+        `Ask @${ZWNJ}bob, see \\[docs\\](https:${ZWNJ}//evil.example) #${ZWNJ}9 · *Added by the tester (suggested)*`,
+      );
     }
     expect(posted.comment.body).toContain(`Checklist: See \\[docs\\](https:${ZWNJ}//evil.example)`);
   });

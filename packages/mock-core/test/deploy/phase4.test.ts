@@ -209,7 +209,15 @@ describe('backup and heartbeat timers', () => {
     expect(backups[0]!.dumps).toHaveLength(3);
     const { heartbeats } = await core.deploy.heartbeats.list({ serverId: STAGING });
     expect(heartbeats).toEqual([
-      { slug: 'shop', host: 'ping.example.com', urlSet: true, every: null, after: 'shop', installed: true },
+      {
+        slug: 'shop',
+        host: 'ping.example.com',
+        urlSet: true,
+        every: null,
+        after: 'shop',
+        installed: true,
+        lastPing: { at: backups[0]!.dumps[0]!.at, ok: true, fail: false },
+      },
     ]);
     expect(JSON.stringify(heartbeats)).not.toContain('0f3c5d7e');
   });
@@ -509,5 +517,136 @@ describe('push-to-deploy', () => {
       })),
     );
     off();
+  });
+});
+
+describe('restores, SQLite backups and downloads (2.67.0)', () => {
+  const restoreOf = (dump: string, extra: Partial<{ olderAnyway: boolean; beforeRestore: boolean }> = {}) =>
+    ({
+      area: 'backup',
+      action: 'restore',
+      slug: 'shop',
+      dump,
+      beforeRestore: false,
+      olderAnyway: false,
+      ...staging,
+      ...extra,
+    }) as const;
+  const dumpsOf = async (core: ReturnType<typeof open>['core']) =>
+    (await core.deploy.backups.list({ serverId: STAGING })).backups.find((b) => b.slug === 'shop')!;
+
+  it('restores the newest dump with staging’s app down, after dumping the database as it is now', async () => {
+    const { core } = open();
+    const { off } = confirmAll(core);
+    const { dumps, beforeRestore } = await dumpsOf(core);
+    expect(beforeRestore).toEqual([]);
+    const plan = await core.deploy.changes.plan({ serverId: STAGING, request: restoreOf(dumps[0]!.name) });
+    expect(plan).toMatchObject({
+      riskClass: 'destructive',
+      warnings: ['restoreLosesChanges', 'restoreAppDown'],
+    });
+    const [script, run] = plan.operations;
+    expect(script).toMatchObject({ kind: 'file', mode: '0700' });
+    expect(script?.kind === 'file' ? script.path : '').toMatch(/\/restore-shop\.sh$/);
+    const text = script?.kind === 'file' ? (script.after ?? '') : '';
+    for (const step of ['artisan down', 'trap "artisan up" EXIT', 'before-restore', dumps[0]!.name])
+      expect(text, step).toContain(step);
+    expect(text).not.toMatch(/password|passwd/i);
+    expect(run).toMatchObject({ kind: 'command', argv: [script?.kind === 'file' ? script.path : ''] });
+    await finished(
+      core,
+      (await core.deploy.changes.apply({ changeSetId: plan.changeSetId, hash: plan.hash })).jobId,
+    );
+    off();
+    const after = await dumpsOf(core);
+    expect(after.beforeRestore).toHaveLength(1);
+    expect(after.beforeRestore[0]!.name).toMatch(/^shop-\d{8}-\d{6}\.sql\.gz$/);
+    expect(after.dumps).toEqual(dumps);
+  });
+
+  it('restores an older dump only when told, and says so', async () => {
+    const { core } = open();
+    const { dumps } = await dumpsOf(core);
+    const older = dumps.at(-1)!.name;
+    await expect(
+      core.deploy.changes.plan({ serverId: STAGING, request: restoreOf(older) }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'restoreNewerDumps' } });
+    const plan = await core.deploy.changes.plan({
+      serverId: STAGING,
+      request: restoreOf(older, { olderAnyway: true }),
+    });
+    expect(plan.warnings).toEqual(['restoreLosesChanges', 'restoreOlderDump', 'restoreAppDown']);
+  });
+
+  it('refuses a dump that isn’t there, and an environment the server doesn’t serve', async () => {
+    const { core } = open();
+    const { dumps } = await dumpsOf(core);
+    await expect(
+      core.deploy.changes.plan({ serverId: STAGING, request: restoreOf('shop-20200101-000000.sql.gz') }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND', data: { reason: 'backupDumpMissing' } });
+    await expect(
+      core.deploy.changes.plan({
+        serverId: STAGING,
+        request: { ...restoreOf(dumps[0]!.name), ...production },
+      }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND', data: { reason: 'notLinked' } });
+  });
+
+  it('backs up a SQLite file as its owner, and needs the file', async () => {
+    const { core } = open();
+    const { off } = confirmAll(core);
+    const sqlite = {
+      area: 'backup',
+      action: 'install',
+      slug: 'app',
+      engine: 'sqlite',
+      database: 'database',
+      path: '/var/www/shop/shared/database/database.sqlite',
+      schedule: 'daily',
+      keep: 7,
+    } as const;
+    await expect(
+      core.deploy.changes.plan({
+        serverId: STAGING,
+        request: { ...sqlite, path: '/var/www/shop/missing/database.sqlite' },
+      }),
+    ).rejects.toMatchObject({ data: { reason: 'backupFileMissing' } });
+    const plan = await core.deploy.changes.plan({ serverId: STAGING, request: sqlite });
+    const script = plan.operations.find((op) => op.kind === 'file' && op.path.endsWith('/backup-app.sh'));
+    const text = script?.kind === 'file' ? (script.after ?? '') : '';
+    expect(text).toContain(`runuser -u "$(stat -c %U -- '${sqlite.path}')" -- bash -c`);
+    expect(text).toContain('".backup $d/copy"');
+    // Root opens no file the owner can change (review of #868).
+    expect(text).not.toContain('chown');
+    await finished(
+      core,
+      (await core.deploy.changes.apply({ changeSetId: plan.changeSetId, hash: plan.hash })).jobId,
+    );
+    const now = await core.deploy.changes.plan({
+      serverId: STAGING,
+      request: { area: 'backup', action: 'start', slug: 'app' },
+    });
+    await finished(
+      core,
+      (await core.deploy.changes.apply({ changeSetId: now.changeSetId, hash: now.hash })).jobId,
+    );
+    off();
+    const app = (await core.deploy.backups.list({ serverId: STAGING })).backups.find((b) => b.slug === 'app');
+    expect(app).toMatchObject({ engine: 'sqlite', path: sqlite.path });
+    expect(app?.dumps[0]?.name).toMatch(/^database-\d{8}-\d{6}\.sqlite3\.gz$/);
+  });
+
+  it('downloads a dump by name, answering its size alone', async () => {
+    const { core } = open();
+    const { dumps } = await dumpsOf(core);
+    const params = { serverId: STAGING, slug: 'shop', dump: dumps[0]!.name, path: '/tmp/shop.sql.gz' };
+    expect(await core.deploy.backups.download(params)).toEqual({ bytes: dumps[0]!.bytes });
+    await expect(core.deploy.backups.download({ ...params, beforeRestore: true })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+      data: { reason: 'backupDumpMissing' },
+    });
+    await expect(core.deploy.backups.download({ ...params, slug: 'nope' })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
   });
 });

@@ -143,6 +143,82 @@ describe('the review window in the mock', () => {
     ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'tooMany' } });
   });
 
+  it('lists personas for a site target only, and opens a window per persona (plan §3.6)', async () => {
+    const { core, vat, window } = await opened();
+    expect(await core.review.browser.personas({ sessionId: vat.id })).toEqual([]);
+    await expect(core.review.browser.open({ sessionId: vat.id, persona: 'admin' })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'noPersona' },
+    });
+    await core.review.sessions.update({
+      sessionId: vat.id,
+      patch: { target: { kind: 'site', branch: 'pr-131', siteId: null } },
+    });
+    expect((await core.review.browser.personas({ sessionId: vat.id })).map((p) => p.id)).toEqual([
+      'admin',
+      'support',
+      'customer',
+    ]);
+    await expect(core.review.browser.open({ sessionId: vat.id, persona: 'root' })).rejects.toMatchObject({
+      data: { reason: 'noPersona' },
+    });
+    const admin = await core.review.browser.open({ sessionId: vat.id, persona: 'admin' });
+    expect(admin.id).not.toBe(window.id);
+    expect(admin.persona).toEqual({ id: 'admin', label: 'Admin' });
+    expect((await core.review.browser.open({ sessionId: vat.id, persona: 'admin' })).id).toBe(admin.id);
+  });
+
+  it('shows the base beside the branch, syncs either way and captures both, labelled (plan §3.6)', async () => {
+    const ctx = reviewScenario();
+    close = ctx.close;
+    const { core } = ctx;
+    const vat = await sessionOf(core, 131);
+    await expect(core.review.browser.open({ sessionId: vat.id, baseSiteId: 'base' })).rejects.toMatchObject({
+      data: { reason: 'noTarget' },
+    });
+    await core.review.sessions.update({
+      sessionId: vat.id,
+      patch: { target: { kind: 'site', branch: 'pr-131', siteId: null } },
+    });
+    const plain = await core.review.browser.open({ sessionId: vat.id });
+    const window = await core.review.browser.open({ sessionId: vat.id, baseSiteId: 'base' });
+    // Side by side is a window of its own beside the plain one.
+    expect(window.id).not.toBe(plain.id);
+    expect(window).toMatchObject({
+      url: 'http://pr-131.shop.localhost:8180/',
+      loopback: ['pr-131.shop.localhost:8180', 'pr-131-base.shop.localhost:8180'],
+      base: { siteId: 'base', url: 'http://pr-131-base.shop.localhost:8180/' },
+    });
+    const changes: unknown[] = [];
+    const stop = core.on('review.browser.changed', (change) => changes.push(change));
+    await core.review.browser.navigate({
+      browserId: window.id,
+      to: { url: 'http://pr-131.shop.localhost:8180/orders?page=2' },
+    });
+    await core.review.browser.sync({ browserId: window.id, from: 'branch' });
+    expect((await core.review.browser.list()).find((b) => b.id === window.id)?.base?.url).toBe(
+      'http://pr-131-base.shop.localhost:8180/orders?page=…',
+    );
+    expect(changes).toContainEqual(
+      expect.objectContaining({ side: 'base', url: 'http://pr-131-base.shop.localhost:8180/orders?page=…' }),
+    );
+    stop();
+    const taken = await core.review.browser.capture({ browserId: window.id, stepId: 'refunds' });
+    expect(taken.capture).toMatchObject({
+      side: 'branch',
+      url: 'http://pr-131.shop.localhost:8180/orders?page=…',
+    });
+    expect(taken.base?.capture).toMatchObject({ side: 'base', evidenceId: taken.base?.evidence.id });
+    expect((await core.review.captures.get({ captureId: taken.base!.capture.id })).side).toBe('base');
+  });
+
+  it('syncs only a window with two views', async () => {
+    const { core, window } = await opened();
+    await expect(core.review.browser.sync({ browserId: window.id, from: 'base' })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+  });
+
   it('is driven only by the window that opened it', async () => {
     const { window } = await opened();
     const other = setup({ scenario: 'review' });

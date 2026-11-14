@@ -642,6 +642,97 @@ contract('review', ({ test }) => {
   );
 
   test(
+    'opens the branch site as a persona beside the base site, syncs the views and captures both (2.65.0)',
+    async ({ core }) => {
+      await signIn(core, 'token');
+      const session = await passedSession(core);
+      await core.review.sessions.update({
+        sessionId: session.id,
+        patch: { target: { kind: 'url', url: 'http://pr-128.shop.localhost:8180/' } },
+      });
+      expect(await core.review.browser.personas({ sessionId: session.id })).toEqual([]);
+      await expect(
+        core.review.browser.open({ sessionId: session.id, persona: 'admin' }),
+      ).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'noPersona' },
+      });
+      await expect(
+        core.review.browser.open({ sessionId: session.id, baseSiteId: 'base' }),
+      ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'noBase' } });
+      await core.review.sessions.update({
+        sessionId: session.id,
+        patch: { target: { kind: 'site', branch: 'pr-128', siteId: null } },
+      });
+      const personas = await core.review.browser.personas({ sessionId: session.id });
+      expect(personas.length).toBeGreaterThan(0);
+      for (const persona of personas)
+        expect(Object.keys(persona).sort()).toEqual(
+          Object.keys(persona)
+            .filter((key) => ['id', 'label', 'detail'].includes(key))
+            .sort(),
+        );
+      const plain = await core.review.browser.open({ sessionId: session.id });
+      expect(plain.persona).toBeUndefined();
+      const window = await core.review.browser.open({
+        sessionId: session.id,
+        persona: personas[0]!.id,
+        baseSiteId: 'base',
+      });
+      expect(window.id).not.toBe(plain.id);
+      expect(window).toMatchObject({
+        persona: { id: personas[0]!.id, label: personas[0]!.label },
+        base: { siteId: 'base' },
+      });
+      await core.review.browser.sync({ browserId: window.id, from: 'branch' });
+      await expect(core.review.browser.sync({ browserId: plain.id, from: 'branch' })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+      });
+      const taken = await core.review.browser.capture({ browserId: window.id, stepId: 'refunds' });
+      expect(taken.capture.side).toBe('branch');
+      expect(taken.base?.capture).toMatchObject({ side: 'base', evidenceId: taken.base?.evidence.id });
+      await core.review.browser.close({ browserId: window.id });
+      await core.review.browser.close({ browserId: plain.id });
+    },
+    { ...SLOW, mockOnly: '14.16' },
+  );
+
+  test(
+    'shows what suggesting steps would send, then adds a suggestion as a suggested step (2.71.0)',
+    async ({ core }) => {
+      await signIn(core, 'token');
+      const session = await passedSession(core);
+      expect((await core.review.steps.suggest({ sessionId: session.id })).blocked).toBe('aiDisabled');
+      await core.ai.setEnabled({ enabled: true });
+      const provider = await core.ai.providers.save({
+        provider: {
+          kind: 'anthropic',
+          name: 'Anthropic',
+          baseUrl: 'https://api.anthropic.com',
+          model: 'claude',
+        },
+      });
+      await core.ai.providers.setKey({ id: provider.id, key: 'sk-ant-contract' });
+      const preview = await core.review.steps.suggest({ sessionId: session.id });
+      expect(preview).toMatchObject({ blocked: null, needsReview: true });
+      expect(preview.parts.map((part) => part.kind)).toEqual(
+        expect.arrayContaining(['pullRequest', 'files', 'steps']),
+      );
+      const updated = await core.review.sessions.update({
+        sessionId: session.id,
+        patch: { extraSteps: [{ title: 'Refund twice', detail: 'From two tabs.', suggested: true }] },
+      });
+      expect(updated.steps.at(-1)).toMatchObject({
+        title: 'Refund twice',
+        addedByTester: true,
+        suggested: true,
+      });
+      await core.ai.setEnabled({ enabled: false });
+    },
+    { ...SLOW, mockOnly: '5.16' },
+  );
+
+  test(
     'files a finding from a captured step, previews it, and posts exactly what was previewed',
     async ({ core }) => {
       await signIn(core, 'token');

@@ -8,7 +8,7 @@ import {
 import type { SshProcess } from '@suite/ssh';
 
 import type { EventBus, OriginPort } from '#core/services';
-import { cleanLine, LOG_CUT_BYTES } from './lines';
+import { cleanLine, LOG_CUT_BYTES } from '#core/servers/logs/lines';
 
 // Followed logs (deploy Phase 4 plan §3.2, review focus 3): each follow's new lines go, cleaned, to the window that
 // asked (deploy.logs.lines), batched, at most DEPLOY_LOG_FOLLOW_BYTES_PER_SECOND a second and DEPLOY_LOG_EVENT_LINES_MAX

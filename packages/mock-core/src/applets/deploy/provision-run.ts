@@ -352,8 +352,13 @@ export function seedDetachedRun(mock: MockState, server: Server, profile: Provis
     redis: 'off',
     unattendedUpgrades: 'off',
     fail2ban: 'off',
+    monitorAccess: 'off',
   };
-  const modules = PROVISION_MODULES.map((id) => ({ id, state: states[id] ?? 'pending', jobIds: [] }));
+  const modules = PROVISION_MODULES.map((id) => ({
+    id,
+    state: states[id] ?? 'pending',
+    jobIds: [],
+  }));
   const context = { tag: server.environment, name: server.name };
   const run: ProvisionRun = {
     provisionId: 'prov_seed_half_1',

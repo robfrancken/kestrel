@@ -59,7 +59,9 @@ export type OwnerKey =
   // WP 5.20: a git sync target's remote, noted (git's own sockets bypass the gate).
   | 'sync'
   // WP 5.2: the driver registry's signed list, by host.
-  | 'registry';
+  | 'registry'
+  // Monitor applet design §4.15 (2.59.0): vulnerability and end-of-life data, while its setting is on.
+  | 'feed';
 
 /** The locale key (network.owner.<key>) and name for what configured a row. */
 export function ownerOf(row: LedgerEntry): { key: OwnerKey; name: string | null } {

@@ -6,6 +6,7 @@ import type { EventBus, Logger } from '#core/services';
 import type { AppStore } from '#core/store/types';
 import type { TimelineService } from '#core/timeline/service';
 import type { HostingApi } from './hosting/api';
+import type { StepSuggester } from './suggest';
 
 // What the review service (review design §3.1) works with: the app store, the accounts that sign its requests and the
 // code hosts' clients over them (both injectable, so the tests run on in-memory ones), and a clock.
@@ -36,6 +37,8 @@ export interface ReviewDeps {
   newId: () => string;
   /** Where screenshots are kept: `<dataDir>/review/evidence` (review Phase 2 plan §3.4). */
   evidenceDir: string;
+  /** Phase 3 plan §3.2.4: what asking AI for steps would send, from the AI layer (core/src/ai). */
+  suggester: StepSuggester;
 }
 
 /** The account that signs in to `host`, of whichever kind (one kind per host); null when there is none. */

@@ -185,11 +185,10 @@ function timeline(): void {
       <CommonStatTile
         :value="stats.today"
         :label="t('code.pastRuns.stat.today')"
-        applet="code"
         data-testid="code.pastRuns.stat.today"
       >
         <template #icon><SquareTerminal aria-hidden="true" /></template>
-        <CommonSparkline :values="stats.week" applet="code" :width="96" :height="24" class="mt-3" />
+        <CommonSparkline :values="stats.week" :width="96" :height="24" class="mt-3" />
       </CommonStatTile>
       <CommonStatTile
         :value="stats.errors"

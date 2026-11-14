@@ -66,10 +66,12 @@ describe('command palette', () => {
     expect(rest).toEqual([...rest].sort((a, b) => a.localeCompare(b)));
     for (const group of groups) expect(group.textContent).toContain(group.getAttribute('aria-label'));
     const actions = groups[at]?.querySelectorAll('[role="option"]') ?? [];
-    for (const option of actions)
-      expect(option.querySelector<HTMLElement>('[data-testid="shared.palette.icon"]')?.style.color).toContain(
-        '--applet-',
-      );
+    // One accent for the whole app (principle 8): every tile is grey, its icon in the text colour.
+    for (const option of actions) {
+      const tile = option.querySelector<HTMLElement>('[data-testid="shared.palette.icon"]');
+      expect(tile?.classList.contains('text-text')).toBe(true);
+      expect(tile?.style.color).toBe('');
+    }
   });
 
   it('draws the highlighted item flat on a soft grey fill', async () => {

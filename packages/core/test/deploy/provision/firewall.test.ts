@@ -1,15 +1,11 @@
 import type { FirewallRule } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import {
-  emptyFirewallRead,
-  firewall as firewallArea,
-  parseFirewallRead,
-  type FirewallRead,
-} from '#core/applets/deploy/changes/areas/firewall';
+import { emptyFirewallRead, firewall as firewallArea } from '#core/applets/deploy/changes/areas/firewall';
 import { PROVISION_MODULE_CHECKS } from '#core/applets/deploy/changes/areas/provision';
 import type { ModuleInput } from '#core/applets/deploy/changes/areas/provision/module';
-import { parseSshConnection } from '#core/applets/deploy/changes/guard';
+import { parseSshConnection } from '#core/servers/addresses';
+import { parseFirewallRead, type FirewallRead } from '#core/servers/firewall-read';
 import { rulesFile, SSH4, SSH6, tuple } from '../changes/firewall-fixtures';
 import { facts, probe, profile, server } from './fixtures';
 

@@ -4,8 +4,10 @@ import { notFound } from '../errors';
 import { definedOnly } from '../patch';
 import type {
   AppStore,
+  LocalS3KeysRow,
   NativeServiceRow,
   SiteProcessRow,
+  SiteImageRecord,
   SiteRecord,
   SiteShareRow,
   SystemChangeRow,
@@ -15,7 +17,7 @@ import { fromJson, toJson, type RepoContext } from './context';
 // Local sites design §4.4: site records, and the processes the core runs (§5.3). project_id is a foreign key (ON
 // DELETE SET NULL); environment_key isn't, so a row whose Project is gone reports no environment either. Sites Phase 3
 // (migration 019): the local CA, the applied system changes, native services, shares and tunnel tokens; secrets only
-// as ciphertext.
+// as ciphertext. B8 (migration 037): the S3 service's key pair.
 
 interface SiteRow {
   id: string;
@@ -27,6 +29,7 @@ interface SiteRow {
   php_setting: string;
   processes: string;
   branch: string | null;
+  image: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -41,20 +44,22 @@ const toSite = (row: SiteRow): SiteRecord => ({
   phpSetting: row.php_setting,
   processes: fromJson<SiteRecord['processes']>(row.processes),
   branch: row.branch === null ? null : fromJson<SiteBranch>(row.branch),
+  // Only an image site has one, as in the memory store.
+  ...(row.image === null ? {} : { image: fromJson<SiteImageRecord>(row.image) }),
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
 
 const COLUMNS =
-  'id, name, slug, root_path, project_id, environment_key, php_setting, processes, branch, created_at, updated_at';
+  'id, name, slug, root_path, project_id, environment_key, php_setting, processes, branch, image, created_at, updated_at';
 
 export function createSitesRepo({ db, open, now, newId }: RepoContext): AppStore['sites'] {
   const list = db.prepare<[], SiteRow>(`SELECT ${COLUMNS} FROM sites ORDER BY name, id`);
   const get = db.prepare<[string], SiteRow>(`SELECT ${COLUMNS} FROM sites WHERE id = ?`);
-  const insert = db.prepare(`INSERT INTO sites (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const insert = db.prepare(`INSERT INTO sites (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const update = db.prepare(
     `UPDATE sites SET name = ?, slug = ?, environment_key = ?, php_setting = ?, processes = ?, branch = ?,
-       updated_at = ?
+       image = ?, updated_at = ?
      WHERE id = ?`,
   );
   const remove = db.prepare<[string]>('DELETE FROM sites WHERE id = ?');
@@ -87,6 +92,7 @@ export function createSitesRepo({ db, open, now, newId }: RepoContext): AppStore
         draft.phpSetting,
         toJson(draft.processes),
         draft.branch === null ? null : toJson(draft.branch),
+        draft.image ? toJson(draft.image) : null,
         at,
         at,
       );
@@ -104,6 +110,7 @@ export function createSitesRepo({ db, open, now, newId }: RepoContext): AppStore
         next.phpSetting,
         toJson(next.processes),
         next.branch === null ? null : toJson(next.branch),
+        next.image ? toJson(next.image) : null,
         now(),
         id,
       );
@@ -284,6 +291,7 @@ interface NativeRow {
   version: string;
   port: number;
   ui_port: number | null;
+  ui_target: number | null;
   pid: number | null;
   started_at: string | null;
   program: string | null;
@@ -298,6 +306,7 @@ const toNative = (row: NativeRow): NativeServiceRow => ({
   version: row.version,
   port: row.port,
   uiPort: row.ui_port,
+  uiTarget: row.ui_target,
   pid: row.pid,
   startedAt: row.started_at,
   program: row.program,
@@ -307,10 +316,10 @@ const toNative = (row: NativeRow): NativeServiceRow => ({
 
 export function createNativeServicesRepo({ db, open }: RepoContext): AppStore['nativeServices'] {
   const columns =
-    'id, kind, line, version, port, ui_port, pid, started_at, program, stop_requested, created_at';
+    'id, kind, line, version, port, ui_port, ui_target, pid, started_at, program, stop_requested, created_at';
   const list = db.prepare<[], NativeRow>(`SELECT ${columns} FROM native_services ORDER BY id`);
   const put = db.prepare(
-    `INSERT OR REPLACE INTO native_services (${columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT OR REPLACE INTO native_services (${columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   const remove = db.prepare<[string]>('DELETE FROM native_services WHERE id = ?');
   return {
@@ -327,6 +336,7 @@ export function createNativeServicesRepo({ db, open }: RepoContext): AppStore['n
         row.version,
         row.port,
         row.uiPort,
+        row.uiTarget,
         row.pid,
         row.startedAt,
         row.program,
@@ -378,6 +388,32 @@ export function createSiteSharesRepo({ db, open }: RepoContext): AppStore['siteS
     remove(id) {
       open();
       remove.run(id);
+    },
+  };
+}
+
+export function createLocalS3KeysRepo({ db, open, now }: RepoContext): AppStore['localS3Keys'] {
+  const get = db.prepare<[], { access_key_id: string; ciphertext: string; backend: string }>(
+    'SELECT access_key_id, ciphertext, backend FROM local_s3_keys WHERE id = 1',
+  );
+  const put = db.prepare<[string, string, string, string]>(
+    `INSERT OR IGNORE INTO local_s3_keys (id, access_key_id, ciphertext, backend, created_at) VALUES (1, ?, ?, ?, ?)`,
+  );
+  const read = (): LocalS3KeysRow | null => {
+    const row = get.get();
+    return row
+      ? { accessKeyId: row.access_key_id, secret: { ciphertext: row.ciphertext, backend: row.backend } }
+      : null;
+  };
+  return {
+    get() {
+      open();
+      return read();
+    },
+    create(row) {
+      open();
+      put.run(row.accessKeyId, row.secret.ciphertext, row.secret.backend, now());
+      return read() ?? row;
     },
   };
 }

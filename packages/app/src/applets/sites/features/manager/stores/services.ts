@@ -1,4 +1,4 @@
-import { toSuiteError, type ServiceKind, type SiteServices } from '@suite/contracts';
+import { toSuiteError, type ServiceEnvLine, type ServiceKind, type SiteServices } from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { shallowRef } from 'vue';
 
@@ -135,7 +135,7 @@ export const useServicesStore = defineStore('sites.manager.services', () => {
   }
 
   /** {brand}'s own compose file with these kinds; resolves the .env lines to show, or null after a failure. */
-  async function add(kinds: ServiceKind[]): Promise<{ key: string; value: string }[] | null> {
+  async function add(kinds: ServiceKind[]): Promise<ServiceEnvLine[] | null> {
     const id = siteId.value;
     if (id === null) return null;
     busy.value = true;

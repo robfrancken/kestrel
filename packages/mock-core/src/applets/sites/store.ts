@@ -7,6 +7,7 @@ import {
   type ProjectEnvironment,
   type Site,
   type SiteBranch,
+  type SiteImage,
   type SiteLogLine,
   type SiteProcess,
   type SiteProcessRuntime,
@@ -48,6 +49,10 @@ export interface SiteRecord {
     { enabled: boolean; preferredPort: number | null; run?: string[]; port?: boolean }
   >;
   branch: SiteBranch | null;
+  /** 2.73.0: an image site's image (images.ts); absent for any other site. */
+  image?: SiteImage | null;
+  /** Whether an image site's container runs: from its health check until the mock's `stopImage` (a reboot). */
+  imageRunning?: boolean;
 }
 
 export interface LogBuffer {
@@ -76,6 +81,8 @@ export interface SitesStore {
     string,
     { kind: string; image: string; ports: { published: number; target: number }[] }[]
   >;
+  /** 2.80.0: main sites whose generated file the user edited, so its web UIs stay published straight from Docker. */
+  readonly editedGenerated: Set<string>;
   /**
    * What a fix task, copyEnvExample or prepareEnv put right, per site (§10.4): 'vendor', 'nodeModules', 'env' and
    * 'appKey'.
@@ -103,6 +110,7 @@ export function sitesOf(mock: MockState): SitesStore {
       approvals: new Set(),
       services: new Map(),
       generated: new Map(),
+      editedGenerated: new Set(),
       fixed: new Map(),
       migrations: new Map(),
       pid: 41_000,
@@ -172,7 +180,8 @@ export function portPicker(mock: MockState): () => number {
 export function mainSiteOf(mock: MockState, projectId: string): SiteRecord | null {
   return (
     [...sitesOf(mock).records.values()]
-      .filter((record) => record.projectId === projectId && record.branch === null)
+      // An image site (2.73.0) runs beside the main site, and is never it.
+      .filter((record) => record.projectId === projectId && record.branch === null && !record.image)
       .sort((a, b) => a.name.localeCompare(b.name))[0] ?? null
   );
 }
@@ -351,14 +360,25 @@ function routedUrl(mock: MockState, record: SiteRecord): string {
   return `${https ? 'https' : 'http'}://${host}${shown}`;
 }
 
+/** The port an image site's container answers on, in the mock. */
+const IMAGE_PORT = 47_100;
+
 /** A site as sites.get returns it. */
 export function siteView(mock: MockState, record: SiteRecord): Site {
   const folder = folderOf(mock, record);
   const php = pickPhp(phpRuntimes(mock), record.phpSetting, folder?.phpConstraint ?? null);
-  const runtime = runtimeOf(mock, record);
-  const served = URL_PROCESSES.map((key) => runtime.processes[key]).find(
-    (process) => process?.state === 'running' && process.port !== null,
-  );
+  // An image site runs its container, never the folder's processes, and only while it runs (the review of #880).
+  const image = record.image ?? null;
+  const runtime: Site['runtime'] = image
+    ? { state: record.imageRunning === true ? 'running' : 'stopped', processes: {} }
+    : runtimeOf(mock, record);
+  const served = image
+    ? record.imageRunning === true
+      ? { port: IMAGE_PORT }
+      : undefined
+    : URL_PROCESSES.map((key) => runtime.processes[key]).find(
+        (process) => process?.state === 'running' && process.port !== null,
+      );
   const usesNode = folder !== null && (folder.kind === 'node' || folder.packageManager !== null);
   const node = nodeRuntimes()[0] ?? null;
   return {
@@ -372,14 +392,15 @@ export function siteView(mock: MockState, record: SiteRecord): Site {
     docroot: folder?.docroot ?? null,
     php: { setting: record.phpSetting, runtime: php.runtime, problem: php.problem },
     node: usesNode ? { runtime: node, problem: node ? null : 'nodeNotFound' } : null,
-    processes: processesOf(mock, record),
+    processes: image ? [] : processesOf(mock, record),
     branch: record.branch ? structuredClone(record.branch) : null,
     url: served ? routedUrl(mock, record) : null,
     directUrl: served ? `http://127.0.0.1:${served.port}` : null,
-    missing: record.branch === null && !folderExists(record.rootPath),
+    missing: record.branch === null && !image && !folderExists(record.rootPath),
     runtime,
     recipe: recipeSummary(mock, record),
     share: phase3Of(mock).shares.get(record.id) ?? null,
+    image: record.image ? structuredClone(record.image) : null,
   };
 }
 

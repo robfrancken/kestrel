@@ -5,11 +5,14 @@ import {
   repoSlug,
   suiteError,
   type BrowserHost,
+  type CompareSide,
+  type Persona,
   type RepoRef,
   type ReviewBrowser,
   type ReviewCapture,
   type ReviewCaptureSummary,
   type ReviewEvidence,
+  type ReviewSession,
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 
@@ -22,8 +25,10 @@ import { liveSession, mockReview, session } from './sessions';
 // The review window in the mock (review Phase 3 plan §3.1): no window opens, but its state does. The page tries three
 // hosts beyond the target, which are blocked until the tester allows them; a capture keeps a 1 × 1 screenshot and a
 // canned console and network (an error, a failed request, and a request the router's capture can join by its id).
-// Only the window that opened a review window drives it, one window per session, BROWSERS_MAX in all and
-// BROWSER_HOSTS_MAX hosts each; plain http never leaves this machine. Nothing here posts anything.
+// Only the window that opened a review window drives it, one window per session, persona and layout, BROWSERS_MAX in
+// all and BROWSER_HOSTS_MAX hosts each; plain http never leaves this machine. Nothing here posts anything. Plan §3.6:
+// a site target lists three personas, and no login command runs (the window opens on the site as it is); side by side,
+// the base site's view sits beside the branch's, and a capture takes both.
 
 interface MockBrowser {
   browser: ReviewBrowser;
@@ -53,6 +58,13 @@ const TRIED: BrowserHost[] = [
   { host: 'fonts.bunny.net', port: 443 },
   { host: 'www.googletagmanager.com', port: 443 },
   { host: 'js.stripe.com', port: 443 },
+];
+
+/** The users a site target's recipe lists in the mock. */
+export const MOCK_PERSONAS: Persona[] = [
+  { id: 'admin', label: 'Admin', detail: 'Every permission' },
+  { id: 'support', label: 'Support', detail: 'Orders and refunds, no settings' },
+  { id: 'customer', label: 'Customer' },
 ];
 
 const repoKey = (repository: RepoRef): string => `${repository.host}/${repoSlug(repository)}`;
@@ -99,44 +111,91 @@ function owned(mock: MockState, browserId: string, origin: OriginPort): MockBrow
 
 const view = (found: MockBrowser): ReviewBrowser => structuredClone(found.browser);
 
+export function listPersonas(mock: MockState, sessionId: string): Persona[] {
+  return liveSession(mock, sessionId).target.kind === 'site' ? structuredClone(MOCK_PERSONAS) : [];
+}
+
 export function openBrowser(
   mock: MockState,
-  sessionId: string,
+  params: { sessionId: string; persona?: string; baseSiteId?: string },
   ctx: Pick<MockContext, 'origin'>,
 ): ReviewBrowser {
-  const s = liveSession(mock, sessionId);
+  const s = liveSession(mock, params.sessionId);
+  const siteUrl = (branch: string) => `http://${branch}.${s.repository.name}.localhost:8180/`;
   const url =
-    s.target.kind === 'url'
-      ? s.target.url
-      : s.target.kind === 'site'
-        ? `http://${s.target.branch}.${s.repository.name}.localhost:8180/`
-        : null;
+    s.target.kind === 'url' ? s.target.url : s.target.kind === 'site' ? siteUrl(s.target.branch) : null;
   if (url === null)
     throw suiteError('INVALID_INPUT', 'Choose where to test first: a site or a URL', {
       data: { reason: 'noTarget' },
     });
   refuseHttpOffMachine(url);
-  // One window per session: opening it again answers the one that is open.
+  const persona =
+    params.persona === undefined ? undefined : MOCK_PERSONAS.find((known) => known.id === params.persona);
+  if (params.persona !== undefined && (s.target.kind !== 'site' || persona === undefined))
+    throw suiteError('INVALID_INPUT', "The site under test doesn't list this persona", {
+      data: { reason: 'noPersona' },
+    });
+  if (params.baseSiteId !== undefined && s.target.kind !== 'site')
+    throw suiteError('INVALID_INPUT', 'Run the base branch as a site first', { data: { reason: 'noBase' } });
+  const baseUrl =
+    s.target.kind === 'site' && params.baseSiteId !== undefined ? siteUrl(`${s.target.branch}-base`) : null;
+  // One window per session, persona and layout: opening it again answers the one that is open.
   const open = [...browsers(mock).open.values()];
-  const existing = open.find((found) => found.browser.sessionId === s.id && found.origin === ctx.origin);
+  const existing = open.find(
+    (found) =>
+      found.browser.sessionId === s.id &&
+      found.browser.persona?.id === persona?.id &&
+      (found.browser.base !== undefined) === (baseUrl !== null) &&
+      found.origin === ctx.origin,
+  );
   if (existing) return view(existing);
   if (open.length >= BROWSERS_MAX) throw tooMany(`${BROWSERS_MAX} review windows open at once`);
   const target = hostOf(url);
+  const base = baseUrl === null ? null : hostOf(baseUrl);
   const remembered = browsers(mock).remembered.get(repoKey(s.repository)) ?? [];
   const browser: ReviewBrowser = {
     id: mock.id(),
     sessionId: s.id,
     url: elided(url),
-    loopback: isLoopbackHost(target.host) ? [`${target.host}:${target.port}`] : [],
+    loopback: [target, ...(base === null ? [] : [base])]
+      .filter((origin) => isLoopbackHost(origin.host))
+      .map((origin) => `${origin.host}:${origin.port}`),
     hosts: isLoopbackHost(target.host) ? [...remembered] : [target, ...remembered],
     blocked: TRIED.filter((tried) => !remembered.some(sameHost(tried))).map((tried, n) => ({
       ...tried,
       count: 3 - n,
     })),
     overlay: false,
+    ...(persona && { persona: { id: persona.id, label: persona.label } }),
+    ...(baseUrl !== null &&
+      params.baseSiteId !== undefined && {
+        base: { siteId: params.baseSiteId, url: elided(baseUrl) },
+      }),
   };
   browsers(mock).open.set(browser.id, { browser, origin: ctx.origin, repository: s.repository });
   return structuredClone(browser);
+}
+
+/** The other view of a side-by-side window goes to the path and query `from`'s view is at, on its own origin. */
+export function syncBrowser(
+  mock: MockState,
+  params: { browserId: string; from: CompareSide },
+  ctx: Pick<MockContext, 'origin' | 'emit'>,
+): void {
+  const found = owned(mock, params.browserId, ctx.origin);
+  const base = found.browser.base;
+  if (base === undefined) throw suiteError('INVALID_INPUT', 'This review window shows one site');
+  const [from, to] = params.from === 'base' ? [base.url, found.browser.url] : [found.browser.url, base.url];
+  const source = new URL(from);
+  const synced = elided(`${new URL(to).origin}${source.pathname}${source.search}`);
+  if (params.from === 'base') found.browser.url = synced;
+  else base.url = synced;
+  ctx.emit('review.browser.changed', {
+    browserId: found.browser.id,
+    reason: 'navigated',
+    url: synced,
+    side: params.from === 'base' ? 'branch' : 'base',
+  });
 }
 
 export function navigateBrowser(
@@ -160,6 +219,7 @@ export function navigateBrowser(
     browserId: found.browser.id,
     reason: 'navigated',
     url: found.browser.url,
+    ...(found.browser.base && { side: 'branch' as const }),
   });
 }
 
@@ -206,6 +266,7 @@ function summaryOf(capture: ReviewCapture): ReviewCaptureSummary {
     sha: capture.sha,
     url: capture.url,
     createdAt: capture.createdAt,
+    ...(capture.side && { side: capture.side }),
     counts: {
       console: entries.length,
       errors: entries.filter((entry) => entry.level === 'error').length,
@@ -215,28 +276,48 @@ function summaryOf(capture: ReviewCapture): ReviewCaptureSummary {
   };
 }
 
+interface Taken {
+  evidence: ReviewEvidence;
+  capture: ReviewCaptureSummary;
+}
+
 export function captureStep(
   mock: MockState,
   params: { browserId: string; stepId: string },
   ctx: Pick<MockContext, 'origin'>,
-): { evidence: ReviewEvidence; capture: ReviewCaptureSummary } {
+): Taken & { base?: Taken } {
   const found = owned(mock, params.browserId, ctx.origin);
   const s = liveSession(mock, found.browser.sessionId);
   const kept = [...mockReview(mock).captures.values()].filter((capture) => capture.sessionId === s.id);
-  if (kept.length >= CAPTURE_LIMITS.perSession)
+  const base = found.browser.base;
+  if (kept.length + (base ? 2 : 1) > CAPTURE_LIMITS.perSession)
     throw suiteError('INVALID_INPUT', `A session keeps at most ${CAPTURE_LIMITS.perSession} captures`, {
       data: { reason: 'tooMany' },
     });
-  const evidence = addEvidence(mock, { sessionId: s.id, stepId: params.stepId, data: TINY_PNG });
+  if (!base) return takeCapture(mock, s, params.stepId, found.browser.url);
+  return {
+    ...takeCapture(mock, s, params.stepId, found.browser.url, 'branch'),
+    base: takeCapture(mock, s, params.stepId, base.url, 'base'),
+  };
+}
+
+function takeCapture(
+  mock: MockState,
+  s: ReviewSession,
+  stepId: string,
+  url: string,
+  side?: CompareSide,
+): Taken {
+  const evidence = addEvidence(mock, { sessionId: s.id, stepId, data: TINY_PNG });
   const at = mock.iso();
-  const origin = found.browser.url.replace(/^(https?:\/\/[^/]+).*$/, '$1');
+  const origin = url.replace(/^(https?:\/\/[^/]+).*$/, '$1');
   const capture: ReviewCapture = {
     id: mock.id(),
     sessionId: s.id,
-    stepId: params.stepId,
+    stepId,
     evidenceId: evidence.id,
     sha: s.testedSha,
-    url: found.browser.url,
+    url,
     console: [
       { level: 'log', text: 'Refunds page ready', source: { url: `${origin}/build/app.js`, line: 12 }, at },
       {
@@ -286,10 +367,12 @@ export function captureStep(
     ],
     dropped: { console: 0, network: 0 },
     createdAt: at,
+    ...(side && { side }),
   };
   mockReview(mock).captures.set(capture.id, capture);
-  // On a branch site, the site's own records of the window's requests: what a finding then keeps (WP 14.14b).
-  if (s.target.kind === 'site' && s.target.siteId !== null)
+  // On a branch site, the site's own records of the window's requests: what a finding then keeps (WP 14.14b). The
+  // base view's requests went to the base site, which keeps its own.
+  if (s.target.kind === 'site' && s.target.siteId !== null && side !== 'base')
     recordReviewVisit(
       mock,
       s.target.siteId,

@@ -8,6 +8,12 @@
 //   rds generate-db-auth-token --hostname=… --port=… --username=… [--region=…] [--profile=…]
 //                                              prints a token with X-Amz-Date now and X-Amz-Expires FAKE_CLOUD_TTL
 //                                              (default 900); FAKE_CLOUD_TOKEN=<value> prints that fixed token instead
+//   redshift get-cluster-credentials-with-iam --cluster-identifier=… [--db-name=…] --output=json [--region=…] [--profile=…]
+//   redshift-serverless get-credentials --workgroup-name=… [--db-name=…] --output=json [--region=…] [--profile=…]
+//                                              (B10) prints the credentials' JSON, a cluster's PascalCase, Serverless'
+//                                              camelCase: DbUser FAKE_CLOUD_DB_USER (default IAM:ada), a random
+//                                              password and an Expiration FAKE_CLOUD_TTL seconds ahead (default 900);
+//                                              FAKE_CLOUD_OUTPUT=<text> prints that instead
 //   configure list-profiles                    FAKE_CLOUD_PROFILES (comma-separated; default default,dev,prod-sso)
 //   configure get region [--profile=…]         FAKE_CLOUD_REGION (default eu-west-1; empty: exit 1, as when unset)
 // Knobs: FAKE_CLOUD_ECHO=1 writes AWS_SECRET_ACCESS_KEY (and the token) to stderr; FAKE_CLOUD_FAIL=<reason> prints the
@@ -181,6 +187,26 @@ function authToken() {
   process.stdout.write(`${token}\n`);
 }
 
+/** Redshift's temporary credentials (B10), as either command answers them. */
+function redshiftCredentials(name, pascal) {
+  onlyFlags([name, 'db-name', 'output', 'region', 'profile'], 2);
+  if (typeof flags[name] !== 'string') usage(`the following arguments are required: --${name}`);
+  failIfAsked(pascal ? 'get-cluster-credentials-with-iam' : 'get-credentials', MESSAGES, 254);
+  region();
+  if (env.FAKE_CLOUD_OUTPUT !== undefined) {
+    process.stdout.write(env.FAKE_CLOUD_OUTPUT);
+    return;
+  }
+  const expires = new Date(Date.now() + Number(env.FAKE_CLOUD_TTL ?? '900') * 1000).toISOString();
+  const user = env.FAKE_CLOUD_DB_USER ?? 'IAM:ada';
+  const password = randomBytes(24).toString('base64');
+  echo(password);
+  const answer = pascal
+    ? { DbUser: user, DbPassword: password, Expiration: expires, NextRefreshTime: expires }
+    : { dbUser: user, dbPassword: password, expiration: expires, nextRefreshTime: expires };
+  process.stdout.write(`${JSON.stringify(answer, null, 4)}\n`);
+}
+
 if (args[0] === '--version') {
   process.stdout.write(
     `aws-cli/${env.FAKE_CLOUD_AWS_VERSION ?? '2.17.43'} Python/3.12.6 Darwin/24.0.0 exe/arm64\n`,
@@ -189,6 +215,10 @@ if (args[0] === '--version') {
   startSession();
 } else if (service === 'rds' && command === 'generate-db-auth-token') {
   authToken();
+} else if (service === 'redshift' && command === 'get-cluster-credentials-with-iam') {
+  redshiftCredentials('cluster-identifier', true);
+} else if (service === 'redshift-serverless' && command === 'get-credentials') {
+  redshiftCredentials('workgroup-name', false);
 } else if (service === 'configure' && command === 'list-profiles') {
   failIfAsked('list-profiles', MESSAGES, 254);
   const profiles = (env.FAKE_CLOUD_PROFILES ?? 'default,dev,prod-sso').split(',').filter(Boolean);

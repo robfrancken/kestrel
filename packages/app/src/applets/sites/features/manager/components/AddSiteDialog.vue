@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { toSuiteError, type SiteDetection } from '@suite/contracts';
-import { Check, Cpu, Database, Folder, Globe, Play, Plus, Terminal, Zap, type LucideIcon } from '@lucide/vue';
+import { Check, Folder, Play } from '@lucide/vue';
 import {
   CommonButton,
   CommonCard,
@@ -10,12 +10,10 @@ import {
   CommonDialogFooter,
   CommonDialogHeader,
   CommonDialogTitle,
-  CommonIconTile,
   CommonInput,
   CommonLabel,
   CommonListCard,
   CommonSpinner,
-  type CommonStatusTone,
   CommonSwitch,
 } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
@@ -84,15 +82,11 @@ const foundCards = computed(() => {
   if (d === null) return [];
   const cards: {
     id: string;
-    icon: LucideIcon;
-    tone: CommonStatusTone;
     title: string;
     detail: string | null;
   }[] = [
     {
       id: 'kind',
-      icon: Globe,
-      tone: 'info',
       title: t(`sites.kind.${d.kind}`),
       detail: d.docroot ? t('sites.add.docroot', { docroot: d.docroot }) : d.packageManager,
     },
@@ -100,24 +94,18 @@ const foundCards = computed(() => {
   if (d.phpConstraint)
     cards.push({
       id: 'php',
-      icon: Cpu,
-      tone: 'info',
       title: t('sites.add.phpFound'),
       detail: d.phpConstraint,
     });
   if (d.vite)
     cards.push({
       id: 'vite',
-      icon: Zap,
-      tone: 'warning',
       title: t('sites.add.viteFound'),
       detail: d.devScript,
     });
   if (d.database)
     cards.push({
       id: 'database',
-      icon: Database,
-      tone: 'warning',
       title: d.database.driver,
       detail: [d.database.host, d.database.port].filter((part) => part !== null).join(':') || null,
     });
@@ -220,7 +208,6 @@ async function submit(andStart: boolean): Promise<void> {
   <CommonDialog :open="open" @update:open="(next: boolean) => !next && close()">
     <CommonDialogContent v-if="open" class="sm:max-w-[760px]" data-testid="sites.add.dialog">
       <CommonDialogHeader class="flex-row items-start gap-3 text-left">
-        <CommonIconTile applet="sites" :size="40"><Plus aria-hidden="true" /></CommonIconTile>
         <div class="grid min-w-0 gap-1">
           <CommonDialogTitle>{{ t('sites.add.title') }}</CommonDialogTitle>
           <CommonDialogDescription>{{ t('sites.add.description') }}</CommonDialogDescription>
@@ -270,9 +257,6 @@ async function submit(andStart: boolean): Promise<void> {
             <ul class="grid gap-2 sm:grid-cols-3" data-testid="sites.add.kind">
               <li v-for="card in foundCards" :key="card.id">
                 <CommonCard class="flex-row items-center gap-3 px-3.5 py-3">
-                  <CommonIconTile :size="32" :tone="card.tone"
-                    ><component :is="card.icon" aria-hidden="true"
-                  /></CommonIconTile>
                   <span class="grid min-w-0 flex-1">
                     <span class="text-text truncate text-sm font-medium">{{ card.title }}</span>
                     <span v-if="card.detail" class="text-text-3 truncate text-xs">{{ card.detail }}</span>
@@ -317,7 +301,6 @@ async function submit(andStart: boolean): Promise<void> {
                 :key="process.key"
                 class="flex min-w-0 items-center gap-3 py-2"
               >
-                <CommonIconTile :size="30" tone="neutral"><Terminal aria-hidden="true" /></CommonIconTile>
                 <CommonLabel :for="`sites-add-process-${process.key}`" class="w-24 shrink-0 truncate">{{
                   process.key
                 }}</CommonLabel>

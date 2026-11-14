@@ -11,29 +11,37 @@ import {
   type ProvisionContext,
   type ProvisionPlan,
   type ProvisionProfile,
+  type Server,
   type ServerBackup,
   type ServerManagedState,
   type ServerProbe,
 } from '@suite/contracts';
+import type { SshSession } from '@suite/ssh';
 
 import { releaseGates } from '#core/gates';
 import { runtimeInternals } from '#core/runtime/internals';
 import { onLifecycle } from '#core/runtime/lifecycle';
 import { registerEnvironmentTargets } from '#core/servers/environment-targets';
+import { registerServerChanges } from '#core/servers/changes';
+import { MONITOR_CHANNEL_KEYS } from '#core/servers/monitor-watch';
+import { registerServerApps } from '#core/servers/server-apps';
 import { probeServer } from '#core/servers/probe';
+import { bashCommand, withSignal } from '#core/servers/remote';
 import type { CoreServices, EventBus, OriginPort } from '#core/services';
+import type { StoredSecret } from '#core/store/types';
+import { writeChosenStream } from '#core/util/chosen-file';
 import { createServerAudits, type ServerAudits } from './audit/audit';
 import { deployBackend, deployer, type DeployBackend } from './backend';
 import { liveReleaseOf } from './active';
 import { createDeployCi, type DeployCi } from './ci/ci';
-import { listBackups } from './changes/areas/backup-read';
+import { DUMP_MISSING_EXIT, dumpReadScript, listBackups } from './changes/areas/backup-read';
 import { createServerChanges, type ServerChanges } from './changes/plan';
 import { createDeployEnv, environmentTarget, type DeployEnv } from './env';
 import { createDeployHeartbeats, type DeployHeartbeats } from './heartbeats';
 import { inspectTarget, lockView } from './inspect';
 import { createServerJobs, type ServerJobs } from './jobs/jobs';
 import { createJobRunner } from './jobs/protocol';
-import { requireRoot } from './jobs/privilege';
+import { requireRoot, type RootPrivilege } from './jobs/privilege';
 import { createJobRecorder } from './jobs/records';
 import { pendingCommits } from './pending';
 import { createProvisionCheck } from './provision/check';
@@ -41,6 +49,7 @@ import { createProvisionPlanner } from './provision/plan';
 import { createProvisionRuns, type ProvisionRuns } from './provision/run';
 import { readRecipe, saveRecipe, suggestRecipe } from './recipe';
 import { approveRecipe, recipeUse, renderedApproval } from './recipe-approval';
+import { serverApps } from './server-apps';
 import { refusal } from './refusals';
 import { createDeployRepoKeys, type DeployRepoKeys } from './repo-key';
 import type { ServerDeployState } from './runner/types';
@@ -107,6 +116,17 @@ export interface DeployService {
   /** Backup timers (deploy Phase 4 plan §3.4): their change sets are `changes`'; NOT_FOUND for a Server not saved. */
   backups: {
     list(serverId: string, origin: OriginPort, signal: AbortSignal): Promise<{ backups: ServerBackup[] }>;
+    /**
+     * A dump copied as it is to `file` (WP 15.28), a path the handler's grant check resolved: root reads it on the
+     * Server, and it streams into the file, which takes its name only once the read ended well. NOT_FOUND
+     * `backupDumpMissing` when the dump isn't there.
+     */
+    download(
+      serverId: string,
+      dump: { slug: string; name: string; beforeRestore: boolean; file: string },
+      origin: OriginPort,
+      signal: AbortSignal,
+    ): Promise<{ bytes: number }>;
   };
   /** Heartbeats (deploy Phase 4 plan §3.5): their URLs, write-only, and the list; their change sets are `changes`'. */
   heartbeats: Pick<DeployHeartbeats, 'list' | 'setUrl'>;
@@ -139,6 +159,32 @@ const services = new WeakMap<CoreServices, DeployService>();
 registerEnvironmentTargets((core, query) => {
   const { projects, protection } = runtimeInternals(core);
   return environmentTarget({ store: core.store, projects, protection }, query);
+});
+
+// Monitor applet design §3: deploy says which apps a Server runs, for any core, whether or not its deploy service has
+// started.
+registerServerApps((core, serverId) => {
+  const { projects, protection, servers } = runtimeInternals(core);
+  return serverApps(
+    { store: core.store, projects, protection, runner: deployBackend(servers).runner },
+    serverId,
+  );
+});
+
+// Monitor applet design §4.9: deploy's engine plans, applies and follows a server's upkeep for the monitor applet, for
+// any core.
+registerServerChanges((core) => {
+  const { changes, jobs } = deployService(core);
+  return {
+    async plan(serverId, request, origin, signal) {
+      const { changeSet, detail } = await changes.planDetailed(serverId, request, origin, signal);
+      if (detail === null) throw new Error(`The ${request.area} area says nothing of its plan`);
+      return { changeSet, detail };
+    },
+    apply: (changeSetId, hash, origin, signal) => changes.apply(changeSetId, hash, origin, signal),
+    onJobEnd: (jobId, listener) => jobs.onEnd(jobId, listener),
+    cancelReboot: (serverId, origin, signal) => changes.cancelReboot(serverId, origin, signal),
+  };
 });
 
 export function deployService(core: CoreServices): DeployService {
@@ -226,10 +272,12 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
     open: (serverId, origin, signal, login) => backend.open(serverId, origin, signal, login),
     runner: createJobRunner(),
   });
+  const decrypt = async ({ ciphertext }: StoredSecret) =>
+    (await core.main.main.secrets.decrypt({ ciphertext })).plaintext;
   const heartbeats = createDeployHeartbeats({
     store: core.store,
     encrypt: (plaintext) => core.secrets.encrypt(plaintext),
-    decrypt: async ({ ciphertext }) => (await core.main.main.secrets.decrypt({ ciphertext })).plaintext,
+    decrypt,
     open: (serverId, origin, signal) => backend.open(serverId, origin, signal),
   });
   const changes = createServerChanges({
@@ -238,7 +286,14 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
     protection,
     jobs,
     open: (serverId, origin, signal) => backend.open(serverId, origin, signal),
-    secret: (serverId, key) => heartbeats.secret(serverId, key),
+    // The monitor watcher's channels (monitor applet design §4.10) are the Server's secrets too: read only to render
+    // the file its job writes.
+    secret: (serverId, key) => {
+      if (key !== MONITOR_CHANNEL_KEYS.webhook && key !== MONITOR_CHANNEL_KEYS.email)
+        return heartbeats.secret(serverId, key);
+      const stored = core.store.serverSecrets.get(serverId, key);
+      return stored === null ? Promise.resolve(null) : decrypt(stored);
+    },
     keep: (serverId, key, value) => heartbeats.keep(serverId, key, value),
     by: deployer(),
     recipeApproval: async (projectId, environmentKey, rendered) =>
@@ -322,6 +377,27 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
     const { session, state } = await readServer(params, origin, signal);
     await session.close();
     return { target, state };
+  }
+
+  /**
+   * `use` over a session to a saved Server as root (`sudoRequired` before anything is read, as a change set's plan),
+   * closed after: NOT_FOUND for a Server that isn't saved. A backup's dumps are root's alone (0700).
+   */
+  async function asRootOn<T>(
+    serverId: string,
+    origin: OriginPort,
+    signal: AbortSignal,
+    use: (session: SshSession, root: RootPrivilege, server: Server) => Promise<T>,
+  ): Promise<T> {
+    const server = core.store.servers.get(serverId);
+    if (!server) throw suiteError('NOT_FOUND', `Server ${serverId} not found`);
+    const session = await backend.open(serverId, origin, signal);
+    try {
+      const { privilege } = await probeServer(session, signal);
+      return await use(session, requireRoot(privilege, server.user), server);
+    } finally {
+      await session.close();
+    }
   }
 
   return {
@@ -458,18 +534,31 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
     },
 
     backups: {
-      async list(serverId, origin, signal) {
-        const server = core.store.servers.get(serverId);
-        if (!server) throw suiteError('NOT_FOUND', `Server ${serverId} not found`);
-        const session = await backend.open(serverId, origin, signal);
-        try {
-          // Root reads the dumps' folders (0700): `sudoRequired` before anything is read, as a change set's plan.
-          const { privilege } = await probeServer(session, signal);
-          return { backups: await listBackups(session, requireRoot(privilege, server.user), signal) };
-        } finally {
-          await session.close();
-        }
-      },
+      list: (serverId, origin, signal) =>
+        asRootOn(serverId, origin, signal, async (session, root) => ({
+          backups: await listBackups(session, root, signal),
+        })),
+
+      download: (serverId, { slug, name, beforeRestore, file }, origin, signal) =>
+        asRootOn(serverId, origin, signal, async (session, root, server) => {
+          const remote = await session.spawn(
+            bashCommand(dumpReadScript(root, slug, name, beforeRestore)),
+            withSignal(signal),
+          );
+          remote.stdin.end();
+          remote.stderr.resume();
+          const bytes = await writeChosenStream(file, remote.stdout, {
+            extensions: ['.gz'],
+            what: 'the dump',
+            ended: async () => {
+              const { code } = await remote.exited;
+              if (code === DUMP_MISSING_EXIT)
+                throw refusal('NOT_FOUND', 'backupDumpMissing', `${name} isn’t on ${server.name} any more`);
+              if (code !== 0) throw suiteError('TOOL_FAILED', `Could not read ${name} on ${server.name}.`);
+            },
+          });
+          return { bytes };
+        }),
     },
 
     // Never `secret`: a URL goes only to the change-set engine.
@@ -489,6 +578,7 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
       store: core.store,
       protection,
       open: openServer,
+      openHop: (serverId, hop, origin, signal) => backend.openHop(serverId, hop, origin, signal),
       copySecret: async (secret, signal) => (await core.main.main.copySecret({ secret }, { signal })).copied,
       timeline: internals.timeline,
       logger: core.logger,

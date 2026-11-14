@@ -1,0 +1,47 @@
+[
+  {
+    "at": "2026-11-14T10:00:00.001Z",
+    "approx": false,
+    "level": 3,
+    "message": "WARNING Memory overcommit must be enabled! Without it, a background save or replication may fail under low memory condition.",
+    "detail": null,
+    "unit": null,
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:00:00.001Z",
+    "approx": false,
+    "level": 2,
+    "message": "oO0OoO0OoO0Oo Redis is starting oO0OoO0OoO0Oo",
+    "detail": null,
+    "unit": null,
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:00:00.010Z",
+    "approx": false,
+    "level": 2,
+    "message": "Running mode=standalone, port=6379.",
+    "detail": null,
+    "unit": null,
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:00:00.011Z",
+    "approx": false,
+    "level": 2,
+    "message": "Ready to accept connections tcp",
+    "detail": null,
+    "unit": null,
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:05:00.000Z",
+    "approx": false,
+    "level": 3,
+    "message": "Error saving DB on disk: No space left on device",
+    "detail": null,
+    "unit": null,
+    "fingerprint": null
+  }
+]

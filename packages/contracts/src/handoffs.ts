@@ -3,9 +3,12 @@ import { z } from 'zod';
 import { FINDING_ID_PATTERN } from './applets/review/findings';
 import { GitRefNameSchema, GitShaSchema } from './applets/review/repos';
 import { BranchNameSchema, BranchPullRequestSchema } from './applets/sites/branches';
+import { SiteImageDigestSchema, SiteImageReferenceSchema } from './oci-image';
 import { SITE_VIEW_TABS } from './applets/sites/sites';
 import { DeployRefSchema } from './applets/deploy/recipe';
+import { ProvisionModuleIdSchema } from './applets/deploy/provision';
 import { DeployIdSchema } from './applets/deploy/runs';
+import { MONITOR_SERVER_TABS, MonitorIdSchema } from './applets/monitor/servers';
 import { EnvironmentKeySchema } from './projects';
 import { ObjectRefSchema } from './objects';
 import { SafetyReasonSchema } from './safety';
@@ -156,11 +159,12 @@ const ENTRIES: readonly HandoffSpec[] = [
     payload: z.strictObject({ requestId: id }),
   }),
   // A pull request's URL, or its number as text with the envelope's projectId (parsePullText). Opens the pull
-  // request's panel; it starts no session and no run (review design §3.9).
+  // request's panel; it starts no session and no run (review design §3.9). 2.74.0: `target: 'image'` (a link for
+  // designers) offers Run image first, for the image CI built from the head; it still starts nothing.
   handoff('review.testPullRequest', {
     workflows: [7],
     link: true,
-    payload: z.strictObject({ pr: z.string().min(1).max(2048) }),
+    payload: z.strictObject({ pr: z.string().min(1).max(2048), target: z.literal('image').optional() }),
   }),
   // Opens the Run branch dialog with its plan; the user presses Run (local sites design §9). A pull request's run
   // carries its ref (refs/pull/<n>/head) and the pull request, so the plan can warn about a fork (review design §3.4).
@@ -170,6 +174,17 @@ const ENTRIES: readonly HandoffSpec[] = [
     payload: z.strictObject({
       branch: BranchNameSchema,
       remoteRef: BranchNameSchema.optional(),
+      pullRequest: BranchPullRequestSchema.optional(),
+    }),
+  }),
+  // 2.73.0: opens the Run image dialog with its plan for a pull request's image, by digest only (images.ts); the user
+  // presses Run. The envelope's projectId is the Project it runs in. Nothing runs on arrival.
+  handoff('sites.runImage', {
+    workflows: [7],
+    link: true,
+    payload: z.strictObject({
+      reference: SiteImageReferenceSchema,
+      digest: SiteImageDigestSchema,
       pullRequest: BranchPullRequestSchema.optional(),
     }),
   }),
@@ -259,6 +274,8 @@ const ENTRIES: readonly HandoffSpec[] = [
   }),
   // Deploy Phase 2 plan §3.8: opens the Server page, at a job when given (job notifications link here). It reads the
   // job, it never acts on it. Deploy Phase 3 plan §3.3: or at a provisioning run, which it never continues by itself.
+  // Monitor applet design §4.14 (2.58.0): `fix` opens the Provision tab with that module's fields set, as the audit's
+  // Fix does; it applies nothing.
   handoff('deploy.openServer', {
     workflows: [],
     link: true,
@@ -266,6 +283,7 @@ const ENTRIES: readonly HandoffSpec[] = [
       serverId: id,
       jobId: DeployIdSchema.optional(),
       provisionId: DeployIdSchema.optional(),
+      fix: ProvisionModuleIdSchema.optional(),
     }),
   }),
   // Deploy Phase 4 plan §3.1.2 (2.36.0): opens the deploy's smoke checks with their Run button, and runs nothing on
@@ -310,6 +328,60 @@ const ENTRIES: readonly HandoffSpec[] = [
   // §5.3's environmentKey is the envelope's.
   handoff('sites.compareEnvironment', {
     workflows: [12],
+    link: true,
+    payload: z.strictObject({}),
+  }),
+  // Server observability (2.64.0): a database service the monitor finds on a server opens {applet.database}'s Server
+  // activity on the connection linked to the same Project environment; with none, the new-connection form opens,
+  // empty. Neither runs anything on arrival: the monitor never runs SQL.
+  handoff('database.openServerActivity', {
+    workflows: [],
+    link: true,
+    target: connectionTarget,
+    payload: z.strictObject({}),
+  }),
+  handoff('database.newConnection', {
+    workflows: [],
+    link: true,
+    payload: z.strictObject({}),
+  }),
+  // B7 (2.72.0; WP 13.23): {applet.database}'s connection form, filled from the site's `.env` (connections.fromEnv),
+  // from a site's page or its Project environment's. It never saves on arrival, and isn't a link: it reads a local file.
+  handoff('database.connectionFromEnv', {
+    workflows: [],
+    link: false,
+    target: siteTarget,
+    payload: z.strictObject({}),
+  }),
+  // Monitor applet design §4.13 (2.58.0): a watched server's page at a tab, an alert (notifications link here) and an
+  // error group. None of them acts on arrival: a check, a snooze or a status change waits for the user.
+  handoff('monitor.openServer', {
+    workflows: [],
+    link: true,
+    payload: z.strictObject({
+      serverId: MonitorIdSchema,
+      tab: z.enum(MONITOR_SERVER_TABS).optional(),
+    }),
+  }),
+  handoff('monitor.openAlert', {
+    workflows: [],
+    link: true,
+    payload: z.strictObject({ alertId: MonitorIdSchema }),
+  }),
+  handoff('monitor.openErrorGroup', {
+    workflows: [],
+    link: true,
+    payload: z.strictObject({ groupId: MonitorIdSchema }),
+  }),
+  // Monitor applet design §4.13 Phase 2 (2.59.0): a vulnerability finding, and the envelope's Project's dependencies.
+  // Neither acts on arrival.
+  handoff('monitor.openVulnerability', {
+    workflows: [],
+    link: true,
+    payload: z.strictObject({ findingId: MonitorIdSchema }),
+  }),
+  handoff('monitor.openDependencies', {
+    workflows: [],
     link: true,
     payload: z.strictObject({}),
   }),

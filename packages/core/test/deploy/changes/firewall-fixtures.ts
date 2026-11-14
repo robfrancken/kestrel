@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import type { FirewallRule } from '@suite/contracts';
 import type { SshExecResult, SshSession } from '@suite/ssh';
 
-import { FIREWALL_READ_HEADER } from '#core/applets/deploy/changes/areas/firewall';
+import { FIREWALL_READ_HEADER } from '#core/servers/firewall-read';
 import { READ_HEADER } from '#core/applets/deploy/changes/read';
 import { PROBE_HEADER } from '#core/servers/probe';
 

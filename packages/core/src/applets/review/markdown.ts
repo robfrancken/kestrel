@@ -101,6 +101,9 @@ export const quiet = (text: string): string =>
 const prose = (text: string): string => text.replace(/</g, '&lt;').trim();
 
 const stepTitle = (step: ReviewStep): string => {
+  // Phase 3 plan §3.2.4: a suggested title came from AI, from the pull request's own text, so it mentions and links
+  // nothing.
+  if (step.suggested) return `${quiet(inline(step.title))} · *Added by the tester (suggested)*`;
   if (step.addedByTester) return `${inline(step.title)} · *Added by the tester*`;
   const title = quiet(inline(step.title));
   return step.fromPullRequest ? `${title} · *From the pull request*` : title;
@@ -163,6 +166,10 @@ function source(session: ReviewSession): string {
 /** A target URL as posted: without its query or fragment, which may hold a token or a customer's data. */
 const postedUrl = (url: string): string => url.replace(/[?#][\s\S]*$/, '');
 
+/** An image as posted text names it (2.74.0): its reference and the digest's first 12 hex, which are enough to tell it. */
+export const imageName = (image: { reference: string; digest: string }): string =>
+  `${image.reference}@${image.digest.slice(0, 19)}…`;
+
 /** Who tested, on what and where. */
 function testedBy(session: ReviewSession, login: string): string {
   const { os, browser } = session.environment;
@@ -173,8 +180,20 @@ function testedBy(session: ReviewSession, login: string): string {
       ? `, at ${inline(postedUrl(target.url))}`
       : target.kind === 'site'
         ? `, on its local branch site ${inline(target.branch)}`
-        : '';
+        : target.kind === 'image'
+          ? `, on the image ${inline(imageName(target))} built from ${inline(shortSha(session.testedSha))}`
+          : '';
   return `Tested by @${inline(login)} on ${where}${at}`;
+}
+
+/**
+ * Phase 3 plan §3.6: "Tested as Admin (persona)", or "Tested as Admin, Customer (personas)"; '' for none. The labels
+ * are the project file's, so they mention and link nothing.
+ */
+export function testedAsLine(personas: readonly string[]): string {
+  if (personas.length === 0) return '';
+  const labels = personas.map((label) => quiet(inline(label))).join(', ');
+  return `Tested as ${labels} (${personas.length === 1 ? 'persona' : 'personas'})`;
 }
 
 /** The status's description: the tally, then `· base <ref>` when it fits, which the gate reads in token mode. */
@@ -314,6 +333,8 @@ export interface SignOffInput {
   summary: string;
   /** The tester's earlier sign-offs on this pull request, newest first. */
   history: readonly Pick<ReviewSubmission, 'verdict' | 'sha' | 'at'>[];
+  /** Phase 3 plan §3.6: the labels of the personas the session's review windows signed in as. */
+  personas?: readonly string[];
 }
 
 /** Exactly what a sign-off posts: the review, the check run or status, and the summary comment. */
@@ -326,6 +347,7 @@ export function signOffText({
   verdict,
   summary,
   history,
+  personas = [],
 }: SignOffInput): ReviewPostedText {
   const posts = VERDICT_POSTS[verdict];
   const counts = stepCounts(session.steps);
@@ -336,7 +358,8 @@ export function signOffText({
     .filter(Boolean)
     .join('\n');
   const origin = [source(session), baseLine(session), modeLine(session, leftOut)].filter(Boolean).join('\n');
-  const footer = `${origin}\n\n${testedBy(session, account.login)}`;
+  const tester = [testedBy(session, account.login), testedAsLine(personas)].filter(Boolean).join('\n');
+  const footer = `${origin}\n\n${tester}`;
 
   const problems = session.steps
     .filter((step) => step.result === 'fail' || step.result === 'blocked')
@@ -373,7 +396,7 @@ export function signOffText({
       summary: fitted(
         [updatedLine(session), origin].filter(Boolean).join('\n'),
         rows,
-        `${testedBy(session, account.login)}\n\nTo test again, start a new session in ${brand.name}: this check isn't re-run from GitHub.\n${checkMarker(session.baseRef, session.testedSha)}`,
+        `${tester}\n\nTo test again, start a new session in ${brand.name}: this check isn't re-run from GitHub.\n${checkMarker(session.baseRef, session.testedSha)}`,
         TABLE_HEAD,
       ),
     };
@@ -388,10 +411,7 @@ export function signOffText({
     body: fitted(
       [`${SUMMARY_COMMENT_MARKER}\n${heading}`, summaryText, origin].filter(Boolean).join('\n\n'),
       rows,
-      [
-        testedBy(session, account.login),
-        ...(earlier.length > 0 ? [`**Earlier sign-offs**\n${earlier.join('\n')}`] : []),
-      ].join('\n\n'),
+      [tester, ...(earlier.length > 0 ? [`**Earlier sign-offs**\n${earlier.join('\n')}`] : [])].join('\n\n'),
       TABLE_HEAD,
     ),
   };

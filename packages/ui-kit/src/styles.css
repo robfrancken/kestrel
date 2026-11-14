@@ -75,13 +75,6 @@
   --warning-inverse: color-mix(in srgb, var(--warning) 50%, var(--primary-foreground));
   --shadow: #0a0a0c1f;
 
-  /* Applet accents (UI design pass, principle 8): only for an applet's icon tiles, its charts and its selected icon. */
-  --applet-database: #4f46e5;
-  --applet-code: #7c3aed;
-  --applet-sites: #0d9488;
-  --applet-review: #0284c7;
-  --applet-deploy: #c026d3;
-
   /* Environment colours and cues (§3 item 5): badges draw -foreground on the colour; pills, washes, outlines. */
   --env-local: #71717a;
   --env-local-foreground: #ffffff;
@@ -207,7 +200,7 @@
   --destructive: #fca5a5;
   --border: #ffffff14;
   --input: #ffffff1f;
-  --ring: #8b8b91;
+  --ring: #8f8f95;
   --chart-1: #a9c9f5;
   --chart-2: #9fdfbe;
   --chart-3: #e9c27f;
@@ -220,10 +213,10 @@
   --sidebar-accent: #1e1e21;
   --sidebar-accent-foreground: #ededee;
   --sidebar-border: #ffffff14;
-  --sidebar-ring: #8b8b91;
+  --sidebar-ring: #8f8f95;
   --warning: #fde047;
   --success: #86efac;
-  --text-3: #8b8b91;
+  --text-3: #8f8f95;
   --line-faint: #ffffff0b;
   --accent-strong: #f4f4f5;
   --accent-soft: #ffffff14;
@@ -237,13 +230,6 @@
   --neutral-soft: #a1a1aa24;
   --info-soft: color-mix(in srgb, var(--chart-1) 12%, transparent);
   --shadow: #00000099;
-
-  /* Applet accents (UI design pass, principle 8), lifted for the dark surface. */
-  --applet-database: #818cf8;
-  --applet-code: #a78bfa;
-  --applet-sites: #2dd4bf;
-  --applet-review: #38bdf8;
-  --applet-deploy: #e879f9;
 
   /* Environment colours and cues (§3 item 5): badges draw -foreground on the colour; pills, washes, outlines. */
   --env-local: #a1a1aa;
@@ -290,7 +276,7 @@
   --editor-keyword: #d4d4d8;
   --editor-string: #9fdfbe;
   --editor-number: #e9c27f;
-  --editor-comment: #8b8b91;
+  --editor-comment: #8f8f95;
   --editor-operator: #a3a3a8;
   --editor-function: #a9c9f5;
   --editor-current-statement: #1e1e21;
@@ -361,11 +347,6 @@
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
   --color-warning-inverse: var(--warning-inverse);
-  --color-applet-database: var(--applet-database);
-  --color-applet-code: var(--applet-code);
-  --color-applet-sites: var(--applet-sites);
-  --color-applet-review: var(--applet-review);
-  --color-applet-deploy: var(--applet-deploy);
   --color-shadow: var(--shadow);
   /*
    * The ladder's rungs (design-language design §2.2) that live on a shadcn token (THEME_LADDER), so bg-frame,

@@ -16,8 +16,10 @@ import { useSettingText } from '#app/features/settings/composables/search';
 import { useSetting } from '#app/features/settings/composables/setting';
 import CardChoiceControl from './CardChoiceControl.vue';
 import EditorCommandControl from './EditorCommandControl.vue';
+import PhpBinaryControl from './PhpBinaryControl.vue';
 import SegmentedControl from './SegmentedControl.vue';
 import SettingControl from './SettingControl.vue';
+import ToolPathControl from './ToolPathControl.vue';
 
 // One setting (WP 2.7 item 2, acceptance criterion 2; UI design pass §2): its label and one sentence of help on the
 // left, its schema-driven control and a quiet "Reset to default" on the right, and an inline error under the row. A
@@ -33,10 +35,19 @@ const base = `settings.setting.${props.settingKey}`;
 const label = computed(() => text.label(props.settingKey));
 const description = computed(() => text.description(props.settingKey));
 const details = computed(() => text.details(props.settingKey));
-/** Settings v2's visual pickers, in place of the schema's control (board SetGeneral: "Your code editor"). */
+/**
+ * Settings v2's visual pickers, in place of the schema's control (board SetGeneral: "Your code editor"), a cloud
+ * tool's path with Choose… and Detect, and {applet.code}'s PHP with the PHPs found (B9).
+ */
 const PICKERS: Partial<Record<SettingKey, Component>> = {
   'shell.editorCommand': EditorCommandControl,
   'review.mode': CardChoiceControl,
+  'connections.awsCliPath': ToolPathControl,
+  'connections.ssmPluginPath': ToolPathControl,
+  'connections.kubectlPath': ToolPathControl,
+  'connections.azCliPath': ToolPathControl,
+  'connections.cloudSqlProxyPath': ToolPathControl,
+  'code.phpBinary': PhpBinaryControl,
 };
 /** Settings v2's controls for a choice of two or three, beside the label (boards SetAppearance and on). */
 const INLINE: Partial<Record<SettingKey, Component>> = {

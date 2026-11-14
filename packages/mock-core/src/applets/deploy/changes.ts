@@ -3,9 +3,6 @@ import {
   PREVIEW_TTL_MS,
   suiteError,
   type ApprovalContext,
-  type DeployRungInfo,
-  type PreviewRequiredData,
-  type RiskClass,
   type Server,
   type ServerChangeRequest,
   type ServerChangeSet,
@@ -14,9 +11,10 @@ import {
 import type { OriginPort } from '@suite/rpc';
 
 import { sha256Hex } from '#mock-core/runtime/hash';
-import { effective, registerPreview, requireApproval } from '#mock-core/runtime/protection';
+import { registerPreview, requireApproval, rungFor, stalePreview } from '#mock-core/runtime/protection';
 import type { MockState } from '#mock-core/runtime/state';
 import { planFirewall } from './areas-firewall';
+import { planMonitorAccess } from './areas-monitor-access';
 import { planBackup, planHeartbeat } from './areas-timers';
 import { planProvisionStep } from './areas-provision';
 import { planPhp, planService } from './areas-packages';
@@ -59,9 +57,18 @@ function planArea(
     case 'provision':
       return planProvisionStep(mock, server, machine, request);
     case 'backup':
-      return planBackup(mock, server.id, machine, request);
+      return planBackup(mock, server, machine, request);
     case 'heartbeat':
       return planHeartbeat(mock, server.id, machine, request);
+    case 'monitorAccess':
+      return planMonitorAccess(mock, server, machine, request);
+    // Monitor applet design §4.9–§4.10 (2.61.0): the core's engine plans a server's upkeep (WP 16.18) and WP 16.20
+    // the watcher; in the mock, the monitor mock plans its own, and deploy.changes.plan doesn't.
+    case 'updates':
+    case 'reboot':
+    case 'restart':
+    case 'monitorWatcher':
+      throw suiteError('UNSUPPORTED', `Changes to ${request.area} aren't in this mock`);
   }
 }
 
@@ -69,12 +76,6 @@ const contextOf = (server: Server, request: ServerChangeRequest): ApprovalContex
   'projectId' in request
     ? { projectId: request.projectId, environmentKey: request.environmentKey }
     : { tag: server.environment, name: server.name };
-
-export function rungFor(mock: MockState, context: ApprovalContext, riskClass: RiskClass): DeployRungInfo {
-  const { policy } = effective(mock, context);
-  const source = policy.sources[riskClass];
-  return { rung: policy.rungs[riskClass], source, team: source === 'team' ? policy.team : null };
-}
 
 /** Facts only: `site apply · shop-staging · 2 files, 6 commands`. */
 function summaryOf(changeSet: Pick<ServerChangeSet, 'request' | 'serverName' | 'operations'>): string {
@@ -170,19 +171,9 @@ const register = (mock: MockState, changeSet: ServerChangeSet): void => {
   });
 };
 
-export const stale = (riskClass: RiskClass, target: string, reason: PreviewRequiredData['reason']) =>
-  suiteError(
-    'PREVIEW_REQUIRED',
-    reason === 'missing'
-      ? 'Review the changes first'
-      : reason === 'expired'
-        ? 'The changes are older than 15 minutes'
-        : 'The changes differ from the ones you saw',
-    {
-      hint: 'Review the changes again, then apply them.',
-      data: { riskClass, target, reason } satisfies PreviewRequiredData,
-    },
-  );
+// Shared with the monitor applet's plans (2.61.0): the rung a change walks, and PREVIEW_REQUIRED for a stale one.
+export { rungFor };
+export const stale = stalePreview;
 
 /** deploy.changes.apply: the change set the user saw (`hash`), on its rung, then a job; each change set applies once. */
 export async function applyChange(

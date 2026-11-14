@@ -45,6 +45,14 @@ export interface CaptureRequest {
   requestId: string | null; // the router's X-Request-Id on the response, when it sent one
 }
 
+/**
+ * Review Phase 3 plan §3.6 (2.65.0): the two views of a side-by-side window. `branch` is the session's target, `base`
+ * the base branch run as its own site (`pr-<n>-base`). Each view has its own partition.
+ */
+export const COMPARE_SIDES = ['base', 'branch'] as const;
+export type CompareSide = (typeof COMPARE_SIDES)[number];
+export const CompareSideSchema = z.enum(COMPARE_SIDES);
+
 export interface ReviewCapture {
   id: string;
   sessionId: string;
@@ -56,6 +64,7 @@ export interface ReviewCapture {
   network: CaptureRequest[];
   dropped: { console: number; network: number };
   createdAt: string;
+  side?: CompareSide; // 2.65.0: which view of a side-by-side window; absent for a window with one view
 }
 
 /** A capture without its entries, for lists. */
@@ -68,6 +77,7 @@ export interface ReviewCaptureSummary {
   url: string;
   counts: { console: number; errors: number; requests: number; failed: number };
   createdAt: string;
+  side?: CompareSide;
 }
 
 const count = z.number().int().nonnegative();
@@ -109,6 +119,7 @@ export const ReviewCaptureSchema = z.object({
   network: z.array(CaptureRequestSchema).max(CAPTURE_LIMITS.requests),
   dropped,
   createdAt: z.string(),
+  side: CompareSideSchema.optional(),
 });
 
 export const ReviewCaptureSummarySchema = z.object({
@@ -120,6 +131,7 @@ export const ReviewCaptureSummarySchema = z.object({
   url,
   counts: z.object({ console: count, errors: count, requests: count, failed: count }),
   createdAt: z.string(),
+  side: CompareSideSchema.optional(),
 });
 
 /** What main's capture answers (main.reviewWindow.capture): its buffers, before the core redacts and caps them. */

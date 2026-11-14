@@ -1,7 +1,8 @@
 import type { FirewallRule } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { checkGuard, parseSshConnection, sameFrom } from '#core/applets/deploy/changes/guard';
+import { checkGuard } from '#core/applets/deploy/changes/guard';
+import { parseSshConnection, sameFrom } from '#core/servers/addresses';
 
 // The firewall's lockout guard (deploy Phase 2 plan §3.5, review focus 2): before a firewall change set exists, the
 // rules it leaves must let this machine's SSH session through, from the address and to the port in $SSH_CONNECTION.

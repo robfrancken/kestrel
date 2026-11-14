@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { SERVICE_KINDS, type ServiceKind } from '@suite/contracts';
+import { SERVICE_KINDS, type ServiceEnvLine, type ServiceKind } from '@suite/contracts';
 import { Copy } from '@lucide/vue';
 import {
   CommonButton,
@@ -15,8 +15,7 @@ import {
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useShell } from '#app/shell/use-shell';
-import { envText } from '../composables/services';
+import { copyEnvLines } from '../composables/copy-env';
 import { useNativeStore } from '../stores/native';
 import { useServicesStore } from '../stores/services';
 
@@ -25,7 +24,6 @@ import { useServicesStore } from '../stores/services';
 // never writes the user's .env. Or the native services instead, shared by every site with no container (plan §3.3).
 const open = defineModel<boolean>('open', { required: true });
 const { t } = useI18n();
-const ctx = useShell();
 const store = useServicesStore();
 const native = useNativeStore();
 
@@ -35,7 +33,7 @@ function useNative(): void {
 }
 
 const kinds = shallowRef<ServiceKind[]>([]);
-const env = shallowRef<{ key: string; value: string }[] | null>(null);
+const env = shallowRef<ServiceEnvLine[] | null>(null);
 watch(open, (now) => {
   if (!now) return;
   kinds.value = [];
@@ -61,10 +59,8 @@ async function submit(): Promise<void> {
   if (lines !== null) env.value = lines;
 }
 
-async function copy(): Promise<void> {
-  if (env.value === null) return;
-  await ctx.platform.clipboard.writeText(envText(env.value));
-  ctx.toasts.show({ kind: 'success', title: t('sites.services.env.copied') });
+function copy(): void {
+  if (env.value !== null) void copyEnvLines(env.value, 'sites.services.env');
 }
 </script>
 
@@ -110,7 +106,11 @@ async function copy(): Promise<void> {
           :data-testid="`sites.services.env.${line.key}`"
         >
           <dt class="text-text-2 shrink-0">{{ t('sites.services.env.key', { key: line.key }) }}</dt>
-          <dd class="min-w-0 truncate">{{ line.value }}</dd>
+          <dd v-if="line.hidden" class="text-text-3 min-w-0 truncate" :title="t('sites.services.env.hidden')">
+            {{ t('sites.services.env.masked')
+            }}<span class="sr-only">{{ t('sites.services.env.hidden') }}</span>
+          </dd>
+          <dd v-else class="min-w-0 truncate">{{ line.value }}</dd>
         </div>
       </dl>
       <CommonDialogFooter>

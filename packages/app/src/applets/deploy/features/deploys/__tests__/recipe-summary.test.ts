@@ -1,7 +1,12 @@
-import { DeployProjectSectionSchema, type DeployProjectSection } from '@suite/contracts';
+import {
+  DeployMigratePreviewSchema,
+  DeployProjectSectionSchema,
+  type DeployProjectSection,
+} from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { recipeMore, recipeSummary } from '../composables/recipe-summary';
+import catalog from '../locales/en.json';
 
 // The Recipe tab's read-only summary (UI design pass v2, board OrbRecipe): the saved section as groups of rows with
 // their values and badges, and what folds under More.
@@ -59,6 +64,27 @@ describe('recipeSummary', () => {
     expect(live.find((row) => row.id === 'migrate')?.badge).toBe('flagged');
     expect(live.find((row) => row.id === 'health')?.badge).toBe('rollsBack');
     expect(live.find((row) => row.id === 'keepReleases')?.values[0]?.text).toContain('"n":5');
+  });
+
+  // 2.66.0: every preview's SQL shows in the plan, Doctrine's and Prisma's as Laravel's.
+  it('marks migrations previewed for every preview kind, and not without one', () => {
+    const badge = (preview: 'laravel' | 'doctrine' | 'prisma' | 'none') =>
+      rowsOf(recipeSummary(t, section({ migrate: { run: 'migrate', preview } }), ctx), 'live').find(
+        (row) => row.id === 'migrate',
+      )?.badge;
+    for (const preview of ['laravel', 'doctrine', 'prisma'] as const)
+      expect(badge(preview), preview).toBe('flagged');
+    expect(badge('none')).toBeUndefined();
+  });
+
+  // 2.81.0: the Recipe editor lists the contract's preview kinds, so each one needs its name and its hint.
+  it('names and explains every preview kind the contract lists, Rails’ too', () => {
+    const { previewName, previewHint } = catalog.deploy.recipe;
+    for (const preview of DeployMigratePreviewSchema.options) {
+      expect(previewName, preview).toHaveProperty(preview);
+      expect(previewHint, preview).toHaveProperty(preview);
+    }
+    expect(previewName).toHaveProperty('rails', 'Rails');
   });
 
   it('says Off for no migrations and no health check, with no badge, and the default branch for an environment without one', () => {

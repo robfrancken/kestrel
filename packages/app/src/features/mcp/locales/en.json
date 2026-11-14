@@ -83,6 +83,10 @@
       "deploys": {
         "label": "Deploy history",
         "description": "This Project's deploys: when, the commit, the outcome and a failed step's error; never logs."
+      },
+      "monitor": {
+        "label": "Server monitoring",
+        "description": "The watched servers linked to this Project, with their alerts, error groups and log lines, redacted as they're stored. This switch is for this computer only: it's never synced."
       }
     },
     "token": {
@@ -146,6 +150,10 @@
         "writeRowsMax": {
           "label": "Rows per agent write",
           "description": "The most rows one agent write may change; a bigger write is rolled back."
+        },
+        "monitor": {
+          "label": "Server monitoring",
+          "description": "Agents can read alerts, errors and logs from this Project's watched servers, on this computer only."
         }
       }
     }

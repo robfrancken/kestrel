@@ -10,7 +10,7 @@ import type { Rect } from '../view/viewport';
 // One table on the canvas (WP 5.8 plan §2.5): drawn from the template, so the server's names stay text. Its header,
 // then a row per column: the key marker in words (PK, FK, UQ), the name, and the type with "?" when it is nullable.
 // Zoomed out it shows the header only, then the box only. The canvas handles its pointer events and keys. UI-27 (board
-// NebER): rounded, the focused table's header filled in the database accent, the markers coloured (PK amber, FK the
+// NebER): rounded, the focused table's header filled in the theme's accent, the markers coloured (PK amber, FK the
 // accent) beside their words, and names and types in mono.
 const props = defineProps<{
   table: DiagramTable;
@@ -39,7 +39,7 @@ const markerClass = (marker: string): string =>
   marker === t('erDiagram.marker.pk')
     ? 'fill-warning'
     : marker === t('erDiagram.marker.fk')
-      ? 'fill-applet-database'
+      ? 'fill-accent-strong'
       : 'fill-text-3';
 </script>
 
@@ -64,7 +64,7 @@ const markerClass = (marker: string): string =>
       class="fill-surface-1"
       :class="[
         focused
-          ? 'stroke-applet-database [stroke-width:2]'
+          ? 'stroke-accent-strong [stroke-width:2]'
           : highlighted
             ? 'stroke-text-2 [stroke-width:1.5]'
             : 'stroke-line-strong',
@@ -75,7 +75,7 @@ const markerClass = (marker: string): string =>
       <path
         v-if="focused"
         :d="headerPath"
-        class="fill-applet-database"
+        class="fill-accent-strong"
         data-testid="erDiagram.node.focusHeader"
       />
       <path :d="`M1 ${NODE_HEADER}H${box.width - 1}`" class="stroke-line" />

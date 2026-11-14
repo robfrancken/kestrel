@@ -29,6 +29,8 @@ export interface MockPull {
   body: string;
   commits: number;
   changedFiles: number;
+  /** Review Phase 3 plan §3.2.4: the changed file names suggested steps send; none when absent. */
+  files?: string[];
   /** The head the pull request moves to once a session starts on it. */
   pushOnStart?: string;
 }
@@ -237,6 +239,12 @@ export function fixtureRepos(): MockRepo[] {
           body: 'Adds **Refund selected** to the orders list.',
           commits: 4,
           changedFiles: 12,
+          files: [
+            'app/Http/Controllers/RefundController.php',
+            'app/Models/Refund.php',
+            'resources/js/Pages/Orders/Index.vue',
+            'tests/Feature/BulkRefundTest.php',
+          ],
         },
         {
           number: 131,

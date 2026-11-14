@@ -57,6 +57,8 @@ describe('the listing', () => {
     expect(textOf('deploy.server.heartbeats.shop.title')).toBe('shop');
     expect(textOf('deploy.server.heartbeats.shop.url')).toBe('•••• set · ping.example.com');
     expect(textOf('deploy.server.heartbeats.shop.when')).toBe('After backup shop, and when it fails');
+    // When the Server last pinged, and that it got through (2.63.0): from its units, never its URL.
+    expect(textOf('deploy.server.heartbeats.shop.lastPing')).toMatch(/^Last ping .+ · Got through$/);
     // The seeded URL's path names the check: it never reaches the window.
     expect(document.body.textContent).not.toContain('0f3c5d7e');
   });
@@ -159,6 +161,19 @@ describe('through the change set', () => {
     expect(requests(planned)).toEqual([
       { area: 'heartbeat', action: 'install', slug: 'shop', after: 'shop' },
     ]);
+  });
+
+  it('Send a test ping shows the new ping once its job ends', async () => {
+    app = await heartbeats();
+    await waitFor('deploy.server.heartbeats.shop.lastPing');
+    const before = textOf('deploy.server.heartbeats.shop.lastPing');
+    await click('deploy.server.heartbeats.shop.start');
+    await waitFor('deploy.changes');
+    await applyAndWait();
+    // The list is read again once the job ends.
+    await showTab('heartbeats');
+    await until(() => ![before, ''].includes(textOf('deploy.server.heartbeats.shop.lastPing')));
+    expect(textOf('deploy.server.heartbeats.shop.lastPing')).toMatch(/^Last ping .+ · Got through$/);
   });
 
   it('Send a test ping and Remove each plan their change set', async () => {

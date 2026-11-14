@@ -317,7 +317,7 @@ describe('the backup area', () => {
     ['slug', { slug: 'nightly-fail' }],
     ['slug', { slug: 'Nightly' }],
     ['slug', { slug: '../etc' }],
-    ['engine', { engine: 'sqlite' }],
+    ['engine', { engine: 'oracle' }],
     ['database', { database: 'shop; rm -rf /' }],
     ['database', { database: 'shop\nExecStartPre=/bin/sh' }],
     ['schedule', { schedule: 'weekly' }],
@@ -604,9 +604,13 @@ describe('the backup checks', () => {
     expect(script).not.toContain(`for d in '${ROOT}'/*`);
     // The free space is the login's df on the backups folder, or the nearest folder above it that exists, and root
     // reads each backup folder's newest dump, without following a link (§3.4).
-    expect(script).toContain(`say disk "$(df -Pk -- "$(nearest "$B")" 2>/dev/null | awk 'NR==2 {print $4}')"`);
+    expect(script).toContain(
+      `say disk "$(df -Pk -- "$(nearest "$B")" 2>/dev/null | awk 'NR==2 {print $4}')"`,
+    );
     expect(script).not.toContain('r df');
-    expect(script).toContain(`r find "$B" -mindepth 2 -maxdepth 2 -type f -name '*.sql.gz'`);
+    expect(script).toContain(
+      `r find "$B" -mindepth 2 -maxdepth 2 -type f \\( -name '*.sql.gz' -o -name '*.sqlite3.gz' \\)`,
+    );
     expect(script).toContain('runuser -u postgres -- psql -XAtq -c');
     expect(script).not.toContain('mariadb');
     expect(script).not.toMatch(/\b(?:rm|install|mkdir|chmod|chown|tee|mv)\b/);
@@ -725,7 +729,10 @@ describe('the backups listing', () => {
   it('lists by root’s find in the fixed folder, reading nothing but the timers, scripts and systemd', () => {
     const script = backupListScript(MARKER, 'sudo');
     expect(script.split('\n')[0]).toBe(BACKUP_LIST_HEADER);
-    expect(script).toContain(`r find "/var/backups/$X/$s" -maxdepth 1 -type f -name '*.sql.gz' -printf`);
+    expect(script).toContain(
+      `r find "/var/backups/$X/$s" -maxdepth 1 -type f \\( -name '*.sql.gz' -o -name '*.sqlite3.gz' \\) -printf`,
+    );
+    expect(script).toContain(`r find "/var/backups/$X/$s/before-restore" -maxdepth 1 -type f`);
     expect(script).not.toMatch(/\b(?:rm|install|mkdir|chmod|chown|tee|mv)\b/);
   });
 
@@ -761,6 +768,8 @@ describe('the backups listing', () => {
           { name: 'shop-20261028-033012.sql.gz', bytes: 48_213_999, at: '2026-10-28T03:30:12.250Z' },
           { name: 'shop-20261027-033012.sql.gz', bytes: 48_213_504, at: '2026-10-27T03:30:12.500Z' },
         ],
+        path: null,
+        beforeRestore: [],
       },
       {
         slug: 'hourly',
@@ -772,6 +781,8 @@ describe('the backups listing', () => {
         lastRun: { at: '2026-10-28T02:53:20.000Z', ok: false },
         heartbeat: null,
         dumps: [],
+        path: null,
+        beforeRestore: [],
       },
     ]);
   });

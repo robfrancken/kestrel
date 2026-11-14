@@ -26,7 +26,14 @@ export {
   type LocalSocketListener,
 } from './local-socket';
 export { normalizeHost, ruleCovers, sourceKey, type AllowRule, type Target } from './rules';
-export { startLoopbackRouter, type LoopbackRouter, type ShareEvent, type ShareRoute } from './router/client';
+export {
+  startLoopbackRouter,
+  type LocalUiEvent,
+  type LocalUiRoute,
+  type LoopbackRouter,
+  type ShareEvent,
+  type ShareRoute,
+} from './router/client';
 export {
   listenLoopbackHttp,
   listenLoopbackHttps,

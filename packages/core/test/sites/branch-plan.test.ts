@@ -242,8 +242,9 @@ describe('a create plan', () => {
       'migrate',
       '--force',
     ]);
+    // Composer runs with the site's PHP; which Composer file is found when the step runs.
     expect(plan.steps.find((step) => step.id === 'vendor')).toMatchObject({
-      argv: ['composer', 'install', '--no-interaction'],
+      argv: ['/usr/bin/php', 'composer', 'install', '--no-interaction'],
       network: true,
     });
     expect(plan.steps.find((step) => step.id === 'build.1')?.argv).toEqual(['npm', 'run', 'build']);
@@ -899,7 +900,7 @@ describe('an update plan', () => {
     expect(plan.steps[2]).toEqual({
       id: 'vendor',
       title: 'Install vendor again if composer.lock changed',
-      argv: ['composer', 'install', '--no-interaction'],
+      argv: ['/usr/bin/php', 'composer', 'install', '--no-interaction'],
       network: true,
     });
     expect(plan.steps[3]?.argv).toEqual(['npm', 'ci']);

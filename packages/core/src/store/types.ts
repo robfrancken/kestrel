@@ -54,6 +54,10 @@ import type {
   ProvisionRunSummary,
   ServerChangeRequest,
   ServerAudit,
+  MonitorAlert,
+  MonitorLogKind,
+  MonitorRuleId,
+  MonitorWebhookFormat,
   ServerSecretKey,
   NativeServiceKind,
   SessionChecklist,
@@ -61,6 +65,7 @@ import type {
   Settings,
   ShareKind,
   SiteBranch,
+  SiteImage,
   StepResult,
   SubmitPreview,
   SubmitRecord,
@@ -219,10 +224,18 @@ export interface ProjectRecord {
 
 /**
  * A Server's secret as the core keeps it: a login's (ServerSecretKey, which a prompt can name), or a heartbeat's URL
- * (deploy Phase 4 plan §3.5) and the digest of the one its last succeeded job wrote (review of #416), which only the
- * core reads and no prompt or window ever names.
+ * (deploy Phase 4 plan §3.5) and the digest of the one its last succeeded job wrote (review of #416), or the monitor
+ * watcher's webhook URL and e-mail address (monitor applet design §4.16, 2.61.0), which only the core reads and no
+ * prompt or window ever names.
  */
-export type ServerStoreSecretKey = ServerSecretKey | `heartbeat:${string}` | `heartbeat-applied:${string}`;
+export type ServerStoreSecretKey =
+  ServerSecretKey | `heartbeat:${string}` | `heartbeat-applied:${string}` | 'monitorWebhook' | 'monitorEmail';
+
+/** B8 (WP 13.25): the S3 service's key pair; the access key id is no secret, the secret key is main's ciphertext. */
+export interface LocalS3KeysRow {
+  accessKeyId: string;
+  secret: StoredSecret;
+}
 
 /** A stored secret: ciphertext only, encrypted through main (spec 01 §4.7). */
 export interface StoredSecret {
@@ -256,13 +269,26 @@ export interface SiteRecord {
   phpSetting: string;
   processes: Record<string, SiteProcessSetting>;
   branch: SiteBranch | null;
+  /** 2.73.0: an image site's image, and how the core reaches it; absent or null for any other site. */
+  image?: SiteImageRecord | null;
   createdAt: string;
   updatedAt: string;
 }
 
+/**
+ * An image site's image (review Phase 3 plan §3.5): the contract's `SiteImage`, and what the core keeps to reach it,
+ * never shown: its name under the main site (`pr-<n>-image`), that site, its container and its port on 127.0.0.1.
+ */
+export interface SiteImageRecord extends SiteImage {
+  slug: string;
+  mainSiteId: string;
+  container: string;
+  hostPort: number;
+}
+
 export type SiteRecordDraft = Omit<SiteRecord, 'id' | 'createdAt' | 'updatedAt'>;
 export type SiteRecordPatch = Partial<
-  Pick<SiteRecord, 'name' | 'slug' | 'environmentKey' | 'phpSetting' | 'processes' | 'branch'>
+  Pick<SiteRecord, 'name' | 'slug' | 'environmentKey' | 'phpSetting' | 'processes' | 'branch' | 'image'>
 >;
 
 /** Sites Phase 3 plan §3.2.3: the one local CA. The intermediate's key only as ciphertext; the root's is never kept. */
@@ -310,7 +336,10 @@ export interface NativeServiceRow {
   line: string;
   version: string;
   port: number;
+  /** The web UI's advertised port, which the router serves; null for a kind without one. */
   uiPort: number | null;
+  /** #886's follow-up: the loopback port the UI listens on behind the router; null before its first start since. */
+  uiTarget: number | null;
   pid: number | null;
   startedAt: string | null;
   program: string | null;
@@ -413,6 +442,8 @@ export interface ReviewStepRow extends Omit<ReviewChecklistStep, 'roles'> {
   retest?: boolean;
   /** Its result at the commit Update started from; cleared once the tester sets the step again. */
   previous?: { sha: string; result: StepResult; note: string } | null;
+  /** Review Phase 3 plan §3.2.4: a tester's step added from an AI suggestion. */
+  suggested?: boolean;
 }
 
 /**
@@ -505,6 +536,7 @@ export const captureSummary = (row: Omit<ReviewCaptureRow, 'console' | 'network'
   url: row.url,
   counts: { ...row.counts },
   createdAt: row.createdAt,
+  ...(row.side === undefined ? {} : { side: row.side }),
 });
 
 /** WP 14.14a: a finding, with what it holds counted (the list's summary) and the bytes its JSON takes. */
@@ -697,6 +729,63 @@ export const SYNC_ITEMS_KEPT = 200;
  * finish in under 5 ms at p95 (full-text history search: 50 ms). WP 1.7 implements it on SQLite; `memory.ts` is a
  * complete in-memory version for tests.
  */
+/** Monitor applet design §4.12: what a watched Server keeps across Delete local data and a later Watch. */
+export interface MonitorServerPrefs {
+  /** The record of the same machine whose login reads (monitor.servers.setLogin); null: this record's own. */
+  loginServerId: string | null;
+  /** Units the user pinned: watched, and listed even when fine. */
+  pinnedUnits: string[];
+  /** Log sources turned off. */
+  disabledSources: string[];
+  /** File sources the user added by path, read as the login only. */
+  addedSources: { id: string; path: string; kind: MonitorLogKind }[];
+  /** A rule switched for this Server; absent, the setting `monitor.rules` decides. */
+  rules: Partial<Record<Exclude<MonitorRuleId, 'hostKeyChanged'>, boolean>>;
+  /** The monitor watcher's webhook body (§4.10), set with its URL, which the Server's secrets keep; absent: none. */
+  webhookFormat?: MonitorWebhookFormat;
+}
+
+export interface MonitorServerRecord {
+  serverId: string;
+  watching: boolean;
+  addedAt: string;
+  mutedUntil: string | null; // a time, 'forever', or null
+  prefs: MonitorServerPrefs;
+}
+
+/** An alert as stored: the contract's, without `muted` (its Server's mute decides), with what the rules keep. */
+export interface MonitorAlertRecord extends Omit<MonitorAlert, 'muted'> {
+  notifiedAt: string | null;
+  /** Names and counts that escalation compares (≤ 4 KiB as JSON). */
+  data: Record<string, unknown>;
+}
+
+export interface MonitorAlertOpen {
+  serverId: string;
+  ruleId: MonitorRuleId;
+  subject: string | null;
+  severity: MonitorAlert['severity'];
+  title: string;
+  body: string;
+  data: Record<string, unknown>;
+  openedAt: string;
+}
+
+export type MonitorAlertPatch = Partial<
+  Pick<
+    MonitorAlertRecord,
+    | 'severity'
+    | 'state'
+    | 'title'
+    | 'body'
+    | 'resolvedAt'
+    | 'notifiedAt'
+    | 'snoozedUntil'
+    | 'data'
+    | 'sentByWatcher'
+  >
+> & { changedAt: string };
+
 export interface AppStore {
   connections: {
     list(): ConnectionConfig[];
@@ -904,6 +993,52 @@ export interface AppStore {
     /** Replaces the Server's audit. The Server must exist. */
     put(audit: ServerAudit): void;
   };
+  /**
+   * Monitor applet design §4.12 (WP 16.5): the watched Servers, one row per Server record, gone with its Server. A row
+   * that stops watching keeps its prefs for a later Watch.
+   */
+  monitorServers: {
+    /** Every row, watched or not, oldest first. */
+    list(): MonitorServerRecord[];
+    get(serverId: string): MonitorServerRecord | null;
+    /** A new row with default prefs, or watching again with the prefs it kept. The Server must exist. */
+    watch(serverId: string, at: string): MonitorServerRecord;
+    /** Stops watching; prefs and alerts stay. NOT_FOUND for a Server with no row. */
+    unwatch(serverId: string): void;
+    /** NOT_FOUND for a Server with no row. */
+    setMuted(serverId: string, until: string | null): void;
+    /** NOT_FOUND for a Server with no row. */
+    setPrefs(serverId: string, prefs: MonitorServerPrefs): MonitorServerRecord;
+  };
+  /**
+   * §4.11: alerts keyed by (Server, rule, subject); at most one per key isn't resolved. They go with their Server's row.
+   * Times are the caller's, so the rules run on its clock.
+   */
+  monitorAlerts: {
+    get(alertId: string): MonitorAlertRecord | null;
+    /** The alert of (Server, rule, subject) that isn't resolved, or null. */
+    live(serverId: string, ruleId: MonitorRuleId, subject: string | null): MonitorAlertRecord | null;
+    /** Opens a firing alert. INTERNAL when one is already live for its key, or the Server has no row. */
+    open(input: MonitorAlertOpen): MonitorAlertRecord;
+    /** Changes an alert and sets changedAt. NOT_FOUND for an unknown id. */
+    update(alertId: string, patch: MonitorAlertPatch): MonitorAlertRecord;
+    /**
+     * Newest opened first. Without `serverId`, the alerts of watched Servers only. `before` is the last row of the
+     * previous page; `more` says another page follows.
+     */
+    list(filter: {
+      serverId?: string;
+      state?: MonitorAlert['state'];
+      limit: number;
+      before?: { openedAt: string; alertId: string };
+    }): { alerts: MonitorAlertRecord[]; more: boolean };
+    /** Every alert of the Server that isn't resolved. */
+    liveFor(serverId: string): MonitorAlertRecord[];
+    /** Delete local data: every alert of the Server. Returns how many went. */
+    removeForServer(serverId: string): number;
+    /** Resolved alerts resolved before `before` (kept 90 days); returns how many went. */
+    pruneResolved(before: string): number;
+  };
   /** Run-code design §4. Removing a Project makes its scratchpads global (projectId and environmentKey null). */
   codeScratchpads: {
     /** projectId given: that Project's and the global ones; omitted: global only. Newest updatedAt first. */
@@ -1003,6 +1138,12 @@ export interface AppStore {
     get(provider: TunnelProvider): StoredSecret | null;
     /** null removes it. */
     set(provider: TunnelProvider, value: StoredSecret | null): void;
+  };
+  /** B8 (WP 13.25): the S3 service's one key pair per computer, its secret key as ciphertext only. */
+  localS3Keys: {
+    get(): LocalS3KeysRow | null;
+    /** Keeps the pair there is: only the first one made is ever stored. Returns the stored one. */
+    create(row: LocalS3KeysRow): LocalS3KeysRow;
   };
   /** Suite principles §6: per Project, newest first. Removing a Project removes its events. */
   timeline: {

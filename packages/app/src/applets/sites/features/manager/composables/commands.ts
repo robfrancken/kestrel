@@ -1,5 +1,6 @@
-import type { HandoffEnvelope, Site, SiteViewTab } from '@suite/contracts';
+import type { HandoffEnvelope, ImagePlanRequest, Site, SiteViewTab } from '@suite/contracts';
 import {
+  Container,
   Database,
   DatabaseBackup,
   ExternalLink,
@@ -21,6 +22,7 @@ import { gate } from '#app/shell/gate';
 import type { CommandDefinition, ContextKeys, HandoffArgs } from '#app/shell/types';
 import { useBranchStore } from '../stores/branch';
 import { useHealthStore } from '../stores/health';
+import { useImageRunStore } from '../stores/image-run';
 import { useParityStore } from '../stores/parity';
 import { useRequestsStore } from '../stores/requests';
 import { useSitesStore } from '../stores/sites';
@@ -56,27 +58,35 @@ function describeOpenSite(
   return t(siteId === undefined ? 'sites.handoff.openSiteTab' : 'sites.handoff.openNamedSiteTab', params);
 }
 
+/** A hand-off's site isn't there: the toast that says so. */
+function siteNotFound(): void {
+  const ctx = manager();
+  ctx.toasts.show({
+    kind: 'info',
+    title: ctx.i18n.t('sites.handoff.siteNotFound'),
+    reason: ctx.i18n.t('sites.handoff.siteNotFoundHint'),
+  });
+}
+
+/** The site a hand-off names; undefined once a toast has said it isn't there, or that it couldn't be loaded. */
+function siteNamed(siteId: string): Promise<Site | undefined> {
+  return tryCore(
+    'sites.error.load',
+    () => manager().core.sites.get({ siteId }),
+    (failure) => {
+      if (failure.code !== 'NOT_FOUND') return false;
+      siteNotFound();
+      return true;
+    },
+  );
+}
+
 /**
  * sites.openSite's named site, when it is in the envelope's Project environment; otherwise "not found", whether it
  * exists or not, and undefined.
  */
 async function environmentSite(siteId: string, { projectId, environmentKey }: HandoffArgs<OpenSitePayload>) {
-  const ctx = manager();
-  const notFound = () =>
-    ctx.toasts.show({
-      kind: 'info',
-      title: ctx.i18n.t('sites.handoff.siteNotFound'),
-      reason: ctx.i18n.t('sites.handoff.siteNotFoundHint'),
-    });
-  const site = await tryCore(
-    'sites.error.load',
-    () => ctx.core.sites.get({ siteId }),
-    (failure) => {
-      if (failure.code !== 'NOT_FOUND') return false;
-      notFound();
-      return true;
-    },
-  );
+  const site = await siteNamed(siteId);
   if (site === undefined) return undefined;
   const inEnvironment =
     projectId !== undefined &&
@@ -84,7 +94,7 @@ async function environmentSite(siteId: string, { projectId, environmentKey }: Ha
     site.projectId === projectId &&
     site.environmentKey === environmentKey;
   if (inEnvironment) return site.id;
-  notFound();
+  siteNotFound();
   return undefined;
 }
 
@@ -156,6 +166,19 @@ function openRunBranch(form: CreateForm | null): void {
   }
   const ctx = manager();
   ctx.toasts.show({ kind: 'error', title: ctx.i18n.t('sites.branch.error.noProject') });
+}
+
+type RunImagePayload = Omit<ImagePlanRequest, 'projectId'>;
+
+/** sites.runImage: the Run image dialog for the envelope's Project, else the window's; without one, nothing to run beside. */
+function runImage(args: HandoffArgs<RunImagePayload>): void {
+  const projectId = args.projectId ?? useSitesStore().projectId;
+  if (projectId === null || projectId === undefined) {
+    const ctx = manager();
+    ctx.toasts.show({ kind: 'error', title: ctx.i18n.t('sites.branch.error.noProject') });
+    return;
+  }
+  useImageRunStore().openFor({ projectId, ...args.payload });
 }
 
 /** sites.runBranch: the dialog pre-filled from the hand-off. */
@@ -288,11 +311,21 @@ export function managerCommands(): CommandDefinition<unknown>[] {
       handoff: {
         kinds: [{ applet: 'sites', kind: 'site' }],
         describe: (payload, t) => describeOpenSite(payload as OpenSitePayload, t),
+        // The target site shows in its own Project, or under No project, whatever Project the envelope names (UI-19):
+        // the window switches there first. A payload's siteId is in the envelope's environment, or not opened at all.
+        projectOf: async (args) => {
+          const { targetId, payload } = args as HandoffArgs<OpenSitePayload>;
+          if (payload.siteId !== undefined || targetId === undefined) return undefined;
+          const site = await manager().core.sites.get({ siteId: targetId });
+          return site.projectId;
+        },
       },
       run: async (args) => {
         const envelope = args as HandoffArgs<OpenSitePayload>;
         const named = envelope.payload.siteId;
-        const siteId = named === undefined ? envelope.targetId : await environmentSite(named, envelope);
+        let siteId: string | undefined;
+        if (named !== undefined) siteId = await environmentSite(named, envelope);
+        else if (envelope.targetId !== undefined) siteId = (await siteNamed(envelope.targetId))?.id;
         if (siteId !== undefined) useManagerUiStore().select(siteId, envelope.payload.tab);
       },
     },
@@ -354,6 +387,21 @@ export function managerCommands(): CommandDefinition<unknown>[] {
           t('sites.handoff.runBranch', { branch: (payload as RunBranchPayload).branch }),
       },
       run: (args) => runBranch(args as HandoffArgs<RunBranchPayload>),
+    },
+    {
+      // 2.73.0 (review Phase 3 plan §3.5): `review`'s Run image, or a link. Opens the Run image dialog for the image by
+      // its digest and asks for the plan, which reads only; nothing runs until the user presses Run image.
+      id: 'sites.runImage',
+      title: 'sites.command.runImage',
+      category: 'sites.category',
+      icon: Container,
+      palette: false,
+      handoff: {
+        kinds: [],
+        describe: (payload, t) =>
+          t('sites.handoff.runImage', { reference: (payload as RunImagePayload).reference }),
+      },
+      run: (args) => runImage(args as HandoffArgs<RunImagePayload>),
     },
     {
       // §10.5: "start site" in the palette starts the environment's site and shows it.

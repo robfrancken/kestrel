@@ -39,14 +39,30 @@ const section = {
 
 describe('the recipe’s command lines', () => {
   it('list the recipe’s and the user’s own processes, by key, exact and unambiguous; never detected ones', () => {
-    expect(recipeLines(layeredTemplates(detected, null, {}))).toEqual([]);
-    const lines = recipeLines(layeredTemplates(detected, section, {}));
+    expect(recipeLines(layeredTemplates(detected, null, {}), null)).toEqual([]);
+    const lines = recipeLines(layeredTemplates(detected, section, {}), section);
     expect(lines).toEqual([
       "horizon: '{php}' artisan horizon",
       "worker: node -e 'setInterval(() => {}, 1000)'",
     ]);
     expect(recipeProcessLines(section)).toEqual(lines);
     expect(recipeProcessLines(null)).toEqual([]);
+  });
+
+  it('end with the personas’ login command, so approving the recipe lets a persona sign in (review plan §3.6)', () => {
+    const withPersonas = {
+      ...section,
+      personas: {
+        list: [{ id: 'admin', label: 'Admin' }],
+        login: ['{php}', 'artisan', 'dev:login', '{persona}'],
+      },
+    };
+    const lines = recipeLines(layeredTemplates(detected, withPersonas, {}), withPersonas);
+    expect(lines.at(-1)).toBe("personas: '{php}' artisan dev:login '{persona}'");
+    expect(recipeProcessLines(withPersonas)).toEqual(lines);
+    expect(recipeLines(layeredTemplates(detected, null, {}), { personas: withPersonas.personas })).toEqual([
+      "personas: '{php}' artisan dev:login '{persona}'",
+    ]);
   });
 });
 

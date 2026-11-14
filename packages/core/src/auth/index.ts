@@ -12,6 +12,7 @@ export {
   type TokenProvider,
 } from './tokens';
 export { rdsIamMinter, type RdsIamDeps } from './aws-rds-iam';
+export { redshiftIamMinter, type RedshiftIamDeps } from './aws-redshift-iam';
 export {
   ENTRA_LOGIN_HOST,
   entraEgressRules,

@@ -138,6 +138,8 @@ export interface FakeGitHub extends GitHubApi {
   history: RawCommit[];
   checkRunsOf: Map<string, RawCheckRun[]>;
   statusesOf: Map<string, RawStatus[]>;
+  /** 2.74.0: the logins that may write to the repository. */
+  writers: Set<string>;
   reviewsOf: Map<number, RawReview[]>;
   /** Whether a pull request has more reviews than the client reads (ten full pages). */
   reviewsTruncated: boolean;
@@ -195,6 +197,7 @@ export function fakeGitHub(
     history: [],
     checkRunsOf: new Map(),
     statusesOf: new Map(),
+    writers: new Set(),
     reviewsOf: new Map(),
     reviewsTruncated: false,
     searched: [],
@@ -298,6 +301,7 @@ export function fakeGitHub(
     checkRuns: (_account, _repo, commit, name) =>
       answer('checkRuns', () => (fake.checkRunsOf.get(commit) ?? []).filter((run) => run.name === name)),
     statuses: (_account, _repo, commit) => answer('statuses', () => fake.statusesOf.get(commit) ?? []),
+    canWrite: (_account, _repo, login) => answer('canWrite', () => fake.writers.has(login)),
     reviews: (_account, _repo, number) =>
       answer('reviews', () => ({
         items: fake.reviewsOf.get(number) ?? [],
@@ -353,6 +357,8 @@ export function fakeAccounts(accounts: Account[] = [ana]): FakeAccounts {
 
 export interface Harness {
   service: ReviewService;
+  /** What the review service handed the AI layer's suggester (plan §3.2.4), call by call. */
+  suggested: { input: unknown; origin: unknown }[];
   store: AppStore;
   github: FakeGitHub;
   /** The GitLab-shaped fake, for a repository on a GitLab account's host (review Phase 3 plan §3.3.4). */
@@ -390,6 +396,8 @@ export function harness(
   const fakes = fakeAccounts(accounts);
   const timeline = createTimelineService({ store, events: bus, logger: silentLogger, now: () => clock.now });
   const notifications: NotificationInput[] = [];
+  /** What the review service handed the AI layer's suggester (plan §3.2.4). */
+  const suggested: { input: unknown; origin: unknown }[] = [];
   const deps: ReviewDeps = {
     store,
     events: bus,
@@ -407,9 +415,26 @@ export function harness(
     now: () => clock.now,
     newId: () => `id-${++ids}`,
     evidenceDir,
+    suggester: {
+      preview(input, origin) {
+        suggested.push({ input, origin });
+        return {
+          hash: 'f'.repeat(64),
+          provider: { id: 'p1', name: 'Anthropic', host: 'api.anthropic.com', local: false },
+          model: 'claude',
+          system: 'Suggest steps.',
+          user: JSON.stringify(input),
+          parts: [],
+          estimatedTokens: 1,
+          needsReview: true,
+          blocked: null,
+        };
+      },
+    },
   };
   return {
     service: createReviewService(deps),
+    suggested,
     store,
     github,
     gitlab,

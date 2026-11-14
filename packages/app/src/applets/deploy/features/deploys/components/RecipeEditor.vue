@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { DeployProjectSection } from '@suite/contracts';
+import { DeployMigratePreviewSchema, type DeployProjectSection } from '@suite/contracts';
 import { CircleMinus, GitBranch, Layers, Zap } from '@lucide/vue';
 import {
   CommonButton,
@@ -117,8 +117,13 @@ function onSource(value: unknown): void {
   touched.value = true;
 }
 
-function setPreview(on: boolean): void {
-  form.migratePreview = on ? 'laravel' : 'none';
+/** The migration previews (2.66.0): Laravel's pretend mode, Doctrine's dry run, Prisma's own files, or none. */
+const PREVIEWS = DeployMigratePreviewSchema.options;
+
+function onPreview(value: unknown): void {
+  const parsed = DeployMigratePreviewSchema.safeParse(value);
+  if (!parsed.success) return;
+  form.migratePreview = parsed.data;
   touched.value = true;
 }
 
@@ -145,7 +150,7 @@ async function save(): Promise<void> {
   >
     <CommonCard class="gap-4 px-5 py-4" role="group" aria-labelledby="deploy-recipe-code">
       <h3 id="deploy-recipe-code" class="text-text flex items-center gap-2 text-sm font-semibold">
-        <GitBranch class="text-applet-deploy size-4" aria-hidden="true" />
+        <GitBranch class="text-text-3 size-4" aria-hidden="true" />
         {{ t('deploy.recipe.group.code') }}
       </h3>
       <div class="grid gap-1">
@@ -227,7 +232,7 @@ async function save(): Promise<void> {
 
     <CommonCard class="gap-4 px-5 py-4" role="group" aria-labelledby="deploy-recipe-build">
       <h3 id="deploy-recipe-build" class="text-text flex items-center gap-2 text-sm font-semibold">
-        <Layers class="text-applet-deploy size-4" aria-hidden="true" />
+        <Layers class="text-text-3 size-4" aria-hidden="true" />
         {{ t('deploy.recipe.group.build') }}
       </h3>
       <RecipeField
@@ -260,7 +265,7 @@ async function save(): Promise<void> {
 
     <CommonCard class="gap-4 px-5 py-4" role="group" aria-labelledby="deploy-recipe-live">
       <h3 id="deploy-recipe-live" class="text-text flex items-center gap-2 text-sm font-semibold">
-        <Zap class="text-applet-deploy size-4" aria-hidden="true" />
+        <Zap class="text-text-3 size-4" aria-hidden="true" />
         {{ t('deploy.recipe.group.live') }}
       </h3>
       <template v-if="releases">
@@ -282,14 +287,34 @@ async function save(): Promise<void> {
               :placeholder="t('deploy.recipe.migratePlaceholder')"
               :error="shownError('migrateRun')"
             />
-            <label class="flex items-center gap-2 text-xs">
-              <CommonSwitch
-                :model-value="form.migratePreview === 'laravel'"
+            <div class="grid gap-1">
+              <CommonLabel id="deploy-recipe-migrate-preview" class="text-text text-xs font-medium">{{
+                t('deploy.recipe.migratePreview')
+              }}</CommonLabel>
+              <CommonToggleGroup
+                type="single"
+                variant="outline"
+                size="sm"
+                :spacing="0"
+                :model-value="form.migratePreview"
+                aria-labelledby="deploy-recipe-migrate-preview"
+                class="justify-self-start"
                 data-testid="deploy.recipe.migratePreview"
-                @update:model-value="setPreview"
-              />
-              {{ t('deploy.recipe.migratePreview') }}
-            </label>
+                @update:model-value="onPreview"
+              >
+                <CommonToggleGroupItem
+                  v-for="preview in PREVIEWS"
+                  :key="preview"
+                  :value="preview"
+                  class="px-3 text-xs"
+                  :data-testid="`deploy.recipe.migratePreview.${preview}`"
+                  >{{ t(`deploy.recipe.previewName.${preview}`) }}</CommonToggleGroupItem
+                >
+              </CommonToggleGroup>
+              <p class="text-text-3 text-xs" data-testid="deploy.recipe.migratePreview.hint">
+                {{ t(`deploy.recipe.previewHint.${form.migratePreview}`) }}
+              </p>
+            </div>
           </template>
         </div>
         <RecipeField
@@ -340,7 +365,7 @@ async function save(): Promise<void> {
 
     <CommonCard class="gap-4 px-5 py-4" role="group" aria-labelledby="deploy-recipe-environments">
       <h3 id="deploy-recipe-environments" class="text-text flex items-center gap-2 text-sm font-semibold">
-        <CircleMinus class="text-applet-deploy size-4" aria-hidden="true" />
+        <CircleMinus class="text-text-3 size-4" aria-hidden="true" />
         {{ t('deploy.recipe.environments') }}
       </h3>
       <p class="text-text-3 text-xs">{{ t('deploy.recipe.environmentsHint') }}</p>

@@ -17,6 +17,7 @@ import type { DriverDescriptor, DriverSession } from '@suite/driver-api';
 import type { EgressGate } from '@suite/egress';
 
 import { cloudAuthHint } from '../auth/errors';
+import { driverCloudToken, mintsToken } from '../auth/tokens';
 import { connectionOwner, EGRESS_REASONS, endpointRules, standingGrant } from '../egress';
 import type {
   ConnectionManager,
@@ -29,7 +30,7 @@ import type {
   SafetyGate,
 } from '../services';
 import type { SavedPathGrants } from '../files/saved-grants';
-import { createCloudTunnels } from '../tunnels/cloud-tunnels';
+import { cloudTunnelOf, createCloudTunnels } from '../tunnels/cloud-tunnels';
 import { refuseCloudProblems } from '../tunnels/validate';
 import type { AppStore } from '../store/types';
 import { cloudSignIn, signInRules } from './cloud-session';
@@ -130,19 +131,6 @@ export function refuseCloudConflict(draft: Parameters<typeof cloudConflict>[0]):
     });
 }
 
-/**
- * Refuses the cloud sign-in this core can't honour yet (WP 5.19 §3.8): Google Cloud SQL IAM, as UNSUPPORTED with
- * `data: { reason: 'auth' }`. Ignoring it would send the stored password instead. Everything else, RDS IAM on an
- * engine it doesn't sign in to (Redshift) included, is refused earlier by `cloudConflict` and `cloudProblems`. Open and
- * test call it before anything runs.
- */
-export function refuseUnsupportedCloud(config: Pick<ConnectionConfig, 'auth'>): void {
-  if (config.auth?.kind === 'gcpCloudSqlIam')
-    throw suiteError('UNSUPPORTED', 'This version can’t sign in to this connection this way yet', {
-      data: { reason: 'auth' },
-    });
-}
-
 /** MySQL and MariaDB tools would get a token on their command line or in a file: refused in 5.19 (approval change 6). */
 const TOOLS_WITHOUT_TOKENS = new Set(['mysql', 'mariadb']);
 
@@ -240,10 +228,12 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       // WP 5.19 §3.7: one rule set per open, in one `allow` (each replaces the last): Entra's host joins the endpoint's,
       // the cloud tunnel's hosts or the first hop's.
       const alsoAllow = signInRules(config.auth);
-      if (files.tunnel) {
+      // Its own cloud tunnel, or (B10) the Cloud SQL Auth Proxy its sign-in runs.
+      const cloudTunnel = cloudTunnelOf(files);
+      if (cloudTunnel) {
         runtime.setState('tunnelConnecting');
         const prepared = await cloudTunnels.prepare({
-          tunnel: files.tunnel,
+          tunnel: cloudTunnel,
           connectionId: config.id,
           windowId: origin.windowId,
           signal: attempt,
@@ -302,7 +292,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       }
       // Captured once: a connection with a tunnel never falls back to connecting directly.
       const tunnel = runtime.tunnel;
-      if ((hops.length > 0 || files.tunnel) && !tunnel) throw suiteError('CANCELLED', 'The tunnel is gone');
+      if ((hops.length > 0 || cloudTunnel) && !tunnel) throw suiteError('CANCELLED', 'The tunnel is gone');
       if (!tunnel)
         grant.allow(
           [...endpointRules(files, descriptor.info.defaultPort), ...alsoAllow],
@@ -312,7 +302,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       const gatedFetch = (url: string, init: RequestInit) =>
         egress.fetch(url, init, grant.purpose(EGRESS_REASONS.database), { redirect: 'error' });
       // WP 5.19 §3.5: a cloud sign-in mints its first token now, and the background refresh keeps the next one ready.
-      const tokens = config.auth
+      const tokens = mintsToken(config.auth)
         ? cloudSignIn(
             { store, main: deps.main, egress, logger },
             {
@@ -333,7 +323,8 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       }
       runtime.setState('connecting');
       // §7.1: while the command provides the password, the stored one is kept but never read (so never asked for).
-      if (!signIn && !tokens) {
+      // Cloud sign-in replaces it too: a token, or (Cloud SQL, B10) the proxy signing in itself.
+      if (!signIn && !config.auth) {
         runtime.password = seal(await secrets.get(config.id, 'dbPassword', origin, attempt));
         stillWanted();
       }
@@ -350,8 +341,10 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       ): Promise<{ user: string | null; password: string | null; output: string[] }> => {
         if (tokens) {
           // Reused, or refreshed already by the watch: a connect rarely waits on the CLI.
-          const token = unseal((await tokens.token(config, { origin: null, signal })).value);
-          return { user: config.user, password: token, output: [token ?? ''] };
+          const minted = await tokens.token(config, { origin: null, signal });
+          const token = unseal(minted.value);
+          // Redshift names the database user its credentials are for (B10).
+          return { user: minted.user ?? config.user, password: token, output: [token ?? ''] };
         }
         if (!signIn) return { user: config.user, password: unseal(runtime.password), output: [] };
         const [user, password] = [signIn.user(), signIn.password()];
@@ -369,7 +362,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
             readFile,
             socketFactory,
             fetch: gatedFetch,
-            ...(tokens && config.auth ? { cloudToken: config.auth.kind as 'awsRdsIam' | 'azureEntra' } : {}),
+            ...(tokens && mintsToken(config.auth) ? { cloudToken: driverCloudToken(config.auth.kind) } : {}),
           },
         );
       /** The errors the driver itself raised: only its AUTH_FAILED is the server refusing a token (review of #522, 3). */
@@ -538,7 +531,6 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
         refuseSshRouteConflict(config);
         refuseCloudConflict(config);
         refuseCloudProblems(config);
-        refuseUnsupportedCloud(config);
       } catch (error) {
         return Promise.reject(error instanceof Error ? error : new SuiteErrorException(toSuiteError(error)));
       }
@@ -574,7 +566,6 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       refuseSshRouteConflict(draft);
       refuseCloudConflict(draft);
       refuseCloudProblems(draft);
-      refuseUnsupportedCloud(draft);
       return tester.test(draft, origin, signal);
     },
 
@@ -624,9 +615,10 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
         );
       // WP 5.19 approval change 6: a tool can't retry a sign-in either, so it gets a token with life left (Postgres
       // tools read it from PGPASSWORD, as a password).
-      const token = runtime.tokens
-        ? unseal((await runtime.tokens.token(config, { origin, signal: new AbortController().signal })).value)
+      const minted = runtime.tokens
+        ? await runtime.tokens.token(config, { origin, signal: new AbortController().signal })
         : null;
+      const token = minted ? unseal(minted.value) : null;
       return {
         host,
         // Through a tunnel the tool connects to its local end but checks TLS against the server's own name (review of
@@ -634,7 +626,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
         tlsHost: tunnel && config.host !== null && !config.host.startsWith('/') ? config.host : null,
         port: tunnel ? tunnel.localPort : config.port,
         socketPath: tunnel ? null : config.socketPath,
-        user: signIn?.user() ?? config.user,
+        user: minted?.user ?? signIn?.user() ?? config.user,
         password: runtime.tokens ? token : signIn ? signIn.password() : unseal(runtime.password),
         database: database ?? runtime.defaultDatabase(),
         ssl: { ...config.ssl },

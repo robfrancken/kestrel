@@ -4,6 +4,7 @@ import {
   type ContainerRuntimeState,
   type ServiceKind,
   type SiteService,
+  type SiteServiceExposedUi,
   type SiteServices,
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
@@ -11,7 +12,7 @@ import type { OriginPort } from '@suite/rpc';
 import { requireApproval } from '#mock-core/runtime/protection';
 import type { MockState } from '#mock-core/runtime/state';
 import { FAKE_COMPOSE, GENERATED_SERVICES, SERVICE_LOG_LINES, type FakeComposeService } from './fixtures';
-import { nativeOf } from './native';
+import { nativeOf, s3EnvLines } from './native';
 import {
   approvalContextOf,
   mainOf,
@@ -77,6 +78,19 @@ function statesOf(
   return states;
 }
 
+/**
+ * 2.80.0: the web UIs of a generated file the user edited, which the core leaves published straight from Docker rather
+ * than rewriting the file. Any other generated UI is behind the router.
+ */
+function exposedUis(mock: MockState, main: SiteRecord, compose: Compose): SiteServiceExposedUi[] {
+  if (compose.kind !== 'generated' || !sitesOf(mock).editedGenerated.has(main.id)) return [];
+  return compose.services.flatMap((service) => {
+    const ui = GENERATED_SERVICES[service.name as ServiceKind]?.ui;
+    const port = service.ports.find((candidate) => candidate.target === ui);
+    return port === undefined ? [] : [{ service: service.name, port: port.published }];
+  });
+}
+
 /** sites.services.list: a missing runtime is a state in the answer, never a rejection. */
 export function listServices(mock: MockState, siteId: string): SiteServices {
   const main = mainOf(mock, siteRecord(mock, siteId));
@@ -103,6 +117,7 @@ export function listServices(mock: MockState, siteId: string): SiteServices {
     // A project's compose file publishes on every interface; {brand}'s override moves it to 127.0.0.1.
     loopbackOnly: compose.kind === 'recipe' || compose.kind === 'project' ? 'enforced' : 'notNeeded',
     native: nativeOf(mock, main.id),
+    exposedUis: exposedUis(mock, main, compose),
   };
 }
 
@@ -210,6 +225,8 @@ function envLines(kind: ServiceKind, port: number, database: string): { key: str
         { key: 'MAIL_HOST', value: '127.0.0.1' },
         { key: 'MAIL_PORT', value: String(port) },
       ];
+    case 's3':
+      return s3EnvLines(port);
   }
 }
 

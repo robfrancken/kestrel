@@ -10,6 +10,7 @@ function expectedFile(method: string): string {
   if (method.startsWith('sites.')) return `applets/sites/handlers/${sitesFile(method)}`;
   if (method.startsWith('review.')) return `applets/review/handlers/${reviewFile(method)}`;
   if (method.startsWith('deploy.')) return `applets/deploy/handlers/${deployFile(method)}`;
+  if (method.startsWith('monitor.')) return `applets/monitor/handlers/${monitorFile(method)}`;
   if (method.startsWith('drafts.') || method.startsWith('uiState.')) return 'workspace.ts';
   return `${method.split('.')[0] ?? ''}.ts`;
 }
@@ -23,7 +24,7 @@ function codeFile(method: string): string {
   if (method === 'code.lint') return 'lint.ts';
   if (method.startsWith('code.queries.')) return 'queries.ts';
   if (method.startsWith('code.history.') || method === 'code.exportMarkdown') return 'history.ts';
-  return 'detect.ts'; // code.detect, code.classNames
+  return 'detect.ts'; // code.detect, code.classNames, code.runtimes
 }
 
 // Local sites design §4.1: the same files as the core's.
@@ -31,6 +32,7 @@ function sitesFile(method: string): string {
   if (['sites.start', 'sites.restart', 'sites.stop'].includes(method)) return 'run.ts';
   if (method.startsWith('sites.logs.')) return 'logs.ts';
   if (method.startsWith('sites.branches.')) return 'branches.ts';
+  if (method.startsWith('sites.images.')) return 'images.ts';
   if (method.startsWith('sites.recipe.')) return 'recipe.ts';
   if (method.startsWith('sites.services.')) return 'services.ts';
   if (method.startsWith('sites.managed.')) return 'managed.ts';
@@ -55,7 +57,25 @@ function reviewFile(method: string): string {
   if (method.startsWith('review.browser.') || method.startsWith('review.captures.')) return 'browser.ts';
   // WP 14.14a (2.35.0): findings.
   if (method.startsWith('review.findings.')) return 'findings.ts';
+  // Phase 3 plan §3.2.4 (2.71.0): steps suggested by AI.
+  if (method.startsWith('review.steps.')) return 'steps.ts';
+  // Phase 3 plan §3.5 (2.74.0): a pull request's image, in the core's file (core/test/handlers.test.ts).
+  if (method.startsWith('review.images.')) return 'images.ts';
   return 'submit.ts';
+}
+
+// Monitor applet design §4.13 (WPs 16.1 and 16.9): the same files as the core's.
+const MONITOR_FILES: Record<string, string> = {
+  rules: 'alerts.ts',
+  inventory: 'scans.ts',
+  feeds: 'vulns.ts',
+  certificates: 'hardening.ts',
+  channels: 'watcher.ts',
+};
+
+function monitorFile(method: string): string {
+  const ns = method.split('.')[1] ?? '';
+  return MONITOR_FILES[ns] ?? `${ns}.ts`;
 }
 
 // Deploy applet design §3.8 and deploy Phase 2 plan §5: the same files as the core's.

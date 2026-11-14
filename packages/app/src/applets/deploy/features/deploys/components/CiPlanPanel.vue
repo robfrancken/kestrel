@@ -1,14 +1,12 @@
 <script setup lang="ts">
 import type { DeployCiPlan } from '@suite/contracts';
-import { ChevronDown, ClipboardCopy } from '@lucide/vue';
-import {
-  CommonButton,
-  CommonCollapsible,
-  CommonCollapsibleContent,
-  CommonCollapsibleTrigger,
-} from '@suite/ui-kit';
+import { ClipboardCopy } from '@lucide/vue';
+import { CommonButton } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+
+import { ciLogin } from '../composables/ci';
+import CiShowText from './CiShowText.vue';
 
 // A push-to-deploy plan, read before anything changes on the Server (deploy Phase 4 plan §3.6; Q11, Q12, #411's
 // review): for install and rotate, the new key's fingerprint and the CI secret it goes in, never the key, then the
@@ -17,6 +15,10 @@ import { useI18n } from 'vue-i18n';
 // keep the key. Its apply button names the Server it changes (`server`, empty when unknown) and says that a rotate
 // breaks CI until its secret is updated; the deploy rung asks, and main puts the key on the clipboard. An install over
 // the key the Server has (Update) `replaces` it, so its button and hint read as a rotate's.
+//
+// 2.69.0: where the key goes, place by place: each Server (its script and its line; the migrate one runs the
+// migrations when there are several) and each jump host login (a line that only opens a tunnel). The secret's wording
+// is the CI's: a GitHub environment secret, or a GitLab File-type variable.
 const props = defineProps<{
   plan: DeployCiPlan;
   variable: string;
@@ -24,6 +26,8 @@ const props = defineProps<{
   server: string;
   busy: boolean;
   replaces: boolean;
+  /** A Server's name, by id. */
+  name: (serverId: string) => string;
 }>();
 const emit = defineEmits<{ apply: []; cancel: [] }>();
 const { t } = useI18n();
@@ -41,13 +45,21 @@ const applyLabel = computed(() =>
       ? t(`deploy.ci.plan.copyAny.${keyAction.value}`)
       : t(`deploy.ci.plan.copy.${keyAction.value}`, { server: props.server }),
 );
-const sections = computed(() =>
-  [
-    { id: 'script', text: props.plan.script },
-    { id: 'keyLine', text: props.plan.keyLine },
-    { id: 'workflow', text: props.plan.workflow?.text ?? null },
-  ].filter((section): section is { id: string; text: string } => section.text !== null),
+/** Every Server the plan changes; a core before 2.69.0 names only the top-level one. */
+const servers = computed(() =>
+  props.plan.servers.length > 0
+    ? props.plan.servers
+    : [
+        {
+          serverId: props.plan.serverId,
+          script: props.plan.script,
+          keyLine: props.plan.keyLine,
+          keyPlace: props.plan.keyPlace,
+          migrate: true,
+        },
+      ],
 );
+const several = computed(() => servers.value.length > 1);
 </script>
 
 <template>
@@ -72,7 +84,7 @@ const sections = computed(() =>
       </dd>
     </dl>
     <p v-if="!revoke" class="text-text-2" data-testid="deploy.ci.plan.secret">
-      {{ t('deploy.ci.plan.secret', { variable, environment: plan.environmentKey }) }}
+      {{ t(`deploy.ci.plan.secret.${plan.provider}`, { variable, environment: plan.environmentKey }) }}
     </p>
 
     <p
@@ -84,28 +96,63 @@ const sections = computed(() =>
     </p>
     <template v-if="!revoke">
       <p class="text-text-2" data-testid="deploy.ci.plan.gate">{{ t('deploy.ci.gate') }}</p>
-      <p class="text-text-2" data-testid="deploy.ci.plan.exposure">{{ t('deploy.ci.plan.exposure') }}</p>
+      <p class="text-text-2" data-testid="deploy.ci.plan.exposure">
+        {{ t(`deploy.ci.plan.exposure.${plan.provider}`) }}
+      </p>
     </template>
 
-    <CommonCollapsible v-for="section in sections" :key="section.id">
-      <CommonCollapsibleTrigger as-child>
-        <CommonButton
-          size="xs"
-          variant="ghost"
-          class="justify-self-start"
-          :data-testid="`deploy.ci.plan.show.${section.id}`"
+    <ul class="grid gap-2" :aria-label="t('deploy.ci.places')" data-testid="deploy.ci.plan.places">
+      <li
+        v-for="place in servers"
+        :key="place.serverId"
+        class="grid gap-1"
+        :data-testid="`deploy.ci.plan.server.${place.serverId}`"
+      >
+        <span class="text-text font-medium"
+          >{{ name(place.serverId) }}
+          <span v-if="several && place.migrate" class="text-text-3 font-normal">{{
+            t('deploy.ci.plan.migrates')
+          }}</span></span
         >
-          {{ t(`deploy.ci.plan.show.${section.id}`) }}
-          <ChevronDown class="size-3" aria-hidden="true" />
-        </CommonButton>
-      </CommonCollapsibleTrigger>
-      <CommonCollapsibleContent>
-        <pre
-          class="bg-surface-2 text-text max-h-64 overflow-auto rounded-md px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap"
-          :data-testid="`deploy.ci.plan.${section.id}`"
-          >{{ section.text }}</pre>
-      </CommonCollapsibleContent>
-    </CommonCollapsible>
+        <CiShowText
+          v-if="place.script !== null"
+          :label="t('deploy.ci.plan.show.script')"
+          :text="place.script"
+          :testid="`deploy.ci.plan.script.${place.serverId}`"
+          :show-testid="`deploy.ci.plan.show.script.${place.serverId}`"
+        />
+        <CiShowText
+          v-if="place.keyLine !== null"
+          :label="t('deploy.ci.plan.show.keyLine')"
+          :text="place.keyLine"
+          :testid="`deploy.ci.plan.keyLine.${place.serverId}`"
+          :show-testid="`deploy.ci.plan.show.keyLine.${place.serverId}`"
+        />
+      </li>
+      <li
+        v-for="(jump, i) in plan.jumps"
+        :key="ciLogin(jump)"
+        class="grid gap-1"
+        :data-testid="`deploy.ci.plan.jump.${i}`"
+      >
+        <span class="text-text font-mono">{{ ciLogin(jump) }}</span>
+        <span class="text-text-2">{{ t(revoke ? 'deploy.ci.plan.jumpRevoke' : 'deploy.ci.plan.jump') }}</span>
+        <CiShowText
+          v-if="jump.keyLine !== null"
+          :label="t('deploy.ci.plan.show.keyLine')"
+          :text="jump.keyLine"
+          :testid="`deploy.ci.plan.jumpLine.${i}`"
+          :show-testid="`deploy.ci.plan.show.jumpLine.${i}`"
+        />
+      </li>
+    </ul>
+    <CiShowText
+      v-if="plan.workflow"
+      :label="t('deploy.ci.plan.show.workflow')"
+      :text="plan.workflow.text"
+      testid="deploy.ci.plan.workflow"
+      show-testid="deploy.ci.plan.show.workflow"
+    />
 
     <div class="flex flex-wrap items-center gap-2">
       <CommonButton

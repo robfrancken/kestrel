@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { DeployTarget } from '@suite/contracts';
-import { ListChecks } from '@lucide/vue';
-import { CommonCard, CommonIconTile, CommonProgressRing } from '@suite/ui-kit';
+import { CommonCard, CommonProgressRing } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -41,7 +40,6 @@ const first = computed(
         :tone="first?.status === 'fail' ? 'danger' : first ? 'warning' : 'success'"
         :aria-label="t('deploy.overview.ring', { pass: passing, total })"
       />
-      <CommonIconTile v-else :size="44" tone="neutral"><ListChecks aria-hidden="true" /></CommonIconTile>
       <span class="grid min-w-0 flex-1">
         <span class="text-text font-semibold">{{ t('deploy.tabs.checks') }}</span>
         <span

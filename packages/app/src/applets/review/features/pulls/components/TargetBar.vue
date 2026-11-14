@@ -1,16 +1,28 @@
 <script setup lang="ts">
 import { repoSlug, TargetUrlSchema, type ReviewSession } from '@suite/contracts';
-import { Copy, ExternalLink, Eye, Globe } from '@lucide/vue';
-import { CommonButton, CommonCard, CommonInput } from '@suite/ui-kit';
+import { ChevronDown, Columns2, Copy, ExternalLink, Eye, Globe, UserRound } from '@lucide/vue';
+import {
+  CommonButton,
+  CommonCard,
+  CommonDropdownMenu,
+  CommonDropdownMenuContent,
+  CommonDropdownMenuItem,
+  CommonDropdownMenuLabel,
+  CommonDropdownMenuTrigger,
+  CommonInput,
+} from '@suite/ui-kit';
 import { computed, nextTick, shallowRef, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { targetAction } from '../composables/model';
 import { opensInWindow } from '../composables/window';
 import { useReviewStore } from '../stores/review';
+import { useImageSiteStore } from '../stores/image-site';
 import { useSessionStore } from '../stores/session';
 import { useBranchSiteStore } from '../stores/site';
 import { useReviewWindowStore } from '../stores/window';
+import ImageTarget from './ImageTarget.vue';
+import ImageWorkflowDialog from './ImageWorkflowDialog.vue';
 import SiteTarget from './SiteTarget.vue';
 
 // The target card (review design §4.1; UI design pass v2, boards AirSession and AirRunLocal): "Testing on", where the
@@ -20,13 +32,26 @@ import SiteTarget from './SiteTarget.vue';
 // repository: without one the bar offers Open folder as Project….
 // Test at a URL… is the standalone path (§2.1): the URL, Open (what main opens: https, or a local site over http;
 // Copy for any other) and Change…. A branch site is SiteTarget's. Phase 3 plan §3.1.1 (PR 10): Open in review window,
-// for a target main opens or a branch site that serves, while the session has no window open.
+// for a target main opens or a branch site that serves, while the session has no window open. §3.6 (WP 14.16): on a
+// serving branch site, Open as… lists the site's test users (personas) and opens a window signed in as one, and
+// Compare with base runs the base branch as its own site (sites' Run branch dialog), then opens both side by side,
+// signed in as the picked window's persona. §3.5 (WP 14.19): Run image, the image CI built from the tested commit, as
+// a pick card (first for a designer's link), or why there is none; the image as the target (ImageTarget); and Set up
+// images in CI…, the workflow to copy.
 const props = defineProps<{ session: ReviewSession }>();
 const { t } = useI18n();
 const store = useReviewStore();
 const sessions = useSessionStore();
 const sites = useBranchSiteStore();
+const images = useImageSiteStore();
 const windows = useReviewWindowStore();
+const workflowOpen = shallowRef(false);
+/** Why there is no image to run, for the tested commit: only once sites can run one. */
+const imageNote = computed(() => {
+  const answer = images.answer;
+  if (!store.hasCommand('sites.runImage') || answer === null || answer.problem === null) return null;
+  return t(`review.image.problem.${answer.problem}`, { sha: answer.sha.slice(0, 7) });
+});
 
 const editing = shallowRef(false);
 const draft = shallowRef('');
@@ -47,8 +72,26 @@ const PICK =
   'focus-visible:ring-ring bg-background hover:bg-surface-2 flex items-center gap-3 rounded-[12px] p-3.5 text-left shadow-[0_0_0_1px_var(--border)] outline-none focus-visible:ring-2 dark:bg-card';
 const canOpenWindow = computed(
   () =>
-    !editing.value && windows.browser === null && opensInWindow(props.session, sites.view.kind === 'serving'),
+    !editing.value &&
+    windows.windowOf({}) === null &&
+    opensInWindow(props.session, sites.view.kind === 'serving'),
 );
+/** §3.6: a serving branch site can sign in as its personas and stand beside its base. */
+const servingSite = computed(
+  () =>
+    !editing.value &&
+    !readOnly.value &&
+    props.session.target.kind === 'site' &&
+    sites.view.kind === 'serving',
+);
+const baseRef = computed(() => sessions.detail?.baseRef ?? props.session.baseRef);
+const baseSite = computed(() => (sites.baseView.kind === 'serving' ? sites.base : null));
+
+function compare(): void {
+  const persona = windows.browser?.persona?.id;
+  if (baseSite.value)
+    void windows.open({ baseSiteId: baseSite.value.id, ...(persona === undefined ? {} : { persona }) });
+}
 
 async function edit(): Promise<void> {
   draft.value = url.value ?? 'https://';
@@ -88,7 +131,7 @@ function onKeydown(event: KeyboardEvent): void {
       {{ t('review.target.heading') }}
     </h3>
     <Globe
-      v-if="!choosing && session.target.kind !== 'site'"
+      v-if="!choosing && session.target.kind !== 'site' && session.target.kind !== 'image'"
       class="text-text-3 size-3.5 shrink-0"
       aria-hidden="true"
     />
@@ -165,6 +208,13 @@ function onKeydown(event: KeyboardEvent): void {
       :read-only="readOnly"
       @change="edit"
     />
+    <ImageTarget
+      v-else-if="session.target.kind === 'image'"
+      :session="session"
+      :target="session.target"
+      :read-only="readOnly"
+      @change="sessions.setTarget({ kind: 'none' })"
+    />
     <div v-else class="grid w-full gap-3 sm:grid-cols-2">
       <template v-if="!readOnly">
         <button
@@ -192,6 +242,18 @@ function onKeydown(event: KeyboardEvent): void {
             <span class="text-text-3 text-xs">{{ openProjectTip }}</span>
           </span>
         </button>
+        <button
+          v-if="images.canRun()"
+          type="button"
+          :class="[PICK, images.preferred ? 'order-first' : '']"
+          data-testid="review.target.runImage"
+          @click="images.runImage()"
+        >
+          <span class="grid min-w-0 gap-0.5">
+            <span class="text-text text-sm font-medium">{{ t('review.image.run') }}</span>
+            <span class="text-text-3 text-xs">{{ t('review.image.runHint') }}</span>
+          </span>
+        </button>
         <button type="button" :class="PICK" data-testid="review.target.url" @click="edit">
           <span class="grid min-w-0 gap-0.5">
             <span class="text-text text-sm font-medium">{{ t('review.target.testAtUrl') }}</span>
@@ -200,6 +262,18 @@ function onKeydown(event: KeyboardEvent): void {
         </button>
       </template>
     </div>
+    <p v-if="choosing && !readOnly && store.hasCommand('sites.runImage')" class="text-text-3 w-full text-xs">
+      <span v-if="imageNote" data-testid="review.target.imageNote">{{ imageNote }}</span>
+      <button
+        type="button"
+        class="text-text-2 hover:text-text ml-1 underline-offset-2 hover:underline"
+        data-testid="review.image.workflow.open"
+        @click="workflowOpen = true"
+      >
+        {{ t('review.image.workflow.open') }}
+      </button>
+    </p>
+    <ImageWorkflowDialog v-model:open="workflowOpen" />
     <CommonButton
       v-if="canOpenWindow"
       variant="outline"
@@ -210,5 +284,63 @@ function onKeydown(event: KeyboardEvent): void {
       <Eye class="size-3.5" aria-hidden="true" />
       {{ t('review.target.openWindow') }}
     </CommonButton>
+    <CommonDropdownMenu v-if="servingSite && windows.personas.length > 0">
+      <CommonDropdownMenuTrigger as-child>
+        <CommonButton variant="outline" size="sm" data-testid="review.target.openAs">
+          <UserRound class="size-3.5" aria-hidden="true" />
+          {{ t('review.target.openAs') }}
+          <ChevronDown class="size-3.5" aria-hidden="true" />
+        </CommonButton>
+      </CommonDropdownMenuTrigger>
+      <CommonDropdownMenuContent align="start">
+        <CommonDropdownMenuLabel>{{ t('review.target.openAsLabel') }}</CommonDropdownMenuLabel>
+        <CommonDropdownMenuItem
+          v-for="persona in windows.personas"
+          :key="persona.id"
+          :data-testid="`review.target.openAs.${persona.id}`"
+          @select="windows.open({ persona: persona.id })"
+        >
+          <span class="grid min-w-0 gap-0.5">
+            <span class="text-text truncate">{{ persona.label }}</span>
+            <span v-if="persona.detail" class="text-text-3 truncate text-xs">{{ persona.detail }}</span>
+          </span>
+        </CommonDropdownMenuItem>
+      </CommonDropdownMenuContent>
+    </CommonDropdownMenu>
+    <template v-if="servingSite">
+      <CommonButton
+        v-if="baseSite"
+        variant="outline"
+        size="sm"
+        :title="t('review.target.compareHint', { base: baseRef })"
+        data-testid="review.target.compare"
+        @click="compare"
+      >
+        <Columns2 class="size-3.5" aria-hidden="true" />
+        {{ t('review.target.compare') }}
+      </CommonButton>
+      <CommonButton
+        v-else-if="sites.base"
+        variant="outline"
+        size="sm"
+        disabled
+        :title="t('review.target.baseNotServing', { branch: sites.base.name })"
+        data-testid="review.target.compare"
+      >
+        <Columns2 class="size-3.5" aria-hidden="true" />
+        {{ t('review.target.compare') }}
+      </CommonButton>
+      <CommonButton
+        v-else-if="sites.canRun()"
+        variant="ghost"
+        size="sm"
+        :title="t('review.target.runBaseHint', { base: baseRef })"
+        data-testid="review.target.runBase"
+        @click="sites.runBase()"
+      >
+        <Columns2 class="size-3.5" aria-hidden="true" />
+        {{ t('review.target.runBase') }}
+      </CommonButton>
+    </template>
   </CommonCard>
 </template>

@@ -4,16 +4,16 @@
 // shows one), and an optional quiet line under them (`footnote`, e.g. "Found 4 in another app. Bring them in"). No
 // illustration and no list of features. It fills its box and sits at its left, centred from top to bottom. `size`
 // "page" is the board's (a landing page, 20 px heading); "panel" fits a side panel or a tab's empty pane.
-// v2 (board PatEmpty): a 52px tile (the `icon` slot, in the `applet`'s accent or grey) and the applet's name small
+// v2 (board PatEmpty): a 52px grey tile (the `icon` slot) and the applet's name small
 // (`eyebrow`) lead it; the heading is one line and the board has no sentence, so the default slot is for the rare
 // exception.
 import { CommonIconTile } from '../icon-tile';
 
-const {
-  size = 'page',
-  applet,
-  eyebrow,
-} = defineProps<{ title: string; size?: 'page' | 'panel'; applet?: string; eyebrow?: string }>();
+const { size = 'page', eyebrow } = defineProps<{
+  title: string;
+  size?: 'page' | 'panel';
+  eyebrow?: string;
+}>();
 </script>
 
 <template>
@@ -23,7 +23,7 @@ const {
     class="flex h-full flex-col items-start justify-center"
     :class="size === 'page' ? 'gap-2.5 p-7' : 'gap-1.5 p-4'"
   >
-    <CommonIconTile v-if="$slots.icon" :applet="applet" :size="size === 'page' ? 52 : 40" class="mb-1.5"
+    <CommonIconTile v-if="$slots.icon" :size="size === 'page' ? 52 : 40" class="mb-1.5"
       ><slot name="icon"
     /></CommonIconTile>
     <p v-if="eyebrow" data-slot="empty-state-eyebrow" class="text-text-3 m-0 text-xs font-medium">

@@ -1,4 +1,10 @@
-import type { ConnectionDraft, ConnectionState, SuiteError, SecretKey } from '@suite/contracts';
+import type {
+  ConnectionDraft,
+  ConnectionFromEnv,
+  ConnectionState,
+  SuiteError,
+  SecretKey,
+} from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { shallowRef } from 'vue';
 
@@ -15,6 +21,11 @@ export interface FormRequest {
   /** Prefilled values for a new connection (quick connect). Never secrets: those go through `openForm`'s handoff. */
   initial?: Omit<Partial<ConnectionDraft>, 'secrets'>;
   warnings?: string[];
+  /**
+   * B7: filled from a site's `.env` (connections.fromEnv): the notes on fields left blank, the environment it joins,
+   * and where its password is, which stays in the core.
+   */
+  fromEnv?: { siteId: string; siteName: string; form: Omit<ConnectionFromEnv, 'draft'> };
 }
 
 /** A connection being opened in this window, or the error that stopped it. */

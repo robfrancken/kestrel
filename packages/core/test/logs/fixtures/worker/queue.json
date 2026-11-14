@@ -1,0 +1,66 @@
+[
+  {
+    "at": "2026-11-14T10:00:00.000Z",
+    "approx": false,
+    "level": 1,
+    "message": "2026-11-14 10:00:00 App\\Jobs\\SendInvoice ............................................ RUNNING",
+    "detail": null,
+    "unit": "App\\Jobs\\SendInvoice",
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:00:00.000Z",
+    "approx": false,
+    "level": 1,
+    "message": "2026-11-14 10:00:00 App\\Jobs\\SendInvoice ...................................... 182.66ms DONE",
+    "detail": null,
+    "unit": "App\\Jobs\\SendInvoice",
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:00:01.000Z",
+    "approx": false,
+    "level": 1,
+    "message": "2026-11-14 10:00:01 App\\Jobs\\SyncStock ................................................ RUNNING",
+    "detail": null,
+    "unit": "App\\Jobs\\SyncStock",
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:00:04.000Z",
+    "approx": false,
+    "level": 4,
+    "message": "2026-11-14 10:00:04 App\\Jobs\\SyncStock ......................................... 3s FAIL",
+    "detail": null,
+    "unit": "App\\Jobs\\SyncStock",
+    "fingerprint": {
+      "key": "0ce099e0cab402aed52feb5323d72552",
+      "title": "App\\Jobs\\SyncStock",
+      "culprit": null,
+      "release": null
+    }
+  },
+  {
+    "at": "2026-11-14T10:00:05.000Z",
+    "approx": false,
+    "level": 4,
+    "message": "[2026-11-14 10:00:05][8f2b] Failed:     App\\Jobs\\Refund",
+    "detail": null,
+    "unit": "App\\Jobs\\Refund",
+    "fingerprint": {
+      "key": "3dbdb71cc24cdf1d62ed329660c58e2c",
+      "title": "App\\Jobs\\Refund",
+      "culprit": null,
+      "release": null
+    }
+  },
+  {
+    "at": "2026-11-14T10:05:00.000Z",
+    "approx": true,
+    "level": 1,
+    "message": "Stock API answered 503 for SKU 1234",
+    "detail": null,
+    "unit": null,
+    "fingerprint": null
+  }
+]

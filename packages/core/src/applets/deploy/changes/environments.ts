@@ -11,7 +11,7 @@ import type { AppStore } from '#core/store/types';
 import type { RootPrivilege } from '../jobs/privilege';
 import { readRecipe } from '../recipe';
 import { refusal } from '../refusals';
-import type { LinkedEnvironment } from './area';
+import type { LinkedEnvironment, ServerServes } from './area';
 import { UNIX_NAME, unsafeValue } from './templates';
 
 // The Project environments a Server serves (deploy Phase 2 plan §2 choice 11, §3.3): those linked to it, or to another
@@ -47,6 +47,26 @@ export function machineLinks(
       const key = `${link.projectId}\u0000${link.environmentKey}`;
       return !seen.has(key) && seen.add(key);
     });
+}
+
+/**
+ * The environments the machine serves (machineLinks), and the other Servers linked to them, each once: never a record
+ * of this machine (monitor applet design §4.9: reboot those one at a time).
+ */
+export function machineServes(deps: EnvironmentDeps, server: Server): ServerServes {
+  const environments = machineLinks(deps, server).map(({ projectId, environmentKey }) => ({
+    projectId,
+    environmentKey,
+  }));
+  const siblings = new Map<string, string>();
+  for (const { projectId, environmentKey } of environments)
+    for (const link of deps.store.projectLinks.forProject(projectId, environmentKey)) {
+      if (link.applet !== 'shared' || link.kind !== 'server' || siblings.has(link.targetId)) continue;
+      const other = deps.store.servers.get(link.targetId);
+      if (other && other.id !== server.id && !isSameMachine(server, other))
+        siblings.set(other.id, other.name);
+    }
+  return { environments, siblings: [...siblings].map(([serverId, name]) => ({ serverId, name })) };
 }
 
 /** The Project environment, linked to this Server or to a record of the same machine, with its recipe entry. */

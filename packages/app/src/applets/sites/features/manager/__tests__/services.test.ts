@@ -1,14 +1,7 @@
 import type { SiteService, SiteServices } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import {
-  canAddServices,
-  envText,
-  exposedPorts,
-  needsLanConfirm,
-  serviceKind,
-  startable,
-} from '../composables/services';
+import { canAddServices, exposedPorts, needsLanConfirm, startable } from '../composables/services';
 
 // The Services tab's rules (local sites design §8, plan §3.4): which ports other computers could reach before a start
 // with an old Compose, the .env lines to copy, and when Add services applies.
@@ -41,6 +34,7 @@ const services = (extra: Partial<SiteServices> = {}): SiteServices => ({
   ],
   loopbackOnly: 'unsupported',
   native: [],
+  exposedUis: [],
   ...extra,
 });
 
@@ -69,18 +63,6 @@ describe('Start all', () => {
   });
 });
 
-describe('the .env lines', () => {
-  it('copies as KEY=value lines, quoting a value that needs it', () => {
-    expect(
-      envText([
-        { key: 'DB_HOST', value: '127.0.0.1' },
-        { key: 'DB_PASSWORD', value: '' },
-        { key: 'MAIL_FROM_NAME', value: 'Shop app' },
-      ]),
-    ).toBe('DB_HOST=127.0.0.1\nDB_PASSWORD=\nMAIL_FROM_NAME="Shop app"');
-  });
-});
-
 describe('Add services', () => {
   it('applies with a ready runtime to a site with no compose file of its own', () => {
     expect(canAddServices(services({ source: { kind: 'none', file: null, sail: false } }))).toBe(true);
@@ -96,24 +78,5 @@ describe('Add services', () => {
         }),
       ),
     ).toBe(false);
-  });
-});
-
-// UI design pass v2 (board OutServices): each service's card shows what it is.
-describe('a service’s kind', () => {
-  it('reads databases, caches, mail and search from the name or image, and anything else as other', () => {
-    expect(
-      [
-        'mysql',
-        'mariadb:11',
-        'postgres',
-        'redis',
-        'valkey/valkey',
-        'mailpit',
-        'axllent/mailpit',
-        'meilisearch',
-        'soketi',
-      ].map(serviceKind),
-    ).toEqual(['database', 'database', 'database', 'cache', 'cache', 'mail', 'mail', 'search', 'other']);
   });
 });

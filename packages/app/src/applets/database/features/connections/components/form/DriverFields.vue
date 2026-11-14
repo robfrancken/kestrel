@@ -15,6 +15,7 @@ import {
   setFieldValue,
   useConnectionDraftStore,
 } from '#app/applets/database/features/connections/stores/draft';
+import { fieldsBySignIn } from '#app/applets/database/features/connections/cloud/rules';
 import { looksLikeUrl } from '#app/applets/database/features/connections/composables/url-paste';
 import catalog from '#app/applets/database/features/connections/locales/en.json';
 import FileInput from '#app/shared/components/FileInput.vue';
@@ -24,7 +25,7 @@ import SecretField from './SecretField.vue';
 // NebAdd): `main` is what the board shows (host, database, user, password, a file), `more` what folds under the form's
 // "More" (the port and the driver's advanced fields). The password field is a secret (SecretField). WP 5.19: cloud
 // sign-in replaces the password with a token, so while one is chosen the field gives way to a note (a stored password
-// is kept, unused).
+// is kept, unused). B10: the fields a sign-in fills itself (Cloud SQL's host and port, Redshift's user) are hidden.
 const props = defineProps<{ errors: Record<string, string>; part: 'main' | 'more' }>();
 const emit = defineEmits<{ importUrl: [url: string] }>();
 
@@ -42,7 +43,8 @@ const signIn = computed(() => store.draft?.auth?.kind ?? null);
 
 /** Main fields that fold under "More" all the same: the port is rarely changed from the engine's default. */
 const FOLDED = new Set(['port']);
-const fields = computed(() => store.driver?.fields ?? []);
+const bySignIn = computed(() => fieldsBySignIn(store.draft?.auth));
+const fields = computed(() => (store.driver?.fields ?? []).filter((f) => !bySignIn.value.has(f.key)));
 const shown = computed(() =>
   fields.value.filter((f) =>
     props.part === 'main'

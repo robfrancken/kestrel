@@ -3,7 +3,9 @@ import { z } from 'zod';
 import { method, VoidResult } from '#contracts/catalog';
 import { EnvironmentKeySchema } from '#contracts/projects';
 import { Sha256HexSchema } from '#contracts/protection';
+import { MAX_RUNTIMES, PhpRuntimeSchema } from '#contracts/runtimes';
 import { BranchNameSchema, BranchPlanRequestSchema, BranchPlanSchema, BranchRefsSchema } from './branches';
+import { ImagePlanRequestSchema, ImagePlanSchema } from './image-runs';
 import { SITE_LOG_PAGE_LINES, SiteLogOffsetSchema, SiteLogPageSchema } from './logs';
 import {
   InstallIdSchema,
@@ -12,7 +14,14 @@ import {
   ManagedRuntimeSchema,
   ManagedVersionSchema,
 } from './managed';
-import { NativeServiceSchema } from './native';
+import {
+  BucketNameSchema,
+  MAX_NATIVE_ENTITIES,
+  NativeEntityKindSchema,
+  NativeEntitySchema,
+  NativeServiceSchema,
+  NewBucketNameSchema,
+} from './native';
 import { SiteParitySchema } from './parity';
 import {
   ComposeServiceSchema,
@@ -41,11 +50,9 @@ import {
   TunnelTokenSchema,
 } from './shares';
 import {
-  MAX_RUNTIMES,
   MAX_SITES,
   NodeRuntimeSchema,
   perProcess,
-  PhpRuntimeSchema,
   isReservedProcessKey,
   ProcessKeySchema,
   SITE_CHECK_ACTIONS,
@@ -75,6 +82,12 @@ const rootPath = z.string().min(1).max(4096);
 // Phase 3 (2.32.0) bounds its new ids too.
 const projectId = z.string().min(1).max(64);
 const byNative = z.object({ id: NativeServiceIdSchema });
+const byEntityTyped = z.object({
+  id: NativeServiceIdSchema,
+  kind: NativeEntityKindSchema,
+  name: BucketNameSchema,
+  typed: z.string().max(256),
+});
 const byManaged = z.object({ kind: ManagedRuntimeKindSchema, version: ManagedVersionSchema });
 const name = z.string().trim().min(1).max(200);
 // '' = automatic; else a detected runtime's path, or a binary picked in the file dialog (approved once, §6.2).
@@ -219,6 +232,15 @@ export const SITES_METHODS = {
     z.object({ services: SiteServicesSchema, env: z.array(ServiceEnvLineSchema).max(32) }),
     '13.10',
   ),
+  // B8 (2.78.0): the .env lines a native instance or a generated service shows, put on the clipboard whole. The core
+  // fills each hidden line with the value it holds (the local S3 secret key) and hands the text to main.copySecret,
+  // which clears it after 60 s, so the secret never reaches a window. A hidden key the core holds no value for is
+  // INVALID_INPUT. `copied` is false when the clipboard couldn't take it.
+  'sites.services.copyEnv': method(
+    z.object({ lines: z.array(ServiceEnvLineSchema).min(1).max(32) }),
+    z.object({ copied: z.boolean() }),
+    '13.25',
+  ),
   'sites.services.logs': method(
     z.object({
       siteId,
@@ -239,6 +261,20 @@ export const SITES_METHODS = {
   ),
   // Only the window that applied the plan may cancel its run: another origin gets NOT_FOUND.
   'sites.branches.cancel': method(z.object({ runId: z.string() }), VoidResult, '13.7'),
+
+  // 2.73.0 (images.ts; review Phase 3 plan §3.5): an image site, as a branch run is. The plan reads only (the image's
+  // digest, the runtime, the port, the env that goes in) and pulls nothing; apply rebuilds it, rejects PREVIEW_REQUIRED
+  // when it changed, asks requireApproval at `execute`, at least `confirm`, and runs: pull by digest, start, health.
+  // Progress arrives as sites.images.progress and sites.images.finished. `sites.remove` removes an image site's
+  // container and its volume.
+  'sites.images.plan': method(ImagePlanRequestSchema, ImagePlanSchema, '13.24'),
+  'sites.images.apply': method(
+    z.object({ planId: Sha256HexSchema, typed: z.string().max(256).optional() }),
+    z.object({ runId: z.string(), siteId: z.string() }),
+    '13.24',
+  ),
+  // Only the window that applied the plan may cancel its run: another origin gets NOT_FOUND.
+  'sites.images.cancel': method(z.object({ runId: z.string() }), VoidResult, '13.24'),
   // The branch site of that Project's branch, or null: how `review` finds what it ran (§4.6).
   'sites.branches.get': method(
     z.object({ projectId: z.string(), branch: BranchNameSchema }),
@@ -328,6 +364,20 @@ export const SITES_METHODS = {
     VoidResult,
     '13.17',
   ),
+  // B8 (2.76.0): a running instance's entities, an S3 service's buckets, through its loopback listener. create asks
+  // requireApproval (execute); empty, and remove with everything in it, are destructive and need the name typed.
+  'sites.native.entities.list': method(
+    byNative,
+    z.array(NativeEntitySchema).max(MAX_NATIVE_ENTITIES),
+    '13.25',
+  ),
+  'sites.native.entities.create': method(
+    z.object({ id: NativeServiceIdSchema, kind: NativeEntityKindSchema, name: NewBucketNameSchema }),
+    NativeEntitySchema,
+    '13.25',
+  ),
+  'sites.native.entities.empty': method(byEntityTyped, VoidResult, '13.25'),
+  'sites.native.entities.remove': method(byEntityTyped, VoidResult, '13.25'),
 
   // Phase 3 plan §3.4 (2.32.0): sharing one running site. start checks the tool and its token, then asks
   // requireApproval (deploy) with `atLeast: 'confirm'`, so a share asks even where local's deploy rung is allow (Q14).

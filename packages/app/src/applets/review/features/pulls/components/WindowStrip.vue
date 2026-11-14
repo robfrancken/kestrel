@@ -1,7 +1,14 @@
 <script setup lang="ts">
-import type { BrowserHost } from '@suite/contracts';
+import type { BrowserHost, ReviewBrowser } from '@suite/contracts';
 import { ArrowLeft, ArrowRight, Camera, ExternalLink, Flag, Lock, RotateCw, Shield, X } from '@lucide/vue';
-import { CommonBadge, CommonButton, CommonCard, CommonChip, CommonInput } from '@suite/ui-kit';
+import {
+  CommonBadge,
+  CommonButton,
+  CommonCard,
+  CommonChip,
+  CommonInput,
+  CommonSegmented,
+} from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -21,7 +28,9 @@ import OverlayControls from './OverlayControls.vue';
 // the main action, and Close. Under it, in amber while there are any, the hosts the page tried to reach, each with
 // Allow for this window and Always allow for the repository (a port that looks like a database or a service warned
 // about), and Open in browser for a refused https popup. Everything the page sent is shown as text. Phase 3 plan
-// §3.2.2 (PR 11): in design mode, the mock-up overlay's panel.
+// §3.2.2 (PR 11): in design mode, the mock-up overlay's panel. §3.6 (WP 14.16): with more than one window, which one the
+// strip drives (Site, a persona's, Base and branch); the persona it is signed in as; and, side by side, Match base and
+// Match branch, which load one view's page in the other.
 const { t } = useI18n();
 const ht = useHostText();
 const review = useReviewStore();
@@ -74,6 +83,17 @@ const stepNumber = computed(() => {
   return index < 0 ? null : index + 1;
 });
 const secure = computed(() => browser.value?.url.startsWith('https://') ?? false);
+
+/** How the switcher names a window: Site, the persona's label, Base and branch, or both. */
+function windowLabel(shown: ReviewBrowser): string {
+  const persona = shown.persona?.label;
+  if (shown.base)
+    return persona ? t('review.window.personaSideBySide', { persona }) : t('review.window.sideBySide');
+  return persona ?? t('review.window.plain');
+}
+const windowOptions = computed(() =>
+  windows.opened.map((shown) => ({ value: shown.id, label: windowLabel(shown) })),
+);
 function fileFinding(): void {
   if (stepId.value !== null) findings.fileFrom(stepId.value);
 }
@@ -87,6 +107,15 @@ function fileFinding(): void {
     data-testid="review.window.strip"
     :data-browser-id="browser.id"
   >
+    <div v-if="windows.opened.length > 1" class="flex flex-wrap items-center gap-2">
+      <CommonSegmented
+        :model-value="browser.id"
+        :options="windowOptions"
+        :aria-label="t('review.window.windows')"
+        data-testid="review.window.pick"
+        @update:model-value="windows.pick($event)"
+      />
+    </div>
     <CommonCard class="gap-0 px-2 py-2">
       <div class="flex flex-wrap items-center gap-1.5">
         <CommonButton
@@ -162,6 +191,9 @@ function fileFinding(): void {
             })
           }}</CommonBadge
         >
+        <CommonBadge v-if="browser.persona" tone="neutral" :dot="false" data-testid="review.window.persona">{{
+          t('review.window.signedInAs', { persona: browser.persona.label })
+        }}</CommonBadge>
         <CommonButton
           variant="outline"
           size="sm"
@@ -191,6 +223,31 @@ function fileFinding(): void {
         >
           <X class="size-4" aria-hidden="true" />
         </CommonButton>
+      </div>
+      <div
+        v-if="browser.base"
+        class="flex flex-wrap items-center gap-1.5 px-1 pt-2"
+        data-testid="review.window.sync"
+      >
+        <CommonButton
+          variant="ghost"
+          size="xs"
+          :title="t('review.window.syncBaseTip')"
+          data-testid="review.window.syncBase"
+          @click="windows.sync('branch')"
+          >{{ t('review.window.syncBase') }}</CommonButton
+        >
+        <CommonButton
+          variant="ghost"
+          size="xs"
+          :title="t('review.window.syncBranchTip')"
+          data-testid="review.window.syncBranch"
+          @click="windows.sync('base')"
+          >{{ t('review.window.syncBranch') }}</CommonButton
+        >
+        <span class="text-text-3 min-w-0 flex-1 truncate font-mono text-xs" translate="no">{{
+          browser.base.url
+        }}</span>
       </div>
       <p
         v-if="windows.notCovered"

@@ -18,14 +18,32 @@ export type SignInKind = AuthConfig['kind'];
 export type AwsCredentials = { accessKeyId: string | null; profile: string | null; region: string | null };
 /** The draft fields that hold AWS credentials: an SSM tunnel's or AWS IAM sign-in's. */
 export type AwsOwner = 'tunnel' | 'auth';
+/** A sign-in through the user's AWS CLI: RDS IAM, or Redshift IAM (B10, 2.75.0). */
+export type AwsAuth = Extract<AuthConfig, { kind: 'awsRdsIam' | 'awsRedshiftIam' }>;
+
+/** The sign-in, when it signs in through the AWS CLI, or null. */
+export const awsAuth = (auth: AuthConfig | null | undefined): AwsAuth | null =>
+  auth?.kind === 'awsRdsIam' || auth?.kind === 'awsRedshiftIam' ? auth : null;
 
 export const TUNNEL_KINDS: readonly TunnelKind[] = ['awsSsm', 'kubernetes'];
 
-/** The engines each sign-in signs in to (the core's IAM_ENGINES and ENTRA_ENGINES). */
-const SIGN_IN_ENGINES: Record<Exclude<SignInKind, 'gcpCloudSqlIam'>, ReadonlySet<string>> = {
+/** The engines each sign-in signs in to (the core's IAM_ENGINES, ENTRA_ENGINES, CLOUD_SQL_ENGINES, REDSHIFT_ENGINES). */
+const SIGN_IN_ENGINES: Record<SignInKind, ReadonlySet<string>> = {
   awsRdsIam: new Set(['postgres', 'mysql', 'mariadb']),
+  awsRedshiftIam: new Set(['redshift']),
   azureEntra: new Set(['postgres', 'mysql']),
+  gcpCloudSqlIam: new Set(['postgres', 'mysql']),
 };
+
+/**
+ * The engine's fields a sign-in fills itself, beyond the password, which every sign-in replaces: Cloud SQL's proxy is
+ * the host and port, and Redshift names the user (B10, 2.75.0). The form hides them and doesn't require them.
+ */
+export function fieldsBySignIn(auth: AuthConfig | null | undefined): ReadonlySet<string> {
+  if (auth?.kind === 'gcpCloudSqlIam') return new Set(['host', 'port']);
+  if (auth?.kind === 'awsRedshiftIam') return new Set(['user']);
+  return new Set();
+}
 
 /**
  * Engines that a tunnel reaches over plain HTTP, whose server port behind it is the HTTP one (the ClickHouse brief,
@@ -51,7 +69,8 @@ export function toolsFor(draft: Pick<FormDraft, 'tunnel' | 'auth'>): CloudTool[]
   const needed = new Set<CloudTool>();
   if (draft.tunnel?.kind === 'awsSsm') needed.add('aws').add('sessionManagerPlugin');
   if (draft.tunnel?.kind === 'kubernetes') needed.add('kubectl');
-  if (draft.auth?.kind === 'awsRdsIam') needed.add('aws');
+  if (awsAuth(draft.auth)) needed.add('aws');
+  if (draft.auth?.kind === 'gcpCloudSqlIam') needed.add('cloudSqlProxy');
   // A client secret signs in through the core's own HTTPS call; `default` runs `az`.
   if (draft.auth?.kind === 'azureEntra' && draft.auth.method === 'default') needed.add('az');
   return CLOUD_TOOLS.filter((tool) => needed.has(tool));
@@ -63,13 +82,13 @@ export function usesCloudSecret(
   keyChosen: Record<AwsOwner, boolean>,
 ): boolean {
   if (draft.tunnel?.kind === 'awsSsm' && keyChosen.tunnel) return true;
-  if (draft.auth?.kind === 'awsRdsIam' && keyChosen.auth) return true;
+  if (awsAuth(draft.auth) && keyChosen.auth) return true;
   return draft.auth?.kind === 'azureEntra' && draft.auth.method === 'clientSecret';
 }
 
 /** Whether an SSM tunnel and AWS IAM sign-in are both chosen, so they share one set of AWS credentials. */
 export const sharesAws = (draft: Pick<FormDraft, 'tunnel' | 'auth'>): boolean =>
-  draft.tunnel?.kind === 'awsSsm' && draft.auth?.kind === 'awsRdsIam';
+  draft.tunnel?.kind === 'awsSsm' && awsAuth(draft.auth) !== null;
 
 /** A new tunnel of this kind. An SSM tunnel's remote end starts as Host and Port. */
 export function blankTunnel(kind: TunnelKind, draft: FormDraft, driver: DriverInfo | null): TunnelConfig {
@@ -95,15 +114,18 @@ export function blankTunnel(kind: TunnelKind, draft: FormDraft, driver: DriverIn
 }
 
 /** A new sign-in of this kind. AWS IAM starts with an SSM tunnel's credentials, which it shares. */
-export function blankAuth(kind: Exclude<SignInKind, 'gcpCloudSqlIam'>, draft: FormDraft): AuthConfig {
+export function blankAuth(kind: SignInKind, draft: FormDraft): AuthConfig {
   if (kind === 'azureEntra') return { kind, tenantId: null, clientId: null, method: 'default' };
+  if (kind === 'gcpCloudSqlIam') return { kind, instance: '', ipType: 'public' };
   const tunnel = draft.tunnel?.kind === 'awsSsm' ? draft.tunnel : null;
-  return {
-    kind,
+  const credentials = {
     accessKeyId: tunnel?.accessKeyId ?? null,
     profile: tunnel?.profile ?? null,
     region: tunnel?.region ?? null,
   };
+  return kind === 'awsRedshiftIam'
+    ? { kind, target: { kind: 'cluster', clusterId: '' }, ...credentials }
+    : { kind, ...credentials };
 }
 
 const TLS_STRENGTH: SslConfig['mode'][] = ['disable', 'prefer', 'require', 'verify-ca', 'verify-full'];
@@ -111,8 +133,11 @@ const TLS_STRENGTH: SslConfig['mode'][] = ['disable', 'prefer', 'require', 'veri
 /**
  * The TLS mode a sign-in needs instead of `mode`, or null when `mode` will do: a token is a password, so never
  * `disable` or `prefer`'s plain fallback, and Azure Entra ID needs `verify-full` (`cloudConflict`'s `authNeedsTls`).
+ * Cloud SQL's proxy encrypts the way to the instance and speaks plain on loopback, so it needs `disable`
+ * (`authTlsByProxy`).
  */
 export function tlsForSignIn(kind: SignInKind, mode: SslConfig['mode']): SslConfig['mode'] | null {
+  if (kind === 'gcpCloudSqlIam') return mode === 'disable' ? null : 'disable';
   const needed: SslConfig['mode'] = kind === 'azureEntra' ? 'verify-full' : 'require';
   return TLS_STRENGTH.indexOf(mode) < TLS_STRENGTH.indexOf(needed) ? needed : null;
 }

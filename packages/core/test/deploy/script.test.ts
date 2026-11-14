@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { buildStageScript } from '#core/applets/deploy/runner/script';
+import { buildStageScript, previewHelper } from '#core/applets/deploy/runner/script';
 import { shellQuote } from '#core/util/shell-quote';
 import type { StageInput } from '#core/applets/deploy/runner/types';
 
@@ -15,7 +15,10 @@ const posix = process.platform !== 'win32';
 const source = (file: string): string =>
   readFileSync(fileURLToPath(new URL(`../../src/applets/deploy/runner/${file}`, import.meta.url)), 'utf8');
 const library = source('stage.sh').trimEnd();
-const maskProgram = source('mask.awk');
+const maskProgram = readFileSync(
+  fileURLToPath(new URL('../../src/servers/logs/mask.awk', import.meta.url)),
+  'utf8',
+);
 const envKeysProgram = source('env-keys.awk');
 
 const HOSTILE = "'; rm -rf / #";
@@ -136,16 +139,56 @@ describe('buildStageScript', () => {
     expect(() => buildStageScript({ ...rollback, strategy: 'script' })).toThrow(/strategy/);
   });
 
-  it('includes the migration preview only for prepare with the laravel preview', () => {
-    expect(buildStageScript(input()).text).toContain("<<'DEPLOY_PRETEND_PHP_END'");
+  it('includes the migration preview only for prepare with a preview', () => {
+    expect(buildStageScript(input()).text).toContain("<<'DEPLOY_PRETEND_END'");
     const none = input({
       recipe: { ...input().recipe, migrate: { run: 'php artisan migrate --force', preview: 'none' } },
     });
     expect(buildStageScript(none).text).not.toContain('deploy_pretend\n');
-    expect(buildStageScript(activate).text).not.toContain('DEPLOY_PRETEND_PHP_END');
+    expect(buildStageScript(activate).text).not.toContain('DEPLOY_PRETEND_END');
     expect(buildStageScript(input({ recipe: { ...input().recipe, migrate: null } })).text).not.toContain(
       'deploy_pretend\n',
     );
+  });
+
+  // 2.66.0: Doctrine's dry run (a Symfony app) and Prisma's own files, beside Laravel's pretend mode.
+  it.runIf(posix).each([
+    ['laravel', 'php', 'php artisan migrate --force'],
+    ['doctrine', 'php', 'php bin/console doctrine:migrations:migrate --no-interaction'],
+    ['prisma', 'node', 'npx prisma migrate deploy'],
+  ] as const)(
+    'writes the %s preview’s helper for %s, and nothing else of the others',
+    (preview, runtime, run) => {
+      const { text } = buildStageScript(input({ recipe: { ...input().recipe, migrate: { run, preview } } }));
+      expect(assigned(text, ['DEPLOY_PRETEND_RUNTIME'])).toEqual([runtime]);
+      const helper = previewHelper(preview).text.trimEnd();
+      expect(text).toContain(
+        `cat > "$DEPLOY_RUN/pretend" <<'DEPLOY_PRETEND_END'\n${helper}\nDEPLOY_PRETEND_END\ndeploy_pretend\n`,
+      );
+      for (const other of (['laravel', 'doctrine', 'prisma'] as const).filter((kind) => kind !== preview))
+        expect(text).not.toContain(previewHelper(other).text.trimEnd());
+    },
+  );
+
+  // 2.81.0: Rails' preview is in the contract before its helper is in the core (the feature PR replaces this).
+  it('refuses a Rails preview as not implemented yet, for a stage and for the helper alike', () => {
+    const rails = input({
+      recipe: { ...input().recipe, migrate: { run: 'bin/rails db:migrate', preview: 'rails' } },
+    });
+    for (const build of [() => buildStageScript(rails), () => previewHelper('rails')])
+      expect(build).toThrow(expect.objectContaining({ code: 'UNSUPPORTED' }));
+  });
+
+  it('gives each PHP preview the shared event code once, as one script', () => {
+    for (const kind of ['laravel', 'doctrine'] as const) {
+      const { runtime, text } = previewHelper(kind);
+      expect(runtime).toBe('php');
+      expect(text.startsWith('<?php\n')).toBe(true);
+      expect(text.match(/<\?php/g)).toHaveLength(1);
+      expect(text.match(/^declare\(strict_types=1\);$/gm)).toHaveLength(1);
+      expect(text).toContain('$emit = static function');
+    }
+    expect(previewHelper('prisma')).toMatchObject({ runtime: 'node' });
   });
 
   it('skips migrate when the recipe has none', () => {
@@ -156,7 +199,7 @@ describe('buildStageScript', () => {
 
   it('runs migrations only on the migrate Server: no preview in its prepare, no migrate in its preswitch', () => {
     const prepare = buildStageScript(input({ migrate: false })).text;
-    expect(prepare).not.toContain('DEPLOY_PRETEND_PHP_END');
+    expect(prepare).not.toContain('DEPLOY_PRETEND_END');
     expect(prepare).not.toContain('deploy_pretend\n');
     expect(buildStageScript(preswitch).text).toContain('deploy_run migrate "$DEPLOY_MIGRATE"');
     expect(buildStageScript(preswitchOther).text).not.toContain('deploy_run migrate');

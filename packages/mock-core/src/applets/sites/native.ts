@@ -1,8 +1,10 @@
 import { brand } from '@suite/brand';
 import {
+  LOCAL_S3_REGION,
   suiteError,
   type NativeService,
   type NativeServiceKind,
+  type ServiceEnvLine,
   type SiteServiceNative,
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
@@ -15,7 +17,7 @@ import { folderOf, sitesError, sitesOf } from './store';
 
 // Native services in the mock (local sites design §8, Phase 3 plan §3.3): one loopback instance per kind and line for
 // every site, from managed runtimes. The mock is a Mac: MariaDB and Redis have no upstream build here, so they are
-// unavailable and a site uses Compose services for them.
+// unavailable and a site uses Compose services for them. RustFS has an Apple-silicon build, so S3 is available (B8).
 
 interface Definition {
   id: string;
@@ -49,6 +51,7 @@ const DEFINITIONS: readonly Definition[] = [
   },
   { id: 'redis-9', kind: 'redis', line: '9', available: false, port: 6379, uiPort: null, driver: null },
   { id: 'mailpit-1', kind: 'mailpit', line: '1', available: true, port: 1025, uiPort: 8025, driver: null },
+  { id: 's3-1', kind: 's3', line: '1', available: true, port: 9000, uiPort: 9001, driver: null },
 ];
 
 const LOG_LINES: Record<NativeServiceKind, readonly string[]> = {
@@ -60,6 +63,10 @@ const LOG_LINES: Record<NativeServiceKind, readonly string[]> = {
   ],
   redis: ['* Ready to accept connections tcp'],
   mailpit: ['[smtpd] starting on 127.0.0.1:1025', '[http] starting on http://127.0.0.1:8025'],
+  s3: [
+    'RustFS Http API: http://127.0.0.1:9000',
+    'RustFS Console: http://127.0.0.1:9001/rustfs/console/index.html',
+  ],
 };
 
 function definitionOf(id: string): Definition {
@@ -68,7 +75,33 @@ function definitionOf(id: string): Definition {
   return definition;
 }
 
-function envOf(definition: Definition, port: number): { key: string; value: string }[] {
+/** The access key id of the mock's own local S3 pair (B8, 2.78.0): the core makes one per computer. */
+const MOCK_S3_ACCESS_KEY_ID = 'AKMOCKLOCALS3KEY0001';
+
+/**
+ * An S3 service's `.env` lines, native or generated (B8): this computer's access key id, its secret key as a hidden
+ * line, and a bucket for the user to fill.
+ */
+export const s3EnvLines = (port: number): ServiceEnvLine[] => [
+  { key: 'AWS_ACCESS_KEY_ID', value: MOCK_S3_ACCESS_KEY_ID },
+  { key: 'AWS_SECRET_ACCESS_KEY', value: '', hidden: true },
+  { key: 'AWS_DEFAULT_REGION', value: LOCAL_S3_REGION },
+  { key: 'AWS_BUCKET', value: '' },
+  { key: 'AWS_ENDPOINT', value: `http://127.0.0.1:${port}` },
+  { key: 'AWS_USE_PATH_STYLE_ENDPOINT', value: 'true' },
+];
+
+/**
+ * sites.services.copyEnv (2.78.0): the core fills each hidden line it holds a value for, the S3 secret key, and hands
+ * the text to main's clipboard. The mock has no main, so it goes nowhere; a hidden key it holds nothing for is refused.
+ */
+export function copyEnv(lines: readonly ServiceEnvLine[]): { copied: boolean } {
+  const unknown = lines.find((line) => line.hidden === true && line.key !== 'AWS_SECRET_ACCESS_KEY');
+  if (unknown) throw suiteError('INVALID_INPUT', `There is no value to copy for ${unknown.key}`);
+  return { copied: true };
+}
+
+function envOf(definition: Definition, port: number): ServiceEnvLine[] {
   switch (definition.kind) {
     case 'mysql':
     case 'mariadb':
@@ -91,6 +124,8 @@ function envOf(definition: Definition, port: number): { key: string; value: stri
         { key: 'MAIL_HOST', value: '127.0.0.1' },
         { key: 'MAIL_PORT', value: String(port) },
       ];
+    case 's3':
+      return s3EnvLines(port);
   }
 }
 

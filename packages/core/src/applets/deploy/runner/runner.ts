@@ -14,7 +14,7 @@ import {
 import type { SshSession } from '@suite/ssh';
 
 import { shellQuote } from '#core/util/shell-quote';
-import { bashCommand, runRemote } from '../remote';
+import { bashCommand, runRemote } from '#core/servers/remote';
 import {
   attachDetached,
   detachedFiles,

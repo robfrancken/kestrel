@@ -31,7 +31,7 @@ const draftOf = (config: ConnectionConfig, changes: Partial<ConnectionDraft>): C
 });
 
 describe('the cloud pickers', () => {
-  it('lists aws and kubectl found, and the plugin and az missing', async () => {
+  it('lists aws, the plugin, kubectl and the Cloud SQL Auth Proxy found, and az missing', async () => {
     const { core } = start();
     const { tools } = await core.connections.cloud.tools();
     expect(tools.map((t) => [t.tool, t.problem])).toEqual([
@@ -39,6 +39,7 @@ describe('the cloud pickers', () => {
       ['sessionManagerPlugin', null],
       ['kubectl', null],
       ['az', 'missing'],
+      ['cloudSqlProxy', null],
     ]);
   });
 
@@ -106,6 +107,31 @@ describe('opening through the cloud', () => {
       'connecting',
       'ready',
     ]);
+  });
+
+  it('opens and tests Cloud SQL through its proxy, a tunnel with no token (B10)', async () => {
+    const { core } = start();
+    const config = await core.connections.get({ id: ids.stagingShop });
+    const draft = draftOf(config, {
+      ssh: null,
+      sshServerId: null,
+      ssl: { ...TLS, mode: 'disable', caFile: null },
+      auth: { kind: 'gcpCloudSqlIam', instance: 'shop-prod:europe-west4:shop-db', ipType: 'public' },
+    });
+    await core.connections.save({ draft });
+    const events = record(core, ['connection.state']);
+    await core.connections.open({ id: ids.stagingShop });
+    expect(events.map((e) => e.payload.state)).toEqual([
+      'opening',
+      'tunnelConnecting',
+      'connecting',
+      'ready',
+    ]);
+    const { steps } = await core.connections.test({ draft });
+    expect(steps.find((s) => s.step === 'tunnel')?.message).toBe(
+      'Cloud SQL Auth Proxy to shop-prod:europe-west4:shop-db',
+    );
+    expect(steps.map((s) => s.step)).not.toContain('token');
   });
 
   it('refuses sign-in without TLS on save and test, and a row saved without it on open', async () => {

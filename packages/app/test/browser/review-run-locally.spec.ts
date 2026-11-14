@@ -86,5 +86,6 @@ test('without a Project for the repository, Run locally offers Open a project fo
   test.skip(!(await runLocallyOffered(page)), NEEDS_RUN_BRANCH);
 
   await expect(page.getByTestId('review.target.runLocally')).toHaveCount(0);
-  await expect(page.getByTestId('review.target.openProject')).toHaveText('Open a project folder…');
+  // Its label, with a line under it saying why.
+  await expect(page.getByTestId('review.target.openProject')).toContainText('Open a project folder…');
 });
