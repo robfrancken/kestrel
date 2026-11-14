@@ -17,7 +17,7 @@ export const glacier = ladderTheme({
     'line-faint': '#94c5ff0d',
     text: '#e6eef5',
     'text-2': '#9db0c2',
-    'text-3': '#7e92a5',
+    'text-3': '#7f93a6',
     accent: '#8ef0e1',
     'accent-soft': '#2dd4bf21',
     'accent-ring': '#2dd4bf52',

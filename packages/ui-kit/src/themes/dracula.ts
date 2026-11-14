@@ -29,7 +29,7 @@ export const dracula = ladderTheme({
     success: { text: '#50fa7b', soft: '#50fa7b1f' },
     warning: { text: '#f1fa8c', soft: '#f1fa8c1f' },
     neutral: { text: '#b4bcd6', soft: '#b4bcd61f' },
-    danger: { text: '#ff7a7a', soft: '#ff55551f' },
+    danger: { text: '#ff8483', soft: '#ff55551f' },
   },
   syntax: { keyword: '#ff79c6', string: '#f1fa8c', number: '#bd93f9', function: '#50fa7b' },
   grid: {
