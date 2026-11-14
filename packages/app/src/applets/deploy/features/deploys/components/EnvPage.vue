@@ -31,10 +31,7 @@ const server = computed(
 </script>
 
 <template>
-  <div
-    class="mx-auto flex w-full max-w-[760px] flex-col gap-7 px-6 pt-10 pb-12 sm:px-10"
-    data-testid="deploy.environment"
-  >
+  <div class="page-panel flex flex-col gap-7 pt-10 pb-12" data-testid="deploy.environment">
     <CommonPageHeader
       :title="t('deploy.envPage.title', { server })"
       :menu-label="t('deploy.toolbar.menu', { environment: envName })"

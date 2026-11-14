@@ -79,14 +79,15 @@ test('styles the app components: Tailwind scans the app package, so the connecti
     const form = page.getByTestId('connections.form');
     await expect(form).toBeVisible();
     // The form is a page (UI-27, board NebAdd), taller than the window, in the welcome view's scrolling area: that area
-    // fits the window and scrolls, and the page keeps its 760px column. Both come from classes only the app uses.
+    // fits the window and scrolls, and the page has the app's own page-panel padding, an @utility Tailwind emits only
+    // when it finds the class in the app's sources. Both come from classes only the app uses.
     const area = page.getByTestId('connections.welcome');
     const box = await area.boundingBox();
     const height = await page.evaluate(() => window.innerHeight);
     expect(box?.y).toBeGreaterThanOrEqual(0);
     expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(height);
     expect(await area.evaluate((element) => getComputedStyle(element).overflowY)).toBe('auto');
-    expect((await form.boundingBox())?.width).toBeLessThanOrEqual(760);
+    expect(await form.evaluate((element) => getComputedStyle(element).paddingLeft)).toBe('32px');
   } finally {
     await app.close();
     removeDataDir(dataDir);

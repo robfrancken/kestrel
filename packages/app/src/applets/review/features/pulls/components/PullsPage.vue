@@ -59,10 +59,7 @@ const stats = computed(() => {
 </script>
 
 <template>
-  <div
-    class="mx-auto flex w-full max-w-[980px] flex-col gap-5 px-6 pt-7 pb-14 sm:px-8"
-    data-testid="review.pulls"
-  >
+  <div class="page-panel flex flex-col gap-5 pt-7 pb-14" data-testid="review.pulls">
     <CommonPageHeader
       :menu-label="ht('review.pulls.menu')"
       class="items-center"

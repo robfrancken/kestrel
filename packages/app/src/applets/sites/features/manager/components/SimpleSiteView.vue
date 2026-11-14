@@ -53,7 +53,7 @@ async function start(): Promise<void> {
 
 <template>
   <section
-    class="mx-auto grid w-full max-w-[620px] content-start justify-items-center gap-4 px-6 pt-16 pb-10"
+    class="page-panel grid content-start justify-items-start gap-4 pt-16 pb-10"
     data-testid="sites.simple"
   >
     <CommonIconTile :size="44"><Globe aria-hidden="true" /></CommonIconTile>

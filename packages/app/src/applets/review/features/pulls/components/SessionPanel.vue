@@ -178,7 +178,7 @@ const finish = (): void => store.runCommand('review.finish');
 
 <template>
   <section
-    class="mx-auto flex w-full max-w-[980px] flex-col gap-5 px-6 pt-7 pb-12 sm:px-8"
+    class="page-panel flex flex-col gap-5 pt-7 pb-12"
     :aria-label="t('review.session.label')"
     data-testid="review.session"
   >

@@ -142,10 +142,10 @@ function jump(id: string): void {
     </aside>
     <div
       ref="content"
-      class="min-h-0 flex-1 overflow-y-auto px-12 pt-10 pb-14"
+      class="page-panel min-h-0 flex-1 overflow-y-auto pt-10 pb-14"
       data-testid="settings.content"
     >
-      <div class="mx-auto flex max-w-[760px] flex-col gap-6">
+      <div class="flex flex-col gap-6">
         <template v-if="searching">
           <p v-if="matches.length === 0" class="text-text-2 text-sm" data-testid="settings.search.empty">
             {{ t('settings.search.empty', { query: ui.query.value.trim() }) }}

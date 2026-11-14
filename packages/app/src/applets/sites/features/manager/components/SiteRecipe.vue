@@ -115,7 +115,7 @@ async function save(): Promise<void> {
 </script>
 
 <template>
-  <div class="grid max-w-3xl content-start gap-4 px-4 py-4" data-testid="sites.recipe">
+  <div class="grid content-start gap-4 px-4 py-4" data-testid="sites.recipe">
     <p
       v-if="editable"
       class="bg-info-soft text-info inline-flex items-center gap-2 justify-self-start rounded-[10px] px-3 py-2 text-xs font-medium"

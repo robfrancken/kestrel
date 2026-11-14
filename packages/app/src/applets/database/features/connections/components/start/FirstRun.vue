@@ -27,10 +27,7 @@ function bringThemIn(): void {
 </script>
 
 <template>
-  <div
-    class="mx-auto flex w-full max-w-[820px] self-start px-6 pt-16 pb-8"
-    data-testid="connections.firstRun"
-  >
+  <div class="page-panel flex self-start pt-16 pb-8" data-testid="connections.firstRun">
     <CommonEmptyState :title="t('connections.firstRun.title')" :eyebrow="appletName('database')">
       <template #icon><Database aria-hidden="true" /></template>
       <template #actions>

@@ -140,10 +140,7 @@ function close(): void {
 </script>
 
 <template>
-  <div
-    class="mx-auto flex h-full min-h-0 w-full max-w-[980px] flex-col gap-5 px-4 pt-7 pb-6 @xl:px-8"
-    data-testid="code.scratchpad"
-  >
+  <div class="page-panel flex h-full min-h-0 flex-col gap-5 pt-7 pb-6" data-testid="code.scratchpad">
     <div v-if="failure" class="grid gap-2" data-testid="code.scratchpad.loadFailed">
       <ErrorBlock :error="failure" :title="t('code.error.load')" />
       <span class="flex gap-2">
