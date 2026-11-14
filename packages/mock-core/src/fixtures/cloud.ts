@@ -3,7 +3,7 @@ import type { CloudToolStatus, KubeContext, KubeTarget } from '@suite/contracts'
 import type { Scenario } from './scenarios';
 
 // WP 5.19 (plan §5.2): what the user's own cloud tools would list. aws, its Session Manager plugin, kubectl and the
-// Cloud SQL Auth Proxy (2.74.0) are found; az isn't (Azure sign-in is optional), and the cloudToolsMissing scenario has
+// Cloud SQL Auth Proxy (2.75.0) are found; az isn't (Azure sign-in is optional), and the cloudToolsMissing scenario has
 // no plugin either.
 
 export function cloudTools(scenario: Pick<Scenario, 'cloudToolsMissing'>): CloudToolStatus[] {
@@ -28,7 +28,7 @@ export function cloudTools(scenario: Pick<Scenario, 'cloudToolsMissing'>): Cloud
       : found('sessionManagerPlugin', '/usr/local/bin/session-manager-plugin', '1.2.707.0'),
     found('kubectl', '/opt/homebrew/bin/kubectl', '1.34.1'),
     missing('az'),
-    // B10 (2.74.0): Google's Cloud SQL Auth Proxy, for Cloud SQL sign-in.
+    // B10 (2.75.0): Google's Cloud SQL Auth Proxy, for Cloud SQL sign-in.
     found('cloudSqlProxy', '/opt/homebrew/bin/cloud-sql-proxy', '2.14.1'),
   ];
 }

@@ -11,7 +11,7 @@ import {
   cloudConflict,
 } from '#contracts/index';
 
-// B10 (2.74.0): Google Cloud SQL IAM sign-in through the user's Cloud SQL Auth Proxy, and Amazon Redshift IAM sign-in
+// B10 (2.75.0): Google Cloud SQL IAM sign-in through the user's Cloud SQL Auth Proxy, and Amazon Redshift IAM sign-in
 // for provisioned clusters and Serverless workgroups through the user's AWS CLI.
 
 const redshift = (target: unknown, extra: Record<string, unknown> = {}) => ({
@@ -32,7 +32,7 @@ const gcp = {
   ipType: 'private',
 } as const;
 
-describe('Cloud SQL and Redshift IAM sign-in (2.74.0)', () => {
+describe('Cloud SQL and Redshift IAM sign-in (2.75.0)', () => {
   it('signs in to a Redshift cluster or Serverless workgroup, with AWS credentials as RDS IAM has them', () => {
     expect(AuthConfigSchema.safeParse(redshift({ kind: 'cluster', clusterId: 'analytics' })).success).toBe(
       true,

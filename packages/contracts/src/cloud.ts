@@ -28,7 +28,7 @@ export type TunnelConfig =
     };
 
 /**
- * Cloud sign-in. B10 (2.74.0):
+ * Cloud sign-in. B10 (2.75.0):
  * - `gcpCloudSqlIam` runs the user's own Cloud SQL Auth Proxy (`cloud-sql-proxy --auto-iam-authn`, tool
  *   `cloudSqlProxy`) on loopback for `instance`, the connection name `project:region:instance`
  *   (CLOUD_SQL_INSTANCE_PATTERN), through its public IP, private IP or Private Service Connect (`ipType`). The proxy
@@ -57,17 +57,17 @@ export type AuthConfig =
       region: string | null;
     };
 
-/** B10 (2.74.0): a Cloud SQL instance's connection name, `project:region:instance` (a domain-scoped project too). */
+/** B10 (2.75.0): a Cloud SQL instance's connection name, `project:region:instance` (a domain-scoped project too). */
 export const CLOUD_SQL_INSTANCE_PATTERN =
   /^(?:[a-z0-9][a-z0-9.-]{0,62}:)?[a-z][a-z0-9-]{4,61}[a-z0-9]:[a-z]+-[a-z]+\d{1,2}:[a-z][a-z0-9-]{0,97}$/;
-/** B10 (2.74.0): a Redshift cluster identifier, and a Serverless workgroup's name. */
+/** B10 (2.75.0): a Redshift cluster identifier, and a Serverless workgroup's name. */
 export const REDSHIFT_CLUSTER_PATTERN = /^[a-z][a-z0-9-]{0,62}$/;
 export const REDSHIFT_WORKGROUP_PATTERN = /^[a-z0-9][a-z0-9-]{2,63}$/;
 
 /**
  * `data.reason` of the INVALID_INPUT that `connections.save`, `connections.test` and `connections.open` reject a
  * conflict with. `authNeedsTls` (2.45.0): sign-in sends a token as the password, so it needs TLS. `authTlsByProxy`
- * (2.74.0): the Cloud SQL Auth Proxy encrypts to the instance, and its local end on this computer speaks no TLS.
+ * (2.75.0): the Cloud SQL Auth Proxy encrypts to the instance, and its local end on this computer speaks no TLS.
  */
 export type CloudConflictReason = 'tunnelConflict' | 'authConflict' | 'authNeedsTls' | 'authTlsByProxy';
 
@@ -136,10 +136,10 @@ const SIGN_IN_TLS = new Set(['require', 'verify-ca', 'verify-full']);
 
 /**
  * The combination a connection may not have, or null, in this order: an SSH tunnel and a cloud tunnel together
- * (`tunnelConflict`), or Cloud SQL sign-in with either (2.74.0); cloud sign-in together with a pre-connect command
+ * (`tunnelConflict`), or Cloud SQL sign-in with either (2.75.0); cloud sign-in together with a pre-connect command
  * that outputs a password (`authConflict`, E14); cloud sign-in without TLS, or Azure Entra ID below `verify-full`, whose
  * token signs in to every server that identity reaches (`authNeedsTls`, 2.45.0, on `ssl.mode`); Cloud SQL sign-in with
- * any TLS mode but `disable`, since the proxy's local end speaks none (`authTlsByProxy`, 2.74.0). The core and the mock check it in `connections.save`, `.test` and
+ * any TLS mode but `disable`, since the proxy's local end speaks none (`authTlsByProxy`, 2.75.0). The core and the mock check it in `connections.save`, `.test` and
  * `.open`, before anything else about the cloud fields, and reject INVALID_INPUT with `data: { reason, field }`.
  */
 export function cloudConflict(draft: {
@@ -200,7 +200,7 @@ export function cloudConflict(draft: {
 
 /**
  * The programs a cloud tunnel or sign-in runs. The core finds each by absolute path (settings `connections.*Path`).
- * `cloudSqlProxy` (2.74.0): Google's Cloud SQL Auth Proxy, `cloud-sql-proxy`, version 2.
+ * `cloudSqlProxy` (2.75.0): Google's Cloud SQL Auth Proxy, `cloud-sql-proxy`, version 2.
  */
 export const CLOUD_TOOLS = ['aws', 'sessionManagerPlugin', 'kubectl', 'az', 'cloudSqlProxy'] as const;
 export type CloudTool = (typeof CLOUD_TOOLS)[number];

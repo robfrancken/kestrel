@@ -140,7 +140,7 @@ const TOOLS: Record<CloudTool, ToolInfo> = {
     versionArgs: ['version', '--output=json'],
     version: jsonVersion((json) => json['azure-cli']),
   },
-  // B10 (2.74.0): Google's Cloud SQL Auth Proxy, version 2 (`cloud-sql-proxy version 2.14.1+linux.amd64`).
+  // B10 (2.75.0): Google's Cloud SQL Auth Proxy, version 2 (`cloud-sql-proxy version 2.14.1+linux.amd64`).
   cloudSqlProxy: {
     binary: 'cloud-sql-proxy',
     setting: 'connections.cloudSqlProxyPath',

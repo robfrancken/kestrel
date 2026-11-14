@@ -251,7 +251,7 @@ export const CORE_METHODS = {
   // path the user chose (granted for 'key'), or null for the default.
   'connections.cloud.tools': method(
     NoParams,
-    // One per cloud tool (2.74.0: CLOUD_TOOLS.length, the Cloud SQL Auth Proxy among them).
+    // One per cloud tool (2.75.0: CLOUD_TOOLS.length, the Cloud SQL Auth Proxy among them).
     z.object({ tools: z.array(CloudToolStatusSchema).max(CLOUD_TOOLS.length) }),
     '5.19',
   ),

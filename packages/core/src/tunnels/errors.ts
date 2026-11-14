@@ -166,7 +166,7 @@ const AZ_ROWS: Row[] = [
   },
 ];
 
-/** `cloud-sql-proxy` (B10, 2.74.0): its Application Default Credentials, IAM roles and the instance it names. */
+/** `cloud-sql-proxy` (B10, 2.75.0): its Application Default Credentials, IAM roles and the instance it names. */
 const CLOUD_SQL_PROXY_ROWS: Row[] = [
   {
     patterns: [/invalid_grant/i, /invalid_rapt/i, /Reauthentication (?:is )?(?:failed|needed)/i],

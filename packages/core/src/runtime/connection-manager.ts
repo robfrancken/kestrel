@@ -132,7 +132,7 @@ export function refuseCloudConflict(draft: Parameters<typeof cloudConflict>[0]):
 
 /**
  * Refuses the cloud sign-in this core can't honour yet (WP 5.19 §3.8): Google Cloud SQL IAM and Redshift IAM (B10,
- * 2.74.0, until their implementation lands), as UNSUPPORTED with `data: { reason: 'auth' }`. Ignoring one would send
+ * 2.75.0, until their implementation lands), as UNSUPPORTED with `data: { reason: 'auth' }`. Ignoring one would send
  * the stored password instead. Everything else, RDS IAM on an engine it doesn't sign in to (Redshift) included, is
  * refused earlier by `cloudConflict` and `cloudProblems`. Open and test call it before anything runs.
  */

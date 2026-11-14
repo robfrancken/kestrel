@@ -85,7 +85,7 @@ export const SettingsSchema = z.object({
   'connections.awsCliPath': z.string().max(1000).default(''),
   'connections.kubectlPath': z.string().max(1000).default(''),
   'connections.azCliPath': z.string().max(1000).default(''),
-  // B10 (2.74.0): '' = detect Google's Cloud SQL Auth Proxy (`cloud-sql-proxy`).
+  // B10 (2.75.0): '' = detect Google's Cloud SQL Auth Proxy (`cloud-sql-proxy`).
   'connections.cloudSqlProxyPath': z.string().max(1000).default(''),
   'safety.defaultLevels': z
     .object({
