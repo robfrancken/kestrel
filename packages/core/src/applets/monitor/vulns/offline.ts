@@ -10,7 +10,7 @@ import { isSuiteError, MONITOR_FEED_HOSTS, suiteError } from '@suite/contracts';
 import yauzl from 'yauzl';
 
 import type { FeedsCache } from './cache';
-import type { FeedDownload } from './feeds';
+import { feedOff, type FeedDownload } from './feeds';
 import { OsvRecordSchema, type OsvRecord } from './osv/schema';
 
 // Offline mode (monitor applet design §4.6, D9): instead of asking OSV's API, download each ecosystem's all.zip from
@@ -22,9 +22,16 @@ import { OsvRecordSchema, type OsvRecord } from './osv/schema';
 
 const DUMPS_HOST = MONITOR_FEED_HOSTS.osvDumps;
 export const DUMP_TTL_MS = 24 * 3_600_000;
+/** A dump no scan needed for a week (its ecosystem left every server and Project) is removed. */
+export const DUMP_KEEP_MS = 7 * 24 * 3_600_000;
 const DUMP_MAX_BYTES = 2 * 1024 * 1024 * 1024;
 const ENTRY_MAX_BYTES = 1024 * 1024;
 const ENTRIES_MAX = 3_000_000;
+/**
+ * The rows a dump's index may hold: (ecosystem, name, id) for each package a record names. OSV's largest dumps hold a
+ * few hundred thousand; past this, the dump is refused whole rather than filling memory (security review of #834).
+ */
+export const INDEX_ROWS_MAX = 1_500_000;
 /** Records read between yields, so the core stays responsive while a dump is indexed. */
 const YIELD_EVERY = 200;
 
@@ -54,11 +61,20 @@ export interface DumpsDeps {
   dataDir: string;
   now: () => number;
   yieldTo: () => Promise<void>;
+  /** Offline matching is on: checked as each piece of a dump arrives, so turning it off stops a download. */
+  enabled: () => boolean;
+  /** INDEX_ROWS_MAX, smaller in tests. */
+  rowsMax?: number;
 }
 
 export interface Dumps {
   /** Downloads and indexes each of `dumps` not read within DUMP_TTL_MS (all of them with `force`). */
   ensure(dumps: readonly string[], signal: AbortSignal, force?: boolean): Promise<void>;
+  /**
+   * Retention (security review of #834): with offline matching off, every dump and its index go; on, those no scan
+   * needed within DUMP_KEEP_MS. A dump being downloaded is left alone.
+   */
+  prune(offline: boolean): Promise<void>;
   /** The records of `ids` from the dump's file. */
   records(dump: string, ids: ReadonlySet<string>, signal: AbortSignal): Promise<OsvRecord[]>;
 }
@@ -138,12 +154,14 @@ async function eachRecord(
     const id = /^([A-Za-z0-9][A-Za-z0-9._:-]{0,63})\.json$/.exec(entry.fileName)?.[1];
     if (id === undefined || !wanted(id) || entry.uncompressedSize > ENTRY_MAX_BYTES) continue;
     const bytes = await readEntry(zip, entry);
+    let parsed: ReturnType<typeof OsvRecordSchema.safeParse> | null = null;
     try {
-      const parsed = OsvRecordSchema.safeParse(JSON.parse(bytes.toString('utf8')));
-      if (parsed.success && parsed.data.id === id) visit(parsed.data);
+      parsed = OsvRecordSchema.safeParse(JSON.parse(bytes.toString('utf8')));
     } catch {
       // A record that isn't JSON is left out.
     }
+    // Outside the try: what `visit` refuses (too many rows) stops the read.
+    if (parsed?.success && parsed.data.id === id) visit(parsed.data);
     if (++read % YIELD_EVERY === 0) await deps.yieldTo();
   }
 }
@@ -170,6 +188,8 @@ export function createDumps(deps: DumpsDeps): Dumps {
       let size = 0;
       const counted = Readable.fromWeb(response.body as WebReadableStream<Uint8Array>).map(
         (chunk: Buffer) => {
+          // Turned off while it streams: the rest isn't fetched, and the run's rule ends with it (security review).
+          if (!deps.enabled()) feedOff('osvDumps');
           size += chunk.byteLength;
           if (size > DUMP_MAX_BYTES) throw suiteError('IO_ERROR', `${DUMPS_HOST} sent too large a file`);
           return chunk;
@@ -186,6 +206,8 @@ export function createDumps(deps: DumpsDeps): Dumps {
     }
   }
 
+  const rowsMax = deps.rowsMax ?? INDEX_ROWS_MAX;
+
   async function index(dump: string, file: string, signal: AbortSignal): Promise<void> {
     const zip = await openZip(file);
     const rows: { ecosystem: string; name: string; id: string }[] = [];
@@ -198,7 +220,8 @@ export function createDumps(deps: DumpsDeps): Dumps {
           for (const entry of record.affected ?? []) {
             const ecosystem = entry.package?.ecosystem;
             if (entry.package && ecosystem !== undefined && dumpOf(ecosystem) === dump)
-              rows.push({ ecosystem, name: entry.package.name, id: record.id });
+              if (rows.push({ ecosystem, name: entry.package.name, id: record.id }) > rowsMax)
+                throw suiteError('IO_ERROR', `${DUMPS_HOST} sent a dump with too many records to index`);
           }
         },
         deps,
@@ -224,6 +247,16 @@ export function createDumps(deps: DumpsDeps): Dumps {
   }
 
   return {
+    async prune(offline) {
+      for (const { dump, fetchedAt } of deps.cache.dumps()) {
+        if (running.has(dump) || (offline && deps.now() - fetchedAt < DUMP_KEEP_MS)) continue;
+        deps.cache.dropDump(dump);
+        if (Object.hasOwn(DUMP_FILES, dump)) await rm(fileOf(deps.dataDir, dump), { force: true });
+      }
+      // Off: what a failed or stopped download left too. The folder is the dumps' own, at a fixed path.
+      if (!offline && running.size === 0)
+        await rm(path.join(deps.dataDir, 'monitor', 'osv'), { recursive: true, force: true });
+    },
     async ensure(dumps, signal, force = false) {
       for (const dump of new Set(dumps)) {
         const at = deps.cache.dumpFetchedAt(dump);

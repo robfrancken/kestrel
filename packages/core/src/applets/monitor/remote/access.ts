@@ -6,8 +6,10 @@ import {
 } from '@suite/contracts';
 
 import type { AccessRead } from '../seams';
+import { isDpkgVersion } from '../versions/dpkg';
 import { ADM_LOGS } from './discover';
 import type { Framed } from './frame';
+import { needrestartSafe } from './needrestart';
 import type { Discovery, LoginRead } from './types';
 
 // Access (monitor applet design §4.2, §4.4 "Access", MON-18): the login, its groups, the tools there and the kernel's
@@ -33,6 +35,9 @@ export function parseLogin(framed: Framed): LoginRead {
       dnf: tools.has('dnf'),
     },
     dnf5: /^dnf5\b|^5\./.test((framed.value('dnf.version') ?? '').trim()),
+    needrestartVersion: isDpkgVersion(framed.value('needrestart.version') ?? '')
+      ? (framed.value('needrestart.version') ?? null)
+      : null,
     protectedHardlinks: hardlinks === '1' ? true : hardlinks === '0' ? false : null,
   };
 }
@@ -42,6 +47,7 @@ export function accessGaps(
   privilege: ServerProbe['privilege'],
   login: LoginRead,
   discovery: Discovery,
+  os: ServerProbe['os'] = null,
 ): MonitorAccess['gaps'] {
   const root = privilege === 'root' || privilege === 'sudo';
   const gaps: MonitorAccess['gaps'] = [];
@@ -82,6 +88,9 @@ export function accessGaps(
       .filter((app) => app.envFile !== null && !app.envReadable)
       .flatMap((app) => appLogs(app).map((file) => file.path)),
   );
+  // apt's servers run needrestart with the updates; one too old to run safely isn't run at all.
+  if (login.tools.aptGet && login.tools.needrestart && !needrestartSafe(login.needrestartVersion, os))
+    gap('needrestartOld', ['updates']);
   return gaps;
 }
 
@@ -90,7 +99,7 @@ export function accessRead(probe: ServerProbe, login: LoginRead, discovery: Disc
     login: login.login,
     privilege: probe.privilege,
     groups: login.groups,
-    gaps: accessGaps(probe.privilege, login, discovery),
+    gaps: accessGaps(probe.privilege, login, discovery, probe.os),
     appUser: login.login !== '' && discovery.apps.some((app) => app.owner === login.login),
     family: login.tools.aptGet ? 'apt' : login.tools.dnf ? 'dnf' : 'unknown',
     os: probe.os,
@@ -98,7 +107,7 @@ export function accessRead(probe: ServerProbe, login: LoginRead, discovery: Disc
       journalctl: login.tools.journalctl,
       docker: login.tools.docker,
       supervisorctl: login.tools.supervisorctl,
-      needrestart: login.tools.needrestart,
+      needrestart: login.tools.needrestart && needrestartSafe(login.needrestartVersion, probe.os),
     },
   };
 }

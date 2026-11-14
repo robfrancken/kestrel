@@ -21,6 +21,8 @@ export interface LoginRead {
   };
   dnf5: boolean;
   protectedHardlinks: boolean | null;
+  /** needrestart's dpkg version, when it is installed and dpkg says (remote/needrestart.ts judges it). */
+  needrestartVersion: string | null;
 }
 
 /** A log file discovery found, with whether it is there and readable as the login. */

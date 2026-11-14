@@ -40,6 +40,7 @@ describe('the vulnerability service', () => {
   let asked: MonitorPackage[][];
   let fetched: string[];
   let runs: OsvFeed[];
+  let pruned: boolean[];
   let failWith: Error | null;
   let team: MonitorProjectIgnore[];
   let service: VulnsService;
@@ -56,7 +57,14 @@ describe('the vulnerability service', () => {
       return Promise.resolve(recorded(id));
     },
   };
-  const dumps: Dumps = { ensure: () => Promise.resolve(), records: () => Promise.resolve([] as OsvRecord[]) };
+  const dumps: Dumps = {
+    ensure: () => Promise.resolve(),
+    records: () => Promise.resolve([] as OsvRecord[]),
+    prune: (offline) => {
+      pruned.push(offline);
+      return Promise.resolve();
+    },
+  };
   const store = (id: string) => {
     let found = stores.get(id);
     if (!found) {
@@ -87,6 +95,7 @@ describe('the vulnerability service', () => {
     asked = [];
     fetched = [];
     runs = [];
+    pruned = [];
     failWith = null;
     team = [];
     service = createVulnsService({
@@ -141,6 +150,8 @@ describe('the vulnerability service', () => {
     });
     expect(asked).toEqual([]);
     expect(runs).toEqual([]);
+    // Off, every scan clears the offline dumps away (security review of #834: retention).
+    expect(pruned).toEqual([false]);
   });
 
   it('asks about public packages only, under the feed’s rule, and finds each vulnerability once', async () => {

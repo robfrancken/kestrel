@@ -1,5 +1,6 @@
 import { brand } from '@suite/brand';
 
+import { RELEASE_AWK } from '#core/eol/read';
 import { MASK_PROGRAM } from '#core/servers/logs/scripts';
 import { assign, libraryScript } from '#core/servers/remote';
 import { shellQuote } from '#core/util/shell-quote';
@@ -203,8 +204,16 @@ export function cycleScript(
   );
 }
 
-/** Updates and the kernel (§4.4), with apt or dnf. Root runs needrestart and Livepatch when it can. */
-export function updatesScript(marker: string, family: PackageFamily, privilege: MonitorPrivilege): string {
+/**
+ * Updates and the kernel (§4.4), with apt or dnf. Root runs needrestart and Livepatch when it can; needrestart only
+ * when the access read found it safe to run (`needrestart`: 3.8 or the distro's patched build, remote/needrestart.ts).
+ */
+export function updatesScript(
+  marker: string,
+  family: PackageFamily,
+  privilege: MonitorPrivilege,
+  needrestart: boolean,
+): string {
   const root = canRoot(privilege);
   for (const argv of [NEEDRESTART_ARGV, LIVEPATCH_ARGV])
     if (!isRootRead(argv, new Set()))
@@ -215,7 +224,8 @@ export function updatesScript(marker: string, family: PackageFamily, privilege: 
       whole('MON_TIMEOUT', family === 'apt' ? SIMULATION_TIMEOUT_SECONDS : COMMAND_TIMEOUT_SECONDS * 3),
       sudo(privilege),
       assign('MON_FAMILY', family),
-      list('MON_NEEDRESTART', root ? NEEDRESTART_ARGV : []),
+      whole('MON_NR', needrestart ? 1 : 0),
+      list('MON_NEEDRESTART', root && needrestart ? NEEDRESTART_ARGV : []),
       list('MON_LIVEPATCH', root ? LIVEPATCH_ARGV : []),
     ],
     'mon_updates',
@@ -300,6 +310,8 @@ export function inventoryScript(
     [
       whole('MON_TIMEOUT', INVENTORY_TIMEOUT_SECONDS),
       assign('MON_PKG', input.packages ?? ''),
+      // Where each installed package came from: only the official archives' go to OSV (inventory/os.ts).
+      assign('MON_REL_AWK', RELEASE_AWK),
       list(
         'MON_APP_PATH',
         apps.map((app) => app.appPath),

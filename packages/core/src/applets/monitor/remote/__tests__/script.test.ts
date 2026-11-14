@@ -257,9 +257,14 @@ describe('the read scripts', () => {
   });
 
   it('runs needrestart and Livepatch as root only when it can', () => {
-    expect(updatesScript(MARKER, 'apt', 'sudo')).toContain("MON_NEEDRESTART=('needrestart' '-b')");
-    expect(updatesScript(MARKER, 'apt', 'none')).toContain('MON_NEEDRESTART=()');
-    expect(updatesScript(MARKER, 'apt', 'none')).toContain('MON_LIVEPATCH=()');
+    expect(updatesScript(MARKER, 'apt', 'sudo', true)).toContain("MON_NEEDRESTART=('needrestart' '-b')");
+    expect(updatesScript(MARKER, 'apt', 'none', true)).toContain('MON_NEEDRESTART=()');
+    expect(updatesScript(MARKER, 'apt', 'none', true)).toContain('MON_LIVEPATCH=()');
+    // needrestart too old to run safely (CVE-2024-48990) runs neither as root nor as the login.
+    const old = updatesScript(MARKER, 'apt', 'sudo', false);
+    expect(old).toContain('MON_NEEDRESTART=()');
+    expect(old).toContain('MON_NR=0');
+    expect(updatesScript(MARKER, 'apt', 'sudo', true)).toContain('MON_NR=1');
     expect(updatesScript(MARKER, 'apt', 'root')).toContain('MON_TIMEOUT=60');
   });
 

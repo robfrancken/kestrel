@@ -6,7 +6,7 @@ import { monitorSection, writeMonitorIgnores } from '../projects';
 import type { MonitorInternals } from '../service';
 import type { ScansStore } from '../store';
 import { openFeedsCache } from './cache';
-import { createOsvFeeds } from './feeds';
+import { createOsvFeeds, osvFeedOn } from './feeds';
 import { projectKey, type FixFacts } from './findings';
 import { createDumps } from './offline';
 import { createOsvClient } from './osv/client';
@@ -67,6 +67,7 @@ export function createVulnsFor(core: CoreServices, monitor: MonitorInternals): V
       dataDir: core.paths.dataDir,
       now,
       yieldTo: () => new Promise((resolve) => setImmediate(resolve)),
+      enabled: () => osvFeedOn(settings()) === 'osvDumps',
     }),
     settings,
     now,

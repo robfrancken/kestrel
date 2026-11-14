@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { monitorServerDir, sweepMonitorServerDirs } from '../index';
+import { monitorServerDir, sweepMonitorProjectDirs, sweepMonitorServerDirs } from '../index';
 
 // Monitor applet design §4.12 (security review): a Server's folder goes with the Server, even when it was removed
 // while no check ran. Only real folders named as the store names Servers, never through a link.
@@ -46,5 +46,22 @@ describe('the monitor folders', () => {
 
   it('does nothing before the monitor folder exists', () => {
     expect(() => sweepMonitorServerDirs(dataDir, () => false)).not.toThrow();
+    expect(() => sweepMonitorProjectDirs(dataDir, () => false)).not.toThrow();
+  });
+
+  it('removes the scans of a Project that is gone (security review of #834)', () => {
+    const projects = path.join(dataDir, 'monitor-projects');
+    for (const id of [KEPT, GONE]) {
+      mkdirSync(path.join(projects, id), { recursive: true });
+      writeFileSync(path.join(projects, id, 'scans.db'), '');
+    }
+    writeFileSync(path.join(outside, 'precious'), '');
+    if (process.platform !== 'win32') symlinkSync(outside, path.join(projects, LINKED));
+
+    sweepMonitorProjectDirs(dataDir, (projectId) => projectId === KEPT);
+
+    expect(existsSync(path.join(projects, KEPT, 'scans.db'))).toBe(true);
+    expect(existsSync(path.join(projects, GONE))).toBe(false);
+    expect(existsSync(path.join(outside, 'precious'))).toBe(true);
   });
 });
