@@ -81,6 +81,8 @@ export interface SitesStore {
     string,
     { kind: string; image: string; ports: { published: number; target: number }[] }[]
   >;
+  /** 2.80.0: main sites whose generated file the user edited, so its web UIs stay published straight from Docker. */
+  readonly editedGenerated: Set<string>;
   /**
    * What a fix task, copyEnvExample or prepareEnv put right, per site (§10.4): 'vendor', 'nodeModules', 'env' and
    * 'appKey'.
@@ -108,6 +110,7 @@ export function sitesOf(mock: MockState): SitesStore {
       approvals: new Set(),
       services: new Map(),
       generated: new Map(),
+      editedGenerated: new Set(),
       fixed: new Map(),
       migrations: new Map(),
       pid: 41_000,

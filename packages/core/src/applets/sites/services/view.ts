@@ -95,6 +95,8 @@ export function servicesView(look: ServicesLook, startedHere: ReadonlySet<string
     }),
     loopbackOnly: plan.loopbackOnly,
     native: look.native ?? [],
+    // 2.80.0: a generated file's UIs left outside the router; empty until the core moves them behind it.
+    exposedUis: [],
   };
 }
 

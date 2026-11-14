@@ -281,13 +281,14 @@ export const FAKE_COMPOSE: Readonly<
 
 /** What sites.services.add writes per kind (§8): an official image, its container ports and a host port to start from. */
 export const GENERATED_SERVICES: Readonly<
-  Record<ServiceKind, { image: string; targets: readonly number[] }>
+  Record<ServiceKind, { image: string; targets: readonly number[]; ui?: number }>
 > = {
   mysql: { image: 'mysql:8.4', targets: [3306] },
   postgres: { image: 'postgres:18', targets: [5432] },
   redis: { image: 'redis:8', targets: [6379] },
-  mailpit: { image: 'axllent/mailpit:v1', targets: [1025, 8025] },
-  s3: { image: 'rustfs/rustfs:1.0.5', targets: [9000, 9001] },
+  // 2.80.0: `ui` is the container's web UI port, which the router fronts unless the user edited the generated file.
+  mailpit: { image: 'axllent/mailpit:v1', targets: [1025, 8025], ui: 8025 },
+  s3: { image: 'rustfs/rustfs:1.0.5', targets: [9000, 9001], ui: 9001 },
 };
 
 /** What `docker compose logs` prints for a service. */
