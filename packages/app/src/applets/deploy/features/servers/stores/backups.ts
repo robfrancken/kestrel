@@ -1,4 +1,4 @@
-import type { ServerBackup, ServerChangeRequest } from '@suite/contracts';
+import type { ServerBackup, ServerBackupDump, ServerChangeRequest } from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { computed } from 'vue';
 
@@ -12,6 +12,9 @@ import { serverListing } from './listing';
 // A plain Remove keeps the dumps, and the listing no longer names a backup whose timer is gone, so the dumps it left
 // come from the Server's latest jobs instead (#417's handoff): each backup whose newest succeeded remove kept them, and
 // that isn't listed again. Their purge is the core's since #403.
+//
+// A dump is copied to this computer (WP 15.28) into the file the user picks in main's save dialog, which grants the core
+// that path alone (the export grant): the core streams the dump there, and the window sees only its size.
 
 /** How many of the Server's latest jobs are read for removes that kept their dumps. */
 const HISTORY_JOBS = 50;
@@ -58,5 +61,24 @@ export const useBackupsStore = defineStore('deploy.server.backups', () => {
   const backups = computed<ServerBackup[] | null>(() => items.value?.backups ?? null);
   /** The backups removed without their dumps: their folders are still on the Server. */
   const kept = computed<string[]>(() => items.value?.kept ?? []);
-  return { ...listing, backups, kept };
+
+  /** Copies `dump` to the file the user picks; null when they cancel the dialog. */
+  async function download(
+    serverId: string,
+    slug: string,
+    dump: ServerBackupDump,
+    beforeRestore: boolean,
+    title: string,
+  ): Promise<{ bytes: number } | null> {
+    const ctx = servers();
+    const path = await ctx.platform.saveFile({
+      title,
+      defaultPath: dump.name,
+      filters: [{ name: 'gzip', extensions: ['gz'] }],
+      grant: true,
+    });
+    if (path === null) return null;
+    return ctx.core.deploy.backups.download({ serverId, slug, dump: dump.name, beforeRestore, path });
+  }
+  return { ...listing, backups, kept, download };
 });

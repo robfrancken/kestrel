@@ -39,6 +39,44 @@ export async function writeChosenFile(
   content: string | Uint8Array,
   { extensions, maxBytes, what }: ChosenFileOptions,
 ): Promise<void> {
+  checkName(file, extensions, what);
+  const size = typeof content === 'string' ? Buffer.byteLength(content, 'utf8') : content.byteLength;
+  if (size > maxBytes)
+    throw suiteError('INVALID_INPUT', `${capitalized(what)} is larger than ${maxBytes} bytes`);
+  await checkFolder(file, what);
+  // The checked real path itself: a link put there since is replaced, never written through.
+  await writeAtomically(file, content, { what: `${capitalized(what)} file` });
+}
+
+/**
+ * writeChosenFile for content that streams in (deploy.backups.download's dump, WP 15.28): never held whole in memory,
+ * with no size cap of its own. `ended` runs once every byte is in the temporary file, before it takes the file's name:
+ * it throws when the stream's source failed, and nothing is left behind. Answers the bytes written.
+ */
+export async function writeChosenStream(
+  file: string,
+  source: AsyncIterable<Uint8Array>,
+  {
+    extensions,
+    what,
+    ended,
+  }: Pick<ChosenFileOptions, 'extensions' | 'what'> & { ended: () => Promise<void> },
+): Promise<number> {
+  checkName(file, extensions, what);
+  await checkFolder(file, what);
+  let bytes = 0;
+  async function* counted(): AsyncGenerator<Uint8Array> {
+    for await (const chunk of source) {
+      bytes += chunk.byteLength;
+      yield chunk;
+    }
+  }
+  await writeAtomically(file, counted(), { what: `${capitalized(what)} file`, beforeRename: ended });
+  return bytes;
+}
+
+/** INVALID_INPUT unless `file` is a local absolute path with one of the caller's extensions. */
+function checkName(file: string, extensions: readonly string[], what: string): void {
   if (NETWORK_PATH.test(file))
     throw suiteError('INVALID_INPUT', `Save ${what} to a folder on this computer, not a network path`);
   // Again here: the contract's path check accepts any platform's absolute paths.
@@ -51,17 +89,16 @@ export async function writeChosenFile(
       'INVALID_INPUT',
       `Save ${what} to an absolute path ending in ${extensions.join(' or ')}`,
     );
-  const size = typeof content === 'string' ? Buffer.byteLength(content, 'utf8') : content.byteLength;
-  if (size > maxBytes)
-    throw suiteError('INVALID_INPUT', `${capitalized(what)} is larger than ${maxBytes} bytes`);
+}
+
+/** INVALID_INPUT for a folder there, IO_ERROR when the folder it goes in isn't one. */
+async function checkFolder(file: string, what: string): Promise<void> {
   if ((await kind(file)) === 'folder') throw suiteError('INVALID_INPUT', 'That path is a folder');
   if ((await kind(path.dirname(file))) !== 'folder')
     throw suiteError(
       'IO_ERROR',
       `${capitalized(what)} file could not be written. Choose a folder that exists.`,
     );
-  // The checked real path itself: a link put there since is replaced, never written through.
-  await writeAtomically(file, content, { what: `${capitalized(what)} file` });
 }
 
 /**

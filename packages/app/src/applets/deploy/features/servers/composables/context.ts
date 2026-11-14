@@ -63,9 +63,12 @@ const WORDED: ReadonlySet<DeployReason> = new Set<DeployReason>([
   'sshReverted',
   'revertFailed',
   'notWaiting',
-  // Backup timers (deploy Phase 4 plan §3.4).
+  // Backup timers (deploy Phase 4 plan §3.4), and restores (WP 15.28).
   'backupNeedsSocketAuth',
   'backupDatabaseMissing',
+  'restoreNewerDumps',
+  'restoreNeedsLaravel',
+  'backupDumpMissing',
 ]);
 
 /**
@@ -74,7 +77,8 @@ const WORDED: ReadonlySet<DeployReason> = new Set<DeployReason>([
  * stopped. A general wording would hide a sign of tampering, or give the wrong fix.
  */
 const CORE_WORDED: ReadonlyMap<ServerArea, ReadonlySet<DeployReason>> = new Map([
-  ['backup', new Set<DeployReason>(['notManaged', 'toolMissing'])],
+  // WP 15.28: why a SQLite file can't be copied (missing, not a plain file, root's), and how much room a restore needs.
+  ['backup', new Set<DeployReason>(['notManaged', 'toolMissing', 'backupFileMissing', 'restoreDiskLow'])],
   // A link or a folder not root's where a heartbeat's file goes, or a backup's unit it can't ping after.
   ['heartbeat', new Set<DeployReason>(['notManaged'])],
 ]);

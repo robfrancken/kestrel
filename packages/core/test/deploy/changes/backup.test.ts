@@ -333,23 +333,6 @@ describe('the backup area', () => {
     });
   });
 
-  it('leaves SQLite backups and restores to WP 15.28 (2.67.0)', () => {
-    for (const request of [
-      { ...INSTALL, engine: 'sqlite', path: '/var/www/shop/shared/database/database.sqlite' },
-      {
-        area: 'backup',
-        action: 'restore',
-        slug: 'nightly',
-        dump: 'shop-20261028-033012.sql.gz',
-        beforeRestore: false,
-        projectId: 'p1',
-        environmentKey: 'production',
-        olderAnyway: false,
-      },
-    ] as BackupChangeRequest[])
-      expect(() => plan(request)).toThrow(expect.objectContaining({ code: 'UNSUPPORTED' }));
-  });
-
   it.each([
     [LIB, { kind: 'link' }],
     [LIB, { kind: 'other' }],
@@ -625,7 +608,9 @@ describe('the backup checks', () => {
       `say disk "$(df -Pk -- "$(nearest "$B")" 2>/dev/null | awk 'NR==2 {print $4}')"`,
     );
     expect(script).not.toContain('r df');
-    expect(script).toContain(`r find "$B" -mindepth 2 -maxdepth 2 -type f -name '*.sql.gz'`);
+    expect(script).toContain(
+      `r find "$B" -mindepth 2 -maxdepth 2 -type f \\( -name '*.sql.gz' -o -name '*.sqlite3.gz' \\)`,
+    );
     expect(script).toContain('runuser -u postgres -- psql -XAtq -c');
     expect(script).not.toContain('mariadb');
     expect(script).not.toMatch(/\b(?:rm|install|mkdir|chmod|chown|tee|mv)\b/);
@@ -744,7 +729,10 @@ describe('the backups listing', () => {
   it('lists by root’s find in the fixed folder, reading nothing but the timers, scripts and systemd', () => {
     const script = backupListScript(MARKER, 'sudo');
     expect(script.split('\n')[0]).toBe(BACKUP_LIST_HEADER);
-    expect(script).toContain(`r find "/var/backups/$X/$s" -maxdepth 1 -type f -name '*.sql.gz' -printf`);
+    expect(script).toContain(
+      `r find "/var/backups/$X/$s" -maxdepth 1 -type f \\( -name '*.sql.gz' -o -name '*.sqlite3.gz' \\) -printf`,
+    );
+    expect(script).toContain(`r find "/var/backups/$X/$s/before-restore" -maxdepth 1 -type f`);
     expect(script).not.toMatch(/\b(?:rm|install|mkdir|chmod|chown|tee|mv)\b/);
   });
 

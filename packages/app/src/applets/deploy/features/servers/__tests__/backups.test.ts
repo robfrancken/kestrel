@@ -1,5 +1,5 @@
 import { brand } from '@suite/brand';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   byTestId,
@@ -275,5 +275,71 @@ describe('through the change set', () => {
     await showTab('backups');
     await waitFor('deploy.server.backups.empty');
     await until(() => byTestId('deploy.server.backups.keptDumps') === null);
+  });
+});
+
+describe('restores and downloads (WP 15.28)', () => {
+  it('restores the newest dump into the app the Server serves, reviewed with what it loses', async () => {
+    app = await backups();
+    await waitFor('deploy.server.backups.shop.dumps');
+    const sent = watchParams(app, 'deploy.changes.plan');
+    await click('deploy.server.backups.shop.restore.dump.0');
+    expect(textOf('deploy.server.backups.restore.intro')).toContain('dumped as it is now first');
+    // staging is the one environment shop-staging serves: it is chosen already, and no newer dump asks for a tick.
+    expect(byTestId('deploy.server.backups.restore.older')).toBeNull();
+    await click('deploy.server.backups.restore.review');
+    await waitFor('deploy.changes.warning.restoreLosesChanges');
+    expect(requests(sent)).toEqual([
+      expect.objectContaining({
+        area: 'backup',
+        action: 'restore',
+        slug: 'shop',
+        environmentKey: 'staging',
+        beforeRestore: false,
+        olderAnyway: false,
+      }),
+    ]);
+    expect(textOf('deploy.changes.warning.restoreAppDown')).toContain('maintenance page');
+  });
+
+  it('restores an older dump only once the user ticks that they mean it', async () => {
+    app = await backups();
+    await waitFor('deploy.server.backups.shop.dumps');
+    const sent = watchParams(app, 'deploy.changes.plan');
+    await click('deploy.server.backups.shop.restore.dump.2');
+    expect(textOf('deploy.server.backups.restore.older')).toContain('A newer dump is on the server');
+    expect(byTestId('deploy.server.backups.restore.review')?.getAttribute('aria-disabled')).toBe('true');
+    await click('deploy.server.backups.restore.olderAnyway');
+    await click('deploy.server.backups.restore.review');
+    await waitFor('deploy.changes.warning.restoreOlderDump');
+    expect(requests(sent)).toEqual([expect.objectContaining({ action: 'restore', olderAnyway: true })]);
+  });
+
+  it('downloads a dump to the file the user picks, and says what it saved', async () => {
+    app = await backups();
+    await waitFor('deploy.server.backups.shop.dumps');
+    const toasts = watchToasts(app);
+    const saveFile = vi.spyOn(app.shell.platform, 'saveFile').mockResolvedValue('/tmp/shop.sql.gz');
+    const sent = watchParams(app, 'deploy.backups.download');
+    await click('deploy.server.backups.shop.download.dump.0');
+    await until(() => toasts.length > 0);
+    const [options] = saveFile.mock.calls[0] ?? [];
+    expect(options?.defaultPath).toMatch(/^shop-.*\.sql\.gz$/);
+    expect(options?.grant).toBe(true);
+    expect(sent).toEqual([
+      expect.objectContaining({ slug: 'shop', beforeRestore: false, path: '/tmp/shop.sql.gz' }),
+    ]);
+    // The whole toast, so a failure shows its reason.
+    expect(toasts).toEqual([{ kind: 'success', title: toasts[0]?.title ?? '' }]);
+    expect(toasts[0]?.title).toMatch(/^Saved shop-/);
+  });
+
+  it('copies nothing when the user cancels the dialog', async () => {
+    app = await backups();
+    await waitFor('deploy.server.backups.shop.dumps');
+    vi.spyOn(app.shell.platform, 'saveFile').mockResolvedValue(null);
+    const sent = watchParams(app, 'deploy.backups.download');
+    await click('deploy.server.backups.shop.download.dump.0');
+    expect(sent).toEqual([]);
   });
 });
