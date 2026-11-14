@@ -16,7 +16,7 @@ import type { OriginPort } from '@suite/rpc';
 import { addedSource } from './checks';
 import type { MonitorInternals } from './service';
 import { parseMonitorGroupId, timeMs, type StoredLogSource } from './store';
-import { eolView, serverDetail, updatesView } from './views';
+import { certificatesView, eolView, hardeningView, serverDetail, updatesView } from './views';
 
 // Monitor applet design §4.13: the operations behind the monitor.* handlers. Unwatched or unknown ids are NOT_FOUND;
 // refusals are INVALID_INPUT with a data.reason from MONITOR_REFUSALS. Pages carry an opaque cursor: the last row's
@@ -300,6 +300,12 @@ export function monitorApi(m: MonitorInternals) {
       const list = eolView(m.runtime(target.serverId).store, data, now());
       if (!list) throw suiteError('NOT_FOUND', 'Versions weren’t read yet');
       return list;
+    },
+    hardening({ serverId }: Params<'monitor.hardening.list'>): Result<'monitor.hardening.list'> {
+      return hardeningView(m.runtime(serverId).store);
+    },
+    certificates({ serverId }: Params<'monitor.certificates.list'>): Result<'monitor.certificates.list'> {
+      return certificatesView(m.runtime(serverId).store);
     },
     alerts({ serverId, state, cursor }: Params<'monitor.alerts.list'>): Result<'monitor.alerts.list'> {
       if (serverId !== undefined) m.runtime(serverId);

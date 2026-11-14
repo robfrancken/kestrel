@@ -1,5 +1,6 @@
 import {
   MONITOR_SAMPLE_VALUES_MAX,
+  MonitorProjectSectionSchema,
   isSameMachine,
   isSuiteError,
   suiteError,
@@ -20,7 +21,7 @@ import type { ServerApp } from '#core/servers/server-apps';
 import type { EventBus, Logger } from '#core/services';
 import type { AppStore, MonitorAlertRecord, MonitorServerPrefs } from '#core/store/types';
 import { createAlerts, type AlertNotice, type Alerts } from './alerts';
-import { runChecks, type ServerRuntime } from './checks';
+import { runChecks, type CheckDeps, type ServerRuntime } from './checks';
 import { evaluateRules, type RuleFacts } from './rules';
 import { createScheduler, type CheckKind, type CheckOutcome, type Scheduler } from './scheduler';
 import type { MonitorRemote } from './seams';
@@ -59,6 +60,8 @@ export interface MonitorDeps {
   parts: () => { remote: MonitorRemote; pipeline: LogPipeline };
   /** End of life (WP 16.12): the Server's versions, read with its updates, and endoflife.date's data behind its opt-in. */
   eol: { read: (session: SshSession, signal: AbortSignal) => Promise<EolRead>; feed: EolFeed };
+  /** Hardening and certificates (WP 16.13). */
+  readHardening: CheckDeps['readHardening'];
   apps: (serverId: string) => Promise<ServerApp[]>;
   now: () => number;
   random: () => number;
@@ -134,6 +137,18 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
   };
   const linksOf = (serverId: string): ProjectLinkRef[] =>
     store.projectLinks.forTarget('shared', 'server', serverId);
+
+  /** What hardening reads from the Server record and its linked Projects' files (the last that validated). */
+  const hardeningContext: CheckDeps['hardeningContext'] = (serverId) => {
+    const expected = new Set<number>();
+    for (const link of linksOf(serverId)) {
+      const file = store.projects.get(link.projectId)?.data.lastGoodFile as
+        Record<string, unknown> | null | undefined;
+      const section = MonitorProjectSectionSchema.safeParse(file?.['monitor'] ?? {});
+      for (const port of section.success ? (section.data.expectedPorts ?? []) : []) expected.add(port);
+    }
+    return { environment: server(serverId).environment, expectedPorts: [...expected] };
+  };
 
   const alerts = createAlerts({
     store,
@@ -276,7 +291,16 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
       const facts = await runChecks(
         rt,
         { kinds, session, prefs, settings, shown, signal },
-        { ...parts, readEol: deps.eol.read, now: deps.now, yieldTo: deps.yieldTo, apps: deps.apps },
+        {
+          ...parts,
+          readEol: deps.eol.read,
+          readHardening: deps.readHardening,
+          hardeningContext,
+          logger: deps.logger,
+          now: deps.now,
+          yieldTo: deps.yieldTo,
+          apps: deps.apps,
+        },
       );
       appended = facts.entries;
       const first = !rt.status.checked;
