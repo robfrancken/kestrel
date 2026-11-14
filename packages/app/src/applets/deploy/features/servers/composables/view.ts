@@ -21,7 +21,7 @@ import { diffLines as lineOps } from '@suite/ui-kit/line-diff';
 
 export type Tone = 'success' | 'warning' | 'neutral' | 'danger';
 
-type Translate = (key: string, values?: Record<string, unknown>) => string;
+export type Translate = (key: string, values?: Record<string, unknown>) => string;
 
 const JOB_TONES: Readonly<Record<ServerJobState, Tone>> = {
   running: 'warning',

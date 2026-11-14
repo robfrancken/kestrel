@@ -5,7 +5,7 @@ import { openApp, test, type MockApp } from './_harness';
 
 // WP 15.25 (deploy Phase 4 plan §3.5, PR 9; DEPLOY-42): the Server page's Heartbeats tab on the mock's `deploy`
 // scenario, where shop-staging has a heartbeat `shop` that pings after the nightly backup. The tab shows each
-// heartbeat's host and `•••• set`, never its URL; the form refuses a URL the Server can't ping on its field; a new
+// heartbeat's host and `•••• set`, never its URL, and its last ping (2.63.0); the form refuses a URL the Server can't ping on its field; a new
 // heartbeat goes through Review changes and Apply's dialog, and appears once its job ends; Send a test ping and Remove
 // go through the sheet too; and the tab with its form passes axe.
 
@@ -43,6 +43,10 @@ test('lists each heartbeat by its host, never its URL', async ({ page }) => {
   );
   await expect(page.getByTestId('deploy.server.heartbeats.shop.when')).toHaveText(
     'After backup shop, and when it fails',
+  );
+  // When the Server last pinged, and that it got through (2.63.0).
+  await expect(page.getByTestId('deploy.server.heartbeats.shop.lastPing')).toHaveText(
+    /^Last ping .+ · Got through$/,
   );
   await expect(page.locator('body')).not.toContainText('0f3c5d7e');
 });

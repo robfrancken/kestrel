@@ -28,6 +28,7 @@ import {
   type ProjectRuntime,
 } from '#core/eol';
 import type { MonitorAlertRecord, MonitorServerRecord } from '#core/store/types';
+import { diskForecasts, FORECAST_SHOWN_DAYS } from './forecast';
 import { DOWN_CHECKS } from './rules';
 import type { MonitorStore, ScansStore } from './store';
 
@@ -122,9 +123,15 @@ export function serverView(input: {
   };
 }
 
-export function serverDetail(view: MonitoredServer, store: MonitorStore): MonitorServerDetail {
+/** A server's page; each disk with its forecast (WP 16.23) when the mount fills within FORECAST_SHOWN_DAYS. */
+export function serverDetail(view: MonitoredServer, store: MonitorStore, now: number): MonitorServerDetail {
   const health = HealthFactSchema.safeParse(store.fact('health')?.value ?? {});
   const h = health.success ? health.data : {};
+  const forecasts = new Map(diskForecasts(store, Math.floor(now / 1000)).map((f) => [f.mount, f.days]));
+  const fullInDays = (mount: string): number | null => {
+    const days = forecasts.get(mount);
+    return days !== undefined && days <= FORECAST_SHOWN_DAYS ? days : null;
+  };
   return {
     ...view,
     facts: h.facts ?? {
@@ -134,7 +141,7 @@ export function serverDetail(view: MonitoredServer, store: MonitorStore): Monito
       timeSynced: null,
       clockSkewSeconds: null,
     },
-    disks: h.disks ?? [],
+    disks: (h.disks ?? []).map((disk) => ({ ...disk, fullInDays: fullInDays(disk.mount) })),
     topProcesses: h.topProcesses ?? [],
   };
 }

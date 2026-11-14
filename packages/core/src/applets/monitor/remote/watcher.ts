@@ -1,6 +1,8 @@
 import {
   MONITOR_SEVERITIES,
+  MONITOR_SITE_NAME_PATTERN,
   MONITOR_UNIT_PATTERN,
+  MonitorSitePathSchema,
   type ManagedDrift,
   type MonitorSampleValue,
   type MonitorSeverity,
@@ -22,18 +24,34 @@ const SUBJECTS: Readonly<Record<WatcherAlert['ruleId'], (subject: string) => boo
   kernel: (subject) => subject === '',
   securityUpdates: (subject) => subject === '',
   certificate: (subject) => HOST.test(subject),
+  siteDown: (subject) => isSiteKey(subject),
 };
 // eslint-disable-next-line no-control-regex
 const MOUNT = /^\/[^\u0000-\u001f\u007f]{0,255}$/;
 const HOST = /^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/;
 const SEVERITIES: ReadonlySet<string> = new Set(MONITOR_SEVERITIES);
-/** The metrics the watcher keeps, and whether each names a mount. */
-const METRICS: ReadonlyMap<string, boolean> = new Map([
-  ['load.1', false],
-  ['mem.used', false],
-  ['cpu.busy', false],
-  ['disk.used', true],
-  ['disk.inodes', true],
+/** A site check's key, `<name><path>`: a name as nginx's scan takes it, then a plain path. */
+function isSiteKey(key: string): boolean {
+  const at = key.indexOf('/');
+  return (
+    at > 0 &&
+    MONITOR_SITE_NAME_PATTERN.test(key.slice(0, at)) &&
+    MonitorSitePathSchema.safeParse(key.slice(at)).success
+  );
+}
+
+const none = (series: string): boolean => series === '';
+const mount = (series: string): boolean => MOUNT.test(series);
+
+/** The metrics the watcher keeps, and what each one's series is: none, a mount, or a site check's key. */
+const METRICS: ReadonlyMap<string, (series: string) => boolean> = new Map([
+  ['load.1', none],
+  ['mem.used', none],
+  ['cpu.busy', none],
+  ['disk.used', mount],
+  ['disk.inodes', mount],
+  ['site.status', isSiteKey],
+  ['site.ms', isSiteKey],
 ]);
 const TITLE_MAX = 200;
 const HASH = /^[0-9a-f]{64}$/;
@@ -83,14 +101,13 @@ function parseSamples(lines: readonly string[], since: number, now: number): Wat
     const [at, metric = '', series = '', value, ...rest] = line.split('\t');
     const seconds = count(at);
     const number = decimal(value);
-    const named = METRICS.get(metric);
+    const fits = METRICS.get(metric);
     if (rest.length > 0 || seconds === null || seconds <= since || seconds * 1000 > now) continue;
-    if (named === undefined || number === null || number < 0 || number > 1e6) continue;
-    if (named ? !MOUNT.test(series) : series !== '') continue;
+    if (fits === undefined || number === null || number < 0 || number > 1e6 || !fits(series)) continue;
     const values = byAt.get(seconds) ?? [];
     values.push({
       metric: metric as MonitorSampleValue['metric'],
-      series: named ? series : null,
+      series: series === '' ? null : series,
       value: number,
     });
     byAt.set(seconds, values);

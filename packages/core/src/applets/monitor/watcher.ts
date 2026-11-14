@@ -1,5 +1,6 @@
 import {
   MONITOR_SWITCHABLE_RULES,
+  MONITOR_WATCHER_SITES_MAX,
   MONITOR_WATCHER_SOURCES_MAX,
   MONITOR_WATCHER_UNITS_MAX,
   MonitorUnitSchema,
@@ -20,6 +21,7 @@ import type { PlannedServerChange, ServerChangeProvider } from '#core/servers/ch
 import { MONITOR_CHANNEL_KEYS } from '#core/servers/monitor-watch';
 import type { AppStore, StoredSecret } from '#core/store/types';
 import { watcherDrift } from './remote/watcher';
+import { parseSiteTargets } from './sites';
 import type { MonitorRemote, WatcherRead } from './seams';
 import type { MonitorInternals } from './service';
 
@@ -114,10 +116,15 @@ export function createWatcher(deps: WatcherDeps) {
       )
       .map((source) => ({ id: source.id, path: source.locator, kind: source.kind }))
       .filter((source) => MonitorWatcherSourceSchema.safeParse(source).success);
+    // The site checks (server observability, WP 16.22), as discovery and the linked Projects set them.
+    const sites = parseSiteTargets(rt.store.fact('siteTargets')?.value)
+      .slice(0, MONITOR_WATCHER_SITES_MAX)
+      .map(({ name, path, tls, port, expect }) => ({ name, path, tls, port, expect }));
     return {
       rules: rules satisfies MonitorRules,
       units: units.slice(0, MONITOR_WATCHER_UNITS_MAX),
       sources: sources.slice(0, MONITOR_WATCHER_SOURCES_MAX),
+      ...(sites.length > 0 ? { sites } : {}),
       channels,
       perHour: settings['monitor.notifications.perServerPerHour'],
     };

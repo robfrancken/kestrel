@@ -1,3 +1,4 @@
+import { brand } from '@suite/brand';
 import type { ServerOperation } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
@@ -14,6 +15,8 @@ import { jobFiles, jobRunDir } from '#core/applets/deploy/jobs/protocol';
 // A server's upkeep where it meets bash (monitor applet design §4.9, WP 16.18): updates pinned to the versions the plan
 // found, with local config files kept; a reboot a minute out; a restart of named services. Each argv is allowed only
 // in its exact shape, and an upgrade or a reboot is a change set of its own.
+
+const exe = brand.executableName;
 
 const command = (argv: readonly string[], why: 'install' | 'restart' | 'other' | 'stop' = 'install') =>
   ({ kind: 'command', argv: [...argv], sudo: true, why }) as ServerOperation;
@@ -138,6 +141,9 @@ describe('a restart', () => {
       'nginx',
       'a b.service',
       'nginx.timer',
+      // {brand}'s own units are their areas' alone.
+      `${exe}-heartbeat-app.service`,
+      `${exe}-backup-nightly.service`,
     ]) {
       expect(isRestartable(unit), unit).toBe(false);
       // The services area restarts nginx by its short name, as before.

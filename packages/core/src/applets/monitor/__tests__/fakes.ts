@@ -14,6 +14,7 @@ import type {
   HealthRead,
   InventoryRead,
   MonitorRemote,
+  SiteCheck,
   UpdatesRead,
   WatcherRead,
 } from '../seams';
@@ -87,6 +88,7 @@ export const discovery = (overrides: Partial<DiscoveryRead> = {}): DiscoveryRead
   ],
   knownUnits: ['nginx.service'],
   releases: [],
+  sites: [],
   ...overrides,
 });
 
@@ -122,6 +124,8 @@ export interface FakeRemote extends MonitorRemote {
   calls: string[];
   /** The `since` of each watcher read: not in `calls`, which the checks' order tests compare. */
   watcherSince: number[];
+  /** The site checks each cycle asked (server observability). */
+  siteChecks: SiteCheck[][];
 }
 
 /** No watcher on the Server. */
@@ -148,6 +152,7 @@ export function fakeRemote(): FakeRemote {
     },
     calls: [],
     watcherSince: [],
+    siteChecks: [],
     watcher: (_session, since) => {
       remote.watcherSince.push(since);
       return Promise.resolve(remote.next.watcher);
@@ -168,9 +173,10 @@ export function fakeRemote(): FakeRemote {
       remote.calls.push('inventory');
       return Promise.resolve(remote.next.inventory);
     },
-    cycle: () => {
+    cycle: (input) => {
       remote.calls.push('cycle');
-      const { chunks, services, unavailable, health: read } = remote.next.cycle;
+      remote.siteChecks.push([...(input.sites ?? [])]);
+      const { chunks, services, unavailable, health: read, sites } = remote.next.cycle;
       // Each chunk is read once.
       remote.next.cycle = { ...remote.next.cycle, chunks: [] };
       return Promise.resolve({
@@ -178,6 +184,7 @@ export function fakeRemote(): FakeRemote {
         services,
         health: read ?? health(),
         ...(unavailable ? { unavailable } : {}),
+        ...(sites ? { sites } : {}),
       });
     },
   };

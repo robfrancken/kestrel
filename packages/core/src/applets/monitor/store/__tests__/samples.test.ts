@@ -114,6 +114,25 @@ describe('monitor samples', () => {
     expect(f.store.latestSampleAt()).toBe(T0 + 900);
   });
 
+  it('gives one series’ raw values in a window, and a metric’s hourly points by series (WPs 16.22, 16.23)', () => {
+    for (let minute = 0; minute < 3; minute++)
+      f.store.writeSamples(T0 + minute * 60, [
+        { metric: 'site.ms', series: 'shop.example.com/', value: 100 + minute },
+        { metric: 'site.ms', series: 'blog.example.com/', value: 900 },
+        { metric: 'disk.used', series: '/', value: 50 + minute },
+        { metric: 'disk.used', series: '/srv', value: 10 },
+      ]);
+    expect(f.store.values('site.ms', 'shop.example.com/', T0 + 60, T0 + 180)).toEqual([101, 102]);
+    expect(f.store.values('site.ms', 'other/', T0, T0 + 180)).toEqual([]);
+    f.store.rollup(T0 + 2 * 3600);
+    expect(f.store.rolled('1h', 'disk.used', T0, T0 + 3600)).toEqual(
+      new Map([
+        ['/', [{ at: T0, avg: 51 }]],
+        ['/srv', [{ at: T0, avg: 10 }]],
+      ]),
+    );
+  });
+
   it('keeps raw samples 48 hours and rollups 14, 90 and 400 days', () => {
     f.store.writeSamples(T0, [{ metric: 'cpu.busy', series: null, value: 5 }]);
     f.store.rollup(T0 + 2 * 86_400);

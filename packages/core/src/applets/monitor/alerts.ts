@@ -23,7 +23,13 @@ export const CLEAR_CHECKS = 2;
  * The watcher's rules the app judges on its own checks, and so resolves itself. The others' alerts (`certificate`)
  * follow the watcher's.
  */
-const APP_JUDGES: ReadonlySet<MonitorRuleId> = new Set(['serviceDown', 'disk', 'kernel', 'securityUpdates']);
+const APP_JUDGES: ReadonlySet<MonitorRuleId> = new Set([
+  'serviceDown',
+  'disk',
+  'kernel',
+  'securityUpdates',
+  'siteDown',
+]);
 const WATCHER_BODY = 'The server’s watcher found this while the app was closed.';
 /** The rules whose recovery is worth a notification. */
 const RECOVERS: ReadonlySet<MonitorRuleId> = new Set(['serviceDown', 'unreachable', 'hostKeyChanged']);

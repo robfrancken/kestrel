@@ -23,6 +23,7 @@ const HASH = 'a'.repeat(64);
 
 describe('the monitor watcher', () => {
   let read: WatcherRead;
+  let siteTargets: unknown;
   let prefs: MonitorServerPrefs;
   let settings: Settings;
   let secrets: Map<string, StoredSecret>;
@@ -71,6 +72,7 @@ describe('the monitor watcher', () => {
 
   beforeEach(() => {
     read = { ...noWatcher(), user: true, sendmail: false };
+    siteTargets = [];
     prefs = { ...defaultMonitorPrefs(), pinnedUnits: ['cron.service'], rules: { disk: false } };
     settings = defaultSettings();
     secrets = new Map();
@@ -82,6 +84,7 @@ describe('the monitor watcher', () => {
           if (serverId !== SERVER) throw Object.assign(new Error('No Server'), { code: 'NOT_FOUND' });
           return {
             store: {
+              fact: (key: string) => (key === 'siteTargets' ? { value: siteTargets, at: 0 } : null),
               services: () => [
                 service('nginx.service', true),
                 service('redis-server.service', false),
@@ -178,6 +181,9 @@ describe('the monitor watcher', () => {
   });
 
   it('plans with the app’s rules as this server has them, its watched units and the file sources the login reads', async () => {
+    siteTargets = [
+      { name: 'shop.example.com', path: '/health', tls: true, port: 443, expect: 204, projectId: 'p1' },
+    ];
     await watcher.setWebhook(SERVER, 'json', URL);
     const plan = await watcher.plan(SERVER, { webhook: true, email: false }, origin);
     expect(plan).toMatchObject({
@@ -190,6 +196,7 @@ describe('the monitor watcher', () => {
       rules: { ...settings['monitor.rules'], disk: { ...settings['monitor.rules'].disk, enabled: false } },
       units: ['nginx.service', 'cron.service'],
       sources: [{ id: 'laravel:shop', path: '/var/www/shop/storage/logs/laravel.log', kind: 'laravel' }],
+      sites: [{ name: 'shop.example.com', path: '/health', tls: true, port: 443, expect: 204 }],
       channels: { webhook: 'json', email: false },
       perHour: 6,
     });
