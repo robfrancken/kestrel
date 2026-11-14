@@ -480,12 +480,14 @@ describe('backup and heartbeat timers (§3.4, §3.5)', () => {
       slug: 'shop',
       engine: 'mysql',
       database: 'shop',
+      path: null,
       schedule: 'daily',
       keep: 7,
       nextRunAt: null,
       lastRun: { at: '2026-10-28T03:15:00.000Z', ok: true },
       heartbeat: null,
       dumps: [{ name: 'shop-20261028-031500.sql.gz', bytes: 1024, at: '2026-10-28T03:15:00.000Z' }],
+      beforeRestore: [],
     };
     expect(ServerBackupSchema.safeParse(backup).success).toBe(true);
     expect(
@@ -629,6 +631,7 @@ describe('the Phase 4 catalogue', () => {
       'deploy.audit.run': '15.24',
       'deploy.audit.last': '15.24',
       'deploy.backups.list': '15.25',
+      'deploy.backups.download': '15.28',
       'deploy.heartbeats.list': '15.25',
       'deploy.heartbeats.setUrl': '15.25',
       'deploy.ci.status': '15.26',

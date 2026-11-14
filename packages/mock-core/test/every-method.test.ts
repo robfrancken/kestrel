@@ -1154,6 +1154,15 @@ describe('every RPC method', () => {
         await call('deploy.audit.run', () => seeded.core.deploy.audit.run({ serverId }));
         await call('deploy.audit.last', () => seeded.core.deploy.audit.last({ serverId }));
         await call('deploy.backups.list', () => seeded.core.deploy.backups.list({ serverId }));
+        const [nightly] = (await seeded.core.deploy.backups.list({ serverId })).backups;
+        await call('deploy.backups.download', () =>
+          seeded.core.deploy.backups.download({
+            serverId,
+            slug: nightly!.slug,
+            dump: nightly!.dumps[0]!.name,
+            path: '/tmp/nightly.sql.gz',
+          }),
+        );
         await call('deploy.heartbeats.setUrl', () =>
           seeded.core.deploy.heartbeats.setUrl({
             serverId,

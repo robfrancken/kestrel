@@ -84,6 +84,12 @@ export const DEPLOY_SERVER_REASONS = [
   'watcherNeedsAccess', // the watcher runs as the monitor login: install monitorAccess first
   'channelMissing', // a channel is on without its address: set it first (monitor.channels.*)
   'sendmailMissing', // e-mail is on and the Server has no /usr/sbin/sendmail
+  // 2.67.0 (WP 15.28): restores, and SQLite backups.
+  'restoreNewerDumps', // the backup has a newer dump than the one chosen, and the user didn't say to restore it anyway
+  'restoreNeedsLaravel', // the environment's live release has no artisan: its maintenance mode can't be turned on
+  'backupDumpMissing', // the dump isn't on the Server (any more)
+  'backupFileMissing', // the SQLite file isn't there, isn't a plain file, or is root's
+  'restoreDiskLow', // the backups folder's disk can't hold the dump a restore takes first
 ] as const;
 
 export type DeployServerReason = (typeof DEPLOY_SERVER_REASONS)[number];

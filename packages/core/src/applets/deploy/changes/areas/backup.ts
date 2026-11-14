@@ -1,18 +1,19 @@
 import { withBrand } from '@suite/brand';
 import {
   BACKUP_DATABASE_PATTERN,
-  BACKUP_ENGINES,
+  BACKUP_SQL_ENGINES,
   BACKUP_KEEP_MAX,
   BACKUP_SCHEDULE_PATTERN,
   BACKUP_SLUG_PATTERN,
   suiteError,
-  type BackupEngine,
+  type BackupSqlEngine,
   type Server,
   type ServerChangeRequest,
   type ServerProbe,
 } from '@suite/contracts';
 
 import { refusal } from '#core/applets/deploy/refusals';
+import { notImplemented } from '#core/services';
 import { newMarker, runRemote, withSignal } from '#core/servers/remote';
 import type { AreaInput, AreaModule, AreaPlan, PlannedFile, PlannedOperation } from '../area';
 import { parseManaged } from '../header';
@@ -105,7 +106,7 @@ function checkFolders(checks: BackupChecks, folder: string, server: Server, purg
 
 /** The engine is installed and running, dumps over its socket, and has the database. */
 function checkEngine(
-  engine: BackupEngine,
+  engine: BackupSqlEngine,
   database: string,
   { server, probe, checks }: { server: Server; probe: ServerProbe; checks: BackupChecks },
 ): void {
@@ -223,7 +224,8 @@ function install(
   slug: string,
   { server, probe, live, inspected }: AreaInput<BackupRequest, BackupChecks>,
 ): AreaPlan {
-  const engine = BACKUP_ENGINES.find((id) => id === request.engine);
+  if (request.engine === 'sqlite') throw notImplemented('SQLite backups', '15.28');
+  const engine = BACKUP_SQL_ENGINES.find((id) => id === request.engine);
   if (engine === undefined) throw unsafeValue('engine');
   const database = checked('database', request.database, BACKUP_DATABASE_PATTERN);
   const schedule = checked('schedule', request.schedule, BACKUP_SCHEDULE_PATTERN);
@@ -274,7 +276,7 @@ export const backup: AreaModule<BackupRequest, BackupChecks> = {
   },
 
   async inspect({ session, probe, privilege, signal }) {
-    const engines = BACKUP_ENGINES.filter((engine) =>
+    const engines = BACKUP_SQL_ENGINES.filter((engine) =>
       probe.services.some((service) => service.id === engine && service.installed),
     );
     const marker = newMarker();
@@ -294,6 +296,7 @@ export const backup: AreaModule<BackupRequest, BackupChecks> = {
     const { request, server, live, inspected } = input;
     const slug = checked('slug', request.slug, BACKUP_SLUG_PATTERN);
     if (request.action === 'install') return install(request, slug, input);
+    if (request.action === 'restore') throw notImplemented('Restoring a backup', '15.28');
     const paths = pathsOf(slug);
     const timer = `${unitOf(slug)}.timer`;
     if (request.action === 'start') {
