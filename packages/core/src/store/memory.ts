@@ -33,6 +33,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { folderTaken, notFound } from './errors';
 import { definedOnly } from './patch';
 import { withChangeHook } from './change-hook';
+import { createMemoryMonitor } from './memory-monitor';
 import {
   SYNC_ITEMS_KEPT,
   TIMELINE_EXPORT_MAX,
@@ -307,6 +308,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   const open = (): void => {
     if (closed) throw suiteError('INTERNAL', 'The app store is closed');
   };
+  const monitor = createMemoryMonitor({ open, newId, hasServer: (id) => servers.has(id) });
   const secretId = (connectionId: string, key: SecretKey): string => `${connectionId}\u0000${key}`;
   const secretKeys = (connectionId: string): SecretKey[] =>
     [...secrets.keys()]
@@ -737,6 +739,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         serverJobs = serverJobs.filter((row) => row.job.serverId !== id);
         provisionRuns = provisionRuns.filter((row) => row.run.serverId !== id);
         serverAudits.delete(id);
+        monitor.removeServer(id);
       },
     },
     accounts: {
@@ -968,6 +971,8 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         return before - provisionRuns.length;
       },
     },
+    monitorServers: monitor.monitorServers,
+    monitorAlerts: monitor.monitorAlerts,
     serverAudits: {
       get(serverId) {
         open();
