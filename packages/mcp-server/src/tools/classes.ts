@@ -84,4 +84,29 @@ export const MCP_TOOL_CLASSES: { readonly [T in McpTool]: ToolClass } = {
     changes: 'no',
     sends: false,
   },
+  monitor_list_servers: {
+    privateData:
+      'watched servers: names, state, OS, kernel, latest usage and counts; no hosts, logins or addresses',
+    untrusted: "server names (the user's own) and the OS and kernel names the server reports",
+    changes: 'no',
+    sends: false,
+  },
+  monitor_list_alerts: {
+    privateData: 'alerts',
+    untrusted: 'unit, mount, site and package names from the server, in titles and bodies',
+    changes: 'no',
+    sends: false,
+  },
+  monitor_list_error_groups: {
+    privateData: 'error groups from server logs, redacted',
+    untrusted: 'titles and culprits: log text, which anyone who reaches the server can write',
+    changes: 'no',
+    sends: false,
+  },
+  monitor_search_logs: {
+    privateData: 'server log lines, redacted',
+    untrusted: 'log lines, which anyone who reaches the server can write',
+    changes: 'no',
+    sends: false,
+  },
 };
