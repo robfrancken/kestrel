@@ -30,7 +30,7 @@ It sends nothing about your servers, not even which of those they use. The dates
 
 - host names, IP addresses or paths;
 - the names of servers, Projects or apps;
-- private packages;
+- private packages: Composer and npm packages from other registries, names your project file lists, and a server's OS packages whose installed version doesn't come from the distribution's own archives (or Ubuntu Pro and ESM), such as one from a PPA or a company's apt repository;
 - log lines;
 - which packages run on which server.
 

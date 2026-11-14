@@ -26,6 +26,7 @@ A **private** package is listed as **Not checked (private)** and never sent anyw
 
 - a Composer package that doesn't come from packagist.org;
 - an npm package from a registry other than npm's own;
+- an OS package whose installed version doesn't come from the distribution's own archives (Ubuntu Pro and ESM count as Ubuntu's), such as one from a PPA or a company's apt repository;
 - any name that matches the project file's `monitor.privatePackages`, such as `acme/*` or `@acme/*`.
 
 ## Vulnerabilities
