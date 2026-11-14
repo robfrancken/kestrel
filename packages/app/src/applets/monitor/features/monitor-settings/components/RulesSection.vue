@@ -15,9 +15,9 @@ const { t } = useI18n();
 const settings = useSettingsStore();
 const rules = computed(() => settings.settings['monitor.rules']);
 
-/** Phase 2's rules, whose sentences arrive with their settings (WP 16.15). */
-type PhaseTwoRule = 'vulnerability' | 'certificate' | 'endOfLife' | 'hardening';
-type Rule = Exclude<keyof MonitorRules, PhaseTwoRule>;
+/** Later phases' rules, whose sentences arrive with their settings (Phase 2's in WP 16.15, Phase 3's after it). */
+type LaterRule = 'vulnerability' | 'certificate' | 'endOfLife' | 'hardening' | 'rebootFailed';
+type Rule = Exclude<keyof MonitorRules, LaterRule>;
 /** Each Phase 1 rule's thresholds, in the page's order: its field and range, as the schema bounds it. */
 const FIELDS: { [R in Rule]: { field: string; min: number; max: number }[] } = {
   securityUpdates: [

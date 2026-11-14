@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { event } from '#contracts/catalog';
 import { MonitorAlertSchema } from './alerts';
+import { MonitorRebootSchema } from './changes';
 import { MONITOR_ERROR_EVENT_MAX, MonitorErrorGroupSummarySchema } from './error-groups';
 import { MONITOR_SAMPLE_VALUES_MAX, MonitorSampleValueSchema } from './health';
 import { MONITOR_LOG_EVENT_MAX, MonitorLogEntrySchema } from './logs';
@@ -43,4 +44,6 @@ export const MONITOR_EVENTS = {
   'monitor.alert.changed': event(z.object({ alert: MonitorAlertSchema }), 'broadcast'),
   // Phase 2 (2.59.0): a scan started, moved on a step, or ended. A scan runs whether a window shows it or not.
   'monitor.scan.changed': event(z.object({ scan: MonitorScanSchema }), 'broadcast'),
+  // Phase 3 (2.61.0): a reboot moved on (scheduled, down, back, checked), whichever window started it.
+  'monitor.reboot.changed': event(z.object({ reboot: MonitorRebootSchema }), 'broadcast'),
 } as const;

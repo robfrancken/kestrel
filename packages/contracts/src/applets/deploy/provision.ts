@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { SuiteErrorSchema, type SuiteError } from '#contracts/errors';
 import { EnvironmentKeySchema } from '#contracts/projects';
 import { ApprovalContextSchema, Sha256HexSchema, type ApprovalContext } from '#contracts/protection';
+import { DeployRungInfoSchema, type DeployRungInfo } from '#contracts/server-changes/operations';
 import { utf8Text } from '#contracts/text';
 import { ServerChangeSetSchema, ServerJobIdSchema, type ServerChangeSet } from './changes';
 import { DeploySshFingerprintSchema } from './env';
@@ -12,13 +13,7 @@ import {
   SshPublicKeyLineSchema,
   type ProvisionProfile,
 } from './provision-profile';
-import {
-  DEPLOY_SERVER_REACHES_MAX,
-  DeployIdSchema,
-  DeployRecordIdSchema,
-  DeployRungInfoSchema,
-  type DeployRungInfo,
-} from './runs';
+import { DEPLOY_SERVER_REACHES_MAX, DeployIdSchema, DeployRecordIdSchema } from './runs';
 
 // Deploy Phase 3 plan §3.1–§3.3 and §5.2 (2.31.0): provisioning a fresh Ubuntu 24.04 or 26.04 server. The check is
 // read-only. The plan lists every module with what its check found and the exact change sets it would apply (Phase 2
