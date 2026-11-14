@@ -26,7 +26,13 @@ import { backup } from '#core/applets/deploy/changes/areas/backup';
 import type { BackupChecks } from '#core/applets/deploy/changes/areas/backup-read';
 import { stampHeader } from '#core/applets/deploy/changes/header';
 import type { LiveFile } from '#core/applets/deploy/changes/read';
-import { buildJobScript, COMPOSER_VERIFY, type JobScriptInput } from '#core/applets/deploy/changes/script';
+import {
+  buildJobScript,
+  COMPOSER_VERIFY,
+  REBOOT_ARGV,
+  UPGRADE_ARGV,
+  type JobScriptInput,
+} from '#core/applets/deploy/changes/script';
 import { jobFiles, jobRunDir, parseJobOutcome, type JobOutcome } from '#core/applets/deploy/jobs/protocol';
 import { removeSecretFiles, writeSecretFiles } from '#core/applets/deploy/jobs/secrets';
 import { localSession } from '../local-shell';
@@ -87,7 +93,7 @@ beforeEach(() => {
     'sudo',
     `[ "$1" = -n ] && shift; [ "$1" = -- ] && shift
 printf '%s\\n' "$*" >> "$FAKE_ROOT/sudo.log"
-args=(); for a in "$@"; do case "$a" in /etc/*|/usr/local/lib/*|/var/backups/*) a="$FAKE_ROOT$a" ;; esac; args+=("$a"); done
+args=(); for a in "$@"; do case "$a" in /etc/*|/usr/local/lib/*|/var/backups/*|/run/systemd/*) a="$FAKE_ROOT$a" ;; esac; args+=("$a"); done
 if [ "\${args[0]}" = install ]; then
   kept=(); skip=0
   for a in "\${args[@]}"; do if [ $skip = 1 ]; then skip=0; elif [ "$a" = -o ] || [ "$a" = -g ]; then skip=1; else kept+=("$a"); fi; done
@@ -100,7 +106,8 @@ if [ "$1" = cp ] && [ -f "$FAKE_ROOT/race" ] && [ "$4" = "$(cat "$FAKE_ROOT/race
 if [ "$1" = rm ] && [ "$2" = -rf ] && [ -f "$FAKE_ROOT/fail.unlock" ]; then echo 'rm: cannot remove the lock'; exit 1; fi
 exec "\${args[@]}"`,
   );
-  for (const tool of ['nginx', 'systemctl', 'apt-get', 'add-apt-repository', 'certbot']) script(tool, TOOL);
+  for (const tool of ['nginx', 'systemctl', 'apt-get', 'add-apt-repository', 'certbot', 'shutdown'])
+    script(tool, TOOL);
   writeFileSync(at(SITE), OLD_SITE);
 });
 
@@ -385,7 +392,8 @@ describe.runIf(unix)('the job script', () => {
   it('touches nothing outside the plan’s paths, its run folder and the lock', async () => {
     await run(SITE_APPLY);
     await run([fileOp(SITE, NEW_SITE, 'BROKEN\n'), ...SITE_APPLY.slice(1)]);
-    const allowed = new Set([SITE, POOL, LINK]);
+    // A scheduled shutdown is part of the lock: it is only looked for.
+    const allowed = new Set([SITE, POOL, LINK, '/run/systemd/shutdown/scheduled']);
     const runs = path.join(root, 'home');
     for (const line of log('sudo.log'))
       for (const word of line.split(' ').filter((w) => w.startsWith('/')))
@@ -729,6 +737,110 @@ describe.runIf(unix)('a heartbeat’s file through the job (deploy Phase 4 plan 
     rmSync(at('exit.systemctl'));
     expect((await run(RELOAD, undefined, { dropSecrets: [FAIL_CONF, CONF] })).outcome?.result).toBe('ok');
     expect(read(FAIL_CONF)).toBeNull();
+  });
+});
+
+describe.runIf(unix)('a server’s upkeep through the job (monitor applet design §4.9)', () => {
+  const OPENSSL = 'openssl=3.0.13-0ubuntu3.5';
+  const LIBSSL = 'libssl3t64=3.0.13-0ubuntu3.5';
+  const upgrade = (...pins: string[]): ServerOperation => ({
+    kind: 'command',
+    argv: [...UPGRADE_ARGV, ...pins],
+    sudo: true,
+    why: 'install',
+  });
+  /** What `apt-get -s` prints: Inst lines for each `<name>=<version>`, and any others the test adds. */
+  const simulates = (lines: string[], code = 0) => {
+    writeFileSync(at('apt.sim'), lines.map((line) => `${line}\n`).join(''));
+    writeFileSync(at('apt.sim.exit'), String(code));
+  };
+  const inst = (pin: string) => {
+    const [name, version] = pin.split('=');
+    return `Inst ${name} [3.0.13-0ubuntu3.4] (${version} Ubuntu:24.04/noble-security [amd64])`;
+  };
+  const installs = () => calls('apt-get').filter((line) => !line.includes(' -s '));
+
+  beforeEach(() => {
+    // A fake apt-get: a simulation prints what the test set; anything else is logged as run.
+    script(
+      'apt-get',
+      `printf 'apt-get %s\\n' "$*" >> "$FAKE_ROOT/calls.log"
+for a in "$@"; do if [ "$a" = -s ]; then cat "$FAKE_ROOT/apt.sim"; exit "$(cat "$FAKE_ROOT/apt.sim.exit")"; fi; done
+echo 'apt-get ran'`,
+    );
+    // A fake apt-mark: showauto names those of its packages the test listed as installed as dependencies.
+    script(
+      'apt-mark',
+      `printf 'apt-mark %s\\n' "$*" >> "$FAKE_ROOT/calls.log"
+if [ "$1" = showauto ]; then shift; for p in "$@"; do grep -qx -- "$p" "$FAKE_ROOT/auto" 2>/dev/null && echo "$p"; done; fi
+exit 0`,
+    );
+  });
+
+  it('simulates the updates again, then installs them pinned, with local config files kept', async () => {
+    simulates(['NOTE: This is only a simulation!', inst(LIBSSL), inst(OPENSSL), `Conf ${OPENSSL}`]);
+    writeFileSync(at('auto'), 'libssl3t64\nzlib1g\n');
+    const ran = await run([upgrade(OPENSSL), upgrade(LIBSSL)]);
+    expect(ran.outcome).toMatchObject({ result: 'ok', reason: null });
+    expect(ran.steps).toEqual(ran.planned.flatMap((step) => [`${step}:running`, `${step}:ok`]));
+    // The simulation names the packages only, as the plan's did, and runs without root.
+    expect(calls('apt-get')[0]).toBe(
+      'apt-get -s -o Debug::NoLocking=1 install --only-upgrade -o Dpkg::Options::=--force-confold openssl libssl3t64',
+    );
+    expect(log('sudo.log').filter((line) => line.includes('apt-get'))).toEqual(
+      [OPENSSL, LIBSSL].map(
+        (pin) =>
+          `env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install --only-upgrade -y -o Dpkg::Options::=--force-confold ${pin}`,
+      ),
+    );
+    expect(ran.output).toContain(`$ ${[...UPGRADE_ARGV, OPENSSL].join(' ')}`);
+    // apt marks what it upgrades by name as installed by hand: a dependency goes back to being one, once installed.
+    expect(log('sudo.log').filter((line) => line.startsWith('apt-mark'))).toEqual([
+      'apt-mark auto libssl3t64',
+    ]);
+    expect(calls('apt-mark')).toEqual(['apt-mark showauto openssl libssl3t64', 'apt-mark auto libssl3t64']);
+  });
+
+  it.each([
+    ['another version', () => simulates([inst(OPENSSL.replace('3.5', '3.6'))])],
+    ['another package as well', () => simulates([inst(OPENSSL), inst('curl=8.5.0-2ubuntu10.5')])],
+    ['a package fewer', () => simulates([])],
+    ['a removal', () => simulates([inst(OPENSSL), 'Remv libfoo1 [1.0]'])],
+    ['a simulation that fails', () => simulates([inst(OPENSSL)], 100)],
+  ])('refuses changedSincePlan, with nothing installed, when apt now gives %s', async (_, set) => {
+    set();
+    const ran = await run([upgrade(OPENSSL)]);
+    expect(ran.outcome).toMatchObject({ result: 'failed', failedStep: 'verify', reverted: false });
+    expect(ran.outcome?.reason).toBe('changedSincePlan');
+    expect(installs()).toEqual([]);
+    expect(existsSync(lockDir)).toBe(false);
+  });
+
+  it('reboots a minute out with its fixed message', async () => {
+    const ran = await run([{ kind: 'command', argv: [...REBOOT_ARGV], sudo: true, why: 'other' }]);
+    expect(ran.outcome).toMatchObject({ result: 'ok' });
+    expect(ran.planned).toEqual(['lock', 'commands', 'unlock']);
+    expect(log('sudo.log')).toContain(REBOOT_ARGV.join(' '));
+  });
+
+  it('restarts the services named', async () => {
+    const ran = await run([
+      { kind: 'command', argv: ['systemctl', 'restart', 'cron.service'], sudo: true, why: 'restart' },
+    ]);
+    expect(ran.outcome).toMatchObject({ result: 'ok' });
+    expect(calls('systemctl')).toEqual(['systemctl restart cron.service']);
+  });
+
+  it('changes nothing while a reboot or a shutdown is scheduled: the server is locked until it is over', async () => {
+    mkdirSync(at('run/systemd/shutdown'), { recursive: true });
+    writeFileSync(at('run/systemd/shutdown/scheduled'), 'USEC=1794124860000000\nMODE=reboot\n');
+    const ran = await run([
+      { kind: 'command', argv: ['systemctl', 'restart', 'cron.service'], sudo: true, why: 'restart' },
+    ]);
+    expect(ran.outcome).toMatchObject({ result: 'failed', failedStep: 'lock', reason: 'serverLocked' });
+    expect(ran.output).toContain('scheduled');
+    expect(calls('systemctl')).toEqual([]);
+    expect(existsSync(lockDir)).toBe(false);
   });
 });
 

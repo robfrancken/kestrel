@@ -78,6 +78,12 @@ export interface ServerJobs {
   ): Promise<{ text: string; nextOffset: number; complete: boolean }>;
   releaseOrigin(origin: OriginPort): void;
   closeAll(): void;
+  /**
+   * Calls `listener` once with the job as it ended (monitor applet design §4.9: how an update, reboot or restart went),
+   * after the caller's turn for a job that already has; a detached job's once a re-attach follows it to its end.
+   * NOT_FOUND for a job the core doesn't know. Answers how to stop listening.
+   */
+  onEnd(jobId: string, listener: (job: ServerJob) => void): () => void;
 }
 
 export interface ServerJobsDeps {
@@ -147,6 +153,8 @@ export function createServerJobs(deps: ServerJobsDeps): ServerJobs {
   const attaching = new Map<string, Promise<ActiveJob>>();
   /** What each job this core started calls once it succeeded (JobStart.succeeded), by job id, past a detach too. */
   const onSuccess = new Map<string, () => void>();
+  /** Who hears how each job ended (onEnd), by job id. */
+  const onEnded = new Map<string, Set<(job: ServerJob) => void>>();
 
   // A core that restarted lost every job it was following: deploy.jobs.get re-attaches them.
   for (const stored of store.serverJobs.unfinished())
@@ -442,6 +450,17 @@ export function createServerJobs(deps: ServerJobsDeps): ServerJobs {
         });
       }
     deps.record(job);
+    const listeners = onEnded.get(job.jobId) ?? [];
+    onEnded.delete(job.jobId);
+    for (const listener of listeners)
+      try {
+        listener(structuredClone(job));
+      } catch (error) {
+        logger.warn('A server job’s end listener failed', {
+          jobId: job.jobId,
+          error: error instanceof Error ? error.name : typeof error,
+        });
+      }
     a.channel.changed();
     a.channel.flush();
     closeSession(a);
@@ -588,6 +607,22 @@ export function createServerJobs(deps: ServerJobsDeps): ServerJobs {
       } finally {
         await s.close();
       }
+    },
+
+    onEnd(jobId, listener) {
+      const job = active.get(jobId)?.job ?? store.serverJobs.get(jobId)?.job;
+      if (!job) throw notFound(jobId);
+      if (isFinal(job)) {
+        const ended = structuredClone(job);
+        queueMicrotask(() => listener(ended));
+        return () => undefined;
+      }
+      const listeners = onEnded.get(jobId) ?? new Set();
+      listeners.add(listener);
+      onEnded.set(jobId, listeners);
+      return () => {
+        listeners.delete(listener);
+      };
     },
 
     releaseOrigin(origin) {

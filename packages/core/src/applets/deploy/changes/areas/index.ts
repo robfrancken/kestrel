@@ -6,9 +6,12 @@ import { heartbeat } from './heartbeat';
 import { keepLive } from './keep-live';
 import { php } from './php';
 import { provision } from './provision';
+import { reboot } from './reboot';
+import { restart } from './restart';
 import { services } from './services';
 import { site } from './site';
 import { tls } from './tls';
+import { updates } from './updates';
 import { workers } from './workers';
 
 // The change-set areas (deploy Phase 2 plan §3.4): each PR that builds one adds its module here. Until then, a
@@ -26,4 +29,8 @@ export const AREAS: AreaModules = {
   provision,
   backup,
   heartbeat,
+  // A server's upkeep (monitor applet design §4.9): {applet.monitor} plans these through servers/changes.ts.
+  updates,
+  reboot,
+  restart,
 };

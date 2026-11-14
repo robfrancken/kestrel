@@ -8,6 +8,7 @@ import type {
 } from '@suite/contracts';
 
 import type { MonitorServerPrefs } from '#core/store/types';
+import { namedList } from '#core/util/names';
 import type { StoredService } from './store';
 
 // Monitor applet design §4.11: the Phase 1 rules, as pure functions of what a check just read. Each condition is a
@@ -65,8 +66,7 @@ export const DOWN_CHECKS = 2;
 export const UNREACHABLE_CHECKS = 3;
 
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
-const list = (names: readonly string[], max = 3): string =>
-  names.length <= max ? names.join(', ') : `${names.slice(0, max).join(', ')} and ${names.length - max} more`;
+const list = (names: readonly string[]): string => namedList(names, 3);
 
 export function evaluateRules(facts: RuleFacts, rules: MonitorRules, prefs: MonitorServerPrefs): RuleResult {
   const evaluated = new Set<MonitorRuleId>();
