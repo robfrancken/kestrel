@@ -103,3 +103,33 @@ describe('image sites in the mock', () => {
     });
   });
 });
+
+// After the run (the review of #880): the site runs only while its container does, Run again keeps its site and pull
+// request, and the run's log is listed beside the site's others.
+describe('an image site after its run, in the mock', () => {
+  it('runs with its URL once healthy, and reads as stopped when its run fails', async () => {
+    const { core } = sites();
+    const ok = await runImage(core, 'ghcr.io/acme/shop', digest('a'));
+    const site = await core.sites.get({ siteId: ok.run.siteId });
+    expect(site).toMatchObject({ runtime: { state: 'running' }, processes: [] });
+    expect(site.url).toMatch(/^http:\/\/pr-42-image/);
+    const failed = await runImage(core, 'ghcr.io/acme/fail-health', digest('b'));
+    expect(await core.sites.get({ siteId: failed.run.siteId })).toMatchObject({
+      runtime: { state: 'stopped' },
+      url: null,
+    });
+  });
+
+  it('runs again on the same site, keeping its pull request, and logs each step', async () => {
+    const { core } = sites();
+    const first = await runImage(core, 'ghcr.io/acme/shop', digest('a'));
+    const again = await core.sites.images.plan({
+      projectId: SHOP_PROJECT,
+      reference: 'ghcr.io/acme/shop',
+      digest: digest('a'),
+    });
+    expect(again.site.name).toBe('pr-42-image');
+    const log = await core.sites.logs.read({ siteId: first.run.siteId, process: 'image-run' });
+    expect(log.lines.map((line) => line.text)).toContain('pull done');
+  });
+});

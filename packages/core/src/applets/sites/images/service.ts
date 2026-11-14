@@ -24,7 +24,8 @@ import { canonical } from '../branches/job';
 import { branchHost } from '../branches/names';
 import { uniqueSlug } from '../records';
 import { sitesError } from '../view';
-import { containerName, pullArgs, removeArgs, runArgs } from './container';
+import { redactSecretShapes } from '#core/util/redact';
+import { containerName, inspectArgs, pullArgs, removeArgs, runArgs } from './container';
 
 // Image sites (2.73.0; review Phase 3 plan §3.5, WP 13.24): a pull request's image, which the team's CI built, run as
 // an untrusted site beside the Project's main site. The plan reads only: the runtime, the project file's `sites.image`
@@ -33,6 +34,14 @@ import { containerName, pullArgs, removeArgs, runArgs } from './container';
 // registry's host noted in the Network ledger), start (the old container goes first) and health, each as
 // sites.images.progress, then sites.images.finished. `remove` takes the container and its volumes away. No secret goes
 // in: only APP_ENV and the project file's non-secret env.
+//
+// After the run (the review of #880): the container's state is read by its name whenever the site is read, cached for
+// a few seconds, so a reboot or a runtime restart shows the site as stopped; nothing restarts it by itself, and Run
+// again plans the same image anew, for the same site. The runtime's output goes to the site's `image-run` log, with
+// URL credentials and secret shapes redacted.
+
+/** The image run's log, beside the site's other logs. */
+export const IMAGE_RUN_LOG = 'image-run';
 
 const MAX_PLANS = 64;
 const PULL_TIMEOUT_MS = 15 * 60_000;
@@ -40,6 +49,8 @@ const COMMAND_TIMEOUT_MS = 60_000;
 const HEALTH_TIMEOUT_MS = 120_000;
 const HEALTH_EVERY_MS = 1_000;
 const DETAIL_MAX = 1_000;
+/** How long a read of the container's state stands: a list of sites reads it once. */
+const ALIVE_MS = 5_000;
 /** The run's APP_ENV: not production, so an image built for one doesn't act as it. */
 const APP_ENV = 'preview';
 
@@ -132,12 +143,18 @@ const previewRequired = (target: string, reason: PreviewRequiredData['reason']) 
     data: { riskClass: 'execute', target, reason } satisfies PreviewRequiredData,
   });
 
+/** Runtime output as the log keeps it: URL credentials and secret shapes redacted. */
+const logged = (text: string): string =>
+  redactSecretShapes(text.replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s/@]*@/gi, '$1***@'));
+
 /** What runtime output a step's failure says: one line, capped. */
 const detailOf = (text: string): string => text.trim().split('\n').at(-1)?.slice(0, DETAIL_MAX) ?? '';
 
 export function createImages(deps: ImageDeps) {
   const plans = new Map<string, Kept>();
   const runs = new Map<string, Run>();
+  /** The container's state as last read, by site. */
+  const states = new Map<string, { at: number; alive: boolean }>();
   const imageSiteOf = (mainId: string, slug: string): SiteRecord | undefined =>
     deps.store.sites.list().find((site) => site.image?.mainSiteId === mainId && site.image.slug === slug);
 
@@ -146,7 +163,18 @@ export function createImages(deps: ImageDeps) {
     if (!main) throw suiteError('NOT_FOUND', 'That Project has no site to run its image beside');
     const section = (await deps.section(request.projectId)) ?? {};
     const { tool } = await deps.runtime();
-    const slug = slugFor(request);
+    // Run again names no pull request: the image site that runs this image already is the one to run it on.
+    const again = request.pullRequest
+      ? undefined
+      : deps.store.sites
+          .list()
+          .find(
+            (site) =>
+              site.image?.mainSiteId === main.id &&
+              site.image.reference === request.reference &&
+              site.image.digest === request.digest,
+          );
+    const slug = again?.image?.slug ?? slugFor(request);
     const before = imageSiteOf(main.id, slug)?.image ?? null;
     const replaces = before !== null && before.digest !== request.digest ? { digest: before.digest } : null;
     const rung = await deps.rung(deps.context(main));
@@ -203,14 +231,17 @@ export function createImages(deps: ImageDeps) {
     deps.store.sites.update(siteId, { image: { ...site.image!, ...patch } });
   };
 
-  /** Runs one step of the container runtime; a failure throws with the runtime's last line. */
+  /** Runs one step of the container runtime, its output to the run's log; a failure throws with its last line. */
   async function runtimeStep(
+    siteId: string | null,
     args: string[],
     timeoutMs: number,
     reason: 'imagePullFailed' | null,
   ): Promise<void> {
     const { binary, env } = await deps.runtime();
     const output = await deps.run(binary, args, { timeoutMs, env });
+    const text = `${output.stdout}${output.stderr}`.trim();
+    if (siteId !== null && text !== '') deps.note(siteId, logged(text));
     if (output.code !== 0)
       throw reason === null
         ? suiteError('TOOL_FAILED', detailOf(output.stderr) || `${args[0]} failed`)
@@ -231,7 +262,7 @@ export function createImages(deps: ImageDeps) {
       try {
         deps.egress.noteUse(target, purpose);
         deps.note(run.siteId, `— pull ${plan.reference}@${plan.digest} —`);
-        await runtimeStep(pullArgs(plan), PULL_TIMEOUT_MS, 'imagePullFailed');
+        await runtimeStep(run.siteId, pullArgs(plan), PULL_TIMEOUT_MS, 'imagePullFailed');
       } finally {
         rule.revoke();
       }
@@ -240,17 +271,21 @@ export function createImages(deps: ImageDeps) {
     async start(run, plan) {
       const site = record(run.siteId);
       // The site's earlier container goes first, with its volumes: the image's database starts again.
-      await runtimeStep(removeArgs(site.image!.container), COMMAND_TIMEOUT_MS, null).catch(() => undefined);
+      await runtimeStep(null, removeArgs(site.image!.container), COMMAND_TIMEOUT_MS, null).catch(
+        () => undefined,
+      );
       const hostPort = await deps.freePort();
       if (hostPort === null) throw suiteError('TOOL_FAILED', 'No free port on 127.0.0.1 for the container');
       const name = containerName(run.siteId);
       deps.note(run.siteId, `— run ${name} on 127.0.0.1:${hostPort} —`);
       await runtimeStep(
+        run.siteId,
         runArgs({ ...plan, name, siteId: run.siteId, hostPort, containerPort: plan.containerPort }),
         COMMAND_TIMEOUT_MS,
         null,
       );
       setImage(run.siteId, { container: name, hostPort });
+      states.delete(run.siteId);
       deps.changed(run.siteId, 'updated');
     },
     async health(run, plan, signal) {
@@ -363,7 +398,14 @@ export function createImages(deps: ImageDeps) {
           `${plan.site.name} is running its image already: wait for it, or cancel it`,
         );
       const site = existing
-        ? deps.store.sites.update(existing.id, { image: { ...existing.image!, ...image } })
+        ? deps.store.sites.update(existing.id, {
+            // Run again names no pull request: the site keeps its own.
+            image: {
+              ...existing.image!,
+              ...image,
+              pullRequest: image.pullRequest ?? existing.image!.pullRequest,
+            },
+          })
         : deps.store.sites.insert({
             name: plan.site.name,
             slug: uniqueSlug(`${plan.site.slug}-${main.slug}`, deps.store.sites.list()),
@@ -405,16 +447,42 @@ export function createImages(deps: ImageDeps) {
       if (!site.image) return;
       for (const run of runs.values()) if (run.siteId === site.id) run.controller.abort();
       // A container that never started (or is gone already) is no reason to keep the site.
-      await runtimeStep(removeArgs(site.image.container), COMMAND_TIMEOUT_MS, null).catch(
+      states.delete(site.id);
+      await runtimeStep(null, removeArgs(site.image.container), COMMAND_TIMEOUT_MS, null).catch(
         (error: unknown) => {
           if (!(error instanceof Error && /no such container/i.test(error.message))) throw error;
         },
       );
     },
 
-    /** The container's port on 127.0.0.1, once started: what the router and the site's URL use. */
+    /**
+     * Whether the container runs, read by its name (cached a few seconds): false when the runtime is gone or can't
+     * say, or the container is. Never restarts it.
+     */
+    async alive(site: SiteRecord): Promise<boolean> {
+      if (!site.image || site.image.hostPort === 0) return false;
+      const at = deps.now().getTime();
+      const known = states.get(site.id);
+      if (known && at - known.at < ALIVE_MS) return known.alive;
+      let alive = false;
+      try {
+        const { binary, env } = await deps.runtime();
+        const output = await deps.run(binary, inspectArgs(site.image.container), {
+          timeoutMs: COMMAND_TIMEOUT_MS,
+          env,
+        });
+        alive = output.code === 0 && output.stdout.trim() === 'true';
+      } catch {
+        // No runtime: nothing of it runs.
+      }
+      states.set(site.id, { at, alive });
+      return alive;
+    },
+
+    /** The container's port on 127.0.0.1 while it runs, as last read: what the router and the site's URL use. */
     portOf(site: SiteRecord): number | null {
-      return site.image && site.image.hostPort > 0 ? site.image.hostPort : null;
+      if (!site.image || site.image.hostPort === 0) return null;
+      return states.get(site.id)?.alive === false ? null : site.image.hostPort;
     },
 
     /** Aborts every run: the core is closing, or a window that applied one went. */

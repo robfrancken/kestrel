@@ -56,6 +56,7 @@ function setUp(
   const docker = fakeDocker(options.answers ?? {});
   const events: { event: string; payload: Record<string, unknown> }[] = [];
   const ledger: string[] = [];
+  const notes: string[] = [];
   let section: ImageSection | undefined = options.section ?? {
     port: 3000,
     env: { FEATURE: 'on' },
@@ -87,7 +88,7 @@ function setUp(
     },
     freePort: () => Promise.resolve(41_234),
     healthy: () => Promise.resolve(options.healthy?.() ?? true),
-    note: () => undefined,
+    note: (_siteId, text) => notes.push(text),
     sleep: () => {
       clock += 1_000;
       return Promise.resolve();
@@ -104,6 +105,8 @@ function setUp(
   return {
     store,
     main,
+    notes,
+    advance: (ms: number) => (clock += ms),
     request: { ...request, projectId: project.id },
     docker,
     events,
@@ -267,5 +270,82 @@ describe('running it', () => {
     );
     await gone.settled();
     await expect(gone.images.remove(gone.store.sites.get(run.siteId)!)).resolves.toBeUndefined();
+  });
+});
+
+// The container's life after its health check (the review of #880): read by its name when the site is read, briefly
+// cached, and never restarted by itself; Run again goes through the same plan and approval, to the same site.
+describe('the container after its run', () => {
+  it('says whether it runs, by its name, and asks again only after a few seconds', async () => {
+    let running = 'true';
+    const t = setUp({ answers: { inspect: () => ({ stdout: `${running}\n` }) } });
+    const { siteId } = await t.images.apply(
+      (await t.images.plan(t.request)).planId,
+      origin(),
+      AbortSignal.timeout(5_000),
+    );
+    await t.settled();
+    const site = () => t.store.sites.get(siteId)!;
+    expect(await t.images.alive(site())).toBe(true);
+    expect(t.images.portOf(site())).toBe(41_234);
+    running = 'false';
+    expect(await t.images.alive(site())).toBe(true);
+    t.advance(6_000);
+    expect(await t.images.alive(site())).toBe(false);
+    expect(t.images.portOf(site())).toBeNull();
+    const inspected = t.docker.commands().filter((command) => command.startsWith('inspect'));
+    expect(inspected).toEqual([
+      `inspect --format {{.State.Running}} ${exe}-image-${siteId}`,
+      `inspect --format {{.State.Running}} ${exe}-image-${siteId}`,
+    ]);
+    // Nothing restarts it: only the reads ran after the run.
+    expect(
+      t.docker
+        .commands()
+        .slice(3)
+        .every((command) => command.startsWith('inspect')),
+    ).toBe(true);
+  });
+
+  it('reads as stopped when the runtime can’t say, or the container is gone', async () => {
+    const t = setUp({ answers: { inspect: { code: 1, stderr: 'Error: no such object' } } });
+    const { siteId } = await t.images.apply(
+      (await t.images.plan(t.request)).planId,
+      origin(),
+      AbortSignal.timeout(5_000),
+    );
+    await t.settled();
+    expect(await t.images.alive(t.store.sites.get(siteId)!)).toBe(false);
+  });
+
+  it('runs again on the same site, by its digest, keeping its pull request', async () => {
+    const t = setUp();
+    const first = await t.images.apply(
+      (await t.images.plan(t.request)).planId,
+      origin(),
+      AbortSignal.timeout(5_000),
+    );
+    await t.settled();
+    const again = await t.images.plan({
+      projectId: t.request.projectId,
+      reference: t.request.reference,
+      digest: t.request.digest,
+    });
+    expect(again.site.name).toBe('pr-42-image');
+    expect(again.replaces).toBeNull();
+    const second = await t.images.apply(again.planId, origin(), AbortSignal.timeout(5_000));
+    expect(second.siteId).toBe(first.siteId);
+    expect(t.store.sites.get(first.siteId)?.image?.pullRequest).toBe(42);
+  });
+
+  it('writes the runtime’s output to the run log, with credentials and secret shapes redacted', async () => {
+    const t = setUp({
+      answers: { pull: { stdout: 'Pulling from https://ana:s3cret-pass@ghcr.io/acme/shop\nDigest: ok\n' } },
+    });
+    await t.images.apply((await t.images.plan(t.request)).planId, origin(), AbortSignal.timeout(5_000));
+    await t.settled();
+    const log = t.notes.join('\n');
+    expect(log).toContain('Digest: ok');
+    expect(log).not.toContain('s3cret-pass');
   });
 });

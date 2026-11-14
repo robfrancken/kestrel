@@ -13,7 +13,7 @@ import { approvalContext } from '../records';
 import { projectSitesSection } from '../recipe/section';
 import { sitesService } from '../service';
 import { sitesError } from '../view';
-import { createImages, type ImagesService } from './service';
+import { createImages, IMAGE_RUN_LOG, type ImagesService } from './service';
 
 // The core's image sites (WP 13.24), wired to the real container runtime, store, protection, egress gate and router.
 
@@ -90,7 +90,7 @@ export function imagesOf(core: CoreServices): ImagesService {
         return false;
       }
     },
-    note: (siteId, text) => void sitesService(core).logs.note(siteId, 'image-run', text),
+    note: (siteId, text) => void sitesService(core).logs.note(siteId, IMAGE_RUN_LOG, text),
     sleep: (ms, signal) => sleep(ms, undefined, { signal }),
     now: () => new Date(),
   });

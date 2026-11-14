@@ -4,6 +4,7 @@ import {
   type ImagePlan,
   type ImagePlanRequest,
   type ImageStep,
+  type Site,
 } from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { computed, shallowRef } from 'vue';
@@ -16,6 +17,9 @@ import { useAppliedRun, usePlan } from '../composables/planned-run';
 // runs nothing on arrival, then the run this window applied. Run applies the plan by its id; the core asks its approval
 // (at least to confirm: an image is untrusted) in main's box. Progress arrives as sites.images.progress and .finished,
 // routed to this window. Closing the dialog leaves the run going.
+
+/** An image site's run log, beside its other logs (the review of #880). */
+export const IMAGE_RUN_LOG = 'image-run';
 
 export type ImageStepState = 'waiting' | 'running' | 'done' | 'failed';
 
@@ -94,6 +98,12 @@ export const useImageRunStore = defineStore('sites.manager.imageRun', () => {
   const cancel = (): Promise<void> =>
     applied.cancel('sites.image.error.cancel', (runId) => manager().core.sites.images.cancel({ runId }));
 
+  /** Run again (the review of #880): the image site's own image, planned anew and approved as its first run was. */
+  function runAgain(site: Site): void {
+    if (site.image === null || site.projectId === null) return;
+    openFor({ projectId: site.projectId, reference: site.image.reference, digest: site.image.digest });
+  }
+
   const close = (): void => void (open.value = false);
 
   function listen(ctx: FeatureContext): () => void {
@@ -118,6 +128,7 @@ export const useImageRunStore = defineStore('sites.manager.imageRun', () => {
     running,
     ready,
     openFor,
+    runAgain,
     apply,
     cancel,
     close,

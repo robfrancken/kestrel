@@ -188,6 +188,8 @@ export const FAKE_BRANCH_REFS: Readonly<Record<string, BranchRefs>> = {
 
 /** The branch site's run log, where each step's output goes (the core's `branch-run.log`, WP 13.7). */
 export const BRANCH_RUN_LOG = 'branch-run';
+/** An image site's run log (the review of #880). */
+export const IMAGE_RUN_LOG = 'image-run';
 
 export const SEED_SITES: readonly SeedSite[] = [
   {

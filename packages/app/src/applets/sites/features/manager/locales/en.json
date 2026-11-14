@@ -143,7 +143,8 @@
       },
       "more": "More for {name}",
       "openFolder": "Open the folder",
-      "connectionFromEnv": "New {applet.database} connection from .env"
+      "connectionFromEnv": "New {applet.database} connection from .env",
+      "runImage": "Run again"
     },
     "tabs": {
       "overview": "Overview",
@@ -345,7 +346,8 @@
       "pause": "Pause",
       "following": "Following live",
       "paused": "Paused: scroll to the end, or press Pause again, to follow",
-      "errorLine": "Error"
+      "errorLine": "Error",
+      "imageRunLog": "Image run"
     },
     "siteSettings": {
       "name": "Name",

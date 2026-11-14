@@ -51,6 +51,8 @@ export interface SiteRecord {
   branch: SiteBranch | null;
   /** 2.73.0: an image site's image (images.ts); absent for any other site. */
   image?: SiteImage | null;
+  /** Whether an image site's container runs: from its health check until the mock's `stopImage` (a reboot). */
+  imageRunning?: boolean;
 }
 
 export interface LogBuffer {
@@ -355,14 +357,25 @@ function routedUrl(mock: MockState, record: SiteRecord): string {
   return `${https ? 'https' : 'http'}://${host}${shown}`;
 }
 
+/** The port an image site's container answers on, in the mock. */
+const IMAGE_PORT = 47_100;
+
 /** A site as sites.get returns it. */
 export function siteView(mock: MockState, record: SiteRecord): Site {
   const folder = folderOf(mock, record);
   const php = pickPhp(phpRuntimes(mock), record.phpSetting, folder?.phpConstraint ?? null);
-  const runtime = runtimeOf(mock, record);
-  const served = URL_PROCESSES.map((key) => runtime.processes[key]).find(
-    (process) => process?.state === 'running' && process.port !== null,
-  );
+  // An image site runs its container, never the folder's processes, and only while it runs (the review of #880).
+  const image = record.image ?? null;
+  const runtime: Site['runtime'] = image
+    ? { state: record.imageRunning === true ? 'running' : 'stopped', processes: {} }
+    : runtimeOf(mock, record);
+  const served = image
+    ? record.imageRunning === true
+      ? { port: IMAGE_PORT }
+      : undefined
+    : URL_PROCESSES.map((key) => runtime.processes[key]).find(
+        (process) => process?.state === 'running' && process.port !== null,
+      );
   const usesNode = folder !== null && (folder.kind === 'node' || folder.packageManager !== null);
   const node = nodeRuntimes()[0] ?? null;
   return {
@@ -376,11 +389,11 @@ export function siteView(mock: MockState, record: SiteRecord): Site {
     docroot: folder?.docroot ?? null,
     php: { setting: record.phpSetting, runtime: php.runtime, problem: php.problem },
     node: usesNode ? { runtime: node, problem: node ? null : 'nodeNotFound' } : null,
-    processes: processesOf(mock, record),
+    processes: image ? [] : processesOf(mock, record),
     branch: record.branch ? structuredClone(record.branch) : null,
     url: served ? routedUrl(mock, record) : null,
     directUrl: served ? `http://127.0.0.1:${served.port}` : null,
-    missing: record.branch === null && !folderExists(record.rootPath),
+    missing: record.branch === null && !image && !folderExists(record.rootPath),
     runtime,
     recipe: recipeSummary(mock, record),
     share: phase3Of(mock).shares.get(record.id) ?? null,
