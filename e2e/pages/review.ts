@@ -245,11 +245,27 @@ export class ReviewApplet {
 
   /**
    * Open in review window, from the target bar; the strip shows once the window is open. Opening starts the core's
-   * proxy, then main's window and its debugger, so it gets the time main's overlay window gets.
+   * proxy, then main's window and its debugger, so it gets the time main's overlay window gets. A refusal shows as an
+   * error toast, whose words the failure gives, rather than a wait for a strip that won't come.
    */
   async openWindow(): Promise<void> {
     await this.page.getByTestId('review.target.openWindow').click();
-    await expect(this.strip).toBeVisible({ timeout: 20_000 });
+    const refused = this.page.locator('[data-sonner-toast][data-type="error"]');
+    await expect(this.strip.or(refused).first()).toBeVisible({ timeout: 20_000 });
+    if (!(await this.strip.isVisible()))
+      throw new Error(`The review window didn't open: ${await refused.first().innerText()}`);
+  }
+
+  /**
+   * Waits for the session's branch site to serve (Open site). A run that fails ends the wait with the step and the
+   * reason the target bar shows.
+   */
+  async waitForSite(timeout = 180_000): Promise<void> {
+    const open = this.page.getByTestId('review.target.openSite');
+    const failed = this.page.getByTestId('review.target.failed');
+    await expect(open.or(failed).first()).toBeVisible({ timeout });
+    if (await failed.isVisible())
+      throw new Error(`The branch site's run failed: ${await failed.innerText()}`);
   }
 
   /** The strip's Blocked (n) list, opened. */

@@ -10,7 +10,9 @@ import { fixtureRepository, needRunBranchCore, removeBranchSite, seedProject } f
 // Open as… → Admin opens a review window signed in as Admin, whose login URL no renderer ever sees. Compare with base
 // runs main as pr-128-base through sites' Run branch dialog, then opens both side by side; a capture takes both views.
 // Main's "Run a program?" box (the recipe's lines, the login's among them) is stubbed and answered Run. Needs a real
-// PHP (`php-local`) and the core's run branch (WP 13.7). Run by the daily dev run only.
+// PHP (`php-local`) and the core's run branch (WP 13.7). Run by the daily dev run only. Each run's dialog closes with its
+// Close button once the run shows its progress: an Escape right after Run closes the busy Run button's tooltip, and the
+// dialog stays over the page. Two branch runs take the time sites-branch.spec.ts gives one, each.
 
 test.use({ requires: ['php-local'] });
 
@@ -24,7 +26,8 @@ test(
   'signs a review window in as a persona, and compares the branch with its base side by side',
   { tag: ['@REVIEW-25'] },
   async ({ page, core, github, pick, app }) => {
-    const review = pagesFor(page).review;
+    test.setTimeout(480_000);
+    const { review, sites } = pagesFor(page);
     await stubMessageBoxes(app, { response: 0 });
     const { root, head } = fixtureRepository({
       sites: {
@@ -49,11 +52,9 @@ test(
       await review.open(128);
       await review.start();
       await page.getByTestId('review.target.runLocally').click();
-      await page.getByTestId('sites.branch.run').click();
-      const dialog = page.getByTestId('sites.branch.dialog');
-      if (await dialog.isVisible()) await page.keyboard.press('Escape');
+      await sites.runAndClose();
       await review.show();
-      await expect(page.getByTestId('review.target.openSite')).toBeVisible({ timeout: 120_000 });
+      await review.waitForSite();
 
       // Open as… → Admin: the window signs in through the login command, and says who it is.
       await page.getByTestId('review.target.openAs').click();
@@ -67,8 +68,7 @@ test(
       // Compare with base: main runs as pr-128-base, then beside the branch, signed in as Admin too.
       await page.getByTestId('review.target.runBase').click();
       await expect(page.getByTestId('sites.branch.branch')).toHaveValue('pr-128-base');
-      await page.getByTestId('sites.branch.run').click();
-      if (await dialog.isVisible()) await page.keyboard.press('Escape');
+      await sites.runAndClose();
       await review.show();
       await expect(page.getByTestId('review.target.compare')).toBeEnabled({ timeout: 120_000 });
       await page.getByTestId('review.target.compare').click();
