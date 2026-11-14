@@ -183,6 +183,8 @@ contract('deploy-provision', ({ test }) => {
         ],
       ]);
     },
+    // The core plans these since WP 16.14 (test/deploy/changes/monitor-access.test.ts, provision/plan.test.ts), but
+    // the contract's core reaches no Server.
     { mockOnly: '16.14' },
   );
 
@@ -208,6 +210,8 @@ contract('deploy-provision', ({ test }) => {
       off();
       expect(jobId).toBeTruthy();
     },
+    // The core plans these since WP 16.14 (test/deploy/changes/monitor-access.test.ts, provision/plan.test.ts), but
+    // the contract's core reaches no Server.
     { mockOnly: '16.14' },
   );
 

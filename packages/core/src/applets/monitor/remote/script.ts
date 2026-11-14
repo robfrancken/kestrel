@@ -1,14 +1,16 @@
 import { brand } from '@suite/brand';
 
 import { MASK_PROGRAM } from '#core/servers/logs/scripts';
+import { MONITOR_READ, MONITOR_READ_IDS_MAX } from '#core/servers/monitor-read';
+import type { RootReads } from '#core/servers/root-reads';
 import { assign, libraryScript } from '#core/servers/remote';
 import { shellQuote } from '#core/util/shell-quote';
-import { MONITOR_UNIT_PATTERN, type MonitorPrivilege } from '@suite/contracts';
+import { MONITOR_ACCESS_SOURCE_ID, MONITOR_UNIT_PATTERN } from '@suite/contracts';
 
 import { INVENTORY_FILE_MAX_BYTES, LOCKFILES, REQUIREMENTS_FILE, REQUIREMENTS_MAX } from '../inventory/types';
 import type { AccessRead, InventoryApp } from '../seams';
 import type { CyclePlan } from './plan';
-import type { PackageFamily } from './types';
+import type { PackageFamily, ReadHelper } from './types';
 import {
   checkArgv,
   DOCKER_ARGV,
@@ -19,6 +21,7 @@ import {
   LIVEPATCH_ARGV,
   MONITOR_ROOT_LOGS,
   NEEDRESTART_ARGV,
+  rootReads,
   SUPERVISOR_ARGV,
 } from './values';
 
@@ -96,12 +99,24 @@ function script(marker: string, assignments: string[], call: string): string {
   return libraryScript(MONITOR_HEADER, [assign('MON_MARKER', marker), ...assignments], LIBRARY, call);
 }
 
-const sudo = (privilege: MonitorPrivilege): string => `MON_SUDO=${privilege === 'sudo' ? 1 : 0}`;
-const canRoot = (privilege: MonitorPrivilege): boolean => privilege === 'root' || privilege === 'sudo';
+/** How root's reads run (values.ts rootReads): sudo for a login with its own, else the read helper by subcommand. */
+const rootAssignments = (mode: RootReads | null): string[] => [
+  `MON_SUDO=${mode === 'sudo' ? 1 : 0}`,
+  assign('MON_HELPER', mode === 'helper' ? MONITOR_READ.helper : ''),
+];
 
-/** The access script: the login, its groups, the tools there, dnf's version and the kernel's hard link protection. */
+/** Where mon_access looks for the monitor login's read helper, and its sources file (servers/monitor-read.ts). */
+const helperAt = (): string[] => [
+  assign('MON_HELPER_AT', MONITOR_READ.helper),
+  assign('MON_HELPER_SOURCES', MONITOR_READ.sources),
+];
+
+/**
+ * The access script: the login, its groups, the tools there, dnf's version, the kernel's hard link protection, and
+ * the read helper when sudo lets the login run it, with the logs it lists.
+ */
 export function accessScript(marker: string): string {
-  return script(marker, [whole('MON_TIMEOUT', COMMAND_TIMEOUT_SECONDS)], 'mon_access');
+  return script(marker, [whole('MON_TIMEOUT', COMMAND_TIMEOUT_SECONDS), ...helperAt()], 'mon_access');
 }
 
 /** The units the cycle and discovery list, and the known services they ask one by one without systemd's list. */
@@ -115,35 +130,43 @@ export function cycleScript(
   marker: string,
   input: {
     plan: CyclePlan;
-    access: Pick<AccessRead, 'privilege' | 'tools'>;
+    access: Pick<AccessRead, 'privilege' | 'tools' | 'helper'>;
     budgetBytes: number;
     pinned?: readonly string[];
   },
 ): string {
   const { plan, access, budgetBytes, pinned = [] } = input;
-  const root = canRoot(access.privilege);
-  const rootPaths = [
-    ...new Set(plan.files.filter((file) => file.root).flatMap((file) => [file.path, `${file.path}.1`])),
-  ];
+  const mode = rootReads(access);
+  const root = mode !== null;
+  const helper = mode === 'helper';
+  // Through the read helper, a root file is read only by an id its sources file lists; it finds the path itself.
+  const listed = new Set(access.helper?.sources.map((source) => source.id) ?? []);
+  const files = plan.files.filter((file) => !file.root || (root && (!helper || listed.has(file.id))));
+  const rootIds = files.filter((file) => file.root).map((file) => file.id);
+  const rootPaths = helper
+    ? []
+    : [...new Set(files.filter((file) => file.root).flatMap((file) => [file.path, `${file.path}.1`]))];
   const allowed = new Set(rootPaths);
   const rootArgv = (argv: string[], paths: ReadonlySet<string> = new Set()): string[] => {
     if (!root) return [];
     if (!isRootRead(argv, paths)) throw new Error('Root reads only in the shapes remote/values.ts allows');
     return argv;
   };
-  const files = plan.files.filter((file) => !file.root || root);
   const docker = root ? plan.docker : [];
   return script(
     marker,
     [
       whole('MON_TIMEOUT', COMMAND_TIMEOUT_SECONDS),
-      sudo(access.privilege),
+      ...rootAssignments(mode),
       assign('MON_MASK_PROGRAM', MASK_PROGRAM),
       ...units(),
       // The user's pins, checked again where they meet bash (the API checked them on the way in).
       list('MON_PINNED', pinned.filter((unit) => MONITOR_UNIT_PATTERN.test(unit)).slice(0, WATCHED_MAX)),
-      list('MON_SUPERVISOR', access.tools.supervisorctl ? rootArgv(SUPERVISOR_ARGV) : []),
-      list('MON_DOCKER', access.tools.docker ? rootArgv(DOCKER_ARGV) : []),
+      list(
+        'MON_SUPERVISOR',
+        !access.tools.supervisorctl ? [] : helper ? ['supervisor'] : rootArgv(SUPERVISOR_ARGV),
+      ),
+      list('MON_DOCKER', !access.tools.docker ? [] : helper ? ['docker-ps'] : rootArgv(DOCKER_ARGV)),
       list('MON_JOURNAL', access.tools.journalctl ? plan.journal.units : []),
       assign('MON_JCURSOR', plan.journal.cursor ?? ''),
       `MON_KERNEL=${plan.kernel && access.tools.journalctl ? 1 : 0}`,
@@ -152,7 +175,10 @@ export function cycleScript(
       whole('MON_BEHIND', SOURCE_MAX_BYTES),
       whole('MON_JUMP', JUMP_BYTES),
       whole('MON_CUT', LINE_CUT_BYTES),
-      list('MON_CHECK', rootPaths.length > 0 ? rootArgv(checkArgv(rootPaths), allowed) : []),
+      list(
+        'MON_CHECK',
+        helper ? helperStat(rootIds) : rootPaths.length > 0 ? rootArgv(checkArgv(rootPaths), allowed) : [],
+      ),
       list('MON_INODES', rootPaths.length > 0 ? rootArgv(inodeArgv(rootPaths), allowed) : []),
       list(
         'MON_F_ID',
@@ -203,20 +229,24 @@ export function cycleScript(
   );
 }
 
-/** Updates and the kernel (§4.4), with apt or dnf. Root runs needrestart and Livepatch when it can. */
-export function updatesScript(marker: string, family: PackageFamily, privilege: MonitorPrivilege): string {
-  const root = canRoot(privilege);
+/**
+ * Updates and the kernel (§4.4), with apt or dnf. Root runs needrestart and Livepatch when it can: `mode` is
+ * values.ts's rootReads.
+ */
+export function updatesScript(marker: string, family: PackageFamily, mode: RootReads | null): string {
   for (const argv of [NEEDRESTART_ARGV, LIVEPATCH_ARGV])
     if (!isRootRead(argv, new Set()))
       throw new Error('Root reads only in the shapes remote/values.ts allows');
+  const read = (argv: string[], subcommand: string): string[] =>
+    mode === null ? [] : mode === 'helper' ? [subcommand] : argv;
   return script(
     marker,
     [
       whole('MON_TIMEOUT', family === 'apt' ? SIMULATION_TIMEOUT_SECONDS : COMMAND_TIMEOUT_SECONDS * 3),
-      sudo(privilege),
+      ...rootAssignments(mode),
       assign('MON_FAMILY', family),
-      list('MON_NEEDRESTART', root ? NEEDRESTART_ARGV : []),
-      list('MON_LIVEPATCH', root ? LIVEPATCH_ARGV : []),
+      list('MON_NEEDRESTART', read(NEEDRESTART_ARGV, 'needrestart')),
+      list('MON_LIVEPATCH', read(LIVEPATCH_ARGV, 'livepatch')),
     ],
     'mon_updates',
   );
@@ -237,6 +267,7 @@ export function discoverScript(
     marker,
     [
       whole('MON_TIMEOUT', COMMAND_TIMEOUT_SECONDS),
+      ...helperAt(),
       ...units(),
       list(
         'MON_APP_PATH',
@@ -257,23 +288,40 @@ export function discoverScript(
 
 /**
  * The shared safe-read check (servers/logs) of discovery's root sources, and Docker's containers: whether root can
- * read them, the script finds itself (`sudo -n true`, which never prompts).
+ * read them, the script finds itself (`sudo -n true`, which never prompts). Without sudo, a login the read helper
+ * serves has the helper run the same check on the sources its file lists (`helper`, from the scan): its `stat` of
+ * their ids, MON_HCHECK.
  */
-export function checkScript(marker: string, paths: readonly string[]): string {
+export function checkScript(
+  marker: string,
+  paths: readonly string[],
+  helper: ReadHelper | null = null,
+): string {
   const rooted = paths.filter((path) => MONITOR_ROOT_LOGS.test(path));
   const argv = checkArgv(rooted);
   if (rooted.length > 0 && !isRootRead(argv, new Set(rooted)))
     throw new Error('Root reads only in the shapes remote/values.ts allows');
+  const ids = (helper?.sources ?? [])
+    .filter((source) => rooted.includes(source.path))
+    .map((source) => source.id);
   return script(
     marker,
     [
       whole('MON_TIMEOUT', COMMAND_TIMEOUT_SECONDS),
       'MON_SUDO=0',
+      assign('MON_HELPER', helper === null ? '' : MONITOR_READ.helper),
       list('MON_CHECK', rooted.length > 0 ? argv : []),
+      list('MON_HCHECK', helperStat(ids)),
       list('MON_DOCKER', DOCKER_ARGV),
     ],
     'mon_check',
   );
+}
+
+/** The read helper's `stat` of sources by id (at most MONITOR_READ_IDS_MAX, each the contract's pattern), or nothing. */
+function helperStat(ids: readonly string[]): string[] {
+  const usable = ids.filter((id) => MONITOR_ACCESS_SOURCE_ID.test(id)).slice(0, MONITOR_READ_IDS_MAX);
+  return usable.length === 0 ? [] : ['stat', ...usable];
 }
 
 /** The inventory's own deadline per command: rpm's database is slow on a small Server. */

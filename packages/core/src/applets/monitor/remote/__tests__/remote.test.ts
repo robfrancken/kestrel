@@ -50,6 +50,7 @@ describe('the remote reads', () => {
       login: 'deploy',
       privilege: 'sudo',
       groups: { adm: true, systemdJournal: false },
+      helper: null,
       gaps: [],
       appUser: false,
       family: 'apt',

@@ -182,4 +182,31 @@ describe('discovery', () => {
     );
     expect(access.gaps).toEqual([]);
   });
+
+  it('reads the monitor login’s read helper: what it lists is no gap, what it doesn’t needs sudo (WP 16.14)', () => {
+    const withHelper = framed([
+      frame('login', 'suite-monitor'),
+      frame('groups', 'suite-monitor adm systemd-journal'),
+      frame('tool', 'journalctl'),
+      frame('tool', 'docker'),
+      frame('tool', 'supervisorctl'),
+      frame('helper', 1),
+      frame('hsrc', '# managed header'),
+      frame('hsrc', `/var/log/php8.3-fpm.log\t/var/log/php8.3-fpm.log`),
+      frame('hsrc', 'bad\t/etc/shadow'),
+      frame('logf', '/var/log/php8.3-fpm.log', 1, 0),
+      frame('logf', '/var/log/mariadb/mariadb.log', 1, 0),
+    ]);
+    const login = parseLogin(withHelper);
+    expect(login.helper).toEqual({
+      sources: [{ id: '/var/log/php8.3-fpm.log', path: '/var/log/php8.3-fpm.log' }],
+    });
+    const access = accessRead(probe('none'), login, parseDiscovery(withHelper, []));
+    expect(access.helper).toEqual(login.helper);
+    const gaps = Object.fromEntries(access.gaps.map((gap) => [gap.gap, gap.affects]));
+    expect(gaps['sudo']).toEqual(['/var/log/mariadb/mariadb.log']);
+    expect(gaps['docker']).toBeUndefined();
+    expect(gaps['supervisor']).toBeUndefined();
+    expect(parseLogin(scan()).helper).toBeNull();
+  });
 });

@@ -87,6 +87,8 @@ export function serverView(input: {
 }): MonitoredServer {
   const { server, row, store, status, alerts, links, now } = input;
   const access = MonitorAccessSchema.omit({ helper: true }).safeParse(store.fact('access')?.value);
+  // The read helper is the access read's own object (AccessRead.helper); a window sees whether there is one.
+  const helper = (store.fact('access')?.value as { helper?: unknown } | undefined)?.helper;
   const os = OsFactSchema.safeParse(
     (store.fact('access')?.value as { os?: unknown } | undefined)?.os ?? null,
   );
@@ -114,7 +116,9 @@ export function serverView(input: {
       securityUpdates: store.pendingUpdates().filter((u) => u.security).length,
       rebootRequired: updates.success ? (updates.data.kernel?.rebootRequired ?? false) : false,
     },
-    access: access.success ? { ...access.data, helper: false } : NO_ACCESS(server.user),
+    access: access.success
+      ? { ...access.data, helper: typeof helper === 'object' && helper !== null }
+      : NO_ACCESS(server.user),
   };
 }
 
