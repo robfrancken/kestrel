@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { hasControl } from '#contracts/text';
+import { SERVER_URL_MAX_LENGTH, withServerUrlSecret } from '#contracts/server-changes/secrets';
 import { DeployTimeSchema } from './runs';
 
 // Deploy Phase 4 plan §3.4 and §3.5 (2.36.0; DEPLOY-41, DEPLOY-42): backup and heartbeat timers, run by the Server's
@@ -30,7 +30,7 @@ export const BACKUP_KEEP_MAX = 90;
 export const BACKUPS_MAX = 20;
 export const HEARTBEATS_MAX = 20;
 export const HEARTBEAT_EVERY_MINUTES = [5, 10, 15, 30, 60] as const;
-export const HEARTBEAT_URL_MAX_LENGTH = 2048;
+export const HEARTBEAT_URL_MAX_LENGTH = SERVER_URL_MAX_LENGTH;
 
 /** The `backup` area's requests: `start` is Run now; `remove` keeps the dumps unless `purge`. */
 export type BackupChangeRequest =
@@ -137,56 +137,12 @@ export const HeartbeatChangeRequestSchema = z.discriminatedUnion('action', [
   }),
 ]);
 
-const parsed = (value: string): URL | null => {
-  try {
-    return new URL(value);
-  } catch {
-    return null;
-  }
-};
-
-/** An address or localhost, with or without the root's trailing dot: the Server pings its own network (Q10). */
-const isLocal = (url: URL): boolean => {
-  const host = url.hostname.replace(/\.$/, '');
-  return (
-    host === 'localhost' ||
-    host.endsWith('.localhost') ||
-    host.startsWith('[') ||
-    /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)
-  );
-};
-
 /**
  * `shape` with deploy.heartbeats.setUrl's URL, as `secret` so the core's redactor scrubs it wherever it is logged by
- * mistake (as deploy.env.set's values): https, with no user, password or fragment, and none of `"`, `\`, whitespace or
- * a control character, so it fits curl's config line as written. An address or localhost only with `onMyNetwork`.
+ * mistake: the server-changes rules for a URL the Server calls (server-changes/secrets.ts, shared with the monitor
+ * applet's webhook since 2.61.0).
  */
-export const withHeartbeatUrl = <T extends z.ZodRawShape>(shape: T) =>
-  z
-    .strictObject({
-      ...shape,
-      secret: z
-        .string()
-        .max(HEARTBEAT_URL_MAX_LENGTH)
-        .refine((value) => !/["\\\s]/.test(value) && !hasControl(value), 'No quotes, backslashes or spaces')
-        .refine((value) => {
-          const url = parsed(value);
-          return (
-            url !== null &&
-            url.protocol === 'https:' &&
-            url.username === '' &&
-            url.password === '' &&
-            url.hash === '' &&
-            !value.includes('#')
-          );
-        }, 'An https URL with no user, password or fragment'),
-      onMyNetwork: z.boolean().default(false),
-    })
-    .refine((params) => {
-      const { secret, onMyNetwork } = params as { secret: string; onMyNetwork: boolean };
-      const value = parsed(secret);
-      return value === null || onMyNetwork || !isLocal(value);
-    }, 'An address or localhost: say it is on your network');
+export const withHeartbeatUrl = withServerUrlSecret;
 
 export const HeartbeatUrlSchema = withHeartbeatUrl({});
 

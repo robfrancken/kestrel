@@ -9,7 +9,9 @@ import {
   type ApprovalContext,
   type ApprovalRequest,
   type PreviewRegistration,
+  type DeployRungInfo,
   type PreviewRequiredData,
+  type RiskClass,
   type Rung,
   type EffectiveSafetyPolicy,
   type EnvironmentTag,
@@ -220,6 +222,28 @@ function recordDecision(
     // As in the core: recording never fails the approval.
   }
 }
+
+/** The rung a server change walks for its risk class in `context` (deploy's change sets, the monitor applet's plans). */
+export function rungFor(mock: MockState, context: ApprovalContext, riskClass: RiskClass): DeployRungInfo {
+  const { policy } = effective(mock, context);
+  const source = policy.sources[riskClass];
+  return { rung: policy.rungs[riskClass], source, team: source === 'team' ? policy.team : null };
+}
+
+/** PREVIEW_REQUIRED, as every approval in the suite: the plan the user saw isn't the one that would run. */
+export const stalePreview = (riskClass: RiskClass, target: string, reason: PreviewRequiredData['reason']) =>
+  suiteError(
+    'PREVIEW_REQUIRED',
+    reason === 'missing'
+      ? 'Review the changes first'
+      : reason === 'expired'
+        ? 'The changes are older than 15 minutes'
+        : 'The changes differ from the ones you saw',
+    {
+      hint: 'Review the changes again, then apply them.',
+      data: { riskClass, target, reason } satisfies PreviewRequiredData,
+    },
+  );
 
 /**
  * The twin of the core's requireApproval: the same rungs, prompts, errors and timeline entries. `atLeast` raises the

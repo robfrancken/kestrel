@@ -6,7 +6,10 @@ import { MonitorIdSchema, MonitorNameSchema, MonitorTimeSchema } from './servers
 // alert is keyed by (server, rule, subject): the unit, the mount, the address, or empty for a server-wide rule. Its
 // title and body are built from facts only (names, versions, counts): never a log line or a secret.
 
-/** Phase 1's rules, then Phase 2's (2.59.0): `vulnerability`, `certificate`, `endOfLife` and `hardening`. */
+/**
+ * Phase 1's rules, then Phase 2's (2.59.0): `vulnerability`, `certificate`, `endOfLife` and `hardening`; then Phase 3's
+ * (2.61.0): `rebootFailed`.
+ */
 export const MONITOR_RULE_IDS = [
   'securityUpdates',
   'kernel',
@@ -22,6 +25,7 @@ export const MONITOR_RULE_IDS = [
   'certificate',
   'endOfLife',
   'hardening',
+  'rebootFailed',
 ] as const;
 export type MonitorRuleId = (typeof MONITOR_RULE_IDS)[number];
 export const MonitorRuleIdSchema = z.enum(MONITOR_RULE_IDS);
@@ -41,6 +45,7 @@ export const MONITOR_SWITCHABLE_RULES = [
   'certificate',
   'endOfLife',
   'hardening',
+  'rebootFailed',
 ] as const satisfies readonly Exclude<MonitorRuleId, 'hostKeyChanged'>[];
 
 export const MONITOR_SEVERITIES = ['critical', 'high', 'medium', 'low', 'info'] as const;
@@ -75,6 +80,8 @@ export interface MonitorRules {
   certificate: { enabled: boolean; days: number; criticalDays: number };
   endOfLife: { enabled: boolean };
   hardening: { enabled: boolean };
+  /** Phase 3 (2.61.0): a reboot the app started didn't come back, or came back with another kernel or a service down. */
+  rebootFailed: { enabled: boolean };
 }
 
 const days = z.number().int().min(1).max(365);
@@ -123,6 +130,7 @@ export const MonitorRulesSchema = z.strictObject({
     .default(() => ({ enabled: true, days: 14, criticalDays: 3 })),
   endOfLife: z.strictObject({ enabled }).default(() => ({ enabled: true })),
   hardening: z.strictObject({ enabled }).default(() => ({ enabled: true })),
+  rebootFailed: z.strictObject({ enabled }).default(() => ({ enabled: true })),
 });
 
 /** Every rule at its default. Returns a fresh object each call. */
