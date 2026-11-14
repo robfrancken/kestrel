@@ -207,7 +207,7 @@ contract('deploy-phase4', ({ test }) => {
   });
 
   test(
-    'restores only a dump a backup has, copies one only to a .gz path, and backs up a SQLite file only by its path (2.66.0)',
+    'restores only a dump a backup has, copies one only to a .gz path, and backs up a SQLite file only by its path (2.67.0)',
     async ({ core }) => {
       const { serverId, dev } = await linked(core);
       const restore = {

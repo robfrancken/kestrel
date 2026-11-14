@@ -28,7 +28,7 @@ export type ManagedDrift = (typeof MANAGED_DRIFTS)[number];
 /**
  * The folders {applet.deploy} writes managed files into (§3.4; deploy Phase 3 plan §3.2 for the next six, deploy
  * Phase 4 plan §3.4 for the next three, monitor applet design §4.8 for the next three and §4.10 for the next three,
- * and a backup's restore script last, 2.66.0), in an order the core maps to areas, one area per pattern; the core also
+ * and a backup's restore script last, 2.67.0), in an order the core maps to areas, one area per pattern; the core also
  * checks the `<exe>-` name. sshd keeps the first value it reads, and cloud images ship `50-cloud-init.conf`, so
  * provisioning's drop-ins start `00-`.
  */
@@ -63,7 +63,7 @@ export const MANAGED_PATH_PATTERNS: readonly RegExp[] = [
   /^\/usr\/local\/lib\/[A-Za-z0-9_-]{1,60}\/monitor-watch\.sh$/,
   /^\/etc\/[A-Za-z0-9_-]{1,60}\/monitor-watch\.conf$/,
   /^\/etc\/systemd\/system\/[A-Za-z0-9_-]{1,60}-monitor-watch\.timer$/,
-  // 2.66.0 (WP 15.28): the script a backup's restore runs (`backup`), rendered for each restore with its dump and app.
+  // 2.67.0 (WP 15.28): the script a backup's restore runs (`backup`), rendered for each restore with its dump and app.
   /^\/usr\/local\/lib\/[A-Za-z0-9_-]{1,60}\/restore-[a-z0-9][a-z0-9-]{0,31}\.sh$/,
 ];
 
@@ -124,7 +124,7 @@ export const SERVER_CHANGE_WARNINGS = [
   // other Servers serve the same Project environment, so reboot them one at a time.
   'rebootAfter',
   'rebootOneAtATime',
-  // 2.66.0 (WP 15.28): a restore loses what the database holds since the dump's time (after first dumping it as it is
+  // 2.67.0 (WP 15.28): a restore loses what the database holds since the dump's time (after first dumping it as it is
   // now); a newer dump of the backup is there, and the user chose this older one; the app shows its maintenance page
   // while the restore runs.
   'restoreLosesChanges',

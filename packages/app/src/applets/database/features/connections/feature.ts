@@ -146,6 +146,19 @@ export default defineFeature({
       },
     },
     {
+      // Server observability (contract 2.64.0): the monitor applet's "Add a connection" where no connection is linked to
+      // the environment. It opens the empty form, and nothing else.
+      id: 'database.newConnection',
+      title: 'connections.command.new',
+      category: 'connections.category',
+      icon: Plus,
+      palette: false,
+      handoff: { kinds: [], describe: (_payload, t) => t('connections.handoff.new') },
+      run: () => {
+        useConnectionsUiStore().openForm({ connectionId: null, groupId: null });
+      },
+    },
+    {
       id: 'connections.edit',
       title: 'connections.command.edit',
       category: 'connections.category',

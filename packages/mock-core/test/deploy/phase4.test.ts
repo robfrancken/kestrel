@@ -520,7 +520,7 @@ describe('push-to-deploy', () => {
   });
 });
 
-describe('restores, SQLite backups and downloads (2.66.0)', () => {
+describe('restores, SQLite backups and downloads (2.67.0)', () => {
   const restoreOf = (dump: string, extra: Partial<{ olderAnyway: boolean; beforeRestore: boolean }> = {}) =>
     ({
       area: 'backup',

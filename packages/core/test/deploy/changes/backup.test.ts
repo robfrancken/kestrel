@@ -333,7 +333,7 @@ describe('the backup area', () => {
     });
   });
 
-  it('leaves SQLite backups and restores to WP 15.28 (2.66.0)', () => {
+  it('leaves SQLite backups and restores to WP 15.28 (2.67.0)', () => {
     for (const request of [
       { ...INSTALL, engine: 'sqlite', path: '/var/www/shop/shared/database/database.sqlite' },
       {

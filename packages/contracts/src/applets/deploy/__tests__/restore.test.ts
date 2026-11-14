@@ -14,7 +14,7 @@ import {
   ServerChangeRequestSchema,
 } from '#contracts/index';
 
-// 2.66.0 (WP 15.28): restoring a server backup, SQLite backups, and copying a dump to this computer. A restore is the
+// 2.67.0 (WP 15.28): restoring a server backup, SQLite backups, and copying a dump to this computer. A restore is the
 // `backup` area's change set: it names the dump, the Project environment whose Laravel app shows its maintenance page
 // while it runs, and whether the user chose a dump older than the backup's newest. A SQLite backup copies a file under
 // an app folder. A download writes only a .gz file the user picked.

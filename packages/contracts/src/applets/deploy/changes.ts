@@ -135,7 +135,7 @@ export const SERVER_CHANGE_ACTIONS = [
   'enable',
   'disable',
   'reboot',
-  'restore', // a backup's dump into its database (2.66.0)
+  'restore', // a backup's dump into its database (2.67.0)
 ] as const;
 export type ServerChangeAction = (typeof SERVER_CHANGE_ACTIONS)[number];
 

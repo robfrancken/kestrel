@@ -66,7 +66,7 @@ export const managedName = (path: string): string => `${PREFIX}${slug(path)}`;
  * The area whose change set writes each of MANAGED_PATH_PATTERNS, in its order: provisioning's six, then a backup's
  * timer and script and a heartbeat's timer (deploy Phase 4 plan §3.4, §3.5), then the monitor login's sudoers file,
  * read helper and sources (monitor applet design §4.8; WP 16.14 builds the area that writes them), then the monitor
- * watcher's script, config and timer (§4.10, WP 16.20), then a backup's restore script (2.66.0, WP 15.28).
+ * watcher's script, config and timer (§4.10, WP 16.20), then a backup's restore script (2.67.0, WP 15.28).
  */
 const AREAS: readonly ManagedFileArea[] = [
   'site',

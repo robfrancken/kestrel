@@ -24,7 +24,7 @@ import type { Rendered } from './templates';
 // change set renders, and what applying them leaves on the fake Server. A dump runs as root by socket or peer
 // authentication, so no file holds a credential; a heartbeat pings as a throwaway user from a root-only file that
 // no change set shows. The heartbeat URLs live only in the store (deploy.heartbeats.setUrl), never in a change set.
-// 2.66.0 (WP 15.28): a SQLite backup copies its file with sqlite3's online backup, as the file's owner; a restore runs
+// 2.67.0 (WP 15.28): a SQLite backup copies its file with sqlite3's online backup, as the file's owner; a restore runs
 // a script of the backup's own that puts the app in maintenance mode, dumps the database as it is now into the
 // `before-restore` dumps, then loads the dump.
 
@@ -408,7 +408,7 @@ function loadOf(backup: FakeBackup): string[] {
 }
 
 /**
- * As the core (2.66.0): the dump must be on the Server, and none of the backup's newer than it unless the user said to
+ * As the core (2.67.0): the dump must be on the Server, and none of the backup's newer than it unless the user said to
  * restore it anyway; the environment's app shows Laravel's maintenance page while the script runs, which first dumps
  * the database as it is now into `before-restore`, and loads that back if the restore fails. A Project environment
  * whose deploy path ends in `-static` has no artisan in the mock.

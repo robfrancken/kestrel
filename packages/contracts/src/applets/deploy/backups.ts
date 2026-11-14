@@ -14,7 +14,7 @@ import { DeployRecordIdSchema, DeployTimeSchema } from './runs';
 //   backup, from the Server. The URL is a secret: deploy.heartbeats.setUrl takes it once, the core keeps it encrypted
 //   and writes it on the Server over stdin into a root-only file that no change set, diff, log or record shows, and
 //   nothing answers it back. {brand} itself never calls it.
-// - 2.66.0 (WP 15.28): a SQLite backup copies a database file, under an app folder, with sqlite3's own online backup.
+// - 2.67.0 (WP 15.28): a SQLite backup copies a database file, under an app folder, with sqlite3's own online backup.
 //   A restore is the `backup` area's `restore`: it puts a Project environment's Laravel app into maintenance mode, dumps
 //   the database as it is now into the backup's `before-restore` dumps (so the restore can be undone by restoring that),
 //   then empties the database and loads the dump. It refuses an older dump than the backup's newest unless the user said
@@ -22,7 +22,7 @@ import { DeployRecordIdSchema, DeployTimeSchema } from './runs';
 
 export const BACKUP_ENGINES = ['mysql', 'mariadb', 'postgresql', 'sqlite'] as const;
 export type BackupEngine = (typeof BACKUP_ENGINES)[number];
-/** The engines that dump over their socket; `sqlite` copies a file instead (2.66.0). */
+/** The engines that dump over their socket; `sqlite` copies a file instead (2.67.0). */
 export const BACKUP_SQL_ENGINES = [
   'mysql',
   'mariadb',
@@ -38,16 +38,16 @@ export const BACKUP_SLUG_PATTERN = /^(?!.*-fail$)[a-z0-9][a-z0-9-]{0,31}$/;
 export const BACKUP_DATABASE_PATTERN = /^[A-Za-z0-9_]{1,64}$/;
 /** `hourly`, `daily`, or `daily at HH:MM` in the Server's time zone. */
 export const BACKUP_SCHEDULE_PATTERN = /^(?:hourly|daily|daily at (?:[01]\d|2[0-3]):[0-5]\d)$/;
-/** A dump: the database's name, the UTC time, and `.sql.gz`, or `.sqlite3.gz` for a SQLite file's copy (2.66.0). */
+/** A dump: the database's name, the UTC time, and `.sql.gz`, or `.sqlite3.gz` for a SQLite file's copy (2.67.0). */
 export const BACKUP_DUMP_NAME_PATTERN = /^[A-Za-z0-9_]{1,64}-\d{8}-\d{6}\.(?:sql|sqlite3)\.gz$/;
 /**
- * A SQLite database file a backup copies (2.66.0): under an app folder (/var/www, /srv, /opt, or a user's home), each
+ * A SQLite database file a backup copies (2.67.0): under an app folder (/var/www, /srv, /opt, or a user's home), each
  * segment of `[A-Za-z0-9._-]` as a deploy path's, ending in .sqlite, .sqlite3 or .db, with no `.` or `..` segment.
  */
 export const BACKUP_SQLITE_PATH_PATTERN =
   /^\/(?:var\/www|srv|opt|home\/[a-z_][a-z0-9_-]{0,31})(?:\/[A-Za-z0-9._-]+)+\.(?:sqlite3?|db)$/;
 export const BACKUP_KEEP_MAX = 90;
-/** The dumps a restore took first that the listing shows, newest first; the Server keeps every one (2.66.0). */
+/** The dumps a restore took first that the listing shows, newest first; the Server keeps every one (2.67.0). */
 export const BACKUP_BEFORE_RESTORE_MAX = 20;
 export const BACKUPS_MAX = 20;
 export const HEARTBEATS_MAX = 20;
@@ -56,9 +56,9 @@ export const HEARTBEAT_URL_MAX_LENGTH = SERVER_URL_MAX_LENGTH;
 
 /**
  * The `backup` area's requests: `start` is Run now; `remove` keeps the dumps unless `purge`. A SQLite backup names its
- * file in `path`, and `database` names its dumps; the other engines take no `path` (2.66.0).
+ * file in `path`, and `database` names its dumps; the other engines take no `path` (2.67.0).
  *
- * `restore` (2.66.0) loads one of the backup's dumps into its database: `beforeRestore` when the dump is one a restore
+ * `restore` (2.67.0) loads one of the backup's dumps into its database: `beforeRestore` when the dump is one a restore
  * took first. The Project environment's app, on this Server, shows Laravel's maintenance page while it runs.
  * `olderAnyway` says the user chose a dump older than the backup's newest, whose changes the restore loses too.
  */
@@ -105,7 +105,7 @@ export interface ServerBackupDump {
 
 /**
  * A backup timer as the Server has it, and its dumps by name and size, newest first. `path`: a SQLite backup's file,
- * null for the other engines. `beforeRestore`: the dumps restores took first, newest first (2.66.0).
+ * null for the other engines. `beforeRestore`: the dumps restores took first, newest first (2.67.0).
  */
 export interface ServerBackup {
   slug: string;
