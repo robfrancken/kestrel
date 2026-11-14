@@ -1,6 +1,7 @@
 import type { MonitorPrivilege } from '@suite/contracts';
 
 import { isLogRead, LOG_STAT_FORMAT, logFolders, sameArgv } from '#core/servers/logs/shapes';
+import { rootOf } from '#core/servers/probe';
 import type { RootReads } from '#core/servers/root-reads';
 import {
   DOCKER_ARGV,
@@ -96,8 +97,7 @@ export const inodeArgv = (paths: readonly string[]): string[] => ['stat', '-c', 
  * helper when sudo lets it run it (WP 16.14); null when it can't.
  */
 export function rootReads(access: { privilege: MonitorPrivilege; helper: unknown }): RootReads | null {
-  if (access.privilege === 'root' || access.privilege === 'sudo') return access.privilege;
-  return access.helper === null ? null : 'helper';
+  return rootOf(access.privilege) ?? (access.helper === null ? null : 'helper');
 }
 
 /** Whether root may run `argv` for this applet: one of the shapes above, of paths in `paths` only. */

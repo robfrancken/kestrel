@@ -12,11 +12,11 @@ import {
   type MonitorWatcher,
   type MonitorWatcherConfig,
   type MonitorWebhookFormat,
-  type ServerChangeSet,
+  type MonitorWatcherChangeRequest,
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 
-import type { MonitorChangeRequest, ServerChangeProvider } from '#core/servers/changes';
+import type { PlannedServerChange, ServerChangeProvider } from '#core/servers/changes';
 import { MONITOR_CHANNEL_KEYS } from '#core/servers/monitor-watch';
 import type { AppStore, StoredSecret } from '#core/store/types';
 import { watcherDrift } from './remote/watcher';
@@ -59,7 +59,7 @@ function hostOf(url: string): string | null {
 }
 
 /** The change set as monitor.*.plan answers it. */
-const planOf = (set: ServerChangeSet, action: 'install' | 'apply' | 'remove'): MonitorChangePlan => ({
+const planOf = ({ changeSet: set, detail }: PlannedServerChange): MonitorChangePlan => ({
   planId: set.changeSetId,
   serverId: set.serverId,
   hash: set.hash,
@@ -68,7 +68,7 @@ const planOf = (set: ServerChangeSet, action: 'install' | 'apply' | 'remove'): M
   rung: set.rung,
   context: set.context,
   serverReaches: set.serverReaches,
-  detail: { area: 'monitorWatcher', action },
+  detail,
   createdAt: set.createdAt,
   expiresAt: set.expiresAt,
 });
@@ -125,15 +125,14 @@ export function createWatcher(deps: WatcherDeps) {
 
   async function plan(
     serverId: string,
-    request: MonitorChangeRequest,
-    action: 'install' | 'apply' | 'remove',
+    request: MonitorWatcherChangeRequest,
     origin: OriginPort,
     signal?: AbortSignal,
   ): Promise<MonitorChangePlan> {
-    const set = await deps.changes().plan(serverId, request, origin, signal);
-    planned.add(set.changeSetId);
+    const change = await deps.changes().plan(serverId, request, origin, signal);
+    planned.add(change.changeSet.changeSetId);
     for (const id of [...planned].slice(0, -PLANS_KEPT)) planned.delete(id);
-    return planOf(set, action);
+    return planOf(change);
   }
 
   return {
@@ -194,12 +193,12 @@ export function createWatcher(deps: WatcherDeps) {
         webhook: channels.webhook ? (format ?? null) : null,
         email: channels.email,
       });
-      return plan(serverId, { area: 'monitorWatcher', action, config }, action, origin, signal);
+      return plan(serverId, { area: 'monitorWatcher', action, config }, origin, signal);
     },
 
     remove(serverId: string, origin: OriginPort, signal?: AbortSignal): Promise<MonitorChangePlan> {
       m.runtime(serverId);
-      return plan(serverId, { area: 'monitorWatcher', action: 'remove' }, 'remove', origin, signal);
+      return plan(serverId, { area: 'monitorWatcher', action: 'remove' }, origin, signal);
     },
 
     async apply(

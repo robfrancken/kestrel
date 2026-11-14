@@ -81,7 +81,7 @@ mon_access() {
   if has needrestart; then
     say needrestart.version "$(dpkg-query -W -f '${Version}' needrestart 2>/dev/null </dev/null | one)"
   fi
-  say hardlinks "$(head -c 4 /proc/sys/fs/protected_hardlinks 2>/dev/null | tr -cd 0-9)"
+  say_hardlinks
   # The monitor login's read helper, when sudo lets this login run it without a password (`sudo -n -l <command>` says
   # so, prompting for nothing), and the root-only logs its sources file (root's, 0644) lists.
   if [ -n "${MON_HELPER_AT-}" ] && [ -x "$MON_HELPER_AT" ] && has sudo &&
@@ -266,9 +266,7 @@ root_check() {
     ROOT_OK=1
     say root 1
     if [ "${#MON_CHECK[@]}" -gt 0 ]; then
-      say hardlinks "$(head -c 4 /proc/sys/fs/protected_hardlinks 2>/dev/null | tr -cd 0-9)"
-      while IFS= read -r name; do say stat "$name"; done < <(as_root "${MON_CHECK[@]}" 2>/dev/null </dev/null |
-        head -c 65536)
+      say_stats as_root "${MON_CHECK[@]}"
     fi
   else
     say root 0
@@ -471,7 +469,6 @@ fpm_log() {
 
 mon_discover() {
   mon_access
-  if [ -r /etc/os-release ]; then lines os 512 64 </etc/os-release; fi
   list_units
   local f n=0 v d p root
   for f in /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf; do

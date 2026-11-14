@@ -9,8 +9,10 @@ import {
 } from '@suite/contracts';
 import type { SshExecResult } from '@suite/ssh';
 
+import { checkMarker } from '#core/servers/frame';
 import { shellQuote } from '#core/util/shell-quote';
-import { assign, framedLines, libraryScript } from '../remote';
+import { framedLines } from '#core/servers/frame';
+import { assign, libraryScript } from '../remote';
 import { cleanLine, LOG_CUT_BYTES } from './lines';
 import { isLogRead, LOG_STAT_FORMAT, logFolders } from './shapes';
 
@@ -30,16 +32,21 @@ import { isLogRead, LOG_STAT_FORMAT, logFolders } from './shapes';
 /** The scripts' first line, so the applets' tests can tell them apart. */
 export const LOGS_HEADER = '# server logs (read-only)';
 
-const LIBRARY = loadText('./logs.sh');
+/**
+ * The safe-read check's reads, shared with the monitor applet's library (monitor.sh's root_check): the hard link
+ * protection and root's `stat` of the sources, which parseCheck judges.
+ */
+export const SAFE_READ_CHECK = loadText('./check.sh');
+const LIBRARY = [loadText('./logs.sh'), SAFE_READ_CHECK].join('\n');
 /**
  * The mask (DEPLOY-14): an awk program that replaces each value of the app's `.env` in what it reads, run on the Server
  * so the values never leave it. Deploy's runner masks a deploy's output with it too.
  */
 export const MASK_PROGRAM = loadText('./mask.awk');
 
-function loadText(path: './logs.sh' | './mask.awk'): string {
+function loadText(path: './logs.sh' | './check.sh' | './mask.awk'): string {
   // Bundled as text through Vite's `?raw`, like the deploy runner's stage.sh.
-  const files = import.meta.glob<string>(['./logs.sh', './mask.awk'], {
+  const files = import.meta.glob<string>(['./logs.sh', './check.sh', './mask.awk'], {
     eager: true,
     query: '?raw',
     import: 'default',
@@ -49,7 +56,6 @@ function loadText(path: './logs.sh' | './mask.awk'): string {
   return text;
 }
 
-const MARKER = /^[0-9a-f]{32}$/;
 const APP_LOG = /^laravel(?:-\d{4}-\d{2}-\d{2})?\.log$/;
 const STAT_LINE = /^(\/\S{1,1023}) (\S{1,64}) (\S{1,64}) ([0-7]{3,4}) (\d{1,10}) (\d{1,15}) ([a-z ]{1,32})$/;
 const REGULAR: ReadonlySet<string> = new Set(['regular file', 'regular empty file']);
@@ -121,7 +127,7 @@ function integer(name: string, value: number): string {
 }
 
 function script(marker: string, assignments: string[], call: string): string {
-  if (!MARKER.test(marker)) throw new Error('A log script’s marker is 32 hex characters');
+  checkMarker(marker, 'A log script’s marker');
   return libraryScript(LOGS_HEADER, [assign('LOGS_MARKER', marker), ...assignments], LIBRARY, call);
 }
 

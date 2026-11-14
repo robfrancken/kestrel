@@ -46,7 +46,7 @@ describe('the monitor watcher', () => {
   const changes: ServerChangeProvider = {
     plan: (serverId, request) => {
       planned.push(request);
-      return Promise.resolve({
+      const changeSet = {
         changeSetId: `c${planned.length}`,
         serverId,
         hash: HASH,
@@ -57,12 +57,16 @@ describe('the monitor watcher', () => {
         serverReaches: ['hooks.slack.com'],
         createdAt: '2026-11-14T10:00:00.000Z',
         expiresAt: '2026-11-14T10:15:00.000Z',
-      } as unknown as ServerChangeSet);
+      } as unknown as ServerChangeSet;
+      const action = request.area === 'monitorWatcher' ? request.action : 'remove';
+      return Promise.resolve({ changeSet, detail: { area: 'monitorWatcher', action } });
     },
     apply: (changeSetId) => {
       applied.push(changeSetId);
       return Promise.resolve({ jobId: 'job1' });
     },
+    onJobEnd: () => () => undefined,
+    cancelReboot: () => Promise.resolve(),
   };
 
   beforeEach(() => {

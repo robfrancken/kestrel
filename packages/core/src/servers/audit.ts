@@ -9,10 +9,11 @@ import {
 } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
+import { checkMarker, framedLines } from './frame';
 import { shellQuote } from '#core/util/shell-quote';
 import { ADMIN_GROUPS } from './probe';
 import { runRead } from './read';
-import { MONITOR_READ, type RootReads } from './root-reads';
+import { MONITOR_READ, rootFunction, type RootReads } from './root-reads';
 
 // The read-only security audit's script (deploy Phase 4 plan §3.3, §2 choice 6; DEPLOY-40), beside the probe, which
 // stays fast and sudo-free. One bash script reads sshd's effective settings (`sshd -T`), whether unattended upgrades
@@ -70,7 +71,6 @@ export interface AuditRead {
   foreignRules: number | null;
 }
 
-const MARKER = /^[0-9a-f]{32}$/;
 const FIELD_MAX_BYTES = 256;
 const SUDO_LINES = 64;
 const COMMAND_SECONDS = 10;
@@ -108,19 +108,18 @@ const NFT_FOREIGN =
   'c && f && NF > 0 && $1 != "type" && $1 != "policy" && $1 != "comment" && $1 != "devices" { n++ } ' +
   'END { print n+0 }';
 
-const ROOT = {
-  sudo: 'r() { sudo -n -- "$@" </dev/null; }',
-  root: 'r() { "$@" </dev/null; }',
-  helper: `r() { return 1; }; h() { sudo -n -- ${shellQuote(MONITOR_READ.helper)} "$@" </dev/null; }`,
-  none: 'r() { return 1; }',
-};
+/** Root's `r`, and through the read helper its `h`, which runs a subcommand of it. */
+const rootLine = (root: AuditRoot): string =>
+  root === 'helper'
+    ? `${rootFunction(root, 'closed')}; h() { sudo -n -- ${shellQuote(MONITOR_READ.helper)} "$@" </dev/null; }`
+    : rootFunction(root, 'closed');
 
 /** Each of sshd -T's lines whose keyword the audit reads, framed. */
 const SSHD_LINES = `while read -r k v; do case "$k" in ${SSHD_KEYWORDS.join('|')}) say sshd "$k" "$(printf '%s' "$v" | first)" ;; esac; done`;
 
 /** The read-only script. `marker` is 32 hex characters; it is the only value the script inserts. */
 export function auditScript(marker: string, root: AuditRoot, { updates = true }: AuditOptions = {}): string {
-  if (!MARKER.test(marker)) throw new Error('A marker is 32 hex characters');
+  checkMarker(marker);
   const groups = [...ADMIN_GROUPS].map((group) => shellQuote(group)).join(' ');
   return [
     AUDIT_HEADER,
@@ -133,7 +132,7 @@ export function auditScript(marker: string, root: AuditRoot, { updates = true }:
     // t <seconds> <command…>: a command that can hang, cut off where coreutils' timeout is there; rt the same as root.
     'tm() { command -v timeout >/dev/null 2>&1; }',
     't() { local s=$1; shift; if tm; then timeout "$s" "$@"; else "$@"; fi; }',
-    ROOT[root ?? 'none'],
+    rootLine(root),
     'rt() { local s=$1; shift; if tm; then r timeout "$s" "$@"; else r "$@"; fi; }',
     // sshd's effective settings: `sshd -T` reads its host keys, so only root can run it.
     root === 'helper'
@@ -230,18 +229,14 @@ function portOf(line: string, asRoot: boolean): ServerAuditPort | null {
 
 /** The script's output as an AuditRead: each field checked, the first line of each kind kept, the lists capped. */
 export function parseAudit(output: string, marker: string): AuditRead {
-  const prefix = `\u001e${marker}\u001f`;
   const single = new Map<string, string[]>();
   const sshd = new Map<string, string>();
   const sshPorts: string[] = [];
   const periodic = new Map<string, string>();
   const sudo = new Map<string, boolean | null>();
   const lines: string[] = [];
-  // Every line the script prints ends with a newline: the last piece is empty, or a line the output cap cut short,
-  // whose fields could read as others (`0.0.0.0:3306` cut to `0.0.0.0:33`; review of #402).
-  for (const line of output.split('\n').slice(0, -1)) {
-    if (!line.startsWith(prefix)) continue;
-    const [key = '', a = '', b = ''] = line.slice(prefix.length).split('\u001f');
+  // Every line the script prints ends with a newline: a last one the output cap cut short is left out.
+  for (const [key = '', a = '', b = ''] of framedLines(output, marker, { whole: true })) {
     if (key === 'sshd') {
       if (a === 'port') sshPorts.push(b);
       else if (!sshd.has(a)) sshd.set(a, b);

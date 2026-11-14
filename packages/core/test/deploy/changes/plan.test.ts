@@ -840,6 +840,80 @@ describe('planning a change set', () => {
   });
 });
 
+describe('a server’s upkeep through the engine (monitor applet design §4.9)', () => {
+  /** A stand-in for the updates area: what inspect was asked, and the detail and serves the area saw. */
+  function upkeepArea() {
+    const seen: { request?: unknown; serves?: unknown } = {};
+    const area: AreaModule<Extract<ServerChangeRequest, { area: 'updates' }>, string> = {
+      reads: () => ({ paths: [], appUser: false, serves: true }),
+      inspect: ({ request }) => {
+        seen.request = request;
+        return Promise.resolve('read');
+      },
+      plan: ({ serves, inspected }) => {
+        seen.serves = serves;
+        return {
+          riskClass: 'provision',
+          operations: [{ kind: 'command', argv: ['systemctl', 'restart', 'cron.service'], why: 'restart' }],
+          detail: { area: 'restart', units: [String(inspected)] },
+        };
+      },
+    };
+    return { area, seen };
+  }
+  const security = { area: 'updates', packages: 'security' } as const;
+
+  it('hands inspect the request, and gives back what the area adds for the monitor applet', async () => {
+    const { area, seen } = upkeepArea();
+    const t = setup({ areas: { updates: area }, tag: 'development' });
+    const signal = new AbortController().signal;
+    const { changeSet, detail } = await t.changes.planDetailed(t.serverId, security, windowA, signal);
+    expect(seen.request).toEqual(security);
+    expect(detail).toEqual({ area: 'restart', units: ['read'] });
+    expect(changeSet.request).toEqual(security);
+    // plan() is the same change set without it, and both register their preview with the job's action.
+    expect(await t.plan(security)).not.toHaveProperty('detail');
+    expect(t.previews.map((preview) => preview.summary)).toEqual([
+      'updates install · web-1 · 0 files, 1 command',
+      'updates install · web-1 · 0 files, 1 command',
+    ]);
+  });
+
+  it('names the environments the machine serves and their other Servers, never a record of the same machine', async () => {
+    const { area, seen } = upkeepArea();
+    const t = setup({ areas: { updates: area } });
+    const web2 = t.store.servers.insert({ ...t.draft, name: 'web-2', host: 'web-2.example.com' });
+    const alias = t.store.servers.insert({ ...t.draft, name: 'web-1 (app)', user: 'app' });
+    for (const targetId of [web2.id, alias.id])
+      t.store.projectLinks.add({
+        projectId: t.projectId,
+        environmentKey: 'production',
+        applet: 'shared',
+        kind: 'server',
+        targetId,
+      });
+    await t.plan(security);
+    expect(seen.serves).toEqual({
+      environments: [
+        { projectId: t.projectId, environmentKey: 'staging' },
+        { projectId: t.projectId, environmentKey: 'production' },
+      ],
+      siblings: [{ serverId: web2.id, name: 'web-2' }],
+    });
+  });
+
+  it('asks at the strictest rung among the Server’s tags and the environments it serves, so team floors apply', async () => {
+    const { area } = upkeepArea();
+    const t = setup({ areas: { updates: area }, tag: 'development' });
+    const planned = await t.plan(security);
+    // development's provision rung is confirm; the production environment it serves asks typed.
+    expect([planned.rung.rung, planned.context]).toEqual([
+      'typed',
+      { projectId: t.projectId, environmentKey: 'production' },
+    ]);
+  });
+});
+
 describe('applying a change set', () => {
   it('applies only the hash shown, at the change set’s rung, then starts its job', async () => {
     const t = setup();

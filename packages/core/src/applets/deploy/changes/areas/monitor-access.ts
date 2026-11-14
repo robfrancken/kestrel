@@ -1,10 +1,12 @@
 import { withBrand } from '@suite/brand';
 import type { MonitorAccessChangeRequest, Server } from '@suite/contracts';
 
+import { rootFunction } from '#core/servers/root-reads';
 import { refusal } from '#core/applets/deploy/refusals';
 import { helperBody, MONITOR_READ, parseSources, sourcesBody, sudoersBody } from '#core/servers/monitor-read';
 import type { RootPrivilege } from '#core/servers/probe';
-import { framedLines, newMarker, runRemote, withSignal } from '#core/servers/remote';
+import { framedLines } from '#core/servers/frame';
+import { newMarker, runRemote, withSignal } from '#core/servers/remote';
 import { shellQuote } from '#core/util/shell-quote';
 import type { AreaModule, PlannedFile } from '../area';
 import type { LiveFile } from '../read';
@@ -50,7 +52,7 @@ export function monitorAccessScript(marker: string, privilege: RootPrivilege): s
     'PATH="$PATH:/usr/local/sbin:/usr/sbin:/sbin"',
     `say() { local IFS=$'\\037'; printf '\\036%s\\037%s\\n' "$K" "$*"; }`,
     `line() { head -c 1024 | head -n 1 | tr -d '\\000-\\037\\177'; }`,
-    privilege === 'sudo' ? 'r() { sudo -n -- "$@" </dev/null; }' : 'r() { "$@" </dev/null; }',
+    rootFunction(privilege, 'closed'),
     'if e=$(getent passwd -- "$U" 2>/dev/null); then',
     `  say user "$(printf '%s' "$e" | cut -d: -f3 | line)" "$(id -nG -- "$U" 2>/dev/null | line)"`,
     'fi',

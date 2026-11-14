@@ -1,18 +1,23 @@
-import { brand } from '@suite/brand';
+import { brand, withBrand } from '@suite/brand';
 import {
+  APT_PACKAGE_PATTERN,
   BACKUP_SLUG_PATTERN,
   DEPLOY_ID_PATTERN,
   DEPLOY_PROCESS_NAME_PATTERN,
   isCidr,
+  MONITOR_PINNED_VERSION_PATTERN,
   ProvisionDeployUserSchema,
   ProvisionSwapMiBSchema,
   ProvisionTimezoneSchema,
+  RESTART_UNIT_PATTERN,
+  SERVER_ARGV_MAX,
   SERVER_OPERATIONS_MAX,
   ServerOperationSchema,
   type ServerJobStepId,
   type ServerOperation,
 } from '@suite/contracts';
 
+import { checkMarker } from '#core/servers/frame';
 import { MONITOR_WATCH } from '#core/servers/monitor-watch';
 import { MONITOR_READ } from '#core/servers/root-reads';
 import { shellQuote } from '#core/util/shell-quote';
@@ -52,12 +57,11 @@ export const SERVER_LOCK_DIR = `/run/lock/${brand.executableName}-server`;
 /** The job's own watchdog (`apt-get` can be slow); the core follows it for a little longer. */
 export const JOB_TIMEOUT_SECONDS = 30 * 60;
 
-const MARKER = /^[0-9a-f]{32}$/;
 const PLAIN_PATH = /^(?:\/[A-Za-z0-9._-]+)+$/;
 /**
  * The programs a change set may run with any arguments (review of #284): the tools the areas drive, by name on root's
- * PATH. Never a shell or `env`; apt and dpkg run only from the packages operation, as apply.sh shapes them; `ln` only
- * as a site's link, and the programs in SHAPES only in their exact argv.
+ * PATH. Never a shell or `env`; apt and dpkg run only from the packages operation and an upgrade, as apply.sh shapes
+ * them; `ln` only as a site's link, and the programs in SHAPES only in their exact argv.
  */
 const PROGRAMS: ReadonlySet<string> = new Set([
   'nginx',
@@ -158,6 +162,38 @@ const UNITS: ReadonlySet<string> = new Set([
 ]);
 const PHP_UNIT = /^php\d{1,2}\.\d{1,2}-fpm$/;
 const isUnit = (name: string): boolean => UNITS.has(name) || PHP_UNIT.test(name);
+
+// A server's upkeep (monitor applet design §4.9, WP 16.18). Updates upgrade only installed packages, each pinned to the
+// version the plan's simulation found, and keep a hand-edited config file; the job simulates them again before it
+// installs anything (apply.sh's job_upgrade_check). A reboot is scheduled a minute out, so it can still be cancelled.
+// A restart takes a service by its unit name, but never one whose restart would end the session or the system's own
+// plumbing.
+
+/** An upgrade's argv before its pins, `<name>=<version>`. */
+export const UPGRADE_ARGV: readonly string[] = [
+  'apt-get',
+  'install',
+  '--only-upgrade',
+  '-y',
+  '-o',
+  'Dpkg::Options::=--force-confold',
+];
+/** How many packages one upgrade command pins. */
+export const PINS_PER_COMMAND = SERVER_ARGV_MAX - UPGRADE_ARGV.length;
+const PIN = new RegExp(
+  `^${APT_PACKAGE_PATTERN.source.slice(1, -1)}=${MONITOR_PINNED_VERSION_PATTERN.source.slice(1, -1)}$`,
+);
+export const REBOOT_ARGV: readonly string[] = [
+  'shutdown',
+  '-r',
+  '+1',
+  withBrand('Rebooting in a minute, as approved in {brand}. Cancel with: shutdown -c'),
+];
+/** The units a restart never takes: sshd's, D-Bus, systemd's own, the logins' and the network's. */
+const KEEP_RUNNING =
+  /^(?:sshd?(?:@.*)?|dbus|dbus-broker|networking|NetworkManager|emergency|rescue|systemd-.+|(?:serial-|container-)?getty@.*|user@.*|user-runtime-dir@.*)\.service$/;
+export const isRestartable = (unit: string): boolean =>
+  RESTART_UNIT_PATTERN.test(unit) && !KEEP_RUNNING.test(unit);
 /**
  * A timer area's unit of this kind (deploy Phase 4 plan §3.4, §3.5): `<exe>-backup-<slug>.<kind>`, or
  * `<exe>-heartbeat-<slug>.<kind>`. No slug ends in `-fail`, so a heartbeat's failure unit is never one: only systemd
@@ -197,6 +233,7 @@ function isSystemctl(args: readonly string[]): boolean {
   if (verb === 'reload') return first === 'nginx' || first === 'ssh' || PHP_UNIT.test(first);
   if (verb === 'restart' && isAreaTimer(first)) return true;
   if (verb === 'start' && isTimerUnit(first, 'heartbeat', 'service')) return true;
+  if (verb === 'restart' && isRestartable(first)) return true;
   return ['start', 'stop', 'restart'].includes(verb) && isUnit(first);
 }
 
@@ -290,6 +327,14 @@ const SHAPES: ReadonlyMap<string, (args: readonly string[]) => boolean> = new Ma
       (args.length === 2 && args[0] === 'set-timezone' && ProvisionTimezoneSchema.safeParse(args[1]).success),
   ],
   ['sshd', (args) => same(args, ['-t'])],
+  [
+    'apt-get',
+    (args) =>
+      args.length > UPGRADE_ARGV.length - 1 &&
+      same(args.slice(0, UPGRADE_ARGV.length - 1), UPGRADE_ARGV.slice(1)) &&
+      args.slice(UPGRADE_ARGV.length - 1).every((pin) => PIN.test(pin)),
+  ],
+  ['shutdown', (args) => same(args, REBOOT_ARGV.slice(1))],
   [
     'curl',
     (args) =>
@@ -491,6 +536,27 @@ function checkComposer(operations: readonly ServerOperation[]): void {
     );
 }
 
+/** Every package an upgrade pins, `<name>=<version>`, in its commands' order. */
+const pinsOf = (operations: readonly ServerOperation[]): string[] =>
+  operations.flatMap((op) =>
+    op.kind === 'command' && op.argv[0] === 'apt-get' ? op.argv.slice(UPGRADE_ARGV.length) : [],
+  );
+
+/**
+ * An upgrade or a reboot is a change set of its own: an upgrade's are all `install` commands, which pin each package
+ * once between them; a reboot is its one command.
+ */
+function checkUpkeep(operations: readonly ServerOperation[]): void {
+  const runs = (op: ServerOperation, program: string) => op.kind === 'command' && op.argv[0] === program;
+  if (operations.some((op) => runs(op, 'shutdown')) && operations.length !== 1)
+    throw new Error('A reboot is a change set of its own');
+  if (!operations.some((op) => runs(op, 'apt-get'))) return;
+  if (!operations.every((op) => runs(op, 'apt-get') && op.kind === 'command' && op.why === 'install'))
+    throw new Error('An upgrade is a change set of its own, of install commands');
+  const names = pinsOf(operations).map((pin) => pin.slice(0, pin.indexOf('=')));
+  if (new Set(names).size !== names.length) throw new Error('An upgrade pins each package once');
+}
+
 /**
  * The engine's operations, checked where they meet bash (and when a change set is planned): each valid, files only at
  * managed paths and root's with a managed mode, commands only of allowed programs, links only a managed site's, in
@@ -533,11 +599,12 @@ export function checkOperations(operations: readonly ServerOperation[]): Phase[]
     }
   }
   checkComposer(operations);
+  checkUpkeep(operations);
   return phases(operations);
 }
 
 function check(input: JobScriptInput): Phase[] {
-  if (!MARKER.test(input.marker)) throw new Error('A job marker is 32 hex characters');
+  checkMarker(input.marker, 'A job marker');
   if (!DEPLOY_ID_PATTERN.test(input.jobId)) throw new Error('A job id is one path segment');
   checkRunDir(input.files.runDir);
   if (!input.files.runDir.endsWith(`/${input.jobId}`)) throw new Error('The run folder is another job’s');
@@ -653,6 +720,7 @@ export function buildJobScript(input: JobScriptInput): { text: string; steps: Se
     else if (op.kind === 'command') commands.push([index, op]);
   });
   const packages = operations.find((op) => op.kind === 'packages');
+  const pins = pinsOf(operations);
   const argv: string[] = [];
   const argvAt: Array<[number, string]> = [];
   for (const [index, op] of commands) {
@@ -725,6 +793,7 @@ export function buildJobScript(input: JobScriptInput): { text: string; steps: Se
     list('JOB_INSTALL', packages?.install ?? []),
     list('JOB_REMOVE', packages?.remove ?? []),
     list('JOB_SOURCES', packages?.sources ?? []),
+    list('JOB_PINS', pins),
     list(
       'JOB_SECRETS',
       (input.secrets ?? []).map((secret) => secret.path),
@@ -765,7 +834,7 @@ export function buildJobScript(input: JobScriptInput): { text: string; steps: Se
     );
     return { text: jobText(input.jobId, assignments, body), steps };
   }
-  if (files.length > 0 || (input.secrets?.length ?? 0) > 0) {
+  if (files.length > 0 || (input.secrets?.length ?? 0) > 0 || pins.length > 0) {
     steps.push('verify');
     body.push('job_verify');
   }
@@ -781,7 +850,9 @@ export function buildJobScript(input: JobScriptInput): { text: string; steps: Se
           ? `job_file ${index}`
           : op.kind === 'command' && op.why === 'link'
             ? `job_link ${index}`
-            : `job_command ${index}`,
+            : op.kind === 'command' && op.argv[0] === 'apt-get'
+              ? `job_upgrade ${index}`
+              : `job_command ${index}`,
       );
     }
     body.push(`job_end ${step}`);
@@ -795,6 +866,8 @@ export function buildJobScript(input: JobScriptInput): { text: string; steps: Se
   run('validate', 'validate');
   run('reload', 'reload', 'job_reload_begin');
   run('commands', 'after');
+  // An upgrade's dependencies, marked as such again once every upgrade ran (apply.sh's job_upgrade_marks).
+  if (pins.length > 0) body.splice(body.lastIndexOf('job_end commands'), 0, 'job_upgrade_marks');
   if (input.guard?.kind === 'sshd') {
     // sshd's settings are checked last in `validate`, and the revert armed first in `reload` (checkSshd made sure
     // both steps are there): nothing reloads sshd before its revert can put the files back.

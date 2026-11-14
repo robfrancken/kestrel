@@ -9,7 +9,7 @@ import { withDeadline } from '#core/servers/read';
 import { withSession } from '#core/servers/remote';
 import type { OriginPort } from '#core/services';
 import type { AppStore } from '#core/store/types';
-import { rootOf } from '../provision/check';
+import { rootOf } from '#core/servers/probe';
 
 // deploy.audit.run and deploy.audit.last (deploy Phase 4 plan §3.3, Q6; DEPLOY-40): a read-only security audit of a
 // saved Server, on the user's press, over one session. The probe says whether the login may read as root; the audit's
@@ -53,7 +53,7 @@ export function createServerAudits(deps: ServerAuditsDeps): ServerAudits {
         () => deps.open(serverId, origin, signal),
         async (session): Promise<ServerAudit> => {
           const probe = await probeServer(session, signal);
-          const root = rootOf(probe);
+          const root = rootOf(probe.privilege);
           const read = await readAudit(session, root, signal);
           const ufwInstalled = probe.tools.ufw !== null;
           const firewall =

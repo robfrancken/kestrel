@@ -63,9 +63,11 @@ export const monitorWatcher: AreaModule<MonitorWatcherChangeRequest> = {
     if (request.action !== 'install' && !installed)
       throw refusal('INVALID_INPUT', 'notManaged', `${server.name} has no monitor watcher to change`);
 
+    const detail = { area: 'monitorWatcher', action: request.action } as const;
     if (request.action === 'remove')
       return {
         riskClass: 'provision',
+        detail,
         operations: [
           // Off first: systemctl disables a timer only while its file is there. Then what it kept: the job's commands
           // all run before its files or all after its reload.
@@ -99,6 +101,7 @@ export const monitorWatcher: AreaModule<MonitorWatcherChangeRequest> = {
     const units = files.some((one) => one.path === service || one.path === timer);
     return {
       riskClass: 'provision',
+      detail,
       operations: [
         ...files,
         ...(units ? [command('reload', 'systemctl', 'daemon-reload')] : []),

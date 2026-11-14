@@ -1,13 +1,16 @@
 import { ProvisionTimezoneSchema } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
+import { rootFunction } from '#core/servers/root-reads';
+import { checkMarker } from '#core/servers/frame';
 import { ADMIN_GROUPS } from '#core/servers/probe';
 import { shellQuote } from '#core/util/shell-quote';
 import type { ProvisionRead, ProvisionUser } from '../changes/areas/provision/module';
 import { parseSshConnection } from '#core/servers/addresses';
 import { UNIX_NAME } from '../changes/templates';
 import type { RootPrivilege } from '../jobs/privilege';
-import { framedLines, runRemote, withSignal } from '#core/servers/remote';
+import { framedLines } from '#core/servers/frame';
+import { runRemote, withSignal } from '#core/servers/remote';
 
 // What provisioning reads on a Server besides the probe (deploy Phase 3 plan §3.1, §3.4): one read-only script for
 // the modules' checks. It reports systemd and apt, swap, the root filesystem, the clock and whether tzdata has the
@@ -33,7 +36,6 @@ export interface FactsRequest {
   units: readonly string[];
 }
 
-const MARKER = /^[0-9a-f]{32}$/;
 const PACKAGE = /^[a-z0-9][a-z0-9+.-]{0,63}$/;
 const UNIT = /^[A-Za-z0-9_.@-]{1,128}$/;
 const FS_TYPE = /^[a-z0-9_.]{1,32}$/;
@@ -66,16 +68,11 @@ function names(what: string, values: readonly string[], pattern: RegExp, max: nu
 
 /** The read-only script. Throws on a value it wasn't built for: the caller checked them already. */
 export function factsScript(marker: string, request: FactsRequest): string {
-  if (!MARKER.test(marker)) throw new Error('A marker is 32 hex characters');
+  checkMarker(marker);
   if (request.timezone !== null && !ProvisionTimezoneSchema.safeParse(request.timezone).success)
     throw new Error('The facts read takes a plain time zone');
   const call = (fn: string, values: readonly string[]) => values.map((value) => `${fn} ${shellQuote(value)}`);
-  const root =
-    request.root === null
-      ? 'r() { return 1; }'
-      : request.root === 'sudo'
-        ? 'r() { sudo -n -- "$@"; }'
-        : 'r() { "$@"; }';
+  const root = rootFunction(request.root, 'kept');
   return [
     PROVISION_FACTS_HEADER,
     `K=${shellQuote(marker)}; Z=${shellQuote(request.timezone ?? '')}`,

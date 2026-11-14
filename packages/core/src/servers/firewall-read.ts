@@ -15,8 +15,9 @@ import type { SshSession } from '@suite/ssh';
 import { shellQuote } from '#core/util/shell-quote';
 import { familyOf, parseSshConnection, sameFrom, type GuardClient, type IpFamily } from './addresses';
 import { unquote } from './probe';
-import { bashCommand, framedLines, newMarker } from './remote';
-import { MONITOR_READ, type RootReads } from './root-reads';
+import { framedLines } from './frame';
+import { bashCommand, newMarker } from './remote';
+import { MONITOR_READ, rootFunction, type RootReads } from './root-reads';
 
 // ufw as a Server has it, read-only (moved from deploy's firewall area, monitor applet design §7, WP 16.13): its
 // switch, IPv6 setting, default incoming policy and rule files, read as root from ufw's own files, and the rules in
@@ -68,7 +69,7 @@ export function firewallReadScript(marker: string, root: RootReads): string {
     `say() { local IFS=$'\\037'; printf '\\036%s\\037%s\\n' "$K" "$*"; }`,
     // One line of a value, cut on the server, with no control character that could frame a line of its own.
     `line() { head -c 512 | head -n 1 | tr -d '\\000-\\037\\177'; }`,
-    root === 'sudo' ? 'r() { sudo -n -- "$@"; }' : root === 'root' ? 'r() { "$@"; }' : 'r() { return 1; }',
+    rootFunction(root, 'kept'),
     `say ssh "$(printf '%s' "\${SSH_CONNECTION:-}" | line)"`,
     `say enabled "$(sed -n 's/^ENABLED=//p' /etc/ufw/ufw.conf 2>/dev/null | line)"`,
     `say ipv6 "$(sed -n 's/^IPV6=//p' /etc/default/ufw 2>/dev/null | line)"`,

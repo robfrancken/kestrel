@@ -156,8 +156,21 @@ registerServerApps((core, serverId) => {
   );
 });
 
-// Monitor applet design §4.9: the monitor's changes to a Server are this engine's change sets.
-registerServerChanges((core) => deployService(core).changes);
+// Monitor applet design §4.9: deploy's engine plans, applies and follows a server's upkeep for the monitor applet, for
+// any core.
+registerServerChanges((core) => {
+  const { changes, jobs } = deployService(core);
+  return {
+    async plan(serverId, request, origin, signal) {
+      const { changeSet, detail } = await changes.planDetailed(serverId, request, origin, signal);
+      if (detail === null) throw new Error(`The ${request.area} area says nothing of its plan`);
+      return { changeSet, detail };
+    },
+    apply: (changeSetId, hash, origin, signal) => changes.apply(changeSetId, hash, origin, signal),
+    onJobEnd: (jobId, listener) => jobs.onEnd(jobId, listener),
+    cancelReboot: (serverId, origin, signal) => changes.cancelReboot(serverId, origin, signal),
+  };
+});
 
 export function deployService(core: CoreServices): DeployService {
   const existing = services.get(core);

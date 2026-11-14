@@ -1,7 +1,8 @@
 import { brand } from '@suite/brand';
 
 import { RELEASE_AWK } from '#core/eol/read';
-import { MASK_PROGRAM } from '#core/servers/logs/scripts';
+import { checkMarker } from '#core/servers/frame';
+import { MASK_PROGRAM, SAFE_READ_CHECK } from '#core/servers/logs/scripts';
 import { MONITOR_READ, MONITOR_READ_IDS_MAX } from '#core/servers/monitor-read';
 import { MONITOR_WATCH, MONITOR_WATCH_FILES } from '#core/servers/monitor-watch';
 import type { RootReads } from '#core/servers/root-reads';
@@ -36,7 +37,7 @@ import {
 /** The scripts' first line, so tests can tell them apart. */
 export const MONITOR_HEADER = '# monitor reads (read-only)';
 
-const LIBRARY = loadText();
+const LIBRARY = [loadText(), SAFE_READ_CHECK].join('\n');
 
 function loadText(): string {
   // Bundled as text through Vite's `?raw`, like the shared log reads' logs.sh.
@@ -46,7 +47,6 @@ function loadText(): string {
   return text;
 }
 
-const MARKER = /^[0-9a-f]{32}$/;
 /** How long one command may run on the Server; the apt simulation, the heaviest, gets longer. */
 export const COMMAND_TIMEOUT_SECONDS = 10;
 export const SIMULATION_TIMEOUT_SECONDS = 60;
@@ -97,7 +97,7 @@ function whole(name: string, value: number): string {
 }
 
 function script(marker: string, assignments: string[], call: string): string {
-  if (!MARKER.test(marker)) throw new Error('A monitor script’s marker is 32 hex characters');
+  checkMarker(marker, 'A monitor script’s marker');
   return libraryScript(MONITOR_HEADER, [assign('MON_MARKER', marker), ...assignments], LIBRARY, call);
 }
 
@@ -261,7 +261,7 @@ export function updatesScript(
   );
 }
 
-/** Discovery (§4.4): os-release, the units, nginx's sites, PHP-FPM, the databases', Redis's, auth's and Supervisor's logs, apps. */
+/** Discovery (§4.4): the units, nginx's sites, PHP-FPM, the databases', Redis's, auth's and Supervisor's logs, apps. */
 export function discoverScript(
   marker: string,
   apps: readonly { path: string; livePath: string; envFile: string | null }[],

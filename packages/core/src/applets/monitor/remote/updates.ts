@@ -8,10 +8,12 @@ import {
   type MonitorKernel,
 } from '@suite/contracts';
 
+import { aptInst, isSecurityOrigin } from '#core/servers/apt';
+import { KERNEL_RELEASE } from '#core/servers/reboot';
 import type { UpdatesRead } from '../seams';
 import { compareDpkgVersions, isDpkgVersion } from '../versions/dpkg';
 import { compareRpmVersions, isRpmVersion } from '../versions/rpm';
-import { count, type Framed } from './frame';
+import { count, type Framed } from '#core/servers/frame';
 import { serverTime } from './services';
 import { DPKG_PACKAGE_PATTERN, RPM_PACKAGE_PATTERN, UNIT_PATTERN } from './values';
 
@@ -20,12 +22,10 @@ import { DPKG_PACKAGE_PATTERN, RPM_PACKAGE_PATTERN, UNIT_PATTERN } from './value
 // dpkg's and rpm's own rules, versions/), whether a reboot is wanted, the services needrestart names, and how
 // automatic updates last ran. Package names and versions are checked against their patterns; anything else is dropped.
 
-const INST = /^Inst (\S{1,100}) (?:\[([^\]]{1,128})\] )?\((\S{1,128}) (.{1,512}?) \[[^\]]{1,32}\]\)/;
 const PHASING = /deferred due to phasing:\s*$/;
 const KERNEL_IMAGE = /^linux-image-(\d[A-Za-z0-9.+~-]{0,100})$/;
 const KERNEL_META =
   /^linux-(?:image-)?(?:generic|amd64|arm64|virtual|aws|azure|gcp|oracle|lowlatency)(?:-hwe-[\d.]+)?$/;
-const KERNEL_RELEASE = /^[A-Za-z0-9._+~-]{1,128}$/;
 
 /** `1794124800` with the Server's offset `+0100`: minutes east of UTC. */
 const offsetOf = (framed: Framed): number => {
@@ -111,9 +111,10 @@ function apt(framed: Framed): UpdatesRead {
       phasing = false;
     }
     if (line.startsWith('Remv ')) removals++;
-    const found = INST.exec(line);
+    const found = aptInst(line);
     if (!found) continue;
-    const [, name = '', from = '', to = '', origin = ''] = found;
+    const { name, to, origin } = found;
+    const from = found.from ?? '';
     if (!DPKG_PACKAGE_PATTERN.test(name) || !isDpkgVersion(to) || (from !== '' && !isDpkgVersion(from)))
       continue;
     if (pending.length >= MONITOR_PENDING_MAX || named.has(name)) continue;
@@ -122,7 +123,7 @@ function apt(framed: Framed): UpdatesRead {
       name,
       from,
       to,
-      security: /-security\b/i.test(origin),
+      security: isSecurityOrigin(origin),
       origin: origin.slice(0, 256),
       phased: false,
     });

@@ -1,13 +1,14 @@
+import { PHP_VERSION_PATTERN } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
 import { readAudit, type AuditRead } from '#core/servers/audit';
 import { readFirewall, type FirewallRead } from '#core/servers/firewall-read';
-import type { RootReads } from '#core/servers/root-reads';
+import { rootFunction, type RootReads } from '#core/servers/root-reads';
 import { withDeadline } from '#core/servers/read';
 import { newMarker, runRemote } from '#core/servers/remote';
 import { shellQuote } from '#core/util/shell-quote';
 import { nginxServers, type ServerBlock } from './discover';
-import { Framed } from './frame';
+import { Framed } from '#core/servers/frame';
 import { HOST_PATTERN, isPlainAbsolute, isPlainPath } from './values';
 
 // The hardening read (monitor applet design §4.8, MON-26, MON-27; WP 16.13): the shared audit's reads
@@ -79,11 +80,7 @@ const PRELUDE = (marker: string, root: RootReads | null): string[] => [
   `strip() { tr -d '\\000-\\010\\013-\\037\\177'; }`,
   'tm() { command -v timeout >/dev/null 2>&1; }',
   `t() { if tm; then timeout ${COMMAND_SECONDS} "$@"; else "$@"; fi; }`,
-  root === 'sudo'
-    ? 'r() { sudo -n -- "$@" </dev/null; }'
-    : root === 'root'
-      ? 'r() { "$@" </dev/null; }'
-      : 'r() { return 1; }',
+  rootFunction(root, 'closed'),
   `rt() { if tm; then r timeout ${COMMAND_SECONDS} "$@"; else r "$@"; fi; }`,
 ];
 
@@ -206,7 +203,7 @@ export function parseHardeningFacts(output: string, marker: string): HardeningFa
     ntp: ntp === 'yes' ? true : ntp === 'no' ? false : null,
     php: framed
       .rows('php')
-      .filter(([version = '']) => /^\d{1,2}\.\d{1,2}$/.test(version))
+      .filter(([version = '']) => PHP_VERSION_PATTERN.test(version))
       .map(([version = '', value = '']) => ({
         version,
         displayErrors:

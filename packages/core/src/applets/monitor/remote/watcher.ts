@@ -6,9 +6,9 @@ import {
   type MonitorSeverity,
 } from '@suite/contracts';
 
+import { count, decimal, type Framed } from '#core/servers/frame';
 import { MONITOR_WATCH_FILES, parseWatchConfig } from '#core/servers/monitor-watch';
 import type { WatcherAlert, WatcherRead } from '../seams';
-import { count, decimal, type Framed } from './frame';
 
 // The monitor watcher as the Server has it (monitor applet design §4.10, MON-35–MON-37; WP 16.20), from mon_watcher's
 // frames: its managed files' hashes, its config, when it last ran, what it fired and sent, and its samples. The state

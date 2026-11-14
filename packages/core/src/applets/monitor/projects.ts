@@ -7,7 +7,7 @@ import {
   type MonitorScanTarget,
 } from '@suite/contracts';
 
-import { readProjectFile, writeProjectFileSection } from '#core/projects/file';
+import { projectSection, readProjectFile, writeProjectFileSection } from '#core/projects/file';
 import { isFolder } from '#core/projects/service';
 import type { AppStore } from '#core/store/types';
 import type { PrivateRules } from './inventory/private';
@@ -35,14 +35,8 @@ export async function monitorSection(
 ): Promise<MonitorProjectSection | 'invalid' | null> {
   const record = store.projects.get(projectId);
   if (!record) return null;
-  const file = (await isFolder(record.rootPath)) ? await readProjectFile(record.rootPath) : null;
-  const source =
-    file?.state === 'ok'
-      ? file.file
-      : file === null || file.state === 'invalid'
-        ? (record.data.lastGoodFile ?? null)
-        : null;
-  const raw = (source as Record<string, unknown> | null)?.['monitor'];
+  const missing = !(await isFolder(record.rootPath));
+  const raw = await projectSection(store, { id: projectId, rootPath: record.rootPath, missing }, 'monitor');
   if (raw === undefined) return null;
   const parsed = MonitorProjectSectionSchema.safeParse(raw);
   return parsed.success ? parsed.data : 'invalid';

@@ -11,10 +11,10 @@ import type { SshSession } from '@suite/ssh';
 import type { Protection } from '#core/runtime/protection';
 import type { OriginPort } from '#core/services';
 import { refusal } from './refusals';
+import { framedLines } from '#core/servers/frame';
 import {
   assign,
   bashCommand,
-  framedLines,
   libraryScript,
   newMarker,
   runRemote,

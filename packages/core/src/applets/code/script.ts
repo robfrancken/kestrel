@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 
 import type { CodeRecordedLevel, CodeWrite } from '@suite/contracts';
 
+import { checkMarker } from '#core/servers/frame';
 import { QUERY_FACTS_BODY } from '#core/capture/php/sources';
 import type {} from '#core/store/sqlite/raw';
 
@@ -53,7 +54,7 @@ if (LOADER_SOURCE === undefined) throw new Error('The PHP loader is missing from
 export const LOADER_BODY = `${QUERY_FACTS_BODY}\n${LOADER_SOURCE.replace(/^\s*<\?php\b/, '')}`;
 
 export function buildScript(code: string, options: LoaderOptions): string {
-  if (!/^[0-9a-f]{32}$/.test(options.marker)) throw new Error('A run marker is 32 hex characters');
+  checkMarker(options.marker, 'A run marker');
   const tooOld = `'{"type":"status","code":"phpTooOld","detail":"' . PHP_VERSION . '"}'`;
   return [
     '<?php',
