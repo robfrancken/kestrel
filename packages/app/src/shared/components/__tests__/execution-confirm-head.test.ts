@@ -1,3 +1,4 @@
+import type { EnvironmentTag } from '@suite/contracts';
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import { h } from 'vue';
@@ -32,7 +33,7 @@ describe('executionDanger', () => {
   });
 });
 
-function head(props: Record<string, unknown>) {
+function head(props: { environment: EnvironmentTag; statements: readonly ReturnType<typeof statement>[] }) {
   return mount(ExecutionConfirmHead, {
     props: { testIdPrefix: 'probe', ...props },
     slots: { default: () => h('h2', { 'data-testid': 'probe.title' }, 'Run 3 statements?') },

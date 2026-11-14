@@ -78,7 +78,7 @@ function dismissed(): void {
 <template>
   <CommonAlertDialog :open="current !== null" @update:open="(open: boolean) => !open && dismissed()">
     <CommonAlertDialogContent v-if="current" data-testid="shell.dialog">
-      <template v-if="current.kind === 'execution' && execution">
+      <template v-if="current.kind === 'execution'">
         <CommonAlertDialogHeader class="text-left">
           <ExecutionConfirmHead
             :environment="current.request.environment"

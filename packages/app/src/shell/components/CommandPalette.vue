@@ -119,6 +119,7 @@ const verbEntries = computed((): Entry[] => {
       applet: shell.commands.appletOf(command.id),
       note: null,
       environment: true,
+      elsewhere: null,
       commandId: command.id,
       run: () =>
         void shell.commands
