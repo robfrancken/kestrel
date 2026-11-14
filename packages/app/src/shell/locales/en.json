@@ -220,7 +220,8 @@
         "aws": "the AWS CLI",
         "sessionManagerPlugin": "the AWS Session Manager plugin",
         "kubectl": "kubectl",
-        "az": "the Azure CLI"
+        "az": "the Azure CLI",
+        "cloudSqlProxy": "the Cloud SQL Auth Proxy"
       },
       "locateTool": "Set its path in Settings…"
     },
