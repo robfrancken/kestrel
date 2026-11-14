@@ -843,9 +843,8 @@
         "installed": "Set up",
         "stale": "Out of date"
       },
-      "staleBody": "The recipe changed since the deploy script went on the Server, or its key line was changed there. Update installs the current script with a new key.",
-      "ciNeedsDirectSsh": "{server} is behind a jump host, which the CI’s ssh can’t take. Push-to-deploy needs a Server the CI reaches directly.",
-      "several": "{environment} deploys to several Servers, and push-to-deploy reaches one Server for now. Deploy it from {applet.deploy}.",
+      "staleBody": "The recipe changed since the deploy script went on the Servers, or a key line was changed there. Update installs the current script with a new key.",
+      "ciNeedsDirectSsh": "A jump host on the way to {environment}’s Servers is saved by its ssh config name alone, which the CI can’t take. Save it with its host, port and login in the Server’s settings.",
       "loadFailed": "Couldn’t read push-to-deploy for this environment.",
       "retry": "Retry",
       "planChanged": "The plan changed or expired before it was applied, so nothing changed on the Server. Plan again to see what it does now.",
@@ -855,7 +854,8 @@
       "variableLabel": "CI secret",
       "keyPlace": {
         "home": "The deploy user’s ~/.ssh/authorized_keys",
-        "managed": "The deploy user’s keys file that {brand} manages"
+        "managed": "The deploy user’s keys file that {brand} manages",
+        "jump": "The jump host login’s ~/.ssh/authorized_keys"
       },
       "install": "Set up push-to-deploy…",
       "update": "Update…",
@@ -873,13 +873,19 @@
           "rotate": "This replaces the key’s line on the Server with a new key’s, and copies the new private key to the clipboard. The old key stops working.",
           "revoke": "This removes the key’s line and the deploy script from the Server. The CI can’t deploy {environment} any more."
         },
-        "secret": "Paste the key into {variable}: a GitHub environment secret, on an environment named {environment}, limited to the branch by a deployment-branch rule. Then only workflow runs on that branch can read it.",
+        "secret": {
+          "github": "Paste the key into {variable}: a GitHub environment secret, on an environment named {environment}, limited to the branch by a deployment-branch rule. Then only workflow runs on that branch can read it.",
+          "gitlab": "Paste the key into {variable}: a GitLab CI/CD variable of type File, Protected, scoped to the environment {environment}. Protect the branch too, so only its pipelines can read it."
+        },
         "sudo": "The deploy user has sudo. The forced command still limits this key to the deploy script.",
-        "exposure": "The workflow file you commit names the Server’s host, port and login. On a public repository, anyone can read the Actions log, which shows the deploy’s output with secrets masked.",
+        "exposure": {
+          "github": "The workflow file you commit names the Server’s host, port and login. On a public repository, anyone can read the Actions log, which shows the deploy’s output with secrets masked.",
+          "gitlab": "The job file you commit names the Servers’ and jump hosts’ hosts, ports and logins. On a public project, anyone can read the job log, which shows the deploy’s output with masked variables hidden."
+        },
         "show": {
           "script": "Show the deploy script",
-          "keyLine": "Show the key line",
-          "workflow": "Show the workflow"
+          "workflow": "Show the workflow",
+          "keyLine": "Show the key line"
         },
         "copy": {
           "install": "Install key on {server} and copy it",
@@ -895,7 +901,10 @@
         "applyHint": {
           "install": "Changes the server now.",
           "rotate": "Changes the server now. The old key stops working, so CI fails until you update its secret."
-        }
+        },
+        "migrates": "· runs the migrations",
+        "jump": "Jump host: this line only opens a tunnel to the hosts behind it, and never gives a shell.",
+        "jumpRevoke": "Jump host: its line for this key goes."
       },
       "result": {
         "copied": "The private key is on the clipboard for 60 seconds: paste it into the CI secret {variable} now. {brand} keeps no copy. Key fingerprint: {fingerprint}.",
@@ -928,14 +937,28 @@
       "setUp": "Set up",
       "keyStep": "A deploy key on {server}, for your CI only",
       "workflowStep": "in the repository",
-      "secretStep": "Add the key to the repository’s secrets as",
+      "secretStep": {
+        "github": "Add the key to the repository’s secrets as",
+        "gitlab": "Add the key as a File-type CI/CD variable, Protected and scoped to the environment {environment}, named"
+      },
       "showFile": "Show the file",
       "hideFile": "Hide the file",
       "copyOnce": "Setting up or rotating puts the private key on your clipboard once; {brand} never shows it again.",
       "keyPlaceAfter": "· {place}",
-      "provider": "GitHub Actions",
       "skipsGate": "Skips the release gate",
-      "stepsDone": "{n} of {total}"
+      "stepsDone": "{n} of {total}",
+      "providerLabel": "CI",
+      "providers": {
+        "github": "GitHub Actions",
+        "gitlab": "GitLab CI"
+      },
+      "places": "Where the key goes",
+      "jumpPlace": "Jump host: its line only opens a tunnel to the hosts behind it, never a shell",
+      "include": {
+        "label": "Your .gitlab-ci.yml runs the job through this line. Add it, then commit both files.",
+        "copy": "Copy",
+        "copied": "Copied the include line"
+      }
     },
     "off": {
       "target": {
