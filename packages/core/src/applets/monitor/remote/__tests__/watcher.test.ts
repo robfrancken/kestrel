@@ -115,6 +115,31 @@ describe('the watcher read', () => {
     expect(watcherDrift(watcher.files)).toEqual({ installed: true, drift: 'foreign' });
   });
 
+  it('takes its site checks: siteDown by the site’s key, and site samples by it, nothing else as one', () => {
+    const watcher = read([
+      ...framedLines(
+        'walert',
+        [
+          `siteDown\tshop.example.com/health\thigh\tfiring\t${AT}\t${AT}\twebhook\t1\t0\t${AT}\tshop.example.com/health is down`,
+          `siteDown\tshop.example.com/../x\thigh\tfiring\t${AT}\t${AT}\twebhook\t1\t0\t${AT}\tx`,
+          `siteDown\t/health\thigh\tfiring\t${AT}\t${AT}\twebhook\t1\t0\t${AT}\tx`,
+        ].join('\n'),
+      ),
+      ...framedLines(
+        'wsample',
+        [`${AT}\tsite.status\tshop.example.com/health\t503`, `${AT}\tsite.ms\tshop.example.com\t40`].join(
+          '\n',
+        ),
+      ),
+    ]);
+    expect(watcher.alerts.map((alert) => [alert.ruleId, alert.subject])).toEqual([
+      ['siteDown', 'shop.example.com/health'],
+    ]);
+    expect(watcher.samples).toEqual([
+      { at: AT, values: [{ metric: 'site.status', series: 'shop.example.com/health', value: 503 }] },
+    ]);
+  });
+
   it('says when the sendmail there needs privileges the watcher runs without', () => {
     expect(read([frame('w.sendmail', '1'), frame('w.sendmail.privileged', '1')])).toMatchObject({
       sendmail: true,

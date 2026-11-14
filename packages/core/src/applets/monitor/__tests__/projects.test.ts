@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import { projectFilePath } from '#core/projects/file';
 import { createMemoryStore } from '#core/store/memory';
-import { expectedPorts, privateRules, writeMonitorIgnores } from '../projects';
+import { expectedPorts, privateRules, siteChecks, writeMonitorIgnores } from '../projects';
 
 // Monitor applet design §4.6 step 2 and §4.8 (WPs 16.10, 16.13): the project file's `monitor` key, from every Project
 // linked to a Server: its private packages and the ports it expects to be public. Projects whose folders are gone are
@@ -56,6 +56,17 @@ describe('the monitor key of a Server’s Projects', () => {
     });
     expect((await expectedPorts(store, 'srv')).sort((a, b) => a - b)).toEqual([3306, 8080, 9000]);
     expect(await expectedPorts(store, 'another')).toEqual([]);
+  });
+
+  it('gives each linked Project’s site checks with its Project, and none from a key that fails its schema', async () => {
+    const store = linked({ checks: [{ site: 'shop.example.com', path: '/health', expect: 204 }] });
+    const shop = store.projects.list().find((project) => project.data.name === 'shop')!.id;
+    expect(await siteChecks(store, 'srv')).toEqual([
+      { projectId: shop, site: 'shop.example.com', path: '/health', expect: 204 },
+    ]);
+    expect(
+      await siteChecks(linked({ checks: [{ site: 'shop.example.com', path: '/../x' }] }), 'srv'),
+    ).toEqual([]);
   });
 
   it('makes every package private and expects no port from a key that fails its schema', async () => {

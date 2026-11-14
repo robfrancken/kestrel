@@ -15,7 +15,7 @@ import type { SshSession } from '@suite/ssh';
 
 import type { ServerApp } from '#core/servers/server-apps';
 import type { InventoryFile } from './inventory/types';
-import type { ReadHelper } from './remote/types';
+import type { DiscoveredSite, ReadHelper } from './remote/types';
 import type { DiscoveredLogSource } from './store';
 
 // Monitor applet design §7: the seam between 16.3 (the remote reads) and 16.5 (this service), so the two are built in
@@ -80,10 +80,33 @@ export interface LogChunk {
   backfill: boolean;
 }
 
+/**
+ * A site check the cycle runs (server observability, WP 16.22): a site nginx serves, how it is reached on the Server,
+ * the path, the status it expects instead of any 2xx or 3xx, and the Project whose project file set it (null: `/`).
+ */
+export interface SiteCheck {
+  name: string;
+  path: string;
+  tls: boolean;
+  port: number;
+  expect: number | null;
+  projectId: string | null;
+}
+
+/** A site check's answer: the HTTP status (0 when nothing answered within 10 s) and the time it took, in ms. */
+export interface SiteAnswer {
+  name: string;
+  path: string;
+  status: number;
+  ms: number;
+}
+
 export interface CycleRead {
   health: HealthRead;
   services: ServiceRead[];
   chunks: LogChunk[];
+  /** The site checks' answers (server observability), in the order asked. */
+  sites?: SiteAnswer[];
   /**
    * Sources the cycle couldn't read, and why (16.3): a file gone, root's that failed the safe-read check this cycle, a
    * locator the reader refuses. Each stays unavailable, its cursor kept, until discovery lists it readable again.
@@ -105,6 +128,8 @@ export interface DiscoveryRead {
   sources: (DiscoveredLogSource & { appRoot: string | null })[];
   knownUnits: string[];
   releases: { appPath: string; livePath: string; release: string | null }[];
+  /** The sites nginx serves (server observability), each name once, with TLS and its port. */
+  sites: DiscoveredSite[];
 }
 
 /** An app whose live release the inventory reads: its folder, and where the release runs. */
@@ -124,7 +149,10 @@ export interface InventoryRead {
 
 /** An alert the monitor watcher fired (§4.10, WP 16.20): times in epoch ms; `sentAt` and `via` null when not sent. */
 export interface WatcherAlert {
-  ruleId: Extract<MonitorRuleId, 'serviceDown' | 'disk' | 'kernel' | 'securityUpdates' | 'certificate'>;
+  ruleId: Extract<
+    MonitorRuleId,
+    'serviceDown' | 'disk' | 'kernel' | 'securityUpdates' | 'certificate' | 'siteDown'
+  >;
   subject: string | null;
   severity: MonitorSeverity;
   state: 'firing' | 'resolved';
@@ -162,6 +190,8 @@ export interface MonitorRemote {
       budgetBytes: number;
       /** The units the user pinned (the Server's prefs): read in detail like the known ones. */
       pinned: readonly string[];
+      /** The site checks to run (server observability), as discovery and the linked Projects set them. */
+      sites?: readonly SiteCheck[];
     },
     signal?: AbortSignal,
   ): Promise<CycleRead>;

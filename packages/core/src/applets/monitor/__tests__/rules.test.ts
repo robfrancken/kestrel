@@ -213,4 +213,54 @@ describe('monitor rules', () => {
     const off = { ...rules, rebootFailed: { enabled: false } };
     expect(evaluateRules(reboot('notBack'), off, prefs).conditions).toEqual([]);
   });
+
+  it('opens siteDown after 2 checks in a row not as expected, and siteSlow over the p95 threshold (WP 16.22)', () => {
+    const sites = [
+      { key: 'shop.example.com/', status: 0, bad: 2, p95Ms: null },
+      { key: 'shop.example.com/health', status: 503, bad: 3, p95Ms: 40 },
+      { key: 'blog.example.com/', status: 200, bad: 1, p95Ms: 2500 },
+      { key: 'docs.example.com/', status: 200, bad: 0, p95Ms: 2000 },
+    ];
+    const result = evaluateRules(facts({ sites }), rules, prefs);
+    expect([...result.evaluated].sort()).toEqual(['siteDown', 'siteSlow']);
+    expect(result.conditions.map((c) => [c.ruleId, c.subject, c.severity, c.title, c.body])).toEqual([
+      [
+        'siteDown',
+        'shop.example.com/',
+        'high',
+        'web-1 · shop.example.com/ is down',
+        'It didn’t answer in 2 checks in a row.',
+      ],
+      [
+        'siteDown',
+        'shop.example.com/health',
+        'high',
+        'web-1 · shop.example.com/health is down',
+        'It answered 503 in 3 checks in a row.',
+      ],
+      [
+        'siteSlow',
+        'blog.example.com/',
+        'info',
+        'web-1 · blog.example.com/ is slow',
+        'Its p95 response time over 15 minutes is 2.5 s.',
+      ],
+    ]);
+    const off = { ...prefs, rules: { siteDown: false, siteSlow: false } };
+    expect(evaluateRules(facts({ sites }), rules, off).conditions).toEqual([]);
+  });
+
+  it('opens diskForecast within its days, a warning within warnDays (WP 16.23)', () => {
+    const forecasts = [
+      { mount: '/', days: 5 },
+      { mount: '/srv', days: 12 },
+      { mount: '/var', days: 20 },
+    ];
+    const result = evaluateRules(facts({ forecasts }), rules, prefs);
+    expect(result.conditions.map((c) => [c.subject, c.severity, c.title])).toEqual([
+      ['/', 'medium', 'web-1 · / will be full in about 5 days'],
+      ['/srv', 'info', 'web-1 · /srv will be full in about 12 days'],
+    ]);
+    expect([...evaluateRules(facts({}), rules, prefs).evaluated]).not.toContain('diskForecast');
+  });
 });

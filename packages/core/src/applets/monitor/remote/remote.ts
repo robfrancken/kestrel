@@ -28,6 +28,7 @@ import {
 import { rootReads } from './values';
 import { parseServices } from './services';
 import type { Discovery, LoginRead, ReadHelper } from './types';
+import { parseSites } from './sites';
 import { parseUpdates } from './updates';
 import { parseWatcher } from './watcher';
 
@@ -115,12 +116,12 @@ export function createMonitorRemote(): MonitorRemote {
     },
 
     async cycle(input, signal) {
-      const { session, access, budgetBytes, pinned } = input;
+      const { session, access, budgetBytes, pinned, sites = [] } = input;
       const plan = planCycle(input.sources, access.privilege === 'root');
       const maxOutputBytes = Math.ceil((budgetBytes * 4) / 3) + CYCLE_EXTRA_BYTES;
       const readCycle = async (budget: number) => {
         const marker = newMarker();
-        const script = cycleScript(marker, { plan, access, budgetBytes: budget, pinned });
+        const script = cycleScript(marker, { plan, access, budgetBytes: budget, pinned, sites });
         const options = { name: 'check', timeoutMs: CYCLE_TIMEOUT_MS, maxOutputBytes };
         return { marker, ...(await runReadOutput(session, script, options, signal)) };
       };
@@ -144,6 +145,7 @@ export function createMonitorRemote(): MonitorRemote {
         services: parseServices(framed, health.offsetMinutes),
         chunks: read.chunks,
         unavailable: read.unavailable,
+        sites: parseSites(framed, sites),
       };
     },
 
