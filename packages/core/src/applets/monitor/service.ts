@@ -71,8 +71,6 @@ interface Watched extends ServerRuntime {
   hostKeyChanged: boolean;
   /** The window that last showed or asked to check the Server: a check it started may prompt there. */
   askedBy: OriginPort | null;
-  /** The next check opens a new session (Check now: access read afresh). */
-  reconnect: boolean;
   serverEvents: Throttle<null>;
   errorEvents: Throttle<null>;
 }
@@ -199,7 +197,6 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
       unreachableChecks: 0,
       hostKeyChanged: false,
       askedBy: null,
-      reconnect: false,
       serverEvents: createThrottle(SERVER_EVENT_MS, () => {
         if (watched.has(serverId))
           deps.events.broadcast('monitor.server.changed', { server: view(serverId) });
@@ -234,11 +231,6 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
   }
 
   async function sessionOf(rt: Watched, origin: OriginPort, signal: AbortSignal): Promise<SshSession> {
-    if (rt.reconnect) {
-      rt.reconnect = false;
-      void rt.session?.close().catch(() => undefined);
-      rt.session = null;
-    }
     if (rt.session) return rt.session;
     const login = store.monitorServers.get(rt.serverId)?.prefs.loginServerId ?? rt.serverId;
     const session = await deps.openSession(login, origin, signal);
@@ -470,11 +462,7 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
       scheduler.runNow(serverId);
     },
     ask(serverId, origin, kinds) {
-      const rt = runtime(serverId);
-      rt.askedBy = origin;
-      // Access is read again over a new session: a group the user just added applies only to sessions opened after it.
-      // The next check reconnects, so one already running keeps its session.
-      if (kinds === undefined || kinds.includes('access')) rt.reconnect = true;
+      runtime(serverId).askedBy = origin;
       scheduler.runNow(serverId, kinds);
     },
     setFocus(serverId, origin, on) {

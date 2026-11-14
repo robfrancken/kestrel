@@ -261,20 +261,6 @@ describe('the monitor service', () => {
     expect(api.sources({ serverId }).map((s) => s.id)).toEqual(['laravel']);
   });
 
-  it('reconnects for Check now, so a group the login was just given applies', async () => {
-    api.watch({ serverId }, WINDOW);
-    await settle();
-    expect(opened).toHaveLength(1);
-    // A cycle reuses the session it keeps.
-    await checkNow(['cycle']);
-    expect(opened).toHaveLength(1);
-    // Every check, or access, reads over a new one.
-    await checkNow();
-    expect(opened).toHaveLength(2);
-    await checkNow(['access']);
-    expect(opened).toHaveLength(3);
-  });
-
   it('refuses a cursor it didn’t give out, and ids it doesn’t watch', () => {
     expect(() => api.errors({ cursor: 'garbage' })).toThrow(
       expect.objectContaining({ code: 'INVALID_INPUT', data: { reason: 'invalidRange' } }),
