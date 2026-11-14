@@ -13,6 +13,7 @@ import type {
 } from '@suite/contracts';
 
 import type { InstallFacts } from './commit';
+import { fillArgv } from '../argv';
 import type { BranchEngine } from './database';
 import type { EnvChange } from './env';
 import { checkoutArgs, fetchArgs, refDeleteArgs, worktreeAddArgs, worktreeRemoveArgs } from './git';
@@ -162,8 +163,9 @@ export function planId(plan: Omit<BranchPlan, 'planId'>, job: BranchJob): string
 }
 
 /** `{php}` and `{pm}` filled. */
+/** A step's command as the plan shows it: Composer is found when the step runs, so it reads `composer` here. */
 export const fillCommand = (argv: readonly string[], php: string, pm: string): string[] =>
-  argv.map((token) => token.replaceAll('{php}', php).replaceAll('{pm}', pm));
+  fillArgv(argv, { php, pm, composer: 'composer' });
 
 const git = (args: string[]) => ['git', ...args];
 

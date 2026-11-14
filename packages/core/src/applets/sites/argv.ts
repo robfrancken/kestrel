@@ -11,6 +11,8 @@ import { windowsSystemProgram } from '#core/util/which';
 export interface Placeholders {
   php?: string | undefined;
   pm?: string | undefined;
+  /** The Composer file the site's PHP runs (runtimes/composer.ts). */
+  composer?: string | undefined;
   port?: number | undefined;
 }
 
@@ -18,6 +20,7 @@ function fill(token: string, values: Placeholders): string {
   let filled = token;
   if (values.php !== undefined) filled = filled.replaceAll('{php}', values.php);
   if (values.pm !== undefined) filled = filled.replaceAll('{pm}', values.pm);
+  if (values.composer !== undefined) filled = filled.replaceAll('{composer}', values.composer);
   return values.port === undefined ? filled : filled.replaceAll('{port}', String(values.port));
 }
 

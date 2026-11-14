@@ -28,6 +28,8 @@ import {
   type DiscoveredRuntimes,
 } from '#core/runtimes';
 import type { SiteRecord } from '#core/store/types';
+import { composerMissing, findComposer } from '#core/runtimes/composer';
+import { realRuntimeFileSystem } from '#core/runtimes/wrappers';
 import { GUI_EXTRA_DIRS, realFileSystem, which } from '#core/util/which';
 import { fillArgv } from './argv';
 import { detectSite, processTemplates, type SiteFacts } from './detect';
@@ -250,9 +252,10 @@ const pathEnv = (env: NodeJS.ProcessEnv): string | undefined =>
   Object.entries(env).find(([key]) => key.toUpperCase() === 'PATH')?.[1];
 
 export interface SiteTools {
-  /** The PHP binary for `{php}`, the package manager for `{pm}`: set when argv names them. */
+  /** The PHP binary for `{php}`, the package manager for `{pm}`, the Composer file for `{composer}`: set when argv names them. */
   php: string | undefined;
   pm: string | undefined;
+  composer: string | undefined;
   /** The core's environment with the site's runtimes first on PATH. */
   env: NodeJS.ProcessEnv;
   /** "PHP 8.4.3", "Node 22.1.0": what the start marker names. */
@@ -321,17 +324,32 @@ export function siteTools(
       );
     pm = found;
   }
-  return { php, pm, env, label };
+  // Composer runs with the site's PHP, `{php} {composer}`: a container tool's shim on PATH is passed over (#911's note).
+  let composer: string | undefined;
+  if (argv.includes('{composer}')) {
+    const found = findComposer({ ...programDirs(env, platform), fs: realRuntimeFileSystem });
+    if (found.file === null) {
+      const { message, hint } = composerMissing(found.wrapper);
+      throw suiteError('TOOL_NOT_FOUND', message, { hint, data: { ...toolData('composer') } });
+    }
+    composer = found.file;
+  }
+  return { php, pm, composer, env, label };
 }
+
+/** Where a site's programs are looked for: the environment's PATH, then the install folders a GUI app's short PATH misses. */
+const programDirs = (env: NodeJS.ProcessEnv, platform: NodeJS.Platform) => ({
+  pathEnv: pathEnv(env),
+  platform,
+  ...(platform === 'win32' ? {} : { extraDirs: GUI_EXTRA_DIRS(homedir()) }),
+});
 
 /** A program on the environment's PATH, then the usual install folders a GUI app's short PATH misses. */
 export function findProgram(name: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string | null {
-  const windows = platform === 'win32';
   return which(name, {
-    pathEnv: pathEnv(env),
-    platform,
+    ...programDirs(env, platform),
     fs: realFileSystem,
-    ...(windows ? { extensions: ['.cmd', '.exe', '.bat'] } : { extraDirs: GUI_EXTRA_DIRS(homedir()) }),
+    ...(platform === 'win32' ? { extensions: ['.cmd', '.exe', '.bat'] } : {}),
   });
 }
 
@@ -395,7 +413,7 @@ export function commandPlan(
   everyRuntime: boolean,
 ): Pick<LaunchPlan, 'argv' | 'baseEnv' | 'runtime'> {
   const tools = siteTools(context, argv, platform, { everyRuntime });
-  const [program = '', ...rest] = fillArgv(argv, { php: tools.php, pm: tools.pm });
+  const [program = '', ...rest] = fillArgv(argv, { php: tools.php, pm: tools.pm, composer: tools.composer });
   return {
     argv: [programFor(argv[0] ?? '', program, context.record.rootPath, tools.env, platform), ...rest],
     baseEnv: tools.env,
