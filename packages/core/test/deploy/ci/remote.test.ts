@@ -1,4 +1,13 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -6,8 +15,8 @@ import { brand } from '@suite/brand';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { ciKeyPair } from '#core/applets/deploy/ci/keys';
-import { readCi, writeCi } from '#core/applets/deploy/ci/remote';
-import { ciKeyLine, hostKeyLine } from '#core/applets/deploy/ci/render';
+import { readCi, readCiJump, writeCi, writeCiJump } from '#core/applets/deploy/ci/remote';
+import { ciJumpKeyLine, ciKeyLine, hostKeyLine } from '#core/applets/deploy/ci/render';
 import { localSession } from '../local-shell';
 
 // Deploy Phase 4 plan §3.6 (DEPLOY-43): what push-to-deploy reads and writes on the Server, as the deploy user, in its
@@ -93,6 +102,52 @@ describe.skipIf(process.platform === 'win32')('push-to-deploy on the Server', ()
     await expect(
       writeCi(session(), 'production', { keyLine: lineFor('production'), script: 'x\n' }),
     ).rejects.toMatchObject({ code: 'TOOL_FAILED' });
+    expect(readFileSync(target, 'utf8')).toBe('theirs\n');
+  });
+});
+
+// 2.69.0 (brief 2026-11-14, B3): a jump host's login gets one line for the same key, which only opens tunnels to the
+// hosts it leads to. It goes in that login's own ~/.ssh/authorized_keys, beside its other keys and any Server line of
+// the same environment (a jump host can be a Server too), neither of which it ever replaces.
+describe.skipIf(process.platform === 'win32')('push-to-deploy on a jump host', () => {
+  const jumpLine = (environmentKey: string) =>
+    ciJumpKeyLine(environmentKey, ciKeyPair('x').publicKey, [{ host: 'web-1.internal', port: 22 }]);
+
+  it('installs its line beside the login’s other keys and a Server line, reads it back, and revokes only it', async () => {
+    const server = lineFor('production');
+    await writeCi(session(), 'production', { keyLine: server, script: 'deploy\n' });
+    const line = jumpLine('production');
+    await writeCiJump(session(), 'production', line);
+    expect(readFileSync(keys(), 'utf8')).toBe(`${OTHER}\n${server}\n${line}\n`);
+    expect(mode(keys())).toBe('600');
+    const read = await readCiJump(session(), 'production');
+    expect(read).toMatchObject({ keyLine: line, keyLines: [line], script: null });
+    expect(read.hostKeys.every((key) => hostKeyLine(key) === key)).toBe(true);
+    expect((await readCi(session(), 'production')).keyLine).toBe(server);
+    const rotated = jumpLine('production');
+    await writeCiJump(session(), 'production', rotated);
+    expect(readFileSync(keys(), 'utf8')).toBe(`${OTHER}\n${server}\n${rotated}\n`);
+    await writeCiJump(session(), 'production', null);
+    expect(readFileSync(keys(), 'utf8')).toBe(`${OTHER}\n${server}\n`);
+    expect(existsSync(path.join(home, `.${exe}`, 'ci', 'deploy-production.sh'))).toBe(true);
+  });
+
+  it('reads a widened line as changed, never as its own, and revoke takes it away', async () => {
+    const widened = jumpLine('production').replace(',command="/bin/false"', '');
+    writeFileSync(keys(), `${OTHER}\n${widened}\n`);
+    expect(await readCiJump(session(), 'production')).toMatchObject({ keyLine: null, keyLines: [widened] });
+    await writeCiJump(session(), 'production', null);
+    expect(readFileSync(keys(), 'utf8')).toBe(`${OTHER}\n`);
+  });
+
+  it('writes through no link', async () => {
+    const target = path.join(root, `elsewhere-jump${n}`);
+    writeFileSync(target, 'theirs\n');
+    rmSync(keys());
+    symlinkSync(target, keys());
+    await expect(writeCiJump(session(), 'production', jumpLine('production'))).rejects.toMatchObject({
+      code: 'TOOL_FAILED',
+    });
     expect(readFileSync(target, 'utf8')).toBe('theirs\n');
   });
 });

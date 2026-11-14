@@ -2,6 +2,7 @@ import { brand } from '@suite/brand';
 import {
   DEPLOY_CI_VARIABLE_PATTERN,
   DEPLOY_CI_WORKFLOW_PATH_PATTERN,
+  SshCiJumpKeyLineSchema,
   SshCiKeyLineSchema,
 } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
@@ -9,13 +10,18 @@ import { describe, expect, it } from 'vitest';
 import { ciKeyPair } from '#core/applets/deploy/ci/keys';
 import {
   CI_VARIABLE,
+  ciJumpKeyLine,
   ciKeyLine,
+  GITLAB_IMAGE,
+  jumpLineEnvironment,
   ciScriptPath,
   hostKeyLine,
   keyLineEnvironment,
   workflowHeader,
   workflowPath,
   workflowText,
+  type CiRoute,
+  type WorkflowInput,
 } from '#core/applets/deploy/ci/render';
 
 // Deploy Phase 4 plan §3.6 (DEPLOY-43; review focus 6): what push-to-deploy writes, rendered from checked values. The
@@ -59,19 +65,27 @@ describe('the key line', () => {
   });
 });
 
+const HOST_KEY = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGEDq2YwdpoRK1h056y8Ht/n9Ws4/heeS0NPElT0W3Rw';
+const web1: CiRoute = { host: 'web-1.example.com', port: 22, user: 'deploy', hostKeys: [HOST_KEY], hops: [] };
+
 describe('the workflow', () => {
-  const input = {
+  const input: WorkflowInput = {
+    provider: 'github',
     environmentKey: 'production',
     branch: 'release/1.2',
-    host: 'web-1.example.com',
-    port: 22,
-    user: 'deploy',
-    hostKeys: ['ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGEDq2YwdpoRK1h056y8Ht/n9Ws4/heeS0NPElT0W3Rw'],
+    servers: [web1],
   };
+  const withServer = (patch: Partial<CiRoute>): WorkflowInput => ({
+    ...input,
+    servers: [{ ...web1, ...patch }],
+  });
+  const hostKeys = [HOST_KEY];
 
   it('lives at its own path, with the header it is told by, and names the CI variable', () => {
-    expect(workflowPath('production')).toBe(`.github/workflows/${exe}-deploy-production.yml`);
-    expect(DEPLOY_CI_WORKFLOW_PATH_PATTERN.test(workflowPath('production'))).toBe(true);
+    expect(workflowPath('github', 'production')).toBe(`.github/workflows/${exe}-deploy-production.yml`);
+    expect(workflowPath('gitlab', 'production')).toBe(`.gitlab/ci/${exe}-deploy-production.yml`);
+    for (const provider of ['github', 'gitlab'] as const)
+      expect(DEPLOY_CI_WORKFLOW_PATH_PATTERN.test(workflowPath(provider, 'production'))).toBe(true);
     expect(DEPLOY_CI_VARIABLE_PATTERN.test(CI_VARIABLE)).toBe(true);
     expect(CI_VARIABLE.endsWith('_DEPLOY_KEY')).toBe(true);
     const text = workflowText(input);
@@ -93,32 +107,159 @@ describe('the workflow', () => {
   });
 
   it('pins the Server’s host keys, takes the key from the secret through the environment, and sends the SHA', () => {
-    const text = workflowText({ ...input, port: 2222 });
+    const text = workflowText(withServer({ port: 2222 }));
     expect(text).toContain(`DEPLOY_KEY: \${{ secrets.${CI_VARIABLE} }}`);
-    expect(text).toContain(`'[web-1.example.com]:2222 ${input.hostKeys[0]}'`);
+    expect(text).toContain(`'[web-1.example.com]:2222 ${HOST_KEY}'`);
     expect(text).toContain('-o StrictHostKeyChecking=yes');
     expect(text).toContain('-p 2222 -- \'deploy@web-1.example.com\' "$GITHUB_SHA"');
     // The secret is never in the script's text, only in its environment.
     expect(text.split('\n').filter((line) => line.includes('secrets.'))).toHaveLength(1);
-    expect(workflowText(input)).toContain(`'web-1.example.com ${input.hostKeys[0]}'`);
+    expect(workflowText(input)).toContain(`'web-1.example.com ${HOST_KEY}'`);
   });
 
   it('refuses a host, a user or host keys it can’t pin as they are', () => {
-    expect(() => workflowText({ ...input, host: "web'1" })).toThrow(
+    expect(() => workflowText(withServer({ host: "web'1" }))).toThrow(
       expect.objectContaining({ data: { reason: 'unsafeValue', field: 'host' } }),
     );
-    expect(() => workflowText({ ...input, user: 'de ploy' })).toThrow(
+    expect(() => workflowText(withServer({ user: 'de ploy' }))).toThrow(
       expect.objectContaining({ data: { reason: 'unsafeValue', field: 'user' } }),
     );
-    expect(() => workflowText({ ...input, hostKeys: [] })).toThrow(
+    expect(() => workflowText(withServer({ hostKeys: [] }))).toThrow(
       expect.objectContaining({ data: { reason: 'unsafeValue', field: 'hostKeys' } }),
     );
   });
 
   it('reads a host key file’s line as its type and blob only', () => {
-    expect(hostKeyLine(`${input.hostKeys[0]} root@web-1`)).toBe(input.hostKeys[0]);
+    expect(hostKeyLine(`${hostKeys[0]} root@web-1`)).toBe(hostKeys[0]);
     expect(hostKeyLine('ecdsa-sha2-nistp256 AAAAE2VjZHNh= x')).toBe('ecdsa-sha2-nistp256 AAAAE2VjZHNh=');
     for (const bad of ['', 'ssh-dss AAAAB3', "ssh-ed25519 AAAA'x", 'ssh-ed25519'])
       expect(hostKeyLine(bad), bad).toBeNull();
+  });
+});
+
+describe('the GitLab job (2.69.0)', () => {
+  const input: WorkflowInput = {
+    provider: 'gitlab',
+    environmentKey: 'production',
+    branch: 'main',
+    servers: [web1],
+  };
+
+  it('runs in a pinned Alpine with openssh-client, one deploy at a time, on a push to the branch', () => {
+    const text = workflowText(input);
+    expect(text.split('\n')[0]).toBe(workflowHeader('production'));
+    expect(text).toContain(`${exe}-deploy-production:\n  stage: deploy\n  image: ${GITLAB_IMAGE}\n`);
+    expect(GITLAB_IMAGE).toMatch(/^alpine:3\.(2[2-9]|[3-9]\d)$/);
+    expect(text).toContain('apk add --no-cache openssh-client');
+    expect(text).toContain(`  resource_group: "${exe}-deploy-production"\n`);
+    expect(text).toContain(`    - if: '$CI_COMMIT_BRANCH == "main"'\n`);
+    expect(text).toContain('  environment: "production"\n');
+  });
+
+  it('takes the key from the File-type variable into a file only the job reads, and sends $CI_COMMIT_SHA', () => {
+    const text = workflowText(input);
+    expect(text).toContain(`printf '%s\\n' "$(cat "$${CI_VARIABLE}")" > "$DEPLOY_DIR/deploy_key"`);
+    expect(text.indexOf('umask 077')).toBeLessThan(text.indexOf('deploy_key'));
+    expect(text).toContain(`-- 'deploy@web-1.example.com' "$CI_COMMIT_SHA"`);
+    expect(text).not.toContain('secrets.');
+  });
+});
+
+describe('a workflow for several Servers (2.69.0)', () => {
+  const web2: CiRoute = { ...web1, host: 'web-2.example.com' };
+  const text = workflowText({
+    provider: 'github',
+    environmentKey: 'production',
+    branch: 'main',
+    servers: [web1, web2],
+  });
+  const at = (line: string) => {
+    const found = text.indexOf(line);
+    expect(found, line).toBeGreaterThan(0);
+    return found;
+  };
+
+  it('prepares every Server, preswitches each in turn, the migrate one first, then switches every one', () => {
+    expect(at('all prepare || fail')).toBeLessThan(at('on1 preswitch || fail'));
+    expect(at('on1 preswitch || fail')).toBeLessThan(at('on2 preswitch || fail'));
+    expect(at('on2 preswitch || fail')).toBeLessThan(at('all switch'));
+    expect(text).toContain(`-- 'deploy@web-1.example.com' "$GITHUB_SHA $1"`);
+    expect(text).toContain(`-- 'deploy@web-2.example.com' "$GITHUB_SHA $1"`);
+  });
+
+  it('aborts every Server when one fails before any switch', () => {
+    expect(text).toContain('fail() { on1 abort || true; on2 abort || true; exit 1; }');
+    expect(text).not.toMatch(/all switch \|\| fail/);
+  });
+
+  it('is a shell bash reads', async () => {
+    const { spawnSync } = await import('node:child_process');
+    const shell = text.slice(text.indexOf('run: |') + 'run: |'.length).replace(/^ {10}/gm, '');
+    expect(spawnSync('bash', ['-n', '-c', shell]).status).toBe(0);
+  });
+});
+
+describe('through jump hosts (2.69.0)', () => {
+  const BASTION_KEY = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl';
+  const bastion = { host: 'bastion.example.com', port: 2222, user: 'jump', hostKeys: [BASTION_KEY] };
+  const routed: CiRoute = { ...web1, host: '10.0.0.5', hops: [bastion] };
+
+  it('jumps with the job’s ssh config, which holds the key and the pins, and pins every hop’s host key', () => {
+    for (const provider of ['github', 'gitlab'] as const) {
+      const text = workflowText({
+        provider,
+        environmentKey: 'production',
+        branch: 'main',
+        servers: [routed],
+      });
+      expect(text).toContain(`-J 'jump@bastion.example.com:2222' -p 22 -- 'deploy@10.0.0.5'`);
+      expect(text).toContain(`'[bastion.example.com]:2222 ${BASTION_KEY}'`);
+      expect(text).toContain(`'10.0.0.5 ${HOST_KEY}'`);
+      expect(text).toMatch(/'Host \*' " {2}IdentityFile \\".*\/deploy_key\\"" ' {2}IdentitiesOnly yes'/);
+      expect(text).toContain("'  StrictHostKeyChecking yes'");
+    }
+  });
+
+  it('refuses a hop it can’t name or pin as it is', () => {
+    const servers = (hop: object) => [{ ...routed, hops: [{ ...bastion, ...hop }] }];
+    const base = { provider: 'github' as const, environmentKey: 'production', branch: 'main' };
+    for (const [hop, field] of [
+      [{ host: 'bastion example' }, 'host'],
+      [{ user: 'root;x' }, 'user'],
+      [{ port: 0 }, 'port'],
+      [{ hostKeys: [] }, 'hostKeys'],
+    ] as const)
+      expect(() => workflowText({ ...base, servers: servers(hop) }), field).toThrow(
+        expect.objectContaining({ data: { reason: 'unsafeValue', field } }),
+      );
+  });
+});
+
+describe('a jump host’s line (2.69.0)', () => {
+  it('has all four parts: restrict, port-forwarding, permitopen to each end, and /bin/false', () => {
+    const line = ciJumpKeyLine('production', pair.publicKey, [
+      { host: 'web-1.internal', port: 22 },
+      { host: '2001:db8::5', port: 2222 },
+    ]);
+    expect(line).toBe(
+      'restrict,port-forwarding,permitopen="web-1.internal:22",permitopen="[2001:db8::5]:2222",' +
+        `command="/bin/false" ${pair.publicKey} ${exe}-cijump-production`,
+    );
+    expect(SshCiJumpKeyLineSchema.safeParse(line).success).toBe(true);
+    expect(jumpLineEnvironment(line)).toBe('production');
+    // A Server's line is never a jump host's, nor the other way round.
+    expect(jumpLineEnvironment(ciKeyLine(home, 'production', pair.publicKey))).toBeNull();
+    expect(keyLineEnvironment(line)).toBeNull();
+  });
+
+  it('refuses an end it can’t name, none, or more than one per Server', () => {
+    for (const ends of [
+      [],
+      [{ host: '*', port: 22 }],
+      [{ host: 'web-1"x', port: 22 }],
+      [{ host: 'web-1', port: 70_000 }],
+      Array.from({ length: 17 }, (_, i) => ({ host: `web-${i}`, port: 22 })),
+    ])
+      expect(() => ciJumpKeyLine('production', pair.publicKey, ends), JSON.stringify(ends)).toThrow();
   });
 });

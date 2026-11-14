@@ -153,18 +153,19 @@ function writePretend(kind: PreviewKind): string[] {
   return [`cat > "$DEPLOY_RUN/pretend" <<'${PRETEND_END}'`, text.trimEnd(), PRETEND_END];
 }
 
+/** Activate's steps, in the three parts that preswitch and switch share without copying them: the prepared release. */
+const RESUME = [
+  'deploy_resume_lock',
+  'DEPLOY_RELEASE="$DEPLOY_PATH/releases/$DEPLOY_RELEASE_ID"',
+  'DEPLOY_WORKDIR=$DEPLOY_RELEASE',
+  'export DEPLOY_RELEASE DEPLOY_WORKDIR',
+  '[ -d "$DEPLOY_RELEASE" ] || deploy_fail "Release $DEPLOY_RELEASE_ID is not on this server."',
+  'deploy_set_previous',
+  'deploy_link_php',
+];
+
 function body(input: StageInput): string[] {
   const preview = previewOf(input);
-  // Activate's steps, in the three parts that preswitch and switch share without copying them.
-  const resume = [
-    'deploy_resume_lock',
-    'DEPLOY_RELEASE="$DEPLOY_PATH/releases/$DEPLOY_RELEASE_ID"',
-    'DEPLOY_WORKDIR=$DEPLOY_RELEASE',
-    'export DEPLOY_RELEASE DEPLOY_WORKDIR',
-    '[ -d "$DEPLOY_RELEASE" ] || deploy_fail "Release $DEPLOY_RELEASE_ID is not on this server."',
-    'deploy_set_previous',
-    'deploy_link_php',
-  ];
   const beforeSwitch = beforeSwitchOf(input);
   const fromSwitch = FROM_SWITCH;
   switch (input.stage) {
@@ -177,12 +178,12 @@ function body(input: StageInput): string[] {
       return [...lines, 'DEPLOY_KEEP_LOCK=true'];
     }
     case 'activate':
-      return [...resume, ...beforeSwitch, ...fromSwitch];
+      return [...RESUME, ...beforeSwitch, ...fromSwitch];
     case 'preswitch':
       // Keeps the lock, `activating`, for the switch stage the core starts once every Server got here.
-      return [...resume, ...beforeSwitch, 'DEPLOY_KEEP_LOCK=true'];
+      return [...RESUME, ...beforeSwitch, 'DEPLOY_KEEP_LOCK=true'];
     case 'switch':
-      return [...resume, NOT_LIVE_YET, ...fromSwitch];
+      return [...RESUME, NOT_LIVE_YET, ...fromSwitch];
     case 'rollback':
       return [
         'deploy_lock activating',
@@ -359,24 +360,40 @@ export function buildStageScript(input: StageInput): StageScript {
 
 // ── Push-to-deploy (deploy Phase 4 plan §3.6; DEPLOY-43, review focus 6) ──────────────────────────────────────────
 
+const HEX = '[0123456789abcdef]';
+const DIGIT = '[0123456789]';
+
 /**
  * The forced command's own part: start the deploy detached into the run's log, follow the log until the deploy ends,
- * and exit 0 only when it succeeded. The detached run skips it.
+ * and exit 0 only when it succeeded. The detached run skips it. `stage` names the stage's pid and status files. A
+ * staged run (several Servers) has one log for all its stages, so each follows it from where it ends now, and clears
+ * what a stage of the same name left there.
  */
-const CI_FOLLOW = [
-  'if [ "${1-}" != detached ]; then',
-  '  DEPLOY_CI_RUN="$DEPLOY_META/runs/$DEPLOY_ID"',
-  '  mkdir -p -- "$DEPLOY_CI_RUN" && chmod 700 "$DEPLOY_META" "$DEPLOY_CI_RUN" || exit 1',
-  '  (umask 077 && : >> "$DEPLOY_CI_RUN/log") || exit 1',
-  '  (setsid nohup bash "$0" detached "$DEPLOY_ID" </dev/null >>"$DEPLOY_CI_RUN/log" 2>&1 &)',
-  '  for _ in $(seq 50); do [ -s "$DEPLOY_CI_RUN/ci.pid" ] && break; sleep 0.1; done',
-  '  DEPLOY_CI_PID=$(head -n 1 -- "$DEPLOY_CI_RUN/ci.pid" 2>/dev/null)',
-  "  [[ $DEPLOY_CI_PID =~ ^[0123456789]+$ ]] || { printf '%s\\n' 'The deploy did not start.' >&2; exit 1; }",
-  '  tail -n +1 --pid="$DEPLOY_CI_PID" -f -- "$DEPLOY_CI_RUN/log"',
-  '  grep -q \'"result":"ok"\' -- "$DEPLOY_CI_RUN/ci.status" 2>/dev/null',
-  '  exit',
-  'fi',
-];
+function ciFollow(stage: string, staged: boolean): string[] {
+  const file = (kind: 'pid' | 'status') => `"$DEPLOY_CI_RUN/${stage}.${kind}"`;
+  return [
+    'if [ "${1-}" != detached ]; then',
+    '  DEPLOY_CI_RUN="$DEPLOY_META/runs/$DEPLOY_ID"',
+    '  mkdir -p -- "$DEPLOY_CI_RUN" && chmod 700 "$DEPLOY_META" "$DEPLOY_CI_RUN" || exit 1',
+    '  (umask 077 && : >> "$DEPLOY_CI_RUN/log") || exit 1',
+    ...(staged
+      ? [
+          '  DEPLOY_CI_FROM=$(( $(wc -c < "$DEPLOY_CI_RUN/log") + 1 ))',
+          `  rm -f -- ${file('pid')} ${file('status')}`,
+        ]
+      : []),
+    '  (setsid nohup bash "$0" detached "$DEPLOY_ID" </dev/null >>"$DEPLOY_CI_RUN/log" 2>&1 &)',
+    `  for _ in $(seq 50); do [ -s ${file('pid')} ] && break; sleep 0.1; done`,
+    `  DEPLOY_CI_PID=$(head -n 1 -- ${file('pid')} 2>/dev/null)`,
+    "  [[ $DEPLOY_CI_PID =~ ^[0123456789]+$ ]] || { printf '%s\\n' 'The deploy did not start.' >&2; exit 1; }",
+    staged
+      ? '  tail -c "+$DEPLOY_CI_FROM" --pid="$DEPLOY_CI_PID" -f -- "$DEPLOY_CI_RUN/log"'
+      : '  tail -n +1 --pid="$DEPLOY_CI_PID" -f -- "$DEPLOY_CI_RUN/log"',
+    `  grep -q '"result":"ok"' -- ${file('status')} 2>/dev/null`,
+    '  exit',
+    'fi',
+  ];
+}
 
 /** What the push-to-deploy script is rendered from: one environment's resolved recipe, releases strategy, fetched. */
 export interface CiScriptInput {
@@ -385,6 +402,52 @@ export interface CiScriptInput {
   branch: string;
   recipe: ResolvedRecipe;
 }
+
+/** The stage the CI's scripts render their assignments from, checked as every stage is. */
+function ciStage(input: CiScriptInput, migrate?: boolean): StageInput {
+  const stage: StageInput = {
+    stage: 'prepare',
+    deployId: 'ci',
+    marker: '0'.repeat(32),
+    path: input.path,
+    strategy: 'releases',
+    recipe: input.recipe,
+    environmentKey: input.environmentKey,
+    branch: input.branch,
+    ref: input.branch,
+    releaseId: null,
+    sha: null,
+    by: 'ci',
+    startedAt: '',
+    migrationCount: 0,
+    ...(migrate === undefined ? {} : { migrate }),
+  };
+  check(stage);
+  return stage;
+}
+
+/** The stage's assignments with the CI's runtime lines in place of the named ones ('' leaves one out). */
+const ciAssignments = (stage: StageInput, runtime: Record<string, string>): string[] =>
+  assignmentsOf(stage)
+    .map((line) => runtime[line.slice(0, line.indexOf('='))] ?? line)
+    .filter((line) => line !== '');
+
+/** A new run's id, from the clock and the SHA, or the detached run's, from its arguments. */
+const CI_RUN_ID =
+  `if [ "\${1-}" = detached ] && [[ \${2-} =~ ^ci-${DIGIT}{8}-${DIGIT}{6}-${HEX}{12}$ ]]; then DEPLOY_ID=$2; ` +
+  'else DEPLOY_ID="ci-$(date -u +%Y%m%d-%H%M%S)-${DEPLOY_SHA:0:12}"; fi';
+const CI_MARKER = "DEPLOY_MARKER=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \\n')";
+const ciMetaHead = (branch: string) =>
+  `DEPLOY_META_HEAD=${shellQuote(`"branch":${branch},"deployId":"`)}"$DEPLOY_ID"'","by":"ci"'`;
+const ciHistoryHead = (branch: string, startedAt: string) =>
+  `DEPLOY_HISTORY_HEAD='"deployId":"'"$DEPLOY_ID"` +
+  `${shellQuote(`","kind":"deploy","branch":${branch},"by":"ci","startedAt":"`)}` +
+  `"${startedAt}"'"'`;
+/** Some branch or tag holding the commit isn't enough: it must be on the recipe's branch. */
+const ON_BRANCH =
+  'deploy_git merge-base --is-ancestor "$DEPLOY_COMMIT" "refs/heads/$DEPLOY_BRANCH" || ' +
+  '{ deploy_say "$DEPLOY_COMMIT is not on $DEPLOY_BRANCH: nothing deployed."; exit 2; }';
+const FETCHED = ['deploy_lock preparing', 'deploy_fetch', ON_BRANCH, 'deploy_checkout', 'deploy_shared'];
 
 /**
  * The CI key's forced command: the commit comes only from $SSH_ORIGINAL_COMMAND, which must be one full lowercase SHA
@@ -402,50 +465,20 @@ export interface CiScriptInput {
  * never into the CI's log, so the release records how many ran and a rollback from it warns.
  */
 export function buildCiScript(input: CiScriptInput): string {
-  const stage: StageInput = {
-    stage: 'prepare',
-    deployId: 'ci',
-    marker: '0'.repeat(32),
-    path: input.path,
-    strategy: 'releases',
-    recipe: input.recipe,
-    environmentKey: input.environmentKey,
-    branch: input.branch,
-    ref: input.branch,
-    releaseId: null,
-    sha: null,
-    by: 'ci',
-    startedAt: '',
-    migrationCount: 0,
-  };
-  check(stage);
+  const stage = ciStage(input);
   const branch = JSON.stringify(input.branch);
-  const hex = '[0123456789abcdef]';
-  const digit = '[0123456789]';
-  const runtime: Record<string, string> = {
+  const assignments = ciAssignments(stage, {
     DEPLOY_STAGE: assign('DEPLOY_STAGE', 'ci'),
-    DEPLOY_ID:
-      `if [ "\${1-}" = detached ] && [[ \${2-} =~ ^ci-${digit}{8}-${digit}{6}-${hex}{12}$ ]]; then DEPLOY_ID=$2; ` +
-      'else DEPLOY_ID="ci-$(date -u +%Y%m%d-%H%M%S)-${DEPLOY_SHA:0:12}"; fi',
-    DEPLOY_MARKER: "DEPLOY_MARKER=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \\n')",
+    DEPLOY_ID: CI_RUN_ID,
+    DEPLOY_MARKER: CI_MARKER,
     DEPLOY_REF: 'DEPLOY_REF=$DEPLOY_SHA',
-    DEPLOY_META_HEAD: `DEPLOY_META_HEAD=${shellQuote(`"branch":${branch},"deployId":"`)}"$DEPLOY_ID"'","by":"ci"'`,
-    DEPLOY_HISTORY_HEAD:
-      `DEPLOY_HISTORY_HEAD='"deployId":"'"$DEPLOY_ID"` +
-      `${shellQuote(`","kind":"deploy","branch":${branch},"by":"ci","startedAt":"`)}` +
-      `"$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)"'"'`,
-  };
-  const assignments = assignmentsOf(stage).map((line) => runtime[line.slice(0, line.indexOf('='))] ?? line);
+    DEPLOY_META_HEAD: ciMetaHead(branch),
+    DEPLOY_HISTORY_HEAD: ciHistoryHead(branch, '$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)'),
+  });
   const preview = previewOf(stage);
   const counted = preview === null ? [] : [...writePretend(preview), 'deploy_count_pending'];
   const body = [
-    'deploy_lock preparing',
-    'deploy_fetch',
-    // Some branch or tag holding the commit isn't enough: it must be on the recipe's branch.
-    'deploy_git merge-base --is-ancestor "$DEPLOY_COMMIT" "refs/heads/$DEPLOY_BRANCH" || ' +
-      '{ deploy_say "$DEPLOY_COMMIT is not on $DEPLOY_BRANCH: nothing deployed."; exit 2; }',
-    'deploy_checkout',
-    'deploy_shared',
+    ...FETCHED,
     lists('build', 'DEPLOY_BUILD'),
     // Built: the release stays, as a prepared one does, whatever happens from the switch on.
     "DEPLOY_NEW_RELEASE=''",
@@ -459,14 +492,136 @@ export function buildCiScript(input: CiScriptInput): string {
     '#!/usr/bin/env bash',
     `# push-to-deploy to ${input.environmentKey}: written by the deploy applet from the approved recipe.`,
     'DEPLOY_SHA=${SSH_ORIGINAL_COMMAND-}',
-    `if ! [[ $DEPLOY_SHA =~ ^(${hex}{40}|${hex}{64})$ ]]; then`,
+    `if ! [[ $DEPLOY_SHA =~ ^(${HEX}{40}|${HEX}{64})$ ]]; then`,
     "  printf '%s\\n' 'Push-to-deploy takes one full commit SHA, and nothing else.' >&2",
     '  exit 2',
     'fi',
     ...assignments,
-    ...CI_FOLLOW,
+    ...ciFollow('ci', false),
     STAGE_LIBRARY.trimEnd(),
     ...body,
+    'DEPLOY_DONE=true',
+    '',
+  ].join('\n');
+}
+
+/** The stages a staged push-to-deploy script takes (brief 2026-11-14, B3), after the SHA. */
+export const CI_STAGES = ['prepare', 'preswitch', 'switch', 'abort'] as const;
+
+/** The migrations the migrate Server's preswitch counted, for its switch to record in the release. */
+const CI_MIGRATIONS = '"$DEPLOY_RUN/ci-migrations"';
+
+/**
+ * The CI key's forced command on one of several Servers (brief 2026-11-14, B3; 2.69.0): $SSH_ORIGINAL_COMMAND must be
+ * exactly `<40-hex sha> <stage>`, the stage one of CI_STAGES, else it exits 2 before anything runs. The CI runs every
+ * Server's prepare, then every preswitch, then every switch, as the app's coordinated switch does (deploy Phase 2 plan
+ * §3.7), and `abort` on every Server when one failed before any switch.
+ *
+ * - prepare starts the run under the lock: fetch, the commit on the recipe's branch, checkout, shared and build. It
+ *   leaves the lock `prepared`, naming the run and its release.
+ * - preswitch, switch and abort continue the run this commit's prepare left in the lock, and only that one: its id
+ *   ends with the SHA's first 12 characters and its release with the first 7. A preswitch goes on only from a
+ *   prepare that ended. It counts the pending migrations and runs them on the migrate Server only (`migrate`), then
+ *   the before-switch lines. The switch checks the preswitch ended ok (the library's own check), then switches,
+ *   checks health and records the count in the release.
+ * - abort removes the run's release, never the live one, and frees its lock, as the app's cleanup does. It refuses
+ *   while a stage of the run is still running, and does nothing for a commit with nothing prepared.
+ *
+ * Each stage but abort runs detached and is followed, as buildCiScript's run is, in the run's one log. The history's
+ * start comes from the run's id, so every stage writes the same.
+ */
+export function buildCiStageScript(input: CiScriptInput & { migrate: boolean }): string {
+  const stage = ciStage(input, input.migrate);
+  const branch = JSON.stringify(input.branch);
+  const assignments = ciAssignments(stage, {
+    DEPLOY_STAGE: 'DEPLOY_STAGE=$DEPLOY_CI_STAGE',
+    DEPLOY_ID: '',
+    DEPLOY_MARKER: CI_MARKER,
+    DEPLOY_REF: 'DEPLOY_REF=$DEPLOY_SHA',
+    DEPLOY_COMMIT: `if [ "$DEPLOY_STAGE" = prepare ]; then DEPLOY_COMMIT=''; else DEPLOY_COMMIT=$DEPLOY_SHA; fi`,
+    DEPLOY_RELEASE_ID: '',
+    DEPLOY_META_HEAD: '',
+    DEPLOY_HISTORY_HEAD: '',
+  });
+  const fieldOf = (key: string) =>
+    `$(sed -n 's/.*"${key}":"\\([^"]*\\)".*/\\1/p' -- "$DEPLOY_META/lock/owner.json" 2>/dev/null | head -n 1)`;
+  const pid = `$(sed -n 's/.*"pid":\\(${DIGIT}*\\).*/\\1/p' -- "$DEPLOY_META/lock/owner.json" 2>/dev/null | head -n 1)`;
+  const refuse = (message: string, code: number) =>
+    `{ printf '%s\\n' ${shellQuote(message)}${code === 0 ? '' : ' >&2'}; exit ${code}; }`;
+  const preview = previewOf(stage);
+  const counted =
+    preview === null
+      ? []
+      : [
+          ...writePretend(preview),
+          'deploy_count_pending',
+          `printf '%s\\n' "$DEPLOY_MIGRATION_COUNT" > ${CI_MIGRATIONS}`,
+        ];
+  return [
+    '#!/usr/bin/env bash',
+    `# push-to-deploy to ${input.environmentKey} on one of several Servers: written by the deploy applet from the approved recipe.`,
+    `if ! [[ \${SSH_ORIGINAL_COMMAND-} =~ ^(${HEX}{40})\\ (${CI_STAGES.join('|')})$ ]]; then`,
+    "  printf '%s\\n' 'Push-to-deploy takes one full commit SHA and a stage (prepare, preswitch, switch or abort), and nothing else.' >&2",
+    '  exit 2',
+    'fi',
+    'DEPLOY_SHA=${BASH_REMATCH[1]}',
+    'DEPLOY_CI_STAGE=${BASH_REMATCH[2]}',
+    ...assignments,
+    // The run this commit's prepare started on this Server, from the lock it left: its id and its release.
+    'if [ "$DEPLOY_STAGE" = prepare ]; then',
+    `  ${CI_RUN_ID}`,
+    "  DEPLOY_RELEASE_ID=''",
+    'else',
+    `  DEPLOY_ID=${fieldOf('deployId')}`,
+    `  DEPLOY_RELEASE_ID=${fieldOf('releaseId')}`,
+    `  if ! [[ $DEPLOY_ID =~ ^ci-${DIGIT}{8}-${DIGIT}{6}-\${DEPLOY_SHA:0:12}$ ]] ||`,
+    `    ! [[ $DEPLOY_RELEASE_ID =~ ^${DIGIT}{8}-${DIGIT}{6}-\${DEPLOY_SHA:0:7}$ ]]; then`,
+    `    [ "$DEPLOY_STAGE" != abort ] || ${refuse('Nothing of this commit is prepared on this server.', 0)}`,
+    `    ${refuse('No deploy of this commit is prepared on this server.', 1)}`,
+    '  fi',
+    `  if [ "$DEPLOY_STAGE" = preswitch ] && [ "${fieldOf('state')}" != prepared ]; then`,
+    `    ${refuse('This commit’s prepare has not ended on this server.', 1)}`,
+    '  fi',
+    'fi',
+    ciMetaHead(branch),
+    ciHistoryHead(
+      branch,
+      '${DEPLOY_ID:3:4}-${DEPLOY_ID:7:2}-${DEPLOY_ID:9:2}T${DEPLOY_ID:12:2}:${DEPLOY_ID:14:2}:${DEPLOY_ID:16:2}.000Z',
+    ),
+    'if [ "$DEPLOY_STAGE" = abort ]; then',
+    `  if kill -0 "${pid}" 2>/dev/null; then`,
+    `    ${refuse('A stage of this deploy is still running on this server, so nothing was removed.', 1)}`,
+    '  fi',
+    '  if [ "$(readlink -- "$DEPLOY_PATH/current" 2>/dev/null)" != "releases/$DEPLOY_RELEASE_ID" ]; then',
+    '    rm -rf -- "$DEPLOY_PATH/releases/$DEPLOY_RELEASE_ID" "$DEPLOY_META/releases/$DEPLOY_RELEASE_ID.json" \\',
+    '      "$DEPLOY_META/env/$DEPLOY_RELEASE_ID.keys"',
+    '  fi',
+    '  rm -rf -- "$DEPLOY_META/lock"',
+    '  printf \'%s\\n\' "Removed what this server prepared for $DEPLOY_SHA, and its lock."',
+    '  exit 0',
+    'fi',
+    ...ciFollow('$DEPLOY_STAGE', true),
+    STAGE_LIBRARY.trimEnd(),
+    'case "$DEPLOY_STAGE" in',
+    'prepare)',
+    ...FETCHED,
+    lists('build', 'DEPLOY_BUILD'),
+    'DEPLOY_KEEP_LOCK=true',
+    ';;',
+    'preswitch)',
+    ...RESUME,
+    ...counted,
+    ...beforeSwitchOf(stage),
+    'DEPLOY_KEEP_LOCK=true',
+    ';;',
+    'switch)',
+    `DEPLOY_MIGRATION_COUNT=$(head -c 16 -- ${CI_MIGRATIONS} 2>/dev/null || true)`,
+    `[[ $DEPLOY_MIGRATION_COUNT =~ ^${DIGIT}+$ ]] || DEPLOY_MIGRATION_COUNT=0`,
+    ...RESUME,
+    NOT_LIVE_YET,
+    ...FROM_SWITCH,
+    ';;',
+    'esac',
     'DEPLOY_DONE=true',
     '',
   ].join('\n');

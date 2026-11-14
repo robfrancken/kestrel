@@ -4,7 +4,14 @@ import type { SshSession } from '@suite/ssh';
 
 import { framedLines } from '#core/servers/frame';
 import { assign, newMarker, runRemote, runWithInput, withSignal } from '#core/servers/remote';
-import { ciComment, hostKeyLine, keyLineEnvironment, PLAIN_HOME } from './render';
+import {
+  ciComment,
+  ciJumpComment,
+  hostKeyLine,
+  jumpLineEnvironment,
+  keyLineEnvironment,
+  PLAIN_HOME,
+} from './render';
 
 // Push-to-deploy on the Server (deploy Phase 4 plan §3.6; DEPLOY-43, review focus 6), in the deploy user's own session:
 // root writes nothing under a home (DEPLOY-37). The read reports the home, whether the login has sudo (the
@@ -14,6 +21,9 @@ import { ciComment, hostKeyLine, keyLineEnvironment, PLAIN_HOME } from './render
 // as none. The write takes the key line and the script on stdin, never on argv: the script goes to
 // ~/.<exe>/ci/deploy-<env>.sh (0700), and the key line replaces the lines with its comment in authorized_keys (0600),
 // each through a temporary file renamed over it. A link where any of them goes stops it before anything is written.
+//
+// 2.69.0: on a jump host, in its login's own session, the same read and write without a script: the login's line for
+// the key (comment `<exe>-cijump-<env>`), which only opens tunnels, and the jump host's host keys for the CI to pin.
 
 /** The scripts' first lines, so tests can tell them apart. */
 export const CI_READ_HEADER = '# push-to-deploy read (read-only)';
@@ -47,19 +57,27 @@ const KEEP_OTHERS =
   `keep() { [ -f "$K" ] || return 0; awk -v c="$C" ` +
   `'length($0) < length(c) || substr($0, length($0) - length(c) + 1) != c' "$K"; }`;
 
-export function ciReadScript(marker: string, environmentKey: string): string {
+/** The comment of the environment's line: a Server's, or (`jump`) a jump host login's. */
+const commentOf = (environmentKey: string, jump: boolean): string =>
+  ` ${jump ? ciJumpComment(environmentOf(environmentKey)) : ciComment(environmentOf(environmentKey))}`;
+
+export function ciReadScript(marker: string, environmentKey: string, jump = false): string {
   return [
     CI_READ_HEADER,
     assign('M', marker),
-    assign('S', `.${exe}/ci/deploy-${environmentOf(environmentKey)}.sh`),
-    assign('C', ` ${ciComment(environmentKey)}`),
+    ...(jump ? [] : [assign('S', `.${exe}/ci/deploy-${environmentOf(environmentKey)}.sh`)]),
+    assign('C', commentOf(environmentKey, jump)),
     `say() { local IFS=$'\\037'; printf '\\036%s\\037%s\\n' "$M" "$*"; }`,
     `first() { head -c 4096 | head -n 1 | tr -d '\\000-\\037\\177'; }`,
     't() { if command -v timeout >/dev/null 2>&1; then timeout 5 "$@"; else "$@"; fi; }',
     `say home "$(printf '%s' "$HOME" | first)"`,
-    'if [ "$(id -u)" = 0 ] || t sudo -n true 2>/dev/null </dev/null; then say sudo yes; fi',
-    'f="$HOME/$S"',
-    `if [ -f "$f" ] && [ ! -L "$f" ]; then say script "$(head -c ${DEPLOY_CI_SCRIPT_MAX_BYTES + 1} -- "$f" | base64 | tr -d '\\n')"; fi`,
+    ...(jump
+      ? []
+      : [
+          'if [ "$(id -u)" = 0 ] || t sudo -n true 2>/dev/null </dev/null; then say sudo yes; fi',
+          'f="$HOME/$S"',
+          `if [ -f "$f" ] && [ ! -L "$f" ]; then say script "$(head -c ${DEPLOY_CI_SCRIPT_MAX_BYTES + 1} -- "$f" | base64 | tr -d '\\n')"; fi`,
+        ]),
     'K="$HOME/.ssh/authorized_keys"',
     `if [ -f "$K" ] && [ ! -L "$K" ]; then awk -v c="$C" 'length($0) >= length(c) && substr($0, length($0) - length(c) + 1) == c' "$K" | ` +
       `head -n ${KEY_LINES_MAX} | while IFS= read -r l; do say key "$(printf '%s' "$l" | first)"; done; fi`,
@@ -68,7 +86,7 @@ export function ciReadScript(marker: string, environmentKey: string): string {
   ].join('\n');
 }
 
-export function parseCiRead(output: string, marker: string, environmentKey: string): CiRead {
+export function parseCiRead(output: string, marker: string, environmentKey: string, jump = false): CiRead {
   const read: CiRead = { home: '', sudo: false, script: null, keyLines: [], keyLine: null, hostKeys: [] };
   let scriptSeen = false;
   for (const [key = '', value = ''] of framedLines(output, marker)) {
@@ -85,7 +103,8 @@ export function parseCiRead(output: string, marker: string, environmentKey: stri
     }
   }
   const [only] = read.keyLines;
-  if (read.keyLines.length === 1 && only !== undefined && keyLineEnvironment(only) === environmentKey)
+  const environment = jump ? jumpLineEnvironment : keyLineEnvironment;
+  if (read.keyLines.length === 1 && only !== undefined && environment(only) === environmentKey)
     read.keyLine = only;
   if (!PLAIN_HOME.test(read.home))
     throw suiteError(
@@ -99,38 +118,61 @@ export async function readCi(
   session: SshSession,
   environmentKey: string,
   signal?: AbortSignal,
+  jump = false,
 ): Promise<CiRead> {
   const marker = newMarker();
-  const output = await runRemote(session, ciReadScript(marker, environmentKey), 'read push-to-deploy', {
+  const output = await runRemote(session, ciReadScript(marker, environmentKey, jump), 'read push-to-deploy', {
     ...withSignal(signal),
     maxOutputBytes: 2 * DEPLOY_CI_SCRIPT_MAX_BYTES,
   });
-  return parseCiRead(output, marker, environmentKey);
+  return parseCiRead(output, marker, environmentKey, jump);
 }
 
-/** The write: `install` takes the key line then the script on stdin; without it, the line and the script go. */
-export function ciWriteScript(environmentKey: string, install: boolean): string {
+/** A jump host login's line for the environment, and the jump host's host keys (2.69.0); never a script. */
+export const readCiJump = (
+  session: SshSession,
+  environmentKey: string,
+  signal?: AbortSignal,
+): Promise<CiRead> => readCi(session, environmentKey, signal, true);
+
+/**
+ * The write: `install` takes the key line then the script on stdin; without it, the line and the script go. On a jump
+ * host (`jump`), the line alone, never a script.
+ */
+export function ciWriteScript(environmentKey: string, install: boolean, jump = false): string {
+  const keys = 't=$(mktemp "$h/.authorized_keys.XXXXXX")';
   return [
     CI_WRITE_HEADER,
-    assign('D', `.${exe}`),
+    ...(jump ? [] : [assign('D', `.${exe}`)]),
     assign('E', environmentOf(environmentKey)),
-    assign('C', ` ${ciComment(environmentKey)}`),
+    assign('C', commentOf(environmentKey, jump)),
     assign('I', install ? 'yes' : ''),
     'set -eu',
     'umask 077',
-    'd="$HOME/$D"; c="$d/ci"; s="$c/deploy-$E.sh"; h="$HOME/.ssh"; K="$h/authorized_keys"',
-    'for p in "$d" "$c" "$s" "$h" "$K"; do if [ -L "$p" ]; then exit 3; fi; done',
+    ...(jump
+      ? [
+          'h="$HOME/.ssh"; K="$h/authorized_keys"',
+          'for p in "$h" "$K"; do if [ -L "$p" ]; then exit 3; fi; done',
+        ]
+      : [
+          'd="$HOME/$D"; c="$d/ci"; s="$c/deploy-$E.sh"; h="$HOME/.ssh"; K="$h/authorized_keys"',
+          'for p in "$d" "$c" "$s" "$h" "$K"; do if [ -L "$p" ]; then exit 3; fi; done',
+        ]),
     KEEP_OTHERS,
     'if [ -z "$I" ]; then',
-    '  rm -f -- "$s"',
-    '  if [ -f "$K" ]; then t=$(mktemp "$h/.authorized_keys.XXXXXX"); keep > "$t"; chmod 600 "$t"; mv -f -- "$t" "$K"; fi',
+    ...(jump ? [] : ['  rm -f -- "$s"']),
+    `  if [ -f "$K" ]; then ${keys}; keep > "$t"; chmod 600 "$t"; mv -f -- "$t" "$K"; fi`,
     '  exit 0',
     'fi',
     'IFS= read -r line',
-    'mkdir -p -- "$c" "$h"',
-    'chmod 700 "$d" "$c" "$h"',
-    't=$(mktemp "$c/.deploy.XXXXXX"); cat > "$t"; chmod 700 "$t"; mv -f -- "$t" "$s"',
-    't=$(mktemp "$h/.authorized_keys.XXXXXX"); { keep; printf \'%s\\n\' "$line"; } > "$t"; chmod 600 "$t"; mv -f -- "$t" "$K"',
+    ...(jump
+      ? ['mkdir -p -- "$h"', 'chmod 700 "$h"']
+      : [
+          'mkdir -p -- "$c" "$h"',
+          'chmod 700 "$d" "$c" "$h"',
+          't=$(mktemp "$c/.deploy.XXXXXX"); cat > "$t"; chmod 700 "$t"; mv -f -- "$t" "$s"',
+        ]),
+    `${keys}; { keep; printf '%s\\n' "$line"; } > "$t"; chmod 600 "$t"; mv -f -- "$t" "$K"`,
   ].join('\n');
 }
 
@@ -145,6 +187,28 @@ export async function writeCi(
     throw new Error('Not the environment’s key line');
   const input = change === null ? '' : `${change.keyLine}\n${change.script}`;
   const code = await runWithInput(session, ciWriteScript(environmentKey, change !== null), input, signal);
+  failed(code);
+}
+
+/** A jump host login's line (2.69.0): installs `keyLine`, or with null takes the environment's line away. */
+export async function writeCiJump(
+  session: SshSession,
+  environmentKey: string,
+  keyLine: string | null,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (keyLine !== null && jumpLineEnvironment(keyLine) !== environmentKey)
+    throw new Error('Not the environment’s jump host line');
+  const code = await runWithInput(
+    session,
+    ciWriteScript(environmentKey, keyLine !== null, true),
+    keyLine === null ? '' : `${keyLine}\n`,
+    signal,
+  );
+  failed(code);
+}
+
+function failed(code: number | null): void {
   if (code === 3)
     throw suiteError(
       'TOOL_FAILED',
