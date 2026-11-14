@@ -3,11 +3,13 @@ import { z } from 'zod';
 import { boundedList } from '#contracts/bounded';
 import { method, VoidResult } from '#contracts/catalog';
 import { EnvironmentKeySchema } from '#contracts/projects';
+import { LocalAbsolutePathSchema } from '#contracts/paths';
 import { Sha256HexSchema } from '#contracts/protection';
 import { hasControl, utf8Text } from '#contracts/text';
 import { ServerAuditSchema } from './audit';
 import {
   BACKUPS_MAX,
+  BackupDumpNameSchema,
   BackupSlugSchema,
   HEARTBEATS_MAX,
   ServerBackupSchema,
@@ -415,6 +417,19 @@ export const DEPLOY_METHODS = {
     z.object({ serverId }),
     z.object({ backups: z.array(ServerBackupSchema).max(BACKUPS_MAX) }),
     '15.25',
+  ),
+  // 2.67.0 (WP 15.28): a dump, copied as it is (gzip) to the file the user picked in main's save dialog, which the core
+  // writes only with that pick's grant. Root reads the dump on the Server; nothing else of it is kept.
+  'deploy.backups.download': method(
+    z.object({
+      serverId,
+      slug: BackupSlugSchema,
+      dump: BackupDumpNameSchema,
+      beforeRestore: z.boolean().default(false),
+      path: LocalAbsolutePathSchema.max(4096).regex(/\.gz$/i, 'The file must end in .gz'),
+    }),
+    z.object({ bytes: z.number().int().nonnegative() }),
+    '15.28',
   ),
   'deploy.heartbeats.list': method(
     z.object({ serverId }),

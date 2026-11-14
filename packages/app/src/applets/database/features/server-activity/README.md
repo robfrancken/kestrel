@@ -36,6 +36,8 @@ Other sessions' text (statement, user, application, client, wait) is someone els
 
 `serverActivity.open { connectionId? }` (palette, Connection menu, the connection's context menu), `serverActivity.refresh` (and `refreshF5`), and the selected session's `serverActivity.copyQuery`, `.openInQueryTab`, `.explain`, `.cancelQuery`, `.endSession`.
 
+The hand-off `database.openServerActivity` (server observability, contract 2.64.0) is how {applet.monitor} opens it from a database service on a server: on the connection the link names, else the one linked to the envelope's Project environment, else the Project overview there. It opens the tab and nothing else.
+
 ## Tests
 
 `pnpm test:unit packages/app/src/applets/database/features/server-activity`; browser specs `packages/app/test/browser/server-activity.spec.ts` and `a11y/keyboard-server-activity.spec.ts`; the e2e spec `e2e/specs/server-activity.spec.ts` runs in the daily dev run.

@@ -92,6 +92,9 @@ status bar item (`connections.overlay`) while a connection is open: the shell ha
 | `connections.newGroup`                             | `{ parentId? }`                                                             | —           |
 | `connections.exportFile`, `connections.importFile` | `{ ids? }` (every connection without), —                                    | —           |
 
+The hand-off `database.newConnection` (server observability, contract 2.64.0) opens the same empty form for
+{applet.monitor}'s "Add a connection", and nothing else.
+
 Menus: `app.file` (new, quick connect), `app.connection` (close, known hosts), `welcomeActions` (known hosts),
 `connectionContext` (connect, open in new window, close when it is this window's connection, edit).
 

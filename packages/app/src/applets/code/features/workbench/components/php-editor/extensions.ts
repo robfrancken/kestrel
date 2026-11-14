@@ -29,7 +29,7 @@ import {
   type DecorationSet,
 } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
-import { dropPendingCompletionOnBlur } from '@suite/sql-editor';
+import { dropPendingCompletionOnBlur } from '@suite/sql-editor/completion-blur';
 
 import { phpCompletionSource } from '#app/applets/code/features/workbench/composables/completions';
 

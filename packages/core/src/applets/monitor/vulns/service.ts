@@ -30,6 +30,7 @@ import { feedOff, osvFeedOn, type OsvFeed, type OsvFeeds } from './feeds';
 import { buildFinding, placeKey, type FixFacts, type FoundVuln, type ScannedPackage } from './findings';
 import { matchRecord } from './match';
 import { dumpOf, type Dumps } from './offline';
+import { askedEcosystems } from './streams';
 import { fetchRecords, packageFromKey, packageKey, type OsvClient } from './osv/client';
 import type { OsvRecord } from './osv/schema';
 import { rate } from './severity';
@@ -84,6 +85,10 @@ export interface InventoryRow {
   location: MonitorLocation;
   private: boolean;
 }
+
+/** The packages OSV is asked about for `pkg`: a RHEL package in each of its product's streams, else itself. */
+const streamsOf = (pkg: MonitorPackage): MonitorPackage[] =>
+  askedEcosystems(pkg.ecosystem).map((ecosystem) => ({ ...pkg, ecosystem }));
 
 export interface VulnsDeps {
   /** Runs a step under its feed's own rule, ended with it (feeds.ts). */
@@ -300,6 +305,25 @@ export function createVulnsService(deps: VulnsDeps): VulnsService {
     return byKey;
   }
 
+  /**
+   * Each package's records, under its own key: a RHEL package's from each of its product's streams (streams.ts),
+   * every other's as it is asked.
+   */
+  async function inStreams(
+    packages: readonly MonitorPackage[],
+    fetch: (each: MonitorPackage[]) => Promise<Map<string, OsvRecord[]>>,
+  ): Promise<Map<string, OsvRecord[]>> {
+    const byKey = new Map(packages.map((pkg) => [packageKey(pkg), streamsOf(pkg)]));
+    const each = [...new Map([...byKey.values()].flat().map((pkg) => [packageKey(pkg), pkg])).values()];
+    const found = await fetch(each);
+    return new Map(
+      [...byKey].map(([key, variants]) => {
+        const records = variants.flatMap((variant) => found.get(packageKey(variant)) ?? []);
+        return [key, [...new Map(records.map((record) => [record.id, record])).values()]];
+      }),
+    );
+  }
+
   /** Runs `fetch` under the feed's rule, noting its failure's code as the feed's last error; the last data stays. */
   async function noting<T>(feed: OsvFeed, fetch: () => Promise<T>): Promise<T> {
     try {
@@ -374,11 +398,11 @@ export function createVulnsService(deps: VulnsDeps): VulnsService {
         };
       // Only public packages, each a valid key, ever go further (§4.6 step 2); one private now is forgotten, so no
       // later request covers it either.
-      cache.forget(packages.filter((p) => p.private).map((p) => p.package));
+      cache.forget(packages.filter((p) => p.private).flatMap((p) => streamsOf(p.package)));
       const sent = packages.filter((p) => !p.private && MonitorPackageSchema.safeParse(p.package).success);
       const unique = [...new Map(sent.map((p) => [packageKey(p.package), p.package])).values()];
       const byKey = await noting(feed, () =>
-        feed === 'osv' ? fromApi(unique, signal) : fromDumps(unique, signal),
+        inStreams(unique, (each) => (feed === 'osv' ? fromApi(each, signal) : fromDumps(each, signal))),
       );
       const found: FoundVuln[] = [];
       for (const scanned of sent) {

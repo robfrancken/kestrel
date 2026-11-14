@@ -57,7 +57,7 @@ function planArea(
     case 'provision':
       return planProvisionStep(mock, server, machine, request);
     case 'backup':
-      return planBackup(mock, server.id, machine, request);
+      return planBackup(mock, server, machine, request);
     case 'heartbeat':
       return planHeartbeat(mock, server.id, machine, request);
     case 'monitorAccess':

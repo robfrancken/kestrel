@@ -41,7 +41,13 @@ Once the release is prepared, the deploy is **Waiting for approval**, and its pl
 
 ### Migrations
 
-With Laravel's preview on (see [The recipe](./recipe.md#zero-downtime)), the migrations' step says how many are pending, and **Show the SQL it runs** shows each one's SQL, as Laravel's pretend mode records it: the migration runs against your database with every statement held back, so nothing changes. Statements that lose data come first, marked **drop**, **drops a column**, **truncate**, **deletes every row** or **no WHERE**, and the plan warns **Some migrations drop or delete data.** When the environment has a linked database connection, **Open in {applet.database}** shows the SQL there, read-only. Nothing runs there: the migrations run on deploy.
+With a migration preview on (see [The recipe](./recipe.md#zero-downtime)), the migrations' step says how many are pending, and **Show the SQL it runs** shows each one's SQL. Nothing changes in your database to show it:
+
+- **Laravel**: as Laravel's pretend mode records it. The migration runs against your database with every statement held back.
+- **Doctrine (Symfony)**: as Doctrine Migrations' dry run collects it, in a read-only session. A migration whose own code writes through the connection fails the preview instead of writing.
+- **Prisma**: each `migration.sql` Prisma hasn't applied, exactly as it runs it. The release needs the Prisma CLI in `node_modules`.
+
+Statements that lose data come first, marked **drop**, **drops a column**, **truncate**, **deletes every row** or **no WHERE**, and the plan warns **Some migrations drop or delete data.** When the environment has a linked database connection, **Open in {applet.database}** shows the SQL there, read-only. Nothing runs there: the migrations run on deploy.
 
 The plan may say instead:
 
