@@ -971,6 +971,23 @@ describe('every RPC method', () => {
           seeded.core.review.captures.remove({ captureId: capture.id }),
         );
         await call('review.browser.close', () => seeded.core.review.browser.close({ browserId: window.id }));
+        // Plan §3.6 (2.65.0): #131's branch site, signed in as a persona, beside the base site.
+        await seeded.core.review.sessions.update({
+          sessionId: updated.id,
+          patch: { target: { kind: 'site', branch: 'pr-131', siteId: null } },
+        });
+        const [admin] = await call('review.browser.personas', () =>
+          seeded.core.review.browser.personas({ sessionId: updated.id }),
+        );
+        const sideBySide = await seeded.core.review.browser.open({
+          sessionId: updated.id,
+          persona: admin!.id,
+          baseSiteId: 'site-base',
+        });
+        await call('review.browser.sync', () =>
+          seeded.core.review.browser.sync({ browserId: sideBySide.id, from: 'branch' }),
+        );
+        await seeded.core.review.browser.close({ browserId: sideBySide.id });
       } finally {
         seeded.close();
       }

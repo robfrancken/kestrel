@@ -360,12 +360,50 @@ mon_docker_logs() {
   done
 }
 
+# Site checks (server observability, WP 16.22): each site nginx serves, asked on the Server itself (curl's --resolve
+# to 127.0.0.1, so no DNS and nothing leaves the Server), all at once while the rest of the cycle reads, each within
+# 10 s, without following a redirect: `site <index> <status> <seconds>`, 000 when nothing answered. The names, paths
+# and ports are the core's, each checked against its pattern again here, and passed as single words after `--`.
+SITE_NAME_RE='^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$'
+SITE_PATH_RE='^/[A-Za-z0-9._~/-]{0,255}$'
+MON_SITE_DIR=''
+MON_SITE_PIDS=()
+mon_sites_start() {
+  [ "${#MON_SITE_NAME[@]}" -gt 0 ] && has curl || return 0
+  MON_SITE_DIR=$(mktemp -d 2>/dev/null) || return 0
+  local i n p port scheme
+  for i in "${!MON_SITE_NAME[@]}"; do
+    n=${MON_SITE_NAME[$i]}
+    p=${MON_SITE_PATH[$i]-}
+    port=${MON_SITE_PORT[$i]-}
+    [[ $n =~ $SITE_NAME_RE && $p =~ $SITE_PATH_RE && $port =~ ^[0-9]{1,5}$ ]] || continue
+    case "$p/" in */../* | */./*) continue ;; esac
+    scheme=http
+    if [ "${MON_SITE_TLS[$i]-}" = 1 ]; then scheme=https; fi
+    curl -s -o /dev/null -w '%{http_code} %{time_total}' --max-time 10 --proto =http,https --max-redirs 0 \
+      --resolve "$n:$port:127.0.0.1" -- "$scheme://$n:$port$p" >"$MON_SITE_DIR/$i" 2>/dev/null </dev/null &
+    MON_SITE_PIDS+=("$!")
+  done
+}
+mon_sites_end() {
+  [ -n "$MON_SITE_DIR" ] || return 0
+  if [ "${#MON_SITE_PIDS[@]}" -gt 0 ]; then wait "${MON_SITE_PIDS[@]}" 2>/dev/null; fi
+  local f answer
+  for f in "$MON_SITE_DIR"/*; do
+    answer=$(head -c 64 -- "$f" | tr -cd '0-9. ')
+    say site "${f##*/}" ${answer}
+  done
+  rm -rf -- "$MON_SITE_DIR"
+}
+
 mon_cycle() {
+  mon_sites_start
   mon_health
   mon_services
   mon_journal
   mon_files
   mon_docker_logs
+  mon_sites_end
 }
 
 # ── Updates and the kernel ───────────────────────────────────────────────────────────────────────────────────────────

@@ -19,6 +19,7 @@ import { framedLines } from '#core/servers/frame';
 import { newMarker, runRemote, withSignal } from '#core/servers/remote';
 import { shellQuote } from '#core/util/shell-quote';
 import { pingedBy } from './heartbeat-read';
+import { unixTime } from './unit-state';
 
 // What the backup area (backup.ts) reads from the Server, read-only (deploy Phase 4 plan §3.4): the checks before an
 // install, as root (the dump tool, the socket login by listing the databases, the folders the script and the dumps
@@ -244,12 +245,6 @@ export function backupListScript(marker: string, root: RootPrivilege): string {
 }
 
 const SETTINGS = /^engine=(\S+) database=(\S+) keep=(\d{1,3}) schedule=(.+)$/;
-
-/** systemd's `@<seconds>` as an ISO time; null for anything else (never run, or no next run). */
-function unixTime(value: string): string | null {
-  const seconds = /^@(\d{1,12})$/.exec(value)?.[1];
-  return seconds === undefined ? null : new Date(Number(seconds) * 1000).toISOString();
-}
 
 function dumpOf(name: string, bytes: string, mtime: string): ServerBackupDump | null {
   if (

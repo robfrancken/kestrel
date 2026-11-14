@@ -138,6 +138,7 @@ describe('the monitor service', () => {
         },
       },
       apps: () => Promise.resolve([]),
+      siteChecks: () => Promise.resolve([]),
       projectRoot: (projectId) => {
         const project = store.projects.get(projectId);
         if (!project) throw suiteError('NOT_FOUND', `No Project ${projectId}`);
@@ -473,6 +474,50 @@ describe('the monitor service', () => {
       maxPoints: 100,
     });
     expect(load.series[0]?.points[0]).toMatchObject({ avg: 0.7 });
+  });
+
+  it('asks each site nginx serves with the cycle, lists it, and opens siteDown after 2 checks (WP 16.22)', async () => {
+    remote.next.discovery = discovery({ sites: [{ name: 'shop.example.com', tls: true, port: 443 }] });
+    remote.next.cycle.sites = [{ name: 'shop.example.com', path: '/', status: 503, ms: 40 }];
+    api.watch({ serverId }, WINDOW);
+    await settle();
+    expect(remote.siteChecks.at(-1)).toEqual([
+      { name: 'shop.example.com', path: '/', tls: true, port: 443, expect: null, projectId: null },
+    ]);
+    await checkNow(['cycle']);
+    expect(api.sites({ serverId }).sites).toEqual([
+      expect.objectContaining({
+        name: 'shop.example.com',
+        path: '/',
+        status: 503,
+        ms: 40,
+        p95Ms: 40,
+        state: 'down',
+      }),
+    ]);
+    expect(store.monitorAlerts.liveFor(serverId)).toContainEqual(
+      expect.objectContaining({ ruleId: 'siteDown', subject: 'shop.example.com/', severity: 'high' }),
+    );
+    const series = api.series({
+      serverId,
+      metrics: ['site.status'],
+      from: new Date(Date.now() - 3_600_000).toISOString(),
+      to: new Date(Date.now() + 60_000).toISOString(),
+      maxPoints: 100,
+    });
+    expect(series.series[0]).toMatchObject({ metric: 'site.status', series: 'shop.example.com/' });
+  });
+
+  it('shows a disk-full forecast on a disk row from its hourly use (WP 16.23)', async () => {
+    api.watch({ serverId }, WINDOW);
+    await settle();
+    const rt = internals.runtime(serverId);
+    const now = Math.floor(Date.now() / 3_600_000) * 3600;
+    // 1% a day for 3 days, at 80% now: full in about 20 days.
+    for (let ago = 72; ago >= 1; ago--)
+      rt.store.writeSamples(now - ago * 3600, [{ metric: 'disk.used', series: '/', value: 80 - ago / 24 }]);
+    rt.store.rollup(now);
+    expect(api.get({ serverId }).disks).toEqual([expect.objectContaining({ mount: '/', fullInDays: 20 })]);
   });
 
   it('stores redacted lines, groups errors, and sends lines to a window that follows them', async () => {

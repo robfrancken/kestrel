@@ -4,7 +4,11 @@ import {
   HeartbeatUrlSchema,
   type HeartbeatChangeRequest,
   type ServerHeartbeat,
+  type ServerHeartbeatPing,
 } from '@suite/contracts';
+
+import { formatDateTime } from '#app/shared/dates';
+import type { Translate } from './view';
 
 // The Heartbeats tab's rules (deploy Phase 4 plan §3.5, PR 9): the form as typed, the install request it makes and the
 // URL it sets apart, each read with the contract's own schemas so a bad value is refused on its field before anything
@@ -34,6 +38,25 @@ export const blankHeartbeat = (): HeartbeatDraft => ({
   every: '5',
   after: '',
 });
+
+/**
+ * What a heartbeat's last ping says (2.63.0): it got through or failed, and a failed backup's ping (to `<url>/fail`)
+ * reported the failure or couldn't.
+ */
+export const pingResult = ({
+  ok,
+  fail,
+}: ServerHeartbeatPing): 'ok' | 'failed' | 'reportedFailure' | 'failureFailed' =>
+  fail ? (ok ? 'reportedFailure' : 'failureFailed') : ok ? 'ok' : 'failed';
+
+/** The tab's line for an installed heartbeat: when the Server last pinged and how it went, or that none came yet. */
+export const lastPingLine = (t: Translate, { lastPing }: ServerHeartbeat): string =>
+  lastPing
+    ? t('deploy.server.heartbeats.lastPing', {
+        time: formatDateTime(lastPing.at),
+        result: t(`deploy.server.heartbeats.pingResult.${pingResult(lastPing)}`),
+      })
+    : t('deploy.server.heartbeats.noPing');
 
 /** The form for a heartbeat the Server has: never its URL, which the core keeps to itself. */
 export const draftOfHeartbeat = (heartbeat: ServerHeartbeat): HeartbeatDraft => ({

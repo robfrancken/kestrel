@@ -103,6 +103,7 @@ export function createDeployHeartbeats(deps: DeployHeartbeatsDeps): DeployHeartb
           every: units.get(slug)?.every ?? null,
           after: units.get(slug)?.after ?? null,
           installed: units.has(slug),
+          ...(units.get(slug)?.lastPing === undefined ? {} : { lastPing: units.get(slug)?.lastPing }),
         })),
       };
     },

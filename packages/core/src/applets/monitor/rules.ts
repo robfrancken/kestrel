@@ -9,6 +9,7 @@ import type {
 
 import type { MonitorServerPrefs } from '#core/store/types';
 import { namedList } from '#core/util/names';
+import { SITE_DOWN_CHECKS } from './sites';
 import type { StoredService } from './store';
 
 // Monitor applet design §4.11: the Phase 1 rules, as pure functions of what a check just read. Each condition is a
@@ -42,6 +43,13 @@ export interface RuleFacts {
   hostKeyChanged?: boolean;
   /** Accepted sshd logins from an address not seen in the rule's days, not {brand}'s own. */
   newLogins?: readonly { user: string; address: string }[];
+  /**
+   * Server observability (WP 16.22): each site check's last status, the checks in a row it wasn't answered as
+   * expected, and its p95 response time over the slow rule's window.
+   */
+  sites?: readonly { key: string; status: number; bad: number; p95Ms: number | null }[];
+  /** Server observability (WP 16.23): each mount's days until full, where the forecast is good enough. */
+  forecasts?: readonly { mount: string; days: number }[];
   /**
    * The Server's last reboot, once it ended (§4.9): `notBack` when it didn't come back, `checkFailed` when it came back
    * on another kernel than planned or with watched services not running.
@@ -265,6 +273,48 @@ export function evaluateRules(facts: RuleFacts, rules: MonitorRules, prefs: Moni
       data: { kernel: reboot.kernel, servicesDown: reboot.servicesDown.slice(0, 100) },
     });
   }
+
+  if (check('siteDown', facts.sites !== undefined))
+    for (const site of facts.sites ?? [])
+      if (site.bad >= SITE_DOWN_CHECKS)
+        fire({
+          ruleId: 'siteDown',
+          subject: site.key,
+          severity: 'high',
+          title: `${site.key} is down`,
+          body:
+            site.status === 0
+              ? `It didn’t answer in ${plural(site.bad, 'check')} in a row.`
+              : `It answered ${site.status} in ${plural(site.bad, 'check')} in a row.`,
+          size: 1,
+          data: { status: site.status },
+        });
+
+  if (check('siteSlow', facts.sites !== undefined))
+    for (const site of facts.sites ?? [])
+      if (site.p95Ms !== null && site.p95Ms > rules.siteSlow.p95Ms)
+        fire({
+          ruleId: 'siteSlow',
+          subject: site.key,
+          severity: 'info',
+          title: `${site.key} is slow`,
+          body: `Its p95 response time over ${plural(rules.siteSlow.minutes, 'minute')} is ${(site.p95Ms / 1000).toFixed(1)} s.`,
+          size: 1,
+          data: {},
+        });
+
+  if (check('diskForecast', facts.forecasts !== undefined))
+    for (const { mount, days } of facts.forecasts ?? [])
+      if (days <= rules.diskForecast.days)
+        fire({
+          ruleId: 'diskForecast',
+          subject: mount,
+          severity: days <= rules.diskForecast.warnDays ? 'medium' : 'info',
+          title: `${mount} will be full in about ${plural(days, 'day')}`,
+          body: 'At the rate it filled over the last 7 days.',
+          size: 1,
+          data: { days },
+        });
 
   if (check('newLoginAddress', facts.newLogins !== undefined))
     for (const login of facts.newLogins ?? [])
