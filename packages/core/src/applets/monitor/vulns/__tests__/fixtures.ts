@@ -8,12 +8,15 @@ import {
   type Settings,
 } from '@suite/contracts';
 import { createEgressGate, memoryLedgerSink } from '@suite/egress';
+import Database from 'better-sqlite3';
 import { vi } from 'vitest';
 
 import { createOsvFeeds } from '../feeds';
 import type { ScannedPackage } from '../findings';
 import { createOsvClient } from '../osv/client';
 import { OsvRecordSchema, type OsvRecord } from '../osv/schema';
+import type { TargetStore } from '../service';
+import { createVulnsStore, VULNS_DB_SCHEMA } from '../store';
 
 // OSV's answers recorded from api.osv.dev on 2026-11-14 (packages/core/test/monitor/osv): one querybatch for openssl
 // on Ubuntu 24.04, guzzlehttp/guzzle 7.4.4, axios 1.5.0 and left-pad 1.3.0, and five records. Tests never reach the
@@ -104,3 +107,16 @@ export const json = (body: unknown, init: ResponseInit = {}): Response =>
     headers: { 'content-type': 'application/json' },
     ...init,
   });
+
+/** A target's store in memory: findings and ignores as the core keeps them, and when its inventory was checked. */
+export function memoryTargetStore(): TargetStore & { checked: number[]; close(): void } {
+  const db = new Database(':memory:');
+  db.exec(VULNS_DB_SCHEMA);
+  const checked: number[] = [];
+  return {
+    ...createVulnsStore(db),
+    markChecked: (at) => void checked.push(at),
+    checked,
+    close: () => db.close(),
+  };
+}

@@ -9,8 +9,10 @@ import {
   type MonitorFeed,
   type MonitorFeedsStatus,
   type MonitorIgnore,
+  type MonitorLocation,
   type MonitorPackage,
   type MonitorProjectIgnore,
+  type MonitorScope,
   type MonitorVulnCounts,
   type MonitorVulnDetail,
   type MonitorVulnFinding,
@@ -25,7 +27,7 @@ import type { FeedsCache } from './cache';
 import { groupMatches } from './dedupe';
 import { diffFindings, type StoredFinding } from './diff';
 import { feedOff, osvFeedOn, type OsvFeed, type OsvFeeds } from './feeds';
-import { buildFinding, type FixFacts, type FoundVuln, type ScannedPackage } from './findings';
+import { buildFinding, placeKey, type FixFacts, type FoundVuln, type ScannedPackage } from './findings';
 import { matchRecord } from './match';
 import { dumpOf, type Dumps } from './offline';
 import { fetchRecords, packageFromKey, packageKey, type OsvClient } from './osv/client';
@@ -47,21 +49,40 @@ type Result<M extends keyof Methods> = ResultOf<Methods, M>;
 /** A scan's target: a watched Server, or a Project's lockfiles. */
 export type VulnTarget = { serverId: string } | { projectId: string };
 
+/** A target's store: its findings and ignores, and its last inventory's check (WP 16.10's scans store). */
+export interface TargetStore extends VulnsStore {
+  /** The inventory's public packages were asked about at `at`. */
+  markChecked(at: number): void;
+}
+
 export interface VulnTargets {
-  /** A watched Server's findings; NOT_FOUND otherwise. */
-  server(serverId: string): VulnsStore;
-  servers(): { serverId: string; store: VulnsStore }[];
-  /** A Project's findings; NOT_FOUND for an unknown Project. */
-  project(projectId: string): VulnsStore;
-  projects(): { projectId: string; store: VulnsStore }[];
+  /** A watched Server's store; NOT_FOUND otherwise. */
+  server(serverId: string): TargetStore;
+  servers(): { serverId: string; store: TargetStore }[];
+  /** A Project's store; null before its first scan; NOT_FOUND for an unknown Project. */
+  project(projectId: string): TargetStore | null;
+  /** The Projects scanned here. */
+  projects(): { projectId: string; store: TargetStore }[];
   /** The Project a Server is linked to, whose project file holds the team's ignores. */
   linkedProject(serverId: string): string | null;
+  /** What tells whether a fix is within reach for the target: its pending updates, its Project's lockfiles. */
+  fixFacts(target: VulnTarget): FixFacts;
   /** The project file's `monitor.ignore`; empty without a file or the key. */
   teamIgnores(projectId: string): Promise<MonitorProjectIgnore[]>;
   writeTeamIgnores(
     projectId: string,
     change: (ignores: MonitorProjectIgnore[]) => MonitorProjectIgnore[],
   ): Promise<void>;
+}
+
+/** An inventory row as the scan wrote it (WP 16.10). */
+export interface InventoryRow {
+  ecosystem: string;
+  name: string;
+  version: string;
+  scope: MonitorScope;
+  location: MonitorLocation;
+  private: boolean;
 }
 
 export interface VulnsDeps {
@@ -86,7 +107,18 @@ export interface MatchResult {
   fixedFindings: number;
 }
 
+/** The matching step's outcome on a scan (WP 16.10's record). */
+export interface ScanMatch {
+  counts: MonitorVulnCounts;
+  newFindings: number;
+  fixedFindings: number;
+}
+
 export interface VulnsService {
+  /** The matching step of a scan: the inventory it just wrote, with the target's facts; its checks marked. */
+  matchInventory(target: VulnTarget, items: readonly InventoryRow[], signal: AbortSignal): Promise<ScanMatch>;
+  /** Open findings by package and place (`placeKey`), for the inventory's counts. */
+  findingsByPackage(target: VulnTarget): Promise<Map<string, number>>;
   match(
     target: VulnTarget,
     packages: readonly ScannedPackage[],
@@ -99,6 +131,7 @@ export interface VulnsService {
   get(findingId: string): Promise<MonitorVulnDetail>;
   ignore(params: Params<'monitor.vulns.ignore'>): Promise<void>;
   unignore(findingId: string): Promise<void>;
+  close(): void;
 }
 
 const OSV_STATE = 'osv';
@@ -170,8 +203,12 @@ const isOffset = (value: unknown): value is { o: number } =>
 export function createVulnsService(deps: VulnsDeps): VulnsService {
   const { cache, targets } = deps;
 
-  const storeOf = (target: VulnTarget): VulnsStore =>
-    'serverId' in target ? targets.server(target.serverId) : targets.project(target.projectId);
+  const storeOf = (target: VulnTarget): TargetStore => {
+    if ('serverId' in target) return targets.server(target.serverId);
+    const store = targets.project(target.projectId);
+    if (!store) throw suiteError('NOT_FOUND', `Project ${target.projectId} has no scan yet`);
+    return store;
+  };
   const projectOf = (target: VulnTarget): string | null =>
     'serverId' in target ? targets.linkedProject(target.serverId) : target.projectId;
 
@@ -286,7 +323,34 @@ export function createVulnsService(deps: VulnsDeps): VulnsService {
     throw suiteError('NOT_FOUND', `No finding ${findingId}`);
   }
 
-  return {
+  const service: VulnsService = {
+    async matchInventory(target, items, signal) {
+      const packages = items.map((item) => ({
+        package: { ecosystem: item.ecosystem, name: item.name, version: item.version },
+        scope: item.scope,
+        location: item.location,
+        private: item.private,
+      }));
+      const result = await service.match(target, packages, targets.fixFacts(target), signal);
+      if (result.matched) storeOf(target).markChecked(deps.now());
+      return { counts: result.counts, newFindings: result.added.length, fixedFindings: result.fixedFindings };
+    },
+
+    async findingsByPackage(target) {
+      const store =
+        'serverId' in target ? targets.server(target.serverId) : targets.project(target.projectId);
+      const counts = new Map<string, number>();
+      if (!store) return counts;
+      for (const finding of await viewsOf(store, projectOf(target)))
+        if (finding.status === 'open') {
+          const key = placeKey(finding.package, finding.location);
+          counts.set(key, (counts.get(key) ?? 0) + 1);
+        }
+      return counts;
+    },
+
+    close: () => cache.close(),
+
     async match(target, packages, facts, signal) {
       const store = storeOf(target);
       const feed = osvFeedOn(deps.settings());
@@ -371,7 +435,10 @@ export function createVulnsService(deps: VulnsDeps): VulnsService {
         serverId !== undefined
           ? [{ store: targets.server(serverId), projectId: targets.linkedProject(serverId) }]
           : projectId !== undefined
-            ? [{ store: targets.project(projectId), projectId }]
+            ? (() => {
+                const store = targets.project(projectId);
+                return store ? [{ store, projectId }] : [];
+              })()
             : [
                 ...targets
                   .servers()
@@ -448,4 +515,5 @@ export function createVulnsService(deps: VulnsDeps): VulnsService {
         await targets.writeTeamIgnores(projectId, (ignores) => ignores.filter((entry) => !matches(entry)));
     },
   };
+  return service;
 }

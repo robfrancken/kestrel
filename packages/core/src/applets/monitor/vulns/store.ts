@@ -1,15 +1,12 @@
-import path from 'node:path';
-
-import { MonitorVulnDetailSchema, suiteError } from '@suite/contracts';
+import { MonitorVulnDetailSchema } from '@suite/contracts';
 import type Database from 'better-sqlite3';
 
-import { openPrivateDatabase } from '#core/store/sqlite/database';
 import type { StoredFinding } from './diff';
 
-// Monitor applet design §4.12: a target's vulnerability findings and its local ignores. A watched Server's live in its
-// monitor.db (store/index.ts adds them), so Delete local data removes them with the rest; a Project's in
-// <dataDir>/monitor/projects/<projectId>/vulns.db. A local ignore is by vulnerability and package, so it holds when the
-// package moves to another vulnerable version. Rows are bound as parameters, and a finding is parsed again when read.
+// Monitor applet design §4.12: a target's vulnerability findings and its local ignores, beside its scans and inventory:
+// a watched Server's in its monitor.db, so Delete local data removes them with the rest, and a Project's in its
+// scans.db (store/index.ts). A local ignore is by vulnerability and package, so it holds when the package moves to
+// another vulnerable version. Rows are bound as parameters, and a finding is parsed again when read.
 
 export const VULNS_DB_SCHEMA = `
 CREATE TABLE IF NOT EXISTS vuln_findings (
@@ -111,19 +108,4 @@ export function createVulnsStore(db: Database.Database): VulnsStore {
       db.prepare('DELETE FROM vuln_ignores WHERE primary_id = ? AND package = ?').run(primaryId, pkg);
     },
   };
-}
-
-/** A Project id as a folder name: ids are UUIDs, so anything else is refused before it reaches a path. */
-const PROJECT_ID = /^[A-Za-z0-9_-]{1,64}$/;
-
-export function projectVulnsPath(dataDir: string, projectId: string): string {
-  if (!PROJECT_ID.test(projectId)) throw suiteError('INVALID_INPUT', 'Not a Project id');
-  return path.join(dataDir, 'monitor', 'projects', projectId, 'vulns.db');
-}
-
-export function openProjectVulnsStore(dataDir: string, projectId: string): VulnsStore & { close(): void } {
-  const db = openPrivateDatabase(projectVulnsPath(dataDir, projectId), (opened) =>
-    opened.exec(VULNS_DB_SCHEMA),
-  );
-  return { ...createVulnsStore(db), close: () => db.close() };
 }

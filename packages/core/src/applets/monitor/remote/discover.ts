@@ -271,6 +271,10 @@ export function discoveryRead(discovery: Discovery, login: LoginRead, check: Roo
   return {
     sources,
     knownUnits: discovery.units,
-    releases: discovery.apps.map((app) => ({ appPath: app.path, release: app.liveRelease })),
+    releases: discovery.apps.map((app) => ({
+      appPath: app.path,
+      livePath: app.livePath,
+      release: app.liveRelease,
+    })),
   };
 }

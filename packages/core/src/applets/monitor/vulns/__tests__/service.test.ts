@@ -18,8 +18,7 @@ import type { Dumps } from '../offline';
 import { packageKey, type OsvClient, type OsvHit } from '../osv/client';
 import type { OsvRecord } from '../osv/schema';
 import { createVulnsService, type VulnsService } from '../service';
-import { openProjectVulnsStore, type VulnsStore } from '../store';
-import { COMPOSER_FILE, GUZZLE, OPENSSL, pkg, recorded, scanned } from './fixtures';
+import { COMPOSER_FILE, GUZZLE, memoryTargetStore, OPENSSL, pkg, recorded, scanned } from './fixtures';
 
 // Monitor applet design §4.6 and §4.15: the pipeline after the inventory, on real stores and a real cache, with OSV
 // answering from recordings. Only public packages are asked about, and only while the data is on; cached answers are
@@ -36,7 +35,7 @@ describe('the vulnerability service', () => {
   let now = 0;
   let settings: Settings;
   let cache: FeedsCache;
-  let stores: Map<string, VulnsStore & { close(): void }>;
+  let stores: Map<string, ReturnType<typeof memoryTargetStore>>;
   let hits: Map<string, OsvHit[]>;
   let asked: MonitorPackage[][];
   let fetched: string[];
@@ -61,7 +60,7 @@ describe('the vulnerability service', () => {
   const store = (id: string) => {
     let found = stores.get(id);
     if (!found) {
-      found = openProjectVulnsStore(dir, id);
+      found = memoryTargetStore();
       stores.set(id, found);
     }
     return found;
@@ -115,6 +114,7 @@ describe('the vulnerability service', () => {
         project: (id) => store(id),
         projects: () => [{ projectId: PROJECT, store: store(PROJECT) }],
         linkedProject: (serverId) => (serverId === SERVER ? PROJECT : null),
+        fixFacts: (target) => ('serverId' in target ? facts : {}),
         teamIgnores: () => Promise.resolve(team),
         writeTeamIgnores: (_projectId, change) => {
           team = change(team);
@@ -169,6 +169,30 @@ describe('the vulnerability service', () => {
     await service.match({ serverId: SERVER }, [scanned(GUZZLE, 'backend', COMPOSER_FILE)], {}, signal);
     await service.match({ serverId: LONE }, [scanned(OPENSSL)], facts, signal);
     expect(asked).toEqual([[GUZZLE], [GUZZLE, OPENSSL]]);
+  });
+
+  it('matches a scan’s inventory with the target’s facts, and marks its packages checked', async () => {
+    const items = server.map((p) => ({
+      ...p.package,
+      scope: p.scope,
+      location: p.location,
+      private: p.private,
+    }));
+    expect(await service.matchInventory({ serverId: SERVER }, items, signal)).toEqual({
+      counts: { critical: 0, high: 1, medium: 1, low: 1, unknown: 0 },
+      newFindings: 3,
+      fixedFindings: 0,
+    });
+    expect(stores.get(SERVER)!.checked).toEqual([now]);
+    expect((await service.list({ serverId: SERVER, scope: 'os' })).findings[0]).toMatchObject({
+      fixRoute: 'applyUpdates',
+    });
+    const byPlace = await service.findingsByPackage({ serverId: SERVER });
+    expect([...byPlace.values()].sort()).toEqual([1, 2]);
+    // Off, nothing is matched and nothing marked.
+    settings = defaultSettings();
+    await service.matchInventory({ serverId: SERVER }, items, signal);
+    expect(stores.get(SERVER)!.checked).toEqual([now]);
   });
 
   it('uses cached answers for 24 hours, and fetches a record again only when OSV changed it', async () => {

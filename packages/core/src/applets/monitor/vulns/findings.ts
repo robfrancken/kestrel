@@ -46,6 +46,20 @@ export type FoundVuln = Omit<MonitorVulnDetail, 'status' | 'ignore' | 'firstSeen
 
 export const projectKey = (ecosystem: string, name: string): string => JSON.stringify([ecosystem, name]);
 
+/** A package in one place: the inventory's row and its findings meet on it (WP 16.10's list counts them). */
+export function placeKey(pkg: MonitorPackage, location: MonitorLocation): string {
+  const where =
+    location.kind === 'os'
+      ? ['os']
+      : [
+          location.kind,
+          location.kind === 'release' ? location.app : location.projectId,
+          location.file,
+          location.dev,
+        ];
+  return JSON.stringify([pkg.ecosystem, pkg.name, pkg.version, ...where]);
+}
+
 /** Stable across scans for the same vulnerability, package, version and place. */
 export function findingIdOf(
   primaryId: string,

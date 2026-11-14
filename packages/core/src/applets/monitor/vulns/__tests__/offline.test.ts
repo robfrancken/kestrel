@@ -9,8 +9,7 @@ import yazl from 'yazl';
 import { openFeedsCache, type FeedsCache } from '../cache';
 import { createDumps, dumpOf, type Dumps } from '../offline';
 import { createVulnsService } from '../service';
-import { openProjectVulnsStore } from '../store';
-import { built, COMPOSER_FILE, GUZZLE, pkg, recorded, scanned } from './fixtures';
+import { built, COMPOSER_FILE, GUZZLE, memoryTargetStore, pkg, recorded, scanned } from './fixtures';
 
 // Offline mode (monitor applet design §4.6, D9): OSV's dump for an ecosystem, downloaded at most daily and indexed by
 // the packages its records name; matching reads the records named and decides from their ranges here. The dump is a
@@ -106,7 +105,7 @@ describe('offline mode', () => {
   });
 
   it('matches by the records’ own ranges, under the dumps’ rule, and asks the API nothing', async () => {
-    const store = openProjectVulnsStore(dir, 's1');
+    const store = memoryTargetStore();
     const runs: string[] = [];
     const service = createVulnsService({
       feeds: {
@@ -131,6 +130,7 @@ describe('offline mode', () => {
         project: () => store,
         projects: () => [],
         linkedProject: () => null,
+        fixFacts: () => ({}),
         teamIgnores: () => Promise.resolve([]),
         writeTeamIgnores: () => Promise.resolve(),
       },

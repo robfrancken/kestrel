@@ -1,5 +1,5 @@
 import { defineHandlers } from '#core/server/handlers';
-import { vulnsService } from '../vulns/instance';
+import { vulnsService } from '../instance';
 
 // Monitor applet design §4.6 and §4.15 (WP 16.11): the data feeds and the vulnerability findings. A refresh is
 // EGRESS_DENIED while its feed's setting is off, and nothing connects; end-of-life data is WP 16.12's.
