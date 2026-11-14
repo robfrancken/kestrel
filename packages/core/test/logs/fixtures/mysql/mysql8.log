@@ -1,0 +1,4 @@
+2026-11-14T10:00:00.123456Z 0 [System] [MY-010116] [Server] /usr/sbin/mysqld (mysqld 8.4.3) starting as process 1
+2026-11-14T10:00:01.000000Z 0 [Warning] [MY-013360] [Server] Plugin mysql_native_password reported: ''mysql_native_password' is deprecated and will be removed in a future release.'
+2026-11-14T10:00:02.000000Z 0 [System] [MY-010931] [Server] /usr/sbin/mysqld: ready for connections. Version: '8.4.3'  socket: '/var/run/mysqld/mysqld.sock'  port: 3306  MySQL Community Server - GPL.
+2026-11-14T10:00:03.000000Z 14 [Error] [MY-010584] [Repl] Replica SQL for channel '': Worker 1 failed executing transaction 'ANONYMOUS' at source log binlog.000042, end_log_pos 1234; Error 'Duplicate entry for key PRIMARY' on query. Default database: 'shop'. Query: 'INSERT INTO users (id, email, password) VALUES (7, 'ada@example.com', 'hunter2-hunter2')', Error_code: MY-001062
