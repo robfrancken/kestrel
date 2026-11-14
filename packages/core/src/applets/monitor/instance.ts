@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { brand } from '@suite/brand';
 import { formatDeepLink } from '@suite/contracts';
@@ -9,6 +10,7 @@ import { createEolFeed, readEol } from '#core/eol';
 import { logPipeline } from '#core/logs';
 import { runtimeInternals } from '#core/runtime/internals';
 import { onLifecycle } from '#core/runtime/lifecycle';
+import { serverChanges } from '#core/servers/changes';
 import { resolveServerApps } from '#core/servers/server-apps';
 import type { CoreServices } from '#core/services';
 import { monitorApi, type MonitorApi } from './api';
@@ -76,6 +78,8 @@ export function monitorService(core: CoreServices): MonitorApi {
     random: Math.random,
     yieldTo: () => new Promise((resolve) => setImmediate(resolve)),
     background,
+    changes: () => serverChanges(core),
+    sleep: (ms, signal) => delay(ms, undefined, { signal }),
   });
   vulns = createVulnsFor(core, service);
   const api = monitorApi(service);

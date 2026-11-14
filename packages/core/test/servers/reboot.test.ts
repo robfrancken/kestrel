@@ -94,7 +94,8 @@ describe('waiting for a reboot', () => {
   it('says it was cancelled when the shutdown is no longer scheduled within its minute', async () => {
     const r = run((t) => up(OLD, '6.8.0-49-generic', undefined, t < 20_000));
     expect(await r.result).toEqual({ state: 'cancelled', kernel: null, servicesDown: [] });
-    expect(r.states).toEqual(['goingDown']);
+    // It never went down: within its minute it stays scheduled.
+    expect(r.states).toEqual([]);
   });
 
   it('says the check failed for another kernel, or a watched service still down once things settle', async () => {

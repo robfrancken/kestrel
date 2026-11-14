@@ -3,20 +3,21 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { REBOOT_ARGV } from '#core/applets/deploy/changes/script';
 import { serverChanges } from '#core/servers/changes';
-import { readBoot, waitForReboot, type BootRead } from '#core/servers/reboot';
 import type { OriginPort } from '#core/services';
-import { asRoot, STATE, vmCore, vms, vmSession, type Vm, type VmCore } from './vm';
+import { asRoot, eventually, STATE, vmCore, vms, type Vm, type VmCore } from './vm';
 
-// A server's upkeep on real Ubuntu 24.04 and 26.04 VMs (monitor applet design §4.9 and §6, MON-32–MON-34; WP 16.18;
-// test/vm/README.md), through deploy's engine as the monitor applet reaches it (servers/changes.ts). Run through
-// `pnpm test:vm` only. Each VM, in order:
+// A server's upkeep on real Ubuntu 24.04 and 26.04 VMs (monitor applet design §4.9 and §6, MON-32–MON-34; WPs 16.18
+// and 16.19; test/vm/README.md), through deploy's engine as the monitor applet reaches it (servers/changes.ts), then
+// through the monitor's own methods. Run through `pnpm test:vm` only. Each VM, in order:
 //
 // 1. Updates from a local apt repository: the plan pins the version its simulation found and installs exactly that,
 //    keeping a hand-edited config file; a newer version published after the plan stops the job (`changedSincePlan`);
 //    an update that would remove a package is refused (`updatesWouldRemove`).
 // 2. A restart of a running service; never sshd's (`unitNotRestartable`).
-// 3. A reboot a minute out: while it is scheduled every other change refuses `serverLocked`; it can be cancelled; once
-//    applied again the Server goes down and comes back with the kernel the plan named, and its services running.
+// 3. Through the monitor: a pending update planned and installed, then gone from its pending list.
+// 4. Through the monitor: a reboot a minute out. While it is scheduled the server is locked (`serverLocked`); it can be
+//    cancelled; applied again, monitor.reboot.changed follows it down and back to `done`, with the kernel the plan
+//    named and its services running, and no rebootFailed alert.
 
 const MINUTE = 60_000;
 const REPO = '/srv/vm-upkeep';
@@ -167,69 +168,94 @@ describe.skipIf(STATE === '')('a server’s upkeep on the VMs', () => {
       5 * MINUTE,
     );
 
+    // WP 16.19: the monitor applet's side, through its own methods.
     it(
-      'reboots a minute out, holds the server until then, can be cancelled, and comes back as planned',
+      'through the monitor: plans the pending update, installs it, and reads the updates again so it is gone',
       async () => {
-        const changes = serverChanges(lab.core.services);
-        const planReboot = () => changes.plan(serverId, { area: 'reboot' }, origin);
-        const first = await planReboot();
-        expect(first.changeSet.operations).toEqual([expect.objectContaining({ argv: [...REBOOT_ARGV] })]);
-        const { job } = await apply(first.changeSet.changeSetId, first.changeSet.hash);
-        expect(job).toMatchObject({ state: 'succeeded', action: 'reboot' });
-        expect(await asRoot(vm(), 'grep -x MODE=reboot /run/systemd/shutdown/scheduled')).toBe(
-          'MODE=reboot\n',
-        );
-
-        // While the reboot is scheduled, the server is locked.
-        const locked = await lab.change(serverId, { area: 'restart', units: ['cron.service'] });
-        expect(locked.job).toMatchObject({ state: 'failed', error: { data: { reason: 'serverLocked' } } });
-
-        await changes.cancelReboot(serverId, origin);
-        expect(await asRoot(vm(), 'test -e /run/systemd/shutdown/scheduled && echo yes || echo no')).toBe(
-          'no\n',
-        );
-        await expect(changes.cancelReboot(serverId, origin)).rejects.toMatchObject({
-          data: { reason: 'noRebootScheduled' },
-        });
-
-        const second = await planReboot();
-        const kernel = second.detail.area === 'reboot' ? second.detail.kernel : null;
-        const { job: rebooting } = await apply(second.changeSet.changeSetId, second.changeSet.hash);
-        expect(rebooting.state).toBe('succeeded');
-        const states: string[] = [];
-        const result = await waitForReboot(
-          {
-            read: async (): Promise<BootRead | null> => {
-              try {
-                const session = await vmSession(vm(), 'root');
-                try {
-                  return await readBoot(session, ['cron.service', 'ssh.service']);
-                } finally {
-                  await session.close();
-                }
-              } catch {
-                return null;
-              }
-            },
-            sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-            now: () => Date.now(),
-            onState: (state) => states.push(state),
-          },
-          { at: Date.now() + MINUTE, kernel, units: ['cron.service', 'ssh.service'] },
-        );
-        expect(result).toEqual({ state: 'done', kernel, servicesDown: [] });
-        expect(states).toEqual(['goingDown', 'returning', 'verifying']);
+        await lab.client.monitor.servers.watch({ serverId });
+        await asRoot(vm(), [publish(PKG, '1.5'), 'apt-get update -q >/dev/null'].join('\n'));
+        const pending = async () =>
+          (await lab.client.monitor.updates.get({ serverId })).pending.some((update) => update.name === PKG);
+        await lab.client.monitor.servers.check({ serverId, checks: ['updates'] });
+        expect(await eventually(pending, MINUTE)).toBe(true);
+        const plan = await lab.client.monitor.updates.plan({ serverId, packages: [PKG] });
+        expect(plan.detail).toMatchObject({ area: 'updates', packages: [{ name: PKG, to: '1.5' }] });
+        const { jobId } = await lab.client.monitor.updates.apply({ planId: plan.planId, hash: plan.hash });
+        expect(await ended(jobId)).toMatchObject({ state: 'succeeded', action: 'install' });
+        expect(await installed(PKG)).toBe('1.5');
+        expect(await eventually(async () => !(await pending()), 2 * MINUTE)).toBe(true);
       },
-      20 * MINUTE,
+      10 * MINUTE,
     );
 
-    /** Applies the change set by its hash and waits for its job to end, heard through the seam. */
-    async function apply(changeSetId: string, hash: string) {
-      const { jobId } = await lab.client.deploy.changes.apply({ changeSetId, hash });
-      const job = await new Promise<ServerJob>((resolve) => {
+    it(
+      'through the monitor: a reboot a minute out holds the server, can be cancelled, and comes back as planned',
+      async () => {
+        const states: string[] = [];
+        const off = lab.client.on('monitor.reboot.changed', ({ reboot }) => {
+          if (reboot.serverId === serverId) states.push(reboot.state);
+        });
+        try {
+          const first = await lab.client.monitor.reboot.plan({ serverId });
+          expect(first.operations).toEqual([expect.objectContaining({ argv: [...REBOOT_ARGV] })]);
+          const { jobId } = await lab.client.monitor.reboot.apply({ planId: first.planId, hash: first.hash });
+          expect(await ended(jobId)).toMatchObject({ state: 'succeeded', action: 'reboot' });
+          expect(await asRoot(vm(), 'grep -x MODE=reboot /run/systemd/shutdown/scheduled')).toBe(
+            'MODE=reboot\n',
+          );
+          // While it is scheduled, the server is locked: the monitor plans nothing else, and deploy's jobs refuse.
+          await expect(lab.client.monitor.updates.plan({ serverId, packages: [PKG] })).rejects.toMatchObject({
+            data: { reason: 'serverLocked' },
+          });
+          const locked = await lab.change(serverId, { area: 'restart', units: ['cron.service'] });
+          expect(locked.job).toMatchObject({ state: 'failed', error: { data: { reason: 'serverLocked' } } });
+
+          await lab.client.monitor.reboot.cancel({ serverId });
+          expect(await lab.client.monitor.reboot.get({ serverId })).toMatchObject({ state: 'cancelled' });
+          expect(await asRoot(vm(), 'test -e /run/systemd/shutdown/scheduled && echo yes || echo no')).toBe(
+            'no\n',
+          );
+          await expect(lab.client.monitor.reboot.cancel({ serverId })).rejects.toMatchObject({
+            data: { reason: 'noRebootScheduled' },
+          });
+
+          states.length = 0;
+          const second = await lab.client.monitor.reboot.plan({ serverId });
+          const kernel = second.detail.area === 'reboot' ? second.detail.kernel : null;
+          await lab.client.monitor.reboot.apply({ planId: second.planId, hash: second.hash });
+          expect(
+            await eventually(
+              () => Promise.resolve(states.includes('done') || states.includes('checkFailed')),
+              16 * MINUTE,
+            ),
+          ).toBe(true);
+          expect(states).toEqual(['scheduled', 'goingDown', 'returning', 'verifying', 'done']);
+          expect(await lab.client.monitor.reboot.get({ serverId })).toMatchObject({
+            state: 'done',
+            kernel,
+            servicesDown: [],
+          });
+          expect((await lab.client.monitor.alerts.list({ serverId })).alerts).not.toContainEqual(
+            expect.objectContaining({ ruleId: 'rebootFailed' }),
+          );
+        } finally {
+          off();
+        }
+      },
+      25 * MINUTE,
+    );
+
+    /** The job once it has ended, heard through the seam. */
+    function ended(jobId: string): Promise<ServerJob> {
+      return new Promise((resolve) => {
         serverChanges(lab.core.services).onJobEnd(jobId, resolve);
       });
-      return { job };
+    }
+
+    /** Applies the change set by its hash and waits for its job to end. */
+    async function apply(changeSetId: string, hash: string) {
+      const { jobId } = await lab.client.deploy.changes.apply({ changeSetId, hash });
+      return { job: await ended(jobId) };
     }
   });
 });
