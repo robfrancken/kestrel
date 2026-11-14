@@ -692,6 +692,19 @@ export function createGitLabApi(accounts: AccountsApi): HostingApi {
       );
     },
 
+    // 2.74.0 (review Phase 3 plan §3.5): a Developer or above, as `members/all` counts inherited access too.
+    async canWrite(accountId, repo, login, signal) {
+      if (!/^[A-Za-z0-9_.-]{1,255}$/.test(login)) return false;
+      const project = await base(accountId, repo, signal);
+      const users = list(await get(accountId, '/users', { username: login }, signal));
+      const userId = int(obj(users[0])?.['id']);
+      if (userId === null) return false;
+      const member = obj(
+        await orNone(() => get(accountId, `${project}/members/all/${userId}`, undefined, signal)),
+      );
+      return (int(member?.['access_level']) ?? 0) >= DEVELOPER;
+    },
+
     async reviews(accountId, repo, number, signal) {
       const path = await mrPath(accountId, repo, number, signal);
       const project = await base(accountId, repo, signal);

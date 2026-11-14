@@ -197,6 +197,17 @@ describe('signOffText', () => {
     }
   });
 
+  // Review Phase 3 plan §3.5 (2.74.0): an image is named by its reference and the digest's first 12 hex.
+  it('names an image target and the commit it was built from', () => {
+    const digest = `sha256:${'ab12cd34ef56'}${'0'.repeat(52)}`;
+    const posted = text(
+      session({ target: { kind: 'image', reference: 'ghcr.io/acme/shop', digest, siteId: null } }),
+    );
+    expect(posted.comment.body).toContain(
+      'Tested by @ana on macOS 26 · Safari, on the image ghcr.io/acme/shop@sha256:ab12cd34ef56… built from 3f2a1c0',
+    );
+  });
+
   it('posts a commit status signed in with a token, and nothing for Comment only', () => {
     const token = { login: 'ana', auth: 'token' as const };
     expect(text(session(), { account: token }).record).toEqual({

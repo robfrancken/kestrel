@@ -195,6 +195,8 @@ export function createRetest(deps: ReviewDeps, sessions: Sessions): Retest {
         baseRef: pull.baseRef,
         testedSha: pull.headSha,
         headSha: pull.headSha,
+        // An image was built from the old head (2.74.0, review Phase 3 plan §3.5): the new head's is offered instead.
+        ...(current.target.kind === 'image' ? { target: { kind: 'none' as const } } : {}),
         checklist: listed.checklist,
         steps,
         leftOut: listed.leftOut,

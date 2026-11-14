@@ -85,6 +85,13 @@ describe('image sites in the mock', () => {
     expect(second.plan.warnings).toContain('replacesDigest');
     expect(second.run.siteId).toBe(first.run.siteId);
     expect((await core.sites.get({ siteId: first.run.siteId })).image?.digest).toBe(digest('b'));
+    // The image site is never taken for the main site, which a third run still goes beside.
+    const third = await core.sites.images.plan({
+      projectId: SHOP_PROJECT,
+      reference: 'ghcr.io/acme/shop',
+      digest: digest('c'),
+    });
+    expect(third.site.url).toMatch(/^http:\/\/image-c{12}\.shop\.localhost/);
   });
 
   it('fails at the step a fail-<step> image names, and refuses a plan it never made', async () => {

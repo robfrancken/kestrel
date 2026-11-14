@@ -54,7 +54,9 @@
       "copyRules": "The ruleset couldn’t be copied",
       "deploy": "The deploy couldn’t be opened",
       "updateHead": "The session couldn’t be updated to the new head",
-      "runBase": "Couldn't run the base branch"
+      "runBase": "Couldn't run the base branch",
+      "runImage": "Couldn’t open Run image",
+      "copyWorkflow": "Couldn’t copy the workflow"
     },
     "toast": {
       "copied": "Copied the address",
@@ -1035,6 +1037,32 @@
       "error": {
         "preview": "Couldn’t prepare the suggestion request",
         "answer": "The AI didn’t answer"
+      }
+    },
+    "image": {
+      "run": "Run image",
+      "runHint": "The image CI built from this commit, in {applet.sites}",
+      "target": "Testing the image",
+      "builtBy": "Built by {login} from {sha}",
+      "notRunning": "{applet.sites} hasn’t run it yet.",
+      "runAgain": "Run image…",
+      "problem": {
+        "notBuilt": "No image for {sha} yet: CI hasn’t built it.",
+        "unreadable": "CI’s image status for {sha} doesn’t name an image by its digest, so none is offered.",
+        "registryNotAllowed": "CI’s image for {sha} comes from another registry than the code host’s, so it isn’t offered.",
+        "builderNotTrusted": "CI’s image for {sha} was recorded by someone who can’t write to the repository, so it isn’t offered."
+      },
+      "workflow": {
+        "open": "Set up images in CI…",
+        "title": "Build an image for each pull request",
+        "intro": {
+          "github": "Add this workflow to the repository: it builds each pull request’s head, pushes the image to ghcr.io and records it on the commit, so Run image can offer it. {brand} never commits it.",
+          "gitlab": "Add this job to the project’s .gitlab-ci.yml: it builds each merge request’s head, pushes the image to the project’s registry and records it on the commit, so Run image can offer it. {brand} never commits it."
+        },
+        "textLabel": "The workflow",
+        "copy": "Copy",
+        "copied": "Copied the workflow",
+        "close": "Close"
       }
     }
   },

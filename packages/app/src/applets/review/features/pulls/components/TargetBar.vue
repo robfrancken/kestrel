@@ -17,9 +17,12 @@ import { useI18n } from 'vue-i18n';
 import { targetAction } from '../composables/model';
 import { opensInWindow } from '../composables/window';
 import { useReviewStore } from '../stores/review';
+import { useImageSiteStore } from '../stores/image-site';
 import { useSessionStore } from '../stores/session';
 import { useBranchSiteStore } from '../stores/site';
 import { useReviewWindowStore } from '../stores/window';
+import ImageTarget from './ImageTarget.vue';
+import ImageWorkflowDialog from './ImageWorkflowDialog.vue';
 import SiteTarget from './SiteTarget.vue';
 
 // The target card (review design §4.1; UI design pass v2, boards AirSession and AirRunLocal): "Testing on", where the
@@ -32,13 +35,23 @@ import SiteTarget from './SiteTarget.vue';
 // for a target main opens or a branch site that serves, while the session has no window open. §3.6 (WP 14.16): on a
 // serving branch site, Open as… lists the site's test users (personas) and opens a window signed in as one, and
 // Compare with base runs the base branch as its own site (sites' Run branch dialog), then opens both side by side,
-// signed in as the picked window's persona.
+// signed in as the picked window's persona. §3.5 (WP 14.19): Run image, the image CI built from the tested commit, as
+// a pick card (first for a designer's link), or why there is none; the image as the target (ImageTarget); and Set up
+// images in CI…, the workflow to copy.
 const props = defineProps<{ session: ReviewSession }>();
 const { t } = useI18n();
 const store = useReviewStore();
 const sessions = useSessionStore();
 const sites = useBranchSiteStore();
+const images = useImageSiteStore();
 const windows = useReviewWindowStore();
+const workflowOpen = shallowRef(false);
+/** Why there is no image to run, for the tested commit: only once sites can run one. */
+const imageNote = computed(() => {
+  const answer = images.answer;
+  if (!store.hasCommand('sites.runImage') || answer === null || answer.problem === null) return null;
+  return t(`review.image.problem.${answer.problem}`, { sha: answer.sha.slice(0, 7) });
+});
 
 const editing = shallowRef(false);
 const draft = shallowRef('');
@@ -118,7 +131,7 @@ function onKeydown(event: KeyboardEvent): void {
       {{ t('review.target.heading') }}
     </h3>
     <Globe
-      v-if="!choosing && session.target.kind !== 'site'"
+      v-if="!choosing && session.target.kind !== 'site' && session.target.kind !== 'image'"
       class="text-text-3 size-3.5 shrink-0"
       aria-hidden="true"
     />
@@ -195,6 +208,13 @@ function onKeydown(event: KeyboardEvent): void {
       :read-only="readOnly"
       @change="edit"
     />
+    <ImageTarget
+      v-else-if="session.target.kind === 'image'"
+      :session="session"
+      :target="session.target"
+      :read-only="readOnly"
+      @change="sessions.setTarget({ kind: 'none' })"
+    />
     <div v-else class="grid w-full gap-3 sm:grid-cols-2">
       <template v-if="!readOnly">
         <button
@@ -222,6 +242,18 @@ function onKeydown(event: KeyboardEvent): void {
             <span class="text-text-3 text-xs">{{ openProjectTip }}</span>
           </span>
         </button>
+        <button
+          v-if="images.canRun()"
+          type="button"
+          :class="[PICK, images.preferred ? 'order-first' : '']"
+          data-testid="review.target.runImage"
+          @click="images.runImage()"
+        >
+          <span class="grid min-w-0 gap-0.5">
+            <span class="text-text text-sm font-medium">{{ t('review.image.run') }}</span>
+            <span class="text-text-3 text-xs">{{ t('review.image.runHint') }}</span>
+          </span>
+        </button>
         <button type="button" :class="PICK" data-testid="review.target.url" @click="edit">
           <span class="grid min-w-0 gap-0.5">
             <span class="text-text text-sm font-medium">{{ t('review.target.testAtUrl') }}</span>
@@ -230,6 +262,18 @@ function onKeydown(event: KeyboardEvent): void {
         </button>
       </template>
     </div>
+    <p v-if="choosing && !readOnly && store.hasCommand('sites.runImage')" class="text-text-3 w-full text-xs">
+      <span v-if="imageNote" data-testid="review.target.imageNote">{{ imageNote }}</span>
+      <button
+        type="button"
+        class="text-text-2 hover:text-text ml-1 underline-offset-2 hover:underline"
+        data-testid="review.image.workflow.open"
+        @click="workflowOpen = true"
+      >
+        {{ t('review.image.workflow.open') }}
+      </button>
+    </p>
+    <ImageWorkflowDialog v-model:open="workflowOpen" />
     <CommonButton
       v-if="canOpenWindow"
       variant="outline"

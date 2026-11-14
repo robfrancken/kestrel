@@ -22,7 +22,8 @@
       "tinker": "Tinker in the site",
       "showBranchRuns": "Show the branch site’s runs on the timeline",
       "openRequest": "Open a recorded request",
-      "compareEnvironment": "Compare a site with its server"
+      "compareEnvironment": "Compare a site with its server",
+      "runImage": "Run an image"
     },
     "whyNot": {
       "noSite": "Pick a site first",
@@ -39,7 +40,8 @@
       "openRequest": "the recorded request, in its site’s Requests tab",
       "compareEnvironment": "a comparison of the site with this environment’s server",
       "siteNotFound": "Site not found",
-      "siteNotFoundHint": "The link names a site that isn’t in its project’s environment on this computer. It may have been removed."
+      "siteNotFoundHint": "The link names a site that isn’t in its project’s environment on this computer. It may have been removed.",
+      "runImage": "Run the image {reference}"
     },
     "settings": {
       "title": "{applet.sites}",
@@ -1454,6 +1456,57 @@
       "lerd": "Lerd",
       "ddev": "DDEV",
       "sail": "Sail"
+    },
+    "image": {
+      "title": "Run image {name}",
+      "description": "A pull request’s image, built by its CI and pulled by its digest. It runs in your container runtime, reachable on this computer only. Nothing runs until you press Run image.",
+      "planning": "Reading what the run would do…",
+      "changed": "The plan changed since you read it, so nothing ran. This is the plan now: read it, then run it again.",
+      "image": "Image",
+      "registry": "Pulled from",
+      "runtime": "Runs in",
+      "port": "Port",
+      "portValue": "{port}, on this computer only",
+      "health": "Ready when",
+      "healthPort": "Its port answers",
+      "url": "Address",
+      "env": "What goes into the container",
+      "runtimes": {
+        "docker": "Docker",
+        "podman": "Podman"
+      },
+      "warning": {
+        "secretsWithheld": "No secret goes into the container: only the values above. Your .env and your files stay out.",
+        "replacesDigest": "It replaces the image this site runs now ({digest}), and that image’s data.",
+        "noHealthPath": "The project file names no health path, so the run waits for the port to answer."
+      },
+      "step": {
+        "pull": "Pull the image by its digest",
+        "start": "Start the container",
+        "health": "Wait until it answers"
+      },
+      "state": {
+        "waiting": "Waiting",
+        "running": "Running",
+        "done": "Done",
+        "failed": "Failed"
+      },
+      "outcome": {
+        "ok": "The image runs at {url}.",
+        "failed": "The run stopped, and nothing of it answers.",
+        "cancelled": "The run was cancelled."
+      },
+      "run": "Run image",
+      "cancel": "Cancel run",
+      "close": "Close",
+      "showSite": "Show site",
+      "why": {
+        "planning": "Wait for the plan.",
+        "noPlan": "There is no plan to run."
+      },
+      "error": {
+        "cancel": "Couldn’t cancel the image run"
+      }
     }
   },
   "settings": {

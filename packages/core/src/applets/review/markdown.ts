@@ -166,6 +166,10 @@ function source(session: ReviewSession): string {
 /** A target URL as posted: without its query or fragment, which may hold a token or a customer's data. */
 const postedUrl = (url: string): string => url.replace(/[?#][\s\S]*$/, '');
 
+/** An image as posted text names it (2.74.0): its reference and the digest's first 12 hex, which are enough to tell it. */
+export const imageName = (image: { reference: string; digest: string }): string =>
+  `${image.reference}@${image.digest.slice(0, 19)}…`;
+
 /** Who tested, on what and where. */
 function testedBy(session: ReviewSession, login: string): string {
   const { os, browser } = session.environment;
@@ -176,7 +180,9 @@ function testedBy(session: ReviewSession, login: string): string {
       ? `, at ${inline(postedUrl(target.url))}`
       : target.kind === 'site'
         ? `, on its local branch site ${inline(target.branch)}`
-        : '';
+        : target.kind === 'image'
+          ? `, on the image ${inline(imageName(target))} built from ${inline(shortSha(session.testedSha))}`
+          : '';
   return `Tested by @${inline(login)} on ${where}${at}`;
 }
 

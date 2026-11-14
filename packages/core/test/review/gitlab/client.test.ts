@@ -49,6 +49,26 @@ describe('the GitLab client', () => {
     });
   });
 
+  // 2.74.0 (review Phase 3 plan §3.5): whether a preview-image status's creator may write, as a Developer or above.
+  it('reads a login’s access to the project, inherited too, and none for a login it doesn’t know', async () => {
+    const { id, api } = await gitlab();
+    for (const [level, writes] of [
+      [30, true],
+      [40, true],
+      [20, false],
+    ] as const) {
+      h.gitlab.respondNext({ path: '/users' }, { status: 200, body: [{ id: 42, username: 'ana' }] });
+      h.gitlab.respondNext(
+        { path: '/projects/8/members/all/42' },
+        { status: 200, body: { access_level: level } },
+      );
+      expect(await api.canWrite(id, shop, 'ana', signal()), String(level)).toBe(writes);
+    }
+    h.gitlab.respondNext({ path: '/users' }, { status: 200, body: [] });
+    expect(await api.canWrite(id, shop, 'nobody', signal())).toBe(false);
+    expect(await api.canWrite(id, shop, 'a b', signal())).toBe(false);
+  });
+
   it('names a project in a subgroup by its encoded path once, then by its id', async () => {
     const { id, api } = await gitlab();
     expect(await api.repository(id, storefront, signal())).toEqual({
