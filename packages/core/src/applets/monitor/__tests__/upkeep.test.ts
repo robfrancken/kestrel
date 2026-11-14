@@ -8,12 +8,11 @@ import {
   type MonitorReboot,
   type ServerChangeSet,
   type ServerJob,
-  type ServerMaintenanceRequest,
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ServerChangeProvider } from '#core/servers/changes';
+import type { MonitorChangeRequest, ServerChangeProvider } from '#core/servers/changes';
 import type { BootRead } from '#core/servers/reboot';
 import { createMemoryStore } from '#core/store/memory';
 import type { AppStore } from '#core/store/types';
@@ -42,16 +41,23 @@ const running = (name: string, watched = true) => ({
   logSourceIds: [],
 });
 
-const detailOf = (request: ServerMaintenanceRequest): MonitorChangeDetail =>
-  request.area === 'updates'
-    ? {
+/** What the engine's plan adds for each area: the provider plans every Monitor change, the watcher's included. */
+function detailOf(request: MonitorChangeRequest): MonitorChangeDetail {
+  switch (request.area) {
+    case 'updates':
+      return {
         area: 'updates',
         packages: [{ name: 'openssl', from: '1.0', to: '1.1', security: true }],
         refreshedAt: '',
-      }
-    : request.area === 'reboot'
-      ? { area: 'reboot', stops: [], environments: [], siblings: [], kernel: '6.8.0-50-generic' }
-      : { area: 'restart', units: [...request.units] };
+      };
+    case 'reboot':
+      return { area: 'reboot', stops: [], environments: [], siblings: [], kernel: '6.8.0-50-generic' };
+    case 'restart':
+      return { area: 'restart', units: [...request.units] };
+    case 'monitorWatcher':
+      return { area: 'monitorWatcher', action: request.action };
+  }
+}
 
 describe('upkeep through the engine', () => {
   let store: AppStore;
@@ -62,7 +68,7 @@ describe('upkeep through the engine', () => {
   let now: number;
   let boot: (t: number) => BootRead | null;
   let refused: Set<string>;
-  let planned: { serverId: string; request: ServerMaintenanceRequest }[];
+  let planned: { serverId: string; request: MonitorChangeRequest }[];
   let cancels: string[];
   let ends: Map<string, (job: ServerJob) => void>;
   let refreshed: [string, readonly CheckKind[]][];

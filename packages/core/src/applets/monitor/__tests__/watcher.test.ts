@@ -18,7 +18,7 @@ import type { StoredLogSource, StoredService } from '../store';
 
 const SERVER = 'srv1';
 const URL = 'https://hooks.slack.com/services/T0/B0/secret-token';
-const origin: OriginPort = { id: 'w1', windowId: 1 };
+const origin: OriginPort = { id: 'w1', windowId: 'window-1' };
 const HASH = 'a'.repeat(64);
 
 describe('the monitor watcher', () => {

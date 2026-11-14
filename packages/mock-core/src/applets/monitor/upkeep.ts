@@ -310,7 +310,7 @@ export function planReboot(mock: MockState, serverId: string): Promise<MonitorCh
     warnings: siblings.length > 0 ? ['rebootOneAtATime'] : [],
     detail: {
       area: 'reboot',
-      stops: (watched.read?.services ?? []).filter((s) => s.state === 'active').map((s) => s.name),
+      stops: (watched.read?.services ?? []).filter((s) => s.state === 'running').map((s) => s.name),
       environments: links.map((l) => ({ projectId: l.projectId, environmentKey: l.environmentKey })),
       siblings,
       kernel,

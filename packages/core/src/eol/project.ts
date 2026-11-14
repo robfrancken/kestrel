@@ -127,9 +127,12 @@ export async function readProjectRuntimes(rootPath: string): Promise<ProjectRunt
     const read = await readFileInside(rootPath, file, FILE_MAX_BYTES);
     return read !== null && 'text' in read ? read.text : null;
   };
-  const [tools, nvm, composer, pkg] = await Promise.all(
-    ['.tool-versions', '.nvmrc', 'composer.json', 'package.json'].map(text),
-  );
+  const [tools, nvm, composer, pkg] = await Promise.all([
+    text('.tool-versions'),
+    text('.nvmrc'),
+    text('composer.json'),
+    text('package.json'),
+  ]);
   const pins = tools === null ? {} : toolVersions(tools);
   const pinned = (product: MonitorEolProduct, version: string | null | undefined): ProjectRuntime | null =>
     version ? { product, version, origin: 'unknown', exact: isPatch(version) } : null;
