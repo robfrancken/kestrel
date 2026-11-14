@@ -57,6 +57,11 @@ export interface LogsStore {
   sweepLogs(olderThan: number, maxBytes: number, batch: number): boolean;
   /** The stored lines' size in bytes. */
   logBytes(): number;
+  /**
+   * Error lines (level 4 and up) in the 5 minutes before `now`, the median 5-minute count of the 24 hours, and the
+   * 24 hours' total.
+   */
+  errorRate(now: number): { last5: number; median5: number; day: number };
 }
 
 interface EntryRow {
@@ -87,6 +92,8 @@ interface SourceRow {
 }
 
 const BYTES_KEY = 'log.bytes';
+const FIVE_MINUTES_MS = 5 * 60_000;
+const DAY_MS = 24 * 60 * 60_000;
 const bytesOf = (message: string, detail: string | null): number =>
   Buffer.byteLength(message) + (detail === null ? 0 : Buffer.byteLength(detail));
 
@@ -149,6 +156,10 @@ export function createLogsStore(db: Database.Database, serverId: string): LogsSt
     'SELECT id, bytes, at FROM log_entries ORDER BY at, id LIMIT ?',
   );
   const removeEntry = db.prepare<[number]>('DELETE FROM log_entries WHERE id = ?');
+  const errorBuckets = db.prepare<[number, number, number, number], { bucket: number; n: number }>(
+    `SELECT CAST((at - ?) / ? AS INTEGER) AS bucket, COUNT(*) AS n FROM log_entries
+     WHERE level >= 4 AND at >= ? AND at < ? GROUP BY bucket`,
+  );
 
   const logBytes = (): number => Number(getMeta(db, BYTES_KEY) ?? 0);
   const putSource = (source: DiscoveredLogSource): void => {
@@ -262,5 +273,19 @@ export function createLogsStore(db: Database.Database, serverId: string): LogsSt
       return removed === batch;
     },
     logBytes,
+    errorRate(now) {
+      const from = now - DAY_MS;
+      const counts = Array.from({ length: DAY_MS / FIVE_MINUTES_MS }, () => 0);
+      for (const { bucket, n } of errorBuckets.all(from, FIVE_MINUTES_MS, from, now)) {
+        if (bucket >= 0 && bucket < counts.length) counts[bucket] = n;
+      }
+      const sorted = [...counts].sort((a, b) => a - b);
+      const middle = sorted.length / 2;
+      return {
+        last5: counts.at(-1) ?? 0,
+        median5: ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2,
+        day: counts.reduce((sum, n) => sum + n, 0),
+      };
+    },
   };
 }

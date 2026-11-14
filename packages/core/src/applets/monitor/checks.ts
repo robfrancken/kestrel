@@ -1,0 +1,387 @@
+import type { MonitorLogEntry, MonitorLogKind, MonitorSampleValue, Settings } from '@suite/contracts';
+import type { SshSession } from '@suite/ssh';
+
+import type { ServerApp } from '#core/servers/server-apps';
+import type { MonitorServerPrefs } from '#core/store/types';
+import { healthSample, type HealthCounters } from './health';
+import type { RuleFacts } from './rules';
+import type { CheckKind } from './scheduler';
+import type { AccessRead, LogChunk, LogPipeline, MonitorRemote, ParsedEntry, ParserCarry } from './seams';
+import type { DiscoveredLogSource, ErrorSighting, MonitorStore, NewLogEntry, StoredLogSource } from './store';
+
+// Monitor applet design §4.4–§4.5: one Server's checks over one session. Each reads through the remote, parses log
+// text through the pipeline in slices of at most 2,000 lines (yielding between them, MON-19), writes everything a
+// check found in one transaction, and returns what the rules read. Only `level >= 4` lines and stored 5xx access
+// lines are fingerprinted.
+
+const MIB = 1024 * 1024;
+const SLICE_LINES = 2000;
+const DAY_MS = 86_400_000;
+/** {brand}'s own logins: an accepted login for the watched login this close to a session the core opened (§4.11). */
+const OWN_LOGIN_MS = 5000;
+const APP_KINDS: ReadonlySet<MonitorLogKind> = new Set(['laravel', 'phpFpm']);
+const LOGIN_ADDRESSES_MAX = 1000;
+
+/** What the service keeps in memory for a watched Server between checks. */
+export interface ServerRuntime {
+  serverId: string;
+  name: string;
+  store: MonitorStore;
+  access: AccessRead | null;
+  counters: HealthCounters | null;
+  carries: Map<string, ParserCarry | null>;
+  appRoots: Map<string, string | null>;
+  knownUnits: Set<string>;
+  memoryLow: number;
+  /** When the core opened this Server's sessions (epoch ms), to tell its own logins apart. */
+  sessionOpens: number[];
+}
+
+export interface CheckDeps {
+  remote: MonitorRemote;
+  pipeline: LogPipeline;
+  now: () => number;
+  /** Lets other work run between slices. */
+  yieldTo: () => Promise<void>;
+  apps: (serverId: string) => Promise<ServerApp[]>;
+}
+
+export interface CheckInput {
+  kinds: readonly CheckKind[];
+  session: SshSession;
+  prefs: MonitorServerPrefs;
+  settings: Settings;
+  shown: boolean;
+  signal: AbortSignal;
+}
+
+/**
+ * What the checks found for the rules; whether it must stay quiet (a backfill); the lines stored, for windows that
+ * follow them; and the cycle's health sample, for windows that show the Server.
+ */
+export type CheckFacts = Omit<RuleFacts, 'serverName' | 'now' | 'unreachableChecks' | 'hostKeyChanged'> & {
+  backfill: boolean;
+  entries: MonitorLogEntry[];
+  sample: MonitorSampleValue[] | null;
+};
+
+/** A file source the user added, as discovery would list it: read as the login, masked by shape. */
+export const addedSource = (added: MonitorServerPrefs['addedSources'][number]): DiscoveredLogSource => ({
+  id: added.id,
+  kind: added.kind,
+  origin: 'file',
+  label: added.path.split('/').pop() || added.path,
+  locator: added.path,
+  root: false,
+  available: true,
+  reason: null,
+  maskedBy: 'shape',
+});
+
+/** Text split into slices of at most `lines` lines, each ending at a line break but the last. */
+function slices(text: string, lines: number): string[] {
+  const result: string[] = [];
+  let start = 0;
+  while (start < text.length) {
+    let end = start;
+    for (let n = 0; n < lines && end !== -1; n++) end = text.indexOf('\n', end + (n === 0 ? 0 : 1));
+    if (end === -1) {
+      result.push(text.slice(start));
+      break;
+    }
+    result.push(text.slice(start, end + 1));
+    start = end + 1;
+  }
+  return result;
+}
+
+const percentile = (sorted: readonly number[], p: number): number | null =>
+  sorted.length === 0 ? null : (sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] ?? null);
+
+export async function runChecks(rt: ServerRuntime, input: CheckInput, deps: CheckDeps): Promise<CheckFacts> {
+  const { remote } = deps;
+  const { session, prefs, settings, signal } = input;
+  const facts: CheckFacts = { backfill: false, entries: [], sample: null };
+  const kinds = new Set(input.kinds);
+
+  if (kinds.has('access') || rt.access === null) {
+    rt.access = await remote.access(session, signal);
+    rt.store.setFact('access', rt.access, deps.now());
+  }
+  const access = rt.access;
+
+  if (kinds.has('discovery')) {
+    const read = await remote.discover(session, await deps.apps(rt.serverId), signal);
+    const added = prefs.addedSources.map(addedSource);
+    rt.store.transaction(() => {
+      rt.store.syncSources(
+        read.sources,
+        added.map((s) => s.id),
+      );
+      for (const source of added) rt.store.putSource(source);
+      rt.store.setFact('releases', read.releases, deps.now());
+    });
+    rt.appRoots = new Map(read.sources.map((s) => [s.id, s.appRoot]));
+    rt.knownUnits = new Set(read.knownUnits);
+  }
+
+  if (kinds.has('updates') && (access.family === 'apt' || access.family === 'dnf')) {
+    const read = await remote.updates(session, access.family, access, signal);
+    const now = deps.now();
+    const { family, listsUpdatedAt, held, removals, kernel, needsRestart, unattended, copyCommand } = read;
+    const checkedAt = new Date(now).toISOString();
+    const rest = {
+      family,
+      checkedAt,
+      listsUpdatedAt,
+      held,
+      removals,
+      kernel,
+      needsRestart,
+      unattended,
+      copyCommand,
+    };
+    const pending = rt.store.transaction(() => {
+      const stored = rt.store.writeUpdates(read.pending, now);
+      rt.store.setFact('updates', rest, now);
+      return stored;
+    });
+    facts.updates = { pending, kernel: read.kernel };
+  }
+
+  if (kinds.has('cycle') || kinds.has('logs')) {
+    const sources = rt.store.sources().filter((s) => s.available && !prefs.disabledSources.includes(s.id));
+    const read = await remote.cycle(
+      {
+        session,
+        access,
+        sources: sources.map((s) => ({ source: s, cursor: s.cursor })),
+        budgetBytes: input.shown || kinds.has('logs') ? 4 * MIB : MIB,
+      },
+      signal,
+    );
+    const now = deps.now();
+    const byId = new Map(sources.map((s) => [s.id, s]));
+    const parsed = await parseChunks(
+      rt,
+      read.chunks,
+      byId,
+      read.health.offsetMinutes,
+      read.health.serverTime,
+      settings,
+      deps,
+    );
+    const sample = kinds.has('cycle') ? healthSample(read.health, rt.counters) : null;
+
+    const newGroups: NonNullable<CheckFacts['errors']>['newGroups'][number][] = [];
+    rt.store.transaction(() => {
+      for (const { sighting, entry, chunk, source } of parsed.errors) {
+        const recorded = rt.store.recordError(sighting);
+        entry.groupKey = sighting.key;
+        if (recorded.isNew && !chunk.backfill)
+          newGroups.push({
+            groupId: recorded.groupId,
+            source: source.label,
+            appSource: APP_KINDS.has(source.kind),
+          });
+      }
+      facts.entries = rt.store.appendEntries(parsed.entries);
+      for (const chunk of read.chunks)
+        rt.store.setCursor(chunk.sourceId, chunk.cursor, now, chunk.skippedBytes);
+      const seconds = Math.floor(now / 1000);
+      rt.store.writeSamples(seconds, [...parsed.metrics, ...(sample?.values ?? [])]);
+      if (sample) {
+        const pinned = new Set(prefs.pinnedUnits);
+        rt.store.writeServices(
+          read.services.map((service) => ({
+            ...service,
+            watched: rt.knownUnits.has(service.id) || pinned.has(service.id) || service.state === 'failed',
+            logSourceIds: sources
+              .filter((s) => s.origin === 'journal' && s.locator === service.id)
+              .map((s) => s.id),
+          })),
+          now,
+        );
+        const h = read.health;
+        rt.store.setFact(
+          'health',
+          {
+            kernel: h.kernel,
+            uptimeSeconds: h.uptimeSeconds,
+            latest: sample.latest,
+            facts: {
+              cores: h.cores ?? 0,
+              memoryBytes: h.memoryBytes ?? 0,
+              virtualization: h.virtualization,
+              timeSynced: h.timeSynced,
+              clockSkewSeconds: Math.round((h.serverTime - now) / 1000),
+            },
+            disks: h.disks,
+            topProcesses: h.topProcesses,
+            rebooted: sample.rebooted,
+          },
+          now,
+        );
+      }
+    });
+
+    facts.backfill = read.chunks.some((c) => c.backfill);
+    const { last5, median5 } = rt.store.errorRate(now);
+    facts.errors = { last5, median5, newGroups };
+    facts.newLogins = newLogins(rt, parsed.logins, settings, now);
+    if (sample) {
+      facts.sample = sample.values;
+      rt.counters = sample.counters;
+      const low =
+        sample.latest.memPct !== null &&
+        sample.latest.memPct >= 100 - settings['monitor.rules'].memory.availablePct;
+      rt.memoryLow = low ? rt.memoryLow + 1 : 0;
+      facts.services = rt.store.services();
+      facts.disks = read.health.disks;
+      facts.memoryLowSamples = rt.memoryLow;
+    }
+  }
+  return facts;
+}
+
+interface Parsed {
+  entries: NewLogEntry[];
+  errors: { sighting: ErrorSighting; entry: NewLogEntry; chunk: LogChunk; source: StoredLogSource }[];
+  metrics: MonitorSampleValue[];
+  logins: { user: string; address: string; at: number }[];
+}
+
+/** Parses, redacts and fingerprints each chunk in slices, keeping each source's carry for the next cycle. */
+async function parseChunks(
+  rt: ServerRuntime,
+  chunks: readonly LogChunk[],
+  sources: ReadonlyMap<string, StoredLogSource>,
+  offsetMinutes: number,
+  serverTime: number,
+  settings: Settings,
+  deps: CheckDeps,
+): Promise<Parsed> {
+  const parsed: Parsed = { entries: [], errors: [], metrics: [], logins: [] };
+  const now = deps.now();
+  const year = new Date(serverTime).getUTCFullYear();
+  const keep = settings['monitor.logs.accessLines'];
+  for (const chunk of chunks) {
+    const source = sources.get(chunk.sourceId);
+    if (!source) continue;
+    const appRoot = rt.appRoots.get(source.id) ?? null;
+    const http = { requests: 0, c4: 0, c5: 0, seconds: [] as number[] };
+    let carry = rt.carries.get(source.id) ?? null;
+    for (const text of slices(chunk.text, SLICE_LINES)) {
+      const result = deps.pipeline.parse(source.kind, text, carry, { year, offsetMinutes, appRoot });
+      carry = result.carry;
+      for (const raw of result.entries) {
+        const entry = deps.pipeline.redact(raw, source.kind);
+        if (entry.http) {
+          http.requests += 1;
+          if (entry.http.status >= 500) http.c5 += 1;
+          else if (entry.http.status >= 400) http.c4 += 1;
+          if (entry.http.seconds !== null) http.seconds.push(entry.http.seconds);
+          if (!storesAccessLine(entry, keep)) continue;
+        }
+        if (entry.login?.accepted) parsed.logins.push({ ...entry.login, at: entry.at ?? now });
+        const stored: NewLogEntry = {
+          at: entry.at ?? now,
+          approx: entry.at === null,
+          sourceId: source.id,
+          level: entry.level,
+          message: entry.message,
+          detail: entry.detail,
+          groupKey: null,
+          release: null,
+        };
+        parsed.entries.push(stored);
+        const fingerprinted = entry.level >= 4 || (entry.http?.status ?? 0) >= 500;
+        const fingerprint = fingerprinted ? deps.pipeline.fingerprint(entry, source.kind, appRoot) : null;
+        if (fingerprint) {
+          stored.release = fingerprint.release;
+          parsed.errors.push({
+            sighting: {
+              key: fingerprint.key,
+              kind: source.kind,
+              level: entry.level,
+              title: fingerprint.title,
+              culprit: fingerprint.culprit,
+              release: fingerprint.release,
+              at: stored.at,
+              sample: { sourceId: source.id, message: stored.message, detail: stored.detail },
+            },
+            entry: stored,
+            chunk,
+            source,
+          });
+        }
+      }
+      await deps.yieldTo();
+    }
+    rt.carries.set(source.id, carry);
+    if (http.requests > 0) {
+      const sorted = http.seconds.sort((a, b) => a - b);
+      const series = source.id;
+      parsed.metrics.push(
+        { metric: 'http.requests', series, value: http.requests },
+        { metric: 'http.4xx', series, value: http.c4 },
+        { metric: 'http.5xx', series, value: http.c5 },
+      );
+      const p50 = percentile(sorted, 0.5);
+      const p95 = percentile(sorted, 0.95);
+      if (p50 !== null) parsed.metrics.push({ metric: 'http.p50', series, value: p50 });
+      if (p95 !== null) parsed.metrics.push({ metric: 'http.p95', series, value: p95 });
+    }
+  }
+  parsed.metrics.push({
+    metric: 'log.errors',
+    series: null,
+    value: parsed.entries.filter((e) => e.level >= 4).length,
+  });
+  return parsed;
+}
+
+/** monitor.logs.accessLines (D5): which access lines are stored; every line still counts in the metrics. */
+function storesAccessLine(entry: ParsedEntry, keep: Settings['monitor.logs.accessLines']): boolean {
+  const status = entry.http?.status ?? 0;
+  if (keep === 'all') return true;
+  if (keep === '4xx') return status >= 400;
+  if (keep === 'errors') return status >= 500;
+  return false;
+}
+
+/** Accepted logins from an address not seen in the rule's days, not the core's own; remembers every address. */
+function newLogins(
+  rt: ServerRuntime,
+  logins: readonly { user: string; address: string; at: number }[],
+  settings: Settings,
+  now: number,
+): { user: string; address: string }[] {
+  if (logins.length === 0) return [];
+  const stored = rt.store.fact('loginAddresses');
+  const seen: Record<string, number> = {};
+  const since = now - settings['monitor.rules'].newLoginAddress.days * DAY_MS;
+  // Addresses seen within the rule's days, at most LOGIN_ADDRESSES_MAX of the newest.
+  if (stored !== null && typeof stored.value === 'object' && stored.value !== null)
+    for (const [address, at] of Object.entries(stored.value).sort(([, a], [, b]) => Number(b) - Number(a)))
+      if (typeof at === 'number' && at >= since && Object.keys(seen).length < LOGIN_ADDRESSES_MAX)
+        seen[address] = at;
+  const own = (login: { user: string; at: number }): boolean =>
+    login.user === rt.access?.login && rt.sessionOpens.some((t) => Math.abs(t - login.at) <= OWN_LOGIN_MS);
+  const found: { user: string; address: string }[] = [];
+  const known = stored !== null;
+  for (const login of logins) {
+    const last = typeof seen[login.address] === 'number' ? seen[login.address] : undefined;
+    // The first logins a Server shows are what it looks like: they set the baseline, they don't alert.
+    if (
+      known &&
+      !own(login) &&
+      (last === undefined || last < since) &&
+      !found.some((f) => f.address === login.address)
+    )
+      found.push({ user: login.user, address: login.address });
+    seen[login.address] = Math.max(last ?? 0, login.at);
+  }
+  rt.store.setFact('loginAddresses', seen, now);
+  return found;
+}
