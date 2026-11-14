@@ -45,8 +45,8 @@ export const SCRIPTED_MANIFEST = manifestFor({
   capabilities: SCRIPTED_CAPABILITIES,
 });
 
-export interface ScriptedDriver {
-  host: MemoryHost;
+/** The driver's end of the wire: what the host sent, and the answers the test writes. */
+export interface ScriptedServer {
   /** What the host sent, in order. */
   received: Received[];
   /** Answers `method` with what `handler` returns (or throws, as a JSON-RPC error). */
@@ -54,24 +54,18 @@ export interface ScriptedDriver {
   /** Sends a message as the driver. */
   send(message: unknown): void;
   notify(method: string, params: unknown): void;
+}
+
+export interface ScriptedDriver extends ScriptedServer {
+  host: MemoryHost;
   /** Writes raw bytes on the driver's stdout (byte-stream drivers only). */
   write(bytes: string | Uint8Array): void;
   descriptor(openRelay?: RelayOpener): ReturnType<typeof createExternalDescriptor>;
 }
 
-export function scriptedDriver(options: { manifest?: DriverManifest; bytes?: boolean } = {}): ScriptedDriver {
-  const manifest = options.manifest ?? SCRIPTED_MANIFEST;
+/** Answers the host on `driverSide` as `manifest`'s driver: the handshake and a session, unless a test says else. */
+export function serveScripted(driverSide: ProtocolTransport, manifest: DriverManifest): ScriptedServer {
   const engine = manifest.engines[0]!;
-  let hostSide: ProtocolTransport;
-  let driverSide: ProtocolTransport;
-  let stdout: PassThrough | null = null;
-  if (options.bytes) {
-    stdout = new PassThrough();
-    const stdin = new PassThrough();
-    hostSide = createStreamTransport(stdout, stdin);
-    driverSide = createStreamTransport(stdin, stdout);
-  } else [hostSide, driverSide] = createMemoryTransportPair();
-
   const received: Received[] = [];
   let sessions = 0;
   const handlers = new Map<string, Handler>([
@@ -112,13 +106,32 @@ export function scriptedDriver(options: { manifest?: DriverManifest; bytes?: boo
         (error: unknown) => driverSide.send({ jsonrpc: '2.0', id, error: toJsonRpcError(error) }),
       );
   });
-  const host = memoryHost(hostSide, manifest);
   return {
-    host,
     received,
     on: (method, handler) => handlers.set(method, handler),
     send: (message) => driverSide.send(message),
     notify: (method, params) => driverSide.send({ jsonrpc: '2.0', method, params }),
+  };
+}
+
+export function scriptedDriver(options: { manifest?: DriverManifest; bytes?: boolean } = {}): ScriptedDriver {
+  const manifest = options.manifest ?? SCRIPTED_MANIFEST;
+  const engine = manifest.engines[0]!;
+  let hostSide: ProtocolTransport;
+  let driverSide: ProtocolTransport;
+  let stdout: PassThrough | null = null;
+  if (options.bytes) {
+    stdout = new PassThrough();
+    const stdin = new PassThrough();
+    hostSide = createStreamTransport(stdout, stdin);
+    driverSide = createStreamTransport(stdin, stdout);
+  } else [hostSide, driverSide] = createMemoryTransportPair();
+
+  const server = serveScripted(driverSide, manifest);
+  const host = memoryHost(hostSide, manifest);
+  return {
+    ...server,
+    host,
     write(bytes) {
       if (!stdout) throw new Error('Only a byte-stream driver writes raw bytes');
       stdout.write(bytes);
