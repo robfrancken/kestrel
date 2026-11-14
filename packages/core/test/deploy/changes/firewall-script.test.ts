@@ -14,7 +14,7 @@ import {
   firewall,
   GUARD_SECONDS,
 } from '#core/applets/deploy/changes/areas/firewall';
-import { parseSshConnection } from '#core/applets/deploy/changes/guard';
+import { parseSshConnection } from '#core/servers/addresses';
 import { buildJobScript, type JobGuard } from '#core/applets/deploy/changes/script';
 import { confirmScript } from '#core/applets/deploy/jobs/guard';
 import { jobFiles, jobRunDir, parseJobOutcome, type JobOutcome } from '#core/applets/deploy/jobs/protocol';

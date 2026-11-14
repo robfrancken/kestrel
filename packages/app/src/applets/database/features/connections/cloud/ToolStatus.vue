@@ -61,7 +61,7 @@ function describe(tool: CloudTool, status: CloudToolStatus): string {
 const install = (tool: CloudTool): void =>
   void ctx.platform.openExternal(INSTALL[tool]).catch(() => undefined);
 const openSettings = (): void =>
-  void ctx.commands.execute('settings.open', { section: 'connections' }).catch(() => undefined);
+  void ctx.commands.execute('settings.open', { section: 'cloudTools' }).catch(() => undefined);
 </script>
 
 <template>

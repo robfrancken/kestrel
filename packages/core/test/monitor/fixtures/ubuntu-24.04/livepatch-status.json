@@ -1,0 +1,37 @@
+{
+  "Client-Version": "10.13.1",
+  "Machine-Id": "6f1c0e4b9d2a47c8b3e5a1d7c9f02b84",
+  "Architecture": "x86_64",
+  "CPU-Model": "AMD EPYC-Milan Processor",
+  "Last-Check": "2026-11-14T08:52:31Z",
+  "Boot-Time": "2026-11-12T08:13:38Z",
+  "Uptime": "176482",
+  "Status": [
+    {
+      "Kernel": "6.8.0-101.101-generic",
+      "Running": true,
+      "Livepatch": {
+        "CheckState": "checked",
+        "State": "applied",
+        "Version": "101.3",
+        "Fixes": [
+          {
+            "Name": "cve-2026-21034",
+            "Description": "Use-after-free in the netfilter nf_tables subsystem",
+            "Bug": "",
+            "Patched": true
+          },
+          {
+            "Name": "cve-2026-23817",
+            "Description": "Out-of-bounds write in the io_uring buffer ring handling",
+            "Bug": "",
+            "Patched": true
+          }
+        ]
+      },
+      "Supported": "supported",
+      "UpgradeRequiredDate": "2027-02-26"
+    }
+  ],
+  "tier": "updates"
+}

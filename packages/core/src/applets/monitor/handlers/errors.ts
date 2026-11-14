@@ -1,8 +1,8 @@
-import { pendingHandlers } from '#core/server/handlers';
+import { defineHandlers } from '#core/server/handlers';
+import { monitorService } from '../instance';
 
-// Monitor applet design §4.13: WP 16.5 implements these; until then they reject UNSUPPORTED.
-export default pendingHandlers('16.5', [
-  'monitor.errors.list',
-  'monitor.errors.get',
-  'monitor.errors.setStatus',
-]);
+export default defineHandlers({
+  'monitor.errors.list': (params, { services }) => monitorService(services).errors(params),
+  'monitor.errors.get': (params, { services }) => monitorService(services).errorGroup(params),
+  'monitor.errors.setStatus': (params, { services }) => monitorService(services).setErrorStatus(params),
+});

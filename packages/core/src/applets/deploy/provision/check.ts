@@ -15,7 +15,7 @@ import type { OriginPort } from '#core/services';
 import type { ProvisionRead } from '../changes/areas/provision/module';
 import { PROVISION_PATHS } from '../changes/areas/provision/module';
 import { linkedEnvironments, type EnvironmentDeps } from '../changes/environments';
-import { parseSshConnection } from '../changes/guard';
+import { parseSshConnection } from '#core/servers/addresses';
 import { readServer } from '../changes/read';
 import type { RootPrivilege } from '../jobs/privilege';
 import { sudoRequiredHint } from '../jobs/privilege';

@@ -1,0 +1,5 @@
+Filesystem     Type 1024-blocks     Used Available Capacity Mounted on
+/dev/vda1      ext4    81106868 34217612  42833913      45% /
+/dev/vda16     ext4      901520   181744    674700      22% /boot
+/dev/vda15     vfat      106832     6250    100582       6% /boot/efi
+/dev/vdb1      ext4   206292664 98211340 106018398      49% /mnt/shop uploads

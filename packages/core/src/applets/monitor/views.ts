@@ -1,0 +1,127 @@
+import {
+  MonitorAccessSchema,
+  MonitorServerDetailSchema,
+  MonitorUpdatesSchema,
+  type MonitorAccess,
+  type MonitoredServer,
+  type MonitorServerDetail,
+  type MonitorServerState,
+  type MonitorUpdates,
+  type ProjectLinkRef,
+  type Server,
+  type SuiteErrorCode,
+} from '@suite/contracts';
+
+import type { MonitorAlertRecord, MonitorServerRecord } from '#core/store/types';
+import { DOWN_CHECKS } from './rules';
+import type { MonitorStore } from './store';
+
+// Monitor applet design §4.13: the contract's records of a watched Server, built from its Server record, its row, its
+// monitor.db and its live alerts. Facts are read back through the contract's schemas: one that doesn't parse reads as
+// not known yet.
+
+/** What the scheduler knows that the store doesn't. `stopped`: background checks wait for a window. */
+export interface RuntimeStatus {
+  checked: boolean;
+  lastCheckedAt: number | null;
+  lastError: SuiteErrorCode | null;
+  stopped: 'needsSignIn' | 'hostKeyChanged' | null;
+  unreachable: boolean;
+}
+
+const NO_ACCESS = (login: string): MonitorAccess => ({
+  login,
+  privilege: 'none',
+  groups: { adm: false, systemdJournal: false },
+  helper: false,
+  gaps: [],
+  appUser: false,
+});
+
+const HealthFactSchema = MonitorServerDetailSchema.pick({
+  facts: true,
+  disks: true,
+  topProcesses: true,
+  latest: true,
+})
+  .extend({
+    kernel: MonitorServerDetailSchema.shape.kernel,
+    uptimeSeconds: MonitorServerDetailSchema.shape.uptimeSeconds,
+  })
+  .partial();
+const OsFactSchema = MonitorServerDetailSchema.shape.os;
+
+function stateOf(status: RuntimeStatus, alerts: readonly MonitorAlertRecord[]): MonitorServerState {
+  if (status.stopped) return status.stopped;
+  if (!status.checked) return 'checking';
+  if (status.unreachable) return 'unreachable';
+  if (alerts.some((a) => a.state !== 'resolved' && (a.severity === 'critical' || a.severity === 'high')))
+    return 'problem';
+  if (alerts.some((a) => a.state !== 'resolved')) return 'attention';
+  return 'ok';
+}
+
+export function serverView(input: {
+  server: Server;
+  row: MonitorServerRecord;
+  store: MonitorStore;
+  status: RuntimeStatus;
+  alerts: readonly MonitorAlertRecord[];
+  links: readonly ProjectLinkRef[];
+  now: number;
+}): MonitoredServer {
+  const { server, row, store, status, alerts, links, now } = input;
+  const access = MonitorAccessSchema.omit({ helper: true }).safeParse(store.fact('access')?.value);
+  const os = OsFactSchema.safeParse(
+    (store.fact('access')?.value as { os?: unknown } | undefined)?.os ?? null,
+  );
+  const health = HealthFactSchema.safeParse(store.fact('health')?.value ?? {});
+  const updates = MonitorUpdatesSchema.partial().safeParse(store.fact('updates')?.value ?? {});
+  const h = health.success ? health.data : {};
+  return {
+    serverId: server.id,
+    name: server.name,
+    host: server.host,
+    environment: server.environment,
+    links: links.map((l) => ({ projectId: l.projectId, environmentKey: l.environmentKey })),
+    state: stateOf(status, alerts),
+    lastCheckedAt: status.lastCheckedAt === null ? null : new Date(status.lastCheckedAt).toISOString(),
+    lastError: status.lastError,
+    mutedUntil: row.mutedUntil,
+    os: os.success ? os.data : null,
+    kernel: h.kernel ?? null,
+    uptimeSeconds: h.uptimeSeconds ?? null,
+    latest: h.latest ?? { cpuPct: null, memPct: null, diskPctMax: null, load1: null },
+    counts: {
+      alerts: alerts.filter((a) => a.state !== 'resolved').length,
+      servicesDown: store.services().filter((s) => s.watched && s.downChecks >= DOWN_CHECKS).length,
+      errors24h: store.errorRate(now).day,
+      securityUpdates: store.pendingUpdates().filter((u) => u.security).length,
+      rebootRequired: updates.success ? (updates.data.kernel?.rebootRequired ?? false) : false,
+    },
+    access: access.success ? { ...access.data, helper: false } : NO_ACCESS(server.user),
+  };
+}
+
+export function serverDetail(view: MonitoredServer, store: MonitorStore): MonitorServerDetail {
+  const health = HealthFactSchema.safeParse(store.fact('health')?.value ?? {});
+  const h = health.success ? health.data : {};
+  return {
+    ...view,
+    facts: h.facts ?? {
+      cores: 0,
+      memoryBytes: 0,
+      virtualization: null,
+      timeSynced: null,
+      clockSkewSeconds: null,
+    },
+    disks: h.disks ?? [],
+    topProcesses: h.topProcesses ?? [],
+  };
+}
+
+/** The last updates check, with each pending update's first sighting; null before the first. */
+export function updatesView(store: MonitorStore): MonitorUpdates | null {
+  const parsed = MonitorUpdatesSchema.omit({ pending: true }).safeParse(store.fact('updates')?.value);
+  return parsed.success ? { ...parsed.data, pending: store.pendingUpdates() } : null;
+}

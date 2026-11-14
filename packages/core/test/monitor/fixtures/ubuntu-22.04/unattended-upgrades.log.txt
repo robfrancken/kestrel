@@ -1,0 +1,19 @@
+2026-11-12 06:44:03,118 INFO Starting unattended upgrades script
+2026-11-12 06:44:03,119 INFO Allowed origins are: o=Ubuntu,a=jammy, o=Ubuntu,a=jammy-security, o=UbuntuESMApps,a=jammy-apps-security, o=UbuntuESM,a=jammy-infra-security
+2026-11-12 06:44:03,119 INFO Initial blacklist: 
+2026-11-12 06:44:03,119 INFO Initial whitelist (not strict): 
+2026-11-12 06:44:07,560 INFO No packages found that can be upgraded unattended and no pending auto-removals
+2026-11-13 06:31:12,044 INFO Starting unattended upgrades script
+2026-11-13 06:31:12,045 INFO Allowed origins are: o=Ubuntu,a=jammy, o=Ubuntu,a=jammy-security, o=UbuntuESMApps,a=jammy-apps-security, o=UbuntuESM,a=jammy-infra-security
+2026-11-13 06:31:12,045 INFO Initial blacklist: 
+2026-11-13 06:31:12,045 INFO Initial whitelist (not strict): 
+2026-11-13 06:31:19,872 INFO Packages that will be upgraded: libxml2 sudo
+2026-11-13 06:31:19,873 INFO Writing dpkg log to /var/log/unattended-upgrades/unattended-upgrades-dpkg.log
+2026-11-13 06:31:41,206 INFO All upgrades installed
+2026-11-13 06:31:48,927 INFO Packages that are auto removed: 'linux-headers-5.15.0-157 linux-headers-5.15.0-157-generic linux-image-5.15.0-157-generic linux-modules-5.15.0-157-generic'
+2026-11-13 06:32:21,303 INFO Auto-removing the packages succeeded!
+2026-11-14 06:18:40,662 INFO Starting unattended upgrades script
+2026-11-14 06:18:40,663 INFO Allowed origins are: o=Ubuntu,a=jammy, o=Ubuntu,a=jammy-security, o=UbuntuESMApps,a=jammy-apps-security, o=UbuntuESM,a=jammy-infra-security
+2026-11-14 06:18:40,663 INFO Initial blacklist: 
+2026-11-14 06:18:40,663 INFO Initial whitelist (not strict): 
+2026-11-14 06:18:45,170 INFO No packages found that can be upgraded unattended and no pending auto-removals

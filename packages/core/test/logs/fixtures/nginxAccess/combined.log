@@ -1,0 +1,6 @@
+203.0.113.9 - - [14/Nov/2026:11:00:00 +0100] "GET / HTTP/1.1" 200 5120 "-" "Mozilla/5.0 (X11; Linux x86_64)" 0.012
+203.0.113.9 - - [14/Nov/2026:11:00:01 +0100] "GET /orders/42?page=2 HTTP/2.0" 502 157 "https://shop.example.com/orders" "Mozilla/5.0" 0.051
+198.51.100.7 - - [14/Nov/2026:11:00:02 +0100] "GET /orders/43 HTTP/2.0" 502 157 "-" "curl/8.5.0" 30.001
+198.51.100.7 - - [14/Nov/2026:11:00:03 +0100] "GET /password/reset?token=6f1c0a7e2b9d4f3a8c5e1b7d0f2a4c6e&email=ada%40example.com HTTP/1.1" 404 0 "-" "curl/8.5.0" 0.004
+198.51.100.7 - ada [14/Nov/2026:11:00:04 +0100] "POST /login HTTP/1.1" 419 0 "https://shop.example.com/login?api_key=k-778899" "Mozilla/5.0"
+203.0.113.66 - - [14/Nov/2026:11:00:05 +0100] "\x16\x03\x01\x02\x00" 400 157 "-" "-"

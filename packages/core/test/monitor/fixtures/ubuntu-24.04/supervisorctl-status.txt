@@ -1,0 +1,7 @@
+horizon                          RUNNING   pid 1893, uptime 2 days, 1:00:41
+mailer                           BACKOFF   Exited too quickly (process log may have details)
+reports                          FATAL     Exited too quickly (process log may have details)
+scheduler                        STOPPED   Nov 13 11:02 PM
+shop-worker:shop-worker_00       RUNNING   pid 1901, uptime 2 days, 1:00:41
+shop-worker:shop-worker_01       RUNNING   pid 1902, uptime 2 days, 1:00:41
+sitemap                          STOPPED   Not started

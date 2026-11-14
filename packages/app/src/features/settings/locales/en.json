@@ -54,6 +54,7 @@
       "editor": "Code editor",
       "grid": "Data grid",
       "connections": "Connections",
+      "cloudTools": "Cloud tools",
       "history": "History",
       "keymap": "Keyboard shortcuts",
       "privacy": "Privacy and diagnostics",
@@ -292,6 +293,26 @@
           "label": "Maximum sessions per connection",
           "description": "Each query tab uses one",
           "details": "At the limit, the session of the query tab idle the longest closes, with its temporary tables and session settings. One that is running or in a transaction never closes. If every session is busy, a new one opens anyway."
+        },
+        "awsCliPath": {
+          "label": "AWS CLI",
+          "description": "For AWS SSM tunnels and AWS IAM sign-in",
+          "details": "Empty finds it on your PATH, then in /opt/homebrew/bin, /usr/local/bin, ~/.local/bin and the CLI’s own folder. A path you set must be the file itself: {brand} runs it only once you allow it, and never looks anywhere else."
+        },
+        "ssmPluginPath": {
+          "label": "AWS Session Manager plugin",
+          "description": "For AWS SSM tunnels",
+          "details": "Empty finds it on your PATH and in the plugin’s own folder. Version 1.2.536.0 or later keeps the session’s token off its command line. A path you set must be the file itself: {brand} runs it only once you allow it, and never looks anywhere else."
+        },
+        "kubectlPath": {
+          "label": "kubectl",
+          "description": "For Kubernetes tunnels",
+          "details": "Empty finds it on your PATH and in the usual install folders, Docker Desktop’s included on Windows. A path you set must be the file itself: {brand} runs it only once you allow it, and never looks anywhere else."
+        },
+        "azCliPath": {
+          "label": "Azure CLI",
+          "description": "For Azure Entra ID sign-in",
+          "details": "Not needed when a connection signs in with a client secret. On Windows, {brand} runs the CLI’s own python.exe beside az.cmd. A path you set must be the file itself: {brand} runs it only once you allow it, and never looks anywhere else."
         }
       },
       "safety": {
@@ -434,11 +455,11 @@
     },
     "privacy": {
       "heroTitle": "Sends nothing about you",
-    "heroHint": "Only the hosts in Network",
-    "network": "Network",
-    "logsGroup": "Logs",
-    "reportGroup": "Reporting a problem",
-    "statement": "{brand} has no telemetry. It connects only to what you configured or explicitly started: your databases, your SSH hosts and Servers, and GitHub to check for updates (if enabled). Settings → Network lists every host it has connected to.",
+      "heroHint": "Only the hosts in Network",
+      "network": "Network",
+      "logsGroup": "Logs",
+      "reportGroup": "Reporting a problem",
+      "statement": "{brand} has no telemetry. It connects only to what you configured or explicitly started: your databases, your SSH hosts and Servers, and GitHub to check for updates (if enabled). Settings → Network lists every host it has connected to.",
       "logsTitle": "Log files",
       "logsPath": "Log files are in {path}",
       "openLogs": "Open logs folder",
@@ -607,6 +628,22 @@
       "theme": "Theme",
       "layout": "Layout",
       "motion": "Motion"
+    },
+    "toolPath": {
+      "placeholder": "Found for you",
+      "choose": "Choose…",
+      "chooseTitle": "Choose {name}",
+      "detect": "Detect",
+      "detecting": "Looking…",
+      "found": "Found {path}, version {version}",
+      "foundNoVersion": "Found {path}",
+      "uses": "Uses {path}, version {version}",
+      "usesNoVersion": "Uses {path}",
+      "missing": "Not found on this computer. Install it, or choose where it is.",
+      "missingSet": "Nothing can run at {path}. Check the path, or empty it to find the tool for you.",
+      "notApproved": "{path} wasn’t allowed to run. {brand} asks again once you change the path or restart.",
+      "outdated": "{path} is version {version}, which gets the session’s token on its command line. Update the plugin.",
+      "failed": "Couldn’t check: {message}"
     }
   }
 }
