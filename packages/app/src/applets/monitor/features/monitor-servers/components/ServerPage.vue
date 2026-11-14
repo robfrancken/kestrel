@@ -60,11 +60,14 @@ onUnmounted(() => store.close());
 
 const server = computed(() => (store.detail?.serverId === payload.value.serverId ? store.detail : null));
 const TABS = MONITOR_SERVER_TABS;
+/** The Security tab's pill: open critical and high findings, from the server's record when it carries them. */
+const securityCount = (vulns: { critical: number; high: number } | null | undefined): number =>
+  (vulns?.critical ?? 0) + (vulns?.high ?? 0);
 const counts = computed((): Partial<Record<MonitorServerTab, number>> => ({
   services: store.services.filter((s) => s.watched && s.state === 'failed').length,
   errors: store.groups.filter((g) => g.status === 'open').length,
   updates: store.updates?.pending.filter((u) => u.security).length ?? 0,
-  security: (server.value?.counts.vulns?.critical ?? 0) + (server.value?.counts.vulns?.high ?? 0),
+  security: securityCount(server.value?.counts.vulns ?? store.vulnCounts),
 }));
 
 const go = (tab: MonitorServerTab): void =>

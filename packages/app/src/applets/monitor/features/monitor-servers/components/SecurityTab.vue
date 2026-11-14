@@ -8,6 +8,7 @@ import { errorText } from '#app/shared/error-text';
 import { useNow } from '#app/shell/components/home/age';
 import { useShell } from '#app/shell/use-shell';
 import { useMonitorSecurityStore } from '../stores/security';
+import { useMonitorServerStore } from '../stores/server';
 import CertificatesCard from './CertificatesCard.vue';
 import EolCard from './EolCard.vue';
 import HardeningCard from './HardeningCard.vue';
@@ -33,6 +34,14 @@ watch(
   { immediate: true },
 );
 onUnmounted(() => store.close());
+// A scan or an ignore changes the counts: the tab's pill follows them.
+const serverStore = useMonitorServerStore();
+watch(
+  () => store.counts,
+  (counts) => {
+    if (store.loaded) serverStore.vulnCounts = counts;
+  },
+);
 
 type Filter = 'all' | MonitorScope;
 const filter = shallowRef<Filter>('all');

@@ -26,6 +26,16 @@ afterEach(() => {
 const OPENSSL = `${SERVERS.web1}~openssl`;
 const GUZZLE = `${SERVERS.web1}~guzzle`;
 
+/** Makes the core refuse `method`, as the real core does a part it hasn't read yet or doesn't serve yet. */
+function refuse(target: TestApp, method: string): void {
+  const transport = target.transport();
+  const send = transport.send.bind(transport);
+  transport.send = (message) =>
+    send(
+      message.t === 'req' && message.method === method ? { ...message, method: `${method}.gone` } : message,
+    );
+}
+
 async function withData(): Promise<TestApp> {
   const mounted = await mountMonitor();
   await mounted.shell.core.client.settings.set({ key: 'monitor.vulnerabilityData', value: true });
@@ -98,6 +108,22 @@ describe('a server’s Security tab', () => {
     expect(execute).toHaveBeenCalledWith('deploy.openServer', {
       payload: { serverId: SERVERS.web1, fix: 'firewall' },
     });
+  });
+
+  it('a part the core can’t answer yet (end of life before the first read) leaves the rest showing', async () => {
+    app = await withData();
+    refuse(app, 'monitor.eol.list');
+    await openServer(app, SERVERS.web1, 'security');
+    await waitFor(`monitor.vulns.row.${OPENSSL}`);
+    await waitFor('monitor.hardening.row.publicPort');
+    expect(byTestId('monitor.eol.none')).not.toBeNull();
+    expect(byTestId('monitor.eol.row.php')).toBeNull();
+  });
+
+  it('counts the open critical and high findings in the tab’s pill', async () => {
+    app = await withData();
+    await openServer(app, SERVERS.web1, 'health');
+    await until(() => textOf('monitor.server.tabs.security.count') === '3');
   });
 
   it('Scan now shows the scan’s step, then when it ended', async () => {

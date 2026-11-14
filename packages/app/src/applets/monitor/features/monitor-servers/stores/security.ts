@@ -30,6 +30,8 @@ export const FEED_SETTINGS = {
 } as const satisfies Record<MonitorFeed, string>;
 
 const NO_COUNTS: MonitorVulnCounts = { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 };
+/** What a part answers before it was read (NOT_FOUND), or before the core serves it (UNSUPPORTED): nothing to show. */
+const QUIET: ReadonlySet<string> = new Set(['NOT_FOUND', 'UNSUPPORTED']);
 
 const sameTarget = (a: MonitorScanTarget, b: MonitorScanTarget): boolean =>
   'serverId' in a
@@ -73,36 +75,35 @@ export const useMonitorSecurityStore = defineStore('monitor.security', () => {
     if (shown === null) return;
     const { core } = serversContext();
     const linked = projectId.value;
-    const none = { findings: [], counts: NO_COUNTS, nextCursor: null };
-    try {
-      const [status, own, project, scans, eolList] = await Promise.all([
-        core.monitor.feeds.status({}),
-        core.monitor.vulns.list(shown),
-        linked === null ? none : core.monitor.vulns.list({ projectId: linked }).catch(() => none),
-        core.monitor.scans.list(shown),
-        core.monitor.eol.list(shown),
-      ]);
-      const [hard, certs] =
-        'serverId' in shown
-          ? await Promise.all([
-              core.monitor.hardening.list({ serverId: shown.serverId }),
-              core.monitor.certificates.list({ serverId: shown.serverId }),
-            ])
-          : [null, null];
-      if (target.value !== shown) return;
-      feeds.value = status;
-      findings.value = [...own.findings, ...project.findings];
-      counts.value = own.counts;
-      scan.value = scans.scans[0] ?? null;
-      eol.value = eolList;
-      hardening.value = hard;
-      certificates.value = certs;
-      loadError.value = null;
-    } catch (error) {
-      if (target.value === shown) loadError.value = toSuiteError(error);
-    } finally {
-      if (target.value === shown) loaded.value = true;
-    }
+    const serverId = 'serverId' in shown ? shown.serverId : null;
+    // Each part on its own: one the core hasn't read yet (end of life before the first versions read) or doesn't
+    // serve yet shows as nothing, and any other failure is said once while the rest still shows.
+    let failure: SuiteError | null = null;
+    const read = <T>(call: () => Promise<T>): Promise<T | null> =>
+      call().catch((error: unknown) => {
+        const found = toSuiteError(error);
+        if (!QUIET.has(found.code)) failure ??= found;
+        return null;
+      });
+    const [status, own, project, scans, eolList, hard, certs] = await Promise.all([
+      read(() => core.monitor.feeds.status({})),
+      read(() => core.monitor.vulns.list(shown)),
+      linked === null ? null : read(() => core.monitor.vulns.list({ projectId: linked })),
+      read(() => core.monitor.scans.list(shown)),
+      read(() => core.monitor.eol.list(shown)),
+      serverId === null ? null : read(() => core.monitor.hardening.list({ serverId })),
+      serverId === null ? null : read(() => core.monitor.certificates.list({ serverId })),
+    ]);
+    if (target.value !== shown) return;
+    feeds.value = status;
+    findings.value = [...(own?.findings ?? []), ...(project?.findings ?? [])];
+    counts.value = own?.counts ?? NO_COUNTS;
+    scan.value = scans?.scans[0] ?? null;
+    eol.value = eolList;
+    hardening.value = hard;
+    certificates.value = certs;
+    loadError.value = failure;
+    loaded.value = true;
   }
 
   /** Scan now (`monitor.scanNow`): its progress arrives as monitor.scan.changed. */

@@ -6,6 +6,7 @@ import {
   type MonitorServerDetail,
   type MonitorService,
   type MonitorUpdates,
+  type MonitorVulnCounts,
   type SuiteError,
 } from '@suite/contracts';
 import { defineStore } from 'pinia';
@@ -15,8 +16,9 @@ import type { FeatureContext } from '#app/shell/types';
 import { serversContext } from '../composables/context';
 
 // The server on screen (monitor applet design §5.3): its record and facts, services, log sources, open error groups,
-// updates and alerts, read when it opens and kept fresh by the core's broadcasts. A window that shows a server focuses
-// it, so the core samples it every monitor.focusedSeconds and sends this window its samples (the Health tab's).
+// updates, alerts and how many vulnerabilities are open, read when it opens and kept fresh by the core's broadcasts.
+// A window that shows a server focuses it, so the core samples it every monitor.focusedSeconds and sends this window
+// its samples (the Health tab's).
 
 export const useMonitorServerStore = defineStore('monitor.server', () => {
   const serverId = shallowRef<string | null>(null);
@@ -26,6 +28,8 @@ export const useMonitorServerStore = defineStore('monitor.server', () => {
   const groups = shallowRef<MonitorErrorGroupSummary[]>([]);
   const updates = shallowRef<MonitorUpdates | null>(null);
   const alerts = shallowRef<MonitorAlert[]>([]);
+  /** Open findings by severity, for the Security tab's pill (null until read, or while the core can't say). */
+  const vulnCounts = shallowRef<MonitorVulnCounts | null>(null);
   const loadError = shallowRef<SuiteError | null>(null);
   /** The sources the Logs tab opens on: a service's (Show logs), or every source. */
   const logSources = shallowRef<string[] | null>(null);
@@ -60,12 +64,17 @@ export const useMonitorServerStore = defineStore('monitor.server', () => {
     }
     // Before the first check there is nothing else to read yet.
     if (detail.value.state === 'checking' && detail.value.lastCheckedAt === null) return;
-    const [s, l, g, u, a] = await Promise.all([
+    const [s, l, g, u, a, v] = await Promise.all([
       core.monitor.services.list({ serverId: id }).catch(() => []),
       core.monitor.logs.sources({ serverId: id }).catch(() => []),
       core.monitor.errors.list({ serverId: id }).catch(() => ({ groups: [], nextCursor: null })),
       core.monitor.updates.get({ serverId: id }).catch(() => null),
       core.monitor.alerts.list({ serverId: id }).catch(() => ({ alerts: [], nextCursor: null })),
+      // The counts cover every open finding; the page asked for holds only the critical ones.
+      core.monitor.vulns
+        .list({ serverId: id, minSeverity: 'critical' })
+        .then((page) => page.counts)
+        .catch(() => null),
     ]);
     if (serverId.value !== id) return;
     services.value = s;
@@ -73,6 +82,7 @@ export const useMonitorServerStore = defineStore('monitor.server', () => {
     groups.value = g.groups;
     updates.value = u;
     alerts.value = a.alerts;
+    vulnCounts.value = v;
   }
 
   /** Leaves the page: unfocused, so the core stops sampling it for this window. */
@@ -120,6 +130,7 @@ export const useMonitorServerStore = defineStore('monitor.server', () => {
     groups,
     updates,
     alerts,
+    vulnCounts,
     loadError,
     logSources,
     open,
