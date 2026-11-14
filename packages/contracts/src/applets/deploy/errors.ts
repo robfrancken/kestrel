@@ -89,6 +89,7 @@ export const DEPLOY_SERVER_REASONS = [
   'restoreNeedsLaravel', // the environment's live release has no artisan: its maintenance mode can't be turned on
   'backupDumpMissing', // the dump isn't on the Server (any more)
   'backupFileMissing', // the SQLite file isn't there, isn't a plain file, or is root's
+  'restoreDiskLow', // the backups folder's disk can't hold the dump a restore takes first
 ] as const;
 
 export type DeployServerReason = (typeof DEPLOY_SERVER_REASONS)[number];

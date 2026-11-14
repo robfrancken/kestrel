@@ -127,6 +127,7 @@ describe('a restore', () => {
         'restoreNeedsLaravel',
         'backupDumpMissing',
         'backupFileMissing',
+        'restoreDiskLow',
       ]),
     );
   });
