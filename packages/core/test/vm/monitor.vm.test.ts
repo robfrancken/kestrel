@@ -148,9 +148,10 @@ describe.skipIf(STATE === '')('monitor reads on the VMs', () => {
           await asRoot(vm(), 'rm -f /var/run/reboot-required /var/run/reboot-required.pkgs');
         }
         const cleared = await updatesNow();
-        expect(cleared.kernel.rebootRequired).toBe(false);
-        // A newer kernel installed than the one running keeps the alert open on its own; otherwise it resolves.
+        // A newer kernel installed than the one running keeps a reboot needed (needrestart says so too) and the alert
+        // open on its own; otherwise both clear.
         if (cleared.kernel.newestInstalled === cleared.kernel.running) {
+          expect(cleared.kernel.rebootRequired).toBe(false);
           await updatesNow();
           const { alerts } = await lab.client.monitor.alerts.list({ serverId, state: 'firing' });
           expect(alerts.filter((alert) => alert.ruleId === 'kernel')).toEqual([]);
@@ -169,7 +170,10 @@ describe.skipIf(STATE === '')('monitor reads on the VMs', () => {
         const enabled = await asRoot(vm(), 'apt-config dump APT::Periodic::Unattended-Upgrade');
         const { unattended } = await updatesNow();
         expect(unattended.installed).toBe(installed === 'install ok installed');
-        expect(unattended.enabled).toBe(/"1"/.test(enabled));
+        // Switched on: installed, and APT::Periodic::Unattended-Upgrade set to anything but "0".
+        expect(unattended.enabled).toBe(
+          unattended.installed && /^APT::Periodic::Unattended-Upgrade "(?!0")[^"]+";$/m.test(enabled),
+        );
       },
       5 * MINUTE,
     );
