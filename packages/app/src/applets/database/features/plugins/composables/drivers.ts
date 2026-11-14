@@ -29,12 +29,17 @@ export function useDrivers(core: CoreClient) {
     installed.value = await core.plugins.installed({});
   }
 
-  /** The installed drivers, then the list: installed drivers show even when the registry can't be reached. */
+  /**
+   * The installed drivers, then the list: installed drivers show even when the registry can't be reached. Then the
+   * installed drivers again, since the core works out each one's update against the list it holds, which Check now
+   * has just replaced: a version listed since shows as an update at once (PLUG-4).
+   */
   async function load(refresh: Refresh): Promise<void> {
     checking.value = true;
     try {
       await reloadInstalled();
       index.value = await core.plugins.index({ refresh });
+      await reloadInstalled();
       error.value = null;
     } catch (cause) {
       error.value = toSuiteError(cause);

@@ -58,8 +58,19 @@ export class Settings {
     await this.control(key).press('Tab');
   }
 
+  /**
+   * Picks a setting's choice: from a select, or (Settings v2) from a segmented control for a choice of two or three,
+   * whose options' test ids are the control's plus `.<value>` (theme, density, editor keys, keyword case).
+   */
   async select(key: string, value: string): Promise<void> {
-    await this.control(key).selectOption(value);
+    const control = this.control(key);
+    if ((await control.getAttribute('role')) !== 'radiogroup') {
+      await control.selectOption(value);
+      return;
+    }
+    const option = this.page.getByTestId(`settings.setting.${key}.control.${value}`);
+    await option.click();
+    await expect(option).toHaveAttribute('aria-checked', 'true');
   }
 
   async reset(key: string): Promise<void> {

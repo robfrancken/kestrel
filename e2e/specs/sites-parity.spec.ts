@@ -45,7 +45,9 @@ test(
 
     await page.getByTestId('sites.parity.refresh').click();
     await expect(page.getByTestId('sites.parity.problem')).toContainText('No server is linked');
-    await expect(page.getByTestId('sites.parity.env.APP_KEY')).toBeVisible();
+    // With no server, no key was read there: the v2 compare (board OutCompare) lists such a key neither as a difference
+    // nor as a match.
+    await expect(page.locator('[data-testid^="sites.parity.env."]')).toHaveCount(0);
     await expect(view).not.toContainText('never-on-screen');
   },
 );

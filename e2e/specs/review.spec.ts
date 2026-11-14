@@ -32,16 +32,21 @@ test(
     const p = pagesFor(page);
     const accountId = await signIn(core);
     const host = new URL(github.url).host;
-    const row = p.network.rows.filter({
-      has: page.getByTestId('network.row.host').getByText(host, { exact: true }),
-    });
+    // The fake listens on loopback, which the gate always allows (only listed, in the test-only `listed` mode), so its
+    // rows say Allowed either way. What signing in adds, and signing out takes away, is the account's own row, named
+    // after it. The sign-in's own requests are another row of the same host, under the finished flow.
+    const account = p.network.rows
+      .filter({ has: page.getByTestId('network.row.host').getByText(host, { exact: true }) })
+      .filter({ has: page.getByTestId('network.row.owner').getByText(/\(ana\) sign-in$/) });
+    // A request made under the account, so its row exists whatever Home has read yet.
+    await core.review.pulls.toTest();
     await p.network.open(p.settings);
-    await expect(row).toHaveCount(1);
-    await expect(row.getByTestId('network.row.status')).toHaveText('Allowed');
+    await expect(account).toHaveCount(1);
+    await expect(account.getByTestId('network.row.status')).toHaveText('Allowed');
 
     await core.accounts.remove({ accountId });
     await p.network.refresh();
-    await expect(row.getByTestId('network.row.status')).not.toHaveText('Allowed');
+    await expect(account).toHaveCount(0);
   },
 );
 

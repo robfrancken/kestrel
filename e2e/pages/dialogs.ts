@@ -90,11 +90,27 @@ export class EditsReview {
       await toggle.click();
   }
 
-  /** One entry per line of the read-only editor (one statement per line). */
+  /**
+   * One entry per line of the read-only editor (one statement per line). CodeMirror draws only the lines near the view,
+   * so when it has drawn fewer than the dialog's "N statements" chip counts (25 wrapped INSERTs, DATA-15), the rest are
+   * read by scrolling down, each line kept once.
+   */
   async statementTexts(): Promise<string[]> {
     await this.showSql();
-    await expect(this.sql.locator('.cm-line').first()).toBeVisible();
-    return (await this.sql.locator('.cm-line').allInnerTexts()).map((text) => text.trim()).filter(Boolean);
+    const lines = this.sql.locator('.cm-line');
+    await expect(lines.first()).toBeVisible();
+    const drawn = async (): Promise<string[]> =>
+      (await lines.allInnerTexts()).map((text) => text.trim()).filter(Boolean);
+    const first = await drawn();
+    const chip = this.root.getByTestId('edits.review.statements');
+    const total = (await chip.count()) > 0 ? Number((await chip.innerText()).replace(/\D/g, '')) : 0;
+    if (first.length >= total) return first;
+    const seen = [...new Set(first)];
+    for (let tries = 0; seen.length < total && tries < 50; tries++) {
+      await lines.last().scrollIntoViewIfNeeded();
+      for (const line of await drawn()) if (!seen.includes(line)) seen.push(line);
+    }
+    return seen;
   }
 
   async commit(): Promise<void> {
