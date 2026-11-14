@@ -1,0 +1,6 @@
+php-fpm         31.4  3.1 116044
+mariadbd        12.2  6.8 254196
+redis-server     1.4  0.4 14780
+nginx            0.7  0.2  9520
+supervisord      0.3  0.5 19356
+tuned            0.1  0.9 33412

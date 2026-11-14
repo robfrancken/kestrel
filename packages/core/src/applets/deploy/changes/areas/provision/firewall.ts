@@ -1,7 +1,7 @@
 import { suiteError, type FirewallRule } from '@suite/contracts';
 
-import { parseSshConnection } from '#core/applets/deploy/changes/guard';
-import { liveOf } from '../firewall';
+import { parseSshConnection } from '#core/servers/addresses';
+import { liveOf } from '#core/servers/firewall-read';
 import { plural, type ProvisionModule } from './module';
 
 // The firewall (deploy Phase 3 plan §3.4, §1.2 item 11, Q6): Phase 2's own `firewall apply`, turned on in the same

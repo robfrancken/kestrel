@@ -1,0 +1,463 @@
+# The monitor applet's reads (monitor applet design §4.4, WP 16.3; MON-3, MON-17), run on the Server as the SSH login
+# with `bash -c`, after the core's shellQuote'd MON_* assignments: the only values in the script are those, each checked
+# against a pattern first, and a random marker. They change nothing on the Server. Every line out is framed
+# `\x1e<marker>\x1f<key>\x1f<field>…`, its control characters stripped and cut here, and checked again in the core.
+# Commands that can hang run under `timeout`, everything runs under `nice` (and `ionice` where present), and nothing
+# ever asks for a password: root's reads are `sudo -n -- <argv>`, each argv the core's own (its shapes checked there),
+# except a log read's offset, a whole number this script works out, and a container's `--since`.
+#
+# A value read from the Server that goes back into a command (a unit from `list-units`, a path from nginx's files) is
+# checked here against the same pattern the core uses, passed after `--`, and never as part of a word.
+
+PATH="$PATH:/usr/local/sbin:/usr/sbin:/sbin"
+export LC_ALL=C
+shopt -s nullglob
+renice -n 10 -p $$ >/dev/null 2>&1 || true
+if command -v ionice >/dev/null 2>&1; then ionice -c3 -p $$ >/dev/null 2>&1 || true; fi
+
+US=$'\037'
+say() { local IFS="$US"; printf '\036%s\037%s\n' "$MON_MARKER" "$*"; }
+# One value: its first line, without control characters, cut.
+one() { head -c "${1:-512}" | head -n 1 | tr -d '\000-\037\177'; }
+# lines <key> <max bytes> <max lines>: each line of stdin as a framed line, tabs kept, at most <max lines> of them, and
+# how many were left out after them.
+# The key comes through the environment, not `-v`, which would turn a backslash in a file's name into a newline.
+lines() {
+  local key
+  key=$(printf '%s' "$1" | tr -d '\000-\036\177')
+  tr -d '\000-\010\013-\037\177' |
+    MON_KEY=$key awk -v k="$MON_MARKER" -v max="$2" -v lim="$3" '
+      BEGIN { key = ENVIRON["MON_KEY"] }
+      NR <= lim { printf "\036%s\037%s\037%s\n", k, key, substr($0, 1, max) }
+      END { if (NR > lim) printf "\036%s\037%s\037more\037%d\n", k, key, NR - lim }'
+}
+has() { command -v "$1" >/dev/null 2>&1; }
+t() { if has timeout; then timeout "$MON_TIMEOUT" "$@"; else "$@"; fi; }
+# Root's argv: as it is for a root login, through passwordless sudo for the others; nothing without either.
+as_root() {
+  if [ "$(id -u)" = 0 ]; then
+    t "$@"
+  elif [ "$MON_SUDO" = 1 ]; then
+    t sudo -n -- "$@"
+  else
+    return 1
+  fi
+}
+
+# The same patterns as the core's (remote/values.ts), and a pin's (the contract's MONITOR_UNIT_PATTERN).
+PIN_RE='^[A-Za-z0-9:_.\\@][A-Za-z0-9:_.\\@-]{0,239}\.(service|timer|socket|target|mount|path)$'
+UNIT_RE='^[A-Za-z0-9@:._\\][A-Za-z0-9@:._\\-]{0,199}\.(service|timer)$'
+PATH_RE='^/[A-Za-z0-9._/@+-]{1,1023}$'
+# A path the core may read: plain, no `..`, under the usual roots or one of the apps' deploy paths.
+plain_path() {
+  [[ $1 =~ $PATH_RE ]] || return 1
+  case "/$1/" in */../* | */./*) return 1 ;; esac
+  case "$1" in /var/log/* | /var/www/* | /srv/* | /home/*/* | /opt/*) return 0 ;; esac
+  local p
+  for p in ${MON_APP_PATH[@]+"${MON_APP_PATH[@]}"}; do
+    case "$1" in "$p"/*) return 0 ;; esac
+  done
+  return 1
+}
+
+# ── Access ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+mon_access() {
+  say login "$(id -un 2>/dev/null | one)"
+  say groups "$(id -nG 2>/dev/null | one)"
+  local c
+  for c in journalctl docker supervisorctl needrestart dnf apt-get canonical-livepatch; do
+    if has "$c"; then say tool "$c"; fi
+  done
+  if has dnf; then say dnf.version "$(t dnf --version 2>/dev/null </dev/null | one)"; fi
+  say hardlinks "$(head -c 4 /proc/sys/fs/protected_hardlinks 2>/dev/null | tr -cd 0-9)"
+}
+
+# ── Health ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+mon_health() {
+  head -n 1 /proc/stat 2>/dev/null | lines cpu 1024 1
+  lines load 256 1 </proc/loadavg
+  say cores "$(nproc 2>/dev/null | one)"
+  grep -E '^(MemTotal|MemAvailable|SwapTotal|SwapFree):' /proc/meminfo 2>/dev/null | lines mem 256 8
+  t df -PkT -x tmpfs -x devtmpfs -x squashfs -x overlay -x efivarfs 2>/dev/null </dev/null | lines df 1024 64
+  t df -PkTi -x tmpfs -x devtmpfs -x squashfs -x overlay -x efivarfs 2>/dev/null </dev/null | lines dfi 1024 64
+  lines net 1024 64 </proc/net/dev
+  lines io 512 512 </proc/diskstats
+  local p
+  for p in cpu memory io; do
+    if [ -r "/proc/pressure/$p" ]; then lines "psi.$p" 256 2 <"/proc/pressure/$p"; fi
+  done
+  say uptime "$(cut -d' ' -f1 /proc/uptime 2>/dev/null | one)"
+  say date "$(date +%s%z | one)"
+  ps -eo comm=,pcpu=,pmem=,rss= --sort=-pcpu 2>/dev/null | head -n 6 | lines ps 256 6
+  say kernel "$(uname -r | one)"
+  say virt "$(t systemd-detect-virt 2>/dev/null </dev/null | one 64)"
+  say ntp "$(t timedatectl show -p NTPSynchronized --value 2>/dev/null </dev/null | one 16)"
+}
+
+# ── Services ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The units, and those to look at closer: the user's pins first, then the known and failed ones, 64 at most; without
+# systemd's list (a container's shim), the known services and the pins one by one.
+WATCHED=()
+list_units() {
+  local out u load active sub _
+  for u in ${MON_PINNED[@]+"${MON_PINNED[@]}"}; do
+    [[ $u =~ $PIN_RE ]] || continue
+    case " ${WATCHED[*]} " in *" $u "*) ;; *) [ "${#WATCHED[@]}" -lt 64 ] && WATCHED+=("$u") ;; esac
+  done
+  if out=$(t systemctl list-units --type=service,timer --all --plain --no-legend --no-pager 2>/dev/null </dev/null) &&
+    [ -n "$out" ]; then
+    printf '%s\n' "$out" | lines unit 512 1000
+    while read -r u load active sub _; do
+      [[ $u =~ $UNIT_RE ]] || continue
+      [ "${#WATCHED[@]}" -lt 64 ] || break
+      case " ${WATCHED[*]} " in *" $u "*) continue ;; esac
+      if [[ $u =~ $MON_KNOWN ]] || [ "$active" = failed ]; then WATCHED+=("$u"); fi
+    done <<<"$out"
+  else
+    say units none
+    for u in ${MON_KNOWN_UNITS[@]+"${MON_KNOWN_UNITS[@]}"} ${WATCHED[@]+"${WATCHED[@]}"}; do
+      say active "$u" "$(t systemctl is-active -- "$u" 2>/dev/null </dev/null | one 64)"
+    done
+  fi
+}
+
+mon_services() {
+  list_units
+  if [ "${#WATCHED[@]}" -gt 0 ]; then
+    t systemctl show -p Id,ActiveState,SubState,Result,NRestarts,ActiveEnterTimestamp,MemoryCurrent \
+      -- "${WATCHED[@]}" 2>/dev/null </dev/null | lines show 512 1024
+  fi
+  t systemctl list-timers --all --plain --no-legend --no-pager 2>/dev/null </dev/null | lines timer 512 300
+  if [ "${#MON_SUPERVISOR[@]}" -gt 0 ]; then
+    as_root "${MON_SUPERVISOR[@]}" 2>&1 </dev/null | lines sup 512 300
+  fi
+  if [ "${#MON_DOCKER[@]}" -gt 0 ]; then
+    as_root "${MON_DOCKER[@]}" 2>/dev/null </dev/null | lines docker 1024 200
+  fi
+}
+
+# ── Logs ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The journal of the watched units after the cursor, or the last ten minutes when there is none or the units changed;
+# then the kernel's warnings.
+# The journal of the core's journal sources' units (MON_JOURNAL, checked there) after the cursor the core kept with that
+# same set of units, else the last ten minutes; then the kernel's warnings after their own cursor.
+mon_journal() {
+  has journalctl || return 0
+  local fields=--output-fields=MESSAGE,PRIORITY,_SYSTEMD_UNIT,SYSLOG_IDENTIFIER,_PID
+  if [ "${#MON_JOURNAL[@]}" -gt 0 ]; then
+    local args=(--no-pager -o json "$fields" -n 5000) u
+    if [ -n "$MON_JCURSOR" ]; then args+=("--after-cursor=$MON_JCURSOR"); else args+=(--since=-10min); fi
+    for u in "${MON_JOURNAL[@]}"; do args+=(-u "$u"); done
+    t journalctl "${args[@]}" 2>/dev/null </dev/null | lines j 65536 5000
+    say jstatus "${PIPESTATUS[0]}"
+  fi
+  if [ "$MON_KERNEL" = 1 ]; then
+    local kargs=(--no-pager -o json "$fields" -k -p warning -n 500)
+    if [ -n "$MON_KCURSOR" ]; then kargs+=("--after-cursor=$MON_KCURSOR"); else kargs+=(--since=-10min); fi
+    t journalctl "${kargs[@]}" 2>/dev/null </dev/null | lines k 65536 500
+    say kstatus "${PIPESTATUS[0]}"
+  fi
+}
+
+# A window's whole lines: everything up to its last newline, and a last line over MON_CUT bytes, cut, though it has
+# none. The bytes it consumed go to stderr as `!<n>!`, a mark base64 never makes.
+MON_WINDOW='NR > 1 { print prev; used += length(prev) + 1 }
+{ prev = $0 }
+END {
+  if (prev != "" && length(prev) >= cut) { print prev; used += length(prev) }
+  printf "!%d!", used > "/dev/stderr"
+}'
+
+mask() {
+  if [ -n "$1" ] && [ -f "$1" ] && [ -r "$1" ]; then awk -v env="$1" "$MON_MASK_PROGRAM"; else cat; fi
+}
+
+# read_from <root> <path> <byte>: the file from that byte (1-based), as root or as the login.
+read_from() {
+  if [ "$1" = 1 ]; then as_root tail -c "+$3" -- "$2" 2>/dev/null </dev/null; else tail -c "+$3" -- "$2" 2>/dev/null; fi
+}
+
+LEFT=0
+# window <id> <path> <inode> <start> <size> <max> <env> <root>: the bytes from <start>, at most <max> and what is left
+# of the budget, cut to whole lines, masked with the app's .env, as base64.
+window() {
+  local n=$(($5 - $4)) out used b64
+  [ "$n" -le "$6" ] || n=$6
+  [ "$n" -le "$LEFT" ] || n=$LEFT
+  if [ "$n" -le 0 ]; then
+    say chunk "$1" "$3" "$4" 0 ""
+    return 0
+  fi
+  out=$({ read_from "$8" "$2" $(($4 + 1)) | head -c "$n" | { cat; echo; } |
+    awk -v cut="$MON_CUT" "$MON_WINDOW" 2>&3 | mask "$7" | base64 -w0; } 3>&1)
+  case "$out" in
+    *!*!*)
+      used=${out#*!}
+      used=${used%%!*}
+      b64=${out%%!*}${out#*!*!}
+      ;;
+    *)
+      used=0
+      b64=$out
+      ;;
+  esac
+  [[ $used =~ ^[0-9]{1,15}$ ]] || used=0
+  LEFT=$((LEFT - used))
+  say chunk "$1" "$3" "$4" "$used" "$b64"
+}
+
+# The shared safe-read check (servers/logs): who may write each folder down to each of MON_CHECK's files, their type
+# and links, and whether the kernel protects hard links. ROOT_OK when root's reads can run.
+ROOT_OK=0
+root_check() {
+  local name
+  if as_root true; then
+    ROOT_OK=1
+    say root 1
+    if [ "${#MON_CHECK[@]}" -gt 0 ]; then
+      say hardlinks "$(head -c 4 /proc/sys/fs/protected_hardlinks 2>/dev/null | tr -cd 0-9)"
+      while IFS= read -r name; do say stat "$name"; done < <(as_root "${MON_CHECK[@]}" 2>/dev/null </dev/null |
+        head -c 65536)
+    fi
+  else
+    say root 0
+  fi
+}
+
+# The check alone, for discovery's root sources (whether this login has passwordless root is found here), and
+# Docker's containers when root can list them.
+mon_check() {
+  if [ "$(id -u)" != 0 ] && has sudo && t sudo -n true </dev/null >/dev/null 2>&1; then MON_SUDO=1; fi
+  root_check
+  if [ "$ROOT_OK" = 1 ] && [ "${#MON_DOCKER[@]}" -gt 0 ] && has docker; then
+    as_root "${MON_DOCKER[@]}" 2>/dev/null </dev/null | lines docker 1024 200
+  fi
+}
+
+declare -A ROOT_STAT
+mon_files() {
+  LEFT=$MON_BUDGET
+  local ino size name i
+  if [ "${#MON_CHECK[@]}" -gt 0 ]; then root_check; fi
+  if [ "$ROOT_OK" = 1 ] && [ "${#MON_INODES[@]}" -gt 0 ]; then
+    while read -r ino size name; do
+      [[ $ino =~ ^[0-9]{1,20}$ && $size =~ ^[0-9]{1,15}$ ]] && ROOT_STAT[$name]="$ino $size"
+    done < <(as_root "${MON_INODES[@]}" 2>/dev/null </dev/null | head -c 65536)
+  fi
+  for i in "${!MON_F_ID[@]}"; do source_file "$i"; done
+}
+
+# stat_of <root> <path>: "<inode> <size>", or nothing when it isn't there.
+stat_of() {
+  if [ "$1" = 1 ]; then printf '%s' "${ROOT_STAT[$2]-}"; else stat -L -c '%i %s' -- "$2" 2>/dev/null | one 64; fi
+}
+
+# source_file <index>: one file source, from its offset, through a rotation or a truncation, within the budget.
+source_file() {
+  local id=${MON_F_ID[$1]} path=${MON_F_PATH[$1]} root=${MON_F_ROOT[$1]} off=${MON_F_OFF[$1]} ino=${MON_F_INO[$1]}
+  local max=${MON_F_MAX[$1]} env=${MON_F_ENV[$1]} st st1 cur size behind
+  if [ "$root" = 1 ] && [ "$ROOT_OK" != 1 ]; then return 0; fi
+  st=$(stat_of "$root" "$path")
+  if [ -z "$st" ]; then
+    say gone "$id"
+    return 0
+  fi
+  cur=${st% *}
+  size=${st#* }
+  say fstat "$id" "$cur" "$size"
+  if [ "${MON_F_NEW[$1]}" = 1 ]; then
+    # A first read is a backfill of the file's last MON_JUMP bytes.
+    off=$((size > MON_JUMP ? size - MON_JUMP : 0))
+  elif [ -n "$ino" ] && [ "$ino" != "$cur" ]; then
+    # Rotated: the rest of <path>.1 first when it is the file read so far, then the new file from its start.
+    st1=$(stat_of "$root" "$path.1")
+    if [ -n "$st1" ] && [ "${st1% *}" = "$ino" ]; then
+      window "$id" "$path.1" "$ino" "$off" "${st1#* }" "$max" "$env" "$root"
+    else
+      say gap "$id" rotated
+    fi
+    off=0
+  elif [ "$size" -lt "$off" ]; then
+    say gap "$id" truncated
+    off=0
+  fi
+  behind=$((size - off))
+  if [ "$behind" -gt "$MON_BEHIND" ]; then
+    say skip "$id" $((behind - MON_JUMP))
+    off=$((size - MON_JUMP))
+  fi
+  window "$id" "$path" "$cur" "$off" "$size" "$max" "$env" "$root"
+}
+
+mon_docker_logs() {
+  local i
+  for i in "${!MON_D_ID[@]}"; do
+    as_root docker logs --timestamps --since "${MON_D_SINCE[$i]}" --tail 2000 -- "${MON_D_NAME[$i]}" 2>&1 </dev/null |
+      lines "dline$US${MON_D_ID[$i]}" 65536 2000
+  done
+}
+
+mon_cycle() {
+  mon_health
+  mon_services
+  mon_journal
+  mon_files
+  mon_docker_logs
+}
+
+# ── Updates and the kernel ───────────────────────────────────────────────────────────────────────────────────────────
+
+mon_apt() {
+  t apt-get -s -o Debug::NoLocking=1 -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= dist-upgrade \
+    2>&1 </dev/null | lines apt 1024 6000
+  say apt.status "${PIPESTATUS[0]}"
+  t apt-mark showhold 2>/dev/null </dev/null | lines hold 256 500
+  local f
+  for f in /var/lib/apt/periodic/update-success-stamp /var/lib/apt/lists; do
+    say mtime "$f" "$(stat -c %Y -- "$f" 2>/dev/null | one 32)"
+  done
+  t dpkg-query -W -f '${Package}\t${Version}\t${db:Status-Abbrev}\n' 'linux-image-*' 2>/dev/null </dev/null |
+    lines kpkg 256 200
+  say kernel "$(uname -r | one)"
+  if [ -e /var/run/reboot-required ]; then say reboot 1; fi
+  if [ -r /var/run/reboot-required.pkgs ]; then head -n 64 /var/run/reboot-required.pkgs | lines rpkg 256 64; fi
+  if has needrestart; then
+    if [ "${#MON_NEEDRESTART[@]}" -gt 0 ]; then
+      as_root "${MON_NEEDRESTART[@]}" 2>/dev/null </dev/null | lines nr 512 300
+    else
+      t needrestart -b 2>/dev/null </dev/null | lines nr 512 300
+    fi
+  fi
+  say uu "$(dpkg-query -W -f '${Status}' unattended-upgrades 2>/dev/null </dev/null | one)"
+  t apt-config dump 2>/dev/null </dev/null | grep '^APT::Periodic::' | lines periodic 256 50
+  f=/var/log/unattended-upgrades/unattended-upgrades.log
+  if [ -r "$f" ]; then tail -n 200 -- "$f" | lines uulog 1024 200; fi
+  if [ "${#MON_LIVEPATCH[@]}" -gt 0 ] && has canonical-livepatch; then
+    as_root "${MON_LIVEPATCH[@]}" 2>/dev/null </dev/null | lines lp 65536 400
+  fi
+}
+
+mon_dnf() {
+  t dnf -C -q check-update 2>/dev/null </dev/null | lines dnf 1024 6000
+  say dnf.status "${PIPESTATUS[0]}"
+  # dnf 5 (RHEL 10, Fedora) moved updateinfo to `advisory`; its --version starts `dnf5` or `5.`.
+  local version
+  version=$(t dnf --version 2>/dev/null </dev/null | one 64)
+  say dnf.version "$version"
+  if [[ $version =~ ^(dnf5|5\.) ]]; then
+    t dnf -C -q advisory list --security --updates 2>/dev/null </dev/null | lines sec 512 6000
+  else
+    t dnf -C -q updateinfo list --security --available 2>/dev/null </dev/null | lines sec 512 6000
+  fi
+  say mtime /var/cache/dnf "$(stat -c %Y -- /var/cache/dnf 2>/dev/null | one 32)"
+  t rpm -q kernel-core --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n' 2>/dev/null </dev/null | lines kpkg 256 50
+  say kernel "$(uname -r | one)"
+  t dnf needs-restarting -r 2>/dev/null </dev/null | lines nrr 512 50
+  say nrr.status "${PIPESTATUS[0]}"
+  t dnf needs-restarting -s 2>/dev/null </dev/null | lines nrs 256 300
+  local u
+  for u in dnf-automatic.timer dnf-automatic-install.timer; do
+    say auto "$u" "$(t systemctl is-enabled -- "$u" 2>/dev/null </dev/null | one 64)"
+  done
+}
+
+mon_updates() {
+  say date "$(date +%s%z | one)"
+  if [ "$MON_FAMILY" = dnf ]; then mon_dnf; else mon_apt; fi
+}
+
+# ── Discovery ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# log_file <path>: whether it is there and the login can read it, for a path that passes the pattern.
+log_file() {
+  plain_path "$1" || return 0
+  local e=0 r=0
+  if [ -e "$1" ]; then e=1; fi
+  if [ -r "$1" ]; then r=1; fi
+  say logf "$1" "$e" "$r"
+}
+
+# app <path> <live> <env>: the app's owner, its live release's link, its newest Laravel log and whether its .env reads.
+app() {
+  local f n=''
+  say app "$1" "$(stat -c %U -- "$1" 2>/dev/null | one 64)" "$(readlink -- "$1/current" 2>/dev/null | one 1024)"
+  for f in "$2"/storage/logs/laravel.log "$2"/storage/logs/laravel-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].log; do
+    [ -f "$f" ] || continue
+    if [ -z "$n" ] || [ "$f" -nt "$n" ]; then n=$f; fi
+  done
+  if [ -n "$n" ]; then log_file "$n"; fi
+  if [ -n "$3" ]; then
+    local r=0
+    if [ -r "$3" ]; then r=1; fi
+    say env "$1" "$r"
+  fi
+}
+
+# fpm_log <php-fpm.conf>: its error_log line, and that log (a relative one is under /var/log, as PHP-FPM reads it).
+fpm_log() {
+  local p
+  p=$(grep -E '^[[:space:]]*error_log[[:space:]]*=' -- "$1" 2>/dev/null | head -n 1 |
+    sed 's/^[^=]*=[[:space:]]*//; s/[[:space:]]*$//' | one 1024)
+  [ -n "$p" ] || return 0
+  case "$p" in /*) ;; *) p=/var/log/$p ;; esac
+  say fpmlog "$p"
+  log_file "$p"
+}
+
+mon_discover() {
+  mon_access
+  if [ -r /etc/os-release ]; then lines os 512 64 </etc/os-release; fi
+  list_units
+  local f n=0 v d p root
+  for f in /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf; do
+    [ "$n" -lt 64 ] || break
+    [ -f "$f" ] && [ -r "$f" ] || continue
+    n=$((n + 1))
+    head -c 262144 -- "$f" | lines "ngx$US$f" 2048 4000
+    while read -r p; do log_file "$p"; done < <(head -c 262144 -- "$f" |
+      awk '($1 == "access_log" || $1 == "error_log") && $2 != "off" { sub(/;$/, "", $2); print $2 }')
+    while read -r root; do
+      plain_path "$root" || continue
+      case "$root" in */public) ;; *) continue ;; esac
+      d=${root%/public}
+      if [ -f "$d/artisan" ]; then app "$d" "$d" "$d/.env"; fi
+    done < <(head -c 262144 -- "$f" | awk '$1 == "root" { sub(/;$/, "", $2); print $2 }' | sort -u)
+  done
+  for d in /etc/php/*/fpm; do
+    v=${d%/fpm}
+    v=${v##*/}
+    [[ $v =~ ^[0-9]{1,2}\.[0-9]{1,2}$ ]] || continue
+    say fpm "$v"
+    fpm_log "$d/php-fpm.conf"
+  done
+  if [ -r /etc/php-fpm.conf ]; then
+    say fpm rhel
+    fpm_log /etc/php-fpm.conf
+  fi
+  for f in /var/log/mysql/error.log /var/log/mariadb/mariadb.log /var/log/redis/redis-server.log \
+    /var/log/redis/redis.log /var/log/auth.log /var/log/secure \
+    /var/log/unattended-upgrades/unattended-upgrades.log; do
+    log_file "$f"
+  done
+  n=0
+  for f in /var/log/postgresql/*.log; do
+    [ "$n" -lt 8 ] || break
+    n=$((n + 1))
+    log_file "$f"
+  done
+  n=0
+  for f in /etc/supervisor/conf.d/*.conf /etc/supervisord.d/*.ini; do
+    [ "$n" -lt 64 ] || break
+    [ -f "$f" ] && [ -r "$f" ] || continue
+    n=$((n + 1))
+    grep -E '^[[:space:]]*(\[program:|stdout_logfile|stderr_logfile)' -- "$f" 2>/dev/null | lines "supconf$US$f" 1024 256
+    while read -r p; do log_file "$p"; done < <(grep -E '^[[:space:]]*std(out|err)_logfile[[:space:]]*=' -- "$f" 2>/dev/null |
+      sed 's/^[^=]*=[[:space:]]*//; s/[[:space:]]*$//' | head -n 64)
+  done
+  local i
+  for i in "${!MON_APP_PATH[@]}"; do app "${MON_APP_PATH[$i]}" "${MON_APP_LIVE[$i]}" "${MON_APP_ENV[$i]}"; done
+}

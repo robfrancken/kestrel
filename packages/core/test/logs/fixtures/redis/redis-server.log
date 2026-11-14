@@ -1,0 +1,5 @@
+1:C 14 Nov 2026 11:00:00.001 # WARNING Memory overcommit must be enabled! Without it, a background save or replication may fail under low memory condition.
+1:C 14 Nov 2026 11:00:00.001 * oO0OoO0OoO0Oo Redis is starting oO0OoO0OoO0Oo
+1:M 14 Nov 2026 11:00:00.010 * Running mode=standalone, port=6379.
+1:M 14 Nov 2026 11:00:00.011 * Ready to accept connections tcp
+1:M 14 Nov 2026 11:05:00.000 # Error saving DB on disk: No space left on device

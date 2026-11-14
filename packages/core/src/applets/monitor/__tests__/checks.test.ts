@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { defaultSettings, type Settings } from '@suite/contracts';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { LogPipeline, ParsedEntry } from '#core/logs';
 import { defaultMonitorPrefs } from '#core/store/monitor-prefs';
@@ -151,6 +151,43 @@ describe('monitor checks', () => {
     });
     // Both 5xx lines are one group.
     expect(rt.store.errorGroups({ sort: 'count', limit: 10 }, now).groups[0]?.count).toBe(2);
+  });
+
+  it('asks the cycle to read the Server’s pinned units in detail', async () => {
+    const cycle = vi.spyOn(remote, 'cycle');
+    await run(['access', 'discovery']);
+    await runChecks(
+      rt,
+      {
+        kinds: ['cycle'],
+        session: fakeSession(),
+        prefs: { ...defaultMonitorPrefs(), pinnedUnits: ['docker.socket'] },
+        settings,
+        shown: false,
+        signal: new AbortController().signal,
+      },
+      deps,
+    );
+    expect(cycle.mock.calls.at(-1)?.[0].pinned).toEqual(['docker.socket']);
+  });
+
+  it('stops reading a source the cycle couldn’t read, its cursor kept, until discovery lists it again', async () => {
+    await run(['access', 'discovery']);
+    chunk('500 0.1\n');
+    await run(['cycle']);
+    remote.next.cycle.unavailable = [{ sourceId: 'nginx-access', reason: 'unsafeLogPath' }];
+    await run(['cycle']);
+    expect(rt.store.sources().find((s) => s.id === 'nginx-access')).toMatchObject({
+      available: false,
+      reason: 'unsafeLogPath',
+      cursor: { offset: 8 },
+    });
+    remote.next.cycle.unavailable = [];
+    await run(['discovery']);
+    expect(rt.store.sources().find((s) => s.id === 'nginx-access')).toMatchObject({
+      available: true,
+      reason: null,
+    });
   });
 
   it('stores every access line with accessLines all', async () => {

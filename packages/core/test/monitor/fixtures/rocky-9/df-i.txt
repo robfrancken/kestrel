@@ -1,0 +1,6 @@
+Filesystem          Type   Inodes  IUsed    IFree IUse% Mounted on
+/dev/mapper/rl-root xfs  18317312 214502 18102810    2% /
+/dev/vda2           xfs    524288    358   523930    1% /boot
+/dev/vda1           vfat        0      0        0     - /boot/efi
+/dev/mapper/rl-home xfs   8884224  41207  8843017    1% /home
+/dev/vdb1           xfs  52428800 118933 52309867    1% /srv/shop backups

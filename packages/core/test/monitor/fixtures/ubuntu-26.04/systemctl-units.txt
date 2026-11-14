@@ -1,0 +1,65 @@
+apparmor.service                     loaded    active   exited  Load AppArmor profiles
+apport.service                       loaded    active   exited  automatic crash report generation
+apt-daily-upgrade.service            loaded    inactive dead    Daily apt upgrade and clean activities
+apt-daily.service                    loaded    inactive dead    Daily apt download activities
+auditd.service                       not-found inactive dead    auditd.service
+certbot.service                      loaded    inactive dead    Certbot
+chrony.service                       loaded    active   running chrony, an NTP client/server
+cloud-config.service                 loaded    active   exited  Cloud-init: Config Stage
+cloud-final.service                  loaded    active   exited  Cloud-init: Final Stage
+cloud-init-local.service             loaded    active   exited  Cloud-init: Local Stage (pre-network)
+cloud-init.service                   loaded    active   exited  Cloud-init: Network Stage
+cron.service                         loaded    active   running Regular background program processing daemon
+dbus.service                         loaded    active   running D-Bus System Message Bus
+dpkg-db-backup.service               loaded    inactive dead    Daily dpkg database backup service
+e2scrub_all.service                  loaded    inactive dead    Online ext4 Metadata Check for All Filesystems
+e2scrub_reap.service                 loaded    inactive dead    Remove Stale Online ext4 Metadata Check Snapshots
+fstrim.service                       loaded    inactive dead    Discard unused blocks on filesystems from /etc/fstab
+getty@tty1.service                   loaded    active   running Getty on tty1
+logrotate.service                    loaded    inactive dead    Rotate log files
+man-db.service                       loaded    inactive dead    Daily man-db regeneration
+motd-news.service                    loaded    inactive dead    Message of the Day
+multipathd.service                   loaded    active   running Device-Mapper Multipath Device Controller
+mysql.service                        loaded    active   running MySQL Community Server
+networkd-dispatcher.service          loaded    active   running Dispatcher daemon for systemd-networkd
+nginx.service                        loaded    active   running A high performance web server and a reverse proxy server
+php8.4-fpm.service                   loaded    active   running The PHP 8.4 FastCGI Process Manager
+phpsessionclean.service              loaded    inactive dead    Clean php session files
+polkit.service                       loaded    active   running Authorization Manager
+redis-server.service                 loaded    active   running Advanced key-value store
+rsyslog.service                      loaded    active   running System Logging Service
+serial-getty@ttyS0.service           loaded    active   running Serial Getty on ttyS0
+snapd.seeded.service                 loaded    active   exited  Wait until snapd is fully seeded
+snapd.service                        loaded    active   running Snap Daemon
+ssh.service                          loaded    active   running OpenBSD Secure Shell server
+suite-backup-shop.service            loaded    failed   failed  Nightly backup of shop
+supervisor.service                   loaded    active   running Supervisor process control system for UNIX
+systemd-journal-flush.service        loaded    active   exited  Flush Journal to Persistent Storage
+systemd-journald.service             loaded    active   running Journal Service
+systemd-logind.service               loaded    active   running User Login Management
+systemd-networkd-wait-online.service loaded    active   exited  Wait for Network to be Configured
+systemd-networkd.service             loaded    active   running Network Configuration
+systemd-random-seed.service          loaded    active   exited  Load/Save OS Random Seed
+systemd-resolved.service             loaded    active   running Network Name Resolution
+systemd-sysctl.service               loaded    active   exited  Apply Kernel Variables
+systemd-tmpfiles-clean.service       loaded    inactive dead    Cleanup of Temporary Directories
+systemd-udevd.service                loaded    active   running Rule-based Manager for Device Events and Files
+systemd-user-sessions.service        loaded    active   exited  Permit User Sessions
+ua-timer.service                     loaded    inactive dead    Ubuntu Pro Timer for running repeated jobs
+ufw.service                          loaded    active   exited  Uncomplicated firewall
+unattended-upgrades.service          loaded    active   running Unattended Upgrades Shutdown
+user@1000.service                    loaded    active   running User Manager for UID 1000
+apt-daily-upgrade.timer              loaded    active   waiting Daily apt upgrade and clean activities
+apt-daily.timer                      loaded    active   waiting Daily apt download activities
+certbot.timer                        loaded    active   waiting Run certbot twice daily
+dpkg-db-backup.timer                 loaded    active   waiting Daily dpkg database backup timer
+e2scrub_all.timer                    loaded    active   waiting Periodic ext4 Online Metadata Check for All Filesystems
+fstrim.timer                         loaded    active   waiting Discard unused blocks once a week
+logrotate.timer                      loaded    active   waiting Daily rotation of log files
+man-db.timer                         loaded    active   waiting Daily man-db regeneration
+motd-news.timer                      loaded    active   waiting Message of the Day
+phpsessionclean.timer                loaded    active   waiting Clean PHP session files every 30 mins
+snapd.snap-repair.timer              loaded    active   waiting Timer to automatically fetch and run repair assertions
+suite-backup-shop.timer              loaded    active   waiting Nightly backup of shop
+systemd-tmpfiles-clean.timer         loaded    active   waiting Daily Cleanup of Temporary Directories
+ua-timer.timer                       loaded    active   waiting Ubuntu Pro Timer for running repeated jobs

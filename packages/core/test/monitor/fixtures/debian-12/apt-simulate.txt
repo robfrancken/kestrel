@@ -1,0 +1,89 @@
+NOTE: This is only a simulation!
+      apt-get needs root privileges for real execution.
+      Keep also in mind that locking is deactivated,
+      so don't depend on the relevance to the real current situation!
+Reading package lists...
+Building dependency tree...
+Reading state information...
+Calculating upgrade...
+The following packages will be REMOVED:
+  libgl1-amber-dri
+The following NEW packages will be installed:
+  linux-image-6.1.0-43-amd64
+The following packages have been kept back:
+  containerd.io
+The following packages will be upgraded:
+  docker-ce docker-ce-cli libc-bin libc6 libgl1-mesa-dri libglapi-mesa
+  libnss-systemd libpam-systemd libssl3 libsystemd0 libudev1 linux-image-amd64
+  locales mariadb-client mariadb-client-core mariadb-common mariadb-server
+  mariadb-server-core nginx nginx-common openssl php8.2-cli php8.2-common
+  php8.2-fpm php8.2-mysql php8.2-opcache php8.2-readline systemd systemd-sysv
+  systemd-timesyncd tzdata udev
+32 upgraded, 1 newly installed, 1 to remove and 1 not upgraded.
+Inst locales [2.36-9+deb12u13] (2.36-9+deb12u14 Debian-Security:12/oldstable-security [all]) []
+Inst libc6 [2.36-9+deb12u13] (2.36-9+deb12u14 Debian-Security:12/oldstable-security [amd64]) [libc-bin:amd64 ]
+Conf libc6 (2.36-9+deb12u14 Debian-Security:12/oldstable-security [amd64])
+Inst libc-bin [2.36-9+deb12u13] (2.36-9+deb12u14 Debian-Security:12/oldstable-security [amd64])
+Conf libc-bin (2.36-9+deb12u14 Debian-Security:12/oldstable-security [amd64])
+Inst libsystemd0 [252.38-1~deb12u1] (252.39-1~deb12u1 Debian:12.13/oldstable [amd64])
+Conf libsystemd0 (252.39-1~deb12u1 Debian:12.13/oldstable [amd64])
+Inst libnss-systemd [252.38-1~deb12u1] (252.39-1~deb12u1 Debian:12.13/oldstable [amd64]) []
+Inst systemd-timesyncd [252.38-1~deb12u1] (252.39-1~deb12u1 Debian:12.13/oldstable [amd64]) []
+Inst systemd-sysv [252.38-1~deb12u1] (252.39-1~deb12u1 Debian:12.13/oldstable [amd64]) []
+Inst libpam-systemd [252.38-1~deb12u1] (252.39-1~deb12u1 Debian:12.13/oldstable [amd64]) []
+Inst systemd [252.38-1~deb12u1] (252.39-1~deb12u1 Debian:12.13/oldstable [amd64]) [udev:amd64 ]
+Inst udev [252.38-1~deb12u1] (252.39-1~deb12u1 Debian:12.13/oldstable [amd64])
+Inst libudev1 [252.38-1~deb12u1] (252.39-1~deb12u1 Debian:12.13/oldstable [amd64])
+Conf libudev1 (252.39-1~deb12u1 Debian:12.13/oldstable [amd64])
+Inst libssl3 [3.0.17-1~deb12u3] (3.0.18-1~deb12u1 Debian-Security:12/oldstable-security [amd64])
+Conf libssl3 (3.0.18-1~deb12u1 Debian-Security:12/oldstable-security [amd64])
+Inst tzdata [2025b-0+deb12u2] (2026a-0+deb12u1 Debian:12-updates/oldstable-updates [all])
+Inst docker-ce-cli [5:28.5.1-1~debian.12~bookworm] (5:28.5.2-1~debian.12~bookworm Docker CE:bookworm [amd64])
+Inst docker-ce [5:28.5.1-1~debian.12~bookworm] (5:28.5.2-1~debian.12~bookworm Docker CE:bookworm [amd64])
+Remv libgl1-amber-dri [21.3.9-1]
+Inst libglapi-mesa [22.3.6-1+deb12u1] (22.3.6-1+deb12u2 Debian:12.13/oldstable [amd64]) []
+Inst libgl1-mesa-dri [22.3.6-1+deb12u1] (22.3.6-1+deb12u2 Debian:12.13/oldstable [amd64])
+Inst linux-image-6.1.0-43-amd64 (6.1.162-1 Debian-Security:12/oldstable-security [amd64])
+Inst linux-image-amd64 [6.1.158-1] (6.1.162-1 Debian-Security:12/oldstable-security [amd64])
+Inst mariadb-common [1:10.11.14-0+deb12u2] (1:10.11.15-0+deb12u1 Debian-Security:12/oldstable-security [all]) []
+Inst mariadb-client-core [1:10.11.14-0+deb12u2] (1:10.11.15-0+deb12u1 Debian-Security:12/oldstable-security [amd64]) []
+Inst mariadb-client [1:10.11.14-0+deb12u2] (1:10.11.15-0+deb12u1 Debian-Security:12/oldstable-security [amd64]) []
+Inst mariadb-server-core [1:10.11.14-0+deb12u2] (1:10.11.15-0+deb12u1 Debian-Security:12/oldstable-security [amd64]) []
+Inst mariadb-server [1:10.11.14-0+deb12u2] (1:10.11.15-0+deb12u1 Debian-Security:12/oldstable-security [amd64])
+Inst nginx-common [1.22.1-9+deb12u2] (1.22.1-9+deb12u3 Debian-Security:12/oldstable-security [all])
+Inst nginx [1.22.1-9+deb12u2] (1.22.1-9+deb12u3 Debian-Security:12/oldstable-security [amd64])
+Inst openssl [3.0.17-1~deb12u3] (3.0.18-1~deb12u1 Debian-Security:12/oldstable-security [amd64])
+Inst php8.2-common [8.2.29-1~deb12u1] (8.2.30-1~deb12u1 Debian-Security:12/oldstable-security [amd64])
+Inst php8.2-cli [8.2.29-1~deb12u1] (8.2.30-1~deb12u1 Debian-Security:12/oldstable-security [amd64])
+Inst php8.2-fpm [8.2.29-1~deb12u1] (8.2.30-1~deb12u1 Debian-Security:12/oldstable-security [amd64])
+Inst php8.2-mysql [8.2.29-1~deb12u1] (8.2.30-1~deb12u1 Debian-Security:12/oldstable-security [amd64])
+Inst php8.2-opcache [8.2.29-1~deb12u1] (8.2.30-1~deb12u1 Debian-Security:12/oldstable-security [amd64])
+Inst php8.2-readline [8.2.29-1~deb12u1] (8.2.30-1~deb12u1 Debian-Security:12/oldstable-security [amd64])
+Conf systemd (252.39-1~deb12u1 Debian:12.13/oldstable [amd64])
+Conf udev (252.39-1~deb12u1 Debian:12.13/oldstable [amd64])
+Conf libnss-systemd (252.39-1~deb12u1 Debian:12.13/oldstable [amd64])
+Conf systemd-timesyncd (252.39-1~deb12u1 Debian:12.13/oldstable [amd64])
+Conf systemd-sysv (252.39-1~deb12u1 Debian:12.13/oldstable [amd64])
+Conf libpam-systemd (252.39-1~deb12u1 Debian:12.13/oldstable [amd64])
+Conf locales (2.36-9+deb12u14 Debian-Security:12/oldstable-security [all])
+Conf tzdata (2026a-0+deb12u1 Debian:12-updates/oldstable-updates [all])
+Conf docker-ce-cli (5:28.5.2-1~debian.12~bookworm Docker CE:bookworm [amd64])
+Conf docker-ce (5:28.5.2-1~debian.12~bookworm Docker CE:bookworm [amd64])
+Conf libglapi-mesa (22.3.6-1+deb12u2 Debian:12.13/oldstable [amd64])
+Conf libgl1-mesa-dri (22.3.6-1+deb12u2 Debian:12.13/oldstable [amd64])
+Conf linux-image-6.1.0-43-amd64 (6.1.162-1 Debian-Security:12/oldstable-security [amd64])
+Conf linux-image-amd64 (6.1.162-1 Debian-Security:12/oldstable-security [amd64])
+Conf mariadb-common (1:10.11.15-0+deb12u1 Debian-Security:12/oldstable-security [all])
+Conf mariadb-client-core (1:10.11.15-0+deb12u1 Debian-Security:12/oldstable-security [amd64])
+Conf mariadb-client (1:10.11.15-0+deb12u1 Debian-Security:12/oldstable-security [amd64])
+Conf mariadb-server-core (1:10.11.15-0+deb12u1 Debian-Security:12/oldstable-security [amd64])
+Conf mariadb-server (1:10.11.15-0+deb12u1 Debian-Security:12/oldstable-security [amd64])
+Conf nginx-common (1.22.1-9+deb12u3 Debian-Security:12/oldstable-security [all])
+Conf nginx (1.22.1-9+deb12u3 Debian-Security:12/oldstable-security [amd64])
+Conf openssl (3.0.18-1~deb12u1 Debian-Security:12/oldstable-security [amd64])
+Conf php8.2-common (8.2.30-1~deb12u1 Debian-Security:12/oldstable-security [amd64])
+Conf php8.2-cli (8.2.30-1~deb12u1 Debian-Security:12/oldstable-security [amd64])
+Conf php8.2-fpm (8.2.30-1~deb12u1 Debian-Security:12/oldstable-security [amd64])
+Conf php8.2-mysql (8.2.30-1~deb12u1 Debian-Security:12/oldstable-security [amd64])
+Conf php8.2-opcache (8.2.30-1~deb12u1 Debian-Security:12/oldstable-security [amd64])
+Conf php8.2-readline (8.2.30-1~deb12u1 Debian-Security:12/oldstable-security [amd64])

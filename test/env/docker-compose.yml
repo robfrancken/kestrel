@@ -184,9 +184,11 @@ services:
   # The Server page's change sets (deploy Phase 2 plan PR 17): Ubuntu 24.04 with nginx, PHP 8.3-FPM, Supervisor and
   # cron under supervisord, passwordless sudo for the SSH user, and git, curl and Composer, so it is a deploy target
   # beside php-app. It shares php-app's sshd config. Port 80 stays inside: tests ask nginx from the container itself.
+  # The monitor applet's reads (monitor applet design §6) add the monitor app on port 8080, also inside only, the
+  # read-only login suite-ro (the same keys), and a local apt repository with one pending security update.
   server-lab:
     build: ./server-lab
-    image: suite-test-server-lab:1
+    image: suite-test-server-lab:2
     hostname: server-lab
     environment:
       SUITE_SSH_USER: ${SUITE_SSH_USER}
@@ -196,6 +198,28 @@ services:
       - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/hostkeys/server-lab:/run/hostkeys-src:ro
       - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/ssh/authorized_keys:/run/authorized-keys-src:ro
       - ./php-app/sshd_config:/run/sshd-src/sshd_config:ro
+    networks: [public]
+    healthcheck:
+      test: ['CMD-SHELL', 'pgrep -x sshd && pgrep -x nginx && pgrep -f "php-fpm: master" >/dev/null']
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  # The monitor applet's dnf reads (monitor applet design §6, D13): Rocky Linux 9 with sshd (keys only, its own sshd
+  # config), passwordless sudo for the SSH user, and a local dnf repository offering suite-dummy 1.1 as a security
+  # update over the installed 1.0, read from dnf's cache with no network. nginx and PHP-FPM run beside sshd; there is no
+  # systemd. Port 80 stays inside.
+  server-rocky:
+    build: ./server-rocky
+    image: suite-test-server-rocky:1
+    hostname: server-rocky
+    environment:
+      SUITE_SSH_USER: ${SUITE_SSH_USER}
+    ports: ['127.0.0.1:22025:22']
+    volumes:
+      - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/hostkeys/server-rocky:/run/hostkeys-src:ro
+      - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/ssh/authorized_keys:/run/authorized-keys-src:ro
+      - ./server-rocky/sshd_config:/run/sshd-src/sshd_config:ro
     networks: [public]
     healthcheck:
       test: ['CMD-SHELL', 'pgrep -x sshd && pgrep -x nginx && pgrep -f "php-fpm: master" >/dev/null']

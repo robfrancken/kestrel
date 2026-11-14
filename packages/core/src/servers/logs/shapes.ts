@@ -16,7 +16,8 @@ const LOG_ROOT = '/var/log';
 const LOG_FROM_BYTE = /^\+[1-9]\d{0,15}$/;
 const LOG_FOLLOW = ['timeout', String(DEPLOY_LOG_FOLLOW_MAX_SECONDS), 'tail', '-n', '0', '-F', '--'];
 
-const same = (args: readonly string[], expected: readonly string[]): boolean =>
+/** Whether two argv are the same words in the same order. */
+export const sameArgv = (args: readonly string[], expected: readonly string[]): boolean =>
   args.length === expected.length && args.every((arg, index) => arg === expected[index]);
 
 /** The folders from /var/log down to a log's own, which the check stats before the log (#405's review, item 3). */
@@ -45,12 +46,12 @@ export function isLogRead(argv: readonly string[], paths: ReadonlySet<string>, r
       log(args[3])
     );
   if (program === 'timeout')
-    return argv.length === LOG_FOLLOW.length + 1 && same(argv.slice(0, -1), LOG_FOLLOW) && log(argv.at(-1));
-  if (program !== 'stat' || !same(args.slice(0, 3), ['-c', LOG_STAT_FORMAT, '--'])) return false;
+    return argv.length === LOG_FOLLOW.length + 1 && sameArgv(argv.slice(0, -1), LOG_FOLLOW) && log(argv.at(-1));
+  if (program !== 'stat' || !sameArgv(args.slice(0, 3), ['-c', LOG_STAT_FORMAT, '--'])) return false;
   const files = args.slice(3);
   for (let n = 0; n < files.length;) {
     const end = files.findIndex((file, at) => at >= n && log(file));
-    if (end === -1 || !same(files.slice(n, end + 1), [...logFolders(files[end]!), files[end]!])) return false;
+    if (end === -1 || !sameArgv(files.slice(n, end + 1), [...logFolders(files[end]!), files[end]!])) return false;
     n = end + 1;
   }
   return files.length > 0;

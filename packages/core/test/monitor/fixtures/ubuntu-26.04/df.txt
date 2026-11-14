@@ -1,0 +1,5 @@
+Filesystem      Type 1024-blocks     Used Available Capacity Mounted on
+/dev/nvme0n1p1  ext4    40470732 11204388  27242808      30% /
+/dev/nvme0n1p16 ext4      901520   214836    641608      26% /boot
+/dev/nvme0n1p15 vfat      106832     6286    100546       6% /boot/efi
+/dev/nvme1n1    ext4    51290592 30113472  18612591      62% /mnt/shop media

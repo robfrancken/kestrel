@@ -29,6 +29,9 @@ import { runRead } from './read';
 // `none`. A NOPASSWD rule that allows only `true` still reads as `sudo`: the change sets' own sudo commands then fail.
 
 /** The script's first line, so tests can tell it apart. */
+/** The privileges a root read or a change set can run with: the login is root, or has passwordless sudo. */
+export type RootPrivilege = Extract<ServerPrivilege, 'root' | 'sudo'>;
+
 export const PROBE_HEADER = '# server probe (read-only)';
 /** How long the whole probe may take. */
 export const PROBE_TIMEOUT_MS = 30_000;

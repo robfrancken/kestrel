@@ -1,0 +1,5 @@
+Filesystem     Type   Inodes  IUsed    IFree IUse% Mounted on
+/dev/vda1      ext4  5160960 412873  4748087    8% /
+/dev/vda16     ext4    58496    623    57873    2% /boot
+/dev/vda15     vfat        0      0        0     - /boot/efi
+/dev/vdb1      ext4 13107200 803221 12303979    7% /mnt/shop uploads

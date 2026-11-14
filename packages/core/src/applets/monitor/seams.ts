@@ -1,6 +1,7 @@
 import type {
   MonitorAccess,
   MonitorDisk,
+  MonitorLogSourceReason,
   MonitorPackageFamily,
   MonitorPendingUpdate,
   MonitorService,
@@ -72,6 +73,11 @@ export interface CycleRead {
   health: HealthRead;
   services: ServiceRead[];
   chunks: LogChunk[];
+  /**
+   * Sources the cycle couldn't read, and why (16.3): a file gone, root's that failed the safe-read check this cycle, a
+   * locator the reader refuses. Each stays unavailable, its cursor kept, until discovery lists it readable again.
+   */
+  unavailable?: { sourceId: string; reason: MonitorLogSourceReason }[];
 }
 
 /** The updates check (§4.4): MonitorUpdates without what the service adds. */
@@ -90,7 +96,14 @@ export interface DiscoveryRead {
 export interface MonitorRemote {
   access(session: SshSession, signal?: AbortSignal): Promise<AccessRead>;
   cycle(
-    input: { session: SshSession; access: AccessRead; sources: SourceCursor[]; budgetBytes: number },
+    input: {
+      session: SshSession;
+      access: AccessRead;
+      sources: SourceCursor[];
+      budgetBytes: number;
+      /** The units the user pinned (the Server's prefs): read in detail like the known ones. */
+      pinned: readonly string[];
+    },
     signal?: AbortSignal,
   ): Promise<CycleRead>;
   updates(
