@@ -6,6 +6,7 @@ import type {
   AppStore,
   NativeServiceRow,
   SiteProcessRow,
+  SiteImageRecord,
   SiteRecord,
   SiteShareRow,
   SystemChangeRow,
@@ -27,6 +28,7 @@ interface SiteRow {
   php_setting: string;
   processes: string;
   branch: string | null;
+  image: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -41,20 +43,21 @@ const toSite = (row: SiteRow): SiteRecord => ({
   phpSetting: row.php_setting,
   processes: fromJson<SiteRecord['processes']>(row.processes),
   branch: row.branch === null ? null : fromJson<SiteBranch>(row.branch),
+  image: row.image === null ? null : fromJson<SiteImageRecord>(row.image),
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
 
 const COLUMNS =
-  'id, name, slug, root_path, project_id, environment_key, php_setting, processes, branch, created_at, updated_at';
+  'id, name, slug, root_path, project_id, environment_key, php_setting, processes, branch, image, created_at, updated_at';
 
 export function createSitesRepo({ db, open, now, newId }: RepoContext): AppStore['sites'] {
   const list = db.prepare<[], SiteRow>(`SELECT ${COLUMNS} FROM sites ORDER BY name, id`);
   const get = db.prepare<[string], SiteRow>(`SELECT ${COLUMNS} FROM sites WHERE id = ?`);
-  const insert = db.prepare(`INSERT INTO sites (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const insert = db.prepare(`INSERT INTO sites (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const update = db.prepare(
     `UPDATE sites SET name = ?, slug = ?, environment_key = ?, php_setting = ?, processes = ?, branch = ?,
-       updated_at = ?
+       image = ?, updated_at = ?
      WHERE id = ?`,
   );
   const remove = db.prepare<[string]>('DELETE FROM sites WHERE id = ?');
@@ -87,6 +90,7 @@ export function createSitesRepo({ db, open, now, newId }: RepoContext): AppStore
         draft.phpSetting,
         toJson(draft.processes),
         draft.branch === null ? null : toJson(draft.branch),
+        draft.image ? toJson(draft.image) : null,
         at,
         at,
       );
@@ -104,6 +108,7 @@ export function createSitesRepo({ db, open, now, newId }: RepoContext): AppStore
         next.phpSetting,
         toJson(next.processes),
         next.branch === null ? null : toJson(next.branch),
+        next.image ? toJson(next.image) : null,
         now(),
         id,
       );
