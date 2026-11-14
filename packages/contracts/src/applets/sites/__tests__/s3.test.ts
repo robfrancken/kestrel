@@ -9,6 +9,7 @@ import {
   NATIVE_SERVICE_KINDS,
   SERVICE_KINDS,
   ServiceEnvLineSchema,
+  serviceEnvText,
 } from '../services';
 import { SITES_REASONS } from '../sites';
 
@@ -53,6 +54,14 @@ describe('the s3 service kind', () => {
     expect(copy.params.safeParse({ lines }).success).toBe(true);
     expect(copy.params.safeParse({ lines: [] }).success).toBe(false);
     expect(copy.result.safeParse({ copied: true }).success).toBe(true);
+    // Both the window's Copy and the core's write this text.
+    expect(
+      serviceEnvText([
+        { key: 'AWS_ENDPOINT', value: 'http://127.0.0.1:9000' },
+        { key: 'AWS_BUCKET', value: '' },
+        { key: 'APP_NAME', value: 'My Shop' },
+      ]),
+    ).toBe('AWS_ENDPOINT=http://127.0.0.1:9000\nAWS_BUCKET=\nAPP_NAME="My Shop"');
   });
 });
 

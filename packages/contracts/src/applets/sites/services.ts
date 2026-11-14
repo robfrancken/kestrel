@@ -168,6 +168,16 @@ export const ServiceEnvLineSchema = z
   .refine((line) => line.value === '' || !isSecretKeyName(line.key), 'A secret-looking key is shown empty')
   .refine((line) => line.hidden !== true || line.value === '', 'A hidden line comes without its value');
 
+/**
+ * `.env` lines as Copy puts them on the clipboard, one `KEY=value` a line: a value of plain characters as it is, any
+ * other JSON-quoted. The window copies lines with nothing hidden itself; sites.services.copyEnv writes the same text
+ * with the hidden values filled in (B8, 2.78.0).
+ */
+export const serviceEnvText = (lines: readonly Pick<ServiceEnvLine, 'key' | 'value'>[]): string =>
+  lines
+    .map(({ key, value }) => `${key}=${/^[\w.:/@-]*$/.test(value) ? value : JSON.stringify(value)}`)
+    .join('\n');
+
 /** One-shot `docker compose logs --tail`: container output stays in the window that asked, never on disk. */
 export const SiteServiceLogsSchema = z.object({
   lines: z
