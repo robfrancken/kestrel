@@ -4,7 +4,9 @@ import { schemaKeys } from '#contracts/__tests__/schema-keys';
 import { SECRET_NAME_PATTERN } from '#contracts/connections';
 import {
   DEPLOY_METHODS,
+  DEPLOY_SERVER_REASONS,
   MANAGED_FILE_AREAS,
+  MONITOR_ACCESS_SOURCES_MAX,
   ManagedPathSchema,
   parseSshPublicKey,
   PROVISION_KEY_MAX_BYTES,
@@ -540,5 +542,80 @@ describe('the check, the plan and the run', () => {
         .map((path) => `${name}: ${path}`),
     );
     expect(secret).toEqual([]);
+  });
+});
+
+// Monitor applet design §4.2 and §4.8, MON-29 (2.60.0): the monitor login, on through the profile, and its own area.
+describe('the monitor login', () => {
+  const access = (values: object) => ({ area: 'monitorAccess', ...values });
+  const NGINX = { id: '/var/log/nginx/shop.access.log', path: '/var/log/nginx/shop.access.log' };
+
+  it('is off unless the profile turns it on, which a profile written before 2.60.0 still reads as', () => {
+    expect(ok(ProvisionProfileSchema, { ...profile, monitorAccess: true })).toBe(true);
+    expect(ok(ProvisionProfileSchema, { ...profile, monitorAccess: false })).toBe(true);
+    expect(ProvisionProfileSchema.parse(profile).monitorAccess).toBeUndefined();
+    expect(ok(ProvisionProfileSchema, { ...profile, monitorAccess: 'yes' })).toBe(false);
+  });
+
+  it('adds the monitorAccess area and its managed files, and the refusal for a user it didn’t make', () => {
+    expect(SERVER_AREAS).toContain('monitorAccess');
+    expect(MANAGED_FILE_AREAS).toContain('monitorAccess');
+    expect(DEPLOY_SERVER_REASONS).toContain('monitorUserExists');
+  });
+
+  it('installs with keys and sources, updates the sources alone, and removes', () => {
+    for (const request of [
+      access({ action: 'install', keys: [KEY], sources: [] }),
+      access({ action: 'install', keys: [KEY], sources: [NGINX, { id: 'auth', path: '/var/log/auth.log' }] }),
+      access({ action: 'apply', sources: [NGINX] }),
+      access({ action: 'apply', sources: [] }),
+      access({ action: 'remove' }),
+    ])
+      expect(ok(ServerChangeRequestSchema, request), JSON.stringify(request)).toBe(true);
+  });
+
+  it('refuses a login without keys, a key with options, extra values, and a log root mustn’t read', () => {
+    const many = Array.from({ length: MONITOR_ACCESS_SOURCES_MAX + 1 }, (_, n) => ({
+      id: `log-${n}`,
+      path: `/var/log/app/${n}.log`,
+    }));
+    for (const request of [
+      access({ action: 'install', keys: [], sources: [] }),
+      access({ action: 'install', keys: [`from="1.2.3.4" ${KEY}`], sources: [] }),
+      access({ action: 'install', keys: [KEY, KEY], sources: [] }),
+      access({ action: 'install', keys: [KEY] }),
+      access({ action: 'apply', keys: [KEY], sources: [] }),
+      access({ action: 'remove', user: 'deploy' }),
+      access({ action: 'restart' }),
+      access({ action: 'apply', sources: [{ id: 'shadow', path: '/etc/shadow' }] }),
+      access({ action: 'apply', sources: [{ id: 'up', path: '/var/log/../etc/shadow' }] }),
+      access({ action: 'apply', sources: [{ id: 'dot', path: '/var/log/./auth.log' }] }),
+      access({ action: 'apply', sources: [{ id: 'space', path: '/var/log/a b.log' }] }),
+      access({ action: 'apply', sources: [{ id: 'tab\tid', path: '/var/log/auth.log' }] }),
+      access({ action: 'apply', sources: [{ ...NGINX, extra: true }] }),
+      access({ action: 'apply', sources: [NGINX, NGINX] }),
+      access({ action: 'apply', sources: [NGINX, { id: 'again', path: NGINX.path }] }),
+      access({ action: 'apply', sources: many }),
+    ])
+      expect(ok(ServerChangeRequestSchema, request), JSON.stringify(request)).toBe(false);
+  });
+
+  it('writes only its own three files besides the login’s keys file', () => {
+    for (const path of [
+      '/etc/sudoers.d/suite-monitor',
+      '/usr/local/lib/suite/monitor-read',
+      '/etc/suite/monitor-sources.conf',
+      '/etc/ssh/suite-keys/suite-monitor',
+    ])
+      expect(ok(ManagedPathSchema, path), path).toBe(true);
+    for (const path of [
+      '/etc/sudoers',
+      '/etc/sudoers.d/suite-monitor.conf', // sudo skips a name with a `.`
+      '/etc/sudoers.d/90-cloud-init-users',
+      '/usr/local/lib/suite/monitor-read.sh',
+      '/usr/local/bin/monitor-read',
+      '/etc/suite/monitor-sources.conf.bak',
+    ])
+      expect(ok(ManagedPathSchema, path), path).toBe(false);
   });
 });
