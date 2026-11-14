@@ -63,6 +63,7 @@ const ENV_KEYS = [
   'REDIS_PORT',
   'MAIL_HOST',
   'MAIL_PORT',
+  'AWS_ENDPOINT',
 ] as const;
 export type ServiceEnv = Partial<Record<(typeof ENV_KEYS)[number], string>>;
 /** The largest site `.env` the core reads. */
@@ -150,6 +151,11 @@ export function pointsAt(kind: NativeKind['kind'], env: ServiceEnv, port: number
       return loopback(env.REDIS_HOST) && on(env.REDIS_PORT);
     case 'mailpit':
       return loopback(env.MAIL_HOST) && on(env.MAIL_PORT);
+    case 's3': {
+      // B8: AWS_ENDPOINT, http://127.0.0.1:<port>.
+      const endpoint = URL.parse(env.AWS_ENDPOINT ?? '');
+      return endpoint?.protocol === 'http:' && loopback(endpoint.hostname) && on(endpoint.port);
+    }
   }
 }
 

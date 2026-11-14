@@ -49,6 +49,7 @@ export const MANAGED_MANIFEST: readonly InstalledRuntime[] = [
     licence: 'GPL-2.0-only',
   },
   { kind: 'mailpit', version: '1.32.0', line: '1', size: 13_800_000, host: 'github.com', licence: 'MIT' },
+  { kind: 's3', version: '1.0.5', line: '1', size: 97_090_032, host: 'github.com', licence: 'Apache-2.0' },
   {
     kind: 'cloudflared',
     version: '2026.10.3',

@@ -62,6 +62,7 @@ export const PROBE_ARGS: Readonly<Record<ManagedRuntimeKind, readonly string[]>>
   // Without the flag `mailpit version` asks GitHub for the latest release, so it fails offline.
   mailpit: ['version', '--no-release-check'],
   cloudflared: ['--version'],
+  s3: ['--version'],
 };
 
 const MISSING_LIBRARY = /error while loading shared libraries: (lib[\w.+-]{1,120}):/;

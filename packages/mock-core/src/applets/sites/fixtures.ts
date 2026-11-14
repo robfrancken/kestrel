@@ -285,6 +285,7 @@ export const GENERATED_SERVICES: Readonly<
   postgres: { image: 'postgres:18', targets: [5432] },
   redis: { image: 'redis:8', targets: [6379] },
   mailpit: { image: 'axllent/mailpit:v1', targets: [1025, 8025] },
+  s3: { image: 'rustfs/rustfs:1.0.5', targets: [9000, 9001] },
 };
 
 /** What `docker compose logs` prints for a service. */

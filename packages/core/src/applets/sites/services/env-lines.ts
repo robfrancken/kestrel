@@ -1,9 +1,10 @@
-import type { NativeServiceKind } from '@suite/contracts';
+import { LOCAL_S3_CREDENTIALS, type NativeServiceKind } from '@suite/contracts';
 
 // The `.env` lines that point a Laravel app at a service on this computer (local sites design §8; Phase 3 plan §3.3):
 // its host and port, the database for a site, and never a password, since {brand}'s services have none (Q10). Shown
 // with Copy and never written: the user's `.env` is theirs. Phase 2's generated Compose services and Phase 3's native
-// instances both use them.
+// instances both use them. B8: S3 always signs its requests, so its lines carry the public LOCAL_S3_CREDENTIALS, and
+// AWS_BUCKET is left for the user to fill with a bucket they made.
 
 export interface EnvLine {
   key: string;
@@ -39,6 +40,15 @@ export function envLines(kind: NativeServiceKind, port: number, database: string
         { key: 'MAIL_MAILER', value: 'smtp' },
         { key: 'MAIL_HOST', value: LOOPBACK_IP },
         { key: 'MAIL_PORT', value: String(port) },
+      ];
+    case 's3':
+      return [
+        { key: 'AWS_ACCESS_KEY_ID', value: LOCAL_S3_CREDENTIALS.accessKeyId },
+        { key: 'AWS_SECRET_ACCESS_KEY', value: LOCAL_S3_CREDENTIALS.secretAccessKey },
+        { key: 'AWS_DEFAULT_REGION', value: LOCAL_S3_CREDENTIALS.region },
+        { key: 'AWS_BUCKET', value: '' },
+        { key: 'AWS_ENDPOINT', value: `http://${LOOPBACK_IP}:${port}` },
+        { key: 'AWS_USE_PATH_STYLE_ENDPOINT', value: 'true' },
       ];
   }
 }
