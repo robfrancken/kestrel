@@ -1,0 +1,38 @@
+GIT
+  remote: https://github.com/acme/internal-gem.git
+  revision: 0123456789abcdef
+  specs:
+    internal-gem (0.1.0)
+
+PATH
+  remote: engines/billing
+  specs:
+    billing (1.0.0)
+
+GEM
+  remote: https://rubygems.org/
+  specs:
+    actionpack (7.0.4)
+      actionview (= 7.0.4)
+      rack (~> 2.0, >= 2.2.0)
+    nokogiri (1.13.10-x86_64-linux)
+      racc (~> 1.4)
+    nokogiri (1.13.10-arm64-darwin)
+      racc (~> 1.4)
+    rack (2.2.4)
+
+GEM
+  remote: https://gems.acme.example/
+  specs:
+    acme-secret (3.0.0)
+
+PLATFORMS
+  arm64-darwin
+  x86_64-linux
+
+DEPENDENCIES
+  actionpack
+  nokogiri
+
+BUNDLED WITH
+   2.4.10

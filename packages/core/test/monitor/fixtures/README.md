@@ -47,8 +47,14 @@ Every distro's files describe one server at the same moment: Saturday 2026-11-14
 | `nginx-site.conf`             | an nginx site file (`/etc/nginx/sites-available/shop`; on rocky-9 `/etc/nginx/conf.d/shop.conf`)                                                           | ubuntu-24.04, debian-12, rocky-9            |
 | `php-fpm.conf`                | the main PHP-FPM config, down to its pool include (`/etc/php/<v>/fpm/php-fpm.conf`; on rocky-9 `/etc/php-fpm.conf`)                                        | ubuntu-24.04, debian-12, rocky-9            |
 | `supervisor-program.conf`     | a Supervisor program file (`/etc/supervisor/conf.d/shop-worker.conf`; on rocky-9 `/etc/supervisord.d/shop-worker.ini`)                                     | ubuntu-24.04, debian-12, rocky-9            |
+| `dpkg-query.txt`              | `dpkg-query -W -f '${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\t${db:Status-Abbrev}\n'` (Phase 2's inventory)                      | ubuntu-24.04, debian-12                     |
+| `rpm-qa.txt`                  | `rpm -qa --qf '%{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\t%{SOURCERPM}\n'` (Phase 2's inventory)                                                          | rocky-9                                     |
 
 The php-fpm and ssh units in `systemctl-show.txt` are each distro's own: `php8.1-fpm` (ubuntu-22.04), `php8.3-fpm` (ubuntu-24.04), `php8.4-fpm` (ubuntu-26.04, debian-13), `php8.2-fpm` (debian-12) and `php-fpm` (rocky-9); `ssh.service`, or `sshd.service` on rocky-9.
+
+## Lockfiles
+
+`lockfiles/` holds one lockfile per format the inventory reads (monitor applet design §4.6 step 1, WP 16.10), cut down to a few packages each: public ones, dev ones, and ones from a private registry, git or a folder. Each name ends in `.fixture`, so no dependency scanner takes them for this repository's own dependencies; the versions are old on purpose.
 
 ## What the files show
 
@@ -59,4 +65,5 @@ The php-fpm and ssh units in `systemctl-show.txt` are each distro's own: `php8.1
 - **unattended-upgrades:** debian-12's last run ends in `ERROR` lines; debian-13 has `Unattended-Upgrade "0"` and its log stops in August.
 - **systemd versions:** ubuntu-22.04 (systemd 249) prints `n/a` and `left` in `list-timers`; debian-12 and rocky-9 (252) print `-` and `left`; the newer ones print `-` with no `left`.
 - **Health:** mount points with spaces (`df` prints the space itself, not `\040`); vfat with no inodes (`0 0 0 -`); a device name wider than df's 14-column minimum; `vda16` on the extended major 259; a process name with spaces and names cut at 15 characters; no swap on ubuntu-26.04.
+- **Inventory:** ubuntu-24.04's `dpkg-query.txt` has a package with no source fields, binary packages of one source, a removed (`rc`) kernel, a `+esm` version and a name dpkg wouldn't build; rocky-9's `rpm-qa.txt` has epochs and rpm's `gpg-pubkey`.
 - **Other:** a long package name that dnf wraps onto its own line, an EPEL advisory id wider than the others, trailing spaces in `dnf check-update`, Supervisor's `BACKOFF`, `FATAL` and `STOPPED` states and a `group:program` name, Docker's `restarting`, `paused`, `exited` and `created` states, and a journal entry whose `MESSAGE` is an array of bytes because it isn't valid UTF-8.

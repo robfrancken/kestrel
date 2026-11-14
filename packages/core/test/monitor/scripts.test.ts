@@ -8,11 +8,13 @@ import {
   checkScript,
   cycleScript,
   discoverScript,
+  inventoryScript,
+  lockfileScript,
   updatesScript,
 } from '#core/applets/monitor/remote/script';
 import type { AccessRead } from '#core/applets/monitor/seams';
 
-// Monitor applet design §4.4 (WP 16.3): every read script parses as bash (`bash -n`; the system's bash, 3.2 on
+// Monitor applet design §4.4 (WP 16.3; the inventory's, WP 16.10): every read script parses as bash (`bash -n`; the system's bash, 3.2 on
 // macOS, parses what the Servers' 5.x runs). The scripts themselves run against the test environment
 // (test/integration/monitor-remote.integration.test.ts).
 
@@ -44,6 +46,7 @@ const source = (
   cursor,
 });
 
+const SHOP = { appPath: '/var/www/shop', livePath: '/var/www/shop/current' };
 const parses = (script: string): boolean => spawnSync('bash', ['-n'], { input: script }).status === 0;
 
 describe('the monitor read scripts', () => {
@@ -61,6 +64,8 @@ describe('the monitor read scripts', () => {
       updatesScript(MARKER, 'dnf', 'none'),
       discoverScript(MARKER, [{ path: '/var/www/shop', livePath: '/var/www/shop/current', envFile: null }]),
       checkScript(MARKER, ['/var/log/nginx/shop.access.log']),
+      inventoryScript(MARKER, { packages: 'rpm', apps: [SHOP] }),
+      lockfileScript(MARKER, SHOP, 'requirements.txt'),
     ])
       expect(parses(script)).toBe(true);
   });
