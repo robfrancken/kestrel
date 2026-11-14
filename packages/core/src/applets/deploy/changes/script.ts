@@ -119,6 +119,16 @@ const FOLDERS: readonly (readonly string[])[] = [
 const WORKER_LOGS = `/var/log/${exe}/`;
 const SLUG = /^[A-Za-z0-9_-]{1,60}$/;
 
+/** A backup's restore script (WP 15.28): it holds the dump and the app it restores, so it runs with no argument. */
+const isRestoreScript = (program: string): boolean => {
+  const prefix = `${BACKUP_SCRIPTS}/restore-`;
+  return (
+    program.startsWith(prefix) &&
+    program.endsWith('.sh') &&
+    BACKUP_SLUG_PATTERN.test(program.slice(prefix.length, -'.sh'.length))
+  );
+};
+
 /** A backup's own folder, `/var/backups/<exe>/<slug>`: only root reads its dumps. */
 const isBackupFolder = (path: string | undefined): boolean =>
   path !== undefined && path.startsWith(BACKUPS) && BACKUP_SLUG_PATTERN.test(path.slice(BACKUPS.length));
@@ -591,7 +601,9 @@ export function checkOperations(operations: readonly ServerOperation[]): Phase[]
         !same(op.argv, SSHD_RELOAD)
       )
         throw new Error('sshd is reloaded only with systemctl reload ssh, behind its timed revert');
-      else if (shape !== undefined) {
+      else if (isRestoreScript(program)) {
+        if (op.argv.length !== 1) throw new Error('A restore script runs with no argument');
+      } else if (shape !== undefined) {
         if (!shape(op.argv.slice(1)))
           throw new Error(
             `A change set runs ${program} only in the shapes its areas need: this argv isn’t allowed`,

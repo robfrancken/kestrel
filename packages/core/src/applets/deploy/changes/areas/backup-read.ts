@@ -3,6 +3,7 @@ import {
   BACKUP_BEFORE_RESTORE_MAX,
   BACKUP_DATABASE_PATTERN,
   BACKUP_DUMP_NAME_PATTERN,
+  BACKUP_ENGINES,
   BACKUP_SQL_ENGINES,
   BACKUP_KEEP_MAX,
   BACKUP_SLUG_PATTERN,
@@ -301,6 +302,27 @@ export function parseBackupChecks(output: string, marker: string): BackupChecks 
   };
 }
 
+// ── deploy.backups.download (WP 15.28) ───────────────────────────────────────────────────────────────────────────
+
+/** The exit code of dumpReadScript when the dump isn't a plain file in its folder. */
+export const DUMP_MISSING_EXIT = 3;
+/** The dump read's first line, so tests can tell it apart. */
+export const DUMP_READ_HEADER = '# backup dump (read-only)';
+
+/** Root's read of one of a backup's dumps, as it is (gzip), to stdout; DUMP_MISSING_EXIT when it isn't there. */
+export function dumpReadScript(root: RootPrivilege, slug: string, dump: string, beforeRestore: boolean): string {
+  if (!BACKUP_SLUG_PATTERN.test(slug) || !BACKUP_DUMP_NAME_PATTERN.test(dump))
+    throw new Error('A dump is read by its checked backup and name');
+  const file = `${BACKUPS}/${slug}/${beforeRestore ? 'before-restore/' : ''}${dump}`;
+  return [
+    DUMP_READ_HEADER,
+    rootFunction(root, 'closed'),
+    `f=${shellQuote(file)}`,
+    `if r test -L "$f" || ! r test -f "$f"; then exit ${DUMP_MISSING_EXIT}; fi`,
+    'r cat -- "$f"',
+  ].join('\n');
+}
+
 // ── deploy.backups.list ──────────────────────────────────────────────────────────────────────────────────────────
 
 /** The listing script's first line, so tests can tell it apart. */
@@ -330,14 +352,31 @@ export function backupListScript(marker: string, root: RootPrivilege): string {
     '  say next "$s" "$(systemctl show --timestamp=unix -P NextElapseUSecRealtime -- "$X-backup-$s.timer" 2>/dev/null | line)"',
     '  say last "$s" "$(systemctl show --timestamp=unix -P ExecMainExitTimestamp -- "$X-backup-$s.service" 2>/dev/null | line)" ' +
       '"$(systemctl show -P Result -- "$X-backup-$s.service" 2>/dev/null | line)"',
-    `  r find "/var/backups/$X/$s" -maxdepth 1 -type f -name '*.sql.gz' -printf '%f\\037%s\\037%T@\\n' 2>/dev/null | ` +
+    `  r find "/var/backups/$X/$s" -maxdepth 1 -type f ${DUMP_NAMES} -printf '%f\\037%s\\037%T@\\n' 2>/dev/null | ` +
       `head -n ${DUMPS_READ_MAX} | ${PLAIN} | while IFS= read -r d; do say dump "$s" "$d"; done`,
+    `  r find "/var/backups/$X/$s/before-restore" -maxdepth 1 -type f ${DUMP_NAMES} -printf '%f\\037%s\\037%T@\\n' 2>/dev/null | ` +
+      `head -n ${DUMPS_READ_MAX} | ${PLAIN} | while IFS= read -r d; do say bdump "$s" "$d"; done`,
     'done',
     'true',
   ].join('\n');
 }
 
-const SETTINGS = /^engine=(\S+) database=(\S+) keep=(\d{1,3}) schedule=(.+)$/;
+/** A backup script's settings line, after `# settings: `; a SQLite backup's ends with its file (WP 15.28). */
+const SETTINGS = /^engine=(\S+) database=(\S+) keep=(\d{1,3}) schedule=(.+?)(?: path=(\/\S+))?$/;
+
+/** The settings a backup's live script holds, from its `# settings:` line; null when it holds none that parse. */
+export function settingsOf(
+  text: string,
+): { engine: BackupEngine; database: string; keep: number; schedule: string; path: string | null } | null {
+  const line = text.split('\n').find((found) => found.startsWith('# settings: '));
+  const [, engine, database = '', keep, schedule = '', path] =
+    SETTINGS.exec(line?.slice('# settings: '.length) ?? '') ?? [];
+  const known = BACKUP_ENGINES.find((id) => id === engine);
+  if (known === undefined || !BACKUP_DATABASE_PATTERN.test(database)) return null;
+  if ((known === 'sqlite') !== (path !== undefined)) return null;
+  if (path !== undefined && !BackupSqlitePathSchema.safeParse(path).success) return null;
+  return { engine: known, database, keep: Number(keep), schedule, path: path ?? null };
+}
 
 function dumpOf(name: string, bytes: string, mtime: string): ServerBackupDump | null {
   if (
@@ -353,13 +392,20 @@ function dumpOf(name: string, bytes: string, mtime: string): ServerBackupDump | 
 export function parseBackupList(output: string, marker: string): ServerBackup[] {
   const found = new Map<
     string,
-    { settings: string; next: string; last: [string, string]; ping: string; dumps: ServerBackupDump[] }
+    {
+      settings: string;
+      next: string;
+      last: [string, string];
+      ping: string;
+      dumps: ServerBackupDump[];
+      before: ServerBackupDump[];
+    }
   >();
   for (const [key = '', slug = '', first = '', second = '', third = ''] of framedLines(output, marker)) {
     if (!BACKUP_SLUG_PATTERN.test(slug)) continue;
     if (key === 'backup') {
       if (!found.has(slug) && found.size < BACKUPS_MAX)
-        found.set(slug, { settings: first, next: '', last: ['', ''], ping: '', dumps: [] });
+        found.set(slug, { settings: first, next: '', last: ['', ''], ping: '', dumps: [], before: [] });
       continue;
     }
     const entry = found.get(slug);
@@ -367,14 +413,16 @@ export function parseBackupList(output: string, marker: string): ServerBackup[] 
     if (key === 'next') entry.next = first;
     else if (key === 'ping') entry.ping = first;
     else if (key === 'last') entry.last = [first, second];
-    else if (key === 'dump' && entry.dumps.length < DUMPS_READ_MAX) {
+    else if ((key === 'dump' || key === 'bdump') && entry.dumps.length + entry.before.length < 2 * DUMPS_READ_MAX) {
       const dump = dumpOf(first, second, third);
-      if (dump !== null) entry.dumps.push(dump);
+      if (dump !== null) (key === 'dump' ? entry.dumps : entry.before).push(dump);
     }
   }
   return [...found].flatMap(([slug, entry]) => {
-    const [, engine, database, keep, schedule] = SETTINGS.exec(entry.settings) ?? [];
+    const [, engine, database, keep, schedule, path] = SETTINGS.exec(entry.settings) ?? [];
     const lastAt = unixTime(entry.last[0]);
+    const newest = (dumps: ServerBackupDump[], max: number) =>
+      dumps.sort((a, b) => b.at.localeCompare(a.at)).slice(0, max);
     const parsed = ServerBackupSchema.safeParse({
       slug,
       engine,
@@ -385,10 +433,9 @@ export function parseBackupList(output: string, marker: string): ServerBackup[] 
       lastRun: lastAt === null ? null : { at: lastAt, ok: entry.last[1] === 'success' },
       // The heartbeat its service pings after each run (deploy Phase 4 plan §3.5).
       heartbeat: pingedBy(entry.ping),
-      dumps: entry.dumps.sort((a, b) => b.at.localeCompare(a.at)).slice(0, BACKUP_KEEP_MAX),
-      // SQLite backups and the dumps restores take first arrive with WP 15.28.
-      path: null,
-      beforeRestore: [],
+      dumps: newest(entry.dumps, BACKUP_KEEP_MAX),
+      path: path ?? null,
+      beforeRestore: newest(entry.before, BACKUP_BEFORE_RESTORE_MAX),
     });
     return parsed.success ? [parsed.data] : [];
   });

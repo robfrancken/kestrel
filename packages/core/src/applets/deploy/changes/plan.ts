@@ -453,6 +453,7 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
         ? options.inspected
         : await module.inspect?.({
             request,
+            environment,
             session,
             server,
             probe,

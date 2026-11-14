@@ -27,6 +27,12 @@ export interface ProcessContext {
   binPath: string;
 }
 
+/** The folder the environment's app runs in: its live release, or the deploy path itself for the script strategy. */
+export function appDirectory(environment: LinkedEnvironment): string {
+  const path = deployPath(environment.settings.path);
+  return environment.section.recipe.strategy === 'script' ? path : `${path}/current`;
+}
+
 export function processContext(environment: LinkedEnvironment, appUser: string | null): ProcessContext {
   if (appUser === null) throw new Error('Workers and cron run as the app’s user');
   const path = deployPath(environment.settings.path);
@@ -38,7 +44,7 @@ export function processContext(environment: LinkedEnvironment, appUser: string |
   return {
     name,
     slug: name.slice(`${exe}-`.length),
-    directory: releases ? `${path}/current` : path,
+    directory: appDirectory(environment),
     user: checkedAppUser(appUser),
     php: withPhp,
     binPath: `${bin}/usr/local/bin:/usr/bin:/bin`,

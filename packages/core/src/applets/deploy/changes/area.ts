@@ -179,9 +179,13 @@ export type AreaSections = Partial<
 export interface AreaModule<R extends ServerChangeRequest, F = undefined> {
   /** The managed paths to read before planning, and what else the Server must say (AreaReads). */
   reads(request: R, environment: LinkedEnvironment | null): AreaReads;
-  /** Reads what the area plans from beyond managed files, over the plan's session (the engine closes it). */
+  /**
+   * Reads what the area plans from beyond managed files, over the plan's session (the engine closes it): with the
+   * request's Project environment, when it names one (a restore reads its live release).
+   */
   inspect?(input: {
     request: R;
+    environment: LinkedEnvironment | null;
     session: SshSession;
     server: Server;
     probe: ServerProbe;

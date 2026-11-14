@@ -24,13 +24,15 @@ import { registerServerChanges } from '#core/servers/changes';
 import { MONITOR_CHANNEL_KEYS } from '#core/servers/monitor-watch';
 import { registerServerApps } from '#core/servers/server-apps';
 import { probeServer } from '#core/servers/probe';
+import { bashCommand, withSignal } from '#core/servers/remote';
 import type { CoreServices, EventBus, OriginPort } from '#core/services';
 import type { StoredSecret } from '#core/store/types';
+import { writeChosenStream } from '#core/util/chosen-file';
 import { createServerAudits, type ServerAudits } from './audit/audit';
 import { deployBackend, deployer, type DeployBackend } from './backend';
 import { liveReleaseOf } from './active';
 import { createDeployCi, type DeployCi } from './ci/ci';
-import { listBackups } from './changes/areas/backup-read';
+import { DUMP_MISSING_EXIT, dumpReadScript, listBackups } from './changes/areas/backup-read';
 import { createServerChanges, type ServerChanges } from './changes/plan';
 import { createDeployEnv, environmentTarget, type DeployEnv } from './env';
 import { createDeployHeartbeats, type DeployHeartbeats } from './heartbeats';
@@ -112,6 +114,17 @@ export interface DeployService {
   /** Backup timers (deploy Phase 4 plan §3.4): their change sets are `changes`'; NOT_FOUND for a Server not saved. */
   backups: {
     list(serverId: string, origin: OriginPort, signal: AbortSignal): Promise<{ backups: ServerBackup[] }>;
+    /**
+     * A dump copied as it is to `file` (WP 15.28), a path the handler's grant check resolved: root reads it on the
+     * Server, and it streams into the file, which takes its name only once the read ended well. NOT_FOUND
+     * `backupDumpMissing` when the dump isn't there.
+     */
+    download(
+      serverId: string,
+      dump: { slug: string; name: string; beforeRestore: boolean; file: string },
+      origin: OriginPort,
+      signal: AbortSignal,
+    ): Promise<{ bytes: number }>;
   };
   /** Heartbeats (deploy Phase 4 plan §3.5): their URLs, write-only, and the list; their change sets are `changes`'. */
   heartbeats: Pick<DeployHeartbeats, 'list' | 'setUrl'>;
@@ -506,6 +519,35 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
           // Root reads the dumps' folders (0700): `sudoRequired` before anything is read, as a change set's plan.
           const { privilege } = await probeServer(session, signal);
           return { backups: await listBackups(session, requireRoot(privilege, server.user), signal) };
+        } finally {
+          await session.close();
+        }
+      },
+
+      async download(serverId, { slug, name, beforeRestore, file }, origin, signal) {
+        const server = core.store.servers.get(serverId);
+        if (!server) throw suiteError('NOT_FOUND', `Server ${serverId} not found`);
+        const session = await backend.open(serverId, origin, signal);
+        try {
+          const { privilege } = await probeServer(session, signal);
+          const root = requireRoot(privilege, server.user);
+          const remote = await session.spawn(
+            bashCommand(dumpReadScript(root, slug, name, beforeRestore)),
+            withSignal(signal),
+          );
+          remote.stdin.end();
+          remote.stderr.resume();
+          const bytes = await writeChosenStream(file, remote.stdout, {
+            extensions: ['.gz'],
+            what: 'the dump',
+            ended: async () => {
+              const { code } = await remote.exited;
+              if (code === DUMP_MISSING_EXIT)
+                throw refusal('NOT_FOUND', 'backupDumpMissing', `${name} isn’t on ${server.name} any more`);
+              if (code !== 0) throw suiteError('TOOL_FAILED', `Could not read ${name} on ${server.name}.`);
+            },
+          });
+          return { bytes };
         } finally {
           await session.close();
         }
