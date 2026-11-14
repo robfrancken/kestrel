@@ -8,6 +8,7 @@ import {
   DeployReleaseIdSchema,
   DeploySharedPathSchema,
   isDeployRepository,
+  suiteError,
   type DeployMigratePreview,
 } from '@suite/contracts';
 
@@ -45,6 +46,7 @@ export const REPO_KEY_LIBRARY = loadText('./repo-key.sh');
 const PRETEND_END = 'DEPLOY_PRETEND_END';
 
 type PreviewKind = Exclude<DeployMigratePreview, 'none'>;
+type Preview = { runtime: 'php' | 'node'; text: string };
 type Helper =
   '../php/preview-event.php' | '../php/pretend.php' | '../php/doctrine.php' | '../node/prisma.mjs';
 
@@ -76,14 +78,21 @@ const phpPreview = (helper: Helper): string =>
  * and pipes to its runtime in the new release, which prints one `migrations` event. Laravel's pretend mode, Doctrine's
  * dry run (a Symfony app) and Prisma's own migration files.
  */
-const PREVIEWS: Readonly<Record<PreviewKind, { runtime: 'php' | 'node'; text: string }>> = {
+const PREVIEWS: Readonly<Record<PreviewKind, Preview | null>> = {
   laravel: { runtime: 'php', text: phpPreview('../php/pretend.php') },
   doctrine: { runtime: 'php', text: phpPreview('../php/doctrine.php') },
   prisma: { runtime: 'node', text: loadText('../node/prisma.mjs') },
+  // Rails' (2.81.0): in the contract before its helper is here, so a Rails recipe's stage is refused until then.
+  rails: null,
 };
 
 /** A preview kind's helper as the stage runs it: its runtime and the script piped to it. */
-export const previewHelper = (kind: PreviewKind): { runtime: 'php' | 'node'; text: string } => PREVIEWS[kind];
+export function previewHelper(kind: PreviewKind): Preview {
+  const preview = PREVIEWS[kind];
+  if (preview === null)
+    throw suiteError('UNSUPPORTED', `The ${kind} migration preview is not implemented yet`);
+  return preview;
+}
 
 /** An upload's size as a stage takes it: far above the core's own bound, below what bash's integers hold. */
 const UPLOAD_BYTES_MAX = 2 ** 40;
@@ -143,11 +152,11 @@ const previewOf = (input: StageInput): PreviewKind | null => {
   return preview === 'none' ? null : preview;
 };
 
-const runtimeOf = (kind: PreviewKind | null): string => (kind === null ? '' : PREVIEWS[kind].runtime);
+const runtimeOf = (kind: PreviewKind | null): string => (kind === null ? '' : previewHelper(kind).runtime);
 
 /** Writes the preview's helper into the run folder, through a quoted here-document. */
 function writePretend(kind: PreviewKind): string[] {
-  const { text } = PREVIEWS[kind];
+  const { text } = previewHelper(kind);
   if (text.split('\n').some((line) => line.trim() === PRETEND_END))
     throw new Error(`The ${kind} preview contains its here-document terminator`);
   return [`cat > "$DEPLOY_RUN/pretend" <<'${PRETEND_END}'`, text.trimEnd(), PRETEND_END];
