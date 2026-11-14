@@ -33,8 +33,8 @@ Kestrel starts with **Nebula**, a fast, safe desktop app for PostgreSQL, Cockroa
 | ------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------- |
 | **Kestrel Nebula**  | Databases: a database client                                                                                | In development (v1) |
 | **Kestrel Comet**   | Run code: PHP and Laravel, locally or over SSH                                                              | In progress         |
-| **Kestrel Outpost** | Local sites: a local PHP development environment                                                            | Planned             |
-| **Kestrel Orbit**   | Servers & deploys: provision servers and deploy apps                                                        | Planned             |
+| **Kestrel Orbit**   | Local sites: a local PHP development environment                                                            | Planned             |
+| **Kestrel Outpost** | Servers & deploys: provision servers and deploy apps                                                        | Planned             |
 | **Kestrel Airlock** | Test & approve: developers, QA and designers run a branch locally and approve it, with GitHub as the record | Planned             |
 
 The [roadmap](ROADMAP.md) says what's done, in progress and planned for the suite and each applet.
