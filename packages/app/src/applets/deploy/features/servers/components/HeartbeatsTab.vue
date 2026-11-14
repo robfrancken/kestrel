@@ -7,6 +7,7 @@ import { useI18n } from 'vue-i18n';
 
 import EmptyState from '#app/shared/components/EmptyState.vue';
 import { useChangesOff } from '../composables/changes-off';
+import { lastPingLine } from '../composables/heartbeats';
 import { canChange } from '../composables/view';
 import { useBackupsStore } from '../stores/backups';
 import { useChangesStore } from '../stores/changes';
@@ -19,7 +20,8 @@ import ServerSection from './ServerSection.vue';
 // chose, every few minutes or after a backup (deploy.heartbeats.list, read when the tab shows and after each job). Each
 // shows its host and `•••• set`, never its URL, which only the core holds. Add, Edit and Replace open the form; Install,
 // Send a test ping and Remove each plan a change set, which the sheet shows before Apply asks at its rung. Without root
-// or passwordless sudo, the section says what to add and reads nothing.
+// or passwordless sudo, the section says what to add and reads nothing. An installed heartbeat says when the Server last
+// pinged and whether it got through (2.63.0), from its units' state: never where it pinged.
 const { t } = useI18n();
 const page = useServerPageStore();
 const store = useHeartbeatsStore();
@@ -149,6 +151,12 @@ const actionsOf = (slug: string): { id: string; request: ServerChangeRequest }[]
             class="text-text-2 text-xs"
             :data-testid="`deploy.server.heartbeats.${heartbeat.slug}.when`"
             >{{ whenOf(heartbeat) }}</span
+          >
+          <span
+            v-if="heartbeat.installed"
+            class="text-text-2 text-xs"
+            :data-testid="`deploy.server.heartbeats.${heartbeat.slug}.lastPing`"
+            >{{ lastPingLine(t, heartbeat) }}</span
           >
         </span>
         <span class="flex shrink-0 flex-wrap gap-1.5">
