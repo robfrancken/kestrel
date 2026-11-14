@@ -31,9 +31,15 @@ type BackupRequest = Extract<ServerChangeRequest, { area: 'backup' }>;
 const NAMES = { mysql: 'MySQL', mariadb: 'MariaDB', postgresql: 'PostgreSQL', sqlite: 'SQLite' } as const;
 
 /** The dump it names, from the backup's own or the ones restores took first; `backupDumpMissing` otherwise. */
-function dumpOf(request: RestoreRequest, facts: NonNullable<BackupChecks['restore']>, server: AreaInput<BackupRequest>['server']) {
+function dumpOf(
+  request: RestoreRequest,
+  facts: NonNullable<BackupChecks['restore']>,
+  server: AreaInput<BackupRequest>['server'],
+) {
   const name = checked('dump', request.dump, BACKUP_DUMP_NAME_PATTERN);
-  const dump = (request.beforeRestore ? facts.beforeRestore : facts.dumps).find((found) => found.name === name);
+  const dump = (request.beforeRestore ? facts.beforeRestore : facts.dumps).find(
+    (found) => found.name === name,
+  );
   if (dump === undefined)
     throw refusal('NOT_FOUND', 'backupDumpMissing', `${name} isn’t on ${server.name} any more`);
   return dump;
@@ -43,7 +49,11 @@ function dumpOf(request: RestoreRequest, facts: NonNullable<BackupChecks['restor
 const neededKb = (dumps: readonly ServerBackupDump[]): number =>
   Math.ceil(Math.max(0, ...dumps.map((dump) => dump.bytes)) / 1024);
 
-export function restore(request: RestoreRequest, slug: string, input: AreaInput<BackupRequest, BackupChecks>): AreaPlan {
+export function restore(
+  request: RestoreRequest,
+  slug: string,
+  input: AreaInput<BackupRequest, BackupChecks>,
+): AreaPlan {
   const { server, probe, live, inspected, environment, appUser } = input;
   const paths = pathsOf(slug);
   const script = live.get(paths.script);
@@ -95,7 +105,11 @@ export function restore(request: RestoreRequest, slug: string, input: AreaInput<
       client: engine === 'mariadb' ? 'mariadb' : 'mysql',
       file: shellQuote(path ?? ''),
     },
-    { mysql: engine === 'mysql' || engine === 'mariadb', postgresql: engine === 'postgresql', sqlite: engine === 'sqlite' },
+    {
+      mysql: engine === 'mysql' || engine === 'mariadb',
+      postgresql: engine === 'postgresql',
+      sqlite: engine === 'sqlite',
+    },
   );
   const warnings: ServerChangeWarning[] = [
     'restoreLosesChanges',

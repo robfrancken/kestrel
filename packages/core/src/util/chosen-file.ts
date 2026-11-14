@@ -56,7 +56,11 @@ export async function writeChosenFile(
 export async function writeChosenStream(
   file: string,
   source: AsyncIterable<Uint8Array>,
-  { extensions, what, ended }: Pick<ChosenFileOptions, 'extensions' | 'what'> & { ended: () => Promise<void> },
+  {
+    extensions,
+    what,
+    ended,
+  }: Pick<ChosenFileOptions, 'extensions' | 'what'> & { ended: () => Promise<void> },
 ): Promise<number> {
   checkName(file, extensions, what);
   await checkFolder(file, what);

@@ -9,7 +9,10 @@ import { deployService } from '../service';
 export default defineHandlers({
   'deploy.backups.list': ({ serverId }, { services, origin, signal }) =>
     deployService(services).backups.list(serverId, origin, signal),
-  'deploy.backups.download': async ({ serverId, slug, dump, beforeRestore, path }, { services, origin, signal }) =>
+  'deploy.backups.download': async (
+    { serverId, slug, dump, beforeRestore, path },
+    { services, origin, signal },
+  ) =>
     deployService(services).backups.download(
       serverId,
       { slug, name: dump, beforeRestore, file: await pathGrantsOf(services).require(path, 'write') },

@@ -218,11 +218,11 @@ Servers and deploys in the spirit of Laravel Forge, from the desktop and over SS
 
 - **Provision from a Project's environment,** so the run shows on the Project's timeline.
 - **Smoke checks and per-environment overrides** in the Recipe tab's form, not only in the project file.
+- **Restore from a server backup,** SQLite backups, and downloading a backup's dumps. [Guide](docs/site/deploy/backups.md#restore-a-dump)
 
 **Planned**
 
 - **Push-to-deploy** from GitLab CI, to several servers, and through a jump host.
-- **Restore from a server backup,** SQLite backups, and copying backups off the server.
 - **A heartbeat's last ping** in the app.
 - **Migration previews** for tools other than Laravel.
 

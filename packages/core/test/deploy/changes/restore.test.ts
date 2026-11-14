@@ -1,5 +1,14 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
@@ -56,7 +65,10 @@ const environment: LinkedEnvironment = {
   project: { id: 'p1', name: 'Shop' } as Project,
   environment: { key: 'production', name: 'Production', tag: 'production' },
   settings: { path: '/var/www/shop' },
-  section: { recipe: { strategy: 'releases', php: '8.3' }, environments: {} } as unknown as DeployProjectSection,
+  section: {
+    recipe: { strategy: 'releases', php: '8.3' },
+    environments: {},
+  } as unknown as DeployProjectSection,
 };
 
 const at = (day: number) => `2026-11-${String(day).padStart(2, '0')}T03:15:00.000Z`;
@@ -120,8 +132,10 @@ function plan(
   return planned;
 }
 
-const restoreOf = (overrides: Partial<typeof RESTORE_REQUEST> = {}, options: Parameters<typeof plan>[1] = {}) =>
-  plan({ ...RESTORE_REQUEST, ...overrides }, options);
+const restoreOf = (
+  overrides: Partial<typeof RESTORE_REQUEST> = {},
+  options: Parameters<typeof plan>[1] = {},
+) => plan({ ...RESTORE_REQUEST, ...overrides }, options);
 const scriptOf = (operations: readonly PlannedOperation[]) => {
   const file = operations.find((op) => op.kind === 'file' && op.path === RESTORE);
   return file?.kind === 'file' ? (file.body ?? '') : '';
@@ -230,7 +244,10 @@ describe('a restore', () => {
           {
             settings,
             checks: checks({ dumps }),
-            probe: { ...probe, services: [{ ...probe.services[0]!, id: engine === 'sqlite' ? 'mysql' : engine }] },
+            probe: {
+              ...probe,
+              services: [{ ...probe.services[0]!, id: engine === 'sqlite' ? 'mysql' : engine }],
+            },
           },
         ).operations,
       );
@@ -301,7 +318,9 @@ describe('the restore script, run', () => {
     return {
       code: result.status,
       log: readFileSync(log, 'utf8').trim().split('\n'),
-      before: before.map((file) => gunzipSync(readFileSync(path.join(work, 'folder', 'before-restore', file))).toString()),
+      before: before.map((file) =>
+        gunzipSync(readFileSync(path.join(work, 'folder', 'before-restore', file))).toString(),
+      ),
       partial: before.some((file) => file.endsWith('.partial')),
     };
   }
@@ -309,12 +328,7 @@ describe('the restore script, run', () => {
   it('loads the dump while the app is down, after keeping the database as it was', () => {
     const { code, log, before, partial } = run('ok', false);
     expect(code).toBe(0);
-    expect(log).toEqual([
-      'php artisan down --retry=60',
-      'mysql -e',
-      'load -- the dump',
-      'php artisan up',
-    ]);
+    expect(log).toEqual(['php artisan down --retry=60', 'mysql -e', 'load -- the dump', 'php artisan up']);
     expect(before).toEqual(['-- the database now\n']);
     expect(partial).toBe(false);
   });
@@ -366,9 +380,12 @@ describe('a SQLite backup', () => {
     listed: null,
     sqlite: { tool, file },
   });
-  const installOf = (request: Partial<typeof INSTALL> = {}, file = sqlite({ owner: 'deploy', type: 'file' })) =>
+  const installOf = (
+    request: Partial<typeof INSTALL> = {},
+    file = sqlite({ owner: 'deploy', type: 'file' }),
+  ) =>
     backup.plan({
-      request: { ...INSTALL, ...request } as BackupChangeRequest,
+      request: { ...INSTALL, ...request },
       server,
       probe,
       privilege: 'sudo',
@@ -411,9 +428,19 @@ describe('a SQLite backup', () => {
   });
 
   it('needs sqlite3 and an app’s own plain file, and takes a path only for SQLite', () => {
-    expect(reasonOf(() => installOf({}, sqlite({ owner: 'deploy', type: 'file' }, false)))).toBe('toolMissing');
-    for (const file of [null, { owner: 'root', type: 'link' }, { owner: 'deploy', type: 'other' }, { owner: 'root', type: 'file' }] as const)
-      expect(reasonOf(() => installOf({}, sqlite(file))), JSON.stringify(file)).toBe('backupFileMissing');
+    expect(reasonOf(() => installOf({}, sqlite({ owner: 'deploy', type: 'file' }, false)))).toBe(
+      'toolMissing',
+    );
+    for (const file of [
+      null,
+      { owner: 'root', type: 'link' },
+      { owner: 'deploy', type: 'other' },
+      { owner: 'root', type: 'file' },
+    ] as const)
+      expect(
+        reasonOf(() => installOf({}, sqlite(file))),
+        JSON.stringify(file),
+      ).toBe('backupFileMissing');
     expect(reasonOf(() => installOf({ path: '/etc/shadow.db' }))).toBe('unsafeValue');
     expect(reasonOf(() => installOf({ engine: 'mysql', database: 'shop' }))).toBe('unsafeValue');
   });
@@ -426,11 +453,16 @@ describe('a SQLite backup', () => {
     expect(script.indexOf('r test -L "$f"')).toBeLessThan(script.indexOf('r test -f "$f"'));
     expect(() => backupChecksScript(marker, 'sudo', [], { sqlite: '/etc/shadow' })).toThrow();
     const say = (...fields: string[]) => `\u001e${marker}\u001f${fields.join('\u001f')}\n`;
-    expect(parseBackupChecks(say('sqlite', 'tool', 'yes') + say('sqlite', 'file', 'deploy', 'file'), marker).sqlite).toEqual({
+    expect(
+      parseBackupChecks(say('sqlite', 'tool', 'yes') + say('sqlite', 'file', 'deploy', 'file'), marker)
+        .sqlite,
+    ).toEqual({
       tool: true,
       file: { owner: 'deploy', type: 'file' },
     });
-    expect(parseBackupChecks(say('sqlite', 'file', 'r$(id)', 'file'), marker).sqlite?.file?.owner).toBe('root');
+    expect(parseBackupChecks(say('sqlite', 'file', 'r$(id)', 'file'), marker).sqlite?.file?.owner).toBe(
+      'root',
+    );
   });
 
   it('lists a SQLite backup with its file, and every backup with the dumps restores took first', () => {

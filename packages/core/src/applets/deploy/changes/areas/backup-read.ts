@@ -224,7 +224,6 @@ export function backupChecksScript(
   ].join('\n');
 }
 
-
 const isBackupFolder = (path: string): boolean =>
   path.startsWith(`${BACKUPS}/`) && BACKUP_SLUG_PATTERN.test(path.slice(BACKUPS.length + 1));
 const isCheckedFolder = (path: string): boolean =>
@@ -310,7 +309,12 @@ export const DUMP_MISSING_EXIT = 3;
 export const DUMP_READ_HEADER = '# backup dump (read-only)';
 
 /** Root's read of one of a backup's dumps, as it is (gzip), to stdout; DUMP_MISSING_EXIT when it isn't there. */
-export function dumpReadScript(root: RootPrivilege, slug: string, dump: string, beforeRestore: boolean): string {
+export function dumpReadScript(
+  root: RootPrivilege,
+  slug: string,
+  dump: string,
+  beforeRestore: boolean,
+): string {
   if (!BACKUP_SLUG_PATTERN.test(slug) || !BACKUP_DUMP_NAME_PATTERN.test(dump))
     throw new Error('A dump is read by its checked backup and name');
   const file = `${BACKUPS}/${slug}/${beforeRestore ? 'before-restore/' : ''}${dump}`;
@@ -413,7 +417,10 @@ export function parseBackupList(output: string, marker: string): ServerBackup[] 
     if (key === 'next') entry.next = first;
     else if (key === 'ping') entry.ping = first;
     else if (key === 'last') entry.last = [first, second];
-    else if ((key === 'dump' || key === 'bdump') && entry.dumps.length + entry.before.length < 2 * DUMPS_READ_MAX) {
+    else if (
+      (key === 'dump' || key === 'bdump') &&
+      entry.dumps.length + entry.before.length < 2 * DUMPS_READ_MAX
+    ) {
       const dump = dumpOf(first, second, third);
       if (dump !== null) (key === 'dump' ? entry.dumps : entry.before).push(dump);
     }

@@ -11,10 +11,12 @@ import {
   type ProvisionContext,
   type ProvisionPlan,
   type ProvisionProfile,
+  type Server,
   type ServerBackup,
   type ServerManagedState,
   type ServerProbe,
 } from '@suite/contracts';
+import type { SshSession } from '@suite/ssh';
 
 import { releaseGates } from '#core/gates';
 import { runtimeInternals } from '#core/runtime/internals';
@@ -39,7 +41,7 @@ import { createDeployHeartbeats, type DeployHeartbeats } from './heartbeats';
 import { inspectTarget, lockView } from './inspect';
 import { createServerJobs, type ServerJobs } from './jobs/jobs';
 import { createJobRunner } from './jobs/protocol';
-import { requireRoot } from './jobs/privilege';
+import { requireRoot, type RootPrivilege } from './jobs/privilege';
 import { createJobRecorder } from './jobs/records';
 import { pendingCommits } from './pending';
 import { createProvisionCheck } from './provision/check';
@@ -377,6 +379,27 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
     return { target, state };
   }
 
+  /**
+   * `use` over a session to a saved Server as root (`sudoRequired` before anything is read, as a change set's plan),
+   * closed after: NOT_FOUND for a Server that isn't saved. A backup's dumps are root's alone (0700).
+   */
+  async function asRootOn<T>(
+    serverId: string,
+    origin: OriginPort,
+    signal: AbortSignal,
+    use: (session: SshSession, root: RootPrivilege, server: Server) => Promise<T>,
+  ): Promise<T> {
+    const server = core.store.servers.get(serverId);
+    if (!server) throw suiteError('NOT_FOUND', `Server ${serverId} not found`);
+    const session = await backend.open(serverId, origin, signal);
+    try {
+      const { privilege } = await probeServer(session, signal);
+      return await use(session, requireRoot(privilege, server.user), server);
+    } finally {
+      await session.close();
+    }
+  }
+
   return {
     recipe: {
       async get(projectId) {
@@ -511,26 +534,13 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
     },
 
     backups: {
-      async list(serverId, origin, signal) {
-        const server = core.store.servers.get(serverId);
-        if (!server) throw suiteError('NOT_FOUND', `Server ${serverId} not found`);
-        const session = await backend.open(serverId, origin, signal);
-        try {
-          // Root reads the dumps' folders (0700): `sudoRequired` before anything is read, as a change set's plan.
-          const { privilege } = await probeServer(session, signal);
-          return { backups: await listBackups(session, requireRoot(privilege, server.user), signal) };
-        } finally {
-          await session.close();
-        }
-      },
+      list: (serverId, origin, signal) =>
+        asRootOn(serverId, origin, signal, async (session, root) => ({
+          backups: await listBackups(session, root, signal),
+        })),
 
-      async download(serverId, { slug, name, beforeRestore, file }, origin, signal) {
-        const server = core.store.servers.get(serverId);
-        if (!server) throw suiteError('NOT_FOUND', `Server ${serverId} not found`);
-        const session = await backend.open(serverId, origin, signal);
-        try {
-          const { privilege } = await probeServer(session, signal);
-          const root = requireRoot(privilege, server.user);
+      download: (serverId, { slug, name, beforeRestore, file }, origin, signal) =>
+        asRootOn(serverId, origin, signal, async (session, root, server) => {
           const remote = await session.spawn(
             bashCommand(dumpReadScript(root, slug, name, beforeRestore)),
             withSignal(signal),
@@ -548,10 +558,7 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
             },
           });
           return { bytes };
-        } finally {
-          await session.close();
-        }
-      },
+        }),
     },
 
     // Never `secret`: a URL goes only to the change-set engine.

@@ -1,5 +1,13 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -52,15 +60,20 @@ describe('writing a chosen file from a stream', () => {
 
   it('refuses another extension, a relative path and a folder that isn’t there, before reading a byte', async () => {
     let read = false;
-    const source = (async function* () {
-      read = true;
-      yield Buffer.from('x');
-    })();
-    for (const file of [path.join(root, 'c.sql'), 'c.sql.gz', path.join(root, 'missing', 'c.sql.gz')])
-      await expect(
-        writeChosenStream(file, source, { extensions: ['.gz'], what: 'the dump', ended: ok }),
-        file,
-      ).rejects.toMatchObject({ code: expect.stringMatching(/^(INVALID_INPUT|IO_ERROR)$/) });
+    const source = Readable.from(
+      (function* () {
+        read = true;
+        yield Buffer.from('x');
+      })(),
+    );
+    for (const file of [path.join(root, 'c.sql'), 'c.sql.gz', path.join(root, 'missing', 'c.sql.gz')]) {
+      const refused = await writeChosenStream(file, source, {
+        extensions: ['.gz'],
+        what: 'the dump',
+        ended: ok,
+      }).catch((error: unknown) => error as { code?: string });
+      expect(['INVALID_INPUT', 'IO_ERROR'], file).toContain((refused as { code?: string }).code);
+    }
     expect(read).toBe(false);
   });
 });
@@ -91,7 +104,7 @@ describe('root’s read of a dump', () => {
     expect(dumpReadScript('sudo', 'nightly', DUMP, true)).toContain(
       `f='/var/backups/${brand.executableName}/nightly/before-restore/${DUMP}'`,
     );
-    expect(dumpReadScript('sudo', 'nightly', DUMP, false)).toContain("r() { sudo -n -- \"$@\" </dev/null; }");
+    expect(dumpReadScript('sudo', 'nightly', DUMP, false)).toContain('r() { sudo -n -- "$@" </dev/null; }');
     for (const [slug, dump] of [
       ['../etc', DUMP],
       ['nightly', '../../shadow'],
