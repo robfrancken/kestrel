@@ -1,16 +1,16 @@
 <script setup lang="ts">
-import type { DeployTarget } from '@suite/contracts';
-import { Check, Circle } from '@lucide/vue';
+import { DEPLOY_CI_PROVIDERS, type DeployCiProvider, type DeployTarget } from '@suite/contracts';
+import { ClipboardCopy } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
   CommonCard,
-  CommonChip,
-  CommonIconTile,
   CommonListCard,
   CommonMoreFold,
   CommonNotice,
   CommonSwitch,
+  CommonToggleGroup,
+  CommonToggleGroupItem,
 } from '@suite/ui-kit';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -19,6 +19,7 @@ import { useShell } from '#app/shell/use-shell';
 import { useCi } from '../composables/ci';
 import { serverName } from '../composables/env';
 import { useTargetsStore } from '../stores/targets';
+import CiPlaces from './CiPlaces.vue';
 import CiPlanPanel from './CiPlanPanel.vue';
 import CiResult from './CiResult.vue';
 
@@ -31,6 +32,11 @@ import CiResult from './CiResult.vue';
 // host can't take CI deploys, and push-to-deploy reaches one Server for now. A rotate asks first at every level, as
 // the old key stops working at once and CI fails until its secret holds the new one (UI clarity audit 32). Update
 // installs over the key the Server has, so it replaces that key too, and asks the same way (#533's review).
+//
+// 2.69.0 (brief 2026-11-14, B3): the CI is GitHub Actions or GitLab CI. GitLab's job goes in its own file, which the
+// user's .gitlab-ci.yml includes: the tab shows that include line with Copy, and never touches .gitlab-ci.yml. The key
+// goes on every Server of the environment and every jump host on their routes, listed with their states. A jump host
+// saved by its ssh config name alone is one the CI can't take. Calm rows: states in words, no icon tiles.
 const props = defineProps<{ target: DeployTarget }>();
 const { t } = useI18n();
 const ctx = useShell();
@@ -47,11 +53,19 @@ void ci.load();
 /** Why the CI buttons wait: an answer on its way. */
 const busyOff = computed(() => (ci.busy.value ? t('deploy.off.ci') : null));
 const status = computed(() => ci.status.value);
-const server = computed(() => serverName(props.target, status.value?.serverId) ?? '');
+const name = (serverId: string): string => serverName(props.target, serverId) ?? serverId;
+/** Every Server the key goes on, by name: `web-1`, or `web-1, web-2`. */
+const server = computed(() => {
+  const ids = status.value?.servers.map((s) => s.serverId) ?? [];
+  return ids.length > 0 ? ids.map(name).join(', ') : (serverName(props.target, status.value?.serverId) ?? '');
+});
 const unreachable = computed(() => (status.value?.problems.length ?? 0) > 0);
-const several = computed(() => props.target.servers.length > 1);
-/** Install, Update and Rotate: none behind a jump host or with several Servers. Revoke only needs the Server reached. */
-const canChange = computed(() => !unreachable.value && !several.value && ci.plan.value === null);
+/** Install, Update and Rotate: none while a jump host can't be taken. Revoke only needs the Servers reached. */
+const canChange = computed(() => !unreachable.value && ci.plan.value === null);
+/** The places list shows when there is more than the one Server the key row names. */
+const places = computed(
+  () => (status.value?.servers.length ?? 0) > 1 || (status.value?.jumps.length ?? 0) > 0,
+);
 const variable = computed(() => status.value?.ciVariable ?? '');
 const workflow = computed(() => status.value?.workflow ?? null);
 /** The text the workflow's hash covers, when the tab holds it: the applied plan's, while the hashes match. */
@@ -114,6 +128,18 @@ const stepsDone = computed(
 const canWrite = computed(
   () => canChange.value && (workflow.value?.state === 'absent' || workflow.value?.state === 'stale'),
 );
+/** GitLab's job is included from the user's own .gitlab-ci.yml, by this line. */
+const include = computed(() =>
+  ci.provider.value === 'gitlab' && workflow.value ? `include:\n  - local: '${workflow.value.path}'\n` : null,
+);
+async function copyInclude(): Promise<void> {
+  if (include.value === null) return;
+  await ctx.platform.clipboard.writeText(include.value);
+  ctx.toasts.show({ kind: 'success', title: t('deploy.ci.include.copied') });
+}
+function pickProvider(next: unknown): void {
+  if ((DEPLOY_CI_PROVIDERS as readonly unknown[]).includes(next)) ci.choose(next as DeployCiProvider);
+}
 </script>
 
 <template>
@@ -124,7 +150,25 @@ const canWrite = computed(
           t('deploy.ci.switch', { branch: target.settings?.branch ?? '' })
         }}</label>
         <div class="flex flex-wrap items-center gap-1.5">
-          <CommonChip>{{ t('deploy.ci.provider') }}</CommonChip>
+          <CommonToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            :spacing="0"
+            :model-value="ci.provider.value"
+            :aria-label="t('deploy.ci.providerLabel')"
+            data-testid="deploy.ci.provider"
+            @update:model-value="pickProvider"
+          >
+            <CommonToggleGroupItem
+              v-for="provider in DEPLOY_CI_PROVIDERS"
+              :key="provider"
+              :value="provider"
+              :disabled="ci.busy.value"
+              :data-testid="`deploy.ci.provider.${provider}`"
+              >{{ t(`deploy.ci.providers.${provider}`) }}</CommonToggleGroupItem
+            >
+          </CommonToggleGroup>
           <CommonBadge tone="warning" :title="t('deploy.ci.gate')">{{
             t('deploy.ci.skipsGate')
           }}</CommonBadge>
@@ -176,10 +220,7 @@ const canWrite = computed(
         <span data-testid="deploy.ci.state">{{ t(`deploy.ci.state.${status.state}`) }}</span>
       </p>
       <p v-if="unreachable" class="text-text-2 text-sm" data-testid="deploy.ci.problem">
-        {{ t('deploy.ci.ciNeedsDirectSsh', { server }) }}
-      </p>
-      <p v-else-if="several" class="text-text-2 text-sm" data-testid="deploy.ci.several">
-        {{ t('deploy.ci.several', { environment }) }}
+        {{ t('deploy.ci.ciNeedsDirectSsh', { environment }) }}
       </p>
       <p v-if="status.state === 'stale'" class="text-text-2 text-sm" data-testid="deploy.ci.stale">
         {{ t('deploy.ci.staleBody') }}
@@ -211,6 +252,7 @@ const canWrite = computed(
         :server="server"
         :busy="ci.busy.value"
         :replaces="replaces"
+        :name="name"
         @apply="apply"
         @cancel="ci.cancel"
       />
@@ -227,7 +269,6 @@ const canWrite = computed(
         </template>
         <ul class="grid gap-0.5 px-1">
           <li class="flex min-h-12 items-center gap-3 px-2 py-2" data-testid="deploy.ci.step.key">
-            <CommonIconTile :size="30" tone="success"><Check aria-hidden="true" /></CommonIconTile>
             <span class="grid min-w-0 flex-1">
               <span class="text-text">{{ t('deploy.ci.keyStep', { server }) }}</span>
               <span class="text-text-3 truncate text-xs"
@@ -261,12 +302,11 @@ const canWrite = computed(
               >{{ t('deploy.ci.rotate') }}</CommonButton
             >
           </li>
+          <li v-if="places" class="px-2 pb-2">
+            <CiPlaces :status="status" :name="name" />
+          </li>
           <li v-if="workflow" class="grid gap-2 px-2 py-2" data-testid="deploy.ci.workflow">
             <div class="flex min-h-8 items-center gap-3">
-              <CommonIconTile :size="30" :tone="workflow.state === 'ours' ? 'success' : 'neutral'">
-                <Check v-if="workflow.state === 'ours'" aria-hidden="true" />
-                <Circle v-else aria-hidden="true" />
-              </CommonIconTile>
               <span class="grid min-w-0 flex-1">
                 <span class="text-text"
                   ><code class="font-mono text-xs" data-testid="deploy.ci.workflow.path">{{
@@ -299,12 +339,12 @@ const canWrite = computed(
             </div>
             <p
               v-if="workflow.state === 'foreign'"
-              class="text-text-2 pl-[42px] text-xs"
+              class="text-text-2 text-xs"
               data-testid="deploy.ci.workflow.foreign"
             >
               {{ t('deploy.ci.workflow.foreign') }}
             </p>
-            <p v-if="canWrite" class="text-text-3 pl-[42px] text-xs">
+            <p v-if="canWrite" class="text-text-3 text-xs">
               {{ t('deploy.ci.workflow.body', { path: workflow.path }) }}
             </p>
             <!-- Focusable, so the keyboard can scroll a long workflow. -->
@@ -314,14 +354,28 @@ const canWrite = computed(
               class="bg-surface-2 text-text max-h-64 overflow-auto rounded-md px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap"
               data-testid="deploy.ci.workflow.text"
               >{{ workflowText }}</pre>
+            <div v-if="include" class="grid gap-1.5" data-testid="deploy.ci.include">
+              <div class="flex items-center gap-3">
+                <span class="text-text-2 min-w-0 flex-1 text-xs">{{ t('deploy.ci.include.label') }}</span>
+                <CommonButton
+                  size="sm"
+                  variant="secondary"
+                  data-testid="deploy.ci.include.copy"
+                  @click="copyInclude"
+                >
+                  <ClipboardCopy class="size-3.5" aria-hidden="true" />
+                  {{ t('deploy.ci.include.copy') }}
+                </CommonButton>
+              </div>
+              <pre
+                class="bg-surface-2 text-text rounded-md px-3 py-2 font-mono text-xs whitespace-pre-wrap"
+                data-testid="deploy.ci.include.text"
+                >{{ include }}</pre>
+            </div>
           </li>
-          <li
-            class="bg-neutral-soft flex min-h-12 items-center gap-3 rounded-[10px] px-2 py-2"
-            data-testid="deploy.ci.step.secret"
-          >
-            <CommonIconTile :size="30"><Circle aria-hidden="true" /></CommonIconTile>
+          <li class="flex min-h-12 items-center gap-3 px-2 py-2" data-testid="deploy.ci.step.secret">
             <span class="text-text min-w-0 flex-1"
-              >{{ t('deploy.ci.secretStep') }}
+              >{{ t(`deploy.ci.secretStep.${ci.provider.value}`, { environment: target.environmentKey }) }}
               <code class="font-mono text-xs" data-testid="deploy.ci.variable">{{ variable }}</code></span
             >
           </li>

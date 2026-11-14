@@ -45,8 +45,9 @@ window keeps its choice (environment, sub-tab, open run) in `applets.deploy.data
   `deploy.smoke.changed`, and Run, which goes through `withApprovedRecipe` like a deploy. `composables/smoke-view.ts`:
   each result in words from the locale (rows and the first value, the type code returned, the class it threw, or why
   it didn't run), since the core keeps no text of a result.
-  `composables/ci.ts`: push-to-deploy's status, plan, apply and workflow file (deploy Phase 4 plan §3.6), on the
-  environment's one Server. The private key never reaches the window: apply's result says only whether main's
+  `composables/ci.ts`: push-to-deploy's status, plan, apply and workflow file (deploy Phase 4 plan §3.6), on every
+  Server of the environment and every jump host on their routes (2.69.0), for the CI chosen (GitHub Actions or GitLab
+  CI, remembered per Project environment in uiState). The private key never reaches the window: apply's result says only whether main's
   clipboard took it, and `copied: false` asks for a rotate. A Project or environment switch discards the open plan and
   reads the status again, dropping any answer for the one before, so Install key and copy it reaches only the Server
   on screen.
@@ -71,7 +72,9 @@ window keeps its choice (environment, sub-tab, open run) in `applets.deploy.data
   skip {brand}'s gate and migration preview), Set up, Update, Rotate and Revoke, each through `CiPlanPanel.vue` (the
   fingerprint and the CI secret's name, never the key, then the script, key line and workflow as they will be, and
   Install key and copy it), `CiResult.vue` for what applying did, and Write workflow file, which names its path and
-  writes nothing before the press.
+  writes nothing before the press. GitLab CI's job shows the `include:` line for the user's `.gitlab-ci.yml`, with
+  Copy. `CiPlaces.vue` lists each Server and jump host login with its state, and the plan shows each one's key line
+  (`CiShowText.vue`).
 - Hand-offs (workflows 8 and 9): the plan's migrations open in `database.openSqlReview` (not a link: it carries SQL),
   hidden while that command isn't registered or the environment has no linked connection. A failed run's tail links
   its stack frames to `shell.openInEditor` (`remoteRoot` the release folder), and its Investigate row offers
