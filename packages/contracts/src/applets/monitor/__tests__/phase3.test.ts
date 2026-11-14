@@ -70,7 +70,7 @@ describe('upkeep through the engine (§4.9)', () => {
   it('takes every security update, every update, or packages by name, and nothing a shell could read', () => {
     for (const ok of ['security', 'all', ['openssl', 'libssl3t64', 'linux-image-6.8.0-49-generic']])
       expect(UpdatesSelectionSchema.safeParse(ok).success, String(ok)).toBe(true);
-    for (const bad of [[], ['-rf'], ['a;b'], ['OpenSSL'], ['openssl', 'openssl'], 'some'])
+    for (const bad of [[], ['-rf'], ['a;b'], ['a b'], ['openssl', 'openssl'], 'some'])
       expect(UpdatesSelectionSchema.safeParse(bad).success, String(bad)).toBe(false);
   });
 
