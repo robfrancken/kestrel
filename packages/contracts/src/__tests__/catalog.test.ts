@@ -299,6 +299,9 @@ const SPEC_METHODS = [
   'review.browser.overlay',
   'review.browser.close',
   'review.browser.list',
+  // Review Phase 3 plan §3.6 (2.65.0)
+  'review.browser.personas',
+  'review.browser.sync',
   'review.captures.list',
   'review.captures.get',
   'review.captures.remove',
@@ -434,6 +437,8 @@ const SPEC_METHODS = [
   'monitor.channels.setWebhook',
   'monitor.channels.setEmail',
   'monitor.channels.clear',
+  // Server observability (2.64.0).
+  'monitor.sites.list',
   // Capture and snapshot design §8.2 and §16.2 (2.34.0): the shared capture.* and snapshots.* namespaces.
   'capture.requests.list',
   'capture.requests.get',
@@ -560,7 +565,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(439);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(442);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
@@ -586,6 +591,7 @@ describe('RPC catalog (spec 02 §5)', () => {
       'main.reviewWindow.navigate',
       'main.reviewWindow.open',
       'main.reviewWindow.overlay',
+      'main.reviewWindow.sync',
       'main.secrets.decrypt',
       'main.secrets.encrypt',
       'main.secrets.status',
@@ -663,11 +669,15 @@ describe('RPC catalog (spec 02 §5)', () => {
     ]);
   });
 
-  it('gives review Phase 3 to WPs 14.15 and 14.17 (review Phase 3 plan §6)', () => {
+  it('gives review Phase 3 to WPs 14.15, 14.16 and 14.17 (review Phase 3 plan §6)', () => {
     const names = Object.keys(CORE_METHODS) as (keyof typeof CORE_METHODS)[];
     const impl = (prefix: string) =>
       new Set(names.filter((name) => name.startsWith(prefix)).map((name) => CORE_METHODS[name].impl));
-    expect(impl('review.browser.')).toEqual(new Set(['14.15']));
+    expect(impl('review.browser.')).toEqual(new Set(['14.15', '14.16']));
+    expect([CORE_METHODS['review.browser.personas'].impl, CORE_METHODS['review.browser.sync'].impl]).toEqual([
+      '14.16',
+      '14.16',
+    ]);
     expect(impl('review.captures.')).toEqual(new Set(['14.15']));
     expect(impl('review.explore.')).toEqual(new Set(['14.17']));
     expect(impl('review.notes.')).toEqual(new Set(['14.17']));
