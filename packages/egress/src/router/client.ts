@@ -10,7 +10,8 @@ import type { RouterCert, RouterPages, RouterRoute } from './proxy';
 
 // The core's end of the router's worker thread (sites Phase 2 plan §3.2): starts it, hands it the routes, and says
 // when it ended without being asked, so the core can restart it. Phase 3: an optional HTTPS port and the leaves the
-// core issues for it (plan §3.2.3), and share listeners (plan §3.4), each forwarding to one site's port.
+// core issues for it (plan §3.2.3), and share listeners (plan §3.4), each forwarding to one site's port. #886's
+// follow-up: local web UI listeners (Mailpit's, RustFS's console), each in front of a port only the core knows.
 
 export interface RouterWorkerData {
   port: number;
@@ -44,11 +45,26 @@ export interface ShareRoute {
  */
 export type ShareEvent = { id: string; port: number } | { id: string; error: string };
 
+/**
+ * A local web UI's listener (#886's follow-up): the router serves the UI's advertised `port` on 127.0.0.1 and forwards
+ * to `target`, the loopback port the UI listens on, which only the core knows. Only a Host of 127.0.0.1:<port> or
+ * localhost:<port> passes, so a page that rebinds its DNS to 127.0.0.1 can't read the UI.
+ */
+export interface LocalUiRoute {
+  id: string;
+  port: number;
+  target: number;
+}
+
+/** A local UI's listener opened (its port), or couldn't (`error`: `invalid`, or Node's code, such as EADDRINUSE). */
+export type LocalUiEvent = { id: string; port: number } | { id: string; error: string };
+
 /** Core → worker. */
 export type ToRouterWorker =
   | { type: 'routes'; routes: RouterRoute[] }
   | { type: 'certs'; certs: RouterCert[] }
   | { type: 'shares'; shares: ShareRoute[] }
+  | { type: 'localUis'; routes: LocalUiRoute[] }
   /** Capture (capture and snapshot design §4.2): each site's mode, and how much of a body is kept. */
   | { type: 'capture'; sites: CaptureSite[]; bodyBytes: number }
   /** The core took batch `seq`: the next may go. */
@@ -64,6 +80,8 @@ export type FromRouterWorker =
   | { type: 'error'; code: string }
   | { type: 'share'; id: string; port: number }
   | { type: 'shareError'; id: string; code: string }
+  | { type: 'localUi'; id: string; port: number }
+  | { type: 'localUiError'; id: string; code: string }
   /** Phase 3 (plan §3.6): the hosts served since the last report, and a request waiting for a suspended site. */
   | { type: 'activity'; hosts: string[] }
   | { type: 'wake'; host: string }
@@ -86,6 +104,10 @@ export interface LoopbackRouter {
   setShares(shares: readonly ShareRoute[]): void;
   /** Called as each share's listener opens, fails to open, or closes at its expiry. */
   onShare(listener: (event: ShareEvent) => void): void;
+  /** Replaces every local UI listener: a new id opens one, and an id that is gone or changed closes its listener. */
+  setLocalUis(routes: readonly LocalUiRoute[]): void;
+  /** Called as each local UI's listener opens or fails to open. */
+  onLocalUi(listener: (event: LocalUiEvent) => void): void;
   /** Every 30 s, the hosts the router forwarded requests to since the last time (none: not called). */
   onActivity(listener: (hosts: string[]) => void): void;
   /** A request is waiting for the suspended site at `host`: start it, and give its route a port. */
@@ -154,6 +176,7 @@ export function startLoopbackRouter(options: {
   let closing = false;
   const listeners: ((error: Error | null) => void)[] = [];
   const shareListeners: ((event: ShareEvent) => void)[] = [];
+  const localUiListeners: ((event: LocalUiEvent) => void)[] = [];
   const activityListeners: ((hosts: string[]) => void)[] = [];
   const wakeListeners: ((host: string) => void)[] = [];
   const captureListeners: ((batch: Omit<CaptureBatch, 'seq'>) => void)[] = [];
@@ -165,6 +188,10 @@ export function startLoopbackRouter(options: {
     if (message.type === 'share') event = { id: message.id, port: message.port };
     else if (message.type === 'shareError') event = { id: message.id, error: message.code };
     if (event !== null) for (const listener of shareListeners) listener(event);
+    let ui: LocalUiEvent | null = null;
+    if (message.type === 'localUi') ui = { id: message.id, port: message.port };
+    else if (message.type === 'localUiError') ui = { id: message.id, error: message.code };
+    if (ui !== null) for (const listener of localUiListeners) listener(ui);
     if (message.type === 'activity') for (const listener of activityListeners) listener([...message.hosts]);
     if (message.type === 'wake') for (const listener of wakeListeners) listener(message.host);
     if (message.type === 'captured') {
@@ -217,6 +244,9 @@ export function startLoopbackRouter(options: {
       }),
     onCaptured: (listener) => void captureListeners.push(listener),
     onShare: (listener) => void shareListeners.push(listener),
+    setLocalUis: (routes) =>
+      send({ type: 'localUis', routes: routes.map(({ id, port, target }) => ({ id, port, target })) }),
+    onLocalUi: (listener) => void localUiListeners.push(listener),
     onActivity: (listener) => void activityListeners.push(listener),
     onWake: (listener) => void wakeListeners.push(listener),
     onExit: (listener) => void listeners.push(listener),

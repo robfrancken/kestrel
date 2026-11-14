@@ -124,6 +124,8 @@ function setup(
       setCerts: (certs) => void entry.certs.push([...certs]),
       setShares: () => undefined,
       onShare: () => undefined,
+      setLocalUis: () => undefined,
+      onLocalUi: () => undefined,
       onActivity: () => undefined,
       onWake: () => undefined,
       setCapture: () => undefined,

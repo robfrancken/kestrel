@@ -160,9 +160,7 @@ describe('a restore', () => {
       command('other', RESTORE),
     ]);
     expect(warnings).toEqual(['restoreLosesChanges', 'restoreAppDown']);
-    expect(() =>
-      checkOperations(asOperations([{ ...command('other', RESTORE), argv: [RESTORE, '--now'] }])),
-    ).toThrow(/no argument/);
+    expect(() => checkOperations(asOperations([command('other', RESTORE, '--now')]))).toThrow(/no argument/);
   });
 
   it('takes the app down, dumps the database first, and names nothing but checked values', () => {
@@ -226,18 +224,20 @@ describe('a restore', () => {
   });
 
   it('renders each engine’s load as bash, and for MariaDB its own client', () => {
-    const engines = {
-      mariadb: ['engine=mariadb database=shop keep=7 schedule=daily', 'mariadb --no-defaults -- shop'],
-      postgresql: [
+    const engines = [
+      ['mariadb', 'engine=mariadb database=shop keep=7 schedule=daily', 'mariadb --no-defaults -- shop'],
+      [
+        'postgresql',
         'engine=postgresql database=shop keep=7 schedule=daily',
         'DROP DATABASE IF EXISTS "shop" WITH (FORCE)',
       ],
-      sqlite: [
+      [
+        'sqlite',
         `engine=sqlite database=database keep=7 schedule=daily path=${DB_FILE}`,
         'gunzip -c -- "$1" | runuser -u "$owner" -- bash -c',
       ],
-    } as const;
-    for (const [engine, [settings, load]] of Object.entries(engines)) {
+    ] as const;
+    for (const [engine, settings, load] of engines) {
       const dumps = engine === 'sqlite' ? [dumpOf(14, 'database', 'sqlite3.gz')] : DUMPS;
       const script = scriptOf(
         restoreOf(

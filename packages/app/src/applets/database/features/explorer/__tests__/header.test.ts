@@ -1,3 +1,4 @@
+import { FileText } from '@lucide/vue';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ref } from 'vue';
 
@@ -177,6 +178,7 @@ describe('the left list', () => {
               {
                 type: 'fixture.counted',
                 component: () => Promise.resolve({ render: () => null }),
+                icon: FileText,
                 title: () => 'orders',
                 status: () => (pending.value > 0 ? { modified: true, count: pending.value } : null),
               },

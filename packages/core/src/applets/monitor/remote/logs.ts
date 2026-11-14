@@ -1,6 +1,6 @@
 import type { MonitorLogSourceReason } from '@suite/contracts';
 
-import { parseCheck, type LogSource } from '#core/servers/logs/scripts';
+import { parseCheck, type LogSource, type LogUnavailableReason } from '#core/servers/logs/scripts';
 import type { LogChunk } from '../seams';
 import { count, type Framed } from '#core/servers/frame';
 import type { CyclePlan, PlannedFile } from './plan';
@@ -31,7 +31,7 @@ export function rootVerdicts(
   marker: string,
   paths: readonly string[],
 ): Map<string, RootVerdict> {
-  const sources: LogSource[] = paths.flatMap((path) =>
+  const sources: LogSource<LogUnavailableReason>[] = paths.flatMap((path) =>
     [path, `${path}.1`].map((p) => ({ id: p, kind: 'file', path: p, root: true, reason: null })),
   );
   const verdicts = new Map<string, RootVerdict>();

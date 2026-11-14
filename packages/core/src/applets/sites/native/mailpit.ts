@@ -7,7 +7,8 @@ import { boundedText, type LoopbackFetch } from './loopback';
 // in the instance's data folder, no version check. It never sees an MP_ variable: those open more listeners (POP3 on
 // every interface, Prometheus) and send mail off the machine (relay, forwarding, webhooks). Its own UI opens in the
 // system browser; the only thing {brand} reads from it is the unread count, over loopback, with a 1 s timeout, as a
-// number or nothing.
+// number or nothing. #886's follow-up: the UI has no sign-in and doesn't check Host, so it listens on a hidden port
+// (`ctx.uiPort`), and the router serves the advertised one in front of it with a Host check.
 
 export const mailpit: NativeKind = {
   kind: 'mailpit',

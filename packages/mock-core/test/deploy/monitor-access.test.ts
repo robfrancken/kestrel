@@ -125,10 +125,11 @@ describe('the monitor login', () => {
 
   it('refuses an update or a removal before an install, and a user of that name it didn’t make', async () => {
     const { core, mock } = open();
-    for (const request of [
+    const changes: MonitorAccessChangeRequest[] = [
       { area: 'monitorAccess', action: 'apply', sources: [] },
       { area: 'monitorAccess', action: 'remove' },
-    ] as const)
+    ];
+    for (const request of changes)
       await expect(core.deploy.changes.plan({ serverId: FRESH, request })).rejects.toMatchObject({
         code: 'INVALID_INPUT',
         data: { reason: 'notManaged' },

@@ -31,7 +31,7 @@ The services come from the recipe's compose file, when the [recipe](./recipe.md)
 A site with no compose file of its own gets **Add services…**. Pick any of **MySQL 8.4**, **Postgres 18**, **Redis 8**, **Mailpit**, which catches the mail the app sends, and **S3 storage** (RustFS). {brand} then:
 
 - writes a compose file in its own data folder, never in the project, with the services' official images;
-- gives each a port on `127.0.0.1`, from its usual one up (3306, 5432, 6379, 1025 and 8025 for Mailpit, and 9000 and 9001 for S3 storage);
+- gives each a port on `127.0.0.1`, from its usual one up (3306, 5432, 6379, 1025 and 8025 for Mailpit, and 9000 and 9001 for S3 storage). Mailpit's page and the S3 console sit [behind {brand}'s router](#web-pages-behind-the-router) on 8025 and 9001;
 - sets no password: MySQL's `root` has none, and Postgres trusts connections from your computer. S3 storage is the exception: it signs in with [this computer's key pair](#s3-storage), which the compose file holds;
 - shows the lines to add to `.env`, with **Copy the lines**. {brand} never changes your `.env`.
 
@@ -111,6 +111,18 @@ Native services, and the Compose services {brand} adds, have no password, so tha
 - containers, through `host.docker.internal`.
 
 And as their administrator, a program can run commands as you, and write files where you can: PostgreSQL's `COPY … TO PROGRAM`, MySQL writing its general log into your home folder, or MariaDB's `DATA DIRECTORY`. Mailpit's page has no sign-in either. S3 storage is the exception: it wants this computer's key pair, so a web page you visit can't use it even if it reaches `127.0.0.1`. Valkey refuses to change its own settings or users, so it can't be opened to your network.
+
+### Web pages behind the router {#web-pages-behind-the-router}
+
+Mailpit's page and the S3 console have no sign-in, and they answer whatever address a browser asked for. A web page you visit could point its own name at `127.0.0.1` (DNS rebinding), then read every caught mail, password-reset links included, and delete it. So neither listens on its usual port itself:
+
+- Each listens on a port only {brand} knows, chosen afresh every time it starts.
+- {brand}'s router serves the usual port, such as `127.0.0.1:8025`, in front of it. The router answers only a browser that asked for `127.0.0.1:<port>` or `localhost:<port>`, and refuses any other name with **421 Misdirected Request**. A request another site's page sends to that address is refused too.
+- **Open mail**, **Open console** and the ports on the **Services** tab use the usual port, as before. The page works while {brand} runs: it's served by {brand}'s router.
+
+For native services this holds from their next start. A compose file {brand} wrote for a site before this moves its web page behind the router the next time the site's services start, while the file is still exactly what {brand} wrote: a hash under its first line says so.
+
+If you changed that file by hand, {brand} leaves it alone, and the **Services** tab warns that the page isn't behind the router. To fix it, undo your changes, or delete the file and add the services again. The file is `compose.yaml` in the site's folder under {brand}'s data folder, in `sites/<site id>/compose/`. Your mail and data stay in the services' volumes.
 
 On a computer you share with other people, use a database server of your own with a password instead.
 

@@ -336,7 +336,10 @@ export interface NativeServiceRow {
   line: string;
   version: string;
   port: number;
+  /** The web UI's advertised port, which the router serves; null for a kind without one. */
   uiPort: number | null;
+  /** #886's follow-up: the loopback port the UI listens on behind the router; null before its first start since. */
+  uiTarget: number | null;
   pid: number | null;
   startedAt: string | null;
   program: string | null;

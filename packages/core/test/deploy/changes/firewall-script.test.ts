@@ -73,7 +73,12 @@ type FirewallRequest = Extract<ServerChangeRequest, { area: 'firewall' }>;
 /** inspect over a session to the fake, then plan, as the engine does. */
 async function planFor(request: FirewallRequest, fake: FakeUfw = fakeUfw()): Promise<AreaPlan> {
   const context = { server, probe: probe(fake.installed), privilege: 'sudo' } as const;
-  const inspected = await firewall.inspect?.({ ...context, session: ufwSession(fake) });
+  const inspected = await firewall.inspect?.({
+    ...context,
+    request,
+    environment: null,
+    session: ufwSession(fake),
+  });
   return firewall.plan({ ...context, request, environment: null, appUser: null, live: new Map(), inspected });
 }
 

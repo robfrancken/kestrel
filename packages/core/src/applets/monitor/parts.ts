@@ -12,6 +12,7 @@ const PENDING_REMOTE: MonitorRemote = {
   updates: unread,
   discover: unread,
   inventory: unread,
+  watcher: unread,
 };
 
 let remote: MonitorRemote = PENDING_REMOTE;

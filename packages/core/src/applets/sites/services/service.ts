@@ -6,6 +6,7 @@ import {
   ComposeServiceSchema,
   isSecretKeyName,
   isSuiteError,
+  MAX_EXPOSED_UIS,
   MAX_SITE_SERVICES,
   SERVICE_KINDS,
   suiteError,
@@ -14,10 +15,12 @@ import {
   type ServiceEnvLine,
   type ServiceKind,
   type Settings,
+  type SiteServiceExposedUi,
   type SiteServiceNative,
   type SiteServices,
   type SitesProjectSection,
 } from '@suite/contracts';
+import type { LocalUiRoute } from '@suite/egress';
 import type { OriginPort } from '@suite/rpc';
 
 import {
@@ -48,6 +51,7 @@ import { writeAtomically } from '#core/util/atomic-write';
 import { spawn } from '#core/util/host';
 import { redactTexts } from '#core/util/redact';
 import { cutUtf8 } from '#core/util/utf8';
+import { localUisOf } from '../local-uis';
 import { localS3KeysOf, type LocalS3KeyStore } from '../native/s3-keys';
 import { nativeServiceOf } from '../native/service';
 import { LOOPBACK_PURPOSE, loopbackProbe, type PortProbe } from '../ports';
@@ -56,12 +60,21 @@ import { approvalContext } from '../records';
 import { sitesError } from '../view';
 import { composeFileOf, GENERATED_COMPOSE, sailApps, type ComposeSource } from './detect';
 import {
+  behindRouter,
   databaseName,
   describeGenerated,
   generatedEnvLines,
   everyGenerated,
   generatedCompose,
+  generatedPorts,
+  generatedUiRoutes,
+  keysOf,
   newServices,
+  readGenerated,
+  uiTargetOf,
+  untouchedGenerated,
+  type GeneratedService,
+  type PortOptions,
 } from './generate';
 import { LOOPBACK_OVERRIDE, loopbackPlan } from './override';
 import { logLines, servicesView, type ServicesLook } from './view';
@@ -104,6 +117,8 @@ export interface ServicesDeps {
   native?(site: SiteRecord): Promise<SiteServiceNative[]>;
   /** B8 (WP 13.25): this computer's S3 key pair, made the first time S3 storage is set up. */
   s3Keys: Pick<LocalS3KeyStore, 'ensure'>;
+  /** #886's follow-up: the router's routes to the generated web UIs whose containers run, each time they change. */
+  uis?(routes: LocalUiRoute[]): void;
   logger: Pick<Logger, 'warn'>;
   now(): number;
   platform: NodeJS.Platform;
@@ -212,6 +227,8 @@ interface Inspection extends ServicesLook {
   base: string[];
   /** Every service of the file, a Sail app's too: what `depends_on` can name. */
   all: ComposeService[];
+  /** The generated file's services, when it is the site's compose file. */
+  generated?: GeneratedService[];
 }
 
 /** The site's own Compose project name: from its id, never the file's `name:` or the folder's (review of #265). */
@@ -338,11 +355,83 @@ export function sitesServices(deps: ServicesDeps): SitesServices {
     const containers = await ps(binary, { base, main });
     const plan = loopbackPlan(all, runtime.version);
     const native = (await deps.native?.(site)) ?? [];
-    return { site, main, runtime, source, section, services, all, containers, plan, base, native };
+    const generated = source.kind === 'generated' ? await generatedLook(source.file, services) : {};
+    return {
+      site,
+      main,
+      runtime,
+      source,
+      section,
+      services,
+      all,
+      containers,
+      plan,
+      base,
+      native,
+      ...generated,
+    };
   }
 
-  const view = (inspection: Inspection) =>
-    servicesView(inspection, started.get(inspection.main.id)?.names ?? new Set());
+  /**
+   * #886's follow-up, for the panel: the generated file's services, its hidden web UI ports to show as the router's,
+   * and the UIs a file the user edited still publishes straight from Docker, as `config` read them.
+   */
+  async function generatedLook(
+    file: string,
+    services: readonly ComposeService[],
+  ): Promise<Pick<Inspection, 'generated' | 'routed' | 'exposedUis'>> {
+    const text = (await readTextNoFollow(file, MAX_COMPOSE_BYTES)) ?? '';
+    const generated = readGenerated(text);
+    const routed = new Map(
+      generated.flatMap((service) =>
+        service.ports.flatMap((port) =>
+          port.router === undefined ? [] : [[port.published, port.router] as const],
+        ),
+      ),
+    );
+    if (untouchedGenerated(text)) return { generated, routed };
+    const exposedUis: SiteServiceExposedUi[] = services.flatMap((service) =>
+      service.ports.flatMap((port) => {
+        const published = /^\d+$/.test(port.published) ? Number(port.published) : 0;
+        const exposed =
+          port.target === uiTargetOf(service.name) &&
+          published >= 1 &&
+          published <= 65_535 &&
+          !routed.has(published);
+        return exposed ? [{ service: service.name, port: published }] : [];
+      }),
+    );
+    return { generated, routed, exposedUis: exposedUis.slice(0, MAX_EXPOSED_UIS) };
+  }
+
+  /** #886's follow-up: each site's routes to its generated web UIs whose containers run, as last seen. */
+  const uiRoutes = new Map<string, LocalUiRoute[]>();
+
+  function noteUis(inspection: Inspection): void {
+    const running = new Set(
+      inspection.containers.filter((container) => container.state === 'running').map((c) => c.service),
+    );
+    const services = (inspection.generated ?? []).filter((service) => running.has(service.kind));
+    const routes = generatedUiRoutes(new Map([[inspection.main.id, services]]));
+    if (JSON.stringify(routes) === JSON.stringify(uiRoutes.get(inspection.main.id) ?? [])) return;
+    uiRoutes.set(inspection.main.id, routes);
+    deps.uis?.([...uiRoutes.values()].flat());
+  }
+
+  /** The answer, after noting which generated web UIs run. */
+  const view = (inspection: Inspection) => {
+    noteUis(inspection);
+    return servicesView(inspection, started.get(inspection.main.id)?.names ?? new Set());
+  };
+
+  const portOptions = (): PortOptions => {
+    const settings = deps.settings();
+    return {
+      basePort: settings['sites.basePort'],
+      routerPort: settings['sites.routerPort'],
+      probe: deps.probe,
+    };
+  };
 
   /** The runtime ready, a compose file there, and every name one of its services (INVALID_INPUT otherwise). */
   function checked(inspection: Inspection, names: readonly string[] | undefined) {
@@ -371,8 +460,31 @@ export function sitesServices(deps: ServicesDeps): SitesServices {
     return file;
   }
 
-  /** One add at a time, for every site: each reads the generated files the one before it wrote. */
+  /** One write of a generated file at a time, for every site: each reads the generated files the one before it wrote. */
   let adding: Promise<unknown> = Promise.resolve();
+  function queued<T>(work: () => Promise<T>): Promise<T> {
+    const run = adding.then(work);
+    adding = run.catch(() => undefined);
+    return run;
+  }
+
+  /**
+   * #886's follow-up, at a start: the generated file with each web UI moved behind the router, written again only while
+   * it is still exactly what {brand} wrote (a file the user edited is theirs). True when it was.
+   */
+  function moveUisBehindRouter(main: SiteRecord, file: string): Promise<boolean> {
+    return queued(async () => {
+      const text = await readTextNoFollow(file, MAX_COMPOSE_BYTES);
+      if (text === null || !untouchedGenerated(text)) return false;
+      const taken = new Set(
+        [...(await everyGenerated(deps.dataDir)).values()].flat().flatMap(generatedPorts),
+      );
+      const moved = await behindRouter(readGenerated(text), taken, portOptions());
+      if (moved === null) return false;
+      await writeOwn(main, GENERATED_COMPOSE, generatedCompose(moved, keysOf(text)));
+      return true;
+    });
+  }
 
   return {
     async list(siteId) {
@@ -380,7 +492,12 @@ export function sitesServices(deps: ServicesDeps): SitesServices {
     },
 
     async start(siteId, names, allowLan, origin, signal) {
-      const inspection = await inspect(siteId);
+      let inspection = await inspect(siteId);
+      if (
+        inspection.source?.kind === 'generated' &&
+        (await moveUisBehindRouter(inspection.main, inspection.source.file))
+      )
+        inspection = await inspect(siteId);
       const binary = checked(inspection, names);
       const listed = view(inspection);
       const chosen =
@@ -484,7 +601,7 @@ export function sitesServices(deps: ServicesDeps): SitesServices {
     },
 
     add(siteId, kinds, origin, signal) {
-      const run = adding.then(async () => {
+      return queued(async () => {
         const inspection = await inspect(siteId);
         requireReady(inspection.runtime);
         const { site, main, source } = inspection;
@@ -503,17 +620,8 @@ export function sitesServices(deps: ServicesDeps): SitesServices {
           await readTextNoFollow(path.join(main.rootPath, '.env'), MAX_COMPOSE_BYTES),
           main.slug,
         );
-        const taken = new Set(
-          [...generated.values()].flatMap((services) =>
-            services.flatMap((service) => service.ports.map((port) => port.published)),
-          ),
-        );
-        const settings = deps.settings();
-        const added = await newServices(fresh, database, taken, {
-          basePort: settings['sites.basePort'],
-          routerPort: settings['sites.routerPort'],
-          probe: deps.probe,
-        });
+        const taken = new Set([...generated.values()].flat().flatMap(generatedPorts));
+        const added = await newServices(fresh, database, taken, portOptions());
         const what = withBrand('in {brand}’s own compose file, outside the repository and with no passwords');
         const s3 = [...ours, ...added].some((service) => service.kind === 's3');
         const signs = added.some((service) => service.kind === 's3')
@@ -529,8 +637,6 @@ export function sitesServices(deps: ServicesDeps): SitesServices {
           env: added.flatMap((service) => generatedEnvLines(service, keys?.accessKeyId ?? null)),
         };
       });
-      adding = run.catch(() => undefined);
-      return run;
     },
 
     close() {
@@ -588,6 +694,7 @@ export function siteServicesOf(core: CoreServices): SitesServices {
     probe: loopbackProbe(internals.egress, LOOPBACK_PURPOSE),
     native: (site) => nativeServiceOf(core).usedBy(site),
     s3Keys: localS3KeysOf(core),
+    uis: (routes) => localUisOf(core).set('generated', routes),
     logger,
     now: () => Date.now(),
     platform: process.platform,
