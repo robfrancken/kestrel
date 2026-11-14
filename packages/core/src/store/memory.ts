@@ -68,6 +68,7 @@ import {
   type SiteShareRow,
   type SystemChangeRow,
   type TunnelProvider,
+  type LocalS3KeysRow,
   type SqlFileGrant,
   type StoredAccount,
   type StoredDeployRun,
@@ -156,6 +157,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   const snapshots = new Map<string, SnapshotRow>();
   const siteShares = new Map<string, SiteShareRow>();
   const tunnelSecrets = new Map<TunnelProvider, StoredSecret>();
+  let localS3Keys: LocalS3KeysRow | null = null;
   /** Rows in the order of their key, as SQLite's ORDER BY gives them. */
   const byKey = <T>(rows: Map<string, T>): T[] =>
     [...rows.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, row]) => copy(row));
@@ -1203,6 +1205,17 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         open();
         if (value === null) tunnelSecrets.delete(provider);
         else tunnelSecrets.set(provider, copy(value));
+      },
+    },
+    localS3Keys: {
+      get() {
+        open();
+        return localS3Keys === null ? null : copy(localS3Keys);
+      },
+      create(row) {
+        open();
+        localS3Keys ??= copy(row);
+        return copy(localS3Keys);
       },
     },
     codeRuns: {

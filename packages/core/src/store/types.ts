@@ -231,6 +231,12 @@ export interface ProjectRecord {
 export type ServerStoreSecretKey =
   ServerSecretKey | `heartbeat:${string}` | `heartbeat-applied:${string}` | 'monitorWebhook' | 'monitorEmail';
 
+/** B8 (WP 13.25): the S3 service's key pair; the access key id is no secret, the secret key is main's ciphertext. */
+export interface LocalS3KeysRow {
+  accessKeyId: string;
+  secret: StoredSecret;
+}
+
 /** A stored secret: ciphertext only, encrypted through main (spec 01 §4.7). */
 export interface StoredSecret {
   ciphertext: string;
@@ -1129,6 +1135,12 @@ export interface AppStore {
     get(provider: TunnelProvider): StoredSecret | null;
     /** null removes it. */
     set(provider: TunnelProvider, value: StoredSecret | null): void;
+  };
+  /** B8 (WP 13.25): the S3 service's one key pair per computer, its secret key as ciphertext only. */
+  localS3Keys: {
+    get(): LocalS3KeysRow | null;
+    /** Keeps the pair there is: only the first one made is ever stored. Returns the stored one. */
+    create(row: LocalS3KeysRow): LocalS3KeysRow;
   };
   /** Suite principles §6: per Project, newest first. Removing a Project removes its events. */
   timeline: {

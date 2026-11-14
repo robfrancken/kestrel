@@ -117,7 +117,8 @@ const problemOf = (error: unknown): SiteProblem | null => {
 const clock = (date: Date): string => date.toTimeString().slice(0, 8);
 
 /** {brand}'s child environment, less what the kind leaves out (Mailpit's MP_ variables). */
-const envOf = (kind: NativeKind): NodeJS.ProcessEnv => kind.env?.(childEnv()) ?? childEnv();
+const envOf = (kind: NativeKind, ctx: NativeContext): NodeJS.ProcessEnv =>
+  kind.env?.(childEnv(), ctx) ?? childEnv();
 
 /** The folder exists and is the user's alone, whatever it was before. */
 async function ownFolder(dir: string): Promise<void> {
@@ -247,7 +248,7 @@ export function createNativeSupervisor(deps: NativeSupervisorDeps): NativeSuperv
       for (const argv of init) {
         const code = await deps.run(argv, {
           cwd: ctx.dir,
-          env: envOf(kind),
+          env: envOf(kind, ctx),
           output: log.fd,
           timeoutMs: INIT_TIMEOUT_MS,
         });
@@ -325,7 +326,7 @@ export function createNativeSupervisor(deps: NativeSupervisorDeps): NativeSuperv
       const ports = [`port ${ctx.port}`, ...(ctx.uiPort === null ? [] : [`UI ${ctx.uiPort}`])];
       await log.note(`— started ${clock(new Date())} · ${ctx.id} · ${ports.join(' · ')} —`);
       child = await deps
-        .spawn(kind.run(ctx), { cwd: ctx.dir, env: envOf(kind), output: log.fd })
+        .spawn(kind.run(ctx), { cwd: ctx.dir, env: envOf(kind, ctx), output: log.fd })
         .catch(() => {
           throw sitesError('IO_ERROR', `${ctx.id} could not be started`, 'spawnFailed', 'Its log says why.');
         });
@@ -386,7 +387,7 @@ export function createNativeSupervisor(deps: NativeSupervisorDeps): NativeSuperv
         try {
           await deps.run(stop, {
             cwd: instance.ctx.dir,
-            env: envOf(instance.kind),
+            env: envOf(instance.kind, instance.ctx),
             output: log.fd,
             timeoutMs: STOP_COMMAND_MS,
           });
@@ -500,7 +501,8 @@ export function createNativeSupervisor(deps: NativeSupervisorDeps): NativeSuperv
         const running = instance.running;
         if (running === null || running.adopted) continue;
         const stop = instance.kind.stop(instance.ctx);
-        if (stop !== null) deps.detached(stop, { cwd: instance.ctx.dir, env: envOf(instance.kind) });
+        if (stop !== null)
+          deps.detached(stop, { cwd: instance.ctx.dir, env: envOf(instance.kind, instance.ctx) });
         else deps.stopTree(running.pid, KILL_GRACE_MS);
       }
     },

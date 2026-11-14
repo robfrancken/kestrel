@@ -1,14 +1,16 @@
 import { SERVICE_LOG_LINES } from '@suite/contracts';
 
-import { defineHandlers, pendingHandlers } from '#core/server/handlers';
+import { defineHandlers } from '#core/server/handlers';
+import { copyEnvLines, copyEnvOf } from '../services/copy-env';
 import { siteServicesOf } from '../services/service';
 
 // A site's services through Docker Compose or Sail (local sites design §8, SITES-12): list, start, stop and one-shot
 // logs (WP 13.10a), and services added to {brand}'s own compose file (WP 13.10b). Copying .env lines with a hidden
-// value (B8, 2.78.0) is UNSUPPORTED until WP 13.25; the mock answers it.
+// value goes through main's clipboard (B8, WP 13.25).
 
 export default defineHandlers({
-  ...pendingHandlers('13.25', ['sites.services.copyEnv']),
+  'sites.services.copyEnv': ({ lines }, { services, signal }) =>
+    copyEnvLines(lines, copyEnvOf(services), signal),
   'sites.services.list': ({ siteId }, { services }) => siteServicesOf(services).list(siteId),
   'sites.services.start': ({ siteId, services: names, allowLan }, { services, origin, signal }) =>
     siteServicesOf(services).start(siteId, names, allowLan === true, origin, signal),
