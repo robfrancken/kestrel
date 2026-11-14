@@ -14,7 +14,7 @@ import {
   ServerChangeRequestSchema,
 } from '#contracts/index';
 
-// 2.65.0 (WP 15.28): restoring a server backup, SQLite backups, and copying a dump to this computer. A restore is the
+// 2.66.0 (WP 15.28): restoring a server backup, SQLite backups, and copying a dump to this computer. A restore is the
 // `backup` area's change set: it names the dump, the Project environment whose Laravel app shows its maintenance page
 // while it runs, and whether the user chose a dump older than the backup's newest. A SQLite backup copies a file under
 // an app folder. A download writes only a .gz file the user picked.
@@ -38,6 +38,8 @@ const restore = {
   environmentKey: 'production',
 };
 const ok = (request: unknown) => ServerChangeRequestSchema.safeParse(request).success;
+const without = (request: object, key: string): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(request).filter(([name]) => name !== key));
 
 describe('SQLite backups', () => {
   it('copies a SQLite file under an app folder, named by its path', () => {
@@ -64,7 +66,7 @@ describe('SQLite backups', () => {
   });
 
   it('takes a path only for SQLite, and always for it', () => {
-    const { path: _path, ...withoutPath } = install;
+    const withoutPath = without(install, 'path');
     expect(ok(withoutPath)).toBe(false);
     for (const engine of BACKUP_SQL_ENGINES) expect(ok({ ...install, engine }), engine).toBe(false);
     expect(ok({ ...withoutPath, engine: 'mysql' })).toBe(true);
@@ -108,10 +110,8 @@ describe('a restore', () => {
   it('refuses a dump name that could leave the backup’s folder, and anything it doesn’t name', () => {
     for (const dump of ['../shop-20261114-031500.sql.gz', 'before-restore/shop.sql.gz', 'shop.sql', ''])
       expect(ok({ ...restore, dump }), dump).toBe(false);
-    for (const key of ['projectId', 'environmentKey', 'dump'] as const) {
-      const { [key]: _gone, ...rest } = restore;
-      expect(ok(rest), key).toBe(false);
-    }
+    for (const key of ['projectId', 'environmentKey', 'dump'] as const)
+      expect(ok(without(restore, key)), key).toBe(false);
     // No credential, and no command of the user's: the core renders the script from these values alone.
     expect(ok({ ...restore, password: 'x' })).toBe(false);
     expect(ok({ ...restore, database: 'other' })).toBe(false);

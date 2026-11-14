@@ -4,12 +4,14 @@ import {
   HEARTBEAT_EVERY_MINUTES,
   HEARTBEATS_MAX,
   type ServerHeartbeat,
+  type ServerHeartbeatPing,
 } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
 import { framedLines } from '#core/servers/frame';
 import { newMarker, runRemote, withSignal } from '#core/servers/remote';
 import { shellQuote } from '#core/util/shell-quote';
+import { unixTime } from './unit-state';
 
 // A heartbeat's names (deploy Phase 4 plan §3.5), and what deploy.heartbeats.list reads from the Server, read-only:
 // each heartbeat's service, its timer's interval, and the backup whose service pings it after it ends. It reads only
@@ -38,7 +40,10 @@ export function heartbeatPaths(slug: string) {
 /** The listing script's first line, so tests can tell it apart. */
 export const HEARTBEAT_LIST_HEADER = '# heartbeats (read-only)';
 
-/** Reads each heartbeat's service (at most HEARTBEATS_MAX), its timer's interval, and each backup's OnSuccess= line. */
+/**
+ * Reads each heartbeat's service (at most HEARTBEATS_MAX), its timer's interval and the last run of its two units, and
+ * each backup's OnSuccess= line.
+ */
 export function heartbeatListScript(marker: string): string {
   return [
     HEARTBEAT_LIST_HEADER,
@@ -46,12 +51,20 @@ export function heartbeatListScript(marker: string): string {
     'shopt -s nullglob',
     `say() { local IFS=$'\\037'; printf '\\036%s\\037%s\\n' "$K" "$*"; }`,
     `line() { head -c 512 | head -n 1 | tr -d '\\000-\\037\\177'; }`,
+    // A unit's last run, said as `<key> <slug> <finished> <Result> <ExecMainStatus>`: `finished` is `@<seconds>`, or
+    // empty when it never ran.
+    'ran() { local p; local -a v=(); for p in ExecMainExitTimestamp Result ExecMainStatus; do ' +
+      'v+=("$(systemctl show --timestamp=unix -P "$p" -- "$3" 2>/dev/null </dev/null | line)"); done; ' +
+      'say "$1" "$2" "${v[@]}"; }',
     'n=0',
     `for u in ${UNITS}/"$X"-heartbeat-*.service; do`,
     `  s=\${u#${UNITS}/"$X"-heartbeat-}; s=\${s%.service}`,
     '  case "$s" in \'\'|*[!a-z0-9-]*|*-fail) continue ;; esac',
     `  n=$((n + 1)); [ "$n" -le ${HEARTBEATS_MAX} ] || break`,
     `  say heartbeat "$s" "$(sed -n 's/^OnUnitActiveSec=//p' "${UNITS}/$X-heartbeat-$s.timer" 2>/dev/null | line)"`,
+    // Its last ping, and its last failure ping (a failed backup's): when each unit last finished, and how.
+    '  ran ping "$s" "$X-heartbeat-$s.service"',
+    '  ran failping "$s" "$X-heartbeat-$s-fail.service"',
     'done',
     'n=0',
     `for u in ${UNITS}/"$X"-backup-*.service; do`,
@@ -78,20 +91,38 @@ function everyOf(value: string): ServerHeartbeat['every'] {
   return HEARTBEAT_EVERY_MINUTES.find((every) => every === minutes) ?? null;
 }
 
-export type HeartbeatUnits = Map<string, Pick<ServerHeartbeat, 'every' | 'after'>>;
+export type HeartbeatUnits = Map<string, Pick<ServerHeartbeat, 'every' | 'after' | 'lastPing'>>;
 
-/** The listing's output: each heartbeat installed, with its interval and the backup it pings after. */
+/** A unit's last run: when it finished and whether curl succeeded; null when it never ran. */
+function pingOf(finished: string, result: string, status: string, fail: boolean): ServerHeartbeatPing | null {
+  const at = unixTime(finished);
+  return at === null ? null : { at, ok: result === 'success' && status === '0', fail };
+}
+
+/**
+ * The listing's output: each heartbeat installed, with its interval, the backup it pings after, and its last ping (the
+ * newer of its ping and its failure ping), absent before the first.
+ */
 export function parseHeartbeatList(output: string, marker: string): HeartbeatUnits {
   const found: HeartbeatUnits = new Map();
   const after = new Map<string, string>();
-  for (const [key = '', slug = '', value = ''] of framedLines(output, marker)) {
+  const pings = new Map<string, ServerHeartbeatPing>();
+  for (const [key = '', slug = '', value = '', result = '', status = ''] of framedLines(output, marker)) {
     if (!BACKUP_SLUG_PATTERN.test(slug)) continue;
     if (key === 'heartbeat' && !found.has(slug) && found.size < HEARTBEATS_MAX)
       found.set(slug, { every: everyOf(value), after: null });
     const pinged = key === 'after' ? pingedBy(value) : null;
     if (pinged !== null && !after.has(pinged)) after.set(pinged, slug);
+    const ping =
+      key === 'ping' || key === 'failping' ? pingOf(value, result, status, key === 'failping') : null;
+    const known = pings.get(slug);
+    if (ping !== null && (known === undefined || ping.at > known.at)) pings.set(slug, ping);
   }
-  for (const [slug, heartbeat] of found) heartbeat.after = after.get(slug) ?? null;
+  for (const [slug, heartbeat] of found) {
+    heartbeat.after = after.get(slug) ?? null;
+    const ping = pings.get(slug);
+    if (ping !== undefined) heartbeat.lastPing = ping;
+  }
   return found;
 }
 

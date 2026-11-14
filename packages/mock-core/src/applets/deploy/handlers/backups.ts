@@ -4,7 +4,7 @@ import { defineMockHandlers } from '#mock-core/runtime/define';
 import { dumpOf, listBackups, timersOf } from '../areas-timers';
 import { serverRecord } from '../machine';
 
-// Backup timers (deploy Phase 4 plan §3.4): their change sets are deploy.changes.*'s `backup` area. A download (2.65.0)
+// Backup timers (deploy Phase 4 plan §3.4): their change sets are deploy.changes.*'s `backup` area. A download (2.66.0)
 // answers the dump's size; the mock writes no file, as it runs in the browser too.
 
 export default defineMockHandlers({

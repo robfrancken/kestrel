@@ -1,4 +1,9 @@
-import { MONITOR_LOG_SOURCES_MAX, type MonitorLogKind, type MonitorLogSourceReason } from '@suite/contracts';
+import {
+  MONITOR_LOG_SOURCES_MAX,
+  MONITOR_WATCHER_SITES_MAX,
+  type MonitorLogKind,
+  type MonitorLogSourceReason,
+} from '@suite/contracts';
 
 import { unquote } from '#core/servers/probe';
 import type { ServerApp } from '#core/servers/server-apps';
@@ -7,7 +12,7 @@ import type { DiscoveryRead } from '../seams';
 import type { Framed } from '#core/servers/frame';
 import { KERNEL_LOCATOR } from './plan';
 import { unitsOf } from './services';
-import type { DiscoveredApp, DiscoveredFile, Discovery, LoginRead } from './types';
+import type { DiscoveredApp, DiscoveredFile, DiscoveredSite, Discovery, LoginRead } from './types';
 import { KNOWN_UNITS } from './script';
 import { CONTAINER_PATTERN, HOST_PATTERN, isPlainPath, MONITOR_ROOT_LOGS } from './values';
 
@@ -27,6 +32,8 @@ export interface ServerBlock {
   accessLogs: string[];
   errorLogs: string[];
   tls: boolean;
+  /** The ports it listens on, each with whether that `listen` is TLS (server observability: site checks). */
+  listens: { port: number; tls: boolean }[];
   /** The hardening read's (§4.8): `ssl_certificate`'s files, `ssl_protocols` when the block sets it, its includes. */
   certificates: string[];
   sslProtocols: string[] | null;
@@ -59,6 +66,7 @@ function walkNginx(text: string, visit: (words: string[], block: ServerBlock | n
           accessLogs: [],
           errorLogs: [],
           tls: false,
+          listens: [],
           certificates: [],
           sslProtocols: null,
           includes: [],
@@ -93,12 +101,47 @@ export function nginxServers(text: string): ServerBlock[] {
     else if (name === 'root' && args[0]) block.roots.push(args[0]);
     else if (name === 'access_log' && args[0] && args[0] !== 'off') block.accessLogs.push(args[0]);
     else if (name === 'error_log' && args[0]) block.errorLogs.push(args[0]);
-    else if (name === 'listen' && args.some((arg) => arg === 'ssl' || arg === 'quic')) block.tls = true;
-    else if (name === 'ssl' && args[0] === 'on') block.tls = true;
+    else if (name === 'listen') {
+      const tls = args.some((arg) => arg === 'ssl' || arg === 'quic');
+      if (tls) block.tls = true;
+      const port = listenPort(args[0] ?? '');
+      if (port !== null) block.listens.push({ port, tls });
+    } else if (name === 'ssl' && args[0] === 'on') block.tls = true;
     else if (name === 'ssl_certificate' && args[0]) block.certificates.push(args[0]);
     else if (name === 'ssl_protocols') block.sslProtocols = args;
     else if (name === 'include' && args[0]) block.includes.push(args[0]);
   });
+}
+
+/** A `listen` address's port: `443`, `*:80`, `127.0.0.1:8080`, `[::]:443`; null for a socket or nothing usable. */
+function listenPort(address: string): number | null {
+  const port = Number(
+    /^(?:\d{1,5}|(?:\*|[0-9.]{7,15}|\[[0-9a-fA-F:.]{2,45}\]):(\d{1,5}))$/.exec(address)?.[1] ?? address,
+  );
+  return Number.isInteger(port) && port >= 1 && port <= 65_535 ? port : null;
+}
+
+/**
+ * The sites nginx serves (server observability: site checks), at most `max`: each server name once, with TLS and its
+ * TLS port when any block of that name has one (a redirect block on 80 beside the site on 443), else its plain port.
+ * A block that names no port listens on 80.
+ */
+export function nginxSites(servers: readonly ServerBlock[], max: number): DiscoveredSite[] {
+  const sites = new Map<string, DiscoveredSite>();
+  for (const block of servers) {
+    const tls = block.listens.find((listen) => listen.tls);
+    const plain = block.listens.find((listen) => !listen.tls);
+    const site = tls
+      ? { tls: true, port: tls.port }
+      : block.tls
+        ? { tls: true, port: 443 }
+        : { tls: false, port: plain?.port ?? 80 };
+    for (const name of block.names) {
+      const known = sites.get(name);
+      if (!known ? sites.size < max : !known.tls && site.tls) sites.set(name, { name, ...site });
+    }
+  }
+  return [...sites.values()];
 }
 
 /** The last `name` directive outside every server block (the http block's, or a file's own), or null. */
@@ -196,6 +239,8 @@ export function parseDiscovery(framed: Framed, apps: readonly ServerApp[]): Disc
   return {
     files,
     apps: [...found.values()],
+    // The watcher runs the same checks, as many as its config takes.
+    sites: nginxSites(servers, MONITOR_WATCHER_SITES_MAX),
     // Units worth watching: the known services installed, and any that failed (without systemd's list, those that
     // answered is-active).
     units: unitsOf(framed, 0)
@@ -309,5 +354,6 @@ export function discoveryRead(discovery: Discovery, login: LoginRead, check: Roo
       livePath: app.livePath,
       release: app.liveRelease,
     })),
+    sites: discovery.sites,
   };
 }

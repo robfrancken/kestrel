@@ -245,13 +245,13 @@ export interface FollowRecord {
 export interface FakeBackup {
   engine: BackupEngine;
   database: string;
-  /** A SQLite backup's file (2.65.0). */
+  /** A SQLite backup's file (2.66.0). */
   path: string | null;
   schedule: string;
   keep: number;
   lastRun: { at: string; ok: boolean } | null;
   dumps: ServerBackupDump[];
-  /** The dumps restores took first, newest first (2.65.0): no retention removes them. */
+  /** The dumps restores took first, newest first (2.66.0): no retention removes them. */
   beforeRestore: ServerBackupDump[];
 }
 

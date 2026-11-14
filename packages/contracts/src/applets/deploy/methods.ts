@@ -418,7 +418,7 @@ export const DEPLOY_METHODS = {
     z.object({ backups: z.array(ServerBackupSchema).max(BACKUPS_MAX) }),
     '15.25',
   ),
-  // 2.65.0 (WP 15.28): a dump, copied as it is (gzip) to the file the user picked in main's save dialog, which the core
+  // 2.66.0 (WP 15.28): a dump, copied as it is (gzip) to the file the user picked in main's save dialog, which the core
   // writes only with that pick's grant. Root reads the dump on the Server; nothing else of it is kept.
   'deploy.backups.download': method(
     z.object({

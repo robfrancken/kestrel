@@ -520,7 +520,7 @@ describe('push-to-deploy', () => {
   });
 });
 
-describe('restores, SQLite backups and downloads (2.65.0)', () => {
+describe('restores, SQLite backups and downloads (2.66.0)', () => {
   const restoreOf = (dump: string, extra: Partial<{ olderAnyway: boolean; beforeRestore: boolean }> = {}) =>
     ({
       area: 'backup',
@@ -541,9 +541,13 @@ describe('restores, SQLite backups and downloads (2.65.0)', () => {
     const { dumps, beforeRestore } = await dumpsOf(core);
     expect(beforeRestore).toEqual([]);
     const plan = await core.deploy.changes.plan({ serverId: STAGING, request: restoreOf(dumps[0]!.name) });
-    expect(plan).toMatchObject({ riskClass: 'destructive', warnings: ['restoreLosesChanges', 'restoreAppDown'] });
+    expect(plan).toMatchObject({
+      riskClass: 'destructive',
+      warnings: ['restoreLosesChanges', 'restoreAppDown'],
+    });
     const [script, run] = plan.operations;
-    expect(script).toMatchObject({ kind: 'file', path: expect.stringMatching(/\/restore-shop\.sh$/), mode: '0700' });
+    expect(script).toMatchObject({ kind: 'file', mode: '0700' });
+    expect(script?.kind === 'file' ? script.path : '').toMatch(/\/restore-shop\.sh$/);
     const text = script?.kind === 'file' ? (script.after ?? '') : '';
     for (const step of ['artisan down', 'trap "artisan up" EXIT', 'before-restore', dumps[0]!.name])
       expect(text, step).toContain(step);
@@ -633,9 +637,10 @@ describe('restores, SQLite backups and downloads (2.65.0)', () => {
     const { dumps } = await dumpsOf(core);
     const params = { serverId: STAGING, slug: 'shop', dump: dumps[0]!.name, path: '/tmp/shop.sql.gz' };
     expect(await core.deploy.backups.download(params)).toEqual({ bytes: dumps[0]!.bytes });
-    await expect(
-      core.deploy.backups.download({ ...params, beforeRestore: true }),
-    ).rejects.toMatchObject({ code: 'NOT_FOUND', data: { reason: 'backupDumpMissing' } });
+    await expect(core.deploy.backups.download({ ...params, beforeRestore: true })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+      data: { reason: 'backupDumpMissing' },
+    });
     await expect(core.deploy.backups.download({ ...params, slug: 'nope' })).rejects.toMatchObject({
       code: 'NOT_FOUND',
     });

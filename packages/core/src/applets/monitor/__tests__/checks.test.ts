@@ -107,6 +107,7 @@ describe('monitor checks', () => {
       now: () => now,
       yieldTo: () => Promise.resolve(),
       apps: () => Promise.resolve([]),
+      siteChecks: () => Promise.resolve([]),
     };
   });
   afterEach(() => {

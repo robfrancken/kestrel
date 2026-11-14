@@ -569,6 +569,40 @@ describe('the heartbeats listing', () => {
     );
   });
 
+  // 2.63.0 (DEPLOY-42): when the Server last pinged, from its units' state, and whether the ping got through.
+  it('reads each heartbeat’s last ping from its units’ state, as the login', () => {
+    const script = heartbeatListScript(MARKER);
+    expect(script).toContain('for p in ExecMainExitTimestamp Result ExecMainStatus');
+    expect(script).toContain('systemctl show --timestamp=unix -P "$p" -- "$3"');
+    expect(script).toContain('ran failping "$s" "$X-heartbeat-$s-fail.service"');
+    expect(script).not.toMatch(/sudo|\.conf/);
+  });
+
+  it('answers the newer of the ping and the failure ping, whether it got through, and none before the first', () => {
+    const output = [
+      say('heartbeat', 'app', '5min'),
+      say('ping', 'app', '@1794124800', 'success', '0'),
+      say('failping', 'app', '', 'success', '0'),
+      say('heartbeat', 'db', ''),
+      say('ping', 'db', '@1794124800', 'success', '0'),
+      say('failping', 'db', '@1794128400', 'exit-code', '22'),
+      say('heartbeat', 'down', '5min'),
+      say('ping', 'down', '@1794124800', 'exit-code', '7'),
+      say('heartbeat', 'never', '5min'),
+      say('ping', 'never', '', 'success', '0'),
+      say('heartbeat', 'odd', '5min'),
+      say('ping', 'odd', '1794124800', 'success', '0'),
+    ].join('');
+    const units = parseHeartbeatList(output, MARKER);
+    const at = (seconds: number) => new Date(seconds * 1000).toISOString();
+    expect(units.get('app')?.lastPing).toEqual({ at: at(1794124800), ok: true, fail: false });
+    // A failed backup's ping, an hour later, that didn't get through either.
+    expect(units.get('db')?.lastPing).toEqual({ at: at(1794128400), ok: false, fail: true });
+    expect(units.get('down')?.lastPing).toEqual({ at: at(1794124800), ok: false, fail: false });
+    expect(units.get('never')).toEqual({ every: 5, after: null });
+    expect(units.get('odd')).toEqual({ every: 5, after: null });
+  });
+
   it('caps the listing at 20 heartbeats', () => {
     const output = Array.from({ length: 30 }, (_, n) => say('heartbeat', `h${n}`, '5min')).join('');
     expect(parseHeartbeatList(output, MARKER).size).toBe(20);

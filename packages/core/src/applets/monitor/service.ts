@@ -76,6 +76,8 @@ export interface MonitorDeps {
   readHardening: CheckDeps['readHardening'];
   expectedPorts: (serverId: string) => Promise<number[]>;
   apps: (serverId: string) => Promise<ServerApp[]>;
+  /** The site checks the Server's linked Projects set (server observability, WP 16.22). */
+  siteChecks: CheckDeps['siteChecks'];
   /** A local Project's folder; NOT_FOUND for an unknown Project. */
   projectRoot: (projectId: string) => string;
   /** The project file's private-package rules for a scan of the target (§4.6 step 2). */
@@ -403,6 +405,7 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
           now: deps.now,
           yieldTo: deps.yieldTo,
           apps: deps.apps,
+          siteChecks: deps.siteChecks,
         },
       );
       appended = facts.entries;

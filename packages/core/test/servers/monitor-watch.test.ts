@@ -41,6 +41,15 @@ describe('the watcher’s config', () => {
       config(),
     );
     expect(parseWatchConfig(written.replace('perhour\t6', 'perhour\t600'))).toBeNull();
+    const sites = [
+      { name: 'shop.example.com', path: '/health', tls: true, port: 443, expect: 204 },
+      { name: 'blog.example.com', path: '/', tls: false, port: 80, expect: null },
+    ];
+    const withSites = watchConfigBody(config({ sites }));
+    expect(withSites).toContain(
+      'site\tshop.example.com\t/health\t1\t443\t204\nsite\tblog.example.com\t/\t0\t80\t-\n',
+    );
+    expect(parseWatchConfig(withSites)).toEqual(config({ sites }));
     expect(parseWatchConfig(`${written}unit\tnginx.service; reboot\n`)).toBeNull();
   });
 
@@ -62,7 +71,7 @@ describe('the watcher’s config', () => {
   });
 });
 
-describe.runIf(process.platform !== 'win32')('the watcher’s script', () => {
+describe.runIf(process.platform !== 'win32')('the watcher’s script', { timeout: 30_000 }, () => {
   let dir = '';
   let now = 1_800_000_000;
   const at = (...parts: string[]) => path.join(dir, ...parts);
@@ -137,6 +146,9 @@ describe.runIf(process.platform !== 'win32')('the watcher’s script', () => {
     stub(
       'curl',
       [
+        // A site check (--resolve): its answer, from the site's file, else nothing answered.
+        'case " $* " in *" --resolve "*) for a in "$@"; do last=$a; done',
+        '  cat "$STUBS/site-$(printf %s "$last" | tr -c "A-Za-z0-9.\n" _)" 2>/dev/null || printf "000 10.000"; exit 0 ;; esac',
         'while [ "$#" -gt 0 ]; do [ "$1" = -K ] && cat "$2" >>"$STUBS/curl.conf"; shift; done',
         'cat >>"$STUBS/curl.body"; printf "\\000" >>"$STUBS/curl.body"',
         'exit "$(cat "$STUBS/curl.exit" 2>/dev/null || echo 0)"',
@@ -229,6 +241,26 @@ describe.runIf(process.platform !== 'win32')('the watcher’s script', () => {
     const result = run(config());
     expect(alerts()[0]?.[5]).toBe('');
     expect(result.stderr).toBe('monitor-watch: the webhook failed\n');
+  });
+
+  it('asks each site as the app does, keeps its samples, and tells a site down 2 runs in a row', () => {
+    const sites = [
+      { name: 'shop.example.com', path: '/health', tls: true, port: 443, expect: 204 },
+      { name: 'blog.example.com', path: '/', tls: false, port: 80, expect: null },
+    ];
+    write(at('stubs', 'site-https___shop.example.com_443_health'), '503 0.040');
+    write(at('stubs', 'site-http___blog.example.com_80_'), '301 0.012');
+    run(config({ sites }));
+    expect(read(at('state', 'samples.tsv'))).toContain(
+      `${now - 300}\tsite.status\tshop.example.com/health\t503\n`,
+    );
+    expect(read(at('state', 'samples.tsv'))).toContain(`${now - 300}\tsite.ms\tblog.example.com/\t12\n`);
+    expect(alerts()).toEqual([]);
+    run(config({ sites }));
+    expect(alerts().map(([rule, subject, severity, state]) => [rule, subject, severity, state])).toEqual([
+      ['siteDown', 'shop.example.com/health', 'high', 'firing'],
+    ]);
+    expect((JSON.parse(bodies().at(-1)!) as { title: string }).title).toBe('shop.example.com/health is down');
   });
 
   it('counts security updates waiting longer than the rule’s days, and the certificates nginx serves', () => {

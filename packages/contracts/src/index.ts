@@ -40,6 +40,7 @@ export * from './methods';
 export * from './notifications';
 export * from './objects';
 export * from './params';
+export * from './personas';
 export * from './projects';
 export * from './prompts';
 export * from './protection';

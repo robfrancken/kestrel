@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { PERSONA_PLACEHOLDER, PERSONAS_MAX, PersonaSchema, type Persona } from '#contracts/personas';
 import { FORBIDDEN_FILE_KEYS, isSecretKeyName, keyPathsNamed } from '#contracts/projects';
 import { BranchDatabaseModeSchema, type BranchDatabaseMode } from './branches';
 import {
@@ -55,6 +56,18 @@ export interface SitesProjectSection {
     env?: Record<string, string>; // non-secret values only
     [key: string]: unknown;
   };
+  personas?: SitesPersonas;
+  [key: string]: unknown;
+}
+
+/**
+ * Review Phase 3 plan §3.6 (2.65.0): the users a tester can sign in as, and the command that prints a one-time login
+ * URL for one. `login` is argv with `{persona}` for the persona's id; it runs in the site's folder with its `.env`,
+ * behind the recipe's approval (its line is one of the recipe's), and its output never leaves the core.
+ */
+export interface SitesPersonas {
+  list: (Persona & { [key: string]: unknown })[];
+  login: string[];
   [key: string]: unknown;
 }
 
@@ -91,7 +104,7 @@ export interface SitesRecipeState {
   section: SitesProjectSection | null;
   error: { path: string; message: string } | null; // the first problem of an invalid section
   approval: 'notNeeded' | 'needed' | 'approved';
-  commands: string[]; // the command lines main's box shows, `<key>: <command line>`
+  commands: string[]; // the command lines main's box shows, `<key>: <command line>`; `personas: …` for the login
 }
 
 const NUL = /\0/;
@@ -167,6 +180,21 @@ export const SitesRecipeBranchSchema = z.looseObject({
   env: BranchEnvSchema.optional(),
 });
 
+export const SitesPersonasSchema = z.looseObject({
+  list: z
+    .array(z.looseObject(PersonaSchema.shape))
+    .min(1)
+    .max(PERSONAS_MAX)
+    .refine(
+      (list) => new Set(list.map((persona) => persona.id)).size === list.length,
+      'Each persona id once',
+    ),
+  login: SiteCommandSchema.refine(
+    (argv) => argv.some((arg) => arg.includes(PERSONA_PLACEHOLDER)),
+    `The login command takes the persona as ${PERSONA_PLACEHOLDER}`,
+  ),
+});
+
 export const SitesProjectSectionSchema = z
   .looseObject({
     php: constraint.optional(),
@@ -186,6 +214,7 @@ export const SitesProjectSectionSchema = z
       })
       .optional(),
     branch: SitesRecipeBranchSchema.optional(),
+    personas: SitesPersonasSchema.optional(),
   })
   .superRefine((section, ctx) => {
     if (encoder.encode(JSON.stringify(section)).length > MAX_RECIPE_SECTION_BYTES)
@@ -218,5 +247,6 @@ export const SitesRecipeStateSchema = z.object({
   section: SitesProjectSectionSchema.nullable(),
   error: z.object({ path: z.string().max(512), message: z.string().max(1000) }).nullable(),
   approval: z.enum(['notNeeded', 'needed', 'approved']),
-  commands: z.array(z.string().max(1024 * 1024)).max(MAX_SITE_PROCESSES),
+  // Each process's line, and (2.65.0) the personas' login command as `personas: <command line>`.
+  commands: z.array(z.string().max(1024 * 1024)).max(MAX_SITE_PROCESSES + 1),
 });

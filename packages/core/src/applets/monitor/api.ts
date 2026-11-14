@@ -18,6 +18,7 @@ import type { OriginPort } from '@suite/rpc';
 import { readProjectRuntimes } from '#core/eol';
 import { addedSource } from './checks';
 import { decodeCursor, encodeCursor, isRecord } from './cursor';
+import { parseSiteStates, parseSiteTargets, siteP95, siteViews } from './sites';
 import { placeKey } from './vulns/findings';
 import type { MonitorInternals } from './service';
 import { parseMonitorGroupId, parseMonitorScanId, timeMs, type StoredLogSource } from './store';
@@ -136,8 +137,16 @@ export function monitorApi(m: MonitorInternals) {
     reboot({ serverId }: Params<'monitor.reboot.get'>): Result<'monitor.reboot.get'> {
       return m.upkeep.reboot(serverId);
     },
+    sites({ serverId }: Params<'monitor.sites.list'>): Result<'monitor.sites.list'> {
+      const { store: scans } = m.runtime(serverId);
+      const rules = store.settings.get()['monitor.rules'];
+      const targets = parseSiteTargets(scans.fact('siteTargets')?.value);
+      const states = parseSiteStates(scans.fact('siteStates')?.value);
+      const p95 = (key: string) => siteP95(scans, key, now(), rules.siteSlow.minutes);
+      return { sites: siteViews(targets, states, p95, rules) };
+    },
     get({ serverId }: Params<'monitor.servers.get'>): Result<'monitor.servers.get'> {
-      return serverDetail(m.view(serverId), m.runtime(serverId).store);
+      return serverDetail(m.view(serverId), m.runtime(serverId).store, now());
     },
     focus({ serverId }: Params<'monitor.servers.focus'>, origin: OriginPort, on: boolean): void {
       m.setFocus(serverId, origin, on);

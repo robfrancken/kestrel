@@ -333,7 +333,7 @@ describe('the backup area', () => {
     });
   });
 
-  it('leaves SQLite backups and restores to WP 15.28 (2.65.0)', () => {
+  it('leaves SQLite backups and restores to WP 15.28 (2.66.0)', () => {
     for (const request of [
       { ...INSTALL, engine: 'sqlite', path: '/var/www/shop/shared/database/database.sqlite' },
       {
@@ -621,7 +621,9 @@ describe('the backup checks', () => {
     expect(script).not.toContain(`for d in '${ROOT}'/*`);
     // The free space is the login's df on the backups folder, or the nearest folder above it that exists, and root
     // reads each backup folder's newest dump, without following a link (§3.4).
-    expect(script).toContain(`say disk "$(df -Pk -- "$(nearest "$B")" 2>/dev/null | awk 'NR==2 {print $4}')"`);
+    expect(script).toContain(
+      `say disk "$(df -Pk -- "$(nearest "$B")" 2>/dev/null | awk 'NR==2 {print $4}')"`,
+    );
     expect(script).not.toContain('r df');
     expect(script).toContain(`r find "$B" -mindepth 2 -maxdepth 2 -type f -name '*.sql.gz'`);
     expect(script).toContain('runuser -u postgres -- psql -XAtq -c');

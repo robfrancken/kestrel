@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { boundedList } from '#contracts/bounded';
 import { method, NoParams, VoidResult } from '#contracts/catalog';
+import { PERSONAS_MAX, PersonaSchema } from '#contracts/personas';
 import { EnvironmentKeySchema } from '#contracts/projects';
 import { Sha256HexSchema } from '#contracts/protection';
 import { GitRefNameSchema, PullNumberSchema, RepoRefSchema, REPOSITORIES_LIST_MAX } from './repos';
@@ -44,10 +45,16 @@ import {
   BROWSERS_MAX,
   BrowserHostSchema,
   BrowserNavigationSchema,
+  BrowserOpenParamsSchema,
   BrowserOverlayParamsSchema,
   ReviewBrowserSchema,
 } from './browser';
-import { CAPTURE_LIMITS, ReviewCaptureSchema, ReviewCaptureSummarySchema } from './captures';
+import {
+  CAPTURE_LIMITS,
+  CompareSideSchema,
+  ReviewCaptureSchema,
+  ReviewCaptureSummarySchema,
+} from './captures';
 import {
   ExploreStateSchema,
   NoteKindSchema,
@@ -284,7 +291,19 @@ export const REVIEW_METHODS = {
 
   // Phase 3 plan §3.1: the review window, driven only by the window that opened it (NOT_FOUND otherwise). Open needs
   // the session's target to be a ready site or an http(s) URL target (INVALID_INPUT, data.reason 'noTarget').
-  'review.browser.open': method(session, ReviewBrowserSchema, '14.15'),
+  // §3.6 (2.65.0): `persona` signs in through the site's login command first (INVALID_INPUT 'noPersona'; TOOL_FAILED
+  // with data.reason 'personaLogin' and a PersonaLoginFailure; the recipe's "Run a program?" box when it isn't
+  // approved yet); `baseSiteId` adds the base site's view (INVALID_INPUT 'noBase').
+  'review.browser.open': method(BrowserOpenParamsSchema, ReviewBrowserSchema, '14.15'),
+  // §3.6 (2.65.0): the personas of the session's target site, ids and labels only; none for a URL target.
+  'review.browser.personas': method(session, z.array(PersonaSchema).max(PERSONAS_MAX), '14.16'),
+  // §3.6 (2.65.0): a side-by-side window's other view goes to the same path and query on its own origin.
+  // INVALID_INPUT for a window with one view.
+  'review.browser.sync': method(
+    z.strictObject({ browserId: id, from: CompareSideSchema }),
+    VoidResult,
+    '14.16',
+  ),
   // A URL the window may not reach is INVALID_INPUT (data.reason 'notCovered', data.host): allow its host first.
   'review.browser.navigate': method(
     z.strictObject({ browserId: id, to: BrowserNavigationSchema }),
@@ -308,9 +327,14 @@ export const REVIEW_METHODS = {
     '14.15',
   ),
   // A screenshot of the step (through review.evidence.add's checks) and the console and network since the last one.
+  // A side-by-side window (2.65.0) takes both views: `base` holds the base view's, and each capture names its side.
   'review.browser.capture': method(
     z.strictObject({ browserId: id, stepId: ReviewIdSchema }),
-    z.object({ evidence: ReviewEvidenceSchema, capture: ReviewCaptureSummarySchema }),
+    z.object({
+      evidence: ReviewEvidenceSchema,
+      capture: ReviewCaptureSummarySchema,
+      base: z.object({ evidence: ReviewEvidenceSchema, capture: ReviewCaptureSummarySchema }).optional(),
+    }),
     '14.15',
   ),
   // The image is checked as evidence is (INVALID_INPUT with an EvidenceReason), shown, and never stored.

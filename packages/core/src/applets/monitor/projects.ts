@@ -42,20 +42,22 @@ export async function monitorSection(
   return parsed.success ? parsed.data : 'invalid';
 }
 
+/** The target's Project, or every Project linked to a Server. */
+const projectIdsOf = (store: Store, target: MonitorScanTarget): string[] =>
+  'projectId' in target
+    ? [target.projectId]
+    : [
+        ...new Set(
+          store.projectLinks.forTarget('shared', 'server', target.serverId).map((link) => link.projectId),
+        ),
+      ];
+
 /** The `monitor` keys of the target's Project, or of every Project linked to a Server. */
 function sectionsOf(
   store: Store,
   target: MonitorScanTarget,
 ): Promise<(MonitorProjectSection | 'invalid' | null)[]> {
-  const projectIds =
-    'projectId' in target
-      ? [target.projectId]
-      : [
-          ...new Set(
-            store.projectLinks.forTarget('shared', 'server', target.serverId).map((link) => link.projectId),
-          ),
-        ];
-  return Promise.all(projectIds.map((projectId) => monitorSection(store, projectId)));
+  return Promise.all(projectIdsOf(store, target).map((projectId) => monitorSection(store, projectId)));
 }
 
 const valid = (section: MonitorProjectSection | 'invalid' | null): section is MonitorProjectSection =>
@@ -74,6 +76,31 @@ export async function privateRules(store: Store, target: MonitorScanTarget): Pro
 export async function expectedPorts(store: Store, serverId: string): Promise<number[]> {
   const sections = await sectionsOf(store, { serverId });
   return [...new Set(sections.filter(valid).flatMap((section) => section.expectedPorts ?? []))];
+}
+
+/** A site check a linked Project's project file sets (`monitor.checks`, server observability), with its Project. */
+export interface ProjectSiteCheck {
+  projectId: string;
+  site: string;
+  path: string;
+  expect: number | null;
+}
+
+/** The site checks of every Project linked to a Server: none from a `monitor` key that fails its schema. */
+export async function siteChecks(store: Store, serverId: string): Promise<ProjectSiteCheck[]> {
+  const projectIds = projectIdsOf(store, { serverId });
+  const sections = await Promise.all(projectIds.map((projectId) => monitorSection(store, projectId)));
+  return projectIds.flatMap((projectId, n) => {
+    const section = sections[n] ?? null;
+    return valid(section)
+      ? (section.checks ?? []).map(({ site, path, expect }) => ({
+          projectId,
+          site,
+          path,
+          expect: expect ?? null,
+        }))
+      : [];
+  });
 }
 
 /**

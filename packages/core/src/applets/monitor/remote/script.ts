@@ -8,10 +8,16 @@ import { MONITOR_WATCH, MONITOR_WATCH_FILES } from '#core/servers/monitor-watch'
 import type { RootReads } from '#core/servers/root-reads';
 import { assign, libraryScript } from '#core/servers/remote';
 import { shellQuote } from '#core/util/shell-quote';
-import { MONITOR_ACCESS_SOURCE_ID, MONITOR_UNIT_PATTERN } from '@suite/contracts';
+import {
+  MONITOR_ACCESS_SOURCE_ID,
+  MONITOR_SITE_NAME_PATTERN,
+  MONITOR_UNIT_PATTERN,
+  MONITOR_WATCHER_SITES_MAX,
+  MonitorSitePathSchema,
+} from '@suite/contracts';
 
 import { INVENTORY_FILE_MAX_BYTES, LOCKFILES, REQUIREMENTS_FILE, REQUIREMENTS_MAX } from '../inventory/types';
-import type { AccessRead, InventoryApp } from '../seams';
+import type { AccessRead, InventoryApp, SiteCheck } from '../seams';
 import type { CyclePlan } from './plan';
 import type { PackageFamily, ReadHelper } from './types';
 import {
@@ -135,9 +141,21 @@ export function cycleScript(
     access: Pick<AccessRead, 'privilege' | 'tools' | 'helper'>;
     budgetBytes: number;
     pinned?: readonly string[];
+    sites?: readonly SiteCheck[];
   },
 ): string {
   const { plan, access, budgetBytes, pinned = [] } = input;
+  // Checked again where they meet bash: names as nginx's scan takes them, plain paths, whole ports.
+  const sites = (input.sites ?? [])
+    .filter(
+      (site) =>
+        MONITOR_SITE_NAME_PATTERN.test(site.name) &&
+        MonitorSitePathSchema.safeParse(site.path).success &&
+        Number.isInteger(site.port) &&
+        site.port >= 1 &&
+        site.port <= 65_535,
+    )
+    .slice(0, MONITOR_WATCHER_SITES_MAX);
   const mode = rootReads(access);
   const root = mode !== null;
   const helper = mode === 'helper';
@@ -174,6 +192,22 @@ export function cycleScript(
       `MON_KERNEL=${plan.kernel && access.tools.journalctl ? 1 : 0}`,
       assign('MON_KCURSOR', plan.kernel?.cursor ?? ''),
       whole('MON_BUDGET', budgetBytes),
+      list(
+        'MON_SITE_NAME',
+        sites.map((site) => site.name),
+      ),
+      list(
+        'MON_SITE_PATH',
+        sites.map((site) => site.path),
+      ),
+      list(
+        'MON_SITE_TLS',
+        sites.map((site) => (site.tls ? 1 : 0)),
+      ),
+      list(
+        'MON_SITE_PORT',
+        sites.map((site) => site.port),
+      ),
       whole('MON_BEHIND', SOURCE_MAX_BYTES),
       whole('MON_JUMP', JUMP_BYTES),
       whole('MON_CUT', LINE_CUT_BYTES),
