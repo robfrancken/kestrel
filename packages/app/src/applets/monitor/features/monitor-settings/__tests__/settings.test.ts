@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   byTestId,
   mountMonitor,
+  SERVERS,
   settle,
   textOf,
   until,
@@ -12,7 +13,7 @@ import {
 
 // Monitor applet design §5.4 (WP 16.7, 16.15): Settings → Tools → {applet.monitor}. The rules read as sentences whose
 // thresholds and switches write `monitor.rules`; the access-line choices use the applet's own words; each data feed
-// names its host and what it sends, and refreshes only while it is on.
+// names its host and what it sends, and refreshes only while it is on; Alert channels lists each watcher (Phase 3).
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -81,5 +82,16 @@ describe('the monitor applet’s Settings page', () => {
     days.dispatchEvent(new Event('change'));
     await until(() => app!.shell.settings.settings['monitor.rules'].certificate.days === 2);
     expect(app.shell.settings.settings['monitor.rules'].certificate.criticalDays).toBe(2);
+  });
+
+  it('lists each watched server’s watcher and its channels in words, and Manage… opens its sheet', async () => {
+    app = await mountMonitor();
+    await openSection('monitor-channels');
+    const web1 = `monitor.settings.channels.${SERVERS.web1}`;
+    await waitFor(web1);
+    await until(() => textOf(web1).includes('Watcher not installed'));
+    (await waitFor(`${web1}.manage`)).click();
+    await waitFor('monitor.watcher.sheet');
+    await waitFor('monitor.watcher.state');
   });
 });

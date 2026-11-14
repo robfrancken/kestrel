@@ -29,7 +29,8 @@ import { distroOf, routeOf, updateCommand, whereOf } from '../composables/vulns'
 // update command for a dependency), the references, and Ignore… with a reason, an end date and, with a Project, "for
 // the team". Everything from OSV is plain text, and a reference opens only as https in the system browser.
 const props = defineProps<{ findingId: string; server: MonitorServerDetail | null }>();
-const emit = defineEmits<{ changed: [] }>();
+/** `applyUpdates`: the security updates that install the fix, as a plan (Phase 3); the page that shows this opens it. */
+const emit = defineEmits<{ changed: []; applyUpdates: [] }>();
 const { t } = useI18n();
 const ctx = useShell();
 
@@ -96,10 +97,6 @@ const ignoredLine = computed((): string => {
   if (ignore.team) parts.push(t('monitor.vulns.ignore.forTeam'));
   return parts.join(' · ');
 });
-const seeUpdates = (): void =>
-  void ctx.commands
-    .execute('monitor.openServer', { payload: { serverId: props.server!.serverId, tab: 'updates' } })
-    .catch(() => undefined);
 const deploy = (): void =>
   void ctx.commands
     .execute('deploy.deploy', {
@@ -204,8 +201,8 @@ async function unignore(): Promise<void> {
       </p>
       <div class="flex flex-wrap gap-2">
         <template v-if="route === 'applyUpdates' && server">
-          <CommonButton variant="secondary" size="sm" data-testid="monitor.vulns.apply" @click="seeUpdates">{{
-            t('monitor.vulns.seeUpdates')
+          <CommonButton size="sm" data-testid="monitor.vulns.apply" @click="emit('applyUpdates')">{{
+            t('monitor.vulns.applyUpdates')
           }}</CommonButton>
           <CommonButton variant="secondary" size="sm" data-testid="monitor.vulns.copy" @click="copyUpdates"
             ><Copy aria-hidden="true" />{{ t('monitor.vulns.copyCommand') }}</CommonButton

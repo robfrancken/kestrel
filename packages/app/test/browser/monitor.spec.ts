@@ -6,7 +6,8 @@ import { openApp, test, type MockApp } from './_harness';
 // Monitor applet design §5 and §6 (WP 16.7, 16.15): the monitor applet on the mock's `monitor` scenario (web-1 needs a
 // reboot and has 4 security updates waiting, staging-1's shop-queue is down, db-1 is healthy) and `monitor-empty` (the
 // same servers saved, none watched). The overview, each tab of a server's page, an alert's page, the keyboard walk, the
-// empty state, the Settings page, Phase 2's Security tab with its opt-in and a finding's sheet, axe in light and dark,
+// empty state, the Settings page, Phase 2's Security tab with its opt-in and a finding's sheet, Phase 3's upkeep (a plan
+// behind the typed gate, a reboot followed to its check) and the watcher's write-only channels, axe in light and dark,
 // and screenshots in Graphite and Graphite Light.
 
 test.describe.configure({ timeout: 120_000 });
@@ -203,6 +204,70 @@ test('its Settings page’s Vulnerability data names each feed’s host and what
   expect(await serious(page, '[data-testid="settings.view"]')).toEqual([]);
 });
 
+/** Answers the core's confirm: on a typed rung (web-1 is production), the name its field asks for. */
+async function confirmGate(page: Page): Promise<void> {
+  await expect(page.getByTestId('projects.confirm')).toBeVisible();
+  const typed = page.getByTestId('projects.confirm.typed');
+  if ((await typed.count()) > 0) await typed.fill((await typed.getAttribute('placeholder')) ?? '');
+  await page.getByTestId('projects.confirm.run').click();
+}
+
+test('upkeep: security updates as a plan behind the typed gate, then a reboot followed to its check, with no axe violation', async ({
+  page,
+}) => {
+  // The theme's colours change at once: axe reads them only once they have.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openMonitor(page);
+  await page.getByTestId(`monitor.overview.server.${WEB_1}`).click();
+  await page.getByTestId('monitor.server.tabs.updates').click();
+  await page.getByTestId('monitor.updates.apply').click();
+  await expect(page.getByTestId('monitor.updates.plan.package.openssl')).toContainText('3.0.13-0ubuntu3.5');
+  await expect(page.getByTestId('monitor.updates.plan.change.rung')).toBeVisible();
+  await page.emulateMedia({ colorScheme: 'light' });
+  expect(await serious(page, '[data-testid="monitor.updates.plan"]')).toEqual([]);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  expect(await serious(page, '[data-testid="monitor.updates.plan"]')).toEqual([]);
+  await page.getByTestId('monitor.updates.plan.approve').click();
+  await confirmGate(page);
+  await expect(page.getByTestId('monitor.updates.plan.started')).toBeVisible();
+  await page.getByTestId('monitor.updates.plan.close').click();
+
+  await page.getByTestId('monitor.updates.reboot').click();
+  await expect(page.getByTestId('monitor.reboot.plan.reboot')).toBeVisible();
+  await page.getByTestId('monitor.reboot.plan.approve').click();
+  await confirmGate(page);
+  await expect(page.getByTestId('monitor.reboot.state')).toHaveAttribute('data-state', 'done');
+  await expect(page.getByTestId('monitor.reboot.line')).toContainText('Back on kernel');
+});
+
+test('the watcher: a webhook kept write-only (its host shows, never the URL), installed as a plan; axe in light and dark', async ({
+  page,
+}) => {
+  // The theme's colours change at once: axe reads them only once they have.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openMonitor(page);
+  await page.getByTestId(`monitor.overview.server.${WEB_1}`).click();
+  await page.getByTestId('monitor.server.header.more').click();
+  await page.getByTestId('monitor.server.watcher').click();
+  await expect(page.getByTestId('monitor.watcher.state')).toContainText('Not installed');
+  await page.getByTestId('monitor.watcher.webhook.edit').click();
+  await page
+    .getByTestId('monitor.watcher.webhook.url')
+    .fill('https://hooks.example.com/T000/B000/secret-token');
+  await page.getByTestId('monitor.watcher.webhook.format.slack').click();
+  await page.getByTestId('monitor.watcher.webhook.save').click();
+  await expect(page.getByTestId('monitor.watcher.webhook.state')).toContainText('hooks.example.com');
+  await expect(page.getByTestId('monitor.watcher.sheet')).not.toContainText('secret-token');
+  await page.emulateMedia({ colorScheme: 'light' });
+  expect(await serious(page, '[data-testid="monitor.watcher.sheet"]')).toEqual([]);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  expect(await serious(page, '[data-testid="monitor.watcher.sheet"]')).toEqual([]);
+  await page.getByTestId('monitor.watcher.install').click();
+  await page.getByTestId('monitor.watcher.plan.approve').click();
+  await confirmGate(page);
+  await expect(page.getByTestId('monitor.watcher.plan.started')).toBeVisible();
+});
+
 for (const [theme, kind] of [
   ['graphite', 'dark'],
   ['graphite-light', 'light'],
@@ -230,5 +295,9 @@ for (const [theme, kind] of [
     await page.getByTestId('monitor.server.tabs.security').click();
     await expect(page.getByTestId(`monitor.vulns.row.${WEB_1}~openssl`)).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`monitor-security-${theme}.png`) });
+    await page.getByTestId('monitor.server.tabs.updates').click();
+    await page.getByTestId('monitor.updates.apply').click();
+    await expect(page.getByTestId('monitor.updates.plan.change.rung')).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`monitor-plan-${theme}.png`) });
   });
 }

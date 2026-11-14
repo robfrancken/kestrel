@@ -4,7 +4,8 @@ import { defineFeature } from '#app/shell/types';
 // Checking is schema-driven, with the rarely changed limits under More; Notifications writes the rules as sentences
 // with their thresholds, and the rate limit under More; Logs names its access-line choices in its own words (the
 // generic option words read "Always" and "Never" for `all` and `none`); Vulnerability data (Phase 2) names each feed's
-// host and what it sends; Data deletes every server's local data.
+// host and what it sends; Alert channels (Phase 3) lists each server's watcher and opens its sheet; Data deletes every
+// server's local data.
 
 export default defineFeature({
   id: 'monitor-settings',
@@ -47,6 +48,12 @@ export default defineFeature({
         'monitor.vulns.alertDev',
       ],
       component: () => import('./components/VulnDataSection.vue'),
+    },
+    {
+      id: 'monitor-channels',
+      title: 'monitor.settings.channels',
+      order: 88.7,
+      component: () => import('./components/ChannelsSection.vue'),
     },
     {
       id: 'monitor-data',

@@ -26,6 +26,7 @@ import type { TabOf } from '#app/shell/types';
 import { useShell } from '#app/shell/use-shell';
 import { ago, SEVERITY_ORDER } from '#app/applets/monitor/shared/look';
 import type { ServerPagePayload } from '../feature';
+import WatcherSheet from '#app/applets/monitor/shared/WatcherSheet.vue';
 import { useMonitorServerStore } from '../stores/server';
 import AlertPage from './AlertPage.vue';
 import ErrorsTab from './ErrorsTab.vue';
@@ -178,6 +179,8 @@ function alertStrip(alert: MonitorAlert, name: string) {
 const muting = shallowRef(false);
 const switching = shallowRef(false);
 const unwatching = shallowRef(false);
+/** The watcher and its alert channels (Phase 3, §4.10). */
+const watching = shallowRef(false);
 async function deleteData(): Promise<void> {
   const s = server.value;
   if (!s) return;
@@ -262,6 +265,9 @@ const openInDeploy = (): void =>
             <CommonDropdownMenuItem data-testid="monitor.server.switchLogin" @select="switching = true">{{
               t('monitor.server.switchLogin')
             }}</CommonDropdownMenuItem>
+            <CommonDropdownMenuItem data-testid="monitor.server.watcher" @select="watching = true">{{
+              t('monitor.server.watcherMenu')
+            }}</CommonDropdownMenuItem>
             <CommonDropdownMenuItem data-testid="monitor.server.openInDeploy" @select="openInDeploy">{{
               t('monitor.server.openInDeploy')
             }}</CommonDropdownMenuItem>
@@ -328,6 +334,12 @@ const openInDeploy = (): void =>
     </div>
     <MuteDialog v-if="server" v-model:open="muting" :server="server" @changed="store.refresh()" />
     <UnwatchDialog v-if="server" v-model:open="unwatching" :server="server" @stopped="overview()" />
+    <WatcherSheet
+      v-if="server"
+      v-model:open="watching"
+      :server-id="server.serverId"
+      :server-name="server.name"
+    />
     <LoginDialog v-if="server" v-model:open="switching" :server="server" @changed="store.refresh()" />
   </div>
 </template>
