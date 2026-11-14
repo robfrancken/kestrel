@@ -4,7 +4,9 @@
 
 ## Nothing leaves your computer
 
-{applet.monitor} connects only to the servers you watch, over SSH, through the same route and jump hosts as {applet.deploy}. It adds no other host: no account, no hosted service, no analytics. **Settings → Network** lists each server it reached, under {applet.monitor}.
+{applet.monitor} connects only to the servers you watch, over SSH, through the same route and jump hosts as {applet.deploy}: no account, no hosted service, no analytics. **Settings → Network** lists each server it reached, under {applet.monitor}.
+
+The one exception is the two switches you turn on yourself: vulnerability data from OSV.dev and end-of-life data from endoflife.date. They send only public package names, versions and ecosystems, and a fixed list of products. See [Vulnerability and end-of-life data](./data.md) for exactly what.
 
 Notifications are shown by {brand} and your system, on this computer. They carry names and numbers, never a log line.
 

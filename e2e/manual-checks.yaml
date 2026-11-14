@@ -937,3 +937,26 @@
   verified: not yet walked
   version: none
   os: [macOS]
+- id: MON-20
+  title: Pulsar's vulnerability and end-of-life data reach only api.osv.dev and endoflife.date, only while switched on, and offline mode sends no package
+  steps:
+    - Watch a server in Pulsar (an Ubuntu 24.04 one with nginx and PHP, or the server-lab container from pnpm test:env:up) and open a Project with a composer.lock and a package-lock.json. Keep Settings → Network open beside it.
+    - In another terminal, watch DNS with sudo tcpdump -i any -n port 53 (on Linux, or resolvectl monitor).
+    - With both switches off (the default), press Scan now on the server's Security tab and on the Project's Dependencies page. Expect the opt-in card naming api.osv.dev and endoflife.date, no new row in the Network ledger and no DNS query for either host.
+    - Turn on vulnerability checks with the end-of-life box ticked. Expect the next scan to add rows for api.osv.dev and endoflife.date on port 443, a DNS query for each host and for no other new one, and findings, end-of-life dates and "vulnerability data from …" on the Security tab.
+    - Turn both off under Settings → Pulsar → Data and press Scan now again. Expect no new ledger row and no DNS query for either host, and Refresh now refused.
+    - Turn vulnerability data on with More → How vulnerability data is matched set to Offline, and scan. Expect downloads only from osv-vulnerabilities.storage.googleapis.com (hundreds of MB, one per ecosystem the server and Project use), no query to api.osv.dev, and the same findings as through the API.
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: MON-22
+  title: A real OSV lookup finds known vulnerable dependencies, with their fixed versions
+  steps:
+    - Make a Project whose composer.lock pins guzzlehttp/guzzle 7.4.0 and whose package-lock.json pins lodash 4.17.20, and a private package acme/internal (not from packagist.org). Turn vulnerability data on.
+    - Open the Project's Dependencies page (Show the Project's dependencies) and press Scan now.
+    - Expect findings for guzzlehttp/guzzle (such as CVE-2022-29248, fixed in 7.4.3) and lodash (such as CVE-2021-23337, fixed in 4.17.21), most severe first, each with its rating, its fixed version and "Update it to … or later in your Project, then deploy".
+    - Expect acme/internal listed as Not checked (private), and no request naming it (it never reaches OSV).
+    - Ignore the lodash finding for the team with a reason. Expect the project file's monitor.ignore to hold its id and the reason, and the finding to leave the counts until Stop ignoring.
+  verified: not yet walked
+  version: none
+  os: [macOS]

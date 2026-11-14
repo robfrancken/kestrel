@@ -249,10 +249,14 @@ Your servers' health, services, logs and errors, and their pending security upda
 - **Alerts and notifications** with quiet defaults: reminders, a summary for a first check, a limit an hour, snooze and mute. [Guide](docs/site/monitor/alerts.md)
 - **Private by design:** nothing leaves your computer, and everything stays in files only you can read. [Guide](docs/site/monitor/privacy.md)
 
-### Phase 2: Vulnerabilities, end of life and hardening: Planned
+### Phase 2: Vulnerabilities, end of life and hardening: In progress
 
-- **Known vulnerabilities** in the server's packages and in your app's Composer and npm dependencies, from OSV.dev, behind an opt-in that sends only public package names and versions.
-- **End-of-life runtimes**, hardening checks and TLS certificates, each with its fix.
+- **Known vulnerabilities** in the server's packages and in your app's Composer, npm, Python, Ruby, Go and Rust dependencies, from OSV.dev, with how each gets fixed and ignores shared through the project file. [Guide](docs/site/monitor/security.md)
+- **A Project's dependencies,** checked on your computer before you deploy. [Guide](docs/site/monitor/dependencies.md)
+- **End of life** for the OS release and the runtimes, judged by where each package came from: a distro's build follows the release. [Guide](docs/site/monitor/end-of-life.md)
+- **Hardening checks,** each with its fix in Orbit, and the app's debug mode read on the server without its `.env` leaving it. [Guide](docs/site/monitor/hardening.md)
+- **TLS certificates** nginx serves, with their renewal. [Guide](docs/site/monitor/certificates.md)
+- **Opt-in data,** off by default and per computer, sending only public package names, versions and ecosystems, or nothing at all offline. [Guide](docs/site/monitor/data.md)
 - **Orbit's Audit tab and Logs sub-tab** become links to Pulsar.
 
 ### Phase 3: Apply, reboot and watch while closed: Planned

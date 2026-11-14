@@ -1,7 +1,7 @@
-import type { MonitorUpdates } from '@suite/contracts';
+import type { MonitorHardening, MonitorHardeningFinding, MonitorUpdates } from '@suite/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { asRoot, eventually, STATE, vmCore, vms, type Vm, type VmCore } from './vm';
+import { asRoot, eventually, provisioned, showsPartOf, STATE, vmCore, vms, type Vm, type VmCore } from './vm';
 
 // {applet.monitor}'s updates and kernel reads on real Ubuntu 24.04 and 26.04 VMs (monitor applet design §6, WP 16.8;
 // test/vm/README.md): apt, the kernel and reboot-required as only a real server has them, on 26.04 with its sudo-rs
@@ -13,6 +13,13 @@ import { asRoot, eventually, STATE, vmCore, vms, type Vm, type VmCore } from './
 // - the running kernel and the newest installed, as `uname -r` and `linux-version` say;
 // - reboot-required with the packages that asked, the kernel alert it opens, and both gone two checks after it is;
 // - unattended upgrades, installed and switched on as dpkg and apt-config say.
+//
+// Phase 2 (WP 16.16; §4.7, §4.8), on the VM as provision.vm.test.ts leaves it (or `provisioned` sets up first), each
+// case changing one thing and putting it back:
+//
+// - hardening: SSH taking passwords, ufw off, and an app's `.env` readable by everyone with APP_DEBUG on, each found,
+//   then fixed once put back; none of the `.env`'s values reaches the core;
+// - end of life: the archive's nginx follows the Ubuntu release's dates, with endoflife.date's real data.
 //
 // The remote reads are WP 16.3's: until they are in the build, a check fails UNSUPPORTED and each case skips itself.
 
@@ -177,5 +184,177 @@ describe.skipIf(STATE === '')('monitor reads on the VMs', () => {
       },
       5 * MINUTE,
     );
+
+    describe('hardening and end of life, on the provisioned VM', () => {
+      /**
+       * Sorts before provisioning's own `00-<exe>-…` drop-ins, so `sshd -T` takes its value; the running sshd never
+       * reads it.
+       */
+      const PASSWORDS = '/etc/ssh/sshd_config.d/00-0-vm-monitor-passwords.conf';
+      /** A Laravel app nginx names: discovery finds a root ending in /public whose folder holds `artisan`. */
+      const APP = '/var/www/vm-monitor';
+      const SITE = '/etc/nginx/sites-enabled/vm-monitor';
+      const APP_KEY = 'base64:dm0tbW9uaXRvci1rZXktbmV2ZXItbGVhdmVzLXRoZS1zZXJ2ZXI=';
+      const DB_PASSWORD = 'vm-monitor-db-password-never-leaves';
+
+      beforeAll(async () => {
+        if (!pending) await provisioned(lab, vm(), serverId);
+      }, 45 * MINUTE);
+
+      /** Hardening as a new check reads it: Check now for discovery and the updates, which read it after them. */
+      async function hardeningNow(): Promise<MonitorHardening> {
+        const before = (await lab.client.monitor.hardening.list({ serverId })).checkedAt;
+        await lab.client.monitor.servers.check({ serverId, checks: ['discovery', 'updates'] });
+        let read: MonitorHardening | null = null;
+        const done = await eventually(async () => {
+          read = await lab.client.monitor.hardening.list({ serverId });
+          return read.checkedAt !== null && read.checkedAt !== before;
+        }, 5 * MINUTE);
+        expect(done).toBe(true);
+        return read!;
+      }
+      const finding = (hardening: MonitorHardening, id: MonitorHardeningFinding['id']) =>
+        hardening.findings.find((found) => found.id === id);
+
+      it(
+        'reads every check as root, and finds neither password login nor the firewall off where provisioning left them',
+        async ({ skip }) => {
+          if (pending) skip();
+          const hardening = await hardeningNow();
+          expect(hardening.unread).toEqual([]);
+          for (const id of ['sshPasswordLogin', 'firewallOff', 'noFail2ban', 'noUnattendedUpgrades'] as const)
+            expect(finding(hardening, id)?.status ?? 'none', id).not.toBe('open');
+          // cloud-init's ubuntu user has passwordless sudo: listed, as information.
+          expect(hardening.findings).toContainEqual(
+            expect.objectContaining({ id: 'sudoNoPassword', subject: 'ubuntu', severity: 'info' }),
+          );
+        },
+        10 * MINUTE,
+      );
+
+      it(
+        'finds SSH taking passwords, with the ssh module as its fix, and calls it fixed once it is off again',
+        async ({ skip }) => {
+          if (pending) skip();
+          await asRoot(vm(), `printf 'PasswordAuthentication yes\\n' > ${PASSWORDS}`);
+          try {
+            expect(await asRoot(vm(), 'sshd -T | grep -i "^passwordauthentication "')).toBe(
+              'passwordauthentication yes\n',
+            );
+            expect(finding(await hardeningNow(), 'sshPasswordLogin')).toMatchObject({
+              severity: 'high',
+              fix: 'ssh',
+              status: 'open',
+            });
+          } finally {
+            await asRoot(vm(), `rm -f ${PASSWORDS}`);
+          }
+          expect(finding(await hardeningNow(), 'sshPasswordLogin')).toMatchObject({ status: 'fixed' });
+        },
+        15 * MINUTE,
+      );
+
+      it(
+        'finds the firewall off, with the firewall module as its fix, and fixed once ufw is on again',
+        async ({ skip }) => {
+          if (pending) skip();
+          expect(await asRoot(vm(), 'ufw status | head -n 1')).toBe('Status: active\n');
+          await asRoot(vm(), 'ufw --force disable >/dev/null');
+          try {
+            expect(finding(await hardeningNow(), 'firewallOff')).toMatchObject({
+              severity: 'high',
+              fix: 'firewall',
+              status: 'open',
+            });
+          } finally {
+            await asRoot(vm(), 'ufw --force enable >/dev/null');
+          }
+          expect(finding(await hardeningNow(), 'firewallOff')).toMatchObject({ status: 'fixed' });
+        },
+        15 * MINUTE,
+      );
+
+      it(
+        'finds an app’s .env readable by everyone with APP_DEBUG on, from two facts read on the server',
+        async ({ skip }) => {
+          if (pending) skip();
+          await asRoot(
+            vm(),
+            [
+              'set -e',
+              `mkdir -p ${APP}/public`,
+              `touch ${APP}/artisan`,
+              `printf 'APP_NAME=VmMonitor\\nAPP_ENV=production\\nAPP_KEY=${APP_KEY}\\nAPP_DEBUG=true\\nDB_PASSWORD=${DB_PASSWORD}\\n' > ${APP}/.env`,
+              `chmod 644 ${APP}/.env`,
+              `printf 'server {\\n  listen 80;\\n  server_name vm-monitor.test;\\n  root ${APP}/public;\\n}\\n' > ${SITE}`,
+              'nginx -t 2>/dev/null',
+            ].join('\n'),
+          );
+          try {
+            const hardening = await hardeningNow();
+            expect(finding(hardening, 'appDebugInProduction')).toMatchObject({
+              severity: 'high',
+              subject: 'vm-monitor',
+              fix: null,
+              status: 'open',
+            });
+            expect(finding(hardening, 'envReadable')).toMatchObject({
+              severity: 'medium',
+              subject: 'vm-monitor',
+              status: 'open',
+            });
+            // DEPLOY-14: the awk on the server prints APP_ENV's word and APP_DEBUG's flag, never a value.
+            const seen = JSON.stringify([
+              hardening,
+              await lab.client.monitor.certificates.list({ serverId }),
+              await lab.client.monitor.servers.get({ serverId }),
+            ]);
+            expect(showsPartOf(seen, APP_KEY)).toBe(false);
+            expect(showsPartOf(seen, DB_PASSWORD)).toBe(false);
+
+            await asRoot(
+              vm(),
+              `sed -i 's/^APP_DEBUG=true$/APP_DEBUG=false/' ${APP}/.env && chmod 640 ${APP}/.env`,
+            );
+            const fixed = await hardeningNow();
+            expect(finding(fixed, 'appDebugInProduction')?.status).toBe('fixed');
+            expect(finding(fixed, 'envReadable')?.status).toBe('fixed');
+          } finally {
+            await asRoot(vm(), `rm -rf ${APP} ${SITE}`);
+          }
+        },
+        20 * MINUTE,
+      );
+
+      it(
+        'lets the archive’s nginx follow the Ubuntu release’s dates, whatever upstream says of its version',
+        async ({ skip }) => {
+          if (pending) skip();
+          await lab.client.settings.set({ key: 'monitor.endOfLifeData', value: true });
+          try {
+            await hardeningNow();
+            const { items, dataAt } = await lab.client.monitor.eol.list({ serverId });
+            expect(dataAt).not.toBeNull();
+            const os = items.find((item) => item.product === 'ubuntu');
+            expect(os).toMatchObject({ version: release, origin: 'distro', follows: 'os' });
+            expect(os?.eolFrom).not.toBeNull();
+            const dpkg = (await asRoot(vm(), "dpkg-query -W -f='${Version}' nginx")).trim();
+            const nginx = items.find((item) => item.product === 'nginx');
+            expect(nginx).toMatchObject({
+              origin: 'distro',
+              follows: 'os',
+              status: os?.status,
+              eolFrom: os?.eolFrom,
+              eoasFrom: os?.eoasFrom,
+              latest: null,
+            });
+            expect(dpkg.startsWith(`${nginx?.version}-`)).toBe(true);
+          } finally {
+            await lab.client.settings.set({ key: 'monitor.endOfLifeData', value: false });
+          }
+        },
+        10 * MINUTE,
+      );
+    });
   });
 });
