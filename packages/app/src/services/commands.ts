@@ -146,14 +146,26 @@ export function rankCommands(
 export interface HandoffProjects {
   /** The window's Project, null for No project; undefined while there are no Projects (the lab is off). */
   current(): string | null | undefined;
-  /** Switches the window to `projectId` before `command` runs there. */
-  switchTo(projectId: string, command: CommandDefinition<unknown>): Promise<void>;
+  /** Switches the window to `projectId` (null: No project) before `command` runs there. */
+  switchTo(projectId: string | null, command: CommandDefinition<unknown>): Promise<void>;
 }
 
 /** The Project a hand-off's envelope names, if any. */
-function envelopeProject(args: unknown): string | null {
-  if (typeof args !== 'object' || args === null || !('projectId' in args)) return null;
-  return typeof args.projectId === 'string' ? args.projectId : null;
+function envelopeProject(args: unknown): string | undefined {
+  if (typeof args !== 'object' || args === null || !('projectId' in args)) return undefined;
+  return typeof args.projectId === 'string' ? args.projectId : undefined;
+}
+
+/**
+ * The Project a hand-off's thing lives in: its applet's answer when it has one, else the envelope's; undefined when
+ * neither names one. An applet that can't tell (its lookup failed) leaves it to the envelope.
+ */
+async function handoffProject(
+  command: CommandDefinition<unknown>,
+  args: unknown,
+): Promise<string | null | undefined> {
+  const own = await command.handoff?.projectOf?.(args).catch(() => undefined);
+  return own !== undefined ? own : envelopeProject(args);
 }
 
 export function createCommands(
@@ -192,12 +204,12 @@ export function createCommands(
       }
       // An applet's hand-off for another Project's thing switches the window there first (the shell's own, such as Open
       // in editor, act app-wide); then it runs in its applet, whichever feature registered it.
-      const target = command.handoff && handoffApplet(command) !== null ? envelopeProject(args) : null;
-      const current = projects?.current();
-      const before =
-        projects && target !== null && current !== undefined && current !== target
-          ? projects.switchTo(target, command)
-          : Promise.resolve();
+      const before = (async () => {
+        const current = projects?.current();
+        if (!projects || current === undefined || !command.handoff || handoffApplet(command) === null) return;
+        const target = await handoffProject(command, args);
+        if (target !== undefined && target !== current) await projects.switchTo(target, command);
+      })();
       resolve(
         before.then(() => {
           const owner = command.handoff ? handoffApplet(command) : ownerOf(id);
