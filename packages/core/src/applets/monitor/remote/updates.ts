@@ -85,7 +85,10 @@ function needrestart(lines: string[]): { checked: boolean; reboot: boolean; serv
   return { checked, reboot, services: services.slice(0, MONITOR_RESTART_SERVICES_MAX) };
 }
 
-function apt(framed: Framed): UpdatesRead {
+/** What apt's or dnf's own output says; parseUpdates adds the copy command for either. */
+type PackageRead = Omit<UpdatesRead, 'copyCommand'>;
+
+function apt(framed: Framed): PackageRead {
   const offset = offsetOf(framed);
   const pending: UpdatesRead['pending'] = [];
   /** The names listed: each package once (monitor.db keys pending updates by name). */
@@ -207,7 +210,7 @@ function unwrapped(lines: readonly string[]): string[] {
   return out;
 }
 
-function dnf(framed: Framed): UpdatesRead {
+function dnf(framed: Framed): PackageRead {
   const security = new Set<string>();
   for (const line of framed.lines('sec')) {
     const package_ = nevra(line.trim().split(/\s+/).at(-1) ?? '');
@@ -283,7 +286,6 @@ function dnf(framed: Framed): UpdatesRead {
       lastRunAt: null,
       lastOutcome: null,
     },
-    copyCommand: null,
   };
 }
 
@@ -303,7 +305,7 @@ export function parseUpdates(framed: Framed, family: 'apt' | 'dnf'): UpdatesRead
 }
 
 /** The exact line the user runs to install the pending security updates (Phase 1 changes nothing), or null. */
-export function copyCommand(read: Pick<UpdatesRead, 'family' | 'pending'>): string | null {
+export function copyCommand(read: Pick<PackageRead, 'family' | 'pending'>): string | null {
   const names = read.pending
     .filter((update) => update.security && !update.phased)
     .map((update) => update.name);

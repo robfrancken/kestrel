@@ -112,7 +112,7 @@ describe.runIf(process.platform !== 'win32')('the watcher read on the Server', (
 
   it('tells a sendmail that delivers without privileges from one that needs them (setuid, setgid, Postfix’s postdrop)', () => {
     const sendmail = (frames: string[][]) =>
-      frames.filter(([key]) => key.startsWith('w.sendmail')).map(([key]) => key);
+      frames.flatMap(([key = '']) => (key.startsWith('w.sendmail') ? [key] : []));
     expect(sendmail(read())).toEqual([]);
     mkdirSync(at('sbin'));
     // msmtp-mta's: a plain program.

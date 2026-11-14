@@ -1,4 +1,4 @@
-import { isSuiteError, suiteError, type EgressPurpose, type SuiteErrorException } from '@suite/contracts';
+import { isSuiteError, suiteError, SuiteErrorException, type EgressPurpose } from '@suite/contracts';
 import type { EgressGate } from '@suite/egress';
 
 import { networkError, readText } from './http';
@@ -54,7 +54,9 @@ function failure(
     return suiteError('TIMEOUT', `${call.host} didn’t answer within ${call.timeoutMs / 1000} s.`, {
       retryable: true,
     });
-  if (isSuiteError(error)) return error;
+  // The gate's own refusal, as it threw it; a plain one (from a seam) as an exception like the rest.
+  if (isSuiteError(error))
+    return error instanceof SuiteErrorException ? error : new SuiteErrorException(error);
   return networkError(error, call.host, url);
 }
 

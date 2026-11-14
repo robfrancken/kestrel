@@ -39,7 +39,7 @@ const probe = {
   os: { id: 'ubuntu', version: '24.04', pretty: 'Ubuntu 24.04' },
   supported: true,
 } as ServerProbe;
-const INSTALL: MonitorAccessChangeRequest = {
+const INSTALL: Extract<MonitorAccessChangeRequest, { action: 'install' }> = {
   area: 'monitorAccess',
   action: 'install',
   keys: [KEY],
@@ -191,10 +191,11 @@ describe('the monitor login', () => {
       expect(() => plan(request, someone)).toThrow(
         expect.objectContaining({ data: { reason: 'monitorUserExists' } }),
       );
-    for (const request of [
-      { area: 'monitorAccess', action: 'apply', sources: [] } as const,
-      { area: 'monitorAccess', action: 'remove' } as const,
-    ])
+    const changes: MonitorAccessChangeRequest[] = [
+      { area: 'monitorAccess', action: 'apply', sources: [] },
+      { area: 'monitorAccess', action: 'remove' },
+    ];
+    for (const request of changes)
       expect(() => plan(request)).toThrow(expect.objectContaining({ data: { reason: 'notManaged' } }));
     expect(() => plan(INSTALL, { user: null, rootKeys: false })).toThrow(
       expect.objectContaining({ data: { reason: 'sshdOverridden' } }),

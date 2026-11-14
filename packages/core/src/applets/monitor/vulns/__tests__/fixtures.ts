@@ -47,7 +47,8 @@ export function scanned(
 export const OPENSSL = pkg('Ubuntu:24.04:LTS', 'openssl', '3.0.13-0ubuntu3.1');
 export const GUZZLE = pkg('Packagist', 'guzzlehttp/guzzle', '7.4.4');
 export const JINJA = pkg('PyPI', 'jinja2', '2.10');
-export const COMPOSER_FILE: MonitorLocation = {
+/** A release's Composer file: a location of its own kind, so a test can spread it with another `file`. */
+export const COMPOSER_FILE: Extract<MonitorLocation, { kind: 'release' }> = {
   kind: 'release',
   app: 'shop',
   file: 'vendor/composer/installed.json',

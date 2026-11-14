@@ -56,7 +56,9 @@ describe('offline mode', () => {
     dumps = createDumps({
       download: (url) => {
         downloads.push(url);
-        return Promise.resolve(served === null ? null : new Response(served, { status: 200 }));
+        return Promise.resolve(
+          served === null ? null : new Response(new Uint8Array(served), { status: 200 }),
+        );
       },
       cache,
       dataDir: dir,
@@ -121,7 +123,8 @@ describe('offline mode', () => {
 
   it('refuses a dump whose index would hold more rows than its cap, and keeps nothing of it', async () => {
     const capped = createDumps({
-      download: () => Promise.resolve(new Response(served, { status: 200 })),
+      download: () =>
+        Promise.resolve(new Response(served === null ? null : new Uint8Array(served), { status: 200 })),
       cache,
       dataDir: dir,
       now: () => now,

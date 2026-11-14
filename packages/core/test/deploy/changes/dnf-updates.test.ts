@@ -176,13 +176,12 @@ describe.runIf(process.platform !== 'win32')('dnf updates on the RHEL family', (
   });
 
   describe('the job', () => {
-    const upgrade = (...pins: string[]) =>
-      ({
-        kind: 'command',
-        argv: [...DNF_UPGRADE_ARGV, ...pins],
-        sudo: true,
-        why: 'install',
-      }) as ServerOperation;
+    const upgrade = (...pins: string[]): Extract<ServerOperation, { kind: 'command' }> => ({
+      kind: 'command',
+      argv: [...DNF_UPGRADE_ARGV, ...pins],
+      sudo: true,
+      why: 'install',
+    });
     const build = (operations: ServerOperation[]) => {
       const runDir = jobRunDir('/home/deploy', 'job_1');
       return buildJobScript({
