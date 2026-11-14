@@ -28,7 +28,9 @@ them again on every bridge call; this section only shows and changes them.
      store), since each can protect a connection or change its access.
 4. **Also readable:** review findings, captured requests and deploy history, each off by default, each saying what it
    exposes and "What an agent reads is sent to its AI provider." Findings and captured requests also say they can
-   include rows and bindings from connections that aren't turned on (Q6).
+   include rows and bindings from connections that aren't turned on (Q6). Server monitoring sits with them, worded the
+   same way: the monitor's tools, behind the setting `mcp.monitor`, which stays on this computer (never synced or
+   imported) where the others are the core's sources.
 5. **Token:** **Rotate token** (`mcp.rotateToken`), which disconnects every agent; offered only while the bridge
    listens.
 6. **Limits:** `mcp.maxRows`, `mcp.timeoutSeconds` and `mcp.writeRowsMax` (#448), applied on change, with an inline
