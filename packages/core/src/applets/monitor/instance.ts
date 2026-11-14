@@ -13,7 +13,8 @@ import { resolveServerApps } from '#core/servers/server-apps';
 import type { CoreServices } from '#core/services';
 import { monitorApi, type MonitorApi } from './api';
 import { monitorRemote, setMonitorRemote } from './parts';
-import { privateRules, projectRoot } from './projects';
+import { expectedPorts, privateRules, projectRoot } from './projects';
+import { readHardening } from './remote/hardening';
 import { createMonitorRemote } from './remote/remote';
 import { createMonitorService } from './service';
 import { createVulnsFor } from './vulns/instance';
@@ -53,6 +54,8 @@ export function monitorService(core: CoreServices): MonitorApi {
       }
     },
     parts: () => ({ remote: monitorRemote(), pipeline: logPipeline }),
+    readHardening,
+    expectedPorts: (serverId) => expectedPorts(core.store, serverId),
     eol: {
       read: readEol,
       feed: createEolFeed({

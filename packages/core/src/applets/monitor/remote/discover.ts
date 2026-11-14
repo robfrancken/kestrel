@@ -20,16 +20,23 @@ import { CONTAINER_PATTERN, HOST_PATTERN, isPlainPath, MONITOR_ROOT_LOGS } from 
 
 const FILES_MAX = 200;
 
-interface ServerBlock {
+export interface ServerBlock {
   names: string[];
   roots: string[];
   accessLogs: string[];
   errorLogs: string[];
   tls: boolean;
+  /** The hardening read's (§4.8): `ssl_certificate`'s files, `ssl_protocols` when the block sets it, its includes. */
+  certificates: string[];
+  sslProtocols: string[] | null;
+  includes: string[];
 }
 
-/** nginx's directives, by server block: comments gone, words split on whitespace, `{`, `}` and `;`. */
-export function nginxServers(text: string): ServerBlock[] {
+/**
+ * nginx's directives (comments gone, words split on whitespace, `{`, `}` and `;`), each with the server block it is
+ * in, or null outside one; the server blocks.
+ */
+function walkNginx(text: string, visit: (words: string[], block: ServerBlock | null) => void): ServerBlock[] {
   const tokens = text
     .split('\n')
     .map((line) => line.replace(/(^|\s)#.*$/, ''))
@@ -45,7 +52,16 @@ export function nginxServers(text: string): ServerBlock[] {
     if (token === '{') {
       if (words[0] === 'server' && serverDepth === -1) {
         serverDepth = depth;
-        block = { names: [], roots: [], accessLogs: [], errorLogs: [], tls: false };
+        block = {
+          names: [],
+          roots: [],
+          accessLogs: [],
+          errorLogs: [],
+          tls: false,
+          certificates: [],
+          sslProtocols: null,
+          includes: [],
+        };
       }
       depth++;
       words = [];
@@ -58,19 +74,39 @@ export function nginxServers(text: string): ServerBlock[] {
       }
       words = [];
     } else if (token === ';') {
-      if (block) {
-        const [name, ...args] = words.map((word) => unquote(word));
-        if (name === 'server_name') block.names.push(...args.filter((host) => HOST_PATTERN.test(host)));
-        else if (name === 'root' && args[0]) block.roots.push(args[0]);
-        else if (name === 'access_log' && args[0] && args[0] !== 'off') block.accessLogs.push(args[0]);
-        else if (name === 'error_log' && args[0]) block.errorLogs.push(args[0]);
-        else if (name === 'listen' && args.some((arg) => arg === 'ssl' || arg === 'quic')) block.tls = true;
-        else if (name === 'ssl' && args[0] === 'on') block.tls = true;
-      }
+      visit(
+        words.map((word) => unquote(word)),
+        block,
+      );
       words = [];
     } else words.push(token);
   }
   return blocks;
+}
+
+/** nginx's server blocks. */
+export function nginxServers(text: string): ServerBlock[] {
+  return walkNginx(text, ([name, ...args], block) => {
+    if (!block) return;
+    if (name === 'server_name') block.names.push(...args.filter((host) => HOST_PATTERN.test(host)));
+    else if (name === 'root' && args[0]) block.roots.push(args[0]);
+    else if (name === 'access_log' && args[0] && args[0] !== 'off') block.accessLogs.push(args[0]);
+    else if (name === 'error_log' && args[0]) block.errorLogs.push(args[0]);
+    else if (name === 'listen' && args.some((arg) => arg === 'ssl' || arg === 'quic')) block.tls = true;
+    else if (name === 'ssl' && args[0] === 'on') block.tls = true;
+    else if (name === 'ssl_certificate' && args[0]) block.certificates.push(args[0]);
+    else if (name === 'ssl_protocols') block.sslProtocols = args;
+    else if (name === 'include' && args[0]) block.includes.push(args[0]);
+  });
+}
+
+/** The last `name` directive outside every server block (the http block's, or a file's own), or null. */
+export function nginxOutsideServers(text: string, name: string): string[] | null {
+  let found: string[] | null = null;
+  walkNginx(text, ([directive, ...args], block) => {
+    if (!block && directive === name) found = args;
+  });
+  return found;
 }
 
 /** A log's parser, from what names it (nginx's directive, Supervisor's program) or else its path. */

@@ -22,7 +22,7 @@ import type { ServerApp } from '#core/servers/server-apps';
 import type { EventBus, Logger } from '#core/services';
 import type { AppStore, MonitorAlertRecord, MonitorServerPrefs } from '#core/store/types';
 import { createAlerts, type AlertNotice, type Alerts } from './alerts';
-import { runChecks, type ServerRuntime } from './checks';
+import { runChecks, type CheckDeps, type ServerRuntime } from './checks';
 import type { PrivateRules } from './inventory/private';
 import { evaluateRules, type RuleFacts } from './rules';
 import { createScanRunner } from './scans';
@@ -66,6 +66,9 @@ export interface MonitorDeps {
   parts: () => { remote: MonitorRemote; pipeline: LogPipeline };
   /** End of life (WP 16.12): the Server's versions, read with its updates, and endoflife.date's data behind its opt-in. */
   eol: { read: (session: SshSession, signal: AbortSignal) => Promise<EolRead>; feed: EolFeed };
+  /** Hardening and certificates (WP 16.13), and the ports the Server's linked Projects expect to be public. */
+  readHardening: CheckDeps['readHardening'];
+  expectedPorts: (serverId: string) => Promise<number[]>;
   apps: (serverId: string) => Promise<ServerApp[]>;
   /** A local Project's folder; NOT_FOUND for an unknown Project. */
   projectRoot: (projectId: string) => string;
@@ -153,6 +156,12 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
   };
   const linksOf = (serverId: string): ProjectLinkRef[] =>
     store.projectLinks.forTarget('shared', 'server', serverId);
+
+  /** What hardening reads from the Server record and its linked Projects. */
+  const hardeningContext: CheckDeps['hardeningContext'] = async (serverId) => ({
+    environment: server(serverId).environment,
+    expectedPorts: await deps.expectedPorts(serverId),
+  });
 
   const alerts = createAlerts({
     store,
@@ -307,7 +316,16 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
       const facts = await runChecks(
         rt,
         { kinds, session, prefs, settings, shown, signal },
-        { ...parts, readEol: deps.eol.read, now: deps.now, yieldTo: deps.yieldTo, apps: deps.apps },
+        {
+          ...parts,
+          readEol: deps.eol.read,
+          readHardening: deps.readHardening,
+          hardeningContext,
+          logger: deps.logger,
+          now: deps.now,
+          yieldTo: deps.yieldTo,
+          apps: deps.apps,
+        },
       );
       appended = facts.entries;
       if (scan) await scans.read(rt, scan, session, parts.remote, signal);

@@ -46,24 +46,36 @@ function throughFirewall(
   return firewall.defaultIncoming === 'allow' ? 'default' : 'closed';
 }
 
-/** Ports open to every address that the firewall lets through, once per port and protocol. */
-function openPorts({ read, ufwInstalled, firewall }: AuditInputs): ServerAuditFinding[] {
+/** A port bound to every address, and how the firewall treats it (null: ufw unread, without root). */
+export interface ExposedPort {
+  port: ServerAuditPort;
+  through: 'default' | 'rule' | 'closed' | null;
+}
+
+/** The ports bound to every address but sshd's and nginx's, once per port and protocol, each with the firewall's say. */
+export function exposedPorts({ read, ufwInstalled, firewall }: AuditInputs): ExposedPort[] {
   const ssh = read.sshd?.ports.length ? read.sshd.ports : [22];
-  const findings = new Map<string, ServerAuditFinding>();
+  const exposed = new Map<string, ExposedPort>();
   for (const port of read.ports) {
     const key = `${port.port}/${port.protocol}`;
-    if (!port.public || ssh.includes(port.port) || SERVED_PORTS.has(port.port) || findings.has(key)) continue;
+    if (!port.public || ssh.includes(port.port) || SERVED_PORTS.has(port.port) || exposed.has(key)) continue;
     // No ufw at all lets everything through; ufw unread (no root) can't say.
     const through = !ufwInstalled ? 'default' : firewall === null ? null : throughFirewall(firewall, port);
-    if (through === null || through === 'closed') continue;
-    findings.set(key, {
+    exposed.set(key, { port, through });
+  }
+  return [...exposed.values()];
+}
+
+/** Ports open to every address that the firewall lets through. */
+function openPorts(inputs: AuditInputs): ServerAuditFinding[] {
+  return exposedPorts(inputs)
+    .filter(({ through }) => through === 'default' || through === 'rule')
+    .map(({ port, through }) => ({
       id: 'openPort',
       severity: through === 'rule' ? 'medium' : 'high',
       subject: `${port.address}:${port.port}/${port.protocol}`,
       fix: 'firewall',
-    });
-  }
-  return [...findings.values()];
+    }));
 }
 
 /** The findings, most severe first, then in AUDIT_FINDING_IDS' order; at most AUDIT_FINDINGS_MAX. */
