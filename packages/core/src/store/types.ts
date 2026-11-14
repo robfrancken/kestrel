@@ -57,6 +57,7 @@ import type {
   MonitorAlert,
   MonitorLogKind,
   MonitorRuleId,
+  MonitorWebhookFormat,
   ServerSecretKey,
   NativeServiceKind,
   SessionChecklist,
@@ -714,6 +715,8 @@ export interface MonitorServerPrefs {
   addedSources: { id: string; path: string; kind: MonitorLogKind }[];
   /** A rule switched for this Server; absent, the setting `monitor.rules` decides. */
   rules: Partial<Record<Exclude<MonitorRuleId, 'hostKeyChanged'>, boolean>>;
+  /** The monitor watcher's webhook body (§4.10), set with its URL, which the Server's secrets keep; absent: none. */
+  webhookFormat?: MonitorWebhookFormat;
 }
 
 export interface MonitorServerRecord {
@@ -745,7 +748,15 @@ export interface MonitorAlertOpen {
 export type MonitorAlertPatch = Partial<
   Pick<
     MonitorAlertRecord,
-    'severity' | 'state' | 'title' | 'body' | 'resolvedAt' | 'notifiedAt' | 'snoozedUntil' | 'data'
+    | 'severity'
+    | 'state'
+    | 'title'
+    | 'body'
+    | 'resolvedAt'
+    | 'notifiedAt'
+    | 'snoozedUntil'
+    | 'data'
+    | 'sentByWatcher'
   >
 > & { changedAt: string };
 

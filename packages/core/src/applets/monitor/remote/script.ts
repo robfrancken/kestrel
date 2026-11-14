@@ -4,6 +4,7 @@ import { RELEASE_AWK } from '#core/eol/read';
 import { checkMarker } from '#core/servers/frame';
 import { MASK_PROGRAM, SAFE_READ_CHECK } from '#core/servers/logs/scripts';
 import { MONITOR_READ, MONITOR_READ_IDS_MAX } from '#core/servers/monitor-read';
+import { MONITOR_WATCH, MONITOR_WATCH_FILES } from '#core/servers/monitor-watch';
 import type { RootReads } from '#core/servers/root-reads';
 import { assign, libraryScript } from '#core/servers/remote';
 import { shellQuote } from '#core/util/shell-quote';
@@ -396,5 +397,21 @@ export function lockfileScript(marker: string, app: InventoryApp, file: string):
       whole('MON_MAX', INVENTORY_FILE_MAX_BYTES),
     ],
     'mon_lockfile',
+  );
+}
+
+/** The monitor watcher (§4.10, WP 16.20): its files, config and state, and the samples it kept after `since`. */
+export function watcherScript(marker: string, since: number): string {
+  return script(
+    marker,
+    [
+      whole('MON_TIMEOUT', COMMAND_TIMEOUT_SECONDS),
+      assign('MON_W_USER', MONITOR_READ.user),
+      list('MON_W_FILES', MONITOR_WATCH_FILES),
+      assign('MON_W_CONF', MONITOR_WATCH.conf),
+      assign('MON_W_STATE', MONITOR_WATCH.stateDir),
+      whole('MON_W_SINCE', since),
+    ],
+    'mon_watcher',
   );
 }

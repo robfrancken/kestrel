@@ -4,6 +4,7 @@ import { suiteError, type MonitorLogKind, type ServerDraft } from '@suite/contra
 import type { SshSession } from '@suite/ssh';
 
 import type { LogPipeline, ParsedEntry } from '#core/logs';
+import { MONITOR_WATCH_FILES } from '#core/servers/monitor-watch';
 import { nginxServers } from '../remote/discover';
 import type { HardeningRead } from '../remote/hardening';
 import type {
@@ -14,6 +15,7 @@ import type {
   InventoryRead,
   MonitorRemote,
   UpdatesRead,
+  WatcherRead,
 } from '../seams';
 
 // Fakes of the §7 seams for the service's tests: a remote whose reads the test sets, and a pipeline that reads one
@@ -115,9 +117,23 @@ export interface FakeRemote extends MonitorRemote {
     updates: UpdatesRead;
     discovery: DiscoveryRead;
     inventory: InventoryRead;
+    watcher: WatcherRead;
   };
   calls: string[];
+  /** The `since` of each watcher read: not in `calls`, which the checks' order tests compare. */
+  watcherSince: number[];
 }
+
+/** No watcher on the Server. */
+export const noWatcher = (): WatcherRead => ({
+  user: false,
+  sendmail: false,
+  files: MONITOR_WATCH_FILES.map((path) => ({ path, state: 'absent' as const })),
+  config: null,
+  lastRunAt: null,
+  alerts: [],
+  samples: [],
+});
 
 export function fakeRemote(): FakeRemote {
   const remote: FakeRemote = {
@@ -127,8 +143,14 @@ export function fakeRemote(): FakeRemote {
       updates: updates(),
       discovery: discovery(),
       inventory: { os: null, apps: [] },
+      watcher: noWatcher(),
     },
     calls: [],
+    watcherSince: [],
+    watcher: (_session, since) => {
+      remote.watcherSince.push(since);
+      return Promise.resolve(remote.next.watcher);
+    },
     access: () => {
       remote.calls.push('access');
       return Promise.resolve(remote.next.access);

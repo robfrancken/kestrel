@@ -91,6 +91,29 @@ describe('monitor samples', () => {
     expect(series.series[0]?.points.map((p) => p.avg)).toEqual([5, 7]);
   });
 
+  it('backfills the watcher’s samples beside its own, rolls up again what was rolled, and drops the gap they fill', () => {
+    // The app checked until 10:00, then its computer slept; the watcher took one at 10:05, 10:10, 10:15.
+    f.store.writeSamples(T0, [{ metric: 'load.1', series: null, value: 1 }]);
+    f.store.addGap(T0 + 60, T0 + 1000, 'notChecked');
+    f.store.rollup(T0 + 3600);
+    expect(f.store.latestSampleAt()).toBe(T0);
+    const load = (at: number, value: number) => ({
+      at,
+      values: [{ metric: 'load.1' as const, series: null, value }],
+    });
+    f.store.backfillSamples([load(T0, 9), load(T0 + 300, 2), load(T0 + 600, 3), load(T0 + 900, 4)]);
+    const series = f.store.series({ metrics: ['load.1'], from: T0, to: T0 + 1200, maxPoints: 4 }, T0 + 3600);
+    // The app's own 10:00 stays; each 5-minute bucket already rolled holds the watcher's.
+    expect(series.tier).toBe('raw');
+    expect(series.series[0]?.points.map((p) => p.avg)).toEqual([1, 2, 3, 4]);
+    expect(series.gaps).toEqual([]);
+    // The hour, rolled before they came, is rolled again with them.
+    const hour = f.store.series({ metrics: ['load.1'], from: T0, to: T0 + 3600, maxPoints: 1 }, T0 + 3600);
+    expect(hour.tier).toBe('1h');
+    expect(hour.series[0]?.points).toEqual([{ at: iso(T0), min: 1, avg: 2.5, max: 4 }]);
+    expect(f.store.latestSampleAt()).toBe(T0 + 900);
+  });
+
   it('keeps raw samples 48 hours and rollups 14, 90 and 400 days', () => {
     f.store.writeSamples(T0, [{ metric: 'cpu.busy', series: null, value: 5 }]);
     f.store.rollup(T0 + 2 * 86_400);

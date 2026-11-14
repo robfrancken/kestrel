@@ -2,6 +2,7 @@ import type { MonitorAlert, MonitorRuleId, MonitorRules, MonitorSeverity } from 
 
 import type { AppStore, MonitorAlertRecord } from '#core/store/types';
 import { reminderDays, type RuleResult } from './rules';
+import type { WatcherAlert } from './seams';
 
 // Monitor applet design §4.11: alerts from the rules' conditions. An alert opens firing and notifies once; a higher
 // severity or a larger set notifies again (escalation); a rule with a reminder notifies again after its interval while
@@ -9,11 +10,21 @@ import { reminderDays, type RuleResult } from './rules';
 // say so ("web-1 · nginx is back"). Snoozed alerts are still evaluated and notify after the snooze. A muted Server
 // notifies nothing. A Server's first check notifies one summary instead of each alert, and at most
 // `monitor.notifications.perServerPerHour` go out per Server an hour: the rest fold into one.
+//
+// What the monitor watcher sent while the app was closed (§4.10, MON-37) is read on connect, before the rules: each
+// becomes, or marks, the alert of its (rule, subject), stamped as sent by the Server and notified then, so the rules
+// find it live and notify nothing for it again.
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 /** Checks in a row without the condition that resolve an alert. */
 export const CLEAR_CHECKS = 2;
+/**
+ * The watcher's rules the app judges on its own checks, and so resolves itself. The others' alerts (`certificate`)
+ * follow the watcher's.
+ */
+const APP_JUDGES: ReadonlySet<MonitorRuleId> = new Set(['serviceDown', 'disk', 'kernel', 'securityUpdates']);
+const WATCHER_BODY = 'The server’s watcher found this while the app was closed.';
 /** The rules whose recovery is worth a notification. */
 const RECOVERS: ReadonlySet<MonitorRuleId> = new Set(['serviceDown', 'unreachable', 'hostKeyChanged']);
 
@@ -47,6 +58,15 @@ export interface ReconcileOptions {
 
 export interface Alerts {
   reconcile(result: RuleResult, options: ReconcileOptions): void;
+  /**
+   * What the watcher fired (the whole of its alerts file): those it sent after `since` (epoch ms) open or mark their
+   * alerts; a watcher-sent alert of a rule the app doesn't judge resolves once the watcher's has. Notifies nothing.
+   * Returns the newest sent time it took.
+   */
+  fromWatcher(
+    fired: readonly WatcherAlert[],
+    options: { serverId: string; serverName: string; since: number },
+  ): number;
   /** monitor.alerts.snooze: NOT_FOUND for an unknown alert. */
   snooze(alertId: string, until: string): MonitorAlertRecord;
   /** The contract's alert: `muted` from its Server's mute. */
@@ -164,6 +184,63 @@ export function createAlerts({ store, now, notify, changed }: AlertsDeps): Alert
         });
       if (options.muted) return;
       deliver(options, notices, at);
+    },
+    fromWatcher(fired, { serverId, serverName, since }) {
+      const iso = (ms: number) => new Date(ms).toISOString();
+      const changedAt = iso(now());
+      let newest = since;
+      for (const alert of [...fired].sort((a, b) => (a.sentAt ?? 0) - (b.sentAt ?? 0))) {
+        if (alert.sentAt === null || alert.via === null || alert.sentAt <= since) continue;
+        newest = Math.max(newest, alert.sentAt);
+        const stamp = { sentByWatcher: { at: iso(alert.sentAt), via: alert.via }, changedAt };
+        const live = store.monitorAlerts.live(serverId, alert.ruleId, alert.subject);
+        if (live) {
+          const notified = live.notifiedAt !== null && Date.parse(live.notifiedAt) > alert.sentAt;
+          changed(
+            store.monitorAlerts.update(live.alertId, {
+              ...stamp,
+              notifiedAt: notified ? live.notifiedAt : iso(alert.sentAt),
+            }),
+          );
+          continue;
+        }
+        const opened = store.monitorAlerts.open({
+          serverId,
+          ruleId: alert.ruleId,
+          subject: alert.subject,
+          severity: alert.severity,
+          title: `${serverName} · ${alert.title}`,
+          body: WATCHER_BODY,
+          data: { size: alert.size, clearChecks: 0 },
+          openedAt: iso(alert.firedAt),
+        });
+        changed(
+          store.monitorAlerts.update(opened.alertId, {
+            ...stamp,
+            notifiedAt: iso(alert.sentAt),
+            ...(alert.state === 'resolved' ? { state: 'resolved' as const, resolvedAt: changedAt } : {}),
+          }),
+        );
+      }
+      // A rule only the watcher judges: its alert resolves with the watcher's, quietly.
+      const firing = new Set(
+        fired.filter((a) => a.state === 'firing').map((a) => keyOf(a.ruleId, a.subject)),
+      );
+      for (const live of store.monitorAlerts.liveFor(serverId))
+        if (
+          live.sentByWatcher !== null &&
+          !APP_JUDGES.has(live.ruleId) &&
+          !firing.has(keyOf(live.ruleId, live.subject))
+        )
+          changed(
+            store.monitorAlerts.update(live.alertId, {
+              state: 'resolved',
+              resolvedAt: changedAt,
+              snoozedUntil: null,
+              changedAt,
+            }),
+          );
+      return newest;
     },
     snooze(alertId, until) {
       const alert = store.monitorAlerts.get(alertId);
