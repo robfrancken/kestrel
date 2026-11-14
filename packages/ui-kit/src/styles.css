@@ -200,7 +200,7 @@
   --destructive: #fca5a5;
   --border: #ffffff14;
   --input: #ffffff1f;
-  --ring: #8b8b91;
+  --ring: #8f8f95;
   --chart-1: #a9c9f5;
   --chart-2: #9fdfbe;
   --chart-3: #e9c27f;
@@ -213,10 +213,10 @@
   --sidebar-accent: #1e1e21;
   --sidebar-accent-foreground: #ededee;
   --sidebar-border: #ffffff14;
-  --sidebar-ring: #8b8b91;
+  --sidebar-ring: #8f8f95;
   --warning: #fde047;
   --success: #86efac;
-  --text-3: #8b8b91;
+  --text-3: #8f8f95;
   --line-faint: #ffffff0b;
   --accent-strong: #f4f4f5;
   --accent-soft: #ffffff14;
@@ -276,7 +276,7 @@
   --editor-keyword: #d4d4d8;
   --editor-string: #9fdfbe;
   --editor-number: #e9c27f;
-  --editor-comment: #8b8b91;
+  --editor-comment: #8f8f95;
   --editor-operator: #a3a3a8;
   --editor-function: #a9c9f5;
   --editor-current-statement: #1e1e21;

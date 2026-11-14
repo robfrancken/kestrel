@@ -34,6 +34,18 @@ describe.each(BUILTIN_THEME_IDS)('the %s theme', (id) => {
     }
   });
 
+  // The info tone (CommonBadge) draws chart-1 on styles.css's --info-soft, chart-1 at 12% in a dark theme and 8% in a
+  // light one: axe found Solarized Dark's under 4.5 on the page (dev run 2026-11-14).
+  it('keeps information readable on its soft fill, on the page and on a card', () => {
+    const info = parse(theme.tokens['chart-1']);
+    const fill = { ...info, a: theme.kind === 'dark' ? 0.12 : 0.08 };
+    for (const page of ['background', 'card'] as const) {
+      const surface = over(parse(theme.tokens[page]), parse(theme.tokens.background));
+      const ratio = contrastRatio(info, over(fill, surface));
+      expect(ratio, page).toBeGreaterThanOrEqual(BUILTIN_VALIDATION[id].textRatio ?? 4.5);
+    }
+  });
+
   it('keeps production red, readable and visible', () => {
     const production = parse(theme.env.production);
     const { c, h } = toOklch(production);

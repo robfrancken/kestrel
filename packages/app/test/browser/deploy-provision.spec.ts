@@ -53,10 +53,11 @@ async function provision(page: Page): Promise<void> {
   await expect(page.getByTestId('deploy.provision.planView')).toBeVisible();
   await page.getByTestId('deploy.provision.apply').click();
   await page.getByTestId('projects.confirm.run').click();
-  await expect(page.locator('[data-testid^="deploy.provision.run."]')).toBeVisible();
+  await expect(run(page)).toBeVisible();
 }
 
-const run = (page: Page) => page.locator('[data-testid^="deploy.provision.run."]');
+// The run's section (its id starts prov_), not the run's own parts such as deploy.provision.run.count.
+const run = (page: Page) => page.locator('[data-testid^="deploy.provision.run.prov_"]');
 
 // The sidebar's Project switcher belongs to the projects feature, which its own specs check.
 const serious = async (page: Page): Promise<string[]> => {

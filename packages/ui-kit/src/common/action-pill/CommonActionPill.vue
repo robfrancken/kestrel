@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Written by hand (UI design pass §1b): unsaved changes, as a floating pill on the primary fill (near-black, near-white
 // in dark mode). An amber icon (the `icon` slot replaces the default), what waits (the default slot: "3 unsaved
-// changes"), an optional quiet Undo (`undoLabel`, emits `undo`) and the main button (`actionLabel`, emits `action`).
+// changes"), an optional quiet Undo (`undoLabel`, emits `undo`; quiet by having no fill, its text at full strength) and the main button (`actionLabel`, emits `action`).
 // The consumer places it, usually sticky at the bottom centre of what it is about, and passes localized labels: ui-kit
 // has no locale files. The buttons' test ids follow the pill's `data-testid` (`.undo`, `.action`).
 import { Zap } from '@lucide/vue';
@@ -30,7 +30,7 @@ const attrs = useAttrs();
     <CommonButton
       v-if="undoLabel"
       variant="ghost"
-      class="text-primary-foreground/80 hover:bg-primary-foreground/10 hover:text-primary-foreground dark:hover:bg-primary-foreground/10 h-[30px] rounded-[9px] px-3"
+      class="text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground dark:hover:bg-primary-foreground/10 h-[30px] rounded-[9px] px-3"
       :data-testid="childTestId(attrs, 'undo')"
       @click="emit('undo')"
       >{{ undoLabel }}</CommonButton

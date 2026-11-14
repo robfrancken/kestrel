@@ -15,7 +15,7 @@ export const hcDark = ladderTheme({
     'line-strong': '#a6a6a6',
     'line-faint': '#6b6b6b',
     text: '#ffffff',
-    'text-2': '#cccccc',
+    'text-2': '#d0d0d0',
     'text-3': '#b8b8b8',
     accent: '#9fd5ff',
     'accent-soft': '#9fd5ff29',
@@ -29,7 +29,7 @@ export const hcDark = ladderTheme({
     success: { text: '#7ee787', soft: '#7ee7871f' },
     warning: { text: '#ffd23f', soft: '#ffd23f1f' },
     neutral: { text: '#cccccc', soft: '#cccccc1f' },
-    danger: { text: '#ff8080', soft: '#ff808024' },
+    danger: { text: '#ff9896', soft: '#ff808024' },
   },
   syntax: { keyword: '#8cc8ff', string: '#a5e075', number: '#f9c859', function: '#e3a6ff' },
   grid: {
