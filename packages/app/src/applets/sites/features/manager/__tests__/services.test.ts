@@ -34,6 +34,7 @@ const services = (extra: Partial<SiteServices> = {}): SiteServices => ({
   ],
   loopbackOnly: 'unsupported',
   native: [],
+  exposedUis: [],
   ...extra,
 });
 

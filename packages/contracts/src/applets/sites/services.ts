@@ -88,6 +88,19 @@ export interface SiteServices {
   // Compose can't take the override (older than 2.24.4), so start needs allowLan.
   loopbackOnly: 'enforced' | 'notNeeded' | 'unsupported';
   native: SiteServiceNative[]; // Phase 3 (2.32.0): the native instances the site uses
+  exposedUis: SiteServiceExposedUi[]; // 2.80.0: generated services' web UIs left outside the router's Host check
+}
+
+/**
+ * #886's follow-up (2.80.0): a generated service's web UI, Mailpit's or RustFS's console, still published straight from
+ * Docker. Neither has a sign-in or checks Host, so a page that rebinds its DNS to 127.0.0.1 could read what it holds and
+ * delete it. Starting the services moves the UI behind the router, which refuses any Host but 127.0.0.1 and localhost
+ * on its port. It never rewrites a generated file the user edited: the Services tab then says the UI is exposed, and
+ * how to fix it.
+ */
+export interface SiteServiceExposedUi {
+  service: string; // the Compose service: mailpit, s3
+  port: number; // where Docker publishes the UI on 127.0.0.1
 }
 
 export const MAX_SITE_SERVICES = 64;
@@ -132,6 +145,11 @@ export const SiteServiceSchema = z.object({
   startedHere: z.boolean(),
 });
 
+/** A generated file holds one service of each kind, so few: there are five kinds. */
+export const MAX_EXPOSED_UIS = 8;
+
+export const SiteServiceExposedUiSchema = z.object({ service: ComposeServiceSchema, port });
+
 export const SiteServicesSchema = z.object({
   runtime: ContainerRuntimeStateSchema,
   source: z.object({
@@ -142,6 +160,7 @@ export const SiteServicesSchema = z.object({
   services: z.array(SiteServiceSchema).max(MAX_SITE_SERVICES),
   loopbackOnly: z.enum(['enforced', 'notNeeded', 'unsupported']),
   native: z.array(SiteServiceNativeSchema).max(16).default([]),
+  exposedUis: z.array(SiteServiceExposedUiSchema).max(MAX_EXPOSED_UIS).default([]),
 });
 
 /**
