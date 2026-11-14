@@ -1,0 +1,6 @@
+4.14.0
+  Installed: dnf-0:4.14.0-31.el9.noarch at Wed Nov  4 09:12:44 2026
+  Built    : Rocky Linux Build System (Peridot) <releng@rockylinux.org> at Fri Sep 25 00:03:11 2026
+
+  Installed: rpm-0:4.16.1.3-39.el9.x86_64 at Wed Nov  4 09:12:40 2026
+  Built    : Rocky Linux Build System (Peridot) <releng@rockylinux.org> at Thu Sep 24 23:47:52 2026

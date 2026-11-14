@@ -1,0 +1,7 @@
+shop-minio	minio/minio:RELEASE.2025-09-07T16-13-09Z	restarting	Restarting (1) 14 seconds ago
+shop-ssr	node:22-alpine	paused	Up 2 days (Paused)
+shop-meilisearch	getmeili/meilisearch:v1.15	running	Up 2 days
+shop-redis-cache	redis:7.4-alpine	running	Up 2 days (healthy)
+uptime-kuma	louislam/uptime-kuma:1	running	Up 2 days (unhealthy)
+mailpit	axllent/mailpit:latest	exited	Exited (0) 3 days ago
+shop-migrate-old	sha256:5f0a3b8e1c9d47a2b6e4f1d0c3a8b7e92d4f6a1c0b3e5d7f9a2c4e6b8d0f1a3c	created	Created

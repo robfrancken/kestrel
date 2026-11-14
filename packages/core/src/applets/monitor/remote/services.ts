@@ -84,7 +84,8 @@ function timers(
     const unit = /(\S{1,240}\.timer)\s+\S+\s*$/.exec(line)?.[1];
     if (!unit || !UNIT_PATTERN.test(unit)) continue;
     const times = [...line.matchAll(TIMESTAMP)].map((m) => serverTime(m[1]!, m[2]!, offsetMinutes));
-    const noNext = line.trimStart().startsWith('-');
+    // systemd 249 writes `n/a` where 252 and later write `-` for a timer with no next run.
+    const noNext = /^\s*(?:-|n\/a)\s/.test(line);
     out.set(unit, { next: noNext ? null : (times[0] ?? null), last: (noNext ? times[0] : times[1]) ?? null });
   }
   return out;

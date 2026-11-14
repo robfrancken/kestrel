@@ -1,0 +1,19 @@
+2026-11-12 06:29:17,903 INFO Starting unattended upgrades script
+2026-11-12 06:29:17,904 INFO Allowed origins are: origin=Debian,codename=bookworm,label=Debian, origin=Debian,codename=bookworm,label=Debian-Security, origin=Debian,codename=bookworm-security,label=Debian-Security
+2026-11-12 06:29:17,904 INFO Initial blacklist: 
+2026-11-12 06:29:17,904 INFO Initial whitelist (not strict): 
+2026-11-12 06:29:24,488 INFO No packages found that can be upgraded unattended and no pending auto-removals
+2026-11-13 06:41:02,117 INFO Starting unattended upgrades script
+2026-11-13 06:41:02,118 INFO Allowed origins are: origin=Debian,codename=bookworm,label=Debian, origin=Debian,codename=bookworm,label=Debian-Security, origin=Debian,codename=bookworm-security,label=Debian-Security
+2026-11-13 06:41:02,118 INFO Initial blacklist: 
+2026-11-13 06:41:02,118 INFO Initial whitelist (not strict): 
+2026-11-13 06:41:09,664 INFO No packages found that can be upgraded unattended and no pending auto-removals
+2026-11-14 06:37:15,402 INFO Starting unattended upgrades script
+2026-11-14 06:37:15,403 INFO Allowed origins are: origin=Debian,codename=bookworm,label=Debian, origin=Debian,codename=bookworm,label=Debian-Security, origin=Debian,codename=bookworm-security,label=Debian-Security
+2026-11-14 06:37:15,403 INFO Initial blacklist: 
+2026-11-14 06:37:15,403 INFO Initial whitelist (not strict): 
+2026-11-14 06:37:24,991 INFO Packages that will be upgraded: libc-bin libc6 libssl3 linux-image-amd64 locales mariadb-client mariadb-client-core mariadb-common mariadb-server mariadb-server-core nginx nginx-common openssl php8.2-cli php8.2-common php8.2-fpm php8.2-mysql php8.2-opcache php8.2-readline
+2026-11-14 06:37:24,992 INFO Writing dpkg log to /var/log/unattended-upgrades/unattended-upgrades-dpkg.log
+2026-11-14 06:38:02,513 ERROR Installing the upgrades failed!
+2026-11-14 06:38:02,514 ERROR error message: installArchives() failed
+2026-11-14 06:38:02,514 ERROR dpkg returned a error! See /var/log/unattended-upgrades/unattended-upgrades-dpkg.log for details

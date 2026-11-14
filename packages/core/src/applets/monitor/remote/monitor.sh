@@ -301,7 +301,7 @@ mon_apt() {
   f=/var/log/unattended-upgrades/unattended-upgrades.log
   if [ -r "$f" ]; then tail -n 200 -- "$f" | lines uulog 1024 200; fi
   if [ "${#MON_LIVEPATCH[@]}" -gt 0 ] && has canonical-livepatch; then
-    as_root "${MON_LIVEPATCH[@]}" 2>/dev/null </dev/null | lines lp 4096 400
+    as_root "${MON_LIVEPATCH[@]}" 2>/dev/null </dev/null | lines lp 65536 400
   fi
 }
 
