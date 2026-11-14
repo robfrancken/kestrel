@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./completion-blur": "./src/cm/completion-blur.ts"
   },
   "imports": {
     "#sql-editor/*": "./src/*"

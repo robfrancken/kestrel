@@ -24,7 +24,3 @@ export type {
 } from './api';
 // WP 0.2: the editor's contract types (spec 02 §9.5).
 export type { EditorSettings, SchemaProvider } from './types';
-
-// #784: closes a completion request still on its way when the editor loses the focus. The code applet's PHP editor adds
-// it beside its own autocompletion(); its module imports only two CodeMirror packages and is marked pure.
-export { dropPendingCompletionOnBlur } from './cm/completion-blur';
