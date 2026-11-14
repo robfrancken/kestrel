@@ -60,6 +60,7 @@ describe('what Detect says', () => {
       'sessionManagerPlugin',
       'kubectl',
       'az',
+      'cloudSqlProxy',
     ]);
   });
 });

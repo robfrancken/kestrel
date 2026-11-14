@@ -21,7 +21,7 @@ import { AI_METHODS } from './ai';
 import { PLUGINS_METHODS } from './plugins';
 import { SYNC_METHODS } from './sync';
 import { method, NoParams, VoidResult, type ParamsOf, type ResultOf } from './catalog';
-import { CloudToolStatusSchema, KubeContextSchema, KubeTargetSchema } from './cloud';
+import { CLOUD_TOOLS, CloudToolStatusSchema, KubeContextSchema, KubeTargetSchema } from './cloud';
 import {
   ConnectionConfigSchema,
   EnvironmentTagSchema,
@@ -251,7 +251,8 @@ export const CORE_METHODS = {
   // path the user chose (granted for 'key'), or null for the default.
   'connections.cloud.tools': method(
     NoParams,
-    z.object({ tools: z.array(CloudToolStatusSchema).max(4) }),
+    // One per cloud tool (2.75.0: CLOUD_TOOLS.length, the Cloud SQL Auth Proxy among them).
+    z.object({ tools: z.array(CloudToolStatusSchema).max(CLOUD_TOOLS.length) }),
     '5.19',
   ),
   'connections.cloud.awsProfiles': method(

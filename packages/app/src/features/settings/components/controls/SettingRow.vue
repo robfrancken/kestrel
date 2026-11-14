@@ -45,6 +45,7 @@ const PICKERS: Partial<Record<SettingKey, Component>> = {
   'connections.ssmPluginPath': ToolPathControl,
   'connections.kubectlPath': ToolPathControl,
   'connections.azCliPath': ToolPathControl,
+  'connections.cloudSqlProxyPath': ToolPathControl,
 };
 /** Settings v2's controls for a choice of two or three, beside the label (boards SetAppearance and on). */
 const INLINE: Partial<Record<SettingKey, Component>> = {

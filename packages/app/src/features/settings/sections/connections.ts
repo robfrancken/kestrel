@@ -23,5 +23,6 @@ export const cloudToolsSection: SettingsSectionDefinition = {
     'connections.ssmPluginPath',
     'connections.kubectlPath',
     'connections.azCliPath',
+    'connections.cloudSqlProxyPath',
   ],
 };

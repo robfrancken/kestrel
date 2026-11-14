@@ -61,7 +61,7 @@ interface ToolInfo {
   /** The bare name, which is also the approval's name. */
   binary: string;
   setting: CloudToolSetting;
-  use: Extract<ProgramUse['use'], 'awsCli' | 'ssmPlugin' | 'kubectl' | 'azCli'>;
+  use: Extract<ProgramUse['use'], 'awsCli' | 'ssmPlugin' | 'kubectl' | 'azCli' | 'cloudSqlProxy'>;
   /** How messages name it, and what to install. */
   label: string;
   install: string;
@@ -139,6 +139,17 @@ const TOOLS: Record<CloudTool, ToolInfo> = {
     folders: () => [],
     versionArgs: ['version', '--output=json'],
     version: jsonVersion((json) => json['azure-cli']),
+  },
+  // B10 (2.75.0): Google's Cloud SQL Auth Proxy, version 2 (`cloud-sql-proxy version 2.14.1+linux.amd64`).
+  cloudSqlProxy: {
+    binary: 'cloud-sql-proxy',
+    setting: 'connections.cloudSqlProxyPath',
+    use: 'cloudSqlProxy',
+    label: 'The Cloud SQL Auth Proxy',
+    install: 'the Cloud SQL Auth Proxy (version 2)',
+    folders: () => [],
+    versionArgs: ['--version'],
+    version: (stdout) => /version (\d+\.\d+\.\d+)/.exec(stdout)?.[1] ?? null,
   },
 };
 
