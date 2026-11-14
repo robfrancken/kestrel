@@ -171,7 +171,7 @@ export const ServiceEnvLineSchema = z
 /**
  * `.env` lines as Copy puts them on the clipboard, one `KEY=value` a line: a value of plain characters as it is, any
  * other JSON-quoted. The window copies lines with nothing hidden itself; sites.services.copyEnv writes the same text
- * with the hidden values filled in (B8, 2.78.0).
+ * with the hidden values filled in (B8, 2.79.0).
  */
 export const serviceEnvText = (lines: readonly Pick<ServiceEnvLine, 'key' | 'value'>[]): string =>
   lines
