@@ -83,12 +83,12 @@ export function createMonitorRemote(): MonitorRemote {
     },
 
     async cycle(input, signal) {
-      const { session, access, budgetBytes } = input;
+      const { session, access, budgetBytes, pinned } = input;
       const plan = planCycle(input.sources);
       const marker = newMarker();
       const output = await runRead(
         session,
-        cycleScript(marker, { plan, access, budgetBytes }),
+        cycleScript(marker, { plan, access, budgetBytes, pinned }),
         {
           name: 'check',
           timeoutMs: CYCLE_TIMEOUT_MS,

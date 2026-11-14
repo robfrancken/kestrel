@@ -1,8 +1,11 @@
-import { MONITOR_SERVICES_MAX, type MonitorServiceState } from '@suite/contracts';
+import { MONITOR_SERVICES_MAX, MONITOR_UNIT_PATTERN, type MonitorServiceState } from '@suite/contracts';
 
 import type { ServiceRead } from '../seams';
 import { count, type Framed } from './frame';
 import { CONTAINER_PATTERN, UNIT_PATTERN } from './values';
+
+/** A unit the cycle may read: one systemd lists (a service or timer), or a pin of any kind the contract allows. */
+const isUnit = (unit: string): boolean => UNIT_PATTERN.test(unit) || MONITOR_UNIT_PATTERN.test(unit);
 
 // The cycle's services (monitor applet design §4.4 "Services"): systemd's units and timers, the watched ones' details,
 // Supervisor's programs and Docker's containers as root. systemd prints times in the Server's zone: they are read with
@@ -66,7 +69,7 @@ function showBlocks(lines: string[]): Map<string, Map<string, string>> {
   let block = new Map<string, string>();
   const close = () => {
     const id = block.get('Id');
-    if (id && UNIT_PATTERN.test(id)) units.set(id, block);
+    if (id && isUnit(id)) units.set(id, block);
     block = new Map();
   };
   for (const line of lines) {
@@ -132,10 +135,24 @@ export function unitsOf(framed: Framed, offsetMinutes: number): UnitRead[] {
       lastResult: null,
     });
   }
-  // Without systemd's list, each known service's is-active answer.
+  // A pin systemd didn't list (a socket, a target, or a unit it lists only when loaded), from its details.
+  for (const [unit, show] of details) {
+    const at = /^\w{3} (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})/.exec(show.get('ActiveEnterTimestamp') ?? '');
+    add({
+      unit,
+      kind: unit.endsWith('.timer') ? 'timer' : 'systemd',
+      state: unitState(show.get('ActiveState') ?? '', show.get('SubState') ?? ''),
+      since: at ? serverTime(at[1]!, at[2]!, offsetMinutes) : null,
+      restarts: count(show.get('NRestarts')),
+      memoryBytes: memory(show.get('MemoryCurrent')),
+      lastRunAt: null,
+      lastResult: null,
+    });
+  }
+  // Without systemd's list, each known service's (and pin's) is-active answer.
   for (const [name = '', state = ''] of framed.rows('active')) {
     const unit = name.includes('.') ? name : `${name}.service`;
-    if (!UNIT_PATTERN.test(unit) || state === '' || state === 'unknown') continue;
+    if (!isUnit(unit) || state === '' || state === 'unknown') continue;
     add({
       unit,
       kind: 'systemd',
@@ -157,7 +174,7 @@ export function unitsOf(framed: Framed, offsetMinutes: number): UnitRead[] {
   return units;
 }
 
-const bare = (unit: string): string => unit.replace(/\.(?:service|timer)$/, '');
+const bare = (unit: string): string => unit.replace(/\.(?:service|timer|socket|target|mount|path)$/, '');
 
 export function parseServices(framed: Framed, offsetMinutes: number): ServiceRead[] {
   const services: ServiceRead[] = unitsOf(framed, offsetMinutes).map((unit) => ({

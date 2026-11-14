@@ -96,7 +96,14 @@ export interface DiscoveryRead {
 export interface MonitorRemote {
   access(session: SshSession, signal?: AbortSignal): Promise<AccessRead>;
   cycle(
-    input: { session: SshSession; access: AccessRead; sources: SourceCursor[]; budgetBytes: number },
+    input: {
+      session: SshSession;
+      access: AccessRead;
+      sources: SourceCursor[];
+      budgetBytes: number;
+      /** The units the user pinned (the Server's prefs): read in detail like the known ones. */
+      pinned: readonly string[];
+    },
     signal?: AbortSignal,
   ): Promise<CycleRead>;
   updates(
