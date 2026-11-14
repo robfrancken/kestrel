@@ -193,6 +193,24 @@ export default defineConfig({
         },
         SUITE_LINKS,
       ],
+      '/monitor/': [
+        {
+          text: appletTitle('monitor'),
+          items: [
+            { text: 'Overview', link: '/monitor/' },
+            { text: 'Watch a server', link: '/monitor/watching' },
+            { text: 'Health', link: '/monitor/health' },
+            { text: 'Services', link: '/monitor/services' },
+            { text: 'Logs', link: '/monitor/logs' },
+            { text: 'Errors', link: '/monitor/errors' },
+            { text: 'Updates', link: '/monitor/updates' },
+            { text: 'Alerts and notifications', link: '/monitor/alerts' },
+            { text: 'Privacy', link: '/monitor/privacy' },
+            { text: 'Stop watching', link: '/monitor/stop-watching' },
+          ],
+        },
+        SUITE_LINKS,
+      ],
       '/': [
         {
           text: 'Start',
