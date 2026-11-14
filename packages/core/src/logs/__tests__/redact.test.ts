@@ -59,6 +59,24 @@ describe('every kind', () => {
     expect(entry!.detail).toContain('#0 /app/x.php(10): PDO->__construct(…)');
   });
 
+  it('drops a frame’s arguments where nginx and PHP-FPM print PHP’s stderr in a message', () => {
+    for (const [kind, line] of [
+      [
+        'phpFpm',
+        `[14-Nov-2026 10:00:00] WARNING: [pool www] child 12 said into stderr: "#0 /app/Db.php(12): PDO->__construct('mysql:host=db', 'app', '${SECRET}', NULL)"`,
+      ],
+      ['nginxError', `#0 /var/www/app/src/Db.php(12): PDO->__construct('mysql:host=db', 'app', '${SECRET}')`],
+    ] as const) {
+      const [entry] = redacted(kind, line);
+      expect(all(entry!), kind).not.toContain(SECRET);
+    }
+    const [fpm] = redacted(
+      'phpFpm',
+      `[14-Nov-2026 10:00:00] WARNING: [pool www] child 12 said into stderr: "#0 /app/Db.php(12): PDO->__construct('app', '${SECRET}')"`,
+    );
+    expect(fpm!.message).toContain('PDO->__construct(…)"');
+  });
+
   it('never changes the entry it is given', () => {
     const [entry] = parsed('generic', `password=${SECRET}`);
     const before = JSON.stringify(entry);
@@ -102,6 +120,21 @@ describe('Laravel’s context', () => {
     const [entry] = redacted('laravel', line);
     expect(entry!.detail).not.toContain('tok-998877');
     expect(JSON.parse(entry!.detail!)).toMatchObject({ user: { id: 7 } });
+  });
+
+  it('redacts secret shapes in a JSON context’s values under keys that aren’t secret-named', () => {
+    for (const line of [
+      '[2026-11-14 10:00:00] production.WARNING: Queue connection failed {"connection":"redis://default:Sup3rS3cret@10.0.0.7:6379"}',
+      JSON.stringify({
+        message: 'Login failed',
+        context: { jwt: JWT, header: `Bearer ${SECRET}` },
+        level_name: 'WARNING',
+        datetime: '2026-11-14T10:00:00+00:00',
+      }),
+    ]) {
+      const [entry] = redacted('laravel', line);
+      expect(all(entry!)).not.toMatch(/Sup3rS3cret|eyJhbGci|hunter2/);
+    }
   });
 });
 

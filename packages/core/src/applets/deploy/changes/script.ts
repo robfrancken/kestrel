@@ -17,11 +17,12 @@ import {
   type ServerOperation,
 } from '@suite/contracts';
 
+import { MONITOR_READ } from '#core/servers/root-reads';
 import { shellQuote } from '#core/util/shell-quote';
 import type { RootPrivilege } from '../jobs/privilege';
 import { checkRunDir } from '../jobs/protocol';
 import type { DetachedFiles } from '../runner/detached';
-import { isManagedPath, UNIX_NAME } from './templates';
+import { isManagedPath, managedArea, managedMode, UNIX_NAME } from './templates';
 
 // The change-set job's script builder (deploy Phase 2 plan §3.1, §2 choice 4): one pure function from an approved
 // change set to the bash text that runs on the Server, the named builder `suite/no-shell-string` asks for. Every value
@@ -265,11 +266,27 @@ export function secretFileArgv(
   };
 }
 
+/** The monitor login's own commands (monitor applet design §4.8): one fixed argv each, for its one fixed name. */
+const MONITOR_GROUPS = MONITOR_READ.groups.join(',');
+const MONITOR_USERADD = [
+  '--system',
+  '--create-home',
+  '--home-dir',
+  MONITOR_READ.home,
+  '--shell',
+  '/bin/bash',
+  '--groups',
+  MONITOR_GROUPS,
+  '--',
+  MONITOR_READ.user,
+];
+
 /**
  * The programs allowed only in the exact argv the areas need, as a link is: the folders, the staging files and the
  * units (review of #318), and provisioning's own (deploy Phase 3 plan §3.2: a user without sudo or a password, the swap
  * file, the clock, sshd's own check, and Composer's verified installer from its two fixed URLs). Each value in them is
- * the contract's own check (a deploy user's name, a time zone, a swap size).
+ * the contract's own check (a deploy user's name, a time zone, a swap size). The monitor login's are fixed: made in
+ * `adm` and `systemd-journal` only, its sudoers file checked with visudo, and removed (monitorAccess).
  */
 const SHAPES: ReadonlyMap<string, (args: readonly string[]) => boolean> = new Map([
   ['install', isFolder],
@@ -283,9 +300,14 @@ const SHAPES: ReadonlyMap<string, (args: readonly string[]) => boolean> = new Ma
   [
     'useradd',
     (args) =>
-      same(args.slice(0, -1), ['--create-home', '--user-group', '--shell', '/bin/bash', '--']) &&
-      ProvisionDeployUserSchema.safeParse(args.at(-1)).success,
+      same(args, MONITOR_USERADD) ||
+      (same(args.slice(0, -1), ['--create-home', '--user-group', '--shell', '/bin/bash', '--']) &&
+        ProvisionDeployUserSchema.safeParse(args.at(-1)).success &&
+        args.at(-1) !== MONITOR_READ.user),
   ],
+  ['usermod', (args) => same(args, ['--append', '--groups', MONITOR_GROUPS, '--', MONITOR_READ.user])],
+  ['visudo', (args) => same(args, ['-cf', MONITOR_READ.sudoers])],
+  ['userdel', (args) => same(args, ['--force', '--remove', '--', MONITOR_READ.user])],
   [
     'fallocate',
     (args) =>
@@ -542,7 +564,9 @@ export function checkOperations(operations: readonly ServerOperation[]): Phase[]
       if (!isManagedPath(op.path)) throw new Error(`${op.path} is not a managed path`);
       if (op.owner !== 'root' || op.group !== 'root')
         throw new Error(`${op.path} must be owned by root:root`);
-      if (!MODES.has(op.mode)) throw new Error(`${op.path} must have mode 0644 or 0755`);
+      // The monitor login's files have exactly their own modes (its sudoers file 0440, as visudo writes them).
+      if (managedArea(op.path) === 'monitorAccess' ? op.mode !== managedMode(op.path) : !MODES.has(op.mode))
+        throw new Error(`${op.path} must have mode 0644 or 0755, or the monitor login's file's own`);
       if ((op.before === null) !== (op.beforeHash === null))
         throw new Error('A file’s hash goes with its text');
       if (op.after?.includes('\u0000')) throw new Error('A managed file can’t hold NUL');

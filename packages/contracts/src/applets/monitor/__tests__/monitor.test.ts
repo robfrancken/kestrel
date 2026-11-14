@@ -120,6 +120,11 @@ describe('the monitor namespace (§4.13)', () => {
     expect(MonitoredServerSchema.safeParse({ ...server, mutedUntil: 'forever' }).success).toBe(true);
   });
 
+  it('names needrestart too old to run safely as an access gap (2.62.0)', () => {
+    const access = { ...server.access, gaps: [{ gap: 'needrestartOld' as const, affects: ['updates'] }] };
+    expect(MonitoredServerSchema.parse({ ...server, access })).toMatchObject({ access });
+  });
+
   it('adds file sources by absolute path only, with no .. segment or control character', () => {
     for (const path of ['/var/www/shop/storage/logs/worker.log', '/srv/app.log'])
       expect(MonitorLogPathSchema.safeParse(path).success, path).toBe(true);

@@ -1,4 +1,14 @@
+import type { MonitorPrivilege } from '@suite/contracts';
+
 import { isLogRead, LOG_STAT_FORMAT, logFolders, sameArgv } from '#core/servers/logs/shapes';
+import type { RootReads } from '#core/servers/root-reads';
+import {
+  DOCKER_ARGV,
+  DOCKER_FORMAT,
+  LIVEPATCH_ARGV,
+  NEEDRESTART_ARGV,
+  SUPERVISOR_ARGV,
+} from '#core/servers/monitor-read';
 
 // The values the monitor applet's reads put into a command (monitor applet design §4.4, MON-17): each checked against
 // its pattern before it goes into a script, as a shellQuote'd assignment. A value read from the Server that would go
@@ -8,7 +18,8 @@ import { isLogRead, LOG_STAT_FORMAT, logFolders, sameArgv } from '#core/servers/
 //
 // Root runs only the argv below, each through `sudo -n --`: constant reads (Supervisor, Docker, needrestart,
 // Livepatch), the shared log shapes (servers/logs/shapes.ts) of paths this applet's discovery finds in root's log
-// folders, and `stat` of those paths' inode and size, for rotation.
+// folders, and `stat` of those paths' inode and size, for rotation. A login with no sudo of its own runs the monitor
+// login's read helper instead (servers/monitor-read.ts), by the subcommand for each, which checks its arguments again.
 
 /** A unit: never starting with `-`, so it can't read as an option (as the contract's MONITOR_UNIT_PATTERN). */
 export const UNIT_PATTERN = /^[A-Za-z0-9@:._\\][A-Za-z0-9@:._\\-]{0,199}\.(?:service|timer)$/;
@@ -16,7 +27,8 @@ export const CONTAINER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 export const CURSOR_PATTERN = /^[A-Za-z0-9=;_-]{1,512}$/;
 export const HOST_PATTERN = /^(?!-)[A-Za-z0-9.-]{1,253}$/;
 export const DPKG_PACKAGE_PATTERN = /^[a-z0-9][a-z0-9+.-]{0,99}$/;
-export const RPM_PACKAGE_PATTERN = /^[A-Za-z0-9._+-]{1,100}$/;
+/** Never starting with `-` either: a name goes into the copy command's argv (`dnf upgrade --security <names>`). */
+export const RPM_PACKAGE_PATTERN = /^[A-Za-z0-9_+][A-Za-z0-9._+-]{0,99}$/;
 /** A log source's id, as the core names them (`nginx:shop.access`, `app:/var/www/shop`). */
 export const SOURCE_ID_PATTERN = /^[A-Za-z0-9:._/@+-]{1,256}$/;
 const PATH_CHARACTERS = /^\/[A-Za-z0-9._/@+-]{1,1023}$/;
@@ -62,12 +74,9 @@ export const MONITOR_ROOT_LOGS = new RegExp(
 );
 
 const INODE_FORMAT = '%i %s %n';
-/** Supervisor's programs and Docker's containers, as root (§4.4 "Services"). */
-export const SUPERVISOR_ARGV = ['supervisorctl', 'status'];
-export const DOCKER_FORMAT = '{{.Names}}\t{{.Image}}\t{{.State}}\t{{.Status}}';
-export const DOCKER_ARGV = ['docker', 'ps', '-a', '--no-trunc', '--format', DOCKER_FORMAT];
-export const NEEDRESTART_ARGV = ['needrestart', '-b'];
-export const LIVEPATCH_ARGV = ['canonical-livepatch', 'status', '--format', 'json'];
+// Supervisor's programs, Docker's containers, needrestart and Livepatch as root (§4.4): the read helper's own
+// (servers/monitor-read.ts), which runs exactly these for a login with no sudo of its own.
+export { DOCKER_ARGV, DOCKER_FORMAT, LIVEPATCH_ARGV, NEEDRESTART_ARGV, SUPERVISOR_ARGV };
 const CONSTANT_READS = [SUPERVISOR_ARGV, DOCKER_ARGV, NEEDRESTART_ARGV, LIVEPATCH_ARGV];
 
 /** The check's `stat` of root's sources, each after every folder from /var/log down to it (the shared shape). */
@@ -81,6 +90,15 @@ export const checkArgv = (paths: readonly string[]): string[] => [
 
 /** Root's sources' inode and size, for rotation. */
 export const inodeArgv = (paths: readonly string[]): string[] => ['stat', '-c', INODE_FORMAT, '--', ...paths];
+
+/**
+ * How the login reads as root: as root, through its own passwordless sudo, or else through the monitor login's read
+ * helper when sudo lets it run it (WP 16.14); null when it can't.
+ */
+export function rootReads(access: { privilege: MonitorPrivilege; helper: unknown }): RootReads | null {
+  if (access.privilege === 'root' || access.privilege === 'sudo') return access.privilege;
+  return access.helper === null ? null : 'helper';
+}
 
 /** Whether root may run `argv` for this applet: one of the shapes above, of paths in `paths` only. */
 export function isRootRead(argv: readonly string[], paths: ReadonlySet<string>): boolean {

@@ -188,6 +188,27 @@ describe('RubyGems, Go and crates.io', () => {
     });
   });
 
+  it('keeps a Go module on a host of its own private: its path names the host', () => {
+    const parsed = lockfileOf(
+      'goMod',
+      'go.mod',
+      [
+        'module example.com/shop',
+        'require (',
+        '\tgit.corp.acme.internal/platform/auth v1.4.2',
+        '\tgithub.com/gin-gonic/gin v1.9.0',
+        ')',
+        'replace github.com/acme/fork => code.acme.internal/fork v1.0.0',
+        'require github.com/acme/fork v1.0.0',
+      ].join('\n'),
+    );
+    expect(parsed.packages.map((pkg) => [pkg.name, pkg.privateSource])).toEqual([
+      ['code.acme.internal/fork', true],
+      ['git.corp.acme.internal/platform/auth', true],
+      ['github.com/gin-gonic/gin', false],
+    ]);
+  });
+
   it('reads Cargo.lock: the project’s own crate left out, git private', () => {
     expect(read('cargoLock', 'Cargo.lock')).toEqual({
       'internal@0.2.0': { dev: false, private: true },
@@ -195,6 +216,38 @@ describe('RubyGems, Go and crates.io', () => {
       'time@0.3.20': { dev: false, private: false },
     });
     expect(ecosystems('cargoLock', 'Cargo.lock')).toEqual(['crates.io']);
+  });
+});
+
+describe('hostile lockfiles (security review)', () => {
+  it('never lets a TOML table name reach a prototype', () => {
+    const poetry = [
+      '[[package]]',
+      'name = "x"',
+      'version = "1.0"',
+      '[package.__proto__]',
+      'polluted = "yes"',
+      '[package.constructor]',
+      'toString = "x"',
+    ].join('\n');
+    expect(lockfileOf('poetryLock', 'poetry.lock', poetry).packages.map((pkg) => pkg.name)).toEqual(['x']);
+    expect(Object.getOwnPropertyNames(Object.prototype)).not.toContain('polluted');
+    expect(typeof Object.prototype.toString).toBe('function');
+  });
+
+  it('reads a megabyte of hostile lines in linear time', () => {
+    const spaces = ' '.repeat(1_000_000);
+    const hostile: [LockfileFormat, string, string][] = [
+      ['goMod', 'go.mod', `module x\n${'//'.repeat(500_000)}\rx\nrequire${spaces}\rx`],
+      ['yarnLock', 'yarn.lock', `# yarn lockfile v1\na@1:\n  version${spaces}\r`],
+      ['requirements', 'requirements.txt', `a${spaces}b\n${' #'.repeat(500_000)}\u2028x`],
+      ['poetryLock', 'poetry.lock', `[[package]]\n${`a = "x${' '.repeat(4_080)}y"\n`.repeat(256)}`],
+    ];
+    for (const [format, file, text] of hostile) {
+      const started = performance.now();
+      lockfileOf(format, file, text);
+      expect(performance.now() - started, format).toBeLessThan(1000);
+    }
   });
 });
 

@@ -37,6 +37,7 @@ export const access = (overrides: Partial<AccessRead> = {}): AccessRead => ({
   privilege: 'none',
   groups: { adm: true, systemdJournal: true },
   gaps: [],
+  helper: null,
   appUser: false,
   family: 'apt',
   os: { id: 'ubuntu', version: '24.04', pretty: 'Ubuntu 24.04.1 LTS' },

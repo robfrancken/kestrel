@@ -1,19 +1,12 @@
-import {
-  MONITOR_INVENTORY_PAGE_MAX,
-  MONITOR_PROJECT_IGNORES_MAX,
-  MonitorProjectSectionSchema,
-  suiteError,
-  type MonitorInventoryItem,
-  type MonitorProjectIgnore,
-} from '@suite/contracts';
+import { MONITOR_INVENTORY_PAGE_MAX, type MonitorInventoryItem } from '@suite/contracts';
 
-import { readProjectFile, writeProjectFileSection } from '#core/projects/file';
 import { runtimeInternals } from '#core/runtime/internals';
 import type { CoreServices } from '#core/services';
+import { monitorSection, writeMonitorIgnores } from '../projects';
 import type { MonitorInternals } from '../service';
 import type { ScansStore } from '../store';
 import { openFeedsCache } from './cache';
-import { createOsvFeeds } from './feeds';
+import { createOsvFeeds, osvFeedOn } from './feeds';
 import { projectKey, type FixFacts } from './findings';
 import { createDumps } from './offline';
 import { createOsvClient } from './osv/client';
@@ -22,8 +15,6 @@ import { createVulnsService, type VulnsService } from './service';
 // The vulnerability service of a core (monitor applet design §4.6, §4.15; WP 16.11), built beside the monitor service
 // (instance.ts) on its watched Servers and its Projects' scans. It holds no egress rule: each run of OSV requests has
 // its own (feeds.ts).
-
-const SECTION = 'monitor';
 
 /** Every package of a target's last inventory, page by page. */
 function everyItem(scans: ScansStore): MonitorInventoryItem[] {
@@ -42,20 +33,6 @@ export function createVulnsFor(core: CoreServices, monitor: MonitorInternals): V
   const feeds = createOsvFeeds(runtimeInternals(core).egress, settings);
   const cache = openFeedsCache(core.paths.dataDir);
 
-  const projectRoot = (projectId: string): string => {
-    const project = core.store.projects.get(projectId);
-    if (!project) throw suiteError('NOT_FOUND', `No Project ${projectId}`);
-    return project.rootPath;
-  };
-  /** The project file's `monitor` key, parsed; none when the file or the key is missing or invalid. */
-  const section = async (projectId: string) => {
-    const read = await readProjectFile(projectRoot(projectId));
-    if (read.state !== 'ok') return null;
-    const parsed = MonitorProjectSectionSchema.safeParse(
-      (read.file as Record<string, unknown>)[SECTION] ?? {},
-    );
-    return parsed.success ? parsed.data : null;
-  };
   const linkedProject = (serverId: string): string | null => monitor.linksOf(serverId)[0]?.projectId ?? null;
 
   /** A Server's pending updates, and its linked Project's lockfile versions as that Project's last scan read them. */
@@ -90,6 +67,7 @@ export function createVulnsFor(core: CoreServices, monitor: MonitorInternals): V
       dataDir: core.paths.dataDir,
       now,
       yieldTo: () => new Promise((resolve) => setImmediate(resolve)),
+      enabled: () => osvFeedOn(settings()) === 'osvDumps',
     }),
     settings,
     now,
@@ -108,20 +86,12 @@ export function createVulnsFor(core: CoreServices, monitor: MonitorInternals): V
         }),
       linkedProject,
       fixFacts,
-      teamIgnores: async (projectId) => (await section(projectId))?.ignore ?? [],
-      async writeTeamIgnores(projectId, change) {
-        const current = (await section(projectId)) ?? {};
-        const ignore: MonitorProjectIgnore[] = change(current.ignore ?? []);
-        if (ignore.length > MONITOR_PROJECT_IGNORES_MAX)
-          throw suiteError(
-            'INVALID_INPUT',
-            `The project file holds at most ${MONITOR_PROJECT_IGNORES_MAX} ignores`,
-          );
-        const next = MonitorProjectSectionSchema.safeParse({ ...current, ignore });
-        if (!next.success)
-          throw suiteError('INVALID_INPUT', "The project file's monitor key wouldn't be valid");
-        await writeProjectFileSection(projectRoot(projectId), SECTION, next.data);
+      // As the core reads the key everywhere: the folder's file, or its last valid copy while it's invalid.
+      teamIgnores: async (projectId) => {
+        const section = await monitorSection(core.store, projectId);
+        return section === null || section === 'invalid' ? [] : (section.ignore ?? []);
       },
+      writeTeamIgnores: (projectId, change) => writeMonitorIgnores(core.store, projectId, change),
     },
   });
 }

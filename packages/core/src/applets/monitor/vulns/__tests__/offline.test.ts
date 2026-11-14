@@ -31,6 +31,7 @@ describe('offline mode', () => {
   let dir = '';
   let now = 0;
   let cache: FeedsCache;
+  let enabled = true;
   let served: Buffer | null;
   let downloads: string[];
   let dumps: Dumps;
@@ -38,6 +39,7 @@ describe('offline mode', () => {
   beforeEach(async () => {
     dir = mkdtempSync(path.join(tmpdir(), 'suite-osv-dumps-'));
     now = Date.parse('2026-11-14T10:00:00Z');
+    enabled = true;
     cache = openFeedsCache(dir);
     downloads = [];
     served = await zipOf({
@@ -60,6 +62,7 @@ describe('offline mode', () => {
       dataDir: dir,
       now: () => now,
       yieldTo: () => Promise.resolve(),
+      enabled: () => enabled,
     });
   });
 
@@ -91,6 +94,64 @@ describe('offline mode', () => {
     expect(downloads).toHaveLength(2);
     const read = await dumps.records('Packagist', new Set(['GHSA-q559-8m2m-g699']), signal);
     expect(read.map((record) => record.id)).toEqual(['GHSA-q559-8m2m-g699']);
+  });
+
+  it('stops a download when offline matching is turned off while it streams, and keeps nothing', async () => {
+    const bytes = served!;
+    const streamed = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes.subarray(0, 64));
+        enabled = false;
+        controller.enqueue(bytes.subarray(64));
+        controller.close();
+      },
+    });
+    const off = createDumps({
+      download: () => Promise.resolve(new Response(streamed, { status: 200 })),
+      cache,
+      dataDir: dir,
+      now: () => now,
+      yieldTo: () => Promise.resolve(),
+      enabled: () => enabled,
+    });
+    await expect(off.ensure(['Packagist'], signal)).rejects.toMatchObject({ code: 'EGRESS_DENIED' });
+    expect(cache.dumpFetchedAt('Packagist')).toBeNull();
+    expect(readdirSync(path.join(dir, 'monitor', 'osv'))).toEqual([]);
+  });
+
+  it('refuses a dump whose index would hold more rows than its cap, and keeps nothing of it', async () => {
+    const capped = createDumps({
+      download: () => Promise.resolve(new Response(served, { status: 200 })),
+      cache,
+      dataDir: dir,
+      now: () => now,
+      yieldTo: () => Promise.resolve(),
+      enabled: () => true,
+      rowsMax: 1,
+    });
+    await expect(capped.ensure(['Packagist'], signal)).rejects.toMatchObject({ code: 'IO_ERROR' });
+    expect(cache.dumpFetchedAt('Packagist')).toBeNull();
+  });
+
+  it('keeps a dump a scan needed within a week, and removes every dump once offline matching is off', async () => {
+    await dumps.ensure(['Packagist'], signal);
+    now += 6 * 24 * 3_600_000;
+    await dumps.ensure(['npm'], signal);
+    now += 2 * 24 * 3_600_000;
+    await dumps.prune(true);
+    // Packagist was last read 8 days ago: its index and file go; npm, read 2 days ago, stays.
+    expect(cache.dumps().map((kept) => kept.dump)).toEqual(['npm']);
+    expect(cache.offlineIds('Packagist', 'guzzlehttp/guzzle')).toEqual([]);
+    expect(readdirSync(path.join(dir, 'monitor', 'osv'))).toEqual(['npm.zip']);
+    await dumps.prune(false);
+    expect(cache.dumps()).toEqual([]);
+    expect(existsSync(path.join(dir, 'monitor', 'osv'))).toBe(false);
+  });
+
+  it('downloads a dump once when two scans need it at the same time (security review)', async () => {
+    await Promise.all([dumps.ensure(['Packagist'], signal), dumps.ensure(['Packagist', 'npm'], signal)]);
+    expect(downloads.filter((url) => url.includes('/Packagist/'))).toHaveLength(1);
+    expect(cache.offlineIds('Packagist', 'guzzlehttp/guzzle')).toHaveLength(2);
   });
 
   it('keeps nothing of a dump it couldn’t get, or that isn’t a zip', async () => {

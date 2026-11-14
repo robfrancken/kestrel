@@ -43,17 +43,23 @@ function withoutSecretOptions(message: string): string {
   );
 }
 
-/** `#0 /app/x.php(10): PDO->__construct('…', 'root', '…')` as `#0 /app/x.php(10): PDO->__construct(…)`. */
-function withoutFrameArgs(line: string): string {
-  if (!/^#\d{1,4} /.test(line) || !line.endsWith(')')) return line;
-  const call = line.indexOf('): ');
-  const from = call >= 0 ? call : line.indexOf(']: ');
+/**
+ * `#0 /app/x.php(10): PDO->__construct('…', 'root', '…')` as `#0 /app/x.php(10): PDO->__construct(…)`: a detail's line
+ * that is a frame, or (`anywhere`) a frame inside a message, where nginx and PHP-FPM print PHP's stderr line by line
+ * (`child 12 said into stderr: "#0 …('app', 'pw')"`). The arguments run to the line's last `)`.
+ */
+function withoutFrameArgs(line: string, anywhere = false): string {
+  const start = anywhere ? line.search(/#\d{1,4} /) : /^#\d{1,4} /.test(line) ? 0 : -1;
+  if (start < 0) return line;
+  const call = line.indexOf('): ', start);
+  const from = call >= 0 ? call : line.indexOf(']: ', start);
   const open = from < 0 ? -1 : line.indexOf('(', from + 3);
-  return open < 0 || open === line.length - 2 ? line : `${line.slice(0, open)}(…)`;
+  const close = line.lastIndexOf(')');
+  return open < 0 || close <= open + 1 ? line : `${line.slice(0, open)}(…)${line.slice(close + 1)}`;
 }
 
 export function redact(entry: ParsedEntry, kind: MonitorLogKind): ParsedEntry {
-  let message = cleanLine(entry.message);
+  let message = withoutFrameArgs(cleanLine(entry.message), true);
   let detail = entry.detail === null ? null : cleanLines(entry.detail);
   // A container may be either database: each step changes only the SQL its markers point at.
   if (kind === 'postgresql' || kind === 'docker')
@@ -68,7 +74,9 @@ export function redact(entry: ParsedEntry, kind: MonitorLogKind): ParsedEntry {
 
   if (detail !== null) {
     detail = detail.split('\n').map(withoutFrameArgs).join('\n');
-    detail = cut(kind === 'laravel' ? redactLogContext(detail, []) : text(detail), MONITOR_LOG_DETAIL_BYTES);
+    // Laravel's context by key first, then every value by shape: a key that isn't secret-named (`connection`, `jwt`)
+    // can still hold a URL's password or a token.
+    detail = cut(text(kind === 'laravel' ? redactLogContext(detail, []) : detail), MONITOR_LOG_DETAIL_BYTES);
   }
   const { access, nginx, exception, ssh } = entry;
   return {

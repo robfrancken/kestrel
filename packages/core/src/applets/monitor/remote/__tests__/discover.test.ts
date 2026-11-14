@@ -152,6 +152,57 @@ describe('discovery', () => {
     });
   });
 
+  it('runs needrestart only at 3.8 or the distro’s patched build, and names an older one (CVE-2024-48990)', () => {
+    const found = parseDiscovery(scan(), []);
+    const login = (version: string | null) =>
+      parseLogin(
+        framed([
+          frame('login', 'root'),
+          frame('tool', 'apt-get'),
+          frame('tool', 'needrestart'),
+          ...(version === null ? [] : [frame('needrestart.version', version)]),
+        ]),
+      );
+    const debian = { ...probe('root'), os: { id: 'debian', version: '12', pretty: 'Debian 12' } };
+    for (const [server, version, safe] of [
+      [probe('root'), '3.6-7ubuntu4.1', false],
+      [probe('root'), '3.6-7ubuntu4.3', true],
+      [probe('root'), '3.6-7ubuntu4.5', true],
+      // 22.04's patched build is still older than 24.04's.
+      [probe('root'), '3.5-5ubuntu2.2', false],
+      [probe('root'), '3.8-1', true],
+      [probe('root'), '1:3.11-1', true],
+      [probe('root'), null, false],
+      [debian, '3.6-4+deb12u1', false],
+      [debian, '3.6-4+deb12u2', true],
+    ] as const) {
+      const access = accessRead(server, login(version), found);
+      expect(access.tools.needrestart, `${version}`).toBe(safe);
+      expect(
+        access.gaps.find((gap) => gap.gap === 'needrestartOld'),
+        `${version}`,
+      ).toEqual(safe ? undefined : { gap: 'needrestartOld', affects: ['updates'] });
+    }
+  });
+
+  it('reads, for a root login, only root’s own logs and those through the safe-read check, never an app’s', () => {
+    const asRoot = scan('root', { nginx: true, laravel: true, env: true });
+    const read = discoveryRead(
+      parseDiscovery(asRoot, []),
+      { ...parseLogin(asRoot), login: 'root' },
+      check([
+        [ACCESS, null],
+        [ERRORS, 'unsafeLogPath'],
+      ]),
+    );
+    const of = (id: string) => read.sources.find((source) => source.id === id);
+    expect(of(ACCESS)).toMatchObject({ root: true, available: true, reason: null });
+    expect(of(ERRORS)).toMatchObject({ root: false, available: false, reason: 'unsafeLogPath' });
+    // An app's logs sit in folders the app's user owns: a link there could point at /etc/shadow.
+    for (const path of [LARAVEL, '/var/www/shop/storage/logs/worker.log'])
+      expect(of(path), path).toMatchObject({ root: false, available: false, reason: 'unsafeLogPath' });
+  });
+
   it('has no gaps for a root login, and lists an app from the server-apps seam with its release', () => {
     const rootScan = scan('root');
     const app = {
@@ -181,5 +232,32 @@ describe('discovery', () => {
       parseDiscovery(rootScan, []),
     );
     expect(access.gaps).toEqual([]);
+  });
+
+  it('reads the monitor login’s read helper: what it lists is no gap, what it doesn’t needs sudo (WP 16.14)', () => {
+    const withHelper = framed([
+      frame('login', 'suite-monitor'),
+      frame('groups', 'suite-monitor adm systemd-journal'),
+      frame('tool', 'journalctl'),
+      frame('tool', 'docker'),
+      frame('tool', 'supervisorctl'),
+      frame('helper', 1),
+      frame('hsrc', '# managed header'),
+      frame('hsrc', `/var/log/php8.3-fpm.log\t/var/log/php8.3-fpm.log`),
+      frame('hsrc', 'bad\t/etc/shadow'),
+      frame('logf', '/var/log/php8.3-fpm.log', 1, 0),
+      frame('logf', '/var/log/mariadb/mariadb.log', 1, 0),
+    ]);
+    const login = parseLogin(withHelper);
+    expect(login.helper).toEqual({
+      sources: [{ id: '/var/log/php8.3-fpm.log', path: '/var/log/php8.3-fpm.log' }],
+    });
+    const access = accessRead(probe('none'), login, parseDiscovery(withHelper, []));
+    expect(access.helper).toEqual(login.helper);
+    const gaps = Object.fromEntries(access.gaps.map((gap) => [gap.gap, gap.affects]));
+    expect(gaps['sudo']).toEqual(['/var/log/mariadb/mariadb.log']);
+    expect(gaps['docker']).toBeUndefined();
+    expect(gaps['supervisor']).toBeUndefined();
+    expect(parseLogin(scan()).helper).toBeNull();
   });
 });

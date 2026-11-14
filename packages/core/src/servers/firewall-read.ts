@@ -14,8 +14,9 @@ import type { SshSession } from '@suite/ssh';
 
 import { shellQuote } from '#core/util/shell-quote';
 import { familyOf, parseSshConnection, sameFrom, type GuardClient, type IpFamily } from './addresses';
-import { unquote, type RootPrivilege } from './probe';
+import { unquote } from './probe';
 import { bashCommand, framedLines, newMarker } from './remote';
+import { MONITOR_READ, type RootReads } from './root-reads';
 
 // ufw as a Server has it, read-only (moved from deploy's firewall area, monitor applet design §7, WP 16.13): its
 // switch, IPv6 setting, default incoming policy and rule files, read as root from ufw's own files, and the rules in
@@ -28,7 +29,7 @@ import { bashCommand, framedLines, newMarker } from './remote';
 
 /** The read script's first line, so tests can tell it apart. */
 export const FIREWALL_READ_HEADER = '# firewall (read-only)';
-const RULES_MAX_BYTES = 1024 * 1024;
+export const RULES_MAX_BYTES = 1024 * 1024;
 const POLICIES: Record<string, ServerFirewall['defaultIncoming']> = {
   DROP: 'deny',
   ACCEPT: 'allow',
@@ -59,7 +60,7 @@ export interface FirewallRead {
 }
 
 /** The read-only script: values from ufw's files and the session's $SSH_CONNECTION, framed with `marker`. */
-export function firewallReadScript(marker: string, root: RootPrivilege): string {
+export function firewallReadScript(marker: string, root: RootReads): string {
   return [
     FIREWALL_READ_HEADER,
     `K=${shellQuote(marker)}`,
@@ -67,14 +68,19 @@ export function firewallReadScript(marker: string, root: RootPrivilege): string 
     `say() { local IFS=$'\\037'; printf '\\036%s\\037%s\\n' "$K" "$*"; }`,
     // One line of a value, cut on the server, with no control character that could frame a line of its own.
     `line() { head -c 512 | head -n 1 | tr -d '\\000-\\037\\177'; }`,
-    root === 'sudo' ? 'r() { sudo -n -- "$@"; }' : 'r() { "$@"; }',
+    root === 'sudo' ? 'r() { sudo -n -- "$@"; }' : root === 'root' ? 'r() { "$@"; }' : 'r() { return 1; }',
     `say ssh "$(printf '%s' "\${SSH_CONNECTION:-}" | line)"`,
     `say enabled "$(sed -n 's/^ENABLED=//p' /etc/ufw/ufw.conf 2>/dev/null | line)"`,
     `say ipv6 "$(sed -n 's/^IPV6=//p' /etc/default/ufw 2>/dev/null | line)"`,
     `say input "$(sed -n 's/^DEFAULT_INPUT_POLICY=//p' /etc/default/ufw 2>/dev/null | line)"`,
-    `for f in user.rules user6.rules; do if r test -f "/etc/ufw/$f"; then ` +
-      `say rules "$f" file "$(r head -c ${RULES_MAX_BYTES + 1} -- "/etc/ufw/$f" | base64 | tr -d '\\n')"; ` +
-      `else say rules "$f" absent; fi; done`,
+    // The monitor login's read helper prints ufw's two files as `rules <file> file <base64>` or `rules <file> absent`.
+    root === 'helper'
+      ? `while IFS=$'\\t' read -r k f w d; do [ "$k" = rules ] || continue; case "$f" in user.rules|user6.rules) ;; *) continue ;; esac; ` +
+        `if [ "$w" = file ]; then say rules "$f" file "$d"; else say rules "$f" absent; fi; ` +
+        `done < <(sudo -n -- ${shellQuote(MONITOR_READ.helper)} firewall </dev/null 2>/dev/null)`
+      : `for f in user.rules user6.rules; do if r test -f "/etc/ufw/$f"; then ` +
+        `say rules "$f" file "$(r head -c ${RULES_MAX_BYTES + 1} -- "/etc/ufw/$f" | base64 | tr -d '\\n')"; ` +
+        `else say rules "$f" absent; fi; done`,
     'true',
   ].join('\n');
 }
@@ -114,7 +120,7 @@ export function parseFirewallRead(output: string, marker: string): FirewallRead 
 /** Reads ufw over `session`: TOOL_FAILED (never the server's stderr) when the script fails. */
 export async function readFirewall(
   session: SshSession,
-  root: RootPrivilege,
+  root: RootReads,
   signal?: AbortSignal,
 ): Promise<FirewallRead> {
   const marker = newMarker();

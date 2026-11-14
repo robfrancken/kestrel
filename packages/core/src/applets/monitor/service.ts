@@ -28,7 +28,7 @@ import { evaluateRules, type RuleFacts } from './rules';
 import { createScanRunner } from './scans';
 import { createScheduler, type CheckKind, type CheckOutcome, type Scheduler } from './scheduler';
 import type { MonitorRemote } from './seams';
-import { openMonitorStore, removeMonitorServerDir, type ScansStore } from './store';
+import { openMonitorStore, removeMonitorServerDir, sweepMonitorServerDirs, type ScansStore } from './store';
 import type { VulnsService } from './vulns/service';
 import type { VulnsStore } from './vulns/store';
 import { serverView, type RuntimeStatus } from './views';
@@ -434,7 +434,10 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
         deps.logger.warn('Monitor upkeep failed', { serverId: rt.serverId, code: codeOf(error) });
       }
     }
-    if (sweep) store.monitorAlerts.pruneResolved(new Date(now - ALERTS_KEEP_MS).toISOString());
+    if (sweep) {
+      store.monitorAlerts.pruneResolved(new Date(now - ALERTS_KEEP_MS).toISOString());
+      sweepProjects();
+    }
   }
 
   const scheduler = createScheduler({
@@ -461,6 +464,17 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
       open(record.serverId);
       scheduler.add(record.serverId);
     }
+  // §4.12: removing a Server removes its folder, also when it went while no check ran.
+  sweepMonitorServerDirs(deps.dataDir, (serverId) => Boolean(store.servers.get(serverId)));
+  // A removed Project's scans go at start and with the hourly upkeep (security review of #834: retention).
+  function sweepProjects(): void {
+    try {
+      scans.sweepProjects((projectId) => Boolean(store.projects.get(projectId)));
+    } catch (error) {
+      deps.logger.warn('Removing a gone Project’s scans failed', { code: codeOf(error) });
+    }
+  }
+  sweepProjects();
 
   function setPrefs(serverId: string, change: (prefs: MonitorServerPrefs) => MonitorServerPrefs): void {
     store.monitorServers.setPrefs(serverId, change(row(serverId).prefs));

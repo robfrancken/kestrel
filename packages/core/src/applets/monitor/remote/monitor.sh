@@ -4,7 +4,9 @@
 # `\x1e<marker>\x1f<key>\x1f<field>…`, its control characters stripped and cut here, and checked again in the core.
 # Commands that can hang run under `timeout`, everything runs under `nice` (and `ionice` where present), and nothing
 # ever asks for a password: root's reads are `sudo -n -- <argv>`, each argv the core's own (its shapes checked there),
-# except a log read's offset, a whole number this script works out, and a container's `--since`.
+# except a log read's offset, a whole number this script works out, and a container's `--since`. A login with no sudo
+# of its own but the monitor login's read helper (Phase 2, WP 16.14; MON_HELPER set) runs `sudo -n -- <helper>
+# <subcommand>` instead, the helper's subcommand in place of each argv: the helper checks every argument again.
 #
 # A value read from the Server that goes back into a command (a unit from `list-units`, a path from nginx's files) is
 # checked here against the same pattern the core uses, passed after `--`, and never as part of a word.
@@ -43,6 +45,11 @@ as_root() {
     return 1
   fi
 }
+# root_read <argv…>: one of root's reads. With the read helper, the core passes the helper's subcommand and its
+# arguments in place of the argv.
+MON_HELPER=${MON_HELPER-}
+root_read() { if [ -n "$MON_HELPER" ]; then t sudo -n -- "$MON_HELPER" "$@"; else as_root "$@"; fi; }
+ID_RE='^[A-Za-z0-9:._/@+-]{1,256}$'
 
 # The same patterns as the core's (remote/values.ts), and a pin's (the contract's MONITOR_UNIT_PATTERN).
 PIN_RE='^[A-Za-z0-9:_.\\@][A-Za-z0-9:_.\\@-]{0,239}\.(service|timer|socket|target|mount|path)$'
@@ -70,7 +77,18 @@ mon_access() {
     if has "$c"; then say tool "$c"; fi
   done
   if has dnf; then say dnf.version "$(t dnf --version 2>/dev/null </dev/null | one)"; fi
+  # needrestart's version: one too old to run safely (CVE-2024-48990) isn't run (remote/needrestart.ts).
+  if has needrestart; then
+    say needrestart.version "$(dpkg-query -W -f '${Version}' needrestart 2>/dev/null </dev/null | one)"
+  fi
   say hardlinks "$(head -c 4 /proc/sys/fs/protected_hardlinks 2>/dev/null | tr -cd 0-9)"
+  # The monitor login's read helper, when sudo lets this login run it without a password (`sudo -n -l <command>` says
+  # so, prompting for nothing), and the root-only logs its sources file (root's, 0644) lists.
+  if [ -n "${MON_HELPER_AT-}" ] && [ -x "$MON_HELPER_AT" ] && has sudo &&
+    t sudo -n -l -- "$MON_HELPER_AT" </dev/null >/dev/null 2>&1; then
+    say helper 1
+    if [ -r "$MON_HELPER_SOURCES" ]; then head -c 65536 -- "$MON_HELPER_SOURCES" | lines hsrc 2048 128; fi
+  fi
 }
 
 # ── Health ───────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -132,10 +150,10 @@ mon_services() {
   fi
   t systemctl list-timers --all --plain --no-legend --no-pager 2>/dev/null </dev/null | lines timer 512 300
   if [ "${#MON_SUPERVISOR[@]}" -gt 0 ]; then
-    as_root "${MON_SUPERVISOR[@]}" 2>&1 </dev/null | lines sup 512 300
+    root_read "${MON_SUPERVISOR[@]}" 2>&1 </dev/null | lines sup 512 300
   fi
   if [ "${#MON_DOCKER[@]}" -gt 0 ]; then
-    as_root "${MON_DOCKER[@]}" 2>/dev/null </dev/null | lines docker 1024 200
+    root_read "${MON_DOCKER[@]}" 2>/dev/null </dev/null | lines docker 1024 200
   fi
 }
 
@@ -164,11 +182,13 @@ mon_journal() {
 }
 
 # A window's whole lines: everything up to its last newline, and a last line over MON_CUT bytes, cut, though it has
-# none. The bytes it consumed go to stderr as `!<n>!`, a mark base64 never makes.
-MON_WINDOW='NR > 1 { print prev; used += length(prev) + 1 }
+# none. The bytes it consumed go to stderr as `!<n>!`, a mark base64 never makes. With `drop`, the window starts inside
+# a line (a first read's backfill, a skip): that piece is consumed but never sent, as the .env mask matches only whole
+# values (security review; the shared reader's LOGS_SKIP does the same).
+MON_WINDOW='NR > 1 { if (!(drop && NR == 2)) print prev; used += length(prev) + 1 }
 { prev = $0 }
 END {
-  if (prev != "" && length(prev) >= cut) { print prev; used += length(prev) }
+  if (prev != "" && length(prev) >= cut && !(drop && NR == 1)) { print prev; used += length(prev) }
   printf "!%d!", used > "/dev/stderr"
 }'
 
@@ -176,14 +196,22 @@ mask() {
   if [ -n "$1" ] && [ -f "$1" ] && [ -r "$1" ]; then awk -v env="$1" "$MON_MASK_PROGRAM"; else cat; fi
 }
 
-# read_from <root> <path> <byte>: the file from that byte (1-based), as root or as the login.
+# read_from <root> <path> <byte> <id> <inode> <bytes>: at most <bytes> of the file from <byte> (1-based), as the login,
+# as root, or through the read helper by the source's id and the file's inode (it finds the file, or its .1).
 read_from() {
-  if [ "$1" = 1 ]; then as_root tail -c "+$3" -- "$2" 2>/dev/null </dev/null; else tail -c "+$3" -- "$2" 2>/dev/null; fi
+  if [ "$1" != 1 ]; then
+    tail -c "+$3" -- "$2" 2>/dev/null | head -c "$6"
+  elif [ -n "$MON_HELPER" ]; then
+    root_read log "$4" "$5" $(($3 - 1)) "$6" 2>/dev/null </dev/null
+  else
+    as_root tail -c "+$3" -- "$2" 2>/dev/null </dev/null | head -c "$6"
+  fi
 }
 
 LEFT=0
-# window <id> <path> <inode> <start> <size> <max> <env> <root>: the bytes from <start>, at most <max> and what is left
-# of the budget, cut to whole lines, masked with the app's .env, as base64.
+# window <id> <path> <inode> <start> <size> <max> <env> <root> [drop]: the bytes from <start>, at most <max> and what is
+# left of the budget, cut to whole lines (the first dropped with `drop`: it starts inside a line), masked with the
+# app's .env, as base64.
 window() {
   local n=$(($5 - $4)) out used b64
   [ "$n" -le "$6" ] || n=$6
@@ -192,8 +220,8 @@ window() {
     say chunk "$1" "$3" "$4" 0 ""
     return 0
   fi
-  out=$({ read_from "$8" "$2" $(($4 + 1)) | head -c "$n" | { cat; echo; } |
-    awk -v cut="$MON_CUT" "$MON_WINDOW" 2>&3 | mask "$7" | base64 -w0; } 3>&1)
+  out=$({ read_from "$8" "$2" $(($4 + 1)) "$1" "$3" "$n" | { cat; echo; } |
+    awk -v cut="$MON_CUT" -v drop="${9:-0}" "$MON_WINDOW" 2>&3 | mask "$7" | base64 -w0; } 3>&1)
   case "$out" in
     *!*!*)
       used=${out#*!}
@@ -211,10 +239,29 @@ window() {
 }
 
 # The shared safe-read check (servers/logs): who may write each folder down to each of MON_CHECK's files, their type
-# and links, and whether the kernel protects hard links. ROOT_OK when root's reads can run.
+# and links, and whether the kernel protects hard links. ROOT_OK when root's reads can run. Through the read helper,
+# MON_CHECK is its `stat` of the sources' ids, which runs the same check as root: each line says the file's (0) or
+# its .1's (1) inode and size, or why not (missing, refused, unlisted); ROOT_STAT takes the inodes and sizes by path.
 ROOT_OK=0
+declare -A ROOT_STAT HPATH
 root_check() {
-  local name
+  local name id which inode size
+  if [ -n "$MON_HELPER" ]; then
+    ROOT_OK=1
+    say root 1
+    say via helper
+    [ "${#MON_CHECK[@]}" -gt 0 ] || return 0
+    while IFS=$'\t' read -r id which inode size; do
+      [[ $id =~ $ID_RE ]] || continue
+      say hstat "$id" "$which" "$inode" "$size"
+      [[ $which =~ ^[01]$ && $inode =~ ^[0-9]{1,20}$ && $size =~ ^[0-9]{1,15}$ ]] || continue
+      name=${HPATH[$id]-}
+      [ -n "$name" ] || continue
+      [ "$which" = 0 ] || name=$name.1
+      ROOT_STAT[$name]="$inode $size"
+    done < <(root_read "${MON_CHECK[@]}" 2>/dev/null </dev/null | head -c 65536)
+    return 0
+  fi
   if as_root true; then
     ROOT_OK=1
     say root 1
@@ -230,20 +277,29 @@ root_check() {
 
 # The check alone, for discovery's root sources (whether this login has passwordless root is found here), and
 # Docker's containers when root can list them.
+# A login with sudo of its own (or root) reads as root directly; else the read helper, when the core passed it, takes
+# its `stat` of the listed sources (MON_HCHECK) and its `docker-ps`.
 mon_check() {
-  if [ "$(id -u)" != 0 ] && has sudo && t sudo -n true </dev/null >/dev/null 2>&1; then MON_SUDO=1; fi
+  if [ "$(id -u)" = 0 ] || { has sudo && t sudo -n true </dev/null >/dev/null 2>&1; }; then
+    MON_SUDO=1
+    MON_HELPER=
+  fi
+  if [ -n "$MON_HELPER" ]; then
+    MON_CHECK=(${MON_HCHECK[@]+"${MON_HCHECK[@]}"})
+    MON_DOCKER=(docker-ps)
+  fi
   root_check
   if [ "$ROOT_OK" = 1 ] && [ "${#MON_DOCKER[@]}" -gt 0 ] && has docker; then
-    as_root "${MON_DOCKER[@]}" 2>/dev/null </dev/null | lines docker 1024 200
+    root_read "${MON_DOCKER[@]}" 2>/dev/null </dev/null | lines docker 1024 200
   fi
 }
 
-declare -A ROOT_STAT
 mon_files() {
   LEFT=$MON_BUDGET
   local ino size name i
+  for i in "${!MON_F_ID[@]}"; do HPATH[${MON_F_ID[$i]}]=${MON_F_PATH[$i]}; done
   if [ "${#MON_CHECK[@]}" -gt 0 ]; then root_check; fi
-  if [ "$ROOT_OK" = 1 ] && [ "${#MON_INODES[@]}" -gt 0 ]; then
+  if [ "$ROOT_OK" = 1 ] && [ -z "$MON_HELPER" ] && [ "${#MON_INODES[@]}" -gt 0 ]; then
     while read -r ino size name; do
       [[ $ino =~ ^[0-9]{1,20}$ && $size =~ ^[0-9]{1,15}$ ]] && ROOT_STAT[$name]="$ino $size"
     done < <(as_root "${MON_INODES[@]}" 2>/dev/null </dev/null | head -c 65536)
@@ -259,7 +315,7 @@ stat_of() {
 # source_file <index>: one file source, from its offset, through a rotation or a truncation, within the budget.
 source_file() {
   local id=${MON_F_ID[$1]} path=${MON_F_PATH[$1]} root=${MON_F_ROOT[$1]} off=${MON_F_OFF[$1]} ino=${MON_F_INO[$1]}
-  local max=${MON_F_MAX[$1]} env=${MON_F_ENV[$1]} st st1 cur size behind
+  local max=${MON_F_MAX[$1]} env=${MON_F_ENV[$1]} st st1 cur size behind drop=0
   if [ "$root" = 1 ] && [ "$ROOT_OK" != 1 ]; then return 0; fi
   st=$(stat_of "$root" "$path")
   if [ -z "$st" ]; then
@@ -270,8 +326,9 @@ source_file() {
   size=${st#* }
   say fstat "$id" "$cur" "$size"
   if [ "${MON_F_NEW[$1]}" = 1 ]; then
-    # A first read is a backfill of the file's last MON_JUMP bytes.
+    # A first read is a backfill of the file's last MON_JUMP bytes, from inside a line when it starts past 0.
     off=$((size > MON_JUMP ? size - MON_JUMP : 0))
+    [ "$off" -eq 0 ] || drop=1
   elif [ -n "$ino" ] && [ "$ino" != "$cur" ]; then
     # Rotated: the rest of <path>.1 first when it is the file read so far, then the new file from its start.
     st1=$(stat_of "$root" "$path.1")
@@ -289,15 +346,19 @@ source_file() {
   if [ "$behind" -gt "$MON_BEHIND" ]; then
     say skip "$id" $((behind - MON_JUMP))
     off=$((size - MON_JUMP))
+    drop=1
   fi
-  window "$id" "$path" "$cur" "$off" "$size" "$max" "$env" "$root"
+  window "$id" "$path" "$cur" "$off" "$size" "$max" "$env" "$root" "$drop"
 }
 
 mon_docker_logs() {
   local i
   for i in "${!MON_D_ID[@]}"; do
-    as_root docker logs --timestamps --since "${MON_D_SINCE[$i]}" --tail 2000 -- "${MON_D_NAME[$i]}" 2>&1 </dev/null |
-      lines "dline$US${MON_D_ID[$i]}" 65536 2000
+    if [ -n "$MON_HELPER" ]; then
+      root_read docker-logs "${MON_D_NAME[$i]}" "${MON_D_SINCE[$i]}" 2000 2>&1 </dev/null
+    else
+      as_root docker logs --timestamps --since "${MON_D_SINCE[$i]}" --tail 2000 -- "${MON_D_NAME[$i]}" 2>&1 </dev/null
+    fi | lines "dline$US${MON_D_ID[$i]}" 65536 2000
   done
 }
 
@@ -325,9 +386,9 @@ mon_apt() {
   say kernel "$(uname -r | one)"
   if [ -e /var/run/reboot-required ]; then say reboot 1; fi
   if [ -r /var/run/reboot-required.pkgs ]; then head -n 64 /var/run/reboot-required.pkgs | lines rpkg 256 64; fi
-  if has needrestart; then
+  if [ "${MON_NR:-0}" = 1 ] && has needrestart; then
     if [ "${#MON_NEEDRESTART[@]}" -gt 0 ]; then
-      as_root "${MON_NEEDRESTART[@]}" 2>/dev/null </dev/null | lines nr 512 300
+      root_read "${MON_NEEDRESTART[@]}" 2>/dev/null </dev/null | lines nr 512 300
     else
       t needrestart -b 2>/dev/null </dev/null | lines nr 512 300
     fi
@@ -337,7 +398,7 @@ mon_apt() {
   f=/var/log/unattended-upgrades/unattended-upgrades.log
   if [ -r "$f" ]; then tail -n 200 -- "$f" | lines uulog 1024 200; fi
   if [ "${#MON_LIVEPATCH[@]}" -gt 0 ] && has canonical-livepatch; then
-    as_root "${MON_LIVEPATCH[@]}" 2>/dev/null </dev/null | lines lp 65536 400
+    root_read "${MON_LIVEPATCH[@]}" 2>/dev/null </dev/null | lines lp 65536 400
   fi
 }
 
@@ -469,26 +530,68 @@ mon_discover() {
 
 REQ_RE='^requirements[A-Za-z0-9._-]{0,64}\.txt$'
 
+# root_safe <file>: whether a root login may read the file. As root, a link anyone else planted in its folders would
+# be followed (security review of #834), so only a file no one but root can have put there is read: every folder from
+# / down to it root's and written by root alone, the file a regular one with one link, and the kernel protecting hard
+# links (the shared safe-read check's rule, servers/logs, for a file outside /var/log). Any other login reads as itself.
+root_safe() {
+  [ "$(id -u)" = 0 ] || return 0
+  [ "$(head -c 4 /proc/sys/fs/protected_hardlinks 2>/dev/null | tr -cd 0-9)" = 1 ] || return 1
+  local d=${1%/*} s
+  while :; do
+    s=$(stat -c '%U %a %F' -- "${d:-/}" 2>/dev/null) || return 1
+    [[ $s =~ ^root\ ([0-7]{3,4})\ directory$ ]] || return 1
+    (( (8#${BASH_REMATCH[1]} & 8#022) == 0 )) || return 1
+    [ -n "$d" ] || break
+    d=${d%/*}
+  done
+  s=$(stat -c '%h %F' -- "$1" 2>/dev/null) || return 1
+  [[ $s =~ ^1\ regular(\ empty)?\ file$ ]]
+}
+
 # lock_state <app index> <folder> <file>: `lock <index> <file> <state> <size>`, or nothing when it isn't there.
 lock_state() {
   local p="$2/$3"
   [ -e "$p" ] || [ -L "$p" ] || return 0
-  if [ -L "$p" ] || [ ! -f "$p" ] || [ ! -r "$p" ]; then
+  if [ -L "$p" ] || [ ! -f "$p" ] || [ ! -r "$p" ] || ! root_safe "$p"; then
     say lock "$1" "$3" unreadable 0
     return 0
   fi
   say lock "$1" "$3" ok "$(stat -c %s -- "$p" 2>/dev/null | one 32)"
 }
 
+# The installed version's sources in `apt-cache policy <packages>`: each package's name, its `***` line and the
+# sources under it, nothing else, so thousands of packages stay small.
+MON_POLICY_AWK='/^[^ \t].*:$/ { print; inst = 0; next }
+/^ \*\*\* / { print; inst = 1; next }
+/^     [^ ]/ { inst = 0; next }
+inst && /^      +-?[0-9]+ / { print }'
+
 mon_inventory() {
   case "$MON_PKG" in
     dpkg)
-      t dpkg-query -W -f '${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\t${db:Status-Abbrev}\n' \
-        2>/dev/null </dev/null | lines pkg 1024 50000
-      say pkg.exit "${PIPESTATUS[0]}"
+      local out code b st names=()
+      local -A seen=()
+      out=$(t dpkg-query -W -f '${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\t${db:Status-Abbrev}\n' \
+        2>/dev/null </dev/null)
+      code=$?
+      printf '%s\n' "$out" | lines pkg 1024 50000
+      say pkg.exit "$code"
+      # Where each installed version came from: the core sends only the official archives' packages (§4.15).
+      while IFS=$'\t' read -r b _ _ _ st; do
+        b=${b%%:*}
+        if [[ $st == ii* && $b =~ ^[a-z0-9][a-z0-9.+-]{0,99}$ && -z ${seen[$b]-} ]]; then
+          seen[$b]=1
+          names+=("$b")
+        fi
+      done <<<"$out"
+      if [ "${#names[@]}" -gt 0 ] && has apt-cache; then
+        t apt-cache policy 2>/dev/null </dev/null | head -n 20000 | awk "$MON_REL_AWK" | lines rel 1100 5000
+        t apt-cache policy "${names[@]}" 2>/dev/null </dev/null | awk "$MON_POLICY_AWK" | lines pol 600 200000
+      fi
       ;;
     rpm)
-      t rpm -qa --qf '%{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\t%{SOURCERPM}\n' 2>/dev/null </dev/null |
+      t rpm -qa --qf '%{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\t%{SOURCERPM}\t%{VENDOR}\n' 2>/dev/null </dev/null |
         lines pkg 1024 50000
       say pkg.exit "${PIPESTATUS[0]}"
       ;;
@@ -511,7 +614,7 @@ mon_inventory() {
 # One lockfile, at most MON_MAX bytes and one more (so a file that grew past the cap shows), streamed as base64.
 mon_lockfile() {
   plain_path "$MON_FILE" || return 0
-  if [ -L "$MON_FILE" ] || [ ! -f "$MON_FILE" ] || [ ! -r "$MON_FILE" ]; then
+  if [ -L "$MON_FILE" ] || [ ! -f "$MON_FILE" ] || [ ! -r "$MON_FILE" ] || ! root_safe "$MON_FILE"; then
     say lockdata unreadable
     return 0
   fi

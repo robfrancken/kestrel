@@ -31,7 +31,9 @@ const BY_NAME: Readonly<Record<string, MonitorLogLevel>> = {
 
 /** A level's name as a log writes it (`WARNING`, `crit`, `Note`, `DEBUG2`), or `fallback`. */
 export function levelByName(name: string, fallback: MonitorLogLevel = 1): MonitorLogLevel {
-  return BY_NAME[name.toLowerCase().replace(/\d$/, '')] ?? fallback;
+  const key = name.toLowerCase().replace(/\d$/, '');
+  // Own keys only: `level=constructor` in a log line would read Object's own constructor (security review).
+  return Object.hasOwn(BY_NAME, key) ? (BY_NAME[key] ?? fallback) : fallback;
 }
 
 /** A syslog priority, 0 (emerg) to 7 (debug). */

@@ -12,7 +12,9 @@ import { CURSOR_PATTERN } from './values';
 // after their cursor, split by unit into each unit's source; Docker's lines. A file is consumed to its last newline
 // (monitor.sh says how many bytes), so the next cycle starts on a whole line; the rest of a rotated file's `.1` comes
 // first in its chunk. Root's files pass the shared safe-read check (servers/logs) in this same read; one that fails it
-// has its bytes dropped and is reported unavailable. Every source read gets a chunk, empty or not, so its cursor moves.
+// has its bytes dropped and is reported unavailable. Through the monitor login's read helper, the helper runs that check
+// itself (its `stat`), and a file its sources file doesn't list needs sudo. Every source read gets a chunk, empty or
+// not, so its cursor moves.
 
 export interface ChunksRead {
   chunks: LogChunk[];
@@ -38,17 +40,51 @@ export function rootVerdicts(
   return verdicts;
 }
 
-function files(framed: Framed, output: string, marker: string, planned: readonly PlannedFile[]): ChunksRead {
+/**
+ * The read helper's verdicts on root's files (its `stat`: `<id> 0|1 <inode> <size>`, or `missing`, `refused`,
+ * `unlisted`), by path and `.1` as rootVerdicts gives them; a file it didn't answer for needs sudo.
+ */
+export function helperVerdicts(
+  framed: Framed,
+  files: readonly { id: string; path: string }[],
+): Map<string, RootVerdict> {
+  const paths = new Map(files.map((file) => [file.id, file.path]));
+  const verdicts = new Map<string, RootVerdict>();
+  const said: Record<string, [suffix: string, verdict: RootVerdict]> = {
+    '0': ['', null],
+    '1': ['.1', null],
+    missing: ['', 'missing'],
+    refused: ['', 'unsafeLogPath'],
+    unlisted: ['', 'sudoRequired'],
+  };
+  for (const [id = '', which = ''] of framed.rows('hstat')) {
+    const path = paths.get(id);
+    const verdict = Object.hasOwn(said, which) ? said[which] : undefined;
+    if (path !== undefined && verdict !== undefined) verdicts.set(`${path}${verdict[0]}`, verdict[1]);
+  }
+  for (const file of files) if (!verdicts.has(file.path)) verdicts.set(file.path, 'sudoRequired');
+  return verdicts;
+}
+
+function files(
+  framed: Framed,
+  output: string,
+  marker: string,
+  planned: readonly PlannedFile[],
+  helper: boolean,
+): ChunksRead {
   const read: ChunksRead = { chunks: [], unavailable: [] };
   const rooted = planned.filter((file) => file.root);
   const checked = framed.has('root');
-  const verdicts = checked
-    ? rootVerdicts(
-        output,
-        marker,
-        rooted.map((file) => file.path),
-      )
-    : new Map<string, RootVerdict>();
+  const verdicts = !checked
+    ? new Map<string, RootVerdict>()
+    : helper
+      ? helperVerdicts(framed, rooted)
+      : rootVerdicts(
+          output,
+          marker,
+          rooted.map((file) => file.path),
+        );
   const stats = new Map(framed.rows('fstat').map(([id = '', inode = '']) => [id, inode]));
   const skips = new Map(framed.rows('skip').map(([id = '', bytes = '']) => [id, count(bytes) ?? 0]));
   const gone = new Set(framed.rows('gone').map(([id = '']) => id));
@@ -179,10 +215,10 @@ export function parseChunks(
   output: string,
   marker: string,
   plan: CyclePlan,
-  options: { serverSeconds: number; root: boolean },
+  options: { serverSeconds: number; root: boolean; helper: boolean },
 ): ChunksRead {
   const planned = options.root ? plan.files : plan.files.filter((file) => !file.root);
-  const read = files(framed, output, marker, planned);
+  const read = files(framed, output, marker, planned, options.helper);
   return {
     chunks: [
       ...read.chunks,
@@ -191,6 +227,7 @@ export function parseChunks(
     ],
     unavailable: [
       ...plan.refused.map((sourceId) => ({ sourceId, reason: 'unusualPath' as const })),
+      ...plan.unsafe.map((sourceId) => ({ sourceId, reason: 'unsafeLogPath' as const })),
       ...(options.root
         ? []
         : plan.files

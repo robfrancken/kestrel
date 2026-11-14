@@ -2,6 +2,7 @@ import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 
 import { isRecord } from '#core/importers/common';
+import { splitLines } from '#core/util/lines';
 import type { FoundPackage } from './types';
 
 // Monitor applet design §4.6 steps 1 and 2 (WP 16.10): the front-end lockfiles, ecosystem `npm`. package-lock.json's
@@ -143,7 +144,8 @@ function pnpmDev(lock: z.infer<typeof Pnpm>): (key: string) => boolean {
     if (reached.has(key)) continue;
     reached.add(key);
     const snapshot = Object.hasOwn(snapshots, key) ? snapshots[key] : undefined;
-    queue.push(...refs(snapshot, ['dependencies', 'optionalDependencies']));
+    // One at a time: a spread of a huge list would throw RangeError (security review).
+    for (const ref of refs(snapshot, ['dependencies', 'optionalDependencies'])) queue.push(ref);
   }
   const prod = new Set([...reached].map(withoutPeers));
   return (key) => !prod.has(key);
@@ -187,7 +189,7 @@ function parseYarnV1(text: string): FoundPackage[] {
     if (name !== null && version !== null) found.push(npm(name, version, false, !fromRegistry(resolved)));
     name = version = resolved = null;
   };
-  for (const line of text.split('\n')) {
+  for (const line of splitLines(text)) {
     if (line.startsWith('#') || line.trim() === '') continue;
     if (!/^\s/.test(line)) {
       flush();

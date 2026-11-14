@@ -40,6 +40,7 @@ describe('the vulnerability service', () => {
   let asked: MonitorPackage[][];
   let fetched: string[];
   let runs: OsvFeed[];
+  let pruned: boolean[];
   let failWith: Error | null;
   let team: MonitorProjectIgnore[];
   let service: VulnsService;
@@ -56,7 +57,14 @@ describe('the vulnerability service', () => {
       return Promise.resolve(recorded(id));
     },
   };
-  const dumps: Dumps = { ensure: () => Promise.resolve(), records: () => Promise.resolve([] as OsvRecord[]) };
+  const dumps: Dumps = {
+    ensure: () => Promise.resolve(),
+    records: () => Promise.resolve([] as OsvRecord[]),
+    prune: (offline) => {
+      pruned.push(offline);
+      return Promise.resolve();
+    },
+  };
   const store = (id: string) => {
     let found = stores.get(id);
     if (!found) {
@@ -87,6 +95,7 @@ describe('the vulnerability service', () => {
     asked = [];
     fetched = [];
     runs = [];
+    pruned = [];
     failWith = null;
     team = [];
     service = createVulnsService({
@@ -141,6 +150,8 @@ describe('the vulnerability service', () => {
     });
     expect(asked).toEqual([]);
     expect(runs).toEqual([]);
+    // Off, every scan clears the offline dumps away (security review of #834: retention).
+    expect(pruned).toEqual([false]);
   });
 
   it('asks about public packages only, under the feed’s rule, and finds each vulnerability once', async () => {
@@ -169,6 +180,29 @@ describe('the vulnerability service', () => {
     await service.match({ serverId: SERVER }, [scanned(GUZZLE, 'backend', COMPOSER_FILE)], {}, signal);
     await service.match({ serverId: LONE }, [scanned(OPENSSL)], facts, signal);
     expect(asked).toEqual([[GUZZLE], [GUZZLE, OPENSSL]]);
+  });
+
+  it('lets a key no target needs any more age out, and never sends one again once it is private', async () => {
+    const HOUR = 3_600_000;
+    await service.match({ serverId: SERVER }, [scanned(GUZZLE, 'backend', COMPOSER_FILE)], {}, signal);
+    now += 25 * HOUR;
+    // Guzzle goes along to cover OpenSSL, without its stamp renewed.
+    await service.match({ serverId: LONE }, [scanned(OPENSSL)], facts, signal);
+    now += 24 * HOUR;
+    await service.match({ serverId: LONE }, [scanned(OPENSSL)], facts, signal);
+    expect(asked).toEqual([[GUZZLE], [GUZZLE, OPENSSL], [OPENSSL]]);
+
+    asked.length = 0;
+    await service.match({ serverId: SERVER }, [scanned(GUZZLE, 'backend', COMPOSER_FILE)], {}, signal);
+    await service.match(
+      { serverId: SERVER },
+      [{ ...scanned(GUZZLE, 'backend', COMPOSER_FILE), private: true }],
+      {},
+      signal,
+    );
+    now += 25 * HOUR;
+    await service.match({ serverId: LONE }, [scanned(OPENSSL)], facts, signal);
+    expect(asked).toEqual([[GUZZLE, OPENSSL], [OPENSSL]]);
   });
 
   it('matches a scan’s inventory with the target’s facts, and marks its packages checked', async () => {

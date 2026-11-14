@@ -9,11 +9,11 @@ import { unreadLockfile } from '../inventory/parse';
 import { INVENTORY_FILE_MAX_BYTES, type InventoryFile } from '../inventory/types';
 import type { InventoryRead, MonitorRemote } from '../seams';
 import { accessRead, parseLogin } from './access';
-import { discoveryRead, parseDiscovery, type RootCheck } from './discover';
+import { discoveryRead, parseDiscovery, readsAsRoot, type RootCheck } from './discover';
 import { Framed } from './frame';
 import { parseHealth } from './health';
 import { appName, parseLockfileList, parseLockfileRead, parseOsPackages } from './inventory';
-import { parseChunks, rootVerdicts } from './logs';
+import { helperVerdicts, parseChunks, rootVerdicts } from './logs';
 import { planCycle } from './plan';
 import {
   checkScript,
@@ -24,8 +24,9 @@ import {
   lockfileScript,
   updatesScript,
 } from './script';
+import { rootReads } from './values';
 import { parseServices } from './services';
-import type { Discovery, LoginRead } from './types';
+import type { Discovery, LoginRead, ReadHelper } from './types';
 import { parseUpdates } from './updates';
 
 // The remote reads (monitor applet design §4.4, §7 "MonitorRemote"; WP 16.3), as the service consumes them
@@ -70,23 +71,33 @@ async function scan(
   return { discovery: parseDiscovery(framed, apps), login: parseLogin(framed) };
 }
 
+/** The check; through the read helper (`via helper`), its verdicts on the sources its file lists, by their ids. */
 async function rootCheck(
   session: SshSession,
   paths: readonly string[],
+  helper: ReadHelper | null,
   signal?: AbortSignal,
 ): Promise<RootCheck> {
   const marker = newMarker();
   const output = await runRead(
     session,
-    checkScript(marker, paths),
+    checkScript(marker, paths, helper),
     { name: 'check', timeoutMs: SCAN_TIMEOUT_MS, maxOutputBytes: CHECK_OUTPUT_MAX },
     signal,
   );
   const framed = new Framed(output, marker);
   const root = framed.value('root') === '1';
+  const ids = new Map(helper?.sources.map((source) => [source.path, source.id]) ?? []);
   return {
     root,
-    verdicts: root ? rootVerdicts(output, marker, paths) : new Map(),
+    verdicts: !root
+      ? new Map()
+      : framed.value('via') === 'helper'
+        ? helperVerdicts(
+            framed,
+            paths.map((path) => ({ id: ids.get(path) ?? path, path })),
+          )
+        : rootVerdicts(output, marker, paths),
     containers: framed.lines('docker').map((line) => line.split('\t')[0] ?? ''),
   };
 }
@@ -101,7 +112,7 @@ export function createMonitorRemote(): MonitorRemote {
 
     async cycle(input, signal) {
       const { session, access, budgetBytes, pinned } = input;
-      const plan = planCycle(input.sources);
+      const plan = planCycle(input.sources, access.privilege === 'root');
       const marker = newMarker();
       const output = await runRead(
         session,
@@ -115,9 +126,11 @@ export function createMonitorRemote(): MonitorRemote {
       );
       const framed = new Framed(output, marker);
       const health = parseHealth(framed);
+      const mode = rootReads(access);
       const read = parseChunks(framed, output, marker, plan, {
         serverSeconds: Math.floor(health.serverTime / 1000),
-        root: access.privilege === 'root' || access.privilege === 'sudo',
+        root: mode !== null,
+        helper: mode === 'helper',
       });
       return {
         health,
@@ -131,7 +144,7 @@ export function createMonitorRemote(): MonitorRemote {
       const marker = newMarker();
       const output = await runRead(
         session,
-        updatesScript(marker, family, access.privilege),
+        updatesScript(marker, family, rootReads(access), access.tools.needrestart),
         { name: 'check', timeoutMs: UPDATES_TIMEOUT_MS, maxOutputBytes: UPDATES_OUTPUT_MAX },
         signal,
       );
@@ -173,10 +186,11 @@ export function createMonitorRemote(): MonitorRemote {
 
     async discover(session, apps, signal) {
       const { discovery, login } = await scan(session, apps, signal);
+      const rootLogin = login.login === 'root';
       const candidates = discovery.files
-        .filter((file) => file.exists && !file.readable && file.rootReadable)
+        .filter((file) => readsAsRoot(file, rootLogin))
         .map((file) => file.path);
-      return discoveryRead(discovery, login, await rootCheck(session, candidates, signal));
+      return discoveryRead(discovery, login, await rootCheck(session, candidates, login.helper, signal));
     },
   };
 }

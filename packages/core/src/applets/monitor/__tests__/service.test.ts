@@ -712,6 +712,12 @@ describe('the monitor service', () => {
             { kind: 'project', projectId, file: 'package-lock.json', dev: false },
           ],
         ]);
+        // A removed Project's scans go with the hourly upkeep (security review of #834: retention).
+        const scansDir = path.join(dataDir, 'monitor-projects', projectId);
+        expect(existsSync(scansDir)).toBe(true);
+        store.projects.remove(projectId);
+        await vi.advanceTimersByTimeAsync(2 * 3_600_000);
+        expect(existsSync(scansDir)).toBe(false);
       } finally {
         rmSync(root, { recursive: true, force: true });
       }

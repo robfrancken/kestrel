@@ -88,6 +88,8 @@ function needrestart(lines: string[]): { checked: boolean; reboot: boolean; serv
 function apt(framed: Framed): UpdatesRead {
   const offset = offsetOf(framed);
   const pending: UpdatesRead['pending'] = [];
+  /** The names listed: each package once (monitor.db keys pending updates by name). */
+  const named = new Set<string>();
   let removals = 0;
   let phasing = false;
   let kernelPending: string | null = null;
@@ -98,9 +100,12 @@ function apt(framed: Framed): UpdatesRead {
     }
     if (phasing) {
       if (/^\s/.test(line)) {
+        // A Set and the cap: a hostile server's list can't make this quadratic (security review).
         for (const name of line.trim().split(/\s+/))
-          if (DPKG_PACKAGE_PATTERN.test(name) && !pending.some((p) => p.name === name))
+          if (pending.length < MONITOR_PENDING_MAX && DPKG_PACKAGE_PATTERN.test(name) && !named.has(name)) {
+            named.add(name);
             pending.push({ name, from: '', to: '', security: false, origin: '', phased: true });
+          }
         continue;
       }
       phasing = false;
@@ -112,7 +117,8 @@ function apt(framed: Framed): UpdatesRead {
     const from = found.from ?? '';
     if (!DPKG_PACKAGE_PATTERN.test(name) || !isDpkgVersion(to) || (from !== '' && !isDpkgVersion(from)))
       continue;
-    if (pending.length >= MONITOR_PENDING_MAX) continue;
+    if (pending.length >= MONITOR_PENDING_MAX || named.has(name)) continue;
+    named.add(name);
     pending.push({
       name,
       from,
@@ -208,13 +214,16 @@ function dnf(framed: Framed): UpdatesRead {
     if (package_) security.add(package_.name);
   }
   const pending: UpdatesRead['pending'] = [];
+  const named = new Set<string>();
   let kernelPending: string | null = null;
   for (const line of unwrapped(framed.lines('dnf'))) {
     if (/^Obsoleting Packages/.test(line)) break;
     const [nameArch = '', evr = '', repo = ''] = line.trim().split(/\s+/);
     const name = nameArch.replace(/\.[a-z0-9_]{1,16}$/, '');
     if (name === nameArch || !RPM_PACKAGE_PATTERN.test(name) || !isRpmVersion(evr)) continue;
-    if (pending.length >= MONITOR_PENDING_MAX) continue;
+    // A multilib server lists `glibc.i686` and `glibc.x86_64`: one package by name (review: monitor.db keys by name).
+    if (pending.length >= MONITOR_PENDING_MAX || named.has(name)) continue;
+    named.add(name);
     pending.push({
       name,
       from: '',

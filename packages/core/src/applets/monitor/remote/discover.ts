@@ -2,6 +2,7 @@ import { MONITOR_LOG_SOURCES_MAX, type MonitorLogKind, type MonitorLogSourceReas
 
 import { unquote } from '#core/servers/probe';
 import type { ServerApp } from '#core/servers/server-apps';
+import { withoutHashComment } from '#core/util/lines';
 import type { DiscoveryRead } from '../seams';
 import type { Framed } from './frame';
 import { KERNEL_LOCATOR } from './plan';
@@ -39,7 +40,7 @@ export interface ServerBlock {
 function walkNginx(text: string, visit: (words: string[], block: ServerBlock | null) => void): ServerBlock[] {
   const tokens = text
     .split('\n')
-    .map((line) => line.replace(/(^|\s)#.*$/, ''))
+    .map(withoutHashComment)
     .join('\n')
     .split(/(\{|\}|;)|\s+/)
     .filter((token): token is string => token !== undefined && token !== '');
@@ -235,7 +236,16 @@ const appOf = (discovery: Discovery, path: string): DiscoveredApp | undefined =>
   );
 
 /** Discovery as the sources the service keeps, its known units and its apps' live releases. */
+/**
+ * Whether a log is read as root, through the shared safe-read check: one root's folders hold that the login can't
+ * read, or, for a root login, every one of root's own logs. A root login reads anything, so a file in an app's or a
+ * user's folder is never read through it (a link there could point anywhere): the shared readers' rule (MON-7).
+ */
+export const readsAsRoot = (file: DiscoveredFile, rootLogin: boolean): boolean =>
+  file.exists && (rootLogin ? MONITOR_ROOT_LOGS.test(file.path) : !file.readable && file.rootReadable);
+
 export function discoveryRead(discovery: Discovery, login: LoginRead, check: RootCheck): DiscoveryRead {
+  const rootLogin = login.login === 'root';
   const sources: DiscoveryRead['sources'] = [];
   const add = (source: DiscoveryRead['sources'][number]) => {
     if (
@@ -251,7 +261,8 @@ export function discoveryRead(discovery: Discovery, login: LoginRead, check: Roo
     let reason: MonitorLogSourceReason | null = null;
     if (file.unusual) reason = 'unusualPath';
     else if (!file.exists) reason = 'missing';
-    else if (!file.readable && file.rootReadable) {
+    else if (rootLogin && !readsAsRoot(file, true)) reason = 'unsafeLogPath';
+    else if (readsAsRoot(file, rootLogin)) {
       // null is the check's "may be read"; a path it didn't answer for wasn't there.
       const verdict = !check.root
         ? 'sudoRequired'
