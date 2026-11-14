@@ -53,6 +53,20 @@ export interface DiagramModel {
   edges: DiagramEdge[];
 }
 
+/**
+ * Whether a search result is in the diagram's scope: its schema, and its database unless either names none. An engine
+ * whose search names no database (SQLite answers null, while its tab is on `main`) searches the current one only.
+ */
+export function inScope(
+  ref: Pick<ObjectRef, 'database' | 'schema'>,
+  scope: { database: string | null; schema: string | null },
+): boolean {
+  return (
+    (scope.database === null || ref.database === null || ref.database === scope.database) &&
+    ref.schema === scope.schema
+  );
+}
+
 /** A table's identity in the diagram: its database, schema and name. */
 export function tableKey(ref: Pick<ObjectRef, 'database' | 'schema' | 'name'>): string {
   return JSON.stringify([ref.database, ref.schema, ref.name]);
