@@ -4,7 +4,7 @@ import { probeServer } from '#core/servers/probe';
 import { runRead, runReadOutput } from '#core/servers/read';
 import { newMarker, refuseCut } from '#core/servers/remote';
 import type { ServerApp } from '#core/servers/server-apps';
-import { osEcosystem } from '../inventory/os';
+import { osEcosystem, osFamily } from '../inventory/os';
 import { unreadLockfile } from '../inventory/parse';
 import { INVENTORY_FILE_MAX_BYTES, type InventoryFile } from '../inventory/types';
 import type { InventoryRead, MonitorRemote } from '../seams';
@@ -161,18 +161,17 @@ export function createMonitorRemote(): MonitorRemote {
     },
 
     async inventory(session, { access, apps }, signal) {
-      const ecosystem = osEcosystem(access.os);
       const plain = inventoryApps(apps);
       const marker = newMarker();
       const output = await runRead(
         session,
-        inventoryScript(marker, { packages: ecosystem?.family ?? null, apps: plain }),
+        inventoryScript(marker, { packages: osFamily(access.os), apps: plain }),
         { name: 'scan', timeoutMs: INVENTORY_TIMEOUT_MS, maxOutputBytes: INVENTORY_OUTPUT_MAX },
         signal,
       );
       const framed = new Framed(output, marker);
       const read: InventoryRead = {
-        os: parseOsPackages(framed, ecosystem),
+        os: parseOsPackages(framed, osEcosystem(access.os, framed.value('os.cpe'))),
         apps: plain.map((app) => ({ app: appName(app.appPath), files: [] as InventoryFile[] })),
       };
       for (const lockfile of parseLockfileList(framed, plain.length)) {

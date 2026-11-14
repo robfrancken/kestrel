@@ -168,7 +168,8 @@ describe('Import VS Code theme…', () => {
     const dialog = byTestId('settings.themes.importDialog');
     expect(primaryButtons(dialog)).toHaveLength(1);
     expect(byTestId('settings.themes.importDialog.save')?.getAttribute('data-variant')).toBe('default');
-    expect(byTestId('settings.themes.importDialog.cancel')?.getAttribute('data-variant')).toBe('outline');
+    // Cancel is the secondary button everywhere (UI-33, PatDialogs).
+    expect(byTestId('settings.themes.importDialog.cancel')?.getAttribute('data-variant')).toBe('secondary');
     byTestId('settings.themes.importDialog.save')?.click();
     await until(() => byTestId('settings.themes.importDialog') === null);
     expect(app.mock.state.customThemes.get('one-light')?.name).toBe('One Light');

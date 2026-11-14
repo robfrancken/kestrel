@@ -2,8 +2,8 @@ import { compareDpkgVersions, isDpkgVersion } from './dpkg';
 import { compareRpmVersions, isRpmVersion } from './rpm';
 
 // Each OSV ecosystem's version order (monitor applet design §4.6 step 6: the first fixed version above the installed
-// one; offline mode: whether a version falls in a range). dpkg for Debian and Ubuntu, rpm for AlmaLinux and Rocky
-// Linux, SemVer for npm, crates.io and Go, PHP's version_compare on Composer's normalized form for Packagist, PEP 440
+// one; offline mode: whether a version falls in a range). dpkg for Debian and Ubuntu, rpm for AlmaLinux, Rocky
+// Linux and Red Hat, SemVer for npm, crates.io and Go, PHP's version_compare on Composer's normalized form for Packagist, PEP 440
 // for PyPI, and Gem::Version for RubyGems. Every version is text from outside (a server's lockfile, an OSV record), so
 // each is checked and capped before it is compared, and every comparison is linear in the texts' lengths: a version an
 // ecosystem wouldn't accept compares as nothing (null), never as a guess.
@@ -199,6 +199,7 @@ function orderFor(ecosystem: string): ((a: string, b: string) => number | null) 
       return checked(isDpkgVersion, compareDpkgVersions);
     case 'AlmaLinux':
     case 'Rocky Linux':
+    case 'Red Hat':
       return checked(isRpmVersion, compareRpmVersions);
     case 'npm':
     case 'crates.io':

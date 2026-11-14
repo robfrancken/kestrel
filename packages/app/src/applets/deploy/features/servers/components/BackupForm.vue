@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BACKUP_ENGINES, type BackupEngine, type ServerBackup } from '@suite/contracts';
+import { BACKUP_SQL_ENGINES, type BackupEngine, type ServerBackup } from '@suite/contracts';
 import {
   CommonButton,
   CommonInput,
@@ -80,7 +80,7 @@ const TEXT = ['slug', 'database', 'keep'] as const;
         class="w-full"
         data-testid="deploy.server.backups.form.engine"
       >
-        <CommonNativeSelectOption v-for="option in BACKUP_ENGINES" :key="option" :value="option">{{
+        <CommonNativeSelectOption v-for="option in BACKUP_SQL_ENGINES" :key="option" :value="option">{{
           t(`deploy.server.backups.engine.${option}`)
         }}</CommonNativeSelectOption>
       </CommonNativeSelect>

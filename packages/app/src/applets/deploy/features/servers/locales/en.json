@@ -424,7 +424,10 @@
         "firewallInactive": "ufw is off: these rules apply once it is on.",
         "backupDiskLow": "The backup folder’s disk has less free space than twice the last dump: the next dump may fill it.",
         "rebootAfter": "A kernel or the C library is among these updates: the server needs a reboot afterwards.",
-        "rebootOneAtATime": "Other servers serve the same environment: reboot them one at a time."
+        "rebootOneAtATime": "Other servers serve the same environment: reboot them one at a time.",
+        "restoreLosesChanges": "The database loses every change made since this dump. It’s dumped as it is now first, so restoring that dump undoes this.",
+        "restoreOlderDump": "A newer dump of this backup is on the server: restoring this older one loses that dump’s changes too.",
+        "restoreAppDown": "The app shows its maintenance page until the restore ends, whether it works or not."
       },
       "operations": "Changes",
       "nothing": "Nothing to change.",
@@ -520,7 +523,8 @@
         "restart": "restart",
         "enable": "enable",
         "disable": "disable",
-        "reboot": "reboot"
+        "reboot": "reboot",
+        "restore": "restore"
       },
       "error": {
         "plan": "Couldn’t review the changes",

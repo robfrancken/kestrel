@@ -8,7 +8,9 @@ import { keep, type FoundPackage } from './types';
 // Ubuntu's by source package, so a dpkg inventory is each installed (`ii`) package's source name and source version.
 // The ecosystem is `Debian:<major>`, or `Ubuntu:<version>` with `:LTS` for an LTS release, and a `+esm` version goes
 // under `Ubuntu:Pro:<version>:LTS`. rpm's is each package's name and `epoch:version-release`, as `AlmaLinux:<major>`
-// or `Rocky Linux:<major>`. Other systems (RHEL itself needs a CPE-shaped ecosystem) have no OS inventory yet.
+// or `Rocky Linux:<major>`, and on RHEL (server observability, contract 2.64.0) as the product os-release's CPE_NAME
+// names, `Red Hat:enterprise_linux:9`: OSV splits it into streams rpm can't tell apart, which the vulnerability
+// pipeline asks each of (vulns/streams.ts). Other systems have no OS inventory yet.
 //
 // Only a package whose installed version came from the distro's official archives (Ubuntu Pro's and ESM's included)
 // is public: one from a PPA, a vendor's repository or a .deb installed by hand is private, listed and never sent, as a
@@ -17,6 +19,16 @@ import { keep, type FoundPackage } from './types';
 const MAJOR = /^(\d{1,3})(?:\.\d{1,3})*$/;
 const UBUNTU = /^(\d{2})\.(\d{2})$/;
 
+/** os-release's CPE_NAME for RHEL, `cpe:/o:redhat:<product>:<version>[::<stream>]`: the product and its version. */
+const RED_HAT_CPE = /^cpe:\/o:redhat:([a-z][a-z0-9_]{0,39}):(\d{1,2}(?:\.\d{1,2})?)(?::|$)/;
+
+/** How the OS lists its packages, for the inventory's read; null for a system with no OS inventory. */
+export function osFamily(os: { id: string } | null): OsEcosystem['family'] | null {
+  if (os === null) return null;
+  if (os.id === 'debian' || os.id === 'ubuntu') return 'dpkg';
+  return os.id === 'almalinux' || os.id === 'rocky' || os.id === 'rhel' ? 'rpm' : null;
+}
+
 /** The OS's package ecosystem, or null for one OSV can't be asked about by name. */
 export interface OsEcosystem {
   family: 'dpkg' | 'rpm';
@@ -24,8 +36,15 @@ export interface OsEcosystem {
   of(version: string): string;
 }
 
-export function osEcosystem(os: { id: string; version: string } | null): OsEcosystem | null {
+export function osEcosystem(
+  os: { id: string; version: string } | null,
+  cpe: string | null = null,
+): OsEcosystem | null {
   if (os === null) return null;
+  if (os.id === 'rhel') {
+    const product = RED_HAT_CPE.exec(cpe ?? '');
+    return product ? { family: 'rpm', of: () => `Red Hat:${product[1]}:${product[2]}` } : null;
+  }
   if (os.id === 'debian') {
     const major = MAJOR.exec(os.version)?.[1];
     return major === undefined ? null : { family: 'dpkg', of: () => `Debian:${major}` };

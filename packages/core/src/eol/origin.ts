@@ -105,9 +105,9 @@ export function aptOrigin(
   return ORDER.find((origin) => found.has(origin)) ?? 'unknown';
 }
 
-/** An rpm package's origin from its Vendor: AlmaLinux's and Rocky's own builds are the distro's. */
+/** An rpm package's origin from its Vendor: AlmaLinux's, Rocky's and Red Hat's own builds are the distro's. */
 export function rpmOrigin(vendor: string): MonitorEolOrigin {
-  if (/^(?:AlmaLinux|Rocky Enterprise Software Foundation)\b/.test(vendor)) return 'distro';
+  if (/^(?:AlmaLinux|Rocky Enterprise Software Foundation|Red Hat, Inc\.)/.test(vendor)) return 'distro';
   if (/nodesource/i.test(vendor)) return 'nodesource';
   if (/^nginx\b/i.test(vendor)) return 'nginxOrg';
   return vendor === '' || vendor === '(none)' ? 'unknown' : 'upstream';

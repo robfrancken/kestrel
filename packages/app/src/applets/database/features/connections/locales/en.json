@@ -462,6 +462,7 @@
       "bringIn": "Bring them in"
     },
     "handoff": {
+      "new": "a new connection's form, empty",
       "open": "the connection",
       "openDatabase": "the connection, on the {database} database"
     },

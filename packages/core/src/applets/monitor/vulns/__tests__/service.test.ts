@@ -18,7 +18,7 @@ import type { Dumps } from '../offline';
 import { packageKey, type OsvClient, type OsvHit } from '../osv/client';
 import type { OsvRecord } from '../osv/schema';
 import { createVulnsService, type VulnsService } from '../service';
-import { COMPOSER_FILE, GUZZLE, memoryTargetStore, OPENSSL, pkg, recorded, scanned } from './fixtures';
+import { built, COMPOSER_FILE, GUZZLE, memoryTargetStore, OPENSSL, pkg, recorded, scanned } from './fixtures';
 
 // Monitor applet design §4.6 and §4.15: the pipeline after the inventory, on real stores and a real cache, with OSV
 // answering from recordings. Only public packages are asked about, and only while the data is on; cached answers are
@@ -44,6 +44,8 @@ describe('the vulnerability service', () => {
   let failWith: Error | null;
   let team: MonitorProjectIgnore[];
   let service: VulnsService;
+  /** Records the tests build, beside the recorded ones. */
+  const extra = new Map<string, OsvRecord>();
 
   const hit = (id: string): OsvHit => ({ id, modified: recorded(id).modified });
   const client: OsvClient = {
@@ -54,7 +56,7 @@ describe('the vulnerability service', () => {
     },
     record(id) {
       fetched.push(id);
-      return Promise.resolve(recorded(id));
+      return Promise.resolve(extra.get(id) ?? recorded(id));
     },
   };
   const dumps: Dumps = {
@@ -227,6 +229,33 @@ describe('the vulnerability service', () => {
     settings = defaultSettings();
     await service.matchInventory({ serverId: SERVER }, items, signal);
     expect(stores.get(SERVER)!.checked).toEqual([now]);
+  });
+
+  it('asks a RHEL package in each of its product’s streams, and matches the stream that names it (2.64.0)', async () => {
+    const nodejs = pkg('Red Hat:enterprise_linux:9', 'nodejs', '1:16.20.1-1.el9');
+    const record = built('RHSA-2026-1234', {
+      summary: 'nodejs: a flaw',
+      affected: [
+        {
+          package: { ecosystem: 'Red Hat:enterprise_linux:9::appstream', name: 'nodejs' },
+          ranges: [{ type: 'ECOSYSTEM', events: [{ introduced: '0' }, { fixed: '1:16.20.2-3.el9_2' }] }],
+        },
+      ],
+    });
+    extra.set(record.id, record);
+    hits.set(packageKey({ ...nodejs, ecosystem: 'Red Hat:enterprise_linux:9::appstream' }), [
+      { id: record.id, modified: record.modified },
+    ]);
+    const result = await service.match({ serverId: LONE }, [scanned(nodejs)], {}, signal);
+    expect(
+      asked
+        .flat()
+        .map((p) => p.ecosystem)
+        .sort(),
+    ).toEqual(['Red Hat:enterprise_linux:9::appstream', 'Red Hat:enterprise_linux:9::baseos']);
+    expect(result.added.map((f) => [f.package.ecosystem, f.package.name, f.fixedVersion])).toEqual([
+      ['Red Hat:enterprise_linux:9', 'nodejs', '1:16.20.2-3.el9_2'],
+    ]);
   });
 
   it('uses cached answers for 24 hours, and fetches a record again only when OSV changed it', async () => {

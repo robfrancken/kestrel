@@ -1,6 +1,6 @@
 import { brand } from '@suite/brand';
 import {
-  BACKUP_ENGINES,
+  BACKUP_SQL_ENGINES,
   BackupChangeRequestSchema,
   type BackupChangeRequest,
   type BackupEngine,
@@ -49,7 +49,7 @@ export const backupFolder = (slug: string): string => `/var/backups/${brand.exec
 
 /** The first engine the probe found installed, or MySQL. */
 export const defaultEngine = (services: readonly ServerService[] | undefined): BackupEngine =>
-  BACKUP_ENGINES.find((engine) => services?.some((s) => s.id === engine && s.installed)) ?? 'mysql';
+  BACKUP_SQL_ENGINES.find((engine) => services?.some((s) => s.id === engine && s.installed)) ?? 'mysql';
 
 /** The `HH:MM` of a `daily at HH:MM` schedule; null for `hourly` and `daily`. */
 export const scheduleTime = (schedule: string): string | null =>
