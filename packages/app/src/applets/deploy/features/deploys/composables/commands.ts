@@ -1,4 +1,5 @@
 import { FolderGit2, ListChecks, Play, RotateCcw, Rocket, Server, ShieldCheck, Square } from '@lucide/vue';
+import type { ProvisionModuleId } from '@suite/contracts';
 
 import { gate } from '#app/shell/gate';
 import type { CommandDefinition, HandoffArgs } from '#app/shell/types';
@@ -32,11 +33,12 @@ function openRun(args: Envelope<{ deployId: string }>): void {
   if (deployId !== undefined) useDeployUiStore().openRun(deployId);
 }
 
-type ServerHandoff = { serverId: string; jobId?: string; provisionId?: string };
+type ServerHandoff = { serverId: string; jobId?: string; provisionId?: string; fix?: ProvisionModuleId };
 
 /**
- * Opens a Server's page (the sidebar, a job's or a provisioning run's notification): the servers feature draws it, at
- * the job or the run, which it only reads.
+ * Opens a Server's page (the sidebar, a job's or a provisioning run's notification, a finding's Fix in {applet.monitor}):
+ * the servers feature draws it, at the job or the run, which it only reads, or at the Provision tab with `fix`'s module
+ * set, which applies nothing.
  */
 function openServer(args: Envelope<ServerHandoff>): void {
   const payload = args?.payload;
@@ -44,6 +46,7 @@ function openServer(args: Envelope<ServerHandoff>): void {
     useDeployUiStore().openServer(payload.serverId, {
       jobId: payload.jobId ?? null,
       provisionId: payload.provisionId ?? null,
+      fix: payload.fix ?? null,
     });
 }
 

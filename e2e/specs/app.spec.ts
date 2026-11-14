@@ -303,15 +303,7 @@ test('the settings UI covers every setting', { tag: ['@APP-8'] }, async ({ page,
   const { settings } = pagesFor(page);
   // Keys with no editor yet: the same list as ALLOWED_GAPS in the unit coverage test
   // (packages/app/src/features/settings/__tests__/coverage.test.ts), which says why for each.
-  const notYetEditable = new Set([
-    'labs.projects',
-    'protection.confirmTags',
-    'monitor.vulnerabilityData',
-    'monitor.endOfLifeData',
-    'monitor.vulns.source',
-    'monitor.vulns.osFixableOnly',
-    'monitor.vulns.alertDev',
-  ]);
+  const notYetEditable = new Set(['labs.projects', 'protection.confirmTags']);
   const keys = Object.keys(await core.settings.get())
     .filter((key) => !notYetEditable.has(key))
     .sort();

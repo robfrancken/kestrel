@@ -1,4 +1,5 @@
 import { Server } from '@lucide/vue';
+import type { ProvisionModuleId } from '@suite/contracts';
 
 import { defineFeature, type TabOf } from '#app/shell/types';
 import { attachServers } from './composables/context';
@@ -19,6 +20,8 @@ export interface ServerPagePayload {
   jobId?: string | null;
   /** Opens the Provision tab at this run (a provisioning run's notification): read only, never continued. */
   provisionId?: string | null;
+  /** Opens the Provision tab with this module's fields set (a finding's Fix in {applet.monitor}): nothing is applied. */
+  fix?: ProvisionModuleId | null;
   /** `backups`: the environment's Backups and heartbeats page (board OrbBackups), with "← <environment>" back. */
   section?: 'backups' | null;
   /** The environment the page was opened from. */

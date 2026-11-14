@@ -25,7 +25,8 @@ import {
 // Deploy Phase 4 plan PR 5 (DEPLOY-39): the target's Logs tab against the mock's `deploy` scenario. The environment's
 // sources and why one can't be read; the app log read from the end as text, with the deploy that was live when its
 // first line was written; other sources merged by time; Follow, the dropped-lines counter, a follow that ran out of
-// time, and the follow stopped when the tab closes, but not by a deploy's steps (review of #412).
+// time, and the follow stopped when the tab closes, but not by a deploy's steps (review of #412). The server views lead
+// with a link card into {applet.monitor}'s Logs tab (MON-30).
 
 let app: TestApp | null = null;
 // happy-dom has no layout: a box the virtualised view can draw its rows in.
@@ -132,6 +133,19 @@ describe('the Logs tab', () => {
     expect(named).toContain(en.deploy.logs.source.phpFpm);
     await click('deploy.logs.source.phpFpm');
     await until(() => !lines().some((text) => text.includes('pm.max_children')));
+  });
+
+  it('leads its server views with a card into {applet.monitor}’s Logs tab, and keeps them below it', async () => {
+    app = await showLogs();
+    await waitFor('deploy.logs.monitorLink');
+    expect(byTestId('deploy.logs.view')).not.toBeNull();
+    const execute = vi.spyOn(app.shell.commands, 'execute').mockResolvedValue(undefined);
+    await click('deploy.logs.openMonitor');
+    expect(execute).toHaveBeenCalledWith('monitor.openServer', {
+      payload: { serverId: expect.any(String) as string, tab: 'logs' },
+    });
+    await click('deploy.logs.segment.deploys');
+    await until(() => byTestId('deploy.logs.monitorLink') === null);
   });
 
   it('switches to nginx’s logs, hiding the app’s, and lists only nginx’s there', async () => {

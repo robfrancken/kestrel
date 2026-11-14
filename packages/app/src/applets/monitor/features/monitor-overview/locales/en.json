@@ -7,12 +7,18 @@
       "checkNow": "Check now",
       "openServer": "Open a watched server",
       "openAlert": "Open an alert",
-      "openErrorGroup": "Open an error group"
+      "openErrorGroup": "Open an error group",
+      "openVulnerability": "Open a vulnerability",
+      "openDependencies": "Show the Project’s dependencies",
+      "scanNow": "Check for vulnerabilities now",
+      "scanNowKeywords": "scan, vulnerabilities, security"
     },
     "handoff": {
       "openServer": "A watched server’s page",
       "openAlert": "An alert and what it found",
-      "openErrorGroup": "An error group and its sample"
+      "openErrorGroup": "An error group and its sample",
+      "openVulnerability": "A vulnerability finding and its fix",
+      "openDependencies": "The Project’s dependencies and their vulnerabilities"
     },
     "home": {
       "healthy": "No server healthy | 1 server healthy | {count} servers healthy",
@@ -65,7 +71,8 @@
       "showFewer": "Show fewer",
       "since": "since {time}",
       "statusLine": "{watched} · {needYou}",
-      "alertRow": "{server} · {title}"
+      "alertRow": "{server} · {title}",
+      "dependencies": "The Project’s dependencies"
     },
     "empty": {
       "installsNothing": "{applet.monitor} checks a server’s health, services, logs and updates over SSH. It installs nothing on the server.",
@@ -91,6 +98,9 @@
       "addServer": "Add a server…",
       "cancel": "Cancel",
       "confirm": "Watch"
+    },
+    "dependencies": {
+      "noProject": "Open a Project to see its dependencies."
     }
   }
 }

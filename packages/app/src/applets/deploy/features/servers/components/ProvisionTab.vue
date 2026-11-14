@@ -142,6 +142,18 @@ const failed = computed(() => check.value?.preconditions.some((p) => p.status ==
             })
           }}
         </p>
+        <p
+          v-else-if="provision.fromMonitor && !provision.plan"
+          class="bg-neutral-soft rounded-[var(--suite-radius-card)] px-3 py-2 text-sm"
+          role="status"
+          data-testid="deploy.provision.fromMonitor"
+        >
+          {{
+            t('deploy.provision.fromMonitor', {
+              module: t(`deploy.provision.module.${provision.fromMonitor}`),
+            })
+          }}
+        </p>
         <ProvisionPlan v-if="provision.plan" />
         <ProfileForm v-else-if="provision.draft" />
       </template>

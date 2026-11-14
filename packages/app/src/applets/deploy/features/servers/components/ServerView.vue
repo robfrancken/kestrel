@@ -92,6 +92,10 @@ watch(
     } else if (payload.jobId) {
       page.tab = 'activity';
       void jobs.open(payload.jobId);
+    } else if (payload.fix) {
+      runs.close();
+      provision.fixModule(payload.serverId, payload.fix);
+      page.tab = 'provision';
     }
   },
   { immediate: true },

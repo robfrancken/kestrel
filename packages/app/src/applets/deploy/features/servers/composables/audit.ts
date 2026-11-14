@@ -1,4 +1,4 @@
-import type { AuditFindingId, AuditSeverity } from '@suite/contracts';
+import type { AuditFindingId, AuditSeverity, ProvisionModuleId } from '@suite/contracts';
 
 import type { ProfileDraft } from './provision';
 
@@ -19,8 +19,23 @@ export function fixPatch(finding: AuditFindingId, loginIsRoot: boolean): FixPatc
       return { rootLogin: loginIsRoot ? 'keys' : 'no' };
     case 'noUnattendedUpgrades':
     case 'securityUpdates':
-      return { unattendedUpgrades: true };
+      return modulePatch('unattendedUpgrades');
     case 'noFail2ban':
+      return modulePatch('fail2ban');
+    default:
+      return {};
+  }
+}
+
+/**
+ * The fields a module's Fix sets, when {applet.monitor} names the module rather than an audit finding
+ * (deploy.openServer's `fix`): the modules the form ticks. The others run on every plan as they are.
+ */
+export function modulePatch(module: ProvisionModuleId): FixPatch {
+  switch (module) {
+    case 'unattendedUpgrades':
+      return { unattendedUpgrades: true };
+    case 'fail2ban':
       return { fail2ban: true };
     default:
       return {};

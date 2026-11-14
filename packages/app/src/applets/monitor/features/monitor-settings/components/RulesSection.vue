@@ -15,10 +15,8 @@ const { t } = useI18n();
 const settings = useSettingsStore();
 const rules = computed(() => settings.settings['monitor.rules']);
 
-/** Phase 2's rules, whose sentences arrive with their settings (WP 16.15). */
-type PhaseTwoRule = 'vulnerability' | 'certificate' | 'endOfLife' | 'hardening';
-type Rule = Exclude<keyof MonitorRules, PhaseTwoRule>;
-/** Each Phase 1 rule's thresholds, in the page's order: its field and range, as the schema bounds it. */
+type Rule = keyof MonitorRules;
+/** Each rule's thresholds, in the page's order (Phase 1's, then Phase 2's): its field and range, as the schema bounds it. */
 const FIELDS: { [R in Rule]: { field: string; min: number; max: number }[] } = {
   securityUpdates: [
     { field: 'days', min: 1, max: 365 },
@@ -38,6 +36,13 @@ const FIELDS: { [R in Rule]: { field: string; min: number; max: number }[] } = {
     { field: 'samples', min: 1, max: 20 },
   ],
   newLoginAddress: [{ field: 'days', min: 1, max: 365 }],
+  vulnerability: [],
+  certificate: [
+    { field: 'days', min: 1, max: 90 },
+    { field: 'criticalDays', min: 1, max: 30 },
+  ],
+  endOfLife: [],
+  hardening: [],
 };
 const RULES = Object.keys(FIELDS) as Rule[];
 
@@ -48,6 +53,17 @@ function setNumber(rule: Rule, field: string, raw: string, min: number, max: num
   const value = Number(raw);
   if (!Number.isFinite(value)) return;
   const clamped = Math.min(max, Math.max(min, field === 'factor' ? value : Math.round(value)));
+  // A certificate's urgent warning comes at or before its first one: moving one moves the other with it.
+  if (rule === 'certificate') {
+    const { days, criticalDays } = { ...rules.value.certificate, [field]: clamped };
+    void write(
+      'certificate',
+      field === 'days'
+        ? { days, criticalDays: Math.min(criticalDays, days) }
+        : { days: Math.max(days, criticalDays), criticalDays },
+    );
+    return;
+  }
   void write(rule, { [field]: clamped });
 }
 const valueOf = (rule: Rule, field: string): number =>

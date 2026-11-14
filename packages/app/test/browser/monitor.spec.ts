@@ -3,10 +3,11 @@ import { expect, type Page } from '@playwright/test';
 
 import { openApp, test, type MockApp } from './_harness';
 
-// Monitor applet design §5 and §6 (WP 16.7): the monitor applet on the mock's `monitor` scenario (web-1 needs a reboot
-// and has 4 security updates waiting, staging-1's shop-queue is down, db-1 is healthy) and `monitor-empty` (the same
-// servers saved, none watched). The overview, each tab of a server's page, an alert's page, the keyboard walk, the
-// empty state, the Settings page, axe in light and dark, and screenshots in Graphite and Graphite Light.
+// Monitor applet design §5 and §6 (WP 16.7, 16.15): the monitor applet on the mock's `monitor` scenario (web-1 needs a
+// reboot and has 4 security updates waiting, staging-1's shop-queue is down, db-1 is healthy) and `monitor-empty` (the
+// same servers saved, none watched). The overview, each tab of a server's page, an alert's page, the keyboard walk, the
+// empty state, the Settings page, Phase 2's Security tab with its opt-in and a finding's sheet, axe in light and dark,
+// and screenshots in Graphite and Graphite Light.
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -158,6 +159,50 @@ test('its Settings page: Checking, Notifications as sentences, Logs and Data', a
   expect(await serious(page, '[data-testid="settings.view"]')).toEqual([]);
 });
 
+test('the Security tab: the opt-in names each host first; turned on, the findings by layer, a finding’s sheet, hardening, end of life and certificates, with no axe violation in light or dark', async ({
+  page,
+}) => {
+  await openMonitor(page);
+  await page.getByTestId(`monitor.overview.server.${WEB_1}`).click();
+  await page.getByTestId('monitor.server.tabs.security').click();
+  await expect(page.getByTestId('monitor.security.optIn.what')).toContainText('api.osv.dev');
+  await expect(page.getByTestId('monitor.security.optInCard')).toContainText('endoflife.date');
+  await expect(page.getByTestId('monitor.hardening.row.publicPort')).toBeVisible();
+  expect(await serious(page, '[data-testid="monitor.server"]')).toEqual([]);
+
+  await page.getByTestId('monitor.security.optIn').click();
+  await expect(page.getByTestId(`monitor.vulns.row.${WEB_1}~openssl`)).toContainText('CVE-2026-0101');
+  await expect(page.getByTestId('monitor.eol.row.php')).toBeVisible();
+  await expect(page.getByTestId('monitor.certs.row.shop.example.com')).toContainText('Expires in 10 days');
+  await page.emulateMedia({ colorScheme: 'light' });
+  expect(await serious(page, '[data-testid="monitor.server"]')).toEqual([]);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  expect(await serious(page, '[data-testid="monitor.server"]')).toEqual([]);
+
+  await page.getByTestId('monitor.security.filter.backend').click();
+  await expect(page.getByTestId(`monitor.vulns.row.${WEB_1}~openssl`)).toBeHidden();
+  await page.getByTestId(`monitor.vulns.row.${WEB_1}~guzzle`).click();
+  await expect(page.getByTestId('monitor.vulns.sheet')).toBeVisible();
+  await expect(page.getByTestId('monitor.vulns.deploy')).toBeVisible();
+  expect(await serious(page, '[data-testid="monitor.vulns.sheet"]')).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('monitor.vulns.sheet')).toBeHidden();
+});
+
+test('its Settings page’s Vulnerability data names each feed’s host and what it sends', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openMonitor(page);
+  await page.getByTestId('monitor.overview.header.more').click();
+  await page.getByTestId('monitor.overview.settings').click();
+  await expect(page.getByTestId('settings.section.monitor-vulns')).toBeVisible();
+  await expect(page.getByTestId('monitor.settings.vulns')).toContainText('api.osv.dev');
+  await expect(page.getByTestId('monitor.settings.vulns')).toContainText('endoflife.date');
+  await page.getByTestId('monitor.settings.monitor.endOfLifeData').click();
+  await expect(page.getByTestId('monitor.settings.feeds.endOfLife.refresh')).toBeEnabled();
+  await expect(page.locator('#settings-section-monitor')).not.toHaveAttribute('data-highlighted', /.*/);
+  expect(await serious(page, '[data-testid="settings.view"]')).toEqual([]);
+});
+
 for (const [theme, kind] of [
   ['graphite', 'dark'],
   ['graphite-light', 'light'],
@@ -166,7 +211,14 @@ for (const [theme, kind] of [
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.emulateMedia({ colorScheme: kind, reducedMotion: 'reduce' });
     const pick = kind === 'dark' ? 'appearance.darkTheme' : 'appearance.lightTheme';
-    await openMonitor(page, { settings: { 'appearance.theme': kind, [pick]: theme } });
+    await openMonitor(page, {
+      settings: {
+        'appearance.theme': kind,
+        [pick]: theme,
+        'monitor.vulnerabilityData': true,
+        'monitor.endOfLifeData': true,
+      },
+    });
     await expect(page.getByTestId('monitor.overview.tile.updates')).toContainText('oldest 5 days');
     await page.screenshot({ path: testInfo.outputPath(`monitor-overview-${theme}.png`) });
     await page.getByTestId(`monitor.overview.server.${WEB_1}`).click();
@@ -175,5 +227,8 @@ for (const [theme, kind] of [
     await page.getByTestId('monitor.server.tabs.errors').click();
     await expect(page.getByTestId('monitor.errors.group')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`monitor-errors-${theme}.png`) });
+    await page.getByTestId('monitor.server.tabs.security').click();
+    await expect(page.getByTestId(`monitor.vulns.row.${WEB_1}~openssl`)).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`monitor-security-${theme}.png`) });
   });
 }

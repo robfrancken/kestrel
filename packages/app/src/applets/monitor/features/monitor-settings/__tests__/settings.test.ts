@@ -10,8 +10,9 @@ import {
   type TestApp,
 } from '#app/applets/monitor/__tests__/helpers';
 
-// Monitor applet design §5.4 (WP 16.7): Settings → Tools → {applet.monitor}. The rules read as sentences whose
-// thresholds and switches write `monitor.rules`; the access-line choices use the applet's own words.
+// Monitor applet design §5.4 (WP 16.7, 16.15): Settings → Tools → {applet.monitor}. The rules read as sentences whose
+// thresholds and switches write `monitor.rules`; the access-line choices use the applet's own words; each data feed
+// names its host and what it sends, and refreshes only while it is on.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -55,5 +56,30 @@ describe('the monitor applet’s Settings page', () => {
     (await waitFor('monitor.settings.monitor.logs.accessLines.4xx')).click();
     await until(() => app!.shell.settings.settings['monitor.logs.accessLines'] === '4xx');
     await settle();
+  });
+
+  it('turns each data feed on, naming its host first; Refresh now waits for it, then refreshes', async () => {
+    app = await mountMonitor();
+    await openSection('monitor-vulns');
+    await waitFor('monitor.settings.monitor.vulnerabilityData');
+    expect(textOf('monitor.settings.vulns')).toContain('api.osv.dev');
+    expect(textOf('monitor.settings.vulns')).toContain('endoflife.date');
+    expect((byTestId('monitor.settings.feeds.osv.refresh') as HTMLButtonElement).disabled).toBe(true);
+    (await waitFor('monitor.settings.monitor.vulnerabilityData')).click();
+    await until(() => app!.shell.settings.settings['monitor.vulnerabilityData']);
+    await until(() => !(byTestId('monitor.settings.feeds.osv.refresh') as HTMLButtonElement).disabled);
+    byTestId('monitor.settings.feeds.osv.refresh')!.click();
+    await until(() => textOf('monitor.settings.feeds.osv.last').startsWith('Refreshed'));
+    expect(app.shell.settings.settings['monitor.endOfLifeData']).toBe(false);
+  });
+
+  it('writes a certificate rule’s two thresholds, the urgent one never after the first', async () => {
+    app = await mountMonitor();
+    await openSection('monitor-rules');
+    const days = (await waitFor('monitor.settings.rules.certificate.days')) as HTMLInputElement;
+    days.value = '2';
+    days.dispatchEvent(new Event('change'));
+    await until(() => app!.shell.settings.settings['monitor.rules'].certificate.days === 2);
+    expect(app.shell.settings.settings['monitor.rules'].certificate.criticalDays).toBe(2);
   });
 });

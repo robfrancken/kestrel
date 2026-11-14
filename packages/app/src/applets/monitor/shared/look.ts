@@ -3,6 +3,7 @@ import type {
   MonitorServerState,
   MonitorServerTab,
   MonitorSeverity,
+  MonitorVulnSeverity,
   MonitoredServer,
 } from '@suite/contracts';
 import type { CommonStatusTone } from '@suite/ui-kit';
@@ -42,6 +43,10 @@ const SEVERITY_TONES: Record<MonitorSeverity, CommonStatusTone> = {
 };
 export const severityTone = (severity: MonitorSeverity): CommonStatusTone => SEVERITY_TONES[severity];
 
+const VULN_TONES: Record<MonitorVulnSeverity, CommonStatusTone> = { ...SEVERITY_TONES, unknown: 'neutral' };
+/** A vulnerability's badge tone; `unknown` (nothing rated it) is neutral, and its words say Unrated. */
+export const vulnTone = (severity: MonitorVulnSeverity): CommonStatusTone => VULN_TONES[severity];
+
 const ALERT_TABS: Partial<Record<MonitorAlert['ruleId'], MonitorServerTab>> = {
   serviceDown: 'services',
   kernel: 'updates',
@@ -49,6 +54,10 @@ const ALERT_TABS: Partial<Record<MonitorAlert['ruleId'], MonitorServerTab>> = {
   errorSpike: 'errors',
   newErrorGroup: 'errors',
   newLoginAddress: 'logs',
+  vulnerability: 'security',
+  certificate: 'security',
+  endOfLife: 'security',
+  hardening: 'security',
 };
 /** The server page's tab that shows what an alert is about; Health for the rest. */
 export const alertTab = (ruleId: MonitorAlert['ruleId']): MonitorServerTab => ALERT_TABS[ruleId] ?? 'health';

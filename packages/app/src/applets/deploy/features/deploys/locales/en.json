@@ -431,7 +431,9 @@
       "deployPick": "Deploy",
       "openRun": "Open the deploy",
       "stillGoing": "This deploy hasn’t finished. Open it to follow along.",
-      "readHint": "The app’s and nginx’s logs are read from the server when you open them; nothing is kept here."
+      "readHint": "The app’s and nginx’s logs are read from the server when you open them; nothing is kept here.",
+      "monitorLink": "{applet.monitor} now reads these logs, with every other source on the server, search and errors grouped, while you watch the server there. The view below still works as before.",
+      "openMonitor": "Open Logs in {applet.monitor}"
     },
     "lockState": {
       "preparing": "preparing",

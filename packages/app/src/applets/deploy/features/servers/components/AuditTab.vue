@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { CommonButton, CommonSpinner } from '@suite/ui-kit';
+import { CommonButton, CommonNotice, CommonSpinner } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import StatusPill from '#app/shared/components/StatusPill.vue';
 import { formatDateTime } from '#app/shared/dates';
+import { useShell } from '#app/shell/use-shell';
 import { severityTone } from '../composables/audit';
 import { useAuditStore } from '../stores/audit';
 import { useServerPageStore } from '../stores/page';
@@ -14,6 +15,8 @@ import { useServerPageStore } from '../stores/page';
 // which reads the Server and changes nothing. Each finding with its severity and what it means; Fix opens the Provision
 // tab with the fields that fix it set, for the user to plan and provision there. A partial audit names the reads that
 // needed root. Subjects, addresses, process and user names are the Server's own text: they render as text nodes.
+// The audit's home is now {applet.monitor}'s Security tab (monitor applet design §2.2, MON-30): a link card leads the
+// tab there, and the audit stays below it, served as before.
 const { t } = useI18n();
 const page = useServerPageStore();
 const audit = useAuditStore();
@@ -30,12 +33,31 @@ const needsSudo = computed(() =>
     (shown.value?.needsSudo ?? []).map((check) => t(`deploy.audit.check.${check}`)),
   ),
 );
+const ctx = useShell();
+const openMonitor = (): void => {
+  if (page.serverId !== null)
+    void ctx.commands
+      .execute('monitor.openServer', { payload: { serverId: page.serverId, tab: 'security' } })
+      .catch(() => undefined);
+};
 const unprompted = (value: boolean | null): string =>
   t(`deploy.audit.unprompted.${value === null ? 'unknown' : value ? 'yes' : 'no'}`);
 </script>
 
 <template>
   <section class="grid content-start gap-4 p-4" data-testid="deploy.server.audit">
+    <CommonNotice tone="info" data-testid="deploy.audit.monitorLink">
+      {{ t('deploy.audit.monitorLink') }}
+      <template #action>
+        <CommonButton
+          variant="secondary"
+          size="sm"
+          data-testid="deploy.audit.openMonitor"
+          @click="openMonitor"
+          >{{ t('deploy.audit.openMonitor') }}</CommonButton
+        >
+      </template>
+    </CommonNotice>
     <div class="flex flex-wrap items-center gap-2">
       <p class="text-text-2 min-w-0 flex-1 text-sm">{{ t('deploy.audit.intro') }}</p>
       <CommonButton size="sm" :disabled-reason="busyOff" data-testid="deploy.audit.run" @click="audit.run()">

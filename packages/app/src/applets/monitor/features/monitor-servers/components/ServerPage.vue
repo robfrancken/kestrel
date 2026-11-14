@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { RefreshCw, Server as ServerIcon, Slash } from '@lucide/vue';
 import { appletName } from '@suite/brand';
-import type { MonitorAlert, MonitorServerTab } from '@suite/contracts';
+import { MONITOR_SERVER_TABS, type MonitorAlert, type MonitorServerTab } from '@suite/contracts';
 import {
   CommonBadge,
   CommonButton,
@@ -33,6 +33,7 @@ import HealthTab from './HealthTab.vue';
 import LoginDialog from './LoginDialog.vue';
 import LogsTab from './LogsTab.vue';
 import MuteDialog from './MuteDialog.vue';
+import SecurityTab from './SecurityTab.vue';
 import ServicesTab from './ServicesTab.vue';
 import UnwatchDialog from './UnwatchDialog.vue';
 import UpdatesTab from './UpdatesTab.vue';
@@ -58,13 +59,12 @@ watch(
 onUnmounted(() => store.close());
 
 const server = computed(() => (store.detail?.serverId === payload.value.serverId ? store.detail : null));
-const TABS: readonly MonitorServerTab[] = ['health', 'services', 'logs', 'errors', 'updates'];
-/** A tab this page doesn't draw yet (Phase 2's `security`, from a link or a saved tab) shows Health. */
-const shownTab = computed(() => (TABS.includes(payload.value.tab) ? payload.value.tab : 'health'));
+const TABS = MONITOR_SERVER_TABS;
 const counts = computed((): Partial<Record<MonitorServerTab, number>> => ({
   services: store.services.filter((s) => s.watched && s.state === 'failed').length,
   errors: store.groups.filter((g) => g.status === 'open').length,
   updates: store.updates?.pending.filter((u) => u.security).length ?? 0,
+  security: (server.value?.counts.vulns?.critical ?? 0) + (server.value?.counts.vulns?.high ?? 0),
 }));
 
 const go = (tab: MonitorServerTab): void =>
@@ -290,7 +290,7 @@ const openInDeploy = (): void =>
         <AlertPage v-if="payload.alertId" :server="server" :alert-id="payload.alertId" />
         <CommonTabs
           v-else
-          :model-value="shownTab"
+          :model-value="payload.tab"
           class="flex flex-col gap-4"
           @update:model-value="(tab) => go(tab as MonitorServerTab)"
         >
@@ -318,6 +318,7 @@ const openInDeploy = (): void =>
             ><ErrorsTab :server="server" :group-id="payload.groupId"
           /></CommonTabsContent>
           <CommonTabsContent value="updates"><UpdatesTab :server="server" /></CommonTabsContent>
+          <CommonTabsContent value="security"><SecurityTab :server="server" /></CommonTabsContent>
         </CommonTabs>
       </template>
     </div>

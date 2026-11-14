@@ -1,8 +1,8 @@
 import type { ServerAudit } from '@suite/contracts';
 import { flushPromises } from '@vue/test-utils';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { fixPatch, severityTone } from '../composables/audit';
+import { fixPatch, modulePatch, severityTone } from '../composables/audit';
 import { useAuditStore } from '../stores/audit';
 import {
   byTestId,
@@ -21,7 +21,9 @@ import {
 // Deploy Phase 4 plan §3.3, PR 6 (WP 15.24; DEPLOY-40): the Server page's Audit tab against the mock's `deploy`
 // scenario. Showing the tab reads the last audit and runs nothing; Run audit runs it. Each finding shows its severity
 // and, as text, its subject; a login without passwordless sudo gets a partial audit that says what needed root. Fix
-// opens the Provision tab with the module's fields set and applies nothing: the user plans and provisions there.
+// opens the Provision tab with the module's fields set and applies nothing: the user plans and provisions there. The
+// audit's home is now {applet.monitor} (MON-30): a link card leads there, and deploy.openServer's `fix` (a finding's Fix
+// in {applet.monitor}) opens the Provision tab the same way.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -166,6 +168,34 @@ describe('Fix', () => {
     expect(textOf('deploy.provision.fromAudit')).toContain('fail2ban');
     expect(sent).toEqual([[], [], [], []]);
   });
+
+  it('leads with a card into {applet.monitor}’s Security tab, and keeps the audit below it', async () => {
+    app = await mountServers();
+    await showAudit(app, STAGING);
+    expect(byTestId('deploy.audit.run')).not.toBeNull();
+    const execute = vi.spyOn(app.shell.commands, 'execute').mockResolvedValue(undefined);
+    await click('deploy.audit.openMonitor');
+    expect(execute).toHaveBeenCalledWith('monitor.openServer', {
+      payload: { serverId: STAGING, tab: 'security' },
+    });
+  });
+});
+
+describe('a finding’s Fix in {applet.monitor}', () => {
+  it('deploy.openServer’s fix opens the Provision tab with the module’s fields set, and plans and applies nothing', async () => {
+    app = await mountServers();
+    const sent = ['deploy.provision.plan', 'deploy.provision.apply'].map((method) =>
+      watchParams(app!, method),
+    );
+    await app.shell.commands.execute('deploy.openServer', {
+      payload: { serverId: LOCKOUT, fix: 'fail2ban' },
+    });
+    await waitFor('deploy.provision.profile.fail2ban');
+    expect(byTestId('deploy.server.tabs.provision')?.getAttribute('data-state')).toBe('active');
+    expect(byTestId('deploy.provision.profile.fail2ban')?.getAttribute('data-state')).toBe('checked');
+    expect(textOf('deploy.provision.fromMonitor')).toContain('fail2ban');
+    expect(sent).toEqual([[], []]);
+  });
 });
 
 describe('the audit’s rules', () => {
@@ -180,6 +210,13 @@ describe('the audit’s rules', () => {
     expect(fixPatch('passwordLogin', false)).toEqual({});
     expect(fixPatch('firewallOff', false)).toEqual({});
     expect(fixPatch('openPort', false)).toEqual({});
+  });
+
+  it('sets the fields of a module {applet.monitor} names, and none for one that runs on every plan', () => {
+    expect(modulePatch('unattendedUpgrades')).toEqual({ unattendedUpgrades: true });
+    expect(modulePatch('fail2ban')).toEqual({ fail2ban: true });
+    expect(modulePatch('firewall')).toEqual({});
+    expect(modulePatch('ssh')).toEqual({});
   });
 
   it('gives each severity a tone', () => {

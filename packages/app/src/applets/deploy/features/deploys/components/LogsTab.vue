@@ -5,6 +5,7 @@ import {
   CommonButton,
   CommonCheckbox,
   CommonLabel,
+  CommonNotice,
   CommonSpinner,
   CommonToggleGroup,
   CommonToggleGroupItem,
@@ -14,6 +15,7 @@ import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { formatDateTime } from '#app/shared/dates';
+import { useShell } from '#app/shell/use-shell';
 import { canReadEarlier, logRows, type LogRow } from '../composables/logs';
 import { useLogsView } from '../composables/logs-view';
 import type { Releases } from '../composables/releases';
@@ -31,13 +33,21 @@ import ServerPicker from './ServerPicker.vue';
 // many lines a follow skipped to keep up. Switching views hides the other view's logs, which stops their follows. With
 // several Servers, a picker chooses which one; the markers are the migrate Server's history, which every deploy of the
 // environment writes. Log lines are the Server's own text, masked there and by the core: they render as text nodes,
-// never HTML, and are never logged.
+// never HTML, and are never logged. The server views' home is now {applet.monitor}'s Logs tab (monitor applet design
+// §2.2, MON-30): a link card leads them there, and they stay below it, served as before.
 const ROW_PX = 18;
 const props = defineProps<{ target: DeployTarget; releases: Releases }>();
 const { t } = useI18n();
 const store = useTargetsStore();
 
 const serverId = useServerChoice(() => props.target);
+const ctx = useShell();
+const openMonitor = (): void => {
+  if (serverId.value)
+    void ctx.commands
+      .execute('monitor.openServer', { payload: { serverId: serverId.value, tab: 'logs' } })
+      .catch(() => undefined);
+};
 
 const view = useLogsView(
   () => store.projectId,
@@ -154,6 +164,18 @@ function onScroll(): void {
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col gap-3" data-testid="deploy.logs">
+    <CommonNotice v-if="segment !== 'deploys' && serverId" tone="info" data-testid="deploy.logs.monitorLink">
+      {{ t('deploy.logs.monitorLink') }}
+      <template #action>
+        <CommonButton
+          variant="secondary"
+          size="sm"
+          data-testid="deploy.logs.openMonitor"
+          @click="openMonitor"
+          >{{ t('deploy.logs.openMonitor') }}</CommonButton
+        >
+      </template>
+    </CommonNotice>
     <CommonToggleGroup
       type="single"
       variant="outline"

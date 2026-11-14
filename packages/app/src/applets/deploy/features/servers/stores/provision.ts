@@ -2,6 +2,7 @@ import {
   toSuiteError,
   type ProvisionCheck,
   type ProvisionContext,
+  type ProvisionModuleId,
   type ProvisionPlan,
   type ProvisionProfile,
   type ServerAuditFinding,
@@ -11,7 +12,7 @@ import {
 import { defineStore } from 'pinia';
 import { ref, shallowRef } from 'vue';
 
-import type { FixPatch } from '../composables/audit';
+import { modulePatch, type FixPatch } from '../composables/audit';
 import { attempt, servers } from '../composables/context';
 import {
   draftOf,
@@ -63,6 +64,8 @@ export const useProvisionStore = defineStore('deploy.server.provision', () => {
   let planned: ProvisionProfile | null = null;
   /** The audit finding whose fix the form shows, and the fields still to set once the check made the form. */
   const fromAudit = shallowRef<ServerAuditFinding | null>(null);
+  /** The module a finding's Fix in {applet.monitor} names (deploy.openServer's `fix`), shown above the form. */
+  const fromMonitor = shallowRef<ProvisionModuleId | null>(null);
   let pending: FixPatch | null = null;
 
   const shows = (id: string): boolean => serverId.value === id;
@@ -99,8 +102,17 @@ export const useProvisionStore = defineStore('deploy.server.provision', () => {
   function fix(id: string, found: AuditFix): void {
     if (!shows(id)) void show(id);
     discard();
-    fromAudit.value = found.finding;
+    [fromAudit.value, fromMonitor.value] = [found.finding, null];
     pending = { ...pending, ...found.patch };
+    setPending();
+  }
+
+  /** A finding's Fix in {applet.monitor}: the form, with `module`'s fields set, as the Audit tab's Fix does. */
+  function fixModule(id: string, module: ProvisionModuleId): void {
+    if (!shows(id)) void show(id);
+    discard();
+    [fromAudit.value, fromMonitor.value] = [null, module];
+    pending = { ...pending, ...modulePatch(module) };
     setPending();
   }
 
@@ -204,7 +216,7 @@ export const useProvisionStore = defineStore('deploy.server.provision', () => {
     serverId.value = null;
     [check.value, checkError.value, draft.value, invalid.value] = [null, null, null, null];
     [paste.value, keyIssue.value, checking.value, busy.value] = ['', null, false, false];
-    [fromAudit.value, pending, context.value] = [null, null, null];
+    [fromAudit.value, fromMonitor.value, pending, context.value] = [null, null, null, null];
   }
 
   return {
@@ -221,6 +233,7 @@ export const useProvisionStore = defineStore('deploy.server.provision', () => {
     stale,
     busy,
     fromAudit,
+    fromMonitor,
     show,
     recheck,
     togglePhp,
@@ -231,6 +244,7 @@ export const useProvisionStore = defineStore('deploy.server.provision', () => {
     apply,
     discard,
     fix,
+    fixModule,
     hide,
   };
 });

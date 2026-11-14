@@ -99,6 +99,10 @@ const open = (serverId: string, tab: MonitorServerTab = 'health'): void => ui.op
 const openSettings = (section: string): void =>
   void ctx.commands.execute('settings.open', { section }).catch(() => undefined);
 const checkAll = (): void => void ctx.commands.execute('monitor.checkNow').catch(() => undefined);
+const dependencies = (): void =>
+  void ctx.commands
+    .execute('monitor.openDependencies', { projectId: store.projectId ?? undefined, payload: {} })
+    .catch(() => undefined);
 const linkServer = (): void =>
   void ctx.commands.execute('projects.showOverview', { projectId: store.projectId }).catch(() => undefined);
 const watch = async (serverId: string): Promise<void> => {
@@ -143,6 +147,12 @@ const empty = computed((): 'noServers' | 'noneWatched' | 'noLinked' | null => {
           <CommonDropdownMenuItem data-testid="monitor.overview.checkAll" @select="checkAll">{{
             t('monitor.overview.checkAll')
           }}</CommonDropdownMenuItem>
+          <CommonDropdownMenuItem
+            v-if="store.projectId"
+            data-testid="monitor.overview.dependencies"
+            @select="dependencies"
+            >{{ t('monitor.overview.dependencies') }}</CommonDropdownMenuItem
+          >
           <CommonDropdownMenuItem data-testid="monitor.overview.settings" @select="openSettings('monitor')">{{
             t('monitor.overview.settings')
           }}</CommonDropdownMenuItem>

@@ -15,7 +15,11 @@
         "newErrorGroup": "Tell me about a new kind of error",
         "disk": "Tell me when a disk is more than [pct]% full",
         "memory": "Tell me when less than [availablePct]% of memory is available for [samples] samples in a row",
-        "newLoginAddress": "Tell me about a login from an address not seen in [days] days"
+        "newLoginAddress": "Tell me about a login from an address not seen in [days] days",
+        "vulnerability": "Tell me about a critical or high vulnerability",
+        "certificate": "Tell me when a certificate expires within [days] days, and urgently within [criticalDays]",
+        "endOfLife": "Tell me when the OS or a runtime is past its end of life",
+        "hardening": "Tell me about a new high hardening finding"
       },
       "field": {
         "days": "Days",
@@ -24,12 +28,18 @@
         "factor": "Times the usual",
         "pct": "Percent full",
         "availablePct": "Percent available",
-        "samples": "Samples in a row"
+        "samples": "Samples in a row",
+        "criticalDays": "Days, urgently"
       },
       "allSources": "from every log, not only the app’s and PHP-FPM’s",
       "hostKeyAlways": "A server whose host key changed always stops being checked and tells you: that rule can’t be turned off.",
       "moreRateLimit": "More: notifications an hour",
-      "access": { "none": "None", "errors": "5xx errors", "4xx": "4xx and 5xx", "all": "Every request" },
+      "access": {
+        "none": "None",
+        "errors": "5xx errors",
+        "4xx": "4xx and 5xx",
+        "all": "Every request"
+      },
       "deleteAll": {
         "label": "Delete all monitoring data",
         "help": "History, log lines, error groups and alerts of every watched server, on this computer",
@@ -38,6 +48,25 @@
         "message": "Every watched server’s history, log lines, error groups and alerts are deleted from this computer. Watching goes on from empty. Nothing on the servers changes.",
         "confirm": "Delete all",
         "done": "Nothing to delete | Deleted 1 server’s data | Deleted {count} servers’ data"
+      },
+      "vulnerabilityData": "Vulnerability data",
+      "feeds": {
+        "osv": {
+          "sends": "Sends {host} the ecosystem, name and version of each public package found, merged across your servers and Projects. Never a host name, a path, a private package or which server runs what."
+        },
+        "endOfLife": {
+          "sends": "Asks {host} for the release dates of the OS and runtimes. Sends nothing about your servers."
+        },
+        "last": "Refreshed {ago}",
+        "never": "Not refreshed yet",
+        "refresh": "Refresh now",
+        "local": "These two are this computer’s own: they don’t sync, so each computer decides its own network use.",
+        "more": "More: offline matching, which findings alert",
+        "source": "Offline downloads OSV’s whole database from {host} (hundreds of MB) and matches here: nothing about your packages leaves this computer.",
+        "sourceOption": {
+          "api": "OSV’s API",
+          "offline": "Offline"
+        }
       }
     }
   },
@@ -94,6 +123,28 @@
           "accessLines": {
             "label": "Access-log lines kept",
             "description": "Every line still counts toward requests and 5xx"
+          }
+        },
+        "vulnerabilityData": {
+          "label": "Vulnerability data",
+          "description": "Check installed packages against OSV’s public vulnerability data"
+        },
+        "endOfLifeData": {
+          "label": "End-of-life data",
+          "description": "Check the OS and runtimes against endoflife.date’s release dates"
+        },
+        "vulns": {
+          "source": {
+            "label": "How vulnerability data is matched",
+            "description": "Through OSV’s API, or offline from its downloaded database"
+          },
+          "osFixableOnly": {
+            "label": "OS packages: only when a fix can be installed",
+            "description": "Alert on an OS package’s vulnerability only once the server can install its fix"
+          },
+          "alertDev": {
+            "label": "Alert on dev dependencies",
+            "description": "Also alert on vulnerabilities in packages only used in development"
           }
         }
       }

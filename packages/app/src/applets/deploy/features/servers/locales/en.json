@@ -783,7 +783,8 @@
       "nothingYet": "Nothing runs until you approve",
       "lockout": "Could lock you out",
       "lockoutHint": "Reach this server on another port? Add that port to the rules first, or you’ll lock yourself out.",
-      "runOn": "Run on {server}"
+      "runOn": "Run on {server}",
+      "fromMonitor": "From {applet.monitor}: {module} fixes what it found. Review the profile, then Plan. Nothing changes on the server until you apply the plan’s change sets."
     },
     "audit": {
       "intro": "A read-only look at sshd, the firewall, updates, sudo and the listening ports. It changes nothing: a fix opens Provision for you to review.",
@@ -870,7 +871,9 @@
         "unknown": "Unknown without sudo"
       },
       "updates": "Security updates waiting: {count}",
-      "updatesUnknown": "Security updates waiting: unknown"
+      "updatesUnknown": "Security updates waiting: unknown",
+      "monitorLink": "{applet.monitor} now checks this server’s hardening, with its vulnerabilities, end of life and certificates, and keeps checking while you watch it there. The audit below still works as before.",
+      "openMonitor": "Open Security in {applet.monitor}"
     }
   }
 }

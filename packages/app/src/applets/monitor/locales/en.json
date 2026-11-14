@@ -17,7 +17,8 @@
       "high": "High",
       "medium": "Medium",
       "low": "Low",
-      "info": "Info"
+      "info": "Info",
+      "unknown": "Unrated"
     },
     "age": {
       "seconds": "just now | 1 s ago | {count} s ago",
@@ -43,7 +44,11 @@
       "newErrorGroup": "A new kind of error",
       "disk": "A disk is filling up",
       "memory": "Memory is low",
-      "newLoginAddress": "A login from a new address"
+      "newLoginAddress": "A login from a new address",
+      "vulnerability": "A critical or high vulnerability",
+      "certificate": "A certificate is expiring",
+      "endOfLife": "Past its end of life",
+      "hardening": "A new hardening finding"
     }
   }
 }
