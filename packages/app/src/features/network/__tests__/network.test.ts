@@ -88,6 +88,12 @@ describe('ownerOf', () => {
     expect(catalog.network.owner.registry).toBe('Driver registry');
     expect(ownerLink(registry)).toEqual({ command: 'settings.open', args: { section: 'drivers' } });
   });
+
+  it('words a data feed row by what it fetches (monitor applet design §4.15, 2.59.0)', () => {
+    const feed = row({ source: { kind: 'feed', id: 'osv' }, sourceName: null, applet: 'monitor' });
+    expect(ownerOf(feed).key).toBe('feed');
+    expect(catalog.network.owner.feed).toBe('Vulnerability and end-of-life data');
+  });
 });
 
 let app: TestApp | null = null;

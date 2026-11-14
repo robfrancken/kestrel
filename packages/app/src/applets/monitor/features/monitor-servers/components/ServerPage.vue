@@ -59,6 +59,8 @@ onUnmounted(() => store.close());
 
 const server = computed(() => (store.detail?.serverId === payload.value.serverId ? store.detail : null));
 const TABS: readonly MonitorServerTab[] = ['health', 'services', 'logs', 'errors', 'updates'];
+/** A tab this page doesn't draw yet (Phase 2's `security`, from a link or a saved tab) shows Health. */
+const shownTab = computed(() => (TABS.includes(payload.value.tab) ? payload.value.tab : 'health'));
 const counts = computed((): Partial<Record<MonitorServerTab, number>> => ({
   services: store.services.filter((s) => s.watched && s.state === 'failed').length,
   errors: store.groups.filter((g) => g.status === 'open').length,
@@ -288,7 +290,7 @@ const openInDeploy = (): void =>
         <AlertPage v-if="payload.alertId" :server="server" :alert-id="payload.alertId" />
         <CommonTabs
           v-else
-          :model-value="payload.tab"
+          :model-value="shownTab"
           class="flex flex-col gap-4"
           @update:model-value="(tab) => go(tab as MonitorServerTab)"
         >

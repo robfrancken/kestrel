@@ -6,6 +6,7 @@ import type { Scenario } from '#mock-core/fixtures/scenarios';
 import type { MockState } from '#mock-core/runtime/state';
 import { ensureCycle, firstCheck, openAlerts, readMachine } from './activity';
 import { MACHINE_HOSTS, machineAt } from './machines';
+import { seedScans } from './scanning';
 import { gapsOf } from './series';
 import { monitorStore, type Watched } from './store';
 
@@ -88,6 +89,7 @@ export function seedMonitor(mock: MockState, scenario: MonitorScenario): void {
     watched.lastCheckedAt = new Date(now - CHECKED_SECONDS_AGO[id]! * 1000).toISOString();
     store.watched.set(id, watched);
     openAlerts(mock, watched, watched.machine.alerts, now, false);
+    seedScans(mock, { kind: 'server', watched }, now);
   }
   if (scenario === 'signIn') {
     const web1 = store.watched.get(MONITOR_SERVER_IDS.web1)!;

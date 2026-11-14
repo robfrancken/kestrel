@@ -8,6 +8,13 @@ import { AppletIdSchema } from './applets';
 export const EGRESS_PROTOCOLS = ['tcp', 'tls', 'https', 'ssh'] as const;
 export type EgressProtocol = (typeof EGRESS_PROTOCOLS)[number];
 
+/**
+ * Monitor applet design §4.15 (2.59.0): the public data feeds {applet.monitor} fetches, each only while its setting is
+ * on. `osv` is api.osv.dev, `osvDumps` OSV's dumps for offline matching, `endOfLife` endoflife.date.
+ */
+export const EGRESS_FEED_IDS = ['osv', 'osvDumps', 'endOfLife'] as const;
+export type EgressFeedId = (typeof EGRESS_FEED_IDS)[number];
+
 /** What configured the connection; removing it revokes its allow rule (§3.2). */
 export type EgressSource =
   | { kind: 'connection'; id: string }
@@ -24,7 +31,9 @@ export type EgressSource =
   // WP 5.20: a git sync target's remote, by host. Git opens its own sockets, so the ledger notes it and can't block it.
   | { kind: 'sync'; id: string }
   // WP 5.2 (2.48.0): the plugin registry's signed list, by host.
-  | { kind: 'registry'; id: string };
+  | { kind: 'registry'; id: string }
+  // Monitor applet design §4.15 (2.59.0): a public data feed, while its setting is on; turning it off revokes the rule.
+  | { kind: 'feed'; id: EgressFeedId };
 
 /** Why a connection is made (§3.2). `applet` is an applet id, 'shell' or 'core'. */
 export interface EgressPurpose {
@@ -74,6 +83,7 @@ export const EgressSourceSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('reviewWindow'), id: z.string() }),
   z.object({ kind: z.literal('sync'), id: z.string() }),
   z.object({ kind: z.literal('registry'), id: z.string() }),
+  z.object({ kind: z.literal('feed'), id: z.enum(EGRESS_FEED_IDS) }),
 ]);
 
 const reason = z.string().min(1).max(200);

@@ -46,7 +46,8 @@
       "siteGone": "A site that no longer exists",
       "reviewWindow": "A review window",
       "sync": "Sync with git",
-      "registry": "Driver registry"
+      "registry": "Driver registry",
+      "feed": "Vulnerability and end-of-life data"
     },
     "stat": {
       "hostsThisWeek": "Hosts this week",

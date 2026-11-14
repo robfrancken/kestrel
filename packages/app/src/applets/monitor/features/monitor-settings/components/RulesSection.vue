@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { defaultMonitorRules, type MonitorRules } from '@suite/contracts';
+import type { MonitorRules } from '@suite/contracts';
 import { CommonCard, CommonCheckbox, CommonInput, CommonMoreFold, CommonSwitch } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -15,8 +15,10 @@ const { t } = useI18n();
 const settings = useSettingsStore();
 const rules = computed(() => settings.settings['monitor.rules']);
 
-type Rule = keyof MonitorRules;
-/** Each threshold's field and range, as the schema bounds it. */
+/** Phase 2's rules, whose sentences arrive with their settings (WP 16.15). */
+type PhaseTwoRule = 'vulnerability' | 'certificate' | 'endOfLife' | 'hardening';
+type Rule = Exclude<keyof MonitorRules, PhaseTwoRule>;
+/** Each Phase 1 rule's thresholds, in the page's order: its field and range, as the schema bounds it. */
 const FIELDS: { [R in Rule]: { field: string; min: number; max: number }[] } = {
   securityUpdates: [
     { field: 'days', min: 1, max: 365 },
@@ -37,7 +39,7 @@ const FIELDS: { [R in Rule]: { field: string; min: number; max: number }[] } = {
   ],
   newLoginAddress: [{ field: 'days', min: 1, max: 365 }],
 };
-const RULES = Object.keys(defaultMonitorRules()) as Rule[];
+const RULES = Object.keys(FIELDS) as Rule[];
 
 async function write<R extends Rule>(rule: R, patch: Partial<MonitorRules[R]>): Promise<void> {
   await settings.set('monitor.rules', { ...rules.value, [rule]: { ...rules.value[rule], ...patch } });

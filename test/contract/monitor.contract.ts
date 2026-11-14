@@ -1,9 +1,7 @@
-import { CORE_EVENTS, type CoreEventName, type CoreEvents } from '@suite/contracts';
-import { createMockCore, type ScenarioName } from '@suite/mock-core';
-import type { CoreClient } from '@suite/rpc';
-import { expect, onTestFinished } from 'vitest';
+import { expect } from 'vitest';
 
-import { contract, type ContractContext } from './_harness';
+import { contract } from './_harness';
+import { eventsDuring, eventWhere, monitorWindows, watchedId } from './_monitor';
 
 // monitor.* (monitor applet design §4.13, WP 16.6). Frozen by the monitor Phase 1 contract (2.58.0). The core answers
 // every method UNSUPPORTED until WP 16.5 builds the service, so each behaviour case runs on the mock only until then;
@@ -14,69 +12,6 @@ import { contract, type ContractContext } from './_harness';
 const CORE_PENDING = { mockOnly: '16.5' } as const;
 /** The cases that wait for a first check or a throttled event. */
 const SLOW = { ...CORE_PENDING, timeout: 15_000 } as const;
-
-interface MonitorWindows {
-  core: CoreClient;
-  /** Another window on the same instance. */
-  other: () => CoreClient;
-}
-
-/** Windows on the mock's monitor scenario; on the core, the target's own (nothing is watched there). */
-function monitorWindows(ctx: ContractContext, scenario: ScenarioName = 'monitor'): MonitorWindows {
-  if (ctx.target !== 'mock') return { core: ctx.core, other: () => ctx.openWindow('other') };
-  const mock = createMockCore({ scenario, validateResults: true });
-  onTestFinished(() => mock.close());
-  return {
-    core: mock.createClient({ windowId: 'contract', validateResults: true }),
-    other: () => mock.createClient({ windowId: 'other', validateResults: true }),
-  };
-}
-
-/** The watched server's id, by name. */
-async function watchedId(core: CoreClient, name: string): Promise<string> {
-  const found = (await core.monitor.servers.list({})).watched.find((server) => server.name === name);
-  if (!found) throw new Error(`${name} isn't watched`);
-  return found.serverId;
-}
-
-/** The next `event` matching `where`, checked against the catalogue's schema; rejects after `timeoutMs`. */
-function eventWhere<E extends CoreEventName>(
-  core: CoreClient,
-  event: E,
-  where: (payload: CoreEvents[E]) => boolean,
-  timeoutMs = 4000,
-): Promise<CoreEvents[E]> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      off();
-      reject(new Error(`No matching ${event} event within ${timeoutMs} ms`));
-    }, timeoutMs);
-    const off = core.on(event, (payload) => {
-      const parsed = CORE_EVENTS[event].payload.parse(payload) as CoreEvents[E];
-      if (!where(parsed)) return;
-      clearTimeout(timer);
-      off();
-      resolve(parsed);
-    });
-  });
-}
-
-/** The events of `event` the window receives while `run` and then `ms` more pass. */
-async function eventsDuring<E extends CoreEventName>(
-  core: CoreClient,
-  event: E,
-  ms: number,
-  run: () => Promise<unknown> = () => Promise.resolve(),
-): Promise<CoreEvents[E][]> {
-  const seen: CoreEvents[E][] = [];
-  const off = core.on(event, (payload) =>
-    seen.push(CORE_EVENTS[event].payload.parse(payload) as CoreEvents[E]),
-  );
-  await run();
-  await new Promise((resolve) => setTimeout(resolve, ms));
-  off();
-  return seen;
-}
 
 const HOUR = 3_600_000;
 const isoAgo = (ms: number): string => new Date(Date.now() - ms).toISOString();

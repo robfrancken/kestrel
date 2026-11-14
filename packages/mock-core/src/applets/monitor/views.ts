@@ -5,6 +5,7 @@ import {
   type MonitorErrorGroupSummary,
   type MonitorLogSource,
   type MonitorRefusal,
+  type MonitorScanTarget,
   type MonitorServerDetail,
   type MonitorService,
   type MonitorServerState,
@@ -14,13 +15,17 @@ import {
 
 import type { MockState } from '#mock-core/runtime/state';
 import type { Machine, SourceDef } from './machines';
+import { countsOf, findingsOf, type Target } from './security';
 import { monitorStore, type MonitorStore, type Watched } from './store';
 
 // The monitor mock's records as monitor.* answers them (monitor applet design §4.13): the overview's state comes from
 // what the checks found (§5.2), and what a source can be read with comes from the login (§4.2, MON-18).
 
 /** NOT_FOUND for an id this mock doesn't watch or hold, as the core answers for an unwatched one. */
-export function notFound(what: 'server' | 'error group' | 'alert' | 'log source', id: string): never {
+export function notFound(
+  what: 'server' | 'error group' | 'alert' | 'log source' | 'scan' | 'finding',
+  id: string,
+): never {
   throw suiteError('NOT_FOUND', `No watched ${what} ${id}`);
 }
 
@@ -30,6 +35,22 @@ export function watchedOf(mock: MockState, serverId: string): { watched: Watched
   const server = mock.savedServers.get(serverId);
   if (!watched || !server) return notFound('server', serverId);
   return { watched, server };
+}
+
+/** A scan's target: a watched server, or a Project this mock holds; NOT_FOUND otherwise. */
+export function targetOf(mock: MockState, target: MonitorScanTarget): Target {
+  if ('serverId' in target) return { kind: 'server', watched: watchedOf(mock, target.serverId).watched };
+  if (!mock.projectRecords.has(target.projectId))
+    throw suiteError('NOT_FOUND', `No Project ${target.projectId}`);
+  return { kind: 'project', projectId: target.projectId };
+}
+
+/** Every target with findings: the watched servers, then the Projects. */
+export function allTargets(mock: MockState): Target[] {
+  return [
+    ...[...monitorStore(mock).watched.values()].map((watched): Target => ({ kind: 'server', watched })),
+    ...[...mock.projectRecords.keys()].map((projectId): Target => ({ kind: 'project', projectId })),
+  ];
 }
 
 /** What a login can read there: root reads everything; another login what its groups and sudo allow (§4.2). */
@@ -106,6 +127,11 @@ const errors24h = (watched: Watched): number =>
     0,
   );
 
+function vulnsCount(mock: MockState, watched: Watched) {
+  const { critical, high } = countsOf(findingsOf(mock, { kind: 'server', watched }));
+  return { critical, high };
+}
+
 export function monitoredServer(mock: MockState, watched: Watched, server: Server): MonitoredServer {
   const store = monitorStore(mock);
   const { read, machine } = watched;
@@ -133,6 +159,10 @@ export function monitoredServer(mock: MockState, watched: Watched, server: Serve
       errors24h: errors24h(watched),
       securityUpdates: read?.updates.pending.filter((update) => update.security).length ?? 0,
       rebootRequired: read?.updates.kernel.rebootRequired ?? false,
+      // Phase 2: the open critical and high findings, while vulnerability data is on (MON-20).
+      ...(mock.settings['monitor.vulnerabilityData'] && read !== null
+        ? { vulns: vulnsCount(mock, watched) }
+        : {}),
     },
     access: accessOf(machine, loginOf(mock, watched)),
   };

@@ -82,6 +82,9 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
         return shown(slot) ? 30 * MINUTE : 6 * HOUR;
       case 'access':
         return 24 * HOUR;
+      // Phase 2's scan (2.59.0): WP 16.10 schedules it; until then it runs only when asked, and does nothing.
+      case 'scan':
+        return null;
     }
   };
   const jitter = (ms: number, spread: number): number => ms * (1 + (deps.random() * 2 - 1) * spread);
