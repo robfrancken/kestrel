@@ -28,8 +28,9 @@ import {
 
 /**
  * The modules, in the order a run applies them (§3.4). `monitorAccess` (monitor applet design §4.8, MON-29, 2.59.0): a
- * key-only monitor login with read groups and a narrow sudoers file for one read helper; WP 16.14 builds it, and until
- * then a plan leaves it out.
+ * key-only monitor login with read groups and a narrow sudoers file for one read helper, on when the profile's
+ * `monitorAccess` is (2.60.0), and planned as the `monitorAccess` area's `install`. WP 16.14 builds it; until then a
+ * plan leaves it out, and refuses a profile that turns it on.
  */
 export const PROVISION_MODULES = [
   'base',

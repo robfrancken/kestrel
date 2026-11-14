@@ -110,6 +110,7 @@ describe('the plan', () => {
       ['certbot', 'apply'],
       ['unattendedUpgrades', 'apply'],
       ['fail2ban', 'off'],
+      ['monitorAccess', 'off'],
       ['profile', 'apply'],
     ]);
     expect(plan).toMatchObject({ riskClass: 'provision', context: { tag: 'staging', name: 'fresh-1' } });

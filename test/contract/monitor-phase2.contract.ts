@@ -7,12 +7,14 @@ import { eventWhere, monitorWindows, watchedId } from './_monitor';
 // monitor.feeds.*, monitor.scans.*, monitor.inventory.list, monitor.vulns.*, monitor.eol.list, monitor.hardening.list
 // and monitor.certificates.list (monitor applet design §4.6–§4.8, §4.15). Frozen by the monitor Phase 2 contract
 // (2.59.0). The core answers UNSUPPORTED until WPs 16.10–16.13 build them, so each behaviour case runs on the mock
-// only until its WP; the first case runs on both: the contract refuses bad input before any handler. On the mock, the
+// only until its WP; the first two run on both: the contract refuses bad input before any handler, and the OSV feed
+// (16.11) is refused while off, its refresh reaching nothing without an inventory (the egress run records it). On the
 // `monitor` scenario's servers have the findings, hardening, certificates and end of life its data module describes,
 // and both data feeds follow their real settings, off by default (MON-20).
 
 const SCANS = { mockOnly: '16.10' } as const;
-const VULNS = { mockOnly: '16.11' } as const;
+/** 16.11 built the core side; a finding reaches the core only through 16.10's scans of a watched server. */
+const VULNS = { mockOnly: '16.10' } as const;
 const EOL = { mockOnly: '16.12' } as const;
 const HARDENING = { mockOnly: '16.13' } as const;
 
@@ -48,6 +50,37 @@ contract('monitor Phase 2', ({ test }) => {
       () => core.monitor.vulns.list({ minSeverity: 'severe' as 'high' }),
     ])
       await expect(call()).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
+
+  test('the OSV feed: off by default and refused, nothing reached; on, a refresh with nothing to ask asks nothing', async (ctx) => {
+    const { core } = monitorWindows(ctx);
+    const reached = async () =>
+      (await core.egress.ledger()).filter((row) =>
+        ['api.osv.dev', 'osv-vulnerabilities.storage.googleapis.com'].includes(row.host),
+      );
+    expect((await core.monitor.feeds.status({})).osv).toMatchObject({ enabled: false, source: 'api' });
+    await expect(core.monitor.feeds.refresh({ feed: 'osv' })).rejects.toMatchObject({
+      code: 'EGRESS_DENIED',
+      data: { host: 'api.osv.dev', port: 443, applet: 'monitor' },
+    });
+    expect((await core.monitor.vulns.list({})).counts).toEqual({
+      critical: 0,
+      high: 0,
+      medium: 0,
+      low: 0,
+      unknown: 0,
+    });
+    await core.settings.set({ key: 'monitor.vulnerabilityData', value: true });
+    await core.monitor.feeds.refresh({ feed: 'osv' });
+    const status = (await core.monitor.feeds.status({})).osv;
+    expect(status).toMatchObject({ enabled: true, error: null });
+    expect(status.lastRefreshAt).not.toBeNull();
+    expect(await reached()).toEqual([]);
+    await core.settings.set({ key: 'monitor.vulnerabilityData', value: false });
+    await expect(core.monitor.feeds.refresh({ feed: 'osv' })).rejects.toMatchObject({
+      code: 'EGRESS_DENIED',
+    });
+    expect(await reached()).toEqual([]);
   });
 
   test(

@@ -65,6 +65,8 @@ export interface ScansStore {
   replaceInventory(items: readonly NewInventoryItem[]): void;
   /** A page of the inventory in the order the scan listed it; `after` for the next page, null on the last. */
   inventory(query: InventoryQuery): { items: MonitorInventoryItem[]; after: number | null };
+  /** The inventory's public packages were asked about at `at` (WP 16.11): checked, private ones aside. */
+  markChecked(at: number): void;
 }
 
 interface InventoryRow {
@@ -135,6 +137,9 @@ export function createScansStore(db: Database.Database): ScansStore {
           );
       })();
     },
+    markChecked(at) {
+      db.prepare<[number]>('UPDATE inventory SET checked_at = ? WHERE private = 0').run(at);
+    },
     inventory({ scope, query, check, after, limit }) {
       const where = ['id > ?'];
       const params: (string | number)[] = [after ?? 0];
@@ -159,7 +164,7 @@ export function createScansStore(db: Database.Database): ScansStore {
           scope: row.scope,
           location: JSON.parse(row.location_json) as MonitorLocation,
           check: row.private === 1 ? 'private' : row.checked_at === null ? 'unchecked' : 'checked',
-          // WP 16.11 counts the open findings of each package.
+          // The open findings of each package are counted with the findings (api.ts).
           findings: 0,
           checkedAt: row.checked_at === null ? null : new Date(row.checked_at).toISOString(),
         })),

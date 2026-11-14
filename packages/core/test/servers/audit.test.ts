@@ -128,6 +128,13 @@ describe('the audit script', () => {
       expect([root, status, stderr.toString()]).toEqual([root, 0, '']);
     }
   });
+
+  it('leaves out the update simulation when asked: the monitor applet reads its updates on their own', () => {
+    const script = auditScript(MARKER, 'sudo', { updates: false });
+    expect(script).not.toContain('apt-get');
+    expect(script).toContain('sshd -T');
+    expect(spawnSync('bash', ['-n', '-c', script]).status).toBe(0);
+  });
 });
 
 describe('the audit parser', () => {

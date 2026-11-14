@@ -2,14 +2,19 @@ import type { MonitorLogEntry, MonitorLogKind, MonitorSampleValue, Settings } fr
 import type { SshSession } from '@suite/ssh';
 
 import type { EolRead } from '#core/eol';
+import type { RootPrivilege } from '#core/servers/probe';
 import type { ServerApp } from '#core/servers/server-apps';
+import type { Logger } from '#core/services';
 import type { MonitorServerPrefs } from '#core/store/types';
+import type { HardeningContext } from './hardening';
 import { healthSample, type HealthCounters } from './health';
 import type { RuleFacts } from './rules';
 import { releaseChanged } from './scans';
 import type { CheckKind } from './scheduler';
 import type { LogPipeline, ParsedEntry, ParserCarry } from '#core/logs';
+import type { HardeningApp, HardeningRead } from './remote/hardening';
 import type { AccessRead, LogChunk, MonitorRemote } from './seams';
+import { readSecurity } from './security';
 import type { DiscoveredLogSource, ErrorSighting, MonitorStore, NewLogEntry, StoredLogSource } from './store';
 
 // Monitor applet design §4.4–§4.5: one Server's checks over one session. Each reads through the remote, parses log
@@ -45,6 +50,15 @@ export interface CheckDeps {
   pipeline: LogPipeline;
   /** End of life (WP 16.12): what the Server runs and where each came from. */
   readEol: (session: SshSession, signal: AbortSignal) => Promise<EolRead>;
+  /** Hardening and certificates (WP 16.13): the read, and what the Server record and its Projects add. */
+  readHardening: (
+    session: SshSession,
+    root: RootPrivilege | null,
+    apps: readonly HardeningApp[],
+    signal: AbortSignal,
+  ) => Promise<HardeningRead>;
+  hardeningContext: (serverId: string) => Promise<Pick<HardeningContext, 'environment' | 'expectedPorts'>>;
+  logger: Pick<Logger, 'warn'>;
   now: () => number;
   /** Lets other work run between slices. */
   yieldTo: () => Promise<void>;
@@ -156,8 +170,8 @@ export async function runChecks(rt: ServerRuntime, input: CheckInput, deps: Chec
       return stored;
     });
     facts.updates = { pending, kernel: read.kernel };
-    // §4.7: the versions end of life judges, read with the packages they change with.
-    rt.store.setFact('eol', await deps.readEol(session, signal), deps.now());
+    // Phase 2's reads, with the packages they change with (§4.7, §4.8).
+    await readSecurity(rt, { session, access, signal }, deps);
   }
 
   if (kinds.has('cycle') || kinds.has('logs')) {

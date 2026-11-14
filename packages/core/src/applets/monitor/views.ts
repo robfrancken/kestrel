@@ -2,8 +2,12 @@ import {
   MONITOR_EOL_ITEMS_MAX,
   MonitorAccessSchema,
   MonitorServerDetailSchema,
+  MonitorCertificatesSchema,
+  MonitorHardeningSchema,
   MonitorUpdatesSchema,
   type MonitorAccess,
+  type MonitorCertificates,
+  type MonitorHardening,
   type MonitorEolList,
   type MonitoredServer,
   type MonitorServerDetail,
@@ -182,4 +186,16 @@ export function projectEolView(
     items: judgeProject(projectId, [...runtimes, ...laravel], data, now).slice(0, MONITOR_EOL_ITEMS_MAX),
     dataAt: data?.fetchedAt ?? null,
   };
+}
+
+/** Hardening (§4.8): the last read's findings and the checks it couldn't run; nothing before the first. */
+export function hardeningView(store: MonitorStore): MonitorHardening {
+  const parsed = MonitorHardeningSchema.safeParse(store.fact('hardening')?.value);
+  return parsed.success ? parsed.data : { checkedAt: null, findings: [], unread: [] };
+}
+
+/** The certificates nginx serves (§4.8), as the last read found them; none before the first. */
+export function certificatesView(store: MonitorStore): MonitorCertificates {
+  const parsed = MonitorCertificatesSchema.safeParse(store.fact('certificates')?.value);
+  return parsed.success ? parsed.data : { checkedAt: null, certificates: [] };
 }

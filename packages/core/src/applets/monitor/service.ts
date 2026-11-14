@@ -22,13 +22,15 @@ import type { ServerApp } from '#core/servers/server-apps';
 import type { EventBus, Logger } from '#core/services';
 import type { AppStore, MonitorAlertRecord, MonitorServerPrefs } from '#core/store/types';
 import { createAlerts, type AlertNotice, type Alerts } from './alerts';
-import { runChecks, type ServerRuntime } from './checks';
+import { runChecks, type CheckDeps, type ServerRuntime } from './checks';
 import type { PrivateRules } from './inventory/private';
 import { evaluateRules, type RuleFacts } from './rules';
 import { createScanRunner } from './scans';
 import { createScheduler, type CheckKind, type CheckOutcome, type Scheduler } from './scheduler';
 import type { MonitorRemote } from './seams';
 import { openMonitorStore, removeMonitorServerDir, type ScansStore } from './store';
+import type { VulnsService } from './vulns/service';
+import type { VulnsStore } from './vulns/store';
 import { serverView, type RuntimeStatus } from './views';
 
 // Monitor applet design §4.1–§4.3 and §4.11: the monitor service, one per core. It keeps a runtime for each watched
@@ -64,11 +66,16 @@ export interface MonitorDeps {
   parts: () => { remote: MonitorRemote; pipeline: LogPipeline };
   /** End of life (WP 16.12): the Server's versions, read with its updates, and endoflife.date's data behind its opt-in. */
   eol: { read: (session: SshSession, signal: AbortSignal) => Promise<EolRead>; feed: EolFeed };
+  /** Hardening and certificates (WP 16.13), and the ports the Server's linked Projects expect to be public. */
+  readHardening: CheckDeps['readHardening'];
+  expectedPorts: (serverId: string) => Promise<number[]>;
   apps: (serverId: string) => Promise<ServerApp[]>;
   /** A local Project's folder; NOT_FOUND for an unknown Project. */
   projectRoot: (projectId: string) => string;
   /** The project file's private-package rules for a scan of the target (§4.6 step 2). */
   privateRules: (target: MonitorScanTarget) => Promise<PrivateRules>;
+  /** Vulnerability data (WP 16.11): a scan's matching step, and the inventory's counts of open findings. */
+  vulns: Pick<VulnsService, 'matchInventory' | 'findingsByPackage'>;
   now: () => number;
   random: () => number;
   yieldTo: () => Promise<void>;
@@ -116,7 +123,7 @@ export interface MonitorInternals {
   /** Starts a scan of the target, or joins the one running; its id. NOT_FOUND for an unknown target. */
   scan(target: MonitorScanTarget, trigger: MonitorScan['trigger']): string;
   /** The target's scans: NOT_FOUND for a Server not watched or an unknown Project; null for one never scanned. */
-  scans(target: MonitorScanTarget): ScansStore | null;
+  scans(target: MonitorScanTarget): (ScansStore & VulnsStore) | null;
   close(): void;
 }
 
@@ -149,6 +156,12 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
   };
   const linksOf = (serverId: string): ProjectLinkRef[] =>
     store.projectLinks.forTarget('shared', 'server', serverId);
+
+  /** What hardening reads from the Server record and its linked Projects. */
+  const hardeningContext: CheckDeps['hardeningContext'] = async (serverId) => ({
+    environment: server(serverId).environment,
+    expectedPorts: await deps.expectedPorts(serverId),
+  });
 
   const alerts = createAlerts({
     store,
@@ -303,7 +316,16 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
       const facts = await runChecks(
         rt,
         { kinds, session, prefs, settings, shown, signal },
-        { ...parts, readEol: deps.eol.read, now: deps.now, yieldTo: deps.yieldTo, apps: deps.apps },
+        {
+          ...parts,
+          readEol: deps.eol.read,
+          readHardening: deps.readHardening,
+          hardeningContext,
+          logger: deps.logger,
+          now: deps.now,
+          yieldTo: deps.yieldTo,
+          apps: deps.apps,
+        },
       );
       appended = facts.entries;
       if (scan) await scans.read(rt, scan, session, parts.remote, signal);

@@ -519,6 +519,12 @@ describe('planning a provisioning run', () => {
     expect((error as Error).message).toContain('firewall');
   });
 
+  it('refuses a profile that turns on monitorAccess, which this version doesn’t build yet, rather than skip it', async () => {
+    const error = await rejection(setup().plan({ ...profile, monitorAccess: true }));
+    expect(error).toMatchObject({ code: 'UNSUPPORTED' });
+    expect((error as Error).message).toContain('monitorAccess');
+  });
+
   it('shows the change sets masked, as a record keeps them', async () => {
     const host = freshHost({
       files: new Map([

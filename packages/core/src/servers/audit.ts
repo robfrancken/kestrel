@@ -36,6 +36,14 @@ export const AUDIT_TIMEOUT_MS = 90_000;
 /** The privilege the root reads run with; null reads nothing that needs root. */
 export type AuditRoot = RootPrivilege | null;
 
+export interface AuditOptions {
+  /**
+   * Counts the security updates waiting with apt-get's simulation, the slow read (true by default). {applet.monitor}
+   * reads its updates on their own (monitor applet design §4.4), so its hardening read leaves it out.
+   */
+  updates?: boolean;
+}
+
 /** sshd's effective settings, as `sshd -T` prints them. */
 export interface AuditSshd {
   passwordAuthentication: boolean;
@@ -105,7 +113,7 @@ const ROOT = {
 };
 
 /** The read-only script. `marker` is 32 hex characters; it is the only value the script inserts. */
-export function auditScript(marker: string, root: AuditRoot): string {
+export function auditScript(marker: string, root: AuditRoot, { updates = true }: AuditOptions = {}): string {
   if (!MARKER.test(marker)) throw new Error('A marker is 32 hex characters');
   const groups = [...ADMIN_GROUPS].map((group) => shellQuote(group)).join(' ');
   return [
@@ -138,9 +146,13 @@ export function auditScript(marker: string, root: AuditRoot): string {
     `say fail2ban "$(t ${COMMAND_SECONDS} systemctl is-active fail2ban 2>/dev/null | first)"`,
     // A simulation: apt-get -s installs nothing and needs no root, and writes no package cache, even as root (review
     // of #402). Only the count crosses.
-    `if u=$(t ${UPDATES_SECONDS} apt-get -s -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= ` +
-      `-o Debug::NoLocking=1 dist-upgrade 2>/dev/null </dev/null); then ` +
-      `say updates "$(printf '%s\\n' "$u" | grep -c '^Inst .*-security' | first)"; fi`,
+    ...(updates
+      ? [
+          `if u=$(t ${UPDATES_SECONDS} apt-get -s -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= ` +
+            `-o Debug::NoLocking=1 dist-upgrade 2>/dev/null </dev/null); then ` +
+            `say updates "$(printf '%s\\n' "$u" | grep -c '^Inst .*-security' | first)"; fi`,
+        ]
+      : []),
     // Rules {applet.deploy} doesn't manage, counted on the Server: only the counts cross.
     "f=0; c=''",
     `for x in iptables-save ip6tables-save; do if s=$(rt ${COMMAND_SECONDS} "$x" 2>/dev/null); then c=yes; ` +
@@ -256,11 +268,12 @@ export async function readAudit(
   session: SshSession,
   root: AuditRoot,
   signal?: AbortSignal,
+  options: AuditOptions = {},
 ): Promise<AuditRead> {
   const marker = randomBytes(16).toString('hex');
   const output = await runRead(
     session,
-    auditScript(marker, root),
+    auditScript(marker, root, options),
     { name: 'audit', timeoutMs: AUDIT_TIMEOUT_MS, maxOutputBytes: AUDIT_OUTPUT_MAX_BYTES },
     signal,
   );

@@ -16,6 +16,7 @@ import {
   upgradesFile,
   userFiles,
 } from './areas-provision';
+import { MONITOR_USER, monitorAccessFiles } from './areas-monitor-access';
 import { machineOf } from './machine';
 import type { FakeHost } from './store';
 
@@ -205,6 +206,16 @@ export function modulesFor(
         )
       : off('unattendedUpgrades'),
     pkg('fail2ban', 'fail2ban', profile.fail2ban),
+    // 2.60.0: on when the profile turns it on; the login takes the profile's keys, and keeps the logs it may read.
+    profile.monitorAccess === true
+      ? draft(
+          'monitorAccess',
+          host.monitorAccess !== null &&
+            monitorAccessFiles(keys, host.monitorAccess.sources).every((one) => body(one.path) === one.body),
+          host.monitorAccess === null ? `No ${MONITOR_USER} login` : `${MONITOR_USER} reads the logs`,
+          [{ area: 'monitorAccess', action: 'install', keys, sources: host.monitorAccess?.sources ?? [] }],
+        )
+      : off('monitorAccess'),
     draft(
       'profile',
       body(PROVISION_PATHS.profile) === profileFile(profile).body,
