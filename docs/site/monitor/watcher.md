@@ -4,14 +4,15 @@
 
 ## What it checks
 
-- CPU, memory, load and disks;
-- the services you watch;
-- whether the server wants a reboot;
-- waiting updates, once a day;
-- new error lines in the logs you chose;
-- certificates about to expire, once a day.
+It tells you when:
 
-It uses the same alerts and thresholds as the app (see [Alerts](./alerts.md)), and keeps a week of samples, which fill the charts when {brand} next connects. An alert the watcher already sent shows in the app as **Sent by the server at 03:12 by webhook**, and isn't notified again.
+- a service you watch is down in 2 checks in a row;
+- a disk, or its inodes, is filling up;
+- the server asks for a reboot;
+- a security update has waited too long (read once a day);
+- a certificate is about to expire (read once a day).
+
+These are the app's own alerts with your settings' thresholds (see [Alerts](./alerts.md)), so the two never tell you twice. It also keeps a week of CPU, memory, load and disk samples, which fill the charts when {brand} next connects. An alert the watcher already sent shows in the app as **Sent by the server at 03:12 by webhook**, and isn't notified again.
 
 The watcher runs as {applet.monitor}'s own login on the server, never as root, and never changes, restarts or reboots anything. It needs that login, so set it up first from the server's page.
 
@@ -22,7 +23,7 @@ Settings → Tools → {applet.monitor} → **Alert channels**, for each server:
 - **Webhook**: an https URL, sent as **JSON**, or formatted for **Slack**, **Discord** or **ntfy**. A URL with a user name or password is refused, and one whose host is an IP address or `localhost` needs **It's on my network**.
 - **E-mail**: one address, sent with the server's own `sendmail`. {brand} keeps no mail passwords, so the server must be able to send mail.
 
-Messages say what happened with names and numbers only, such as **web-1 · nginx is down**, never a log line. At most 6 go out an hour for each server, as with the app's notifications.
+Messages say what happened with names and numbers only, such as **web-1 · nginx is down**, never a log line. At most 6 go out an hour, the same limit as the app's notifications; the rest fold into one message.
 
 ## The addresses are kept secret
 
