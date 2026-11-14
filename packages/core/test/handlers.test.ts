@@ -68,6 +68,7 @@ function reviewFile(method: string): string {
   if (method === 'review.preflight') return 'preflight.ts';
   if (method.startsWith('review.approvals.')) return 'approvals.ts';
   if (method.startsWith('review.steps.')) return 'steps.ts';
+  if (method.startsWith('review.images.')) return 'images.ts';
   return 'submit.ts';
 }
 
@@ -112,8 +113,8 @@ describe('handler discovery', () => {
     for (const method of methods) expect(handlers.get(method)?.file, method).toBe(specFile(method));
   });
 
-  it("finds the 23 handler files of spec 02 §6.4, the 2 of suite integration design §4, themes.ts, the code applet's 7, the 3 of suite principles §3–§7, sqlFiles.ts (database 1.x §6.2), WP 4.1's 4 stubs, the sites applet's 12 (images.ts, 2.73.0), accounts.ts, the review applet's 14 (findings.ts, 2.35.0; steps.ts, 2.71.0), the deploy applet's 15 (6 of them deploy Phase 4's, 2.36.0), WP 5.13's snippets.ts, WP 5.8's diagram.ts, WP 5.15's chart.ts, capture.ts and snapshots.ts (2.34.0), mcp.ts (WP 5.18, 2.39.0), ai.ts (WPs 5.16 and 5.17, 2.42.0), WP 5.19's 3 cloud files (2.45.0) and sync.ts (WP 5.20, 2.47.0) and plugins.ts (WP 5.2, 2.48.0), and the monitor applet's 15 (WPs 16.1, 16.9 and 16.17, 2.58.0, 2.59.0 and 2.61.0, and sites.ts, 2.64.0), and connections.env.ts (B7, 2.72.0)", () => {
-    expect(new Set([...handlers.values()].map((h) => h.file)).size).toBe(111);
+  it("finds the 23 handler files of spec 02 §6.4, the 2 of suite integration design §4, themes.ts, the code applet's 7, the 3 of suite principles §3–§7, sqlFiles.ts (database 1.x §6.2), WP 4.1's 4 stubs, the sites applet's 12 (images.ts, 2.73.0), accounts.ts, the review applet's 15 (findings.ts, 2.35.0; steps.ts, 2.71.0; images.ts, 2.74.0), the deploy applet's 15 (6 of them deploy Phase 4's, 2.36.0), WP 5.13's snippets.ts, WP 5.8's diagram.ts, WP 5.15's chart.ts, capture.ts and snapshots.ts (2.34.0), mcp.ts (WP 5.18, 2.39.0), ai.ts (WPs 5.16 and 5.17, 2.42.0), WP 5.19's 3 cloud files (2.45.0) and sync.ts (WP 5.20, 2.47.0) and plugins.ts (WP 5.2, 2.48.0), and the monitor applet's 15 (WPs 16.1, 16.9 and 16.17, 2.58.0, 2.59.0 and 2.61.0, and sites.ts, 2.64.0), and connections.env.ts (B7, 2.72.0)", () => {
+    expect(new Set([...handlers.values()].map((h) => h.file)).size).toBe(112);
   });
 
   it('throws when two files register the same method, naming both', () => {
@@ -135,7 +136,7 @@ describe('handler discovery', () => {
     expect(
       applets.every((path) => /^\.\.\/applets\/(?:code|sites|review|deploy|monitor)\/handlers\//.test(path)),
     ).toBe(true);
-    expect(applets).toHaveLength(63);
+    expect(applets).toHaveLength(64);
   });
 
   it('accepts an applet folder registering its own namespace, and names the file with its applet', () => {

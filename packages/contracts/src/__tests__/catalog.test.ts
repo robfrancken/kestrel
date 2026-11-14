@@ -278,6 +278,8 @@ const SPEC_METHODS = [
   'review.sessions.updateHead',
   // Review Phase 3 plan §3.2.4 (2.71.0)
   'review.steps.suggest',
+  // Review Phase 3 plan §3.5 (2.74.0)
+  'review.images.forSession',
   'review.withdraw.preview',
   'review.withdraw.post',
   'review.pulls.toTest',
@@ -574,7 +576,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(448);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(449);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
