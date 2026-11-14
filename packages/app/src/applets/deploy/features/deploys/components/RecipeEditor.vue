@@ -117,7 +117,7 @@ function onSource(value: unknown): void {
   touched.value = true;
 }
 
-/** The migration previews (2.66.0): Laravel's pretend mode, Doctrine's dry run, Prisma's own files, or none. */
+/** The migration previews (2.66.0): Laravel's pretend mode, Doctrine's dry run, Prisma's own files, Rails' recorded SQL (2.81.0), or none. */
 const PREVIEWS = DeployMigratePreviewSchema.options;
 
 function onPreview(value: unknown): void {

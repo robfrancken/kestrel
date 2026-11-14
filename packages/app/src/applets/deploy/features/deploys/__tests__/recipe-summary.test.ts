@@ -68,11 +68,11 @@ describe('recipeSummary', () => {
 
   // 2.66.0: every preview's SQL shows in the plan, Doctrine's and Prisma's as Laravel's.
   it('marks migrations previewed for every preview kind, and not without one', () => {
-    const badge = (preview: 'laravel' | 'doctrine' | 'prisma' | 'none') =>
+    const badge = (preview: 'laravel' | 'doctrine' | 'prisma' | 'rails' | 'none') =>
       rowsOf(recipeSummary(t, section({ migrate: { run: 'migrate', preview } }), ctx), 'live').find(
         (row) => row.id === 'migrate',
       )?.badge;
-    for (const preview of ['laravel', 'doctrine', 'prisma'] as const)
+    for (const preview of ['laravel', 'doctrine', 'prisma', 'rails'] as const)
       expect(badge(preview), preview).toBe('flagged');
     expect(badge('none')).toBeUndefined();
   });
