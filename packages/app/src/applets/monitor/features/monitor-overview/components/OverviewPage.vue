@@ -359,6 +359,7 @@ const empty = computed((): 'noServers' | 'noneWatched' | 'noLinked' | null => {
                 <span class="flex justify-end @3xl:justify-start">
                   <CommonBadge
                     :tone="stateLook(server).tone"
+                    :data-state="server.state"
                     :data-testid="`monitor.overview.server.${server.serverId}.state`"
                     >{{ t(`monitor.state.${stateLook(server).key}`) }}</CommonBadge
                   >

@@ -10,6 +10,7 @@ import { Grid } from './grid';
 import { Home } from './home';
 import { JobsPanel } from './jobs';
 import { LinkSheet } from './links';
+import { MonitorApplet } from './monitor';
 import { Network } from './network';
 import { OpenAnything } from './open-anything';
 import { PasteRows } from './paste-rows';
@@ -46,6 +47,7 @@ export {
   Home,
   JobsPanel,
   LinkSheet,
+  MonitorApplet,
   Network,
   OpenAnything,
   PasteRows,
@@ -108,6 +110,7 @@ export function pagesFor(page: Page) {
     review: new ReviewApplet(page),
     sites: new SitesApplet(page),
     deploy: new DeployApplet(page),
+    monitor: new MonitorApplet(page),
   };
 }
 

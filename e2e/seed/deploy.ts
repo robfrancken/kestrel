@@ -60,6 +60,52 @@ async function hostKeysOf(host: DeployHost): Promise<string[]> {
     .map((file) => readFileSync(path.join(dir, file), 'utf8').trim().split(/\s+/)[1] ?? '');
 }
 
+/**
+ * Saves `target` as a Server named after it, reached with the test key (picked first, as the user would) as the test
+ * user unless `user` names another login. Its host key isn't trusted yet: testServers does that.
+ */
+export async function createTestServer(
+  core: CoreClient,
+  target: DeployHost,
+  keyPath: string,
+  user?: string,
+): Promise<string> {
+  const { host, port } = await endpointOf(target);
+  const server = await core.servers.create({
+    draft: {
+      name: target,
+      host,
+      port,
+      user: user ?? (await testEnv()).testCredentials().sshUser,
+      auth: 'key',
+      keyPath,
+      jumpHosts: [],
+      environment: 'staging',
+      color: null,
+      secretPolicy: 'ask',
+    },
+  });
+  return server.id;
+}
+
+/** Tests each Server, as Test in Settings would, accepting and saving the generated host keys of `targets` only. */
+export async function testServers(core: CoreClient, serverIds: string[], targets: DeployHost[]): Promise<void> {
+  const expected = new Map<string, string[]>();
+  for (const target of targets) {
+    const { host, port } = await endpointOf(target);
+    expected.set(`${host}:${port}`, (await hostKeysOf(target)).map(fingerprintSha256));
+  }
+  const answers = await answerHostKeys(core, { decision: 'acceptAndSave', expected });
+  try {
+    for (const id of serverIds) {
+      const tested = await core.servers.test({ id });
+      expect(tested.ok, JSON.stringify(tested)).toBe(true);
+    }
+  } finally {
+    answers.stop();
+  }
+}
+
 /** One test's slice of php-app, over its own SSH connection. Close it with dispose(). */
 export class DeployServer {
   /** The test's id: its branch, and the prefix of its deploy paths and health-check hosts. */
@@ -358,38 +404,11 @@ export async function seedDeployProject(
   const keyPath = await sshKeyFile();
   await pick('key', [keyPath]);
   const serverIds: Partial<Record<DeployHost, string>> = {};
-  const expected = new Map<string, string[]>();
-  for (const name of hosts) {
-    const { host, port } = await endpointOf(name);
-    const server = await core.servers.create({
-      draft: {
-        name,
-        host,
-        port,
-        user: (await testEnv()).testCredentials().sshUser,
-        auth: 'key',
-        keyPath,
-        jumpHosts: [],
-        environment: 'staging',
-        color: null,
-        secretPolicy: 'ask',
-      },
-    });
-    serverIds[name] = server.id;
-    expected.set(`${host}:${port}`, (await hostKeysOf(name)).map(fingerprintSha256));
-  }
+  for (const name of hosts) serverIds[name] = await createTestServer(core, name, keyPath);
   await pick('project', [root]);
   const project = await core.projects.create({ rootPath: root });
   if (options.link !== false) {
-    const answers = await answerHostKeys(core, { decision: 'acceptAndSave', expected });
-    try {
-      for (const id of Object.values(serverIds)) {
-        const tested = await core.servers.test({ id });
-        expect(tested.ok, JSON.stringify(tested)).toBe(true);
-      }
-    } finally {
-      answers.stop();
-    }
+    await testServers(core, Object.values(serverIds), hosts);
     for (const { key } of DEPLOY_ENVIRONMENTS)
       for (const targetId of Object.values(serverIds))
         await core.projects.link({

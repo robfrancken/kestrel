@@ -121,6 +121,22 @@ describe('a watched server’s page', () => {
     await until(() => byTestId('monitor.logs.source.mysql.blocked') === null);
   });
 
+  it('Stop watching offers to delete the local data: ticked, the server’s alerts go with it', async () => {
+    app = await mountMonitor();
+    await openServer(app, SERVERS.web1);
+    const alertsOfWeb1 = async () =>
+      (await app!.shell.core.client.monitor.alerts.list({})).alerts.filter((a) => a.serverId === SERVERS.web1);
+    expect((await alertsOfWeb1()).length).toBeGreaterThan(0);
+    await openMenu('monitor.server.header.more');
+    await click('monitor.server.unwatch');
+    await waitFor('monitor.unwatch.dialog');
+    await click('monitor.unwatch.deleteData');
+    await click('monitor.unwatch.confirm');
+    await waitFor('monitor.overview');
+    await until(() => byTestId(`monitor.overview.server.${SERVERS.web1}`) === null);
+    expect(await alertsOfWeb1()).toEqual([]);
+  });
+
   it('a server that needs signing in says it is only checked while you are here', async () => {
     app = await mountMonitor('monitor-sign-in');
     await openServer(app, SERVERS.web1);

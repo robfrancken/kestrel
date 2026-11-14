@@ -189,16 +189,22 @@ const SAMPLE_TIME = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', ti
               <span class="text-text min-w-0 truncate text-sm font-medium" translate="no">{{
                 item.title
               }}</span>
-              <span class="text-text shrink-0 text-sm font-semibold tabular-nums">{{
-                count(item.count)
-              }}</span>
+              <span
+                class="text-text shrink-0 text-sm font-semibold tabular-nums"
+                :data-testid="`monitor.errors.row.${item.groupId}.count`"
+                >{{ count(item.count) }}</span
+              >
             </span>
             <span class="flex flex-wrap items-center gap-1.5">
               <CommonChip>{{ t(`monitor.errors.kind.${item.kind}`) }}</CommonChip>
               <CommonChip v-if="item.culprit" mono translate="no">{{ item.culprit }}</CommonChip>
-              <CommonBadge v-if="badgeOf(item)" :tone="badgeOf(item)!.tone">{{
-                t(`monitor.errors.badge.${badgeOf(item)!.key}`)
-              }}</CommonBadge>
+              <CommonBadge
+                v-if="badgeOf(item)"
+                :tone="badgeOf(item)!.tone"
+                :data-badge="badgeOf(item)!.key"
+                :data-testid="`monitor.errors.row.${item.groupId}.badge`"
+                >{{ t(`monitor.errors.badge.${badgeOf(item)!.key}`) }}</CommonBadge
+              >
             </span>
             <span class="flex items-center justify-between gap-3">
               <span class="text-text-3 text-xs">{{
@@ -272,7 +278,7 @@ const SAMPLE_TIME = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', ti
           >
         </div>
       </div>
-      <p class="text-text m-0 font-mono text-[12.5px] break-words" translate="no">
+      <p class="text-text m-0 font-mono text-[12.5px] break-words" translate="no" data-testid="monitor.errors.sample">
         {{ group.sample.message }}
       </p>
       <p class="text-text-2 m-0 flex flex-wrap items-center gap-2 text-sm">

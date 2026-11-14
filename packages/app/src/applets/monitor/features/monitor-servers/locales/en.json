@@ -16,7 +16,9 @@
       "unwatch": {
         "menu": "Stop watching…",
         "title": "Stop watching {server}?",
-        "message": "{applet.monitor} stops checking it. What it read stays on this computer, so watching it again picks up where it left off.",
+        "message": "{applet.monitor} stops checking it. Unless you delete it, what it read stays on this computer, so watching it again picks up where it left off.",
+        "deleteData": "Also delete its local data: history, log lines, error groups and alerts",
+        "cancel": "Cancel",
         "confirm": "Stop watching"
       },
       "deleteData": {

@@ -53,7 +53,11 @@ export function overviewCommands(): CommandDefinition<unknown>[] {
       title: 'monitor.command.openOverview',
       category: 'monitor.category',
       icon: Activity,
-      run: () => useMonitorUiStore().overview(),
+      // Read afresh: Stop watching and Delete local data, on a server's page, send no broadcast.
+      run: () => {
+        useMonitorUiStore().overview();
+        return useMonitorServersStore().load();
+      },
     },
     {
       id: 'monitor.watchServer',

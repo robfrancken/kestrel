@@ -34,6 +34,7 @@ import LoginDialog from './LoginDialog.vue';
 import LogsTab from './LogsTab.vue';
 import MuteDialog from './MuteDialog.vue';
 import ServicesTab from './ServicesTab.vue';
+import UnwatchDialog from './UnwatchDialog.vue';
 import UpdatesTab from './UpdatesTab.vue';
 
 // A watched server's page (monitor applet design §5.3; boards PulsarHealth to PulsarUpdates): the page's one icon
@@ -170,18 +171,7 @@ function alertStrip(alert: MonitorAlert, name: string) {
 
 const muting = shallowRef(false);
 const switching = shallowRef(false);
-async function unwatch(): Promise<void> {
-  const s = server.value;
-  if (!s) return;
-  const yes = await ctx.dialogs.confirm({
-    title: t('monitor.server.unwatch.title', { server: s.name }),
-    message: t('monitor.server.unwatch.message'),
-    confirmLabel: t('monitor.server.unwatch.confirm'),
-  });
-  if (!yes) return;
-  await ctx.core.monitor.servers.unwatch({ serverId: s.serverId, deleteData: false });
-  overview();
-}
+const unwatching = shallowRef(false);
 async function deleteData(): Promise<void> {
   const s = server.value;
   if (!s) return;
@@ -270,7 +260,7 @@ const openInDeploy = (): void =>
               t('monitor.server.openInDeploy')
             }}</CommonDropdownMenuItem>
             <CommonDropdownMenuSeparator />
-            <CommonDropdownMenuItem data-testid="monitor.server.unwatch" @select="unwatch">{{
+            <CommonDropdownMenuItem data-testid="monitor.server.unwatch" @select="unwatching = true">{{
               t('monitor.server.unwatch.menu')
             }}</CommonDropdownMenuItem>
             <CommonDropdownMenuItem
@@ -330,6 +320,7 @@ const openInDeploy = (): void =>
       </template>
     </div>
     <MuteDialog v-if="server" v-model:open="muting" :server="server" @changed="store.refresh()" />
+    <UnwatchDialog v-if="server" v-model:open="unwatching" :server="server" @stopped="overview()" />
     <LoginDialog v-if="server" v-model:open="switching" :server="server" @changed="store.refresh()" />
   </div>
 </template>
