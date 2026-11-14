@@ -47,7 +47,8 @@
           "docker": "{login} can’t read Docker’s containers",
           "supervisor": "{login} can’t read Supervisor’s programs",
           "appFiles": "{login} can’t read the app’s logs",
-          "envUnreadable": "{login} can’t read the app’s .env, so its values aren’t masked on the server"
+          "envUnreadable": "{login} can’t read the app’s .env, so its values aren’t masked on the server",
+          "needrestartOld": "needrestart is older than 3.8, so it isn’t run as root: services on old libraries go unread"
         },
         "seeUpdates": "See updates",
         "seeServices": "See services",
@@ -309,7 +310,8 @@
       "noOldLibraries": "No service runs an old library.",
       "needrestartMissing": "needrestart isn’t installed, so this isn’t known.",
       "fromNeedrestart": "From needrestart",
-      "listsUpdated": "Package lists updated {ago}"
+      "listsUpdated": "Package lists updated {ago}",
+      "needrestartOld": "needrestart is older than 3.8 (CVE-2024-48990), so {brand} doesn’t run it as root and this isn’t known. Upgrade it:"
     },
     "alert": {
       "missing": "This alert is gone: its data was deleted.",

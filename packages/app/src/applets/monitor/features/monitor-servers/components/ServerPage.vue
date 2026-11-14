@@ -140,7 +140,8 @@ const strip = computed(
           gap.affects.length,
         ),
         action: 'monitor.server.strip.howToFix',
-        run: () => go('logs'),
+        // needrestart's fix sits with what it reads, on Updates; every other gap's with its sources, on Logs.
+        run: () => go(gap.gap === 'needrestartOld' ? 'updates' : 'logs'),
       };
     return null;
   },
