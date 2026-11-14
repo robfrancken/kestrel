@@ -39,8 +39,7 @@ function onEscape(event: KeyboardEvent): void {
   <div
     ref="root"
     tabindex="-1"
-    class="mx-auto flex w-full flex-col px-6 pt-9 pb-12 outline-none sm:px-12"
-    :class="project ? 'max-w-[980px]' : 'max-w-[680px]'"
+    class="page-panel flex flex-col pt-9 pb-12 outline-none"
     data-testid="projects.overview"
     @keydown.esc="onEscape"
   >

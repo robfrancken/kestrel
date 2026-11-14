@@ -42,7 +42,7 @@ const LINK =
 </script>
 
 <template>
-  <div class="grid max-w-[980px] content-start gap-5" data-testid="sites.overview">
+  <div class="grid content-start gap-5" data-testid="sites.overview">
     <SiteNumbers :site="site" />
     <div
       v-if="site.kind === 'unknown' && site.processes.length === 0"

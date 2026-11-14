@@ -198,7 +198,7 @@ const review = computed(() =>
 
 <template>
   <section
-    class="mx-auto flex w-full max-w-[1000px] flex-col gap-5 px-6 pt-9 pb-12 sm:px-10"
+    class="page-panel flex flex-col gap-5 pt-9 pb-12"
     aria-labelledby="deploy-plan-title"
     data-testid="deploy.plan"
   >

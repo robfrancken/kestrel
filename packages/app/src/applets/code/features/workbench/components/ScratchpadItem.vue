@@ -17,7 +17,8 @@ import { useShell } from '#app/shell/use-shell';
 // One scratchpad in the sidebar (run-code design §6; UI design pass v2, board "ComRun"): its icon and name, the open one
 // raised in white; click to open it. A personal one has Rename…, Delete… and, in a Project, Save to the Project folder
 // as a file (which writes the file and commits nothing); a shared one is a file in the Project folder, marked shared (it
-// saves only on Save).
+// saves only on Save). The row spans the panel, the open one's raised fill too: a personal one's ··· sits over its right
+// end, shown on hover, rather than beside it (maintainer, 2026-11-15).
 const props = defineProps<{
   scratchpadRef: CodeScratchpadRef;
   name: string;
@@ -40,12 +41,13 @@ const id = (): string => (props.scratchpadRef.source === 'personal' ? props.scra
   <li class="group relative flex items-center">
     <button
       type="button"
-      class="focus-visible:ring-ring flex h-[34px] min-w-0 flex-1 items-center gap-[9px] rounded-[9px] pr-1 pl-2.5 text-left outline-none focus-visible:ring-2"
-      :class="
+      class="focus-visible:ring-ring flex h-[34px] min-w-0 flex-1 items-center gap-[9px] rounded-[9px] pl-2.5 text-left outline-none focus-visible:ring-2"
+      :class="[
         active
           ? 'bg-background text-text font-medium shadow-[0_0_0_1px_var(--border),0_1px_2px_var(--line-faint)] dark:bg-surface-3'
-          : 'text-text-2 hover:bg-surface-3 hover:text-text'
-      "
+          : 'text-text-2 hover:bg-surface-3 hover:text-text',
+        scratchpadRef.source === 'personal' ? 'pr-8' : 'pr-1',
+      ]"
       :aria-current="active ? 'true' : undefined"
       :data-testid="testId"
       @click="run('code.openScratchpad', { ref: scratchpadRef })"
@@ -70,7 +72,7 @@ const id = (): string => (props.scratchpadRef.source === 'personal' ? props.scra
         <CommonButton
           size="icon-xs"
           variant="ghost"
-          class="text-text-3 mr-1 shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
+          class="text-text-3 absolute top-1/2 right-1 -translate-y-1/2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
           :aria-label="t('code.sidebar.actions', { name })"
           :title="t('code.sidebar.actions', { name })"
           :data-testid="`${testId}.menu`"

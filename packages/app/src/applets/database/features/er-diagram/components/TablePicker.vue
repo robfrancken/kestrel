@@ -40,7 +40,7 @@ function input(value: string | number): void {
 </script>
 
 <template>
-  <div class="mx-auto flex w-full max-w-md flex-col gap-3 p-6" data-testid="erDiagram.picker">
+  <div class="page-panel flex flex-col gap-3 py-6" data-testid="erDiagram.picker">
     <h2 class="text-title">
       {{ t('erDiagram.tooMany.title', { n: session.count.value.toLocaleString() }) }}
     </h2>

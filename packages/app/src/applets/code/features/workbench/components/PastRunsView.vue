@@ -157,7 +157,7 @@ function timeline(): void {
 
 <template>
   <div
-    class="mx-auto flex h-full min-h-0 w-full max-w-[980px] flex-col gap-5 overflow-auto px-4 pt-7 pb-8 @xl:px-8"
+    class="page-panel flex h-full min-h-0 flex-col gap-5 overflow-auto pt-7 pb-8"
     data-testid="code.pastRuns"
   >
     <CommonPageHeader

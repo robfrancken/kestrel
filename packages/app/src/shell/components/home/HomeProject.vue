@@ -73,7 +73,7 @@ function act(shown: { applet: string; notice: HomeNotice }): void {
 </script>
 
 <template>
-  <div class="mx-auto flex w-full max-w-[980px] flex-col gap-5 self-start px-8 pt-7 pb-14">
+  <div class="page-panel flex flex-col gap-5 self-start pt-7 pb-14">
     <CommonPageHeader :menu-label="t('shell.home.more')" class="items-center" data-testid="home.header">
       <template #title>
         <span class="text-[calc(var(--suite-ui-font-size)*22/14)]" translate="no" data-testid="home.title">{{

@@ -83,7 +83,7 @@ const backUpNow = (): void => {
 
 <template>
   <div class="min-h-0 flex-1 overflow-auto" data-testid="deploy.server.backupsPage">
-    <div class="mx-auto grid w-full max-w-[880px] gap-6 px-6 pt-8 pb-12 sm:px-10">
+    <div class="page-panel grid gap-6 pt-8 pb-12">
       <CommonPageHeader
         :title="t('deploy.server.backupsPage.title')"
         :menu-label="t('deploy.server.menu', { server: page.server?.name ?? '' })"

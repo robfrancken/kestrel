@@ -33,7 +33,7 @@ watch(
 
 <template>
   <div class="bg-surface-1 dark:bg-surface-2 min-h-0 flex-1 overflow-auto" data-testid="sites.list">
-    <div class="mx-auto flex max-w-[980px] flex-col gap-5 px-8 pt-7 pb-10">
+    <div class="page-panel flex flex-col gap-5 pt-7 pb-10">
       <CommonPageHeader
         :title="t('sites.list.title')"
         :menu-label="t('sites.sidebar.more')"

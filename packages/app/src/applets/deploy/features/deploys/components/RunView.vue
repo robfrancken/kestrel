@@ -149,7 +149,7 @@ const revision = computed(() => {
       />
     </div>
     <div v-else class="min-h-0 flex-1 overflow-auto">
-      <div class="mx-auto grid w-full max-w-[1000px] gap-4 px-6 pt-8 pb-12 sm:px-10">
+      <div class="page-panel grid gap-4 pt-8 pb-12">
         <CommonPageHeader :title="title" :menu-label="title">
           <template #lead>
             <CommonIconTile :size="44"><Rocket aria-hidden="true" /></CommonIconTile>
