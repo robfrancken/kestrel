@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { osEcosystem, parseDpkg, parseRpm, type OsEcosystem } from '../os';
+import { osEcosystem, osFamily, parseDpkg, parseRpm, type OsEcosystem } from '../os';
 import { globMatches, privateTest } from '../private';
 import type { FoundPackage } from '../types';
 
@@ -34,6 +34,31 @@ describe('the OS’s ecosystem', () => {
       null,
     ])
       expect(osEcosystem(os)).toBeNull();
+  });
+
+  it('names RHEL by the product its CPE_NAME names, without the stream, and reads every rpm system (2.64.0)', () => {
+    const rhel = { id: 'rhel', version: '9.4' };
+    expect(osEcosystem(rhel, 'cpe:/o:redhat:enterprise_linux:9::baseos')?.of('1:3.0.7-27.el9')).toBe(
+      'Red Hat:enterprise_linux:9',
+    );
+    expect(osEcosystem(rhel, 'cpe:/o:redhat:enterprise_linux:10.0')?.of('1')).toBe(
+      'Red Hat:enterprise_linux:10.0',
+    );
+    for (const cpe of [
+      null,
+      '',
+      'cpe:/o:rocky:rocky:9',
+      'cpe:/o:redhat:Enterprise_Linux:9',
+      'cpe:/o:redhat:x:9;id',
+    ])
+      expect(osEcosystem(rhel, cpe), String(cpe)).toBeNull();
+    expect([rhel, { id: 'rocky' }, { id: 'ubuntu' }, { id: 'fedora' }, null].map(osFamily)).toEqual([
+      'rpm',
+      'rpm',
+      'dpkg',
+      null,
+      null,
+    ]);
   });
 });
 

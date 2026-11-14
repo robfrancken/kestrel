@@ -629,6 +629,8 @@ mon_inventory() {
       t rpm -qa --qf '%{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\t%{SOURCERPM}\t%{VENDOR}\n' 2>/dev/null </dev/null |
         lines pkg 1024 50000
       say pkg.exit "${PIPESTATUS[0]}"
+      # RHEL's product, which its OSV ecosystem names (the core checks it against a CPE's shape).
+      say os.cpe "$(sed -n 's/^CPE_NAME=//p' /etc/os-release 2>/dev/null | head -n 1 | tr -d "\"'" | one 256)"
       ;;
   esac
   local i d f n
