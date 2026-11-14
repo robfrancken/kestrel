@@ -17,7 +17,7 @@ export const plum = ladderTheme({
     'line-faint': '#ffe4ff0b',
     text: '#f3ecf5',
     'text-2': '#b6a8bc',
-    'text-3': '#98899e',
+    'text-3': '#9b8ca1',
     accent: '#f5a8ef',
     'accent-soft': '#e05ad624',
     'accent-ring': '#e05ad652',

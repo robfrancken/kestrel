@@ -22,6 +22,18 @@ describe('CommonActionPill', () => {
     expect(pill.get('[data-testid="grid.pending.action"]').text()).toBe('Review');
   });
 
+  // At 80% the Undo's text fell under 4.5 on the primary fill in seven themes (axe, dev run 2026-11-14); it stays the
+  // quiet one by having no fill of its own.
+  it('draws Undo in the full primary-foreground', () => {
+    const pill = mount(CommonActionPill, {
+      props: { actionLabel: 'Review', undoLabel: 'Undo' },
+      attrs: { 'data-testid': 'p' },
+    });
+    const classes = pill.get('[data-testid="p.undo"]').classes();
+    expect(classes).toContain('text-primary-foreground');
+    expect(classes.filter((name) => name.startsWith('text-primary-foreground/'))).toEqual([]);
+  });
+
   it('leaves out Undo without its label', () => {
     const pill = mount(CommonActionPill, { props: { actionLabel: 'Save' }, attrs: { 'data-testid': 'env' } });
     expect(pill.find('[data-testid="env.undo"]').exists()).toBe(false);

@@ -53,9 +53,12 @@ test('a link for shop’s production opens the view, which compares only on the 
   for (const key of ['STRIPE_KEY', 'STRIPE_SECRET'])
     await expect(page.getByTestId(`sites.parity.env.${key}`)).toHaveAttribute('data-changed', 'true');
   await expect(page.getByTestId('sites.parity.env.APP_NAME')).toHaveAttribute('data-changed', 'false');
-  const cells = await view.locator('tbody td:not(:first-child)').allTextContents();
-  expect(cells.length).toBeGreaterThan(0);
-  expect(cells.every((cell) => STATES.includes(cell.trim()))).toBe(true);
+  // A changed key shows each side's state, never its value.
+  const sides = await view.locator('[data-changed="true"] [data-slot="chip"]').allTextContents();
+  expect(sides.length).toBeGreaterThan(0);
+  expect(
+    sides.map((side) => side.trim().replace(/^(here|there) /, '')).every((state) => STATES.includes(state)),
+  ).toBe(true);
 });
 
 test('staging has no linked server: its plain message shows', async ({ page }) => {

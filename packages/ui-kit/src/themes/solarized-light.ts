@@ -17,7 +17,7 @@ export const solarizedLight = ladderTheme({
     'line-strong': '#07364229',
     'line-faint': '#0736420f',
     text: '#073642',
-    'text-2': '#4f656c',
+    'text-2': '#4a5f66',
     'text-3': '#52666d',
     accent: '#005a8f',
     'accent-soft': '#268bd21a',
@@ -27,10 +27,10 @@ export const solarizedLight = ladderTheme({
     'selection-bar': '#0074b9',
   },
   status: {
-    success: { text: '#5f7000', soft: '#8599001f' },
+    success: { text: '#5a6a00', soft: '#8599001f' },
     warning: { text: '#7a5600', soft: '#b589001f' },
     neutral: { text: '#4f656c', soft: '#93a1a129' },
-    danger: { text: '#c42b28', soft: '#dc322f1a' },
+    danger: { text: '#bc2926', soft: '#dc322f1a' },
   },
   syntax: { keyword: '#596a00', string: '#006f68', number: '#b53500', function: '#0066aa' },
   grid: {

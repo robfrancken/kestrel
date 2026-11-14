@@ -99,7 +99,15 @@ const sideText = (value: string | null): string =>
       </div>
       <p v-if="!result" class="text-text-2 text-xs">{{ t('sites.parity.connects') }}</p>
 
-      <div v-if="result" class="grid max-h-[60vh] gap-3 overflow-auto">
+      <!-- Focusable, so the keyboard can scroll a comparison taller than the dialog. -->
+      <div
+        v-if="result"
+        class="focus-visible:ring-ring grid max-h-[60vh] gap-3 overflow-auto rounded-sm outline-none focus-visible:ring-2"
+        tabindex="0"
+        role="region"
+        :aria-label="t('sites.parity.title')"
+        data-testid="sites.parity.result"
+      >
         <ul
           v-if="result.problems.length > 0"
           class="bg-warning-soft text-warning grid gap-1 rounded-[10px] px-3 py-2 text-xs"

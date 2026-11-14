@@ -156,7 +156,7 @@ describe.each([
       'line-faint': '#ffffff0b',
       text: '#ededee',
       'text-2': '#a3a3a8',
-      'text-3': '#8b8b91',
+      'text-3': '#8f8f95',
       accent: '#f4f4f5',
       'accent-soft': '#ffffff14',
       'accent-ring': '#ffffff2e',
