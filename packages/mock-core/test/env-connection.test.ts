@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { PROJECT_IDS } from '../src/testing';
 import { setup } from './helpers';
 
-// B7 (2.71.0; WP 13.23) in the mock: the connection form filled from a seeded site's `.env` fixture, and a save or test
+// B7 (2.72.0; WP 13.23) in the mock: the connection form filled from a seeded site's `.env` fixture, and a save or test
 // that takes its password from `.env`, refused `envChanged` when the form's check isn't the one it was filled with.
 
 describe('a connection from a site’s .env', () => {

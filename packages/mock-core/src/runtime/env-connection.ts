@@ -9,7 +9,7 @@ import {
 
 import type { MockState } from './state';
 
-// B7 (2.71.0; WP 13.23) in the mock: a connection form filled from a seeded site's `.env`. The mock reads no file: the
+// B7 (2.72.0; WP 13.23) in the mock: a connection form filled from a seeded site's `.env`. The mock reads no file: the
 // sites applet lends each site's `.env` as a fixture (src/applets/<id>/site-env.ts, found as setting guards are, since
 // code outside src/applets never imports an applet), its password never a value, only whether one is there. A form's
 // `check` is the mock's own stand-in for the core's keyed hash.

@@ -2,7 +2,7 @@ import type { EnvFixture, EnvSiteLend } from '#mock-core/runtime/env-connection'
 import { SITE_IDS } from './fixtures';
 import { sitesOf } from './store';
 
-// B7 (2.71.0) in the mock: what the sites applet lends connections.fromEnv, which finds this file by its name. Each
+// B7 (2.72.0) in the mock: what the sites applet lends connections.fromEnv, which finds this file by its name. Each
 // seeded site's `.env` is a fixture, its password only whether one is there: shop's MySQL; feature-x's MariaDB, its
 // password a `${VAR}` reference; blog's SQLite file; api's sqlsrv, which isn't supported.
 

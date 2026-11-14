@@ -332,7 +332,7 @@ const ENTRIES: readonly HandoffSpec[] = [
     link: true,
     payload: z.strictObject({}),
   }),
-  // B7 (2.71.0; WP 13.23): {applet.database}'s connection form, filled from the site's `.env` (connections.fromEnv),
+  // B7 (2.72.0; WP 13.23): {applet.database}'s connection form, filled from the site's `.env` (connections.fromEnv),
   // from a site's page or its Project environment's. It never saves on arrival, and isn't a link: it reads a local file.
   handoff('database.connectionFromEnv', {
     workflows: [],

@@ -8,7 +8,7 @@ import {
 } from './connections';
 import { EnvironmentKeySchema } from './projects';
 
-// Sites ROADMAP, B7 (2.71.0; WP 13.23): a {applet.database} connection made from a site's `.env`. The core reads the
+// Sites ROADMAP, B7 (2.72.0; WP 13.23): a {applet.database} connection made from a site's `.env`. The core reads the
 // file in the site's folder (Laravel's `DB_*` keys, else `DATABASE_URL`) and fills the connection form; nothing is
 // saved until the user presses Save. The password never leaves the core: the form gets `passwordFrom`, and on Save or
 // Test the core reads `.env` again, checks the password against the keyed hash it took when filling the form, and

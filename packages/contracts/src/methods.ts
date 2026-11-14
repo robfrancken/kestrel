@@ -133,7 +133,7 @@ import { DraftSchema, WorkspaceStateSchema } from './workspace';
 // database 1.x work packages 10.x, and the suite principles and shell work packages 11.x (F1 = 11.1 … F4 = 11.4).
 
 const byId = z.object({ id: z.string() });
-/** A draft to save or test; B7 (2.71.0): its password from a site's `.env` instead, never both. */
+/** A draft to save or test; B7 (2.72.0): its password from a site's `.env` instead, never both. */
 const withEnvPassword = z
   .object({ draft: ConnectionDraftSchema, passwordFrom: EnvPasswordSourceSchema.optional() })
   .refine(
@@ -210,7 +210,7 @@ export const CORE_METHODS = {
     '1.7',
   ),
   'connections.get': method(byId, ConnectionConfigSchema, '1.7'),
-  // B7 (2.71.0): `passwordFrom` takes the password from the site's `.env` the form was filled from, in the core, never
+  // B7 (2.72.0): `passwordFrom` takes the password from the site's `.env` the form was filled from, in the core, never
   // with one in `draft.secrets` too. INVALID_INPUT `envChanged` when `.env` no longer holds it.
   'connections.save': method(withEnvPassword, ConnectionConfigSchema, '1.7'),
   'connections.delete': method(byId, VoidResult, '1.7'),
@@ -240,7 +240,7 @@ export const CORE_METHODS = {
     '1.7',
   ),
   'connections.test': method(withEnvPassword, TestResultSchema, '1.6'),
-  // B7 (2.71.0; WP 13.23): the connection form filled from a site's `.env`, read in the core; nothing is saved.
+  // B7 (2.72.0; WP 13.23): the connection form filled from a site's `.env`, read in the core; nothing is saved.
   // INVALID_INPUT with an ENV_CONNECTION_REASONS reason when it can't be.
   'connections.fromEnv': method(
     z.strictObject({ siteId: z.string().min(1).max(64) }),

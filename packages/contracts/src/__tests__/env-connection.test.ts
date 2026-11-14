@@ -8,7 +8,7 @@ import {
   type ConnectionDraft,
 } from '#contracts/index';
 
-// B7 (2.71.0; WP 13.23): a {applet.database} connection made from a site's `.env`. The form is filled with no secret
+// B7 (2.72.0; WP 13.23): a {applet.database} connection made from a site's `.env`. The form is filled with no secret
 // in it; its password stays in the core, named by `passwordFrom` (a site and an opaque check), and a save or test takes
 // it from `.env` again, never beside a typed one.
 
@@ -39,7 +39,7 @@ const filled = {
   link: { projectId: 'p1', environmentKey: 'local', tag: 'local' },
 };
 
-describe('a connection from a site’s .env (2.71.0)', () => {
+describe('a connection from a site’s .env (2.72.0)', () => {
   it('fills the form with no secret, the password named by an opaque check, linked to the site’s environment or none', () => {
     expect(ConnectionFromEnvSchema.parse(filled)).toEqual(filled);
     expect(ConnectionFromEnvSchema.safeParse({ ...filled, link: null, passwordFrom: null }).success).toBe(
