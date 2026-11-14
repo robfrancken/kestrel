@@ -90,8 +90,9 @@ export const ReviewBrowserSchema = z.object({
 });
 
 /**
- * review.browser.open's params (2.65.0): `persona` signs the window in as that persona of the target's site, one
- * window per session and persona; `baseSiteId` opens it side by side with the base site.
+ * review.browser.open's params (2.65.0): `persona` signs the window in as that persona of the target's site;
+ * `baseSiteId` opens it side by side with the base site. One window per session, persona and layout: opening it again
+ * answers the one that is open.
  */
 export const BrowserOpenParamsSchema = z.strictObject({
   sessionId: z.string().min(1).max(256),

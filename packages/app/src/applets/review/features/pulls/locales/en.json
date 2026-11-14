@@ -53,7 +53,8 @@
       "copyLink": "The link couldn’t be copied",
       "copyRules": "The ruleset couldn’t be copied",
       "deploy": "The deploy couldn’t be opened",
-      "updateHead": "The session couldn’t be updated to the new head"
+      "updateHead": "The session couldn’t be updated to the new head",
+      "runBase": "Couldn't run the base branch"
     },
     "toast": {
       "copied": "Copied the address",
@@ -242,7 +243,14 @@
         "setup": "Setup",
         "build": "Build assets",
         "start": "Start"
-      }
+      },
+      "openAs": "Open as…",
+      "openAsLabel": "Sign in as a test user",
+      "compare": "Compare with base",
+      "compareHint": "The base branch ({base}) beside this one, in one window",
+      "runBase": "Run base to compare",
+      "runBaseHint": "Runs {base} as its own site in {applet.sites}, so you can compare it with this branch",
+      "baseNotServing": "Start the base site ({branch}) in {applet.sites} to compare"
     },
     "checklist": {
       "label": "Checklist",
@@ -555,12 +563,23 @@
         "open": "Couldn't open the review window",
         "navigate": "Couldn't go to that address",
         "allow": "Couldn't allow the host",
-        "close": "Couldn't close the review window"
+        "close": "Couldn't close the review window",
+        "signIn": "Couldn't sign in as that test user",
+        "sync": "Couldn't match the two views"
       },
       "secure": "Secure connection",
       "step": "{number} · step {step}",
       "finding": "File a finding",
-      "allowSome": "Allow…"
+      "allowSome": "Allow…",
+      "windows": "Review windows",
+      "plain": "Site",
+      "sideBySide": "Base and branch",
+      "personaSideBySide": "{persona} · base and branch",
+      "signedInAs": "Signed in as {persona}",
+      "syncBase": "Match base",
+      "syncBaseTip": "Open the branch view's page in the base view",
+      "syncBranch": "Match branch",
+      "syncBranchTip": "Open the base view's page in the branch view"
     },
     "capture": {
       "taken": "Captured for “{step}”",
@@ -597,6 +616,11 @@
         "take": "Couldn't capture",
         "get": "Couldn't open the capture",
         "remove": "Couldn't delete the capture"
+      },
+      "takenBoth": "Captured base and branch for “{step}”",
+      "side": {
+        "base": "Base",
+        "branch": "Branch"
       }
     },
     "mode": {

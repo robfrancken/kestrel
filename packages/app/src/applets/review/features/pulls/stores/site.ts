@@ -4,8 +4,10 @@ import { computed, shallowRef, watch } from 'vue';
 
 import type { FeatureContext } from '#app/shell/types';
 import {
+  baseBranch,
   openDatabaseArgs,
   pullBranch,
+  runBaseArgs,
   runBranchArgs,
   runFromFinished,
   runFromProgress,
@@ -20,7 +22,8 @@ import { useSessionStore } from './session';
 // dialog, where the user presses Run; nothing runs before that. This store then finds the branch site by its branch
 // (sites.branches.get), fills its id into the session's target, and follows it by that id: the run through
 // sites.branches.progress and .finished (sent to the window that pressed Run), the site through the broadcast
-// sites.state and sites.changed.
+// sites.state and sites.changed. Review Phase 3 plan §3.6: Compare with base runs the base branch the same way, as
+// `pr-<n>-base`, and this store follows that site too.
 
 /** sites registers it with its Run branch dialog (its Phase 2 UI); until then the target bar offers only a URL. */
 const RUN_BRANCH = 'sites.runBranch';
@@ -34,7 +37,10 @@ export const useBranchSiteStore = defineStore('review.site', () => {
 
   const site = shallowRef<Site | null>(null);
   const run = shallowRef<BranchRunView | null>(null);
+  /** §3.6: the base branch's site, when it has run. */
+  const base = shallowRef<Site | null>(null);
   let request = 0;
+  let baseRequest = 0;
 
   const target = computed(() => {
     const shown = sessions.session?.target;
@@ -52,6 +58,7 @@ export const useBranchSiteStore = defineStore('review.site', () => {
   });
 
   const view = computed(() => siteTargetView(site.value, run.value));
+  const baseView = computed(() => siteTargetView(base.value, null));
 
   /** Whether Run locally can be offered at all: sites is there with its Run branch dialog. */
   const available = (): boolean => review.hasCommand(RUN_BRANCH);
@@ -108,6 +115,37 @@ export const useBranchSiteStore = defineStore('review.site', () => {
       await sessions.setTarget({ ...wanted, siteId });
   }
 
+  /** §3.6: sites' Run branch dialog with the base branch's plan; the user presses Run. */
+  async function runBase(): Promise<void> {
+    const pull = sessions.detail;
+    const where = project.value;
+    if (!pull || !where) return;
+    try {
+      await review.context().commands.execute(RUN_BRANCH, runBaseArgs(pull, where));
+    } catch (error) {
+      review.fail('review.error.runBase', error);
+    }
+  }
+
+  /** Finds the base branch's site, once it has run. */
+  async function resolveBase(): Promise<void> {
+    const mine = ++baseRequest;
+    const session = sessions.session;
+    const where = project.value;
+    if (!session || !target.value || !where) {
+      base.value = null;
+      return;
+    }
+    try {
+      const found = await review
+        .context()
+        .core.sites.branches.get({ projectId: where.projectId, branch: baseBranch(session.number) });
+      if (mine === baseRequest) base.value = found;
+    } catch {
+      if (mine === baseRequest) base.value = null;
+    }
+  }
+
   /** Opens the branch site in sites, where its log is. */
   function openInSites(): void {
     const id = site.value?.id;
@@ -136,6 +174,7 @@ export const useBranchSiteStore = defineStore('review.site', () => {
   function listen(ctx: FeatureContext): () => void {
     /** Events name the site by its id: the one found, else the one the session's target recorded. */
     const ours = (siteId: string): boolean => siteId === (site.value?.id ?? target.value?.siteId ?? null);
+    const isBase = (siteId: string): boolean => siteId === base.value?.id;
     const key = computed(() => {
       const session = sessions.session;
       const wanted = target.value;
@@ -148,16 +187,25 @@ export const useBranchSiteStore = defineStore('review.site', () => {
           if (next !== previous) {
             site.value = null;
             run.value = null;
+            base.value = null;
           }
           void resolve();
+          void resolveBase();
         },
         { immediate: true },
       ),
       ctx.core.on('sites.changed', ({ siteId, reason }) => {
         // A run records its site before its first step: until the session's is found, a new one may be it.
         if (target.value && (ours(siteId) || (reason === 'created' && site.value === null))) void resolve();
+        if (target.value && (isBase(siteId) || (reason === 'created' && base.value === null)))
+          void resolveBase();
       }),
       ctx.core.on('sites.state', ({ siteId, runtime }) => {
+        const shownBase = base.value;
+        if (shownBase?.id === siteId) {
+          base.value = { ...shownBase, runtime };
+          if (shownBase.runtime.state !== runtime.state) void resolveBase();
+        }
         const shown = site.value;
         if (!shown || shown.id !== siteId) return;
         site.value = { ...shown, runtime };
@@ -168,6 +216,7 @@ export const useBranchSiteStore = defineStore('review.site', () => {
         if (ours(event.siteId)) run.value = runFromProgress(event);
       }),
       ctx.core.on('sites.branches.finished', (event) => {
+        if (isBase(event.siteId)) void resolveBase();
         if (!ours(event.siteId)) return;
         run.value = runFromFinished(event, run.value);
         void resolve();
@@ -184,6 +233,9 @@ export const useBranchSiteStore = defineStore('review.site', () => {
   return {
     site,
     run,
+    base,
+    baseView,
+    runBase,
     target,
     project,
     view,

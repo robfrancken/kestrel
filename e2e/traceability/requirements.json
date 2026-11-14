@@ -890,6 +890,13 @@
     "phase": 3
   },
   {
+    "id": "REVIEW-25",
+    "area": "Review",
+    "title": "Personas and base vs branch side by side",
+    "text": "Personas and base vs branch side by side: a review window signed in as one of the site's test users through the project file's committed login command (the one-time URL goes to main only), and the base branch's site beside the branch's, with Sync and a capture of both.",
+    "phase": 3
+  },
+  {
     "id": "REVIEW-26",
     "area": "Review",
     "title": "Findings with server-side evidence",

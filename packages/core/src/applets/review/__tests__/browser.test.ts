@@ -16,6 +16,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 
 import { createBrowsers, type BrowserDeps, type ReviewProxy } from '../browser/service';
+import { createTestedAs } from '../tested-as';
 import { base64, fixture } from '../evidence/__tests__/images';
 import { captureRow, harness, projectData, sha, shop, type Harness } from './fakes';
 
@@ -25,6 +26,7 @@ import { captureRow, harness, projectData, sha, shop, type Harness } from './fak
 // redacted, capped and kept per step with their screenshot; the overlay's image is sniffed and never stored.
 
 const origin = (id: string): OriginPort => ({ id, windowId: `w-${id}` });
+const signal = new AbortController().signal;
 const app = origin('app');
 const other = origin('other');
 
@@ -50,7 +52,15 @@ interface World {
   asked: string[];
   /** The Project the pull request runs in, with its environment `local`. */
   projectId: string;
+  /** §3.6: the logins the window asked `sites` for, `<siteId>:<personaId>`, and the personas it signed in as. */
+  logins: string[];
+  testedAs: ReturnType<typeof createTestedAs>;
 }
+
+const PERSONAS = [
+  { id: 'admin', label: 'Admin', detail: 'Every permission' },
+  { id: 'customer', label: 'Customer' },
+];
 
 const windowOf = (owner: EgressSource): string => (owner.kind === 'reviewWindow' ? owner.id : '');
 
@@ -106,6 +116,8 @@ function world(options: { openFails?: Error } = {}): World {
   const emitted: World['emitted'] = [];
   const served: World['served'] = {};
   const asked: string[] = [];
+  const logins: string[] = [];
+  const testedAs = createTestedAs();
   const deps: BrowserDeps = {
     store: h.store,
     session: (sessionId) => h.service.sessions.live(sessionId),
@@ -120,6 +132,7 @@ function world(options: { openFails?: Error } = {}): World {
         main.calls.push({ method: 'capture', params });
         return Promise.resolve(main.capture);
       },
+      sync: call('sync'),
     },
     startProxy: (blocked) => {
       proxyState.blocked = blocked;
@@ -129,6 +142,15 @@ function world(options: { openFails?: Error } = {}): World {
       asked.push(siteId);
       return Promise.resolve(served[siteId] ?? null);
     },
+    personas: (siteId) => Promise.resolve(siteId in served ? PERSONAS : null),
+    login: ({ siteId, personaId }) => {
+      logins.push(`${siteId}:${personaId}`);
+      const at = served[siteId];
+      return Promise.resolve(
+        at == null ? null : `${new URL(at).origin}/dev/login/${personaId}?signature=s3cret`,
+      );
+    },
+    testedAs,
     gate: {
       allowFor: (owner, list) =>
         void rules.set(
@@ -147,7 +169,7 @@ function world(options: { openFails?: Error } = {}): World {
   const browsers = createBrowsers(deps);
   h.service.sessions.onChanged((sessionId) => browsers.sessionChanged(sessionId));
   const projectId = h.store.projects.insert({ rootPath: '/work/shop', data: projectData() }).id;
-  return { h, browsers, main, proxy: proxyState, rules, emitted, served, asked, projectId };
+  return { h, browsers, main, proxy: proxyState, rules, emitted, served, asked, projectId, logins, testedAs };
 }
 
 async function sessionAt(
@@ -168,7 +190,7 @@ describe('opening a review window', () => {
     const w = world();
     const session = await sessionAt(w, 'http://shop.localhost:8180/orders?token=s3cret');
 
-    const browser = await w.browsers.open(session.id, app);
+    const browser = await w.browsers.open({ sessionId: session.id }, app, signal);
 
     expect(browser).toEqual({
       id: 'id-1',
@@ -196,7 +218,7 @@ describe('opening a review window', () => {
     });
     expect((open.params['proxy'] as { password: string }).password).toMatch(/^[A-Za-z0-9_-]{43}$/);
     // Opening it again from the same window answers the one that is open.
-    expect((await w.browsers.open(session.id, app)).id).toBe('id-1');
+    expect((await w.browsers.open({ sessionId: session.id }, app, signal)).id).toBe('id-1');
   });
 
   it('allows an https target’s host for the window, with the hosts remembered for the repository', async () => {
@@ -207,7 +229,7 @@ describe('opening a review window', () => {
       '2026-10-28T09:00:00.000Z',
     );
     const session = await sessionAt(w, 'https://staging.acme.example/');
-    const browser = await w.browsers.open(session.id, app);
+    const browser = await w.browsers.open({ sessionId: session.id }, app, signal);
     expect(browser).toMatchObject({
       loopback: [],
       hosts: [
@@ -221,19 +243,21 @@ describe('opening a review window', () => {
   it('opens a .test target, the sites router’s, as one of the window’s loopback origins (security review of #371)', async () => {
     const w = world();
     const session = await sessionAt(w, 'https://shop.test/');
-    const browser = await w.browsers.open(session.id, app);
+    const browser = await w.browsers.open({ sessionId: session.id }, app, signal);
     expect(browser).toMatchObject({ loopback: ['shop.test:443'], hosts: [] });
     expect(w.rules.get(browser.id) ?? []).toEqual([]);
   });
 
   it('refuses a session with nowhere to test, plain http off this machine, and past BROWSERS_MAX', async () => {
     const w = world();
-    await expect(w.browsers.open((await sessionAt(w, null)).id, app)).rejects.toMatchObject({
+    await expect(
+      w.browsers.open({ sessionId: (await sessionAt(w, null)).id }, app, signal),
+    ).rejects.toMatchObject({
       data: { reason: 'noTarget' },
     });
     const w2 = world();
     await expect(
-      w2.browsers.open((await sessionAt(w2, 'http://staging.acme.example/')).id, app),
+      w2.browsers.open({ sessionId: (await sessionAt(w2, 'http://staging.acme.example/')).id }, app, signal),
     ).rejects.toMatchObject({
       data: { reason: 'notCovered', host: 'staging.acme.example' },
     });
@@ -245,10 +269,10 @@ describe('opening a review window', () => {
         w3.h.signal,
       );
       w3.h.service.sessions.update(each.id, { target: { kind: 'url', url: 'http://shop.localhost:8180/' } });
-      await w3.browsers.open(each.id, origin(`o${n}`));
+      await w3.browsers.open({ sessionId: each.id }, origin(`o${n}`), signal);
     }
     const session = await sessionAt(w3, 'http://shop.localhost:8180/');
-    await expect(w3.browsers.open(session.id, app)).rejects.toMatchObject({
+    await expect(w3.browsers.open({ sessionId: session.id }, app, signal)).rejects.toMatchObject({
       data: { reason: 'tooMany' },
     });
   });
@@ -257,9 +281,9 @@ describe('opening a review window', () => {
   it('opens one window per session, whichever app window asks (§3.1.1)', async () => {
     const w = world();
     const session = await sessionAt(w, 'http://shop.localhost:8180/');
-    const first = await w.browsers.open(session.id, app);
-    expect((await w.browsers.open(session.id, app)).id).toBe(first.id);
-    await expect(w.browsers.open(session.id, other)).rejects.toMatchObject({
+    const first = await w.browsers.open({ sessionId: session.id }, app, signal);
+    expect((await w.browsers.open({ sessionId: session.id }, app, signal)).id).toBe(first.id);
+    await expect(w.browsers.open({ sessionId: session.id }, other, signal)).rejects.toMatchObject({
       code: 'INVALID_INPUT',
       data: { reason: 'tooMany' },
     });
@@ -275,7 +299,10 @@ describe('opening a review window', () => {
       'http://[::]:8080/',
     ]) {
       const w = world();
-      await expect(w.browsers.open((await sessionAt(w, url)).id, app), url).rejects.toMatchObject({
+      await expect(
+        w.browsers.open({ sessionId: (await sessionAt(w, url)).id }, app, signal),
+        url,
+      ).rejects.toMatchObject({
         code: 'INVALID_INPUT',
         data: { reason: 'notCovered' },
       });
@@ -288,7 +315,9 @@ describe('opening a review window', () => {
   it('wraps main’s refusal to open, and leaves no window, rule or proxy entry behind', async () => {
     const w = world({ openFails: new Error('proxy password pw-123 refused') });
     const session = await sessionAt(w, 'https://staging.acme.example/');
-    const refused = await w.browsers.open(session.id, app).catch((error: unknown) => error);
+    const refused = await w.browsers
+      .open({ sessionId: session.id }, app, signal)
+      .catch((error: unknown) => error);
     expect(refused).toMatchObject({ code: 'IO_ERROR' });
     expect(JSON.stringify(refused)).not.toContain('pw-123');
     expect(w.browsers.list(app)).toEqual([]);
@@ -354,7 +383,7 @@ describe('opening a review window on a branch site', () => {
     const siteId = siteOf(w, 'feature', 'pr-128', 'http://pr-128.shop.localhost:8180');
     const session = await sessionAtSite(w, 'pr-128', siteId);
 
-    const browser = await w.browsers.open(session.id, app);
+    const browser = await w.browsers.open({ sessionId: session.id }, app, signal);
 
     expect(w.asked).toEqual([siteId]);
     expect(browser).toMatchObject({
@@ -376,9 +405,13 @@ describe('opening a review window on a branch site', () => {
   it('refuses a branch site that isn’t set up or doesn’t serve, and opens nothing', async () => {
     const w = world();
     const notYet = await sessionAtSite(w, 'pr-128', null);
-    await expect(w.browsers.open(notYet.id, app)).rejects.toMatchObject({ data: { reason: 'noTarget' } });
+    await expect(w.browsers.open({ sessionId: notYet.id }, app, signal)).rejects.toMatchObject({
+      data: { reason: 'noTarget' },
+    });
     const stopped = await sessionAtSite(w, 'pr-128', siteOf(w, 'stopped', 'pr-128', null));
-    await expect(w.browsers.open(stopped.id, app)).rejects.toMatchObject({ data: { reason: 'noTarget' } });
+    await expect(w.browsers.open({ sessionId: stopped.id }, app, signal)).rejects.toMatchObject({
+      data: { reason: 'noTarget' },
+    });
     expect(w.main.calls).toEqual([]);
     expect(w.proxy.opened).toEqual([]);
   });
@@ -393,7 +426,9 @@ describe('opening a review window on a branch site', () => {
     ];
     for (const siteId of sites) {
       const session = await sessionAtSite(w, 'pr-128', siteId);
-      await expect(w.browsers.open(session.id, app)).rejects.toMatchObject({ data: { reason: 'noTarget' } });
+      await expect(w.browsers.open({ sessionId: session.id }, app, signal)).rejects.toMatchObject({
+        data: { reason: 'noTarget' },
+      });
     }
     expect(w.asked).toEqual([]);
     expect(w.main.calls).toEqual([]);
@@ -403,7 +438,9 @@ describe('opening a review window on a branch site', () => {
     const w = world();
     const siteId = siteOf(w, 'feature', 'feature', 'http://feature.shop.localhost:8180');
     const session = await sessionAtSite(w, 'feature', siteId);
-    await expect(w.browsers.open(session.id, app)).rejects.toMatchObject({ data: { reason: 'noTarget' } });
+    await expect(w.browsers.open({ sessionId: session.id }, app, signal)).rejects.toMatchObject({
+      data: { reason: 'noTarget' },
+    });
     expect(w.asked).toEqual([]);
   });
 
@@ -416,7 +453,9 @@ describe('opening a review window on a branch site', () => {
     ];
     for (const siteId of sites) {
       const session = await sessionAtSite(w, 'pr-128', siteId);
-      await expect(w.browsers.open(session.id, app)).rejects.toMatchObject({ data: { reason: 'noTarget' } });
+      await expect(w.browsers.open({ sessionId: session.id }, app, signal)).rejects.toMatchObject({
+        data: { reason: 'noTarget' },
+      });
     }
     // A session with no Project has no branch site of its own.
     const site = siteOf(w, 'feature', 'pr-128', 'http://pr-128.shop.localhost:8180');
@@ -425,7 +464,9 @@ describe('opening a review window on a branch site', () => {
       w.h.signal,
     );
     w.h.service.sessions.update(restarted.id, { target: { kind: 'site', branch: 'pr-128', siteId: site } });
-    await expect(w.browsers.open(restarted.id, app)).rejects.toMatchObject({ data: { reason: 'noTarget' } });
+    await expect(w.browsers.open({ sessionId: restarted.id }, app, signal)).rejects.toMatchObject({
+      data: { reason: 'noTarget' },
+    });
     expect(w.asked).toEqual([]);
   });
 
@@ -437,7 +478,7 @@ describe('opening a review window on a branch site', () => {
     ];
     for (const siteId of sites) {
       const session = await sessionAtSite(w, 'pr-128', siteId);
-      await expect(w.browsers.open(session.id, app)).rejects.toMatchObject({
+      await expect(w.browsers.open({ sessionId: session.id }, app, signal)).rejects.toMatchObject({
         data: { reason: 'notCovered' },
       });
     }
@@ -445,11 +486,190 @@ describe('opening a review window on a branch site', () => {
   });
 });
 
+describe('personas and the base beside the branch (§3.6)', () => {
+  const BRANCH = 'http://pr-128.shop.localhost:8180';
+  const BASE = 'http://pr-128-base.shop.localhost:8180';
+
+  it('lists the target site’s personas, and none for a URL target or a site not run yet', async () => {
+    const w = world();
+    const siteId = siteOf(w, 'feature', 'pr-128', BRANCH);
+    expect(await w.browsers.personas((await sessionAtSite(w, 'pr-128', siteId)).id)).toEqual(PERSONAS);
+    expect(await w.browsers.personas((await sessionAtSite(w, 'pr-128', null)).id)).toEqual([]);
+    expect(await w.browsers.personas((await sessionAt(w, `${BRANCH}/`)).id)).toEqual([]);
+  });
+
+  it('signs in as a persona: main alone gets the login URL, and the window says who it is', async () => {
+    const w = world();
+    const siteId = siteOf(w, 'feature', 'pr-128', BRANCH);
+    const session = await sessionAtSite(w, 'pr-128', siteId);
+    const plain = await w.browsers.open({ sessionId: session.id }, app, signal);
+    const admin = await w.browsers.open({ sessionId: session.id, persona: 'admin' }, app, signal);
+
+    expect(admin.id).not.toBe(plain.id);
+    expect(admin).toMatchObject({ persona: { id: 'admin', label: 'Admin' }, url: `${BRANCH}/` });
+    expect(JSON.stringify(admin)).not.toContain('s3cret');
+    expect(w.main.calls.at(-1)).toMatchObject({
+      method: 'open',
+      params: { title: 'acme/shop #128 · Admin', url: `${BRANCH}/dev/login/admin?signature=s3cret` },
+    });
+    expect(w.testedAs.labels(session.id)).toEqual(['Admin']);
+    // One window per persona: opening it again answers it, and signs in no second time.
+    expect((await w.browsers.open({ sessionId: session.id, persona: 'admin' }, app, signal)).id).toBe(
+      admin.id,
+    );
+    expect(w.logins).toEqual([`${siteId}:admin`]);
+    // What main reports from the window is elided before it reaches the renderer.
+    w.browsers.changed({
+      browserId: admin.id,
+      reason: 'navigated',
+      url: `${BRANCH}/dev/login/admin?signature=s3cret`,
+    });
+    expect(JSON.stringify(w.emitted)).not.toContain('s3cret');
+  });
+
+  it('refuses a persona the site doesn’t list, or any persona on a URL target, before anything runs', async () => {
+    const w = world();
+    const site = await sessionAtSite(w, 'pr-128', siteOf(w, 'feature', 'pr-128', BRANCH));
+    await expect(w.browsers.open({ sessionId: site.id, persona: 'root' }, app, signal)).rejects.toMatchObject(
+      {
+        code: 'INVALID_INPUT',
+        data: { reason: 'noPersona' },
+      },
+    );
+    const url = await sessionAt(w, `${BRANCH}/`);
+    await expect(w.browsers.open({ sessionId: url.id, persona: 'admin' }, app, signal)).rejects.toMatchObject(
+      {
+        data: { reason: 'noPersona' },
+      },
+    );
+    expect(w.logins).toEqual([]);
+    expect(w.main.calls).toEqual([]);
+  });
+
+  it('refuses a login URL on another origin than the site’s', async () => {
+    const w = world();
+    const siteId = siteOf(w, 'feature', 'pr-128', BRANCH);
+    const session = await sessionAtSite(w, 'pr-128', siteId);
+    const open = w.browsers.open({ sessionId: session.id, persona: 'admin' }, app, signal);
+    // The site moved between the target's URL and the login.
+    w.served[siteId] = 'http://elsewhere.localhost:8180';
+    await expect(open).rejects.toMatchObject({ code: 'TOOL_FAILED', data: { failure: 'otherOrigin' } });
+    expect(w.main.calls).toEqual([]);
+  });
+
+  it('opens the base site beside the branch, each loopback origin reachable, as a persona on both', async () => {
+    const w = world();
+    const session = await sessionAtSite(w, 'pr-128', siteOf(w, 'feature', 'pr-128', BRANCH));
+    const baseId = siteOf(w, 'base', 'pr-128-base', BASE);
+
+    const both = await w.browsers.open(
+      { sessionId: session.id, persona: 'admin', baseSiteId: baseId },
+      app,
+      signal,
+    );
+
+    expect(both).toMatchObject({
+      loopback: ['pr-128.shop.localhost:8180', 'pr-128-base.shop.localhost:8180'],
+      base: { siteId: baseId, url: `${BASE}/` },
+      persona: { id: 'admin' },
+    });
+    expect(w.main.calls.at(-1)).toMatchObject({
+      method: 'open',
+      params: {
+        title: 'acme/shop #128 · Admin · base and branch',
+        url: `${BRANCH}/dev/login/admin?signature=s3cret`,
+        base: { url: `${BASE}/dev/login/admin?signature=s3cret` },
+        loopback: ['pr-128.shop.localhost:8180', 'pr-128-base.shop.localhost:8180'],
+      },
+    });
+  });
+
+  it('never opens a base that isn’t the session’s pr-<n>-base run in its Project, or doesn’t serve', async () => {
+    const w = world();
+    const elsewhere = w.h.store.projects.insert({ rootPath: '/work/other', data: projectData() }).id;
+    const session = await sessionAtSite(w, 'pr-128', siteOf(w, 'feature', 'pr-128', BRANCH));
+    for (const baseSiteId of [
+      siteOf(w, 'main', null, 'http://shop.localhost:8180'),
+      siteOf(w, 'other', 'pr-7-base', 'http://pr-7-base.shop.localhost:8180'),
+      siteOf(w, 'far', 'pr-128-base', BASE, { projectId: elsewhere }),
+      siteOf(w, 'stopped', 'pr-128-base', null),
+      siteOf(w, 'lan', 'pr-128-base', 'http://10.0.0.5:8000'),
+      'unknown',
+    ])
+      await expect(w.browsers.open({ sessionId: session.id, baseSiteId }, app, signal)).rejects.toMatchObject(
+        {
+          data: { reason: 'noBase' },
+        },
+      );
+    const url = await sessionAt(w, `${BRANCH}/`);
+    await expect(
+      w.browsers.open({ sessionId: url.id, baseSiteId: siteOf(w, 'base', 'pr-128-base', BASE) }, app, signal),
+    ).rejects.toMatchObject({ data: { reason: 'noBase' } });
+    expect(w.main.calls).toEqual([]);
+  });
+
+  it('syncs a side-by-side window either way through main, and follows each view’s navigation', async () => {
+    const w = world();
+    const session = await sessionAtSite(w, 'pr-128', siteOf(w, 'feature', 'pr-128', BRANCH));
+    const baseId = siteOf(w, 'base', 'pr-128-base', BASE);
+    const plain = await w.browsers.open({ sessionId: session.id }, app, signal);
+    const both = await w.browsers.open({ sessionId: session.id, baseSiteId: baseId }, app, signal);
+    // Side by side is a window of its own beside the plain one.
+    expect(both.id).not.toBe(plain.id);
+    expect((await w.browsers.open({ sessionId: session.id, baseSiteId: baseId }, app, signal)).id).toBe(both.id);
+    await w.browsers.sync({ browserId: both.id, from: 'branch' }, app);
+    expect(w.main.calls.at(-1)).toEqual({ method: 'sync', params: { browserId: both.id, from: 'branch' } });
+    w.browsers.changed({
+      browserId: both.id,
+      reason: 'navigated',
+      url: `${BASE}/orders?page=2`,
+      side: 'base',
+    });
+    w.browsers.changed({ browserId: both.id, reason: 'navigated', url: `${BRANCH}/cart`, side: 'branch' });
+    expect(w.browsers.list(app).find((b) => b.id === both.id)).toMatchObject({
+      url: `${BRANCH}/cart`,
+      base: { url: `${BASE}/orders?page=…` },
+    });
+    const one = await w.browsers.open({ sessionId: (await sessionAt(w, `${BRANCH}/`)).id }, app, signal);
+    await expect(w.browsers.sync({ browserId: one.id, from: 'base' }, app)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+  });
+
+  it('captures both views of a side-by-side window, each with its side and its own commit', async () => {
+    const w = world();
+    const session = await sessionAtSite(w, 'pr-128', siteOf(w, 'feature', 'pr-128', BRANCH));
+    const baseId = siteOf(w, 'base', 'pr-128-base', BASE);
+    w.h.store.sites.update(baseId, {
+      branch: {
+        ...w.h.store.sites.get(baseId)!.branch!,
+        head: { sha: sha('b'), subject: 'Base', fetchedAt: null },
+      },
+    });
+    const both = await w.browsers.open({ sessionId: session.id, baseSiteId: baseId }, app, signal);
+    const stepId = session.steps[0]!.id;
+
+    const taken = await w.browsers.capture({ browserId: both.id, stepId }, app);
+
+    expect(w.main.calls.filter((c) => c.method === 'capture').map((c) => c.params)).toEqual([
+      { browserId: both.id, side: 'branch' },
+      { browserId: both.id, side: 'base' },
+    ]);
+    expect(taken.capture).toMatchObject({ side: 'branch', sha: session.testedSha });
+    expect(taken.base?.capture).toMatchObject({
+      side: 'base',
+      sha: sha('b'),
+      evidenceId: taken.base?.evidence.id,
+    });
+    expect(w.h.store.reviewCaptures.summaries(session.id).map((c) => c.side)).toEqual(['branch', 'base']);
+  });
+});
+
 describe('driving a review window', () => {
   async function opened() {
     const w = world();
     const session = await sessionAt(w, 'http://shop.localhost:8180/');
-    const browser = await w.browsers.open(session.id, app);
+    const browser = await w.browsers.open({ sessionId: session.id }, app, signal);
     return { w, session, browser };
   }
 
@@ -505,7 +725,11 @@ describe('driving a review window', () => {
       { host: 'staging.acme.example', port: 443 },
       '2026-10-28T09:00:00.000Z',
     );
-    const browser = await w.browsers.open((await sessionAt(w, 'https://staging.acme.example/')).id, app);
+    const browser = await w.browsers.open(
+      { sessionId: (await sessionAt(w, 'https://staging.acme.example/')).id },
+      app,
+      signal,
+    );
     w.browsers.forget(shop, { host: 'staging.acme.example', port: 443 });
     expect(w.browsers.hosts(shop)).toEqual([]);
     expect(w.browsers.list(app)[0]?.hosts).toEqual([{ host: 'staging.acme.example', port: 443 }]);
@@ -597,7 +821,7 @@ describe('driving a review window', () => {
     w.h.service.sessions.update(restarted.id, {
       target: { kind: 'url', url: 'http://shop.localhost:8180/' },
     });
-    expect((await w.browsers.open(restarted.id, app)).sessionId).toBe(restarted.id);
+    expect((await w.browsers.open({ sessionId: restarted.id }, app, signal)).sessionId).toBe(restarted.id);
   });
 
   it('closes the window when its session’s target changes, so opening it again goes to the new one', async () => {
@@ -609,7 +833,7 @@ describe('driving a review window', () => {
     await settled();
     expect(w.browsers.list(app)).toEqual([]);
     expect(w.emitted.at(-1)?.change).toEqual({ browserId: browser.id, reason: 'closed' });
-    const again = await w.browsers.open(session.id, app);
+    const again = await w.browsers.open({ sessionId: session.id }, app, signal);
     expect(again).toMatchObject({ url: 'http://shop.localhost:9000/', loopback: ['shop.localhost:9000'] });
   });
 
@@ -640,7 +864,7 @@ describe('driving a review window', () => {
     const { w, session, browser } = await opened();
     await w.browsers.releaseOrigin(app);
     expect(w.browsers.list(app)).toEqual([]);
-    const again = await w.browsers.open(session.id, app);
+    const again = await w.browsers.open({ sessionId: session.id }, app, signal);
     w.browsers.changed({ browserId: again.id, reason: 'closed' });
     expect(w.browsers.list(app)).toEqual([]);
     expect(w.proxy.closed).toEqual([browser.id, again.id]);
@@ -651,7 +875,7 @@ describe('capturing a step', () => {
   it('keeps the screenshot as the step’s evidence and the redacted console and network with it', async () => {
     const w = world();
     const session = await sessionAt(w, 'http://shop.localhost:8180/');
-    const browser = await w.browsers.open(session.id, app);
+    const browser = await w.browsers.open({ sessionId: session.id }, app, signal);
     const stepId = session.steps[0]!.id;
     // Main sends no header but content-type and no cookie; if it ever did, none would be kept.
     w.main.capture = {
@@ -694,7 +918,7 @@ describe('capturing a step', () => {
   it('keeps at most 50 captures per session', async () => {
     const w = world();
     const session = await sessionAt(w, 'http://shop.localhost:8180/');
-    const browser = await w.browsers.open(session.id, app);
+    const browser = await w.browsers.open({ sessionId: session.id }, app, signal);
     const stepId = session.steps[0]!.id;
     for (let n = 0; n < CAPTURE_LIMITS.perSession; n++)
       w.h.store.reviewCaptures.insert(captureRow(session, stepId));
@@ -708,7 +932,7 @@ describe('capturing a step', () => {
   it('refuses a session with all its screenshots before main captures', async () => {
     const w = world();
     const session = await sessionAt(w, 'http://shop.localhost:8180/');
-    const browser = await w.browsers.open(session.id, app);
+    const browser = await w.browsers.open({ sessionId: session.id }, app, signal);
     const stepId = session.steps[0]!.id;
     for (let n = 0; n < EVIDENCE_PER_SESSION_MAX; n++)
       w.h.store.reviewEvidence.insert({
@@ -732,7 +956,7 @@ describe('capturing a step', () => {
   it('takes a session’s captures one at a time, so two at once can’t pass its cap', async () => {
     const w = world();
     const session = await sessionAt(w, 'http://shop.localhost:8180/');
-    const browser = await w.browsers.open(session.id, app);
+    const browser = await w.browsers.open({ sessionId: session.id }, app, signal);
     const stepId = session.steps[0]!.id;
     for (let n = 0; n < CAPTURE_LIMITS.perSession - 1; n++)
       w.h.store.reviewCaptures.insert(captureRow(session, stepId));
@@ -748,7 +972,7 @@ describe('capturing a step', () => {
   it('refuses a step the session doesn’t have before main captures', async () => {
     const w = world();
     const session = await sessionAt(w, 'http://shop.localhost:8180/');
-    const browser = await w.browsers.open(session.id, app);
+    const browser = await w.browsers.open({ sessionId: session.id }, app, signal);
     await expect(w.browsers.capture({ browserId: browser.id, stepId: 'nope' }, app)).rejects.toMatchObject({
       code: 'NOT_FOUND',
     });
@@ -758,7 +982,7 @@ describe('capturing a step', () => {
   it('counts captures toward the 2 GiB the screenshots of all sessions share', async () => {
     const w = world();
     const session = await sessionAt(w, 'http://shop.localhost:8180/');
-    const browser = await w.browsers.open(session.id, app);
+    const browser = await w.browsers.open({ sessionId: session.id }, app, signal);
     const stepId = session.steps[0]!.id;
     w.h.store.reviewCaptures.insert(captureRow(session, stepId, { bytes: EVIDENCE_TOTAL_MAX_BYTES }));
     await expect(
@@ -772,7 +996,7 @@ describe('capturing a step', () => {
   it('lists, reads and removes a session’s captures', async () => {
     const w = world();
     const session = await sessionAt(w, 'http://shop.localhost:8180/');
-    const browser = await w.browsers.open(session.id, app);
+    const browser = await w.browsers.open({ sessionId: session.id }, app, signal);
     const stepId = session.steps[0]!.id;
     const { capture } = await w.browsers.capture({ browserId: browser.id, stepId }, app);
 
@@ -797,7 +1021,7 @@ describe('the design overlay', () => {
   it('shows a mock-up it sniffed as an image, never an SVG, and turns it off', async () => {
     const w = world();
     const session = await sessionAt(w, 'http://shop.localhost:8180/');
-    const browser = await w.browsers.open(session.id, app);
+    const browser = await w.browsers.open({ sessionId: session.id }, app, signal);
     const show = {
       browserId: browser.id,
       opacity: 0.5,

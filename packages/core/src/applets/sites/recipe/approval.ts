@@ -25,20 +25,39 @@ export interface RecipeKey {
 
 const line = (key: string, argv: readonly string[]): string => `${key}: ${commandLine(argv)}`;
 
-/** The box's lines: every process from the recipe or the user, by key, `<key>: <command line>`. */
-export function recipeLines(templates: readonly LayeredTemplate[]): string[] {
-  return templates
-    .filter((template) => template.origin !== 'detected')
-    .sort((a, b) => a.key.localeCompare(b.key))
-    .map((template) => line(template.key, template.argv));
+/**
+ * Review Phase 3 plan §3.6: the personas' login command, `personas: <command line>`, as `{persona}` stands in it. It is
+ * one of the recipe's lines, so the approval that lets the site start lets its personas sign in, and a change asks again.
+ */
+export const recipePersonaLines = (section: SitesProjectSection | null): string[] =>
+  section?.personas ? [line('personas', section.personas.login)] : [];
+
+/** The box's lines: every process from the recipe or the user, by key, `<key>: <command line>`; then the login's. */
+export function recipeLines(
+  templates: readonly LayeredTemplate[],
+  section: SitesProjectSection | null,
+): string[] {
+  return [
+    ...templates
+      .filter((template) => template.origin !== 'detected')
+      .sort((a, b) => a.key.localeCompare(b.key))
+      .map((template) => line(template.key, template.argv)),
+    ...recipePersonaLines(section),
+  ];
 }
 
-/** The lines of a section's processes alone: what a branch site, which has no processes of the user's, runs. */
+/**
+ * The lines of a section's processes alone, and its personas' login: what a branch site, which has no processes of the
+ * user's, runs.
+ */
 export function recipeProcessLines(section: SitesProjectSection | null): string[] {
-  return Object.entries(section?.processes ?? {})
-    .filter((entry): entry is [string, NonNullable<(typeof entry)[1]>] => entry[1] !== null)
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([key, entry]) => line(key, entry.run));
+  return [
+    ...Object.entries(section?.processes ?? {})
+      .filter((entry): entry is [string, NonNullable<(typeof entry)[1]>] => entry[1] !== null)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, entry]) => line(key, entry.run)),
+    ...recipePersonaLines(section),
+  ];
 }
 
 const recipeUse = (lines: readonly string[], key: RecipeKey) => ({

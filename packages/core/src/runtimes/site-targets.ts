@@ -1,9 +1,14 @@
+import type { Persona } from '@suite/contracts';
+import type { OriginPort } from '@suite/rpc';
+
 import type { PhpBinary } from './php';
 
 // Local sites design §6.3: how `code` runs in a site's folder with the site's PHP without importing `sites` (applets
 // never import each other). `sites` registers a resolver at start-up, as applets register lifecycle hooks
 // (onLifecycle), and `code` asks here; with no resolver the answer is null, and `code`'s target is invalid. Review
-// Phase 3 plan §3.1.1: `review`'s window asks here, the same way, where a branch site serves.
+// Phase 3 plan §3.1.1: `review`'s window asks here, the same way, where a branch site serves; §3.6: which personas a
+// site lists, and a persona's one-time login URL. That URL is a credential: never an RPC result, a log line, a stored
+// value or part of an error.
 
 export interface SiteTarget {
   php: PhpBinary;
@@ -19,6 +24,23 @@ export type SiteTargetResolver = (query: SiteTargetQuery) => Promise<SiteTarget 
 
 /** A site's URL while it serves, by its id: the one sites shows. Null when it knows no such site, or it doesn't serve. */
 export type SiteUrlResolver = (siteId: string) => Promise<string | null>;
+
+/** A site's personas (plan §3.6), ids and labels; null when it knows no such site. */
+export type SitePersonasResolver = (siteId: string) => Promise<Persona[] | null>;
+
+/** Who asks for a persona's login: the app window answers the recipe's approval, and cancelling stops the command. */
+export interface PersonaLoginQuery {
+  siteId: string;
+  personaId: string;
+  origin: OriginPort;
+  signal: AbortSignal;
+}
+
+/**
+ * The persona's one-time login URL, on the site's serving origin; null when it knows no such site. Rejects INVALID_INPUT
+ * (`noPersona`) for a persona the site doesn't list, and TOOL_FAILED (`personaLogin`) when the command gives no URL.
+ */
+export type PersonaLoginResolver = (query: PersonaLoginQuery) => Promise<string | null>;
 
 /** Resolvers, each registered until the function it returns is called, asked in turn until one answers. */
 function resolvers<Q, A>() {
@@ -43,6 +65,8 @@ function resolvers<Q, A>() {
 
 const targets = resolvers<SiteTargetQuery, SiteTarget>();
 const urls = resolvers<string, string>();
+const personas = resolvers<string, Persona[]>();
+const logins = resolvers<PersonaLoginQuery, string>();
 
 /** Registers a resolver; returns the function that unregisters it. */
 export const registerSiteTargets = (resolver: SiteTargetResolver): (() => void) => targets.register(resolver);
@@ -56,3 +80,17 @@ export const registerSiteUrls = (resolver: SiteUrlResolver): (() => void) => url
 
 /** The site's URL while it serves; null when it doesn't, no resolver knows it, or none is registered. */
 export const servingSiteUrl = (siteId: string): Promise<string | null> => urls.resolve(siteId);
+
+/** Registers a resolver of sites' personas; returns the function that unregisters it. */
+export const registerSitePersonas = (resolver: SitePersonasResolver): (() => void) =>
+  personas.register(resolver);
+
+/** The site's personas; null when no resolver knows it, or none is registered. */
+export const sitePersonas = (siteId: string): Promise<Persona[] | null> => personas.resolve(siteId);
+
+/** Registers a resolver of persona logins; returns the function that unregisters it. */
+export const registerPersonaLogins = (resolver: PersonaLoginResolver): (() => void) =>
+  logins.register(resolver);
+
+/** The persona's login URL; null when no resolver knows the site, or none is registered. */
+export const personaLogin = (query: PersonaLoginQuery): Promise<string | null> => logins.resolve(query);
