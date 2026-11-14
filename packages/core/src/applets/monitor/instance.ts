@@ -11,13 +11,14 @@ import type { CoreServices } from '#core/services';
 import { monitorApi, type MonitorApi } from './api';
 import { monitorRemote, setMonitorRemote } from './parts';
 import { createMonitorRemote } from './remote/remote';
-import { createMonitorService } from './service';
+import { createMonitorService, type MonitorInternals } from './service';
 
 // The monitor service of a core (monitor applet design §4.1): created by its first monitor.* call, as the other
 // applets' are (spec 01 §3.1), and closed with the core. Its checks nobody started run under an origin with no window,
 // which the prompt manager answers at once with the error the prompt stood for.
 
 const instances = new WeakMap<CoreServices, MonitorApi>();
+const internalsOf = new WeakMap<CoreServices, MonitorInternals>();
 
 // WP 16.3: the remote reads, registered when the applet's module loads, at the core's start (a test sets its fake).
 setMonitorRemote(createMonitorRemote());
@@ -51,6 +52,7 @@ export function monitorService(core: CoreServices): MonitorApi {
   });
   const api = monitorApi(service);
   instances.set(core, api);
+  internalsOf.set(core, service);
   onLifecycle(core, {
     releaseOrigin: (origin) => service.releaseOrigin(origin),
     close: () => {
@@ -59,4 +61,10 @@ export function monitorService(core: CoreServices): MonitorApi {
     },
   });
   return api;
+}
+
+/** The service behind monitorService(core), for the Phase 2 parts built on its watched Servers (vulns/instance.ts). */
+export function monitorInternals(core: CoreServices): MonitorInternals {
+  monitorService(core);
+  return internalsOf.get(core)!;
 }

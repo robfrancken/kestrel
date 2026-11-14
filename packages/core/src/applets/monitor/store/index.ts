@@ -9,6 +9,7 @@ import { createLogsStore, type LogsStore } from './logs';
 import { createSamplesStore, type SamplesStore } from './samples';
 import { MONITOR_DB_SCHEMA } from './schema';
 import { createStateStore, type StateStore } from './state';
+import { createVulnsStore, VULNS_DB_SCHEMA, type VulnsStore } from '../vulns/store';
 
 export type { ErrorSighting } from './errors';
 export type { DiscoveredLogSource, NewLogEntry, StoredLogSource } from './logs';
@@ -22,7 +23,7 @@ export { monitorGroupId, monitorGroupKey, parseMonitorGroupId, timeMs } from './
 /** A Server id as a folder name: ids are UUIDs, so anything else is refused before it reaches a path. */
 const SERVER_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
-export interface MonitorStore extends SamplesStore, LogsStore, ErrorsStore, StateStore {
+export interface MonitorStore extends SamplesStore, LogsStore, ErrorsStore, StateStore, VulnsStore {
   readonly serverId: string;
   /** Runs `fn` in one transaction: a cycle's writes (§9). */
   transaction<T>(fn: () => T): T;
@@ -42,6 +43,7 @@ export function openMonitorStore(dataDir: string, serverId: string): MonitorStor
     opened.pragma('auto_vacuum = INCREMENTAL');
     if (opened.pragma('auto_vacuum', { simple: true }) !== 2) opened.exec('VACUUM');
     opened.exec(MONITOR_DB_SCHEMA);
+    opened.exec(VULNS_DB_SCHEMA);
   });
   return {
     serverId,
@@ -49,6 +51,7 @@ export function openMonitorStore(dataDir: string, serverId: string): MonitorStor
     ...createLogsStore(db, serverId),
     ...createErrorsStore(db, serverId),
     ...createStateStore(db),
+    ...createVulnsStore(db),
     transaction: (fn) => db.transaction(fn)(),
     vacuum(pages = 1000) {
       db.pragma(`incremental_vacuum(${Math.max(1, Math.trunc(pages))})`);
