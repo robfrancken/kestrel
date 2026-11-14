@@ -153,7 +153,7 @@
         },
         "monitor": {
           "label": "Server monitoring",
-          "description": "Lets agents read the watched servers linked to the Project they ask about: alerts, error groups and log lines, redacted as stored. For this computer only: it's never synced."
+          "description": "Agents can read alerts, errors and logs from this Project's watched servers, on this computer only."
         }
       }
     }
