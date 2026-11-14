@@ -61,6 +61,17 @@ describe('recipeSummary', () => {
     expect(live.find((row) => row.id === 'keepReleases')?.values[0]?.text).toContain('"n":5');
   });
 
+  // 2.66.0: every preview's SQL shows in the plan, Doctrine's and Prisma's as Laravel's.
+  it('marks migrations previewed for every preview kind, and not without one', () => {
+    const badge = (preview: 'laravel' | 'doctrine' | 'prisma' | 'none') =>
+      rowsOf(recipeSummary(t, section({ migrate: { run: 'migrate', preview } }), ctx), 'live').find(
+        (row) => row.id === 'migrate',
+      )?.badge;
+    for (const preview of ['laravel', 'doctrine', 'prisma'] as const)
+      expect(badge(preview), preview).toBe('flagged');
+    expect(badge('none')).toBeUndefined();
+  });
+
   it('says Off for no migrations and no health check, with no badge, and the default branch for an environment without one', () => {
     const groups = recipeSummary(t, section({ migrate: null }, { staging: { path: '/var/www/shop' } }), ctx);
     const live = rowsOf(groups, 'live');
