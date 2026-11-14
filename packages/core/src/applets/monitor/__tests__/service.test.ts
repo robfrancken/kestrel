@@ -6,13 +6,14 @@ import { suiteError, type SuiteError } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { logPipeline, type LogPipeline } from '#core/logs';
 import type { NotificationInput } from '#core/notifications/service';
 import { createMemoryStore } from '#core/store/memory';
 import type { AppStore } from '#core/store/types';
 import { monitorApi, type MonitorApi } from '../api';
 import { createMonitorService, type MonitorInternals } from '../service';
 import { monitorServerDir } from '../store';
-import { draft, fakePipeline, fakeRemote, fakeSession, type FakeRemote } from './fakes';
+import { discovery, draft, fakePipeline, fakeRemote, fakeSession, type FakeRemote } from './fakes';
 
 // Monitor applet design §4.1–§4.3, §4.11 and §4.13: the service through its API, with fakes of the remote, the log
 // pipeline and the SSH session, on a fake clock.
@@ -44,8 +45,10 @@ describe('the monitor service', () => {
   let internals: MonitorInternals;
   let api: MonitorApi;
   let serverId: string;
+  let pipeline: LogPipeline;
 
   beforeEach(() => {
+    pipeline = fakePipeline;
     vi.useFakeTimers();
     vi.setSystemTime(T0);
     store = createMemoryStore();
@@ -73,7 +76,7 @@ describe('the monitor service', () => {
       },
       notify: (input) => notices.push(input),
       link: (commandId, payload) => `suite://${commandId}?${JSON.stringify(payload)}`,
-      parts: () => ({ remote, pipeline: fakePipeline }),
+      parts: () => ({ remote, pipeline }),
       apps: () => Promise.resolve([]),
       now: () => Date.now(),
       random: () => 0.5,
@@ -290,5 +293,142 @@ describe('the monitor service', () => {
     remote.calls = [];
     await vi.advanceTimersByTimeAsync(60_000);
     expect(remote.calls).toEqual([]);
+  });
+
+  describe('with the real log pipeline (WP 16.4)', () => {
+    const SECRETS = ['abc123def456', 'hunter2-hunter2'];
+    const NGINX_ACCESS = [
+      '203.0.113.9 - - [01/Dec/2026:11:00:00 +0100] "GET / HTTP/1.1" 200 5120 "-" "Mozilla/5.0" 0.012',
+      '203.0.113.9 - - [01/Dec/2026:11:00:01 +0100] "GET /orders/42?page=2 HTTP/2.0" 502 157 "-" "Mozilla/5.0" 0.051',
+      '198.51.100.7 - - [01/Dec/2026:11:00:02 +0100] "GET /orders/43 HTTP/2.0" 502 157 "-" "curl/8.5.0" 30.001',
+    ].join('\n');
+    const NGINX_ERROR =
+      '2026/12/01 11:00:01 [error] 1234#1234: *5 connect() failed (111: Connection refused) while connecting to ' +
+      'upstream, client: 203.0.113.9, server: shop.example.com, request: "GET /orders/42?token=abc123def456 HTTP/2.0", ' +
+      'upstream: "http://127.0.0.1:8000/orders/42?token=abc123def456", host: "shop.example.com"';
+    const RELEASE = '/var/www/shop/releases/20261201093000';
+    const LARAVEL = [
+      "[2026-12-01 10:00:01] production.ERROR: SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'ada@example.com' for key 'users.users_email_unique' " +
+        `{"userId":12,"password":"hunter2-hunter2","exception":"[object] (Illuminate\\\\Database\\\\UniqueConstraintViolationException(code: 23000): SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'ada@example.com' for key 'users.users_email_unique' at ${RELEASE}/vendor/laravel/framework/src/Illuminate/Database/Connection.php:817)`,
+      '[stacktrace]',
+      `#0 ${RELEASE}/vendor/laravel/framework/src/Illuminate/Database/Connection.php(771): Illuminate\\\\Database\\\\Connection->runQueryCallback()`,
+      `#1 ${RELEASE}/app/Actions/RegisterUser.php(24): Illuminate\\\\Database\\\\Eloquent\\\\Model->save()`,
+      '#2 {main}',
+      '"}',
+    ].join('\n');
+
+    const source = (
+      id: string,
+      kind: 'nginxAccess' | 'nginxError' | 'laravel',
+      locator: string,
+      appRoot: string | null,
+    ) => ({
+      id,
+      kind,
+      origin: 'file' as const,
+      label: id,
+      locator,
+      root: false,
+      available: true,
+      reason: null,
+      maskedBy: 'shape' as const,
+      appRoot,
+    });
+    const chunk = (sourceId: string, text: string) => ({
+      sourceId,
+      text: `${text}\n`,
+      cursor: { offset: text.length + 1 },
+      skippedBytes: 0,
+      backfill: false,
+    });
+
+    beforeEach(async () => {
+      pipeline = logPipeline;
+      remote.next.discovery = discovery({
+        sources: [
+          source('nginx-access', 'nginxAccess', '/var/log/nginx/access.log', null),
+          source('nginx-error', 'nginxError', '/var/log/nginx/error.log', null),
+          source(
+            'laravel',
+            'laravel',
+            '/var/www/shop/shared/storage/logs/laravel.log',
+            '/var/www/shop/current',
+          ),
+        ],
+      });
+      api.watch({ serverId }, WINDOW);
+      await settle();
+    });
+
+    it('stores 5xx access lines, groups them by path and status, and counts every request', async () => {
+      remote.next.cycle.chunks = [chunk('nginx-access', NGINX_ACCESS)];
+      await checkNow(['cycle']);
+      const stored = api.search({ serverId, filter: { sourceIds: ['nginx-access'] } }).entries;
+      expect(stored.map((e) => e.level)).toEqual([4, 4]);
+      const groups = api.errors({ serverId }).groups;
+      expect(groups).toEqual([
+        expect.objectContaining({ kind: 'nginxAccess', count: 2, title: 'GET /orders/<n> 502' }),
+      ]);
+      expect(stored.every((e) => e.groupId === groups[0]?.groupId)).toBe(true);
+      const now = Date.now();
+      const series = api.series({
+        serverId,
+        metrics: ['http.requests', 'http.5xx'],
+        from: new Date(now - 60_000).toISOString(),
+        to: new Date(now + 60_000).toISOString(),
+        maxPoints: 10,
+      });
+      expect(Object.fromEntries(series.series.map((s) => [s.metric, s.points.at(-1)?.avg]))).toEqual({
+        'http.requests': 3,
+        'http.5xx': 2,
+      });
+    });
+
+    it('redacts an nginx error’s query before it is stored, and groups it without the client', async () => {
+      remote.next.cycle.chunks = [chunk('nginx-error', NGINX_ERROR)];
+      await checkNow(['cycle']);
+      const [entry] = api.search({ serverId, filter: { sourceIds: ['nginx-error'] } }).entries;
+      expect(entry?.message).toContain('token=[redacted]');
+      const [group] = api.errors({ serverId }).groups;
+      expect(group).toMatchObject({ kind: 'nginxError', level: 4 });
+      expect(group?.title).not.toContain('203.0.113.9');
+    });
+
+    it('assembles a Laravel exception across lines, ends it on a quiet cycle, and groups it by its in-app frame', async () => {
+      remote.next.cycle.chunks = [chunk('laravel', LARAVEL)];
+      await checkNow(['cycle']);
+      // The entry stays open at the end of the chunk; the next cycle, with nothing new, ends it.
+      await checkNow(['cycle']);
+      const entries = api.search({ serverId, filter: { sourceIds: ['laravel'] } }).entries;
+      expect(entries).toHaveLength(1);
+      expect(entries[0]?.detail).toContain('[stacktrace]');
+      const group = api.errorGroup({ groupId: entries[0]!.groupId! });
+      expect(group).toMatchObject({ kind: 'laravel', count: 1 });
+      expect(group.title).toContain('UniqueConstraintViolationException');
+      expect(group.culprit).toContain('app/Actions/RegisterUser.php');
+      expect(group.culprit).not.toContain('releases/');
+      expect(group.firstRelease).toBe('20261201093000');
+      // A new group from an app source alerts by its source's name.
+      expect(notices.at(-1)).toMatchObject({ title: 'web-1 · A new error in laravel' });
+    });
+
+    it('lets none of the planted secrets reach the store, an event or a notification', async () => {
+      remote.next.cycle.chunks = [
+        chunk('nginx-access', NGINX_ACCESS),
+        chunk('nginx-error', NGINX_ERROR),
+        chunk('laravel', LARAVEL),
+      ];
+      api.live({ serverId, on: true }, WINDOW);
+      await checkNow(['cycle']);
+      await checkNow(['cycle']);
+      const stored = JSON.stringify([
+        api.search({ serverId, filter: {} }).entries,
+        api.errors({}).groups.map((g) => api.errorGroup({ groupId: g.groupId })),
+        broadcasts,
+        routed,
+        notices,
+      ]);
+      for (const secret of SECRETS) expect(stored).not.toContain(secret);
+    });
   });
 });
