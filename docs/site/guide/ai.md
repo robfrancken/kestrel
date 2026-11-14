@@ -64,6 +64,8 @@ You see the exact text before the first send to each provider for each connectio
 | **Fix with AI**          | each failed statement in Messages                                                        | the statement; the error's message, hint, code and position; the tables it names |
 | **Ask AI why**           | the plan's notice, the palette, with a [visual plan](../database/query-plans.md) on show | the statement; the plan, without the engine's raw text; the tables in the plan   |
 
+In {applet.review}, **Suggest steps…** under a session's checklist sends a pull request's title, its description (the first 8 KB), the names of the files it changes (the first 300) and your step titles, never code, a `.env`, a token, screenshots, captures or notes. Its text is shown every time before it goes. See [Suggested steps](../review/testing.md#suggested-steps).
+
 **Ask AI why** explains the plan on show, so choose **Explain** (<kbd>⌥⌘E</kbd> / <kbd>Ctrl+Alt+E</kbd>) first. **Explain as text** gives it no plan to read. With **Run and time it** first, the plan it sends has real times too.
 
 - **The schema** is table and column names, types, comments, enum values and keys. Tables your SQL names, or that share a word with your prompt, go in full; the others by name only. Never routine bodies, view definitions, triggers, defaults, statistics or row counts.

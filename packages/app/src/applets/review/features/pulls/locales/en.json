@@ -294,7 +294,8 @@
       "detailOf": "Show the details of “{title}”",
       "addNoteTo": "Add a note to “{title}”",
       "more": "Other results for “{title}”",
-      "noteQuote": "“{note}”"
+      "noteQuote": "“{note}”",
+      "addedSuggested": "Added by the tester (suggested)"
     },
     "result": {
       "pass": "Pass",
@@ -992,6 +993,49 @@
       "left": "{n} to go",
       "untested": "{n} wasn’t tested | {n} weren’t tested",
       "notTested": "{n} not tested"
+    },
+    "suggest": {
+      "open": "Suggest steps…",
+      "title": "Suggest steps with AI",
+      "intro": "This is exactly what would be sent. Nothing goes until you press Send, and nothing is added until you choose it.",
+      "answeredIntro": "Add the steps you want. They join your checklist as your own, marked suggested.",
+      "loading": "Reading the pull request…",
+      "to": "To {provider} ({host}) · {model}",
+      "partsLabel": "What is sent",
+      "part": {
+        "pullRequest": "The title and description",
+        "files": "No changed files | {n} changed file | {n} changed files",
+        "steps": "No steps | {n} step | {n} steps"
+      },
+      "cut": "cut to fit",
+      "sentLabel": "The text sent",
+      "instructions": "What the AI is told",
+      "tokens": "About {n} tokens",
+      "asking": "Asking {provider}…",
+      "none": "No suggestions came back in a form that can be added.",
+      "add": "Add",
+      "addLabel": "Add “{title}” to your steps",
+      "added": "Added",
+      "send": "Send",
+      "cancel": "Stop",
+      "close": "Cancel",
+      "done": "Done",
+      "again": "Try again",
+      "openSettings": "Open AI settings",
+      "blocked": {
+        "aiDisabled": "AI is off. Turn it on in Settings → AI to get suggestions.",
+        "noProvider": "No AI provider is set up yet. Add one in Settings → AI.",
+        "noKey": "The AI provider has no key yet. Add it in Settings → AI.",
+        "noModel": "The AI provider has no model chosen. Pick one in Settings → AI.",
+        "tooLarge": "The pull request is too large to send within the context limit in Settings → AI.",
+        "noAccess": "AI may not read this.",
+        "needsConfirm": "AI may not read this.",
+        "protectedRows": "AI may not read this."
+      },
+      "error": {
+        "preview": "Couldn’t prepare the suggestion request",
+        "answer": "The AI didn’t answer"
+      }
     }
   },
   "settings": {

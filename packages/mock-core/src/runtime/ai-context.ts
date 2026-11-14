@@ -296,7 +296,7 @@ export interface StepsInput {
 const STEPS_INSTRUCTIONS =
   'Suggest at most 10 manual test steps a tester should check for this pull request, beyond its current steps. Answer with JSON only: an array of {"title": "…", "detail": "…"}, each title one line of at most 200 characters, each detail at most 2000 characters or null.';
 
-/** The mock AI's suggestions: two good ones, a duplicate of a step the session has, and one too long to keep. */
+/** The mock AI's suggestions: two good ones, one the Smoke test has already, and one too long to keep. */
 const SUGGESTED_STEPS = `Here are steps to try:\n\n${JSON.stringify(
   [
     {
@@ -304,7 +304,7 @@ const SUGGESTED_STEPS = `Here are steps to try:\n\n${JSON.stringify(
       detail: 'Pay part in EUR and part in USD, refund all of it, and check each total.',
     },
     { title: 'Refund the same order twice from two tabs', detail: null },
-    { title: 'Totals', detail: 'Already a step.' },
+    { title: 'Refund two orders at once', detail: 'Already a step of the Smoke test.' },
     { title: 'x'.repeat(240), detail: null },
   ],
   null,

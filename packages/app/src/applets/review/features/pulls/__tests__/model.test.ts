@@ -17,7 +17,7 @@ import {
   defaultChecklistChoice,
   defaultVerdict,
   emptyState,
-  extraStepTitles,
+  extraStepsOf,
   groupPulls,
   headMoved,
   preflightNotice,
@@ -259,9 +259,21 @@ describe('the session', () => {
     expect(headMoved(session({ headSha: sha('d4c3b2a'), state: 'superseded' }))).toBe(false);
   });
 
-  it("lists the tester's own steps by title", () => {
-    const steps = [step('a'), step('added-check-emails', { title: 'Check emails', addedByTester: true })];
-    expect(extraStepTitles(steps)).toEqual(['Check emails']);
+  it("lists the tester's own steps as update takes them, a suggestion with its detail (plan §3.2.4)", () => {
+    const steps = [
+      step('a'),
+      step('added-check-emails', { title: 'Check emails', addedByTester: true }),
+      step('added-refund-twice', {
+        title: 'Refund twice',
+        detail: 'From two tabs.',
+        addedByTester: true,
+        suggested: true,
+      }),
+    ];
+    expect(extraStepsOf(steps)).toEqual([
+      'Check emails',
+      { title: 'Refund twice', detail: 'From two tabs.', suggested: true },
+    ]);
   });
 
   it('starts over with the checklist it has', () => {

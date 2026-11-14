@@ -20,6 +20,7 @@ import { sendableError } from './error';
 import { planTables, sendablePlan } from './plan';
 import { sendableRows } from './rows';
 import { groupTables, namesIn } from './schema';
+import { buildStepsContext, type StepsContextInput } from './steps';
 import { createContextStore, type StoredContext } from './store';
 
 // ai.context (WP 5.16 plan §3.3): what each action may send, built by the core from opted-in connections only, and
@@ -44,6 +45,11 @@ export interface ContextDeps {
 
 export interface AiContexts {
   preview(request: AiRequest, origin: OriginPort, signal: AbortSignal): Promise<AiContextPreview>;
+  /**
+   * Review Phase 3 plan §3.2.4: what asking for test steps would send, through the default provider, kept for
+   * `origin`. Always for review (`needsReview`), and never counted as reviewed for anything else.
+   */
+  stepsPreview(input: StepsContextInput, origin: OriginPort): AiContextPreview;
   /** The stored context for `ai.complete`, once; INVALID_INPUT `staleContext` otherwise. */
   take(hash: string, origin: OriginPort): StoredContext;
   forgetProvider(providerId: string): void;
@@ -53,26 +59,59 @@ export interface AiContexts {
   forgetAll(): void;
 }
 
+/** Why nothing can go to `provider` at all, or null. */
+function providerBlocked(deps: ContextDeps, provider: AiProviderRecord | null): AiBlocked | null {
+  if (!deps.services.store.ai.state().enabled) return 'aiDisabled';
+  if (!provider) return 'noProvider';
+  if (provider.kind === 'anthropic' && !deps.hasKey(provider.id)) return 'noKey';
+  return provider.model === '' ? 'noModel' : null;
+}
+
 /** The first refusal, before anything is read. */
 function blockedBefore(
   deps: ContextDeps,
   request: AiRequest,
   provider: AiProviderRecord | null,
 ): AiBlocked | null {
-  const { store } = deps.services;
-  if (!store.ai.state().enabled) return 'aiDisabled';
-  if (!provider) return 'noProvider';
-  if (provider.kind === 'anthropic' && !deps.hasKey(provider.id)) return 'noKey';
-  if (provider.model === '') return 'noModel';
-  return request.connectionId === null ? null : accessBlocked(deps.services, request.connectionId);
+  const blocked = providerBlocked(deps, provider);
+  if (blocked !== null || request.connectionId === null) return blocked;
+  return accessBlocked(deps.services, request.connectionId);
 }
+
+/** Who a preview would go to: the provider and its host, and its model. */
+function shownFor(provider: AiProviderRecord | null) {
+  const target = provider && checkBaseUrl(provider.baseUrl);
+  return {
+    target,
+    shown: {
+      provider: provider &&
+        target && { id: provider.id, name: provider.name, host: target.host, local: target.local },
+      model: provider?.model ?? null,
+    },
+  };
+}
+
+/** A preview with nothing in it, and why. */
+const blockedPreview = (
+  shown: ReturnType<typeof shownFor>['shown'],
+  blocked: AiBlocked,
+): AiContextPreview => ({
+  hash: randomBytes(32).toString('hex'),
+  ...shown,
+  system: '',
+  user: '',
+  parts: [],
+  estimatedTokens: 0,
+  needsReview: false,
+  blocked,
+});
 
 export function createAiContexts(deps: ContextDeps): AiContexts {
   const { store, results, drivers } = deps.services;
   const contexts = createContextStore(deps.now);
 
-  const providerOf = (request: AiRequest): AiProviderRecord | null => {
-    const id = request.providerId ?? store.ai.state().defaultProviderId;
+  const providerOf = (providerId: string | null): AiProviderRecord | null => {
+    const id = providerId ?? store.ai.state().defaultProviderId;
     return id === null ? null : store.ai.provider(id);
   };
   const connectionOf = (id: string): ConnectionConfig => {
@@ -85,24 +124,10 @@ export function createAiContexts(deps: ContextDeps): AiContexts {
 
   return {
     async preview(request, origin, signal) {
-      const provider = providerOf(request);
-      const target = provider && checkBaseUrl(provider.baseUrl);
+      const provider = providerOf(request.providerId);
+      const { target, shown } = shownFor(provider);
       const config = request.connectionId === null ? null : connectionOf(request.connectionId);
-      const shown = {
-        provider: provider &&
-          target && { id: provider.id, name: provider.name, host: target.host, local: target.local },
-        model: provider?.model ?? null,
-      };
-      const empty = (blocked: AiBlocked): AiContextPreview => ({
-        hash: randomBytes(32).toString('hex'),
-        ...shown,
-        system: '',
-        user: '',
-        parts: [],
-        estimatedTokens: 0,
-        needsReview: false,
-        blocked,
-      });
+      const empty = (blocked: AiBlocked): AiContextPreview => blockedPreview(shown, blocked);
       const before = blockedBefore(deps, request, provider);
       if (before !== null || !provider || !target) return empty(before ?? 'noProvider');
 
@@ -177,6 +202,39 @@ export function createAiContexts(deps: ContextDeps): AiContexts {
         reviewKey: needsReview ? contexts.reviewKey(connectionId, target.host) : null,
         connectionId,
         hasRows: request.rows !== null,
+      });
+      return { ...preview, hash, blocked: null };
+    },
+    stepsPreview(input, origin) {
+      const provider = providerOf(null);
+      const { target, shown } = shownFor(provider);
+      const blocked = providerBlocked(deps, provider);
+      if (blocked !== null || !provider || !target) return blockedPreview(shown, blocked ?? 'noProvider');
+      const built = buildStepsContext(
+        input,
+        store.settings.get()['ai.maxContextTokens'],
+        randomBytes(16).toString('hex'),
+      );
+      const preview = {
+        ...shown,
+        system: built.system,
+        user: built.user,
+        parts: built.parts,
+        estimatedTokens: built.estimatedTokens,
+        needsReview: true,
+      };
+      if (built.tooLarge) return { ...preview, hash: randomBytes(32).toString('hex'), blocked: 'tooLarge' };
+      const hash = contexts.keep({
+        origin: origin.id,
+        providerId: provider.id,
+        providerKind: provider.kind,
+        baseUrl: provider.baseUrl,
+        model: provider.model,
+        system: built.system,
+        user: built.user,
+        reviewKey: null,
+        connectionId: null,
+        hasRows: false,
       });
       return { ...preview, hash, blocked: null };
     },

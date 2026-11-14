@@ -1,4 +1,10 @@
-import { pullCheckboxes, uniqueStepId, type ChecklistChoice, type ReviewChecklist } from '@suite/contracts';
+import {
+  pullCheckboxes,
+  uniqueStepId,
+  type ChecklistChoice,
+  type ExtraStep,
+  type ReviewChecklist,
+} from '@suite/contracts';
 
 import type { ReviewSessionRow, ReviewStepRow } from '#core/store/types';
 
@@ -22,22 +28,40 @@ export function checkboxSteps(body: string, taken: Set<string>): ReviewStepRow[]
   }));
 }
 
-/** The tester's extra steps, after the others: ids `added-<slug>`, so a step's result follows its title. */
-export function withExtraSteps(steps: readonly ReviewStepRow[], titles: readonly string[]): ReviewStepRow[] {
+/**
+ * The tester's extra steps, after the others: ids `added-<slug>`, so a step's result follows its title. A suggestion
+ * the tester added (review Phase 3 plan §3.2.4) keeps its detail and is marked `suggested`.
+ */
+export function withExtraSteps(
+  steps: readonly ReviewStepRow[],
+  extras: readonly ExtraStep[],
+): ReviewStepRow[] {
   const own = steps.filter((step) => !step.extra);
   const taken = new Set(own.map((step) => step.id));
   return [
     ...own,
-    ...titles.map((title) => ({
-      id: uniqueStepId(`added ${title}`, taken),
-      title,
-      detail: null,
-      paths: [],
-      addedByTester: true,
-      extra: true,
-    })),
+    ...extras.map((extra): ReviewStepRow => {
+      const title = typeof extra === 'string' ? extra : extra.title;
+      return {
+        id: uniqueStepId(`added ${title}`, taken),
+        title,
+        detail: typeof extra === 'string' ? null : extra.detail,
+        paths: [],
+        addedByTester: true,
+        extra: true,
+        ...(typeof extra === 'string' ? {} : { suggested: true }),
+      };
+    }),
   ];
 }
+
+/** The tester's steps of a session as review.sessions.update takes them, so Update carries a suggestion whole. */
+export const extraStepsOf = (steps: readonly ReviewStepRow[]): ExtraStep[] =>
+  steps
+    .filter((step) => step.extra)
+    .map((step) =>
+      step.suggested ? { title: step.title, detail: step.detail, suggested: true as const } : step.title,
+    );
 
 /** The checklist a session started with, so Update reads it again from the base (RV4). */
 export function choiceOf(row: Pick<ReviewSessionRow, 'checklist' | 'steps'>): ChecklistChoice {

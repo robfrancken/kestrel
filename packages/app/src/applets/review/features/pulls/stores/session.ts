@@ -9,6 +9,7 @@ import {
   type RepoRef,
   type ReviewRole,
   type ReviewSession,
+  type StepSuggestion,
   type ReviewSubmission,
   type ReviewTarget,
   type SessionComparison,
@@ -28,7 +29,7 @@ import {
   baseChanged,
   checklistChoiceOf,
   defaultChecklistChoice,
-  extraStepTitles,
+  extraStepsOf,
   headMoved,
   repoKey,
   sameRepo,
@@ -295,7 +296,11 @@ export const useSessionStore = defineStore('review.session', () => {
   }
 
   const addStep = (title: string): Promise<void> =>
-    update({ extraSteps: [...extraStepTitles(session.value?.steps ?? []), title] });
+    update({ extraSteps: [...extraStepsOf(session.value?.steps ?? []), title] });
+
+  /** Plan §3.2.4: an AI suggestion the tester chose, as their own step, marked suggested. */
+  const addSuggested = (suggestion: StepSuggestion): Promise<void> =>
+    update({ extraSteps: [...extraStepsOf(session.value?.steps ?? []), { ...suggestion, suggested: true }] });
 
   /** Copy link (§3.8): a link that opens this pull request for testing, with the session's Project. */
   async function copyLink(): Promise<void> {
@@ -437,6 +442,7 @@ export const useSessionStore = defineStore('review.session', () => {
     setTarget,
     setBrowser,
     addStep,
+    addSuggested,
     preview,
     post,
     retry,

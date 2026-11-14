@@ -5,6 +5,7 @@ import type { AccountKind, BaseChecklists, RepoRef } from '@suite/contracts';
 import { v7 as uuidv7 } from 'uuid';
 
 import { accountsService } from '#core/accounts';
+import { aiOf } from '#core/ai/state';
 import { runtimeInternals } from '#core/runtime/internals';
 import { onLifecycle } from '#core/runtime/lifecycle';
 import type { CoreServices } from '#core/services';
@@ -24,6 +25,7 @@ import { createRepositories, type Repositories } from './repository';
 import { createRetest, type Retest } from './retest';
 import { createSessions, type Sessions } from './sessions';
 import { createSubmit, type Submit } from './submit';
+import { createSuggest, type Suggest } from './suggest';
 import { createTestedAs, type TestedAs } from './tested-as';
 import { createToTest, type ToTest } from './to-test';
 import { createWatcher, scheduleTicks, type Watcher } from './watch';
@@ -59,6 +61,8 @@ export interface ReviewService {
   approvals: Approvals;
   /** The background reader of tested pull requests, and its notifications (Phase 2 plan §3.3). */
   watch: Watcher;
+  /** Phase 3 plan §3.2.4: what asking AI for steps would send. */
+  steps: Suggest;
   /** Phase 3 plan §3.6: the personas each session's review windows signed in as, for its sign-off. */
   testedAs: TestedAs;
 }
@@ -86,6 +90,7 @@ export function createReviewService(deps: ReviewDeps): ReviewService {
     preflight: createPreflight(deps),
     approvals: createApprovals(deps),
     watch: createWatcher(deps, { sessions, pulls, retest, evidence }),
+    steps: createSuggest(deps, sessions),
     testedAs,
   };
 }
@@ -132,6 +137,7 @@ export function reviewService(core: CoreServices): ReviewService {
     now: () => new Date(),
     newId: () => uuidv7(),
     evidenceDir: path.join(core.paths.dataDir, 'review', 'evidence'),
+    suggester: { preview: (input, origin) => aiOf(core).stepsContext(input, origin) },
   };
   const created = createReviewService(deps);
   services.set(core, { service: created, deps });
