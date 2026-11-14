@@ -77,6 +77,10 @@ mon_access() {
     if has "$c"; then say tool "$c"; fi
   done
   if has dnf; then say dnf.version "$(t dnf --version 2>/dev/null </dev/null | one)"; fi
+  # needrestart's version: one too old to run safely (CVE-2024-48990) isn't run (remote/needrestart.ts).
+  if has needrestart; then
+    say needrestart.version "$(dpkg-query -W -f '${Version}' needrestart 2>/dev/null </dev/null | one)"
+  fi
   say hardlinks "$(head -c 4 /proc/sys/fs/protected_hardlinks 2>/dev/null | tr -cd 0-9)"
   # The monitor login's read helper, when sudo lets this login run it without a password (`sudo -n -l <command>` says
   # so, prompting for nothing), and the root-only logs its sources file (root's, 0644) lists.
@@ -382,7 +386,7 @@ mon_apt() {
   say kernel "$(uname -r | one)"
   if [ -e /var/run/reboot-required ]; then say reboot 1; fi
   if [ -r /var/run/reboot-required.pkgs ]; then head -n 64 /var/run/reboot-required.pkgs | lines rpkg 256 64; fi
-  if has needrestart; then
+  if [ "${MON_NR:-0}" = 1 ] && has needrestart; then
     if [ "${#MON_NEEDRESTART[@]}" -gt 0 ]; then
       root_read "${MON_NEEDRESTART[@]}" 2>/dev/null </dev/null | lines nr 512 300
     else
@@ -526,26 +530,68 @@ mon_discover() {
 
 REQ_RE='^requirements[A-Za-z0-9._-]{0,64}\.txt$'
 
+# root_safe <file>: whether a root login may read the file. As root, a link anyone else planted in its folders would
+# be followed (security review of #834), so only a file no one but root can have put there is read: every folder from
+# / down to it root's and written by root alone, the file a regular one with one link, and the kernel protecting hard
+# links (the shared safe-read check's rule, servers/logs, for a file outside /var/log). Any other login reads as itself.
+root_safe() {
+  [ "$(id -u)" = 0 ] || return 0
+  [ "$(head -c 4 /proc/sys/fs/protected_hardlinks 2>/dev/null | tr -cd 0-9)" = 1 ] || return 1
+  local d=${1%/*} s
+  while :; do
+    s=$(stat -c '%U %a %F' -- "${d:-/}" 2>/dev/null) || return 1
+    [[ $s =~ ^root\ ([0-7]{3,4})\ directory$ ]] || return 1
+    (( (8#${BASH_REMATCH[1]} & 8#022) == 0 )) || return 1
+    [ -n "$d" ] || break
+    d=${d%/*}
+  done
+  s=$(stat -c '%h %F' -- "$1" 2>/dev/null) || return 1
+  [[ $s =~ ^1\ regular(\ empty)?\ file$ ]]
+}
+
 # lock_state <app index> <folder> <file>: `lock <index> <file> <state> <size>`, or nothing when it isn't there.
 lock_state() {
   local p="$2/$3"
   [ -e "$p" ] || [ -L "$p" ] || return 0
-  if [ -L "$p" ] || [ ! -f "$p" ] || [ ! -r "$p" ]; then
+  if [ -L "$p" ] || [ ! -f "$p" ] || [ ! -r "$p" ] || ! root_safe "$p"; then
     say lock "$1" "$3" unreadable 0
     return 0
   fi
   say lock "$1" "$3" ok "$(stat -c %s -- "$p" 2>/dev/null | one 32)"
 }
 
+# The installed version's sources in `apt-cache policy <packages>`: each package's name, its `***` line and the
+# sources under it, nothing else, so thousands of packages stay small.
+MON_POLICY_AWK='/^[^ \t].*:$/ { print; inst = 0; next }
+/^ \*\*\* / { print; inst = 1; next }
+/^     [^ ]/ { inst = 0; next }
+inst && /^      +-?[0-9]+ / { print }'
+
 mon_inventory() {
   case "$MON_PKG" in
     dpkg)
-      t dpkg-query -W -f '${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\t${db:Status-Abbrev}\n' \
-        2>/dev/null </dev/null | lines pkg 1024 50000
-      say pkg.exit "${PIPESTATUS[0]}"
+      local out code b st names=()
+      local -A seen=()
+      out=$(t dpkg-query -W -f '${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\t${db:Status-Abbrev}\n' \
+        2>/dev/null </dev/null)
+      code=$?
+      printf '%s\n' "$out" | lines pkg 1024 50000
+      say pkg.exit "$code"
+      # Where each installed version came from: the core sends only the official archives' packages (§4.15).
+      while IFS=$'\t' read -r b _ _ _ st; do
+        b=${b%%:*}
+        if [[ $st == ii* && $b =~ ^[a-z0-9][a-z0-9.+-]{0,99}$ && -z ${seen[$b]-} ]]; then
+          seen[$b]=1
+          names+=("$b")
+        fi
+      done <<<"$out"
+      if [ "${#names[@]}" -gt 0 ] && has apt-cache; then
+        t apt-cache policy 2>/dev/null </dev/null | head -n 20000 | awk "$MON_REL_AWK" | lines rel 1100 5000
+        t apt-cache policy "${names[@]}" 2>/dev/null </dev/null | awk "$MON_POLICY_AWK" | lines pol 600 200000
+      fi
       ;;
     rpm)
-      t rpm -qa --qf '%{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\t%{SOURCERPM}\n' 2>/dev/null </dev/null |
+      t rpm -qa --qf '%{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\t%{SOURCERPM}\t%{VENDOR}\n' 2>/dev/null </dev/null |
         lines pkg 1024 50000
       say pkg.exit "${PIPESTATUS[0]}"
       ;;
@@ -568,7 +614,7 @@ mon_inventory() {
 # One lockfile, at most MON_MAX bytes and one more (so a file that grew past the cap shows), streamed as base64.
 mon_lockfile() {
   plain_path "$MON_FILE" || return 0
-  if [ -L "$MON_FILE" ] || [ ! -f "$MON_FILE" ] || [ ! -r "$MON_FILE" ]; then
+  if [ -L "$MON_FILE" ] || [ ! -f "$MON_FILE" ] || [ ! -r "$MON_FILE" ] || ! root_safe "$MON_FILE"; then
     say lockdata unreadable
     return 0
   fi

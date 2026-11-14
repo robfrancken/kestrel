@@ -34,6 +34,7 @@ PATH_RE='^/var/log/[A-Za-z0-9._/@+-]+$'
 CONTAINER_RE='^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$'
 UINT_RE='^[0-9]{1,15}$'
 USER_RE='^[a-z_][a-z0-9_-]{0,31}[$]?$'
+DPKG_VERSION_RE='^[0-9][A-Za-z0-9.+~:-]*$'
 
 # is_id <text>: a source id, at most 256 characters; is_log_path <path>: a plain path under /var/log, at most 1,009.
 is_id() { [ "${#1}" -le 256 ] && [[ $1 =~ $ID_RE ]]; }
@@ -184,6 +185,24 @@ read_firewall() {
   done
 }
 
+# needrestart_safe: whether the installed needrestart is one root may run (servers/monitor-read.ts): upstream
+# MONITOR_READ_NEEDRESTART_FIXED or later, or at least this release's patched build. The release comes from
+# /etc/os-release, never from the caller, so no login can name one whose patched build is older than its own.
+needrestart_safe() {
+  local v u id ver e
+  v=$(dpkg-query -W -f '${Version}' needrestart 2>/dev/null </dev/null) || return 1
+  [[ ${#v} -le 128 && $v =~ $DPKG_VERSION_RE ]] || return 1
+  u=${v#*:}
+  u=${u%-*}
+  dpkg --compare-versions "$u" ge "$MONITOR_READ_NEEDRESTART_FIXED" 2>/dev/null && return 0
+  id=$(sed -n 's/^ID=//p' /etc/os-release 2>/dev/null | head -n 1 | tr -d "\"'")
+  ver=$(sed -n 's/^VERSION_ID=//p' /etc/os-release 2>/dev/null | head -n 1 | tr -d "\"'")
+  for e in "${MONITOR_READ_NEEDRESTART_PATCHED[@]}"; do
+    [ "${e%%=*}" = "$id:$ver" ] && dpkg --compare-versions "$v" ge "${e#*=}" 2>/dev/null && return 0
+  done
+  return 1
+}
+
 [ "$#" -ge 1 ] || refuse
 command=$1
 shift
@@ -194,7 +213,11 @@ case "$command" in
   firewall) read_firewall "$@" ;;
   supervisor) arity "$#" 0 && t "${MONITOR_READ_SUPERVISOR[@]}" 2>&1 </dev/null | cap ;;
   docker-ps) arity "$#" 0 && t "${MONITOR_READ_DOCKER[@]}" 2>/dev/null </dev/null | cap ;;
-  needrestart) arity "$#" 0 && t "${MONITOR_READ_NEEDRESTART[@]}" 2>/dev/null </dev/null | cap ;;
+  needrestart)
+    arity "$#" 0
+    needrestart_safe || refuse
+    t "${MONITOR_READ_NEEDRESTART[@]}" 2>/dev/null </dev/null | cap
+    ;;
   livepatch) arity "$#" 0 && t "${MONITOR_READ_LIVEPATCH[@]}" 2>/dev/null </dev/null | cap ;;
   docker-logs)
     arity "$#" 3

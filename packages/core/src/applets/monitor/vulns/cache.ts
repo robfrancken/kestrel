@@ -71,6 +71,10 @@ export interface FeedsCache {
   ): void;
   offlineIds(ecosystem: string, name: string): string[];
   dumpFetchedAt(dump: string): number | null;
+  /** Every dump indexed, with when it was read. */
+  dumps(): { dump: string; fetchedAt: number }[];
+  /** Forgets a dump's index (its file is the dumps' own to remove). */
+  dropDump(dump: string): void;
   close(): void;
 }
 
@@ -87,6 +91,10 @@ export function openFeedsCache(dataDir: string): FeedsCache {
     'INSERT INTO osv_queries (key, hits, fetched_at) VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET hits = excluded.hits, fetched_at = excluded.fetched_at',
   );
   const getRecord = db.prepare<[string], { record: string }>('SELECT record FROM osv_vulns WHERE id = ?');
+  // A dump's records name its ecosystem and that ecosystem's releases (`Ubuntu`, `Ubuntu:24.04:LTS`).
+  const clearIndex = db.prepare<[string, string]>(
+    "DELETE FROM osv_offline WHERE ecosystem = ? OR ecosystem LIKE ? || ':%'",
+  );
   const putRecord = db.prepare<[string, string, string, number]>(
     'INSERT INTO osv_vulns (id, modified, record, fetched_at) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET modified = excluded.modified, record = excluded.record, fetched_at = excluded.fetched_at',
   );
@@ -115,6 +123,12 @@ export function openFeedsCache(dataDir: string): FeedsCache {
           if (asked) putHit.run(key, JSON.stringify(hits), now);
           else keepHit.run(JSON.stringify(hits), key);
         db.prepare('DELETE FROM osv_queries WHERE fetched_at <= ?').run(now - 2 * QUERY_TTL_MS);
+        // A record no cached answer names any more goes too (security review of #834: no retention). A finding keeps
+        // its own copy of what it shows, and a later answer that names the record fetches it again.
+        db.prepare(
+          `DELETE FROM osv_vulns WHERE id NOT IN (
+             SELECT json_extract(hit.value, '$.id') FROM osv_queries, json_each(osv_queries.hits) AS hit)`,
+        ).run();
       })();
     },
     forget(packages) {
@@ -167,12 +181,23 @@ export function openFeedsCache(dataDir: string): FeedsCache {
     putOfflineIndex(dump, rows, now) {
       const insert = db.prepare('INSERT OR IGNORE INTO osv_offline (ecosystem, name, id) VALUES (?, ?, ?)');
       db.transaction(() => {
-        // A dump's records name its ecosystem and that ecosystem's releases (`Ubuntu`, `Ubuntu:24.04:LTS`).
-        db.prepare("DELETE FROM osv_offline WHERE ecosystem = ? OR ecosystem LIKE ? || ':%'").run(dump, dump);
+        clearIndex.run(dump, dump);
         for (const row of rows) insert.run(row.ecosystem, row.name, row.id);
         db.prepare(
           'INSERT INTO osv_dumps (dump, fetched_at) VALUES (?, ?) ON CONFLICT (dump) DO UPDATE SET fetched_at = excluded.fetched_at',
         ).run(dump, now);
+      })();
+    },
+    dumps() {
+      return db
+        .prepare<[], { dump: string; fetched_at: number }>('SELECT dump, fetched_at FROM osv_dumps')
+        .all()
+        .map((row) => ({ dump: row.dump, fetchedAt: row.fetched_at }));
+    },
+    dropDump(dump) {
+      db.transaction(() => {
+        clearIndex.run(dump, dump);
+        db.prepare('DELETE FROM osv_dumps WHERE dump = ?').run(dump);
       })();
     },
     offlineIds(ecosystem, name) {

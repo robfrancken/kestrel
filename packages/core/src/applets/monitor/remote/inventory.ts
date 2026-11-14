@@ -1,3 +1,4 @@
+import { aptOrigin, installedSources, releaseFields } from '#core/eol/origin';
 import { parseDpkg, parseRpm, type OsEcosystem } from '../inventory/os';
 import { lockfileOf, unreadLockfile } from '../inventory/parse';
 import {
@@ -37,12 +38,33 @@ const formatOf = (file: string): LockfileFormat | null =>
     : (LOCKFILES.find((lockfile) => lockfile.file === file)?.format ?? null);
 
 /** The OS's packages from the list, or null where they aren't read; `unreadable` when the tool failed. */
+/**
+ * Whether each installed binary package came from the distro's official archives (or Ubuntu Pro's), from the
+ * installed version's sources and their Release fields (eol/origin.ts reads them for end of life the same way).
+ */
+function officialOf(framed: Framed): (binary: string) => boolean {
+  const sources = installedSources(framed.lines('pol'));
+  const releases = new Map(
+    framed.lines('rel').map((line) => {
+      const tab = line.indexOf('\t');
+      return [line.slice(0, Math.max(tab, 0)), releaseFields(line.slice(tab + 1))] as const;
+    }),
+  );
+  return (binary) => {
+    const origin = aptOrigin(sources.get(binary) ?? [], releases);
+    return origin === 'distro' || origin === 'distroUniverse';
+  };
+}
+
 export function parseOsPackages(framed: Framed, ecosystem: OsEcosystem | null): InventoryFile | null {
   if (ecosystem === null) return null;
   const file = { scope: 'os' as const, format: ecosystem.family, file: null };
   if (framed.value('pkg.exit') !== '0') return { ...file, state: 'unreadable', packages: [] };
   const lines = framed.lines('pkg');
-  const packages = ecosystem.family === 'dpkg' ? parseDpkg(lines, ecosystem) : parseRpm(lines, ecosystem);
+  const packages =
+    ecosystem.family === 'dpkg'
+      ? parseDpkg(lines, ecosystem, officialOf(framed))
+      : parseRpm(lines, ecosystem);
   return { ...file, state: 'ok', packages };
 }
 

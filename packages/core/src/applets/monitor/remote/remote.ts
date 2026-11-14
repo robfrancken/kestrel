@@ -144,7 +144,7 @@ export function createMonitorRemote(): MonitorRemote {
       const marker = newMarker();
       const output = await runRead(
         session,
-        updatesScript(marker, family, rootReads(access)),
+        updatesScript(marker, family, rootReads(access), access.tools.needrestart),
         { name: 'check', timeoutMs: UPDATES_TIMEOUT_MS, maxOutputBytes: UPDATES_OUTPUT_MAX },
         signal,
       );

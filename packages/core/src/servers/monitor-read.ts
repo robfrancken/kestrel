@@ -18,6 +18,22 @@ export const SUPERVISOR_ARGV = ['supervisorctl', 'status'];
 export const DOCKER_FORMAT = '{{.Names}}\t{{.Image}}\t{{.State}}\t{{.Status}}';
 export const DOCKER_ARGV = ['docker', 'ps', '-a', '--no-trunc', '--format', DOCKER_FORMAT];
 export const NEEDRESTART_ARGV = ['needrestart', '-b'];
+
+// needrestart below 3.8 runs the interpreters of the processes it scans with environment those processes control
+// (CVE-2024-48990, -48991, -48992, -11003): run as root, it gives a local user (the app's) root. Upstream fixed it in
+// 3.8, and each distro patched its own build (Ubuntu's USN-7117-1, Debian's DSA-5815-1 and DLA-3957-1). The monitor
+// applet asks for it only at one of these (remote/needrestart.ts), and the helper checks again before it runs it, so
+// the monitor login can't turn it against root either.
+export const NEEDRESTART_FIXED = '3.8';
+/** The first patched build of each release that shipped an older needrestart, by os-release `ID:VERSION_ID`. */
+export const NEEDRESTART_PATCHED: Readonly<Record<string, string>> = {
+  'ubuntu:24.10': '3.6-8ubuntu4.2',
+  'ubuntu:24.04': '3.6-7ubuntu4.3',
+  'ubuntu:22.04': '3.5-5ubuntu2.2',
+  'ubuntu:20.04': '3.4-6ubuntu0.1+esm1',
+  'debian:12': '3.6-4+deb12u2',
+  'debian:11': '3.5-4+deb11u4',
+};
 export const LIVEPATCH_ARGV = ['canonical-livepatch', 'status', '--format', 'json'];
 
 /** At most this many ids one `stat` takes, and bytes one `log` reads. */
@@ -63,6 +79,11 @@ export function helperBody(): string {
     array('MONITOR_READ_SUPERVISOR', SUPERVISOR_ARGV),
     array('MONITOR_READ_DOCKER', DOCKER_ARGV),
     array('MONITOR_READ_NEEDRESTART', NEEDRESTART_ARGV),
+    `MONITOR_READ_NEEDRESTART_FIXED=${shellQuote(NEEDRESTART_FIXED)}`,
+    array(
+      'MONITOR_READ_NEEDRESTART_PATCHED',
+      Object.entries(NEEDRESTART_PATCHED).map(([os, version]) => `${os}=${version}`),
+    ),
     array('MONITOR_READ_LIVEPATCH', LIVEPATCH_ARGV),
     LIBRARY,
   ].join('\n');

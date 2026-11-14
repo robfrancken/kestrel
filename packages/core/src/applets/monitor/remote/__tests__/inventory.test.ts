@@ -87,6 +87,53 @@ describe('the inventory’s parse', () => {
       packages: [],
     });
     expect(parseOsPackages(listed, null)).toBeNull();
+    // Without apt-cache's word on where each came from, every package is private (§4.15).
+    expect(parseOsPackages(listed, ubuntu)?.packages.every((pkg) => pkg.privateSource)).toBe(true);
+  });
+
+  it('sends only the official archives’ packages, Ubuntu Pro’s included: a PPA’s or one installed by hand stays here', () => {
+    const ARCHIVE = 'http://mirror.example.net/ubuntu noble-updates/main amd64 Packages';
+    const ESM = 'https://esm.ubuntu.com/apps/ubuntu noble-apps-security/main amd64 Packages';
+    const PPA = 'https://ppa.launchpadcontent.net/acme/tools/ubuntu noble/main amd64 Packages';
+    const installed = (name: string, version: string, ...sources: string[]) => [
+      `${name}:`,
+      ` *** ${version} 500`,
+      ...sources.map((source) => `        500 ${source}`),
+      '        100 /var/lib/dpkg/status',
+    ];
+    const read = parseOsPackages(
+      framed([
+        ...framedLines('pkg', fixture('ubuntu-24.04', 'dpkg-query.txt')),
+        frame('pkg.exit', 0),
+        frame('rel', `${ARCHIVE}\tv=24.04,o=Ubuntu,a=noble-updates,n=noble,l=Ubuntu,c=main,b=amd64`),
+        frame('rel', `${ESM}\tv=24.04,o=UbuntuESMApps,a=noble-apps-security,n=noble,c=main,b=amd64`),
+        frame('rel', `${PPA}\tv=24.04,o=LP-PPA-acme-tools,a=noble,n=noble,c=main,b=amd64`),
+        ...framedLines(
+          'pol',
+          [
+            ...installed('adduser', '3.137ubuntu1', ARCHIVE),
+            ...installed('libssl3t64', '3.0.13-0ubuntu3.4', ARCHIVE),
+            // One of openssl's binaries from a PPA: the source package stays here.
+            ...installed('openssl', '3.0.13-0ubuntu3.4', PPA),
+            ...installed('libc6', '2.39-0ubuntu8.3', ARCHIVE),
+            ...installed('libc-bin', '2.39-0ubuntu8.3', ARCHIVE),
+            ...installed('python3-urllib3', '2.0.7-1ubuntu0.1+esm1', ESM),
+            // Installed by hand: only dpkg's status lists it.
+            'suite-dummy:',
+            ' *** 1.0 100',
+            '        100 /var/lib/dpkg/status',
+          ].join('\n'),
+        ),
+      ]),
+      osEcosystem({ id: 'ubuntu', version: '24.04' }),
+    );
+    expect(Object.fromEntries((read?.packages ?? []).map((pkg) => [pkg.name, pkg.privateSource]))).toEqual({
+      adduser: false,
+      glibc: false,
+      openssl: true,
+      'python-urllib3': false,
+      'suite-dummy': true,
+    });
   });
 
   it('lists the lockfiles to read per app: over 16 MiB too large, a name or app it didn’t ask about dropped', () => {

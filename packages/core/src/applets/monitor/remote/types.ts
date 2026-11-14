@@ -21,6 +21,8 @@ export interface LoginRead {
   };
   dnf5: boolean;
   protectedHardlinks: boolean | null;
+  /** needrestart's dpkg version, when it is installed and dpkg says (remote/needrestart.ts judges it). */
+  needrestartVersion: string | null;
   /** The monitor login's read helper, when sudo lets this login run it (WP 16.14), and the logs it may read. */
   helper: ReadHelper | null;
 }
