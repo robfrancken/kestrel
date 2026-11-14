@@ -6,9 +6,10 @@ import {
 } from '@suite/contracts';
 
 import { parseSources } from '#core/servers/monitor-read';
+import { rootOf } from '#core/servers/probe';
 import type { AccessRead } from '../seams';
 import { ADM_LOGS } from './discover';
-import type { Framed } from './frame';
+import type { Framed } from '#core/servers/frame';
 import type { Discovery, LoginRead } from './types';
 
 // Access (monitor applet design §4.2, §4.4 "Access", MON-18): the login, its groups, the tools there and the kernel's
@@ -47,7 +48,7 @@ export function accessGaps(
   login: LoginRead,
   discovery: Discovery,
 ): MonitorAccess['gaps'] {
-  const sudo = privilege === 'root' || privilege === 'sudo';
+  const sudo = rootOf(privilege) !== null;
   // Without sudo of its own, the read helper reads as root what its sources file lists.
   const listed = new Set(sudo ? [] : (login.helper?.sources.map((source) => source.path) ?? []));
   const root = sudo || login.helper !== null;

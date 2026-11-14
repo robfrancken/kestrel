@@ -10,7 +10,7 @@ import { INVENTORY_FILE_MAX_BYTES, type InventoryFile } from '../inventory/types
 import type { InventoryRead, MonitorRemote } from '../seams';
 import { accessRead, parseLogin } from './access';
 import { discoveryRead, parseDiscovery, readsAsRoot, type RootCheck } from './discover';
-import { Framed } from './frame';
+import { Framed } from '#core/servers/frame';
 import { parseHealth } from './health';
 import { appName, parseLockfileList, parseLockfileRead, parseOsPackages } from './inventory';
 import { helperVerdicts, parseChunks, rootVerdicts } from './logs';
@@ -36,7 +36,7 @@ import { parseUpdates } from './updates';
 // "The scan was cancelled"). Nothing here prompts: the probe's and the check's `sudo -n true` and every root read
 // never wait for a password (MON-3).
 //
-// Discovery is a scan (os-release, units, nginx's sites, the logs and apps, and the login's groups and tools) and the
+// Discovery is a scan (units, nginx's sites, the logs and apps, and the login's groups and tools) and the
 // shared safe-read check of the logs only root can read; access is the shared probe and the same scan, without the
 // seam's apps. The cycle is one read. The inventory (Phase 2) is a list of the OS's packages and the lockfiles each
 // live release holds, then one read per lockfile, whole up to 16 MiB.

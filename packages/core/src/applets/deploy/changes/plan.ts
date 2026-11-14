@@ -21,7 +21,7 @@ import {
 import type { SshSession } from '@suite/ssh';
 
 import type { Protection } from '#core/runtime/protection';
-import { probeServer } from '#core/servers/probe';
+import { probeServer, rootOf } from '#core/servers/probe';
 import type { OriginPort } from '#core/services';
 import type { AppStore } from '#core/store/types';
 import { lineDiff } from '#core/util/line-diff';
@@ -720,7 +720,7 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
       const environments = await linkedEnvironments(deps, server);
       return withSession(serverId, origin, signal, async (session) => {
         const probe = await probeServer(session, signal);
-        const root = probe.privilege === 'root' || probe.privilege === 'sudo' ? probe.privilege : null;
+        const root = rootOf(probe.privilege);
         const owners = ownersToRead(environments, areas);
         const read = await readServer(
           session,

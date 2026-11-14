@@ -8,9 +8,10 @@ import {
 import type { SshSession } from '@suite/ssh';
 import { z } from 'zod';
 
-import { unquote } from '#core/servers/probe';
+import { OS_RELEASE_VALUE, unquote } from '#core/servers/probe';
 import { withDeadline } from '#core/servers/read';
-import { framedLines, newMarker, runRemote } from '#core/servers/remote';
+import { framedLines } from '#core/servers/frame';
+import { newMarker, runRemote } from '#core/servers/remote';
 import { shellQuote } from '#core/util/shell-quote';
 import { aptOrigin, installedSources, releaseFields, rpmOrigin } from './origin';
 import { EOL_OS_PRODUCTS, EOL_VERSION } from './releases';
@@ -98,9 +99,10 @@ export function eolReadScript(marker: string): string {
     // Control characters gone, a tab kept to split on, so no field can frame another.
     `strip() { tr -d '\\000-\\010\\013-\\037\\177'; }`,
     `t() { if command -v timeout >/dev/null 2>&1; then timeout ${COMMAND_TIMEOUT_SECONDS} "$@"; else "$@"; fi; }`,
+    OS_RELEASE_VALUE,
     'if [ -r /etc/os-release ]; then',
-    "  i=$(sed -n 's/^ID=//p' /etc/os-release | head -n 1 | strip)",
-    "  v=$(sed -n 's/^VERSION_ID=//p' /etc/os-release | head -n 1 | strip)",
+    '  i=$(os_value ID | strip)',
+    '  v=$(os_value VERSION_ID | strip)',
     '  say os "${i:0:64}" "${v:0:64}"',
     'fi',
     // bin <name> <command…>: the first line a runtime on PATH prints about its version (nginx prints it to stderr).

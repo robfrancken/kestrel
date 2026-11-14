@@ -11,7 +11,7 @@ import {
 import type { UpdatesRead } from '../seams';
 import { compareDpkgVersions, isDpkgVersion } from '../versions/dpkg';
 import { compareRpmVersions, isRpmVersion } from '../versions/rpm';
-import { count, type Framed } from './frame';
+import { count, type Framed } from '#core/servers/frame';
 import { serverTime } from './services';
 import { DPKG_PACKAGE_PATTERN, RPM_PACKAGE_PATTERN, UNIT_PATTERN } from './values';
 

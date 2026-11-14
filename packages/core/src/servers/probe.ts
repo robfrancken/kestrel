@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 
 import {
+  PHP_VERSION_PATTERN,
   SERVER_SERVICE_IDS,
   ServerProbeSchema,
   suiteError,
@@ -12,6 +13,7 @@ import {
 } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
+import { framedLines } from './frame';
 import { shellQuote } from '#core/util/shell-quote';
 import { runRead } from './read';
 
@@ -32,6 +34,10 @@ import { runRead } from './read';
 /** The privileges a root read or a change set can run with: the login is root, or has passwordless sudo. */
 export type RootPrivilege = Extract<ServerPrivilege, 'root' | 'sudo'>;
 
+/** The privilege root's reads and changes run with: the login is root, or has passwordless sudo; null otherwise. */
+export const rootOf = (privilege: ServerPrivilege): RootPrivilege | null =>
+  privilege === 'root' || privilege === 'sudo' ? privilege : null;
+
 export const PROBE_HEADER = '# server probe (read-only)';
 /** How long the whole probe may take. */
 export const PROBE_TIMEOUT_MS = 30_000;
@@ -41,7 +47,12 @@ const COMMAND_TIMEOUT_SECONDS = 5;
 /** The longest field the server sends; the parse cuts each to the contract's own limits. */
 const FIELD_MAX_BYTES = 512;
 const PHP_MAX = 16;
-const PHP_VERSION = /^\d{1,2}\.\d{1,2}$/;
+
+/**
+ * os-release's value for a key, as bash (`os_value ID`): its first line, as the file has it, so maybe quoted (unquote).
+ * The probe and the end-of-life read share it.
+ */
+export const OS_RELEASE_VALUE = `os_value() { sed -n "s/^$1=//p" /etc/os-release 2>/dev/null | head -n 1; }`;
 
 /** Each service's Debian package and systemd unit. */
 const SERVICES: Record<ServerServiceId, { pkg: string; unit: string }> = {
@@ -80,9 +91,9 @@ export function probeScript(marker: string): string {
     `first() { head -c ${FIELD_MAX_BYTES} | head -n 1 | tr -d '\\000-\\037\\177'; }`,
     // t <command…>: a command that can hang, cut off after a few seconds where coreutils' timeout is there.
     `t() { if command -v timeout >/dev/null 2>&1; then timeout ${COMMAND_TIMEOUT_SECONDS} "$@"; else "$@"; fi; }`,
-    'o=/etc/os-release',
-    `os() { say "os.$1" "$(sed -n "s/^$2=//p" "$o" 2>/dev/null | first)"; }`,
-    'if [ -r "$o" ]; then os id ID; os version VERSION_ID; os pretty PRETTY_NAME; fi',
+    OS_RELEASE_VALUE,
+    `os() { say "os.$1" "$(os_value "$2" | first)"; }`,
+    'if [ -r /etc/os-release ]; then os id ID; os version VERSION_ID; os pretty PRETTY_NAME; fi',
     `say uptime "$(cut -d' ' -f1 /proc/uptime 2>/dev/null | first)"`,
     `say load "$(cut -d' ' -f1-3 /proc/loadavg 2>/dev/null | first)"`,
     `say memory "$(awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} END{print t" "a}' /proc/meminfo 2>/dev/null | first)"`,
@@ -144,14 +155,11 @@ function privilegeOf(
 
 /** The probe's output as a ServerProbe. TOOL_FAILED when the SSH user's home isn't a plain absolute path. */
 export function parseProbe(output: string, marker: string, at: Date): ServerProbe {
-  const prefix = `\u001e${marker}\u001f`;
   const single = new Map<string, string[]>();
   const php: string[][] = [];
   const services = new Map<string, string[]>();
   const tools = new Map<string, string>();
-  for (const line of output.split('\n')) {
-    if (!line.startsWith(prefix)) continue;
-    const [key = '', ...fields] = line.slice(prefix.length).split('\u001f');
+  for (const [key = '', ...fields] of framedLines(output, marker)) {
     if (key === 'php') php.push(fields);
     else if (key === 'service') {
       const [id = '', ...rest] = fields;
@@ -183,7 +191,7 @@ export function parseProbe(output: string, marker: string, at: Date): ServerProb
 
   const phpVersions: ServerPhp[] = [];
   for (const [v = '', fpm = ''] of php) {
-    if (!PHP_VERSION.test(v) || phpVersions.some((p) => p.version === v)) continue;
+    if (!PHP_VERSION_PATTERN.test(v) || phpVersions.some((p) => p.version === v)) continue;
     phpVersions.push({
       version: v,
       fpm: fpm === 'missing' ? 'missing' : fpm === 'active' ? 'active' : 'inactive',

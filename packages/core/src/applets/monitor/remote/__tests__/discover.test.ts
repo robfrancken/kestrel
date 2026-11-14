@@ -21,7 +21,6 @@ function scan(groups = 'deploy sudo', readable = { nginx: false, laravel: true, 
     frame('tool', 'journalctl'),
     frame('tool', 'apt-get'),
     frame('tool', 'supervisorctl'),
-    ...framedLines('os', fixture('ubuntu-24.04', 'os-release.txt')),
     ...framedLines('unit', fixture('ubuntu-24.04', 'systemctl-units.txt')),
     ...(fixture('ubuntu-24.04', 'nginx-site.conf') ?? '').split('\n').map((line) => frame('ngx', SITE, line)),
     frame('logf', ACCESS, 1, readable.nginx ? 1 : 0),
@@ -62,9 +61,8 @@ describe('discovery', () => {
     expect(servers.at(-1)?.tls).toBe(false);
   });
 
-  it('finds the logs with their parsers, the app, the OS and the units worth watching', () => {
+  it('finds the logs with their parsers, the app and the units worth watching', () => {
     const found = parseDiscovery(scan(), []);
-    expect(found.os).toMatchObject({ id: 'ubuntu', version: '24.04' });
     expect(Object.fromEntries(found.files.map((file) => [file.path, file.kind]))).toMatchObject({
       [ACCESS]: 'nginxAccess',
       [ERRORS]: 'nginxError',

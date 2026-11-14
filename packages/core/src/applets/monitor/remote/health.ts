@@ -1,7 +1,7 @@
 import { MONITOR_DISKS_MAX, MONITOR_TOP_PROCESSES_MAX, type MonitorDisk } from '@suite/contracts';
 
 import type { HealthRead } from '../seams';
-import { count, decimal, type Framed } from './frame';
+import { count, decimal, type Framed } from '#core/servers/frame';
 
 // The cycle's health sample (monitor applet design §4.4 "Health"): what /proc, df and ps say, as numbers. Rates (CPU %,
 // bytes a second) need the previous sample, so they are the service's (16.5): this keeps the counters since boot. CPU

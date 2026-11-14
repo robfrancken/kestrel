@@ -7,7 +7,8 @@ import {
 } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
-import { framedLines, newMarker, runRemote, withSignal } from '#core/servers/remote';
+import { framedLines } from '#core/servers/frame';
+import { newMarker, runRemote, withSignal } from '#core/servers/remote';
 import { shellQuote } from '#core/util/shell-quote';
 
 // A heartbeat's names (deploy Phase 4 plan §3.5), and what deploy.heartbeats.list reads from the Server, read-only:

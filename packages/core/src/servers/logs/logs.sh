@@ -64,7 +64,7 @@ END {
 # none. Root's sources are stat'ed with every folder from /var/log down through one argv, and the kernel's hard link
 # protection is read as the login; the core judges what they say.
 logs_check() {
-  local f='' g line
+  local f='' g
   if [ "$(id -u)" = 0 ]; then
     say rootLogin
   else
@@ -80,8 +80,7 @@ logs_check() {
     return 0
   fi
   say root 1
-  say hardlinks "$(head -c 4 /proc/sys/fs/protected_hardlinks 2>/dev/null | tr -cd 0-9)"
-  while IFS= read -r line; do say stat "$line"; done < <(${LOGS_AS[@]+"${LOGS_AS[@]}"} "${LOGS_STAT[@]}" 2>/dev/null </dev/null | head -c 65536)
+  say_stats ${LOGS_AS[@]+"${LOGS_AS[@]}"} "${LOGS_STAT[@]}"
 }
 
 logs_read() {

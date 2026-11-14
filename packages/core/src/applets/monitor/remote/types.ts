@@ -57,7 +57,6 @@ export interface DiscoveredApp {
 }
 
 export interface Discovery {
-  os: { id: string; version: string; pretty: string } | null;
   files: DiscoveredFile[];
   apps: DiscoveredApp[];
   /** Installed units worth watching: the known services (KNOWN_UNITS), and any that failed. */

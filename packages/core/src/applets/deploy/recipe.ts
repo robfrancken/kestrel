@@ -13,7 +13,7 @@ import {
   type ProjectFacts,
 } from '@suite/contracts';
 
-import { readProjectFile, writeProjectFileSection } from '#core/projects/file';
+import { projectSection, readProjectFile, writeProjectFileSection } from '#core/projects/file';
 import type { AppStore } from '#core/store/types';
 import { invalidInput } from '#core/util/invalid-input';
 import { refusal } from './refusals';
@@ -53,17 +53,10 @@ export interface ResolvedDeployRecipe extends Omit<ResolvedRecipe, 'repository'>
 
 /**
  * The project file's `deploy` key as the core sees it now: the file in the Project folder, or its last valid copy
- * while the file is invalid or the folder is gone (as the code applet reads its section).
+ * while the file is invalid or the folder is gone (projectSection).
  */
 export async function readRecipe(store: Pick<AppStore, 'projects'>, project: Project): Promise<RecipeRead> {
-  const file = project.missing ? null : await readProjectFile(project.rootPath);
-  const source =
-    file?.state === 'ok'
-      ? file.file
-      : file === null || file.state === 'invalid'
-        ? (store.projects.get(project.id)?.data.lastGoodFile ?? null)
-        : null;
-  const raw = (source as Record<string, unknown> | null)?.[SECTION];
+  const raw = await projectSection(store, project, SECTION);
   if (raw === undefined) return { state: 'absent' };
   const parsed = DeployProjectSectionSchema.safeParse(raw);
   if (parsed.success) return { state: 'ok', section: parsed.data };

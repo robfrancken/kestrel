@@ -13,6 +13,7 @@ import {
   type ServerOperation,
 } from '@suite/contracts';
 
+import { checkMarker } from '#core/servers/frame';
 import { MONITOR_READ } from '#core/servers/root-reads';
 import { shellQuote } from '#core/util/shell-quote';
 import type { RootPrivilege } from '../jobs/privilege';
@@ -51,7 +52,6 @@ export const SERVER_LOCK_DIR = `/run/lock/${brand.executableName}-server`;
 /** The job's own watchdog (`apt-get` can be slow); the core follows it for a little longer. */
 export const JOB_TIMEOUT_SECONDS = 30 * 60;
 
-const MARKER = /^[0-9a-f]{32}$/;
 const PLAIN_PATH = /^(?:\/[A-Za-z0-9._-]+)+$/;
 /**
  * The programs a change set may run with any arguments (review of #284): the tools the areas drive, by name on root's
@@ -531,7 +531,7 @@ export function checkOperations(operations: readonly ServerOperation[]): Phase[]
 }
 
 function check(input: JobScriptInput): Phase[] {
-  if (!MARKER.test(input.marker)) throw new Error('A job marker is 32 hex characters');
+  checkMarker(input.marker, 'A job marker');
   if (!DEPLOY_ID_PATTERN.test(input.jobId)) throw new Error('A job id is one path segment');
   checkRunDir(input.files.runDir);
   if (!input.files.runDir.endsWith(`/${input.jobId}`)) throw new Error('The run folder is another job’s');

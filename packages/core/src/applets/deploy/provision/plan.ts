@@ -28,7 +28,7 @@ import type { SshSession } from '@suite/ssh';
 
 import type { Protection } from '#core/runtime/protection';
 import type { AppStore, ProvisionRunPlan } from '#core/store/types';
-import { probeServer } from '#core/servers/probe';
+import { probeServer, rootOf } from '#core/servers/probe';
 import type { OriginPort } from '#core/services';
 import { PROVISION_MODULE_CHECKS } from '../changes/areas/provision';
 import {
@@ -62,7 +62,6 @@ import {
   deployUserSudo,
   preconditionsOf,
   PRECONDITION_REASONS,
-  rootOf,
   warningsIn,
   type ProvisionCheckDeps,
 } from './check';
@@ -315,7 +314,7 @@ export function createProvisionPlanner(deps: ProvisionPlannerDeps): ProvisionPla
     signal?: AbortSignal,
   ) {
     const probe = await probeServer(session, signal);
-    const root = rootOf(probe);
+    const root = rootOf(probe.privilege);
     const ids = PROVISION_MODULES.filter((id) => modules[id] !== undefined);
     const read: ProvisionRead = await readFacts(
       session,
