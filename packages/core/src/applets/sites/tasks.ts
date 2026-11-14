@@ -23,7 +23,8 @@ export const FROZEN_INSTALL: Readonly<Record<PackageManager, { lockfile: string;
   bun: { lockfile: 'bun.lock', argv: ['install', '--frozen-lockfile'] },
 };
 
-export const COMPOSER_INSTALL = ['composer', 'install', '--no-interaction'];
+/** Composer run by the site's own PHP: a container tool's shim on PATH would ignore it (view.ts `{composer}`). */
+export const COMPOSER_INSTALL = ['{php}', '{composer}', 'install', '--no-interaction'];
 
 const TASK_KEYS = { composerInstall: 'task-vendor', packagesInstall: 'task-packages' } as const;
 

@@ -7,7 +7,7 @@ import { readTextNoFollow } from '#core/files/read';
 import { killPidTree } from '#core/jobs/process-tree';
 import type { SiteRecord } from '#core/store/types';
 import { gitEnv } from '#core/util/local-git';
-import { commandFor } from '../argv';
+import { commandFor, fillArgv } from '../argv';
 import type { SiteLogs } from '../logs';
 import { spawnSiteProcess } from '../spawn';
 import { programFor, siteTools, type SiteContext } from '../view';
@@ -153,10 +153,7 @@ export function jobSteps(job: BranchJob, siteId: string, deps: StepDeps): RunSte
       everyRuntime: true,
       pm: job.pm,
     });
-    const filled = argv.map((token) =>
-      token.replaceAll('{php}', tools.php ?? '').replaceAll('{pm}', tools.pm ?? ''),
-    );
-    const [first = '', ...args] = filled;
+    const [first = '', ...args] = fillArgv(argv, { php: tools.php, pm: tools.pm, composer: tools.composer });
     const program = programFor(argv[0] ?? '', first, job.siteRoot, tools.env, deps.platform);
     await exec(deps, siteId, [program, ...args], job.siteRoot, tools.env, signal);
   }
