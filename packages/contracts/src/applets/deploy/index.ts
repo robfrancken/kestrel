@@ -9,6 +9,7 @@ export * from './errors';
 export * from './events';
 export * from './logs';
 export * from './methods';
+export * from './monitor-access';
 export * from './provision';
 export * from './provision-profile';
 export * from './recipe';

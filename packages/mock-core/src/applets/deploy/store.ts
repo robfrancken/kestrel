@@ -11,6 +11,7 @@ import type {
   DeployRunServerState,
   DeploySmokeCheck,
   DeployStrategy,
+  MonitorAccessSource,
   ServerAudit,
   ServerBackupDump,
   ServerChangeSet,
@@ -100,6 +101,8 @@ export interface FakeHost {
   profile: ProvisionProfile | null;
   /** The `user` step's guard never sees a fresh session (the scenario's lockout-1). */
   lockout: boolean;
+  /** The monitor login the `monitorAccess` area made (2.60.0): its keys and the logs its helper may read. */
+  monitorAccess: { keys: string[]; sources: MonitorAccessSource[] } | null;
 }
 
 /** A provisioning plan, kept until it is applied or discarded. */

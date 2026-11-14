@@ -75,6 +75,7 @@ export function freshHost(server: Server): FakeHost {
     ],
     profile: null,
     lockout: false,
+    monitorAccess: null,
   };
 }
 
