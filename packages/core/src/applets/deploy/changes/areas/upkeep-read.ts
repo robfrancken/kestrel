@@ -140,8 +140,8 @@ function plannedOf(server: Server, { lines }: Simulation): Pick<UpdatesRead, 'pa
   return { packages, removes };
 }
 
-/** The hosts of apt's http and https sources: where the Server will reach. */
-function hostsOf(sites: readonly string[]): string[] {
+/** The hosts of a package manager's http and https sources: where the Server will reach. */
+export function hostsOf(sites: readonly string[]): string[] {
   const hosts = new Set<string>();
   for (const site of sites) {
     try {

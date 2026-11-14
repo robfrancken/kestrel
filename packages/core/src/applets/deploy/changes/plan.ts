@@ -22,6 +22,7 @@ import {
 import type { SshSession } from '@suite/ssh';
 
 import type { Protection } from '#core/runtime/protection';
+import { packageManagerOf } from '#core/servers/dnf';
 import { probeServer, rootOf } from '#core/servers/probe';
 import type { OriginPort } from '#core/services';
 import type { AppStore } from '#core/store/types';
@@ -258,14 +259,20 @@ function summaryOf(
   return `${request.area} ${action} · ${changeSet.serverName}${pings} · ${counts}`;
 }
 
-/** INVALID_INPUT `unsupportedOs` unless the probe found a system server changes support. */
-function requireSupported(server: Server, probe: ServerProbe): void {
-  if (!probe.supported)
-    throw refusal(
-      'INVALID_INPUT',
-      'unsupportedOs',
-      `${server.name} runs ${probe.os?.pretty || 'an unknown system'}: server changes need Ubuntu 24.04 or 26.04, or Debian 12`,
-    );
+/** A server's upkeep, which also runs on the RHEL family's dnf-based systems (server observability, item 6). */
+const UPKEEP_AREAS: ReadonlySet<ServerChangeRequest['area']> = new Set(['updates', 'reboot', 'restart']);
+
+/**
+ * INVALID_INPUT `unsupportedOs` unless the probe found a system server changes support: Ubuntu 24.04 or 26.04, or
+ * Debian 12; and for updates, a reboot or a restart, a dnf-based one too.
+ */
+function requireSupported(server: Server, probe: ServerProbe, area: ServerChangeRequest['area']): void {
+  if (probe.supported || (UPKEEP_AREAS.has(area) && packageManagerOf(probe.os) === 'dnf')) return;
+  throw refusal(
+    'INVALID_INPUT',
+    'unsupportedOs',
+    `${server.name} runs ${probe.os?.pretty || 'an unknown system'}: server changes need Ubuntu 24.04 or 26.04, or Debian 12`,
+  );
 }
 
 const DESCRIBED: Record<Exclude<LiveFile['kind'], 'file' | 'absent'>, string> = {
@@ -647,7 +654,7 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
     return withSession(serverId, origin, signal, async (session) => {
       const probe = await probeServer(session, signal);
       const privilege = requireRoot(probe.privilege, server.user);
-      requireSupported(server, probe);
+      requireSupported(server, probe, request.area);
       const planned = await render(
         server,
         request,
@@ -746,7 +753,7 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
     start,
 
     async planWith(server, request, on, options = {}) {
-      requireSupported(server, on.probe);
+      requireSupported(server, on.probe, request.area);
       const module = moduleOf(request);
       const environment =
         'projectId' in request
