@@ -125,20 +125,24 @@ export function createProtocolClient(transport: ProtocolTransport, opts: ClientO
   let nextId = 1;
   let version: string | null = null;
   let closed = false;
+  /** What closed the client: a call made after it fails with this too (a violation stays a violation). */
+  let closedWith: SuiteError | null = null;
   let violated = false;
 
   const lost = (reason: 'protocol' | 'exited', message: string): SuiteErrorException =>
     suiteError('CONNECTION_LOST', message, { data: { reason } });
 
+  /** A fresh copy of `error` for each call it fails. */
+  const failure = (error: SuiteError): SuiteErrorException =>
+    suiteError(error.code, error.message, error.data === undefined ? {} : { data: error.data });
+
   function close(error: SuiteError): void {
     if (closed) return;
     closed = true;
+    closedWith = error;
     for (const call of pending.values()) {
       if (call.timer) clearTimeout(call.timer);
-      if (!call.late)
-        call.reject(
-          suiteError(error.code, error.message, error.data === undefined ? {} : { data: error.data }),
-        );
+      if (!call.late) call.reject(failure(error));
     }
     pending.clear();
     late.clear();
@@ -219,7 +223,7 @@ export function createProtocolClient(transport: ProtocolTransport, opts: ClientO
     params: ParamsOf<M>,
     options: RequestOptions<M> = {},
   ): Promise<ResultOf<M>> {
-    if (closed) return Promise.reject(lost('exited', 'The driver isn’t running'));
+    if (closedWith) return Promise.reject(failure(closedWith));
     if (method !== 'initialize' && (version === null || !VERSION_MESSAGES[version]?.methods.has(method)))
       return Promise.reject(suiteError('UNSUPPORTED', `The driver’s protocol version has no ${method}`));
     const id = nextId++;

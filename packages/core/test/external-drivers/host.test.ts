@@ -1,10 +1,10 @@
 import { appendFileSync, chmodSync, rmSync } from 'node:fs';
 
 import { fakeSql } from '@suite/driver-api';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { verifyBinary } from '#core/external-drivers/launch';
-import { alive, connect, hostedFake, params, run, until } from './harness';
+import { alive, connect, hostedFake, hostedScripted, params, run, until } from './harness';
 
 // WP 5.1 PR 6 (plan §3.2, acceptance 2; approval change 9): the host spawns the fake driver as a real process, shares
 // it between sessions, survives every way the process can fail, and stops it. POSIX only: Windows goes through the
@@ -43,8 +43,17 @@ describe.runIf(posix)('the external driver host', () => {
     expect(hosted.spawns()).toBe(2);
   });
 
+  // The back-off reads the host's clock, held still here: the three crashes and the refused start are one instant,
+  // however long a busy machine takes over them, and the start goes ahead once the clock moves on (dev run
+  // 2026-11-14). Scripted children crash as a SIGKILL ends a process; the kill -9 test crashes a real one.
   it('after 3 crashes within 60 s, the next start waits, and a connect says how long', async () => {
-    const hosted = await hostedFake({ args: ['--crash-on=boom'] });
+    let clock = 1_000_000;
+    const hosted = hostedScripted({ now: () => clock }, (child) =>
+      child.driver.on('session.execute', () => {
+        child.crash();
+        return undefined;
+      }),
+    );
     for (let i = 0; i < 3; i++) {
       const session = await connect(hosted);
       await expect(run(session, 'SELECT boom')).rejects.toEqual(lostWith('crashed'));
@@ -53,7 +62,10 @@ describe.runIf(posix)('the external driver host', () => {
       code: 'CONNECTION_REFUSED',
       message: expect.stringMatching(/stopped unexpectedly\. It can start again in 1 s\./) as unknown,
     });
-    expect(hosted.spawns()).toBe(3);
+    expect(hosted.children).toHaveLength(3);
+    clock += 1_000;
+    await connect(hosted);
+    expect(hosted.children).toHaveLength(4);
   });
 
   it('a handshake past its limit lists the driver unavailable (handshake)', async () => {
@@ -114,19 +126,34 @@ describe.runIf(posix)('the external driver host', () => {
   });
 
   // Review of #493, M1: each process keeps its own count of sessions and calls, so a crashed process's calls ending
-  // late can't make the next process look idle.
+  // late can't make the next process look idle. On scripted children and the test's own timers, so no slow start or
+  // sleep races the idle limit (dev run 2026-11-14).
   it('a crashed process’s calls ending late don’t stop the next process as idle', async () => {
-    const hosted = await hostedFake({}, { idleMs: 300 });
-    const first = await connect(hosted);
-    const sleeping = run(first, fakeSql.sleep(30)).catch(() => undefined);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    process.kill(hosted.host.pid()!, 'SIGKILL');
-    await sleeping;
-    const second = await connect(hosted);
-    const pid = hosted.host.pid()!;
-    await run(second, fakeSql.sleep(1));
-    expect(alive(pid)).toBe(true);
-    expect(hosted.host.pid()).toBe(pid);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const idleMs = 300;
+      const hosted = hostedScripted({ idleMs });
+      const first = await connect(hosted);
+      // Unanswered, so in flight when its process crashes: waits for the driver to have it, not for a clock.
+      const held = run(first, 'SELECT 1');
+      const firstDriver = hosted.children[0]!.driver;
+      while (!firstDriver.received.some((message) => message.method === 'session.execute'))
+        await new Promise((resolve) => setImmediate(resolve));
+      hosted.children[0]!.crash();
+      await expect(held).rejects.toEqual(lostWith('crashed'));
+      const second = await connect(hosted);
+      const pid = hosted.host.pid();
+      // Three times past the limit with its session open: the second process keeps running.
+      await vi.advanceTimersByTimeAsync(idleMs * 3);
+      expect(hosted.host.pid()).toBe(pid);
+      expect(hosted.children).toHaveLength(2);
+      // Once its session closes, the limit does stop it: the check above wasn't a timer that never runs.
+      await second.close();
+      await vi.advanceTimersByTimeAsync(idleMs);
+      expect(hosted.host.pid()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   describe('robustness (approval change 9)', () => {
