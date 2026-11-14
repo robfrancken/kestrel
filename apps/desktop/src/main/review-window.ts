@@ -347,7 +347,13 @@ export function createReviewWindows(deps: ReviewWindowDeps): ReviewWindows {
         opened.host.on('resize', () => placeView(opened));
         opened.host.on('move', () => placeView(opened));
         placeView(opened);
-        for (const each of opened.panes) await each.capture.attach().catch(() => undefined);
+        // A view that has loaded nothing has no document for the DevTools Protocol to answer on: its commands wait for
+        // one, so capture would never attach, and the window never open, before the site loads (dev run of 2026-11-15).
+        // `about:blank` makes that document with no request, so capture is on before the site's first request.
+        for (const each of opened.panes) {
+          await each.view.webContents.loadURL('about:blank');
+          await each.capture.attach().catch(() => undefined);
+        }
         site.host.show();
       } catch {
         // Never the cause's text: nothing here may carry the proxy password into a message.

@@ -113,9 +113,23 @@ describe('the site view', () => {
       proxyBypassRules: '<-loopback>',
     });
     expect(site.rtcPolicy).toBe('disable_non_proxied_udp');
-    expect(site.loaded).toEqual(['http://pr-128.shop.localhost:8180/']);
+    expect(site.loaded).toEqual(['about:blank', 'http://pr-128.shop.localhost:8180/']);
     expect(windows.isReviewSite(asContents(site))).toBe(true);
     expect(windows.isReviewSite(asContents(host.webContents))).toBe(false);
+  });
+
+  // Dev run of 2026-11-15 (REVIEW-18, REVIEW-20): a view that has loaded nothing answers no DevTools Protocol command
+  // (Electron 44), as its fake doesn't either, so capture attaching before the site loaded kept open from returning.
+  it('gives the view a blank document before capture attaches, then loads the site, and shows the window', async () => {
+    const { site, host } = await open();
+    expect(site.loaded).toEqual(['about:blank', OPEN.url]);
+    expect(site.debugger.attached).toBe(true);
+    expect(site.debugger.commands.map((command) => command.method)).toEqual([
+      'Runtime.enable',
+      'Log.enable',
+      'Network.enable',
+    ]);
+    expect(host.shown).toBe(true);
   });
 
   it('refuses a second window with the same id, and a URL its lists don’t cover', async () => {
@@ -352,7 +366,7 @@ describe('navigation', () => {
       action: 'deny',
     });
     expect(site.openHandler?.({ url: 'javascript:alert(1)' })).toEqual({ action: 'deny' });
-    expect(site.loaded).toHaveLength(2);
+    expect(site.loaded).toHaveLength(3);
     expect(changes).toEqual([
       {
         browserId: 'b1',
@@ -382,7 +396,7 @@ describe('navigation', () => {
     await windows.navigate({ browserId: 'b1', to: 'back' });
     await windows.navigate({ browserId: 'b1', to: 'forward' });
     await windows.navigate({ browserId: 'b1', to: 'reload' });
-    expect(site.loaded).toEqual([OPEN.url, 'https://cdn.example.com/x']);
+    expect(site.loaded).toEqual(['about:blank', OPEN.url, 'https://cdn.example.com/x']);
     expect(site.history).toEqual({ back: 1, forward: 1, reload: 1 });
   });
 });
@@ -516,8 +530,8 @@ describe('the base beside the branch (review Phase 3 plan §3.6)', () => {
     expect(host.children).toEqual([branch, base]);
     expect(base.bounds).toEqual({ x: 0, y: 0, width: 600, height: 772 });
     expect(branch.bounds).toEqual({ x: 600, y: 0, width: 600, height: 772 });
-    expect(branch.webContents.loaded).toEqual([LOGIN]);
-    expect(base.webContents.loaded).toEqual([BASE]);
+    expect(branch.webContents.loaded).toEqual(['about:blank', LOGIN]);
+    expect(base.webContents.loaded).toEqual(['about:blank', BASE]);
     expect(windows.isReviewSite(asContents(base.webContents))).toBe(true);
   });
 

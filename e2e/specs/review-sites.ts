@@ -24,7 +24,9 @@ function git(cwd: string, ...args: string[]): string {
  * A checkout of a plain PHP site whose origin is a local bare repository holding main and #128's head at
  * refs/pull/128/head, as GitHub keeps a pull request's. Its project file names acme/shop, with `sites` as its sites
  * section when given; `files` are committed on main too, and `local` files are written into the checkout only (its
- * `.env`, which a branch run copies). Returns the checkout and #128's head commit.
+ * `.env`, which a branch run copies). Returns the checkout and #128's head commit. It has no composer.json, as
+ * sites-branch.spec.ts's site has none: a branch run then has no Composer step, which would run whichever `composer`
+ * the machine's PATH has (on the dev run's Mac, a container tool's shim that fails: dev run of 2026-11-15).
  */
 export function fixtureRepository(
   options: { sites?: object; files?: Record<string, string>; local?: Record<string, string> } = {},
@@ -37,7 +39,6 @@ export function fixtureRepository(
   mkdirSync(path.join(root, `.${brand.executableName}`), { recursive: true });
   git(remote, 'init', '--bare', '--quiet');
   git(root, 'init', '--quiet', '--initial-branch=main');
-  writeFileSync(path.join(root, 'composer.json'), `${JSON.stringify({ require: { php: '>=8.1' } })}\n`);
   writeFileSync(path.join(root, 'public', 'index.php'), "<?php echo 'shop on main';\n");
   for (const [file, text] of Object.entries(options.files ?? {})) writeFileSync(path.join(root, file), text);
   writeFileSync(

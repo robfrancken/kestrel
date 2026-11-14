@@ -65,6 +65,22 @@ export class FakeDebugger extends Emitter {
   readonly commands: { method: string; params: unknown }[] = [];
   /** Answers by method; a function may throw to fail the command. */
   readonly answers = new Map<string, (params: unknown) => unknown>();
+  /** Commands waiting for a document, as a view's do until it has loaded something (Electron 44). */
+  private waiting: (() => void)[] | null;
+
+  /** `needsDocument`: a view's debugger, which answers nothing until its contents load a page. */
+  constructor(needsDocument = false) {
+    super();
+    this.waiting = needsDocument ? [] : null;
+  }
+
+  /** Its contents loaded a page: the commands that waited for one are answered. */
+  documentLoaded(): void {
+    const waiting = this.waiting ?? [];
+    this.waiting = null;
+    for (const answer of waiting) answer();
+  }
+
   attach(version: string): void {
     this.attached = true;
     this.version = version;
@@ -77,11 +93,16 @@ export class FakeDebugger extends Emitter {
   }
   sendCommand(method: string, params?: unknown): Promise<unknown> {
     this.commands.push({ method, params });
-    try {
-      return Promise.resolve(this.answers.get(method)?.(params) ?? {});
-    } catch (error) {
-      return Promise.reject(error instanceof Error ? error : new Error(String(error)));
-    }
+    const answer = (): Promise<unknown> => {
+      try {
+        return Promise.resolve(this.answers.get(method)?.(params) ?? {});
+      } catch (error) {
+        return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+      }
+    };
+    const waiting = this.waiting;
+    if (waiting === null) return answer();
+    return new Promise<void>((resolve) => waiting.push(resolve)).then(answer);
   }
   /** A DevTools Protocol event, as the debugger's `message` event carries it. */
   event(method: string, params: unknown): void {
@@ -124,7 +145,7 @@ export class FakeContents extends Emitter {
   devToolsMode: string | null = null;
   closed = false;
   image = new FakeImage(1280, 800, 200_000);
-  readonly debugger = new FakeDebugger();
+  readonly debugger = new FakeDebugger(true);
   readonly history = { back: 0, forward: 0, reload: 0 };
   readonly navigationHistory = {
     goBack: () => void this.history.back++,
@@ -134,6 +155,7 @@ export class FakeContents extends Emitter {
   };
   loadURL(url: string): Promise<void> {
     this.loaded.push(url);
+    this.debugger.documentLoaded();
     return Promise.resolve();
   }
   reload(): void {
