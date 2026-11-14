@@ -9,7 +9,8 @@ import { fixtureRepository, needRunBranchCore, removeBranchSite, seedProject } f
 // with pr-128 and refs/pull/128/head, and nothing runs until Run; after Run the session's target bar follows the
 // progress, then shows Open site; the check run names the commit the branch site serves. Needs a real PHP on this
 // machine for the site (`php-local`), git, the core's run branch (WP 13.7) and sites' Run branch dialog (WP 13.12):
-// until those are in, the test skips.
+// until those are in, the test skips. A branch run takes most of a minute (fetch, worktree, start), so the test gets the
+// time sites-branch.spec.ts's dialog run gets, and a run that fails ends the wait with its reason.
 
 test.use({ requires: ['php-local'] });
 
@@ -19,6 +20,7 @@ test(
   "Run locally runs #128 as a branch site through sites' dialog, and its check run names the served commit",
   { tag: ['@REVIEW-5'] },
   async ({ page, core, github, pick }) => {
+    test.setTimeout(240_000);
     const review = pagesFor(page).review;
     const { root, head } = fixtureRepository();
     github.push('shop', 128, head);
@@ -49,15 +51,13 @@ test(
       // Nothing runs on arrival: no branch site until Run.
       expect(await core.sites.branches.get({ projectId, branch: 'pr-128' })).toBeNull();
 
-      await page.getByTestId('sites.branch.run').click();
-      await expect(page.locator('[data-testid^="sites.branch.progress."]').first()).toBeVisible();
-      if (await dialog.isVisible()) await page.keyboard.press('Escape');
+      await pagesFor(page).sites.runAndClose();
       await review.show();
       // The target bar follows the run (a step with its progress), then serves the site.
       await expect(
         page.getByTestId('review.target.step').or(page.getByTestId('review.target.openSite')),
       ).toBeVisible();
-      await expect(page.getByTestId('review.target.openSite')).toBeVisible({ timeout: 120_000 });
+      await review.waitForSite();
       const site = await core.sites.branches.get({ projectId, branch: 'pr-128' });
       expect(site?.branch?.head.sha).toBe(head);
       await expect(page.getByTestId('review.target.value')).toHaveText(site?.url ?? '');
