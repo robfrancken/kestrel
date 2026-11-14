@@ -1,6 +1,7 @@
 import { MONITOR_EOL_PRODUCTS, type MonitorEolItem, type MonitorEolStatus } from '@suite/contracts';
 
 import type { EolData } from './feed';
+import type { ProjectRuntime } from './project';
 import type { InstalledProduct } from './read';
 import { compareVersions, isOsProduct, releaseOf, type EolRelease } from './releases';
 
@@ -69,17 +70,38 @@ export function judgeEol(
   };
 }
 
-/** A server's products, judged: the OS release first, then each product in the contract's order, newest first. */
+const rank = (item: InstalledProduct): number => MONITOR_EOL_PRODUCTS.indexOf(item.product);
+/** Each product in the contract's order, newest first. */
+const inOrder = <T extends InstalledProduct>(items: readonly T[]): T[] =>
+  [...items].sort((a, b) => rank(a) - rank(b) || compareVersions(b.version, a.version));
+
+/**
+ * A server's products, judged: the OS release first, then each product in the contract's order, newest first. Its
+ * Laravel comes from the live releases' inventory, as an upstream build.
+ */
 export function judgeServer(
   read: { os: InstalledProduct | null; installed: readonly InstalledProduct[] },
   data: EolData | null,
   now: number,
 ): MonitorEolItem[] {
-  const rank = (item: InstalledProduct): number => MONITOR_EOL_PRODUCTS.indexOf(item.product);
-  const installed = [...read.installed].sort(
-    (a, b) => rank(a) - rank(b) || compareVersions(b.version, a.version),
-  );
-  return [...(read.os ? [read.os] : []), ...installed].map((item) =>
+  return [...(read.os ? [read.os] : []), ...inOrder(read.installed)].map((item) =>
     judgeEol(item, read.os, data, now, { kind: 'server' }),
   );
+}
+
+/**
+ * A local Project's runtimes and its Laravel, judged in the contract's order. Each follows upstream (no OS release
+ * is involved), and only a pinned patch can be behind the latest one: a constraint's floor (8.2 of `^8.2`) names a
+ * release, not what runs.
+ */
+export function judgeProject(
+  projectId: string,
+  items: readonly ProjectRuntime[],
+  data: EolData | null,
+  now: number,
+): MonitorEolItem[] {
+  return inOrder(items).map((item) => {
+    const judged = judgeEol(item, null, data, now, { kind: 'project', projectId });
+    return item.exact ? judged : { ...judged, latest: null };
+  });
 }
