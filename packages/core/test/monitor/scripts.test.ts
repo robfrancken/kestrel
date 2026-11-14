@@ -11,6 +11,7 @@ import {
   inventoryScript,
   lockfileScript,
   updatesScript,
+  watcherScript,
 } from '#core/applets/monitor/remote/script';
 import type { AccessRead } from '#core/applets/monitor/seams';
 
@@ -66,6 +67,7 @@ describe('the monitor read scripts', () => {
       discoverScript(MARKER, [{ path: '/var/www/shop', livePath: '/var/www/shop/current', envFile: null }]),
       checkScript(MARKER, ['/var/log/nginx/shop.access.log']),
       inventoryScript(MARKER, { packages: 'rpm', apps: [SHOP] }),
+      watcherScript(MARKER, 1_800_000_000),
       // WP 16.14: through the read helper.
       cycleScript(MARKER, {
         plan,

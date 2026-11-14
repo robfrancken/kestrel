@@ -20,9 +20,12 @@ import { releaseGates } from '#core/gates';
 import { runtimeInternals } from '#core/runtime/internals';
 import { onLifecycle } from '#core/runtime/lifecycle';
 import { registerEnvironmentTargets } from '#core/servers/environment-targets';
+import { registerServerChanges } from '#core/servers/changes';
+import { MONITOR_CHANNEL_KEYS } from '#core/servers/monitor-watch';
 import { registerServerApps } from '#core/servers/server-apps';
 import { probeServer } from '#core/servers/probe';
 import type { CoreServices, EventBus, OriginPort } from '#core/services';
+import type { StoredSecret } from '#core/store/types';
 import { createServerAudits, type ServerAudits } from './audit/audit';
 import { deployBackend, deployer, type DeployBackend } from './backend';
 import { liveReleaseOf } from './active';
@@ -153,6 +156,9 @@ registerServerApps((core, serverId) => {
   );
 });
 
+// Monitor applet design §4.9: the monitor's changes to a Server are this engine's change sets.
+registerServerChanges((core) => deployService(core).changes);
+
 export function deployService(core: CoreServices): DeployService {
   const existing = services.get(core);
   if (existing) return existing;
@@ -238,10 +244,12 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
     open: (serverId, origin, signal, login) => backend.open(serverId, origin, signal, login),
     runner: createJobRunner(),
   });
+  const decrypt = async ({ ciphertext }: StoredSecret) =>
+    (await core.main.main.secrets.decrypt({ ciphertext })).plaintext;
   const heartbeats = createDeployHeartbeats({
     store: core.store,
     encrypt: (plaintext) => core.secrets.encrypt(plaintext),
-    decrypt: async ({ ciphertext }) => (await core.main.main.secrets.decrypt({ ciphertext })).plaintext,
+    decrypt,
     open: (serverId, origin, signal) => backend.open(serverId, origin, signal),
   });
   const changes = createServerChanges({
@@ -250,7 +258,14 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
     protection,
     jobs,
     open: (serverId, origin, signal) => backend.open(serverId, origin, signal),
-    secret: (serverId, key) => heartbeats.secret(serverId, key),
+    // The monitor watcher's channels (monitor applet design §4.10) are the Server's secrets too: read only to render
+    // the file its job writes.
+    secret: (serverId, key) => {
+      if (key !== MONITOR_CHANNEL_KEYS.webhook && key !== MONITOR_CHANNEL_KEYS.email)
+        return heartbeats.secret(serverId, key);
+      const stored = core.store.serverSecrets.get(serverId, key);
+      return stored === null ? Promise.resolve(null) : decrypt(stored);
+    },
     keep: (serverId, key, value) => heartbeats.keep(serverId, key, value),
     by: deployer(),
     recipeApproval: async (projectId, environmentKey, rendered) =>

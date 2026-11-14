@@ -4,8 +4,12 @@ import type {
   MonitorLogSourceReason,
   MonitorPackageFamily,
   MonitorPendingUpdate,
+  MonitorRuleId,
+  MonitorSampleValue,
   MonitorService,
+  MonitorSeverity,
   MonitorUpdates,
+  MonitorWatcherConfig,
 } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
@@ -118,6 +122,34 @@ export interface InventoryRead {
   apps: { app: string; files: InventoryFile[] }[];
 }
 
+/** An alert the monitor watcher fired (§4.10, WP 16.20): times in epoch ms; `sentAt` and `via` null when not sent. */
+export interface WatcherAlert {
+  ruleId: Extract<MonitorRuleId, 'serviceDown' | 'disk' | 'kernel' | 'securityUpdates' | 'certificate'>;
+  subject: string | null;
+  severity: MonitorSeverity;
+  state: 'firing' | 'resolved';
+  firedAt: number;
+  sentAt: number | null;
+  via: 'webhook' | 'email' | null;
+  size: number;
+  title: string;
+}
+
+/**
+ * The monitor watcher as the Server has it (§4.10, WP 16.20): its login and sendmail there; each managed file
+ * `absent`, `foreign`, or its header's hash and its body's; its config; when it last ran (epoch ms); what it fired;
+ * and its samples after the `since` asked (epoch seconds, oldest first).
+ */
+export interface WatcherRead {
+  user: boolean;
+  sendmail: boolean;
+  files: { path: string; state: 'absent' | 'foreign' | { header: string; body: string } }[];
+  config: MonitorWatcherConfig | null;
+  lastRunAt: number | null;
+  alerts: WatcherAlert[];
+  samples: { at: number; values: MonitorSampleValue[] }[];
+}
+
 export interface MonitorRemote {
   access(session: SshSession, signal?: AbortSignal): Promise<AccessRead>;
   cycle(
@@ -143,4 +175,6 @@ export interface MonitorRemote {
     input: { access: AccessRead; apps: readonly InventoryApp[] },
     signal?: AbortSignal,
   ): Promise<InventoryRead>;
+  /** The monitor watcher (Phase 3), and its samples after `since` (epoch seconds). */
+  watcher(session: SshSession, since: number, signal?: AbortSignal): Promise<WatcherRead>;
 }

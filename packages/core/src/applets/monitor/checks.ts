@@ -1,4 +1,10 @@
-import type { MonitorLogEntry, MonitorLogKind, MonitorSampleValue, Settings } from '@suite/contracts';
+import {
+  isSuiteError,
+  type MonitorLogEntry,
+  type MonitorLogKind,
+  type MonitorSampleValue,
+  type Settings,
+} from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
 import type { EolRead } from '#core/eol';
@@ -13,7 +19,7 @@ import { releaseChanged } from './scans';
 import type { CheckKind } from './scheduler';
 import type { LogPipeline, ParsedEntry, ParserCarry } from '#core/logs';
 import type { HardeningApp, HardeningRead } from './remote/hardening';
-import type { AccessRead, LogChunk, MonitorRemote } from './seams';
+import type { AccessRead, LogChunk, MonitorRemote, WatcherRead } from './seams';
 import { readSecurity } from './security';
 import type { DiscoveredLogSource, ErrorSighting, MonitorStore, NewLogEntry, StoredLogSource } from './store';
 
@@ -29,6 +35,8 @@ const DAY_MS = 86_400_000;
 const OWN_LOGIN_MS = 5000;
 const APP_KINDS: ReadonlySet<MonitorLogKind> = new Set(['laravel', 'phpFpm']);
 const LOGIN_ADDRESSES_MAX = 1000;
+/** The watcher keeps a week of samples: a Server the app never sampled backfills that much. */
+const WATCHER_KEEPS_SECONDS = 7 * 86_400;
 
 /** What the service keeps in memory for a watched Server between checks. */
 export interface ServerRuntime {
@@ -76,14 +84,16 @@ export interface CheckInput {
 
 /**
  * What the checks found for the rules; whether it must stay quiet (a backfill); the lines stored, for windows that
- * follow them; the cycle's health sample, for windows that show the Server; and whether discovery found a new live
- * release (its lockfiles are scanned again).
+ * follow them; the cycle's health sample, for windows that show the Server; whether discovery found a new live
+ * release (its lockfiles are scanned again); and, with the access read, the monitor watcher (Phase 3), whose samples
+ * are stored already and whose alerts the service takes before the rules.
  */
 export type CheckFacts = Omit<RuleFacts, 'serverName' | 'now' | 'unreachableChecks' | 'hostKeyChanged'> & {
   backfill: boolean;
   entries: MonitorLogEntry[];
   sample: MonitorSampleValue[] | null;
   releaseChanged?: boolean;
+  watcher?: WatcherRead;
 };
 
 /** A file source the user added, as discovery would list it: read as the login, masked by shape. */
@@ -128,6 +138,8 @@ export async function runChecks(rt: ServerRuntime, input: CheckInput, deps: Chec
   if (kinds.has('access') || rt.access === null) {
     rt.access = await remote.access(session, signal);
     rt.store.setFact('access', rt.access, deps.now());
+    const watcher = await readWatcher(rt, session, signal, deps);
+    if (watcher) facts.watcher = watcher;
   }
   const access = rt.access;
 
@@ -267,6 +279,29 @@ export async function runChecks(rt: ServerRuntime, input: CheckInput, deps: Chec
     }
   }
   return facts;
+}
+
+/**
+ * The monitor watcher (§4.10, WP 16.20), on connect: its samples newer than the app's newest go in beside them. A read
+ * that fails keeps nothing and never fails the check: its code is logged, never its output.
+ */
+async function readWatcher(
+  rt: ServerRuntime,
+  session: SshSession,
+  signal: AbortSignal,
+  deps: CheckDeps,
+): Promise<WatcherRead | null> {
+  const since = rt.store.latestSampleAt() ?? Math.floor(deps.now() / 1000) - WATCHER_KEEPS_SECONDS;
+  try {
+    const read = await deps.remote.watcher(session, since, signal);
+    rt.store.backfillSamples(read.samples);
+    return read;
+  } catch (error) {
+    if (signal.aborted) throw error;
+    const code = isSuiteError(error) ? error.code : 'INTERNAL';
+    deps.logger.warn('A monitor read failed', { serverId: rt.serverId, read: 'watcher', code });
+    return null;
+  }
 }
 
 interface Parsed {

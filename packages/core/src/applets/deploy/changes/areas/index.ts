@@ -5,6 +5,7 @@ import { firewall } from './firewall';
 import { heartbeat } from './heartbeat';
 import { keepLive } from './keep-live';
 import { monitorAccess } from './monitor-access';
+import { monitorWatcher } from './monitor-watcher';
 import { php } from './php';
 import { provision } from './provision';
 import { services } from './services';
@@ -28,4 +29,5 @@ export const AREAS: AreaModules = {
   backup,
   heartbeat,
   monitorAccess,
+  monitorWatcher,
 };

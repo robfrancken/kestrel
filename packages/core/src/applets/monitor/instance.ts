@@ -9,6 +9,7 @@ import { createEolFeed, readEol } from '#core/eol';
 import { logPipeline } from '#core/logs';
 import { runtimeInternals } from '#core/runtime/internals';
 import { onLifecycle } from '#core/runtime/lifecycle';
+import { serverChanges } from '#core/servers/changes';
 import { resolveServerApps } from '#core/servers/server-apps';
 import type { CoreServices } from '#core/services';
 import { monitorApi, type MonitorApi } from './api';
@@ -19,6 +20,7 @@ import { createMonitorRemote } from './remote/remote';
 import { createMonitorService } from './service';
 import { createVulnsFor } from './vulns/instance';
 import type { VulnsService } from './vulns/service';
+import { createWatcher, type MonitorWatcherApi } from './watcher';
 
 // The monitor service of a core (monitor applet design §4.1): created by its first monitor.* call, as the other
 // applets' are (spec 01 §3.1), and closed with the core. Its checks nobody started run under an origin with no window,
@@ -26,6 +28,7 @@ import type { VulnsService } from './vulns/service';
 
 const instances = new WeakMap<CoreServices, MonitorApi>();
 const vulnsOf = new WeakMap<CoreServices, VulnsService>();
+const watchersOf = new WeakMap<CoreServices, MonitorWatcherApi>();
 
 // WP 16.3: the remote reads, registered when the applet's module loads, at the core's start (a test sets its fake).
 setMonitorRemote(createMonitorRemote());
@@ -81,6 +84,18 @@ export function monitorService(core: CoreServices): MonitorApi {
   const api = monitorApi(service);
   instances.set(core, api);
   vulnsOf.set(core, vulns);
+  watchersOf.set(
+    core,
+    createWatcher({
+      internals: service,
+      store: core.store,
+      remote: monitorRemote,
+      changes: () => serverChanges(core),
+      encrypt: (plaintext) => core.secrets.encrypt(plaintext),
+      decrypt: async ({ ciphertext }) => (await core.main.main.secrets.decrypt({ ciphertext })).plaintext,
+      now: () => Date.now(),
+    }),
+  );
   onLifecycle(core, {
     releaseOrigin: (origin) => service.releaseOrigin(origin),
     close: () => {
@@ -90,6 +105,12 @@ export function monitorService(core: CoreServices): MonitorApi {
     },
   });
   return api;
+}
+
+/** The monitor watcher and its channels of a core (WP 16.20), beside its monitor service. */
+export function monitorWatcher(core: CoreServices): MonitorWatcherApi {
+  monitorService(core);
+  return watchersOf.get(core)!;
 }
 
 /** The vulnerability data service of a core (WP 16.11), beside its monitor service. */

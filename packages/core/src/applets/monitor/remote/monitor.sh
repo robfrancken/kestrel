@@ -622,3 +622,40 @@ mon_lockfile() {
   head -c $((MON_MAX + 1)) -- "$MON_FILE" 2>/dev/null </dev/null | base64 -w0
   printf '\n'
 }
+
+# The monitor watcher (Phase 3, WP 16.20; monitor applet design §4.10): whether its login and the Server's sendmail are
+# there; each of its managed files as `absent`, `foreign` (no header, or not a plain file) or its header's hash and
+# its body's, which the core compares for drift; its config; when it last ran; what it fired and sent; and its samples
+# newer than MON_W_SINCE (epoch seconds), at most 4 MiB. The files are 0644 and the state the watcher's own: a root
+# login reads the state as the monitor login (runuser), so a link the watcher's user planted there is never followed
+# as root.
+MANAGED_RE='^# [A-Za-z0-9_-]{1,64}-managed v1 sha256:([0-9a-f]{64})'
+as_watcher() { if [ "$(id -u)" = 0 ]; then t runuser -u "$MON_W_USER" -- "$@"; else t "$@"; fi; }
+mon_watcher() {
+  if getent passwd -- "$MON_W_USER" >/dev/null 2>&1; then say w.user 1; fi
+  if [ -x /usr/sbin/sendmail ]; then say w.sendmail 1; fi
+  local f h line
+  for f in "${MON_W_FILES[@]}"; do
+    if [ ! -e "$f" ] && [ ! -L "$f" ]; then
+      say w.file "$f" absent
+      continue
+    fi
+    h=1
+    line=$(head -n 1 -- "$f" 2>/dev/null | one 4096)
+    if [[ $line == '#!'* ]]; then
+      h=2
+      line=$(sed -n 2p -- "$f" 2>/dev/null | one 4096)
+    fi
+    if [ ! -L "$f" ] && [ -f "$f" ] && [[ $line =~ $MANAGED_RE ]]; then
+      say w.file "$f" "${BASH_REMATCH[1]}" "$(sed "${h}d" -- "$f" | sha256sum | cut -c 1-64)"
+    else
+      say w.file "$f" foreign
+    fi
+  done
+  if [ -f "$MON_W_CONF" ] && [ ! -L "$MON_W_CONF" ]; then head -c 65536 -- "$MON_W_CONF" | lines wconf 4096 400; fi
+  [ -d "$MON_W_STATE" ] && [ ! -L "$MON_W_STATE" ] || return 0
+  say w.last "$(as_watcher head -c 16 -- "$MON_W_STATE/last-run" 2>/dev/null | tr -cd 0-9)"
+  as_watcher head -c 262144 -- "$MON_W_STATE/alerts.tsv" 2>/dev/null | lines walert 1024 500
+  as_watcher awk -F'\t' -v since="$MON_W_SINCE" '$1 > since' "$MON_W_STATE/samples.tsv" 2>/dev/null |
+    head -c 4194304 | lines wsample 600 60000
+}

@@ -27,7 +27,7 @@ import type { PrivateRules } from './inventory/private';
 import { evaluateRules, type RuleFacts } from './rules';
 import { createScanRunner } from './scans';
 import { createScheduler, type CheckKind, type CheckOutcome, type Scheduler } from './scheduler';
-import type { MonitorRemote } from './seams';
+import type { MonitorRemote, WatcherAlert } from './seams';
 import { openMonitorStore, removeMonitorServerDir, sweepMonitorServerDirs, type ScansStore } from './store';
 import type { VulnsService } from './vulns/service';
 import type { VulnsStore } from './vulns/store';
@@ -124,6 +124,13 @@ export interface MonitorInternals {
   scan(target: MonitorScanTarget, trigger: MonitorScan['trigger']): string;
   /** The target's scans: NOT_FOUND for a Server not watched or an unknown Project; null for one never scanned. */
   scans(target: MonitorScanTarget): (ScansStore & VulnsStore) | null;
+  /** One read a window asked for, over the watched Server's session: NOT_FOUND for a Server not watched. */
+  read<T>(
+    serverId: string,
+    origin: OriginPort,
+    run: (session: SshSession) => Promise<T>,
+    signal?: AbortSignal,
+  ): Promise<T>;
   close(): void;
 }
 
@@ -331,6 +338,8 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
       if (scan) await scans.read(rt, scan, session, parts.remote, signal);
       // A new live release: its lockfiles are read again (MON-23).
       if (facts.releaseChanged && !scan) scans.server(serverId, 'release');
+      // What the watcher sent while the app was closed is the alerts' before the rules judge this check (MON-37).
+      if (facts.watcher) fromWatcher(rt, facts.watcher.alerts);
       const first = !rt.status.checked;
       rt.unreachableChecks = 0;
       rt.hostKeyChanged = false;
@@ -389,6 +398,16 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
       }
     rt.serverEvents.push(null);
     return outcome;
+  }
+
+  function fromWatcher(rt: Watched, fired: readonly WatcherAlert[]): void {
+    const since = rt.store.fact('watcherSentAt')?.value;
+    const newest = alerts.fromWatcher(fired, {
+      serverId: rt.serverId,
+      serverName: store.servers.get(rt.serverId)?.name ?? rt.name,
+      since: typeof since === 'number' ? since : 0,
+    });
+    if (newest !== since) rt.store.setFact('watcherSentAt', newest, deps.now());
   }
 
   function evaluate(rt: Watched, facts: Omit<RuleFacts, 'serverName' | 'now'>, quiet: boolean): void {
@@ -578,6 +597,15 @@ export function createMonitorService(deps: MonitorDeps): MonitorInternals {
     scan: (target, trigger) =>
       'serverId' in target ? scans.server(target.serverId, trigger) : scans.project(target.projectId),
     scans: (target) => scans.store(target),
+    async read(serverId, origin, run, signal = new AbortController().signal) {
+      const rt = runtime(serverId);
+      const session = await sessionOf(rt, origin, signal);
+      try {
+        return await run(session);
+      } finally {
+        if (session !== rt.session) void session.close().catch(() => undefined);
+      }
+    },
     close() {
       scans.close();
       clearInterval(upkeep);
