@@ -1,10 +1,11 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { previewHelper } from '#core/applets/deploy/runner/script';
 import { StageStreamParser } from '#core/applets/deploy/runner/stream';
 import type { StageEvent, StageMigrations } from '#core/applets/deploy/runner/types';
 import { fixtureCopy, hasPhp, NO_PHP_NOTICE, removeFixtureCopies } from '../code/php';
@@ -12,10 +13,8 @@ import { fixtureCopy, hasPhp, NO_PHP_NOTICE, removeFixtureCopies } from '../code
 // Deploy applet design §3.5: the migration preview, piped to the local php in a copy of the code applet's fixture
 // Laravel app (SQLite), as the prepare stage pipes it to php in a new release.
 
-const helper = readFileSync(
-  fileURLToPath(new URL('../../src/applets/deploy/php/pretend.php', import.meta.url)),
-  'utf8',
-);
+/** pretend.php after the PHP previews' shared start, as the stage writes them into the run folder. */
+const helper = previewHelper('laravel').text;
 /** Installs and seeds the Laravel fixture that fixtureCopy() copies; this file may run before the code applet's suites. */
 const SETUP = fileURLToPath(new URL('../code/fixtures/setup.mjs', import.meta.url));
 const MARKER = '00112233445566778899aabbccddeeff';

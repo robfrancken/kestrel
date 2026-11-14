@@ -402,9 +402,16 @@ deploy_link_php() {
 }
 
 # The bundled helper, piped to php in the release: it prints one `migrations` event.
-deploy_pretend_php() {
-  bash -lc '[ -z "${DEPLOY_BIN:-}" ] || PATH="$DEPLOY_BIN:$PATH"; cd -- "$DEPLOY_WORKDIR" && exec php -d display_errors=stderr -- "$DEPLOY_MARKER" "$DEPLOY_EVENT_MAX_BYTES"' \
-    < "$DEPLOY_RUN/pretend.php"
+# The migration preview's helper (§3.5), piped to its runtime in the release: php for Laravel's and Doctrine's, node for
+# Prisma's. It prints one `migrations` event.
+deploy_pretend_run() {
+  DEPLOY_PRETEND_RUNTIME=$DEPLOY_PRETEND_RUNTIME bash -lc '[ -z "${DEPLOY_BIN:-}" ] || PATH="$DEPLOY_BIN:$PATH"
+    cd -- "$DEPLOY_WORKDIR" || exit 1
+    case $DEPLOY_PRETEND_RUNTIME in
+      php) exec php -d display_errors=stderr -- "$DEPLOY_MARKER" "$DEPLOY_EVENT_MAX_BYTES" ;;
+      node) exec node --input-type=module - "$DEPLOY_MARKER" "$DEPLOY_EVENT_MAX_BYTES" ;;
+    esac
+    exit 127' < "$DEPLOY_RUN/pretend"
 }
 
 # The migration preview (§3.5). A preview that fails still lets the deploy go on: the plan says so.
@@ -412,7 +419,7 @@ deploy_pretend() {
   local code
   deploy_begin pretend
   set +e
-  deploy_pretend_php 2>&1 | deploy_mask
+  deploy_pretend_run 2>&1 | deploy_mask
   code=${PIPESTATUS[0]}
   set -e
   if [ "$code" -ne 0 ]; then
@@ -426,7 +433,7 @@ deploy_pretend() {
 # in the run folder, never in the CI's log, and a helper that fails leaves the count at 0.
 deploy_count_pending() {
   local out="$DEPLOY_RUN/pending"
-  if deploy_pretend_php > "$out" 2>/dev/null; then
+  if deploy_pretend_run > "$out" 2>/dev/null; then
     DEPLOY_MIGRATION_COUNT=$(awk '{ n += gsub(/\{"name":"/, "") } END { print n + 0 }' "$out")
   fi
   rm -f -- "$out"
