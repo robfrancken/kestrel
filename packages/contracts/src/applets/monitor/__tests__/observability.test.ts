@@ -17,11 +17,11 @@ import {
   type MonitorSite,
 } from '#contracts/index';
 
-// Server observability (2.63.0): Pulsar's Later items. Site checks from the server (their project file key, their
+// Server observability (2.64.0): Pulsar's Later items. Site checks from the server (their project file key, their
 // metrics, the list the Health tab shows), the disk-full forecast on a disk row, their three rules, the database
 // hand-offs, the per-computer switch for the MCP server's monitor tools, and Red Hat's OSV ecosystem.
 
-describe('server observability (2.63.0)', () => {
+describe('server observability (2.64.0)', () => {
   it('adds siteDown, siteSlow and diskForecast, on by default, and fills them into rules saved before', () => {
     expect(defaultMonitorRules()).toMatchObject({
       siteDown: { enabled: true },

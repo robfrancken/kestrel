@@ -53,7 +53,7 @@ describe('the monitor namespace (§4.13)', () => {
   it('spreads its methods and events into the core catalogues, each with the WP that builds it', () => {
     // Phase 2 (2.59.0): scans and the inventory in 16.10, the feeds and findings in 16.11, end of life in 16.12,
     // hardening and certificates in 16.13. Phase 3 (2.61.0): updates' plan and apply, reboots and restarts in 16.19,
-    // the watcher and its channels in 16.20. Server observability (2.63.0): site checks in 16.22.
+    // the watcher and its channels in 16.20. Server observability (2.64.0): site checks in 16.22.
     const byNamespace: Record<string, string> = {
       feeds: '16.11',
       vulns: '16.11',

@@ -333,7 +333,7 @@ export const MONITOR_METHODS = {
     '16.20',
   ),
 
-  // ── Server observability (2.63.0): site checks (WP 16.22) ─────────────────────────────────────────────────────────
+  // ── Server observability (2.64.0): site checks (WP 16.22) ─────────────────────────────────────────────────────────
   // Each site the server serves, with its check's paths and its last answer; none before discovery found one.
   'monitor.sites.list': method(
     byServer,

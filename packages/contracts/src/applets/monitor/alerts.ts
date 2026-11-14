@@ -8,7 +8,7 @@ import { MonitorIdSchema, MonitorNameSchema, MonitorTimeSchema } from './servers
 
 /**
  * Phase 1's rules, then Phase 2's (2.59.0): `vulnerability`, `certificate`, `endOfLife` and `hardening`; then Phase 3's
- * (2.61.0): `rebootFailed`; then server observability's (2.63.0): `siteDown`, `siteSlow` and `diskForecast`.
+ * (2.61.0): `rebootFailed`; then server observability's (2.64.0): `siteDown`, `siteSlow` and `diskForecast`.
  */
 export const MONITOR_RULE_IDS = [
   'securityUpdates',
@@ -89,7 +89,7 @@ export interface MonitorRules {
   /** Phase 3 (2.61.0): a reboot the app started didn't come back, or came back with another kernel or a service down. */
   rebootFailed: { enabled: boolean };
   /**
-   * Server observability (2.63.0): a site the server serves answers outside 2xx and 3xx, or not its expected status,
+   * Server observability (2.64.0): a site the server serves answers outside 2xx and 3xx, or not its expected status,
    * in 2 checks in a row (high); a site's p95 response time over `minutes` is over `p95Ms` (info); a mount's disk is
    * on course to be full within `days` (info), within `warnDays` (medium).
    */

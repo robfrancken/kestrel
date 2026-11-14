@@ -229,7 +229,7 @@ export function certificatesOf(mock: MockState, watched: Watched): MonitorCertif
 }
 
 /**
- * The sites each server's nginx serves (2.63.0; WP 16.22), as their checks last answered: `/` on each certificate's
+ * The sites each server's nginx serves (2.64.0; WP 16.22), as their checks last answered: `/` on each certificate's
  * name, and on web-1 the shop Project's `/health`, which expects 204 and gets 503; staging-1's is slow.
  */
 export function sitesOf(mock: MockState, watched: Watched): MonitorSite[] {

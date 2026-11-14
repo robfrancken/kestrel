@@ -180,7 +180,7 @@ export interface MonitorDisk {
   usedBytes: number;
   inodesPct: number | null;
   /**
-   * Server observability (2.63.0): about how many days until the mount is full, from a line fitted to its last 7 days
+   * Server observability (2.64.0): about how many days until the mount is full, from a line fitted to its last 7 days
    * of hourly use, shown when it is 30 or fewer; null when no forecast is good enough. Absent from a core before it.
    */
   fullInDays?: number | null;

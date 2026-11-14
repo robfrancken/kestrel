@@ -14,7 +14,7 @@ import { MonitorIgnoreReasonSchema, MonitorVulnIdSchema } from './vulns';
 // Monitor applet design §4.6, §4.8 and MON-24 (WP 16.9, Phase 2): the project file's `monitor` key, which the team
 // commits. Findings ignored for everyone (by vulnerability id, optionally for one package, until a date), the
 // packages that are private (never sent to OSV, whatever their source says), and the ports expected to be public
-// (a `publicPort` finding on one of them is silenced). Server observability (2.63.0) adds `checks`: the paths a site
+// (a `publicPort` finding on one of them is silenced). Server observability (2.64.0) adds `checks`: the paths a site
 // check asks for on each site, and the status each expects instead of any 2xx or 3xx. Data only: nothing in it runs,
 // and no key may look secret.
 

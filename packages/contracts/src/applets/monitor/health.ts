@@ -29,7 +29,7 @@ export const MONITOR_METRICS = [
   'http.p50',
   'http.p95',
   'log.errors',
-  // Server observability (2.63.0): each site check's HTTP status (0: no answer) and response time in ms, the site's
+  // Server observability (2.64.0): each site check's HTTP status (0: no answer) and response time in ms, the site's
   // name as the series.
   'site.status',
   'site.ms',

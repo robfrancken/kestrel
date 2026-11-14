@@ -9,7 +9,7 @@ import { MonitorIdSchema, MonitorNameSchema, MonitorTimeSchema } from './servers
 
 /**
  * An OSV ecosystem, exactly as OSV names it: a fixed set, so nothing else (a host, a path) can pass as one.
- * `Ubuntu:Pro:<version>:LTS` holds a `+esm` version. `Red Hat:<CPE>` (2.63.0) is the product stream from os-release's
+ * `Ubuntu:Pro:<version>:LTS` holds a `+esm` version. `Red Hat:<CPE>` (2.64.0) is the product stream from os-release's
  * CPE_NAME after `cpe:/o:redhat:`, as OSV writes it: `Red Hat:enterprise_linux:9::baseos`.
  */
 export const MONITOR_ECOSYSTEM_PATTERN =

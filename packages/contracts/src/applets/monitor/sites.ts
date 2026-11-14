@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { MonitorIdSchema, MonitorTimeSchema } from './servers';
 
-// Server observability (2.63.0; WP 16.22): site checks from the server. For each nginx `server_name` on a watched
+// Server observability (2.64.0; WP 16.22): site checks from the server. For each nginx `server_name` on a watched
 // server, a cycle asks the site on the server itself (curl with `--resolve <name>:<port>:127.0.0.1`), https when its
 // block has TLS, and records the status and the time as the health metrics `site.status` and `site.ms`, the site's
 // name as their series. The path is `/` unless a Project's project file sets paths and expected statuses

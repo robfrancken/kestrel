@@ -318,7 +318,7 @@ const ENTRIES: readonly HandoffSpec[] = [
     link: true,
     payload: z.strictObject({}),
   }),
-  // Server observability (2.63.0): a database service the monitor finds on a server opens {applet.database}'s Server
+  // Server observability (2.64.0): a database service the monitor finds on a server opens {applet.database}'s Server
   // activity on the connection linked to the same Project environment; with none, the new-connection form opens,
   // empty. Neither runs anything on arrival: the monitor never runs SQL.
   handoff('database.openServerActivity', {
