@@ -25,7 +25,7 @@ import {
   LoopbackOriginSchema,
   OverlayFields,
 } from './applets/review/browser';
-import { MainCaptureSchema } from './applets/review/captures';
+import { CompareSideSchema, MainCaptureSchema } from './applets/review/captures';
 import { EVIDENCE_MIMES } from './applets/review/evidence';
 
 // Spec 02 §5.21: methods the core calls on the main process over its parent port. The renderer cannot reach them.
@@ -183,12 +183,15 @@ export const MAIN_METHODS = {
   // Review Phase 3 plan §3.1 (WP 14.15): the review window. Main shows the site in a sandboxed view with its own
   // in-memory session and no preload, sends every connection through the core's proxy (whose credentials it answers
   // the proxy's challenge with, and never logs), and captures through the DevTools Protocol. Only the core calls these.
+  // §3.6 (2.65.0): `url`, and `base.url`, may be a persona's one-time login URL, a credential main never logs or
+  // reports with its query values. `base` adds the base site's view beside the branch's, in a partition of its own.
   'main.reviewWindow.open': method(
     z.strictObject({
       browserId: z.string().min(1).max(256),
       ownerWindowId: z.string().max(256).nullable(), // parents the window; a wrong id only misplaces it
       title: z.string().max(200),
       url: BrowserUrlSchema,
+      base: z.strictObject({ url: BrowserUrlSchema }).optional(),
       proxy: z.strictObject({
         port: z.number().int().min(1).max(65_535),
         username: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
@@ -216,10 +219,18 @@ export const MAIN_METHODS = {
     '14.15',
   ),
   // The visible viewport as a PNG, and the console and network since the last capture; the buffers are cleared.
+  // `side` (2.65.0) picks a side-by-side window's view; the branch's when absent.
   'main.reviewWindow.capture': method(
-    z.strictObject({ browserId: z.string().min(1).max(256) }),
+    z.strictObject({ browserId: z.string().min(1).max(256), side: CompareSideSchema.optional() }),
     MainCaptureSchema,
     '14.15',
+  ),
+  // §3.6 (2.65.0): the other view of a side-by-side window loads the path and query `from`'s view is at, on its own
+  // origin. Navigating, and every request after it, goes through the window's filter as any navigation does.
+  'main.reviewWindow.sync': method(
+    z.strictObject({ browserId: z.string().min(1).max(256), from: CompareSideSchema }),
+    VoidResult,
+    '14.16',
   ),
   // A mock-up over the site, already sniffed by the core, with its type; or the overlay off.
   'main.reviewWindow.overlay': method(

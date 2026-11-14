@@ -637,7 +637,7 @@ describe('the contract review of #342', () => {
   });
 
   it('names its refusals (item 8)', () => {
-    expect(BROWSER_REFUSALS).toEqual(['notCovered', 'noTarget', 'tooMany']);
+    expect(BROWSER_REFUSALS).toEqual(['notCovered', 'noTarget', 'tooMany', 'noPersona', 'noBase']);
     expect(EXPLORE_REFUSALS).toEqual(['notExploratory', 'superseded', 'tooMany', 'exploratory']);
   });
 });
