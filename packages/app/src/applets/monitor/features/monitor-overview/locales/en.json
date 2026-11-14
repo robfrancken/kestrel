@@ -1,0 +1,96 @@
+{
+  "monitor": {
+    "category": "{applet.monitor}",
+    "command": {
+      "openOverview": "Show the {applet.monitor} overview",
+      "watchServer": "Watch a server…",
+      "checkNow": "Check now",
+      "openServer": "Open a watched server",
+      "openAlert": "Open an alert",
+      "openErrorGroup": "Open an error group"
+    },
+    "handoff": {
+      "openServer": "A watched server’s page",
+      "openAlert": "An alert and what it found",
+      "openErrorGroup": "An error group and its sample"
+    },
+    "home": {
+      "healthy": "No server healthy | 1 server healthy | {count} servers healthy",
+      "reboots": "no reboot needed | 1 reboot needed | {count} reboots needed",
+      "problems": "no problem | 1 server with a problem | {count} servers with a problem",
+      "alert": "{server}: {title}",
+      "openAlert": "Open the alert"
+    },
+    "overview": {
+      "menu": "More for {applet.monitor}",
+      "watched": "No server watched | 1 server watched | {count} servers watched",
+      "needYou": "none need you | 1 needs you | {count} need you",
+      "watchServer": "Watch a server",
+      "watch": "Watch",
+      "checkAll": "Check all now",
+      "settings": "Settings",
+      "loadFailed": "Couldn’t read the watched servers",
+      "loading": "Reading the watched servers",
+      "strip": "{server}: {title}",
+      "stripSince": "{server}: {title} since {time}",
+      "see": {
+        "health": "See health",
+        "services": "See services",
+        "logs": "See logs",
+        "errors": "See errors",
+        "updates": "See updates"
+      },
+      "tile": {
+        "servers": "Watched servers",
+        "alerts": "Open alerts",
+        "updates": "Security updates",
+        "errors": "Errors today"
+      },
+      "critical": "no critical | 1 critical | {count} critical",
+      "oldest": "oldest today | oldest 1 day | oldest {count} days",
+      "column": {
+        "cpu": "CPU",
+        "memory": "Memory",
+        "disk": "Disk",
+        "load": "Load",
+        "alerts": "Alerts",
+        "updates": "Updates",
+        "state": "State"
+      },
+      "security": "no security update | 1 security | {count} security",
+      "upToDate": "Up to date",
+      "reboot": "Reboot needed",
+      "needsYou": "Needs you",
+      "showAll": "Show all",
+      "showFewer": "Show fewer",
+      "since": "since {time}",
+      "statusLine": "{watched} · {needYou}",
+      "alertRow": "{server} · {title}"
+    },
+    "empty": {
+      "installsNothing": "{applet.monitor} checks a server’s health, services, logs and updates over SSH. It installs nothing on the server.",
+      "addServer": "Add a server…",
+      "noServers": {
+        "title": "Add a server to watch it."
+      },
+      "noneWatched": {
+        "title": "Pick a server to watch.",
+        "list": "Saved servers"
+      },
+      "noLinked": {
+        "title": "Link a server to an environment to watch it.",
+        "text": "With a Project open, {applet.monitor} lists the servers linked to its environments.",
+        "action": "Link server…"
+      }
+    },
+    "watch": {
+      "title": "Watch a server",
+      "description": "{applet.monitor} reads it over SSH with its saved login, and checks it while {brand} runs.",
+      "none": "Every saved server is watched. Add one in Settings → Servers.",
+      "watchedAs": "watched as {login}",
+      "addServer": "Add a server…",
+      "cancel": "Cancel",
+      "confirm": "Watch"
+    }
+  }
+}

@@ -1,0 +1,44 @@
+import { defineFeature } from '#app/shell/types';
+
+// Settings → Tools → {applet.monitor} (monitor applet design §5.4): one page, its sections in the "On this page" line.
+// Checking is schema-driven, with the rarely changed limits under More; Notifications writes the rules as sentences
+// with their thresholds, and the rate limit under More; Logs names its access-line choices in its own words (the
+// generic option words read "Always" and "Never" for `all` and `none`); Data deletes every server's local data.
+
+export default defineFeature({
+  id: 'monitor-settings',
+  settingsSections: [
+    {
+      id: 'monitor',
+      title: 'monitor.settings.checking',
+      order: 86,
+      keys: [
+        'monitor.focusedSeconds',
+        'monitor.backgroundMinutes',
+        'monitor.concurrency',
+        'monitor.maxSessions',
+      ],
+      more: ['monitor.concurrency', 'monitor.maxSessions'],
+    },
+    {
+      id: 'monitor-rules',
+      title: 'monitor.settings.notifications',
+      order: 87,
+      keys: ['monitor.rules', 'monitor.notifications.perServerPerHour'],
+      component: () => import('./components/RulesSection.vue'),
+    },
+    {
+      id: 'monitor-logs',
+      title: 'monitor.settings.logs',
+      order: 88,
+      keys: ['monitor.logs.retentionDays', 'monitor.logs.maxMiB', 'monitor.logs.accessLines'],
+      component: () => import('./components/LogsSection.vue'),
+    },
+    {
+      id: 'monitor-data',
+      title: 'monitor.settings.data',
+      order: 89,
+      component: () => import('./components/DataSection.vue'),
+    },
+  ],
+});

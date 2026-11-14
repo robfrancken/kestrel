@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Written by hand (UI design pass §1b): a count or a measure on an overview. A v2 card holding an icon tile (the `icon`
-// slot, grey or in a status tone), a big number (`value`), a short grey label (`label`), and under them
+// slot, grey or in a status tone; none without the slot, as the icon-tile rule asks for most stat tiles), a big
+// number (`value`), a short grey label (`label`), and under them
 // an optional badge, chip or sparkline (the default slot). `interactive` makes the whole tile a button with a chevron,
 // for a tile that opens what it counts; listen for `click`.
 import { ChevronRight } from '@lucide/vue';
@@ -34,13 +35,13 @@ const {
         `${FOCUS_RING} hover:shadow-[0_0_0_1px_var(--input),0_1px_3px_var(--line-faint)] dark:hover:shadow-[0_0_0_1px_var(--input)]`,
     ]"
   >
-    <span class="flex items-center justify-between">
-      <CommonIconTile :size="32" :tone="tone"><slot name="icon" /></CommonIconTile>
-      <ChevronRight v-if="interactive" class="text-text-3 size-4" aria-hidden="true" />
+    <span v-if="$slots.icon || interactive" class="mb-[14px] flex items-center justify-between">
+      <CommonIconTile v-if="$slots.icon" :size="32" :tone="tone"><slot name="icon" /></CommonIconTile>
+      <ChevronRight v-if="interactive" class="text-text-3 ml-auto size-4" aria-hidden="true" />
     </span>
     <span
       data-slot="stat-tile-value"
-      class="text-text mt-[14px] text-[calc(var(--suite-ui-font-size)*26/14)] leading-none font-semibold tracking-[-0.02em] tabular-nums"
+      class="text-text text-[calc(var(--suite-ui-font-size)*26/14)] leading-none font-semibold tracking-[-0.02em] tabular-nums"
       >{{ value }}</span
     >
     <span data-slot="stat-tile-label" class="text-text-2 mt-1 truncate text-xs">{{ label }}</span>

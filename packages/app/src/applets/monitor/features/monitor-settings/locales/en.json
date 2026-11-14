@@ -1,0 +1,102 @@
+{
+  "monitor": {
+    "settings": {
+      "checking": "Checking",
+      "notifications": "Notifications",
+      "logs": "Logs",
+      "data": "Data",
+      "between": "From {min} to {max}",
+      "rule": {
+        "securityUpdates": "Tell me when security updates wait more than [days] days, and remind me every [reminderDays] days",
+        "kernel": "Tell me when a reboot is needed for a new kernel, and remind me every [reminderDays] days",
+        "serviceDown": "Tell me when a watched service is down for two checks in a row",
+        "unreachable": "Tell me when a server can’t be reached for three checks in a row",
+        "errorSpike": "Tell me when errors spike: at least [minCount] in an hour and [factor] times the usual",
+        "newErrorGroup": "Tell me about a new kind of error",
+        "disk": "Tell me when a disk is more than [pct]% full",
+        "memory": "Tell me when less than [availablePct]% of memory is available for [samples] samples in a row",
+        "newLoginAddress": "Tell me about a login from an address not seen in [days] days"
+      },
+      "field": {
+        "days": "Days",
+        "reminderDays": "Days between reminders",
+        "minCount": "Errors an hour, at least",
+        "factor": "Times the usual",
+        "pct": "Percent full",
+        "availablePct": "Percent available",
+        "samples": "Samples in a row"
+      },
+      "allSources": "from every log, not only the app’s and PHP-FPM’s",
+      "hostKeyAlways": "A server whose host key changed always stops being checked and tells you: that rule can’t be turned off.",
+      "moreRateLimit": "More: notifications an hour",
+      "access": { "none": "None", "errors": "5xx errors", "4xx": "4xx and 5xx", "all": "Every request" },
+      "deleteAll": {
+        "label": "Delete all monitoring data",
+        "help": "History, log lines, error groups and alerts of every watched server, on this computer",
+        "button": "Delete all monitoring data…",
+        "title": "Delete all monitoring data?",
+        "message": "Every watched server’s history, log lines, error groups and alerts are deleted from this computer. Watching goes on from empty. Nothing on the servers changes.",
+        "confirm": "Delete all",
+        "done": "Nothing to delete | Deleted 1 server’s data | Deleted {count} servers’ data"
+      }
+    }
+  },
+  "settings": {
+    "setting": {
+      "monitor": {
+        "focusedSeconds": {
+          "label": "While you look at a server, check every",
+          "description": "Its Health tab moves this often",
+          "details": "From 15 to 600 seconds. Only the server on screen is checked this often; the others follow the background interval.",
+          "unit": "seconds"
+        },
+        "backgroundMinutes": {
+          "label": "In the background, check every",
+          "description": "Every watched server, while {brand} runs",
+          "details": "From 1 to 60 minutes. A server that needs you to sign in is only checked while you look at it.",
+          "unit": "minutes"
+        },
+        "concurrency": {
+          "label": "Servers checked at once",
+          "description": "More finishes a round sooner",
+          "details": "From 1 to 16. The rest wait their turn.",
+          "unit": "servers"
+        },
+        "maxSessions": {
+          "label": "SSH sessions kept open",
+          "description": "0 opens one for each check",
+          "details": "From 0 to 64. A kept session makes the next check faster; each holds a connection to its server.",
+          "unit": "sessions"
+        },
+        "rules": {
+          "label": "Notification rules",
+          "description": "What tells you, and when"
+        },
+        "notifications": {
+          "perServerPerHour": {
+            "label": "Notifications an hour, per server",
+            "description": "The rest wait in the list",
+            "details": "From 1 to 60. Alerts past the limit are still kept and shown; they just don’t notify.",
+            "unit": "an hour"
+          }
+        },
+        "logs": {
+          "retentionDays": {
+            "label": "Keep log lines for",
+            "description": "Older lines are deleted from this computer",
+            "unit": "days"
+          },
+          "maxMiB": {
+            "label": "Keep at most, per server",
+            "description": "The oldest lines go first",
+            "unit": "MiB"
+          },
+          "accessLines": {
+            "label": "Access-log lines kept",
+            "description": "Every line still counts toward requests and 5xx"
+          }
+        }
+      }
+    }
+  }
+}

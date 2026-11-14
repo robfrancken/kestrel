@@ -23,6 +23,13 @@ describe('CommonStatTile', () => {
     expect(iconTile.find('svg.probe').exists()).toBe(true);
   });
 
+  // UI design pass, "Icon tiles: only where they carry meaning": a tile without an icon is a number and a label.
+  it('draws no icon tile without an icon', () => {
+    const tile = mount(CommonStatTile, { props: { value: 13, label: 'Security updates' } });
+    expect(tile.find('[data-slot="icon-tile"]').exists()).toBe(false);
+    expect(tile.get('[data-slot="stat-tile-value"]').text()).toBe('13');
+  });
+
   it('leaves out the extra line when there is nothing for it', () => {
     const tile = mount(CommonStatTile, { props: { value: '2', label: 'Commits behind' } });
     expect(tile.find('[data-slot="stat-tile-extra"]').exists()).toBe(false);

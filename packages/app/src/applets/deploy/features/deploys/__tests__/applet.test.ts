@@ -10,9 +10,9 @@ import { createShellI18n } from '#app/i18n';
 import featureCatalog from '../locales/en.json';
 import { byTestId, mountDeploy, settle, waitFor, type TestApp } from './helpers';
 
-// WP 15.5 (deploy applet design §4.1): the deploy applet is last on the rail, at 5 after review (coordinator,
-// 2026-10-20), and ⌥⌘5 shows it from anywhere; its view is the workbench; its text is all in its two catalogs, every
-// key used, no display name written.
+// WP 15.5 (deploy applet design §4.1): the deploy applet is at 5 on the rail, after review (coordinator, 2026-10-20)
+// and before monitor (WP 16.7), and ⌥⌘5 shows it from anywhere; its view is the workbench; its text is all in its
+// two catalogs, every key used, no display name written.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -24,7 +24,7 @@ describe('the deploy applet', () => {
   it('shows on the rail after the applets before it, and ⌥⌘5 switches to it', async () => {
     app = await mountDeploy();
     const ids = app.shell.registry.applets.map((a) => a.id);
-    expect(ids.at(-1)).toBe('deploy');
+    expect(ids.indexOf('deploy')).toBe(ids.indexOf('review') + 1);
     // Mod is Ctrl in happy-dom (its user agent isn't a Mac). ⌥⌘5 is the fifth applet once review joins the rail.
     const digit = String(ids.indexOf('deploy') + 1);
     document.dispatchEvent(
