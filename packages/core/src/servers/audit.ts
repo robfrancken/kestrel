@@ -6,12 +6,11 @@ import {
   ServerAuditSudoUserSchema,
   type ServerAuditPort,
   type ServerAuditSudoUser,
-  type ServerPrivilege,
 } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
 import { shellQuote } from '#core/util/shell-quote';
-import { ADMIN_GROUPS } from './probe';
+import { ADMIN_GROUPS, type RootPrivilege } from './probe';
 import { runRead } from './read';
 
 // The read-only security audit's script (deploy Phase 4 plan §3.3, §2 choice 6; DEPLOY-40), beside the probe, which
@@ -35,7 +34,7 @@ export const AUDIT_OUTPUT_MAX_BYTES = 64 * 1024;
 export const AUDIT_TIMEOUT_MS = 90_000;
 
 /** The privilege the root reads run with; null reads nothing that needs root. */
-export type AuditRoot = Extract<ServerPrivilege, 'root' | 'sudo'> | null;
+export type AuditRoot = RootPrivilege | null;
 
 /** sshd's effective settings, as `sshd -T` prints them. */
 export interface AuditSshd {

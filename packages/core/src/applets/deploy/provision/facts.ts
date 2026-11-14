@@ -4,7 +4,7 @@ import type { SshSession } from '@suite/ssh';
 import { ADMIN_GROUPS } from '#core/servers/probe';
 import { shellQuote } from '#core/util/shell-quote';
 import type { ProvisionRead, ProvisionUser } from '../changes/areas/provision/module';
-import { parseSshConnection } from '../changes/guard';
+import { parseSshConnection } from '#core/servers/addresses';
 import { UNIX_NAME } from '../changes/templates';
 import type { RootPrivilege } from '../jobs/privilege';
 import { framedLines, runRemote, withSignal } from '#core/servers/remote';
