@@ -29,7 +29,7 @@ export type BrowserChangeReason = (typeof BROWSER_CHANGE_REASONS)[number];
 /**
  * `data.reason` of INVALID_INPUT from review.browser.*: a URL the window may not reach (`data.host`) until the tester
  * allows it, plain `http:` off this machine included; a session with nowhere to test; past BROWSERS_MAX windows or
- * BROWSER_HOSTS_MAX hosts. 2.65.0: a persona the target's site doesn't list, or a target that isn't a site
+ * BROWSER_HOSTS_MAX hosts. 2.69.0: a persona the target's site doesn't list, or a target that isn't a site
  * (`noPersona`); a base site that isn't the session's pull request's base run, or doesn't serve (`noBase`).
  */
 export const BROWSER_REFUSALS = ['notCovered', 'noTarget', 'tooMany', 'noPersona', 'noBase'] as const;
@@ -48,8 +48,8 @@ export interface ReviewBrowser {
   hosts: BrowserHost[]; // other hosts allowed for it, or remembered for the repository
   blocked: (BrowserHost & { count: number })[]; // what the page tried to reach and was refused, most recent first
   overlay: boolean; // a design mock-up is shown over it
-  persona?: { id: string; label: string }; // 2.65.0: signed in as this persona, in its own partition
-  base?: { siteId: string; url: string }; // 2.65.0: side by side, the base site's view and where it is now
+  persona?: { id: string; label: string }; // 2.69.0: signed in as this persona, in its own partition
+  base?: { siteId: string; url: string }; // 2.69.0: side by side, the base site's view and where it is now
 }
 
 /** A DNS name, a dotted-quad IPv4 address, or a bracketed IPv6 one (HOST_PATTERN_SOURCE): never a URL or a path. */
@@ -90,7 +90,7 @@ export const ReviewBrowserSchema = z.object({
 });
 
 /**
- * review.browser.open's params (2.65.0): `persona` signs the window in as that persona of the target's site;
+ * review.browser.open's params (2.69.0): `persona` signs the window in as that persona of the target's site;
  * `baseSiteId` opens it side by side with the base site. One window per session, persona and layout: opening it again
  * answers the one that is open.
  */
@@ -138,5 +138,5 @@ export const BrowserChangeSchema = z.object({
   url: BrowserUrlSchema.optional(),
   host: BrowserHostSchema.shape.host.optional(),
   port: port.optional(),
-  side: CompareSideSchema.optional(), // 2.65.0: which view, on a side-by-side window
+  side: CompareSideSchema.optional(), // 2.69.0: which view, on a side-by-side window
 });

@@ -17,7 +17,7 @@ import {
 } from '../browser';
 
 // The review window and its captures (review Phase 3 plan §3.1) in the mock: its state, without a window. Personas and
-// side by side (§3.6, 2.65.0) too.
+// side by side (§3.6, 2.69.0) too.
 
 export default defineMockHandlers({
   'review.browser.open': (params, ctx) => openBrowser(ctx.mock, params, ctx),

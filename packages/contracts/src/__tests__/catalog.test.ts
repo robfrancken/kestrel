@@ -299,7 +299,7 @@ const SPEC_METHODS = [
   'review.browser.overlay',
   'review.browser.close',
   'review.browser.list',
-  // Review Phase 3 plan §3.6 (2.65.0)
+  // Review Phase 3 plan §3.6 (2.69.0)
   'review.browser.personas',
   'review.browser.sync',
   'review.captures.list',

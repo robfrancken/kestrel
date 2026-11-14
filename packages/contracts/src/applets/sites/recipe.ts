@@ -61,7 +61,7 @@ export interface SitesProjectSection {
 }
 
 /**
- * Review Phase 3 plan §3.6 (2.65.0): the users a tester can sign in as, and the command that prints a one-time login
+ * Review Phase 3 plan §3.6 (2.69.0): the users a tester can sign in as, and the command that prints a one-time login
  * URL for one. `login` is argv with `{persona}` for the persona's id; it runs in the site's folder with its `.env`,
  * behind the recipe's approval (its line is one of the recipe's), and its output never leaves the core.
  */
@@ -247,6 +247,6 @@ export const SitesRecipeStateSchema = z.object({
   section: SitesProjectSectionSchema.nullable(),
   error: z.object({ path: z.string().max(512), message: z.string().max(1000) }).nullable(),
   approval: z.enum(['notNeeded', 'needed', 'approved']),
-  // Each process's line, and (2.65.0) the personas' login command as `personas: <command line>`.
+  // Each process's line, and (2.69.0) the personas' login command as `personas: <command line>`.
   commands: z.array(z.string().max(1024 * 1024)).max(MAX_SITE_PROCESSES + 1),
 });

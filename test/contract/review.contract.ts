@@ -642,7 +642,7 @@ contract('review', ({ test }) => {
   );
 
   test(
-    'opens the branch site as a persona beside the base site, syncs the views and captures both (2.65.0)',
+    'opens the branch site as a persona beside the base site, syncs the views and captures both (2.69.0)',
     async ({ core }) => {
       await signIn(core, 'token');
       const session = await passedSession(core);

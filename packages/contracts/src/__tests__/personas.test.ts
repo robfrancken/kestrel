@@ -13,7 +13,7 @@ import {
   SitesProjectSectionSchema,
 } from '#contracts/index';
 
-// Review Phase 3 plan §3.6 (WP 14.16, RV18, 2.65.0): test personas and base vs branch side by side. The project
+// Review Phase 3 plan §3.6 (WP 14.16, RV18, 2.69.0): test personas and base vs branch side by side. The project
 // file's `sites` section lists the personas and the command that prints a one-time login URL for one; a renderer
 // sees persona ids and labels only, and the URL goes core → main in main.reviewWindow.open's `url`.
 

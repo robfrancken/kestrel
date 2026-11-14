@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { hasControl } from './text';
 
-// Review Phase 3 plan §3.6 (WP 14.16, RV18, 2.65.0): test personas. A persona is a user the site under test seeds,
+// Review Phase 3 plan §3.6 (WP 14.16, RV18, 2.69.0): test personas. A persona is a user the site under test seeds,
 // such as an administrator or a customer. No file {brand} reads holds a password, so the team commits a login command
 // in the project file's `sites` section that prints a one-time login URL for a persona; the core runs it behind the
 // recipe's approval and hands the URL to main only. The URL is a credential: it never reaches a renderer, a log, the

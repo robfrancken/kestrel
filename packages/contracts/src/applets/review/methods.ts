@@ -291,13 +291,13 @@ export const REVIEW_METHODS = {
 
   // Phase 3 plan §3.1: the review window, driven only by the window that opened it (NOT_FOUND otherwise). Open needs
   // the session's target to be a ready site or an http(s) URL target (INVALID_INPUT, data.reason 'noTarget').
-  // §3.6 (2.65.0): `persona` signs in through the site's login command first (INVALID_INPUT 'noPersona'; TOOL_FAILED
+  // §3.6 (2.69.0): `persona` signs in through the site's login command first (INVALID_INPUT 'noPersona'; TOOL_FAILED
   // with data.reason 'personaLogin' and a PersonaLoginFailure; the recipe's "Run a program?" box when it isn't
   // approved yet); `baseSiteId` adds the base site's view (INVALID_INPUT 'noBase').
   'review.browser.open': method(BrowserOpenParamsSchema, ReviewBrowserSchema, '14.15'),
-  // §3.6 (2.65.0): the personas of the session's target site, ids and labels only; none for a URL target.
+  // §3.6 (2.69.0): the personas of the session's target site, ids and labels only; none for a URL target.
   'review.browser.personas': method(session, z.array(PersonaSchema).max(PERSONAS_MAX), '14.16'),
-  // §3.6 (2.65.0): a side-by-side window's other view goes to the same path and query on its own origin.
+  // §3.6 (2.69.0): a side-by-side window's other view goes to the same path and query on its own origin.
   // INVALID_INPUT for a window with one view.
   'review.browser.sync': method(
     z.strictObject({ browserId: id, from: CompareSideSchema }),
@@ -327,7 +327,7 @@ export const REVIEW_METHODS = {
     '14.15',
   ),
   // A screenshot of the step (through review.evidence.add's checks) and the console and network since the last one.
-  // A side-by-side window (2.65.0) takes both views: `base` holds the base view's, and each capture names its side.
+  // A side-by-side window (2.69.0) takes both views: `base` holds the base view's, and each capture names its side.
   'review.browser.capture': method(
     z.strictObject({ browserId: id, stepId: ReviewIdSchema }),
     z.object({
