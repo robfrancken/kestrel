@@ -27,7 +27,12 @@ import type {
   StageInput,
   StageOutcome,
 } from '#core/applets/deploy/runner/types';
-import { BACKUP_CHECKS_HEADER, BACKUP_LIST_HEADER } from '#core/applets/deploy/changes/areas/backup-read';
+import {
+  BACKUP_CHECKS_HEADER,
+  BACKUP_LIST_HEADER,
+  DUMP_MISSING_EXIT,
+  DUMP_READ_HEADER,
+} from '#core/applets/deploy/changes/areas/backup-read';
 import { HEARTBEAT_LIST_HEADER } from '#core/applets/deploy/changes/areas/heartbeat-read';
 import { REBOOT_CANCEL_HEADER, REBOOT_CHECK_HEADER } from '#core/applets/deploy/changes/areas/upkeep-read';
 import { READ_HEADER } from '#core/applets/deploy/changes/read';
@@ -963,6 +968,15 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
           if (script.startsWith(CI_WRITE_HEADER)) return Promise.resolve(ciWrite(serverId, script));
           if (script.startsWith(LOGS_HEADER))
             return (options.holdFollow?.() ?? Promise.resolve()).then(() => followLog(serverId));
+          // No backup has a dump yet (WP 15.28): the read says so.
+          if (script.startsWith(DUMP_READ_HEADER))
+            return Promise.resolve({
+              stdin: new PassThrough(),
+              stdout: Readable.from([]),
+              stderr: Readable.from([]),
+              exited: Promise.resolve({ code: DUMP_MISSING_EXIT, signal: null }),
+              kill: () => undefined,
+            });
           return Promise.reject(new Error('The fake deploy server runs no other processes'));
         },
         close: () => Promise.resolve(),

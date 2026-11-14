@@ -127,7 +127,6 @@
       "label": "PHP code of {name}"
     },
     "target": {
-      "trigger": "Change",
       "triggerLabel": "Change where {name} runs",
       "pickFolder": "Local folder…",
       "folderPath": "Folder path",

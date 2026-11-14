@@ -220,6 +220,7 @@ job_verify() {
     fi
   done
   [ "${#JOB_PINS[@]}" -eq 0 ] || job_upgrade_check
+  [ "${#JOB_DNF_PINS[@]}" -eq 0 ] || job_dnf_check
   job_end verify
 }
 
@@ -245,6 +246,23 @@ job_upgrade_check() {
   while IFS= read -r line; do
     for name in "${names[@]}"; do [ "$line" != "$name" ] || JOB_AUTO+=("$name"); done
   done < <(apt-mark showauto "${names[@]}" 2>/dev/null </dev/null || true)
+}
+
+# The updates as planned, still, on the RHEL family: dnf's check for updates, read again as root with its metadata as
+# the plan left it, must still offer each pinned build (its NEVRA). Anything else stops the job before it installs.
+job_dnf_check() {
+  local out status=0 got pin
+  # 100: updates are offered (0: none); under errexit, the status is taken rather than ending the job.
+  out=$(job_root env LC_ALL=C dnf -q check-update 2>/dev/null </dev/null) || status=$?
+  [ "$status" -eq 100 ] ||
+    job_refuse changedSincePlan "dnf couldn't check the updates again, or offers none now: nothing was installed."
+  got=$(printf '%s\n' "$out" | awk "$JOB_DNF_AWK" |
+    awk '{ n = $1; a = $1; v = $2; sub(/\.[^.]*$/, "", n); sub(/^.*\./, "", a); sub(/^0:/, "", v); print n "-" v "." a }')
+  for pin in "${JOB_DNF_PINS[@]}"; do
+    grep -qxF -- "$pin" <<<"$got" ||
+      job_refuse changedSincePlan "The updates dnf offers changed since the plan: nothing was installed."
+  done
+  job_say "dnf still offers exactly the ${#JOB_DNF_PINS[@]} planned versions."
 }
 
 # The dependencies an upgrade installed by name, marked as dependencies again (so autoremove still sees them).
@@ -280,6 +298,14 @@ job_apt() { # <apt-get arguments>
   fi
 }
 
+job_dnf() { # <dnf arguments>
+  if $JOB_SUDO; then
+    (umask 022; job_shielded sudo -n -- dnf "$@")
+  else
+    (umask 022; job_shielded dnf "$@")
+  fi
+}
+
 # Packages stay installed whatever happens next: a revert never uninstalls.
 job_packages() {
   local source
@@ -305,7 +331,7 @@ job_upgrade() { # <operation index>
   local -a argv
   argv=("${JOB_ARGV[@]:${JOB_ARGV_AT[$1]}:${JOB_ARGC[$1]}}")
   job_say "\$ ${argv[*]}"
-  job_apt "${argv[@]:1}"
+  if [ "${argv[0]}" = dnf ]; then job_dnf "${argv[@]:1}"; else job_apt "${argv[@]:1}"; fi
 }
 
 job_files_begin() {

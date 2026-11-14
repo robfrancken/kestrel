@@ -455,6 +455,16 @@ describe('planning a change set', () => {
       code: 'INVALID_INPUT',
       data: { reason: 'unsupportedOs' },
     });
+    // The RHEL family (server observability, item 6): a server's upkeep plans there, and nothing else does.
+    t.fake.os = 'rocky 9.4';
+    expect(await rejection(t.plan({ area: 'keepLive', path: SITE }))).toMatchObject({
+      data: { reason: 'unsupportedOs' },
+    });
+    const reboot = await t.plan({ area: 'reboot' }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(reboot).not.toMatchObject({ data: { reason: 'unsupportedOs' } });
   });
 
   it('says an area that has no module is unsupported', async () => {

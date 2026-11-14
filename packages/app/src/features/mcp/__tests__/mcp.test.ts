@@ -399,6 +399,28 @@ describe('Settings → Agents', () => {
     });
   });
 
+  // Server observability (item 4): the monitor's tools answer only while this computer's `mcp.monitor` is on.
+  it('says what server monitoring exposes, that it is this computer’s alone, and turns the setting on', async () => {
+    const opened = await openAgents();
+    const description = text('mcp.source.monitor.description');
+    expect(description).toContain(t.provider);
+    expect(description).toContain(t.sources.monitor.description);
+    expect(description.includes(t.sources.notOptedIn)).toBe(false);
+    expect(
+      byTestId('mcp.source.monitor')?.closest('[data-setting-key]')?.getAttribute('data-setting-key'),
+    ).toBe('mcp.monitor');
+    expect(byTestId('mcp.source.monitor')?.getAttribute('data-state')).toBe('unchecked');
+    await click('mcp.source.monitor');
+    await until(() => byTestId('mcp.source.monitor')?.getAttribute('data-state') === 'checked', '');
+    expect((await opened.mock.createClient().settings.get())['mcp.monitor']).toBe(true);
+    // A setting, not a source: the core's sources stay as they were.
+    expect((await opened.mock.createClient().mcp.status()).sources).toEqual({
+      findings: false,
+      requests: false,
+      deploys: false,
+    });
+  });
+
   it('copies a snippet, which holds no token, and says to move a temporary copy first', async () => {
     const opened = await openAgents();
     const writeText = vi
