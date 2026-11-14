@@ -3,6 +3,7 @@ import type { EgressGate } from '@suite/egress';
 
 import { entraEgressRules, mintEntraToken } from '#core/auth/azure-entra';
 import { rdsIamMinter } from '#core/auth/aws-rds-iam';
+import { redshiftIamMinter } from '#core/auth/aws-redshift-iam';
 import {
   createTokenProvider,
   type CloudToken,
@@ -61,6 +62,11 @@ export function cloudSignIn(deps: CloudSignInDeps, ctx: CloudSignInContext): Tok
           secret: () => ctx.secret(mint.signal),
           defaultPort: () => ctx.defaultPort,
         })(config, mint),
+      awsRedshiftIam: (config, mint) =>
+        redshiftIamMinter({
+          aws: () => tool('aws', mint),
+          secret: () => ctx.secret(mint.signal),
+        })(config, mint),
       azureEntra: (config, mint) => {
         const auth = config.auth as Extract<AuthConfig, { kind: 'azureEntra' }>;
         return mintEntraToken(auth, {
@@ -83,6 +89,8 @@ const hhmm = (at: number): string => new Date(at).toISOString().slice(11, 16);
 
 /** `connections.test`'s `token` step message: whose token, and until when (UTC). */
 export function tokenMessage(config: Pick<ConnectionConfig, 'user'>, token: CloudToken): string {
+  if (token.kind === 'awsRedshiftIam')
+    return `Redshift credentials for ${token.user ?? ''}, valid until ${hhmm(token.expiresAt)} UTC`;
   return token.kind === 'awsRdsIam'
     ? `AWS IAM token for ${config.user ?? ''}, valid until ${hhmm(token.expiresAt)} UTC`
     : `Entra token, valid until ${hhmm(token.expiresAt)} UTC`;

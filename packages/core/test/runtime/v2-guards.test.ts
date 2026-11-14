@@ -54,12 +54,24 @@ const draftOf = (config: ReturnType<typeof connectionConfig>) => {
 };
 
 describe('v2 guards (WP 4.1)', () => {
-  it('refuses Cloud SQL IAM as unsupported, and RDS IAM on Redshift as a bad field, at open and test (WP 5.19 §3.8)', async () => {
-    const gcp = { kind: 'gcpCloudSqlIam', instance: 'p:r:i', ipType: 'public' } as const;
+  it('refuses Cloud SQL IAM with TLS to its proxy or a bad instance, and RDS IAM on Redshift, at open and test (WP 5.19 §3.8, B10)', async () => {
+    const gcp = {
+      kind: 'gcpCloudSqlIam',
+      instance: 'shop-prod:europe-west4:shop-db',
+      ipType: 'public',
+    } as const;
+    const plain = { ...VERIFIED, mode: 'disable' } as const;
     const cases: [Partial<ConnectionConfig>, object][] = [
       [
         { engine: 'postgres', ssl: VERIFIED, auth: gcp },
-        { code: 'UNSUPPORTED', data: { reason: 'auth' } },
+        { code: 'INVALID_INPUT', data: { reason: 'authTlsByProxy', field: 'ssl.mode' } },
+      ],
+      [
+        { engine: 'postgres', ssl: plain, auth: { ...gcp, instance: 'p:r:i' } },
+        {
+          code: 'INVALID_INPUT',
+          data: { reason: 'cloudField', problems: [{ field: 'auth.instance', reason: 'format' }] },
+        },
       ],
       [
         { engine: 'redshift', ssl: VERIFIED, auth: AUTH },

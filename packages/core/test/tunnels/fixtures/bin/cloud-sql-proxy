@@ -1,10 +1,50 @@
 #!/usr/bin/env node
-// A fake Cloud SQL Auth Proxy for the B10 tests (2.74.0). Commands:
-//   --version    `cloud-sql-proxy version <FAKE_CLOUD_SQL_PROXY_VERSION, default 2.14.1>+darwin.arm64`
-const args = process.argv.slice(2);
+// A fake Cloud SQL Auth Proxy, version 2, for the B10 tests (2.75.0). Commands:
+//   --version
+//       `cloud-sql-proxy version <FAKE_CLOUD_SQL_PROXY_VERSION, default 2.14.1>+darwin.arm64`
+//   --address=127.0.0.1 --port=<port> --auto-iam-authn [--private-ip | --psc] <project:region:instance>
+//       checks its argv, listens on the address and port, prints the real proxy's
+//       `[<instance>] Listening on 127.0.0.1:<port>` and `The proxy has started successfully…` lines, and forwards each
+//       connection to FAKE_CLOUD_UPSTREAM (loopback only)
+// Knobs: FAKE_CLOUD_FAIL=<reason> prints the real proxy's message for that reason and exits 1; the rest are in
+// ../fake-cloud.mjs (FAKE_CLOUD_LOG, FAKE_CLOUD_READY_DELAY_MS, FAKE_CLOUD_HANG).
+
+import { die, env, failIfAsked, forward, listen, parse, setup, upstream, whenReady } from '../fake-cloud.mjs';
+
+const args = setup('cloudSqlProxy');
+const { flags, positional } = parse(args);
+const instance = positional[0];
+const MESSAGES = {
+  noCredentials:
+    'failed to create dialer: error initializing dialer: failed to create default credentials: google: could not find default credentials.',
+  signInExpired: 'oauth2: "invalid_grant" "reauth related error (invalid_rapt)"',
+  denied: `googleapi: Error 403: The client is not authorized to make this request., notAuthorized`,
+  targetNotFound: `googleapi: Error 404: The Cloud SQL instance does not exist., instanceDoesNotExist`,
+  targetUnreachable: `instance does not have IP of type "PRIVATE" (requested IP type is "PRIVATE")`,
+};
+
 if (args.includes('--version')) {
-  process.stdout.write(`cloud-sql-proxy version ${process.env.FAKE_CLOUD_SQL_PROXY_VERSION ?? '2.14.1'}+darwin.arm64\n`);
+  process.stdout.write(`cloud-sql-proxy version ${env.FAKE_CLOUD_SQL_PROXY_VERSION ?? '2.14.1'}+darwin.arm64\n`);
   process.exit(0);
 }
-process.stderr.write('fake cloud-sql-proxy: unknown arguments\n');
-process.exit(2);
+const known = new Set(['address', 'port', 'auto-iam-authn', 'private-ip', 'psc']);
+for (const arg of args.filter((a) => a.startsWith('-')))
+  if (!known.has(/^--([a-z-]+)/.exec(arg)?.[1] ?? '')) die(`Error: unknown flag: ${arg}`, 1);
+if (positional.length !== 1 || !/^[^:]+(:[^:]+){2,3}$/.test(instance ?? ''))
+  die('Error: invalid instance connection name, expected PROJECT:REGION:INSTANCE', 1);
+if (flags['auto-iam-authn'] === undefined) die('fake: --auto-iam-authn is expected', 2);
+failIfAsked('proxy', MESSAGES, 1);
+const target = upstream('127.0.0.1', 0);
+whenReady(() =>
+  listen(
+    typeof flags.address === 'string' ? flags.address : '127.0.0.1',
+    Number(flags.port ?? 0),
+    (socket) => forward(socket, target),
+    (port) => {
+      process.stderr.write(`2026/11/14 12:00:00 Authorizing with Application Default Credentials\n`);
+      process.stderr.write(`2026/11/14 12:00:00 [${instance}] Listening on 127.0.0.1:${port}\n`);
+      process.stderr.write('2026/11/14 12:00:00 The proxy has started successfully and is ready for new connections!\n');
+    },
+    () => die(`listen tcp 127.0.0.1:${flags.port}: bind: address already in use`, 1),
+  ),
+);

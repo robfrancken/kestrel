@@ -43,6 +43,7 @@ const draft = (patch: Partial<Draft> = {}): Draft => ({
   engine: 'postgres',
   host: 'db.example.com',
   user: 'app',
+  database: null,
   file: null,
   ssl: { mode: 'verify-full', caFile: null, certFile: null, keyFile: null },
   tunnel: null,
@@ -242,12 +243,62 @@ describe('cloudProblems', () => {
     });
   });
 
-  it('saves gcpCloudSqlIam as it is', () => {
+  // B10 (2.75.0): the proxy's instance argument, and the user it signs in as.
+  it('checks Cloud SQL sign-in’s engine, instance name and user', () => {
+    const gcp = (instance: string, rest: Partial<Draft> = {}) =>
+      draft({ auth: { kind: 'gcpCloudSqlIam', instance, ipType: 'private' }, ...rest });
+    expect(cloudProblems(gcp('shop-prod:europe-west4:shop-db'))).toEqual([]);
+    expect(cloudProblems(gcp('shop-prod:europe-west4:shop-db', { engine: 'mysql' }))).toEqual([]);
+    expect(cloudProblems(gcp('-x', { engine: 'sqlite', user: null }))).toEqual([
+      { field: 'auth', reason: 'engine' },
+      { field: 'auth.instance', reason: 'optionLike' },
+      { field: 'user', reason: 'missing' },
+    ]);
+    expect(cloudProblems(gcp('shop-db'))).toEqual([{ field: 'auth.instance', reason: 'format' }]);
+  });
+
+  // B10 (2.75.0): the cluster or workgroup and the database go into the AWS CLI's argv; Redshift names the user.
+  it('checks Redshift sign-in’s engine, target, database and AWS credentials', () => {
+    const redshift = (target: unknown, rest: Partial<Draft> = {}, auth: Record<string, unknown> = {}) =>
+      draft({
+        engine: 'redshift',
+        user: null,
+        auth: {
+          kind: 'awsRedshiftIam',
+          target,
+          accessKeyId: null,
+          profile: 'dev',
+          region: 'eu-west-1',
+          ...auth,
+        },
+        ...rest,
+      } as Partial<Draft>);
+    expect(cloudProblems(redshift({ kind: 'cluster', clusterId: 'analytics' }, { database: 'dev' }))).toEqual(
+      [],
+    );
+    expect(cloudProblems(redshift({ kind: 'serverless', workgroup: 'default-wg' }))).toEqual([]);
     expect(
       cloudProblems(
-        draft({ auth: { kind: 'gcpCloudSqlIam', instance: '-x', ipType: 'public' }, engine: 'sqlite' }),
+        redshift({ kind: 'cluster', clusterId: 'Analytics' }, { engine: 'postgres', database: 'file:///x' }),
       ),
-    ).toEqual([]);
+    ).toEqual([
+      { field: 'auth', reason: 'engine' },
+      { field: 'auth.target.clusterId', reason: 'format' },
+      { field: 'database', reason: 'optionLike' },
+    ]);
+    expect(
+      cloudProblems(
+        redshift(
+          { kind: 'serverless', workgroup: 'wg' },
+          {},
+          { region: 'mars', accessKeyId: 'x', profile: null },
+        ),
+      ),
+    ).toEqual([
+      { field: 'auth.target.workgroup', reason: 'format' },
+      { field: 'auth.accessKeyId', reason: 'format' },
+      { field: 'auth.region', reason: 'format' },
+    ]);
   });
 
   it('lists every problem, tunnel first', () => {

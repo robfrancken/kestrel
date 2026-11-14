@@ -525,16 +525,19 @@
           "password": "Password",
           "awsRdsIam": "AWS IAM",
           "azureEntra": "Azure Entra ID",
-          "gcpCloudSqlIam": "Google Cloud SQL IAM (not supported yet)"
+          "gcpCloudSqlIam": "Google Cloud SQL IAM",
+          "awsRedshiftIam": "AWS IAM"
         },
         "replacesPassword": "Signs in with {method}: no password is needed.",
         "tlsMoved": "TLS mode changed from {from} to {to}: sign-in sends a token as the password, so it needs TLS.",
+        "tlsMovedByProxy": "TLS mode changed from {from} to {to}: the Cloud SQL Auth Proxy encrypts the connection to the instance.",
         "sharedAws": "Uses the SSM tunnel's AWS profile, region and access key.",
         "help": {
           "password": "Kept in your keychain",
           "awsRdsIam": "Short-lived token",
           "azureEntra": "Your Microsoft sign-in",
-          "gcpCloudSqlIam": "Coming later"
+          "gcpCloudSqlIam": "Through the Cloud SQL Auth Proxy",
+          "awsRedshiftIam": "Temporary credentials"
         }
       },
       "entra": {
@@ -547,11 +550,34 @@
         "clientId": "Client ID",
         "clientSecret": "Client secret"
       },
+      "cloudSql": {
+        "instance": "Instance connection name",
+        "instancePlaceholder": "project:region:instance",
+        "ipType": "Connect through",
+        "ipTypes": {
+          "public": "Public IP",
+          "private": "Private IP",
+          "psc": "Private Service Connect"
+        }
+      },
+      "redshift": {
+        "target": "Redshift",
+        "targets": {
+          "cluster": "Provisioned cluster",
+          "serverless": "Serverless workgroup"
+        },
+        "names": {
+          "cluster": "Cluster identifier",
+          "serverless": "Workgroup"
+        }
+      },
       "explain": {
         "awsSsm": "Credentials come from your AWS CLI profile or SSO sign-in (~/.aws). {brand} stores none unless you enter an access key here.",
         "kubernetes": "kubectl uses your kubeconfig and its sign-in. {brand} reads only names from it.",
         "awsRdsIam": "{brand} gets a token from the AWS CLI for each sign-in. It lasts 15 minutes and is kept in memory only.",
-        "azureEntra": "{brand} signs in with your az login, or with a client secret stored in your system's keychain."
+        "azureEntra": "{brand} signs in with your az login, or with a client secret stored in your system's keychain.",
+        "awsRedshiftIam": "{brand} gets temporary credentials from the AWS CLI for each sign-in, kept in memory only. Redshift names the database user to sign in as.",
+        "gcpCloudSqlIam": "{brand} runs your Cloud SQL Auth Proxy, which reaches the instance and signs in with your Application Default Credentials (gcloud auth application-default login), so {brand} holds no token. The user is the database user Cloud SQL made for your Google identity."
       },
       "tools": {
         "title": "Cloud tools",
@@ -563,7 +589,8 @@
           "aws": "AWS CLI",
           "sessionManagerPlugin": "Session Manager plugin",
           "kubectl": "kubectl",
-          "az": "Azure CLI"
+          "az": "Azure CLI",
+          "cloudSqlProxy": "Cloud SQL Auth Proxy"
         },
         "found": "{name}: {path}, version {version}",
         "foundNoVersion": "{name}: {path}",
@@ -578,7 +605,10 @@
       "validation": {
         "accessKeyId": "An access key ID is 16 or more capital letters and digits",
         "signInUser": "Cloud sign-in needs the database user to sign in as",
-        "oneSecret": "A connection stores one cloud secret: use a profile for the SSM tunnel, or Entra's az login"
+        "oneSecret": "A connection stores one cloud secret: use a profile for the SSM tunnel, or Entra's az login",
+        "instance": "A connection name is project:region:instance, as the instance's Overview page shows it",
+        "clusterId": "A cluster identifier is lowercase letters, digits and hyphens, starting with a letter",
+        "workgroup": "A workgroup name is 3 to 64 lowercase letters, digits and hyphens"
       },
       "problem": {
         "format": "This value isn't valid here",
@@ -589,7 +619,9 @@
       "conflict": {
         "tunnelConflict": "A connection can't use SSH and a cloud tunnel together",
         "authConflict": "Cloud sign-in replaces the password, so the pre-connect command can't output one",
-        "authNeedsTls": "Cloud sign-in sends a token as the password: choose TLS mode Require or stronger (verify the CA and host name for Azure Entra ID)"
+        "authNeedsTls": "Cloud sign-in sends a token as the password: choose TLS mode Require or stronger (verify the CA and host name for Azure Entra ID)",
+        "authTlsByProxy": "The Cloud SQL Auth Proxy encrypts the connection to the instance: choose TLS mode Off for the hop to it on this computer",
+        "proxyTunnel": "Cloud SQL sign-in runs its own tunnel, the Cloud SQL Auth Proxy: it can't go through SSH or another tunnel"
       },
       "reason": {
         "toolMissing": "The cloud tool isn't installed, or {brand} can't find it. Install it, or set its path in Settings → Cloud tools.",

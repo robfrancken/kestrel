@@ -1,13 +1,17 @@
 import {
+  CLOUD_SQL_INSTANCE_PATTERN,
   CloudFailureDataSchema,
+  REDSHIFT_CLUSTER_PATTERN,
+  REDSHIFT_WORKGROUP_PATTERN,
   cloudConflict,
+  type CloudConflictReason,
   type CloudFieldProblem,
   type SuiteError,
 } from '@suite/contracts';
 
 import type { ValidationErrors } from '../composables/validation';
 import type { FormDraft } from '../stores/draft';
-import { sharesAws, type AwsOwner } from './rules';
+import { awsAuth, sharesAws, type AwsOwner } from './rules';
 
 // The cloud sections' inline validation (WP 5.19 PR 7), in the form's terms (composables/validation.ts): errors are
 // locale keys by the draft path the core also names (`tunnel.target`, `auth.clientId`, `user`). The form checks what
@@ -18,7 +22,9 @@ const REQUIRED = 'connections.validation.required';
 const PORT = 'connections.validation.port';
 const ACCESS_KEY_ID = /^[A-Z0-9]{16,128}$/;
 const PROBLEMS: readonly CloudFieldProblem['reason'][] = ['format', 'optionLike', 'engine', 'missing'];
-const CONFLICTS = new Set(['tunnelConflict', 'authConflict', 'authNeedsTls']);
+const CONFLICTS = new Set<string>(['tunnelConflict', 'authConflict', 'authNeedsTls', 'authTlsByProxy']);
+/** The sign-ins that sign in as the connection's user: Redshift names its own (B10). */
+const SIGNS_IN_AS_USER = new Set<string>(['awsRdsIam', 'azureEntra', 'gcpCloudSqlIam']);
 
 /** Errors that follow from another choice, not from typing in the field, so they show before it is touched. */
 export const CLOUD_ERRORS_SHOWN_AT_ONCE: readonly string[] = ['tunnel', 'auth', 'auth.method', 'ssl.mode'];
@@ -26,6 +32,24 @@ export const CLOUD_ERRORS_SHOWN_AT_ONCE: readonly string[] = ['tunnel', 'auth', 
 const blank = (value: string | null | undefined): boolean =>
   value === null || value === undefined || value.trim() === '';
 const validPort = (port: number): boolean => Number.isInteger(port) && port >= 1 && port <= 65535;
+
+/** A cloud conflict's locale key: a tunnel beside Cloud SQL's own proxy (on `auth`) says so. */
+const conflictKey = (reason: CloudConflictReason, field: string): string =>
+  reason === 'tunnelConflict' && field === 'auth'
+    ? 'connections.cloud.conflict.proxyTunnel'
+    : `connections.cloud.conflict.${reason}`;
+
+/** A required field that must match `pattern`, or the `invalid` locale key. */
+function patternError(
+  errors: ValidationErrors,
+  field: string,
+  value: string,
+  pattern: RegExp,
+  invalid: string,
+): void {
+  if (blank(value)) errors[field] = REQUIRED;
+  else if (!pattern.test(value)) errors[field] = invalid;
+}
 
 function accessKeyErrors(
   errors: ValidationErrors,
@@ -53,11 +77,38 @@ export function cloudErrors(draft: FormDraft, keyChosen: Record<AwsOwner, boolea
   }
   if (tunnel && !validPort(tunnel.remotePort)) errors['tunnel.remotePort'] = PORT;
 
-  if (auth?.kind === 'awsRdsIam' || auth?.kind === 'azureEntra') {
-    // The token is minted for the connection's user (and, for AWS, its host).
-    if (blank(draft.user)) errors['user'] = 'connections.cloud.validation.signInUser';
+  // The token is minted, or the proxy signs in, for the connection's user (and, for RDS, its host).
+  if (auth && SIGNS_IN_AS_USER.has(auth.kind) && blank(draft.user))
+    errors['user'] = 'connections.cloud.validation.signInUser';
+  if (auth?.kind === 'gcpCloudSqlIam')
+    patternError(
+      errors,
+      'auth.instance',
+      auth.instance,
+      CLOUD_SQL_INSTANCE_PATTERN,
+      'connections.cloud.validation.instance',
+    );
+  if (auth?.kind === 'awsRedshiftIam') {
+    const { target } = auth;
+    if (target.kind === 'cluster')
+      patternError(
+        errors,
+        'auth.target.clusterId',
+        target.clusterId,
+        REDSHIFT_CLUSTER_PATTERN,
+        'connections.cloud.validation.clusterId',
+      );
+    else
+      patternError(
+        errors,
+        'auth.target.workgroup',
+        target.workgroup,
+        REDSHIFT_WORKGROUP_PATTERN,
+        'connections.cloud.validation.workgroup',
+      );
   }
-  if (auth?.kind === 'awsRdsIam' && !sharesAws(draft)) accessKeyErrors(errors, 'auth', auth, keyChosen.auth);
+  const aws = awsAuth(auth);
+  if (aws && !sharesAws(draft)) accessKeyErrors(errors, 'auth', aws, keyChosen.auth);
   if (auth?.kind === 'azureEntra' && auth.method === 'clientSecret') {
     if (blank(auth.tenantId)) errors['auth.tenantId'] = REQUIRED;
     if (blank(auth.clientId)) errors['auth.clientId'] = REQUIRED;
@@ -67,7 +118,7 @@ export function cloudErrors(draft: FormDraft, keyChosen: Record<AwsOwner, boolea
   }
 
   const conflict = cloudConflict(draft);
-  if (conflict) errors[conflict.field] = `connections.cloud.conflict.${conflict.reason}`;
+  if (conflict) errors[conflict.field] = conflictKey(conflict.reason, conflict.field);
   return errors;
 }
 
@@ -88,7 +139,7 @@ export function cloudFieldErrors(error: SuiteError, prefix = ''): ValidationErro
       errors[prefix === '' ? field : `${prefix}.${field}`] = `connections.cloud.problem.${String(why)}`;
     }
   } else if (typeof reason === 'string' && CONFLICTS.has(reason) && typeof data['field'] === 'string') {
-    errors[data['field']] = `connections.cloud.conflict.${reason}`;
+    errors[data['field']] = conflictKey(reason as CloudConflictReason, data['field']);
   }
   return errors;
 }
@@ -111,6 +162,9 @@ const FIELD_OF_TEST_ID: Readonly<Record<string, string>> = {
   'connections.cloud.signIn.accessKeyId': 'auth.accessKeyId',
   'connections.cloud.entra.tenantId': 'auth.tenantId',
   'connections.cloud.entra.clientId': 'auth.clientId',
+  'connections.cloud.cloudSql.instance': 'auth.instance',
+  'connections.cloud.redshift.clusterId': 'auth.target.clusterId',
+  'connections.cloud.redshift.workgroup': 'auth.target.workgroup',
 };
 
 /** The draft path of the cloud control with this test id, or null (validation.ts's fieldKeyOf, for cloud fields). */

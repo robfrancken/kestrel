@@ -42,7 +42,7 @@ export interface CloudTunnelEvent {
 
 export interface TunnelSpec {
   connectionId: string;
-  provider: 'awsSsm' | 'kubernetes';
+  provider: 'awsSsm' | 'kubernetes' | 'cloudSqlProxy';
   launch: CloudToolLaunch;
   /** The inner port to ask the tool for at each start; null when the tool picks it (kubectl's `:<remotePort>`). */
   innerPort(): Promise<number | null>;

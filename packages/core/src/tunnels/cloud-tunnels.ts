@@ -1,6 +1,6 @@
 import type { Socket } from 'node:net';
 
-import type { TunnelConfig } from '@suite/contracts';
+import type { AuthConfig, TunnelConfig } from '@suite/contracts';
 import type { Target } from '@suite/egress';
 
 import type { HostRule } from '#core/egress/owners';
@@ -8,6 +8,12 @@ import { programApprover } from '#core/programs/approve';
 import type { Logger, MainClient } from '#core/services';
 import type { AppStore } from '#core/store/types';
 import { awsRegion, ssmHosts, ssmPluginWarning, ssmTunnelSpec } from './aws-ssm';
+import {
+  cloudSqlHosts,
+  cloudSqlProxySpec,
+  cloudSqlTunnelOf,
+  type CloudSqlProxyTunnel,
+} from './cloud-sql-proxy';
 import { kubeServer, kubeTunnelSpec } from './kubernetes';
 import {
   startCloudTunnel,
@@ -34,9 +40,18 @@ export interface CloudTunnelsDeps {
   platform?: NodeJS.Platform;
 }
 
+/**
+ * The cloud tunnel a connection runs: its own (a kubeconfig's real path checked, connection-files.ts), or the Cloud SQL
+ * Auth Proxy its sign-in names (B10). Never both: `cloudConflict` refuses that.
+ */
+export const cloudTunnelOf = (config: {
+  tunnel?: TunnelConfig | null;
+  auth?: AuthConfig | null;
+}): TunnelConfig | CloudSqlProxyTunnel | null => config.tunnel ?? cloudSqlTunnelOf(config.auth);
+
 export interface CloudTunnelRequest {
-  /** The connection's tunnel, with a kubeconfig's checked real path (connection-files.ts). */
-  tunnel: TunnelConfig;
+  /** The connection's cloud tunnel (`cloudTunnelOf`). */
+  tunnel: TunnelConfig | CloudSqlProxyTunnel;
   /** The connection's id, or a test's owner for an unsaved draft. */
   connectionId: string;
   /** The asking window, which approves a configured tool; null shows it on the focused one. */
@@ -112,6 +127,14 @@ export function createCloudTunnels(deps: CloudTunnelsDeps): CloudTunnels {
     const tool = (name: Parameters<typeof ensureCloudTool>[0]) =>
       ensureCloudTool(name, { search, approve, phase: 'tunnel' });
     const { tunnel } = request;
+    if (tunnel.kind === 'cloudSqlProxy') {
+      const proxy = await tool('cloudSqlProxy');
+      return {
+        spec: cloudSqlProxySpec(tunnel, { launch: proxy, connectionId: request.connectionId, ...where }),
+        hosts: cloudSqlHosts(),
+        warning: null,
+      };
+    }
     if (tunnel.kind === 'awsSsm') {
       const aws = await tool('aws');
       const plugin = await tool('sessionManagerPlugin');
