@@ -92,3 +92,7 @@ The image runs untrusted, like a fork's branch:
 - It brings its own database, which goes with the container.
 
 The project file's `sites.image` sets the image's `port` (8080 when it names none), `env`, and the `healthPath` the run waits for. Running a newer image of the same pull request replaces the container and its data. **Remove** takes the container and its volumes away.
+
+An image site runs only while its container does. After your computer restarts, or your container runtime does, the site reads as **Stopped** and its address doesn't answer: {brand} never starts the container again by itself. **Run again** plans the same image again, as the first run did, and nothing runs until you press **Run image** and confirm.
+
+The site's logs list **Image run** beside its others: what the runtime said while it pulled and started the image, with passwords in addresses and token-like values hidden.

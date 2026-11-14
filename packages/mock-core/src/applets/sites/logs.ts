@@ -10,7 +10,7 @@ import type { OriginPort } from '@suite/rpc';
 import { APP_LOG } from '@suite/contracts';
 
 import type { MockState } from '#mock-core/runtime/state';
-import { APP_LOG_LINES, BRANCH_RUN_LOG } from './fixtures';
+import { APP_LOG_LINES, BRANCH_RUN_LOG, IMAGE_RUN_LOG } from './fixtures';
 import {
   folderOf,
   isTask,
@@ -48,6 +48,7 @@ function bufferOf(mock: MockState, siteId: string, key: string): LogBuffer {
 export function checkProcess(mock: MockState, siteId: string, key: string): void {
   const record = siteRecord(mock, siteId);
   if (key === BRANCH_RUN_LOG && record.branch !== null) return;
+  if (key === IMAGE_RUN_LOG && record.image) return;
   if (isTask(key) && sitesOf(mock).runtime.get(siteId)?.has(key)) return;
   if (key === APP_LOG && folderOf(mock, record)?.kind === 'laravel') {
     const buffer = bufferOf(mock, siteId, key);

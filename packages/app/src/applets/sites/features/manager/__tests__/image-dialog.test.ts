@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useImageRunStore } from '../stores/image-run';
+import { useManagerUiStore } from '../stores/ui';
 import {
   byTestId,
   click,
@@ -88,5 +89,48 @@ describe('the sites.runImage hand-off', () => {
     expect(textOf('sites.image.step.start')).toContain('Failed');
     expect(textOf('sites.image.detail')).toBe('The start step failed in the mock');
     expect(byTestId('sites.image.showSite')).toBeNull();
+  });
+});
+
+// After the run (the review of #880): a site whose container doesn't run reads as stopped, with Run again, which plans
+// the same image anew and runs nothing before Run image; the run's log is listed beside the site's other logs.
+describe('an image site after its run', () => {
+  /** Runs an image through the dialog, as the user does, and answers its site id. */
+  async function run(reference: string): Promise<string> {
+    await app!.shell.commands.execute('sites.runImage', args(reference));
+    await waitFor('sites.image.plan');
+    await until(() => !inert('sites.image.run'));
+    await click('sites.image.run');
+    await click('projects.confirm.run');
+    await until(() => byTestId('sites.image.outcome') !== null);
+    const siteId = useImageRunStore().run?.siteId ?? '';
+    await click('sites.image.close');
+    return siteId;
+  }
+
+  it('reads as stopped, and Run again plans the same image anew', async () => {
+    app = await mountSites();
+    const siteId = await run('ghcr.io/acme/fail-health');
+    useManagerUiStore().select(siteId);
+    await waitFor('sites.header.runImage');
+    expect(byTestId('sites.header.start')).toBeNull();
+    expect(byTestId('sites.header.stop')).toBeNull();
+    const plans = watchParams(app, 'sites.images.plan');
+    const applied = watchParams(app, 'sites.images.apply');
+    await click('sites.header.runImage');
+    await waitFor('sites.image.plan');
+    expect(plans).toEqual([
+      { projectId: PROJECT_IDS.shop, reference: 'ghcr.io/acme/fail-health', digest: digest('ab') },
+    ]);
+    expect(textOf('sites.image.url')).toMatch(/^http:\/\/pr-128-image\./);
+    expect(applied).toEqual([]);
+  });
+
+  it('lists the run’s log beside the site’s other logs', async () => {
+    app = await mountSites();
+    const siteId = await run('ghcr.io/acme/shop');
+    useManagerUiStore().showLog(siteId, 'image-run');
+    await until(() => byTestId('sites.logs.process.image-run')?.getAttribute('data-state') === 'on');
+    expect(textOf('sites.logs.process.image-run')).toBe('Image run');
   });
 });

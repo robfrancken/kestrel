@@ -12,6 +12,8 @@ import type { OriginPort } from '@suite/rpc';
 import { sha256Hex } from '#mock-core/runtime/hash';
 import { effective, requireApproval } from '#mock-core/runtime/protection';
 import type { MockState } from '#mock-core/runtime/state';
+import { IMAGE_RUN_LOG } from './fixtures';
+import { appendLog } from './logs';
 import {
   approvalContextOf,
   broadcastChanged,
@@ -40,19 +42,31 @@ function imagesOf(mock: MockState) {
   return found;
 }
 
-const slugFor = (request: ImagePlanRequest): string =>
-  request.pullRequest ? `pr-${request.pullRequest.number}-image` : `image-${request.digest.slice(7, 19)}`;
+/** The image site of the same image, for Run again, which names no pull request. */
+const sameImage = (mock: MockState, request: ImagePlanRequest): SiteRecord | undefined =>
+  [...sitesOf(mock).records.values()].find(
+    (record) =>
+      record.projectId === request.projectId &&
+      record.image?.reference === request.reference &&
+      record.image.digest === request.digest,
+  );
+
+const slugFor = (mock: MockState, request: ImagePlanRequest): string =>
+  request.pullRequest
+    ? `pr-${request.pullRequest.number}-image`
+    : (sameImage(mock, request)?.name ?? `image-${request.digest.slice(7, 19)}`);
 
 /** The image site of the same pull request (or digest), if one exists. */
 const existing = (mock: MockState, request: ImagePlanRequest): SiteRecord | undefined =>
   [...sitesOf(mock).records.values()].find(
-    (record) => record.projectId === request.projectId && record.name === slugFor(request) && record.image,
+    (record) =>
+      record.projectId === request.projectId && record.name === slugFor(mock, request) && record.image,
   );
 
 async function build(mock: MockState, request: ImagePlanRequest): Promise<ImagePlan> {
   const main = mainSiteOf(mock, request.projectId);
   if (!main) throw suiteError('NOT_FOUND', 'That Project has no site to run its image beside');
-  const slug = slugFor(request);
+  const slug = slugFor(mock, request);
   const before = existing(mock, request)?.image ?? null;
   const context = approvalContextOf({ ...main, name: slug });
   const rung = effective(mock, context).policy.rungs.execute;
@@ -124,8 +138,11 @@ export async function applyImage(
   };
   let record = existing(mock, request);
   const created = record === undefined;
-  if (record) record.image = image;
-  else {
+  // Run again names no pull request: the site keeps its own. Its old container goes first.
+  if (record) {
+    record.image = { ...image, pullRequest: image.pullRequest ?? record.image?.pullRequest ?? null };
+    record.imageRunning = false;
+  } else {
     const id = mock.id();
     record = {
       id,
@@ -168,6 +185,8 @@ function play(mock: MockState, run: ImageRun, failing: string | null, at: number
     });
   };
   if (step === undefined) {
+    const record = sitesOf(mock).records.get(run.siteId);
+    if (record) record.imageRunning = true;
     broadcastChanged(mock, run.siteId, 'updated');
     return finished('ok');
   }
@@ -182,6 +201,7 @@ function play(mock: MockState, run: ImageRun, failing: string | null, at: number
       const record = sitesOf(mock).records.get(run.siteId);
       if (record?.image) record.image.pulledAt = mock.iso();
     }
+    appendLog(mock, run.siteId, IMAGE_RUN_LOG, [`— ${step} —`, `${step} done`]);
     progress('done');
     play(mock, run, failing, at + 1);
   }, 20);

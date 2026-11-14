@@ -188,7 +188,7 @@ export function siteView(
   const { record } = context;
   // An image site (2.73.0) runs its container, never the folder's processes: its port is the container's.
   const image = record.image ?? null;
-  const processes = image ? {} : processesOf(context);
+  const processes = image ? [] : processesOf(context);
   const runtime: SiteRuntime = image
     ? { state: imageRunning ? 'running' : 'stopped', processes: {} }
     : siteRuntime(processes, runtimeOf, tasks, suspended);

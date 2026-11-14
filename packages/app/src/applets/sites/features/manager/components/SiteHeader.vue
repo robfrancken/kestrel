@@ -28,6 +28,7 @@ import { shareActive } from '../composables/shares';
 import { isActive, primaryAction, stateTone } from '../composables/view';
 import { useParityStore } from '../stores/parity';
 import { useSharesStore } from '../stores/shares';
+import { useImageRunStore } from '../stores/image-run';
 import { useSitesStore } from '../stores/sites';
 import AlsoServedBy from './AlsoServedBy.vue';
 import SharePill from './SharePill.vue';
@@ -66,8 +67,15 @@ const environment = computed(
   () => props.project?.environments.find((env) => env.key === props.site.environmentKey) ?? null,
 );
 const primary = computed(() => primaryAction(props.site));
-const canShare = computed(() => !live.value && state.value === 'running' && props.site.directUrl !== null);
-const canRunBranch = computed(() => props.site.branch === null && props.site.projectId !== null);
+/** An image site (the review of #880) runs its container: Run again plans it anew, as the first run did. */
+const image = computed(() => props.site.image);
+const canShare = computed(
+  () => !live.value && state.value === 'running' && props.site.directUrl !== null && image.value === null,
+);
+const canRunBranch = computed(
+  () => props.site.branch === null && props.site.projectId !== null && image.value === null,
+);
+const runAgain = (): void => useImageRunStore().runAgain(props.site);
 const tinker = computed(() => available(tinkerOf(props.site), (id) => ctx.commands.exists(id)));
 const fromEnv = computed(() =>
   props.site.missing
@@ -131,7 +139,7 @@ const fromEnv = computed(() =>
       </template>
       <template #actions>
         <CommonButton
-          v-if="isActive(state)"
+          v-if="isActive(state) && !image"
           variant="secondary"
           :disabled-reason="state === 'stopping' ? t('sites.header.why.stopping') : undefined"
           data-testid="sites.header.stop"
@@ -145,7 +153,7 @@ const fromEnv = computed(() =>
           <ShortcutHint command-id="sites.openInBrowser" class="ml-1" aria-hidden="true" />
         </CommonButton>
         <CommonButton
-          v-else-if="primary === 'start'"
+          v-else-if="primary === 'start' && !image"
           :disabled-reason="site.missing ? t('sites.header.missing', { path: site.rootPath }) : undefined"
           data-testid="sites.header.start"
           @click="store.start(site.id)"
@@ -154,10 +162,17 @@ const fromEnv = computed(() =>
           <!-- A partial site with no URL shows Start too, but its shortcut stops it. -->
           <ShortcutHint v-if="!isActive(state)" command-id="sites.toggle" class="ml-1" aria-hidden="true" />
         </CommonButton>
+        <CommonButton
+          v-else-if="image && state !== 'running'"
+          data-testid="sites.header.runImage"
+          @click="runAgain"
+        >
+          {{ t('sites.header.runImage') }}
+        </CommonButton>
       </template>
       <template #menu>
         <CommonDropdownMenuItem
-          v-if="state === 'running' || state === 'partial'"
+          v-if="(state === 'running' || state === 'partial') && !image"
           data-testid="sites.header.restart"
           @select="store.restart(site.id)"
         >
@@ -171,7 +186,7 @@ const fromEnv = computed(() =>
           >{{ t('sites.header.share') }}</CommonDropdownMenuItem
         >
         <CommonDropdownMenuItem
-          v-if="compareWith !== null"
+          v-if="compareWith !== null && !image"
           data-testid="sites.header.compare"
           @select="compare"
           >{{ t('sites.header.compare') }}</CommonDropdownMenuItem
@@ -183,18 +198,19 @@ const fromEnv = computed(() =>
           >{{ t('sites.header.runBranch') }}</CommonDropdownMenuItem
         >
         <CommonDropdownMenuItem
-          v-if="tinker"
+          v-if="tinker && !image"
           data-testid="sites.header.tinker"
           @select="runHandoff(tinker)"
           >{{ t('sites.header.tinker') }}</CommonDropdownMenuItem
         >
         <CommonDropdownMenuItem
-          v-if="fromEnv"
+          v-if="fromEnv && !image"
           data-testid="sites.header.connectionFromEnv"
           @select="runHandoff(fromEnv)"
           >{{ t('sites.header.connectionFromEnv') }}</CommonDropdownMenuItem
         >
         <CommonDropdownMenuItem
+          v-if="!image"
           :disabled="site.missing"
           data-testid="sites.header.openFolder"
           @select="ctx.platform.showItemInFolder(site.rootPath)"

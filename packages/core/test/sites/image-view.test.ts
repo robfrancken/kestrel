@@ -56,7 +56,7 @@ describe('an image site’s view', () => {
   it('runs, with its URL, while its container does', () => {
     expect(view(true)).toMatchObject({
       runtime: { state: 'running', processes: {} },
-      processes: {},
+      processes: [],
       url: 'http://pr-42-image.shop.localhost:8180',
       directUrl: 'http://127.0.0.1:47100',
       missing: false,

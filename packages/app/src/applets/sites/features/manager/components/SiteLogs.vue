@@ -14,6 +14,7 @@ import { useI18n } from 'vue-i18n';
 
 import { useShell } from '#app/shell/use-shell';
 import { RUN_LOG } from '../composables/branch';
+import { IMAGE_RUN_LOG } from '../stores/image-run';
 import { atBottom, filterLines, isErrorLine } from '../composables/log-buffer';
 import { useSiteLogsStore } from '../stores/logs';
 import { useManagerUiStore } from '../stores/ui';
@@ -41,6 +42,7 @@ const keys = computed(() => [
     ...Object.keys(props.site.runtime.processes).filter(isTask),
     ...(isTask(ui.logProcess) ? [ui.logProcess] : []),
     ...(props.site.branch === null ? [] : [RUN_LOG]),
+    ...(props.site.image === null ? [] : [IMAGE_RUN_LOG]),
   ]),
 ]);
 const process = computed(() =>
@@ -48,6 +50,7 @@ const process = computed(() =>
 );
 function label(key: string): string {
   if (key === RUN_LOG) return t('sites.logs.runLog');
+  if (key === IMAGE_RUN_LOG) return t('sites.logs.imageRunLog');
   if (key === APP_LOG) return t('sites.logs.appLog');
   return i18n.te(`sites.logs.task.${key}`) ? t(`sites.logs.task.${key}`) : key;
 }
@@ -74,7 +77,7 @@ const why = computed(() => ({
   clear:
     process.value === null
       ? t('sites.logs.why.none')
-      : process.value === RUN_LOG
+      : process.value === RUN_LOG || process.value === IMAGE_RUN_LOG
         ? t('sites.logs.why.runLog')
         : undefined,
   reveal: logPath.value === null ? t('sites.logs.why.noFile') : undefined,

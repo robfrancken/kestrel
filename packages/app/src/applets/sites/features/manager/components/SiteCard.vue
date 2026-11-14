@@ -9,6 +9,7 @@ import { homeAge, useNow } from '#app/shell/components/home/age';
 import { openInBrowser } from '../composables/commands';
 import { today } from '../composables/request-stats';
 import { processNameKey, stateTone } from '../composables/view';
+import { useImageRunStore } from '../stores/image-run';
 import { useSitesStore } from '../stores/sites';
 import type { SiteToday } from '../stores/sites-today';
 import { useManagerUiStore } from '../stores/ui';
@@ -19,6 +20,7 @@ import { useManagerUiStore } from '../stores/ui';
 const props = defineProps<{ site: Site; requests: SiteToday | null }>();
 const { t } = useI18n();
 const store = useSitesStore();
+const imageRun = useImageRunStore();
 const ui = useManagerUiStore();
 const now = useNow();
 
@@ -118,9 +120,9 @@ const stoppedAge = computed(() =>
             size="sm"
             :disabled-reason="site.missing ? t('sites.header.missing', { path: site.rootPath }) : undefined"
             :data-testid="`${id}.action`"
-            @click="store.start(site.id)"
+            @click="site.image ? imageRun.runAgain(site) : store.start(site.id)"
           >
-            <Play aria-hidden="true" />{{ t('sites.header.start') }}
+            <Play aria-hidden="true" />{{ site.image ? t('sites.header.runImage') : t('sites.header.start') }}
           </CommonButton>
         </template>
         <template v-else>
