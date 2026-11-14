@@ -418,6 +418,22 @@ const SPEC_METHODS = [
   'monitor.hardening.list',
   'monitor.certificates.list',
   'monitor.eol.list',
+  // Monitor applet design §4.13 Phase 3 (2.61.0).
+  'monitor.updates.plan',
+  'monitor.updates.apply',
+  'monitor.reboot.plan',
+  'monitor.reboot.apply',
+  'monitor.reboot.cancel',
+  'monitor.reboot.get',
+  'monitor.restart.plan',
+  'monitor.restart.apply',
+  'monitor.watcher.get',
+  'monitor.watcher.plan',
+  'monitor.watcher.remove',
+  'monitor.watcher.apply',
+  'monitor.channels.setWebhook',
+  'monitor.channels.setEmail',
+  'monitor.channels.clear',
   // Capture and snapshot design §8.2 and §16.2 (2.34.0): the shared capture.* and snapshots.* namespaces.
   'capture.requests.list',
   'capture.requests.get',
@@ -498,6 +514,7 @@ const BROADCAST = [
   'monitor.errors.changed',
   'monitor.alert.changed',
   'monitor.scan.changed',
+  'monitor.reboot.changed',
   'capture.requests.added',
   'snapshots.changed',
   'mcp.changed',
@@ -543,7 +560,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(424);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(439);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
@@ -888,6 +905,7 @@ describe('derived catalog types', () => {
       | 'monitor.errors.changed'
       | 'monitor.alert.changed'
       | 'monitor.scan.changed'
+      | 'monitor.reboot.changed'
       | 'capture.requests.added'
       | 'snapshots.changed'
       | 'mcp.changed'

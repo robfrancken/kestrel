@@ -260,6 +260,17 @@ export const MONITOR_REFUSALS = [
   'notRemovable',
   'invalidRange',
   'noProject',
+  // Phase 3 (2.61.0): plans through {applet.deploy}'s engine, which refuses them with these reasons too.
+  'sudoRequired',
+  'noApt',
+  'serverLocked',
+  'noUpdates',
+  'updatesWouldRemove',
+  'unitNotRestartable',
+  'noRebootScheduled',
+  'watcherNeedsAccess',
+  'channelMissing',
+  'sendmailMissing',
 ] as const;
 export type MonitorRefusal = (typeof MONITOR_REFUSALS)[number];
 

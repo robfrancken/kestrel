@@ -76,6 +76,14 @@ export const DEPLOY_SERVER_REASONS = [
   'workflowForeign', // a file {brand} didn't write is at the workflow's path: it is never overwritten
   // Monitor applet design §4.8 (2.60.0): the monitor login.
   'monitorUserExists', // a user named <exe>-monitor is there, and the monitorAccess area didn't make it
+  // Monitor applet design §4.9–§4.10 (2.61.0): upkeep and the watcher.
+  'noUpdates', // nothing pending matches the selection
+  'updatesWouldRemove', // the simulation removes a package (a `Remv` line): never planned
+  'unitNotRestartable', // a unit the server doesn't list as a service, or one needrestart doesn't name
+  'noRebootScheduled', // a cancel with no reboot of {brand}'s waiting
+  'watcherNeedsAccess', // the watcher runs as the monitor login: install monitorAccess first
+  'channelMissing', // a channel is on without its address: set it first (monitor.channels.*)
+  'sendmailMissing', // e-mail is on and the Server has no /usr/sbin/sendmail
 ] as const;
 
 export type DeployServerReason = (typeof DEPLOY_SERVER_REASONS)[number];

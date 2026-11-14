@@ -1,6 +1,7 @@
-// The monitor applet's contracts (monitor applet design §4.13, WP 16.1 and WP 16.9): its methods and events are spread
-// into CORE_METHODS and CORE_EVENTS.
+// The monitor applet's contracts (monitor applet design §4.13, WPs 16.1, 16.9 and 16.17): its methods and events are
+// spread into CORE_METHODS and CORE_EVENTS.
 export * from './alerts';
+export * from './changes';
 export * from './eol';
 export * from './error-groups';
 export * from './events';
@@ -16,3 +17,4 @@ export * from './servers';
 export * from './services';
 export * from './updates';
 export * from './vulns';
+export * from './watcher';

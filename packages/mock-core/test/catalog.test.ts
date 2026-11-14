@@ -65,6 +65,7 @@ const MONITOR_FILES: Record<string, string> = {
   inventory: 'scans.ts',
   feeds: 'vulns.ts',
   certificates: 'hardening.ts',
+  channels: 'watcher.ts',
 };
 
 function monitorFile(method: string): string {
