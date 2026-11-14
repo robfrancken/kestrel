@@ -165,6 +165,15 @@ describe('the finding (step 9)', () => {
     });
   });
 
+  it('without the fixing binaries named (Debian), checks the pending update of the source package', () => {
+    const debian = { ...openssl.matches[0]!, fixedBinaries: [] };
+    const rated = rate('os', [debian], []);
+    const build = (pending: Map<string, string>) =>
+      buildFinding(scanned(OPENSSL), { ...openssl, matches: [debian] }, rated, { pendingBySource: pending });
+    expect(build(new Map([['openssl', '3.0.13-0ubuntu3.2']]))).toMatchObject({ fixRoute: 'applyUpdates' });
+    expect(build(new Map())).toMatchObject({ fixRoute: 'notInArchive', fixOnServer: false });
+  });
+
   it('says Ubuntu Pro only for a +esm fix, and deploy for a dependency the Project already fixed', () => {
     const esm = { ...openssl.matches[0]!, fixedVersion: '3.0.13-0ubuntu3.2+esm1', fixedBinaries: [] };
     expect(

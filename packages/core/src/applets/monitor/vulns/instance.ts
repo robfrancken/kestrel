@@ -64,8 +64,12 @@ export function createVulnsFor(core: CoreServices, monitor: MonitorInternals): V
     const store = monitor.runtime(target.serverId).store;
     const projectId = linkedProject(target.serverId);
     const project = projectId === null ? null : monitor.scans({ projectId });
+    const pending = new Map(store.pendingUpdates().map((update) => [update.name, update.to]));
     return {
-      pending: new Map(store.pendingUpdates().map((update) => [update.name, update.to])),
+      pending,
+      // A distro whose records don't name the fixing binaries (Debian): the binary named as its source package
+      // (openssl, curl, sudo…) stands for it; a fix only another binary ships reads "not in the archive yet".
+      pendingBySource: pending,
       projectVersions: new Map(
         (project ? everyItem(project) : []).map((item) => [
           projectKey(item.package.ecosystem, item.package.name),
