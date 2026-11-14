@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { REVIEW_LIMITS, StepTitleSchema, type ReviewSession } from '@suite/contracts';
-import { Plus } from '@lucide/vue';
+import { Plus, Sparkles } from '@lucide/vue';
 import { CommonButton, CommonCard, CommonInput } from '@suite/ui-kit';
 import { computed, nextTick, shallowRef, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -11,10 +11,12 @@ import { textWhy } from '../composables/why';
 import { useEvidenceStore } from '../stores/evidence';
 import { useFindingsStore } from '../stores/findings';
 import { useSessionStore } from '../stores/session';
+import { useSuggestStore } from '../stores/suggest';
 import { useReviewWindowStore } from '../stores/window';
 import CaptureViewer from './CaptureViewer.vue';
 import EvidenceViewer from './EvidenceViewer.vue';
 import StepRow from './StepRow.vue';
+import SuggestDialog from './SuggestDialog.vue';
 
 // The session's checklist (review design §4.1) in a card: headed by its name, a row per step, and + Add a step. UI
 // design pass (board AirSession): the first step without a result is the next one, whose row shows Pass and Fail. Each
@@ -23,6 +25,7 @@ import StepRow from './StepRow.vue';
 // The pull request's own checkboxes (§3.6) come under their own heading. Phase 3 plan §3.1.1 (PR 10): each row's
 // captures open the capture viewer, and the row that last had the focus is the one the review window captures for.
 // WP 14.14b: a row focused for the first time starts its step's database snapshot, and File a finding… files from it.
+// Phase 3 plan §3.2.4: while AI is on, Suggest steps… beside + Add a step shows what would be sent, then the answer.
 const props = defineProps<{ session: ReviewSession }>();
 const { t } = useI18n();
 const ht = useHostText();
@@ -30,6 +33,7 @@ const sessions = useSessionStore();
 const evidence = useEvidenceStore();
 const windows = useReviewWindowStore();
 const findings = useFindingsStore();
+const suggest = useSuggestStore();
 provideEvidenceImages(
   () => evidence.items,
   (item) => evidence.read(item),
@@ -181,7 +185,19 @@ function onAddKeydown(event: KeyboardEvent): void {
           <Plus class="size-3.5" aria-hidden="true" />
           {{ t('review.step.add') }}
         </CommonButton>
+        <CommonButton
+          v-if="!adding && suggest.available"
+          variant="ghost"
+          size="xs"
+          class="text-text-2"
+          data-testid="review.suggest.open"
+          @click="suggest.ask()"
+        >
+          <Sparkles class="size-3.5" aria-hidden="true" />
+          {{ t('review.suggest.open') }}
+        </CommonButton>
       </div>
+      <SuggestDialog />
     </section>
   </CommonCard>
 </template>

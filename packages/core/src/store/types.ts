@@ -65,6 +65,7 @@ import type {
   Settings,
   ShareKind,
   SiteBranch,
+  SiteImage,
   StepResult,
   SubmitPreview,
   SubmitRecord,
@@ -262,13 +263,26 @@ export interface SiteRecord {
   phpSetting: string;
   processes: Record<string, SiteProcessSetting>;
   branch: SiteBranch | null;
+  /** 2.73.0: an image site's image, and how the core reaches it; absent or null for any other site. */
+  image?: SiteImageRecord | null;
   createdAt: string;
   updatedAt: string;
 }
 
+/**
+ * An image site's image (review Phase 3 plan §3.5): the contract's `SiteImage`, and what the core keeps to reach it,
+ * never shown: its name under the main site (`pr-<n>-image`), that site, its container and its port on 127.0.0.1.
+ */
+export interface SiteImageRecord extends SiteImage {
+  slug: string;
+  mainSiteId: string;
+  container: string;
+  hostPort: number;
+}
+
 export type SiteRecordDraft = Omit<SiteRecord, 'id' | 'createdAt' | 'updatedAt'>;
 export type SiteRecordPatch = Partial<
-  Pick<SiteRecord, 'name' | 'slug' | 'environmentKey' | 'phpSetting' | 'processes' | 'branch'>
+  Pick<SiteRecord, 'name' | 'slug' | 'environmentKey' | 'phpSetting' | 'processes' | 'branch' | 'image'>
 >;
 
 /** Sites Phase 3 plan §3.2.3: the one local CA. The intermediate's key only as ciphertext; the root's is never kept. */
@@ -419,6 +433,8 @@ export interface ReviewStepRow extends Omit<ReviewChecklistStep, 'roles'> {
   retest?: boolean;
   /** Its result at the commit Update started from; cleared once the tester sets the step again. */
   previous?: { sha: string; result: StepResult; note: string } | null;
+  /** Review Phase 3 plan §3.2.4: a tester's step added from an AI suggestion. */
+  suggested?: boolean;
 }
 
 /**

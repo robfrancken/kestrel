@@ -3,7 +3,8 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { ConnectionForm } from './connection-form';
 
 // The database applet's start page (WP 1.11; the list of databases since UI-4a, board NebList): saved connections,
-// grouped by project, and the way into the connection form.
+// grouped by project, and the way into the connection form. With no connection and no group yet it is the first-run
+// page instead (UI-12 item 3, board PatEmpty v2), whose one action, Add a database, opens the same form.
 
 /** A connection row's name, which opens it on a click. */
 const NAME_CELL = '[data-testid^="connections.tree.name."]';
@@ -22,8 +23,12 @@ export class Welcome {
     this.tree = page.getByTestId('connections.tree');
   }
 
+  /** The list's New connection, or the first run's Add a database while there is no connection yet. */
   async newConnection(): Promise<ConnectionForm> {
-    await this.page.getByTestId('connections.welcome.new').click();
+    await this.page
+      .getByTestId('connections.welcome.new')
+      .or(this.page.getByTestId('connections.firstRun.add'))
+      .click();
     const form = new ConnectionForm(this.page);
     await expect(form.body).toBeVisible();
     return form;

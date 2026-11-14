@@ -69,12 +69,13 @@ test('styles the app components: Tailwind scans the app package, so the connecti
   try {
     const page = await app.firstWindow();
     await expectCoreReachable(page);
-    // The app opens on Home: ⌘⌥1 / Ctrl+Alt+1 leaves it for the first applet, whose welcome view adds a connection.
+    // The app opens on Home: ⌘⌥1 / Ctrl+Alt+1 leaves it for the first applet. With no connection yet its welcome view
+    // is the first-run page (UI-12 item 3, board PatEmpty v2), whose Add a database opens the form.
     const home = page.getByTestId('shell.home');
     await expect(home).toBeVisible();
     await page.keyboard.press('ControlOrMeta+Alt+1');
     await expect(home).toHaveCount(0);
-    await page.getByTestId('connections.welcome.new').click();
+    await page.getByTestId('connections.firstRun.add').click();
     const form = page.getByTestId('connections.form');
     await expect(form).toBeVisible();
     // The form is a page (UI-27, board NebAdd), taller than the window, in the welcome view's scrolling area: that area

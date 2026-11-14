@@ -101,6 +101,9 @@ export const quiet = (text: string): string =>
 const prose = (text: string): string => text.replace(/</g, '&lt;').trim();
 
 const stepTitle = (step: ReviewStep): string => {
+  // Phase 3 plan §3.2.4: a suggested title came from AI, from the pull request's own text, so it mentions and links
+  // nothing.
+  if (step.suggested) return `${quiet(inline(step.title))} · *Added by the tester (suggested)*`;
   if (step.addedByTester) return `${inline(step.title)} · *Added by the tester*`;
   const title = quiet(inline(step.title));
   return step.fromPullRequest ? `${title} · *From the pull request*` : title;
