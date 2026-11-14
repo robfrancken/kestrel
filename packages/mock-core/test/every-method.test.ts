@@ -988,6 +988,10 @@ describe('every RPC method', () => {
         await call('review.browser.close', () => seeded.core.review.browser.close({ browserId: window.id }));
         // Phase 3 plan §3.2.4 (2.73.0): what suggesting steps would send; with AI off here, why it can't.
         await call('review.steps.suggest', () => seeded.core.review.steps.suggest({ sessionId: updated.id }));
+        // Plan §3.5 (2.74.0): the image CI built from the tested commit, or why there is none.
+        await call('review.images.forSession', () =>
+          seeded.core.review.images.forSession({ sessionId: updated.id }),
+        );
         // Plan §3.6 (2.65.0): #131's branch site, signed in as a persona, beside the base site.
         await seeded.core.review.sessions.update({
           sessionId: updated.id,

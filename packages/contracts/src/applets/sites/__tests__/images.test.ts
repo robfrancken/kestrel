@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { CORE_EVENTS } from '#contracts/index';
 import { handoffSpec } from '#contracts/handoffs';
 import { ImagePlanRequestSchema, ImagePlanSchema } from '../image-runs';
-import { SiteImageDigestSchema, SiteImageReferenceSchema } from '../images';
+import { SiteImageDigestSchema, SiteImageReferenceSchema } from '#contracts/oci-image';
 import { SITES_METHODS } from '../methods';
 import { SitesProjectSectionSchema } from '../recipe';
 import { SITES_REASONS, SiteSchema } from '../sites';

@@ -39,6 +39,7 @@ import {
   EvidenceExportSchema,
   ReviewEvidenceSchema,
 } from './evidence';
+import { ReviewSessionImageSchema } from './images';
 import { PullPreflightSchema } from './preflight';
 import { POSTED_BODY_MAX, SubmitPreviewSchema, WithdrawPreviewSchema, WithdrawRecordSchema } from './submit';
 import {
@@ -216,6 +217,10 @@ export const REVIEW_METHODS = {
   // ai.complete sends exactly that by its hash. `blocked` says why it can't go (AI off, no provider …). NOT_FOUND for
   // an unknown session; ACCOUNT_REQUIRED as the other reads.
   'review.steps.suggest': method(session, AiContextPreviewSchema, '5.16'),
+  // 2.74.0 (images.ts; review Phase 3 plan §3.5): the image CI built from the session's tested commit, read from its
+  // `preview-image` commit status (a provider call that exists), or why there is none. It runs nothing: Run image
+  // hands the image to sites.runImage, whose plan the user reads.
+  'review.images.forSession': method(session, ReviewSessionImageSchema, '14.19'),
   // Phase 2 plan §3.2: after a retarget, a failure record on the head the tester's Approve was posted on; INVALID_INPUT
   // (data.reason 'nothingToWithdraw') when there is none. Post refuses PREVIEW_REQUIRED as review.submit.post does.
   'review.withdraw.preview': method(session, WithdrawPreviewSchema, '14.9'),
