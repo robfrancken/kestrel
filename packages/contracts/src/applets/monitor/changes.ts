@@ -3,8 +3,8 @@ import { z } from 'zod';
 import { EnvironmentKeySchema } from '#contracts/projects';
 import { ApprovalContextSchema, Sha256HexSchema, type ApprovalContext } from '#contracts/protection';
 import {
-  APT_PACKAGE_PATTERN,
   DeployRungInfoSchema,
+  RPM_PACKAGE_PATTERN,
   SERVER_CHANGE_WARNINGS,
   SERVER_OPERATIONS_MAX,
   ServerChangeWarningSchema,
@@ -33,15 +33,24 @@ export const MONITOR_SERVER_REACHES_MAX = 50;
 /** A Debian version as apt pins it in `<name>=<version>`: dpkg's characters only. */
 export const MONITOR_PINNED_VERSION_PATTERN = /^[A-Za-z0-9][A-Za-z0-9.+~:-]{0,127}$/;
 
+/** 2.70.0: an RPM's `[epoch:]version-release`, as dnf pins it in a NEVRA: rpm's characters only, one `-`. */
+export const MONITOR_RPM_VERSION_PATTERN = /^(?:\d{1,10}:)?[A-Za-z0-9._+~^]{1,64}-[A-Za-z0-9._+~^]{1,64}$/;
+
+/** 2.70.0: an RPM's architecture (`x86_64`, `noarch`). */
+export const MONITOR_RPM_ARCH_PATTERN = /^[A-Za-z0-9_]{1,32}$/;
+
 /**
  * One package an `updates` plan installs, at the exact version its simulation found (an `Inst` line). `from` is null
- * for a dependency that comes in new; `security` is true when the version comes from a security pocket.
+ * for a dependency that comes in new; `security` is true when the version comes from a security pocket. 2.70.0: on
+ * the RHEL family, the versions are RPM's and `arch` is the package's architecture, so the plan pins its NEVRA
+ * (`name-[epoch:]version-release.arch`); absent with apt.
  */
 export interface MonitorPlannedPackage {
   name: string;
   from: string | null;
   to: string;
   security: boolean;
+  arch?: string | null;
 }
 
 /**
@@ -119,14 +128,18 @@ export interface MonitorReboot {
 
 // ── Schemas ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const version = z.string().regex(MONITOR_PINNED_VERSION_PATTERN);
+const version = z.union([
+  z.string().regex(MONITOR_PINNED_VERSION_PATTERN),
+  z.string().regex(MONITOR_RPM_VERSION_PATTERN),
+]);
 const unit = z.string().regex(RESTART_UNIT_PATTERN);
 
 export const MonitorPlannedPackageSchema = z.object({
-  name: z.string().regex(APT_PACKAGE_PATTERN),
+  name: z.string().regex(RPM_PACKAGE_PATTERN),
   from: version.nullable(),
   to: version,
   security: z.boolean(),
+  arch: z.string().regex(MONITOR_RPM_ARCH_PATTERN).nullable().optional(),
 });
 
 export const MonitorChangeDetailSchema = z.discriminatedUnion('area', [

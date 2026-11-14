@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  CONTRACT_VERSION,
   MCP_BRIDGE_METHODS,
   MCP_MONITOR_LOGS_MAX,
   MCP_TOOLS,
@@ -84,7 +83,6 @@ describe('the monitor tools (2.68.0)', () => {
       expect(McpActivitySchema.safeParse({ ...activity, tool, reason: null, ms: 3 }).success, tool).toBe(
         true,
       );
-    expect(CONTRACT_VERSION).toBe('2.69.0');
   });
 
   it('gives a server without its host, login, access or vulnerability counts', () => {

@@ -90,7 +90,8 @@ describe('the ref field’s suggestions', () => {
   });
 
   it("suggests nothing when the Project's branches can't be listed, says nothing of it, and still plans", async () => {
-    app = await mountSites();
+    // Without restarts, the scenario's crash-looping api stops at its first exit, with no notification of its own.
+    app = await mountSites({ settings: { 'sites.autoRestart': false } });
     const toast = vi.spyOn(app.shell.toasts, 'show');
     const plans = watchParams(app, 'sites.branches.plan');
     await app.shell.commands.execute('sites.runBranch', {
