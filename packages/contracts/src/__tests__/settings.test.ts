@@ -115,6 +115,9 @@ describe('settings (spec 02 §11)', () => {
         endOfLife: { enabled: true },
         hardening: { enabled: true },
         rebootFailed: { enabled: true },
+        siteDown: { enabled: true },
+        siteSlow: { enabled: true, p95Ms: 2000, minutes: 15 },
+        diskForecast: { enabled: true, days: 14, warnDays: 7 },
       },
       'monitor.vulnerabilityData': false,
       'monitor.endOfLifeData': false,
@@ -130,11 +133,12 @@ describe('settings (spec 02 §11)', () => {
       'mcp.maxRows': 500,
       'mcp.timeoutSeconds': 30,
       'mcp.writeRowsMax': 1000,
+      'mcp.monitor': false,
       'ai.maxContextTokens': 8000,
       'ai.maxOutputTokens': 2048,
       'plugins.registryUrl': '',
     });
-    expect(SETTING_KEYS).toHaveLength(98);
+    expect(SETTING_KEYS).toHaveLength(99);
   });
 
   it("bounds the monitor applet's settings, fills a rule a saved value lacks, and syncs them all (monitor §4.13)", () => {

@@ -3,12 +3,20 @@ import { z } from 'zod';
 import { refuseForbiddenFileKeys, secretKeyPaths } from '#contracts/projects';
 import { hasControl } from '#contracts/text';
 import { MonitorTimeSchema } from './servers';
+import {
+  MONITOR_SITE_CHECKS_MAX,
+  MonitorSiteNameSchema,
+  MonitorSitePathSchema,
+  MonitorSiteStatusSchema,
+} from './sites';
 import { MonitorIgnoreReasonSchema, MonitorVulnIdSchema } from './vulns';
 
 // Monitor applet design §4.6, §4.8 and MON-24 (WP 16.9, Phase 2): the project file's `monitor` key, which the team
 // commits. Findings ignored for everyone (by vulnerability id, optionally for one package, until a date), the
 // packages that are private (never sent to OSV, whatever their source says), and the ports expected to be public
-// (a `publicPort` finding on one of them is silenced). Data only: nothing in it runs, and no key may look secret.
+// (a `publicPort` finding on one of them is silenced). Server observability (2.64.0) adds `checks`: the paths a site
+// check asks for on each site, and the status each expects instead of any 2xx or 3xx. Data only: nothing in it runs,
+// and no key may look secret.
 
 export const MONITOR_PROJECT_IGNORES_MAX = 200;
 export const MONITOR_PRIVATE_PACKAGES_MAX = 100;
@@ -28,11 +36,19 @@ export interface MonitorProjectIgnore {
   until?: string;
 }
 
+/** A site check the project file sets: a site nginx serves, a path on it, and the status it expects. */
+export interface MonitorProjectCheck {
+  site: string;
+  path: string;
+  expect?: number;
+}
+
 /** The project file's `monitor` key. Keys this version doesn't know are kept. */
 export interface MonitorProjectSection {
   ignore?: MonitorProjectIgnore[];
   privatePackages?: string[];
   expectedPorts?: number[];
+  checks?: MonitorProjectCheck[];
   [key: string]: unknown;
 }
 
@@ -56,6 +72,16 @@ export const MonitorProjectSectionSchema = z
       .optional(),
     privatePackages: z.array(MonitorPackagePatternSchema).max(MONITOR_PRIVATE_PACKAGES_MAX).optional(),
     expectedPorts: z.array(z.number().int().min(1).max(65_535)).max(MONITOR_EXPECTED_PORTS_MAX).optional(),
+    checks: z
+      .array(
+        z.strictObject({
+          site: MonitorSiteNameSchema,
+          path: MonitorSitePathSchema,
+          expect: MonitorSiteStatusSchema.optional(),
+        }),
+      )
+      .max(MONITOR_SITE_CHECKS_MAX)
+      .optional(),
   })
   .superRefine((section, ctx) => {
     refuseForbiddenFileKeys(section, ctx, ['monitor']);

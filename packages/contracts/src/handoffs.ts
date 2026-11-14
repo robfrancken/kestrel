@@ -318,6 +318,20 @@ const ENTRIES: readonly HandoffSpec[] = [
     link: true,
     payload: z.strictObject({}),
   }),
+  // Server observability (2.64.0): a database service the monitor finds on a server opens {applet.database}'s Server
+  // activity on the connection linked to the same Project environment; with none, the new-connection form opens,
+  // empty. Neither runs anything on arrival: the monitor never runs SQL.
+  handoff('database.openServerActivity', {
+    workflows: [],
+    link: true,
+    target: connectionTarget,
+    payload: z.strictObject({}),
+  }),
+  handoff('database.newConnection', {
+    workflows: [],
+    link: true,
+    payload: z.strictObject({}),
+  }),
   // Monitor applet design §4.13 (2.58.0): a watched server's page at a tab, an alert (notifications link here) and an
   // error group. None of them acts on arrival: a check, a snooze or a status change waits for the user.
   handoff('monitor.openServer', {

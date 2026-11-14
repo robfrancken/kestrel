@@ -179,6 +179,11 @@ export interface MonitorDisk {
   sizeBytes: number;
   usedBytes: number;
   inodesPct: number | null;
+  /**
+   * Server observability (2.64.0): about how many days until the mount is full, from a line fitted to its last 7 days
+   * of hourly use, shown when it is 30 or fewer; null when no forecast is good enough. Absent from a core before it.
+   */
+  fullInDays?: number | null;
 }
 
 /** A server's page: the overview's record and the facts behind its Health tab. Process names only, never arguments. */
@@ -210,6 +215,7 @@ export const MonitorServerDetailSchema = MonitoredServerSchema.extend({
         sizeBytes: count,
         usedBytes: count,
         inodesPct: pct,
+        fullInDays: z.number().int().min(0).max(30).nullable().optional(),
       }),
     )
     .max(MONITOR_DISKS_MAX),

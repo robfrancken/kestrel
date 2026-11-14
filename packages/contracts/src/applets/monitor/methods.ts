@@ -72,6 +72,7 @@ import {
 } from './vulns';
 
 import { MonitorChannelSchema, MonitorWatcherSchema } from './watcher';
+import { MONITOR_SITES_MAX, MonitorSiteSchema } from './sites';
 // Monitor applet design §4.13: the methods, Phase 1's (WP 16.1, built in WP 16.5), Phase 2's (WP 16.9, built in WPs
 // 16.10–16.13) and Phase 3's (WP 16.17, built in WPs 16.18–16.20). The core answers UNSUPPORTED until each is built;
 // the mock answers them all. Unwatched or unknown ids are NOT_FOUND; refusals are INVALID_INPUT with a `data.reason`
@@ -330,5 +331,13 @@ export const MONITOR_METHODS = {
     z.object({ serverId, channel: MonitorChannelSchema }),
     VoidResult,
     '16.20',
+  ),
+
+  // ── Server observability (2.64.0): site checks (WP 16.22) ─────────────────────────────────────────────────────────
+  // Each site the server serves, with its check's paths and its last answer; none before discovery found one.
+  'monitor.sites.list': method(
+    byServer,
+    z.object({ sites: z.array(MonitorSiteSchema).max(MONITOR_SITES_MAX) }),
+    '16.22',
   ),
 } as const;
