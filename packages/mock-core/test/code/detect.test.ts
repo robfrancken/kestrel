@@ -36,6 +36,23 @@ describe('code.detect', () => {
     close();
   });
 
+  it('lists the PHP runtimes for the picker, Lerd’s wrapper running code but never serving', async () => {
+    const { core, close } = setup();
+    const { php } = await core.code.runtimes({ refresh: true });
+    expect(
+      php.map(({ binary, wrapper, usable, runsCode }) => ({ binary, wrapper, usable, runsCode })),
+    ).toEqual([
+      { binary: '/opt/homebrew/bin/php', wrapper: null, usable: true, runsCode: true },
+      { binary: '/Users/dev/.local/share/lerd/bin/php', wrapper: 'lerd', usable: false, runsCode: true },
+    ]);
+    await core.settings.set({ key: 'code.phpBinary', value: '/Users/dev/.local/share/lerd/bin/php' });
+    expect((await core.code.detect({})).php).toEqual({
+      binary: '/Users/dev/.local/share/lerd/bin/php',
+      version: '8.4.15',
+    });
+    close();
+  });
+
   it('finds no PHP in the errors scenario', async () => {
     const { core, close } = setup({ scenario: 'errors' });
     expect((await core.code.detect({})).php).toBeNull();

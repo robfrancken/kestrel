@@ -148,6 +148,8 @@ const SPEC_METHODS = [
   'code.run',
   'code.cancel',
   'code.detect',
+  // 2.77.0: the PHP picker's runtimes, Lerd's wrapper among them.
+  'code.runtimes',
   'code.classNames',
   // Query-lens design §7
   'code.apply',
@@ -580,7 +582,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(453);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(454);
   });
 
   it('has exactly the events in the spec, with their routing', () => {

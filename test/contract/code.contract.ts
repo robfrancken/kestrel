@@ -285,6 +285,19 @@ contract('code', ({ test }) => {
     expect(Array.isArray(await core.code.classNames({ projectId: project.id }))).toBe(true);
   });
 
+  // B9 (2.77.0): the PHP picker's list. Every runtime that serves sites runs code too; a wrapper never serves.
+  test(
+    'lists PHP runtimes with whether each runs code',
+    async ({ core }) => {
+      const { php } = await core.code.runtimes({});
+      expect(php.filter((runtime) => runtime.usable).every((runtime) => runtime.runsCode)).toBe(true);
+      expect(php.filter((runtime) => runtime.wrapper !== null).every((runtime) => !runtime.usable)).toBe(
+        true,
+      );
+    },
+    { mockOnly: 'B9' },
+  );
+
   // Query-lens design §5.1: a level, or the run-code design's rollback flag, exactly one of the two.
   test(
     'runs with a level or with the rollback flag',
