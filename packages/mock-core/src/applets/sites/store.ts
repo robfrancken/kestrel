@@ -7,6 +7,7 @@ import {
   type ProjectEnvironment,
   type Site,
   type SiteBranch,
+  type SiteImage,
   type SiteLogLine,
   type SiteProcess,
   type SiteProcessRuntime,
@@ -48,6 +49,8 @@ export interface SiteRecord {
     { enabled: boolean; preferredPort: number | null; run?: string[]; port?: boolean }
   >;
   branch: SiteBranch | null;
+  /** 2.71.0: an image site's image (images.ts); absent for any other site. */
+  image?: SiteImage | null;
 }
 
 export interface LogBuffer {
@@ -380,6 +383,7 @@ export function siteView(mock: MockState, record: SiteRecord): Site {
     runtime,
     recipe: recipeSummary(mock, record),
     share: phase3Of(mock).shares.get(record.id) ?? null,
+    image: record.image ? structuredClone(record.image) : null,
   };
 }
 

@@ -540,6 +540,9 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.DeployCiPlanServerSchema>>().toEqualTypeOf<c.DeployCiPlanServer>();
     expectTypeOf<Out<typeof c.DeployCiPlanJumpSchema>>().toEqualTypeOf<c.DeployCiPlanJump>();
     expectTypeOf<Out<typeof c.DeployCiProviderSchema>>().toEqualTypeOf<c.DeployCiProvider>();
+    expectTypeOf<Out<typeof c.SiteImageSchema>>().toEqualTypeOf<c.SiteImage>();
+    expectTypeOf<Out<typeof c.ImagePlanSchema>>().toEqualTypeOf<c.ImagePlan>();
+    expectTypeOf<Out<typeof c.ImagePlanRequestSchema>>().toEqualTypeOf<c.ImagePlanRequest>();
     expectTypeOf<(typeof c.AUDIT_FINDING_IDS)[number]>().toEqualTypeOf<c.AuditFindingId>();
   });
 

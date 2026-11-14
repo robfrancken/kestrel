@@ -631,6 +631,21 @@ describe('every RPC method', () => {
           response: { kind: 'confirm', confirmed: true },
         });
     });
+    // 2.71.0: an image site, by digest; its apply asks, which the responder above confirms.
+    const imagesDone = new Set<string>();
+    const offImage = core.on('sites.images.finished', (p) => imagesDone.add(p.runId));
+    const image = { projectId: codeProject.id, reference: 'ghcr.io/acme/app' };
+    const imagePlan = await call('sites.images.plan', () =>
+      core.sites.images.plan({ ...image, digest: `sha256:${'a'.repeat(64)}` }),
+    );
+    const imageRun = await call('sites.images.apply', () =>
+      core.sites.images.apply({ planId: imagePlan.planId }),
+    );
+    await until(() => imagesDone.has(imageRun.runId));
+    const nextImage = await core.sites.images.plan({ ...image, digest: `sha256:${'b'.repeat(64)}` });
+    const toCancel = await core.sites.images.apply({ planId: nextImage.planId });
+    await call('sites.images.cancel', () => core.sites.images.cancel({ runId: toCancel.runId }));
+    offImage();
     await call('sites.managed.list', () => core.sites.managed.list({}));
     const installs = new Set<string>();
     const offInstall = core.on('sites.managed.progress', (p) => {

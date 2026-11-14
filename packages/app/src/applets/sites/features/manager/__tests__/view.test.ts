@@ -61,6 +61,7 @@ function site(
     runtime: { state: options.state ?? 'stopped', processes: {} },
     recipe: { state: 'absent', approval: 'notNeeded' },
     share: null,
+    image: null,
   };
 }
 

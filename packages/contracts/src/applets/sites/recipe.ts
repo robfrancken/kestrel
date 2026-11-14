@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { PERSONA_PLACEHOLDER, PERSONAS_MAX, PersonaSchema, type Persona } from '#contracts/personas';
 import { FORBIDDEN_FILE_KEYS, isSecretKeyName, keyPathsNamed } from '#contracts/projects';
 import { BranchDatabaseModeSchema, type BranchDatabaseMode } from './branches';
+import { IMAGE_RUN_ENV_KEYS, SiteImageHealthPathSchema } from './images';
 import {
   isReservedProcessKey,
   MAX_SITE_PROCESSES,
@@ -57,6 +58,9 @@ export interface SitesProjectSection {
     [key: string]: unknown;
   };
   personas?: SitesPersonas;
+  // 2.71.0: how an image site runs this Project's image (images.ts): its HTTP port (default 8080), non-secret env, and
+  // the path its health check reads.
+  image?: { port?: number; env?: Record<string, string>; healthPath?: string; [key: string]: unknown };
   [key: string]: unknown;
 }
 
@@ -152,20 +156,30 @@ export const ComposeServiceSchema = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]
 
 const commands = z.array(SiteCommandSchema).max(MAX_RECIPE_COMMANDS);
 
-const BranchEnvSchema = z
-  .record(
-    z
-      .string()
-      .regex(/^[A-Z_][A-Z0-9_]*$/)
-      .max(128)
-      .refine((key) => !isSecretKeyName(key), 'Secret values never go in the project file')
-      .refine((key) => !BRANCH_RUN_ENV_KEYS.includes(key), 'The branch run sets this key itself'),
-    z
-      .string()
-      .max(4096)
-      .refine((value) => !/[\r\n\0]/.test(value), 'A value is one line'),
-  )
-  .refine((env) => Object.keys(env).length <= MAX_RECIPE_ENV_KEYS, `At most ${MAX_RECIPE_ENV_KEYS} keys`);
+/** Non-secret env for a run, without the keys the run sets itself (`reserved`). */
+const runEnvSchema = (reserved: readonly string[], what: string) =>
+  z
+    .record(
+      z
+        .string()
+        .regex(/^[A-Z_][A-Z0-9_]*$/)
+        .max(128)
+        .refine((key) => !isSecretKeyName(key), 'Secret values never go in the project file')
+        .refine((key) => !reserved.includes(key), `The ${what} sets this key itself`),
+      z
+        .string()
+        .max(4096)
+        .refine((value) => !/[\r\n\0]/.test(value), 'A value is one line'),
+    )
+    .refine((env) => Object.keys(env).length <= MAX_RECIPE_ENV_KEYS, `At most ${MAX_RECIPE_ENV_KEYS} keys`);
+const BranchEnvSchema = runEnvSchema(BRANCH_RUN_ENV_KEYS, 'branch run');
+
+/** 2.71.0: the project file's `sites.image` (images.ts). */
+export const SitesRecipeImageSchema = z.looseObject({
+  port: z.number().int().min(1).max(65_535).optional(),
+  env: runEnvSchema(IMAGE_RUN_ENV_KEYS, 'image run').optional(),
+  healthPath: SiteImageHealthPathSchema.optional(),
+});
 
 export const SitesRecipeProcessSchema = z.looseObject({
   run: SiteCommandSchema,
@@ -215,6 +229,7 @@ export const SitesProjectSectionSchema = z
       .optional(),
     branch: SitesRecipeBranchSchema.optional(),
     personas: SitesPersonasSchema.optional(),
+    image: SitesRecipeImageSchema.optional(),
   })
   .superRefine((section, ctx) => {
     if (encoder.encode(JSON.stringify(section)).length > MAX_RECIPE_SECTION_BYTES)
