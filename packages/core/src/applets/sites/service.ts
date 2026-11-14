@@ -56,6 +56,7 @@ import type { CoreServices } from '#core/services';
 import type { SiteRecord, SiteRecordPatch } from '#core/store/types';
 import { laravelLog } from './app-log';
 import { siteHost } from './branches/names';
+import { IMAGE_RUN_LOG } from './images/service';
 import { imagesOf } from './images/wire';
 import { RUN_LOG } from './branches/steps';
 import { siteChecks } from './checks';
@@ -464,8 +465,8 @@ export function sitesService(core: CoreServices): SitesService {
   );
   /** An image site's container port on 127.0.0.1 (2.73.0), once started; hoisted, as the router reads it. */
   function imagePort(siteId: string): number | null {
-    const image = store.sites.get(siteId)?.image;
-    return image && image.hostPort > 0 ? image.hostPort : null;
+    const record = store.sites.get(siteId);
+    return record?.image ? imagesOf(core).portOf(record) : null;
   }
   /** A site's URL on the router, or null while the router doesn't listen. */
   const routedUrl = (record: SiteRecord): string | null =>
@@ -586,6 +587,7 @@ export function sitesService(core: CoreServices): SitesService {
     },
   });
 
+  // An image site's container is read by its name each time (briefly cached): a reboot shows it stopped.
   const viewOf = async (record: SiteRecord): Promise<Site> =>
     siteView(
       await contextOf(record),
@@ -594,6 +596,7 @@ export function sitesService(core: CoreServices): SitesService {
       tasksOf(record.id),
       shares.shareOf(record.id),
       idle.isSuspended(record.id),
+      record.image ? await imagesOf(core).alive(record) : false,
     );
   // Review Phase 3 plan §3.1.1: `review`'s window opens a branch site where its view says it serves.
   onLifecycle(core, { close: registerSiteUrls(siteUrlResolver({ store, view: viewOf })) });
@@ -776,6 +779,7 @@ export function sitesService(core: CoreServices): SitesService {
     const record = recordOf(siteId);
     if (supervisor.runtime(siteId, key) !== null) return;
     if (log && key === RUN_LOG && record.branch !== null) return;
+    if (log && key === IMAGE_RUN_LOG && record.image) return;
     if (log && key === APP_LOG && (await laravelOf(record))) return;
     if (!(await contextOf(record)).templates.some((template) => template.key === key))
       throw suiteError('NOT_FOUND', `${record.name} has no process ${key}`);

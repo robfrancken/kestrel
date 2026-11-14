@@ -182,14 +182,18 @@ export function siteView(
   tasks: readonly string[] = [],
   share: Site['share'] = null,
   suspended = false,
+  /** An image site's container runs (images/service.ts `alive`): its site runs with no process of its own. */
+  imageRunning = false,
 ): Site {
   const { record } = context;
   // An image site (2.73.0) runs its container, never the folder's processes: its port is the container's.
   const image = record.image ?? null;
   const processes = image ? {} : processesOf(context);
-  const runtime = siteRuntime(processes, runtimeOf, tasks, suspended);
+  const runtime: SiteRuntime = image
+    ? { state: imageRunning ? 'running' : 'stopped', processes: {} }
+    : siteRuntime(processes, runtimeOf, tasks, suspended);
   const port = image
-    ? image.hostPort > 0
+    ? imageRunning && image.hostPort > 0
       ? image.hostPort
       : null
     : servedPort((key) => runtime.processes[key]);

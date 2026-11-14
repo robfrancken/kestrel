@@ -1,7 +1,13 @@
 import { brand } from '@suite/brand';
 import { describe, expect, it } from 'vitest';
 
-import { containerName, pullArgs, removeArgs, runArgs } from '#core/applets/sites/images/container';
+import {
+  containerName,
+  inspectArgs,
+  pullArgs,
+  removeArgs,
+  runArgs,
+} from '#core/applets/sites/images/container';
 
 // Image sites (2.73.0; review Phase 3 plan §3.5): the container runtime's argv, built from checked values, never a
 // shell. Pulled by digest only; published on 127.0.0.1 only; the bridge network, never the host's; no mount, no
@@ -59,5 +65,17 @@ describe('the image container’s argv', () => {
   it('removes the container and its volumes', () => {
     expect(removeArgs(run.name)).toEqual(['rm', '--force', '--volumes', `${exe}-image-site_1`]);
     expect(() => removeArgs('-rf')).toThrow();
+  });
+});
+
+describe('the container’s state', () => {
+  it('is read by its checked name, and only whether it runs', () => {
+    expect(inspectArgs(run.name)).toEqual([
+      'inspect',
+      '--format',
+      '{{.State.Running}}',
+      `${exe}-image-site_1`,
+    ]);
+    expect(() => inspectArgs('--all')).toThrow();
   });
 });

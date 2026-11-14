@@ -4,7 +4,8 @@ import { SiteImageDigestSchema, SiteImageReferenceSchema } from '@suite/contract
 // An image site's container (2.73.0; review Phase 3 plan §3.5), as argv for the user's container runtime (Docker or
 // Podman take the same), built from checked values and never a shell: the image pulled by its digest only; run
 // detached on the bridge network, its port published on 127.0.0.1 only, with no mount, no privilege gain, no restart
-// and only the plan's env; removed with its anonymous volumes, where the image keeps its own database.
+// and only the plan's env; removed with its anonymous volumes, where the image keeps its own database; and asked
+// whether it runs, by its name, when the site is read.
 
 const exe = brand.executableName;
 const ENV_KEY = /^[A-Z_][A-Z0-9_]*$/;
@@ -78,3 +79,11 @@ export function runArgs(run: ImageRun): string[] {
 }
 
 export const removeArgs = (name: string): string[] => ['rm', '--force', '--volumes', checkName(name)];
+
+/** Whether the container runs (`true` or `false`): Docker and Podman read the same Go template. */
+export const inspectArgs = (name: string): string[] => [
+  'inspect',
+  '--format',
+  '{{.State.Running}}',
+  checkName(name),
+];
