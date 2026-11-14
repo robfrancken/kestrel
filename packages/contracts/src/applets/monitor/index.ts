@@ -15,6 +15,7 @@ export * from './scans';
 export * from './security';
 export * from './servers';
 export * from './services';
+export * from './sites';
 export * from './updates';
 export * from './vulns';
 export * from './watcher';

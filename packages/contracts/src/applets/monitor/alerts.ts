@@ -8,7 +8,7 @@ import { MonitorIdSchema, MonitorNameSchema, MonitorTimeSchema } from './servers
 
 /**
  * Phase 1's rules, then Phase 2's (2.59.0): `vulnerability`, `certificate`, `endOfLife` and `hardening`; then Phase 3's
- * (2.61.0): `rebootFailed`.
+ * (2.61.0): `rebootFailed`; then server observability's (2.63.0): `siteDown`, `siteSlow` and `diskForecast`.
  */
 export const MONITOR_RULE_IDS = [
   'securityUpdates',
@@ -26,6 +26,9 @@ export const MONITOR_RULE_IDS = [
   'endOfLife',
   'hardening',
   'rebootFailed',
+  'siteDown',
+  'siteSlow',
+  'diskForecast',
 ] as const;
 export type MonitorRuleId = (typeof MONITOR_RULE_IDS)[number];
 export const MonitorRuleIdSchema = z.enum(MONITOR_RULE_IDS);
@@ -46,6 +49,9 @@ export const MONITOR_SWITCHABLE_RULES = [
   'endOfLife',
   'hardening',
   'rebootFailed',
+  'siteDown',
+  'siteSlow',
+  'diskForecast',
 ] as const satisfies readonly Exclude<MonitorRuleId, 'hostKeyChanged'>[];
 
 export const MONITOR_SEVERITIES = ['critical', 'high', 'medium', 'low', 'info'] as const;
@@ -82,6 +88,14 @@ export interface MonitorRules {
   hardening: { enabled: boolean };
   /** Phase 3 (2.61.0): a reboot the app started didn't come back, or came back with another kernel or a service down. */
   rebootFailed: { enabled: boolean };
+  /**
+   * Server observability (2.63.0): a site the server serves answers outside 2xx and 3xx, or not its expected status,
+   * in 2 checks in a row (high); a site's p95 response time over `minutes` is over `p95Ms` (info); a mount's disk is
+   * on course to be full within `days` (info), within `warnDays` (medium).
+   */
+  siteDown: { enabled: boolean };
+  siteSlow: { enabled: boolean; p95Ms: number; minutes: number };
+  diskForecast: { enabled: boolean; days: number; warnDays: number };
 }
 
 const days = z.number().int().min(1).max(365);
@@ -131,6 +145,25 @@ export const MonitorRulesSchema = z.strictObject({
   endOfLife: z.strictObject({ enabled }).default(() => ({ enabled: true })),
   hardening: z.strictObject({ enabled }).default(() => ({ enabled: true })),
   rebootFailed: z.strictObject({ enabled }).default(() => ({ enabled: true })),
+  siteDown: z.strictObject({ enabled }).default(() => ({ enabled: true })),
+  siteSlow: z
+    .strictObject({
+      enabled,
+      p95Ms: z.number().int().min(100).max(60_000),
+      minutes: z.number().int().min(5).max(240),
+    })
+    .default(() => ({ enabled: true, p95Ms: 2000, minutes: 15 })),
+  diskForecast: z
+    .strictObject({
+      enabled,
+      days: z.number().int().min(1).max(30),
+      warnDays: z.number().int().min(1).max(30),
+    })
+    .refine((rule) => rule.warnDays <= rule.days, {
+      message: 'The warning comes at or after the first notice',
+      path: ['warnDays'],
+    })
+    .default(() => ({ enabled: true, days: 14, warnDays: 7 })),
 });
 
 /** Every rule at its default. Returns a fresh object each call. */

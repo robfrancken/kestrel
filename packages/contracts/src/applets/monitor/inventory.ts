@@ -9,10 +9,11 @@ import { MonitorIdSchema, MonitorNameSchema, MonitorTimeSchema } from './servers
 
 /**
  * An OSV ecosystem, exactly as OSV names it: a fixed set, so nothing else (a host, a path) can pass as one.
- * `Ubuntu:Pro:<version>:LTS` holds a `+esm` version.
+ * `Ubuntu:Pro:<version>:LTS` holds a `+esm` version. `Red Hat:<CPE>` (2.63.0) is the product stream from os-release's
+ * CPE_NAME after `cpe:/o:redhat:`, as OSV writes it: `Red Hat:enterprise_linux:9::baseos`.
  */
 export const MONITOR_ECOSYSTEM_PATTERN =
-  /^(?:Debian:\d{1,3}|Ubuntu:(?:Pro:)?\d{2}\.\d{2}(?::LTS)?|AlmaLinux:\d{1,3}|Rocky Linux:\d{1,3}|Packagist|npm|PyPI|RubyGems|Go|crates\.io)$/;
+  /^(?:Debian:\d{1,3}|Ubuntu:(?:Pro:)?\d{2}\.\d{2}(?::LTS)?|AlmaLinux:\d{1,3}|Rocky Linux:\d{1,3}|Red Hat:[a-z][a-z0-9_]{0,39}:\d{1,2}(?:\.\d{1,2})?(?:::[a-z][a-z0-9_]{0,39})?|Packagist|npm|PyPI|RubyGems|Go|crates\.io)$/;
 export const MonitorEcosystemSchema = z.string().max(64).regex(MONITOR_ECOSYSTEM_PATTERN);
 
 /** A package as OSV takes it; the name is the ecosystem's own (`laravel/framework`, `@acme/ui`, `openssl`). */

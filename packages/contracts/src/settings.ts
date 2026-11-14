@@ -195,6 +195,10 @@ export const SettingsSchema = z.object({
   'mcp.timeoutSeconds': int(1, 300).default(30),
   // #448 (2.42.0): the most rows one agent write may change; past it the write is rolled back (MCP_REASONS tooManyRows).
   'mcp.writeRowsMax': int(1, 100_000).default(1000),
+  // Server observability (2.63.0): whether the suite MCP server's read-only monitor tools (servers, alerts, error
+  // groups, log search, all of it redacted as the app shows it) answer on this computer. Off until turned on here:
+  // never synced or imported (NON_PORTABLE_SETTINGS).
+  'mcp.monitor': z.boolean().default(false),
   // WP 5.16 plan Q16 (2.42.0): the context's estimated tokens (UTF-8 bytes ÷ 3) and the answer's max_tokens. The AI
   // switch, the providers, their keys and each connection's access are held by the core, never here.
   'ai.maxContextTokens': int(1000, 200_000).default(8000),
@@ -245,6 +249,8 @@ export const NON_PORTABLE_SETTINGS: readonly SettingKey[] = [
   'monitor.vulnerabilityData',
   'monitor.endOfLifeData',
   'monitor.vulns.source',
+  // Server observability (2.63.0): each computer lets an agent read its monitor data, or not.
+  'mcp.monitor',
 ];
 
 /**

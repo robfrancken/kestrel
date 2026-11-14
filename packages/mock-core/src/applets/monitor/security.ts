@@ -12,6 +12,7 @@ import {
   type MonitorLocation,
   type MonitorPrivilege,
   type MonitorScanTarget,
+  type MonitorSite,
   type MonitorVulnCounts,
   type MonitorVulnDetail,
   type MonitorVulnFinding,
@@ -37,6 +38,7 @@ import { monitorStore, type Watched } from './store';
 // end-of-life data off, what is installed and where it came from, and no dates.
 
 const DAY = 86_400_000;
+const MINUTE = 60_000;
 const HOUR = 3_600_000;
 
 /** What a scan reads: a watched server, or a Project's lockfiles and runtimes. */
@@ -224,6 +226,46 @@ export function certificatesOf(mock: MockState, watched: Watched): MonitorCertif
       renewal: { timer: 'certbot', lastRunAt: iso(now - 9 * HOUR), ok: def.expiresInDays > 7 },
     })),
   };
+}
+
+/**
+ * The sites each server's nginx serves (2.63.0; WP 16.22), as their checks last answered: `/` on each certificate's
+ * name, and on web-1 the shop Project's `/health`, which expects 204 and gets 503; staging-1's is slow.
+ */
+export function sitesOf(mock: MockState, watched: Watched): MonitorSite[] {
+  if (!watched.read) return [];
+  const checkedAt = iso(mock.now().getTime() - MINUTE);
+  const site = (name: string, change: Partial<MonitorSite> = {}): MonitorSite => ({
+    name,
+    path: '/',
+    tls: true,
+    port: 443,
+    expect: null,
+    status: 200,
+    ms: 85,
+    p95Ms: 140,
+    state: 'up',
+    checkedAt,
+    projectId: null,
+    ...change,
+  });
+  const key = watched.machine.key;
+  return SECURITY[key].certificates.flatMap(({ serverName }) => [
+    key === 'staging-1' ? site(serverName, { ms: 2600, p95Ms: 2900, state: 'slow' }) : site(serverName),
+    ...(key === 'web-1'
+      ? [
+          site(serverName, {
+            path: '/health',
+            expect: 204,
+            status: 503,
+            ms: 40,
+            p95Ms: 60,
+            state: 'down',
+            projectId: PROJECT_IDS.shop,
+          }),
+        ]
+      : []),
+  ]);
 }
 
 /** The OS release and runtimes, or a Project's; with end-of-life data off, what is installed and where it came from. */
