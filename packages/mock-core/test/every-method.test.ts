@@ -1189,6 +1189,146 @@ describe('every RPC method', () => {
       offApprove();
     }
 
+    // monitor.* (monitor applet design §4.13; contracts 2.58.0–2.64.0): the monitor scenario's watched web-1, its root
+    // record, staging-1 and db-1. Each change set is approved by answering its confirm, typed ones with their text.
+    {
+      const seeded = setup({ scenario: 'monitor' });
+      const m = seeded.core.monitor;
+      const offConfirm = seeded.core.on('prompt.request', (prompt) => {
+        if (prompt.kind === 'confirm')
+          void seeded.core.prompts.respond({
+            promptId: prompt.promptId,
+            response: {
+              kind: 'confirm',
+              confirmed: true,
+              ...(prompt.typed ? { typedText: prompt.typed.expected } : {}),
+            },
+          });
+      });
+      try {
+        const { watched, available } = await call('monitor.servers.list', () => m.servers.list({}));
+        const named = (name: string) => watched.find((server) => server.name === name)!.serverId;
+        const web1 = named('web-1');
+        const staging = named('staging-1');
+        const db1 = named('db-1');
+        const root = available.find((server) => server.name === 'web-1 (root)')!.serverId;
+        const serverId = web1;
+        await call('monitor.servers.get', () => m.servers.get({ serverId }));
+        await call('monitor.servers.focus', () => m.servers.focus({ serverId }));
+        await call('monitor.servers.unfocus', () => m.servers.unfocus({ serverId }));
+        await call('monitor.servers.check', () => m.servers.check({ serverId, checks: ['cycle'] }));
+        await call('monitor.servers.setLogin', () => m.servers.setLogin({ serverId, loginServerId: root }));
+        await call('monitor.health.series', () =>
+          m.health.series({
+            serverId,
+            metrics: ['cpu.busy'],
+            from: new Date(Date.now() - 3_600_000).toISOString(),
+            to: new Date().toISOString(),
+            maxPoints: 60,
+          }),
+        );
+        await call('monitor.services.list', () => m.services.list({ serverId }));
+        await call('monitor.services.pin', () =>
+          m.services.pin({ serverId, unit: 'nginx.service', pinned: true }),
+        );
+        await call('monitor.sites.list', () => m.sites.list({ serverId }));
+        await call('monitor.logs.sources', () => m.logs.sources({ serverId }));
+        await call('monitor.logs.search', () => m.logs.search({ serverId, filter: {}, limit: 20 }));
+        const added = await call('monitor.logs.addSource', () =>
+          m.logs.addSource({
+            serverId,
+            path: '/home/deploy/shop/shared/storage/logs/import.log',
+            kind: 'laravel',
+          }),
+        );
+        await call('monitor.logs.setSource', () =>
+          m.logs.setSource({ serverId, sourceId: added.id, enabled: false }),
+        );
+        await call('monitor.logs.removeSource', () => m.logs.removeSource({ serverId, sourceId: added.id }));
+        await call('monitor.logs.live', () => m.logs.live({ serverId, on: true }));
+        const { groups } = await call('monitor.errors.list', () => m.errors.list({ serverId }));
+        const groupId = groups[0]!.groupId;
+        await call('monitor.errors.get', () => m.errors.get({ groupId }));
+        await call('monitor.errors.setStatus', () => m.errors.setStatus({ groupId, status: 'resolved' }));
+        const { alerts } = await call('monitor.alerts.list', () => m.alerts.list({}));
+        await call('monitor.alerts.snooze', () =>
+          m.alerts.snooze({
+            alertId: alerts[0]!.alertId,
+            until: new Date(Date.now() + 3_600_000).toISOString(),
+          }),
+        );
+        await call('monitor.rules.setForServer', () =>
+          m.rules.setForServer({ serverId, ruleId: 'disk', enabled: false }),
+        );
+        await call('monitor.updates.get', () => m.updates.get({ serverId }));
+        const updates = await call('monitor.updates.plan', () =>
+          m.updates.plan({ serverId, packages: 'security' }),
+        );
+        await call('monitor.updates.apply', () =>
+          m.updates.apply({ planId: updates.planId, hash: updates.hash }),
+        );
+        await call('monitor.reboot.get', () => m.reboot.get({ serverId }));
+        const reboot = await call('monitor.reboot.plan', () => m.reboot.plan({ serverId }));
+        await call('monitor.reboot.apply', () =>
+          m.reboot.apply({ planId: reboot.planId, hash: reboot.hash }),
+        );
+        await call('monitor.reboot.cancel', () => m.reboot.cancel({ serverId }));
+        const restart = await call('monitor.restart.plan', () =>
+          m.restart.plan({ serverId, units: ['nginx.service'] }),
+        );
+        await call('monitor.restart.apply', () =>
+          m.restart.apply({ planId: restart.planId, hash: restart.hash }),
+        );
+        // Phase 2: the data feeds, a scan, the inventory and its findings, end of life, hardening and certificates.
+        await seeded.core.settings.set({ key: 'monitor.vulnerabilityData', value: true });
+        await call('monitor.feeds.status', () => m.feeds.status({}));
+        await call('monitor.feeds.refresh', () => m.feeds.refresh({ feed: 'osv' }));
+        const { scanId } = await call('monitor.scans.run', () => m.scans.run({ serverId }));
+        await call('monitor.scans.get', () => m.scans.get({ scanId }));
+        await call('monitor.scans.list', () => m.scans.list({ serverId }));
+        await call('monitor.inventory.list', () => m.inventory.list({ serverId }));
+        const { findings } = await call('monitor.vulns.list', () => m.vulns.list({ serverId }));
+        const findingId = findings[0]!.findingId;
+        await call('monitor.vulns.get', () => m.vulns.get({ findingId }));
+        await call('monitor.vulns.ignore', () =>
+          m.vulns.ignore({ findingId, reason: 'Not reachable', team: false }),
+        );
+        await call('monitor.vulns.unignore', () => m.vulns.unignore({ findingId }));
+        await call('monitor.eol.list', () => m.eol.list({ serverId }));
+        await call('monitor.hardening.list', () => m.hardening.list({ serverId }));
+        await call('monitor.certificates.list', () => m.certificates.list({ serverId: staging }));
+        // Phase 3: the watcher and its channels, taken write-only.
+        await call('monitor.watcher.get', () => m.watcher.get({ serverId }));
+        await call('monitor.channels.setWebhook', () =>
+          m.channels.setWebhook({
+            serverId,
+            format: 'slack',
+            secret: 'https://hooks.slack.com/services/T0/B0/x',
+          }),
+        );
+        await call('monitor.channels.setEmail', () =>
+          m.channels.setEmail({ serverId, secret: 'ops@example.com' }),
+        );
+        const watcher = await call('monitor.watcher.plan', () =>
+          m.watcher.plan({ serverId, channels: { webhook: true, email: false } }),
+        );
+        await call('monitor.watcher.apply', () =>
+          m.watcher.apply({ planId: watcher.planId, hash: watcher.hash }),
+        );
+        await call('monitor.watcher.remove', () => m.watcher.remove({ serverId }));
+        await call('monitor.channels.clear', () => m.channels.clear({ serverId, channel: 'email' }));
+        await call('monitor.servers.mute', () => m.servers.mute({ serverId, until: 'forever' }));
+        await call('monitor.servers.unwatch', () =>
+          m.servers.unwatch({ serverId: staging, deleteData: false }),
+        );
+        await call('monitor.servers.watch', () => m.servers.watch({ serverId: staging }));
+        await call('monitor.servers.deleteData', () => m.servers.deleteData({ serverId: db1 }));
+      } finally {
+        offConfirm();
+        seeded.close();
+      }
+    }
+
     expect([...called].sort()).toEqual((Object.keys(CORE_METHODS) as CoreMethodName[]).sort());
   }, 20_000);
 });

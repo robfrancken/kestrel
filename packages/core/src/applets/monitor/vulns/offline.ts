@@ -41,6 +41,7 @@ const DUMP_FILES: Readonly<Record<string, string>> = {
   Ubuntu: 'ubuntu',
   AlmaLinux: 'almalinux',
   'Rocky Linux': 'rocky-linux',
+  'Red Hat': 'red-hat',
   Packagist: 'packagist',
   npm: 'npm',
   PyPI: 'pypi',
