@@ -15,6 +15,8 @@ import {
 import type { OriginPort } from '@suite/rpc';
 
 import { addedSource } from './checks';
+import { decodeCursor, encodeCursor, isRecord } from './cursor';
+import { placeKey } from './vulns/findings';
 import type { MonitorInternals } from './service';
 import { parseMonitorGroupId, parseMonitorScanId, timeMs, type StoredLogSource } from './store';
 import { certificatesView, eolView, hardeningView, serverDetail, updatesView } from './views';
@@ -37,19 +39,6 @@ const refuse = (reason: MonitorRefusal, message: string, serverId?: string): nev
   });
 };
 
-const encode = (value: unknown): string => Buffer.from(JSON.stringify(value)).toString('base64url');
-function decode<T>(cursor: string | undefined, check: (value: unknown) => value is T): T | undefined {
-  if (cursor === undefined) return undefined;
-  try {
-    const value = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as unknown;
-    if (check(value)) return value;
-  } catch {
-    // falls through
-  }
-  return refuse('invalidRange', 'Not a cursor from this list');
-}
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null;
 const isLogCursor = (v: unknown): v is { at: number; id: number } =>
   isRecord(v) && typeof v['at'] === 'number' && typeof v['id'] === 'number';
 const isErrorCursor = (v: unknown): v is { value: number; groupId: string } =>
@@ -241,12 +230,12 @@ export function monitorApi(m: MonitorInternals) {
       cursor,
       limit,
     }: Params<'monitor.logs.search'>): Result<'monitor.logs.search'> {
-      const before = decode(cursor, isLogCursor);
+      const before = decodeCursor(cursor, isLogCursor);
       const page = m.runtime(serverId).store.search(filter, limit ?? LOG_PAGE, before);
       const last = page.entries.at(-1);
       return {
         entries: page.entries,
-        nextCursor: page.more && last ? encode({ at: Date.parse(last.at), id: Number(last.id) }) : null,
+        nextCursor: page.more && last ? encodeCursor({ at: Date.parse(last.at), id: Number(last.id) }) : null,
       };
     },
     live({ serverId, on }: Params<'monitor.logs.live'>, origin: OriginPort): void {
@@ -258,7 +247,7 @@ export function monitorApi(m: MonitorInternals) {
       sort = 'lastSeen',
       cursor,
     }: Params<'monitor.errors.list'>): Result<'monitor.errors.list'> {
-      const before = decode(cursor, isErrorCursor);
+      const before = decodeCursor(cursor, isErrorCursor);
       const runtimes = serverId === undefined ? [...m.watched.values()] : [m.runtime(serverId)];
       let more = false;
       const groups = runtimes.flatMap((rt) => {
@@ -272,7 +261,8 @@ export function monitorApi(m: MonitorInternals) {
       more ||= groups.length > ERROR_PAGE;
       return {
         groups: page,
-        nextCursor: more && last ? encode({ value: sortValue(last, sort), groupId: last.groupId }) : null,
+        nextCursor:
+          more && last ? encodeCursor({ value: sortValue(last, sort), groupId: last.groupId }) : null,
       };
     },
     errorGroup({ groupId }: Params<'monitor.errors.get'>): Result<'monitor.errors.get'> {
@@ -311,12 +301,13 @@ export function monitorApi(m: MonitorInternals) {
     },
     alerts({ serverId, state, cursor }: Params<'monitor.alerts.list'>): Result<'monitor.alerts.list'> {
       if (serverId !== undefined) m.runtime(serverId);
-      const before = decode(cursor, isAlertCursor);
+      const before = decodeCursor(cursor, isAlertCursor);
       const page = store.monitorAlerts.list({ serverId, state, limit: ALERT_PAGE, before });
       const last = page.alerts.at(-1);
       return {
         alerts: page.alerts.map((alert) => m.alertView(alert)),
-        nextCursor: page.more && last ? encode({ openedAt: last.openedAt, alertId: last.alertId }) : null,
+        nextCursor:
+          page.more && last ? encodeCursor({ openedAt: last.openedAt, alertId: last.alertId }) : null,
       };
     },
     snooze({ alertId, until }: Params<'monitor.alerts.snooze'>): void {
@@ -341,15 +332,15 @@ export function monitorApi(m: MonitorInternals) {
     scans(target: Params<'monitor.scans.list'>): Result<'monitor.scans.list'> {
       return { scans: m.scans(target)?.scans() ?? [] };
     },
-    inventory({
+    async inventory({
       scope,
       query,
       check,
       cursor,
       ...target
-    }: Params<'monitor.inventory.list'>): Result<'monitor.inventory.list'> {
+    }: Params<'monitor.inventory.list'>): Promise<Result<'monitor.inventory.list'>> {
       const scans = m.scans(target);
-      const after = decode(cursor, isInventoryCursor);
+      const after = decodeCursor(cursor, isInventoryCursor);
       const page = scans?.inventory({
         scope,
         query,
@@ -357,7 +348,16 @@ export function monitorApi(m: MonitorInternals) {
         after: after?.id,
         limit: MONITOR_INVENTORY_PAGE_MAX,
       }) ?? { items: [], after: null };
-      return { items: page.items, nextCursor: page.after === null ? null : encode({ id: page.after }) };
+      // Each package's open findings (WP 16.11), ignored ones left out.
+      const findings =
+        page.items.length === 0 ? new Map<string, number>() : await m.deps.vulns.findingsByPackage(target);
+      return {
+        items: page.items.map((item) => ({
+          ...item,
+          findings: findings.get(placeKey(item.package, item.location)) ?? 0,
+        })),
+        nextCursor: page.after === null ? null : encodeCursor({ id: page.after }),
+      };
     },
   };
 }
