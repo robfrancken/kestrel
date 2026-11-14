@@ -1,6 +1,6 @@
 # Kestrel roadmap
 
-Kestrel is a free, open-source suite of desktop developer tools for macOS, Windows and Linux. It is five applets in one app, **Nebula**, **Comet**, **Outpost**, **Airlock** and **Orbit**, that work together through **Projects**: a Project ties a code folder to its environments, databases and servers, so every applet knows what it's working on and how careful to be.
+Kestrel is a free, open-source suite of desktop developer tools for macOS, Windows and Linux. It is six applets in one app, **Nebula**, **Comet**, **Outpost**, **Airlock**, **Orbit** and **Pulsar**, that work together through **Projects**: a Project ties a code folder to its environments, databases and servers, so every applet knows what it's working on and how careful to be.
 
 This file lays out the plan for the suite and for each applet, and says where each part stands. Read it top to bottom: first what every applet shares, then the applets in the order they ship, then what a release still needs. It lists features, not dates, and it isn't a promise: the order can change as people use Kestrel and tell us what they need.
 
@@ -233,6 +233,36 @@ Servers and deploys in the spirit of Laravel Forge, from the desktop and over SS
 - **Branch previews** on your own server.
 - **A three-way drift diff,** with adopting a server's change into the repository.
 - **Cost views, monitoring and alerting,** and an interactive terminal.
+
+## Pulsar: Health & security
+
+Your servers' health, services, logs and errors, and their pending security updates, from the desktop and over SSH only: no agent on the server, no account and no hosted service.
+
+### Phase 1: Watch a server: In progress
+
+- **Watch a saved Server** over SSH, installing nothing, with what the login can't read named and the exact command that fixes it. [Guide](docs/site/monitor/watching.md)
+- **Health:** CPU, memory, disk and load, with charts over an hour to a month and gaps shown as gaps. [Guide](docs/site/monitor/health.md)
+- **Services:** systemd units, Supervisor programs, containers and timers, with the ones that are down. [Guide](docs/site/monitor/services.md)
+- **Logs** from every service, read incrementally, redacted before they're stored, searchable and live. [Guide](docs/site/monitor/logs.md)
+- **Errors** grouped by what makes them the same, resolved, ignored or regressed. [Guide](docs/site/monitor/errors.md)
+- **Updates:** pending security updates, the kernel, reboots and unattended upgrades, with the command to install them. [Guide](docs/site/monitor/updates.md)
+- **Alerts and notifications** with quiet defaults: reminders, a summary for a first check, a limit an hour, snooze and mute. [Guide](docs/site/monitor/alerts.md)
+- **Private by design:** nothing leaves your computer, and everything stays in files only you can read. [Guide](docs/site/monitor/privacy.md)
+
+### Phase 2: Vulnerabilities, end of life and hardening: In progress
+
+- **Known vulnerabilities** in the server's packages and in your app's Composer, npm, Python, Ruby, Go and Rust dependencies, from OSV.dev, with how each gets fixed and ignores shared through the project file. [Guide](docs/site/monitor/security.md)
+- **A Project's dependencies,** checked on your computer before you deploy. [Guide](docs/site/monitor/dependencies.md)
+- **End of life** for the OS release and the runtimes, judged by where each package came from: a distro's build follows the release. [Guide](docs/site/monitor/end-of-life.md)
+- **Hardening checks,** each with its fix in Orbit, and the app's debug mode read on the server without its `.env` leaving it. [Guide](docs/site/monitor/hardening.md)
+- **TLS certificates** nginx serves, with their renewal. [Guide](docs/site/monitor/certificates.md)
+- **Opt-in data,** off by default and per computer, sending only public package names, versions and ecosystems, or nothing at all offline. [Guide](docs/site/monitor/data.md)
+- **Orbit's Audit tab and Logs sub-tab** become links to Pulsar.
+
+### Phase 3: Apply, reboot and watch while closed: Planned
+
+- **Apply security updates** and reboot from the app, shown exactly first and under the safety ladder.
+- **An opt-in watcher on the server** that keeps checking while your computer is off, with webhook and e-mail alerts.
 
 ## Release and distribution
 
