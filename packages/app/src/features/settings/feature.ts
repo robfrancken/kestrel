@@ -4,7 +4,7 @@ import { errorText } from '#app/shared/error-text';
 import { defineFeature, type FeatureContext } from '#app/shell/types';
 import { createSettingsUi, type SettingsUi } from './composables/state';
 import { appearanceSection } from './sections/appearance';
-import { connectionsSection } from './sections/connections';
+import { cloudToolsSection, connectionsSection } from './sections/connections';
 import { editorSection } from './sections/editor';
 import { generalSection } from './sections/general';
 import { gridSection } from './sections/grid';
@@ -76,6 +76,7 @@ export default defineFeature({
     editorSection,
     gridSection,
     connectionsSection,
+    cloudToolsSection,
     protectionSection,
     historySection,
     keymapSection,

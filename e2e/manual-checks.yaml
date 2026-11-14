@@ -845,7 +845,7 @@
   title: An AWS SSM tunnel to RDS PostgreSQL with an SSO profile, through the tools found by absolute path
   steps:
     - Needs an AWS account with an EC2 instance whose SSM agent is online and can reach an RDS PostgreSQL instance, an SSO profile in ~/.aws/config that may start sessions on it (ssm:StartSession on the instance and the AWS-StartPortForwardingSessionToRemoteHost document), and the AWS CLI v2 and the Session Manager plugin installed. Record aws --version and session-manager-plugin --version here and in the PR.
-    - Run aws sso login --profile <profile>. Build and start Kestrel (pnpm build, then pnpm dev), with Settings → Connections leaving every cloud tool path empty.
+    - Run aws sso login --profile <profile>. Build and start Kestrel (pnpm build, then pnpm dev), with Settings → Cloud tools leaving every cloud tool path empty.
     - In Nebula, choose New connection, PostgreSQL. Host is the RDS endpoint, Port 5432, a database user with a password. TLS is Require and verify the CA and host name, with the RDS bundle (global-bundle.pem, from AWS's "Using SSL/TLS" page) as the CA certificate. Tunnel is AWS SSM, with the instance id as the target, the profile and the region.
     - Expect the tool rows to show aws and session-manager-plugin each with its absolute path (such as /usr/local/bin/aws and /usr/local/sessionmanagerplugin/bin/session-manager-plugin) and the versions recorded above, and no warning.
     - Click Test. Expect Cloud tunnel to read "AWS SSM through i-… to <endpoint>:5432, on local port <n>", then TCP connection, TLS, Authentication and Ready, all succeeded.
@@ -866,10 +866,10 @@
 - id: CLOUD-1
   title: A configured tool path asks before it runs, a missing plugin shows its guidance, and an old plugin is flagged
   steps:
-    - In Settings → Connections, set the Session Manager plugin's path to its absolute path (such as /usr/local/sessionmanagerplugin/bin/session-manager-plugin). Open the SSM connection's form.
+    - In Settings → Cloud tools, set the Session Manager plugin's path to its absolute path (such as /usr/local/sessionmanagerplugin/bin/session-manager-plugin). Open the SSM connection's form.
     - Expect a Run a program? box naming that path before any version shows. Choose Cancel - expect the plugin row to say it isn't approved, with no version, and session-manager-plugin not to have run (it isn't in ps). Restart Kestrel, open the form again and choose Run - expect the version, and no box on the next open.
     - Set the path to a file that doesn't exist. Expect the plugin row to say it's missing, naming the path, and Test to fail at Cloud tunnel with a hint to fix or clear the path. Clear the path.
-    - Move the plugin out of the way (or uninstall it). Expect the plugin row to show the install guidance and a link to Settings → Connections, and Test to fail at Cloud tunnel with "Install the Session Manager plugin, or set its path in Settings → Connections." Put it back.
+    - Move the plugin out of the way (or uninstall it). Expect the plugin row to show the install guidance and a link to Settings → Cloud tools, and Test to fail at Cloud tunnel with "Install the Session Manager plugin, or set its path in Settings → Cloud tools." Put it back.
     - 'Optional, if an older plugin can be installed (any release before 1.2.536.0, from the plugin''s release history) - expect the plugin row''s outdated warning, and the Cloud tunnel step to add "This Session Manager plugin (<version>) is older than 1.2.536.0: the AWS CLI passes it the session''s token on its command line…". While connected, ps shows the StartSession response in the plugin''s arguments, which is what the warning is about. Reinstall the current plugin.'
   verified: not yet walked
   version: none

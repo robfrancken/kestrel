@@ -6,12 +6,11 @@ import {
   click,
   mountConnections,
   settle,
-  type,
   waitFor,
   watchCalls,
   type TestApp,
 } from '#app/applets/database/features/connections/__tests__/helpers';
-import { answerCore, chooseTunnel, input, newPostgres } from './helpers';
+import { answerCore, chooseTunnel, newPostgres } from './helpers';
 
 // WP 5.19 PR 7 (plan §3.10, Q13): the status of each cloud tool the chosen tunnel and sign-in need, from
 // connections.cloud.tools: found, missing, not approved, or outdated.
@@ -54,7 +53,7 @@ describe('the cloud tool status', () => {
     await click('connections.cloud.tools.sessionManagerPlugin.install');
     expect(openExternal).toHaveBeenCalledWith(expect.stringContaining('docs.aws.amazon.com'));
     await click('connections.cloud.tools.sessionManagerPlugin.settings');
-    expect(execute).toHaveBeenCalledWith('settings.open', { section: 'connections' });
+    expect(execute).toHaveBeenCalledWith('settings.open', { section: 'cloudTools' });
   });
 
   it('asks the core once a cloud kind is chosen, and shows only the tools that kind needs', async () => {

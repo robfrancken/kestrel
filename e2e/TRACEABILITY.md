@@ -1025,7 +1025,7 @@ Last verified not yet walked on none (macOS, Windows, Linux).
 ### CLOUD-1: An AWS SSM tunnel to RDS PostgreSQL with an SSO profile, through the tools found by absolute path
 
 1. Needs an AWS account with an EC2 instance whose SSM agent is online and can reach an RDS PostgreSQL instance, an SSO profile in ~/.aws/config that may start sessions on it (ssm:StartSession on the instance and the AWS-StartPortForwardingSessionToRemoteHost document), and the AWS CLI v2 and the Session Manager plugin installed. Record aws --version and session-manager-plugin --version here and in the PR.
-2. Run aws sso login --profile <profile>. Build and start Kestrel (pnpm build, then pnpm dev), with Settings → Connections leaving every cloud tool path empty.
+2. Run aws sso login --profile <profile>. Build and start Kestrel (pnpm build, then pnpm dev), with Settings → Cloud tools leaving every cloud tool path empty.
 3. In Nebula, choose New connection, PostgreSQL. Host is the RDS endpoint, Port 5432, a database user with a password. TLS is Require and verify the CA and host name, with the RDS bundle (global-bundle.pem, from AWS's "Using SSL/TLS" page) as the CA certificate. Tunnel is AWS SSM, with the instance id as the target, the profile and the region.
 4. Expect the tool rows to show aws and session-manager-plugin each with its absolute path (such as /usr/local/bin/aws and /usr/local/sessionmanagerplugin/bin/session-manager-plugin) and the versions recorded above, and no warning.
 5. Click Test. Expect Cloud tunnel to read "AWS SSM through i-… to <endpoint>:5432, on local port <n>", then TCP connection, TLS, Authentication and Ready, all succeeded.

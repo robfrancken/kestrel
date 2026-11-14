@@ -570,7 +570,7 @@
         "outdated": "{name} at {path} is version {version}, older than {minimum}: the AWS CLI passes it the session's token on its command line, where other users of this computer can read it. Update the plugin.",
         "install": "How to install it",
         "update": "How to update it",
-        "settings": "Set its path in Settings → Connections"
+        "settings": "Set its path in Settings → Cloud tools"
       },
       "validation": {
         "accessKeyId": "An access key ID is 16 or more capital letters and digits",
@@ -589,7 +589,7 @@
         "authNeedsTls": "Cloud sign-in sends a token as the password: choose TLS mode Require or stronger (verify the CA and host name for Azure Entra ID)"
       },
       "reason": {
-        "toolMissing": "The cloud tool isn't installed, or {brand} can't find it. Install it, or set its path in Settings → Connections.",
+        "toolMissing": "The cloud tool isn't installed, or {brand} can't find it. Install it, or set its path in Settings → Cloud tools.",
         "signInExpired": "Your cloud sign-in has expired. Sign in again in a terminal (for example aws sso login or az login), then try again.",
         "noCredentials": "No cloud credentials were found. Choose a profile, run aws configure, or enter an access key.",
         "profileMissing": "That profile or context doesn't exist. Check its name.",
