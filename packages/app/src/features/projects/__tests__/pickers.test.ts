@@ -110,13 +110,18 @@ describe('pickers', () => {
     expect(byTestId('projects.environment.trigger')).toBeNull();
   });
 
-  it('hides the environment switcher when the Project has only Local', async () => {
+  // The maintainer, 2026-11-15: the switcher shows whenever a Project is open, so the window says where it is and its
+  // menu can add an environment.
+  it('shows the environment switcher when the Project has only Local, and the command opens its menu', async () => {
     app = await mountProjects();
     await until(() => useProjectsStore().projects.length === 3);
     await app.shell.commands.execute('projects.switch', { projectId: PROJECT_IDS.broken });
     await until(() => byTestId('projects.switcher.name')?.textContent === 'broken');
-    expect(byTestId('projects.environment.trigger')).toBeNull();
-    expect(app.shell.commands.enabled('projects.switchEnvironment')).toBe(false);
+    expect(useProjectsStore().active?.project.environments.map((e) => e.tag)).toEqual(['local']);
+    expect(await waitFor('projects.environment.trigger')).not.toBeNull();
+    expect(app.shell.commands.enabled('projects.switchEnvironment')).toBe(true);
+    await app.shell.commands.execute('projects.switchEnvironment');
+    expect(await waitFor('projects.environment.menu')).not.toBeNull();
   });
 
   it('open from both commands without arguments', async () => {

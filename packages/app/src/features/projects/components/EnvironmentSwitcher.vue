@@ -23,8 +23,8 @@ import { useProjectsUiStore } from '../stores/ui';
 import SwitcherTrigger from './SwitcherTrigger.vue';
 
 // The environment switcher, just under the Project switcher in the app's sidebar (UI design pass §1.1): a slim line
-// with the active environment's coloured dot, its name and a chevron. Hidden without a Project, or when the Project's
-// one environment is Local. Its menu lists the Project's environments, each with its dot, its name and one quiet line
+// with the active environment's coloured dot, its name and a chevron. Shown whenever a Project is open, with one
+// environment too, so the window says where it is and the menu can add another. Its menu lists the Project's environments, each with its dot, its name and one quiet line
 // saying what its protection does (the Projects page's sentence), a check on the current one, then Edit environments….
 // The title bar's environment chip opens the same menu (projects.switchEnvironment). Collapsed, it is the dot alone,
 // with the environment in its tooltip. v2 (board ShellEnv): the menu opens with "Environments of <project>"; each row
@@ -39,7 +39,7 @@ const ui = useProjectsUiStore();
 
 const environments = computed(() => store.active?.project.environments ?? []);
 const current = computed(() => store.active?.environment ?? null);
-const shown = computed(() => flag.value && store.environmentSwitchable);
+const shown = computed(() => flag.value && store.active !== null);
 const label = computed(() =>
   current.value
     ? t('projects.picker.environmentLabel', {

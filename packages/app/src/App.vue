@@ -9,7 +9,6 @@ import { directionOf } from './i18n/language';
 import AppSidebar from './shell/components/AppSidebar.vue';
 import CommandPalette from './shell/components/CommandPalette.vue';
 import DialogHost from './shell/components/DialogHost.vue';
-import EnvironmentHairline from './shell/components/EnvironmentHairline.vue';
 import HomeView from './shell/components/HomeView.vue';
 import LazyFeatureComponent from './shell/components/LazyFeatureComponent.vue';
 import PageHost from './shell/components/PageHost.vue';
@@ -56,7 +55,6 @@ const showWorkspace = computed(
       class="bg-frame text-foreground relative flex h-screen flex-col overflow-hidden text-[length:var(--suite-ui-font-size,14px)]"
       data-testid="shell.root"
     >
-      <EnvironmentHairline />
       <TitleBar v-if="!gallery" />
       <ReconnectBanner />
       <DevGallery v-if="gallery" />

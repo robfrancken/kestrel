@@ -11,9 +11,9 @@ import { byTestId, CONNECTION_IDS, mountTestApp, openConnection, settle, type Te
 // Suite integration §5.1 and design language D3 (§3 items 1 and 5): the title bar is always shown, with the breadcrumb
 // in the centre (the pickers and the search field moved to the sidebar in UI-1); it is the macOS drag region in place
 // of the old strips.
-// The environment cue draws a solid line across the window and tints the whole bar for production and staging. The
-// accent (the macOS frame tint and the connection dot) still follows the active Project environment unless a
-// connection is active.
+// The environment cue tints the whole bar for production and staging, and follows the applet on screen: the database
+// applet's connection there, the Project environment elsewhere. The accent (the macOS frame tint and the connection
+// dot) still follows the active Project environment unless a connection is active.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -149,16 +149,17 @@ const currentCrumbs = (): string[] =>
     .map((el) => el.textContent?.trim() ?? '');
 
 describe('environment cue', () => {
-  const line = (): HTMLElement | null => byTestId('shell.envCue.hairline');
   const bar = (): HTMLElement | null => byTestId('shell.titlebar');
   const pill = (): HTMLElement | null => byTestId('shell.titlebar.envCue');
-  /** The title bar keeps its own surface: the line is the only cue (UI design pass §1.1). */
+  /** The colour the bar is tinted with, or null while it keeps its own surface. */
+  const tint = (): string | null =>
+    bar()?.hasAttribute('data-env-tint') ? (bar()?.style.getPropertyValue('--env-tint-color') ?? null) : null;
   const untinted = (): boolean =>
     !bar()?.hasAttribute('data-env-tint') && !bar()?.getAttribute('style')?.includes('--env');
 
-  it('draws the top line for production, red whatever the colour, and tints the whole bar red; staging keeps the frame, and local drops the line', async () => {
+  // The maintainer, 2026-11-15: the tint alone carries production and staging; no line along the top.
+  it('tints the whole bar for production, red whatever the colour, and for staging in its colour; local keeps the frame', async () => {
     app = await mountTestApp();
-    expect(line()).toBeNull();
     expect(untinted()).toBe(true);
     // The SQLite fixture opens without prompts; saved as production with a green colour of its own.
     const config = await app.shell.core.client.connections.get({ id: CONNECTION_IDS.localSqlite });
@@ -170,23 +171,19 @@ describe('environment cue', () => {
     };
     await save({ environment: 'production', color: '#16a34a' });
     await openConnection(app, CONNECTION_IDS.localSqlite);
-    expect(line()?.style.backgroundColor).toBe('var(--env-production)');
-    // UI clarity audit 2, item 5: the bar says why it is tinted, in every applet, with the connection's name.
+    // UI clarity audit 2, item 5: the bar says why it is tinted, with the connection's name.
     expect(pill()?.textContent).toContain(`${config.name} · Production`);
     expect(pill()?.getAttribute('title')).toBe(
-      `${config.name} · Production: this window has a connection open in that environment. Its colour shows in every applet.`,
+      `${config.name} · Production: this window has a connection open in that environment.`,
     );
-    expect(line()?.style.backgroundImage).toBe('');
-    // Production tints the whole bar red again (maintainer, 2026-11-14), whatever the connection's own colour.
-    expect(bar()?.hasAttribute('data-env-tint')).toBe(true);
-    expect(bar()?.style.getPropertyValue('--env-tint-color')).toBe('var(--env-production)');
+    // Production tints the whole bar red, whatever the connection's own colour.
+    expect(tint()).toBe('var(--env-production)');
+    expect(byTestId('shell.envCue.hairline')).toBeNull();
     await save({ environment: 'staging', color: '#7c3aed' });
-    expect(line()?.style.backgroundColor).toMatch(/#7c3aed|rgb\(124, 58, 237\)/);
+    expect(tint()).toMatch(/#7c3aed|rgb\(124, 58, 237\)/);
     expect(pill()?.textContent).toContain(`${config.name} · Staging`);
-    expect(untinted()).toBe(true);
     await save({ environment: 'local', color: null });
-    expect(line()).toBeNull();
-    // Local has no line; the chip still names the connection, with a grey dot (board PatTitleBar).
+    // Local keeps the frame; the chip still names the connection, with a grey dot (board PatTitleBar).
     expect(pill()?.textContent).toContain(`${config.name} · Local`);
     expect(untinted()).toBe(true);
   });
@@ -247,13 +244,33 @@ describe('environment cue', () => {
     expect(opened).toBe(1);
   });
 
+  // The maintainer, 2026-11-15: another applet turned red on a Project whose only environment is Local.
+  it('keeps the frame in another applet on a Local Project while a production connection is open', async () => {
+    app = await mountTestApp({
+      applets: [databaseApplet, labsApplet],
+      features: [fixtureFeature, labsFeature],
+      catalogs: [fixtureCatalog, labsCatalog],
+      settings: { 'labs.projects': true },
+    });
+    app.shell.workspace.environmentTag = 'local';
+    app.shell.workspace.scopeLabel = 'shop · Local';
+    const config = await app.shell.core.client.connections.get({ id: CONNECTION_IDS.localSqlite });
+    app.shell.connections.upsert(
+      await app.shell.core.client.connections.save({ draft: { ...config, environment: 'production' } }),
+    );
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    expect(tint()).toBe('var(--env-production)');
+    await app.shell.commands.execute('app.switchApplet', { appletId: 'labs' });
+    await settle();
+    expect(untinted()).toBe(true);
+  });
+
   it("uses the Project environment's cue without a connection", async () => {
     app = await mountTestApp({ settings: { 'labs.projects': true } });
     app.shell.workspace.environmentTag = 'staging';
     app.shell.workspace.scopeLabel = 'shop · Staging';
     await settle();
-    expect(line()?.style.backgroundColor).toBe('var(--env-staging)');
-    expect(untinted()).toBe(true);
+    expect(tint()).toBe('var(--env-staging)');
     // The environment picker names the Project environment, so the bar adds no second pill.
     expect(pill()).toBeNull();
   });
