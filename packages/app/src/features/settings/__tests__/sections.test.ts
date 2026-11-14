@@ -189,7 +189,10 @@ describe('controls', () => {
   it('applies a select, and density changes live', async () => {
     app = await mountSettingsApp();
     await openSettings(app, 'appearance');
-    await typeInto(row('appearance.density', 'control'), 'comfortable');
+    // Density is a segmented control (Settings v2): each option's test id is the control's plus `.<value>`.
+    const density = row('appearance.density', 'control');
+    density?.querySelector<HTMLElement>(`[data-testid="${density.dataset['testid']}.comfortable"]`)?.click();
+    await settle();
     expect(app.shell.settings.get('appearance.density')).toBe('comfortable');
     expect(document.documentElement.dataset['density']).toBe('comfortable');
   });

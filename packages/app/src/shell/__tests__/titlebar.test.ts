@@ -54,7 +54,8 @@ describe('title bar', () => {
     app = await mountTestApp({ preload: macPreload, settings: { 'labs.projects': false } });
     const bar = byTestId('shell.titlebar');
     expect(bar).not.toBeNull();
-    expect(bar?.className).toContain('pl-[80px]');
+    // 28 px after the traffic lights, which end at 68 px (UI design pass, 2026-11-14).
+    expect(bar?.className).toContain('pl-[96px]');
     expect(byTestId('shell.titlebar.breadcrumb')).not.toBeNull();
     // Search moved to the sidebar (UI-1), with ⌘K, which opens the palette (design language §7 item 6).
     expect(bar?.querySelector('button')).toBeNull();
@@ -155,7 +156,7 @@ describe('environment cue', () => {
   const untinted = (): boolean =>
     !bar()?.hasAttribute('data-env-tint') && !bar()?.getAttribute('style')?.includes('--env');
 
-  it('draws the top line for production, red whatever the colour, and drops it for local; the bar stays untinted', async () => {
+  it('draws the top line for production, red whatever the colour, and tints the whole bar red; staging keeps the frame, and local drops the line', async () => {
     app = await mountTestApp();
     expect(line()).toBeNull();
     expect(untinted()).toBe(true);
@@ -176,7 +177,9 @@ describe('environment cue', () => {
       `${config.name} · Production: this window has a connection open in that environment. Its colour shows in every applet.`,
     );
     expect(line()?.style.backgroundImage).toBe('');
-    expect(untinted()).toBe(true);
+    // Production tints the whole bar red again (maintainer, 2026-11-14), whatever the connection's own colour.
+    expect(bar()?.hasAttribute('data-env-tint')).toBe(true);
+    expect(bar()?.style.getPropertyValue('--env-tint-color')).toBe('var(--env-production)');
     await save({ environment: 'staging', color: '#7c3aed' });
     expect(line()?.style.backgroundColor).toMatch(/#7c3aed|rgb\(124, 58, 237\)/);
     expect(pill()?.textContent).toContain(`${config.name} · Staging`);
