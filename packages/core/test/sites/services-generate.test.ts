@@ -209,6 +209,35 @@ describe('sites.services.add', () => {
     );
   });
 
+  it('writes S3 storage as RustFS by digest, its console same-origin only, and shows the public local pair (B8)', async () => {
+    const { file, services } = setup();
+    const added = await services.add('site-1', ['s3'], origin, signal);
+    const text = readFileSync(file, 'utf8');
+    expect(GENERATED_IMAGES.s3).toMatch(/^rustfs\/rustfs:1\.0\.5@sha256:[0-9a-f]{64}$/);
+    expect(text).toContain(
+      `  "s3": { "image": "${GENERATED_IMAGES.s3}", "environment": { "RUSTFS_ACCESS_KEY": "rustfsadmin", "RUSTFS_SECRET_KEY": "rustfsadmin", "RUSTFS_CHECK_UPDATE": "false", "RUSTFS_CONSOLE_CORS_ALLOWED_ORIGINS": "" }, "ports": ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"], "volumes": ["s3:/data"] }`,
+    );
+    expect(text).not.toContain(DOT_ENV_SECRET);
+    expect(readGenerated(text)).toEqual([
+      {
+        kind: 's3',
+        ports: [
+          { published: 9000, target: 9000 },
+          { published: 9001, target: 9001 },
+        ],
+        database: null,
+      },
+    ]);
+    expect(added.env).toEqual([
+      { key: 'AWS_ACCESS_KEY_ID', value: 'rustfsadmin' },
+      { key: 'AWS_SECRET_ACCESS_KEY', value: 'rustfsadmin' },
+      { key: 'AWS_DEFAULT_REGION', value: 'us-east-1' },
+      { key: 'AWS_BUCKET', value: '' },
+      { key: 'AWS_ENDPOINT', value: 'http://127.0.0.1:9000' },
+      { key: 'AWS_USE_PATH_STYLE_ENDPOINT', value: 'true' },
+    ]);
+  });
+
   it('asks nothing and writes nothing for kinds the file has already', async () => {
     const { file, services, approve } = setup();
     await services.add('site-1', ['redis'], origin, signal);

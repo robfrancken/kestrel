@@ -2,7 +2,7 @@ import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 
 import { withBrand } from '@suite/brand';
-import { SERVICE_KINDS, type ServiceKind } from '@suite/contracts';
+import { LOCAL_S3_CREDENTIALS, SERVICE_KINDS, type ServiceKind } from '@suite/contracts';
 
 import { MAX_COMPOSE_BYTES } from '#core/containers/compose';
 import { readTextNoFollow } from '#core/files/read';
@@ -18,12 +18,16 @@ import { envLines, type EnvLine } from './env-lines';
 // .env secret is ever copied: the database name is the one value from .env, and only when it is a plain identifier.
 // Each service is one line of JSON-quoted flow style, so the file needs no YAML library to write or to read back.
 
-/** The images, pinned to tags at least 48 hours old when they were chosen (as dependencies are). */
+/**
+ * The images, pinned to tags at least 48 hours old when they were chosen (as dependencies are). B8: RustFS by its tag
+ * and the multi-arch index digest Docker Hub published with it (2026-11-10), so the tag can't move under it.
+ */
 export const GENERATED_IMAGES: Readonly<Record<ServiceKind, string>> = {
   mysql: 'mysql:8.4.11',
   postgres: 'postgres:18.4',
   redis: 'redis:8.10.1',
   mailpit: 'axllent/mailpit:v1.31.6',
+  s3: 'rustfs/rustfs:1.0.5@sha256:b81d16a90ee25bd9511280127ca1471788c6e874cf0f0da759645f46b2dc1d74',
 };
 
 interface Kind {
@@ -56,6 +60,18 @@ const KINDS: Readonly<Record<ServiceKind, Kind>> = {
   redis: { targets: [6379], data: '/data', environment: () => ({}) },
   // SMTP, then the web UI.
   mailpit: { targets: [1025, 8025], data: '/data', environment: () => ({ MP_DATABASE: '/data/mailpit.db' }) },
+  // B8: S3, then the console. The public local key pair; no update check; and the console's CORS back to same-origin
+  // only (the image allows every origin, and the pair is public).
+  s3: {
+    targets: [9000, 9001],
+    data: '/data',
+    environment: () => ({
+      RUSTFS_ACCESS_KEY: LOCAL_S3_CREDENTIALS.accessKeyId,
+      RUSTFS_SECRET_KEY: LOCAL_S3_CREDENTIALS.secretAccessKey,
+      RUSTFS_CHECK_UPDATE: 'false',
+      RUSTFS_CONSOLE_CORS_ALLOWED_ORIGINS: '',
+    }),
+  },
 };
 
 const LOOPBACK_IP = '127.0.0.1';
@@ -111,7 +127,7 @@ export function generatedCompose(services: readonly GeneratedService[]): string 
 }
 
 const PLAIN_DATABASE = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
-const SERVICE_LINE = /^ {2}("[a-z]+"): (\{.*\})$/;
+const SERVICE_LINE = /^ {2}("[a-z][a-z0-9]*"): (\{.*\})$/;
 const LOOPBACK_PORT = /^127\.0\.0\.1:(\d{1,5}):(\d{1,5})$/;
 
 const isObject = (value: unknown): value is Record<string, unknown> =>

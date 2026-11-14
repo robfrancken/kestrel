@@ -17,7 +17,7 @@ import { choosePorts, nativeFolders, type Argv, type NativeContext } from '#core
 import { runFolder } from '#core/applets/sites/native/folders';
 import { mailpit } from '#core/applets/sites/native/mailpit';
 import { postgres } from '#core/applets/sites/native/postgres';
-import { createNativeService, type NativeServiceDeps } from '#core/applets/sites/native/service';
+import { createNativeService, pointsAt, type NativeServiceDeps } from '#core/applets/sites/native/service';
 import {
   createNativeSupervisor,
   type NativeSupervisor,
@@ -625,4 +625,15 @@ describe('the service', () => {
       expect(existsSync(run)).toBe(false);
     },
   );
+});
+
+describe('which instance a site’s .env points at', () => {
+  it('an S3 service: AWS_ENDPOINT on a loopback host and its port, over http (B8)', () => {
+    expect(pointsAt('s3', { AWS_ENDPOINT: 'http://127.0.0.1:9000' }, 9000)).toBe(true);
+    expect(pointsAt('s3', { AWS_ENDPOINT: 'http://localhost:9000/' }, 9000)).toBe(true);
+    expect(pointsAt('s3', { AWS_ENDPOINT: 'http://127.0.0.1:9100' }, 9000)).toBe(false);
+    expect(pointsAt('s3', { AWS_ENDPOINT: 'https://s3.eu-west-1.amazonaws.com' }, 9000)).toBe(false);
+    expect(pointsAt('s3', { AWS_ENDPOINT: 'not a url' }, 9000)).toBe(false);
+    expect(pointsAt('s3', {}, 9000)).toBe(false);
+  });
 });

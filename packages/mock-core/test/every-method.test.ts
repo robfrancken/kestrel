@@ -657,7 +657,30 @@ describe('every RPC method', () => {
     await call('sites.managed.cancel', () => core.sites.managed.cancel({ installId: cancelled2.installId }));
     const mailpit = await core.sites.managed.install({ kind: 'mailpit', version: '1.32.0' });
     await until(() => installs.has(mailpit.installId));
+    const s3 = await core.sites.managed.install({ kind: 's3', version: '1.0.5' });
+    await until(() => installs.has(s3.installId));
     offInstall();
+    // B8 (2.76.0): a running S3 instance's buckets.
+    let s3Running = false;
+    const offS3 = core.on('sites.native.changed', (p) => {
+      if (p.id !== 's3-1') return;
+      void core.sites.native.list({}).then((list) => {
+        s3Running ||= list.some((s) => s.id === 's3-1' && s.state === 'running');
+      });
+    });
+    await core.sites.native.start({ id: 's3-1' });
+    await until(() => s3Running);
+    offS3();
+    await call('sites.native.entities.list', () => core.sites.native.entities.list({ id: 's3-1' }));
+    const bucket = { id: 's3-1', kind: 'bucket', name: 'media' } as const;
+    await call('sites.native.entities.create', () => core.sites.native.entities.create(bucket));
+    await call('sites.native.entities.empty', () =>
+      core.sites.native.entities.empty({ ...bucket, typed: 'media' }),
+    );
+    await call('sites.native.entities.remove', () =>
+      core.sites.native.entities.remove({ ...bucket, typed: 'media' }),
+    );
+    await core.sites.native.stop({ id: 's3-1' });
     await call('sites.native.list', () => core.sites.native.list({}));
     await call('sites.native.start', () => core.sites.native.start({ id: 'mailpit-1' }));
     await call('sites.native.logs', () => core.sites.native.logs({ id: 'mailpit-1' }));

@@ -13,7 +13,14 @@ import {
   ManagedRuntimeSchema,
   ManagedVersionSchema,
 } from './managed';
-import { NativeServiceSchema } from './native';
+import {
+  BucketNameSchema,
+  MAX_NATIVE_ENTITIES,
+  NativeEntityKindSchema,
+  NativeEntitySchema,
+  NativeServiceSchema,
+  NewBucketNameSchema,
+} from './native';
 import { SiteParitySchema } from './parity';
 import {
   ComposeServiceSchema,
@@ -76,6 +83,12 @@ const rootPath = z.string().min(1).max(4096);
 // Phase 3 (2.32.0) bounds its new ids too.
 const projectId = z.string().min(1).max(64);
 const byNative = z.object({ id: NativeServiceIdSchema });
+const byEntityTyped = z.object({
+  id: NativeServiceIdSchema,
+  kind: NativeEntityKindSchema,
+  name: BucketNameSchema,
+  typed: z.string().max(256),
+});
 const byManaged = z.object({ kind: ManagedRuntimeKindSchema, version: ManagedVersionSchema });
 const name = z.string().trim().min(1).max(200);
 // '' = automatic; else a detected runtime's path, or a binary picked in the file dialog (approved once, §6.2).
@@ -343,6 +356,20 @@ export const SITES_METHODS = {
     VoidResult,
     '13.17',
   ),
+  // B8 (2.76.0): a running instance's entities, an S3 service's buckets, through its loopback listener. create asks
+  // requireApproval (execute); empty, and remove with everything in it, are destructive and need the name typed.
+  'sites.native.entities.list': method(
+    byNative,
+    z.array(NativeEntitySchema).max(MAX_NATIVE_ENTITIES),
+    '13.25',
+  ),
+  'sites.native.entities.create': method(
+    z.object({ id: NativeServiceIdSchema, kind: NativeEntityKindSchema, name: NewBucketNameSchema }),
+    NativeEntitySchema,
+    '13.25',
+  ),
+  'sites.native.entities.empty': method(byEntityTyped, VoidResult, '13.25'),
+  'sites.native.entities.remove': method(byEntityTyped, VoidResult, '13.25'),
 
   // Phase 3 plan §3.4 (2.32.0): sharing one running site. start checks the tool and its token, then asks
   // requireApproval (deploy) with `atLeast: 'confirm'`, so a share asks even where local's deploy rung is allow (Q14).

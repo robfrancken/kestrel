@@ -246,6 +246,10 @@ const SPEC_METHODS = [
   'sites.native.stop',
   'sites.native.logs',
   'sites.native.remove',
+  'sites.native.entities.list', // B8 (2.76.0): an S3 service's buckets
+  'sites.native.entities.create',
+  'sites.native.entities.empty',
+  'sites.native.entities.remove',
   'sites.shares.tools',
   'sites.shares.start',
   'sites.shares.stop',
@@ -576,7 +580,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(449);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(453);
   });
 
   it('has exactly the events in the spec, with their routing', () => {

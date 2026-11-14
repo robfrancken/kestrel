@@ -8,12 +8,13 @@ import { ComposeServiceSchema } from './recipe';
 // installed by {brand}. A missing runtime is a normal state with a message, not an error. Published ports are moved to
 // 127.0.0.1 by an override file {brand} writes; a generated compose file binds 127.0.0.1 and holds no credentials.
 
-export const SERVICE_KINDS = ['mysql', 'postgres', 'redis', 'mailpit'] as const;
+// B8 (2.76.0): `s3`, S3-compatible storage from RustFS, as a generated Compose service (the native one's fallback).
+export const SERVICE_KINDS = ['mysql', 'postgres', 'redis', 'mailpit', 's3'] as const;
 export type ServiceKind = (typeof SERVICE_KINDS)[number];
 
 // Phase 3 (2.32.0): native services, one instance per kind and line for the whole user (native.ts). Their kinds, states
-// and ids live here because a site's Services tab lists the instances it uses.
-export const NATIVE_SERVICE_KINDS = ['mysql', 'mariadb', 'postgres', 'redis', 'mailpit'] as const;
+// and ids live here because a site's Services tab lists the instances it uses. B8 (2.76.0): `s3`, from RustFS.
+export const NATIVE_SERVICE_KINDS = ['mysql', 'mariadb', 'postgres', 'redis', 'mailpit', 's3'] as const;
 export type NativeServiceKind = (typeof NATIVE_SERVICE_KINDS)[number];
 
 export const NATIVE_SERVICE_STATES = [
@@ -26,8 +27,21 @@ export const NATIVE_SERVICE_STATES = [
 ] as const;
 export type NativeServiceState = (typeof NATIVE_SERVICE_STATES)[number];
 
-/** `<kind>-<line>`: mysql-8.4, postgres-18. */
-export const NATIVE_SERVICE_ID_PATTERN = /^(?:mysql|mariadb|postgres|redis|mailpit)-\d{1,2}(?:\.\d{1,2})?$/;
+/** `<kind>-<line>`: mysql-8.4, postgres-18, s3-1. */
+export const NATIVE_SERVICE_ID_PATTERN =
+  /^(?:mysql|mariadb|postgres|redis|mailpit|s3)-\d{1,2}(?:\.\d{1,2})?$/;
+
+/**
+ * B8 (2.76.0): the S3 service's key pair, native or Compose: RustFS's own documented default, the same on every
+ * computer, as the "no passwords" rule (Q10) allows for S3, which always signs its requests. Its listeners are
+ * loopback-only, so the pair keeps out nothing that couldn't reach them anyway. It is public, not a secret: the `.env`
+ * lines show it with Copy ({brand} never writes them), and the docs print it.
+ */
+export const LOCAL_S3_CREDENTIALS = {
+  accessKeyId: 'rustfsadmin',
+  secretAccessKey: 'rustfsadmin',
+  region: 'us-east-1',
+} as const;
 
 /** A native instance a site uses (its .env points at it), as the site's Services tab lists it. */
 export interface SiteServiceNative {
@@ -133,7 +147,10 @@ export const SiteServicesSchema = z.object({
   native: z.array(SiteServiceNativeSchema).max(16).default([]),
 });
 
-/** The `.env` lines a generated service needs: shown with Copy, never written by {brand}. Never a secret. */
+/**
+ * The `.env` lines a generated service needs: shown with Copy, never written by {brand}. Never a secret: a
+ * secret-looking key is empty, except AWS_SECRET_ACCESS_KEY holding the public LOCAL_S3_CREDENTIALS (B8, 2.76.0).
+ */
 export const ServiceEnvLineSchema = z
   .object({
     key: z
@@ -142,7 +159,13 @@ export const ServiceEnvLineSchema = z
       .max(128),
     value: z.string().max(4096),
   })
-  .refine((line) => line.value === '' || !isSecretKeyName(line.key), 'A secret-looking key is shown empty');
+  .refine(
+    (line) =>
+      line.value === '' ||
+      !isSecretKeyName(line.key) ||
+      (line.key === 'AWS_SECRET_ACCESS_KEY' && line.value === LOCAL_S3_CREDENTIALS.secretAccessKey),
+    'A secret-looking key is shown empty',
+  );
 
 /** One-shot `docker compose logs --tail`: container output stays in the window that asked, never on disk. */
 export const SiteServiceLogsSchema = z.object({

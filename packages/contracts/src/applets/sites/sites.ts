@@ -325,6 +325,11 @@ export const SITES_REASONS = [
   // 2.73.0: image sites (images.ts)
   'imagePullFailed', // TOOL_FAILED: the container runtime couldn't pull the image by its digest
   'imageUnhealthy', // TOOL_FAILED: the container didn't answer on its port, or its health path, in time
+  // 2.76.0: a native service's entities (native.ts, B8)
+  'serviceNotRunning', // INVALID_INPUT: its entities are read and changed through the running instance
+  'entityExists', // INVALID_INPUT: a bucket with that name exists
+  'entityNotFound', // NOT_FOUND: no bucket with that name
+  'serviceRefused', // IO_ERROR: the instance answered with an error; the message names its code
 ] as const;
 export type SitesReason = (typeof SITES_REASONS)[number];
 

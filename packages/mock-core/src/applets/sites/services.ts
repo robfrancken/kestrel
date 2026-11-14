@@ -11,7 +11,7 @@ import type { OriginPort } from '@suite/rpc';
 import { requireApproval } from '#mock-core/runtime/protection';
 import type { MockState } from '#mock-core/runtime/state';
 import { FAKE_COMPOSE, GENERATED_SERVICES, SERVICE_LOG_LINES, type FakeComposeService } from './fixtures';
-import { nativeOf } from './native';
+import { nativeOf, s3EnvLines } from './native';
 import {
   approvalContextOf,
   mainOf,
@@ -210,6 +210,8 @@ function envLines(kind: ServiceKind, port: number, database: string): { key: str
         { key: 'MAIL_HOST', value: '127.0.0.1' },
         { key: 'MAIL_PORT', value: String(port) },
       ];
+    case 's3':
+      return s3EnvLines(port);
   }
 }
 
