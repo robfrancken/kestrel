@@ -61,7 +61,13 @@ export interface ImageDeps {
   url(host: string): string;
   context(site: SiteRecord): ApprovalContext;
   rung(context: ApprovalContext): Promise<Rung>;
-  registerPreview(preview: { applet: 'sites'; riskClass: 'execute'; target: string; payloadHash: string; summary: string }): void;
+  registerPreview(preview: {
+    applet: 'sites';
+    riskClass: 'execute';
+    target: string;
+    payloadHash: string;
+    summary: string;
+  }): void;
   requireApproval(
     request: {
       applet: 'sites';
@@ -75,10 +81,16 @@ export interface ImageDeps {
     origin: OriginPort,
     signal: AbortSignal,
   ): Promise<unknown>;
-  toOrigin(origin: OriginPort, event: 'sites.images.progress' | 'sites.images.finished', payload: object): void;
+  toOrigin(
+    origin: OriginPort,
+    event: 'sites.images.progress' | 'sites.images.finished',
+    payload: object,
+  ): void;
   changed(siteId: string, reason: 'created' | 'updated'): void;
   egress: {
-    allow(rule: { host: string; port: number; protocol: 'https'; purpose: EgressPurpose }): { revoke(): void };
+    allow(rule: { host: string; port: number; protocol: 'https'; purpose: EgressPurpose }): {
+      revoke(): void;
+    };
     noteUse(target: { host: string; port: number; protocol: 'https' }, purpose: EgressPurpose): void;
   };
   /** A free port on 127.0.0.1 for the container, or null. */
@@ -110,7 +122,9 @@ const slugFor = (request: ImagePlanRequest): string =>
 function registryOf(reference: string): { host: string; port: number } {
   const [first = ''] = reference.split('/');
   const at = first.lastIndexOf(':');
-  return at === -1 ? { host: first, port: 443 } : { host: first.slice(0, at), port: Number(first.slice(at + 1)) };
+  return at === -1
+    ? { host: first, port: 443 }
+    : { host: first.slice(0, at), port: Number(first.slice(at + 1)) };
 }
 
 const previewRequired = (target: string, reason: PreviewRequiredData['reason']) =>
@@ -190,7 +204,11 @@ export function createImages(deps: ImageDeps) {
   };
 
   /** Runs one step of the container runtime; a failure throws with the runtime's last line. */
-  async function runtimeStep(args: string[], timeoutMs: number, reason: 'imagePullFailed' | null): Promise<void> {
+  async function runtimeStep(
+    args: string[],
+    timeoutMs: number,
+    reason: 'imagePullFailed' | null,
+  ): Promise<void> {
     const { binary, env } = await deps.runtime();
     const output = await deps.run(binary, args, { timeoutMs, env });
     if (output.code !== 0)
@@ -203,7 +221,11 @@ export function createImages(deps: ImageDeps) {
     async pull(run, plan) {
       const registry = registryOf(plan.reference);
       const target = { ...registry, protocol: 'https' as const };
-      const purpose: EgressPurpose = { applet: 'sites', reason: 'imagePull', source: { kind: 'site', id: run.siteId } };
+      const purpose: EgressPurpose = {
+        applet: 'sites',
+        reason: 'imagePull',
+        source: { kind: 'site', id: run.siteId },
+      };
       // The runtime opens its own sockets: the ledger notes the registry, as a fetch's remote is.
       const rule = deps.egress.allow({ ...target, purpose });
       try {
@@ -261,7 +283,12 @@ export function createImages(deps: ImageDeps) {
     } catch (error) {
       const cancelled = signal.aborted;
       if (at !== undefined)
-        progress(run, at, 'failed', cancelled ? 'Cancelled' : detailOf(error instanceof Error ? error.message : ''));
+        progress(
+          run,
+          at,
+          'failed',
+          cancelled ? 'Cancelled' : detailOf(error instanceof Error ? error.message : ''),
+        );
       finish(run, cancelled ? 'cancelled' : 'failed', at);
     }
   }
@@ -287,7 +314,11 @@ export function createImages(deps: ImageDeps) {
       return plan;
     },
 
-    async apply(planId: string, origin: OriginPort, signal: AbortSignal): Promise<{ runId: string; siteId: string }> {
+    async apply(
+      planId: string,
+      origin: OriginPort,
+      signal: AbortSignal,
+    ): Promise<{ runId: string; siteId: string }> {
       const kept = plans.get(planId);
       if (!kept) throw previewRequired(planId, 'missing');
       if (deps.now().getTime() - kept.at > PREVIEW_TTL_MS) {
@@ -298,9 +329,23 @@ export function createImages(deps: ImageDeps) {
       if (plan.planId !== planId) throw previewRequired(plan.site.name, 'mismatch');
       const summary = `Run image ${plan.reference}@${plan.digest.slice(0, 19)}… as ${plan.site.name}`;
       const context = deps.context(main);
-      deps.registerPreview({ applet: 'sites', riskClass: 'execute', target: plan.site.name, payloadHash: planId, summary });
+      deps.registerPreview({
+        applet: 'sites',
+        riskClass: 'execute',
+        target: plan.site.name,
+        payloadHash: planId,
+        summary,
+      });
       await deps.requireApproval(
-        { applet: 'sites', riskClass: 'execute', target: plan.site.name, context, previewHash: planId, summary, atLeast: 'confirm' },
+        {
+          applet: 'sites',
+          riskClass: 'execute',
+          target: plan.site.name,
+          context,
+          previewHash: planId,
+          summary,
+          atLeast: 'confirm',
+        },
         origin,
         signal,
       );
@@ -313,7 +358,10 @@ export function createImages(deps: ImageDeps) {
       };
       const existing = imageSiteOf(main.id, plan.site.slug);
       if (existing && [...runs.values()].some((run) => run.siteId === existing.id))
-        throw suiteError('INVALID_INPUT', `${plan.site.name} is running its image already: wait for it, or cancel it`);
+        throw suiteError(
+          'INVALID_INPUT',
+          `${plan.site.name} is running its image already: wait for it, or cancel it`,
+        );
       const site = existing
         ? deps.store.sites.update(existing.id, { image: { ...existing.image!, ...image } })
         : deps.store.sites.insert({
@@ -325,11 +373,22 @@ export function createImages(deps: ImageDeps) {
             phpSetting: '',
             processes: {},
             branch: null,
-            image: { ...image, slug: plan.site.slug, mainSiteId: main.id, container: containerName('pending'), hostPort: 0 },
+            image: {
+              ...image,
+              slug: plan.site.slug,
+              mainSiteId: main.id,
+              container: containerName('pending'),
+              hostPort: 0,
+            },
           });
       if (!existing) setImage(site.id, { container: containerName(site.id) });
       deps.changed(site.id, existing ? 'updated' : 'created');
-      const run: Run = { runId: `imagerun_${randomUUID()}`, siteId: site.id, origin, controller: new AbortController() };
+      const run: Run = {
+        runId: `imagerun_${randomUUID()}`,
+        siteId: site.id,
+        origin,
+        controller: new AbortController(),
+      };
       runs.set(run.runId, run);
       void play(run, plan);
       return { runId: run.runId, siteId: site.id };
@@ -346,9 +405,11 @@ export function createImages(deps: ImageDeps) {
       if (!site.image) return;
       for (const run of runs.values()) if (run.siteId === site.id) run.controller.abort();
       // A container that never started (or is gone already) is no reason to keep the site.
-      await runtimeStep(removeArgs(site.image.container), COMMAND_TIMEOUT_MS, null).catch((error: unknown) => {
-        if (!(error instanceof Error && /no such container/i.test(error.message))) throw error;
-      });
+      await runtimeStep(removeArgs(site.image.container), COMMAND_TIMEOUT_MS, null).catch(
+        (error: unknown) => {
+          if (!(error instanceof Error && /no such container/i.test(error.message))) throw error;
+        },
+      );
     },
 
     /** The container's port on 127.0.0.1, once started: what the router and the site's URL use. */
@@ -358,7 +419,8 @@ export function createImages(deps: ImageDeps) {
 
     /** Aborts every run: the core is closing, or a window that applied one went. */
     abortAll(originId?: string): void {
-      for (const run of runs.values()) if (originId === undefined || run.origin.id === originId) run.controller.abort();
+      for (const run of runs.values())
+        if (originId === undefined || run.origin.id === originId) run.controller.abort();
     },
   };
 }

@@ -20,9 +20,11 @@ const request: ImagePlanRequest = {
   digest: digest('ab'),
   pullRequest: { number: 42, author: 'bob', fork: true },
 };
-const origin = (id = 'w1'): OriginPort => ({ id, windowId: id }) as OriginPort;
+const origin = (id = 'w1'): OriginPort => ({ id, windowId: id });
 
-function setUp(options: { answers?: Record<string, FakeAnswer>; section?: ImageSection; healthy?: () => boolean } = {}) {
+function setUp(
+  options: { answers?: Record<string, FakeAnswer>; section?: ImageSection; healthy?: () => boolean } = {},
+) {
   const store = createMemoryStore();
   const project = store.projects.insert({
     rootPath: '/projects/shop',
@@ -54,7 +56,11 @@ function setUp(options: { answers?: Record<string, FakeAnswer>; section?: ImageS
   const docker = fakeDocker(options.answers ?? {});
   const events: { event: string; payload: Record<string, unknown> }[] = [];
   const ledger: string[] = [];
-  let section: ImageSection | undefined = options.section ?? { port: 3000, env: { FEATURE: 'on' }, healthPath: '/up' };
+  let section: ImageSection | undefined = options.section ?? {
+    port: 3000,
+    env: { FEATURE: 'on' },
+    healthPath: '/up',
+  };
   let clock = Date.parse('2026-11-14T10:00:00.000Z');
   const requireApproval = vi.fn(() => Promise.resolve({ approvalId: 'a1' }));
   const deps: ImageDeps = {
@@ -64,11 +70,13 @@ function setUp(options: { answers?: Record<string, FakeAnswer>; section?: ImageS
     section: () => Promise.resolve(section),
     mainSite: (projectId) => (projectId === project.id ? (store.sites.get(main.id) ?? null) : null),
     url: (host) => `http://${host}:8180`,
-    context: (site) => ({ projectId: site.projectId, environmentKey: site.environmentKey ?? 'local' }) as never,
+    context: (site) =>
+      ({ projectId: site.projectId, environmentKey: site.environmentKey ?? 'local' }) as never,
     rung: () => Promise.resolve('allow'),
     registerPreview: vi.fn(),
     requireApproval,
-    toOrigin: (_origin, event, payload) => events.push({ event, payload: payload as Record<string, unknown> }),
+    toOrigin: (_origin, event, payload) =>
+      events.push({ event, payload: payload as Record<string, unknown> }),
     changed: vi.fn(),
     egress: {
       allow: (rule) => {
@@ -89,7 +97,8 @@ function setUp(options: { answers?: Record<string, FakeAnswer>; section?: ImageS
   const images = createImages(deps);
   const finished = () => events.find((e) => e.event === 'sites.images.finished')?.payload;
   const settled = async () => {
-    for (let i = 0; i < 200 && finished() === undefined; i++) await new Promise((resolve) => setTimeout(resolve, 1));
+    for (let i = 0; i < 200 && finished() === undefined; i++)
+      await new Promise((resolve) => setTimeout(resolve, 1));
     return finished();
   };
   return {
@@ -163,12 +172,23 @@ describe('running it', () => {
     const steps = t.events
       .filter((e) => e.event === 'sites.images.progress')
       .map((e) => `${String(e.payload['step'])}:${String(e.payload['state'])}`);
-    expect(steps).toEqual(['pull:running', 'pull:done', 'start:running', 'start:done', 'health:running', 'health:done']);
+    expect(steps).toEqual([
+      'pull:running',
+      'pull:done',
+      'start:running',
+      'start:done',
+      'health:running',
+      'health:done',
+    ]);
   });
 
   it('moves the same pull request’s site to a new digest, its old container first', async () => {
     const t = setUp();
-    const first = await t.images.apply((await t.images.plan(t.request)).planId, origin(), AbortSignal.timeout(5_000));
+    const first = await t.images.apply(
+      (await t.images.plan(t.request)).planId,
+      origin(),
+      AbortSignal.timeout(5_000),
+    );
     await t.settled();
     t.events.length = 0;
     const next = await t.images.plan({ ...t.request, digest: digest('cd') });
@@ -197,32 +217,54 @@ describe('running it', () => {
 
   it('fails at the pull with the runtime’s last line, and at health when the container never answers', async () => {
     const pulling = setUp({ answers: { pull: { code: 1, stderr: 'Error: manifest unknown\n' } } });
-    await pulling.images.apply((await pulling.images.plan(pulling.request)).planId, origin(), AbortSignal.timeout(5_000));
+    await pulling.images.apply(
+      (await pulling.images.plan(pulling.request)).planId,
+      origin(),
+      AbortSignal.timeout(5_000),
+    );
     expect(await pulling.settled()).toMatchObject({ outcome: 'failed', step: 'pull' });
     expect(pulling.events.find((e) => e.payload['state'] === 'failed')?.payload['detail']).toBe(
       'Error: manifest unknown',
     );
     const sick = setUp({ healthy: () => false });
-    await sick.images.apply((await sick.images.plan(sick.request)).planId, origin(), AbortSignal.timeout(5_000));
+    await sick.images.apply(
+      (await sick.images.plan(sick.request)).planId,
+      origin(),
+      AbortSignal.timeout(5_000),
+    );
     expect(await sick.settled()).toMatchObject({ outcome: 'failed', step: 'health' });
   });
 
   it('lets only the window that applied it cancel it', async () => {
     const t = setUp({ healthy: () => false });
-    const { runId } = await t.images.apply((await t.images.plan(t.request)).planId, origin(), AbortSignal.timeout(5_000));
-    expect(() => t.images.cancel(runId, origin('w2'))).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
+    const { runId } = await t.images.apply(
+      (await t.images.plan(t.request)).planId,
+      origin(),
+      AbortSignal.timeout(5_000),
+    );
+    expect(() => t.images.cancel(runId, origin('w2'))).toThrow(
+      expect.objectContaining({ code: 'NOT_FOUND' }),
+    );
     t.images.cancel(runId, origin());
     expect(await t.settled()).toMatchObject({ outcome: 'cancelled' });
   });
 
   it('removes the container and its volumes, and keeps no container that was never started from going', async () => {
     const t = setUp();
-    const { siteId } = await t.images.apply((await t.images.plan(t.request)).planId, origin(), AbortSignal.timeout(5_000));
+    const { siteId } = await t.images.apply(
+      (await t.images.plan(t.request)).planId,
+      origin(),
+      AbortSignal.timeout(5_000),
+    );
     await t.settled();
     await t.images.remove(t.store.sites.get(siteId)!);
     expect(t.docker.commands().at(-1)).toBe(`rm --force --volumes ${exe}-image-${siteId}`);
     const gone = setUp({ answers: { rm: { code: 1, stderr: 'Error: No such container: x' } } });
-    const run = await gone.images.apply((await gone.images.plan(gone.request)).planId, origin(), AbortSignal.timeout(5_000));
+    const run = await gone.images.apply(
+      (await gone.images.plan(gone.request)).planId,
+      origin(),
+      AbortSignal.timeout(5_000),
+    );
     await gone.settled();
     await expect(gone.images.remove(gone.store.sites.get(run.siteId)!)).resolves.toBeUndefined();
   });

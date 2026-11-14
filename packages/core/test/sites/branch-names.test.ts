@@ -86,3 +86,39 @@ describe('branch database statements', () => {
     expect(() => createStatement('postgres', 'Shop')).toThrow();
   });
 });
+
+// 2.73.0 (review Phase 3 plan §3.5): an image site's host goes under its main site, as a branch's does.
+describe('an image site’s host', () => {
+  it('is pr-<n>-image under its main site', async () => {
+    const { createMemoryStore } = await import('#core/store/memory');
+    const { siteHost } = await import('#core/applets/sites/branches/names');
+    const store = createMemoryStore();
+    const site = (name: string, extra: object = {}) =>
+      store.sites.insert({
+        name,
+        slug: name,
+        rootPath: '/projects/shop',
+        projectId: null,
+        environmentKey: null,
+        phpSetting: '',
+        processes: {},
+        branch: null,
+        ...extra,
+      });
+    const main = site('shop');
+    const image = site('pr-42-image-shop', {
+      image: {
+        reference: 'ghcr.io/acme/shop',
+        digest: `sha256:${'ab'.repeat(32)}`,
+        pulledAt: null,
+        pullRequest: 42,
+        slug: 'pr-42-image',
+        mainSiteId: main.id,
+        container: 'x',
+        hostPort: 0,
+      },
+    });
+    expect(siteHost(image, store)).toBe('pr-42-image.shop.localhost');
+    expect(siteHost(main, store)).toBe('shop.localhost');
+  });
+});

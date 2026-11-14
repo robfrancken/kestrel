@@ -11,6 +11,7 @@ import {
 } from '@suite/contracts';
 
 import { readProjectFile, writeProjectFileSection } from '#core/projects/file';
+import type { AppStore } from '#core/store/types';
 import { invalidInput } from '#core/util/invalid-input';
 
 // Local sites design §4.3 (WP 13.8): the project file's `sites` section as the core reads it. The file is committed,
@@ -68,4 +69,21 @@ export async function saveSitesSection(project: Project, section: SitesProjectSe
   const checked = ProjectFileSchema.safeParse({ ...read.file, sites: section });
   if (!checked.success) throw invalidInput('the project file', checked.error);
   await writeProjectFileSection(project.rootPath, 'sites', section);
+}
+
+/**
+ * The Project's `sites` section as its file says now, else as it last parsed; null without a Project or a section, and
+ * for an invalid one, which is never used.
+ */
+export async function projectSitesSection(
+  store: Pick<AppStore, 'projects'>,
+  projectId: string | null,
+): Promise<SitesProjectSection | null> {
+  const project = projectId === null ? null : store.projects.get(projectId);
+  if (!project) return null;
+  const read = await readProjectFile(project.rootPath);
+  const parsed = SitesProjectSectionSchema.safeParse(
+    (read.state === 'ok' ? read.file : project.data.lastGoodFile)?.['sites'],
+  );
+  return parsed.success ? parsed.data : null;
 }

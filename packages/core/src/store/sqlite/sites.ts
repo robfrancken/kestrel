@@ -43,7 +43,8 @@ const toSite = (row: SiteRow): SiteRecord => ({
   phpSetting: row.php_setting,
   processes: fromJson<SiteRecord['processes']>(row.processes),
   branch: row.branch === null ? null : fromJson<SiteBranch>(row.branch),
-  image: row.image === null ? null : fromJson<SiteImageRecord>(row.image),
+  // Only an image site has one, as in the memory store.
+  ...(row.image === null ? {} : { image: fromJson<SiteImageRecord>(row.image) }),
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
