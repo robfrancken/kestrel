@@ -81,7 +81,10 @@ describe('settings view', () => {
         el.textContent?.trim(),
       ),
     ).toEqual(['You', 'Safety and privacy', 'Tools']);
-    expect(byTestId('settings.sections.database')?.dataset['sections']).toBe('connections grid history');
+    // Cloud tools (order 41) sits between the connections and the grid.
+    expect(byTestId('settings.sections.database')?.dataset['sections']).toBe(
+      'connections cloudTools grid history',
+    );
     // The first page is shown until another is picked.
     expect(byTestId('settings.section.fixture.settings')).not.toBeNull();
   });
