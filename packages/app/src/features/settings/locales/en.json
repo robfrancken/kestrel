@@ -185,7 +185,6 @@
         },
         "fontSize": {
           "label": "Size",
-          "description": "",
           "unit": "px"
         },
         "tabSize": {
@@ -221,7 +220,6 @@
         },
         "fontSize": {
           "label": "Grid font size",
-          "description": "",
           "unit": "px"
         },
         "nullText": {
