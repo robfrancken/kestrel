@@ -62,13 +62,13 @@ function planArea(
       return planHeartbeat(mock, server.id, machine, request);
     case 'monitorAccess':
       return planMonitorAccess(mock, server, machine, request);
-    // Monitor applet design §4.9–§4.10 (2.61.0): WP 16.18 builds these in the engine; until then the monitor mock
-    // plans its own, and deploy.changes.plan doesn't.
+    // Monitor applet design §4.9–§4.10 (2.61.0): the core's engine plans a server's upkeep (WP 16.18) and WP 16.20
+    // the watcher; in the mock, the monitor mock plans its own, and deploy.changes.plan doesn't.
     case 'updates':
     case 'reboot':
     case 'restart':
     case 'monitorWatcher':
-      throw suiteError('UNSUPPORTED', `Changes to ${request.area} aren't in this mock yet (WP 16.18)`);
+      throw suiteError('UNSUPPORTED', `Changes to ${request.area} aren't in this mock`);
   }
 }
 

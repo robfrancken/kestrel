@@ -20,6 +20,7 @@ import { releaseGates } from '#core/gates';
 import { runtimeInternals } from '#core/runtime/internals';
 import { onLifecycle } from '#core/runtime/lifecycle';
 import { registerEnvironmentTargets } from '#core/servers/environment-targets';
+import { registerServerChanges } from '#core/servers/changes';
 import { registerServerApps } from '#core/servers/server-apps';
 import { probeServer } from '#core/servers/probe';
 import type { CoreServices, EventBus, OriginPort } from '#core/services';
@@ -151,6 +152,22 @@ registerServerApps((core, serverId) => {
     { store: core.store, projects, protection, runner: deployBackend(servers).runner },
     serverId,
   );
+});
+
+// Monitor applet design §4.9: deploy's engine plans, applies and follows a server's upkeep for the monitor applet, for
+// any core.
+registerServerChanges((core) => {
+  const { changes, jobs } = deployService(core);
+  return {
+    async plan(serverId, request, origin, signal) {
+      const { changeSet, detail } = await changes.planDetailed(serverId, request, origin, signal);
+      if (detail === null) throw new Error(`The ${request.area} area says nothing of its plan`);
+      return { changeSet, detail };
+    },
+    apply: (changeSetId, hash, origin, signal) => changes.apply(changeSetId, hash, origin, signal),
+    onJobEnd: (jobId, listener) => jobs.onEnd(jobId, listener),
+    cancelReboot: (serverId, origin, signal) => changes.cancelReboot(serverId, origin, signal),
+  };
 });
 
 export function deployService(core: CoreServices): DeployService {

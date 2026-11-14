@@ -543,6 +543,32 @@ describe('server jobs', () => {
     expect(reverted).not.toHaveBeenCalled();
   });
 
+  // Monitor applet design §4.9: the monitor applet hears how its update, reboot or restart job ended.
+  it('tells each listener once how a job ended, at once for one that already has, until it stops listening', async () => {
+    const t = setup();
+    const { jobId } = await t.start();
+    const heard: string[] = [];
+    const stopped: string[] = [];
+    t.jobs.onEnd(jobId, (job) => heard.push(`${job.jobId} ${job.state}`));
+    t.jobs.onEnd(jobId, (job) => stopped.push(job.state))();
+    t.jobs.onEnd(jobId, () => {
+      throw new Error('a listener that fails');
+    });
+    expect(heard).toEqual([]);
+    t.played[0]!.end({ ...ok, result: 'failed', failedStep: 'verify', reason: 'changedSincePlan' });
+    await vi.waitFor(() => expect(heard).toEqual([`${jobId} failed`]));
+    expect(stopped).toEqual([]);
+
+    const late: string[] = [];
+    t.jobs.onEnd(jobId, (job) => late.push(job.error?.message ?? ''));
+    expect(late).toEqual([]);
+    await tick();
+    expect(late).toEqual([expect.stringContaining('changed')]);
+    expect(() => t.jobs.onEnd('job_missing', () => undefined)).toThrow(
+      expect.objectContaining({ code: 'NOT_FOUND' }),
+    );
+  });
+
   it('finds a restarted core’s jobs detached', async () => {
     const t = setup();
     const { jobId } = await t.start();

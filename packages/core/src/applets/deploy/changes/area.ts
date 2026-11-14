@@ -1,6 +1,7 @@
 import type {
   DeployEnvironmentSettings,
   DeployProjectSection,
+  MonitorChangeDetail,
   Project,
   ProjectEnvironment,
   RiskClass,
@@ -75,6 +76,17 @@ export interface AreaInput<R extends ServerChangeRequest, F = undefined> {
   dns?: ServerDns;
   /** The secrets the area asked for that the core holds, by key, decrypted (a heartbeat's URL). */
   secrets?: ReadonlyMap<string, string>;
+  /** What the Server serves, when the area asked (AreaReads.serves). */
+  serves?: ServerServes;
+}
+
+/**
+ * The Project environments the Server serves, through any saved record of the same machine, and the other Servers
+ * linked to them (monitor applet design §4.9): a reboot names them, and says to reboot those one at a time.
+ */
+export interface ServerServes {
+  environments: { projectId: string; environmentKey: string }[];
+  siblings: { serverId: string; name: string }[];
 }
 
 /** What an area reads before it plans. */
@@ -95,6 +107,11 @@ export interface AreaReads {
    * engine binds a salted digest of their values into the hash, and apply refuses `mismatch` once one has changed.
    */
   secrets?: string[];
+  /**
+   * What the Server serves (ServerServes): a Server-level change then asks at the strictest rung among its tags and
+   * those environments, so their team floors apply (monitor applet design §4.9).
+   */
+  serves?: boolean;
 }
 
 /**
@@ -140,6 +157,8 @@ export interface AreaPlan {
    * of #416). Only an area that read secrets keeps any.
    */
   keepOnSuccess?: KeptValue[];
+  /** What the change set adds for {applet.monitor}'s plan (servers/changes.ts): the packages, what stops, the units. */
+  detail?: MonitorChangeDetail;
 }
 
 /** A value the core keeps once a job succeeded (AreaPlan.keepOnSuccess): never a secret itself. */
@@ -162,6 +181,7 @@ export interface AreaModule<R extends ServerChangeRequest, F = undefined> {
   reads(request: R, environment: LinkedEnvironment | null): AreaReads;
   /** Reads what the area plans from beyond managed files, over the plan's session (the engine closes it). */
   inspect?(input: {
+    request: R;
     session: SshSession;
     server: Server;
     probe: ServerProbe;

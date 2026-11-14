@@ -29,6 +29,7 @@ import type {
 } from '#core/applets/deploy/runner/types';
 import { BACKUP_CHECKS_HEADER, BACKUP_LIST_HEADER } from '#core/applets/deploy/changes/areas/backup-read';
 import { HEARTBEAT_LIST_HEADER } from '#core/applets/deploy/changes/areas/heartbeat-read';
+import { REBOOT_CANCEL_HEADER, REBOOT_CHECK_HEADER } from '#core/applets/deploy/changes/areas/upkeep-read';
 import { READ_HEADER } from '#core/applets/deploy/changes/read';
 import { LOGS_HEADER } from '#core/servers/logs/scripts';
 import { LOG_HEADER } from '#core/applets/deploy/server';
@@ -934,6 +935,14 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
             script.startsWith(HEARTBEAT_LIST_HEADER)
           )
             return Promise.resolve(answer(''));
+          // A server's upkeep (monitor applet design §4.9): its kernel and nginx running, and no reboot scheduled.
+          if (script.startsWith(REBOOT_CHECK_HEADER)) {
+            const marker = quoted(script, 'K');
+            const say = (...fields: string[]) => `\x1e${marker}\x1f${fields.join('\x1f')}\n`;
+            return Promise.resolve(answer(say('kernel', '6.8.0-50-generic') + say('unit', 'nginx.service')));
+          }
+          if (script.startsWith(REBOOT_CANCEL_HEADER))
+            return Promise.resolve({ stdout: '', stderr: '', code: 3 });
           if (script.startsWith(ENV_KEYS_HEADER)) return Promise.resolve(envKeys(serverId, script));
           if (script.startsWith(ENV_CHANGED_HEADER)) return Promise.resolve(envChanged(serverId, script));
           if (script.startsWith(REPO_KEY_HEADER)) return Promise.resolve(repoKey(serverId, script));
