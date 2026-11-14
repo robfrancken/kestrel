@@ -26,10 +26,11 @@ const check = (file = 'regular file', links = 1, nginxFolder = 'root adm 755'): 
   frame('stat', `${NGINX} www-data adm 640 ${links} 9000 ${file}`),
   frame('stat', `${NGINX}.1 www-data adm 640 1 5000 regular file`),
 ];
-const parse = (lines: string[], sources: SourceCursor[], root = true) =>
+const parse = (lines: string[], sources: SourceCursor[], root = true, helper = false) =>
   parseChunks(framed(lines), lines.join('\n'), MARKER, planCycle(sources), {
     serverSeconds: 1_794_124_800,
     root,
+    helper,
   });
 
 describe('file chunks', () => {
@@ -145,6 +146,28 @@ describe('file chunks', () => {
       );
       expect(read.chunks).toEqual([]);
       expect(read.unavailable).toEqual([{ sourceId: 'nginx', reason: 'unsafeLogPath' }]);
+    }
+  });
+
+  it('takes the read helper’s verdicts by id: its file and .1 read, missing, refused or not listed (WP 16.14)', () => {
+    const helper = (...rows: string[][]) => [
+      frame('root', 1),
+      frame('via', 'helper'),
+      ...rows.map((row) => frame('hstat', ...row)),
+    ];
+    const chunk = [frame('fstat', 'nginx', 77, 9000), frame('chunk', 'nginx', 77, 100, 3, b64('ok\n'))];
+    const good = parse([...helper(['nginx', '0', '77', '9000']), ...chunk], [nginx()], true, true);
+    expect(good.chunks.map((one) => one.sourceId)).toEqual(['nginx']);
+    expect(good.unavailable).toEqual([]);
+    for (const [row, reason] of [
+      [['nginx', 'missing'], 'missing'],
+      [['nginx', 'refused'], 'unsafeLogPath'],
+      [['nginx', 'unlisted'], 'sudoRequired'],
+      [['other', '0', '1', '1'], 'sudoRequired'],
+    ] as const) {
+      const read = parse([...helper([...row]), ...chunk], [nginx()], true, true);
+      expect(read.chunks).toEqual([]);
+      expect(read.unavailable).toEqual([{ sourceId: 'nginx', reason }]);
     }
   });
 

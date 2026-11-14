@@ -2,7 +2,7 @@ import type { SshSession } from '@suite/ssh';
 
 import { readAudit, type AuditRead } from '#core/servers/audit';
 import { readFirewall, type FirewallRead } from '#core/servers/firewall-read';
-import type { RootPrivilege } from '#core/servers/probe';
+import type { RootReads } from '#core/servers/root-reads';
 import { withDeadline } from '#core/servers/read';
 import { newMarker, runRemote } from '#core/servers/remote';
 import { shellQuote } from '#core/util/shell-quote';
@@ -24,7 +24,9 @@ import { HOST_PATTERN, isPlainAbsolute, isPlainPath } from './values';
 //   never from {brand}); and each certificate file nginx names, through `openssl x509`.
 //
 // What needs root runs through `sudo -n --`, one fixed argv at a time, or not at all: a certificate only under
-// /etc/letsencrypt, /etc/ssl or /etc/nginx (openssl prints a certificate's fields, never a key's). An `.env` is read
+// /etc/letsencrypt, /etc/ssl or /etc/nginx (openssl prints a certificate's fields, never a key's). Through the monitor
+// login's read helper (WP 16.14), the audit's and ufw's root reads run by its subcommands, and a certificate only root
+// can read stays unread: the helper reads no certificates. An `.env` is read
 // only as the login: its path is the user's (§4.17), so one the login can't read is unread.
 // Every line is framed with a fresh marker, stripped of control characters and cut on the server.
 
@@ -66,7 +68,7 @@ export const ENV_AWK = [
   'END { print e " " d }',
 ].join('\n');
 
-const PRELUDE = (marker: string, root: RootPrivilege | null): string[] => [
+const PRELUDE = (marker: string, root: RootReads | null): string[] => [
   `K=${shellQuote(marker)}`,
   'export LC_ALL=C',
   'PATH="$PATH:/usr/local/sbin:/usr/sbin:/sbin"',
@@ -86,7 +88,7 @@ const PRELUDE = (marker: string, root: RootPrivilege | null): string[] => [
 ];
 
 /** The first script: fixed reads only; it inserts nothing but its marker and fixed paths. */
-export function hardeningScript(marker: string, root: RootPrivilege | null): string {
+export function hardeningScript(marker: string, root: RootReads | null): string {
   return [
     HARDENING_HEADER,
     ...PRELUDE(marker, root),
@@ -124,7 +126,7 @@ const array = (name: string, values: readonly string[]): string =>
   `${name}=(${values.map((value) => shellQuote(value)).join(' ')})`;
 
 /** The second script: the plan's values as shellQuote'd arrays, read only as arguments. */
-export function hardeningAppsScript(marker: string, root: RootPrivilege | null, plan: HardeningPlan): string {
+export function hardeningAppsScript(marker: string, root: RootReads | null, plan: HardeningPlan): string {
   return [
     HARDENING_APPS_HEADER,
     ...PRELUDE(marker, root),
@@ -336,7 +338,7 @@ export interface HardeningRead {
  */
 export async function readHardening(
   session: SshSession,
-  root: RootPrivilege | null,
+  root: RootReads | null,
   apps: readonly HardeningApp[],
   signal?: AbortSignal,
 ): Promise<HardeningRead> {

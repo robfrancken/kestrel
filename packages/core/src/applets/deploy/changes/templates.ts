@@ -100,14 +100,19 @@ export const SSHD_DROP_INS = [`00-${PREFIX}keys.conf`, `00-${PREFIX}hardening.co
  */
 const FOLDER_NAMES: ReadonlyMap<string, (name: string) => boolean> = new Map([
   ['/etc/ssh/sshd_config.d/', (name: string) => (SSHD_DROP_INS as readonly string[]).includes(name)],
-  // A backup's script, named for its backup in {brand}'s own folder (deploy Phase 4 plan §3.4).
+  // A backup's script, named for its backup in {brand}'s own folder (deploy Phase 4 plan §3.4), and the monitor
+  // login's read helper (monitor applet design §4.8).
   [
     `/usr/local/lib/${brand.executableName}/`,
-    (name: string) => BACKUP_SLUG_PATTERN.test(/^backup-(.*)\.sh$/.exec(name)?.[1] ?? ''),
+    (name: string) =>
+      name === 'monitor-read' || BACKUP_SLUG_PATTERN.test(/^backup-(.*)\.sh$/.exec(name)?.[1] ?? ''),
   ],
   // Named for a deploy user, never root or a system account: sshd reads the file as that user's keys (review of #320).
   [`/etc/ssh/${PREFIX}keys/`, (name: string) => ProvisionDeployUserSchema.safeParse(name).success],
-  [`/etc/${brand.executableName}/`, (name: string) => name === 'provision.conf'],
+  [
+    `/etc/${brand.executableName}/`,
+    (name: string) => name === 'provision.conf' || name === 'monitor-sources.conf',
+  ],
 ]);
 
 /** A path in one of the managed folders, named as that folder's managed files are: the only files a change set writes. */
@@ -126,9 +131,14 @@ export function managedArea(path: string): ManagedFileArea | null {
   return UNIT_AREAS.find(([prefix]) => path.startsWith(prefix))?.[1] ?? area;
 }
 
-/** Root-owned, 0644; the renewal hook and a backup's script are scripts root runs, 0755. */
-export const managedMode = (path: string): '0644' | '0755' => {
+/**
+ * Root-owned, 0644; the renewal hook, a backup's script and the monitor login's read helper are scripts root runs,
+ * 0755; the monitor login's sudoers file is 0440, as visudo writes them.
+ */
+export const managedMode = (path: string): '0644' | '0755' | '0440' => {
   const area = managedArea(path);
+  if (area === 'monitorAccess')
+    return path.startsWith('/etc/sudoers.d/') ? '0440' : path.endsWith('/monitor-read') ? '0755' : '0644';
   return area === 'tls' || (area === 'backup' && path.endsWith('.sh')) ? '0755' : '0644';
 };
 

@@ -2,7 +2,7 @@ import type { MonitorLogEntry, MonitorLogKind, MonitorSampleValue, Settings } fr
 import type { SshSession } from '@suite/ssh';
 
 import type { EolRead } from '#core/eol';
-import type { RootPrivilege } from '#core/servers/probe';
+import type { RootReads } from '#core/servers/root-reads';
 import type { ServerApp } from '#core/servers/server-apps';
 import type { Logger } from '#core/services';
 import type { MonitorServerPrefs } from '#core/store/types';
@@ -53,7 +53,7 @@ export interface CheckDeps {
   /** Hardening and certificates (WP 16.13): the read, and what the Server record and its Projects add. */
   readHardening: (
     session: SshSession,
-    root: RootPrivilege | null,
+    root: RootReads | null,
     apps: readonly HardeningApp[],
     signal: AbortSignal,
   ) => Promise<HardeningRead>;

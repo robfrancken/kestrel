@@ -1,4 +1,4 @@
-import type { MonitorLogKind } from '@suite/contracts';
+import type { MonitorAccessSource, MonitorLogKind } from '@suite/contracts';
 
 // The remote reads' own shapes (monitor applet design §4.4, WP 16.3), behind the seam the service consumes
 // (../seams.ts): what the access script and discovery found before they become AccessRead and DiscoveryRead, and the
@@ -21,6 +21,13 @@ export interface LoginRead {
   };
   dnf5: boolean;
   protectedHardlinks: boolean | null;
+  /** The monitor login's read helper, when sudo lets this login run it (WP 16.14), and the logs it may read. */
+  helper: ReadHelper | null;
+}
+
+/** The read helper a login can run, and the root-only logs its sources file lists. */
+export interface ReadHelper {
+  sources: MonitorAccessSource[];
 }
 
 /** A log file discovery found, with whether it is there and readable as the login. */

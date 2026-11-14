@@ -47,9 +47,11 @@ import {
   type ServerChanges,
 } from '../changes/plan';
 import { emptyFirewallRead } from '../changes/areas/firewall';
+import { monitorAccessFacts } from '../changes/areas/monitor-access';
 import { refuseSystemAccount } from '../changes/areas/provision/user';
 import { parseSshConnection } from '#core/servers/addresses';
 import { readFirewall } from '#core/servers/firewall-read';
+import { MONITOR_READ } from '#core/servers/monitor-read';
 import { readServer, type LiveFile } from '../changes/read';
 import { UNIX_NAME } from '../changes/templates';
 import { rungFor, serverContext } from '../changes/rung';
@@ -137,13 +139,6 @@ export interface ProvisionPlanner {
 /** The most plans the core keeps; the oldest go first. */
 const MAX_PLANS = 20;
 
-/**
- * Modules in the contract that this version doesn't build yet, so a plan leaves them out (monitor applet design §4.8:
- * WP 16.14 builds `monitorAccess` and removes it here). Any other module missing from the map still refuses the plan
- * UNSUPPORTED: a plan never skips one quietly.
- */
-const NOT_BUILT_YET: ReadonlySet<ProvisionModuleId> = new Set(['monitorAccess']);
-
 /** SHA-256 of a change set's operations, in canonical JSON: what the run compares before each job. */
 export const operationsHash = (operations: readonly ServerOperation[]): string =>
   createHash('sha256').update(canonicalJson(operations), 'utf8').digest('hex');
@@ -220,7 +215,10 @@ function refuseProfile(
       `${server.name} is provisioned as root: turning root login off would lock that login out`,
       'Keep root login by key, or provision as a sudo user.',
     );
-  if ((PROVISION_RESERVED_USERS as readonly string[]).includes(profile.deployUser))
+  if (
+    (PROVISION_RESERVED_USERS as readonly string[]).includes(profile.deployUser) ||
+    profile.deployUser === MONITOR_READ.user
+  )
     throw refusal(
       'INVALID_INPUT',
       'deployUserReserved',
@@ -323,7 +321,13 @@ export function createProvisionPlanner(deps: ProvisionPlannerDeps): ProvisionPla
       session,
       {
         root,
-        users: [...new Set([server.user, profile.deployUser])],
+        users: [
+          ...new Set([
+            server.user,
+            profile.deployUser,
+            ...(profile.monitorAccess === true ? [MONITOR_READ.user] : []),
+          ]),
+        ],
         sshdLogins: root === null ? [] : [...new Set([server.user, profile.deployUser])],
         timezone: profile.timezone,
         packages: [...new Set(ids.flatMap((id) => modules[id]?.packages ?? []))],
@@ -359,7 +363,8 @@ export function createProvisionPlanner(deps: ProvisionPlannerDeps): ProvisionPla
   /**
    * A change set over the plan's session, against the probe its module planned it for (check.probe: PHP's CLI default
    * after the versions it installs). The `provision` area's steps plan from what the plan read; the firewall from ufw
-   * as the plan read it, or an empty ufw before `base` installs it (the run plans it again over ufw's real files).
+   * as the plan read it, or an empty ufw before `base` installs it (the run plans it again over ufw's real files); the
+   * monitor login from the users the plan read, with sshd reading root's keys, as the run's `user` step leaves it.
    */
   function planOne(
     server: Server,
@@ -373,9 +378,11 @@ export function createProvisionPlanner(deps: ProvisionPlannerDeps): ProvisionPla
     const inspected =
       request.area === 'provision'
         ? found.read
-        : request.area !== 'firewall'
-          ? undefined
-          : (found.firewall ?? (client === null ? undefined : emptyFirewallRead(client)));
+        : request.area === 'monitorAccess'
+          ? monitorAccessFacts(found.read)
+          : request.area !== 'firewall'
+            ? undefined
+            : (found.firewall ?? (client === null ? undefined : emptyFirewallRead(client)));
     return deps.changes.planWith(server, request, on, {
       ...(inspected === undefined ? {} : { inspected }),
       ...(signal === undefined ? {} : { signal }),
@@ -421,12 +428,6 @@ export function createProvisionPlanner(deps: ProvisionPlannerDeps): ProvisionPla
       const parsed = ProvisionProfileSchema.safeParse(wanted);
       if (!parsed.success) throw suiteError('INVALID_INPUT', 'That isn’t a provisioning profile');
       const profile = parsed.data;
-      // A module the profile turns on is never left out quietly (2.60.0: until WP 16.14 builds it).
-      if (profile.monitorAccess === true && NOT_BUILT_YET.has('monitorAccess'))
-        throw suiteError(
-          'UNSUPPORTED',
-          'Provisioning’s monitorAccess module is not implemented in this version',
-        );
       refuseLogins(store, server, profile);
       const target = await contextOf(server, context);
       return withSession(
@@ -435,7 +436,7 @@ export function createProvisionPlanner(deps: ProvisionPlannerDeps): ProvisionPla
           const found = await readFor(server, profile, session, signal);
           const planned: { id: ProvisionModuleId; check: ModuleCheck | null; sets: PlannedChangeSet[] }[] =
             [];
-          for (const id of PROVISION_MODULES.filter((known) => !NOT_BUILT_YET.has(known))) {
+          for (const id of PROVISION_MODULES) {
             const check = checkOf(id, server, profile, found);
             const sets: PlannedChangeSet[] = [];
             if (check !== null && !check.done)

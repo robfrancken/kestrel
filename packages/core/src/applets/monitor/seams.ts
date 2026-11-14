@@ -11,6 +11,7 @@ import type { SshSession } from '@suite/ssh';
 
 import type { ServerApp } from '#core/servers/server-apps';
 import type { InventoryFile } from './inventory/types';
+import type { ReadHelper } from './remote/types';
 import type { DiscoveredLogSource } from './store';
 
 // Monitor applet design §7: the seam between 16.3 (the remote reads) and 16.5 (this service), so the two are built in
@@ -19,8 +20,13 @@ import type { DiscoveredLogSource } from './store';
 // already checked and capped by the reader: the service stores it as it comes. The log pipeline's seam (16.4) is
 // packages/core/src/logs/types.ts, which the service imports.
 
-/** What the login can read (§4.2), from the access check. */
+/**
+ * What the login can read (§4.2), from the access check. `helper`: the monitor login's read helper when sudo lets this
+ * login run it (Phase 2, WP 16.14), with the root-only logs it may read; a login with no sudo of its own reads as root
+ * through it.
+ */
 export interface AccessRead extends Omit<MonitorAccess, 'helper'> {
+  helper: ReadHelper | null;
   family: MonitorPackageFamily;
   os: { id: string; version: string; pretty: string } | null;
   tools: { journalctl: boolean; docker: boolean; supervisorctl: boolean; needrestart: boolean };

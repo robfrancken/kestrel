@@ -2,6 +2,7 @@ import { suiteError, type ProvisionStepId, type ProvisionStepRequest } from '@su
 
 import type { AreaModule } from '#core/applets/deploy/changes/area';
 import { composer, composerStep } from './composer';
+import { monitorAccessModule } from '../monitor-access';
 import { firewall } from './firewall';
 import type { ProvisionModules, ProvisionRead, ProvisionStep, ProvisionSteps } from './module';
 import { node, nodeSourceStep, nodeStep } from './node';
@@ -47,6 +48,7 @@ export const PROVISION_MODULE_CHECKS: ProvisionModules = {
   node,
   database,
   redis,
+  monitorAccess: monitorAccessModule,
 };
 
 /** The step `request` names; STEPS holds each under its own name, so it takes that request. */
