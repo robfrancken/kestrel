@@ -7,8 +7,10 @@ import { useI18n } from 'vue-i18n';
 
 import { useShell } from '#app/shell/use-shell';
 import { available } from '../composables/commands';
+import { copyEnvLines } from '../composables/copy-env';
 import {
   buildOf,
+  consoleUrl,
   mailUrl,
   nativeAction,
   nativeDatabaseHandoff,
@@ -16,15 +18,16 @@ import {
   nativeTone,
 } from '../composables/native';
 import { installText, megabytes, runtimeKey } from '../composables/runtimes';
-import { envText } from '../composables/services';
 import { useManagedStore } from '../stores/managed';
 import { useNativeStore } from '../stores/native';
 import { useSitesStore } from '../stores/sites';
+import S3Buckets from './S3Buckets.vue';
 
 // One native instance (local sites Phase 3 plan §3.3; UI design pass v2, board OutNative: a card with
 // its state as a badge, and its address, version, data and the sites that use it as chips), then its one main action (Install, Start or Stop for all sites, which asks first), Open in database or Open mail while it runs, its log, the .env
 // lines with Copy ({brand} never writes them), and Remove. Without a build for this computer it says to use a
-// Compose service instead.
+// Compose service instead. B8: an S3 instance opens RustFS's console while it runs, lists its buckets under the row,
+// and copies its hidden secret key through the core.
 const props = defineProps<{ service: NativeService }>();
 const { t, locale } = useI18n();
 const ctx = useShell();
@@ -44,6 +47,7 @@ const database = computed(() =>
   available(nativeDatabaseHandoff(props.service), (command) => ctx.commands.exists(command)),
 );
 const mail = computed(() => mailUrl(props.service));
+const consoleLink = computed(() => consoleUrl(props.service));
 
 const stateLabel = computed(() =>
   props.service.available ? t(`sites.native.state.${props.service.state}`) : t('sites.native.unavailable'),
@@ -102,13 +106,9 @@ function openDatabase(): void {
   if (handoff !== null) void ctx.commands.execute(handoff.command, handoff.args);
 }
 
-function openMail(): void {
-  if (mail.value !== null) void ctx.platform.openExternal(mail.value).catch(() => undefined);
-}
-
-async function copyEnv(): Promise<void> {
-  await ctx.platform.clipboard.writeText(envText(props.service.env));
-  ctx.toasts.show({ kind: 'success', title: t('sites.native.env.copied') });
+/** Opens an instance's own web UI in the system browser: the CSP keeps it out of this window. */
+function openUi(url: string | null): void {
+  if (url !== null) void ctx.platform.openExternal(url).catch(() => undefined);
 }
 </script>
 
@@ -155,9 +155,25 @@ async function copyEnv(): Promise<void> {
           <ExternalLink class="size-3.5" aria-hidden="true" />
           {{ t('sites.native.openDatabase') }}
         </CommonButton>
-        <CommonButton v-if="mail" size="sm" variant="ghost" :data-testid="id('openMail')" @click="openMail">
+        <CommonButton
+          v-if="mail"
+          size="sm"
+          variant="ghost"
+          :data-testid="id('openMail')"
+          @click="openUi(mail)"
+        >
           <ExternalLink class="size-3.5" aria-hidden="true" />
           {{ t('sites.native.openMail') }}
+        </CommonButton>
+        <CommonButton
+          v-if="consoleLink"
+          size="sm"
+          variant="ghost"
+          :data-testid="id('openConsole')"
+          @click="openUi(consoleLink)"
+        >
+          <ExternalLink class="size-3.5" aria-hidden="true" />
+          {{ t('sites.native.openConsole') }}
         </CommonButton>
         <CommonButton
           v-if="service.state !== 'notInstalled'"
@@ -188,7 +204,7 @@ async function copyEnv(): Promise<void> {
           :aria-label="t('sites.native.env.copyOf', { name: nativeName(t, service) })"
           :title="t('sites.native.env.copy')"
           :data-testid="id('env.copy')"
-          @click="copyEnv"
+          @click="copyEnvLines(service.env, 'sites.native.env')"
         >
           <Copy class="size-3.5" aria-hidden="true" />
         </CommonButton>
@@ -214,5 +230,6 @@ async function copyEnv(): Promise<void> {
     >
       {{ t(`sites.problem.${service.problem}`) }}
     </p>
+    <S3Buckets v-if="service.kind === 's3' && service.state === 'running'" :service="service" />
   </li>
 </template>

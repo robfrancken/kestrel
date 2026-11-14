@@ -1,7 +1,7 @@
 import type { SiteService, SiteServices } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { canAddServices, envText, exposedPorts, needsLanConfirm, startable } from '../composables/services';
+import { canAddServices, exposedPorts, needsLanConfirm, startable } from '../composables/services';
 
 // The Services tab's rules (local sites design §8, plan §3.4): which ports other computers could reach before a start
 // with an old Compose, the .env lines to copy, and when Add services applies.
@@ -59,18 +59,6 @@ describe('Start all', () => {
     const listed = services();
     listed.services[0] = { ...service('mysql'), state: 'running' };
     expect(startable(listed)).toEqual(['redis']);
-  });
-});
-
-describe('the .env lines', () => {
-  it('copies as KEY=value lines, quoting a value that needs it', () => {
-    expect(
-      envText([
-        { key: 'DB_HOST', value: '127.0.0.1' },
-        { key: 'DB_PASSWORD', value: '' },
-        { key: 'MAIL_FROM_NAME', value: 'Shop app' },
-      ]),
-    ).toBe('DB_HOST=127.0.0.1\nDB_PASSWORD=\nMAIL_FROM_NAME="Shop app"');
   });
 });
 

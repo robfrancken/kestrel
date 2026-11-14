@@ -4,6 +4,7 @@ import { notFound } from '../errors';
 import { definedOnly } from '../patch';
 import type {
   AppStore,
+  LocalS3KeysRow,
   NativeServiceRow,
   SiteProcessRow,
   SiteImageRecord,
@@ -16,7 +17,7 @@ import { fromJson, toJson, type RepoContext } from './context';
 // Local sites design §4.4: site records, and the processes the core runs (§5.3). project_id is a foreign key (ON
 // DELETE SET NULL); environment_key isn't, so a row whose Project is gone reports no environment either. Sites Phase 3
 // (migration 019): the local CA, the applied system changes, native services, shares and tunnel tokens; secrets only
-// as ciphertext.
+// as ciphertext. B8 (migration 037): the S3 service's key pair.
 
 interface SiteRow {
   id: string;
@@ -384,6 +385,32 @@ export function createSiteSharesRepo({ db, open }: RepoContext): AppStore['siteS
     remove(id) {
       open();
       remove.run(id);
+    },
+  };
+}
+
+export function createLocalS3KeysRepo({ db, open, now }: RepoContext): AppStore['localS3Keys'] {
+  const get = db.prepare<[], { access_key_id: string; ciphertext: string; backend: string }>(
+    'SELECT access_key_id, ciphertext, backend FROM local_s3_keys WHERE id = 1',
+  );
+  const put = db.prepare<[string, string, string, string]>(
+    `INSERT OR IGNORE INTO local_s3_keys (id, access_key_id, ciphertext, backend, created_at) VALUES (1, ?, ?, ?, ?)`,
+  );
+  const read = (): LocalS3KeysRow | null => {
+    const row = get.get();
+    return row
+      ? { accessKeyId: row.access_key_id, secret: { ciphertext: row.ciphertext, backend: row.backend } }
+      : null;
+  };
+  return {
+    get() {
+      open();
+      return read();
+    },
+    create(row) {
+      open();
+      put.run(row.accessKeyId, row.secret.ciphertext, row.secret.backend, now());
+      return read() ?? row;
     },
   };
 }

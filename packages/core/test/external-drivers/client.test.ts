@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { LATE_CALLS_MAX } from '#core/external-drivers/limits';
 
-import { scriptedDriver } from './scripted';
+import { SCRIPTED_MANIFEST, scriptedDriver } from './scripted';
 
 // The protocol client (WP 5.1 PR 2, plan §3.3.4, review focus 1): every message from the driver is untrusted. Each
 // violation rejects every pending call with CONNECTION_LOST (`reason: 'protocol'`) and is reported once; nothing
@@ -38,6 +38,28 @@ describe('violations', () => {
     const run = await hanging(true);
     run.driver.write('this is not json\n');
     await expectViolation(run, /not JSON/);
+  });
+
+  // The host's flaky test (dev run 2026-11-14): the handshake's answer and a bad line in one chunk close the client
+  // before the host sends its next call, which then must fail with the violation, not as a driver that stopped.
+  it('a call after a violation fails with it, the handshake’s answer and the bad line arriving together', async () => {
+    const driver = scriptedDriver({ bytes: true });
+    driver.on('initialize', (_params, id) => {
+      const result = {
+        protocol: '1.0',
+        driver: { name: 'Scripted', version: '1.0.0' },
+        engines: [] as unknown[],
+      };
+      result.engines = SCRIPTED_MANIFEST.engines.map((e) => ({ id: e.info.engine, bulkTables: true }));
+      driver.write(`${JSON.stringify({ jsonrpc: '2.0', id, result })}\nthis is not json\n`);
+      return undefined;
+    });
+    const client = await driver.host.client();
+    expect(client.closed).toBe(true);
+    await expect(client.request('session.currentDatabase', { sessionId: 's1' })).rejects.toMatchObject(
+      lostProtocol,
+    );
+    expect(driver.host.violations).toHaveLength(1);
   });
 
   it('invalid UTF-8', async () => {

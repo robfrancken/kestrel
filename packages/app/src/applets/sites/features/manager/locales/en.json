@@ -1013,7 +1013,10 @@
         "description": "{brand} doesn’t change your .env. Copy the lines and add them yourself.",
         "key": "{key}=",
         "copy": "Copy the lines",
-        "copied": ".env lines copied"
+        "copied": ".env lines copied",
+        "copyFailed": "Couldn’t copy the lines",
+        "masked": "••••••••",
+        "hidden": "Hidden: Copy puts it on the clipboard"
       },
       "native": {
         "title": "Native services",
@@ -1055,6 +1058,7 @@
       "stopConfirm": "Stop {name}",
       "openDatabase": "Open in database",
       "openMail": "Open mail",
+      "openConsole": "Open console",
       "unread": "No unread mail | {n} unread | {n} unread",
       "logs": "Logs",
       "logsOf": "Logs of {name}",
@@ -1064,7 +1068,8 @@
       "env": {
         "copy": "Copy .env lines",
         "copyOf": "Copy the .env lines for {name}",
-        "copied": ".env lines copied"
+        "copied": ".env lines copied",
+        "copyFailed": "Couldn’t copy the .env lines"
       },
       "remove": "Remove",
       "removeOf": "Remove {name}",
@@ -1078,6 +1083,39 @@
         "deleteData": "Remove and delete data",
         "why": {
           "typed": "Type {id} above first."
+        }
+      },
+      "buckets": {
+        "title": "Buckets",
+        "none": "No buckets yet.",
+        "made": "Made {date}",
+        "name": "New bucket",
+        "placeholder": "shop-uploads",
+        "create": "Create bucket",
+        "invalid": "3 to 63 lowercase letters, digits, dots and hyphens, a letter or digit at each end",
+        "empty": "Empty",
+        "emptyOf": "Empty {name}",
+        "remove": "Remove",
+        "removeOf": "Remove {name}",
+        "why": {
+          "name": "Type a name first"
+        },
+        "dialog": {
+          "emptyTitle": "Empty {name}?",
+          "emptyDescription": "Every object in it is deleted, each version too. This can’t be undone.",
+          "removeTitle": "Remove {name}?",
+          "removeDescription": "The bucket is deleted with everything in it. This can’t be undone.",
+          "typed": "Type {name} to go on",
+          "why": "Type {name} first",
+          "cancel": "Cancel",
+          "empty": "Empty bucket",
+          "remove": "Remove bucket"
+        },
+        "error": {
+          "list": "Couldn’t list the buckets",
+          "create": "Couldn’t create the bucket",
+          "empty": "Couldn’t empty the bucket",
+          "remove": "Couldn’t remove the bucket"
         }
       },
       "error": {

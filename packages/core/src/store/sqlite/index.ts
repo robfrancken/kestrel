@@ -49,6 +49,7 @@ import {
   createSitesRepo,
   createSiteSystemChangesRepo,
   createTunnelSecretsRepo,
+  createLocalS3KeysRepo,
 } from './sites';
 import { createSnapshotsRepo } from './snapshots';
 import { createSqlFileGrantsRepo } from './sql-file-grants';
@@ -110,6 +111,7 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     nativeServices: createNativeServicesRepo(ctx),
     siteShares: createSiteSharesRepo(ctx),
     tunnelSecrets: createTunnelSecretsRepo(ctx),
+    localS3Keys: createLocalS3KeysRepo(ctx),
     timeline: createTimelineRepo(ctx),
     notifications: createNotificationsRepo(ctx),
     egressLedger: createEgressLedgerRepo(ctx),

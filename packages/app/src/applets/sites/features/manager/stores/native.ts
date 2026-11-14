@@ -3,6 +3,7 @@ import { defineStore } from 'pinia';
 import { shallowRef, watch } from 'vue';
 
 import type { FeatureContext } from '#app/shell/types';
+import { whileBusy } from '../composables/busy';
 import { manager, tryCore } from '../composables/context';
 import { buildOf } from '../composables/native';
 import { useManagedStore } from './managed';
@@ -48,14 +49,7 @@ export const useNativeStore = defineStore('sites.manager.native', () => {
     services.value = services.value.map((each) => (each.id === service.id ? service : each));
   };
 
-  async function during(id: string, run: () => Promise<void>): Promise<void> {
-    busy.value = new Set([...busy.value, id]);
-    try {
-      await run();
-    } finally {
-      busy.value = new Set([...busy.value].filter((each) => each !== id));
-    }
-  }
+  const during = (id: string, run: () => Promise<void>): Promise<void> => whileBusy(busy, id, run);
 
   const start = (id: string) =>
     during(id, async () => {

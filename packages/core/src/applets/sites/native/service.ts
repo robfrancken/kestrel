@@ -12,6 +12,7 @@ import { isLoopback } from '@suite/egress';
 import type { OriginPort } from '@suite/rpc';
 
 import { readTextNoFollow } from '#core/files/read';
+import { redactTexts } from '#core/util/redact';
 import { killPidTree, spawnInGroup } from '#core/jobs/process-tree';
 import { parseEnv } from '#core/projects/detect';
 import { runtimeInternals } from '#core/runtime/internals';
@@ -41,6 +42,8 @@ import { mariadb } from './mariadb';
 import { mysql } from './mysql';
 import { postgres } from './postgres';
 import { redis } from './redis';
+import { s3 } from './s3';
+import { localS3KeysOf, type LocalS3KeyStore } from './s3-keys';
 import { createNativeSupervisor, type NativeSupervisor } from './supervise';
 
 // sites.native.* (local sites Phase 3 plan §3.3; SITES-17): one instance per kind and line for the whole user, listed
@@ -51,8 +54,8 @@ import { createNativeSupervisor, type NativeSupervisor } from './supervise';
 // `.env` lines are shown with Copy, never written, and carry no password (there is none). A site's `.env` is read for
 // its service hosts and ports only: never DB_PASSWORD or any other value.
 
-/** The kinds this core runs; MySQL, MariaDB and Redis arrive with WP 13.17b. */
-const KINDS: readonly NativeKind[] = [mysql, mariadb, postgres, redis, mailpit];
+/** The kinds this core runs; MySQL, MariaDB and Redis arrive with WP 13.17b, S3 storage with WP 13.25 (B8). */
+const KINDS: readonly NativeKind[] = [mysql, mariadb, postgres, redis, mailpit, s3];
 
 /** The `.env` keys that say which service a site uses. */
 const ENV_KEYS = [
@@ -102,6 +105,8 @@ export interface NativeServiceDeps {
   probe: PortProbe;
   /** Mailpit's unread count on its UI port, or null. */
   unread(uiPort: number): Promise<number | null>;
+  /** B8: this computer's S3 key pair, made the first time an S3 instance starts. */
+  s3Keys: Pick<LocalS3KeyStore, 'accessKeyId' | 'ensure' | 'secretKey'>;
   /** The service keys of a site's `.env`. */
   siteEnv(rootPath: string): Promise<ServiceEnv>;
   changed(id: string): void;
@@ -125,6 +130,11 @@ export interface NativeServices {
   usedBy(site: SiteRecord): Promise<SiteServiceNative[]>;
   /** Whether a running instance runs a program inside `dir`: a managed runtime in use. */
   uses(dir: string): boolean;
+  /**
+   * B8: a running S3 instance's port, for its buckets. NOT_FOUND for an unknown id, UNSUPPORTED for another kind,
+   * `serviceNotRunning` when it isn't up.
+   */
+  s3Port(id: string): Promise<number>;
   /** Core start: re-adopts what the last core left running, by identity. */
   adopt(): Promise<void>;
   close(): void;
@@ -322,9 +332,16 @@ export function createNativeService(deps: NativeServiceDeps): NativeServices {
       dataBytes: runtime === null ? null : await folderBytes(nativeFolders(dataDir, definition.id).data),
       problem: definition.available && runtime === null ? 'serviceNotInstalled' : live.problem,
       usedBy,
-      env: envLines(kind, port, null),
+      env: envOf(kind, port),
       unread: kind === 'mailpit' && state === 'running' && uiPort !== null ? await deps.unread(uiPort) : null,
     };
+  }
+
+  /** An S3 instance's lines once this computer has its pair, and none before: they would name no key. */
+  function envOf(kind: NativeKind['kind'], port: number): NativeService['env'] {
+    if (kind !== 's3') return envLines(kind, port, null);
+    const accessKeyId = deps.s3Keys.accessKeyId();
+    return accessKeyId === null ? [] : envLines(kind, port, null, accessKeyId);
   }
 
   async function view(id: string): Promise<NativeService> {
@@ -396,7 +413,12 @@ export function createNativeService(deps: NativeServiceDeps): NativeServices {
         signal,
       );
       const row = await serialized(CLAIMS, () => claim(definition, runtime));
-      await supervisor.start(contextOf(definition, row, runtime), definition.kind);
+      // B8: an S3 instance's first start sets up this computer's pair, which only its environment carries.
+      const keys = definition.kind === s3 ? await deps.s3Keys.ensure() : undefined;
+      await supervisor.start(
+        { ...contextOf(definition, row, runtime), ...(keys ? { keys } : {}) },
+        definition.kind,
+      );
       deps.changed(id);
       return view(id);
     });
@@ -432,9 +454,15 @@ export function createNativeService(deps: NativeServiceDeps): NativeServices {
         return view(id);
       }),
 
-    logs(id, tail = 200) {
-      definitionOf(id);
-      return logTail(nativeFolders(dataDir, id).log, tail);
+    async logs(id, tail = 200) {
+      const definition = definitionOf(id);
+      const read = await logTail(nativeFolders(dataDir, id).log, tail);
+      // B8: RustFS doesn't print its key, but its log reaches a window, so the key is taken out all the same.
+      if (definition.kind !== s3) return read;
+      const secret = await deps.s3Keys.secretKey().catch(() => null);
+      return secret === null
+        ? read
+        : { ...read, lines: read.lines.map((line) => redactTexts(line, [secret])) };
     },
 
     async remove(id, data, typed, origin, signal) {
@@ -488,6 +516,15 @@ export function createNativeService(deps: NativeServiceDeps): NativeServices {
 
     uses: (dir) => supervisor.uses(dir),
 
+    async s3Port(id) {
+      await adopted;
+      const definition = definitionOf(id);
+      if (definition.kind !== s3) throw suiteError('UNSUPPORTED', `${id} holds no buckets`);
+      if (supervisor.state(id).state !== 'running')
+        throw sitesError('INVALID_INPUT', `Start ${id} to see its buckets`, 'serviceNotRunning');
+      return portOf(definition).port;
+    },
+
     adopt() {
       const run = (async () => {
         const installed = await deps.installed();
@@ -536,6 +573,24 @@ function runToEnd(
   });
 }
 
+/** The `local` rung of the approval ladder, as native services and their entities ask it. */
+export function nativeApprover(core: CoreServices): NativeServiceDeps['approve'] {
+  const { protection } = runtimeInternals(core);
+  return async (request, origin, signal) => {
+    await protection.requireApproval(
+      {
+        applet: 'sites',
+        riskClass: request.riskClass,
+        target: request.target,
+        context: { tag: 'local', name: request.target },
+        summary: request.summary,
+      },
+      origin,
+      signal,
+    );
+  };
+}
+
 const cores = new WeakMap<CoreServices, NativeServices>();
 
 /** The core's native services, made on first use; at core close it stops what this session started (stopOnQuit). */
@@ -574,21 +629,10 @@ export function nativeServiceOf(core: CoreServices): NativeServices {
     store: core.store,
     supervisor,
     installed: () => installedRuntimes(core.paths.dataDir),
-    approve: async (request, origin, signal) => {
-      await internals.protection.requireApproval(
-        {
-          applet: 'sites',
-          riskClass: request.riskClass,
-          target: request.target,
-          context: { tag: 'local', name: request.target },
-          summary: request.summary,
-        },
-        origin,
-        signal,
-      );
-    },
+    approve: nativeApprover(core),
     probe: loopbackProbe(gate, LOOPBACK_PURPOSE),
     unread: (uiPort) => mailpitUnread((url, init) => gate.fetch(url, init, LOOPBACK_PURPOSE), uiPort),
+    s3Keys: localS3KeysOf(core),
     siteEnv: readServiceEnv,
     changed,
   });
