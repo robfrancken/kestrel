@@ -2,7 +2,8 @@ import { brand } from '@suite/brand';
 import { DEPLOY_CI_SCRIPT_MAX_BYTES, ENVIRONMENT_KEY_PATTERN, suiteError } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
-import { assign, framedLines, newMarker, runRemote, runWithInput, withSignal } from '#core/servers/remote';
+import { framedLines } from '#core/servers/frame';
+import { assign, newMarker, runRemote, runWithInput, withSignal } from '#core/servers/remote';
 import { ciComment, hostKeyLine, keyLineEnvironment, PLAIN_HOME } from './render';
 
 // Push-to-deploy on the Server (deploy Phase 4 plan §3.6; DEPLOY-43, review focus 6), in the deploy user's own session:

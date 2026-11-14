@@ -1,6 +1,7 @@
 import { suiteError } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
+import { MARKER_PATTERN } from '#core/servers/frame';
 import { shellQuote } from '#core/util/shell-quote';
 import { bashCommand, runRemote, runWithInput } from '#core/servers/remote';
 import type { MarkedStreamParser, OutputEvent } from './stream';
@@ -128,7 +129,7 @@ export async function attachDetached(
     `read the ${what}`,
   );
   const [marker = '', pid = '', ours = ''] = out.split('\n').map((line) => line.trim());
-  if (!/^[0-9a-f]{32}$/.test(marker) || !/^\d+$/.test(pid) || Number(pid) <= 1)
+  if (!MARKER_PATTERN.test(marker) || !/^\d+$/.test(pid) || Number(pid) <= 1)
     throw suiteError('NOT_FOUND', `The server has no record of this ${what}.`);
   return { marker, pid: Number(pid), live: ours === 'ours' };
 }

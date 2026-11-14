@@ -2,6 +2,7 @@ import { brand } from '@suite/brand';
 import {
   DEPLOY_DOMAIN_PATTERN,
   type DeploySite,
+  PHP_VERSION_PATTERN,
   type Server,
   type ServerCertificate,
   type ServerChangeRequest,
@@ -42,7 +43,6 @@ const NGINX_SITE = template('nginx-site.conf');
 const FPM_POOL = template('fpm-pool.conf');
 
 const BODY_SIZE = /^[1-9][0-9]{0,3}[km]$/;
-const PHP_VERSION = /^\d{1,2}\.\d{1,2}$/;
 const MANAGED_NAME = /^[A-Za-z0-9_-]{1,120}$/;
 
 /** What a site's files are called (§3.4): `<exe>-<slug>` in nginx's folders, PHP-FPM's and its socket. */
@@ -71,7 +71,7 @@ export interface SiteValues {
 export function renderSite({ path, site, php, appUser, tls }: SiteValues): PlannedFile[] {
   const names = siteNames(path);
   if (site.domains.length === 0) throw unsafeValue('site.domains');
-  const version = checked('site.php', php, PHP_VERSION);
+  const version = checked('site.php', php, PHP_VERSION_PATTERN);
   const user = checkedAppUser(appUser);
   const values = {
     exe,
@@ -96,16 +96,16 @@ export const toolMissing = (message: string, hint: string) =>
 /** The site's PHP version: its own, else the recipe's, else the Server's CLI default. */
 function phpOf(environment: LinkedEnvironment, probe: ServerProbe, server: Server): string {
   const own = environment.settings.site?.php;
-  if (own !== undefined) return checked('site.php', own, PHP_VERSION);
+  if (own !== undefined) return checked('site.php', own, PHP_VERSION_PATTERN);
   const recipe = environment.section.recipe.php;
-  if (recipe !== undefined && recipe !== null) return checked('recipe.php', recipe, PHP_VERSION);
+  if (recipe !== undefined && recipe !== null) return checked('recipe.php', recipe, PHP_VERSION_PATTERN);
   const cli = probe.php.find((p) => p.cliDefault)?.version;
   if (cli === undefined)
     throw toolMissing(
       `PHP isn’t installed on ${server.name}`,
       'Install a PHP version on the Server page first.',
     );
-  return checked('site.php', cli, PHP_VERSION);
+  return checked('site.php', cli, PHP_VERSION_PATTERN);
 }
 
 export const noSite = (environment: LinkedEnvironment, what: string, hint?: string) =>
@@ -207,7 +207,7 @@ function poolVersions(live: ReadonlyMap<string, LiveFile>, name: string): string
     const version = path.split('/')[3] ?? '';
     if (
       file.kind !== 'absent' &&
-      PHP_VERSION.test(version) &&
+      PHP_VERSION_PATTERN.test(version) &&
       path === `/etc/php/${version}/fpm/pool.d/${name}.conf`
     )
       versions.push(version);

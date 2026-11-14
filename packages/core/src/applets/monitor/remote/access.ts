@@ -6,10 +6,11 @@ import {
 } from '@suite/contracts';
 
 import { parseSources } from '#core/servers/monitor-read';
+import { rootOf } from '#core/servers/probe';
 import type { AccessRead } from '../seams';
 import { isDpkgVersion } from '../versions/dpkg';
 import { ADM_LOGS } from './discover';
-import type { Framed } from './frame';
+import type { Framed } from '#core/servers/frame';
 import { needrestartSafe } from './needrestart';
 import type { Discovery, LoginRead } from './types';
 
@@ -53,7 +54,7 @@ export function accessGaps(
   discovery: Discovery,
   os: ServerProbe['os'] = null,
 ): MonitorAccess['gaps'] {
-  const sudo = privilege === 'root' || privilege === 'sudo';
+  const sudo = rootOf(privilege) !== null;
   // Without sudo of its own, the read helper reads as root what its sources file lists.
   const listed = new Set(sudo ? [] : (login.helper?.sources.map((source) => source.path) ?? []));
   const root = sudo || login.helper !== null;

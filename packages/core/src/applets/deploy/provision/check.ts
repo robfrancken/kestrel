@@ -10,7 +10,7 @@ import {
 } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
-import { probeServer } from '#core/servers/probe';
+import { probeServer, rootOf } from '#core/servers/probe';
 import type { OriginPort } from '#core/services';
 import type { ProvisionRead } from '../changes/areas/provision/module';
 import { PROVISION_PATHS } from '../changes/areas/provision/module';
@@ -46,10 +46,6 @@ export const PRECONDITION_REASONS: Record<ProvisionPrecondition['id'], DeploySer
 /** The releases provisioning supports: Ubuntu's two LTS releases since deploy Phase 3 (§1.2 item 14). */
 export const isProvisionable = (probe: Pick<ServerProbe, 'os'>): boolean =>
   probe.os?.id === 'ubuntu' && (probe.os.version === '24.04' || probe.os.version === '26.04');
-
-/** The privilege provisioning runs with, or null without root or passwordless sudo. */
-export const rootOf = (probe: Pick<ServerProbe, 'privilege'>): RootPrivilege | null =>
-  probe.privilege === 'root' || probe.privilege === 'sudo' ? probe.privilege : null;
 
 export function preconditionsOf(
   server: Server,
@@ -88,7 +84,7 @@ export function preconditionsOf(
     ),
     item(
       'privilege',
-      rootOf(probe) !== null,
+      rootOf(probe.privilege) !== null,
       privilege ?? `${server.user} can’t run commands as root without a password`,
       sudoRequiredHint(server.user),
     ),
@@ -125,7 +121,7 @@ export function createProvisionCheck(
       () => deps.open(serverId, origin, signal),
       async (session) => {
         const probe = await probeServer(session, signal);
-        const root = rootOf(probe);
+        const root = rootOf(probe.privilege);
         const files = await readServer(
           session,
           { root, paths: [PROVISION_PATHS.profile], managed: false, owners: [] },

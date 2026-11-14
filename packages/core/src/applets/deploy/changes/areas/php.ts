@@ -1,4 +1,4 @@
-import type { ServerChangeRequest } from '@suite/contracts';
+import { PHP_VERSION_PATTERN, type ServerChangeRequest } from '@suite/contracts';
 
 import { refusal } from '#core/applets/deploy/refusals';
 import type { AreaModule } from '../area';
@@ -11,7 +11,6 @@ import { checked, isManagedPath } from '../templates';
 
 type PhpRequest = Extract<ServerChangeRequest, { area: 'php' }>;
 
-const PHP_VERSION = /^\d{1,2}\.\d{1,2}$/;
 const EXTENSIONS = [
   'cli',
   'mbstring',
@@ -34,7 +33,7 @@ const packagesOf = (version: string): string[] => [
 
 export const php: AreaModule<PhpRequest> = {
   reads(request) {
-    checked('version', request.version, PHP_VERSION);
+    checked('version', request.version, PHP_VERSION_PATTERN);
     // Removing reads every managed file: a pool of that version, whichever Project's, keeps it installed.
     return request.action === 'remove'
       ? { paths: [], appUser: false, managed: true }
@@ -42,7 +41,7 @@ export const php: AreaModule<PhpRequest> = {
   },
 
   plan({ request, server, probe, live }) {
-    const version = checked('version', request.version, PHP_VERSION);
+    const version = checked('version', request.version, PHP_VERSION_PATTERN);
     switch (request.action) {
       case 'install': {
         const ubuntu = probe.os?.id === 'ubuntu';

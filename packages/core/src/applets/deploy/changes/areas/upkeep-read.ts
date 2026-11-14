@@ -13,7 +13,9 @@ import type { SshSession } from '@suite/ssh';
 
 import { aptInst, isSecurityOrigin } from '#core/servers/apt';
 import { KERNEL_RELEASE, UNIT_STATE } from '#core/servers/reboot';
-import { bashCommand, framedLines, newMarker, runRemote, withSignal } from '#core/servers/remote';
+import { framedLines } from '#core/servers/frame';
+import { bashCommand, newMarker, runRemote, withSignal } from '#core/servers/remote';
+import { rootFunction } from '#core/servers/root-reads';
 import { shellQuote } from '#core/util/shell-quote';
 import type { RootPrivilege } from '#core/applets/deploy/jobs/privilege';
 import { refusal } from '#core/applets/deploy/refusals';
@@ -34,8 +36,7 @@ export const REBOOT_CANCEL_HEADER = '# reboot cancel';
 export const SHUTDOWN_SCHEDULED = '/run/systemd/shutdown/scheduled';
 
 const SAY = `say() { local IFS=$'\\037'; printf '\\036%s\\037%s\\n' "$K" "$*"; }`;
-const asRoot = (root: RootPrivilege): string =>
-  root === 'sudo' ? 'r() { sudo -n -- "$@"; }' : 'r() { "$@"; }';
+const asRoot = (root: RootPrivilege): string => rootFunction(root, 'kept');
 /** Drops every control character but the line break, the framing's own too, so no value read splits a line. */
 const PLAIN = `tr -d '\\000-\\011\\013-\\037\\177'`;
 /** At most this many `Inst` and `Remv` lines are read: more than a plan holds says so. */

@@ -1,7 +1,7 @@
 import { withBrand } from '@suite/brand';
 import type { ServerPrivilege } from '@suite/contracts';
 
-import type { RootPrivilege } from '#core/servers/probe';
+import { rootOf, type RootPrivilege } from '#core/servers/probe';
 import { refusal } from '../refusals';
 
 // What needs root (deploy Phase 2 plan §3.3, D8): each privileged command runs as `sudo -n -- <argv>`, or as it is when
@@ -19,7 +19,8 @@ export const sudoRequiredHint = (user: string): string =>
 
 /** INVALID_INPUT `sudoRequired` unless `user` is root or has passwordless sudo; the hint names the sudoers line. */
 export function requireRoot(privilege: ServerPrivilege, user: string): RootPrivilege {
-  if (privilege === 'root' || privilege === 'sudo') return privilege;
+  const root = rootOf(privilege);
+  if (root !== null) return root;
   throw refusal(
     'INVALID_INPUT',
     'sudoRequired',
