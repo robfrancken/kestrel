@@ -1,0 +1,132 @@
+import type { SshSession } from '@suite/ssh';
+
+import { probeServer } from '#core/servers/probe';
+import { runRead } from '#core/servers/read';
+import { newMarker } from '#core/servers/remote';
+import type { ServerApp } from '#core/servers/server-apps';
+import type { MonitorRemote } from '../seams';
+import { accessRead, parseLogin } from './access';
+import { discoveryRead, parseDiscovery, type RootCheck } from './discover';
+import { Framed } from './frame';
+import { parseHealth } from './health';
+import { parseChunks, rootVerdicts } from './logs';
+import { planCycle } from './plan';
+import { checkScript, cycleScript, discoverScript, updatesScript } from './script';
+import { parseServices } from './services';
+import type { Discovery, LoginRead } from './types';
+import { parseUpdates } from './updates';
+
+// The remote reads (monitor applet design §4.4, §7 "MonitorRemote"; WP 16.3), as the service consumes them
+// (../seams.ts): each a script from its named builder, run with `bash -c` through the shared read (servers/read.ts)
+// within a deadline and an output cap, with a fresh marker; TOOL_FAILED (never the Server's stderr) when it fails,
+// TIMEOUT past its deadline, CANCELLED when its caller cancels (runRead words them: "Could not check the server",
+// "The scan was cancelled"). Nothing here prompts: the probe's and the check's `sudo -n true` and every root read
+// never wait for a password (MON-3).
+//
+// Discovery is a scan (os-release, units, nginx's sites, the logs and apps, and the login's groups and tools) and the
+// shared safe-read check of the logs only root can read; access is the shared probe and the same scan, without the
+// seam's apps. The cycle is one read.
+
+/** Deadlines (§4.4): a cycle 30 s, updates 90 s (the apt simulation), the rest 30 s. */
+export const CYCLE_TIMEOUT_MS = 30_000;
+export const UPDATES_TIMEOUT_MS = 90_000;
+export const SCAN_TIMEOUT_MS = 30_000;
+/** Output caps: a cycle's log text arrives as base64 (4/3 of its bytes), with the rest of the sample around it. */
+const CYCLE_EXTRA_BYTES = 4 * 1024 * 1024;
+const UPDATES_OUTPUT_MAX = 8 * 1024 * 1024;
+const SCAN_OUTPUT_MAX = 24 * 1024 * 1024;
+const CHECK_OUTPUT_MAX = 256 * 1024;
+
+async function scan(
+  session: SshSession,
+  apps: readonly ServerApp[],
+  signal?: AbortSignal,
+): Promise<{ discovery: Discovery; login: LoginRead }> {
+  const marker = newMarker();
+  const output = await runRead(
+    session,
+    discoverScript(marker, apps),
+    { name: 'scan', timeoutMs: SCAN_TIMEOUT_MS, maxOutputBytes: SCAN_OUTPUT_MAX },
+    signal,
+  );
+  const framed = new Framed(output, marker);
+  return { discovery: parseDiscovery(framed, apps), login: parseLogin(framed) };
+}
+
+async function rootCheck(
+  session: SshSession,
+  paths: readonly string[],
+  signal?: AbortSignal,
+): Promise<RootCheck> {
+  const marker = newMarker();
+  const output = await runRead(
+    session,
+    checkScript(marker, paths),
+    { name: 'check', timeoutMs: SCAN_TIMEOUT_MS, maxOutputBytes: CHECK_OUTPUT_MAX },
+    signal,
+  );
+  const framed = new Framed(output, marker);
+  const root = framed.value('root') === '1';
+  return {
+    root,
+    verdicts: root ? rootVerdicts(output, marker, paths) : new Map(),
+    containers: framed.lines('docker').map((line) => line.split('\t')[0] ?? ''),
+  };
+}
+
+export function createMonitorRemote(): MonitorRemote {
+  return {
+    async access(session, signal) {
+      const probe = await probeServer(session, signal);
+      const { discovery, login } = await scan(session, [], signal);
+      return accessRead(probe, login, discovery);
+    },
+
+    async cycle(input, signal) {
+      const { session, access, budgetBytes } = input;
+      const plan = planCycle(input.sources);
+      const marker = newMarker();
+      const output = await runRead(
+        session,
+        cycleScript(marker, { plan, access, budgetBytes }),
+        {
+          name: 'check',
+          timeoutMs: CYCLE_TIMEOUT_MS,
+          maxOutputBytes: Math.ceil((budgetBytes * 4) / 3) + CYCLE_EXTRA_BYTES,
+        },
+        signal,
+      );
+      const framed = new Framed(output, marker);
+      const health = parseHealth(framed);
+      const read = parseChunks(framed, output, marker, plan, {
+        serverSeconds: Math.floor(health.serverTime / 1000),
+        root: access.privilege === 'root' || access.privilege === 'sudo',
+      });
+      return {
+        health,
+        services: parseServices(framed, health.offsetMinutes),
+        chunks: read.chunks,
+        unavailable: read.unavailable,
+      };
+    },
+
+    async updates(session, family, access, signal) {
+      const marker = newMarker();
+      const output = await runRead(
+        session,
+        updatesScript(marker, family, access.privilege),
+        { name: 'check', timeoutMs: UPDATES_TIMEOUT_MS, maxOutputBytes: UPDATES_OUTPUT_MAX },
+        signal,
+      );
+      return parseUpdates(new Framed(output, marker), family);
+    },
+
+    async discover(session, apps, signal) {
+      const { discovery, login } = await scan(session, apps, signal);
+      const candidates = discovery.files
+        .filter((file) => file.exists && !file.readable && file.rootReadable)
+        .map((file) => file.path);
+      return discoveryRead(discovery, login, await rootCheck(session, candidates, signal));
+    },
+  };
+}
