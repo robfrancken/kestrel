@@ -138,6 +138,8 @@ export interface FakeGitHub extends GitHubApi {
   history: RawCommit[];
   checkRunsOf: Map<string, RawCheckRun[]>;
   statusesOf: Map<string, RawStatus[]>;
+  /** 2.74.0: the logins that may write to the repository. */
+  writers: Set<string>;
   reviewsOf: Map<number, RawReview[]>;
   /** Whether a pull request has more reviews than the client reads (ten full pages). */
   reviewsTruncated: boolean;
@@ -195,6 +197,7 @@ export function fakeGitHub(
     history: [],
     checkRunsOf: new Map(),
     statusesOf: new Map(),
+    writers: new Set(),
     reviewsOf: new Map(),
     reviewsTruncated: false,
     searched: [],
@@ -298,6 +301,7 @@ export function fakeGitHub(
     checkRuns: (_account, _repo, commit, name) =>
       answer('checkRuns', () => (fake.checkRunsOf.get(commit) ?? []).filter((run) => run.name === name)),
     statuses: (_account, _repo, commit) => answer('statuses', () => fake.statusesOf.get(commit) ?? []),
+    canWrite: (_account, _repo, login) => answer('canWrite', () => fake.writers.has(login)),
     reviews: (_account, _repo, number) =>
       answer('reviews', () => ({
         items: fake.reviewsOf.get(number) ?? [],

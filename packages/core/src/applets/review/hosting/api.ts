@@ -294,6 +294,11 @@ export interface HostingApi {
   ): Promise<RawCheckRun[]>;
   /** Newest first, as GitHub lists them, at most 100; ETag-cached. */
   statuses(accountId: string, repo: RepoRef, sha: string, signal: AbortSignal): Promise<RawStatus[]>;
+  /**
+   * Whether `login` may write to the repository (2.74.0, review Phase 3 plan §3.5: a writer's image is offered): false
+   * for a login the host doesn't know there.
+   */
+  canWrite(accountId: string, repo: RepoRef, login: string, signal: AbortSignal): Promise<boolean>;
   /** Oldest first, as GitHub lists them, at most 1,000 (ten pages; `truncated` when the tenth is full); ETag-cached. */
   reviews(
     accountId: string,

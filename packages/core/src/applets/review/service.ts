@@ -26,6 +26,7 @@ import { createRetest, type Retest } from './retest';
 import { createSessions, type Sessions } from './sessions';
 import { createSubmit, type Submit } from './submit';
 import { createSuggest, type Suggest } from './suggest';
+import { createImages, type Images } from './image-status';
 import { createTestedAs, type TestedAs } from './tested-as';
 import { createToTest, type ToTest } from './to-test';
 import { createWatcher, scheduleTicks, type Watcher } from './watch';
@@ -63,6 +64,7 @@ export interface ReviewService {
   watch: Watcher;
   /** Phase 3 plan §3.2.4: what asking AI for steps would send. */
   steps: Suggest;
+  images: Images;
   /** Phase 3 plan §3.6: the personas each session's review windows signed in as, for its sign-off. */
   testedAs: TestedAs;
 }
@@ -91,6 +93,7 @@ export function createReviewService(deps: ReviewDeps): ReviewService {
     approvals: createApprovals(deps),
     watch: createWatcher(deps, { sessions, pulls, retest, evidence }),
     steps: createSuggest(deps, sessions),
+    images: createImages(deps, sessions),
     testedAs,
   };
 }

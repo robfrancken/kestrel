@@ -5,6 +5,9 @@ import {
   type ReviewSessionImage,
 } from '@suite/contracts';
 
+import { requireHost, type ReviewDeps } from './deps';
+import type { Sessions } from './sessions';
+
 // The image CI built from a session's tested commit (review Phase 3 plan §3.5; 2.74.0, WP 14.19): the newest
 // successful `preview-image` commit status, offered only when it passes every check. Its description must be
 // `<registry>/<path>@sha256:<64 hex>` and nothing else; the registry must be the code host's (`ghcr.io` for
@@ -71,4 +74,25 @@ export async function imageOf(
   if (builder === null || !(CI_BOTS.has(builder) || (await isWriter(builder))))
     return none('builderNotTrusted');
   return { sha, image: { ...image, builtBy: builder, at: status.at }, problem: null };
+}
+
+export interface Images {
+  forSession(sessionId: string, signal: AbortSignal): Promise<ReviewSessionImage>;
+}
+
+/** review.images.forSession: the tested commit's statuses, read through the session's own host and account. */
+export function createImages(deps: ReviewDeps, sessions: Pick<Sessions, 'live'>): Images {
+  return {
+    async forSession(sessionId, signal) {
+      const row = sessions.live(sessionId);
+      const { account, api } = requireHost(deps, row.repository.host);
+      const statuses = await api.statuses(account.id, row.repository, row.testedSha, signal);
+      return imageOf(
+        row.testedSha,
+        statuses.map((status) => ({ ...status, at: status.createdAt })),
+        row.repository.host,
+        (login) => api.canWrite(account.id, row.repository, login, signal),
+      );
+    },
+  };
 }
