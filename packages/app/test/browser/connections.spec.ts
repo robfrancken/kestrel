@@ -330,3 +330,20 @@ test("a link opens the environment's connection on the database it names", async
   await expect(page.getByTestId('explorer.header.database')).toContainText('shop_archive');
   expect(errors).toEqual([]);
 });
+
+// The Electron smoke's check (apps/desktop/test/smoke.e2e.ts), in the browser: with no connection yet, the first-run
+// page's Add a database opens the form as a page (UI-27, board NebAdd) in the welcome view's scrolling area, which fits
+// an 800 px window and scrolls, and the form keeps its 760 px column.
+test('the form opened from the first run fits an 800 px window and scrolls inside it', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openApp(page, app, { scenario: 'empty' });
+  await page.getByTestId('connections.firstRun.add').click();
+  const form = page.getByTestId('connections.form');
+  await expect(form).toBeVisible();
+  const area = page.getByTestId('connections.welcome');
+  const box = await area.boundingBox();
+  expect(box?.y).toBeGreaterThanOrEqual(0);
+  expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(800);
+  expect(await area.evaluate((element) => getComputedStyle(element).overflowY)).toBe('auto');
+  expect((await form.boundingBox())?.width).toBeLessThanOrEqual(760);
+});

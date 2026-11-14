@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildModel, tableKey, type DiagramModel } from '../model/model';
+import { buildModel, inScope, tableKey, type DiagramModel } from '../model/model';
 import {
   MYSQL_SCOPE,
   mysqlShop,
@@ -114,5 +114,17 @@ describe('tableKey', () => {
       key(null, null, 'a'),
     ];
     expect(new Set(keys).size).toBe(4);
+  });
+});
+
+// ERD-5 on SQLite (dev run 2026-11-14): the picker keeps a search result in the diagram's scope. SQLite's search names
+// no database while its tab is on `main`, which dropped every table before.
+describe('a search result in the diagram’s scope', () => {
+  it('matches its schema, and its database unless either names none', () => {
+    expect(inScope({ database: null, schema: null }, { database: 'main', schema: null })).toBe(true);
+    expect(inScope({ database: 'shop', schema: 'app' }, { database: 'shop', schema: 'app' })).toBe(true);
+    expect(inScope({ database: 'shop', schema: 'app' }, { database: null, schema: 'app' })).toBe(true);
+    expect(inScope({ database: 'other', schema: 'app' }, { database: 'shop', schema: 'app' })).toBe(false);
+    expect(inScope({ database: 'shop', schema: 'audit' }, { database: 'shop', schema: 'app' })).toBe(false);
   });
 });

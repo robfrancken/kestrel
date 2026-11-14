@@ -38,12 +38,13 @@ async function overrideIndex(m: Mounted, change: (index: PluginIndex) => PluginI
 }
 
 describe('fetching (Review focus 5)', () => {
-  it('lists the installed drivers, then fetches the list once with `stale`; Check now passes `always`', async () => {
+  it('lists the installed drivers, fetches the list once with `stale`, then the drivers again; Check now passes `always`', async () => {
     mounted = await mountApp();
     expect(mounted.requests.filter((r) => r.method.startsWith('plugins.'))).toEqual([]);
     await mounted.open();
     const plugins = mounted.requests.filter((r) => r.method.startsWith('plugins.'));
-    expect(plugins.map((r) => r.method)).toEqual(['plugins.installed', 'plugins.index']);
+    // Again after the list: the core works out each driver's update against the list it now holds (PLUG-4).
+    expect(plugins.map((r) => r.method)).toEqual(['plugins.installed', 'plugins.index', 'plugins.installed']);
     expect(plugins[1]?.params).toEqual({ refresh: 'stale' });
     await click('plugins.checkNow');
     await eventually(() => expect(indexCalls(mounted!)).toHaveLength(2));

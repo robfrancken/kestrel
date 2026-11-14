@@ -115,9 +115,19 @@ test.describe('on SQLite', () => {
       await expect.poll(() => existsSync(file)).toBe(true);
       const saved = readFileSync(file, 'utf8');
       expect(saved).toContain('phone');
-      // Dependencies first, whatever the names' order: the referenced table, then the view a view reads.
-      expect(saved.indexOf('"suite_notes"')).toBeLessThan(saved.indexOf('"suite_note_tags"'));
-      expect(saved.indexOf('"suite_v_bodies"')).toBeLessThan(saved.indexOf('"suite_a_short"'));
+      // Dependencies first, whatever the names' order: the referenced table, then the view a view reads. A new table is
+      // generated with its name quoted; a new SQLite view is its source's SQL as written, unquoted here.
+      const created = (kind: 'TABLE' | 'VIEW', name: string): number =>
+        saved.search(new RegExp(`CREATE ${kind} "?${name}"?[\\s(]`));
+      for (const [kind, name] of [
+        ['TABLE', 'suite_notes'],
+        ['TABLE', 'suite_note_tags'],
+        ['VIEW', 'suite_v_bodies'],
+        ['VIEW', 'suite_a_short'],
+      ] as const)
+        expect(created(kind, name), name).toBeGreaterThan(-1);
+      expect(created('TABLE', 'suite_notes')).toBeLessThan(created('TABLE', 'suite_note_tags'));
+      expect(created('VIEW', 'suite_v_bodies')).toBeLessThan(created('VIEW', 'suite_a_short'));
 
       await schemaDiff.selectAll();
       await schemaDiff.apply();

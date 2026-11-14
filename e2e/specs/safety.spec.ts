@@ -239,7 +239,7 @@ test.describe('on Postgres', () => {
 });
 
 test(
-  'environment cues: the top line uses the connection colour, else the environment colour, over an untinted title bar; the pill uses its tag tokens; production is always red',
+  'environment cues: the top line uses the connection colour, else the environment colour, over an untinted title bar; the pill uses its tag tokens; production is always red, its whole title bar tinted',
   { tag: ['@SAFE-4'] },
   async ({ page, app, core, pick }) => {
     await sqliteWith(core, pick, 'violet', { environment: 'staging', safeMode: 'off', color: '#7c3aed' });
@@ -251,6 +251,7 @@ test(
     const violet = pagesFor(page).safety;
     await expect.poll(() => violet.lineColor()).toBe('rgb(124, 58, 237)');
     await expect(violet.titleBar).toHaveCSS('background-color', await violet.cssColor('var(--sidebar)'));
+    await expect(violet.titleBar).not.toHaveAttribute('data-env-tint');
     // Staging's pill is always in the staging tokens (amber); the connection's violet stays on the line.
     await expect(violet.badge).toHaveCSS(
       'background-color',
@@ -273,13 +274,20 @@ test(
     );
     await expect.poll(() => violet.lineColor()).toBe('rgb(124, 58, 237)');
 
-    // Production ignores its own green: the line is the production red.
+    // Production ignores its own green: the line is the production red, and the whole title bar is tinted red over the
+    // frame (maintainer, 2026-11-14; #859), as the ui-kit's [data-env-tint] mixes it.
     const prodWindow = await openNewWindow(app);
     await openSaved(prodWindow, 'prod');
     const { safety } = pagesFor(prodWindow);
     const red = await safety.cssColor('var(--env-production)');
     await expect.poll(() => safety.lineColor()).toBe(red);
-    await expect(safety.titleBar).toHaveCSS('background-color', await safety.cssColor('var(--sidebar)'));
+    await expect(safety.titleBar).toHaveAttribute('data-env-tint', '');
+    await expect(safety.titleBar).toHaveCSS(
+      'background-color',
+      await safety.cssColor(
+        'color-mix(in oklab, var(--env-production) var(--env-tint-amount), var(--sidebar))',
+      ),
+    );
     await expect(safety.badge).toHaveAttribute('data-emphasis', 'production');
     await expect(safety.badge).toContainText(/production/i);
   },

@@ -184,9 +184,15 @@ export function siteView(
   suspended = false,
 ): Site {
   const { record } = context;
-  const processes = processesOf(context);
+  // An image site (2.73.0) runs its container, never the folder's processes: its port is the container's.
+  const image = record.image ?? null;
+  const processes = image ? {} : processesOf(context);
   const runtime = siteRuntime(processes, runtimeOf, tasks, suspended);
-  const port = servedPort((key) => runtime.processes[key]);
+  const port = image
+    ? image.hostPort > 0
+      ? image.hostPort
+      : null
+    : servedPort((key) => runtime.processes[key]);
   const direct = port === null ? null : `http://127.0.0.1:${port}`;
   return {
     id: record.id,
@@ -203,12 +209,16 @@ export function siteView(
     branch: record.branch,
     url: direct === null ? null : (routed ?? direct),
     directUrl: direct,
-    missing: context.missing,
+    missing: image ? false : context.missing,
     runtime,
     recipe: { state: context.recipe.read.state, approval: context.recipe.approval },
     share,
-    // 2.73.0: image sites come with their own core work (review Phase 3 plan §3.5); none yet.
-    image: null,
+    image: image && {
+      reference: image.reference,
+      digest: image.digest,
+      pulledAt: image.pulledAt,
+      pullRequest: image.pullRequest,
+    },
   };
 }
 

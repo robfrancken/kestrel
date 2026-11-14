@@ -124,6 +124,15 @@ const ENGINE_VERSION: Readonly<Record<ContainerTool, string>> = {
   podman: '{{.Version.Version}}',
 };
 
+/** Whether the tool's engine answers (`info`, 10 s): an image runs without Compose (2.73.0, image sites). */
+export async function engineAnswers(tool: ContainerTool, binary: string, run: RunCommand): Promise<boolean> {
+  const engine = await run(binary, ['info', '--format', ENGINE_VERSION[tool]], {
+    timeoutMs: 10_000,
+    env: containerEnv(binary),
+  });
+  return engine.code === 0;
+}
+
 /**
  * The runtime the setting names (`auto`: docker, then podman, the first found), with Compose's version
  * (`compose version --short`, 5 s; failing is `noCompose`) and whether its engine answers (`info`, 10 s; failing is
@@ -141,8 +150,8 @@ export async function containerTool(
     const compose = await run(binary, ['compose', 'version', '--short'], { timeoutMs: 5000, env });
     if (compose.code !== 0) return { tool, state: 'noCompose', version: null, binary };
     const version = composeVersion(compose.stdout);
-    const engine = await run(binary, ['info', '--format', ENGINE_VERSION[tool]], { timeoutMs: 10_000, env });
-    return { tool, state: engine.code === 0 ? 'ready' : 'daemonDown', version, binary };
+    const ready = await engineAnswers(tool, binary, run);
+    return { tool, state: ready ? 'ready' : 'daemonDown', version, binary };
   }
   return { tool: null, state: 'notInstalled', version: null, binary: null };
 }

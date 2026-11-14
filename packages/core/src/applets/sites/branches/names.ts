@@ -78,9 +78,16 @@ export function mainSlugOf(record: SiteRecord, store: Pick<AppStore, 'sites' | '
   return project ? slugOf(project.data.name) : record.slug;
 }
 
-/** A site's host on the router: `<slug>.localhost`, or `<branch>.<main site>.localhost` for a branch site. */
-export const siteHost = (record: SiteRecord, store: Pick<AppStore, 'sites' | 'projects'>): string =>
-  record.branch ? branchHost(record.branch.slug, mainSlugOf(record, store)) : mainHost(record.slug);
+/**
+ * A site's host on the router: `<slug>.localhost`, or `<branch>.<main site>.localhost` for a branch site, and (2.73.0)
+ * `pr-<n>-image.<main site>.localhost` for an image site.
+ */
+export function siteHost(record: SiteRecord, store: Pick<AppStore, 'sites' | 'projects'>): string {
+  if (record.branch) return branchHost(record.branch.slug, mainSlugOf(record, store));
+  if (record.image)
+    return branchHost(record.image.slug, store.sites.get(record.image.mainSiteId)?.slug ?? record.slug);
+  return mainHost(record.slug);
+}
 
 /** The repository a worktree made by worktreePath belongs to: `<parent>/<folder>.worktrees/<slug>` → `<parent>/<folder>`. */
 export const repositoryOf = (worktree: string): string => {
