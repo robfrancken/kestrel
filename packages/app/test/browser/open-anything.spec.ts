@@ -18,6 +18,10 @@ async function palette(page: Page, text: string): Promise<void> {
   await page.keyboard.type(text);
 }
 
+/** The window's selected tab: the tab strip's, not a tab's own Data or Structure switch. */
+const activeTab = (page: Page) =>
+  page.getByTestId('shell.tabs').locator('[role="tab"][aria-selected="true"]');
+
 test('finds and opens a connection, a table and a saved query; > switches to commands', async ({
   page,
 }, testInfo) => {
@@ -40,7 +44,7 @@ test('finds and opens a connection, a table and a saved query; > switches to com
   // A table's default action opens its data in the table browser (WP 2.2).
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('tableBrowser.tab')).toBeVisible();
-  await expect(page.locator('[role="tab"][aria-selected="true"]')).toContainText('order_items');
+  await expect(activeTab(page)).toContainText('order_items');
 
   await palette(page, '');
   await expect(page.getByTestId('openAnything.item.recent.public.order_items')).toBeVisible();
@@ -112,7 +116,7 @@ test('keeps the keys typed right after Mod+P on a cold load and opens what they 
   await page.keyboard.press('ControlOrMeta+P');
   await page.keyboard.type('order_items');
   await page.keyboard.press('Enter');
-  await expect(page.locator('[role="tab"][aria-selected="true"]')).toContainText('order_items');
+  await expect(activeTab(page)).toContainText('order_items');
   expect(errors).toEqual([]);
 });
 
@@ -128,5 +132,5 @@ test('Enter acts on the results for the current text, not on rows from earlier t
   await page.keyboard.press('ControlOrMeta+A');
   await page.keyboard.type('customers');
   await page.keyboard.press('Enter');
-  await expect(page.locator('[role="tab"][aria-selected="true"]')).toContainText('customers');
+  await expect(activeTab(page)).toContainText('customers');
 });

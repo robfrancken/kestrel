@@ -166,8 +166,10 @@ const change = computed(() => {
             <span class="text-text-2 text-xs" translate="no">{{
               t('charts.headline.caption', { series: labels.series[0], x: labels.x })
             }}</span>
+            <!-- The series' total, from the data: Intl's compact form (2.5M), not the app's text. -->
             <span
               class="text-text text-3xl leading-tight font-semibold tabular-nums"
+              translate="no"
               data-testid="charts.headline.total"
               >{{ total }}</span
             >

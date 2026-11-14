@@ -170,16 +170,17 @@ test('the header shows the direct loopback URL beside the *.localhost one', asyn
 
 test('works from the keyboard alone', async ({ page }) => {
   await openSites(page, { project: true });
-  // The tabs are a tablist: Services comes after Recipe.
+  // The tabs are a tablist: Services comes before Recipe (the board's order).
   await openSiteDetails(page);
   await page.getByTestId('sites.tabs.recipe').focus();
-  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowLeft');
   await expect(page.getByTestId('sites.tabs.services')).toHaveAttribute('data-state', 'active');
   await expect(page.getByTestId('sites.services.mysql')).toBeVisible();
   await page.getByTestId('sites.services.mysql.toggle').focus();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('sites.services.mysql')).toContainText('Running');
-  await page.keyboard.press('Tab');
+  // Logs sits before the toggle in the row.
+  await page.keyboard.press('Shift+Tab');
   await expect(page.getByTestId('sites.services.mysql.logs')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('sites.services.log')).toContainText('ready for connections');
@@ -187,7 +188,7 @@ test('works from the keyboard alone', async ({ page }) => {
   await showSite(page, SITES.blog, 'blog');
   await openSiteDetails(page);
   await page.getByTestId('sites.tabs.recipe').focus();
-  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowLeft');
   await expect(page.getByTestId('sites.tabs.services')).toHaveAttribute('data-state', 'active');
   await page.getByTestId('sites.services.add').focus();
   await page.keyboard.press('Enter');

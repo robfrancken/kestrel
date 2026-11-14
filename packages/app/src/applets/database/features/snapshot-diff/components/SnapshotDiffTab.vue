@@ -61,7 +61,14 @@ const STATS = [
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col gap-4 overflow-auto px-8 pt-7 pb-8" data-testid="snapshotDiff.tab">
+  <!-- Focusable, so the keyboard can scroll a diff that has nothing else to focus: it is read-only. -->
+  <div
+    class="focus-visible:ring-ring flex h-full min-h-0 flex-col gap-4 overflow-auto px-8 pt-7 pb-8 outline-none focus-visible:ring-2 focus-visible:ring-inset"
+    tabindex="0"
+    role="region"
+    :aria-label="t('snapshotDiff.tab.title')"
+    data-testid="snapshotDiff.tab"
+  >
     <CommonPageHeader :menu-label="t('snapshotDiff.tab.title')">
       <template #title>{{ t('snapshotDiff.tab.title') }}</template>
       <template #status>
@@ -115,7 +122,7 @@ const STATS = [
         :data-table="table.name"
       >
         <div class="flex flex-wrap items-center gap-3">
-          <h3 class="m-0 flex-1 truncate font-mono text-sm font-semibold" translate="no">{{ table.name }}</h3>
+          <h2 class="m-0 flex-1 truncate font-mono text-sm font-semibold" translate="no">{{ table.name }}</h2>
           <template v-if="!table.keyless">
             <CommonBadge v-if="table.counts.inserted > 0" tone="success">
               {{ t('snapshotDiff.counts.inserted', { count: table.counts.inserted }) }}
