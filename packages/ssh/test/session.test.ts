@@ -78,7 +78,7 @@ describe('openSshSession', () => {
     channel.stderr.emit('data', Buffer.from('warn'));
     channel.emit('exit', 3);
     channel.emit('close');
-    await expect(result).resolves.toEqual({ stdout: 'ok\n', stderr: 'warn', code: 3 });
+    await expect(result).resolves.toEqual({ stdout: 'ok\n', stderr: 'warn', code: 3, truncated: false });
     expect(exec).toHaveBeenCalledWith('echo ok', expect.any(Function));
   });
 
@@ -87,17 +87,44 @@ describe('openSshSession', () => {
     const result = session.exec('sleep 9');
     channel.emit('exit', null, 'TERM');
     channel.emit('close');
-    await expect(result).resolves.toEqual({ stdout: '', stderr: '', code: null });
+    await expect(result).resolves.toEqual({ stdout: '', stderr: '', code: null, truncated: false });
   });
 
-  it('cuts output beyond maxOutputBytes and says so on stderr', async () => {
+  it('cuts stdout beyond maxOutputBytes, flags it truncated and says so on stderr', async () => {
     const session = await openSshSession(options);
     const result = session.exec('yes', { maxOutputBytes: 4 });
     channel.emit('data', Buffer.from('abc'));
     channel.emit('data', Buffer.from('defgh'));
     channel.emit('exit', 0);
     channel.emit('close');
-    await expect(result).resolves.toEqual({ stdout: 'abcd', stderr: '\n[output truncated]', code: 0 });
+    await expect(result).resolves.toEqual({
+      stdout: 'abcd',
+      stderr: '\n[output truncated]',
+      code: 0,
+      truncated: true,
+    });
+  });
+
+  it('flags only a cut stdout: output that fits exactly, or a cut stderr, leaves it false', async () => {
+    const session = await openSshSession(options);
+    const fits = session.exec('printf abcd', { maxOutputBytes: 4 });
+    channel.emit('data', Buffer.from('abcd'));
+    channel.emit('exit', 0);
+    channel.emit('close');
+    await expect(fits).resolves.toMatchObject({ stdout: 'abcd', stderr: '', truncated: false });
+
+    channel = new FakeChannel();
+    const noisy = session.exec('noisy', { maxOutputBytes: 4 });
+    channel.emit('data', Buffer.from('ok\n'));
+    channel.stderr.emit('data', Buffer.from('warning: much'));
+    channel.emit('exit', 0);
+    channel.emit('close');
+    await expect(noisy).resolves.toEqual({
+      stdout: 'ok\n',
+      stderr: 'warn\n[output truncated]',
+      code: 0,
+      truncated: false,
+    });
   });
 
   it('kills the channel and rejects with CANCELLED when aborted', async () => {

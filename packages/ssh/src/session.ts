@@ -132,6 +132,7 @@ class Session implements SshSession {
               stdout: stdout.text(),
               stderr: stderr.text() + (truncated ? TRUNCATED : ''),
               code,
+              truncated: stdout.truncated,
             });
           });
         });

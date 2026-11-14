@@ -82,6 +82,11 @@ export interface SshExecResult {
   stderr: string;
   /** null when the command was killed by a signal or the channel closed without an exit status. */
   code: number | null;
+  /**
+   * stdout reached `maxOutputBytes` and the rest was dropped, so its last line may be cut short. Every session sets it;
+   * a result made without it (a test's fake) reads as not cut.
+   */
+  truncated?: boolean;
 }
 
 /** A command running on the last hop, with its streams as they arrive. */
@@ -99,7 +104,10 @@ export interface SshProcess {
 }
 
 export interface SshSession {
-  /** Runs one command on the last hop. Output past `maxOutputBytes` (default 1 MiB) per stream is cut. */
+  /**
+   * Runs one command on the last hop. Output past `maxOutputBytes` (default 1 MiB) per stream is cut: `truncated` says
+   * stdout was, and stderr ends with a note when either was.
+   */
   exec(command: string, options?: { signal?: AbortSignal; maxOutputBytes?: number }): Promise<SshExecResult>;
   /** Starts one command on the last hop and streams its stdin and output. Aborting `signal` kills it. */
   spawn(command: string, options?: { signal?: AbortSignal }): Promise<SshProcess>;

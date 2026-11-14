@@ -21,7 +21,12 @@ async function sessionTo(...hops: Parameters<typeof tunnelOptions>[0]) {
 describe('exec sessions over the bastions', () => {
   it('runs a command on bastion-a with key authentication', async () => {
     const session = await sessionTo(bastionA());
-    await expect(session.exec('echo ok')).resolves.toEqual({ stdout: 'ok\n', stderr: '', code: 0 });
+    await expect(session.exec('echo ok')).resolves.toEqual({
+      stdout: 'ok\n',
+      stderr: '',
+      code: 0,
+      truncated: false,
+    });
   });
 
   it('runs a command on bastion-b through bastion-a', async () => {

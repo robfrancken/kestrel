@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 
 import { suiteError } from '@suite/contracts';
-import type { SshSession } from '@suite/ssh';
+import type { SshExecResult, SshSession } from '@suite/ssh';
 
 import { shellQuote } from '#core/util/shell-quote';
 
@@ -30,8 +30,32 @@ export const libraryScript = (header: string, assignments: string[], library: st
   [header, ...assignments, library.trimEnd(), call, ''].join('\n');
 
 /**
+ * What a read printed, as the core may parse it: when the session cut stdout at its `maxOutputBytes` (`truncated`),
+ * only its whole lines, so a frame the cut shortened is never taken for a whole one.
+ */
+export interface ReadOutput {
+  stdout: string;
+  truncated: boolean;
+}
+
+export function readOutput(result: SshExecResult): ReadOutput {
+  if (result.truncated !== true) return { stdout: result.stdout, truncated: false };
+  return { stdout: result.stdout.slice(0, result.stdout.lastIndexOf('\n') + 1), truncated: true };
+}
+
+/**
+ * Refuses a read the session cut: TOOL_FAILED after `failed`, the read's own "Could not …". Its frames may stop short
+ * of what the script printed, and a cursor parsed from them pass bytes that never came. A reader that can read less
+ * (the log reads) or make do with whole lines (the audit) takes readOutput instead.
+ */
+export function refuseCut(read: Pick<ReadOutput, 'truncated'> | SshExecResult, failed: string): void {
+  if (read.truncated === true)
+    throw suiteError('TOOL_FAILED', `${failed}: the server’s answer was longer than the read takes.`);
+}
+
+/**
  * Runs `script` on the Server and answers its stdout; TOOL_FAILED (naming `what`, never the server's stderr, which can
- * echo what it shouldn't) when it exits non-zero.
+ * echo what it shouldn't) when it exits non-zero, or printed more than `maxOutputBytes` (refuseCut).
  */
 export async function runRemote(
   session: SshSession,
@@ -42,6 +66,7 @@ export async function runRemote(
   const result = await session.exec(bashCommand(script), options);
   if (result.code !== 0)
     throw suiteError('TOOL_FAILED', `Could not ${what} on the server (exit ${result.code ?? 'signal'}).`);
+  refuseCut(result, `Could not ${what} on the server`);
   return result.stdout;
 }
 
