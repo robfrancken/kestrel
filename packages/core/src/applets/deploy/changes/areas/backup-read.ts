@@ -1,12 +1,15 @@
 import { brand } from '@suite/brand';
 import {
+  BACKUP_BEFORE_RESTORE_MAX,
   BACKUP_DATABASE_PATTERN,
   BACKUP_DUMP_NAME_PATTERN,
   BACKUP_SQL_ENGINES,
   BACKUP_KEEP_MAX,
   BACKUP_SLUG_PATTERN,
   BACKUPS_MAX,
+  BackupSqlitePathSchema,
   ServerBackupSchema,
+  type BackupEngine,
   type BackupSqlEngine,
   type ServerBackup,
   type ServerBackupDump,
@@ -27,6 +30,9 @@ import { unixTime } from './unit-state';
 // sees it, and deploy.backups.list (the timers, their scripts' settings line, systemd's next and last run, and root's
 // `find` of each backup's folder). Each script inserts nothing but fixed text and shellQuote'd values; its output is
 // framed with a random marker, cut on the Server and parsed strictly here: it is the Server's own.
+// WP 15.28: a SQLite backup's checks add sqlite3 and its file (its owner and type, as root sees them, never following a
+// link), and a restore's add the backup's dumps with their times, the dumps restores took first (`before-restore/`), and
+// whether the environment's live release has artisan. The listing names `.sqlite3.gz` dumps and the `before-restore` ones.
 
 const exe = brand.executableName;
 export const SCRIPTS = `/usr/local/lib/${exe}`;
@@ -38,15 +44,32 @@ const DUMPS_READ_MAX = 200;
 
 export const unitOf = (slug: string): string => `${exe}-backup-${slug}`;
 
-/** A backup's files and folder, by its slug. */
+/** A backup's files and folder, by its slug: `restore` is the script its last restore ran, `before` its first dumps. */
 export function pathsOf(slug: string) {
   return {
     script: `${SCRIPTS}/backup-${slug}.sh`,
+    restore: `${SCRIPTS}/restore-${slug}.sh`,
     service: `/etc/systemd/system/${unitOf(slug)}.service`,
     timer: `/etc/systemd/system/${unitOf(slug)}.timer`,
     folder: `${BACKUPS}/${slug}`,
+    before: `${BACKUPS}/${slug}/before-restore`,
   };
 }
+
+/** A dump's file name ends with its engine's: a SQLite file's copy, or SQL. */
+export const extensionOf = (engine: BackupEngine): string => (engine === 'sqlite' ? 'sqlite3.gz' : 'sql.gz');
+
+/**
+ * SQLite's dump (WP 15.28): sqlite3's online backup, run as the file's owner (root's would leave a `-wal` or `-shm` of
+ * root's beside it, which the app couldn't open) into a temporary file, written to stdout like the other engines'.
+ */
+export const sqliteDump = (path: string): string => {
+  const db = shellQuote(path);
+  return (
+    `{ copy=$(mktemp) && owner=$(stat -c %U -- ${db}) && chown -- "$owner" "$copy" && ` +
+    `runuser -u "$owner" -- sqlite3 -- ${db} ".backup '$copy'" && cat -- "$copy"; s=$?; rm -f -- "$copy"; exit $s; }`
+  );
+};
 
 /**
  * Each engine: its name for people, its dump tool, the dump the script runs, and the socket login the checks try. The
@@ -95,7 +118,26 @@ export interface BackupChecks {
   freeKb: number | null;
   /** Each backup folder's newest dump, in bytes. */
   lastDumps: Map<string, number>;
+  /** A SQLite backup's tool and file: its owner and type as root sees it (`link` without following it), or null. */
+  sqlite?: { tool: boolean; file: { owner: string; type: 'file' | 'link' | 'other' } | null };
+  /** A restore's: the backup's dumps, the dumps restores took first, and whether the live release has artisan. */
+  restore?: { dumps: ServerBackupDump[]; beforeRestore: ServerBackupDump[]; artisan: boolean };
 }
+
+/** What a SQLite backup's or a restore's checks read beyond an install's (backup.ts's inspect). */
+export interface BackupChecksExtra {
+  sqlite?: string;
+  restore?: { slug: string; app: string };
+}
+
+/** find's names of a dump of either kind. */
+const DUMP_NAMES = `\\( -name '*.sql.gz' -o -name '*.sqlite3.gz' \\)`;
+
+/** Root's find of a folder's dumps, each said as `<key> <name> <bytes> <mtime>`; nothing when it isn't there. */
+const dumpLines = (key: string, folder: string): string[] => [
+  `r find ${shellQuote(folder)} -maxdepth 1 -type f ${DUMP_NAMES} -printf '%f\\037%s\\037%T@\\n' 2>/dev/null | ` +
+    `head -n ${DUMPS_READ_MAX} | ${PLAIN} | while IFS= read -r d; do say ${key} "$d"; done`,
+];
 
 /** The checks script's first line, so tests can tell it apart. */
 export const BACKUP_CHECKS_HEADER = '# backup checks (read-only)';
@@ -117,7 +159,13 @@ export function backupChecksScript(
   marker: string,
   root: RootPrivilege,
   engines: readonly BackupSqlEngine[],
+  extra: BackupChecksExtra = {},
 ): string {
+  const { sqlite, restore } = extra;
+  if (sqlite !== undefined && !BackupSqlitePathSchema.safeParse(sqlite).success)
+    throw new Error('A SQLite backup’s file is checked against its pattern');
+  if (restore !== undefined && !BACKUP_SLUG_PATTERN.test(restore.slug))
+    throw new Error('A restore’s backup is checked against its pattern');
   return [
     BACKUP_CHECKS_HEADER,
     `K=${shellQuote(marker)}; X=${shellQuote(exe)}`,
@@ -139,7 +187,7 @@ export function backupChecksScript(
     '    folder "$B/$e"',
     `  done < <(r find "$B" -mindepth 1 -maxdepth 1 -printf '%f\\0' 2>/dev/null && printf '\\0')`,
     '  say listed "$listed"',
-    `  r find "$B" -mindepth 2 -maxdepth 2 -type f -name '*.sql.gz' -printf '%h\\037%T@\\037%s\\n' 2>/dev/null | ` +
+    `  r find "$B" -mindepth 2 -maxdepth 2 -type f ${DUMP_NAMES} -printf '%h\\037%T@\\037%s\\n' 2>/dev/null | ` +
       `awk -F $'\\037' '{ if (!($1 in t) || $2 + 0 > t[$1] + 0) { t[$1] = $2; s[$1] = $3 } } ` +
       `END { for (h in t) printf "%s\\037%s\\n", h, s[h] }' | head -n ${FOLDERS_MAX} | ${PLAIN} | ` +
       'while IFS= read -r d; do say dump "$d"; done',
@@ -155,9 +203,26 @@ export function backupChecksScript(
           `else say auth ${engine} no; fi`,
       ];
     }),
+    ...(sqlite === undefined
+      ? []
+      : [
+          `if command -v sqlite3 >/dev/null 2>&1; then say sqlite tool yes; else say sqlite tool no; fi`,
+          `f=${shellQuote(sqlite)}`,
+          `if r test -L "$f"; then say sqlite file root link; ` +
+            `elif r test -f "$f"; then say sqlite file "$(r stat -c %U -- "$f" | ${PLAIN})" file; ` +
+            `elif r test -e "$f"; then say sqlite file root other; fi`,
+        ]),
+    ...(restore === undefined
+      ? []
+      : [
+          ...dumpLines('rdump', `${BACKUPS}/${restore.slug}`),
+          ...dumpLines('bdump', `${BACKUPS}/${restore.slug}/before-restore`),
+          `if r test -f ${shellQuote(`${restore.app}/artisan`)}; then say artisan yes; else say artisan no; fi`,
+        ]),
     'true',
   ].join('\n');
 }
+
 
 const isBackupFolder = (path: string): boolean =>
   path.startsWith(`${BACKUPS}/`) && BACKUP_SLUG_PATTERN.test(path.slice(BACKUPS.length + 1));
@@ -167,6 +232,9 @@ const KIB_OR_BYTES = /^\d{1,15}$/;
 
 /** The checks script's output; a line that doesn't parse, or names another folder or engine, is left out. */
 export function parseBackupChecks(output: string, marker: string): BackupChecks {
+  let sqlite: BackupChecks['sqlite'];
+  let restore: BackupChecks['restore'];
+  const restoreOf = () => (restore ??= { dumps: [], beforeRestore: [], artisan: false });
   const engines = Object.fromEntries(
     BACKUP_SQL_ENGINES.map((engine) => [engine, { tool: false, auth: false, databases: new Set<string>() }]),
   ) as BackupChecks['engines'];
@@ -197,6 +265,23 @@ export function parseBackupChecks(output: string, marker: string): BackupChecks 
       if (stat) folders.set(first, { kind: 'dir', uid: Number(stat[1]), mode: parseInt(stat[2] ?? '', 8) });
       continue;
     }
+    if (key === 'sqlite') {
+      sqlite ??= { tool: false, file: null };
+      if (first === 'tool') sqlite.tool = second === 'yes';
+      else if (first === 'file' && (third === 'file' || third === 'link' || third === 'other'))
+        sqlite.file = { owner: /^[a-z_][a-z0-9_-]{0,31}$/.test(second) ? second : 'root', type: third };
+      continue;
+    }
+    if (key === 'rdump' || key === 'bdump') {
+      const list = key === 'rdump' ? restoreOf().dumps : restoreOf().beforeRestore;
+      const dump = dumpOf(first, second, third);
+      if (dump !== null && list.length < DUMPS_READ_MAX) list.push(dump);
+      continue;
+    }
+    if (key === 'artisan') {
+      restoreOf().artisan = first === 'yes';
+      continue;
+    }
     const engine = BACKUP_SQL_ENGINES.find((id) => id === first);
     if (engine === undefined) continue;
     const found = engines[engine];
@@ -205,7 +290,15 @@ export function parseBackupChecks(output: string, marker: string): BackupChecks 
     else if (key === 'db' && BACKUP_DATABASE_PATTERN.test(second) && found.databases.size < DATABASES_MAX)
       found.databases.add(second);
   }
-  return { engines, folders, listed, freeKb, lastDumps };
+  return {
+    engines,
+    folders,
+    listed,
+    freeKb,
+    lastDumps,
+    ...(sqlite === undefined ? {} : { sqlite }),
+    ...(restore === undefined ? {} : { restore }),
+  };
 }
 
 // ── deploy.backups.list ──────────────────────────────────────────────────────────────────────────────────────────
