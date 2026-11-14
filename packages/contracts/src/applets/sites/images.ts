@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-// Image sites (review Phase 3 plan §3.5; brief 2026-11-14, B5; 2.71.0): a pull request's image, which the team's CI
+// Image sites (review Phase 3 plan §3.5; brief 2026-11-14, B5; 2.73.0): a pull request's image, which the team's CI
 // built and recorded on its head commit, run locally so a designer or QA can try the change with no staging and no
 // checkout. `review` hands it over through `sites.runImage`; `sites` shows a plan and runs nothing on arrival.
 //
@@ -38,7 +38,7 @@ export const SITE_IMAGE_PORT_DEFAULT = 8080;
 /** The keys the run sets itself, which the project file's `sites.image.env` can't. */
 export const IMAGE_RUN_ENV_KEYS: readonly string[] = ['APP_ENV'];
 
-/** A site's image (2.71.0): what it runs, and when the runtime pulled it (null before the pull ends). */
+/** A site's image (2.73.0): what it runs, and when the runtime pulled it (null before the pull ends). */
 export interface SiteImage {
   reference: string;
   digest: string;

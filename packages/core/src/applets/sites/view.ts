@@ -207,7 +207,7 @@ export function siteView(
     runtime,
     recipe: { state: context.recipe.read.state, approval: context.recipe.approval },
     share,
-    // 2.71.0: image sites come with their own core work (review Phase 3 plan §3.5); none yet.
+    // 2.73.0: image sites come with their own core work (review Phase 3 plan §3.5); none yet.
     image: null,
   };
 }

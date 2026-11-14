@@ -8,7 +8,7 @@ import { SITES_METHODS } from '../methods';
 import { SitesProjectSectionSchema } from '../recipe';
 import { SITES_REASONS, SiteSchema } from '../sites';
 
-// Image sites (review Phase 3 plan §3.5; brief 2026-11-14, B5; 2.71.0): a pull request's image, run by digest only,
+// Image sites (review Phase 3 plan §3.5; brief 2026-11-14, B5; 2.73.0): a pull request's image, run by digest only,
 // from a registry host the runtime can't mistake for Docker Hub, untrusted: its plan names the digest, the runtime, the
 // port and every env value that goes in, and no secret does.
 
@@ -100,7 +100,7 @@ describe('the image plan', () => {
 
   it('has its methods and events, as a branch run has', () => {
     for (const name of ['sites.images.plan', 'sites.images.apply', 'sites.images.cancel'] as const)
-      expect(SITES_METHODS[name].impl, name).toBe('13.23');
+      expect(SITES_METHODS[name].impl, name).toBe('13.24');
     expect(SITES_METHODS['sites.images.apply'].params.safeParse({ planId: 'c'.repeat(64) }).success).toBe(
       true,
     );

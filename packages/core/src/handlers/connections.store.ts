@@ -21,6 +21,7 @@ import { endpointChanged } from '../runtime/endpoint';
 import { forgetEndpoint } from '../runtime/internals';
 import { validateRunnable } from '../runtime/runnable';
 import { defineHandlers, type HandlerContext } from '../server/handlers';
+import { refuseEnvPassword } from './connections.env';
 import type { CoreServices } from '../services';
 import type { AppStore } from '../store/types';
 
@@ -296,7 +297,10 @@ export default defineHandlers({
     groups: store.groups.list(),
   }),
   'connections.get': ({ id }, { services }) => connection(services.store, id),
-  'connections.save': ({ draft }, { services }) => saveDraft(services, draft),
+  'connections.save': ({ draft, passwordFrom }, { services }) => {
+    refuseEnvPassword(passwordFrom);
+    return saveDraft(services, draft);
+  },
   'connections.delete': ({ id }, ctx) => deleteConnection(ctx, id),
   'connections.duplicate': ({ id }, { services }) => duplicate(services.store, id),
   'connections.move': ({ items }, { services }) => services.store.connections.move(items),

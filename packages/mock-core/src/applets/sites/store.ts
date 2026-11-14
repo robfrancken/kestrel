@@ -49,7 +49,7 @@ export interface SiteRecord {
     { enabled: boolean; preferredPort: number | null; run?: string[]; port?: boolean }
   >;
   branch: SiteBranch | null;
-  /** 2.71.0: an image site's image (images.ts); absent for any other site. */
+  /** 2.73.0: an image site's image (images.ts); absent for any other site. */
   image?: SiteImage | null;
 }
 

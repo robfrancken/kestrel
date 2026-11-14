@@ -30,6 +30,7 @@ export const HANDOFF_SAMPLES: Record<string, unknown> = {
   'sites.openSite': { siteId: 's1', tab: 'logs' },
   'database.openServerActivity': {},
   'database.newConnection': {},
+  'database.connectionFromEnv': {},
   'sites.resetBranchDatabase': { siteId: 's1' },
   'review.openFinding': { findingId: '0192f3a4-7b2c-7d4e-8f90-1a2b3c4d5e6f' },
   'deploy.previewMigrations': { deployId: 'd1' },

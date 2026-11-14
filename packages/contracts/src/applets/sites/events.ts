@@ -53,7 +53,7 @@ export const SITES_EVENTS = {
     }),
     'origin',
   ),
-  // 2.71.0: an image run's progress and end (image-runs.ts), to the window that applied its plan, as a branch run's.
+  // 2.73.0: an image run's progress and end (image-runs.ts), to the window that applied its plan, as a branch run's.
   'sites.images.progress': event(ImageProgressSchema, 'origin'),
   'sites.images.finished': event(ImageFinishedSchema, 'origin'),
   // Phase 3 (2.32.0), broadcast because installs, system changes and native services belong to no window. Progress

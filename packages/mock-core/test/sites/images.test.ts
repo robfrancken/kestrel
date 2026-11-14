@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { confirmAll } from '../deploy/helpers';
 import { setup, until } from '../helpers';
 
-// Image sites in the mock (2.71.0; review Phase 3 plan §3.5): `review` builds Run image against this seam. A plan names
+// Image sites in the mock (2.73.0; review Phase 3 plan §3.5): `review` builds Run image against this seam. A plan names
 // the digest, the runtime, the port and the env that goes in, and runs nothing; apply asks at `execute`, at least
 // `confirm`, records the site's image and plays pull, start and health. The same pull request at a new digest moves the
 // site to it.

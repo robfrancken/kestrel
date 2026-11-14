@@ -176,7 +176,7 @@ const ENTRIES: readonly HandoffSpec[] = [
       pullRequest: BranchPullRequestSchema.optional(),
     }),
   }),
-  // 2.71.0: opens the Run image dialog with its plan for a pull request's image, by digest only (images.ts); the user
+  // 2.73.0: opens the Run image dialog with its plan for a pull request's image, by digest only (images.ts); the user
   // presses Run. The envelope's projectId is the Project it runs in. Nothing runs on arrival.
   handoff('sites.runImage', {
     workflows: [7],
@@ -342,6 +342,14 @@ const ENTRIES: readonly HandoffSpec[] = [
   handoff('database.newConnection', {
     workflows: [],
     link: true,
+    payload: z.strictObject({}),
+  }),
+  // B7 (2.72.0; WP 13.23): {applet.database}'s connection form, filled from the site's `.env` (connections.fromEnv),
+  // from a site's page or its Project environment's. It never saves on arrival, and isn't a link: it reads a local file.
+  handoff('database.connectionFromEnv', {
+    workflows: [],
+    link: false,
+    target: siteTarget,
     payload: z.strictObject({}),
   }),
   // Monitor applet design §4.13 (2.58.0): a watched server's page at a tab, an alert (notifications link here) and an

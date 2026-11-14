@@ -10,7 +10,7 @@ import {
 import { SiteImageDigestSchema, SiteImageHealthPathSchema, SiteImageReferenceSchema } from './images';
 import { CONTAINER_TOOLS, type ContainerTool } from './services';
 
-// An image site's run (images.ts; 2.71.0): its plan, read before anything runs, and its progress, as a branch run's.
+// An image site's run (images.ts; 2.73.0): its plan, read before anything runs, and its progress, as a branch run's.
 
 /** The steps of an image run, in order. */
 export const IMAGE_STEPS = ['pull', 'start', 'health'] as const;

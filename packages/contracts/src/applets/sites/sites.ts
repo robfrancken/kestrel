@@ -202,7 +202,7 @@ export interface Site {
   runtime: SiteRuntime;
   recipe: SiteRecipeSummary;
   share: SiteShare | null; // Phase 3 (2.32.0): the site's share while it lasts
-  image: SiteImage | null; // 2.71.0: an image site's image (images.ts); null for any other site
+  image: SiteImage | null; // 2.73.0: an image site's image (images.ts); null for any other site
 }
 
 /** The recipe at a glance (§10.1): whether the file's section parses, and whether the next start must ask first. */
@@ -322,7 +322,7 @@ export const SITES_REASONS = [
   'serviceNotInstalled', // INVALID_INPUT: a native service whose runtime isn't installed yet
   // 2.37.0
   'targetExists', // INVALID_INPUT: a branch's copy of the main database would replace a database that exists
-  // 2.71.0: image sites (images.ts)
+  // 2.73.0: image sites (images.ts)
   'imagePullFailed', // TOOL_FAILED: the container runtime couldn't pull the image by its digest
   'imageUnhealthy', // TOOL_FAILED: the container didn't answer on its port, or its health path, in time
 ] as const;

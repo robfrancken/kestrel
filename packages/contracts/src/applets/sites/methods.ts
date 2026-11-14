@@ -241,19 +241,19 @@ export const SITES_METHODS = {
   // Only the window that applied the plan may cancel its run: another origin gets NOT_FOUND.
   'sites.branches.cancel': method(z.object({ runId: z.string() }), VoidResult, '13.7'),
 
-  // 2.71.0 (images.ts; review Phase 3 plan §3.5): an image site, as a branch run is. The plan reads only (the image's
+  // 2.73.0 (images.ts; review Phase 3 plan §3.5): an image site, as a branch run is. The plan reads only (the image's
   // digest, the runtime, the port, the env that goes in) and pulls nothing; apply rebuilds it, rejects PREVIEW_REQUIRED
   // when it changed, asks requireApproval at `execute`, at least `confirm`, and runs: pull by digest, start, health.
   // Progress arrives as sites.images.progress and sites.images.finished. `sites.remove` removes an image site's
   // container and its volume.
-  'sites.images.plan': method(ImagePlanRequestSchema, ImagePlanSchema, '13.23'),
+  'sites.images.plan': method(ImagePlanRequestSchema, ImagePlanSchema, '13.24'),
   'sites.images.apply': method(
     z.object({ planId: Sha256HexSchema, typed: z.string().max(256).optional() }),
     z.object({ runId: z.string(), siteId: z.string() }),
-    '13.23',
+    '13.24',
   ),
   // Only the window that applied the plan may cancel its run: another origin gets NOT_FOUND.
-  'sites.images.cancel': method(z.object({ runId: z.string() }), VoidResult, '13.23'),
+  'sites.images.cancel': method(z.object({ runId: z.string() }), VoidResult, '13.24'),
   // The branch site of that Project's branch, or null: how `review` finds what it ran (§4.6).
   'sites.branches.get': method(
     z.object({ projectId: z.string(), branch: BranchNameSchema }),

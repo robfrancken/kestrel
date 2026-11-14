@@ -58,7 +58,7 @@ export interface SitesProjectSection {
     [key: string]: unknown;
   };
   personas?: SitesPersonas;
-  // 2.71.0: how an image site runs this Project's image (images.ts): its HTTP port (default 8080), non-secret env, and
+  // 2.73.0: how an image site runs this Project's image (images.ts): its HTTP port (default 8080), non-secret env, and
   // the path its health check reads.
   image?: { port?: number; env?: Record<string, string>; healthPath?: string; [key: string]: unknown };
   [key: string]: unknown;
@@ -174,7 +174,7 @@ const runEnvSchema = (reserved: readonly string[], what: string) =>
     .refine((env) => Object.keys(env).length <= MAX_RECIPE_ENV_KEYS, `At most ${MAX_RECIPE_ENV_KEYS} keys`);
 const BranchEnvSchema = runEnvSchema(BRANCH_RUN_ENV_KEYS, 'branch run');
 
-/** 2.71.0: the project file's `sites.image` (images.ts). */
+/** 2.73.0: the project file's `sites.image` (images.ts). */
 export const SitesRecipeImageSchema = z.looseObject({
   port: z.number().int().min(1).max(65_535).optional(),
   env: runEnvSchema(IMAGE_RUN_ENV_KEYS, 'image run').optional(),

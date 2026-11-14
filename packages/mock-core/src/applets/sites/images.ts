@@ -21,7 +21,7 @@ import {
   type SiteRecord,
 } from './store';
 
-// Image sites in the mock (2.71.0; review Phase 3 plan §3.5): a plan names the digest, the runtime, the port and the
+// Image sites in the mock (2.73.0; review Phase 3 plan §3.5): a plan names the digest, the runtime, the port and the
 // env that goes in; apply asks at `execute`, at least `confirm`, records the site with its image and plays pull, start
 // and health as sites.images.progress, then sites.images.finished. The same pull request's image site moves to the new
 // digest (`replaces`). A reference whose path ends in `fail-<step>` fails at that step.
