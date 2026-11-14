@@ -4,6 +4,7 @@ import { attachManager } from './composables/context';
 import { registerHomeTool } from './composables/home';
 import { registerSearch } from './composables/search';
 import { useBranchStore } from './stores/branch';
+import { useImageRunStore } from './stores/image-run';
 import { useSiteLogsStore } from './stores/logs';
 import { useManagedStore } from './stores/managed';
 import { useNativeStore } from './stores/native';
@@ -72,6 +73,7 @@ export default defineFeature({
       useManagerUiStore().listen(),
       useSiteLogsStore().listen(ctx),
       useBranchStore().listen(ctx),
+      useImageRunStore().listen(ctx),
       useRecipeStore().listen(ctx),
       useManagedStore().listen(ctx),
       useNativeStore().listen(ctx),

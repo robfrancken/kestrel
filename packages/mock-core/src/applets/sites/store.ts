@@ -175,7 +175,8 @@ export function portPicker(mock: MockState): () => number {
 export function mainSiteOf(mock: MockState, projectId: string): SiteRecord | null {
   return (
     [...sitesOf(mock).records.values()]
-      .filter((record) => record.projectId === projectId && record.branch === null)
+      // An image site (2.73.0) runs beside the main site, and is never it.
+      .filter((record) => record.projectId === projectId && record.branch === null && !record.image)
       .sort((a, b) => a.name.localeCompare(b.name))[0] ?? null
   );
 }

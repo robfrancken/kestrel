@@ -1,5 +1,6 @@
-import type { HandoffEnvelope, Site, SiteViewTab } from '@suite/contracts';
+import type { HandoffEnvelope, ImagePlanRequest, Site, SiteViewTab } from '@suite/contracts';
 import {
+  Container,
   Database,
   DatabaseBackup,
   ExternalLink,
@@ -21,6 +22,7 @@ import { gate } from '#app/shell/gate';
 import type { CommandDefinition, ContextKeys, HandoffArgs } from '#app/shell/types';
 import { useBranchStore } from '../stores/branch';
 import { useHealthStore } from '../stores/health';
+import { useImageRunStore } from '../stores/image-run';
 import { useParityStore } from '../stores/parity';
 import { useRequestsStore } from '../stores/requests';
 import { useSitesStore } from '../stores/sites';
@@ -164,6 +166,19 @@ function openRunBranch(form: CreateForm | null): void {
   }
   const ctx = manager();
   ctx.toasts.show({ kind: 'error', title: ctx.i18n.t('sites.branch.error.noProject') });
+}
+
+type RunImagePayload = Omit<ImagePlanRequest, 'projectId'>;
+
+/** sites.runImage: the Run image dialog for the envelope's Project, else the window's; without one, nothing to run beside. */
+function runImage(args: HandoffArgs<RunImagePayload>): void {
+  const projectId = args.projectId ?? useSitesStore().projectId;
+  if (projectId === null || projectId === undefined) {
+    const ctx = manager();
+    ctx.toasts.show({ kind: 'error', title: ctx.i18n.t('sites.branch.error.noProject') });
+    return;
+  }
+  useImageRunStore().openFor({ projectId, ...args.payload });
 }
 
 /** sites.runBranch: the dialog pre-filled from the hand-off. */
@@ -372,6 +387,21 @@ export function managerCommands(): CommandDefinition<unknown>[] {
           t('sites.handoff.runBranch', { branch: (payload as RunBranchPayload).branch }),
       },
       run: (args) => runBranch(args as HandoffArgs<RunBranchPayload>),
+    },
+    {
+      // 2.73.0 (review Phase 3 plan §3.5): `review`'s Run image, or a link. Opens the Run image dialog for the image by
+      // its digest and asks for the plan, which reads only; nothing runs until the user presses Run image.
+      id: 'sites.runImage',
+      title: 'sites.command.runImage',
+      category: 'sites.category',
+      icon: Container,
+      palette: false,
+      handoff: {
+        kinds: [],
+        describe: (payload, t) =>
+          t('sites.handoff.runImage', { reference: (payload as RunImagePayload).reference }),
+      },
+      run: (args) => runImage(args as HandoffArgs<RunImagePayload>),
     },
     {
       // §10.5: "start site" in the palette starts the environment's site and shows it.
