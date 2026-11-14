@@ -231,12 +231,14 @@
         "laravel": "Laravel",
         "doctrine": "Doctrine (Symfony)",
         "prisma": "Prisma",
+        "rails": "Rails",
         "none": "None"
       },
       "previewHint": {
         "laravel": "Laravel’s pretend mode shows the SQL each migration sends. A migration that reads data, or writes through raw PDO, may differ.",
         "doctrine": "Doctrine Migrations’ dry run shows the SQL each migration adds, in a read-only session. A migration that writes through the connection itself fails the preview instead.",
         "prisma": "Shows each migration.sql Prisma hasn’t applied, exactly as it runs it. Needs the Prisma CLI in the release’s node_modules.",
+        "rails": "Records the SQL each migration would send, without sending it, in a read-only session. PostgreSQL and SQLite only: on MySQL and MariaDB, migrations run without a preview.",
         "none": "Migrations run without a preview: the plan says so."
       },
       "health": "Health check",

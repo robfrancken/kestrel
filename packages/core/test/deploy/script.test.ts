@@ -170,6 +170,15 @@ describe('buildStageScript', () => {
     },
   );
 
+  // 2.81.0: Rails' preview is in the contract before its helper is in the core (the feature PR replaces this).
+  it('refuses a Rails preview as not implemented yet, for a stage and for the helper alike', () => {
+    const rails = input({
+      recipe: { ...input().recipe, migrate: { run: 'bin/rails db:migrate', preview: 'rails' } },
+    });
+    for (const build of [() => buildStageScript(rails), () => previewHelper('rails')])
+      expect(build).toThrow(expect.objectContaining({ code: 'UNSUPPORTED' }));
+  });
+
   it('gives each PHP preview the shared event code once, as one script', () => {
     for (const kind of ['laravel', 'doctrine'] as const) {
       const { runtime, text } = previewHelper(kind);

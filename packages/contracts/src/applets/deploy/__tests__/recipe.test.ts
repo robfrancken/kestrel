@@ -100,19 +100,16 @@ describe('the deploy recipe', () => {
     );
   });
 
-  // 2.66.0 (ROADMAP Planned): migration previews beyond Laravel's pretend mode.
-  it('previews a Symfony app’s Doctrine migrations and Prisma’s, besides Laravel’s', () => {
+  // 2.66.0 (ROADMAP Planned): migration previews beyond Laravel's pretend mode; Rails' in 2.81.0.
+  it('previews a Symfony app’s Doctrine migrations, Prisma’s and Rails’, besides Laravel’s', () => {
     for (const [run, preview] of [
       ['php artisan migrate --force', 'laravel'],
       ['php bin/console doctrine:migrations:migrate --no-interaction', 'doctrine'],
       ['npx prisma migrate deploy', 'prisma'],
+      ['RAILS_ENV=production bin/rails db:migrate', 'rails'],
       ['./migrate.sh', 'none'],
     ])
       expect(ok(DeployRecipeSchema, { migrate: { run, preview } }), preview).toBe(true);
-    // Rails has no preview yet: its migrations run without one.
-    expect(ok(DeployRecipeSchema, { migrate: { run: 'bin/rails db:migrate', preview: 'rails' } })).toBe(
-      false,
-    );
   });
 
   it('bounds keepReleases, timeoutMinutes, PHP versions and the health check', () => {
