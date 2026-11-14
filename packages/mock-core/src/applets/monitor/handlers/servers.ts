@@ -12,6 +12,7 @@ import {
   serverChanged,
 } from '../activity';
 import { newWatched } from '../fixtures';
+import { startScan } from '../scanning';
 import { monitorStore } from '../store';
 import {
   availableServers,
@@ -133,6 +134,9 @@ export default defineMockHandlers({
 
   'monitor.servers.check': ({ serverId, checks }, { mock }) => {
     const { watched } = watchedOf(mock, serverId);
-    checkNow(mock, watched, checks ?? MONITOR_CHECK_KINDS);
+    const kinds = checks ?? MONITOR_CHECK_KINDS;
+    checkNow(mock, watched, kinds);
+    // Phase 2: `scan` runs a scan, as monitor.scans.run does.
+    if (kinds.includes('scan')) startScan(mock, { kind: 'server', watched }, 'manual');
   },
 });

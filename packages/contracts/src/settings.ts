@@ -11,6 +11,7 @@ import { TimelineRetentionSchema } from './timeline';
 import { KeybindingSpecSchema } from './ui';
 import { ReviewRoleSchema } from './applets/review/checklists';
 import { defaultMonitorRules, MonitorRulesSchema } from './applets/monitor/alerts';
+import { MONITOR_VULN_SOURCES } from './applets/monitor/feeds';
 
 // Spec 02 §11. Settings is defined by this one schema, defaults included. Adding a key is a contract change (§12).
 
@@ -169,6 +170,15 @@ export const SettingsSchema = z.object({
   'monitor.notifications.perServerPerHour': int(1, 60).default(6),
   // §4.11: each rule's switch and thresholds; each server can switch a rule off (monitor.rules.setForServer).
   'monitor.rules': MonitorRulesSchema.default(defaultMonitorRules),
+  // Phase 2 (2.59.0, §4.6–§4.7, MON-20): vulnerability data from OSV and end-of-life data from endoflife.date, each
+  // opt-in and off by default: off, nothing is requested. OSV through its API, or offline from its dumps (hundreds of
+  // MB, nothing about the inventory sent). Alerts for OS packages only when the server can already install the fix,
+  // and never for dev dependencies unless asked.
+  'monitor.vulnerabilityData': z.boolean().default(false),
+  'monitor.endOfLifeData': z.boolean().default(false),
+  'monitor.vulns.source': z.enum(MONITOR_VULN_SOURCES).default('api'),
+  'monitor.vulns.osFixableOnly': z.boolean().default(true),
+  'monitor.vulns.alertDev': z.boolean().default(false),
   // Capture and snapshot design §5.2–§5.3 (2.34.0): hours a site's requests are kept, MiB its records may take, and
   // KiB kept of each request and response body (0 = none).
   'capture.retentionHours': int(1, 168).default(24),
@@ -231,6 +241,10 @@ export const NON_PORTABLE_SETTINGS: readonly SettingKey[] = [
   'ai.maxContextTokens',
   'ai.maxOutputTokens',
   'plugins.registryUrl',
+  // Monitor applet design §4.13 (2.59.0): each computer turns on its own network use, and picks how much it downloads.
+  'monitor.vulnerabilityData',
+  'monitor.endOfLifeData',
+  'monitor.vulns.source',
 ];
 
 /**
@@ -305,6 +319,8 @@ export const SYNC_SETTING_KEYS: readonly SettingKey[] = [
   'monitor.logs.accessLines',
   'monitor.notifications.perServerPerHour',
   'monitor.rules',
+  'monitor.vulns.osFixableOnly',
+  'monitor.vulns.alertDev',
   'capture.retentionHours',
   'capture.siteMiB',
   'capture.bodyKiB',

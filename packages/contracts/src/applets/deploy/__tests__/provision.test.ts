@@ -472,6 +472,7 @@ describe('the check, the plan and the run', () => {
       'certbot',
       'unattendedUpgrades',
       'fail2ban',
+      'monitorAccess',
       'profile',
     ]);
     const tooMany = Array.from({ length: PROVISION_MODULE_CHANGE_SETS_MAX + 1 }, () => changeSet);

@@ -5,6 +5,7 @@ import { MonitorAlertSchema } from './alerts';
 import { MONITOR_ERROR_EVENT_MAX, MonitorErrorGroupSummarySchema } from './error-groups';
 import { MONITOR_SAMPLE_VALUES_MAX, MonitorSampleValueSchema } from './health';
 import { MONITOR_LOG_EVENT_MAX, MonitorLogEntrySchema } from './logs';
+import { MonitorScanSchema } from './scans';
 import { MonitorIdSchema, MonitorTimeSchema, MonitoredServerSchema } from './servers';
 
 // Monitor applet design §4.13 (WP 16.1). A watched server outlives any window, so its state, errors and alerts are
@@ -40,4 +41,6 @@ export const MONITOR_EVENTS = {
     'broadcast',
   ),
   'monitor.alert.changed': event(z.object({ alert: MonitorAlertSchema }), 'broadcast'),
+  // Phase 2 (2.59.0): a scan started, moved on a step, or ended. A scan runs whether a window shows it or not.
+  'monitor.scan.changed': event(z.object({ scan: MonitorScanSchema }), 'broadcast'),
 } as const;
