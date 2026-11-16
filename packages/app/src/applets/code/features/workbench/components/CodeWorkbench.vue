@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CommonResizableHandle, CommonResizablePanel, CommonResizablePanelGroup } from '@suite/ui-kit';
-import { computed, watch } from 'vue';
+import { computed, onBeforeUnmount, watch, watchEffect } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ConnectionPicker from '#app/shared/connection-pick/ConnectionPicker.vue';
@@ -28,6 +28,19 @@ watch(
   () => tabs.activeId,
   () => (ui.pastRuns = false),
 );
+// The title bar names what the pane shows, as it does the shell's tabs: Past runs, or the front tab's scratchpad.
+watchEffect(() => {
+  const front = tabs.active ?? tabs.activeRun;
+  workspace.setAppletTab(
+    'code',
+    ui.pastRuns
+      ? { text: t('code.pastRuns.title'), name: false }
+      : front
+        ? { text: front.title, name: true }
+        : null,
+  );
+});
+onBeforeUnmount(() => workspace.setAppletTab('code', null));
 
 function onResize(size: number): void {
   // Splitters report 0 while hidden or before layout (and always in DOM-less tests): keep the saved size.

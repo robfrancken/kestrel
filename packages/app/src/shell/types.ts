@@ -532,6 +532,16 @@ export interface FeatureContext {
   pages: PageService;
 }
 
+/**
+ * The title bar's last part for an applet that keeps tabs of its own (`workspace.setAppletTab`), so it reads
+ * "{applet} / scratch" as it does for the shell's tabs.
+ */
+export interface AppletTabCrumb {
+  text: string;
+  /** A name (a scratchpad's, a file's): never translated (WP 5.22). */
+  name: boolean;
+}
+
 export interface TabService {
   open(
     tab: Omit<TabState, 'id'> & { id?: string },

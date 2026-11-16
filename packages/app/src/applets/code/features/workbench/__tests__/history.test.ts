@@ -384,6 +384,20 @@ describe('Past runs', () => {
     expect(byTestId(`code.tab.${tabId}`)?.getAttribute('aria-selected')).toBe('true');
   });
 
+  // UI bug hunt, finding 8: the title bar read only the applet's name while a scratchpad was open.
+  it('the title bar names the open scratchpad, then Past runs, and nothing once every tab is closed', async () => {
+    app = await mountCode();
+    await openScratchpad(app, 'users');
+    const crumbs = (): string => byTestId('shell.titlebar.breadcrumb')?.textContent ?? '';
+    await until(() => crumbs().includes('users'));
+    await click('code.sidebar.runLog');
+    await until(() => crumbs().includes('Past runs'));
+    expect(crumbs()).not.toContain('users');
+    await click(`code.tab.${useWorkbenchTabsStore().activeId ?? ''}.close`);
+    await waitFor('code.welcome');
+    await until(() => !crumbs().includes('users') && !crumbs().includes('Past runs'));
+  });
+
   it('has no timeline button without the shell timeline', async () => {
     app = await mountCode({ without: ['projects'] });
     await openScratchpad(app, 'users');
