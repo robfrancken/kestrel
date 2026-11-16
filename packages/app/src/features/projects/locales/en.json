@@ -300,8 +300,7 @@
       "lately": {
         "title": "Activity",
         "empty": "Nothing has happened here yet.",
-        "all": "Timeline",
-        "you": "You"
+        "all": "Timeline"
       }
     },
     "page": {
