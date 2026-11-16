@@ -40,7 +40,6 @@
     },
     "reset": "Reset to default",
     "resetLabel": "Reset {name} to its default",
-    "resetNone": "{name} is already its default",
     "error": {
       "invalid": "This value isn't allowed. {detail}",
       "range": "Enter a whole number from {min} to {max}.",

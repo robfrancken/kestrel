@@ -44,7 +44,7 @@ function move(event: KeyboardEvent, delta: number): void {
         :key="page.id"
         type="button"
         :aria-current="page.id === active ? 'page' : undefined"
-        class="group/page text-text-2 hover:bg-accent-soft hover:text-text focus-visible:ring-ring aria-[current=page]:bg-background aria-[current=page]:text-text dark:aria-[current=page]:bg-surface-3 flex h-[34px] items-center gap-2.5 rounded-[9px] px-2.5 text-left text-sm outline-none focus-visible:ring-2 aria-[current=page]:font-medium aria-[current=page]:shadow-[0_0_0_1px_var(--border),0_1px_2px_var(--line-faint)]"
+        class="group/page text-text-2 hover:bg-accent-soft hover:text-text focus-visible:ring-ring aria-[current=page]:bg-background aria-[current=page]:text-text dark:aria-[current=page]:bg-surface-3 flex min-h-[34px] items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-left text-sm outline-none focus-visible:ring-2 aria-[current=page]:font-medium aria-[current=page]:shadow-[0_0_0_1px_var(--border),0_1px_2px_var(--line-faint)]"
         :data-testid="`settings.sections.${page.id}`"
         :data-sections="page.sections.map((s) => s.id).join(' ')"
         @click="emit('select', page.id)"
@@ -55,7 +55,7 @@ function move(event: KeyboardEvent, delta: number): void {
           :class="page.id === active ? 'text-text' : 'text-text-3'"
           aria-hidden="true"
         />
-        <span class="min-w-0 truncate">{{ title(page) }}</span>
+        <span class="min-w-0 break-words">{{ title(page) }}</span>
       </button>
     </div>
   </nav>
