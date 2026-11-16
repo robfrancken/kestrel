@@ -358,7 +358,7 @@
       "copiedValues": "Copied the values"
     },
     "result": {
-      "none": "Run the scratchpad to see what it returns.",
+      "none": "What the code returns shows here.",
       "empty": "The code returned nothing.",
       "waiting": "Waiting for the result…",
       "truncated": "Some {what} were left out: the run hit its limit."
