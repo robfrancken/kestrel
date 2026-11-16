@@ -19,7 +19,9 @@ const { t } = useI18n();
 const TONE: Partial<Record<EnvironmentTag, CommonStatusTone>> = { production: 'danger', staging: 'warning' };
 
 /** An agent's initials; null for the user, who gets a person icon. */
-const initials = computed(() => (props.event.actor.kind === 'agent' ? initialsOf(props.event.actor.name) : null));
+const initials = computed(() =>
+  props.event.actor.kind === 'agent' ? initialsOf(props.event.actor.name) : null,
+);
 const tone = computed(() => (props.environment && TONE[props.environment.tag]) ?? 'neutral');
 const when = computed(() =>
   homeAge(props.event.at, props.now, 'short', {

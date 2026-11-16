@@ -36,7 +36,9 @@ const openFolder = () => void shell.commands.execute('projects.open').catch(() =
                 <span translate="no">{{ choice.name }}</span>
               </template>
               <template #meta>
-                <span class="text-text-3 min-w-0 truncate font-mono text-xs" translate="no">{{ choice.folder }}</span>
+                <span class="text-text-3 min-w-0 truncate font-mono text-xs" translate="no">{{
+                  choice.folder
+                }}</span>
                 <span class="flex shrink-0 gap-1" aria-hidden="true">
                   <span
                     v-for="(tag, index) in choice.tags"
@@ -50,7 +52,9 @@ const openFolder = () => void shell.commands.execute('projects.open').catch(() =
                 <CommonBadge v-if="choice.missing" tone="neutral" :dot="false">{{
                   t('shell.home.pick.missing')
                 }}</CommonBadge>
-                <CommonBadge v-else tone="danger" :dot="false">{{ t('shell.home.pick.fileError') }}</CommonBadge>
+                <CommonBadge v-else tone="danger" :dot="false">{{
+                  t('shell.home.pick.fileError')
+                }}</CommonBadge>
               </template>
             </CommonListRow>
           </li>

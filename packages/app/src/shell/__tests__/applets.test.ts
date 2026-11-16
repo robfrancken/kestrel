@@ -153,7 +153,9 @@ describe('with a second applet', () => {
     await settle();
     expect(byTestId('shell.palette.hidden.labsBench.run')?.textContent).toContain('Only in Labs');
     // The line over it introduces it, rather than saying nothing here matches (the hunt of 2026-11-17).
-    expect(byTestId('shell.palette.empty')?.textContent?.trim()).toBe('Nothing here matches. From other applets:');
+    expect(byTestId('shell.palette.empty')?.textContent?.trim()).toBe(
+      'Nothing here matches. From other applets:',
+    );
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     await settle();
     expect(labsRuns).toEqual([]);

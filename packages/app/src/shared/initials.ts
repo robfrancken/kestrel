@@ -4,7 +4,10 @@
 
 /** "Claude Code" → "CC", "Claude" → "CL"; null for a name with no letters at all. */
 export function initialsOf(name: string): string | null {
-  const words = name.trim().split(/\s+/).filter((word) => word !== '');
+  const words = name
+    .trim()
+    .split(/\s+/)
+    .filter((word) => word !== '');
   const [first, second] = words.map((word) => [...word]);
   if (!first) return null;
   const letters = second ? `${first[0]}${second[0]}` : first.slice(0, 2).join('');

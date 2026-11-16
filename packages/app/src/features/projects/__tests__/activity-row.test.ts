@@ -28,12 +28,16 @@ const event = (actor: TimelineEvent['actor']): TimelineEvent => ({
 const row = (actor: TimelineEvent['actor']) =>
   mount(ActivityRow, {
     props: { event: event(actor), environment: null, now: new Date('2026-11-17T10:05:00.000Z') },
-    global: { plugins: [createI18n({ legacy: false, locale: 'en', missingWarn: false, fallbackWarn: false })] },
+    global: {
+      plugins: [createI18n({ legacy: false, locale: 'en', missingWarn: false, fallbackWarn: false })],
+    },
   });
 
 describe('ActivityRow', () => {
   it('shows an agent by its initials', () => {
-    const avatar = row({ kind: 'agent', name: 'Claude Code' }).get('[data-testid="projects.activity.avatar"]');
+    const avatar = row({ kind: 'agent', name: 'Claude Code' }).get(
+      '[data-testid="projects.activity.avatar"]',
+    );
     expect(avatar.text()).toBe('CC');
     expect(avatar.find('[data-testid="projects.activity.avatar.person"]').exists()).toBe(false);
   });
