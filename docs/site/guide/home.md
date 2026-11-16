@@ -25,7 +25,7 @@ Home is about the window's [Project](./projects.md), the one the switcher at the
 
 ## The first time
 
-Until you have a Project, Home welcomes you, and the switcher says **No project yet**:
+Until you have a Project, Home welcomes you, and the switcher says **No Project yet**:
 
 <DocsScreenshot name="home-first-run" alt="Welcome to {brand}: Open a project folder, Add a database, and a line saying everything stays on this computer" caption="Home, the first time" />
 
@@ -34,3 +34,5 @@ Until you have a Project, Home welcomes you, and the switcher says **No project 
 - **Bring your connections**: shows only when {brand} finds connections saved in other apps on this computer, and names the apps. See [Switching to {brand}](../database/migrate/tableplus.md).
 
 Everything stays on this computer, and you need no account.
+
+Once you have Projects but none is picked in a window, Home lists them instead, each with its folder and a dot per environment. Click one to work in it, or use **Open a project folder…** under the list.

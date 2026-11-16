@@ -17,7 +17,7 @@
     },
     "picker": {
       "none": "No Project",
-      "noneYet": "No project yet",
+      "noneYet": "No Project yet",
       "missing": "Folder missing",
       "find": "Find a project",
       "fileError": "File error",

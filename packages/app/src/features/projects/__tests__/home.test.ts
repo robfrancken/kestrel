@@ -67,9 +67,9 @@ describe('Home without a Project', () => {
     expect(byTestId('home.pick')).toBeNull();
   });
 
-  it('says "No project yet" in the switcher before any Project exists, and "No Project" once some do', async () => {
+  it('says "No Project yet" in the switcher before any Project exists, and "No Project" once some do', async () => {
     app = await mountProjects({ scenario: 'default' });
-    await until(() => byTestId('projects.switcher.name')?.textContent === 'No project yet');
+    await until(() => byTestId('projects.switcher.name')?.textContent === 'No Project yet');
     expect(byTestId('projects.switcher.name')?.className).toContain('text-text-3');
     app.unmount();
 
