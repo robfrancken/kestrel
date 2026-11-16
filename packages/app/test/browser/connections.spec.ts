@@ -350,6 +350,23 @@ test("a card's long address chip ends in an ellipsis inside the card, with the w
   expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual((card?.x ?? 0) + (card?.width ?? 0) + 0.5);
 });
 
+// UI bug hunt, finding 13 and design question 8: the engine cards and the Environment cards fill their rows.
+test('on Add a database at 1440 px, the engine and Environment cards fill their rows', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openApp(page, app);
+  await page.getByTestId('shell.switcher.database').click();
+  await page.getByTestId('connections.welcome.new').click();
+  const rows = [
+    page.getByTestId('connections.form.engine.more').locator('..'),
+    page.getByTestId('connections.form.environment'),
+  ];
+  for (const row of rows) {
+    const box = await row.boundingBox();
+    const last = await row.locator(':scope > *').last().boundingBox();
+    expect((last?.x ?? 0) + (last?.width ?? 0)).toBeGreaterThan((box?.x ?? 0) + (box?.width ?? 0) - 1);
+  }
+});
+
 test('the form opened from the first run fits an 800 px window and scrolls inside it', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await openApp(page, app, { scenario: 'empty' });
