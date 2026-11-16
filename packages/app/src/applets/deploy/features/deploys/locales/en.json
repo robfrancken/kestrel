@@ -142,6 +142,7 @@
       "serverNotListed": "A Server linked to {environment} isn’t in the recipe’s list of Servers."
     },
     "toolbar": {
+      "servers": "{count} Servers",
       "deploy": "Deploy",
       "rollback": "Roll back…",
       "checks": "Run checks",

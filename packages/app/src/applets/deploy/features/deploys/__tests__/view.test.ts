@@ -25,6 +25,7 @@ import {
   shortSha,
   initialsOf,
   targetState,
+  targetServerNames,
   targetWhere,
   stepName,
 } from '../composables/view';
@@ -261,13 +262,29 @@ describe('the environment’s .env and deploy key', () => {
 describe('where a target deploys to', () => {
   const t = (key: string, params?: Record<string, unknown>): string =>
     `${key}${JSON.stringify(params ?? {})}`;
+  const linked = (...names: string[]) =>
+    names.map((name, index) => ({ id: name, name, host: `${name}.example.com`, migrate: index === 0 }));
   it('names the server and path, the server alone, or that none is linked', () => {
     const server = { id: 's', name: 'shop-prod' };
-    expect(targetWhere({ server, settings: { path: '/var/www/shop' } }, t)).toBe(
+    expect(targetWhere({ server, servers: [], settings: { path: '/var/www/shop' } }, t)).toBe(
       'deploy.sidebar.where{"server":"shop-prod","path":"/var/www/shop"}',
     );
-    expect(targetWhere({ server, settings: null }, t)).toBe('shop-prod');
-    expect(targetWhere({ server: null, settings: null }, t)).toBe('deploy.sidebar.noServer{}');
+    expect(targetWhere({ server, servers: [], settings: null }, t)).toBe('shop-prod');
+    expect(targetWhere({ server: null, servers: [], settings: null }, t)).toBe('deploy.sidebar.noServer{}');
+  });
+
+  // UI hunt 2026-11-15: Fleet, linked to web-1 and web-2, said only web-1.
+  it('names every linked Server, the migrate one first, and counts them past three', () => {
+    const server = { id: 'web-1', name: 'web-1' };
+    expect(targetServerNames({ server, servers: linked('web-1', 'web-2') })).toEqual(['web-1', 'web-2']);
+    expect(targetServerNames({ server, servers: [] })).toEqual(['web-1']);
+    expect(targetServerNames({ server: null, servers: [] })).toEqual([]);
+    expect(
+      targetWhere({ server, servers: linked('web-1', 'web-2'), settings: { path: '/var/www/fleet' } }, t),
+    ).toBe('deploy.sidebar.where{"server":"web-1, web-2","path":"/var/www/fleet"}');
+    expect(targetWhere({ server, servers: linked('a', 'b', 'c', 'd'), settings: null }, t)).toBe(
+      'deploy.toolbar.servers{"count":4}',
+    );
   });
 });
 

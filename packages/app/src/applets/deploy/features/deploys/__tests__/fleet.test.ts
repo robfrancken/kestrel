@@ -29,6 +29,16 @@ const WEB1 = SAVED_SERVER_IDS.web1;
 const WEB2 = SAVED_SERVER_IDS.web2;
 
 describe('a deploy to several Servers', () => {
+  // UI hunt 2026-11-15: Fleet, linked to web-1 and web-2, named only web-1 in its header and footer.
+  it('names every linked Server in the header and the footer', async () => {
+    app = await mountDeploy({ environment: 'fleet' });
+    await showDeploy(app, 'deploy.target.fleet');
+    expect(textOf('deploy.toolbar.server.web-1')).toBe('web-1');
+    expect(textOf('deploy.toolbar.server.web-2')).toBe('web-2');
+    expect(byTestId('deploy.toolbar.server')).toBeNull();
+    expect(textOf('deploy.toolbar.where')).toBe('web-1, web-2 · /var/www/shop-fleet');
+  });
+
   it('shows each Server’s leg, and Roll back all once one failed after the switch', async () => {
     app = await mountDeploy({ environment: 'fleet' });
     await showDeploy(app, 'deploy.target.fleet');

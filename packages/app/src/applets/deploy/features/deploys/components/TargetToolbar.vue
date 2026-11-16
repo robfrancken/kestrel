@@ -14,7 +14,7 @@ import { useI18n } from 'vue-i18n';
 import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
 import { useShell } from '#app/shell/use-shell';
-import { deployOff } from '../composables/view';
+import { deployOff, SERVERS_NAMED, targetServerNames } from '../composables/view';
 import { useTargetsStore } from '../stores/targets';
 import { useDeployUiStore } from '../stores/ui';
 
@@ -35,6 +35,7 @@ const off = computed(() => {
   return key === null ? null : t(key, { environment: envName.value, project: store.project?.name ?? '' });
 });
 const branch = computed(() => props.target.settings?.branch ?? null);
+const servers = computed(() => targetServerNames(props.target));
 /** The Backups and heartbeats page of the environment's Server (board OrbBackups). */
 function openBackups(): void {
   const server = props.target.server;
@@ -64,8 +65,17 @@ const run = (id: string): void =>
     <template #status>
       <div class="mt-0.5 flex flex-wrap items-center gap-1.5" data-testid="deploy.toolbar.chips">
         <EnvironmentBadge v-if="environment" :environment="environment.tag" :label="envName" />
-        <CommonChip v-if="target.server" data-testid="deploy.toolbar.server">{{
-          target.server.name
+        <CommonChip v-if="servers.length === 1" data-testid="deploy.toolbar.server">{{
+          servers[0]
+        }}</CommonChip>
+        <!-- Several Servers (deploy Phase 2): each by name, or counted past SERVERS_NAMED with the names in its title. -->
+        <template v-else-if="servers.length <= SERVERS_NAMED">
+          <CommonChip v-for="name in servers" :key="name" :data-testid="`deploy.toolbar.server.${name}`">{{
+            name
+          }}</CommonChip>
+        </template>
+        <CommonChip v-else :title="servers.join(', ')" data-testid="deploy.toolbar.servers">{{
+          t('deploy.toolbar.servers', { count: servers.length })
         }}</CommonChip>
         <CommonChip v-if="branch" mono data-testid="deploy.toolbar.branch">{{ branch }}</CommonChip>
       </div>
