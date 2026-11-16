@@ -69,6 +69,24 @@ async function planBranch(running: TestApp, branch: string): Promise<void> {
 const suggestions = (): string[] =>
   [...(byTestId('sites.branch.suggestions')?.querySelectorAll('option') ?? [])].map((option) => option.value);
 
+// UI hunt 2026-11-15: the hint's placeholders came from the message itself, which vue-i18n read as HTML and warned about.
+describe('the ref field’s hint', () => {
+  it('names its placeholders, as the message and when the ref is invalid, without vue-i18n reading them as HTML', async () => {
+    const warn = vi.spyOn(console, 'warn');
+    app = await mountSites();
+    await showSites(app);
+    await menuItem('sites.header.runBranch');
+    await waitFor('sites.branch.dialog');
+    expect(textOf('sites.branch.hint')).toBe('A local branch, origin/<branch>, or a pull request as #<n>');
+    await type('sites.branch.branch', 'a..b');
+    await settle(PLAN_DELAY_MS + 50);
+    expect(textOf('sites.branch.hint')).toBe(
+      'Not a branch name, origin/<branch>, refs/heads/<branch> or a pull request (#<n>)',
+    );
+    expect(warn.mock.calls.flat().join('\n')).not.toContain('Detected HTML');
+  });
+});
+
 describe('the ref field’s suggestions', () => {
   it("suggests the Project's branches and origin's, and plans the one picked", async () => {
     app = await mountSites();

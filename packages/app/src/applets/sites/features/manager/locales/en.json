@@ -443,8 +443,8 @@
       },
       "branch": "Branch or pull request",
       "branchPlaceholder": "feature-x, origin/feature-x or #128",
-      "hint": "A local branch, origin/<branch>, or a pull request as #<n>",
-      "invalid": "Not a branch name, origin/<branch>, refs/heads/<branch> or a pull request (#<n>)",
+      "hint": "A local branch, origin/{branch}, or a pull request as #{number}",
+      "invalid": "Not a branch name, origin/{branch}, refs/heads/{branch} or a pull request (#{number})",
       "pullRequest": "Pull request #{number} by {'@'}{author}",
       "database": "Its database",
       "mode": {
