@@ -42,7 +42,7 @@ const ours = computed(() => run.value !== null && runs.run?.runId === run.value.
 
 <template>
   <section
-    class="border-line text-text-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2 text-xs"
+    class="border-line text-text-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-8 py-2 text-xs"
     :aria-label="t('sites.branch.line.label')"
     data-testid="sites.branch.line"
   >

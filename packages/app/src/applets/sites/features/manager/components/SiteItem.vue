@@ -56,13 +56,19 @@ const mainName = computed(() =>
         <Radio class="size-3" aria-hidden="true" />
         <span class="sr-only">{{ t('sites.sidebar.shared') }}</span>
       </span>
-      <span class="size-[7px] shrink-0 rounded-full" :class="DOT[stateTone(state)]" aria-hidden="true" />
+      <!-- The start/stop button shows over the row's end on hover or focus, in place of the dot. -->
+      <span
+        class="size-[7px] shrink-0 rounded-full group-hover:opacity-0 group-has-[[data-row-toggle]:focus-visible]:opacity-0"
+        :class="DOT[stateTone(state)]"
+        aria-hidden="true"
+      />
       <span class="sr-only">{{ t(`sites.state.${state}`) }}</span>
     </button>
     <CommonButton
       size="icon-xs"
       variant="ghost"
-      class="text-text-3 mr-1 shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+      class="text-text-3 absolute top-1/2 right-1 -translate-y-1/2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+      data-row-toggle
       :aria-label="t(running ? 'sites.sidebar.stop' : 'sites.sidebar.start', { name: site.name })"
       :title="t(running ? 'sites.sidebar.stop' : 'sites.sidebar.start', { name: site.name })"
       :data-testid="`sites.sidebar.toggle.${site.id}`"

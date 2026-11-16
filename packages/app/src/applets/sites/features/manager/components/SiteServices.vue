@@ -72,7 +72,7 @@ const portText = (port: SiteServicePort): string =>
 </script>
 
 <template>
-  <div class="grid content-start gap-4 px-4 py-3" data-testid="sites.services">
+  <div class="grid content-start gap-4 px-8 py-3" data-testid="sites.services">
     <p v-if="listed === null" class="text-text-3 text-xs" role="status">{{ t('sites.services.loading') }}</p>
     <template v-else>
       <div class="grid gap-1 text-xs">

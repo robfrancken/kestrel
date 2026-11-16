@@ -148,7 +148,7 @@ async function remove(): Promise<void> {
 </script>
 
 <template>
-  <form class="grid max-w-xl content-start gap-4 px-4 py-3" data-testid="sites.settings" @submit.prevent>
+  <form class="grid max-w-xl content-start gap-4 px-8 py-3" data-testid="sites.settings" @submit.prevent>
     <div class="grid gap-1">
       <CommonLabel for="sites-settings-name">{{ t('sites.siteSettings.name') }}</CommonLabel>
       <CommonInput

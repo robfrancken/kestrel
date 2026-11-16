@@ -52,7 +52,7 @@ const id = (snapshot: Snapshot, part?: string): string =>
 </script>
 
 <template>
-  <section class="grid content-start gap-4 p-4" data-testid="sites.snapshots">
+  <section class="grid content-start gap-4 px-8 py-4" data-testid="sites.snapshots">
     <p class="text-text-2 text-xs">{{ t('sites.snapshots.description') }}</p>
     <p v-if="target === null" class="text-text-2 text-sm" data-testid="sites.snapshots.noDatabase">
       {{ t('sites.snapshots.noDatabase') }}
