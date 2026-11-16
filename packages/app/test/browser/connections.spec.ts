@@ -334,6 +334,22 @@ test("a link opens the environment's connection on the database it names", async
 // The Electron smoke's check (apps/desktop/test/smoke.e2e.ts), in the browser: with no connection yet, the first-run
 // page's Add a database opens the form as a page (UI-27, board NebAdd) in the welcome view's scrolling area, which fits
 // an 800 px window and scrolls. The form fills the area's width from its left edge (page panels, maintainer 2026-11-15).
+// UI bug hunt, finding 6: a long address ends in an ellipsis inside its card, the chip's title holding all of it.
+test("a card's long address chip ends in an ellipsis inside the card, with the whole address as its title", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 720 });
+  await openApp(page, app);
+  await page.getByTestId('shell.switcher.database').click();
+  const chip = page.getByTestId('connections.tree.chip.0191f0a0-0000-7000-8000-000000000002');
+  await expect(chip).toHaveAttribute('title', 'shop_app@staging-db.example.com:3306');
+  const text = chip.locator('span');
+  await expect(text).toHaveCSS('text-overflow', 'ellipsis');
+  const card = await page.getByTestId('connections.tree.chips.0191f0a0-0000-7000-8000-000000000002').boundingBox();
+  const box = await text.boundingBox();
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual((card?.x ?? 0) + (card?.width ?? 0) + 0.5);
+});
+
 test('the form opened from the first run fits an 800 px window and scrolls inside it', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await openApp(page, app, { scenario: 'empty' });
