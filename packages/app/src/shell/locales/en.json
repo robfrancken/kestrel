@@ -303,6 +303,14 @@
           "yesterday": "yesterday"
         }
       },
+      "pick": {
+        "title": "Pick a Project",
+        "description": "Choose the codebase this window works in. Its databases, sites and servers come with it.",
+        "projects": "Projects",
+        "missing": "Folder missing",
+        "fileError": "File error",
+        "open": "Open a project folder…"
+      },
       "welcome": {
         "title": "Welcome to {brand}",
         "body": "Start with what you need today.",

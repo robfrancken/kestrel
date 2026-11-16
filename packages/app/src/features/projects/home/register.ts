@@ -4,8 +4,9 @@ import { showProject } from '../composables/page';
 import { useProjectsStore } from '../stores/projects';
 
 // Home's Project (UI design pass §3, board Home v2): the window's Project, its folder and its environments (the one
-// you're working in marked), its settings (the overview), and its Activity. Behind labs.projects like the rest of the Projects UI: with it off, or no Project, Home
-// is the welcome. Returns the function that removes it.
+// you're working in marked), its settings (the overview), and its Activity; with none picked, the Projects to pick
+// from. Behind labs.projects like the rest of the Projects UI: with it off, or no Projects at all, Home is the welcome.
+// Returns the function that removes it.
 export function registerHome(ctx: FeatureContext): () => void {
   const flag = useProjectsFlag();
   const projects = useProjectsStore();
@@ -29,6 +30,19 @@ export function registerHome(ctx: FeatureContext): () => void {
       const active = projects.active;
       if (active) showProject(ctx.pages, active.project.id);
     },
+    // The sidebar picker's list and its pick, for Home while the window has no Project.
+    choices: () =>
+      flag.value
+        ? projects.projects.map((project) => ({
+            id: project.id,
+            name: project.name,
+            folder: project.rootPath,
+            tags: project.environments.map((environment) => environment.tag),
+            missing: project.missing,
+            fileError: project.fileState === 'invalid',
+          }))
+        : [],
+    pick: (projectId) => projects.select(projectId),
     activity: () => import('../components/home/HomeLately.vue'),
   });
 }
