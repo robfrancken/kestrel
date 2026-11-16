@@ -127,23 +127,23 @@ describe('changed grid cells', () => {
   }
 });
 
+const parse = (value: string): Rgba => {
+  const parsed = parseColor(value);
+  if (!parsed) throw new Error(`"${value}" is not a theme colour`);
+  return parsed;
+};
+/** How much of the cue colour goes into the frame, 0–1, in light (`:root`) or dark (`.dark`) themes. */
+const amount = (tokens: Map<string, string>): number => {
+  const found = /^(\d+)%$/.exec(tokens.get('--env-tint-amount') ?? '');
+  if (!found) throw new Error(`--env-tint-amount isn't a percentage: "${tokens.get('--env-tint-amount')}"`);
+  return Number(found[1]) / 100;
+};
+
 // Design-language design §3 item 5: production tints the whole title bar red (staging has the top line only), and
 // every text on it keeps WCAG AA (the high-contrast themes their 7:1) in every built-in theme. The tint is a
 // color-mix() rule in styles.css, evaluated here as the browser does.
 describe('the production tint on the title bar', () => {
   const tinted = declarations('[data-env-tint]');
-
-  const parse = (value: string): Rgba => {
-    const parsed = parseColor(value);
-    if (!parsed) throw new Error(`"${value}" is not a theme colour`);
-    return parsed;
-  };
-  /** How much of the cue colour goes into the frame, 0–1, in light (`:root`) or dark (`.dark`) themes. */
-  const amount = (tokens: Map<string, string>): number => {
-    const found = /^(\d+)%$/.exec(tokens.get('--env-tint-amount') ?? '');
-    if (!found) throw new Error(`--env-tint-amount isn't a percentage: "${tokens.get('--env-tint-amount')}"`);
-    return Number(found[1]) / 100;
-  };
 
   it('mixes about a third of the cue colour into the frame', () => {
     expect(tinted.get('--env-tint')).toBe(
@@ -178,4 +178,45 @@ describe('the production tint on the title bar', () => {
     const chip = over(parse(theme.tokens['neutral-soft']), tint);
     expect(contrastRatio(text, chip), 'on the chip').toBeGreaterThanOrEqual(required);
   });
+});
+
+// UI hunt 2026-11-15: staging tints the bar with its own token. The light themes' staging colour is their dark text
+// shade (#b45309), which tinted the bar salmon; the tint is amber there, and each dark theme's own staging colour.
+describe('the staging tint on the title bar', () => {
+  /** A colour's hue, in degrees. */
+  const hue = ({ r, g, b }: Rgba): number => {
+    const max = Math.max(r, g, b);
+    const span = max - Math.min(r, g, b);
+    if (span === 0) return 0;
+    const sector = max === r ? ((g - b) / span) % 6 : max === g ? (b - r) / span + 2 : (r - g) / span + 4;
+    return (sector * 60 + 360) % 360;
+  };
+  const tintOf = (id: (typeof BUILTIN_THEME_IDS)[number]): Rgba => {
+    const theme = BUILTIN_THEMES[id];
+    const cue = theme.kind === 'dark' ? theme.env.staging : (light.get('--env-staging-tint') ?? '');
+    return mix(parse(cue), parse(theme.tokens.sidebar), amount(theme.kind === 'dark' ? dark : light));
+  };
+
+  it('is its own token: amber in light themes, the theme’s staging colour in dark ones', () => {
+    expect(light.get('--env-staging-tint')).toBe('#fbbf24');
+    expect(dark.get('--env-staging-tint')).toBe('var(--env-staging)');
+  });
+
+  it.each(BUILTIN_THEME_IDS.filter((id) => BUILTIN_THEMES[id].kind === 'light'))(
+    'reads amber, not salmon, in the %s theme',
+    (id) => {
+      expect(hue(tintOf(id))).toBeGreaterThanOrEqual(33);
+      expect(hue(tintOf(id))).toBeLessThanOrEqual(50);
+    },
+  );
+
+  it.each(BUILTIN_THEME_IDS)(
+    'keeps the title-bar text readable on the staging tint in the %s theme',
+    (id) => {
+      const required = BUILTIN_VALIDATION[id].textRatio ?? 4.5;
+      expect(contrastRatio(parse(BUILTIN_THEMES[id].tokens.foreground), tintOf(id))).toBeGreaterThanOrEqual(
+        required,
+      );
+    },
+  );
 });

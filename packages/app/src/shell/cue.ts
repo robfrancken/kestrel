@@ -23,7 +23,7 @@ export interface EnvironmentCue {
   loud: boolean;
   /**
    * The cue colour (CSS) the title bar is tinted with: production → var(--env-production); else the connection colour,
-   * else var(--env-<tag>). null for the quiet tags.
+   * else var(--env-staging-tint) for staging. null for the quiet tags.
    */
   color: string | null;
 }
@@ -55,7 +55,8 @@ export function environmentCue(source: CueSource, t: (key: string) => string): E
     label: connection ? `${connection.name} · ${name}` : (source.scopeLabel ?? name),
     fromConnection: connection !== null,
     loud,
-    color: loud ? (own ?? `var(--env-${tag})`) : null,
+    // Staging's own tint token: amber in light themes, whose staging colour is a dark text shade (UI hunt 2026-11-15).
+    color: loud ? (own ?? (tag === 'staging' ? 'var(--env-staging-tint)' : `var(--env-${tag})`)) : null,
   };
 }
 

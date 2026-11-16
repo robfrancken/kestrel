@@ -270,7 +270,7 @@ describe('environment cue', () => {
     app.shell.workspace.environmentTag = 'staging';
     app.shell.workspace.scopeLabel = 'shop · Staging';
     await settle();
-    expect(tint()).toBe('var(--env-staging)');
+    expect(tint()).toBe('var(--env-staging-tint)');
     // The environment picker names the Project environment, so the bar adds no second pill.
     expect(pill()).toBeNull();
   });
