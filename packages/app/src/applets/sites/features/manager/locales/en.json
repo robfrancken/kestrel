@@ -1034,7 +1034,7 @@
       "title": "Native services",
       "description": "Databases and mail, run by {brand} on this computer with no container: one of each for every site, on 127.0.0.1 only and with no password. Each comes from a downloaded runtime.",
       "loading": "Reading the native services…",
-      "noDocker": "No Docker",
+      "noDocker": "No Docker needed",
       "shared": "Shared by every site on this computer",
       "running": "Running",
       "onDisk": "Data on disk",
