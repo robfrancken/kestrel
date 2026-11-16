@@ -213,6 +213,25 @@ test('keyboard only: browse, filter, edit, review and commit; discard; light and
   expect(errors).toEqual([]);
 });
 
+// UI bug hunt, finding 2: in a narrow window the SQL gives way, never the row range or the count.
+test('at 1280 px the row range and count show in full beside the SQL', async ({ page }) => {
+  const errors: string[] = [];
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openApp(page, app, { errors });
+  await openConnection(page, 'prod-eu', PROD_EU);
+  await openTable(page, 'orders');
+  await expect(page.getByTestId('tableBrowser.status.range')).toContainText('Rows 1–');
+  const status = await page.getByTestId('tableBrowser.status').boundingBox();
+  const sql = await page.getByTestId('tableBrowser.status.sql').boundingBox();
+  for (const id of ['tableBrowser.status.range', 'tableBrowser.status.count']) {
+    const box = await page.getByTestId(id).boundingBox();
+    const whole = await page.getByTestId(id).evaluate((el) => el.scrollWidth <= el.clientWidth);
+    expect(whole, id).toBe(true);
+    expect((box?.x ?? 0) + (box?.width ?? 0), id).toBeLessThanOrEqual(Math.min(sql?.x ?? 0, (status?.x ?? 0) + (status?.width ?? 0)));
+  }
+  expect(errors).toEqual([]);
+});
+
 test('a table without a key is read-only and says why; closing with changes asks first', async ({
   page,
 }, testInfo) => {
