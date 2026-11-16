@@ -37,9 +37,7 @@ const readOnly = computed(
   () => effectiveSafety(props.connection, settings.settings['safety.defaultLevels']) === 'readOnly',
 );
 const hop = computed(() => sshHopOf(props.connection));
-const chip = computed(() =>
-  hop.value ? t('connections.tree.through', { host: hop.value }) : where.value,
-);
+const chip = computed(() => (hop.value ? t('connections.tree.through', { host: hop.value }) : where.value));
 const ssh = computed(() => hop.value !== undefined || Boolean(props.connection.sshServerId));
 const lastUsed = computed(() =>
   props.connection.lastUsedAt

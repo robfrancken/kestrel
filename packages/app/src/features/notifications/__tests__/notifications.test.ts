@@ -136,7 +136,9 @@ describe("the sidebar's Notifications line", () => {
     app = mounted.app;
     await openList();
     await settle();
-    expect((document.activeElement as HTMLElement | null)?.dataset['testid']).toMatch(/^notifications\.item\./);
+    expect((document.activeElement as HTMLElement | null)?.dataset['testid']).toMatch(
+      /^notifications\.item\./,
+    );
     expect(byTestId('notifications.markAllRead.tooltip')).toBeNull();
   });
 });

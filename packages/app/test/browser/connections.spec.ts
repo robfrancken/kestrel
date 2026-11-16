@@ -345,7 +345,9 @@ test("a card's long address chip ends in an ellipsis inside the card, with the w
   await expect(chip).toHaveAttribute('title', 'shop_app@staging-db.example.com:3306');
   const text = chip.locator('span');
   await expect(text).toHaveCSS('text-overflow', 'ellipsis');
-  const card = await page.getByTestId('connections.tree.chips.0191f0a0-0000-7000-8000-000000000002').boundingBox();
+  const card = await page
+    .getByTestId('connections.tree.chips.0191f0a0-0000-7000-8000-000000000002')
+    .boundingBox();
   const box = await text.boundingBox();
   expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual((card?.x ?? 0) + (card?.width ?? 0) + 0.5);
 });

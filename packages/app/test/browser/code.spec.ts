@@ -154,7 +154,9 @@ test('the editor and output panes draw no ring their panels would clip', async (
   for (const pane of ['code.scratchpad.editor', 'code.output.panel']) {
     const shadow = await page.getByTestId(pane).evaluate((el) => getComputedStyle(el).boxShadow);
     // Tailwind writes shadow-none as transparent layers.
-    expect(shadow.match(/rgba?\([^)]*\)/g)?.filter((colour) => !/,\s*0\)$/.test(colour)) ?? [], pane).toEqual([]);
+    expect(shadow.match(/rgba?\([^)]*\)/g)?.filter((colour) => !/,\s*0\)$/.test(colour)) ?? [], pane).toEqual(
+      [],
+    );
   }
 });
 

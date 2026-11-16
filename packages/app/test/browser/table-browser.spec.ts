@@ -227,7 +227,9 @@ test('at 1280 px the row range and count show in full beside the SQL', async ({ 
     const box = await page.getByTestId(id).boundingBox();
     const whole = await page.getByTestId(id).evaluate((el) => el.scrollWidth <= el.clientWidth);
     expect(whole, id).toBe(true);
-    expect((box?.x ?? 0) + (box?.width ?? 0), id).toBeLessThanOrEqual(Math.min(sql?.x ?? 0, (status?.x ?? 0) + (status?.width ?? 0)));
+    expect((box?.x ?? 0) + (box?.width ?? 0), id).toBeLessThanOrEqual(
+      Math.min(sql?.x ?? 0, (status?.x ?? 0) + (status?.width ?? 0)),
+    );
   }
   expect(errors).toEqual([]);
 });

@@ -73,7 +73,7 @@ describe('the cloud tunnel section', () => {
   });
 
   // UI bug hunt, finding 14: the Kubernetes card's line under its title said "port-forward" again.
-  it("says what the Kubernetes tunnel does under its title, without repeating it", async () => {
+  it('says what the Kubernetes tunnel does under its title, without repeating it', async () => {
     app = await mountConnections();
     await newPostgres();
     const help = await waitFor('connections.cloud.tunnel.kind.kubernetes.help');

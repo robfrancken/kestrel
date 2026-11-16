@@ -276,7 +276,9 @@ test('the editor and results panes draw no ring their panels would clip', async 
   for (const pane of ['query.editor', 'query.results']) {
     const shadow = await page.getByTestId(pane).evaluate((el) => getComputedStyle(el).boxShadow);
     // Tailwind writes shadow-none as transparent layers.
-    expect(shadow.match(/rgba?\([^)]*\)/g)?.filter((colour) => !/,\s*0\)$/.test(colour)) ?? [], pane).toEqual([]);
+    expect(shadow.match(/rgba?\([^)]*\)/g)?.filter((colour) => !/,\s*0\)$/.test(colour)) ?? [], pane).toEqual(
+      [],
+    );
   }
   expect(errors).toEqual([]);
 });

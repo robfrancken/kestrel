@@ -91,7 +91,10 @@ const COUNT_CLASS = {
 </script>
 
 <template>
-  <CommonCard class="h-full min-h-0 gap-0 px-1.5 py-2 shadow-none dark:shadow-none" data-testid="code.output.panel">
+  <CommonCard
+    class="h-full min-h-0 gap-0 px-1.5 py-2 shadow-none dark:shadow-none"
+    data-testid="code.output.panel"
+  >
     <CommonTabs
       :model-value="selected"
       class="flex min-h-0 flex-1 flex-col gap-0"
