@@ -147,6 +147,17 @@ test('at 640 px the header keeps its actions on one line, beside the title', asy
   await page.screenshot({ path: testInfo.outputPath('code-640.png') });
 });
 
+// UI bug hunt, finding 1: the resizable panels clip each pane's outer card ring, which left only its corner arcs.
+test('the editor and output panes draw no ring their panels would clip', async ({ page }) => {
+  await openCode(page);
+  await openScratchpad(page, USERS);
+  for (const pane of ['code.scratchpad.editor', 'code.output.panel']) {
+    const shadow = await page.getByTestId(pane).evaluate((el) => getComputedStyle(el).boxShadow);
+    // Tailwind writes shadow-none as transparent layers.
+    expect(shadow.match(/rgba?\([^)]*\)/g)?.filter((colour) => !/,\s*0\)$/.test(colour)) ?? [], pane).toEqual([]);
+  }
+});
+
 test('runs and cancels from the keyboard alone', async ({ page }) => {
   await openCode(page);
   // scratch is in no Project, so it shows under No project (UI-19).

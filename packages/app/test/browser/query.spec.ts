@@ -267,6 +267,20 @@ test('rejects writes on a read-only connection with an explanation', async ({ pa
   expect(errors).toEqual([]);
 });
 
+// UI bug hunt, finding 1: the resizable panels clip each pane's outer card ring, which left only its corner arcs.
+test('the editor and results panes draw no ring their panels would clip', async ({ page }) => {
+  const errors: string[] = [];
+  await openTestApp(page, errors);
+  await openConnection(page, IDS.localSqlite);
+  await newQuery(page, 'SELECT 1;');
+  for (const pane of ['query.editor', 'query.results']) {
+    const shadow = await page.getByTestId(pane).evaluate((el) => getComputedStyle(el).boxShadow);
+    // Tailwind writes shadow-none as transparent layers.
+    expect(shadow.match(/rgba?\([^)]*\)/g)?.filter((colour) => !/,\s*0\)$/.test(colour)) ?? [], pane).toEqual([]);
+  }
+  expect(errors).toEqual([]);
+});
+
 /** The alpha of a computed colour: `rgb(r, g, b)`, `rgba(r, g, b, a)` or a space-separated `… / a)` form. */
 function alphaOf(colour: string): number {
   const slash = /\/\s*([\d.]+)(%?)\s*\)$/.exec(colour);
