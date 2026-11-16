@@ -307,6 +307,10 @@ describe('a deploy', () => {
     await showDeploy(app, 'deploy.target.staging');
     await waitFor('deploy.activity.row.dep_seed_staging_2');
     expect(textOf('deploy.activity.row.dep_seed_staging_2')).toContain('Failed · Build 2');
+    // UI hunt 2026-11-15: a title cut short in a narrow card says itself on hover.
+    expect(byTestId('deploy.activity.row.dep_seed_staging_2.title')?.getAttribute('title')).toBe(
+      'Show the shipping date on order pages',
+    );
     await click('deploy.activity.row.dep_seed_staging_2');
     await waitFor('deploy.run.failure');
     // v2 (board OrbDeployFail): "Failed at <step>", the exit code as a chip, and whether anything went live.
