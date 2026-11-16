@@ -279,9 +279,20 @@ const unavailable = computed(() => {
       const reason = applet
         ? t('shell.palette.onlyIn', { applet: t(applet.title) })
         : reasonText(entry?.reason ?? 'shell.palette.off');
-      return { id: command.id, title, reason };
+      return { id: command.id, title, reason, elsewhere: applet !== undefined };
     });
 });
+/**
+ * The line over them (the hunt of 2026-11-17): when every one listed is another applet's, it introduces them rather
+ * than saying nothing here matches above commands that do; with this applet's own that are off, it says none runs.
+ */
+const emptyLine = computed(() =>
+  unavailable.value.length === 0
+    ? 'shell.palette.empty'
+    : unavailable.value.every((item) => item.elsewhere)
+      ? 'shell.palette.emptyElsewhere'
+      : 'shell.palette.emptyHere',
+);
 const activeId = computed(() => {
   const item = flat.value[highlighted.value];
   return item ? `shell-palette-${item.index}` : undefined;
@@ -406,7 +417,7 @@ function onKeydown(event: KeyboardEvent): void {
         class="text-text-2 p-4 text-center text-sm"
         data-testid="shell.palette.empty"
       >
-        {{ t(unavailable.length > 0 ? 'shell.palette.emptyHere' : 'shell.palette.empty') }}
+        {{ t(emptyLine) }}
       </p>
       <div
         v-for="item in unavailable"

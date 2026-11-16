@@ -66,6 +66,7 @@
       "placeholder": "Type a command",
       "empty": "No matching commands.",
       "emptyHere": "No command you can run here matches.",
+      "emptyElsewhere": "Nothing here matches. From other applets:",
       "onlyIn": "Only in {applet}",
       "off": "Not available right now",
       "scope": "{project} · {environment}",
