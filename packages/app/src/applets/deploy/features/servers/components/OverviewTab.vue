@@ -165,7 +165,12 @@ const rows = computed(() => {
                 <CommonChip v-for="chip in card.chips" :key="chip" mono>{{ chip }}</CommonChip>
               </div>
             </CommonCard>
-            <p v-if="group.cards.length === 0 && group.none" class="text-text-3 self-center text-sm">
+            <!-- The whole row, not one cell of the grid beside another group's card. -->
+            <p
+              v-if="group.cards.length === 0 && group.none"
+              class="text-text-3 col-span-full text-sm"
+              :data-testid="`deploy.server.overview.${group.id}.none`"
+            >
               {{ t(`deploy.server.overview.${group.none}`) }}
             </p>
           </div>

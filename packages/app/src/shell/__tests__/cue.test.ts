@@ -76,7 +76,9 @@ describe('environmentCue', () => {
       },
       t,
     );
-    expect(cue).toMatchObject({ color: 'var(--env-staging)' });
+    // UI hunt 2026-11-15: staging tints with its own tint token, amber in every theme (its palette colour is the dark
+    // text shade in light themes, which tinted the bar salmon).
+    expect(cue).toMatchObject({ color: 'var(--env-staging-tint)' });
   });
 
   it.each(['local', 'development', 'testing'] as const)(
@@ -107,7 +109,7 @@ describe('environmentCue', () => {
       label: 'shop · Staging',
       fromConnection: false,
       loud: true,
-      color: 'var(--env-staging)',
+      color: 'var(--env-staging-tint)',
     });
     const local = connection({ name: 'local.sqlite', environment: 'local', color: null });
     expect(environmentCue({ ...project, connection: local }, t)).toMatchObject({
