@@ -18,7 +18,7 @@ import {
 } from '#contracts/index';
 import { MonitorWatcherConfigSchema } from '#contracts/server-changes/watcher';
 
-// Server observability (2.64.0): Pulsar's Later items. Site checks from the server (their project file key, their
+// Server observability (2.64.0): {applet.monitor}'s Later items. Site checks from the server (their project file key, their
 // metrics, the list the Health tab shows), the disk-full forecast on a disk row, their three rules, the database
 // hand-offs, the per-computer switch for the MCP server's monitor tools, and Red Hat's OSV ecosystem.
 

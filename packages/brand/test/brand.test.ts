@@ -164,6 +164,14 @@ describe('applet accessors', () => {
     expect(appletFullTitle('review')).toBe(`${brand.name} ${brand.applets.review.name}`);
   });
 
+  it('name the monitor applet (WP 16.0)', () => {
+    const { name, descriptor } = brand.applets.monitor;
+    expect(descriptor).toBe('Health & security');
+    expect(appletName('monitor')).toBe(name);
+    expect(appletTitle('monitor')).toBe(`${name} · ${descriptor}`);
+    expect(appletFullTitle('monitor')).toBe(`${brand.name} ${name}`);
+  });
+
   it('throw on an id brand.json lacks', () => {
     expect(() => appletName('sites', acme)).toThrow('no applet "sites"');
   });

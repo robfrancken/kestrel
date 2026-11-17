@@ -29,13 +29,14 @@ Kestrel starts with **Nebula**, a fast, safe desktop app for PostgreSQL, Cockroa
 
 ## The suite
 
-| Applet              | What it does                                                                                                | Status              |
-| ------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------- |
-| **Kestrel Nebula**  | Databases: a database client                                                                                | In development (v1) |
-| **Kestrel Comet**   | Run code: PHP and Laravel, locally or over SSH                                                              | In progress         |
-| **Kestrel Orbit**   | Local sites: a local PHP development environment                                                            | Planned             |
-| **Kestrel Outpost** | Servers & deploys: provision servers and deploy apps                                                        | Planned             |
-| **Kestrel Airlock** | Test & approve: developers, QA and designers run a branch locally and approve it, with GitHub as the record | Planned             |
+| Applet              | What it does                                                                                                                        | Status              |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| **Kestrel Nebula**  | Databases: a database client                                                                                                        | In development (v1) |
+| **Kestrel Comet**   | Run code: PHP and Laravel, locally or over SSH                                                                                      | In progress         |
+| **Kestrel Orbit**   | Local sites: a local PHP development environment                                                                                    | Planned             |
+| **Kestrel Outpost** | Servers & deploys: provision servers and deploy apps                                                                                | Planned             |
+| **Kestrel Airlock** | Test & approve: developers, QA and designers run a branch locally and approve it, with GitHub as the record                         | Planned             |
+| **Kestrel Pulsar**  | Health & security: a server's health, services, logs and errors, and its pending security updates, over SSH with nothing to install | Planned             |
 
 The [roadmap](ROADMAP.md) says what's done, in progress and planned for the suite and each applet.
 
