@@ -21,8 +21,9 @@ import { useDeployUiStore } from '../stores/ui';
 // The environment's page header (deploy applet design §4.1; UI design pass v2, board OrbEnv): the deploy tile, its name,
 // its environment badge and its Server and branch as chips, Deploy <branch> as the one main button, and a ··· menu for
 // Roll back…, Run checks, the .env page (board OrbEnvFile) and Backups and heartbeats (OrbBackups). What is live is the
-// Overview's first card. While they're off, a line under the chips says why (UI clarity, pass 2).
-const props = defineProps<{ target: DeployTarget }>();
+// Overview's first card. While they're off, a line under the chips says why (UI clarity, pass 2), unless the page
+// already says it with its fix (`explained`, the hunt of 2026-11-18): one problem, said once. Deploy keeps its reason.
+const props = defineProps<{ target: DeployTarget; explained?: boolean }>();
 const { t } = useI18n();
 const ctx = useShell();
 const store = useTargetsStore();
@@ -79,7 +80,7 @@ const run = (id: string): void =>
         }}</CommonChip>
         <CommonChip v-if="branch" mono data-testid="deploy.toolbar.branch">{{ branch }}</CommonChip>
       </div>
-      <p v-if="off" class="text-text-3 mt-1 text-xs" data-testid="deploy.toolbar.disabledReason">{{ off }}</p>
+      <p v-if="off && !explained" class="text-text-3 mt-1 text-xs" data-testid="deploy.toolbar.disabledReason">{{ off }}</p>
     </template>
     <template #actions>
       <CommonButton :disabled-reason="off" data-testid="deploy.toolbar.deploy" @click="run('deploy.deploy')">

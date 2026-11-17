@@ -122,7 +122,7 @@ const invalidText = computed(() => {
   <div class="flex min-h-0 flex-1 overflow-auto" :data-testid="`deploy.target.${target.environmentKey}`">
     <EnvPage v-if="ui.tab === 'environment' && showTabs" :target="target" />
     <div v-else class="page-panel flex flex-col gap-7 pt-10 pb-12">
-      <TargetToolbar :target="target" />
+      <TargetToolbar :target="target" :explained="!showTabs" />
       <DeployEmpty
         v-if="problem === 'folderMissing'"
         state="folderMissing"

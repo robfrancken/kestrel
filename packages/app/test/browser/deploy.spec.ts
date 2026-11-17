@@ -90,6 +90,8 @@ test('the empty states say what belongs here, with one action', async ({ page })
   await expect(page.getByTestId('deploy.empty.noSettings')).toContainText(
     'doesn’t say where Local deploys to',
   );
+  // Said once, with its fix (the hunt of 2026-11-18): not again under the title.
+  await expect(page.getByTestId('deploy.toolbar.disabledReason')).toHaveCount(0);
   await page.getByTestId('deploy.empty.noSettings.action').click();
   await expect(page.getByTestId('deploy.recipe.env.local.path')).toBeVisible();
   expect(await serious(page)).toEqual([]);
