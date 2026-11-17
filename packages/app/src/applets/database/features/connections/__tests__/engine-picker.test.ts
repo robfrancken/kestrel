@@ -47,6 +47,24 @@ const engine = (id: string): HTMLElement => {
   return el;
 };
 
+describe('+N more', () => {
+  it('keeps the four common engines where they were and appends the rest', async () => {
+    app = await mountConnections({ scenario: 'externalDrivers' });
+    await click('connections.welcome.new');
+    await waitFor('connections.form.body');
+    const engines = (): string[] =>
+      [...document.querySelectorAll('[data-testid^="connections.form.engine."][role="radio"]')].map(
+        (el) => el.getAttribute('data-testid')?.slice('connections.form.engine.'.length) ?? '',
+      );
+    const before = engines();
+    expect([...before].sort()).toEqual(['mariadb', 'mysql', 'postgres', 'sqlite']);
+    await allEngines();
+    const after = engines();
+    expect(after.slice(0, 4)).toEqual(before);
+    expect(after.length).toBeGreaterThan(4);
+  });
+});
+
 describe('unavailable drivers in the engine picker', () => {
   it('offers csv, and shows legacy-x disabled with its reason and message as plain text', async () => {
     app = await mountWithExternalDrivers();
