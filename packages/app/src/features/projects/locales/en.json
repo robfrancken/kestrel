@@ -19,7 +19,7 @@
       "none": "No Project",
       "noneYet": "No Project yet",
       "missing": "Folder missing",
-      "find": "Find a project",
+      "find": "Find a Project",
       "fileError": "File error",
       "noneHint": "loose things",
       "projects": "Projects",
@@ -204,7 +204,7 @@
         "downLast": "Jump host {n} is already last",
         "saving": "Saving the server…",
         "testing": "Testing the connection…",
-        "fixFields": "Fix the fields marked \"Check this field\" to save.",
+        "fixFields": "Fix the fields marked “Check this field” to save.",
         "jumpLimit": "A server goes through at most {max} jump hosts."
       }
     },
@@ -304,7 +304,7 @@
       }
     },
     "page": {
-      "allProjects": "← All projects",
+      "allProjects": "← All Projects",
       "back": "← {name}",
       "more": "More for {name}",
       "listMore": "More for Projects",

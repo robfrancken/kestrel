@@ -80,11 +80,11 @@
       "group": {
         "goTo": "Go to",
         "actions": "Actions",
-        "otherProjects": "In other projects"
+        "otherProjects": "In other Projects"
       },
       "esc": "esc",
-      "switchesProject": "Switches project",
-      "noProject": "No project"
+      "switchesProject": "Switches Project",
+      "noProject": "No Project"
     },
     "tabs": {
       "label": "Open tabs",
@@ -169,7 +169,7 @@
         "QUERY_ERROR": "Fix the statement, then run it again.",
         "CANCELLED": "It stopped before it finished. Run it again when you're ready.",
         "TIMEOUT": "It took too long. Try again, or narrow what it has to do.",
-        "READ_ONLY_VIOLATION": "This connection or the project's rules don't allow it. Use a connection that allows it, or change its protection settings.",
+        "READ_ONLY_VIOLATION": "This connection or the Project's rules don't allow it. Use a connection that allows it, or change its protection settings.",
         "CONFIRMATION_REQUIRED": "Start the action again and confirm it when asked.",
         "CONFIRMATION_INVALID": "The confirmation didn't match or has expired. Start the action again and confirm it.",
         "NOT_EDITABLE": "Only a table's rows can be edited. Open the table itself to change them.",
@@ -178,10 +178,10 @@
         "TOOL_NOT_FOUND": "Install the tool, or make sure it's on your PATH, then try again.",
         "TOOL_FAILED": "Read the tool's output above, fix what it reports, then try again.",
         "IO_ERROR": "Check that the file or folder exists and that you may read and write it, then try again.",
-        "PROJECT_FOLDER_MISSING": "The folder was moved or deleted. Put it back, or open the project from its new place.",
-        "PROJECT_FOLDER_TAKEN": "Another project already uses this folder. Open that project, or choose another folder.",
+        "PROJECT_FOLDER_MISSING": "The folder was moved or deleted. Put it back, or open the Project from its new place.",
+        "PROJECT_FOLDER_TAKEN": "Another Project already uses this folder. Open that project, or choose another folder.",
         "PROJECT_FILE_INVALID": "Fix the project file named above, then open the folder again.",
-        "SERVER_IN_USE": "Unlink it from the projects and connections that use it, then try again.",
+        "SERVER_IN_USE": "Unlink it from the Projects and connections that use it, then try again.",
         "THEME_EXISTS": "A theme with this id is installed already. Remove that theme, or change the new theme's id.",
         "THEME_INVALID": "Fix the theme file, then import it again.",
         "EGRESS_DENIED": "This applet may not reach that host. Open the Network ledger to see what it may reach.",
@@ -201,7 +201,7 @@
         "CONNECTION_TIMEOUT": "Check that {address} is reachable from this computer (a VPN or firewall can block it), then try again.",
         "SSH_CONNECT_FAILED": "Check that {address} is reachable and accepts SSH connections, then try again.",
         "TOOL_NOT_FOUND": "Install {tool}, or put it on your PATH, then try again.",
-        "SERVER_IN_USE": "Unlink it from these projects and connections, then try again: {uses}."
+        "SERVER_IN_USE": "Unlink it from these Projects and connections, then try again: {uses}."
       },
       "tools": {
         "git": "git",

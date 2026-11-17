@@ -17,9 +17,9 @@
       "relayout": "Lay the diagram out again",
       "openData": "Open the table’s data",
       "openStructure": "Open the table’s structure",
-      "exportSvg": "Export the diagram as SVG",
-      "exportPng": "Export the diagram as PNG",
-      "exportMermaid": "Export the diagram as Mermaid",
+      "exportSvg": "Export the diagram as SVG…",
+      "exportPng": "Export the diagram as PNG…",
+      "exportMermaid": "Export the diagram as Mermaid…",
       "copyImage": "Copy the diagram as an image",
       "copyMermaid": "Copy the diagram as Mermaid"
     },

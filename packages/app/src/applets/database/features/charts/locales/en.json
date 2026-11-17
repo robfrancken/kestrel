@@ -8,8 +8,8 @@
       "toggleData": "Show the chart’s data as a table",
       "save": "Save the chart with the query",
       "close": "Close the chart",
-      "exportSvg": "Export the chart as SVG",
-      "exportPng": "Export the chart as PNG",
+      "exportSvg": "Export the chart as SVG…",
+      "exportPng": "Export the chart as PNG…",
       "copyImage": "Copy the chart as an image",
       "copyData": "Copy the chart’s data"
     },

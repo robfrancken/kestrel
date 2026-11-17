@@ -22,7 +22,7 @@
     "empty": {
       "title": "No snippets yet",
       "description": "Snippets you save appear here. Type a snippet's prefix in a query to insert it.",
-      "noMatch": "No snippet matches \"{query}\"."
+      "noMatch": "No snippet matches “{query}”."
     },
     "item": {
       "insert": "Insert snippet into the query",
@@ -32,7 +32,7 @@
     },
     "delete": {
       "title": "Delete snippet?",
-      "message": "Delete \"{name}\"? This can't be undone.",
+      "message": "Delete “{name}”? This can't be undone.",
       "confirm": "Delete"
     },
     "dialog": {
@@ -51,7 +51,7 @@
       "save": "Save",
       "saving": "Wait for the snippet to be saved",
       "cancel": "Cancel",
-      "failed": "The snippet could not be saved: {message}",
+      "failed": "The snippet couldn't be saved: {message}",
       "error": {
         "nameRequired": "Give the snippet a name.",
         "nameTooLong": "A name has at most {max} characters.",
@@ -78,13 +78,13 @@
       "doneMany": "Imported {count} snippets.",
       "skippedOne": "1 was skipped: its prefix is taken, or the library is full.",
       "skippedMany": "{count} were skipped: their prefix is taken, or the library is full.",
-      "failed": "The snippets could not be imported"
+      "failed": "The snippets couldn't be imported"
     },
     "export": {
       "title": "Export snippets",
       "doneOne": "Exported 1 snippet.",
       "doneMany": "Exported {count} snippets.",
-      "failed": "The snippets could not be exported"
+      "failed": "The snippets couldn't be exported"
     },
     "file": {
       "path": "File path",

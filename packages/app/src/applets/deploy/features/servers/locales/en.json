@@ -843,7 +843,7 @@
       "loading": "Reading the last audit…",
       "running": "Auditing the server…",
       "empty": "This server has not been audited yet. Run audit reads it without changing anything.",
-      "error": "Could not audit the server",
+      "error": "Couldn’t audit the server",
       "at": "Audited {time}",
       "partial": "This audit couldn’t read {checks}: they need root or passwordless sudo.",
       "check": {
