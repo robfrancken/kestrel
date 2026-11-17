@@ -147,6 +147,21 @@ test('at 640 px the header keeps its actions on one line, beside the title', asy
   await page.screenshot({ path: testInfo.outputPath('code-640.png') });
 });
 
+test('runs and cancels from the keyboard alone', async ({ page }) => {
+  await openCode(page);
+  // scratch is in no Project, so it shows under No project (UI-19).
+  await chooseProject(page, null);
+  await openScratchpad(page, SCRATCH);
+  await page.locator('[data-testid="code.editor"] .cm-content').click();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.type('sleep(60);');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(page.getByTestId('code.toolbar.cancel')).toBeEnabled();
+  await expect(page.locator('[data-testid="code.editor"] .cm-content')).toHaveText('sleep(60);');
+  await page.keyboard.press('ControlOrMeta+.');
+  await expect(page.getByTestId('code.status.outcome')).toHaveAttribute('data-outcome', 'cancelled');
+});
+
 // UI bug hunt, finding 7: the recent scratchpads sit under the welcome's text, not at the pane's foot.
 test('the welcome keeps Recent under New scratchpad', async ({ page }) => {
   await openCode(page);
@@ -167,21 +182,6 @@ test("Past runs keeps each run's time on one line", async ({ page }) => {
   await expect(times.first()).toBeVisible();
   const lines = await times.evaluateAll((spans) => spans.map((span) => span.getClientRects().length));
   expect(lines.every((count) => count === 1)).toBe(true);
-});
-
-test('runs and cancels from the keyboard alone', async ({ page }) => {
-  await openCode(page);
-  // scratch is in no Project, so it shows under No project (UI-19).
-  await chooseProject(page, null);
-  await openScratchpad(page, SCRATCH);
-  await page.locator('[data-testid="code.editor"] .cm-content').click();
-  await page.keyboard.press('ControlOrMeta+A');
-  await page.keyboard.type('sleep(60);');
-  await page.keyboard.press('ControlOrMeta+Enter');
-  await expect(page.getByTestId('code.toolbar.cancel')).toBeEnabled();
-  await expect(page.locator('[data-testid="code.editor"] .cm-content')).toHaveText('sleep(60);');
-  await page.keyboard.press('ControlOrMeta+.');
-  await expect(page.getByTestId('code.status.outcome')).toHaveAttribute('data-outcome', 'cancelled');
 });
 
 test('the code applet passes axe with a run on screen', async ({ page }) => {
