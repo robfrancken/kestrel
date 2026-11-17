@@ -23,12 +23,16 @@ import LazyFeatureComponent from '../LazyFeatureComponent.vue';
 // Home for the window's Project (UI design pass §3, board Home v2): the Project's name, its folder and how many
 // environments it has, with the Project button; at most one notice, for the most important thing that needs you; a
 // stat tile for each applet that counts something, each opening its applet; one card per environment; then "Jump back
-// in", one row per applet with its state, the whole row opening the applet, beside the Project's recent work.
+// in", one row per applet with its state, the whole row opening the applet, beside the Project's recent work. A project
+// file that can't be read is that notice, before any applet's, with the Project page as its fix; a state too long for its
+// row truncates, whole in its tooltip (the hunt of 2026-11-17).
 const props = defineProps<{
   name: string;
   folder: string;
   environments: HomeEnvironment[];
   definition: HomeProjectDefinition;
+  /** The Project's file doesn't read, so its environments are the last good ones. */
+  fileError?: boolean;
 }>();
 const shell = useShellInternal();
 const { t } = useI18n();
@@ -102,8 +106,20 @@ function act(shown: { applet: string; notice: HomeNotice }): void {
       </template>
     </CommonPageHeader>
 
+    <CommonNotice v-if="props.fileError" tone="failed" data-testid="home.fileError">
+      {{ t('shell.home.fileError') }}
+      <template #action>
+        <CommonButton
+          variant="outline"
+          size="sm"
+          data-testid="home.fileError.open"
+          @click="props.definition.openSettings()"
+          >{{ t('shell.home.fileErrorOpen') }}</CommonButton
+        >
+      </template>
+    </CommonNotice>
     <CommonNotice
-      v-if="notice"
+      v-else-if="notice"
       :tone="notice.notice.tone"
       :data-applet="notice.applet"
       data-testid="home.notice"
@@ -172,12 +188,14 @@ function act(shown: { applet: string; notice: HomeNotice }): void {
                 <CommonBadge
                   v-if="tool.state.tone"
                   :tone="tool.state.tone"
+                  class="max-w-full"
+                  :title="tool.state.text"
                   :data-testid="`home.tool.${tool.id}.state`"
-                  >{{ tool.state.text }}</CommonBadge
+                  ><span class="min-w-0 truncate">{{ tool.state.text }}</span></CommonBadge
                 >
-                <CommonChip v-else :data-testid="`home.tool.${tool.id}.state`">{{
-                  tool.state.text
-                }}</CommonChip>
+                <CommonChip v-else :title="tool.state.text" :data-testid="`home.tool.${tool.id}.state`"
+                  ><span class="min-w-0 truncate">{{ tool.state.text }}</span></CommonChip
+                >
               </template>
             </CommonListRow>
           </li>

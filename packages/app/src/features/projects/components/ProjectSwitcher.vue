@@ -25,8 +25,8 @@ import SwitcherTrigger from './SwitcherTrigger.vue';
 // a check on the active one, then Open a project folder… and Manage Projects…. The environment has its own switcher
 // just under it (EnvironmentSwitcher.vue). Collapsed (a narrow window), it is an icon with the name in its tooltip.
 // Only with labs.projects on. v2 (board ShellProject): "Find a project" on top; each Project with its
-// environments' dots, a tick on the active one and a "File error" badge where its project file has one; then No
-// project ("loose things"), Open a project folder… and Manage projects with their icons.
+// environments' dots, a tick on the active one and a "File error" badge where its project file has one; then Not in a
+// Project, Open a project folder… and Manage projects with their icons.
 const props = defineProps<{ collapsed?: boolean }>();
 const ctx = useShell();
 const flag = useProjectsFlag();
@@ -133,8 +133,7 @@ const keepTyping = (event: KeyboardEvent): void => {
       </CommonDropdownMenuItem>
       <CommonDropdownMenuSeparator />
       <CommonDropdownMenuItem class="gap-2.5" data-testid="projects.picker.none" @select="store.select(null)">
-        <span class="min-w-0 flex-1 truncate">{{ t('projects.picker.none') }}</span>
-        <span class="text-text-3 text-xs">{{ t('projects.picker.noneHint') }}</span>
+        <span class="min-w-0 flex-1 truncate">{{ t('projects.picker.notInProject') }}</span>
         <Check class="size-3.5 shrink-0" :class="activeId === null ? '' : 'invisible'" aria-hidden="true" />
       </CommonDropdownMenuItem>
       <CommonDropdownMenuSeparator />

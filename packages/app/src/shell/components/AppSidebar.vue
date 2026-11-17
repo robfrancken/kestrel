@@ -19,7 +19,9 @@ import SidebarLink from './SidebarLink.vue';
 // fill; colour shows only on the environment switcher's dot. It is 232 px wide at the default 14 px text and grows with
 // the text size, so every line stays on one line. Its top starts 14 px under the title bar, the gap between its groups.
 // Below 900 px the sidebar collapses to icons, with
-// the names in tooltips. It keeps the rail's test ids.
+// the names in tooltips. It keeps the rail's test ids. When its lines are taller than the window (the 500 px minimum
+// with a Project open), it scrolls on its own, with no scrollbar to squeeze the icons, so Settings stays reachable and
+// the window's frame never scrolls (the hunt of 2026-11-17).
 const shell = useShellInternal();
 const { t } = useI18n();
 const collapsed = useMediaQuery('(max-width: 899.98px)');
@@ -46,7 +48,7 @@ function run(commandId: string, args?: unknown): void {
 
 <template>
   <nav
-    class="bg-frame flex shrink-0 flex-col gap-0.5 pt-3.5 pb-3"
+    class="bg-frame flex min-h-0 shrink-0 flex-col gap-0.5 overflow-x-hidden overflow-y-auto pt-3.5 pb-3 [scrollbar-width:none]"
     :class="collapsed ? 'w-[56px] px-2' : 'w-[calc(var(--suite-ui-font-size)*232/14)] px-3'"
     :aria-label="t('shell.switcher.label')"
     :data-collapsed="collapsed ? '' : undefined"

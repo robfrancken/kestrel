@@ -158,6 +158,28 @@ test('at 640 px Home fits, without a horizontal scroll', async ({ page }, testIn
   await page.screenshot({ path: testInfo.outputPath('home-640.png') });
 });
 
+// The second UI hunt, findings 1, 1b and 2: at the smallest window with a Project open, a long tool state stays in its
+// chip, Settings stays in the sidebar's reach, and reaching it never scrolls the window's frame or its title bar.
+test('at 800 × 500 with a Project, a long state stays in its chip and Settings stays in reach', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 800, height: 500 });
+  await openShop(page);
+  const state = page.getByTestId('home.tool.review.state');
+  await expect(state).toHaveAttribute('title', /.+/);
+  expect(await state.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('home-800x500.png') });
+
+  const settings = page.getByTestId('shell.switcher.settings');
+  await settings.focus();
+  await settings.click();
+  await expect(page.getByTestId('settings.view')).toBeVisible();
+  const box = await settings.boundingBox();
+  expect(box && box.y >= 0 && box.y + box.height <= 500).toBe(true);
+  expect(await page.getByTestId('shell.root').evaluate((el) => el.scrollTop)).toBe(0);
+  expect((await page.getByTestId('shell.titlebar').boundingBox())?.y).toBe(0);
+});
+
 for (const [theme, kind] of THEMES)
   for (const shape of ['crisp', 'soft'] as const)
     for (const scenario of ['projects', 'empty'] as const)
