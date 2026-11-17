@@ -6,7 +6,8 @@ import { useNotificationsStore } from '../stores/notifications';
 
 // What the feature does with notifications (suite principles §7): keeps the list current, toasts a new one while the
 // window has focus (the main process shows OS notifications while none has), and opens a notification's link as an
-// in-app link: validated like any link, without the confirmation sheet.
+// in-app link: validated like any link, without the confirmation sheet. The toast is one line, its title and its link
+// (UI-14; the hunt of 2026-11-18, where a crash loop's toast ran to five lines): its body is in the list.
 
 const TOAST_KIND = { info: 'info', success: 'success', error: 'error' } as const;
 
@@ -49,7 +50,6 @@ export function listenForNotifications(ctx: FeatureContext): () => void {
     ctx.toasts.show({
       kind: TOAST_KIND[notification.level],
       title: notification.title,
-      ...(notification.body === '' ? {} : { reason: notification.body }),
       ...(notification.link === null
         ? {}
         : {
