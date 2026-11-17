@@ -45,9 +45,7 @@ const projectName = computed(() => project.value?.name ?? '');
       data-testid="sites.empty.none"
     >
       <div class="flex items-center gap-2.5">
-        <CommonButton data-testid="sites.empty.add" @click="ui.openAdd()">{{
-          t('sites.add.submit')
-        }}</CommonButton>
+        <CommonButton data-testid="sites.empty.add" @click="ui.openAdd()">{{ t('sites.add.title') }}</CommonButton>
         <ShortcutHint command-id="sites.add" />
       </div>
     </EmptyState>

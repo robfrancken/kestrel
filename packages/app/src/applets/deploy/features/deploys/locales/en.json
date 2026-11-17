@@ -48,6 +48,7 @@
       "noServer": "No server linked",
       "servers": "Servers",
       "title": "Environments",
+      "empty": "No environments yet",
       "state": {
         "noServer": "No server",
         "setUp": "Needs setting up",

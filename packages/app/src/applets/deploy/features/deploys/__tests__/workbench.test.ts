@@ -150,6 +150,8 @@ describe('the empty states', () => {
     expect(textOf('deploy.empty.noProject')).toContain('Deploys belong to a Project.');
     expect(textOf('deploy.empty.noProject')).toContain('each of its environments appears here');
     expect(byTestId('deploy.empty.noProject.action')?.textContent).toContain('Open a project folder…');
+    // The hunt of 2026-11-18: the empty list of environments says so, as the other applets' side panels do.
+    expect(textOf('deploy.sidebar.empty')).toBe('No environments yet');
     // UI clarity audit 2, item 30: with no environment to deploy to, Deploy… is off, as Roll back is.
     expect(app.shell.commands.enabled('deploy.deploy')).toBe(false);
     expect(app.shell.commands.enabled('deploy.rollback')).toBe(false);

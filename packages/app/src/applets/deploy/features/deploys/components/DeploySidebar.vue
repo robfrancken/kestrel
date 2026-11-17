@@ -68,6 +68,13 @@ const addServer = (): void =>
           />
         </ul>
       </section>
+      <p
+        v-if="store.loaded && store.targets.length === 0"
+        class="text-text-3 px-2.5 py-1 text-xs"
+        data-testid="deploy.sidebar.empty"
+      >
+        {{ t('deploy.sidebar.empty') }}
+      </p>
       <section v-if="servers.length > 0" class="pt-6" data-testid="deploy.sidebar.section.servers">
         <h3 class="text-text-3 px-2.5 pb-1 text-xs font-medium">{{ t('deploy.sidebar.servers') }}</h3>
         <ul class="grid gap-0.5">
