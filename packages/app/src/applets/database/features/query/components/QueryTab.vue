@@ -113,7 +113,7 @@ function onLayout(sizes: number[]): void {
 </script>
 
 <template>
-  <div v-if="controller" class="flex h-full min-h-0 flex-col" data-testid="query.tab">
+  <div v-if="controller" class="flex h-full min-h-0 flex-col overflow-y-auto" data-testid="query.tab">
     <QueryHeader :tab="controller" :title="title" :title-is-name="titleIsName" />
     <CommonNotice v-if="readOnly" class="mx-8 mb-1" data-testid="query.readOnlyBanner">
       {{ t('query.readOnlyBanner') }}
@@ -125,7 +125,7 @@ function onLayout(sizes: number[]): void {
     <CommonResizablePanelGroup
       :key="orientation"
       :direction="orientation"
-      class="min-h-0 flex-1 px-8 pb-6"
+      class="min-h-80 flex-1 px-8 pb-6"
       :data-orientation="orientation"
       data-testid="query.split"
       @layout="onLayout"

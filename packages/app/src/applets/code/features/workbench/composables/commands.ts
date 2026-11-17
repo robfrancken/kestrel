@@ -1,5 +1,6 @@
 import type { CodeRunLevel, CodeScratchpadRef } from '@suite/contracts';
 import { FilePlus, FolderOpen, Pencil, Trash2, Upload, X } from '@lucide/vue';
+import { nextTick } from 'vue';
 
 import type { CommandDefinition, HandoffArgs } from '#app/shell/types';
 import { personalRef, useScratchpadsStore } from '../stores/scratchpads';
@@ -82,12 +83,31 @@ export async function newScratchpad(args: HandoffArgs<NewScratchpadPayload>): Pr
           ? undefined
           : initialTarget(ref);
   const level = target ? await levelFor(payload.level, target) : {};
-  await attempt('code.error.open', () =>
-    useWorkbenchTabsStore().open(ref, {
+  const tabs = useWorkbenchTabsStore();
+  const tabId = await attempt('code.error.open', () =>
+    tabs.open(ref, {
       title: created.name,
       ...(target ? { target, ...level } : {}),
     }),
   );
+  // It was made to be written in, from whichever button or command made it.
+  if (tabId !== undefined) tabs.editorFocus = tabId;
+}
+
+/**
+ * After a tab closes with the focus inside it (its editor, or the tab itself), the focus goes to the tab shown now, or
+ * to the start screen's New scratchpad when no tab is left, rather than to the page.
+ */
+async function refocusAfterClose(): Promise<void> {
+  await nextTick();
+  const focused = document.activeElement;
+  if (focused && focused !== document.body && focused.isConnected) return;
+  const activeId = useWorkbenchTabsStore().activeId;
+  const next =
+    activeId === null
+      ? '[data-testid="code.welcome"] [data-testid="shared.emptyState.action"]'
+      : `[data-testid="code.tab.${activeId}"]`;
+  document.querySelector<HTMLElement>(next)?.focus();
 }
 
 /**
@@ -215,7 +235,8 @@ export function scratchpadCommands(): CommandDefinition<unknown>[] {
       run: async (args) => {
         const tabs = useWorkbenchTabsStore();
         const id = (args as { tabId?: string } | undefined)?.tabId ?? tabs.activeId;
-        if (id !== null) await attempt('code.error.close', () => tabs.close(id));
+        if (id !== null && (await attempt('code.error.close', () => tabs.close(id))))
+          await refocusAfterClose();
       },
     },
   ];

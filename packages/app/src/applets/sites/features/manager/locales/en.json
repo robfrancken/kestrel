@@ -2,7 +2,7 @@
   "sites": {
     "category": "{applet.sites}",
     "command": {
-      "add": "Add site…",
+      "add": "Add a site…",
       "toggle": "Start or stop site",
       "start": "Start site",
       "stop": "Stop site",
@@ -11,7 +11,7 @@
       "showLogs": "Show site logs",
       "openInEditor": "Open site folder in editor",
       "openSite": "Open site",
-      "openProject": "Add a folder as a site",
+      "openProject": "Add a folder as a site…",
       "runBranch": "Run a branch",
       "removeBranch": "Remove branch site…",
       "resetBranchDatabase": "Reset database…",
@@ -22,7 +22,7 @@
       "tinker": "Tinker in the site",
       "showBranchRuns": "Show the branch site’s runs on the timeline",
       "openRequest": "Open a recorded request",
-      "compareEnvironment": "Compare a site with its server",
+      "compareEnvironment": "Compare a site with its server…",
       "runImage": "Run an image"
     },
     "whyNot": {
@@ -40,7 +40,7 @@
       "openRequest": "the recorded request, in its site’s Requests tab",
       "compareEnvironment": "a comparison of the site with this environment’s server",
       "siteNotFound": "Site not found",
-      "siteNotFoundHint": "The link names a site that isn’t in its project’s environment on this computer. It may have been removed.",
+      "siteNotFoundHint": "The link names a site that isn’t in its Project’s environment on this computer. It may have been removed.",
       "runImage": "Run the image {reference}"
     },
     "settings": {
@@ -53,7 +53,7 @@
     },
     "list": {
       "title": "Sites",
-      "noProject": "No project",
+      "noProject": "No Project",
       "count": "No sites | 1 site | {n} sites",
       "php": "PHP {version}",
       "today": "requests today | request today | requests today",
@@ -156,9 +156,9 @@
       "snapshots": "Snapshots"
     },
     "overview": {
-      "processes": "What's running",
+      "processes": "What’s running",
       "checks": "Checks",
-      "off": "Doesn't start with the site",
+      "off": "Doesn’t start with the site",
       "port": ":{port}",
       "restarts": "Restarted once | Restarted {n} times",
       "lastLines": "Last lines of {key}",
@@ -954,7 +954,7 @@
       },
       "sourceKind": {
         "recipe": "From {file}, as the project file says",
-        "project": "From the project’s {file}",
+        "project": "From the Project’s {file}",
         "generated": "From {brand}’s own compose file, outside the repository",
         "none": "No compose file"
       },

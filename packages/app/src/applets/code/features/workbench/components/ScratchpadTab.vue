@@ -25,7 +25,7 @@ import { useTargetFacts } from '../composables/target-facts';
 import { useHistoryStore } from '../stores/history';
 import { storedRun, useRunsStore, type RunRecord } from '../stores/runs';
 import { refKey, useScratchpadsStore } from '../stores/scratchpads';
-import type { WorkbenchTab } from '../stores/tabs';
+import { useWorkbenchTabsStore, type WorkbenchTab } from '../stores/tabs';
 import { sameTarget, useTargetsStore } from '../stores/targets';
 import { PhpEditor, type LensMark } from './PhpEditor';
 import HistoryPanel from './HistoryPanel.vue';
@@ -126,7 +126,18 @@ const refusal = computed(() => {
   return found && sameTarget(found.target, facts.target.value) ? found : null;
 });
 
-const editor = useTemplateRef<{ revealLine(line: number): void }>('editor');
+const editor = useTemplateRef<{ revealLine(line: number): void; focus(): void }>('editor');
+// A new scratchpad's editor takes the focus as soon as it has mounted.
+const tabs = useWorkbenchTabsStore();
+watch(
+  [editor, () => tabs.editorFocus],
+  ([api, id]) => {
+    if (!api || id !== props.tab.id) return;
+    tabs.editorFocus = null;
+    api.focus();
+  },
+  { immediate: true },
+);
 provide(TAB_ACTIONS, {
   tabId: props.tab.id,
   target: () => facts.target.value,
@@ -140,7 +151,10 @@ function close(): void {
 </script>
 
 <template>
-  <div class="page-panel flex h-full min-h-0 flex-col gap-5 pt-7 pb-6" data-testid="code.scratchpad">
+  <div
+    class="page-panel flex h-full min-h-0 flex-col gap-5 overflow-y-auto pt-7 pb-6"
+    data-testid="code.scratchpad"
+  >
     <div v-if="failure" class="grid gap-2" data-testid="code.scratchpad.loadFailed">
       <ErrorBlock :error="failure" :title="t('code.error.load')" />
       <span class="flex gap-2">
@@ -171,7 +185,8 @@ function close(): void {
         :findings="findings"
         :laravel="facts.laravel.value"
       />
-      <CommonResizablePanelGroup direction="vertical" class="min-h-0 flex-1" data-testid="code.split">
+      <!-- The editor and the output keep 24rem between them; a shorter window scrolls the page instead. -->
+      <CommonResizablePanelGroup direction="vertical" class="min-h-96 flex-1" data-testid="code.split">
         <CommonResizablePanel :default-size="45" :min-size="15">
           <CommonCard
             class="h-full min-h-0 gap-0 overflow-hidden py-2 shadow-none dark:shadow-none"

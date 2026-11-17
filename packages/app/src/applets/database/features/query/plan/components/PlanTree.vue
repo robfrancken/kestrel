@@ -39,8 +39,9 @@ const { t } = useI18n();
 const prefix = useId();
 
 const ROW = 40;
-// The columns keep their widths and the tree scrolls sideways when the area is narrower.
-const COLUMNS = 'grid-cols-[minmax(16rem,1fr)_9rem_9rem]';
+// The columns keep their widths and the tree scrolls sideways when the area is narrower. In a tree under 36rem (beside
+// the details panel, say), Rows and Cost narrow and the step takes what's left, so the Cost column stays in view.
+const COLUMNS = 'grid-cols-[minmax(16rem,1fr)_9rem_9rem] @max-xl:grid-cols-[minmax(8rem,1fr)_7rem_6rem]';
 
 const collapsed = shallowRef<ReadonlySet<string>>(new Set());
 const cursor = shallowRef<string>(props.selected ?? props.plan.root.id);
@@ -170,7 +171,7 @@ const percent = (node: ExplainNode): string => `${Math.round(share(node, measure
         ref="scroller"
         role="treegrid"
         tabindex="0"
-        class="focus-visible:ring-ring h-full min-h-0 overflow-auto text-sm outline-none focus-visible:ring-1 focus-visible:ring-inset"
+        class="focus-visible:ring-ring @container h-full min-h-0 overflow-auto text-sm outline-none focus-visible:ring-1 focus-visible:ring-inset"
         :aria-label="t('query.plan.tree.label')"
         :style="{ scrollPaddingTop: `${ROW}px` }"
         :aria-rowcount="rows.length + 1"
@@ -180,7 +181,7 @@ const percent = (node: ExplainNode): string => `${Math.round(share(node, measure
       >
         <div
           role="none"
-          class="relative min-w-[36rem]"
+          class="relative min-w-[36rem] @max-xl:min-w-[24rem]"
           :style="{ height: `${virtualizer.getTotalSize()}px` }"
         >
           <div

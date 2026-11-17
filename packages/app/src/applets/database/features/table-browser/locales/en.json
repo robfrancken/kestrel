@@ -135,6 +135,10 @@
       "loading": "Wait for the table's keys to load",
       "readOnlyBadge": "Read-only"
     },
+    "pageError": {
+      "hint": "Check that this connection's user may read the table, then refresh.",
+      "filtered": "Check the filters, and that this connection's user may read the table, then refresh."
+    },
     "menu": {
       "filterEq": "Filter where {column} = this value",
       "filterNeq": "Filter where {column} ≠ this value",

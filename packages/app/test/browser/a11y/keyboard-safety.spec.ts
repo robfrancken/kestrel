@@ -31,5 +31,6 @@ test('keyboard only: confirm a production write by typing the connection name', 
   }
   await activate(page, 'safety.confirm.confirm');
   await expect(page.getByTestId('safety.confirm.dialog')).toBeHidden();
-  await expect(page.getByTestId('query.results.tab.messages')).toBeVisible({ timeout: 20_000 });
+  // An UPDATE returns no rows, so Messages shows on its own, with no sub-tabs.
+  await expect(page.getByTestId('query.messages.row.0')).toBeVisible({ timeout: 20_000 });
 });

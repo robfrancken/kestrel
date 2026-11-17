@@ -45,6 +45,10 @@ const entries = computed(() => [...props.tab.pinned.value, ...(run.value?.result
 const active = computed(() => props.tab.flow.active.value);
 const activeEntry = computed(() => entries.value.find((e) => e.info.resultId === active.value) ?? null);
 const activeView = computed(() => openViews.value.find((v) => resultViewTab(v.id) === active.value) ?? null);
+/** Messages is all there is to show: no tab strip, since a lone segment reads as a stray button. */
+const onlyMessages = computed(
+  () => entries.value.length === 0 && openViews.value.length === 0 && !plan.value,
+);
 const running = computed(() => props.tab.running.value && run.value !== null && !run.value.finished);
 
 /** The streaming result's live count (the grid's row source follows query.resultProgress, ≤ 10 a second). */
@@ -134,7 +138,10 @@ function onKey(event: KeyboardEvent): void {
 
 <template>
   <div class="flex h-full min-h-0 flex-col" data-testid="query.resultsArea">
-    <div class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
+    <div
+      v-if="running || run?.finished || !onlyMessages"
+      class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3"
+    >
       <div v-if="running" class="text-text-2 flex items-center gap-2 tabular-nums">
         <CommonSpinner class="size-3.5" aria-hidden="true" />
         <span role="status" data-testid="query.results.progress">
@@ -163,6 +170,7 @@ function onKey(event: KeyboardEvent): void {
         </I18nT>
       </div>
       <div
+        v-if="!onlyMessages"
         class="bg-neutral-soft ml-auto flex max-w-full min-w-0 items-center gap-0.5 overflow-x-auto rounded-[12px] p-[3px]"
         role="tablist"
         :aria-label="t('query.results.label')"
@@ -245,7 +253,7 @@ function onKey(event: KeyboardEvent): void {
       </p>
       <ErrorBlock :error="tab.failure.value" />
     </div>
-    <div v-else class="min-h-0 flex-1" role="tabpanel">
+    <div v-else class="min-h-0 flex-1" :role="onlyMessages ? undefined : 'tabpanel'">
       <ResultTab v-if="activeEntry" :key="activeEntry.info.resultId" :tab="tab" :entry="activeEntry" />
       <!-- A view's component loads when its sub-tab first shows (spec 03 §12). -->
       <LazyFeatureComponent

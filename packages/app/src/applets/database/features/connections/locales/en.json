@@ -137,7 +137,8 @@
       "requiredMark": "*",
       "importUrl": "Fill in from a URL",
       "importUrlApply": "Fill in",
-      "urlPlaceholder": "postgresql://user{'@'}host:5432/database",
+      "urlPlaceholder": "e.g. postgresql://user{'@'}host:5432/database",
+      "example": "e.g. {value}",
       "weakSecrets": "This computer has no keyring, so {brand} can't protect saved passwords well. New passwords are asked for every time unless you choose to store them.",
       "test": "Test",
       "testing": "Testing…",
@@ -488,7 +489,7 @@
       },
       "ssm": {
         "target": "Instance or ECS task",
-        "targetPlaceholder": "i-0123456789abcdef0",
+        "targetPlaceholder": "e.g. i-0123456789abcdef0",
         "remoteHost": "Database host from there",
         "remotePort": "Port",
         "remoteHelp": "Where the instance reaches the database. These follow Host and Port until you change them."

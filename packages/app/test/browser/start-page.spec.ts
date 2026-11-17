@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 
-import { type MockApp, openApp, runFromPalette, test } from './_harness';
+import { leaveHome, type MockApp, openApp, runFromPalette, test } from './_harness';
 
 // The database applet's start page (the list of databases since UI-4a, board NebList) in the browser: search,
 // collapsing a group, "← Databases" from a connection and from the Add a database page, the first-run tiles and the
@@ -56,6 +56,21 @@ test("a group's cards fill the group's width at 1440 px", async ({ page }) => {
     Math.abs((last?.x ?? 0) + (last?.width ?? 0) - (header?.x ?? 0) - (header?.width ?? 0)),
   ).toBeLessThan(1);
   expect(last?.y).toBe(first?.y);
+});
+
+test("with a slow core, a card's engine line waits for the engine's name, never showing its id", async ({
+  page,
+}) => {
+  // Every core call takes up to 2 s here, so the shell takes longer to show than openApp waits.
+  await page.goto(`${app.url}?scenario=slow`);
+  await expect(page.getByTestId('shell.home')).toBeVisible({ timeout: 30_000 });
+  await leaveHome(page);
+  const about = page.getByTestId(`connections.tree.about.${PROD_EU}`);
+  await expect(about).toBeVisible();
+  const height = (await about.boundingBox())?.height;
+  expect(['', 'PostgreSQL']).toContain(await about.textContent());
+  await expect(about).toHaveText('PostgreSQL');
+  expect((await about.boundingBox())?.height).toBe(height);
 });
 
 test('a group collapses from its header and stays collapsed after a reload', async ({ page }) => {

@@ -108,7 +108,7 @@ describe('nextStep, with the core’s details', () => {
       { kind: 'connection', connectionId: 'c1', connectionName: 'Orders' },
     ];
     expect(nextStep(error('SERVER_IN_USE', { data: { uses } }), i18n)).toBe(
-      'Unlink it from these projects and connections, then try again: Shop, Blog, Orders.',
+      'Unlink it from these Projects and connections, then try again: Shop, Blog, Orders.',
     );
     expect(nextStep(error('SERVER_IN_USE', { data: { uses: [] } }), i18n)).toBe(next['SERVER_IN_USE']);
     expect(nextStep(error('SERVER_IN_USE', { data: { uses: 'Shop' } }), i18n)).toBe(next['SERVER_IN_USE']);

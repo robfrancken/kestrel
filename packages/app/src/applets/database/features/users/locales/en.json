@@ -7,8 +7,8 @@
       "privileges": "Privileges…",
       "refresh": "Refresh users and roles",
       "review": "Review account changes",
-      "newUser": "New user",
-      "newRole": "New role",
+      "newUser": "New user…",
+      "newRole": "New role…",
       "fromTemplate": "New account from template…"
     },
     "keywords": {

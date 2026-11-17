@@ -44,6 +44,22 @@ test('lists the five drivers, and installs csv-files 0.2.0 with its progress', a
   expect(errors).toEqual([]);
 });
 
+test("at 1280 px an installed driver's text keeps its width: the badge and Update go under it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openApp(page, app, { scenario: 'plugins' });
+  await openDrivers(page);
+  const version = page.getByTestId('plugins.row.csv-files.version');
+  await expect(version).toBeVisible();
+  const badge = await page.getByTestId('plugins.row.csv-files.conformance').boundingBox();
+  const publisher = await page.getByTestId('plugins.row.csv-files.publisher').boundingBox();
+  expect(await version.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  // "by The Octocat" on one line, and the badge below the text, not beside it.
+  expect(publisher?.height).toBeLessThan(24);
+  expect(badge?.y).toBeGreaterThanOrEqual((publisher?.y ?? 0) + (publisher?.height ?? 0));
+});
+
 test('a declined install says it won’t be asked about again until a restart', async ({ page }) => {
   await openApp(page, app, { scenario: 'plugins' });
   await openDrivers(page);

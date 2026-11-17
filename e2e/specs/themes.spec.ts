@@ -60,6 +60,6 @@ test(
     // Removed outside the app: the dark default (Graphite) applies, with a toast saying so.
     rmSync(file);
     await expect(theme(page)).toHaveAttribute('data-theme', 'graphite');
-    await expect(page.getByText(/custom:dark-visual-studio.*isn't available/)).toBeVisible();
+    await expect(page.getByText(/custom:dark-visual-studio.*isn’t available/)).toBeVisible();
   },
 );

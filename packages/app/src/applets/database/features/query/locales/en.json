@@ -61,7 +61,7 @@
         "confirmDestructive": "Anything that deletes or drops asks you first.",
         "confirmWrites": "Anything that changes data asks you first.",
         "confirmAll": "Every statement asks you first.",
-        "readOnly": "It's read-only: nothing here can change data."
+        "readOnly": "It’s read-only: nothing here can change data."
       },
       "safetyShort": {
         "off": "Changes run straight away",
@@ -87,7 +87,7 @@
       "saveAs": "Save as…",
       "database": "Database",
       "schema": "Schema",
-      "databaseFailed": "Couldn't switch the database",
+      "databaseFailed": "Couldn’t switch the database",
       "askAi": "Ask AI",
       "explainAi": "Explain with AI"
     },
@@ -124,7 +124,7 @@
       "streamingHint": "Sorting and filtering are available once every row has arrived",
       "rows": "{n} row | {n} rows",
       "truncated": "Showing first {n} rows (limit from settings)",
-      "copyFailed": "Couldn't copy the rows",
+      "copyFailed": "Couldn’t copy the rows",
       "copyRerun": "Run the query again to copy these rows.",
       "menu": {
         "bulkEdit": "Edit {count} rows…",
@@ -178,7 +178,7 @@
       "review": "Review changes",
       "discard": "Undo {count} change | Undo {count} changes",
       "discardTitle": "Undo {count} change? | Undo {count} changes?",
-      "discardMessage": "Puts back every value you changed and drops what you added or marked for deletion, with its undo history. The database isn't touched.",
+      "discardMessage": "Puts back every value you changed and drops what you added or marked for deletion, with its undo history. The database isn’t touched.",
       "committedOne": "Saved {count} change",
       "committedMany": "Saved {count} changes",
       "pasteSkippedOne": "{count} pasted value was skipped",
@@ -206,7 +206,7 @@
         "warnings": "Warnings",
         "loading": "Generating SQL…",
         "warning": {
-          "notNull": "Row {row}: {column} can't be NULL",
+          "notNull": "Row {row}: {column} can’t be NULL",
           "notNullWithoutDefault": "Row {row}: {column} needs a value (it has no default)"
         },
         "showSql": "Show the SQL that runs",
@@ -216,7 +216,7 @@
       },
       "leave": {
         "title": "Save changes to the results?",
-        "message": "Results in this tab have changes that aren't saved yet.",
+        "message": "Results in this tab have changes that aren’t saved yet.",
         "commit": "Review changes",
         "discard": "Undo changes",
         "cancel": "Cancel"
@@ -277,7 +277,7 @@
       "unnamed": "Column {position}",
       "databaseFills": "The database usually fills {column} in",
       "preview": "Preview: the first 5 rows",
-      "invalid": "doesn't parse",
+      "invalid": "doesn’t parse",
       "errors": "{count} row has errors and is skipped: | {count} rows have errors and are skipped:",
       "error": "Line {line}, {column}: {reason}",
       "reason": {
@@ -293,7 +293,7 @@
       "empty": "The clipboard has no rows to paste.",
       "cancel": "Cancel",
       "add": "Add {count} row | Add {count} rows",
-      "clipboardFailed": "Couldn't read the clipboard"
+      "clipboardFailed": "Couldn’t read the clipboard"
     },
     "file": {
       "tabTitle": "{name} — {folder}",
@@ -327,7 +327,7 @@
       },
       "replace": {
         "title": "Replace the file?",
-        "message": "{name} already exists. Replace it with this tab's text?",
+        "message": "{name} already exists. Replace it with this tab’s text?",
         "confirm": "Replace"
       },
       "revert": {
@@ -339,8 +339,8 @@
         "changedOnDisk": "{name} changed on disk.",
         "deleted": "{name} is no longer on disk.",
         "saveConflict": "{name} changed on disk since you opened it.",
-        "readFailed": "{name} couldn't be read: {reason}",
-        "saveFailed": "{name} couldn't be saved: {reason}",
+        "readFailed": "{name} couldn’t be read: {reason}",
+        "saveFailed": "{name} couldn’t be saved: {reason}",
         "retry": "Try again",
         "dismiss": "Dismiss",
         "reload": "Reload from disk",
@@ -354,9 +354,9 @@
       },
       "saveChanges": {
         "title": "Save changes to {name}?",
-        "message": "Your changes are lost if you don't save them.",
+        "message": "Your changes are lost if you don’t save them.",
         "save": "Save",
-        "discard": "Don't save",
+        "discard": "Don’t save",
         "cancel": "Cancel"
       },
       "recent": {
@@ -372,15 +372,15 @@
         "tooLarge": "It is over 5 MB. Use File → Run SQL file… for files this large.",
         "binary": "It is not a text file.",
         "encoding": "It is not UTF-8 or UTF-16 text.",
-        "appData": "It is in one of {brand}'s own folders.",
+        "appData": "It is in one of {brand}’s own folders.",
         "notChosen": "{brand} only opens files you chose. Open it again with File → Open…"
       },
       "toast": {
         "reloaded": "{name} changed on disk and was reloaded",
         "reloadedHint": "Undo brings your previous text back.",
-        "readFailed": "{name} could not be opened",
+        "readFailed": "{name} couldn’t be opened",
         "gone": "{name} is no longer on disk and was removed from recent files",
-        "replaced": "{name} had characters that can't be saved (line {line}); they were saved as �",
+        "replaced": "{name} had characters that can’t be saved (line {line}); they were saved as �",
         "copied": "File path copied",
         "kept": "Unsaved changes in SQL files of {connection}",
         "open": "Open",
@@ -570,7 +570,7 @@
         "unique": "Remove duplicate rows",
         "append": "Put the results together",
         "materialize": "Keep the rows in memory",
-        "gather": "Collect the parallel workers' rows",
+        "gather": "Collect the parallel workers’ rows",
         "query": "Run the query",
         "other": "{type}",
         "rows": "{n} row | {n} rows",
@@ -641,7 +641,7 @@
       "query": {
         "parameterStyles": {
           "label": "Query parameters",
-          "description": "Which placeholders in a query tab's SQL are parameters."
+          "description": "Which placeholders in a query tab’s SQL are parameters."
         }
       }
     }

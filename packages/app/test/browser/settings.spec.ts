@@ -143,7 +143,7 @@ test('exports settings and imports them back', async ({ page }) => {
     mimeType: 'application/json',
     buffer: Buffer.from('{ not json'),
   });
-  await expect(page.getByTestId('settings.import.error')).toContainText("isn't valid JSON");
+  await expect(page.getByTestId('settings.import.error')).toContainText('isn’t valid JSON');
   await expect(nullText).toHaveValue('(null)');
 });
 

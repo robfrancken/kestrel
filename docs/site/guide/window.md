@@ -90,7 +90,7 @@ When a long job such as a backup or a restore finishes, {brand} lists it under *
 
 <DocsScreenshot name="notifications" alt="The bottom of the sidebar: Search, Notifications with the number unread, and Settings, with the notifications list open beside it" caption="The notifications list" light-only />
 
-While the window has the focus, a new notification also shows for a moment in the corner, with **Open** when it points at something. While no {brand} window is focused, your operating system shows it instead; turn that off with **System notifications** in **Settings → General**. Notifications never contain passwords.
+While the window has the focus, a new notification also shows for a moment in the corner, as one line: its title, with a button such as **Open** when it points at something. Its details are in the **Notifications** list. While no {brand} window is focused, your operating system shows it instead; turn that off with **System notifications** in **Settings → General**. Notifications never contain passwords.
 
 ## More than one window
 

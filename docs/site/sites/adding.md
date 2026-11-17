@@ -4,7 +4,7 @@ A site is a folder on your computer that {applet.sites} knows how to serve, with
 
 ## Add a site
 
-1. Click **+** beside **Sites** in the sidebar, click **Add site** on the empty page, or press <kbd>⌘N</kbd> / <kbd>Ctrl+N</kbd> (**Add site…** in the command palette).
+1. Click **Add a site** at the bottom of the sidebar or on the empty page, or press <kbd>⌘N</kbd> / <kbd>Ctrl+N</kbd> (**Add a site…** in the command palette).
 2. Click **Choose folder…** and choose the folder the site lives in. When the Project you're in has no site yet, the dialog starts on the Project's folder, and the empty page offers a button for it, such as **Add shop as a site**.
 3. {brand} looks at the folder and says what it found, such as **{brand} found: Laravel · serves public · PHP ^8.3 · npm**. See [How detection works](#how-detection-works).
 4. Check the **Name**. It starts as the folder's name.
@@ -12,7 +12,7 @@ A site is a folder on your computer that {applet.sites} knows how to serve, with
 6. Under **Processes**, switch on the ones that should start with the site. Each shows the command it runs.
 7. Click **Add site**, or **Add and start** to start it straight away.
 
-<DocsScreenshot name="sites-add" alt="The Add site dialog for the Laravel folder /Users/dev/Code/shop: what was found, the name shop, PHP Automatic, and the web, vite and queue processes" caption="Add site" light-only />
+<DocsScreenshot name="sites-add" alt="The Add a site dialog for the Laravel folder /Users/dev/Code/shop: what was found, the name shop, PHP Automatic, and the web, vite and queue processes" caption="Add a site" light-only />
 
 A folder can be one site only: adding it again says **A site already serves** and the folder. If {brand} can't tell how to serve the folder, it says **{brand} can't tell how to serve this folder yet.** You can still add it, but it has nothing to run.
 

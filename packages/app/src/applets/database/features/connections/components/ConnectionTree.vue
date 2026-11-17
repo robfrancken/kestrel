@@ -26,8 +26,11 @@ const props = defineProps<{
   rows: readonly TreeRow[];
   groups: readonly { id: string; name: string }[];
   actions: ConnectionActions;
-  /** Engine display names by id (drivers.list). */
-  engineNames: ReadonlyMap<string, string>;
+  /**
+   * Engine display names by id (drivers.list); null until the list arrives, when a card's engine line stays empty
+   * rather than show the raw id. An engine the list doesn't name shows its id.
+   */
+  engineNames: ReadonlyMap<string, string> | null;
   now: Date;
 }>();
 const emit = defineEmits<{
@@ -357,7 +360,7 @@ const setMenu = (id: string, open: boolean): void => {
         <ConnectionCells
           v-else
           :connection="row.connection"
-          :engine-name="engineNames.get(row.connection.engine) ?? row.connection.engine"
+          :engine-name="engineNames ? (engineNames.get(row.connection.engine) ?? row.connection.engine) : ''"
           :now="now"
           :ids="cardIds(index)"
           @open="emit('open', row.id)"
