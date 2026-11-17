@@ -40,6 +40,11 @@ export const useHealthStore = defineStore('sites.manager.health', () => {
     if (names && names.state !== 'skipped') localhostBroken.value = localhostFailed(found);
   }
 
+  /** Whether the site's ladder, while it is the one shown, says its Composer packages aren't installed. */
+  const packagesMissing = (id: string): boolean =>
+    siteId.value === id &&
+    checks.value.some((check) => check.id === 'vendor' && check.problem === 'vendorMissing');
+
   async function checkMigrations(id: string): Promise<void> {
     busy.value = 'migrations';
     await load(id, true);
@@ -65,5 +70,5 @@ export const useHealthStore = defineStore('sites.manager.health', () => {
     return result;
   }
 
-  return { siteId, checks, localhostBroken, busy, load, checkMigrations, fix };
+  return { siteId, checks, localhostBroken, busy, load, packagesMissing, checkMigrations, fix };
 });

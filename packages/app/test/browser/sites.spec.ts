@@ -184,7 +184,7 @@ test('the Logs tab follows the web process, pauses when scrolled up and follows 
   await expect(view).toContainText('— started');
 });
 
-test('a crash-looping site shows its last lines and Restart', async ({ page }) => {
+test('a crash-looping site shows its last lines, and Restart says to install its packages first', async ({ page }) => {
   await openSites(page);
   await showSite(page, SITES.api, 'api');
   await expect(page.getByTestId('sites.process.web.state')).toHaveText('Crashed');
@@ -194,9 +194,11 @@ test('a crash-looping site shows its last lines and Restart', async ({ page }) =
   await expect(page.getByTestId('sites.process.web.lastLines')).toContainText('PHP Fatal error');
   await expect(page.getByTestId('sites.notice')).toContainText('vendor/ is missing');
   expect(await serious(page)).toEqual([]);
-  await page.getByTestId('sites.process.web.restart').click();
-  await expect(page.getByTestId('sites.process.web.lastLines')).toHaveCount(0);
-  await expect(page.getByTestId('sites.process.web.state')).toHaveText('Crashed');
+  // Restart can't work until Composer's install has run (2026-11-18): it says why, under the notice's Install.
+  const restart = page.getByTestId('sites.process.web.restart');
+  await expect(restart).toHaveAttribute('aria-disabled', 'true');
+  await expect(restart).toHaveAccessibleDescription('No Composer packages yet: install them first.');
+  await expect(page.getByTestId('sites.health.vendor.action')).toBeVisible();
 });
 
 test('the Settings tab lists the detected PHPs, with Lerd’s wrapper disabled', async ({ page }) => {
