@@ -235,7 +235,8 @@ export function scratchpadCommands(): CommandDefinition<unknown>[] {
       run: async (args) => {
         const tabs = useWorkbenchTabsStore();
         const id = (args as { tabId?: string } | undefined)?.tabId ?? tabs.activeId;
-        if (id !== null && (await attempt('code.error.close', () => tabs.close(id)))) await refocusAfterClose();
+        if (id !== null && (await attempt('code.error.close', () => tabs.close(id))))
+          await refocusAfterClose();
       },
     },
   ];

@@ -180,7 +180,9 @@ describe('the workbench with nothing open', () => {
     await settle();
     const empty = (await waitFor('code.welcome')).textContent ?? '';
     expect(empty).toContain('No scratchpads yet');
-    expect(empty).toContain('A scratchpad is PHP you write and run here. It runs as plain PHP until you choose');
+    expect(empty).toContain(
+      'A scratchpad is PHP you write and run here. It runs as plain PHP until you choose',
+    );
     expect(empty).not.toContain('SQL');
   });
 

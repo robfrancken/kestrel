@@ -241,7 +241,9 @@ test('a new scratchpad takes the focus in its editor, from the empty state, the 
 });
 
 // Keyboard hunt, item 8: ⌘W leaves the focus on what takes the closed tab's place.
-test('⌘W moves the focus to the tab shown next, then to New scratchpad once none is left', async ({ page }) => {
+test('⌘W moves the focus to the tab shown next, then to New scratchpad once none is left', async ({
+  page,
+}) => {
   await openCode(page);
   await openScratchpad(page, USERS);
   await openScratchpad(page, ORDERS);
