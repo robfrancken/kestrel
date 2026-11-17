@@ -82,6 +82,32 @@ test('schema app: the composite key, a moved table kept, related tables, light a
   expect(errors).toEqual([]);
 });
 
+test('the zoom controls sit inside the canvas, under the minimap toggle; a small canvas starts without the minimap', async ({
+  page,
+}) => {
+  const inside = async (): Promise<void> => {
+    const canvas = await page.getByTestId('erDiagram.canvas').boundingBox();
+    const controls = await page.getByTestId('erDiagram.controls').boundingBox();
+    const toggle = await page.getByTestId('erDiagram.minimap.toggle').boundingBox();
+    expect(controls?.x).toBeGreaterThanOrEqual(canvas?.x ?? 0);
+    expect((controls?.x ?? 0) + (controls?.width ?? 0)).toBeLessThanOrEqual((canvas?.x ?? 0) + (canvas?.width ?? 0));
+    expect((controls?.y ?? 0) + (controls?.height ?? 0)).toBeLessThanOrEqual((canvas?.y ?? 0) + (canvas?.height ?? 0));
+    expect((toggle?.y ?? 0) + (toggle?.height ?? 0)).toBeLessThanOrEqual(controls?.y ?? 0);
+  };
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openApp(page, app, { scenario: 'erDiagram' });
+  await openConnection(page, 'prod-eu', PROD_EU);
+  await showDiagram(page, 'app');
+  await expect(page.getByTestId('erDiagram.root')).toHaveAttribute('data-status', 'ready');
+  await expect(page.getByTestId('erDiagram.minimap')).toBeVisible();
+  await inside();
+  await page.setViewportSize({ width: 800, height: 500 });
+  await expect(page.getByTestId('erDiagram.minimap')).toHaveCount(0);
+  await inside();
+  await page.getByTestId('erDiagram.minimap.toggle').click();
+  await expect(page.getByTestId('erDiagram.minimap')).toBeVisible();
+});
+
 test('exports the whole diagram as SVG through the browser prompt, and copies it as Mermaid', async ({
   page,
 }) => {

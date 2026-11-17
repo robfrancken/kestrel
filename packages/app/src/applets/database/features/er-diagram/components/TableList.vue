@@ -82,7 +82,7 @@ function onKeydown(event: KeyboardEvent): void {
         :aria-controls="`${prefix}-list`"
         aria-expanded="true"
         :aria-activedescendant="items.length > 0 ? optionId(active) : undefined"
-        class="h-7"
+        class="h-7 text-ellipsis"
         data-testid="erDiagram.list.search"
         @keydown="onKeydown"
       />
