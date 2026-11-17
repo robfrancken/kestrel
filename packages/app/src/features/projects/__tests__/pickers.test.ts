@@ -47,7 +47,7 @@ describe('pickers', () => {
     await type('projects.picker.find', 'brok');
     expect(byTestId(`projects.picker.project.${PROJECT_IDS.shop}`)).toBeNull();
     expect(byTestId(`projects.picker.project.${PROJECT_IDS.broken}`)).not.toBeNull();
-    expect(byTestId('projects.picker.none')?.textContent).toContain('loose things');
+    expect(byTestId('projects.picker.none')?.textContent?.trim()).toBe('Not in a Project');
   });
 
   it('start on No Project, list the Projects, and switch Project and environment', async () => {

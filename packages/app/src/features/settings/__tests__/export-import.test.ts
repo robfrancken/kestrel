@@ -180,7 +180,7 @@ describe('export and import, in the view', () => {
   it('previews every change, safety settings first, and applies nothing until Apply', async () => {
     app = await mountSettingsApp();
     await openSettings(app);
-    expect(byTestId('settings.import')?.textContent).toContain('Import settings from a file…');
+    expect(byTestId('settings.import')?.textContent).toContain('Import settings…');
     const before = await app.shell.core.client.settings.get();
     const ladder = structuredClone(DEFAULT_SAFETY_LADDER);
     ladder.production.write = 'allow';

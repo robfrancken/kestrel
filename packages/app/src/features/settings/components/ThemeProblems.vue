@@ -8,7 +8,8 @@ import { useI18n } from 'vue-i18n';
 withDefaults(defineProps<{ problems: ThemeProblem[]; testid?: string }>(), {
   testid: 'settings.themes.problems',
 });
-const { t, te, locale } = useI18n();
+const i18n = useI18n();
+const { t, locale } = i18n;
 
 /** An environment's keys: its colour, the text on it, its wash, its pill's text and its border. */
 const ENV_KEY = /^env\.([a-z]+?)(?:-(foreground|soft|text|border))?$/;
@@ -17,10 +18,12 @@ const ENV_KEY = /^env\.([a-z]+?)(?:-(foreground|soft|text|border))?$/;
 function plain(key: string | null): string | null {
   if (key === null) return null;
   const env = ENV_KEY.exec(key);
-  if (env && te(`settings.field.${env[1]}`))
-    return t(`settings.themes.part.env.${env[2] ?? 'colour'}`, { environment: t(`settings.field.${env[1]}`) });
+  if (env && i18n.te(`settings.field.${env[1]}`))
+    return t(`settings.themes.part.env.${env[2] ?? 'colour'}`, {
+      environment: t(`settings.field.${env[1]}`),
+    });
   const path = `settings.themes.part.${key}`;
-  return te(path) ? t(path) : null;
+  return i18n.te(path) ? t(path) : null;
 }
 
 const line = (problem: ThemeProblem): string => {

@@ -101,6 +101,17 @@ describe("Home for the window's Project", () => {
     await until(() => byTestId('home.environment.production.current') !== null);
     expect(byTestId('home.environment.local.current')).toBeNull();
   });
+
+  it("says when its project file can't be read, and shows the error on the Project overview", async () => {
+    app = await withShop();
+    expect(byTestId('home.fileError')).toBeNull();
+    useProjectsStore().select(PROJECT_IDS.broken);
+    const notice = await waitFor('home.fileError');
+    expect(notice.textContent).toContain('The project file can’t be read');
+    byTestId('home.fileError.open')?.click();
+    await settle();
+    expect(projectsPage(app)).toBe(PROJECT_IDS.broken);
+  });
 });
 
 describe('Lately', () => {

@@ -203,10 +203,20 @@ test("a custom theme's problems open from its card", { tag: ['@APP-3'] }, async 
   await openApp(page, app, { scenario: 'themes' });
   await page.keyboard.press('ControlOrMeta+Comma');
   await page.getByTestId('settings.sections.appearance').click();
+  // The second UI hunt, finding 17: Delete theme… stays inside its card, beside or under the problem count.
+  const remove = page.getByTestId('settings.themes.card.custom:low-contrast.remove');
+  const card = page.locator('[data-theme-card]', { has: remove });
+  const [inner, outer] = await Promise.all([remove.boundingBox(), card.boundingBox()]);
+  expect(inner && outer && inner.x >= outer.x && inner.x + inner.width <= outer.x + outer.width).toBe(true);
   await page.getByTestId('settings.themes.card.custom:low-contrast.problems').click();
   const problems = page.getByTestId('settings.themes.problems');
   await expect(problems).toContainText('env.production');
   await expect(problems).toContainText('replaced by the base theme');
+  // Plain words first, the file's keys after them.
+  await expect(problems.locator('li').first()).toContainText('Body text on the background has a contrast of');
+  await expect(problems.getByTestId('settings.themes.problems.keys').first()).toHaveText(
+    'tokens.foreground on tokens.background',
+  );
 });
 
 test('New from current… adds a copy of the theme on screen', { tag: ['@APP-3'] }, async ({ page }) => {

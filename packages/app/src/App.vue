@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { CommonConfigProvider, CommonSonner, useCommonLabels } from '@suite/ui-kit';
-import { useMutationObserver } from '@vueuse/core';
-import { computed, ref, watchEffect } from 'vue';
+import { computed, watchEffect } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import DevGallery from './dev/DevGallery.vue';
@@ -32,11 +31,6 @@ const dir = computed(() => directionOf(locale.value));
 watchEffect(() => {
   useCommonLabels().value = { close: t('shell.dialog.close') };
 });
-// Toasts follow the window's light or dark theme: vue-sonner paints its own light colours unless told, and the theme
-// is html's .dark class, which the theme service sets (the hunt of 2026-11-17).
-const html = document.documentElement;
-const dark = ref(html.classList.contains('dark'));
-useMutationObserver(html, () => (dark.value = html.classList.contains('dark')), { attributeFilter: ['class'] });
 const appletTitle = computed(() => {
   const applet = shell.registry.applets.find((a) => a.id === shell.workspace.activeApplet);
   return applet ? t(applet.title) : '';
@@ -107,7 +101,7 @@ const showWorkspace = computed(
         :key="index"
         :loader="overlay"
       />
-      <CommonSonner :theme="dark ? 'dark' : 'light'" />
+      <CommonSonner />
     </div>
   </CommonConfigProvider>
 </template>

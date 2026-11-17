@@ -97,7 +97,11 @@ const holdImport = computed(() => pending.value && shell.commands.exists('connec
           {{ t('shell.home.welcome.body') }}
         </p>
       </div>
-      <ul v-if="choices.length > 0 || holdImport" role="list" class="m-0 mt-5 flex list-none flex-wrap gap-4 p-0">
+      <ul
+        v-if="choices.length > 0 || holdImport"
+        role="list"
+        class="m-0 mt-5 flex list-none flex-wrap gap-4 p-0"
+      >
         <li v-for="choice in choices" :key="choice.key" class="flex min-w-[220px] flex-1">
           <CommonCard
             class="relative flex-1 gap-0 p-[22px] focus-within:ring-3 focus-within:ring-ring/50 hover:shadow-[0_0_0_1px_var(--input),0_1px_3px_var(--line-faint)]"
@@ -123,11 +127,19 @@ const holdImport = computed(() => pending.value && shell.commands.exists('connec
             </div>
           </CommonCard>
         </li>
-        <li v-if="holdImport" class="flex min-w-[220px] flex-1" aria-hidden="true" data-testid="home.empty.placeholder">
+        <li
+          v-if="holdImport"
+          class="flex min-w-[220px] flex-1"
+          aria-hidden="true"
+          data-testid="home.empty.placeholder"
+        >
           <CommonCard class="flex-1 gap-0 p-[22px]">
-            <CommonSkeleton class="h-6 w-44" />
+            <!-- A title's line (the title's own size, so its height matches), then a row of chips. -->
+            <div class="flex h-[1lh] items-center text-[calc(var(--suite-ui-font-size)*16/14)]">
+              <CommonSkeleton class="h-[1em] w-44" />
+            </div>
             <div class="mt-2.5 flex gap-1.5">
-              <CommonSkeleton v-for="chip in 3" :key="chip" class="h-5 w-16" />
+              <CommonSkeleton v-for="chip in 3" :key="chip" class="h-[22px] w-16" />
             </div>
           </CommonCard>
         </li>
