@@ -19,7 +19,7 @@ The site's header has one main button: **Start site** when it's stopped, **Open 
 
 Point at a site in the sidebar for a quick **Start** or **Stop** button. **Open site folder in editor**, in the [command palette](../guide/command-palette.md), opens the site's folder with your [editor command](../guide/settings.md#opening-files-in-your-editor).
 
-Starting a site starts the processes switched on in its [settings](./adding.md#site-settings). Under **What's running**, each process has its own **Start**, **Restart** and **Stop** (a running one's show when you point at its row), so you can run the queue worker only when you need it. Each row names the process, such as **The queue worker**, with its state, and under it its command, its port, how long it has been up, and how many times it has been restarted.
+Starting a site starts the processes switched on in its [settings](./adding.md#site-settings). Under **What's running**, each process has its own **Start**, **Restart** and **Stop** (a running one's show when you point at its row), so you can run the queue worker only when you need it. **Start** and **Restart** are off, and say why, while the site has no PHP for a process that runs PHP, or while `vendor/` is missing for one that runs Composer's packages (`artisan` or a `vendor/bin/` program): the notice above has the fix. **Stop** stays on. Each row names the process, such as **The queue worker**, with its state, and under it its command, its port, how long it has been up, and how many times it has been restarted.
 
 A site is **Stopped**, **Starting**, **Running**, **Stopping**, **Restarting**, **Crashed**, or **Partly running** when some of its processes run and others don't.
 

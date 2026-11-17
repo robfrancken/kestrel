@@ -957,7 +957,7 @@
     },
     {
       "id": "charts.exportSvg",
-      "title": "Export the chart as SVG",
+      "title": "Export the chart as SVG…",
       "category": "Chart",
       "applet": "database",
       "keys": {
@@ -969,7 +969,7 @@
     },
     {
       "id": "charts.exportPng",
-      "title": "Export the chart as PNG",
+      "title": "Export the chart as PNG…",
       "category": "Chart",
       "applet": "database",
       "keys": {
@@ -1440,7 +1440,7 @@
     },
     {
       "id": "erDiagram.exportSvg",
-      "title": "Export the diagram as SVG",
+      "title": "Export the diagram as SVG…",
       "category": "ER diagram",
       "applet": "database",
       "keys": {
@@ -1452,7 +1452,7 @@
     },
     {
       "id": "erDiagram.exportPng",
-      "title": "Export the diagram as PNG",
+      "title": "Export the diagram as PNG…",
       "category": "ER diagram",
       "applet": "database",
       "keys": {
@@ -1464,7 +1464,7 @@
     },
     {
       "id": "erDiagram.exportMermaid",
-      "title": "Export the diagram as Mermaid",
+      "title": "Export the diagram as Mermaid…",
       "category": "ER diagram",
       "applet": "database",
       "keys": {
@@ -3045,7 +3045,7 @@
     },
     {
       "id": "users.newUser",
-      "title": "New user",
+      "title": "New user…",
       "category": "Users & roles",
       "applet": "database",
       "keys": {
@@ -3057,7 +3057,7 @@
     },
     {
       "id": "users.newRole",
-      "title": "New role",
+      "title": "New role…",
       "category": "Users & roles",
       "applet": "database",
       "keys": {
@@ -3333,7 +3333,7 @@
     },
     {
       "id": "sites.add",
-      "title": "Add site…",
+      "title": "Add a site…",
       "category": "{applet.sites}",
       "applet": "sites",
       "keys": {
@@ -3417,7 +3417,7 @@
     },
     {
       "id": "sites.compareEnvironment",
-      "title": "Compare a site with its server",
+      "title": "Compare a site with its server…",
       "category": "{applet.sites}",
       "applet": "sites",
       "keys": {
@@ -3441,7 +3441,7 @@
     },
     {
       "id": "sites.openProject",
-      "title": "Add a folder as a site",
+      "title": "Add a folder as a site…",
       "category": "{applet.sites}",
       "applet": "sites",
       "keys": {

@@ -15,7 +15,7 @@ Press <kbd>⌘K</kbd> on macOS or <kbd>Ctrl+K</kbd> on Windows and Linux, or cli
 
 ### Things, by name
 
-Type a name and the palette finds your databases, sites, scratchpads and Servers too. A [Project is a workspace](./projects.md): the window's Project's things come first, under **Go to**, with their applet on the right. Those that belong to another Project, or, with a Project open, to none, come under **In other projects**, with the Project's name and **Switches project**. Choose one and the window switches to that Project first, a message says so, and then it opens.
+Type a name and the palette finds your databases, sites, scratchpads and Servers too. A [Project is a workspace](./projects.md): the window's Project's things come first, under **Go to**, with their applet on the right. Those that belong to another Project, or, with a Project open, to none, come under **In other Projects**, with the Project's name and **Switches Project**. Choose one and the window switches to that Project first, a message says so, and then it opens.
 
 ### Verbs
 
