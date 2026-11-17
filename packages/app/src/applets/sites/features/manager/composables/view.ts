@@ -37,14 +37,31 @@ export function primaryAction(site: Site): 'start' | 'open' | null {
 /** Whether anything of the site runs, or is on its way (Stop applies). */
 export const isActive = (state: SiteState): boolean => state !== 'stopped' && state !== 'crashed';
 
+/** The program the core fills `{php}` with: the site's PHP binary, or `php` while it has none. */
+const phpBinary = (site: Pick<Site, 'php'>): string => site.php.runtime?.binary ?? 'php';
+
 /**
  * Whether a process runs the site's PHP while the site has none it can run (the hunt of 2026-11-18): its program is the
  * site's PHP binary, or `php` while there is none, as the core fills `{php}`. Its Start and Restart can't work then.
  */
 export function waitsForPhp(site: Pick<Site, 'kind' | 'php'>, argv: readonly string[]): boolean {
   if (site.kind !== 'laravel' && site.kind !== 'php') return false;
-  const runtime = site.php.runtime;
-  return !(runtime?.usable ?? false) && argv[0] === (runtime?.binary ?? 'php');
+  return !(site.php.runtime?.usable ?? false) && argv[0] === phpBinary(site);
+}
+
+/** A path into the site's Composer packages: Laravel's `artisan`, which loads `vendor/autoload.php`, or `vendor/bin/…`. */
+function packagePath(word: string | undefined): boolean {
+  const path = (word ?? '').replaceAll('\\', '/').replace(/^\.\//, '');
+  return path === 'artisan' || path.startsWith('vendor/bin/');
+}
+
+/**
+ * Whether a process runs the site's Composer packages (the `sites` scenario's api, 2026-11-18): its program is `artisan`
+ * or a `vendor/bin/` one, or PHP runs one (the site's PHP binary, or `php` from the PATH). It can't start without them.
+ */
+export function needsPackages(site: Pick<Site, 'php'>, argv: readonly string[]): boolean {
+  const [program, script] = argv;
+  return packagePath(program) || ((program === phpBinary(site) || program === 'php') && packagePath(script));
 }
 
 /** The buttons of one process's row in the Overview; a crashed process shows its last lines with Restart (§11.1). */

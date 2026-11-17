@@ -167,6 +167,7 @@
       "stop": "Stop {key}",
       "restart": "Restart {key}",
       "noPhp": "No PHP for this site yet: get one first.",
+      "noPackages": "No Composer packages yet: install them first.",
       "origin": {
         "project": "Recipe",
         "personal": "Yours"

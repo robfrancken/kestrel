@@ -100,6 +100,25 @@ describe('disabled buttons say why', () => {
     expect(reasonOf('sites.native.remove.confirm')).toBeNull();
   });
 
+  // The `sites` scenario's api has no vendor/ (2026-11-18): a process that runs the Composer packages (artisan,
+  // vendor/bin) can't start until Composer's install has run. Its Start or Restart says so, under the notice's Install
+  // Composer packages; once that has run, it starts.
+  it('a process that needs the Composer packages: Start says to install them first, until they are', async () => {
+    app = await mountSites({ project: null });
+    await showSites(app);
+    await click(`sites.sidebar.site.${SITE_IDS.api}`);
+    await showTab('overview');
+    await waitFor('sites.health.vendor.action');
+    await until(() => inert('sites.process.queue.start'));
+    expect(reasonOf('sites.process.queue.start')).toBe('No Composer packages yet: install them first.');
+    expect(inert('sites.process.schedule.start')).toBe(true);
+    await click('sites.health.vendor.action');
+    await showTab('overview');
+    await until(() => byTestId('sites.health.vendor.action') === null, 30_000);
+    await until(() => byTestId('sites.process.queue.start') !== null && !inert('sites.process.queue.start'));
+    expect(reasonOf('sites.process.queue.start')).toBeNull();
+  });
+
   it('Add site says to choose a folder first', async () => {
     app = await mountSites({ project: null });
     await showSites(app);

@@ -11,6 +11,7 @@ import {
   defaultSiteId,
   hostsSites,
   linkedSite,
+  needsPackages,
   primaryAction,
   processActions,
   processNameKey,
@@ -99,6 +100,33 @@ describe("a process's actions", () => {
     expect(processActions('starting')).toEqual(['stop']);
     expect(processActions('restarting')).toEqual(['stop']);
     expect(processActions('stopping')).toEqual([]);
+  });
+});
+
+// A process that runs the site's Composer packages can't start without vendor/ (the `sites` scenario's api, 2026-11-18).
+describe('a process that runs the Composer packages', () => {
+  const site = (binary: string | null): Pick<Site, 'php'> =>
+    ({
+      php: { setting: '', runtime: binary === null ? null : { binary }, problem: null },
+    }) as unknown as Pick<Site, 'php'>;
+  const php = site('/opt/homebrew/bin/php');
+
+  it('runs artisan or a vendor/bin program, itself or through PHP', () => {
+    expect(needsPackages(php, ['/opt/homebrew/bin/php', 'artisan', 'queue:listen', '--tries=1'])).toBe(true);
+    expect(needsPackages(php, ['php', './vendor/bin/reverb', 'start'])).toBe(true);
+    expect(needsPackages(php, ['php', 'vendor\\bin\\pest'])).toBe(true);
+    expect(needsPackages(php, ['vendor/bin/sail', 'up'])).toBe(true);
+    expect(needsPackages(php, ['./artisan', 'horizon'])).toBe(true);
+    expect(needsPackages(site(null), ['php', 'artisan', 'schedule:work'])).toBe(true);
+  });
+
+  it('leaves any other command alone', () => {
+    expect(needsPackages(php, ['npm', 'run', 'dev', '--', '--port', '{port}'])).toBe(false);
+    expect(needsPackages(php, ['composer', 'install', '--no-interaction'])).toBe(false);
+    expect(needsPackages(php, ['/opt/homebrew/bin/php', 'composer.phar', 'install'])).toBe(false);
+    expect(needsPackages(php, ['php', '-S', '127.0.0.1:{port}', '-t', 'public'])).toBe(false);
+    expect(needsPackages(php, ['node', 'artisan'])).toBe(false);
+    expect(needsPackages(php, [])).toBe(false);
   });
 });
 

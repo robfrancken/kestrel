@@ -20,8 +20,10 @@ import {
   processNameKey,
   stateTone,
   uptime,
+  needsPackages,
   waitsForPhp,
 } from '../composables/view';
+import { useHealthStore } from '../stores/health';
 import { useSitesStore } from '../stores/sites';
 
 // One card of the Overview's processes (local sites design §11.1; board OutSite v2; UI-12 item 7): the process
@@ -37,6 +39,7 @@ const props = defineProps<{ site: Site; process: SiteProcess }>();
 const { t } = useI18n();
 const ctx = useShell();
 const store = useSitesStore();
+const health = useHealthStore();
 const now = useNow();
 
 const runtime = computed(() => props.site.runtime.processes[props.process.key] ?? null);
@@ -47,8 +50,16 @@ const since = computed(() =>
   state.value === 'running' ? uptime(runtime.value?.since ?? null, now.value.getTime()) : null,
 );
 const actions = computed(() => processActions(state.value));
-/** Start and Restart say why they can't run while the site has no PHP for this process (Stop still can). */
-const noPhp = computed(() => waitsForPhp(props.site, props.process.argv));
+/**
+ * Why Start and Restart can't run (Stop still can): the site has no PHP for this process, or this process runs the
+ * Composer packages the ladder says aren't installed. Its notice above has the fix.
+ */
+const cantRun = computed(() => {
+  if (waitsForPhp(props.site, props.process.argv)) return t('sites.overview.noPhp');
+  if (health.packagesMissing(props.site.id) && needsPackages(props.site, props.process.argv))
+    return t('sites.overview.noPackages');
+  return null;
+});
 const id = computed(() => `sites.process.${props.process.key}`);
 /** Under the name: the command's program and its first word, and the port it listens on. */
 const brief = computed(() => {
@@ -147,7 +158,7 @@ const ACTION = {
               size="xs"
               :variant="quiet ? 'ghost' : 'secondary'"
               :aria-label="t(`sites.overview.${action}`, { key: name })"
-              :disabled-reason="noPhp && action !== 'stop' ? t('sites.overview.noPhp') : null"
+              :disabled-reason="action === 'stop' ? null : cantRun"
               :data-testid="`${id}.${action}`"
               @click="ACTION[action]()"
               >{{ t(`sites.overview.action.${action}`) }}</CommonButton
