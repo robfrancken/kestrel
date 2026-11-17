@@ -257,9 +257,11 @@ function timeline(): void {
             </template>
             <template #trailing>
               <CommonBadge :tone="result(run).tone">{{ result(run).text }}</CommonBadge>
-              <span class="text-text-3 min-w-12 text-right text-xs whitespace-nowrap tabular-nums">{{
-                time(run.summary.startedAt)
-              }}</span>
+              <span
+                class="text-text-3 min-w-12 text-right text-xs whitespace-nowrap tabular-nums"
+                :data-testid="`code.pastRuns.run.${run.summary.runId}.time`"
+                >{{ time(run.summary.startedAt) }}</span
+              >
             </template>
           </CommonListRow>
         </li>

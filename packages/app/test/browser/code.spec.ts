@@ -147,6 +147,28 @@ test('at 640 px the header keeps its actions on one line, beside the title', asy
   await page.screenshot({ path: testInfo.outputPath('code-640.png') });
 });
 
+// UI bug hunt, finding 7: the recent scratchpads sit under the welcome's text, not at the pane's foot.
+test('the welcome keeps Recent under New scratchpad', async ({ page }) => {
+  await openCode(page);
+  await expect(page.getByTestId('code.welcome.recent')).toBeVisible();
+  const action = await page.getByTestId('shared.emptyState.action').boundingBox();
+  const recent = await page.getByTestId('code.welcome.recent').boundingBox();
+  expect((recent?.y ?? 0) - (action?.y ?? 0) - (action?.height ?? 0)).toBeLessThan(80);
+});
+
+// UI bug hunt, finding 4: a run's time ("07:22 AM") stays on one line in Past runs.
+test("Past runs keeps each run's time on one line", async ({ page }) => {
+  await openCode(page);
+  await openScratchpad(page, USERS);
+  await page.getByTestId('code.toolbar.run').click();
+  await expect(page.getByTestId('code.status.summary')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('code.sidebar.runLog').click();
+  const times = page.locator('[data-testid^="code.pastRuns.run."][data-testid$=".time"]');
+  await expect(times.first()).toBeVisible();
+  const lines = await times.evaluateAll((spans) => spans.map((span) => span.getClientRects().length));
+  expect(lines.every((count) => count === 1)).toBe(true);
+});
+
 test('runs and cancels from the keyboard alone', async ({ page }) => {
   await openCode(page);
   // scratch is in no Project, so it shows under No project (UI-19).
