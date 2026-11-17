@@ -102,3 +102,64 @@ for (const viewport of [
       expect(toggle.x + toggle.width).toBeLessThanOrEqual(row.x + row.width);
     });
   });
+
+// UI hunt 3: the Requests tab's count chip, a neutral badge on the segmented track, reads 4.5:1 in the themes where its
+// second-step text fell short (#15); and a tab panel, a Tab stop, shows its focus ring (#9).
+const API = '0191f0a0-0000-7000-8000-00000000e003';
+
+async function openApi(page: Page, settings: Record<string, string> = {}): Promise<void> {
+  await openApp(page, app, { scenario: 'sites', settings });
+  await page.getByTestId('shell.switcher.sites').click();
+  await page.getByTestId(`sites.sidebar.site.${API}`).click();
+  await expect(page.getByTestId('sites.tabs.requests.count')).toBeVisible();
+}
+
+/** The contrast of an element's text on every surface under it, composited as the page paints them. */
+function paintedContrast(locator: Locator): Promise<number> {
+  return locator.evaluate((element) => {
+    const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    if (!context) throw new Error('no 2D canvas');
+    const paint = (color: string): [number, number, number] => {
+      context.fillStyle = color;
+      context.fillRect(0, 0, 1, 1);
+      const [r = 0, g = 0, b = 0] = context.getImageData(0, 0, 1, 1).data;
+      return [r, g, b];
+    };
+    const layers: string[] = [];
+    for (let node: Element | null = element; node; node = node.parentElement)
+      layers.unshift(getComputedStyle(node).backgroundColor);
+    let background: [number, number, number] = [0, 0, 0];
+    for (const layer of layers) background = paint(layer);
+    const text = paint(getComputedStyle(element).color);
+    const luminance = (rgb: [number, number, number]): number => {
+      const [r, g, b] = rgb.map((channel) => {
+        const c = channel / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      }) as [number, number, number];
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const [hi, lo] = [luminance(text), luminance(background)].sort((x, y) => y - x) as [number, number];
+    return (hi + 0.05) / (lo + 0.05);
+  });
+}
+
+for (const theme of ['nord', 'solarized-dark'] as const) {
+  test(`the Requests count reads 4.5:1 on the track and on the chosen tab (${theme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await openApi(page, { 'appearance.theme': 'dark', 'appearance.darkTheme': theme });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    const count = page.getByTestId('sites.tabs.requests.count');
+    expect(await paintedContrast(count)).toBeGreaterThanOrEqual(4.5);
+    await siteTab(page, 'requests');
+    expect(await paintedContrast(count)).toBeGreaterThanOrEqual(4.5);
+  });
+}
+
+test('a tab panel shows its focus ring when Tab reaches it', async ({ page }) => {
+  await openApi(page);
+  await page.getByTestId('sites.tabs.overview').focus();
+  await page.keyboard.press('Tab');
+  const panel = page.locator('[role="tabpanel"][data-state="active"]');
+  await expect(panel).toBeFocused();
+  expect(await panel.evaluate((element) => getComputedStyle(element).boxShadow)).toMatch(/inset/);
+});
