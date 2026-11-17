@@ -64,7 +64,7 @@ const lastUsed = computed(() =>
       >
       <span
         :id="ids.about"
-        class="text-text-2 truncate text-xs"
+        class="text-text-2 min-h-lh truncate text-xs"
         :data-testid="`connections.tree.about.${connection.id}`"
         ><span translate="no" data-testid="connections.tree.engine">{{ engineName }}</span></span
       >
