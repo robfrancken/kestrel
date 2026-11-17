@@ -251,6 +251,10 @@ describe('the AI assistant (WP 5.17)', () => {
     standIn(app);
     await app.shell.commands.execute('ai.ask', { tabId: 'tab-1' });
     await waitFor('aiAssistant.ask');
+    // The empty box's example reads as one, not as a request typed already.
+    expect(byTestId('aiAssistant.ask.prompt')?.getAttribute('placeholder')).toBe(
+      'e.g. the customers with two orders or more',
+    );
     expect(reasonOf('aiAssistant.ask.send')).toBe('Type what the SQL should do first');
     expect(reasonOf('aiAssistant.ask.context')).toBe('Type a request to see what is sent');
     expect(off('aiAssistant.ask.send')).toBe(true);

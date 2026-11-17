@@ -1,19 +1,21 @@
 <script setup lang="ts">
-import { CommonBadge, CommonCard, CommonChip, CommonIconTile } from '@suite/ui-kit';
+import { CommonBadge, CommonCard, CommonChip, CommonIconTile, CommonSkeleton } from '@suite/ui-kit';
 import { Laptop, UserRoundX } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { foundApps, useDetectedApps } from '#app/shared/composables/detected-apps';
+import { foundApps, useDetection } from '#app/shared/composables/detected-apps';
 import { useShellInternal } from '#app/shell/use-shell';
 
 // Home with no Project yet (UI design pass §3, board FirstRun v2): the five applets' tiles, the welcome and one line,
 // then up to three start cards, each while its command can run: open a project folder (what it finds as chips), add a
 // database (engines as chips), and bring in other apps' connections, only when the import feature found some (how
-// many, and the apps as chips). Under them, two quiet promises: it stays on this computer, and needs no account.
+// many, and the apps as chips). Under them, two quiet promises: it stays on this computer, and needs no account. While
+// the apps are still being checked, a quiet placeholder holds the third card's place, so the row doesn't reflow when the
+// card arrives (the hunt of 2026-11-17).
 const shell = useShellInternal();
 const { t, locale } = useI18n();
-const apps = useDetectedApps(shell.featureContext);
+const { apps, pending } = useDetection(shell.featureContext);
 
 const found = computed(() => foundApps(apps.value, locale.value));
 
@@ -72,6 +74,8 @@ const choices = computed(() => {
   ];
   return all.filter((choice) => choice.shown);
 });
+/** The import card's place, held while the check runs. */
+const holdImport = computed(() => pending.value && shell.commands.exists('connections.importExternal'));
 </script>
 
 <template>
@@ -93,7 +97,11 @@ const choices = computed(() => {
           {{ t('shell.home.welcome.body') }}
         </p>
       </div>
-      <ul v-if="choices.length > 0" role="list" class="m-0 mt-5 flex list-none flex-wrap gap-4 p-0">
+      <ul
+        v-if="choices.length > 0 || holdImport"
+        role="list"
+        class="m-0 mt-5 flex list-none flex-wrap gap-4 p-0"
+      >
         <li v-for="choice in choices" :key="choice.key" class="flex min-w-[220px] flex-1">
           <CommonCard
             class="relative flex-1 gap-0 p-[22px] focus-within:ring-3 focus-within:ring-ring/50 hover:shadow-[0_0_0_1px_var(--input),0_1px_3px_var(--line-faint)]"
@@ -116,6 +124,22 @@ const choices = computed(() => {
                 :translate="chip.data ? 'no' : undefined"
                 >{{ chip.text }}</CommonChip
               >
+            </div>
+          </CommonCard>
+        </li>
+        <li
+          v-if="holdImport"
+          class="flex min-w-[220px] flex-1"
+          aria-hidden="true"
+          data-testid="home.empty.placeholder"
+        >
+          <CommonCard class="flex-1 gap-0 p-[22px]">
+            <!-- A title's line (the title's own size, so its height matches), then a row of chips. -->
+            <div class="flex h-[1lh] items-center text-[calc(var(--suite-ui-font-size)*16/14)]">
+              <CommonSkeleton class="h-[1em] w-44" />
+            </div>
+            <div class="mt-2.5 flex gap-1.5">
+              <CommonSkeleton v-for="chip in 3" :key="chip" class="h-[22px] w-16" />
             </div>
           </CommonCard>
         </li>

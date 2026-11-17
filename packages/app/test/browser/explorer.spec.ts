@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
 import { leaveHome, type MockApp, openApp, test } from './_harness';
+import { openSqlite } from './a11y/screens';
 
 // WP 2.1 acceptance criteria 1, 2 and 7 in a real browser on the mock core: the `huge` scenario's 10,000-table
 // schema loads in < 300 ms, scrolls with no long task over 50 ms and filters within 100 ms; a keyboard-only
@@ -167,6 +168,28 @@ test('keyboard-only walkthrough, the database switch survives a reload, light an
   await openProdEu(page);
   await expect(page.getByTestId('explorer.header.database')).toContainText('postgres');
   expect(errors).toEqual([]);
+});
+
+test("the Objects heading sits as far below the panel's top as Scratchpads does in the code applet", async ({
+  page,
+}) => {
+  /** How far a panel's heading text starts below the panel's top edge. */
+  const offset = async (panel: string, heading: string): Promise<number> => {
+    const text = await page
+      .getByTestId(heading)
+      .locator('h2')
+      .evaluate((el) => el.getBoundingClientRect().top + parseFloat(getComputedStyle(el).paddingTop));
+    return text - ((await page.getByTestId(panel).boundingBox())?.y ?? 0);
+  };
+  await openApp(page, app, { scenario: 'code' });
+  await page.getByTestId('shell.switcher.code').click();
+  await expect(page.getByTestId('code.sidebar').locator('h2')).toBeVisible();
+  const code = await offset('code.sidebar', 'code.sidebar');
+  await page.getByTestId('shell.switcher.database').click();
+  await openSqlite(page);
+  const objects = await offset('shell.sidebar', 'shell.sidebar.explorer.tree');
+  expect(code).toBeGreaterThan(15);
+  expect(Math.abs(objects - code)).toBeLessThanOrEqual(1);
 });
 
 /** Answers the connection prompts that opening prod-eu raises (host key, password) from the keyboard. */

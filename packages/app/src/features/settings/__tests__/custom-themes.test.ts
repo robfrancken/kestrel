@@ -109,6 +109,17 @@ describe('custom theme cards', () => {
     expect(list.textContent).toContain('env.production');
     expect(list.textContent).toContain('replaced by the base theme');
     expect(list.textContent).toContain('tokens.foreground');
+    // Each line leads with plain words, the theme file's keys after it in small type.
+    const lines = [...list.querySelectorAll('li')];
+    expect(lines[0]?.firstChild?.textContent?.trim()).toBe(
+      'Body text on the background has a contrast of 2.16:1; text needs 4.5:1.',
+    );
+    expect(lines[0]?.querySelector('[data-testid="settings.themes.problems.keys"]')?.textContent).toBe(
+      'tokens.foreground on tokens.background',
+    );
+    expect(list.textContent).toContain('Secondary text on soft surfaces has a contrast of');
+    const production = lines.find((line) => line.textContent?.includes('env.production'));
+    expect(production?.firstChild?.textContent?.trim()).toMatch(/^The Production colour must stay red/);
   });
 
   it('pick a custom theme like a built-in one', async () => {

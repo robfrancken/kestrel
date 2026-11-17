@@ -28,6 +28,7 @@ onMounted(() => {
         :name="project.name"
         :folder="project.folder"
         :environments="project.environments"
+        :file-error="project.fileError ?? false"
         :definition="shell.home.projectDefinition"
       />
       <HomePick

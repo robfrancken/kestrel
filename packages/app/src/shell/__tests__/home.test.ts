@@ -303,6 +303,39 @@ describe('the Home view', () => {
     expect(ran).toEqual([undefined]);
   });
 
+  it("holds the import card's place while the other apps are checked, so the row doesn't move", async () => {
+    let answer: (apps: unknown[]) => void = () => undefined;
+    const checked = new Promise<unknown[]>((resolve) => (answer = resolve));
+    app = await withHome(
+      () => () => undefined,
+      [
+        { id: 'importConnections.detect', title: 'test.see', run: () => checked },
+        { id: 'connections.importExternal', title: 'test.see', run: () => undefined },
+      ],
+    );
+    const placeholder = await waitFor('home.empty.placeholder');
+    expect(placeholder.getAttribute('aria-hidden')).toBe('true');
+    expect(byTestId('home.empty.action.import')).toBeNull();
+    answer([{ source: 'tableplus', name: 'TablePlus', status: 'found', found: true, count: 2 }]);
+    await waitFor('home.empty.action.import');
+    expect(byTestId('home.empty.placeholder')).toBeNull();
+  });
+
+  it('drops the placeholder when the check finds no other apps', async () => {
+    app = await withHome(
+      () => () => undefined,
+      [
+        { id: 'importConnections.detect', title: 'test.see', run: () => [] },
+        { id: 'connections.importExternal', title: 'test.see', run: () => undefined },
+      ],
+    );
+    await waitFor('home.empty');
+    await settle();
+    await settle();
+    expect(byTestId('home.empty.placeholder')).toBeNull();
+    expect(byTestId('home.empty.action.import')).toBeNull();
+  });
+
   it("shows the window's Project: its name, its folder, how many environments, and the Project button", async () => {
     let opened = 0;
     app = await withHome(contribute(project({ openSettings: () => void opened++ })));
@@ -404,6 +437,22 @@ describe('the Home view', () => {
     expect(app.shell.workspace.activeApplet).toBe('sites');
   });
 
+  it('truncates a long state to its row, the whole sentence in its tooltip', async () => {
+    const long = 'Add a GitHub account in Settings to see what waits for you';
+    app = await withHome(
+      contribute(
+        project(),
+        tool('database', { state: () => ({ text: long }) }),
+        tool('sites', { state: () => ({ text: long, tone: 'needsYou' }) }),
+      ),
+    );
+    for (const id of ['home.tool.database.state', 'home.tool.sites.state']) {
+      const state = byTestId(id);
+      expect(state?.getAttribute('title')).toBe(long);
+      expect(state?.querySelector('span.truncate')?.textContent).toBe(long);
+    }
+  });
+
   it('shows one notice, a failure before what needs you; its button runs, then shows the applet', async () => {
     const ran: string[] = [];
     const failed = ref(true);
@@ -445,6 +494,37 @@ describe('the Home view', () => {
     await settle();
     expect(byTestId('home.notice')?.getAttribute('data-tone')).toBe('needsYou');
     expect(byTestId('home.notice')?.textContent).toContain('A change waits for review.');
+  });
+
+  it("says first when the Project's file can't be read; its button opens the Project", async () => {
+    let opened = 0;
+    const base = project().current();
+    app = await withHome(
+      contribute(
+        project({
+          current: () => (base ? { ...base, fileError: true } : null),
+          openSettings: () => void opened++,
+        }),
+        tool('sites', {
+          notice: () => ({
+            tone: 'failed',
+            text: 'shop stopped unexpectedly.',
+            action: { label: 'test.see', run: () => undefined },
+          }),
+        }),
+      ),
+    );
+    const notice = await waitFor('home.fileError');
+    expect(notice.getAttribute('data-tone')).toBe('failed');
+    expect(notice.textContent).toContain(
+      'The project file can’t be read, so this Project keeps its last good environments.',
+    );
+    // At most one notice: the applet's waits until the file reads again.
+    expect(byTestId('home.notice')).toBeNull();
+    expect(byTestId('home.fileError.open')?.textContent?.trim()).toBe('Show the error');
+    byTestId('home.fileError.open')?.click();
+    expect(opened).toBe(1);
+    expect(app.shell.workspace.home).toBe(true);
   });
 
   it("shows the Project's recent work after the tools", async () => {

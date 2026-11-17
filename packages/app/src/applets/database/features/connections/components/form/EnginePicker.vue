@@ -19,8 +19,12 @@ const { t } = useI18n();
 const COMMON: readonly string[] = ['postgres', 'mysql', 'mariadb', 'sqlite'];
 const more = shallowRef(false);
 const showAll = computed(() => more.value || (store.draft !== null && !COMMON.includes(store.draft.engine)));
+const common = computed(() => store.drivers.filter((driver) => COMMON.includes(driver.engine)));
+// "+N more" appends the rest after the common four, which stay where they were.
 const shown = computed(() =>
-  showAll.value ? store.drivers : store.drivers.filter((driver) => COMMON.includes(driver.engine)),
+  showAll.value
+    ? [...common.value, ...store.drivers.filter((driver) => !COMMON.includes(driver.engine))]
+    : common.value,
 );
 
 /** Engines shipped as a preview, with their note: Amazon Redshift until WP 5.6 PR 7 checks it against a cluster. */

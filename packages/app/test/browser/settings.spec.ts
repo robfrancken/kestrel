@@ -74,6 +74,19 @@ test('at 1280 px every section label in the nav shows in full', async ({ page })
   expect(cut).toEqual([]);
 });
 
+// The second UI hunt, finding 3: at the smallest window, Export and Import fit their buttons.
+test('at 800 × 500 the Export and Import buttons hold their words', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 500 });
+  await openApp(page, app);
+  await openSettings(page);
+  for (const id of ['settings.export', 'settings.import']) {
+    const button = page.getByTestId(id);
+    await expect(button).toBeVisible();
+    expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+  await expect(page.getByTestId('settings.import')).toHaveText('Import settings…');
+});
+
 test('rebinds a command and the palette shows it; the new shortcut runs it', async ({ page }, testInfo) => {
   await openApp(page, app);
   await openSettings(page);

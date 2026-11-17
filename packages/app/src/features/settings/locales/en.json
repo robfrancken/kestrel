@@ -426,7 +426,7 @@
       "done": "Settings exported"
     },
     "import": {
-      "button": "Import settings from a file…",
+      "button": "Import settings…",
       "hint": "You’ll see every value it changes, safety settings included, before anything is applied.",
       "done": "Settings imported",
       "doneCount": "{count} settings changed",
@@ -511,7 +511,51 @@
         "envContrast": "{key} on {against} has a contrast of {ratio}:1; badge text needs {required}:1.",
         "envHue": "{key} must stay red, so production stays unmistakable.",
         "replaced": "It was replaced by the base theme’s colour.",
-        "envWash": "{key} is too opaque to be a faint wash; it may be at most 18% opaque."
+        "envWash": "{key} is too opaque to be a faint wash; it may be at most 18% opaque.",
+        "pair": "{key} on {against}"
+      },
+      "part": {
+        "tokens": {
+          "foreground": "body text",
+          "background": "the background",
+          "muted-foreground": "secondary text",
+          "muted": "muted surfaces",
+          "primary-foreground": "button text",
+          "primary": "primary buttons",
+          "popover-foreground": "menu text",
+          "popover": "menus",
+          "sidebar-foreground": "sidebar text",
+          "sidebar": "the sidebar",
+          "card": "cards",
+          "text-3": "faint text",
+          "accent-strong": "accent text",
+          "accent-soft": "accent tiles",
+          "accent": "highlighted rows",
+          "success": "success text",
+          "success-soft": "success badges",
+          "warning": "warning text",
+          "warning-soft": "warning badges",
+          "danger": "error text",
+          "danger-soft": "error badges",
+          "neutral": "neutral badge text",
+          "neutral-soft": "soft surfaces",
+          "destructive": "delete-action text",
+          "selection-bar": "the selection bar",
+          "border": "borders",
+          "input": "field borders",
+          "ring": "focus rings"
+        },
+        "grid": {
+          "selection": "selected grid cells",
+          "active-cell": "the active grid cell"
+        },
+        "env": {
+          "colour": "the {environment} colour",
+          "foreground": "{environment} badge text",
+          "soft": "the {environment} wash",
+          "text": "{environment} pill text",
+          "border": "the {environment} border"
+        }
       },
       "error": {
         "syntax": "The file isn’t valid JSON (line {line}).",

@@ -15,7 +15,7 @@ import ThemeProblems from './ThemeProblems.vue';
 
 // One theme as a card (theming design §3, §5; design-language D5): its mini window, drawn from the theme's own values
 // in the current shape, its name and the radio that picks it; a custom theme also has a badge, its problems and
-// Delete theme….
+// Delete theme…, which wrap onto two lines when they don't fit the card side by side (the hunt of 2026-11-17).
 const props = defineProps<{ option: ThemeOption }>();
 const emit = defineEmits<{ remove: [option: ThemeOption] }>();
 const i18n = useI18n();
@@ -37,7 +37,7 @@ const testid = (part: string) => `settings.themes.card.${props.option.id}.${part
         i18n.t('settings.themes.custom')
       }}</CommonBadge>
     </template>
-    <div v-if="custom" class="flex items-center justify-between gap-1">
+    <div v-if="custom" class="flex flex-wrap items-center justify-between gap-1">
       <CommonPopover v-if="option.problems.length > 0">
         <CommonPopoverTrigger as-child>
           <CommonButton

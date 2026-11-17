@@ -21,7 +21,7 @@
       "missing": "Folder missing",
       "find": "Find a Project",
       "fileError": "File error",
-      "noneHint": "loose things",
+      "notInProject": "Not in a Project",
       "projects": "Projects",
       "environments": "Environments",
       "projectLabel": "Project: {name}",

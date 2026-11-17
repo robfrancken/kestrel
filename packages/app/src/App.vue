@@ -51,8 +51,10 @@ const showWorkspace = computed(
 
 <template>
   <CommonConfigProvider :dir="dir">
+    <!-- The window's frame clips rather than hides what overflows it: a hidden overflow still scrolls when focus or
+       scrollIntoView reaches past it, which slid the title bar out of the window (the hunt of 2026-11-17). -->
     <div
-      class="bg-frame text-foreground relative flex h-screen flex-col overflow-hidden text-[length:var(--suite-ui-font-size,14px)]"
+      class="bg-frame text-foreground relative flex h-screen flex-col overflow-clip text-[length:var(--suite-ui-font-size,14px)]"
       data-testid="shell.root"
     >
       <TitleBar v-if="!gallery" />

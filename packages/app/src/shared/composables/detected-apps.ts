@@ -58,11 +58,22 @@ export function foundApps(apps: readonly DetectedApp[], locale: string): FoundAp
 }
 
 export function useDetectedApps(ctx: Pick<FeatureContext, 'commands'>): Readonly<ShallowRef<DetectedApp[]>> {
+  return useDetection(ctx).apps;
+}
+
+/** The apps, and whether the check is still running, so a view can hold their place until it answers. */
+export function useDetection(ctx: Pick<FeatureContext, 'commands'>): {
+  apps: Readonly<ShallowRef<DetectedApp[]>>;
+  pending: Readonly<ShallowRef<boolean>>;
+} {
   const apps = shallowRef<DetectedApp[]>([]);
+  const pending = shallowRef(ctx.commands.exists('importConnections.detect'));
   onMounted(async () => {
-    if (!ctx.commands.exists('importConnections.detect')) return;
+    pending.value = ctx.commands.exists('importConnections.detect');
+    if (!pending.value) return;
     const result = await ctx.commands.execute('importConnections.detect').catch(() => []);
     apps.value = Array.isArray(result) ? result.filter(isApp) : [];
+    pending.value = false;
   });
-  return apps;
+  return { apps, pending };
 }

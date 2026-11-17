@@ -306,6 +306,36 @@ describe('toolbar', () => {
     await click('tableBrowser.toolbar.refresh');
     await eventually(() => expect(controller.result.value?.resultId).not.toBe(before));
   });
+
+  it("a page that fails says to check the user's access and the filters, not to fix a statement", async () => {
+    app = await mountTable();
+    const controller = await openTable(app, sqliteRef('orders'));
+    const failed = {
+      code: 'QUERY_ERROR',
+      message: 'permission denied for table orders',
+      retryable: false,
+    } as const;
+    controller.error.value = failed;
+    await settle();
+    expect(text('shared.errorBlock')).toContain(
+      "Check that this connection's user may read the table, then refresh.",
+    );
+    expect(text('shared.errorBlock')).not.toContain('Fix the statement');
+    await controller.setFilters({
+      type: 'group',
+      id: 'root',
+      enabled: true,
+      op: 'and',
+      items: [{ type: 'condition', id: 'a', enabled: true, column: 'id', operator: 'lte', value: 20 }],
+    });
+    controller.error.value = failed;
+    await settle();
+    expect(text('shared.errorBlock')).toContain('Check the filters, and that');
+    // A hint from the core stays.
+    controller.error.value = { ...failed, hint: 'Quote the column name.' };
+    await settle();
+    expect(text('shared.errorBlock')).toContain('Quote the column name.');
+  });
 });
 
 describe('a million rows', () => {

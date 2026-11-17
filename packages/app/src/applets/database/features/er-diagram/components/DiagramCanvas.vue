@@ -60,7 +60,12 @@ const layout = computed(() => props.session.layout.value);
 const compact = computed(() => props.session.payload.value.compact);
 const focused = computed(() => props.session.focused.value);
 const view = shallowRef<View>({ x: 0, y: 0, k: 1 });
-const minimap = shallowRef(true);
+/**
+ * Whether the minimap shows: the user's choice, else shown unless the canvas is less than twice the minimap's 180 × 120
+ * either way, where it would cover too much of the diagram.
+ */
+const minimapChoice = shallowRef<boolean | null>(null);
+const minimap = computed(() => minimapChoice.value ?? (width.value >= 360 && height.value >= 240));
 const hovered = shallowRef<string | null>(null);
 const message = shallowRef('');
 /** The table being dragged and where it is, until it's dropped. */
@@ -484,6 +489,7 @@ async function copyName(): Promise<void> {
         />
       </g>
     </svg>
+    <!-- The minimap, its toggle and the zoom controls the tab passes in, in the canvas's corner. -->
     <div class="absolute right-2 bottom-2 flex flex-col items-end gap-1">
       <DiagramMinimap
         v-if="minimap && layout"
@@ -499,10 +505,11 @@ async function copyName(): Promise<void> {
         :title="t(minimap ? 'erDiagram.minimap.hide' : 'erDiagram.minimap.show')"
         :aria-pressed="minimap"
         data-testid="erDiagram.minimap.toggle"
-        @click="minimap = !minimap"
+        @click="minimapChoice = !minimap"
       >
         <MapIcon class="size-3.5" />
       </CommonButton>
+      <slot name="controls" />
     </div>
     <CommonDropdownMenu :open="menu !== null" @update:open="(open: boolean) => !open && (menu = null)">
       <CommonDropdownMenuTrigger as-child>

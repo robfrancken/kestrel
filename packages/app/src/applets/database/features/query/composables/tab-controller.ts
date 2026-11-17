@@ -151,6 +151,8 @@ export interface QueryTab {
    * editor's AI marks (WP 5.17), so its runs still go with origin `ai`, and the next editor restores them.
    */
   attachEditor(api: SqlEditorApi | null): void;
+  /** Focuses the editor: now when it has mounted, else as soon as it mounts (a new tab is for typing SQL). */
+  focusEditor(): void;
   /** The AI marks kept while the editor is unmounted, for the next one to restore on mount; null when none. */
   aiMarks(): AiMarksSnapshot | null;
   /** Whether [from, to) holds AI text: the editor's marks, or the kept ones while it is unmounted. */
@@ -185,6 +187,7 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
   const editor = shallowRef<SqlEditorApi | null>(null);
   /** The editor's AI marks while it is unmounted (WP 5.17). */
   let keptMarks: AiMarksSnapshot | null = null;
+  let focusOnAttach = false;
   const aiTextIn = (from: number, to: number): boolean =>
     editor.value ? editor.value.aiTextIn(from, to) : keptAiTextIn(keptMarks, text.value, from, to);
   const loaded = shallowRef(false);
@@ -424,6 +427,14 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
       editor.value = api;
       // The editor creates its view when it mounts; restore once it has.
       if (api) void nextTick(applyRestore);
+      if (api && focusOnAttach) {
+        focusOnAttach = false;
+        setTimeout(() => api.focus(), 0);
+      }
+    },
+    focusEditor() {
+      if (editor.value) setTimeout(() => editor.value?.focus(), 0);
+      else focusOnAttach = true;
     },
     aiMarks: () => keptMarks,
     aiTextIn,

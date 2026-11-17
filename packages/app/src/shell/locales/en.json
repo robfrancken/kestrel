@@ -179,7 +179,7 @@
         "TOOL_FAILED": "Read the tool's output above, fix what it reports, then try again.",
         "IO_ERROR": "Check that the file or folder exists and that you may read and write it, then try again.",
         "PROJECT_FOLDER_MISSING": "The folder was moved or deleted. Put it back, or open the Project from its new place.",
-        "PROJECT_FOLDER_TAKEN": "Another Project already uses this folder. Open that project, or choose another folder.",
+        "PROJECT_FOLDER_TAKEN": "Another Project already uses this folder. Open that Project, or choose another folder.",
         "PROJECT_FILE_INVALID": "Fix the project file named above, then open the folder again.",
         "SERVER_IN_USE": "Unlink it from the Projects and connections that use it, then try again.",
         "THEME_EXISTS": "A theme with this id is installed already. Remove that theme, or change the new theme's id.",
@@ -296,6 +296,8 @@
       "environments": "{count} environment | {count} environments",
       "workingHere": "Working here",
       "jumpBackIn": "Jump back in",
+      "fileError": "The project file can’t be read, so this Project keeps its last good environments.",
+      "fileErrorOpen": "Show the error",
       "age": {
         "now": "Just now",
         "yesterday": "Yesterday",

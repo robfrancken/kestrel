@@ -86,6 +86,16 @@ const enumColumns = computed(() =>
 
 const pending = computed(() => edits.pending.value);
 const hasStructure = computed(() => shell.commands.exists('structure.open'));
+// A page that fails says what to check on a table, not the query editor's "Fix the statement": no statement here is the
+// user's. A hint from the core stays.
+const pageError = computed(() => {
+  const error = controller.error.value;
+  if (error?.code !== 'QUERY_ERROR' || error.hint) return error;
+  const hint = controller.payload.value.filters
+    ? 'tableBrowser.pageError.filtered'
+    : 'tableBrowser.pageError.hint';
+  return { ...error, hint: t(hint) };
+});
 // Workflow #4, beside Review: the staged change through the Project's Laravel app.
 const fix = computed(() =>
   pending.value > 0
@@ -246,7 +256,7 @@ onBeforeUnmount(() => {
         @keydown="editing.onKeydown"
         @focusout="onGridFocusOut"
       >
-        <ErrorBlock v-if="controller.error.value" :error="controller.error.value" class="m-2" />
+        <ErrorBlock v-if="pageError" :error="pageError" class="m-2" />
         <DataGrid
           v-else-if="source"
           :source="source"
@@ -315,7 +325,8 @@ onBeforeUnmount(() => {
         }}</span>
       </CommonActionPill>
     </div>
-    <div class="flex items-center justify-between gap-2 px-8 py-2">
+    <!-- Where the status line and the pager don't fit side by side, the pager goes under it. -->
+    <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-8 py-2">
       <StatusLine :controller="controller" />
       <CommonBadge
         v-if="notEditable === 'readOnly'"
@@ -326,7 +337,7 @@ onBeforeUnmount(() => {
         <Lock class="size-3" />
         {{ t('tableBrowser.banner.readOnlyBadge') }}
       </CommonBadge>
-      <TablePager :controller="controller" />
+      <TablePager :controller="controller" class="ml-auto" />
     </div>
     <ReviewDialog
       :open="review.open.value"

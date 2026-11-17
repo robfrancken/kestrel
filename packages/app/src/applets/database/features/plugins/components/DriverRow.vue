@@ -42,8 +42,9 @@ const notInstallable = computed(() => {
 <template>
   <li class="flex min-w-0" :data-testid="base">
     <CommonCard class="min-w-0 flex-1 gap-2 p-4">
+      <!-- The text keeps room for a line of its own; where the badge and Update don't fit beside it, they go under it. -->
       <div class="flex flex-wrap items-start justify-between gap-3">
-        <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div class="flex min-w-0 flex-[1_1_14rem] flex-col gap-0.5">
           <span class="flex flex-wrap items-center gap-2">
             <span class="text-text font-semibold" translate="no" :data-testid="`${base}.name`">{{
               row.name
