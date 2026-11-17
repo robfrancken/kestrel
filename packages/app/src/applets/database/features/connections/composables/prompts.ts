@@ -57,7 +57,12 @@ export async function answerPrompt(
 ): Promise<void> {
   const store = usePromptsStore();
   const request = store.queue.find((q) => q.promptId === promptId);
-  if (request?.kind === 'hostKey' && request.connectionId !== null && response.kind === 'hostKey' && response.decision === 'reject')
+  if (
+    request?.kind === 'hostKey' &&
+    request.connectionId !== null &&
+    response.kind === 'hostKey' &&
+    response.decision === 'reject'
+  )
     store.rejectHostKey(request.connectionId);
   store.remove(promptId);
   try {

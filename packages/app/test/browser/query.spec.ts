@@ -283,7 +283,9 @@ test('the editor and results panes draw no ring their panels would clip', async 
   expect(errors).toEqual([]);
 });
 
-test('a new query tab takes the focus in its editor, from the sidebar button and from ⌘T', async ({ page }) => {
+test('a new query tab takes the focus in its editor, from the sidebar button and from ⌘T', async ({
+  page,
+}) => {
   const errors: string[] = [];
   await openTestApp(page, errors);
   await openConnection(page, IDS.localSqlite);

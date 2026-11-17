@@ -44,7 +44,9 @@ test('lists the five drivers, and installs csv-files 0.2.0 with its progress', a
   expect(errors).toEqual([]);
 });
 
-test("at 1280 px an installed driver's text keeps its width: the badge and Update go under it", async ({ page }) => {
+test("at 1280 px an installed driver's text keeps its width: the badge and Update go under it", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await openApp(page, app, { scenario: 'plugins' });
   await openDrivers(page);

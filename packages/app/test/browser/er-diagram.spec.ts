@@ -90,8 +90,12 @@ test('the zoom controls sit inside the canvas, under the minimap toggle; a small
     const controls = await page.getByTestId('erDiagram.controls').boundingBox();
     const toggle = await page.getByTestId('erDiagram.minimap.toggle').boundingBox();
     expect(controls?.x).toBeGreaterThanOrEqual(canvas?.x ?? 0);
-    expect((controls?.x ?? 0) + (controls?.width ?? 0)).toBeLessThanOrEqual((canvas?.x ?? 0) + (canvas?.width ?? 0));
-    expect((controls?.y ?? 0) + (controls?.height ?? 0)).toBeLessThanOrEqual((canvas?.y ?? 0) + (canvas?.height ?? 0));
+    expect((controls?.x ?? 0) + (controls?.width ?? 0)).toBeLessThanOrEqual(
+      (canvas?.x ?? 0) + (canvas?.width ?? 0),
+    );
+    expect((controls?.y ?? 0) + (controls?.height ?? 0)).toBeLessThanOrEqual(
+      (canvas?.y ?? 0) + (canvas?.height ?? 0),
+    );
     expect((toggle?.y ?? 0) + (toggle?.height ?? 0)).toBeLessThanOrEqual(controls?.y ?? 0);
   };
   await page.setViewportSize({ width: 1280, height: 800 });

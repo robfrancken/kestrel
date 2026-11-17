@@ -46,7 +46,9 @@ function render(
   const tab = {
     run: shallowRef(run),
     pinned: shallowRef(
-      options.pinned === false ? [] : [{ info: { resultId: 'r1' }, pinned: true, title: 'SELECT … customers' }],
+      options.pinned === false
+        ? []
+        : [{ info: { resultId: 'r1' }, pinned: true, title: 'SELECT … customers' }],
     ),
     plan: shallowRef(
       options.plan ? { status: 'running', sql: 'SELECT 1', sqlOffset: 0, analyze: false } : null,
@@ -174,7 +176,9 @@ describe('results area', () => {
   });
 
   it('shows no tab strip while Messages is the only sub-tab, as before a run or after one with no rows', () => {
-    const before = render({ results: [], messages: [], finished: false, startedAt: 0 }, catalog, { pinned: false });
+    const before = render({ results: [], messages: [], finished: false, startedAt: 0 }, catalog, {
+      pinned: false,
+    });
     expect(before.find('[role="tablist"]').exists()).toBe(false);
     expect(before.find('[role="tabpanel"]').exists()).toBe(false);
     wrapper?.unmount();

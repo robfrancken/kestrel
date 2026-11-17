@@ -91,7 +91,9 @@ const hasStructure = computed(() => shell.commands.exists('structure.open'));
 const pageError = computed(() => {
   const error = controller.error.value;
   if (error?.code !== 'QUERY_ERROR' || error.hint) return error;
-  const hint = controller.payload.value.filters ? 'tableBrowser.pageError.filtered' : 'tableBrowser.pageError.hint';
+  const hint = controller.payload.value.filters
+    ? 'tableBrowser.pageError.filtered'
+    : 'tableBrowser.pageError.hint';
   return { ...error, hint: t(hint) };
 });
 // Workflow #4, beside Review: the staged change through the Project's Laravel app.

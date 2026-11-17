@@ -46,7 +46,9 @@ const active = computed(() => props.tab.flow.active.value);
 const activeEntry = computed(() => entries.value.find((e) => e.info.resultId === active.value) ?? null);
 const activeView = computed(() => openViews.value.find((v) => resultViewTab(v.id) === active.value) ?? null);
 /** Messages is all there is to show: no tab strip, since a lone segment reads as a stray button. */
-const onlyMessages = computed(() => entries.value.length === 0 && openViews.value.length === 0 && !plan.value);
+const onlyMessages = computed(
+  () => entries.value.length === 0 && openViews.value.length === 0 && !plan.value,
+);
 const running = computed(() => props.tab.running.value && run.value !== null && !run.value.finished);
 
 /** The streaming result's live count (the grid's row source follows query.resultProgress, ≤ 10 a second). */

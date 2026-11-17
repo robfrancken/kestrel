@@ -178,7 +178,9 @@ test('a 5,000-step plan stays virtualised while it scrolls', async ({ page }) =>
   expect(errors).toEqual([]);
 });
 
-test("at 800 × 500 the query tab's header is compact, and the plan gets room under the editor", async ({ page }) => {
+test("at 800 × 500 the query tab's header is compact, and the plan gets room under the editor", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 800, height: 500 });
   await openApp(page, app, { scenario: 'bigPlan' });
   await openSqlite(page);
