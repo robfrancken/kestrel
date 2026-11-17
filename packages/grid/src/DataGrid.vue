@@ -949,6 +949,7 @@ const onFollowFk = (event: { row: number; column: string }) => emit('follow-fk',
         tabindex="0"
         aria-multiselectable="true"
         :aria-label="labels.gridName"
+        :aria-description="labels.gridDescription"
         :aria-rowcount="totalRows + 1"
         :aria-colcount="displayColumns.length"
         :aria-activedescendant="activeDescendant"
@@ -1134,10 +1135,16 @@ const onFollowFk = (event: { row: number; column: string }) => emit('follow-fk',
 }
 
 /* Focused before any cell is active, the grid itself shows the focus ring; once a cell is active, that cell's
-   ring is the indicator (WP 3.6, A11Y-12). */
-.grid-viewport:focus-visible:not([aria-activedescendant]) {
-  outline: 2px solid var(--grid-active-cell);
-  outline-offset: -2px;
+   ring is the indicator (WP 3.6, A11Y-12). The ring is drawn over the grid by its root, not inside the scrolling
+   viewport, where the sticky header and row numbers painted over its top and left edges (the keyboard hunt of
+   2026-11-18). */
+.grid-root:has(.grid-viewport:focus-visible:not([aria-activedescendant]))::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border: 2px solid var(--grid-active-cell);
+  pointer-events: none;
 }
 
 .grid-canvas {

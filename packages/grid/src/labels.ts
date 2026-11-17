@@ -24,6 +24,8 @@ export interface GridLabels {
   selectColumn: string;
   /** The grid's accessible name. */
   gridName: string;
+  /** Its description: Tab moves between cells, and Escape lets Tab reach the column headers. */
+  gridDescription: string;
   /** Sort announcements: `{columns}` is replaced by the sorted columns joined with `sortThen`. */
   sortedBy: string;
   sortThen: string;
@@ -72,6 +74,7 @@ export const DEFAULT_LABELS: GridLabels = {
   copySqlInsert: 'SQL INSERT',
   selectColumn: 'Select column',
   gridName: 'Data grid',
+  gridDescription: 'Tab moves between cells. Press Escape, then Tab, to reach the column headers.',
   sortedBy: 'Sorted by {columns}',
   sortThen: ', then ',
   sortRemoved: 'Sort removed',
