@@ -160,6 +160,30 @@ describe('the workbench with nothing open', () => {
     expect((await waitFor('code.welcome')).textContent).toContain('It runs as plain PHP until you choose');
   });
 
+  // UI bug hunt 2, findings 10 and 11: the empty state says a scratchpad is PHP, and a Project with only shared
+  // scratchpads offers them rather than say there are none.
+  it('offers the shared scratchpads when you have none of your own, and says PHP only when there are none', async () => {
+    app = await ready();
+    const store = useScratchpadsStore();
+    for (const pad of [...store.listed]) await store.remove(pad.id);
+    await settle();
+    const welcome = await waitFor('code.welcome');
+    expect(welcome.textContent).not.toContain('No scratchpads yet');
+    expect(byTestId('code.welcome.shared')?.textContent).toContain('Shared in the project folder');
+    await click('code.welcome.shared.top-customers.php');
+    await until(() => useWorkbenchTabsStore().active?.title === 'top-customers.php');
+    app.unmount();
+
+    app = await ready({ project: null });
+    const none = useScratchpadsStore();
+    for (const pad of [...none.listed]) await none.remove(pad.id);
+    await settle();
+    const empty = (await waitFor('code.welcome')).textContent ?? '';
+    expect(empty).toContain('No scratchpads yet');
+    expect(empty).toContain('A scratchpad is PHP you write and run here. It runs as plain PHP until you choose');
+    expect(empty).not.toContain('SQL');
+  });
+
   it('keeps its open tabs across a reload', async () => {
     const storage = memoryStorage();
     app = await ready({ storage });
