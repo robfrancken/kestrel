@@ -1,7 +1,7 @@
 import { brand } from '@suite/brand';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { TestApp } from '#app/shell/__tests__/harness';
+import { CONNECTION_IDS, openConnection, type TestApp } from '#app/shell/__tests__/harness';
 import {
   byTestId,
   key,
@@ -104,6 +104,35 @@ describe('settings view', () => {
     expect(byTestId('settings.view')).toBeNull();
     expect(app.shell.workspace.page).toBeNull();
     expect(app.shell.context.view.focus).toBe('other');
+  });
+
+  // UI hunt 3 (#12): opened with Mod+, the page puts the focus in its search, and Escape gives the focus back to the
+  // element it had in the applet behind it.
+  it('focuses its search when opened with Mod+, and gives the focus back on Escape', async () => {
+    app = await mountSettingsApp();
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    app.shell.workspace.home = false;
+    const id = app.shell.tabs.open({
+      type: 'fixture.note',
+      title: 'n',
+      connectionId: CONNECTION_IDS.localSqlite,
+      pinned: false,
+      payload: { text: 'n' },
+    });
+    await settle();
+    const tab = byTestId(`shell.tab.${id}`);
+    tab?.focus();
+    expect(document.activeElement).toBe(tab);
+
+    key(',', { code: 'Comma', ctrlKey: true });
+    await waitFor('settings.view');
+    await settle();
+    expect(document.activeElement).toBe(byTestId('settings.search'));
+
+    key('Escape', { code: 'Escape' });
+    await settle(50);
+    expect(app.shell.workspace.page).toBeNull();
+    expect(document.activeElement).toBe(tab);
   });
 
   it('opens at the page it is given, and switches page from the index', async () => {

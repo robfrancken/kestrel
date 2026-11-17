@@ -65,9 +65,11 @@ const showWorkspace = computed(
         <!-- The main landmark, the white content panel right of the sidebar (UI design pass, UI-1); a workspace gets
            the applet's title as its level-one heading, as the welcome view, Home and a page have one of their own (WP
            3.6, A11Y-9, A11Y-10). Home or a page covers the applet, which stays mounted and laid out behind it, hidden
-           and inert, so nothing it holds is lost and its panels keep their sizes (home design §2). -->
+           and inert, so nothing it holds is lost and its panels keep their sizes (home design §2). A screen switch by
+           keyboard focuses it when the new screen has no element of its own to go back to (UI hunt 3, #12). -->
         <main
-          class="bg-surface-2 border-line-faint relative me-2 mb-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[calc(var(--suite-radius-panel)+4px)] border"
+          class="bg-surface-2 border-line-faint relative me-2 mb-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[calc(var(--suite-radius-panel)+4px)] border outline-none"
+          tabindex="-1"
           :aria-label="mainLabel"
           :data-testid="`shell.applet.${shell.workspace.activeApplet}`"
         >

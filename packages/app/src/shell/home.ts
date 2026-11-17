@@ -63,26 +63,69 @@ export function leaveHomeOnActivation(workspace: Workspace): () => void {
   );
 }
 
+/** Where keyboard focus goes as the screen changes between the applet, Home and a page (UI hunt 3, #12). */
+export interface ScreenFocus {
+  /**
+   * Runs a switch made from the keyboard, then focuses the screen it shows: the element it last had, while that is
+   * still on screen, else the main landmark, so the next Tab starts in its content rather than at the top of the
+   * sidebar. Does nothing more when the screen stays the same.
+   */
+  switchTo(change: () => void): Promise<void>;
+  stop(): void;
+}
+
 /**
- * Gives the applet back the focus it had when Home or a page covered it (its view turns inert, so the browser drops the
- * focus), unless something else took the focus meanwhile. Returns the function that stops.
+ * Remembers each screen's focused element as the screen changes. Uncovering the applet (Home or a page closes) gives
+ * it back the focus it had, unless something else took the focus meanwhile: its view turns inert while covered, so
+ * the browser drops the focus. The check runs after the render, once a page that held the focus has gone.
  */
-export function keepFocusAcrossHome(workspace: Workspace, doc: Document): () => void {
-  let kept: HTMLElement | null = null;
-  return watch(
+export function keepFocusAcrossScreens(workspace: Workspace, doc: Document): ScreenFocus {
+  const screen = (): string =>
+    workspace.page
+      ? `page:${workspace.page.id}`
+      : workspace.home
+        ? 'home'
+        : `applet:${workspace.activeApplet}`;
+  const last = new Map<string, HTMLElement>();
+  const main = (): HTMLElement | null => doc.querySelector('main');
+  const onScreen = (element: HTMLElement | undefined): element is HTMLElement =>
+    element !== undefined &&
+    element.isConnected &&
+    element.closest('[inert]') === null &&
+    (main()?.contains(element) ?? false);
+  const stopRemembering = watch(
+    screen,
+    (_now, before) => {
+      const focused = doc.activeElement;
+      if (focused instanceof HTMLElement && focused !== doc.body && main()?.contains(focused))
+        last.set(before, focused);
+    },
+    { flush: 'pre' },
+  );
+  const stopRestoring = watch(
     () => workspace.covered,
     (covered) => {
-      if (covered) {
-        kept =
-          doc.activeElement instanceof HTMLElement && doc.activeElement !== doc.body
-            ? doc.activeElement
-            : null;
-        return;
-      }
-      const target = kept;
-      kept = null;
-      if (target?.isConnected && (doc.activeElement === null || doc.activeElement === doc.body))
-        void nextTick(() => target.focus({ preventScroll: true }));
+      const target = last.get(screen());
+      // Nothing has the focus: the body, or the main landmark a keyboard switch to Home focused.
+      const free =
+        doc.activeElement === null || doc.activeElement === doc.body || doc.activeElement === main();
+      if (!covered && onScreen(target) && free) target.focus({ preventScroll: true });
     },
+    { flush: 'post' },
   );
+  return {
+    async switchTo(change) {
+      const before = screen();
+      change();
+      if (screen() === before) return;
+      await nextTick();
+      const target = last.get(screen());
+      if (onScreen(target)) target.focus({ preventScroll: true });
+      else main()?.focus({ preventScroll: true });
+    },
+    stop() {
+      stopRemembering();
+      stopRestoring();
+    },
+  };
 }

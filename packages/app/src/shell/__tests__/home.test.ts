@@ -682,9 +682,9 @@ describe('on Home, the applet behind it', () => {
     button.focus();
     await app.shell.commands.execute('shell.home');
     await settle();
-    // Chromium blurs an element that turns inert; happy-dom doesn't.
-    button.blur();
-    expect(document.activeElement).toBe(document.body);
+    // UI hunt 3 (#12): going Home by its command focuses the main landmark (Chromium also blurs the button that turned
+    // inert; happy-dom doesn't).
+    expect(document.activeElement).toBe(document.querySelector('main'));
     await app.shell.commands.execute('app.switchApplet', { appletId: 'database' });
     await settle();
     expect(document.activeElement).toBe(button);

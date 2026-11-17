@@ -2,7 +2,7 @@
 import { appletDescriptor, type BrandAppletId } from '@suite/brand';
 import { CommonInput } from '@suite/ui-kit';
 import { useEventListener } from '@vueuse/core';
-import { computed, nextTick, onBeforeUnmount, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { brandAppletName } from '#app/shared/applet-name';
@@ -26,6 +26,9 @@ const text = useSettingText();
 const i18n = useI18n();
 const { t } = i18n;
 const content = useTemplateRef<HTMLElement>('content');
+// UI hunt 3 (#12): the page opens with the focus in its search, so typing finds a setting at once (⌘, among others).
+const search = useTemplateRef<{ $el: HTMLElement }>('search');
+onMounted(() => search.value?.$el.focus());
 
 // A section behind a hidden setting shows only while that setting is on.
 const sections = computed(() =>
@@ -124,6 +127,7 @@ function jump(id: string): void {
     <aside class="border-line-faint flex w-64 shrink-0 flex-col gap-4 overflow-y-auto border-r px-4 py-7">
       <h1 class="text-text px-2.5 text-xl font-semibold tracking-tight">{{ t('settings.title') }}</h1>
       <CommonInput
+        ref="search"
         v-model="ui.query.value"
         type="search"
         :placeholder="t('settings.search.placeholder')"

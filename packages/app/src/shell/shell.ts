@@ -24,7 +24,7 @@ import { createCustomThemes } from '../services/custom-themes';
 import { accentSource, applyAccent, applyTheme, builtinResolver, chainResolvers } from '../services/theme';
 import { createToasts } from '../services/toasts';
 import { appFeature } from './app-feature';
-import { createHome, keepFocusAcrossHome, leaveHomeOnActivation, type Home } from './home';
+import { createHome, keepFocusAcrossScreens, leaveHomeOnActivation, type Home } from './home';
 import { createSearch, type Search } from './search';
 import { createPageService } from './pages';
 import { autosaveWorkspace, loadWorkspace } from './persistence';
@@ -126,6 +126,7 @@ export function createShell(options: ShellOptions): Shell {
     workspace.reveal();
     workspace.setActiveApplet(appletId);
   };
+  const screenFocus = keepFocusAcrossScreens(workspace, document);
   const home = createHome();
   const search = createSearch();
 
@@ -152,6 +153,7 @@ export function createShell(options: ShellOptions): Shell {
           workspace.page = null;
           workspace.home = true;
         },
+        switchByKey: (change) => void screenFocus.switchTo(change),
         openExternal: (url) => platform.openExternal(url),
         // Called only once the shell is built, when a command runs.
         execute: (id, args) => commands.execute(id, args),
@@ -192,7 +194,7 @@ export function createShell(options: ShellOptions): Shell {
       layoutPanels.toggleLocation(location);
     },
   };
-  const pages = createPageService(workspace, registry);
+  const pages = createPageService(workspace, registry, screenFocus);
   const context = createContextKeys(platform.platform, (id) => registry.commands.has(id));
   // A hand-off for another Project's thing switches the window there first (UI-19), through the projects feature.
   const commands = createCommands(registry, context.view, switchApplet, {
@@ -326,7 +328,7 @@ export function createShell(options: ShellOptions): Shell {
     );
     // The app opens on Home (home design H4), unless the window was opened for a connection.
     workspace.home = (options.connectionId ?? null) === null;
-    disposers.push(leaveHomeOnActivation(workspace), keepFocusAcrossHome(workspace, document));
+    disposers.push(leaveHomeOnActivation(workspace), () => screenFocus.stop());
     disposers.push(autosaveWorkspace(core.client, workspace));
     disposers.push(core.onReconnected(() => void refreshFromCore().catch(() => undefined)));
     disposers.push(platform.onCoreRestart(() => core.reconnect()));
