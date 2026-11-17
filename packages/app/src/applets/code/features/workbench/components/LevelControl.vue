@@ -19,7 +19,8 @@ import type { TargetChoice } from '../stores/targets';
 // The safety level of a run (query-lens design §5.1, §8 "Toolbar"; UI design pass v2, board "ComRun"): "Changes to
 // data" as CommonSegmented, Kept (Write), Rolled back (Dry run) and Blocked (Read-only), with one help popover saying
 // what the database does at each level and what it doesn't cover. A choice holds for the target it was made for. Only
-// the levels on offer are segments: plain PHP offers only Write, and says why. Write in a protected environment wears
+// the levels on offer are segments. One level on offer (plain PHP offers only Write) is no choice: a plain line, with
+// its reason beside it. Write in a protected environment wears
 // its environment's tone. It is a radio group, so the arrow keys move the choice. In a narrow pane (container queries
 // on the workbench) the label is for screen readers only.
 const props = defineProps<{
@@ -53,17 +54,21 @@ const options = computed(() =>
     return { value, label: t(`code.level.short.${value}`), ...(tone ? { tone } : {}) };
   }),
 );
+/** The one level on offer, when there is only one. */
+const only = computed(() => (options.value.length === 1 ? options.value[0] : undefined));
 </script>
 
 <template>
-  <div class="flex shrink-0 items-center gap-2.5">
+  <div class="flex items-center gap-2.5" :class="only ? 'min-w-0' : 'shrink-0'">
     <span
       :id="`${id}-label`"
-      class="text-text-3 text-[calc(var(--suite-ui-font-size)*12.5/14)] @max-xl:sr-only"
+      class="text-text-3 shrink-0 text-[calc(var(--suite-ui-font-size)*12.5/14)] @max-xl:sr-only"
       >{{ t('code.level.label') }}</span
     >
-    <span data-testid="code.level.group" :data-value="level">
+    <span class="shrink-0" data-testid="code.level.group" :data-value="level">
+      <span v-if="only" class="text-text text-sm font-medium" data-testid="code.level.only">{{ only.label }}</span>
       <CommonSegmented
+        v-else
         :model-value="level"
         :options="options"
         :aria-labelledby="`${id}-label`"
@@ -73,9 +78,13 @@ const options = computed(() =>
         @update:model-value="choose"
       />
     </span>
-    <span v-if="limited" :id="`${id}-limited`" class="sr-only" data-testid="code.level.plainPhp">{{
-      t('code.level.plainPhp')
-    }}</span>
+    <span
+      v-if="limited"
+      :id="`${id}-limited`"
+      :class="only ? 'text-text-3 min-w-0 text-xs @max-xl:sr-only' : 'sr-only'"
+      data-testid="code.level.plainPhp"
+      >{{ t('code.level.plainPhp') }}</span
+    >
     <CommonPopover>
       <CommonPopoverTrigger as-child>
         <CommonButton
