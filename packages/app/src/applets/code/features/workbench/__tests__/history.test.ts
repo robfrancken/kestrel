@@ -360,6 +360,44 @@ describe('Past runs', () => {
     await until(() => byTestId('code.pastRuns') === null && useWorkbenchTabsStore().activeRun !== null);
   });
 
+  // UI bug hunt, findings 5 and 12: no tab reads as selected while Past runs fills the pane, and the open tab leads back;
+  // a plain-PHP run is named as the Runs in pill names it, not by the core's label "local".
+  it('selects no tab, names a plain-PHP run Plain PHP, and the open tab leads back', async () => {
+    app = await mountCode({ project: null });
+    await openScratchpad(app, 'scratch');
+    await click('code.toolbar.run');
+    const tabId = useWorkbenchTabsStore().activeId ?? '';
+    await until(() => useRunsStore().current(tabId)?.finished != null);
+    await click('code.sidebar.runLog');
+    await waitFor('code.pastRuns');
+    expect(byTestId(`code.tab.${tabId}`)?.getAttribute('aria-selected')).toBe('false');
+    const places = (): string[] =>
+      [...document.querySelectorAll('[data-testid^="code.pastRuns.run."][data-testid$=".place"]')].map(
+        (chip) => chip.textContent?.trim() ?? '',
+      );
+    await until(() => places().length > 0);
+    expect(places()).toContain('Plain PHP');
+    expect(places()).not.toContain('local');
+
+    await click(`code.tab.${tabId}`);
+    await until(() => byTestId('code.pastRuns') === null);
+    expect(byTestId(`code.tab.${tabId}`)?.getAttribute('aria-selected')).toBe('true');
+  });
+
+  // UI bug hunt, finding 8: the title bar read only the applet's name while a scratchpad was open.
+  it('the title bar names the open scratchpad, then Past runs, and nothing once every tab is closed', async () => {
+    app = await mountCode();
+    await openScratchpad(app, 'users');
+    const crumbs = (): string => byTestId('shell.titlebar.breadcrumb')?.textContent ?? '';
+    await until(() => crumbs().includes('users'));
+    await click('code.sidebar.runLog');
+    await until(() => crumbs().includes('Past runs'));
+    expect(crumbs()).not.toContain('users');
+    await click(`code.tab.${useWorkbenchTabsStore().activeId ?? ''}.close`);
+    await waitFor('code.welcome');
+    await until(() => !crumbs().includes('users') && !crumbs().includes('Past runs'));
+  });
+
   it('has no timeline button without the shell timeline', async () => {
     app = await mountCode({ without: ['projects'] });
     await openScratchpad(app, 'users');

@@ -272,6 +272,15 @@ describe('the output tabs', () => {
     await click('code.exception.vendor.1');
     expect(byTestId('code.exception.frame.1')?.textContent).toContain('BoundMethod');
   });
+
+  // UI bug hunt, finding 9: before a run, the status line and the Result tab said the same sentence one above the other.
+  it('says before a run, once, how to see what the code returns', async () => {
+    app = await mountCode();
+    await openScratchpad(app, 'users');
+    const panel = await waitFor('code.output.panel');
+    expect(byTestId('code.result.none')?.textContent?.trim()).toBe('What the code returns shows here.');
+    expect(panel.textContent?.split('Run the scratchpad to see what it returns.')).toHaveLength(2);
+  });
 });
 
 describe('the status line', () => {

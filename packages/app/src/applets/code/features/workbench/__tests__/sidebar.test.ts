@@ -148,6 +148,18 @@ describe('the workbench with nothing open', () => {
     await until(() => useWorkbenchTabsStore().active?.title === 'orders');
   });
 
+  // UI bug hunt, design question 10: with a Project chosen, the text says where a scratchpad runs, not "plain PHP".
+  it('says a scratchpad runs in the Project environment once a Project is chosen, and as plain PHP without one', async () => {
+    app = await ready();
+    const text = (await waitFor('code.welcome')).textContent ?? '';
+    expect(text).toContain('It runs in the Project environment chosen in the sidebar');
+    expect(text).not.toContain('plain PHP');
+    app.unmount();
+
+    app = await ready({ project: null });
+    expect((await waitFor('code.welcome')).textContent).toContain('It runs as plain PHP until you choose');
+  });
+
   it('keeps its open tabs across a reload', async () => {
     const storage = memoryStorage();
     app = await ready({ storage });

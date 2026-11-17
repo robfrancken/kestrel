@@ -12,7 +12,7 @@ import { defineStore } from 'pinia';
 import { computed, ref, shallowRef } from 'vue';
 
 import { paneById, prune, restore, saved, single, tabOrder, type Layout, type Pane } from '../split/model';
-import type { OpenPage } from '../types';
+import type { AppletTabCrumb, OpenPage } from '../types';
 
 // The window's workspace (spec 01 §5.1, 02 §2.10, WP 0.4 items 9–11): the applet on screen and one part per
 // applet. The database applet's part holds the active connection, a tab set per connection that comes back when you switch to
@@ -110,6 +110,12 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const page = shallowRef<OpenPage | null>(null);
   /** Home or a page covers the applet: its view is hidden and inert, and its tabs aren't on screen. */
   const covered = computed(() => home.value || page.value !== null);
+  /** What each applet with tabs of its own shows, by applet id, for the title bar; null drops it. Not saved. */
+  const appletTabs = shallowRef<Readonly<Record<string, AppletTabCrumb>>>({});
+  function setAppletTab(appletId: string, crumb: AppletTabCrumb | null): void {
+    const rest = Object.fromEntries(Object.entries(appletTabs.value).filter(([id]) => id !== appletId));
+    appletTabs.value = crumb === null ? rest : { ...rest, [appletId]: crumb };
+  }
   /** Shows the applet: closes Home and the page. */
   function reveal(): void {
     home.value = false;
@@ -269,6 +275,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     home,
     page,
     covered,
+    appletTabs,
+    setAppletTab,
     reveal,
     narrow,
     layout,

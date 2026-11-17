@@ -140,6 +140,11 @@ function result(run: Run): { tone: 'success' | 'danger' | 'neutral' | 'info' | '
   return { tone: 'success', text: t('code.pastRuns.result.unchanged') };
 }
 const time = (iso: string): string => d(new Date(iso), { hour: '2-digit', minute: '2-digit' });
+// Where it ran: its environment, else the core's target label. A global scratchpad's run is labelled 'local'
+// (core targets.ts), which the Runs in pill calls plain PHP.
+const place = (run: Run): string =>
+  run.summary.environment?.name ??
+  (run.summary.target === 'local' ? t('code.target.pill.plain') : run.summary.target);
 
 function open(run: Run): void {
   void tabs.openRun(run.summary.runId, run.name);
@@ -240,8 +245,8 @@ function timeline(): void {
           >
             <template #title>{{ run.name }}</template>
             <template #meta>
-              <CommonChip translate="no">{{
-                run.summary.environment?.name ?? run.summary.target
+              <CommonChip translate="no" :data-testid="`code.pastRuns.run.${run.summary.runId}.place`">{{
+                place(run)
               }}</CommonChip>
               <span v-if="failed(run)" class="text-danger font-mono text-xs">{{
                 t(`code.status.outcome.${run.summary.outcome}`)
@@ -252,9 +257,11 @@ function timeline(): void {
             </template>
             <template #trailing>
               <CommonBadge :tone="result(run).tone">{{ result(run).text }}</CommonBadge>
-              <span class="text-text-3 w-12 text-right text-xs tabular-nums">{{
-                time(run.summary.startedAt)
-              }}</span>
+              <span
+                class="text-text-3 min-w-12 text-right text-xs whitespace-nowrap tabular-nums"
+                :data-testid="`code.pastRuns.run.${run.summary.runId}.time`"
+                >{{ time(run.summary.startedAt) }}</span
+              >
             </template>
           </CommonListRow>
         </li>
