@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { CommonConfigProvider, CommonSonner, useCommonLabels } from '@suite/ui-kit';
-import { computed, watchEffect } from 'vue';
+import { useMutationObserver } from '@vueuse/core';
+import { computed, ref, watchEffect } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import DevGallery from './dev/DevGallery.vue';
@@ -31,6 +32,11 @@ const dir = computed(() => directionOf(locale.value));
 watchEffect(() => {
   useCommonLabels().value = { close: t('shell.dialog.close') };
 });
+// Toasts follow the window's light or dark theme: vue-sonner paints its own light colours unless told, and the theme
+// is html's .dark class, which the theme service sets (the hunt of 2026-11-17).
+const html = document.documentElement;
+const dark = ref(html.classList.contains('dark'));
+useMutationObserver(html, () => (dark.value = html.classList.contains('dark')), { attributeFilter: ['class'] });
 const appletTitle = computed(() => {
   const applet = shell.registry.applets.find((a) => a.id === shell.workspace.activeApplet);
   return applet ? t(applet.title) : '';
@@ -51,8 +57,10 @@ const showWorkspace = computed(
 
 <template>
   <CommonConfigProvider :dir="dir">
+    <!-- The window's frame clips rather than hides what overflows it: a hidden overflow still scrolls when focus or
+       scrollIntoView reaches past it, which slid the title bar out of the window (the hunt of 2026-11-17). -->
     <div
-      class="bg-frame text-foreground relative flex h-screen flex-col overflow-hidden text-[length:var(--suite-ui-font-size,14px)]"
+      class="bg-frame text-foreground relative flex h-screen flex-col overflow-clip text-[length:var(--suite-ui-font-size,14px)]"
       data-testid="shell.root"
     >
       <TitleBar v-if="!gallery" />
@@ -99,7 +107,7 @@ const showWorkspace = computed(
         :key="index"
         :loader="overlay"
       />
-      <CommonSonner />
+      <CommonSonner :theme="dark ? 'dark' : 'light'" />
     </div>
   </CommonConfigProvider>
 </template>

@@ -24,6 +24,7 @@ export function registerHome(ctx: FeatureContext): () => void {
           tag,
           current: key === current.key,
         })),
+        fileError: project.fileState === 'invalid',
       };
     },
     openSettings: () => {

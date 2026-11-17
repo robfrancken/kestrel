@@ -296,6 +296,8 @@
       "environments": "{count} environment | {count} environments",
       "workingHere": "Working here",
       "jumpBackIn": "Jump back in",
+      "fileError": "The project file can’t be read, so this Project keeps its last good environments.",
+      "fileErrorOpen": "Show the error",
       "age": {
         "now": "Just now",
         "yesterday": "Yesterday",

@@ -435,10 +435,10 @@ export interface HomeProjectChoice {
 /** The Project Home is about (UI design pass §3, board Home), set by the projects feature. */
 export interface HomeProjectDefinition {
   /**
-   * Reactive. The window's Project: its name, its folder and its environments. null (no Project, or Projects off) shows
-   * the welcome instead (board FirstRun).
+   * Reactive. The window's Project: its name, its folder, its environments, and whether its project file doesn't read
+   * (Home then says so). null (no Project, or Projects off) shows the welcome instead (board FirstRun).
    */
-  current(): { name: string; folder: string; environments: HomeEnvironment[] } | null;
+  current(): { name: string; folder: string; environments: HomeEnvironment[]; fileError?: boolean } | null;
   /** The header's Project button: the Project's settings. */
   openSettings(): unknown;
   /**
