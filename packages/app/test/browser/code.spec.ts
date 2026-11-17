@@ -21,6 +21,7 @@ test.beforeAll(({ mockApp }) => {
 
 const SHOP = '0191f0a0-0000-7000-8000-00000000b001';
 const USERS = '0191f0a0-0000-7000-8000-00000000d001';
+const ORDERS = '0191f0a0-0000-7000-8000-00000000d002';
 const SCRATCH = '0191f0a0-0000-7000-8000-00000000d003';
 const LOCAL_SQLITE = '0191f0a0-0000-7000-8000-000000000004';
 const NEWER_RUN = 'code-run-seed-users-2';
@@ -217,6 +218,40 @@ test("at 800 × 500 a run's result keeps room under the status and tabs, and His
   const history = page.getByTestId('code.output.history');
   await history.scrollIntoViewIfNeeded();
   await expect(history).toBeInViewport();
+});
+
+// Keyboard hunt, item 7: a new scratchpad is for typing in, wherever it was made from.
+test('a new scratchpad takes the focus in its editor, from the empty state, the sidebar and the palette', async ({
+  page,
+}) => {
+  await openCode(page);
+  const editor = page.locator('[data-testid="code.editor"] .cm-content');
+  await page.getByTestId('shared.emptyState.action').focus();
+  await page.keyboard.press('Enter');
+  await expect(editor).toBeFocused();
+  await page.keyboard.type('$a = 1;');
+  await expect(editor).toContainText('$a = 1;');
+  await page.getByTestId('code.sidebar.new').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('tab', { name: /Scratchpad 2/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(editor).toBeFocused();
+  await runFromPalette(page, 'New scratchpad');
+  await expect(page.getByRole('tab', { name: /Scratchpad 3/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(editor).toBeFocused();
+});
+
+// Keyboard hunt, item 8: ⌘W leaves the focus on what takes the closed tab's place.
+test('⌘W moves the focus to the tab shown next, then to New scratchpad once none is left', async ({ page }) => {
+  await openCode(page);
+  await openScratchpad(page, USERS);
+  await openScratchpad(page, ORDERS);
+  await page.locator('[data-testid="code.editor"] .cm-content').click();
+  await page.keyboard.press('ControlOrMeta+W');
+  const users = page.getByRole('tab', { name: /^users/ });
+  await expect(users).toHaveAttribute('aria-selected', 'true');
+  await expect(users).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+W');
+  await expect(page.getByTestId('shared.emptyState.action')).toBeFocused();
 });
 
 test('the code applet passes axe with a run on screen', async ({ page }) => {

@@ -117,6 +117,8 @@ export const useWorkbenchTabsStore = defineStore('code.tabs', () => {
   const tabs = shallowRef<WorkbenchTab[]>([]);
   const runTabs = shallowRef<RunViewTab[]>([]);
   const activeId = shallowRef<string | null>(null);
+  /** A tab whose editor takes the focus once it shows (a new scratchpad is for typing in); cleared once taken. */
+  const editorFocus = shallowRef<string | null>(null);
   /** The shown scratchpad's tab; null while a run view (or nothing) is shown. */
   const active = computed(() => tabs.value.find((tab) => tab.id === activeId.value) ?? null);
   const activeRun = computed(() => runTabs.value.find((tab) => tab.id === activeId.value) ?? null);
@@ -276,6 +278,7 @@ export const useWorkbenchTabsStore = defineStore('code.tabs', () => {
     runTabs,
     strip,
     activeId,
+    editorFocus,
     active,
     activeRun,
     find,

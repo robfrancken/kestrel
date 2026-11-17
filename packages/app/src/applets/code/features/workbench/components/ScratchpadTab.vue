@@ -25,7 +25,7 @@ import { useTargetFacts } from '../composables/target-facts';
 import { useHistoryStore } from '../stores/history';
 import { storedRun, useRunsStore, type RunRecord } from '../stores/runs';
 import { refKey, useScratchpadsStore } from '../stores/scratchpads';
-import type { WorkbenchTab } from '../stores/tabs';
+import { useWorkbenchTabsStore, type WorkbenchTab } from '../stores/tabs';
 import { sameTarget, useTargetsStore } from '../stores/targets';
 import { PhpEditor, type LensMark } from './PhpEditor';
 import HistoryPanel from './HistoryPanel.vue';
@@ -126,7 +126,18 @@ const refusal = computed(() => {
   return found && sameTarget(found.target, facts.target.value) ? found : null;
 });
 
-const editor = useTemplateRef<{ revealLine(line: number): void }>('editor');
+const editor = useTemplateRef<{ revealLine(line: number): void; focus(): void }>('editor');
+// A new scratchpad's editor takes the focus as soon as it has mounted.
+const tabs = useWorkbenchTabsStore();
+watch(
+  [editor, () => tabs.editorFocus],
+  ([api, id]) => {
+    if (!api || id !== props.tab.id) return;
+    tabs.editorFocus = null;
+    api.focus();
+  },
+  { immediate: true },
+);
 provide(TAB_ACTIONS, {
   tabId: props.tab.id,
   target: () => facts.target.value,
