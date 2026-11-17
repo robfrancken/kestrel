@@ -33,12 +33,21 @@ const selected: string[] = [];
 function render(
   run: RunLike,
   messages: typeof catalog = catalog,
-  options: { plan?: boolean; active?: string; views?: readonly ResultViewDefinition[]; open?: string[] } = {},
+  options: {
+    plan?: boolean;
+    active?: string;
+    views?: readonly ResultViewDefinition[];
+    open?: string[];
+    /** A pinned result, r1; on unless false. */
+    pinned?: boolean;
+  } = {},
 ): Wrapper {
   selected.length = 0;
   const tab = {
     run: shallowRef(run),
-    pinned: shallowRef([{ info: { resultId: 'r1' }, pinned: true, title: 'SELECT … customers' }]),
+    pinned: shallowRef(
+      options.pinned === false ? [] : [{ info: { resultId: 'r1' }, pinned: true, title: 'SELECT … customers' }],
+    ),
     plan: shallowRef(
       options.plan ? { status: 'running', sql: 'SELECT 1', sqlOffset: 0, analyze: false } : null,
     ),
@@ -162,6 +171,21 @@ describe('results area', () => {
     expect(shown.attributes('aria-selected')).toBe('true');
     expect(shown.classes()).toContain('bg-background');
     expect(w.get('[role="tablist"]').classes()).toContain('bg-neutral-soft');
+  });
+
+  it('shows no tab strip while Messages is the only sub-tab, as before a run or after one with no rows', () => {
+    const before = render({ results: [], messages: [], finished: false, startedAt: 0 }, catalog, { pinned: false });
+    expect(before.find('[role="tablist"]').exists()).toBe(false);
+    expect(before.find('[role="tabpanel"]').exists()).toBe(false);
+    wrapper?.unmount();
+    const written = { results: [], messages: [], finished: true, startedAt: 0, status: 'ok', durationMs: 1 };
+    expect(render(written, catalog, { pinned: false }).find('[role="tablist"]').exists()).toBe(false);
+    wrapper?.unmount();
+    // A plan is a second sub-tab: the strip is back.
+    const tabs = render(written, catalog, { pinned: false, plan: true })
+      .findAll('[role="tab"]')
+      .map((el) => el.attributes('data-tab-id'));
+    expect(tabs).toEqual(['plan', 'messages']);
   });
 
   it('puts the Plan sub-tab after the results and before Messages, once there is a plan', () => {
