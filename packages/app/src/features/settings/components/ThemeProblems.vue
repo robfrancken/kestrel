@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ThemeProblem } from '@suite/contracts';
+import { THEME_GROUPS, type ThemeGroup, type ThemeProblem } from '@suite/contracts';
 import { useI18n } from 'vue-i18n';
 
 // A theme's problems (theming design §4), one line each, saying when a colour was replaced by the base theme's. A line
@@ -14,9 +14,15 @@ const { t, locale } = i18n;
 /** An environment's keys: its colour, the text on it, its wash, its pill's text and its border. */
 const ENV_KEY = /^env\.([a-z]+?)(?:-(foreground|soft|text|border))?$/;
 
+/** A theme setting's key ('tokens.muted-foreground'): only these are looked up, as the file's keys are its own text. */
+const isThemeKey = (key: string): boolean => {
+  const [group = '', token = ''] = key.split('.');
+  return Object.hasOwn(THEME_GROUPS, group) && THEME_GROUPS[group as ThemeGroup].keys.includes(token);
+};
+
 /** A key's plain name ("secondary text"), or null when it has none. */
 function plain(key: string | null): string | null {
-  if (key === null) return null;
+  if (key === null || !isThemeKey(key)) return null;
   const env = ENV_KEY.exec(key);
   if (env && i18n.te(`settings.field.${env[1]}`))
     return t(`settings.themes.part.env.${env[2] ?? 'colour'}`, {
