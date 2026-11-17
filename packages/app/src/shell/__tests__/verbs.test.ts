@@ -116,9 +116,9 @@ describe('palette verbs', () => {
       ]),
     );
     expect(verbIds).not.toContain('shell.palette.verb.code.tinkerHere');
-    // A verb acts in this window's Project: no "Switches project" badge (its entry once lacked `elsewhere`).
+    // A verb acts in this window's Project: no "Switches Project" badge (its entry once lacked `elsewhere`).
     expect(byTestId('shell.palette.verb.database.connectHere')?.textContent).not.toContain(
-      'Switches project',
+      'Switches Project',
     );
     // The v2 palette (UI-33) lists Go to first, then Actions: the Project's verbs lead Actions, before its commands.
     const actions = byTestId('shell.palette.verb.database.connectHere')?.closest('[role="group"]');

@@ -13,7 +13,7 @@ import {
 } from './helpers';
 
 // UI design pass principle 9 (UI-19; board ShellPalette): Search finds your scratchpads by name. With shop open, its
-// own come under Go to; the global scratch comes under In other projects as No project, and choosing it switches the
+// own come under Go to; the global scratch comes under In other Projects as No Project, and choosing it switches the
 // window to No project first, with a toast, then opens it.
 
 let app: TestApp | null = null;
@@ -47,8 +47,8 @@ describe('Search’s scratchpads', () => {
 
     await search(app, 'scratch');
     const other = await waitFor(`shell.palette.elsewhere.code.scratchpads.${scratch?.id}`);
-    expect(other.textContent).toContain('No project');
-    expect(other.textContent).toContain('Switches project');
+    expect(other.textContent).toContain('No Project');
+    expect(other.textContent).toContain('Switches Project');
     other.click();
     await until(() => useWorkbenchTabsStore().active?.title === 'scratch');
     expect(app.shell.workspace.activeProject).toBeNull();

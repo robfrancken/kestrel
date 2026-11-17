@@ -18,7 +18,7 @@ import {
 
 // UI design pass, UI-5 (boards "ComRun" and "ComTarget"): the scratchpad's header says where it runs as a sentence
 // with Change, the level is a "Changes to data" select, the place dialog offers radio cards with one sentence each,
-// the result tabs are quiet and the status line is a sentence, and the sidebar reads Mine, Shared in the project folder
+// the result tabs are quiet and the status line is a sentence, and the sidebar reads Mine, Shared in the Project folder
 // and Past runs.
 
 let app: TestApp | null = null;

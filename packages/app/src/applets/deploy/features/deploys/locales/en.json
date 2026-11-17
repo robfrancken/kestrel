@@ -43,7 +43,7 @@
     },
     "sidebar": {
       "label": "Deploy targets",
-      "thisProject": "This project",
+      "thisProject": "This Project",
       "where": "{server} · {path}",
       "noServer": "No server linked",
       "servers": "Servers",
@@ -1023,8 +1023,8 @@
       "more": "{n} more commit | {n} more commits",
       "source": "Listed from this computer’s copy of {branch}.",
       "nothing": "Everything on {branch} is live.",
-      "noBranch": "This computer’s copy of the project has no {branch} branch. Check {branch} out in the project folder to see what’s waiting.",
-      "notPulled": "This computer’s copy of {branch} doesn’t have the live commit {sha} yet. Pull {branch} in the project folder to see what’s waiting.",
+      "noBranch": "This computer’s copy of the Project has no {branch} branch. Check {branch} out in the Project folder to see what’s waiting.",
+      "notPulled": "This computer’s copy of {branch} doesn’t have the live commit {sha} yet. Pull {branch} in the Project folder to see what’s waiting.",
       "noLiveCommit": "The live release doesn’t say which commit it is, so what’s waiting can’t be listed. The next deploy records it.",
       "failed": "What’s waiting couldn’t be read: {reason}",
       "deletesData": "Deletes data"

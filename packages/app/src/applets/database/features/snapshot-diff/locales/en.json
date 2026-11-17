@@ -28,7 +28,7 @@
     "notes": {
       "dropped": "A column dropped during the step shows its new value as NULL.",
       "keyless": "A table compared by its row count only shows nothing when rows were added and removed in equal numbers.",
-      "secrets": "Secret columns show as [redacted]. One that is part of a table's key is kept on disk as it is, in a private folder, for a day at most."
+      "secrets": "Secret columns show as [redacted]. One that is part of a table’s key is kept on disk as it is, in a private folder, for a day at most."
     },
     "settings": {
       "title": "Snapshots"

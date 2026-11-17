@@ -32,8 +32,8 @@
       "editor": "{applet.database} and {applet.code} editors",
       "keymap": "Click one to change it",
       "database": "Databases, queries, results",
-      "protection": "A project can ask for more care, never less",
-      "servers": "Every server, in every project",
+      "protection": "A Project can ask for more care, never less",
+      "servers": "Every server, in every Project",
       "sync": "Through a folder you already sync",
       "network": "Every host it talked to, and why",
       "ai": "Nothing is sent until you ask"
@@ -41,11 +41,11 @@
     "reset": "Reset to default",
     "resetLabel": "Reset {name} to its default",
     "error": {
-      "invalid": "This value isn't allowed. {detail}",
+      "invalid": "This value isn’t allowed. {detail}",
       "range": "Enter a whole number from {min} to {max}.",
       "min": "Enter a whole number of at least {min}.",
       "number": "Enter a whole number.",
-      "notLoaded": "Settings aren't loaded yet. Try again in a moment."
+      "notLoaded": "Settings aren’t loaded yet. Try again in a moment."
     },
     "section": {
       "general": "General",
@@ -96,7 +96,7 @@
       "both": "{own} — {current}",
       "pseudoAccented": "Pseudo: accented and longer",
       "pseudoRtl": "Pseudo: right to left",
-      "notOffered": "{tag} isn't available in this version, so the system language is used"
+      "notOffered": "{tag} isn’t available in this version, so the system language is used"
     },
     "field": {
       "local": "Local",
@@ -118,7 +118,7 @@
     "history": {
       "clear": "Clear query history…",
       "clearTitle": "Clear query history?",
-      "clearMessage": "This deletes the query history of every connection. {applet.code} runs, Project timelines and recorded requests stay. It can't be undone.",
+      "clearMessage": "This deletes the query history of every connection. {applet.code} runs, Project timelines and recorded requests stay. It can’t be undone.",
       "clearConfirm": "Clear query history",
       "cleared": "Query history cleared"
     },
@@ -324,7 +324,7 @@
         },
         "typedConfirmationForProduction": {
           "label": "Type the connection name on production",
-          "description": "Destructive statements on production ask you to type the connection's name."
+          "description": "Destructive statements on production ask you to type the connection’s name."
         },
         "ladder": {
           "label": "Safety ladder",
@@ -360,7 +360,7 @@
         "editorCommand": {
           "label": "Open files in",
           "description": "Opens files from links and logs",
-          "details": "It runs without a shell, and {'{'}path{'}'}, {'{'}line{'}'} and {'{'}column{'}'} are replaced.\nVS Code: code -g {'{'}path{'}'}:{'{'}line{'}'}:{'{'}column{'}'}\nPhpStorm: phpstorm --line {'{'}line{'}'} {'{'}path{'}'}\nSublime Text: subl {'{'}path{'}'}:{'{'}line{'}'}\nWhile it's empty, links that open a file in your editor don't work. Applies to this computer only."
+          "details": "It runs without a shell, and {'{'}path{'}'}, {'{'}line{'}'} and {'{'}column{'}'} are replaced.\nVS Code: code -g {'{'}path{'}'}:{'{'}line{'}'}:{'{'}column{'}'}\nPhpStorm: phpstorm --line {'{'}line{'}'} {'{'}path{'}'}\nSublime Text: subl {'{'}path{'}'}:{'{'}line{'}'}\nWhile it’s empty, links that open a file in your editor don’t work. Applies to this computer only."
         }
       },
       "notifications": {
@@ -427,11 +427,11 @@
     },
     "import": {
       "button": "Import settings…",
-      "hint": "You'll see every value it changes, safety settings included, before anything is applied.",
+      "hint": "You’ll see every value it changes, safety settings included, before anything is applied.",
       "done": "Settings imported",
       "doneCount": "{count} settings changed",
       "nothing": "The file matches your settings. Nothing was changed.",
-      "skippedCount": "{count} setting specific to this computer wasn't imported. | {count} settings specific to this computer weren't imported.",
+      "skippedCount": "{count} setting specific to this computer wasn’t imported. | {count} settings specific to this computer weren’t imported.",
       "preview": {
         "title": "Import settings from {file}?",
         "description": "This file changes {count} value. Nothing changes until you apply it. | This file changes {count} values. Nothing changes until you apply them.",
@@ -446,13 +446,13 @@
         "skippedHint": "They keep their values on this computer: program paths, ports, the log level, the update channel and other settings tied to one computer."
       },
       "error": {
-        "title": "Settings weren't imported",
-        "notJson": "The file isn't valid JSON. Nothing was changed.",
-        "notSettings": "The file isn't a {brand} settings file. Nothing was changed.",
+        "title": "Settings weren’t imported",
+        "notJson": "The file isn’t valid JSON. Nothing was changed.",
+        "notSettings": "The file isn’t a {brand} settings file. Nothing was changed.",
         "version": "The file is from a newer settings version ({detail}). Update {brand} and try again. Nothing was changed.",
-        "invalidValue": "Some values aren't allowed: {detail}. Nothing was changed.",
-        "unknownKey": "The file has settings {brand} doesn't know: {detail}. Nothing was changed.",
-        "apply": "Some settings couldn't be applied: {detail}"
+        "invalidValue": "Some values aren’t allowed: {detail}. Nothing was changed.",
+        "unknownKey": "The file has settings {brand} doesn’t know: {detail}. Nothing was changed.",
+        "apply": "Some settings couldn’t be applied: {detail}"
       }
     },
     "privacy": {
@@ -469,11 +469,11 @@
       "diagnosticsHint": "Versions, settings, recent errors",
       "copyDiagnostics": "Copy diagnostics",
       "copied": "Diagnostics copied to the clipboard",
-      "copyFailed": "Couldn't copy diagnostics",
+      "copyFailed": "Couldn’t copy diagnostics",
       "secretTitle": "Secret storage",
       "secretBackend": "Passwords and keys are encrypted with {backend}.",
       "secretWeak": "This storage is weak: no system keyring was found, so secrets are only obfuscated on disk. Install and unlock a keyring (such as GNOME Keyring or KWallet), then restart {brand}.",
-      "secretUnavailable": "No secret storage is available, so passwords can't be saved. You'll be asked for them each time you connect.",
+      "secretUnavailable": "No secret storage is available, so passwords can’t be saved. You’ll be asked for them each time you connect.",
       "loading": "Loading…"
     },
     "shape": {
@@ -482,7 +482,7 @@
     },
     "themes": {
       "toast": {
-        "missing": "The theme “{id}” isn't available, so the default theme is used instead."
+        "missing": "The theme “{id}” isn’t available, so the default theme is used instead."
       },
       "name": {
         "graphite": "Graphite",
@@ -605,7 +605,7 @@
       "remove": {
         "button": "Delete theme…",
         "title": "Delete theme?",
-        "message": "“{name}” is deleted from your themes folder. It can't be undone.",
+        "message": "“{name}” is deleted from your themes folder. It can’t be undone.",
         "confirm": "Delete theme",
         "failed": "Couldn’t delete the theme"
       }
@@ -652,7 +652,7 @@
       "team": {
         "title": "Team floors for {project}",
         "explain": "These come from the safety key of the committed project file. To change one, edit the project file.",
-        "failed": "The Project’s floors could not be read.",
+        "failed": "The Project’s floors couldn’t be read.",
         "source": {
           "default": "default",
           "personal": "yours",
