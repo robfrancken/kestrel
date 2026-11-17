@@ -69,6 +69,21 @@ describe('the native services panel', () => {
     expect(textOf('sites.native.mysql-8.4')).toContain('shop');
   });
 
+  // UI hunt 2026-11-15: a status badge saying "No Docker" read as Docker missing, beside a Services tab that has it.
+  it('says in plain text that these need no Docker, with no status badge', async () => {
+    app = await mountSites();
+    await openPanel(app);
+    const note = byTestId('sites.native.noDocker');
+    expect([...(note?.children ?? [])].map((part) => part.textContent?.trim())).toEqual([
+      'No Docker needed',
+      'Shared by every site on this computer',
+    ]);
+    expect(note?.closest('[data-slot="badge"]')).toBeNull();
+    expect(
+      byTestId('sites.native.panel')?.querySelector('[data-slot="badge"]')?.textContent ?? '',
+    ).not.toContain('Docker');
+  });
+
   it('Open in database hands the loopback URL to quick connect', async () => {
     app = await mountSites();
     await openPanel(app);

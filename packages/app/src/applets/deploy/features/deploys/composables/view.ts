@@ -165,14 +165,28 @@ export function age(
   return { unit: 'days', n: Math.floor(minutes / (24 * 60)) };
 }
 
-/** Where an environment deploys to, in words: "server · path", the server alone, or that none is linked. */
+/** The most Servers named one by one; past it, an environment's Servers are counted. */
+export const SERVERS_NAMED = 3;
+
+/** An environment's linked Servers' names, the migrate one first (`servers`; before WP 15.9, the one `server`). */
+export function targetServerNames(target: Pick<DeployTarget, 'server' | 'servers'>): string[] {
+  if (target.servers.length > 0) return target.servers.map((server) => server.name);
+  return target.server === null ? [] : [target.server.name];
+}
+
+/**
+ * Where an environment deploys to, in words: "servers · path", the servers alone, or that none is linked. Every linked
+ * Server is named, or counted past SERVERS_NAMED.
+ */
 export function targetWhere(
-  target: Pick<DeployTarget, 'server' | 'settings'>,
+  target: Pick<DeployTarget, 'server' | 'servers' | 'settings'>,
   t: (key: string, params?: Record<string, unknown>) => string,
 ): string {
-  const server = target.server?.name ?? null;
+  const names = targetServerNames(target);
   const path = target.settings?.path ?? null;
-  if (server === null) return t('deploy.sidebar.noServer');
+  if (names.length === 0) return t('deploy.sidebar.noServer');
+  const server =
+    names.length > SERVERS_NAMED ? t('deploy.toolbar.servers', { count: names.length }) : names.join(', ');
   return path === null ? server : t('deploy.sidebar.where', { server, path });
 }
 

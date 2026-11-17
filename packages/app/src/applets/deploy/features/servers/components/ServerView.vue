@@ -213,7 +213,11 @@ function refresh(): void {
         class="flex min-h-0 flex-1 flex-col gap-0"
         @update:model-value="onTab"
       >
-        <CommonTabsList class="mx-6 mt-2 self-start sm:mx-10">
+        <!-- Twelve tabs don't fit a short window's panel: they wrap inside it instead of running past its edge. -->
+        <CommonTabsList
+          class="mx-6 mt-2 max-w-[calc(100%-3rem)] flex-wrap self-start sm:mx-10 sm:max-w-[calc(100%-5rem)]"
+          data-testid="deploy.server.tabs"
+        >
           <CommonTabsTrigger
             v-for="name in SERVER_TABS"
             :key="name"

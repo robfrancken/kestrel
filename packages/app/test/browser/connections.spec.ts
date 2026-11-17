@@ -334,6 +334,41 @@ test("a link opens the environment's connection on the database it names", async
 // The Electron smoke's check (apps/desktop/test/smoke.e2e.ts), in the browser: with no connection yet, the first-run
 // page's Add a database opens the form as a page (UI-27, board NebAdd) in the welcome view's scrolling area, which fits
 // an 800 px window and scrolls. The form fills the area's width from its left edge (page panels, maintainer 2026-11-15).
+// UI bug hunt, finding 6: a long address ends in an ellipsis inside its card, the chip's title holding all of it.
+test("a card's long address chip ends in an ellipsis inside the card, with the whole address as its title", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 720 });
+  await openApp(page, app);
+  await page.getByTestId('shell.switcher.database').click();
+  const chip = page.getByTestId('connections.tree.chip.0191f0a0-0000-7000-8000-000000000002');
+  await expect(chip).toHaveAttribute('title', 'shop_app@staging-db.example.com:3306');
+  const text = chip.locator('span');
+  await expect(text).toHaveCSS('text-overflow', 'ellipsis');
+  const card = await page
+    .getByTestId('connections.tree.chips.0191f0a0-0000-7000-8000-000000000002')
+    .boundingBox();
+  const box = await text.boundingBox();
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual((card?.x ?? 0) + (card?.width ?? 0) + 0.5);
+});
+
+// UI bug hunt, finding 13 and design question 8: the engine cards and the Environment cards fill their rows.
+test('on Add a database at 1440 px, the engine and Environment cards fill their rows', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openApp(page, app);
+  await page.getByTestId('shell.switcher.database').click();
+  await page.getByTestId('connections.welcome.new').click();
+  const rows = [
+    page.getByTestId('connections.form.engine.more').locator('..'),
+    page.getByTestId('connections.form.environment'),
+  ];
+  for (const row of rows) {
+    const box = await row.boundingBox();
+    const last = await row.locator(':scope > *').last().boundingBox();
+    expect((last?.x ?? 0) + (last?.width ?? 0)).toBeGreaterThan((box?.x ?? 0) + (box?.width ?? 0) - 1);
+  }
+});
+
 test('the form opened from the first run fits an 800 px window and scrolls inside it', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await openApp(page, app, { scenario: 'empty' });

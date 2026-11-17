@@ -64,7 +64,7 @@ for (const [theme, kind] of THEMES) {
     await expect(page.getByTestId('home.empty')).toBeVisible();
     await expect(page.getByTestId('home.header')).toHaveCount(0);
     await expect(page.getByTestId('home.empty.title')).toHaveText(`Welcome to ${brand.name}`);
-    await expect(page.getByTestId('projects.switcher.name')).toHaveText('No project yet');
+    await expect(page.getByTestId('projects.switcher.name')).toHaveText('No Project yet');
     const choices = page.locator('[data-testid^="home.empty.action."]');
     await expect(choices.first()).toHaveAttribute('data-testid', 'home.empty.action.project');
     await expect(page.getByTestId('home.empty.local')).toBeVisible();

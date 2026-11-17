@@ -121,7 +121,7 @@ function jump(id: string): void {
 
 <template>
   <div class="bg-surface-1 flex min-h-0 flex-1" data-testid="settings.view">
-    <aside class="border-line-faint flex w-60 shrink-0 flex-col gap-4 overflow-y-auto border-r px-4 py-7">
+    <aside class="border-line-faint flex w-64 shrink-0 flex-col gap-4 overflow-y-auto border-r px-4 py-7">
       <h1 class="text-text px-2.5 text-xl font-semibold tracking-tight">{{ t('settings.title') }}</h1>
       <CommonInput
         v-model="ui.query.value"

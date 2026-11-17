@@ -93,6 +93,8 @@ const pullRequest = computed(() => {
 });
 
 const cards = computed(() => databaseCards(modes.value));
+/** The hint's placeholders, passed in: written in the message, vue-i18n reads their angle brackets as HTML. */
+const REF_PLACEHOLDERS = { branch: '<branch>', number: '<n>' };
 // The other modes fold under More, open while one of them is picked.
 const moreOpen = shallowRef(false);
 watch(
@@ -185,6 +187,7 @@ function showSite(): void {
                     : invalid
                       ? 'sites.branch.invalid'
                       : 'sites.branch.hint',
+                  REF_PLACEHOLDERS,
                 )
               }}
             </p>

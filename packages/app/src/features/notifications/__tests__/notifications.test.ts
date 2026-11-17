@@ -129,6 +129,18 @@ describe("the sidebar's Notifications line", () => {
     await app.shell.commands.execute('notifications.show');
     expect((await waitFor('notifications.popover', 10_000)).textContent).toContain('Restore shop-staging');
   });
+
+  // UI bug hunt, finding 10: focus on Mark all as read opened its tooltip over the list as the popover opened.
+  it('opens on the newest notification, with no tooltip showing', async () => {
+    const mounted = await mount({ connection: false });
+    app = mounted.app;
+    await openList();
+    await settle();
+    expect((document.activeElement as HTMLElement | null)?.dataset['testid']).toMatch(
+      /^notifications\.item\./,
+    );
+    expect(byTestId('notifications.markAllRead.tooltip')).toBeNull();
+  });
 });
 
 describe('the notifications list', () => {

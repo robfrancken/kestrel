@@ -419,6 +419,19 @@ export interface HomeEnvironment {
   current: boolean;
 }
 
+/** A Project Home offers while the window has none: what the sidebar picker shows of it. */
+export interface HomeProjectChoice {
+  id: string;
+  name: string;
+  folder: string;
+  /** Its environments' tags, as the picker's dots. */
+  tags: EnvironmentTag[];
+  /** Its folder is gone: it can't be picked. */
+  missing: boolean;
+  /** Its project file doesn't read. */
+  fileError: boolean;
+}
+
 /** The Project Home is about (UI design pass §3, board Home), set by the projects feature. */
 export interface HomeProjectDefinition {
   /**
@@ -428,6 +441,13 @@ export interface HomeProjectDefinition {
   current(): { name: string; folder: string; environments: HomeEnvironment[] } | null;
   /** The header's Project button: the Project's settings. */
   openSettings(): unknown;
+  /**
+   * Reactive. The Projects to pick from while the window has none (the sidebar picker's list): Home lists them in place
+   * of the welcome, which stays for no Projects at all. Empty or absent with none, or with Projects off.
+   */
+  choices?(): HomeProjectChoice[];
+  /** Makes `projectId` the window's Project, as the sidebar picker does. */
+  pick?(projectId: string): unknown;
   /** Beside the tools: the Project's recent work ("Activity"), in its own list card. Receives no props. */
   activity?: AsyncComponentLoader;
 }
@@ -530,6 +550,16 @@ export interface FeatureContext {
   search: SearchService;
   /** Full pages in the main area (UI design pass §1.6). */
   pages: PageService;
+}
+
+/**
+ * The title bar's last part for an applet that keeps tabs of its own (`workspace.setAppletTab`), so it reads
+ * "{applet} / scratch" as it does for the shell's tabs.
+ */
+export interface AppletTabCrumb {
+  text: string;
+  /** A name (a scratchpad's, a file's): never translated (WP 5.22). */
+  name: boolean;
 }
 
 export interface TabService {

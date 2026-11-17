@@ -64,7 +64,7 @@ async function clear(): Promise<void> {
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col" data-testid="sites.requests">
-    <div class="border-line flex flex-wrap items-center gap-3 border-b px-4 py-2 text-xs">
+    <div class="border-line flex flex-wrap items-center gap-3 border-b px-8 py-2 text-xs">
       <template v-if="mode">
         <div class="flex items-center gap-2">
           <CommonCheckbox
@@ -135,7 +135,7 @@ async function clear(): Promise<void> {
         </CommonDropdownMenuContent>
       </CommonDropdownMenu>
     </div>
-    <div class="border-line flex flex-wrap items-center gap-3 border-b px-4 py-2 text-xs">
+    <div class="border-line flex flex-wrap items-center gap-3 border-b px-8 py-2 text-xs">
       <CommonInput
         :model-value="filter.text"
         class="h-8 w-56"
@@ -177,14 +177,14 @@ async function clear(): Promise<void> {
     </div>
     <p
       v-if="store.dropped > 0"
-      class="text-warning px-4 pt-2 text-xs"
+      class="text-warning px-8 pt-2 text-xs"
       role="status"
       data-testid="sites.requests.dropped"
     >
       {{ t('sites.requests.dropped', { n: store.dropped }, store.dropped) }}
     </p>
-    <SiteNumbers :site="site" class="shrink-0 px-4 pt-3" />
-    <div class="flex min-h-0 flex-1 gap-3 p-4">
+    <SiteNumbers :site="site" class="shrink-0 px-8 pt-3" />
+    <div class="flex min-h-0 flex-1 gap-3 px-8 py-4">
       <CommonCard class="min-h-0 w-[26rem] shrink-0 gap-0 overflow-auto p-1.5">
         <ul data-testid="sites.requests.list">
           <li

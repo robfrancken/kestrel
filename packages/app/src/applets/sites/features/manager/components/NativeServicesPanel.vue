@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { Globe, Layers, Play, X } from '@lucide/vue';
 import {
-  CommonBadge,
   CommonButton,
   CommonDialog,
   CommonDialogContent,
@@ -45,10 +44,13 @@ const logOf = computed(() => {
       <CommonDialogHeader class="flex-row items-start gap-3 text-left">
         <div class="grid min-w-0 gap-1.5">
           <CommonDialogTitle>{{ t('sites.native.title') }}</CommonDialogTitle>
-          <div class="flex flex-wrap items-center gap-2">
-            <CommonBadge tone="neutral" :dot="false">{{ t('sites.native.noDocker') }}</CommonBadge>
-            <span class="text-text-3 text-xs">{{ t('sites.native.shared') }}</span>
-          </div>
+          <p
+            class="text-text-3 flex flex-wrap items-center text-xs [&>*+*]:before:mx-1.5 [&>*+*]:before:content-['·']"
+            data-testid="sites.native.noDocker"
+          >
+            <span>{{ t('sites.native.noDocker') }}</span>
+            <span>{{ t('sites.native.shared') }}</span>
+          </p>
           <CommonDialogDescription class="sr-only">{{
             t('sites.native.description')
           }}</CommonDialogDescription>

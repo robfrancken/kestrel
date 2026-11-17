@@ -136,6 +136,7 @@ describe('command palette', () => {
     app = await mountTestApp();
     calls.length = 0;
     const input = await open(app, 'only with a tab');
+    // This applet's own, off: none runs here (another applet's get "From other applets:", applets.test.ts).
     expect(byTestId('shell.palette.empty')?.textContent).toContain('No command you can run here matches.');
     const hidden = byTestId('shell.palette.hidden.fixture.onlyWithTab');
     expect(hidden?.textContent).toContain('Only with a tab');

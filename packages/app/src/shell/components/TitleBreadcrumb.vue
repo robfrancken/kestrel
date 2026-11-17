@@ -58,8 +58,11 @@ const crumbs = computed((): Crumb[] => {
   const connection = id === DATABASE_APPLET ? shell.connections.active : null;
   if (connection) list.push({ key: 'connection', text: connection.name, name: true });
   const tab = shell.workspace.activeTab;
+  // An applet with tabs of its own names the one on screen (`workspace.setAppletTab`).
+  const own = shell.workspace.appletTabs[id];
   if (tab)
     list.push({ key: 'tab', text: titleOf(shell.registry, tab), name: titleIsName(shell.registry, tab) });
+  else if (own) list.push({ key: 'tab', text: own.text, name: own.name });
   return list.filter((crumb) => crumb.text !== '');
 });
 const path = computed(() => crumbs.value.map((crumb) => crumb.text).join(' / '));

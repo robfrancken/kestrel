@@ -50,14 +50,21 @@ const subject = computed(() =>
       :data-testid="`deploy.activity.row.${run.deployId}`"
       @click="$emit('open')"
     >
+      <!-- UI hunt 2026-11-15: in a narrow card the title truncated to a few letters and the badge covered the commit:
+           the title says itself on hover, the commit clips inside its column, and the badge sits over the time. -->
+      <template #title>
+        <span :title="subject" :data-testid="`deploy.activity.row.${run.deployId}.title`">{{ subject }}</span>
+      </template>
       <template #meta>
-        <CommonChip mono>{{ shortSha(run.sha) || '—' }}</CommonChip>
+        <CommonChip mono class="max-w-full overflow-hidden">{{ shortSha(run.sha) || '—' }}</CommonChip>
       </template>
       <template #trailing>
-        <CommonBadge :tone="badge.tone" :data-testid="`deploy.activity.row.${run.deployId}.state`">{{
-          badge.text
-        }}</CommonBadge>
-        <span class="text-text-3 text-xs tabular-nums">{{ formatDateTime(run.startedAt) }}</span>
+        <span class="flex flex-col items-end gap-1">
+          <CommonBadge :tone="badge.tone" :data-testid="`deploy.activity.row.${run.deployId}.state`">{{
+            badge.text
+          }}</CommonBadge>
+          <span class="text-text-3 text-xs tabular-nums">{{ formatDateTime(run.startedAt) }}</span>
+        </span>
       </template>
     </CommonListRow>
   </li>

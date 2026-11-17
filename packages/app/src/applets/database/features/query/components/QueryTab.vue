@@ -132,7 +132,7 @@ function onLayout(sizes: number[]): void {
     >
       <CommonResizablePanel :default-size="payload?.split ?? 50" :min-size="10">
         <CommonCard
-          class="h-full min-h-0 gap-0 overflow-hidden py-2"
+          class="h-full min-h-0 gap-0 overflow-hidden py-2 shadow-none dark:shadow-none"
           data-testid="query.editor"
           @focusin="shell.context.set('focus', 'editor')"
           @keydown.capture="onEditorKey"
@@ -169,7 +169,10 @@ function onLayout(sizes: number[]): void {
         data-testid="query.split.handle"
       />
       <CommonResizablePanel :min-size="10">
-        <CommonCard class="h-full min-h-0 gap-0 overflow-hidden py-0" data-testid="query.results">
+        <CommonCard
+          class="h-full min-h-0 gap-0 overflow-hidden py-0 shadow-none dark:shadow-none"
+          data-testid="query.results"
+        >
           <ResultsArea :tab="controller" :views="resultViews" />
         </CommonCard>
       </CommonResizablePanel>

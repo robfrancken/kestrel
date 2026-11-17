@@ -173,7 +173,10 @@ function close(): void {
       />
       <CommonResizablePanelGroup direction="vertical" class="min-h-0 flex-1" data-testid="code.split">
         <CommonResizablePanel :default-size="45" :min-size="15">
-          <CommonCard class="h-full min-h-0 gap-0 overflow-hidden py-2" data-testid="code.scratchpad.editor">
+          <CommonCard
+            class="h-full min-h-0 gap-0 overflow-hidden py-2 shadow-none dark:shadow-none"
+            data-testid="code.scratchpad.editor"
+          >
             <PhpEditor
               v-if="text !== undefined"
               ref="editor"

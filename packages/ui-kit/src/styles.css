@@ -104,6 +104,9 @@
   /* How much of production's red tints the title bar ([data-env-tint] below); not a theme token: each theme's tint
      comes from its own colours. */
   --env-tint-amount: 30%;
+  /* What staging tints the title bar with: amber. --env-staging is the light themes' dark text shade, which tints
+     salmon (UI hunt 2026-11-15); dark themes tint with their own staging colour. */
+  --env-staging-tint: #fbbf24;
 
   /* Data grid. */
   --grid-header: #ffffff;
@@ -258,6 +261,7 @@
   --env-production-border: #ff5a6a4d;
   --env-production-text: #ff9aa4;
   --env-tint-amount: 32%;
+  --env-staging-tint: var(--env-staging);
 
   /* Data grid. */
   --grid-header: #151517;

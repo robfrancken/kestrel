@@ -156,14 +156,18 @@ describe('the level control', () => {
     expect(levelOffered('dryRun')).toBe(false);
   });
 
-  it('starts a global run at Write, and offers only Write for plain PHP with the reason', async () => {
+  it("starts a global run at Write, and shows plain PHP's only level as a line with its reason", async () => {
     // scratch is in no Project, so it shows under No project (UI-19).
     app = await mountCode({ project: null });
     await openScratchpad(app, 'scratch');
     await until(() => shownLevel() === 'write' && !levelOffered('readOnly'));
     expect(levelOffered('dryRun')).toBe(false);
-    expect(levelOffered('write')).toBe(true);
-    expect(byTestId('code.level.plainPhp')?.textContent).toContain('plain PHP runs only at Write');
+    // UI bug hunt, design question 7: one level on offer is no choice, so no one-segment group; its reason shows.
+    expect(byTestId('code.level')).toBeNull();
+    expect(byTestId('code.level.only')?.textContent).toBe('Kept');
+    const reason = byTestId('code.level.plainPhp');
+    expect(reason?.textContent).toContain('plain PHP runs only at Write');
+    expect(reason?.classList.contains('sr-only')).toBe(false);
   });
 
   it("offers every level on a server environment even when the Project folder isn't the Laravel app", async () => {
