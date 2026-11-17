@@ -104,8 +104,8 @@
   /* How much of production's red tints the title bar ([data-env-tint] below); not a theme token: each theme's tint
      comes from its own colours. */
   --env-tint-amount: 30%;
-  /* What staging tints the title bar with: amber. --env-staging is the light themes' dark text shade, which tints
-     salmon (UI hunt 2026-11-15); dark themes tint with their own staging colour. */
+  /* What staging tints the title bar with: amber, never the theme's staging colour. --env-staging is the light themes'
+     dark text shade, which tints salmon (UI hunt 2026-11-15). Dark themes override it below. */
   --env-staging-tint: #fbbf24;
 
   /* Data grid. */
@@ -261,7 +261,9 @@
   --env-production-border: #ff5a6a4d;
   --env-production-text: #ff9aa4;
   --env-tint-amount: 32%;
-  --env-staging-tint: var(--env-staging);
+  /* Amber pulled 30% toward the theme's own staging colour: a teal frame (Solarized dark) would turn pure amber olive,
+     and a theme's orange-red staging colour alone tints like production (Nord, Dracula; UI hunt 3, #13). */
+  --env-staging-tint: color-mix(in oklab, #fbbf24 70%, var(--env-staging));
 
   /* Data grid. */
   --grid-header: #151517;
