@@ -5,12 +5,14 @@ import { computed, onMounted, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { foundApps, useDetectedApps } from '#app/shared/composables/detected-apps';
+import { focusTestId } from '#app/shared/focus';
 import { useCore, useShell } from '#app/shell/use-shell';
 import { useCount } from './count';
 
 // The start page's quiet card about other apps' connections (UI-21, board NebList): which apps on this computer have
 // connections to bring in, and one button that opens the import feature's wizard, at the app when there is only one.
-// Once asked, it stays quiet until another app turns up; the ··· menu still offers the import (StartHeader.vue).
+// Once asked, it stays quiet until another app turns up; the ··· menu still offers the import (StartHeader.vue). The card
+// goes as the wizard opens, so the wizard returns focus to that ··· when it closes (the keyboard hunt of 2026-11-18).
 const ASKED_KEY = 'connections.importNotice.asked';
 
 const ctx = useShell();
@@ -36,6 +38,7 @@ const counted = computed(() =>
 function bringIn(): void {
   asked.value = new Set([...(asked.value ?? []), ...found.value.sources]);
   void core.uiState.set({ key: ASKED_KEY, value: [...asked.value] }).catch(() => undefined);
+  focusTestId('connections.welcome.header.more');
   void ctx.commands.execute('connections.importExternal', found.value.importArgs).catch(() => undefined);
 }
 </script>
