@@ -168,6 +168,7 @@ export async function openQueryTab(
     });
   if (args.plan) controller.planFlow.show({ sql: args.sql ?? '', plan: args.plan });
   if (args.run) void controller.flow.runAll();
+  controller.focusEditor();
   return tab.id;
 }
 
