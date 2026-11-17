@@ -80,7 +80,13 @@ const run = (id: string): void =>
         }}</CommonChip>
         <CommonChip v-if="branch" mono data-testid="deploy.toolbar.branch">{{ branch }}</CommonChip>
       </div>
-      <p v-if="off && !explained" class="text-text-3 mt-1 text-xs" data-testid="deploy.toolbar.disabledReason">{{ off }}</p>
+      <p
+        v-if="off && !explained"
+        class="text-text-3 mt-1 text-xs"
+        data-testid="deploy.toolbar.disabledReason"
+      >
+        {{ off }}
+      </p>
     </template>
     <template #actions>
       <CommonButton :disabled-reason="off" data-testid="deploy.toolbar.deploy" @click="run('deploy.deploy')">

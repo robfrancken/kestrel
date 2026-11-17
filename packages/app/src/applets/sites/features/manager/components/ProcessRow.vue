@@ -14,7 +14,14 @@ import { useI18n } from 'vue-i18n';
 
 import { useNow } from '#app/shell/components/home/age';
 import { useShell } from '#app/shell/use-shell';
-import { commandLine, processActions, processNameKey, stateTone, uptime, waitsForPhp } from '../composables/view';
+import {
+  commandLine,
+  processActions,
+  processNameKey,
+  stateTone,
+  uptime,
+  waitsForPhp,
+} from '../composables/view';
 import { useSitesStore } from '../stores/sites';
 
 // One card of the Overview's processes (local sites design §11.1; board OutSite v2; UI-12 item 7): the process

@@ -103,7 +103,9 @@ describe('the toolbar', () => {
     renderLive(app, TargetToolbar, () => ({ target, explained: true }));
     await until(() => disabled('deploy.toolbar.deploy'));
     expect(byTestId('deploy.toolbar.disabledReason')).toBeNull();
-    expect(reasonOf('deploy.toolbar.deploy')).toBe('Staging can’t deploy until the recipe says where it deploys to.');
+    expect(reasonOf('deploy.toolbar.deploy')).toBe(
+      'Staging can’t deploy until the recipe says where it deploys to.',
+    );
   });
 });
 
