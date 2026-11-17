@@ -86,6 +86,14 @@ const enumColumns = computed(() =>
 
 const pending = computed(() => edits.pending.value);
 const hasStructure = computed(() => shell.commands.exists('structure.open'));
+// A page that fails says what to check on a table, not the query editor's "Fix the statement": no statement here is the
+// user's. A hint from the core stays.
+const pageError = computed(() => {
+  const error = controller.error.value;
+  if (error?.code !== 'QUERY_ERROR' || error.hint) return error;
+  const hint = controller.payload.value.filters ? 'tableBrowser.pageError.filtered' : 'tableBrowser.pageError.hint';
+  return { ...error, hint: t(hint) };
+});
 // Workflow #4, beside Review: the staged change through the Project's Laravel app.
 const fix = computed(() =>
   pending.value > 0
@@ -246,7 +254,7 @@ onBeforeUnmount(() => {
         @keydown="editing.onKeydown"
         @focusout="onGridFocusOut"
       >
-        <ErrorBlock v-if="controller.error.value" :error="controller.error.value" class="m-2" />
+        <ErrorBlock v-if="pageError" :error="pageError" class="m-2" />
         <DataGrid
           v-else-if="source"
           :source="source"

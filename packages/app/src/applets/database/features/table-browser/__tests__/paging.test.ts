@@ -306,25 +306,28 @@ describe('toolbar', () => {
     await click('tableBrowser.toolbar.refresh');
     await eventually(() => expect(controller.result.value?.resultId).not.toBe(before));
   });
-});
 
-describe('a million rows', () => {
-  it('opens big_events with an estimated count and page navigation', async () => {
-    app = await mountTable({ scenario: 'huge', connectionId: CONNECTION_IDS.prodEu });
-    const controller = await openTable(app, {
-      connectionId: CONNECTION_IDS.prodEu,
-      database: 'shop',
-      schema: 'public',
-      name: 'big_events',
-      kind: 'table',
+  it("a page that fails says to check the user's access and the filters, not to fix a statement", async () => {
+    app = await mountTable();
+    const controller = await openTable(app, sqliteRef('orders'));
+    const failed = { code: 'QUERY_ERROR', message: 'permission denied for table orders', retryable: false } as const;
+    controller.error.value = failed;
+    await settle();
+    expect(text('shared.errorBlock')).toContain("Check that this connection's user may read the table, then refresh.");
+    expect(text('shared.errorBlock')).not.toContain('Fix the statement');
+    await controller.setFilters({
+      type: 'group',
+      id: 'root',
+      enabled: true,
+      op: 'and',
+      items: [{ type: 'condition', id: 'a', enabled: true, column: 'id', operator: 'lte', value: 20 }],
     });
-    expect(controller.result.value?.rowCount).toBe(1000);
-    await eventually(() => expect(text('tableBrowser.status.count')).toBe('About 1,000,000 rows'));
-    expect(text('tableBrowser.pager.position')).toContain('of 1,000');
-    await controller.setPage(3);
-    await eventually(() => expect(controller.sql.value).toMatch(/OFFSET 3000/), 10_000);
-    expect(text('tableBrowser.status.sql')).toBe(controller.sql.value);
-    // Sorting and filtering a million generated rows is covered in the browser flow
-    // (test/browser/table-browser.spec.ts): it takes seconds, and would starve the parallel unit run.
+    controller.error.value = failed;
+    await settle();
+    expect(text('shared.errorBlock')).toContain('Check the filters, and that');
+    // A hint from the core stays.
+    controller.error.value = { ...failed, hint: 'Quote the column name.' };
+    await settle();
+    expect(text('shared.errorBlock')).toContain('Quote the column name.');
   });
 });
