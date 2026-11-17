@@ -323,7 +323,8 @@ onBeforeUnmount(() => {
         }}</span>
       </CommonActionPill>
     </div>
-    <div class="flex items-center justify-between gap-2 px-8 py-2">
+    <!-- Where the status line and the pager don't fit side by side, the pager goes under it. -->
+    <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-8 py-2">
       <StatusLine :controller="controller" />
       <CommonBadge
         v-if="notEditable === 'readOnly'"
@@ -334,7 +335,7 @@ onBeforeUnmount(() => {
         <Lock class="size-3" />
         {{ t('tableBrowser.banner.readOnlyBadge') }}
       </CommonBadge>
-      <TablePager :controller="controller" />
+      <TablePager :controller="controller" class="ml-auto" />
     </div>
     <ReviewDialog
       :open="review.open.value"
