@@ -13,7 +13,7 @@ import { commandTitle, createCommands, type CommandRegistry } from '../services/
 import { createContextKeys } from '../services/context-keys';
 import { createCoreConnection, type CoreConnection, type CoreConnector } from '../services/core';
 import { createDialogs, type ShellDialogs } from '../services/dialogs';
-import { installKeyboard } from '../services/keyboard';
+import { installKeyboard, modalOpen } from '../services/keyboard';
 import { buildKeymap, type Keymap } from '../services/keybindings';
 import { createLinkService, isAppLink, refuseLinks } from '../services/links';
 import { buildMenuModel, createMenuSync } from '../services/menu';
@@ -395,7 +395,12 @@ export function createShell(options: ShellOptions): Shell {
       ),
     );
     disposers.push(
-      installKeyboard(document, { keymap: () => keymap.value, commands, context: context.view }),
+      installKeyboard(document, {
+        keymap: () => keymap.value,
+        commands,
+        context: context.view,
+        modalOpen: () => modalOpen(document),
+      }),
     );
 
     const menu = createMenuSync(
