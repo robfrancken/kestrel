@@ -61,6 +61,9 @@ const wide = (field: ConnectionFieldSpec): boolean =>
 const STANDARD_LABELS: Record<string, string | undefined> = catalog.connections.field;
 const label = (field: ConnectionFieldSpec): string =>
   STANDARD_LABELS[field.key] === field.label ? t(`connections.field.${field.key}`) : field.label;
+// A driver's placeholder is a sample value: "e.g." keeps an empty field from reading as filled in.
+const example = (field: ConnectionFieldSpec): string | undefined =>
+  field.placeholder ? t('connections.form.example', { value: field.placeholder }) : undefined;
 const value = (field: ConnectionFieldSpec): string | number | null =>
   store.draft ? fieldValue(store.draft, field.key) : null;
 const set = (field: ConnectionFieldSpec, next: string | number | null): void => {
@@ -117,7 +120,7 @@ const inputId = (field: ConnectionFieldSpec): string => `connections-form-${fiel
           :id="inputId(field)"
           :test-id="`connections.form.field.${field.key}`"
           :model-value="value(field) === null ? null : String(value(field))"
-          :placeholder="field.placeholder"
+          :placeholder="example(field)"
           :invalid="props.errors[field.key] !== undefined"
           :grant="field.key === 'file' ? 'database' : undefined"
           :new-file="field.key === 'file' && field.fileMode === 'openOrCreate'"
@@ -144,7 +147,7 @@ const inputId = (field: ConnectionFieldSpec): string => `connections-form-${fiel
           :id="inputId(field)"
           :type="field.kind === 'number' ? 'number' : 'text'"
           :model-value="value(field) === null || Number.isNaN(value(field)) ? '' : String(value(field))"
-          :placeholder="field.placeholder"
+          :placeholder="example(field)"
           :aria-invalid="props.errors[field.key] !== undefined || undefined"
           :data-testid="`connections.form.field.${field.key}`"
           @update:model-value="(v) => set(field, String(v))"
