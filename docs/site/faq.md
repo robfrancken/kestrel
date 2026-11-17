@@ -80,7 +80,7 @@ Large query results may be written temporarily to your system's temp folder whil
 
 ## Can I move my settings to another computer?
 
-Yes. Use **Export settings** and **Import settings from a file…** in [Settings](./guide/settings.md), and export your connections from {applet.database}'s start page (**More actions → Export connections…**). The import shows every value it would change before anything is applied, and leaves settings specific to each computer, such as program paths, as they are. Saved passwords don't travel; you'll be asked for them the first time you connect. A Project's environments travel with its repository if you [save its project file](./guide/projects.md#the-project-file); open the folder as a Project on the other computer and link your connections again.
+Yes. Use **Export settings** and **Import settings…** in [Settings](./guide/settings.md), and export your connections from {applet.database}'s start page (**More actions → Export connections…**). The import shows every value it would change before anything is applied, and leaves settings specific to each computer, such as program paths, as they are. Saved passwords don't travel; you'll be asked for them the first time you connect. A Project's environments travel with its repository if you [save its project file](./guide/projects.md#the-project-file); open the folder as a Project on the other computer and link your connections again.
 
 ## Does {brand} change my other apps' files when I import from them?
 

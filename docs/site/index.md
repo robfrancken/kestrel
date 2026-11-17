@@ -6,7 +6,7 @@ titleTemplate: Free, open-source developer tools
 hero:
   name: '{brand}'
   text: Free, open-source developer tools
-  tagline: One desktop app for macOS, Windows and Linux, made of applets that share your projects, servers and safety rules. Every feature is free, forever.
+  tagline: One desktop app for macOS, Windows and Linux, made of applets that share your Projects, servers and safety rules. Every feature is free, forever.
   actions:
     - theme: brand
       text: Install

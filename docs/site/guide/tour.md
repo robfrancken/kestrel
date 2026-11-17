@@ -162,7 +162,7 @@ More: [{applet.deploy}](../deploy/index.md), [Targets](../deploy/targets.md) and
 
 ## Home
 
-Click **Home** in the sidebar, under the project, or press <kbd>⌥⌘0</kbd> / <kbd>Ctrl+Alt+0</kbd>. It's about tour-site now:
+Click **Home** in the sidebar, under the Project, or press <kbd>⌥⌘0</kbd> / <kbd>Ctrl+Alt+0</kbd>. It's about tour-site now:
 
 - its name, its folder and its environments, with **Project**, which opens the Project page;
 - a count for each tool that has one, such as **Databases** or **Sites running**. Click one to open that tool;
