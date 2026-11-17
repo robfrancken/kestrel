@@ -483,7 +483,7 @@
         "help": {
           "none": "Direct",
           "awsSsm": "No SSH needed",
-          "kubernetes": "port-forward"
+          "kubernetes": "Through kubectl to a service or pod"
         }
       },
       "ssm": {

@@ -61,12 +61,6 @@ const picker = PICKERS[props.settingKey];
 const inline = INLINE[props.settingKey];
 // A record, object or list of checkboxes has no single control a label can point at; a picker sits under its label.
 const single = !picker && !['record', 'object', 'enumList'].includes(setting.descriptor.kind);
-// UI clarity, pass 2: Reset's tooltip says what it resets, or that there is nothing to reset.
-const resetTip = computed(() =>
-  setting.isDefault.value
-    ? t('settings.resetNone', { name: label.value })
-    : t('settings.resetLabel', { name: label.value }),
-);
 </script>
 
 <template>
@@ -112,24 +106,28 @@ const resetTip = computed(() =>
             @update="setting.apply($event)"
           />
         </div>
-        <CommonTooltipProvider :delay-duration="400">
-          <CommonTooltip>
-            <CommonTooltipTrigger as-child>
-              <CommonButton
-                variant="ghost"
-                size="icon-sm"
-                class="text-text-3 disabled:pointer-events-auto"
-                :disabled="setting.isDefault.value"
-                :aria-label="t('settings.resetLabel', { name: label })"
-                :data-testid="`${base}.reset`"
-                @click="setting.reset()"
-              >
-                <RotateCcw />
-              </CommonButton>
-            </CommonTooltipTrigger>
-            <CommonTooltipContent :data-testid="`${base}.reset.tooltip`">{{ resetTip }}</CommonTooltipContent>
-          </CommonTooltip>
-        </CommonTooltipProvider>
+        <!-- Reset shows only once the value differs from its default; its slot keeps the control from moving. -->
+        <div class="size-8 shrink-0">
+          <CommonTooltipProvider v-if="!setting.isDefault.value" :delay-duration="400">
+            <CommonTooltip>
+              <CommonTooltipTrigger as-child>
+                <CommonButton
+                  variant="ghost"
+                  size="icon-sm"
+                  class="text-text-3"
+                  :aria-label="t('settings.resetLabel', { name: label })"
+                  :data-testid="`${base}.reset`"
+                  @click="setting.reset()"
+                >
+                  <RotateCcw />
+                </CommonButton>
+              </CommonTooltipTrigger>
+              <CommonTooltipContent :data-testid="`${base}.reset.tooltip`">{{
+                t('settings.resetLabel', { name: label })
+              }}</CommonTooltipContent>
+            </CommonTooltip>
+          </CommonTooltipProvider>
+        </div>
       </div>
     </template>
     <template v-if="details" #details>

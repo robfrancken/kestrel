@@ -25,15 +25,19 @@ function holdConfirms(a: TestApp): { count: () => number; answer: (ok: boolean) 
 }
 
 describe('Settings, what each button does before you press it', () => {
-  it("a setting's Reset says it has nothing to reset, then what it resets once the value changes", async () => {
+  it("a setting's Reset shows only once the value differs from its default, saying what it resets", async () => {
     app = await mountSettingsApp();
     await openSettings(app, 'grid');
-    await waitFor('settings.setting.grid.nullText.reset');
-    expect(await tooltipOf('settings.setting.grid.nullText.reset')).toBe('NULL text is already its default');
+    await waitFor('settings.setting.grid.nullText');
+    expect(byTestId('settings.setting.grid.nullText.reset')).toBeNull();
 
     await app.shell.settings.set('grid.nullText', '∅');
     await settle();
     expect(await tooltipOf('settings.setting.grid.nullText.reset')).toBe('Reset NULL text to its default');
+
+    (byTestId('settings.setting.grid.nullText.reset') as HTMLButtonElement).click();
+    await settle();
+    expect(byTestId('settings.setting.grid.nullText.reset')).toBeNull();
   });
 
   it('Reset all shortcuts says why it is off, then how many it resets; pressed twice, it asks once', async () => {

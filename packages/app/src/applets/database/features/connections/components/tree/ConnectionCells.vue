@@ -37,6 +37,7 @@ const readOnly = computed(
   () => effectiveSafety(props.connection, settings.settings['safety.defaultLevels']) === 'readOnly',
 );
 const hop = computed(() => sshHopOf(props.connection));
+const chip = computed(() => (hop.value ? t('connections.tree.through', { host: hop.value }) : where.value));
 const ssh = computed(() => hop.value !== undefined || Boolean(props.connection.sshServerId));
 const lastUsed = computed(() =>
   props.connection.lastUsedAt
@@ -77,11 +78,16 @@ const lastUsed = computed(() =>
     class="mt-3 flex min-w-0 flex-wrap gap-1.5"
     :data-testid="`connections.tree.chips.${connection.id}`"
   >
-    <!-- Where it points is in the name already (the hidden target below), so its chip is for the eye only. -->
-    <CommonChip v-if="hop" class="truncate" translate="no" aria-hidden="true">{{
-      t('connections.tree.through', { host: hop })
-    }}</CommonChip>
-    <CommonChip v-else mono class="truncate" translate="no" aria-hidden="true">{{ where }}</CommonChip>
+    <!-- Where it points is in the name already (the hidden target below), so its chip is for the eye only. A long one
+         ends in an ellipsis, its title holding the whole of it. -->
+    <CommonChip
+      :mono="!hop"
+      translate="no"
+      aria-hidden="true"
+      :title="chip"
+      :data-testid="`connections.tree.chip.${connection.id}`"
+      ><span class="truncate">{{ chip }}</span></CommonChip
+    >
     <CommonChip v-if="ssh" data-testid="connections.tree.ssh">{{ t('connections.tree.ssh') }}</CommonChip>
     <CommonChip v-if="readOnly" data-testid="connections.tree.safety">{{
       t('connections.tree.readOnly')

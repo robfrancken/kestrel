@@ -16,6 +16,14 @@ const { t } = useI18n();
 const label = computed(() =>
   store.unread > 0 ? t('notifications.bellUnread', { count: store.unread }) : t('notifications.bell'),
 );
+
+// Opening lands on the newest notification, or on the popover when there's none: the first control, Mark all as read,
+// would open its tooltip over the list.
+function focusNewest(event: Event): void {
+  event.preventDefault();
+  const popover = event.target as HTMLElement;
+  (popover.querySelector<HTMLElement>('button[data-testid^="notifications.item."]') ?? popover).focus();
+}
 </script>
 
 <template>
@@ -48,6 +56,7 @@ const label = computed(() =>
       side="right"
       align="end"
       data-testid="notifications.popover"
+      @open-auto-focus="focusNewest"
     >
       <NotificationsList />
     </CommonPopoverContent>

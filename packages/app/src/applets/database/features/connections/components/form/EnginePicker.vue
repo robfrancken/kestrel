@@ -65,7 +65,7 @@ function onKey(event: KeyboardEvent, index: number): void {
     <div
       role="radiogroup"
       :aria-label="t('connections.form.engine')"
-      class="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-2"
+      class="grid grid-cols-[repeat(auto-fit,minmax(120px,1fr))] gap-2"
     >
       <CommonButton
         v-for="(driver, index) in shown"

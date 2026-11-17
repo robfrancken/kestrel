@@ -44,7 +44,7 @@ const protection = computed(() => {
     >
     <CommonRadioCardGroup
       :model-value="store.draft.environment"
-      class="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2"
+      class="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-2"
       aria-labelledby="connections-form-environment-label"
       aria-describedby="connections-form-environment-hint"
       data-testid="connections.form.environment"

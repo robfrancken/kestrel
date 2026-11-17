@@ -39,6 +39,22 @@ test('search narrows the list by name, host or environment, and says when nothin
   expect(errors).toEqual([]);
 });
 
+// UI bug hunt, design question 9: a group's cards fill its width, edge to edge with its header.
+test("a group's cards fill the group's width at 1440 px", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openApp(page, app);
+  const header = await page.getByTestId(`connections.tree.row.${SHOP}`).boundingBox();
+  const first = await page.getByTestId(`connections.tree.row.${PROD_EU}`).boundingBox();
+  const last = await page
+    .getByTestId('connections.tree.row.0191f0a0-0000-7000-8000-000000000002')
+    .boundingBox();
+  expect(Math.abs((first?.x ?? 0) - (header?.x ?? 0))).toBeLessThan(1);
+  expect(
+    Math.abs((last?.x ?? 0) + (last?.width ?? 0) - (header?.x ?? 0) - (header?.width ?? 0)),
+  ).toBeLessThan(1);
+  expect(last?.y).toBe(first?.y);
+});
+
 test('a group collapses from its header and stays collapsed after a reload', async ({ page }) => {
   await openApp(page, app);
   const group = page.getByTestId(`connections.tree.row.${SHOP}`);

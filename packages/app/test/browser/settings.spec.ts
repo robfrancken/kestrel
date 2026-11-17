@@ -45,7 +45,8 @@ test('opens with Mod+, searches, changes and resets a setting, and toggles the t
   await expect(reset).toBeEnabled();
   await reset.click();
   await expect(tabSize).toHaveValue('2');
-  await expect(reset).toBeDisabled();
+  // Reset shows only while the value differs from its default (UI bug hunt, finding 11).
+  await expect(reset).toHaveCount(0);
 
   await search(page, '');
   await page.getByTestId('settings.sections.appearance').click();
@@ -58,6 +59,19 @@ test('opens with Mod+, searches, changes and resets a setting, and toggles the t
   await runFromPalette(page, 'toggle light and dark');
   await expect(page.locator('html')).not.toHaveClass(/dark/);
   expect(errors).toEqual([]);
+});
+
+// UI bug hunt, finding 3: at 1280 px no section label in the nav is cut off.
+test('at 1280 px every section label in the nav shows in full', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openApp(page, app);
+  await openSettings(page);
+  const labels = page.locator('[data-testid^="settings.sections."] span');
+  await expect(page.getByTestId('settings.sections.protection')).toContainText('Protected environments');
+  const cut = await labels.evaluateAll((spans) =>
+    spans.filter((span) => span.scrollWidth > span.clientWidth).map((span) => span.textContent),
+  );
+  expect(cut).toEqual([]);
 });
 
 test('rebinds a command and the palette shows it; the new shortcut runs it', async ({ page }, testInfo) => {

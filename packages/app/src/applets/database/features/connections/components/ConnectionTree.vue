@@ -68,6 +68,21 @@ const tabStop = computed(() =>
 
 const menuFailure = shallowRef<Failure | null>(null);
 
+// The rows in blocks: a header alone, or a run of cards with a grid of its own, so a group's cards fill its width.
+interface Block {
+  key: string;
+  cards: boolean;
+  rows: { row: TreeRow; index: number }[];
+}
+const blocks = computed(() =>
+  props.rows.reduce<Block[]>((list, row, index) => {
+    const last = list.at(-1);
+    if (row.kind === 'connection' && last?.cards) last.rows.push({ row, index });
+    else list.push({ key: row.id, cards: row.kind === 'connection', rows: [{ row, index }] });
+    return list;
+  }, []),
+);
+
 // A row is named by its label parts only, so its toggle and Actions buttons stay out of the name (1.0 audit SR-1).
 const treeId = useId();
 // Ids by row position: a connection or group id is not guaranteed to be free of spaces.
@@ -198,112 +213,121 @@ const setMenu = (id: string, open: boolean): void => {
     v-else
     role="tree"
     :aria-label="t('connections.tree.label')"
-    class="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3.5"
+    class="grid gap-3.5"
     data-testid="connections.tree"
   >
-    <component
-      :is="row.kind === 'connection' ? CommonCard : 'div'"
-      v-for="(row, index) in rows"
-      :key="row.id"
-      role="treeitem"
-      :aria-level="row.depth"
-      :aria-expanded="isHeader(row) ? row.expanded : undefined"
-      :aria-labelledby="labelledBy(row, index)"
-      :aria-describedby="isHeader(row) ? partId(index, 'summary') : undefined"
-      :tabindex="row.id === tabStop ? 0 : -1"
-      :draggable="hasMenu(row)"
-      class="group/row text-text-2 focus-visible:ring-ring flex min-w-0 cursor-default items-center outline-none focus-visible:ring-2 focus-visible:ring-inset"
-      :class="[
-        row.kind === 'connection'
-          ? 'relative items-stretch gap-0 p-4 hover:shadow-[0_0_0_1px_var(--input),0_1px_3px_var(--line-faint)]'
-          : 'border-line-faint hover:bg-surface-3 col-span-full h-10 gap-2 border-b px-1',
-        {
-          'border-t-primary border-t-2':
-            row.kind !== 'connection' && dropTarget?.id === row.id && dropTarget.position === 'before',
-          'shadow-[-3px_0_0_var(--primary)]!':
-            row.kind === 'connection' && dropTarget?.id === row.id && dropTarget.position === 'before',
-          'shadow-[3px_0_0_var(--primary)]!':
-            row.kind === 'connection' && dropTarget?.id === row.id && dropTarget.position === 'after',
-          'bg-accent-soft': dropTarget?.id === row.id && dropTarget.position === 'inside',
-        },
-      ]"
-      :data-testid="`connections.tree.row.${row.id}`"
-      @focus="focusedId = row.id"
-      @keydown="onKey($event, row, index)"
-      @click="isHeader(row) && emit('toggle', row.id)"
-      @dblclick="row.kind === 'connection' && emit('open', row.id)"
-      @contextmenu.prevent="hasMenu(row) && (menuFor = row.id)"
-      @dragstart="onDragStart($event, row)"
-      @dragover="onDragOver($event, row)"
-      @dragleave="dropTarget = null"
-      @drop="onDrop($event, row)"
-      @dragend="onDragEnd"
+    <div
+      v-for="block in blocks"
+      :key="block.key"
+      :class="block.cards ? 'grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-3.5' : 'contents'"
     >
-      <template v-if="isHeader(row)">
-        <span class="flex min-w-0 items-center gap-1.5" :style="{ paddingLeft: indent(row) }">
+      <component
+        :is="row.kind === 'connection' ? CommonCard : 'div'"
+        v-for="{ row, index } in block.rows"
+        :key="row.id"
+        role="treeitem"
+        :aria-level="row.depth"
+        :aria-expanded="isHeader(row) ? row.expanded : undefined"
+        :aria-labelledby="labelledBy(row, index)"
+        :aria-describedby="isHeader(row) ? partId(index, 'summary') : undefined"
+        :tabindex="row.id === tabStop ? 0 : -1"
+        :draggable="hasMenu(row)"
+        class="group/row text-text-2 focus-visible:ring-ring flex min-w-0 cursor-default items-center outline-none focus-visible:ring-2 focus-visible:ring-inset"
+        :class="[
+          row.kind === 'connection'
+            ? 'relative items-stretch gap-0 p-4 hover:shadow-[0_0_0_1px_var(--input),0_1px_3px_var(--line-faint)]'
+            : 'border-line-faint hover:bg-surface-3 col-span-full h-10 gap-2 border-b px-1',
+          {
+            'border-t-primary border-t-2':
+              row.kind !== 'connection' && dropTarget?.id === row.id && dropTarget.position === 'before',
+            'shadow-[-3px_0_0_var(--primary)]!':
+              row.kind === 'connection' && dropTarget?.id === row.id && dropTarget.position === 'before',
+            'shadow-[3px_0_0_var(--primary)]!':
+              row.kind === 'connection' && dropTarget?.id === row.id && dropTarget.position === 'after',
+            'bg-accent-soft': dropTarget?.id === row.id && dropTarget.position === 'inside',
+          },
+        ]"
+        :data-testid="`connections.tree.row.${row.id}`"
+        @focus="focusedId = row.id"
+        @keydown="onKey($event, row, index)"
+        @click="isHeader(row) && emit('toggle', row.id)"
+        @dblclick="row.kind === 'connection' && emit('open', row.id)"
+        @contextmenu.prevent="hasMenu(row) && (menuFor = row.id)"
+        @dragstart="onDragStart($event, row)"
+        @dragover="onDragOver($event, row)"
+        @dragleave="dropTarget = null"
+        @drop="onDrop($event, row)"
+        @dragend="onDragEnd"
+      >
+        <template v-if="isHeader(row)">
+          <span class="flex min-w-0 items-center gap-1.5" :style="{ paddingLeft: indent(row) }">
+            <span
+              :id="partId(index, 'name')"
+              :translate="row.kind === 'group' ? 'no' : undefined"
+              class="text-text truncate font-medium"
+              >{{ rowName(row) }}</span
+            >
+            <CommonButton
+              variant="ghost"
+              size="icon-xs"
+              tabindex="-1"
+              class="text-text-3"
+              :aria-label="row.expanded ? t('connections.tree.collapse') : t('connections.tree.expand')"
+              :title="row.expanded ? t('connections.tree.collapse') : t('connections.tree.expand')"
+              :data-testid="`connections.tree.toggle.${row.id}`"
+              @click.stop="emit('toggle', row.id)"
+            >
+              <ChevronDown v-if="row.expanded" class="size-3.5" />
+              <ChevronRight v-else class="size-3.5" />
+            </CommonButton>
+          </span>
+          <span :id="partId(index, 'summary')" class="sr-only">{{ summary(row) }}</span>
+          <span class="flex-1" />
           <span
-            :id="partId(index, 'name')"
-            :translate="row.kind === 'group' ? 'no' : undefined"
-            class="text-text truncate font-medium"
-            >{{ rowName(row) }}</span
+            class="text-text-3 text-xs tabular-nums"
+            aria-hidden="true"
+            data-testid="connections.tree.count"
+            >{{ row.count }}</span
           >
           <CommonButton
             variant="ghost"
             size="icon-xs"
             tabindex="-1"
-            class="text-text-3"
-            :aria-label="row.expanded ? t('connections.tree.collapse') : t('connections.tree.expand')"
-            :title="row.expanded ? t('connections.tree.collapse') : t('connections.tree.expand')"
-            :data-testid="`connections.tree.toggle.${row.id}`"
-            @click.stop="emit('toggle', row.id)"
+            class="text-text-3 opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100"
+            :aria-label="t('connections.tree.newConnectionIn', { name: rowName(row) })"
+            :title="t('connections.tree.newConnectionIn', { name: rowName(row) })"
+            :data-testid="`connections.tree.add.${row.id}`"
+            @click.stop="emit('newConnection', row.kind === 'group' ? row.id : undefined)"
           >
-            <ChevronDown v-if="row.expanded" class="size-3.5" />
-            <ChevronRight v-else class="size-3.5" />
+            <Plus class="size-3.5" />
           </CommonButton>
-        </span>
-        <span :id="partId(index, 'summary')" class="sr-only">{{ summary(row) }}</span>
-        <span class="flex-1" />
-        <span
-          class="text-text-3 text-xs tabular-nums"
-          aria-hidden="true"
-          data-testid="connections.tree.count"
-          >{{ row.count }}</span
-        >
-        <CommonButton
-          variant="ghost"
-          size="icon-xs"
-          tabindex="-1"
-          class="text-text-3 opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100"
-          :aria-label="t('connections.tree.newConnectionIn', { name: rowName(row) })"
-          :title="t('connections.tree.newConnectionIn', { name: rowName(row) })"
-          :data-testid="`connections.tree.add.${row.id}`"
-          @click.stop="emit('newConnection', row.kind === 'group' ? row.id : undefined)"
-        >
-          <Plus class="size-3.5" />
-        </CommonButton>
-      </template>
-      <ConnectionCells
-        v-else
-        :connection="row.connection"
-        :engine-name="engineNames.get(row.connection.engine) ?? row.connection.engine"
-        :now="now"
-        :ids="cardIds(index)"
-        @open="emit('open', row.id)"
-      />
-      <!-- On a card, the ··· button sits at the right of the footer line. -->
-      <span v-if="hasMenu(row)" :class="row.kind === 'connection' ? 'absolute right-3 bottom-2' : 'contents'">
-        <TreeRowMenu
-          :open="menuFor === row.id"
-          :row="row"
-          :name="rowName(row)"
-          :groups="groups"
-          :actions="actions"
-          @update:open="(open: boolean) => setMenu(row.id, open)"
-          @new-connection="(groupId) => emit('newConnection', groupId)"
-          @failure="(failure) => (menuFailure = failure)"
+        </template>
+        <ConnectionCells
+          v-else
+          :connection="row.connection"
+          :engine-name="engineNames.get(row.connection.engine) ?? row.connection.engine"
+          :now="now"
+          :ids="cardIds(index)"
+          @open="emit('open', row.id)"
         />
-      </span>
-    </component>
+        <!-- On a card, the ··· button sits at the right of the footer line. -->
+        <span
+          v-if="hasMenu(row)"
+          :class="row.kind === 'connection' ? 'absolute right-3 bottom-2' : 'contents'"
+        >
+          <TreeRowMenu
+            :open="menuFor === row.id"
+            :row="row"
+            :name="rowName(row)"
+            :groups="groups"
+            :actions="actions"
+            @update:open="(open: boolean) => setMenu(row.id, open)"
+            @new-connection="(groupId) => emit('newConnection', groupId)"
+            @failure="(failure) => (menuFailure = failure)"
+          />
+        </span>
+      </component>
+    </div>
     <ErrorDialog v-model:failure="menuFailure" />
   </div>
 </template>

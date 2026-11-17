@@ -72,6 +72,15 @@ describe('the cloud tunnel section', () => {
     expect(offered('connections.cloud.tunnel.kind')).toEqual(['none', 'awsSsm', 'kubernetes']);
   });
 
+  // UI bug hunt, finding 14: the Kubernetes card's line under its title said "port-forward" again.
+  it('says what the Kubernetes tunnel does under its title, without repeating it', async () => {
+    app = await mountConnections();
+    await newPostgres();
+    const help = await waitFor('connections.cloud.tunnel.kind.kubernetes.help');
+    expect(help.textContent?.trim()).toBe('Through kubectl to a service or pod');
+    expect(help.closest('[data-slot="radio-card"]')?.textContent?.split('port-forward')).toHaveLength(2);
+  });
+
   it('keeps the remote host and port in step with Host and Port until they are edited', async () => {
     app = await mountConnections();
     await newPostgres();
