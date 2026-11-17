@@ -197,6 +197,28 @@ test("Past runs keeps each run's time on one line", async ({ page }) => {
   expect(lines.every((count) => count === 1)).toBe(true);
 });
 
+// UI bug hunt 2, finding 7: at the smallest window a run's result and the History tab stay in reach.
+test("at 800 × 500 a run's result keeps room under the status and tabs, and History stays in reach", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 800, height: 500 });
+  await openCode(page);
+  await openScratchpad(page, USERS);
+  await page.getByTestId('code.toolbar.run').click();
+  await expect(page.getByTestId('code.status.summary')).toBeVisible({ timeout: 20_000 });
+  const body = page.getByTestId('code.output.panel').locator('[role="tabpanel"]');
+  // Its minimum (6rem on the UI's spacing scale), not squeezed to a sliver.
+  const least = await body.evaluate((el) => parseFloat(getComputedStyle(el).minHeight));
+  expect(least).toBeGreaterThanOrEqual(80);
+  expect((await body.boundingBox())?.height).toBeGreaterThanOrEqual(least - 1);
+  const value = page.locator('[data-testid^="code.value.root"]').first();
+  await value.scrollIntoViewIfNeeded();
+  await expect(value).toBeInViewport();
+  const history = page.getByTestId('code.output.history');
+  await history.scrollIntoViewIfNeeded();
+  await expect(history).toBeInViewport();
+});
+
 test('the code applet passes axe with a run on screen', async ({ page }) => {
   await openCode(page);
   await runShowcase(page);

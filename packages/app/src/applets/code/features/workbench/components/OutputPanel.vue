@@ -95,13 +95,15 @@ const COUNT_CLASS = {
     class="h-full min-h-0 gap-0 px-1.5 py-2 shadow-none dark:shadow-none"
     data-testid="code.output.panel"
   >
+    <!-- A short card scrolls as a whole, so the result keeps 6rem under the status and the tabs. -->
     <CommonTabs
       :model-value="selected"
-      class="flex min-h-0 flex-1 flex-col gap-0"
+      class="flex min-h-0 flex-1 flex-col gap-0 overflow-y-auto"
       @update:model-value="(value) => (selected = value as Tab)"
     >
+      <!-- The status keeps a line's room: in a narrow pane the tabs go under it rather than squeeze it into a column. -->
       <div class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 px-2 pt-1.5 pb-2.5">
-        <div class="min-w-0 flex-1">
+        <div class="min-w-0 flex-[1_1_12rem]">
           <StatusLine :record="record" :starting="starting ?? false" />
         </div>
         <CommonTabsList
@@ -129,7 +131,7 @@ const COUNT_CLASS = {
         </CommonTabsList>
         <slot name="actions" />
       </div>
-      <CommonTabsContent :value="selected" class="min-h-0 flex-1 overflow-auto px-2 pb-1">
+      <CommonTabsContent :value="selected" class="min-h-24 flex-1 overflow-auto px-2 pb-1">
         <template v-if="!record || !output">
           <p class="text-text-3 p-3 text-xs" data-testid="code.result.none">{{ t('code.result.none') }}</p>
         </template>

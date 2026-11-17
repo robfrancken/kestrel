@@ -140,7 +140,7 @@ function close(): void {
 </script>
 
 <template>
-  <div class="page-panel flex h-full min-h-0 flex-col gap-5 pt-7 pb-6" data-testid="code.scratchpad">
+  <div class="page-panel flex h-full min-h-0 flex-col gap-5 overflow-y-auto pt-7 pb-6" data-testid="code.scratchpad">
     <div v-if="failure" class="grid gap-2" data-testid="code.scratchpad.loadFailed">
       <ErrorBlock :error="failure" :title="t('code.error.load')" />
       <span class="flex gap-2">
@@ -171,7 +171,8 @@ function close(): void {
         :findings="findings"
         :laravel="facts.laravel.value"
       />
-      <CommonResizablePanelGroup direction="vertical" class="min-h-0 flex-1" data-testid="code.split">
+      <!-- The editor and the output keep 24rem between them; a shorter window scrolls the page instead. -->
+      <CommonResizablePanelGroup direction="vertical" class="min-h-96 flex-1" data-testid="code.split">
         <CommonResizablePanel :default-size="45" :min-size="15">
           <CommonCard
             class="h-full min-h-0 gap-0 overflow-hidden py-2 shadow-none dark:shadow-none"
