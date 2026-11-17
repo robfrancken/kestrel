@@ -5,7 +5,9 @@ import type { ToggleGroupItemProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import type { toggleVariants } from '#ui-kit/ui/toggle';
 import { useForwardProps } from 'reka-ui';
+import { computed } from 'vue';
 
+import { cn } from '#ui-kit/lib/utils';
 import Inner from '#ui-kit/ui/toggle-group/ToggleGroupItem.vue';
 
 type ToggleGroupVariants = VariantProps<typeof toggleVariants> & {
@@ -21,10 +23,17 @@ const props = defineProps<
   }
 >();
 const forwarded = useForwardProps(props);
+const bound = computed(() => ({
+  ...forwarded.value,
+  class: cn(
+    'text-text-2 hover:text-text data-[state=on]:bg-background data-[state=on]:text-text data-[state=on]:shadow-[0_0_0_1px_var(--border),0_1px_2px_var(--line-faint)] dark:data-[state=on]:bg-surface-3',
+    props.class,
+  ),
+}));
 </script>
 
 <template>
-  <Inner v-bind="{ ...$attrs, ...forwarded }">
+  <Inner v-bind="{ ...$attrs, ...bound }">
     <template v-for="(_, slotName) in $slots" #[slotName]="slotProps">
       <slot :name="slotName" v-bind="slotProps ?? {}" />
     </template>
