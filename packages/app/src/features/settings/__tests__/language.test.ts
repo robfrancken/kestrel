@@ -58,7 +58,7 @@ describe('the language setting', () => {
     await openSettings(app, 'general');
     expect((byTestId(CONTROL) as HTMLSelectElement).value).toBe('system');
     expect(byTestId('settings.language.notOffered')?.textContent).toContain(
-      "zz isn't available in this version, so the system language is used",
+      'zz isn’t available in this version, so the system language is used',
     );
     expect(app.shell.settings.settings['general.language']).toBe('zz');
     expect(document.documentElement.lang).toBe('en');

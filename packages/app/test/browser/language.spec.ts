@@ -89,6 +89,6 @@ test("a stored language the build doesn't offer shows System with a note, in the
   await openGeneral(page);
   await expect(page.getByTestId(CONTROL)).toHaveValue('system');
   await expect(page.getByTestId('settings.language.notOffered')).toContainText(
-    "zz isn't available in this version, so the system language is used",
+    'zz isn’t available in this version, so the system language is used',
   );
 });

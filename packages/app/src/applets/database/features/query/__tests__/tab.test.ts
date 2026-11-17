@@ -143,7 +143,7 @@ describe('query tab', () => {
     );
     expect(byTestId('query.toolbar.safeMode')?.textContent?.trim()).toBe('Read-only');
     expect(byTestId('query.toolbar.safeMode')?.getAttribute('title')).toBe(
-      "It's read-only: nothing here can change data.",
+      'It’s read-only: nothing here can change data.',
     );
     expect(byTestId('query.toolbar.safeMode')?.getAttribute('data-level')).toBe('readOnly');
   });
