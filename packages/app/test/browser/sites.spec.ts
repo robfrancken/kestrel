@@ -85,6 +85,24 @@ test('the empty states say what belongs here, with one action and its keycap', a
   expect(await serious(page)).toEqual([]);
 });
 
+// The hunt of 2026-11-18, finding 4: at the smallest window the site's tabs scroll sideways inside its page instead
+// of running past its edge, so Settings stays whole and can be reached.
+test('at the smallest window the site’s tabs scroll inside its page, and the last one can be reached', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 800, height: 500 });
+  await openSites(page);
+  await showSite(page, SITES.shop, 'shop');
+  const site = await page.getByTestId(`sites.site.${SITES.shop}`).boundingBox();
+  const list = page.getByTestId('sites.tabs.overview').locator('xpath=..');
+  const tabs = await list.boundingBox();
+  expect(site!.x + site!.width).toBeLessThanOrEqual(800);
+  expect(tabs!.x + tabs!.width).toBeLessThanOrEqual(site!.x + site!.width);
+  expect(await list.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  await page.getByTestId('sites.tabs.settings').click();
+  await expect(page.getByTestId('sites.tabs.settings')).toHaveAttribute('data-state', 'active');
+});
+
 test('adds the active Project as a site, which says when it can’t tell how to serve it', async ({ page }) => {
   await openSites(page, { project: PROJECTS.broken });
   await page.getByTestId('sites.empty.addProject').click();

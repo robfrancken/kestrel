@@ -122,7 +122,7 @@ const invalidText = computed(() => {
   <div class="flex min-h-0 flex-1 overflow-auto" :data-testid="`deploy.target.${target.environmentKey}`">
     <EnvPage v-if="ui.tab === 'environment' && showTabs" :target="target" />
     <div v-else class="page-panel flex flex-col gap-7 pt-10 pb-12">
-      <TargetToolbar :target="target" />
+      <TargetToolbar :target="target" :explained="!showTabs" />
       <DeployEmpty
         v-if="problem === 'folderMissing'"
         state="folderMissing"
@@ -172,7 +172,8 @@ const invalidText = computed(() => {
         class="flex min-h-0 flex-1 flex-col gap-6"
         @update:model-value="onTab"
       >
-        <CommonTabsList variant="segmented" class="self-stretch">
+        <!-- A narrow window scrolls the tabs sideways rather than cutting the last off (the hunt of 2026-11-18). -->
+        <CommonTabsList variant="segmented" class="max-w-full self-stretch overflow-x-auto">
           <CommonTabsTrigger
             v-for="tab in PAGE_TABS"
             :key="tab"

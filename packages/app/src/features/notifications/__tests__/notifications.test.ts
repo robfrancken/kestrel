@@ -251,11 +251,14 @@ describe('the notifications list', () => {
     post(app, {
       level: 'error',
       title: 'Restore failed',
+      body: 'The dump couldn’t be read. Its file is in the Project timeline, which this notification opens.',
       link: `${brand.executableName}://shell/openTimeline?project=shop`,
       projectId: PROJECT_IDS.shop,
     });
     await settle();
     expect(mounted.toasts).toEqual([expect.objectContaining({ kind: 'error', title: 'Restore failed' })]);
+    // One line (UI-14; the hunt of 2026-11-18): the body is in the list, not the toast.
+    expect(mounted.toasts[0]?.reason).toBeUndefined();
     // UI clarity audit 2, item 23: the action says where it goes, not just "Open".
     expect(mounted.toasts[0]?.action?.label).toBe('Show the Project timeline');
     mounted.toasts[0]?.action?.run();

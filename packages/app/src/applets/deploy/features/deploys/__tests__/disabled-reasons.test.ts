@@ -93,6 +93,20 @@ describe('the toolbar', () => {
     // The workbench's own toolbar says nothing either: staging deploys.
     expect(byTestId('deploy.toolbar.disabledReason')).toBeNull();
   });
+
+  // The hunt of 2026-11-18: while the page says the problem with its fix, the toolbar doesn't say it again.
+  it('leaves its line out while the page says why, and Deploy still says why', async () => {
+    app = await mountDeploy();
+    await app.shell.commands.execute('app.switchApplet', { appletId: 'deploy' });
+    await waitFor('deploy.target.staging', 30_000);
+    const target = reactive<DeployTarget>({ ...useTargetsStore().target('staging')!, problem: 'noSettings' });
+    renderLive(app, TargetToolbar, () => ({ target, explained: true }));
+    await until(() => disabled('deploy.toolbar.deploy'));
+    expect(byTestId('deploy.toolbar.disabledReason')).toBeNull();
+    expect(reasonOf('deploy.toolbar.deploy')).toBe(
+      'Staging can’t deploy until the recipe says where it deploys to.',
+    );
+  });
 });
 
 describe('a button that is off (disabledReason rollout)', () => {

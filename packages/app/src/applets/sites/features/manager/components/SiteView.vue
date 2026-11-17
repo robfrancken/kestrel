@@ -87,7 +87,8 @@ function onTab(value: string | number): void {
       <SiteHeader :site="site" :project="project" />
     </div>
     <CommonTabs :model-value="tab" class="flex min-h-0 flex-1 flex-col gap-0" @update:model-value="onTab">
-      <CommonTabsList variant="segmented" class="mx-8 mt-5">
+      <!-- A narrow window scrolls the tabs sideways rather than cutting the last off (the hunt of 2026-11-18). -->
+      <CommonTabsList variant="segmented" class="mx-8 mt-5 max-w-[calc(100%-4rem)] overflow-x-auto">
         <CommonTabsTrigger v-for="each in tabs" :key="each" :value="each" :data-testid="`sites.tabs.${each}`"
           >{{ t(`sites.tabs.${each}`)
           }}<CommonBadge

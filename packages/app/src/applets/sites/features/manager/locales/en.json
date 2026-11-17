@@ -166,6 +166,7 @@
       "start": "Start {key}",
       "stop": "Stop {key}",
       "restart": "Restart {key}",
+      "noPhp": "No PHP for this site yet: get one first.",
       "origin": {
         "project": "Recipe",
         "personal": "Yours"

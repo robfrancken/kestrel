@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { GitBranch, MoreHorizontal } from '@lucide/vue';
+import { GitBranch, MoreHorizontal, Plus } from '@lucide/vue';
 import {
   CommonButton,
   CommonDropdownMenu,
@@ -53,8 +53,9 @@ const EMPTY = 'text-text-3 px-3 py-1 text-xs';
     :aria-label="t('sites.sidebar.label')"
     data-testid="sites.sidebar"
   >
-    <div class="flex h-[40px] shrink-0 items-center justify-between pr-1.5 pl-3">
-      <h2 class="text-text-3 text-xs font-medium">{{ t('sites.sidebar.label') }}</h2>
+    <!-- Its heading and Add a site as the other applets' side panels have them (the hunt of 2026-11-18). -->
+    <div class="flex shrink-0 items-center justify-between pt-5 pr-1.5 pb-2.5 pl-4">
+      <h2 class="text-text truncate text-sm font-semibold">{{ t('sites.sidebar.label') }}</h2>
       <CommonDropdownMenu>
         <CommonDropdownMenuTrigger as-child>
           <CommonButton
@@ -155,13 +156,14 @@ const EMPTY = 'text-text-3 px-3 py-1 text-xs';
         <GitBranch aria-hidden="true" />{{ t('sites.sidebar.runBranch') }}
       </CommonButton>
       <CommonButton
-        :variant="main ? 'ghost' : 'secondary'"
+        :variant="main ? 'ghost' : 'outline'"
         size="sm"
         class="w-full"
         data-testid="sites.sidebar.add"
         @click="ui.openAdd()"
-        >{{ t('sites.add.title') }}</CommonButton
       >
+        <Plus aria-hidden="true" />{{ t('sites.add.title') }}
+      </CommonButton>
     </div>
   </aside>
 </template>

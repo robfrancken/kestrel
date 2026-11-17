@@ -41,3 +41,23 @@ describe('the php rung’s install', () => {
     expect(fixes).toEqual([]);
   });
 });
+
+// The hunt of 2026-11-18, finding 13: with no PHP, a PHP process's Start says why instead of failing when pressed.
+describe('a PHP process with no PHP', () => {
+  it('can’t be started, and its Start says why', async () => {
+    app = await mountSites({ scenario: 'sites-nophp' });
+    const starts = watchParams(app, 'sites.start');
+    await showSites(app);
+    await click(`sites.sidebar.site.${SITE_IDS.shop}`);
+    await showTab('overview');
+    const start = await waitFor('sites.process.schedule.start');
+    expect(start.getAttribute('aria-disabled')).toBe('true');
+    const described = (start.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean);
+    expect(described.map((id) => document.getElementById(id)?.textContent ?? '').join(' ')).toContain(
+      'No PHP for this site yet',
+    );
+    start.click();
+    await until(() => true);
+    expect(starts).toEqual([]);
+  });
+});

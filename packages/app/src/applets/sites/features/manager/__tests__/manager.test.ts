@@ -183,6 +183,10 @@ describe('empty states and Add site', () => {
     expect(textOf('sites.empty.none')).toContain('runs it at a .localhost address.');
     // Without a Project there's no "This project" group, so the sidebar doesn't speak of other sites.
     expect(textOf('sites.sidebar.section.other')).toBe('No sites yet');
+    // The hunt of 2026-11-18: the empty state's button and the side panel's say the same, the panel's outlined.
+    expect(textOf('sites.empty.add')).toBe('Add a site');
+    expect(textOf('sites.sidebar.add')).toBe('Add a site');
+    expect(byTestId('sites.sidebar.add')?.querySelector('svg')).not.toBeNull();
     await click('sites.empty.add');
     await waitFor('sites.add.dialog');
   });

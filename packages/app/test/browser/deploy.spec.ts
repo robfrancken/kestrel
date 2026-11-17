@@ -90,9 +90,29 @@ test('the empty states say what belongs here, with one action', async ({ page })
   await expect(page.getByTestId('deploy.empty.noSettings')).toContainText(
     'doesn’t say where Local deploys to',
   );
+  // Said once, with its fix (the hunt of 2026-11-18): not again under the title.
+  await expect(page.getByTestId('deploy.toolbar.disabledReason')).toHaveCount(0);
   await page.getByTestId('deploy.empty.noSettings.action').click();
   await expect(page.getByTestId('deploy.recipe.env.local.path')).toBeVisible();
   expect(await serious(page)).toEqual([]);
+});
+
+// The hunt of 2026-11-18, finding 8: at the smallest window an environment's tabs scroll sideways inside its page
+// instead of running past its edge, so Push to deploy stays whole and can be reached.
+test('at the smallest window an environment’s tabs scroll inside its page, and the last one can be reached', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 800, height: 500 });
+  await openDeploy(page, { environment: 'production' });
+  const target = page.getByTestId('deploy.target.production');
+  const box = await target.boundingBox();
+  const list = page.getByTestId('deploy.tabs.activity').locator('xpath=..');
+  const tabs = await list.boundingBox();
+  expect(tabs!.x + tabs!.width).toBeLessThanOrEqual(box!.x + box!.width);
+  expect(await target.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(false);
+  expect(await list.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  await page.getByTestId('deploy.tabs.ci').click();
+  await expect(page.getByTestId('deploy.tabs.ci')).toHaveAttribute('data-state', 'active');
 });
 
 test('the list of environments says each one’s state, and the page says what is live, where and the rung', async ({
