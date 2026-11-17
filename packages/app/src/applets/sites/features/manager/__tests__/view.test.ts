@@ -106,10 +106,9 @@ describe("a process's actions", () => {
 // A process that runs the site's Composer packages can't start without vendor/ (the `sites` scenario's api, 2026-11-18).
 describe('a process that runs the Composer packages', () => {
   const site = (binary: string | null): Pick<Site, 'php'> =>
-    ({ php: { setting: '', runtime: binary === null ? null : { binary }, problem: null } }) as unknown as Pick<
-      Site,
-      'php'
-    >;
+    ({
+      php: { setting: '', runtime: binary === null ? null : { binary }, problem: null },
+    }) as unknown as Pick<Site, 'php'>;
   const php = site('/opt/homebrew/bin/php');
 
   it('runs artisan or a vendor/bin program, itself or through PHP', () => {

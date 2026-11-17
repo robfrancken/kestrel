@@ -184,7 +184,9 @@ test('the Logs tab follows the web process, pauses when scrolled up and follows 
   await expect(view).toContainText('— started');
 });
 
-test('a crash-looping site shows its last lines, and Restart says to install its packages first', async ({ page }) => {
+test('a crash-looping site shows its last lines, and Restart says to install its packages first', async ({
+  page,
+}) => {
   await openSites(page);
   await showSite(page, SITES.api, 'api');
   await expect(page.getByTestId('sites.process.web.state')).toHaveText('Crashed');
