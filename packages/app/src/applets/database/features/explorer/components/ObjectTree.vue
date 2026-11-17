@@ -8,10 +8,11 @@ import {
   CommonContextMenuTrigger,
 } from '@suite/ui-kit';
 import { useVirtualizer } from '@tanstack/vue-virtual';
-import { computed, nextTick, shallowRef, watch } from 'vue';
+import { computed, nextTick, onMounted, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EmptyState from '#app/shared/components/EmptyState.vue';
+import { takeFocusIfLost } from '#app/shared/focus';
 import { useSidebarRowHeight } from '#app/shared/row-height';
 import { useShell, useShellInternal } from '#app/shell/use-shell';
 import { objectMenu } from '../composables/menu';
@@ -22,7 +23,8 @@ import { useExplorerStore } from '../stores/explorer';
 import TreeNode from './TreeNode.vue';
 
 // The object tree (WP 2.1 item 2): a virtualized WAI-ARIA tree. Focus stays on the tree element and
-// aria-activedescendant names the current row; arrows, Home/End, Enter and type-ahead work as the pattern says.
+// aria-activedescendant names the current row; arrows, Home/End, Enter and type-ahead work as the pattern says. Opening
+// a database from the list replaces the list, so the tree takes focus when it shows and nothing holds focus.
 const store = useExplorerStore();
 const shell = useShell();
 const i18n = useI18n();
@@ -31,6 +33,7 @@ const internal = useShellInternal();
 
 const scroller = shallowRef<HTMLElement | null>(null);
 const rowHeight = useSidebarRowHeight();
+onMounted(() => takeFocusIfLost(scroller.value));
 
 const rows = computed<TreeRow[]>(() =>
   buildRows({
