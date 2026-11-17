@@ -3,16 +3,22 @@
 import type { TabsContentProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
+import { computed } from 'vue';
 
+import { cn } from '#ui-kit/lib/utils';
 import Inner from '#ui-kit/ui/tabs/TabsContent.vue';
 
 defineOptions({ name: 'CommonTabsContent', inheritAttrs: false });
 const props = defineProps<TabsContentProps & { class?: HTMLAttributes['class'] }>();
 const forwarded = useForwardProps(props);
+const bound = computed(() => ({
+  ...forwarded.value,
+  class: cn('focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50', props.class),
+}));
 </script>
 
 <template>
-  <Inner v-bind="{ ...$attrs, ...forwarded }">
+  <Inner v-bind="{ ...$attrs, ...bound }">
     <template v-for="(_, slotName) in $slots" #[slotName]="slotProps">
       <slot :name="slotName" v-bind="slotProps ?? {}" />
     </template>
