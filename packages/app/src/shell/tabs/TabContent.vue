@@ -30,9 +30,11 @@ const type = computed(() => (tab.value ? (shell.registry.tabTypes.get(tab.value.
 </script>
 
 <template>
+  <!-- Focusable by script only: the last place focus goes when the pane's last tab closes (UI hunt 3, #3). -->
   <div
-    class="min-h-0 flex-1 overflow-hidden"
+    class="min-h-0 flex-1 overflow-hidden outline-none"
     role="tabpanel"
+    tabindex="-1"
     data-testid="shell.tabContent"
     @focusin="shell.context.set('focus', 'other')"
   >

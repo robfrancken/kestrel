@@ -18,7 +18,7 @@ import {
   CommonTooltipTrigger,
 } from '@suite/ui-kit';
 import { ChevronDown, Pin, X } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { errorText } from '#app/shared/error-text';
@@ -66,6 +66,30 @@ const remember = (tabId: string, element: unknown): void => {
   else elements.delete(tabId);
 };
 
+// UI hunt 3 (#3): closing the tab that had focus, or whose content had it (⌘W, ×, its menu), left focus on the body.
+// When a tab leaves this pane while focus was in the pane and nothing in it keeps focus, focus moves to the tab that
+// comes to the front, or to the pane's content when none is left.
+const strip = useTemplateRef<HTMLElement>('strip');
+const tabIds = computed(() => tabs.value.map((tab) => tab.id));
+let focusWasHere = false;
+watch(
+  tabIds,
+  () => {
+    focusWasHere = strip.value?.closest('[data-pane-id]')?.contains(document.activeElement) ?? false;
+  },
+  { flush: 'pre' },
+);
+watch(
+  tabIds,
+  (now, before) => {
+    const paneElement = strip.value?.closest('[data-pane-id]');
+    if (!focusWasHere || !paneElement || before.every((id) => now.includes(id))) return;
+    const focused = document.activeElement;
+    if (focused && focused !== document.body && paneElement.contains(focused)) return;
+    void shell.paneUi.focus(props.paneId, 'tab');
+  },
+  { flush: 'post' },
+);
 /** Work started from the strip can throw (canClose, onClose, a menu command): show it as a toast instead. */
 function reporting(work: Promise<unknown>, title: string): void {
   void work.catch((error: unknown) =>
@@ -187,6 +211,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
 <template>
   <!-- The strip's bottom line is an inset shadow, so the active tab's underline covers it without overflowing. -->
   <div
+    ref="strip"
     class="flex h-[40px] shrink-0 items-end px-2.5 shadow-[inset_0_-1px_0_var(--border)]"
     data-testid="shell.tabs"
     @dragover="allowDrop"
