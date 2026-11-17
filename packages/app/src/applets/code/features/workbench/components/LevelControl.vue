@@ -66,7 +66,9 @@ const only = computed(() => (options.value.length === 1 ? options.value[0] : und
       >{{ t('code.level.label') }}</span
     >
     <span class="shrink-0" data-testid="code.level.group" :data-value="level">
-      <span v-if="only" class="text-text text-sm font-medium" data-testid="code.level.only">{{ only.label }}</span>
+      <span v-if="only" class="text-text text-sm font-medium" data-testid="code.level.only">{{
+        only.label
+      }}</span>
       <CommonSegmented
         v-else
         :model-value="level"

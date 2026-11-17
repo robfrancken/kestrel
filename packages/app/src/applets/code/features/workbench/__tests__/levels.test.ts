@@ -156,7 +156,7 @@ describe('the level control', () => {
     expect(levelOffered('dryRun')).toBe(false);
   });
 
-  it('starts a global run at Write, and shows plain PHP\'s only level as a line with its reason', async () => {
+  it("starts a global run at Write, and shows plain PHP's only level as a line with its reason", async () => {
     // scratch is in no Project, so it shows under No project (UI-19).
     app = await mountCode({ project: null });
     await openScratchpad(app, 'scratch');

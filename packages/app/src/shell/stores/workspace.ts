@@ -113,7 +113,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   /** What each applet with tabs of its own shows, by applet id, for the title bar; null drops it. Not saved. */
   const appletTabs = shallowRef<Readonly<Record<string, AppletTabCrumb>>>({});
   function setAppletTab(appletId: string, crumb: AppletTabCrumb | null): void {
-    const { [appletId]: _dropped, ...rest } = appletTabs.value;
+    const rest = Object.fromEntries(Object.entries(appletTabs.value).filter(([id]) => id !== appletId));
     appletTabs.value = crumb === null ? rest : { ...rest, [appletId]: crumb };
   }
   /** Shows the applet: closes Home and the page. */
