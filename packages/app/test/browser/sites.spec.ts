@@ -365,3 +365,26 @@ for (const [theme, kind] of [
     await page.keyboard.press('Escape');
   });
 }
+
+// The keyboard hunt of 2026-11-18, finding 10: Share…, Compare… and Run a branch… open from the ··· menu, whose item is
+// gone when the dialog closes, so focus goes back to the ···.
+test("the site's ··· dialogs give focus back to the ··· when they close", async ({ page }) => {
+  await openSites(page, { project: SHOP_PROJECT_ID });
+  await page.getByTestId(`sites.sidebar.site.${SITES.shop}`).click();
+  await expect(page.getByTestId('sites.header.name')).toHaveText('shop');
+  const more = page.getByTestId('sites.header.more');
+  for (const [item, dialog] of [
+    ['share', 'sites.share.dialog'],
+    ['compare', 'sites.parity.view'],
+    ['runBranch', 'sites.branch.dialog'],
+  ] as const) {
+    await more.focus();
+    await page.keyboard.press('Enter');
+    await page.getByTestId(`sites.header.${item}`).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId(dialog)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId(dialog)).toHaveCount(0);
+    await expect(more).toBeFocused();
+  }
+});

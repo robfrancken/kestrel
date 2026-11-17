@@ -12,8 +12,8 @@ export function takeFocusIfLost(element: HTMLElement | null | undefined): void {
 }
 
 /**
- * Focuses the element with `testId`, if it is on the page. A dialog returns focus to what was focused when it opened, so
- * focusing what will still be there, just before a control that goes away opens one, makes the dialog return there.
+ * Focuses the element with `testId`, if it is on the page. A dialog returns focus to what was focused when it opened,
+ * so focusing what will still be there, just before a control that goes away opens one, makes the dialog return there.
  */
 export function focusTestId(testId: string): void {
   document.querySelector<HTMLElement>(`[data-testid="${CSS.escape(testId)}"]`)?.focus();

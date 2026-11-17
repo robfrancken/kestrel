@@ -15,12 +15,13 @@ import TreeRowMenu from './tree/TreeRowMenu.vue';
 
 // The saved connections as a WAI-ARIA tree (spec 03 §9), as a grid of cards under group headings (UI-21, board
 // NebList): the connections the start page's scope shows (UI-19), in the user's groups. Arrows move: on a card they
-// follow the grid as drawn, Left and Right along its line and Up and Down by column (the keyboard hunt of 2026-11-18);
-// on a heading Up and Down step through the rows and Right/Left expand and collapse. Enter connects (or toggles a heading), F2 edits or renames, Delete deletes, Shift+F10
-// or the context-menu key opens the row's menu. A click on a connection's name or a double click on its row connects;
-// a click on a heading toggles it. Rows drag onto groups and "Not in a group" (move inside) and onto connections
-// (place before or after: the card's left or right half). Each row is named by its own text (1.0 audit SR-1), and a
-// heading's count and environments are its description.
+// follow the grid as drawn, Left and Right along its line and Up and Down by column (the keyboard hunt of
+// 2026-11-18); on a heading Up and Down step through the rows and Right/Left expand and collapse. Enter connects (or
+// toggles a heading), F2 edits or renames, Delete deletes, Shift+F10 or the context-menu key opens the row's menu. A
+// click on a connection's name or a double click on its row connects; a click on a heading toggles it. Rows drag onto
+// groups and "Not in a group" (move inside) and onto connections (place before or after: the card's left or right
+// half). Each row is named by its own text (1.0 audit SR-1), and a heading's count and environments are its
+// description.
 const props = defineProps<{
   rows: readonly TreeRow[];
   groups: readonly { id: string; name: string }[];
@@ -130,7 +131,11 @@ function cardRun(index: number): { indexes: number[]; columns: number } | null {
 }
 
 /** Where an arrow goes from the card at `index`, along its grid; undefined stays put. */
-function cardStep(key: string, index: number, run: { indexes: number[]; columns: number }): number | undefined {
+function cardStep(
+  key: string,
+  index: number,
+  run: { indexes: number[]; columns: number },
+): number | undefined {
   const { indexes, columns } = run;
   const at = indexes.indexOf(index);
   const last = indexes.length - 1;

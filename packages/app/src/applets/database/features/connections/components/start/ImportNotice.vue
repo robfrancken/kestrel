@@ -11,8 +11,9 @@ import { useCount } from './count';
 
 // The start page's quiet card about other apps' connections (UI-21, board NebList): which apps on this computer have
 // connections to bring in, and one button that opens the import feature's wizard, at the app when there is only one.
-// Once asked, it stays quiet until another app turns up; the ··· menu still offers the import (StartHeader.vue). The card
-// goes as the wizard opens, so the wizard returns focus to that ··· when it closes (the keyboard hunt of 2026-11-18).
+// Once asked, it stays quiet until another app turns up; the ··· menu still offers the import (StartHeader.vue).
+// The card goes as the wizard opens, so the wizard returns focus to that ··· when it closes (the keyboard hunt of
+// 2026-11-18).
 const ASKED_KEY = 'connections.importNotice.asked';
 
 const ctx = useShell();
