@@ -5,11 +5,13 @@ import { useConnectionsStore } from '#app/shell/stores/connections';
 import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import type { FeatureContext, PlatformService } from '#app/shell/types';
 import { useConnectionsUiStore } from '../stores/ui';
+import { usePromptsStore } from './prompts';
 
 // Opening a saved connection (WP 1.11 scope item 4): in this window, with progress from `connection.state` and
 // errors with retry and edit, or in a new window. Database 1.x §7.1: the progress can be cancelled (closing the
 // connection in the core stops the open, a pre-connect command's process tree included), and a pre-connect command the
-// user declined to run isn't an error.
+// user declined to run isn't an error. Neither is an unknown host key the user turned down: the open stops, the core
+// neither connects nor keeps the key, and the window goes back to where it was.
 
 /** The shell's platform also opens windows (spec 02 §10 `window.newWindow`); FeatureContext's type leaves it out. */
 function canOpenWindows(
@@ -42,6 +44,8 @@ export async function openConnection(
   const name = connections.byId(connectionId)?.name ?? connectionId;
   const background = options.background === true;
   const attempt = ++lastAttempt;
+  // A key turned down in an earlier open doesn't count for this one.
+  usePromptsStore().takeRejectedHostKey(connectionId);
   /** The dialog still shows this attempt. */
   const showing = (): boolean => ui.opening?.attempt === attempt;
   ui.opening = { connectionId, attempt, name, state: 'opening', detail: null, error: null, background };
@@ -73,6 +77,10 @@ export async function openConnection(
     if (cancelled.has(attempt)) return false;
     const failure = toSuiteError(error);
     if (failure.code === 'CANCELLED' && !showing()) return false;
+    if (failure.code === 'SSH_HOST_KEY_UNKNOWN' && usePromptsStore().takeRejectedHostKey(connectionId)) {
+      if (showing()) ui.opening = null;
+      return false;
+    }
     if (failure.code === 'PROMPT_CANCELLED' && failure.data?.['phase'] === 'preConnect') {
       if (showing()) ui.opening = null;
       ctx.toasts.show({ kind: 'info', title: ctx.i18n.t('connections.opening.notRun') });

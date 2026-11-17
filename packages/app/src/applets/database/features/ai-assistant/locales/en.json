@@ -14,7 +14,7 @@
       "title": "Ask AI",
       "fixTitle": "Fix with AI",
       "label": "What should the SQL do?",
-      "placeholder": "The customers with two orders or more",
+      "placeholder": "e.g. the customers with two orders or more",
       "send": "Send",
       "cancel": "Cancel",
       "rows": "With {count} row of the result | With {count} rows of the result",

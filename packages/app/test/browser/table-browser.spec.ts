@@ -234,6 +234,27 @@ test('at 1280 px the row range and count show in full beside the SQL', async ({ 
   expect(errors).toEqual([]);
 });
 
+test('at 800 × 500 the footer puts the pager under the status line, so the SQL keeps its first words', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 800, height: 500 });
+  await openApp(page, app);
+  await openConnection(page, 'local.sqlite', LOCAL_SQLITE);
+  await openTable(page, 'addresses');
+  await expect(page.getByTestId('tableBrowser.status.range')).toContainText('Rows 1–');
+  const sql = await page.getByTestId('tableBrowser.status.sql').boundingBox();
+  const pager = await page.getByTestId('tableBrowser.pager').boundingBox();
+  expect(sql?.width).toBeGreaterThanOrEqual(90);
+  expect((sql?.y ?? 0) + (sql?.height ?? 0)).toBeLessThanOrEqual(pager?.y ?? 0);
+  for (const id of ['tableBrowser.status.range', 'tableBrowser.status.count']) {
+    const whole = await page.getByTestId(id).evaluate((el) => {
+      const status = el.parentElement?.getBoundingClientRect();
+      return el.getBoundingClientRect().right <= (status?.right ?? 0);
+    });
+    expect(whole, id).toBe(true);
+  }
+});
+
 test('a table without a key is read-only and says why; closing with changes asks first', async ({
   page,
 }, testInfo) => {

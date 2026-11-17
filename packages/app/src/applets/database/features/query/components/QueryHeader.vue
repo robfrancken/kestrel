@@ -45,15 +45,24 @@ const saveLabel = computed(() =>
 </script>
 
 <template>
-  <CommonPageHeader :menu-label="t('query.header.menu')" class="px-8 pt-7 pb-4" data-testid="query.header">
+  <CommonPageHeader
+    :menu-label="t('query.header.menu')"
+    class="px-8 pt-7 pb-4 [@media(max-height:640px)]:pt-3 [@media(max-height:640px)]:pb-2"
+    data-testid="query.header"
+  >
     <template #lead>
-      <CommonIconTile :size="44"><FileText aria-hidden="true" /></CommonIconTile>
+      <CommonIconTile :size="44" class="[@media(max-height:640px)]:hidden"
+        ><FileText aria-hidden="true"
+      /></CommonIconTile>
     </template>
     <template #title>
       <span :translate="titleIsName ? 'no' : undefined" data-testid="query.header.title">{{ title }}</span>
     </template>
     <template #status>
-      <div class="flex flex-wrap items-center gap-2" data-testid="query.header.status">
+      <div
+        class="flex flex-wrap items-center gap-2 [@media(max-height:640px)]:hidden"
+        data-testid="query.header.status"
+      >
         <CommonChip
           translate="no"
           :title="t('query.header.runsOn', { database })"

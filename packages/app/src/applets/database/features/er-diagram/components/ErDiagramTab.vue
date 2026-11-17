@@ -145,7 +145,11 @@ function createTable(): void {
         <CommonCard
           class="h-full gap-0 overflow-hidden bg-[radial-gradient(var(--input)_1px,transparent_1px)] [background-size:16px_16px] py-0"
         >
-          <DiagramCanvas :session="session" />
+          <DiagramCanvas :session="session">
+            <template #controls>
+              <DiagramControls :session="session" class="max-w-full flex-wrap justify-end" />
+            </template>
+          </DiagramCanvas>
         </CommonCard>
       </CommonResizablePanel>
       <CommonResizableHandle />
@@ -153,7 +157,8 @@ function createTable(): void {
         <TableDetails :session="session" />
       </CommonResizablePanel>
     </CommonResizablePanelGroup>
-    <DiagramControls :session="session" class="absolute right-4 bottom-4 z-10" />
+    <!-- Before there's a diagram, the controls say why they're disabled from the tab's corner. -->
+    <DiagramControls v-if="status !== 'ready'" :session="session" class="absolute right-4 bottom-4 z-10" />
     <p class="sr-only" role="status" aria-live="polite">{{ announced }}</p>
   </div>
 </template>

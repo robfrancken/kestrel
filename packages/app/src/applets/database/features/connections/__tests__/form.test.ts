@@ -105,6 +105,14 @@ describe('engine and fields', () => {
     expect(label('connections-form-host')).toMatch(/^Host\b/);
   });
 
+  it("shows a driver's placeholders as examples, so an empty field doesn't read as filled in", async () => {
+    app = await mountConnections();
+    await openNew();
+    expect(input('connections.form.field.host').placeholder).toBe('e.g. localhost');
+    expect(input('connections.form.field.database').placeholder).toBe('e.g. postgres');
+    expect(input('connections.form.field.user').placeholder).toBe('');
+  });
+
   it('picks files through the platform dialogs', async () => {
     app = await mountConnections();
     const openFile = vi.spyOn(app.shell.platform, 'openFile').mockResolvedValue(['/data/shop.sqlite']);

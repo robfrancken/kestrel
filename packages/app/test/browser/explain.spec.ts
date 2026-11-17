@@ -177,3 +177,32 @@ test('a 5,000-step plan stays virtualised while it scrolls', async ({ page }) =>
   expect(await rows(page).count()).toBeLessThan(100);
   expect(errors).toEqual([]);
 });
+
+test("at 800 × 500 the query tab's header is compact, and the plan gets room under the editor", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 800, height: 500 });
+  await openApp(page, app, { scenario: 'bigPlan' });
+  await openSqlite(page);
+  await explain(page, 'SELECT * FROM orders');
+  // The title bar and the status bar already name the connection, its environment and its safety level.
+  await expect(page.getByTestId('query.header.status')).toBeHidden();
+  const root = await page.getByTestId('query.plan.root').boundingBox();
+  expect(root?.height).toBeGreaterThanOrEqual(60);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.getByTestId('query.header.status')).toBeVisible();
+});
+
+test('at 1280 × 800 the step tree makes room for the details panel, so the Cost column stays in view', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openApp(page, app, { scenario: 'bigPlan' });
+  await openSqlite(page);
+  await explain(page, 'SELECT * FROM orders');
+  await rows(page).first().click();
+  const details = await page.getByTestId('query.plan.details').boundingBox();
+  expect(await tree(page).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const cost = await rows(page).first().locator('[role="gridcell"]').last().boundingBox();
+  expect((cost?.x ?? 0) + (cost?.width ?? 0)).toBeLessThanOrEqual(details?.x ?? 0);
+});

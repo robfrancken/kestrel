@@ -33,7 +33,7 @@ const ui = useConnectionsUiStore();
 const actions = connectionActions(ctx);
 const now = shallowRef(new Date());
 const projects = useProjectSections(core);
-const engineNames = shallowRef<ReadonlyMap<string, string>>(new Map());
+const engineNames = shallowRef<ReadonlyMap<string, string> | null>(null);
 
 // A Project is a workspace (UI design pass principle 9, UI-19): with one open, the page lists its databases, flat (the
 // user's groups belong to no Project); under No project, those linked to no Project, in their groups; with the
@@ -98,7 +98,7 @@ onMounted(() => {
   void core.drivers
     .list()
     .then((drivers) => (engineNames.value = new Map(drivers.map((d) => [d.engine, d.displayName]))))
-    .catch(() => undefined);
+    .catch(() => (engineNames.value = new Map()));
 });
 
 const open = (connectionId: string): void => {

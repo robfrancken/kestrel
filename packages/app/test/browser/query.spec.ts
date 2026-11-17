@@ -283,6 +283,26 @@ test('the editor and results panes draw no ring their panels would clip', async 
   expect(errors).toEqual([]);
 });
 
+test('a new query tab takes the focus in its editor, from the sidebar button and from ⌘T', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  await openTestApp(page, errors);
+  await openConnection(page, IDS.localSqlite);
+  const editor = page.locator('[data-testid="query.editor"] .cm-content');
+  await page.getByTestId('explorer.newQuery').click();
+  await expect(editor).toBeFocused();
+  // A space no longer presses the button again and opens a second tab.
+  await page.keyboard.type(' select 1');
+  await expect(editor).toHaveText(' select 1');
+  await page.keyboard.press('ControlOrMeta+T');
+  await expect(editor).toBeFocused();
+  await page.keyboard.type('select 2');
+  await expect(editor).toHaveText('select 2');
+  await expect(page.getByRole('tab', { name: /^Query \d/ })).toHaveCount(2);
+  expect(errors).toEqual([]);
+});
+
 /** The alpha of a computed colour: `rgb(r, g, b)`, `rgba(r, g, b, a)` or a space-separated `… / a)` form. */
 function alphaOf(colour: string): number {
   const slash = /\/\s*([\d.]+)(%?)\s*\)$/.exec(colour);
