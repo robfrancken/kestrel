@@ -2,6 +2,7 @@
 import { computed, onMounted } from 'vue';
 
 import { useShellInternal } from '../use-shell';
+import HomePick from './home/HomePick.vue';
 import HomeProject from './home/HomeProject.vue';
 import HomeWelcome from './home/HomeWelcome.vue';
 
@@ -9,6 +10,8 @@ import HomeWelcome from './home/HomeWelcome.vue';
 // welcome (board FirstRun). It is the window's start screen, and covers the applet's view (App.vue).
 const shell = useShellInternal();
 const project = computed(() => shell.home.projectDefinition?.current() ?? null);
+/** With Projects but none picked, Home lists them (the hunt of 2026-11-17); the welcome is for no Projects at all. */
+const choices = computed(() => (project.value ? [] : (shell.home.projectDefinition?.choices?.() ?? [])));
 
 onMounted(() => {
   // PERF-1 measures cold start up to the start screen's first interactive frame (04 §6); Home is that screen now.
@@ -26,6 +29,11 @@ onMounted(() => {
         :folder="project.folder"
         :environments="project.environments"
         :definition="shell.home.projectDefinition"
+      />
+      <HomePick
+        v-else-if="choices.length > 0"
+        :choices="choices"
+        @pick="(projectId: string) => shell.home.projectDefinition?.pick?.(projectId)"
       />
       <HomeWelcome v-else />
     </div>

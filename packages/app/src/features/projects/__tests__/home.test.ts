@@ -40,20 +40,36 @@ async function withShop(): Promise<TestApp> {
 }
 
 describe('Home without a Project', () => {
-  it('is the welcome, with labs.projects off too', async () => {
+  it('is the welcome with labs.projects off, and with no Projects at all', async () => {
     app = await mountProjects({ settings: { 'labs.projects': false } });
     await waitFor('home.empty');
     expect(byTestId('home.empty.action.project')).toBeNull();
     app.unmount();
 
-    app = await mountProjects();
+    app = await mountProjects({ scenario: 'default' });
     await waitFor('home.empty.action.project');
     expect(byTestId('home.header')).toBeNull();
+    expect(byTestId('home.pick')).toBeNull();
   });
 
-  it('says "No project yet" in the switcher before any Project exists, and "No Project" once some do', async () => {
+  // The hunt of 2026-11-17: with Projects but none picked, Home lists them, not the first-run welcome.
+  it('lists the Projects to pick from while none is picked, and picking one opens its Home', async () => {
+    app = await mountProjects();
+    await until(() => useProjectsStore().projects.length === 3);
+    await waitFor('home.pick');
+    expect(byTestId('home.empty')).toBeNull();
+    const shop = byTestId(`home.pick.project.${PROJECT_IDS.shop}`);
+    expect(shop?.textContent).toContain('shop');
+    expect(byTestId('home.pick.open')).not.toBeNull();
+    shop?.click();
+    await waitFor('home.header');
+    expect(useProjectsStore().active?.project.id).toBe(PROJECT_IDS.shop);
+    expect(byTestId('home.pick')).toBeNull();
+  });
+
+  it('says "No Project yet" in the switcher before any Project exists, and "No Project" once some do', async () => {
     app = await mountProjects({ scenario: 'default' });
-    await until(() => byTestId('projects.switcher.name')?.textContent === 'No project yet');
+    await until(() => byTestId('projects.switcher.name')?.textContent === 'No Project yet');
     expect(byTestId('projects.switcher.name')?.className).toContain('text-text-3');
     app.unmount();
 

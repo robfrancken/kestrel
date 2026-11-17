@@ -66,6 +66,7 @@
       "placeholder": "Type a command",
       "empty": "No matching commands.",
       "emptyHere": "No command you can run here matches.",
+      "emptyElsewhere": "Nothing here matches. From other applets:",
       "onlyIn": "Only in {applet}",
       "off": "Not available right now",
       "scope": "{project} · {environment}",
@@ -302,6 +303,14 @@
           "now": "just now",
           "yesterday": "yesterday"
         }
+      },
+      "pick": {
+        "title": "Pick a Project",
+        "description": "Choose the codebase this window works in. Its databases, sites and servers come with it.",
+        "projects": "Projects",
+        "missing": "Folder missing",
+        "fileError": "File error",
+        "open": "Open a project folder…"
       },
       "welcome": {
         "title": "Welcome to {brand}",
