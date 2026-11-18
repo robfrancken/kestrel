@@ -139,6 +139,7 @@ export function createSubmit(
       history: history(fresh),
       capabilities: api.capabilities,
       personas: testedAs.labels(fresh.id),
+      findings: store.reviewFindings.summaries(fresh.id),
     });
     const posted = api.capabilities.requestChanges
       ? text

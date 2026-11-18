@@ -94,10 +94,33 @@ describe('review.checklists.list', () => {
     h.github.files.set('empty', file({ checklists: [{ id: 'smoke', name: 'Smoke test', steps: [] }] }));
     const empty = await h.service.checklists(shop, 'empty', h.signal);
     expect(empty.checklists).toEqual([]);
-    expect(empty.problem?.message).toMatch(/^review\.checklists\.0\.steps: /);
+    expect(empty.problem?.message).toBe(
+      'Checklist 1 (smoke) has no steps. (review.checklists.0.steps: Too small: expected array to have >=1 items)',
+    );
 
     h.github.files.set('secret', file({ checklists: [], token: 'ghp_secret' }));
     const secret = await h.service.checklists(shop, 'secret', h.signal);
     expect(secret.problem?.message).not.toContain('ghp_secret');
+  });
+
+  // Hunt 6, design call 15: which checklist and step, and what's wrong, in plain words, then zod's text.
+  it.each([
+    [
+      { id: 'smoke', name: 'Smoke test', steps: ['Sign in', { detail: 'No title' }] },
+      'Checklist 1 (smoke), step 2: its title is missing. (review.checklists.0.steps.1.title: ',
+    ],
+    [{ id: 'smoke', name: 'Smoke test', steps: ['Sign in', ''] }, 'Checklist 1 (smoke), step 2 is empty. ('],
+    [{ id: 'smoke', steps: ['Sign in'] }, 'Checklist 1 (smoke): its name is missing. ('],
+    // An id that doesn't fit is never quoted.
+    [
+      { id: 'Smoke Test', name: 'Smoke test', steps: ['Sign in'] },
+      'Checklist 1: its id isn’t in the right form. (',
+    ],
+  ])('names the checklist and step of a problem in plain words: %j', async (checklist, start) => {
+    const h = harness();
+    h.github.files.set('bad', file({ checklists: [checklist] }));
+    const listed = await h.service.checklists(shop, 'bad', h.signal);
+    expect(listed.checklists).toEqual([]);
+    expect(listed.problem?.message.startsWith(start), listed.problem?.message).toBe(true);
   });
 });

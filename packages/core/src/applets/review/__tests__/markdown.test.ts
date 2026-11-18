@@ -8,7 +8,7 @@ import {
 } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { quiet, signOffText, tally } from '../markdown';
+import { quiet, signOffText, tally, testerLine } from '../markdown';
 import { sha, shop } from './fakes';
 
 // Review design §3.5: what a sign-off posts. Tables are escaped, HTML can't get in, a mention in repository text never
@@ -117,7 +117,7 @@ describe('signOffText', () => {
     expect(record).toContain(brand.name);
     expect(
       text(session({ checklist: { ...session().checklist, kind: 'builtIn', source: null } })).review.body,
-    ).toContain('Checklist: Smoke test (built in)');
+    ).toContain('Checklist: Smoke test (built-in)');
     expect(
       text(session({ checklist: { kind: 'adhoc', id: null, name: 'Quick', check: 'QA', source: null } }))
         .review.body,
@@ -177,13 +177,56 @@ describe('signOffText', () => {
     );
     const body = posted.comment.body;
     expect(body).toContain(
-      `| Ask @${ZWNJ}ana \\| &lt;b>bold&lt;/b> \\\\ done | Passed | see &lt;script> \\| @cy |`,
+      `| Ask @${ZWNJ}ana \\| &lt;b>bold&lt;/b> \\\\ done | Passed | see &lt;script> \\| @${ZWNJ}cy |`,
     );
     expect(body).toContain(`Checklist: Ping @${ZWNJ}team`);
     expect(body).toContain('| Mine for @dee · *Added by the tester* |');
     expect(posted.review.body).toContain('Thanks @bob &lt;3');
     // Only the marker itself opens an HTML comment.
     expect(body.split('<!--')).toHaveLength(2);
+  });
+
+  // Hunt 6, design call 13: the tester's notes, like a finding's description, link and ping no one.
+  it('writes #77 and @bob in a note so GitHub neither links nor notifies, in the review, check run and comment', () => {
+    expect(testerLine('see #77, ask @bob')).toBe(`see #${ZWNJ}77, ask @${ZWNJ}bob`);
+    const posted = text(
+      session({ steps: [step('a', 'Refund two orders', 'fail', { note: 'Same as #77, ask @bob' })] }),
+      { verdict: 'requestChanges', summary: 'Over to you, @bob.' },
+    );
+    const record = posted.record.kind === 'checkRun' ? posted.record.summary : '';
+    for (const body of [posted.review.body, record, posted.comment.body]) {
+      expect(body).toContain(`Same as #${ZWNJ}77, ask @${ZWNJ}bob`);
+      expect(body).not.toMatch(/#77|@bob\b(?!\.)/);
+    }
+    // The summary is the tester's message to the team: its mentions stay.
+    expect(posted.review.body).toContain('Over to you, @bob.');
+  });
+
+  // Hunt 6, design call 16: the check run and the comment list the findings filed in the session.
+  it('lists the findings filed in the session in the check run and the comment, with their steps and posts', () => {
+    const posted = text(session({ steps: [step('a', 'Sign in', 'pass'), step('b', 'Refund', 'fail')] }), {
+      findings: [
+        { title: 'Refund fails for #77', stepId: 'b', posted: [] },
+        {
+          title: 'Totals off',
+          stepId: 'b',
+          posted: [
+            { as: 'issue', url: 'https://github.com/acme/shop/issues/140', at: '2026-10-21T10:05:00.000Z' },
+          ],
+        },
+      ],
+    });
+    const record = posted.record.kind === 'checkRun' ? posted.record.summary : '';
+    for (const body of [record, posted.comment.body])
+      expect(body).toContain(
+        [
+          '**Findings filed in this session** (2)',
+          `- Refund fails for #${ZWNJ}77 · step 2, Refund`,
+          '- Totals off · step 2, Refund · posted as an issue: https://github.com/acme/shop/issues/140',
+        ].join('\n'),
+      );
+    expect(posted.review.body).not.toContain('Findings');
+    expect(text(session()).comment.body).not.toContain('Findings');
   });
 
   it("never posts a target URL's query or fragment", () => {
