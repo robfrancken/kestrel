@@ -397,10 +397,8 @@ export const SCENES: Scene[] = [
       await openCode(page);
       await openScratchpad(page, USERS_SCRATCHPAD);
       await page.getByTestId('code.target.trigger').click();
-      await page
-        .getByTestId('code.target.environment.production.help')
-        .filter({ hasText: 'ask first' })
-        .waitFor();
+      // Production asks first: a badge of its own since the v2 dialog (UI-30).
+      await page.getByTestId('code.target.environment.production.asksFirst').waitFor();
     },
   },
   {
