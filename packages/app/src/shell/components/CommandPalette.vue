@@ -120,7 +120,9 @@ const verbEntries = computed((): Entry[] => {
       note: null,
       environment: true,
       elsewhere: null,
-      commandId: command.id,
+      // A verb shows from any applet, but its keys run it only in its own (⇧⌘D is row detail's in the database
+      // applet and Deploy's in the deploy applet): its shortcut shows only where the keys run it.
+      commandId: shell.commands.enabled(command.id) ? command.id : null,
       run: () =>
         void shell.commands
           .execute(command.id, argument ? { ...envelope, query: argument } : envelope)
