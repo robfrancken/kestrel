@@ -90,7 +90,11 @@ function onTab(value: string | number): void {
       <!-- A narrow window scrolls the tabs sideways rather than cutting the last off (the hunt of 2026-11-18). The
            Requests count has full-strength text: on the track's soft fill, the neutral badge's second step fell under
            4.5:1 in Nord and Solarized dark (UI hunt 3, #15). -->
-      <CommonTabsList variant="segmented" class="mx-8 mt-5 max-w-[calc(100%-4rem)] overflow-x-auto">
+      <!-- From the start, not centred (the kit's default): centred, the overflow on the left can't be scrolled to. -->
+      <CommonTabsList
+        variant="segmented"
+        class="mx-8 mt-5 max-w-[calc(100%-4rem)] justify-start overflow-x-auto"
+      >
         <CommonTabsTrigger v-for="each in tabs" :key="each" :value="each" :data-testid="`sites.tabs.${each}`"
           >{{ t(`sites.tabs.${each}`)
           }}<CommonBadge

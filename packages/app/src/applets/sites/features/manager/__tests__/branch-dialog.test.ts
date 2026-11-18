@@ -218,6 +218,10 @@ describe('running a branch', () => {
     expect(applied).toEqual([{ planId }]);
     expect(byTestId('sites.branch.plan')).toBeNull();
     await until(() => textOf('sites.branch.outcome') === 'feature-y is ready.');
+    // The hunt of 2026-11-19: once the branch site exists, the finished dialog still says what ran, not Update.
+    expect(textOf('sites.branch.dialog')).toContain('Run a branch of shop');
+    expect(textOf('sites.branch.dialog')).toContain('It runs beside shop');
+    expect(textOf('sites.branch.dialog')).not.toContain('Update');
     const steps = useBranchStore().ran?.steps.map((s) => s.id) ?? [];
     expect(steps).toContain('setup.1');
     expect(progressIds()).toEqual(steps.map((id) => `sites.branch.progress.${id}`));
@@ -231,6 +235,11 @@ describe('running a branch', () => {
     const id = useBranchStore().run?.siteId ?? '';
     await until(() => sidebarIds('project').includes(id));
     expect(sidebarIds('project')).toEqual([SITE_IDS.shop, SITE_IDS.featureX, id]);
+    // A row's title gives its full text; a branch row's names the branch (the hunt of 2026-11-19).
+    expect(byTestId(`sites.sidebar.site.${id}`)?.getAttribute('title')).toBe(
+      'feature-y, a branch site of shop',
+    );
+    expect(byTestId(`sites.sidebar.site.${SITE_IDS.shop}`)?.getAttribute('title')).toBe('shop');
     expect(textOf('sites.branch.line.branch')).toContain('feature-y');
     expect(textOf('sites.branch.line.worktree')).toContain('shop.worktrees/feature-y');
   });

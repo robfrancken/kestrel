@@ -49,9 +49,12 @@ const state = computed(() => targetState(props.target, t, Date.now()));
     >
       <CircleMinus class="size-[15px] shrink-0" :style="{ color: colour }" aria-hidden="true" />
       <!-- The Project's own name for the environment: data. -->
-      <span class="min-w-0 flex-1 truncate" translate="no">{{
-        environment?.name ?? target.environmentKey
-      }}</span>
+      <span
+        class="min-w-0 flex-1 truncate"
+        translate="no"
+        :title="environment?.name ?? target.environmentKey"
+        >{{ environment?.name ?? target.environmentKey }}</span
+      >
       <CommonBadge
         v-if="state.tone === 'danger'"
         tone="danger"

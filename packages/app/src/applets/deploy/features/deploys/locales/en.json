@@ -49,6 +49,7 @@
       "servers": "Servers",
       "title": "Environments",
       "empty": "No environments yet",
+      "serverTip": "{name} · {login}",
       "state": {
         "noServer": "No server",
         "setUp": "Needs setting up",

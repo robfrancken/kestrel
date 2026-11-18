@@ -65,7 +65,8 @@ const run = (id: string): void =>
     </template>
     <template #status>
       <div class="mt-0.5 flex flex-wrap items-center gap-1.5" data-testid="deploy.toolbar.chips">
-        <EnvironmentBadge v-if="environment" :environment="environment.tag" :label="envName" />
+        <!-- The environment's kind ("Staging"), not its name again under the title (the hunt of 2026-11-19). -->
+        <EnvironmentBadge v-if="environment" :environment="environment.tag" />
         <CommonChip v-if="servers.length === 1" data-testid="deploy.toolbar.server">{{
           servers[0]
         }}</CommonChip>

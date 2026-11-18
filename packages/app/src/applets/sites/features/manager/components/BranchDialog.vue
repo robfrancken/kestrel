@@ -43,7 +43,14 @@ const branch = useBranchStore();
 const sites = useSitesStore();
 const ui = useManagerUiStore();
 
-const kind = computed(() => branch.request?.kind ?? branch.subject?.kind ?? 'create');
+/** While a run shows, the kind it ran with: once a new branch site exists, the request turns to `update`. */
+const kind = computed(
+  () =>
+    (branch.run !== null ? branch.ran?.kind : undefined) ??
+    branch.request?.kind ??
+    branch.subject?.kind ??
+    'create',
+);
 const form = computed(() => (branch.subject?.kind === 'create' ? branch.subject.form : null));
 const site = computed(() =>
   branch.subject && branch.subject.kind !== 'create' ? sites.byId(branch.subject.siteId) : null,
@@ -137,9 +144,10 @@ function showSite(): void {
 
 <template>
   <CommonDialog :open="branch.open" @update:open="(next: boolean) => !next && branch.close()">
+    <!-- One column the dialog's width: a long branch name in Run's label truncates instead of widening it. -->
     <CommonDialogContent
       v-if="branch.open"
-      class="sm:max-w-[540px]"
+      class="grid-cols-1 sm:max-w-[540px]"
       data-testid="sites.branch.dialog"
       @open-auto-focus="menuFocus.onOpen()"
       @close-auto-focus="menuFocus.onClose"
@@ -254,12 +262,14 @@ function showSite(): void {
           <CommonButton
             :variant="kind === 'create' || kind === 'update' ? 'default' : 'destructive'"
             :disabled-reason="runWhy"
+            class="min-w-0 shrink"
+            :title="runWhy ? undefined : runLabel"
             data-testid="sites.branch.run"
             @click="branch.apply()"
           >
             <CommonSpinner v-if="branch.applying" class="size-3.5" aria-hidden="true" />
             <Play v-else-if="kind === 'create' || kind === 'update'" class="size-3.5" aria-hidden="true" />
-            {{ runLabel }}
+            <span class="truncate">{{ runLabel }}</span>
           </CommonButton>
         </template>
         <template v-else>
