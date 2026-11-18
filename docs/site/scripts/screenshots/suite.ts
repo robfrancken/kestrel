@@ -145,7 +145,7 @@ export const SCENES: Scene[] = [
   {
     name: 'command-palette',
     scenario: 'projects',
-    clip: { x: 296, y: 96, width: 688, height: 544 },
+    frame: { testIds: ['shell.palette'], pad: 24 },
     async run(page) {
       await chooseShop(page, 'staging');
       await page.keyboard.press('ControlOrMeta+K');
