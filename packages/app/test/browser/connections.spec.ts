@@ -169,7 +169,10 @@ test('exports and imports a connection file without secrets', async ({ page }) =
 });
 
 // C2 gap 2 follow-up: a connection reopened by itself after a reload asks its questions without taking focus from
-// a dialog the user opened meanwhile; they show once that dialog closes.
+// a dialog the user opened meanwhile. The reopen waits for the database applet to be on screen (UI hunt 4), so nothing
+// asks over Home or over Open Anything opened there; the question shows once the applet is. (While a background open
+// runs, its progress dialog is modal, so app shortcuts can't open another dialog over it: prompts.test.ts covers a
+// dialog that was open first.)
 test('a reopen after a reload waits for the dialog the user opened', async ({ page }) => {
   await openApp(page, app);
   const hostKey = page.getByTestId('connections.prompt.hostKey');
@@ -191,17 +194,19 @@ test('a reopen after a reload waits for the dialog the user opened', async ({ pa
   await page.waitForTimeout(700); // the workspace autosave
 
   await page.reload();
-  await expect(page.getByTestId('shell.root')).toBeVisible();
-  await leaveHome(page);
+  await expect(page.getByTestId('shell.home')).toBeVisible();
   await page.keyboard.press('ControlOrMeta+P');
   const input = page.getByTestId('openAnything.input');
   await expect(input).toBeFocused();
-  // The reopen reaches its host-key question meanwhile; it must not open over Open Anything.
+  // Before UI hunt 4 the reopen reached its host-key question over Home well within this.
   await page.waitForTimeout(2500);
   await expect(input).toBeFocused();
   await expect(hostKey).toHaveCount(0);
 
   await page.keyboard.press('Escape');
+  await expect(page.getByTestId('shell.home')).toBeVisible();
+  await expect(hostKey).toHaveCount(0);
+  await leaveHome(page);
   await expect(hostKey).toBeVisible();
 });
 

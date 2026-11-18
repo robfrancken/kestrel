@@ -223,7 +223,12 @@ describe('useEnvironmentCue', () => {
     workspace.setActiveConnection('prod');
     workspace.home = true;
     await nextTick();
-    expect(probe.cue()).toMatchObject({ tag: 'local', label: 'shop · Local', fromConnection: false, loud: false });
+    expect(probe.cue()).toMatchObject({
+      tag: 'local',
+      label: 'shop · Local',
+      fromConnection: false,
+      loud: false,
+    });
     workspace.home = false;
     workspace.page = { id: 'settings', params: null };
     expect(probe.cue()).toMatchObject({ tag: 'local', fromConnection: false });

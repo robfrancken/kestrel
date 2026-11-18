@@ -76,7 +76,7 @@ describe('reopening a connection the core lost', () => {
   // UI hunt 4, the maintainer's call: a restored window opens on Home (home design H4), and its connection's prompts
   // wait until the database applet is on screen instead of showing over Home. The core cancels a prompt nobody answers
   // within PROMPT_TIMEOUT_MS, so the reopen itself waits: a prompt asked behind Home could be dropped.
-  it("a restored window behind Home reopens its connection, and asks its prompts, once the database applet is shown", async () => {
+  it('a restored window behind Home reopens its connection, and asks its prompts, once the database applet is shown', async () => {
     const storage = memoryStorage();
     app = await mountConnections({ storage });
     await openDevMaria();
