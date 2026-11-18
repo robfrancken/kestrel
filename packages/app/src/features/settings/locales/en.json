@@ -180,10 +180,12 @@
       "editor": {
         "fontFamily": {
           "label": "Font",
+          "listLabel": "Editor font family",
           "description": "Empty uses Geist Mono"
         },
         "fontSize": {
           "label": "Size",
+          "listLabel": "Editor font size",
           "unit": "px"
         },
         "tabSize": {
@@ -201,14 +203,17 @@
         },
         "autocomplete": {
           "label": "Suggestions",
+          "listLabel": "Editor suggestions",
           "description": "Tables, columns, keywords"
         },
         "keyBindings": {
           "label": "Keys",
+          "listLabel": "Editor key bindings",
           "description": "In the SQL editor"
         },
         "formatKeywordCase": {
           "label": "Keywords",
+          "listLabel": "Keyword case when formatting",
           "description": "When formatting SQL"
         }
       },

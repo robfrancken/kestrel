@@ -14,6 +14,11 @@ export interface SectionMatch {
 
 export interface SettingText {
   label(key: SettingKey): string;
+  /**
+   * The label away from the setting's page and heading, as in the import preview: "Editor font size" where the
+   * Editor page's Font heading makes it "Size" (hunt 5, F16). The label when it reads on its own.
+   */
+  listLabel(key: SettingKey): string;
   description(key: SettingKey): string;
   /** What doesn't fit the description's one sentence: edge cases, platform notes, examples; empty when none. */
   details(key: SettingKey): string;
@@ -47,8 +52,10 @@ export function searchSettings(
 export function useSettingText(): SettingText {
   const i18n = useI18n();
   const message = (key: string, fallback: string): string => (i18n.te(key) ? i18n.t(key) : fallback);
+  const label = (key: SettingKey): string => message(`settings.setting.${key}.label`, key);
   return {
-    label: (key) => message(`settings.setting.${key}.label`, key),
+    label,
+    listLabel: (key) => message(`settings.setting.${key}.listLabel`, label(key)),
     description: (key) => message(`settings.setting.${key}.description`, ''),
     details: (key) => message(`settings.setting.${key}.details`, ''),
     unit: (key) => message(`settings.setting.${key}.unit`, ''),
