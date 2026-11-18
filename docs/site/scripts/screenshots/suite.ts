@@ -193,7 +193,7 @@ export const SCENES: Scene[] = [
   {
     name: 'open-folder',
     scenario: 'projects',
-    clip: { x: 368, y: 184, width: 544, height: 432 },
+    frame: { testIds: ['projects.openFolder'], pad: 24 },
     async run(page) {
       await page.getByTestId('projects.picker.trigger').click();
       await page.getByTestId('projects.picker.openFolder').click();
@@ -274,7 +274,7 @@ export const SCENES: Scene[] = [
   {
     name: 'safety-ladder-confirm',
     scenario: 'code',
-    clip: { x: 400, y: 254, width: 480, height: 292 },
+    frame: { testIds: ['projects.confirm'], pad: 24 },
     async run(page) {
       await chooseShop(page, 'production');
       await page.getByTestId('shell.switcher.code').click();
