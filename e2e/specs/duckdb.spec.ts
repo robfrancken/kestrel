@@ -53,11 +53,13 @@ async function newDatabase(page: Page, app: ElectronApplication, name: string): 
   const file = path.join(userFolder(), `${name}.duckdb`);
   await stubFileDialogs(app, { save: file });
   await form.chooseFile('field.file', file, 'new');
-  // New… names a file that isn't there yet: the driver creates it.
+  // New… names a file that isn't there yet: Test leaves it alone, and Save makes it (hunt 5, design call 9).
   await form.showAdvanced();
   await expect(form.field('options.create')).toHaveAttribute('aria-checked', 'true');
-  await expect(await form.test()).toContainText('Ready');
+  await expect(await form.test()).toContainText("The file doesn't exist yet. Save creates it.");
+  expect(existsSync(file)).toBe(false);
   await form.save();
+  expect(existsSync(file)).toBe(true);
   await welcome.connect(name);
   await explorer.expectConnected(name);
   return file;

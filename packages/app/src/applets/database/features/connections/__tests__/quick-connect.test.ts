@@ -135,6 +135,29 @@ describe('connections.quickConnect', () => {
     expect(app.shell.workspace.activeConnectionId).toBeNull();
   });
 
+  // Hunt 5, design call 14: Browse… picks the file in main's open dialog, so it isn't chosen a second time.
+  it('in the desktop app, Browse… opens the file it picks, with one open dialog', async () => {
+    app = await mountConnections();
+    Object.assign(app.shell.platform, { isElectron: true });
+    const openFile = vi.spyOn(app.shell.platform, 'openFile').mockResolvedValue(['/data/browsed.sqlite']);
+    void app.shell.commands.execute('connections.quickConnect');
+    expect((await waitFor('shell.dialog.pick')).textContent?.trim()).toBe('Browse…');
+    await click('shell.dialog.pick');
+    await until(() => app?.shell.workspace.activeConnectionId !== null);
+    expect(openFile).toHaveBeenCalledTimes(1);
+    expect(openFile).toHaveBeenCalledWith({ grant: 'database' });
+    const created = [...app.mock.state.connections.values()].find((c) => c.file === '/data/browsed.sqlite');
+    expect(app.shell.workspace.activeConnectionId).toBe(created?.id);
+  });
+
+  it('offers no Browse… where there is no open dialog (the browser)', async () => {
+    app = await mountConnections();
+    void app.shell.commands.execute('connections.quickConnect');
+    await waitFor('shell.dialog.input');
+    expect(byTestId('shell.dialog.pick')).toBeNull();
+    await click('shell.dialog.cancel');
+  });
+
   it('asks for the URL when run from the palette without one', async () => {
     app = await mountConnections();
     void app.shell.commands.execute('connections.quickConnect');

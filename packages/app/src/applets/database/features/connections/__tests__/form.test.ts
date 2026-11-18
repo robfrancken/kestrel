@@ -139,6 +139,34 @@ describe('engine and fields', () => {
     expect(input('connections.form.field.options.create').getAttribute('aria-checked')).toBe('true');
   });
 
+  // Hunt 5, design call 8: a new SQLite connection is named after its file until the user types a name, and the file
+  // field holds the whole path in its title.
+  it('names a new SQLite connection after its file until a name is typed, and titles the field with the path', async () => {
+    app = await mountConnections();
+    const picks = ['/Users/dev/Projects/shop/data/shop.db', '/data/orders.sqlite3', '/data/later.db'];
+    vi.spyOn(app.shell.platform, 'openFile').mockImplementation(() => Promise.resolve([picks.shift() ?? '']));
+    await openNew();
+    await click('connections.form.engine.sqlite');
+    await click('connections.form.field.file.browse');
+    expect(input('connections.form.name').value).toBe('shop');
+    expect(input('connections.form.field.file').title).toBe('/Users/dev/Projects/shop/data/shop.db');
+    await click('connections.form.field.file.browse');
+    expect(input('connections.form.name').value).toBe('orders');
+    await type(input('connections.form.name'), 'Orders archive');
+    await click('connections.form.field.file.browse');
+    expect(input('connections.form.name').value).toBe('Orders archive');
+  });
+
+  it("keeps a saved connection's name when its file changes", async () => {
+    app = await mountConnections();
+    vi.spyOn(app.shell.platform, 'openFile').mockResolvedValue(['/data/moved.sqlite']);
+    useConnectionsUiStore().openForm({ connectionId: CONNECTION_IDS.localSqlite });
+    await waitFor('connections.form.body');
+    await click('connections.form.field.file.browse');
+    expect(input('connections.form.field.file').value).toBe('/data/moved.sqlite');
+    expect(input('connections.form.name').value).toBe('local.sqlite');
+  });
+
   it('the socket field grants nothing', async () => {
     app = await mountConnections();
     const openFile = vi.spyOn(app.shell.platform, 'openFile').mockResolvedValue(['/tmp/mysql.sock']);

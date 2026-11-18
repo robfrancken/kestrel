@@ -18,7 +18,8 @@ import { formatDuration } from '../composables/format';
 // the form's guidance for its reason, with the core's hint, which names the exact command, after it. Any other failure
 // gets the shared next step for its code (UI clarity audit, third pass). The outcome leads as a status line (UI-4a,
 // board NebAdd), the steps under it. A database in a file (`file`) has no TLS or sign-in, so those steps show only if
-// one failed, and its connect step is opening the file (hunt 5, F14).
+// one failed, and its connect step is opening the file (hunt 5, F14). A new file New… named isn't opened by a test,
+// which would make it: the core answers ok with no steps, and the outcome says Save makes it (hunt 5, design call 9).
 const props = defineProps<{ result: TestResult | null; error: SuiteError | null; file?: boolean }>();
 const ctx = useShell();
 const { t } = useI18n();
@@ -29,6 +30,9 @@ const HINTS: Record<string, string> = {
   TLS_ERROR: 'connections.test.hints.tls',
 };
 
+const newFile = computed(
+  () => props.file === true && props.result?.ok === true && props.result.steps.length === 0,
+);
 /** The network steps a file never goes through. */
 const NOT_FOR_FILES: ReadonlySet<TestStep['step']> = new Set(['tls', 'auth']);
 const steps = computed(() =>
@@ -53,13 +57,17 @@ const hint = computed(() => {
 <template>
   <ErrorBlock v-if="error" :error="error" data-testid="connections.test.error" />
   <section v-else-if="result" class="grid gap-2" data-testid="connections.test.result">
-    <CommonStatusLine :tone="result.ok ? 'success' : 'danger'" class="text-text font-medium">
-      {{
-        result.ok
-          ? t('connections.test.ok', { version: result.serverVersion ?? '' })
-          : t('connections.test.failed')
-      }}
-    </CommonStatusLine>
+    <CommonStatusLine
+      :tone="newFile ? 'neutral' : result.ok ? 'success' : 'danger'"
+      class="text-text font-medium"
+      >{{
+        newFile
+          ? t('connections.test.newFile')
+          : result.ok
+            ? t('connections.test.ok', { version: result.serverVersion ?? '' })
+            : t('connections.test.failed')
+      }}</CommonStatusLine
+    >
     <ol class="grid gap-1 text-sm">
       <li
         v-for="(step, index) in steps"

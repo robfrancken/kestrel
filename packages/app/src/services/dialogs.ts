@@ -1,7 +1,7 @@
 import type { ConfirmationRequired, SafetyOrigin } from '@suite/contracts';
 import { shallowRef } from 'vue';
 
-import type { DialogService } from '../shell/types';
+import type { DialogService, PromptPick } from '../shell/types';
 
 // The DialogService (spec 02 §9.3): requests queue up and DialogHost.vue shows the first one.
 
@@ -23,6 +23,7 @@ export type DialogRequest =
       initial: string;
       secret: boolean;
       confirmLabel: string;
+      pick?: PromptPick;
       resolve(value: string | null): void;
     }
   | { id: number; kind: 'alert'; title: string; message: string; resolve(): void }

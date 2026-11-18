@@ -89,6 +89,54 @@ describe('pasting a URL', () => {
     expect(byTestId('connections.form.warnings')?.textContent).toContain('Ignored the "foo" parameter.');
   });
 
+  // Hunt 5, design call 10: a URL's port and TLS mode land under "More", which opens to show what was filled.
+  it('opens More for a URL with another port, and leaves it shut for one with the default', async () => {
+    app = await mountConnections();
+    await openNew();
+    await click('connections.form.importUrl');
+    await type(input('connections.form.importUrl.input'), 'postgresql://ada@db.example.com/shop');
+    await click('connections.form.importUrl.apply');
+    expect(byTestId('connections.form.field.port')).toBeNull();
+    await click('connections.form.importUrl');
+    await type(input('connections.form.importUrl.input'), 'postgresql://ada@db.example.com:5433/shop');
+    await click('connections.form.importUrl.apply');
+    expect(input('connections.form.field.port').value).toBe('5433');
+  });
+
+  it("opens a quick-connect URL's form with More open for its TLS mode", async () => {
+    app = await mountConnections();
+    await app.shell.commands.execute('connections.quickConnect', {
+      url: 'postgresql://ada@db.example.com/orders?sslmode=require',
+    });
+    await waitFor('connections.form.body');
+    await settle(20);
+    expect((byTestId('connections.form.tls.mode') as HTMLSelectElement | null)?.value).toBe('require');
+  });
+
+  // CONN-3 (the dev run of 2026-11-19, after #959 hid it there): a file driver's form keeps "Fill in from a URL", which
+  // fills another file or moves the form to a server engine; a file's URL leaves More shut.
+  it("fills a file driver's form from a URL, and moves it to a server engine", async () => {
+    app = await mountConnections();
+    await openNew();
+    await click('connections.form.engine.sqlite');
+    await click('connections.form.importUrl');
+    await type(input('connections.form.importUrl.input'), '/var/data/other.db');
+    await click('connections.form.importUrl.apply');
+    expect(input('connections.form.field.file').value).toBe('/var/data/other.db');
+    // A file's URL fills nothing under More, which stays shut.
+    expect(byTestId('connections.form.field.options.create')).toBeNull();
+    await click('connections.form.importUrl');
+    await type(
+      input('connections.form.importUrl.input'),
+      'postgresql://ada@db.example.com:6543/shop?sslmode=verify-full',
+    );
+    await click('connections.form.importUrl.apply');
+    expect(byTestId('connections.form.engine.postgres')?.getAttribute('aria-checked')).toBe('true');
+    expect(input('connections.form.field.host').value).toBe('db.example.com');
+    expect(input('connections.form.field.port').value).toBe('6543');
+    expect((byTestId('connections.form.tls.mode') as HTMLSelectElement | null)?.value).toBe('verify-full');
+  });
+
   it('says so when the URL cannot be read', async () => {
     app = await mountConnections();
     await openNew();

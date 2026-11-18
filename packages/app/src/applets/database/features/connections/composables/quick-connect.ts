@@ -22,14 +22,22 @@ import { linkToWindowProject } from './project-link';
 
 const baseName = (path: string): string => path.split(/[\\/]/).pop() || path;
 
+/** Main's open dialog for a database file, which grants it for that use (ROB-121). */
+const chooseFile = async (ctx: FeatureContext): Promise<string | null> =>
+  (await ctx.platform.openFile({ grant: 'database' }))?.[0] ?? null;
+
 export async function quickConnect(ctx: FeatureContext, url?: string): Promise<void> {
   const t = (key: string): string => ctx.i18n.t(key);
+  // Hunt 5, design call 14: in the desktop app the prompt's Browse… picks a file in main's dialog, chosen already.
+  let browsed: string | null = null;
+  const browse = async (): Promise<string | null> => (browsed = await chooseFile(ctx));
   const target = (
     url ??
     (await ctx.dialogs.prompt({
       title: t('connections.quick.title'),
       label: t('connections.quick.label'),
       confirmLabel: t('connections.quick.connect'),
+      ...(ctx.platform.isElectron ? { pick: { label: t('connections.quick.browse'), run: browse } } : {}),
     })) ??
     ''
   ).trim();
@@ -38,7 +46,7 @@ export async function quickConnect(ctx: FeatureContext, url?: string): Promise<v
     const { draft: parsed, warnings } = await ctx.core.connections.parseUrl({ url: target });
     const file = parsed.file ?? null;
     if (file !== null && (parsed.host ?? null) === null) {
-      await connectFile(ctx, file, parsed.engine ?? 'sqlite', url === undefined);
+      await connectFile(ctx, file, parsed.engine ?? 'sqlite', url === undefined && target !== browsed);
       return;
     }
     openUrlForm(parsed, warnings);
@@ -59,13 +67,14 @@ function failed(ctx: FeatureContext, error: SuiteError): void {
 /**
  * A database file: its saved connection, or a new one. The core opens only files the user chose (ROB-89), and a
  * granting dialog never opens at a path the window names (review of #102), so a path typed into the prompt is chosen
- * again in main's open dialog; a file the system or another view hands over was chosen already.
+ * again in main's open dialog (`typedIn`); one picked with Browse…, or that the system or another view hands over, was
+ * chosen already.
  */
 async function connectFile(
   ctx: FeatureContext,
   typed: string,
   engine: EngineId,
-  fromPrompt: boolean,
+  typedIn: boolean,
 ): Promise<void> {
   const connections = useConnectionsStore();
   const savedFor = (path: string) => connections.connections.find((c) => c.file === path);
@@ -74,10 +83,7 @@ async function connectFile(
     await openConnection(ctx, known.id);
     return;
   }
-  const file =
-    fromPrompt && ctx.platform.isElectron
-      ? ((await ctx.platform.openFile({ grant: 'database' }))?.[0] ?? null)
-      : typed;
+  const file = typedIn && ctx.platform.isElectron ? await chooseFile(ctx) : typed;
   if (file === null) return;
   const chosen = savedFor(file);
   if (chosen) {
@@ -120,6 +126,7 @@ function openUrlForm(
   useConnectionsUiStore().openForm(
     {
       connectionId: null,
+      fromUrl: true,
       initial: {
         ...initial,
         name: parsed.database ?? parsed.host ?? '',
