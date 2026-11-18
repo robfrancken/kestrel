@@ -211,6 +211,33 @@ describe('useEnvironmentCue', () => {
     probe.unmount();
   });
 
+  // UI hunt 4: after a reload with prod-eu's tabs restored, Home showed the title bar tinted Production. Home and pages
+  // cover the database applet, so it isn't on screen (SAFE-4, "What sets the cue").
+  it('follows the Project environment while Home or a page covers the database applet', async () => {
+    const pinia = window();
+    const probe = harness(pinia);
+    const workspace = useWorkspaceStore(pinia);
+    useSettingsStore(pinia).settings = { ...defaultSettings(), 'labs.projects': true };
+    workspace.environmentTag = 'local';
+    workspace.scopeLabel = 'shop · Local';
+    workspace.setActiveConnection('prod');
+    workspace.home = true;
+    await nextTick();
+    expect(probe.cue()).toMatchObject({ tag: 'local', label: 'shop · Local', fromConnection: false, loud: false });
+    workspace.home = false;
+    workspace.page = { id: 'settings', params: null };
+    expect(probe.cue()).toMatchObject({ tag: 'local', fromConnection: false });
+    // With no Project environment, Home has no cue at all.
+    workspace.page = null;
+    workspace.home = true;
+    workspace.environmentTag = null;
+    workspace.scopeLabel = null;
+    expect(probe.cue()).toBeNull();
+    workspace.home = false;
+    expect(probe.cue()).toMatchObject({ tag: 'production', fromConnection: true, loud: true });
+    probe.unmount();
+  });
+
   it('keeps each window its own cue', () => {
     // Each window is its own renderer with its own stores (spec 01 §5.1).
     const first = window();

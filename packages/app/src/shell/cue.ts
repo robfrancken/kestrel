@@ -7,9 +7,9 @@ import { useSettingsStore } from './stores/settings';
 import { DATABASE_APPLET, useWorkspaceStore } from './stores/workspace';
 
 // The window's environment cue (design-language design §3 item 5, §7 item 7). It follows the applet on screen: in the
-// database applet, its active connection's environment, else the Project environment's; in every other applet, the
-// active Project environment's alone (labs.projects on), so a connection open in the database applet never colours
-// another applet. Production and staging are loud (the whole title bar tinted in the cue colour); the others get the
+// database applet, its active connection's environment, else the Project environment's; in every other applet, and on
+// Home and the pages that cover an applet, the active Project environment's alone (labs.projects on), so a connection
+// open in the database applet never colours another screen (SAFE-4). Production and staging are loud (the whole title bar tinted in the cue colour); the others get the
 // neutral pill only. Production is always red; otherwise the connection's own colour draws the tint, and the pill
 // always uses the tag's tokens (SAFE-4).
 
@@ -70,7 +70,9 @@ export function useEnvironmentCue(): ComputedRef<EnvironmentCue | null> {
     const projects = settings.settings['labs.projects'];
     return environmentCue(
       {
-        connection: workspace.activeApplet === DATABASE_APPLET ? connections.active : null,
+        // Home and pages cover the applet, so the database applet isn't on screen behind them.
+        connection:
+          workspace.activeApplet === DATABASE_APPLET && !workspace.covered ? connections.active : null,
         environmentTag: projects ? workspace.environmentTag : null,
         scopeLabel: projects ? workspace.scopeLabel : null,
       },

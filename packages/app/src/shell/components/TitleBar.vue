@@ -6,7 +6,6 @@ import { useI18n } from 'vue-i18n';
 
 import ConnectionColorDot from '#app/shared/components/ConnectionColorDot.vue';
 import { useEnvironmentCue } from '../cue';
-import { DATABASE_APPLET } from '../stores/workspace';
 import { useShellInternal } from '../use-shell';
 import TitleBreadcrumb from './TitleBreadcrumb.vue';
 
@@ -27,12 +26,8 @@ const insetForTrafficLights = computed(
   () => shell.platform.isElectron && shell.platform.platform === 'darwin',
 );
 const tint = computed(() => (cue.value?.loud ? cue.value.color : null));
-// Only the database applet connects today: its connection is the cue's when it has one.
-const chip = computed(() =>
-  !shell.workspace.covered && shell.workspace.activeApplet === DATABASE_APPLET && cue.value?.fromConnection
-    ? cue.value
-    : null,
-);
+// Only the database applet connects today: the cue is its connection's only while that applet is on screen.
+const chip = computed(() => (cue.value?.fromConnection ? cue.value : null));
 const SWITCH_ENVIRONMENT = 'projects.switchEnvironment';
 const canSwitch = computed(() => shell.commands.enabled(SWITCH_ENVIRONMENT));
 const CHIP =
