@@ -85,7 +85,11 @@ watch(
   tabIds,
   (now, before) => {
     const paneElement = strip.value?.closest('[data-pane-id]');
-    if (!focusWasHere || !paneElement || before.every((id) => now.includes(id))) return;
+    // Only a closed tab: one moved to another pane is still open, and the move puts focus on it there.
+    const closed = before.some(
+      (id) => !now.includes(id) && !shell.workspace.tabs.some((tab) => tab.id === id),
+    );
+    if (!focusWasHere || !paneElement || !closed) return;
     if (!focusLost() && paneElement.contains(document.activeElement)) return;
     void shell.paneUi.focus(props.paneId, 'tab');
   },
