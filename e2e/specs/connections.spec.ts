@@ -539,6 +539,32 @@ test(
   },
 );
 
+// Hunt 5, F15: a path typed into Quick connect never passed the core's file grant (ROB-89), saved a dead connection
+// anyway and showed its error out of sight. The typed path is chosen again in main's open dialog; a file that doesn't
+// open saves nothing and says why in a toast.
+test(
+  'Quick connect with a typed file path: chosen in the open dialog and opened; one that fails saves nothing',
+  { tag: ['@CONN-10'] },
+  async ({ page, app, core }) => {
+    const { shell, confirm, explorer } = pagesFor(page);
+    const file = path.join(userFolder(), 'quick.sqlite');
+    writeFileSync(file, '');
+    await stubFileDialogs(app, { open: [file] });
+    await shell.runCommand('Quick connect', 'connections.quickConnect');
+    await confirm.confirm({ input: file });
+    await explorer.expectConnected('quick.sqlite');
+    const saved = (await core.connections.list()).connections.length;
+
+    const notADatabase = path.join(userFolder(), 'notes.sqlite');
+    writeFileSync(notADatabase, 'not a database\n'.repeat(100));
+    await stubFileDialogs(app, { open: [notADatabase] });
+    await shell.runCommand('Quick connect', 'connections.quickConnect');
+    await confirm.confirm({ input: notADatabase });
+    await expect(shell.toast("Couldn't quick connect")).toBeVisible();
+    expect((await core.connections.list()).connections).toHaveLength(saved);
+  },
+);
+
 test(
   'secrets are encrypted through the OS secret store; a weak Linux backend is detected and the form warns',
   { tag: ['@CONN-6'] },

@@ -145,6 +145,11 @@ const back = computed(() => {
   return behind ? t('connections.form.backTo', { name: behind.name }) : t('connections.form.back');
 });
 const usesTls = computed(() => store.driver?.defaultPort !== null && store.driver !== null);
+/**
+ * A database in a file (SQLite, DuckDB): no host, URL, password or network steps, so the form and its test say only
+ * what applies to a file (hunt 5, F14).
+ */
+const fileBased = computed(() => store.driver?.fields.some((field) => field.key === 'file') ?? false);
 
 /** The validation keys of the fields under "More": the port, the driver's advanced fields, startup and pre-connect. */
 function folded(key: string): boolean {
@@ -325,9 +330,10 @@ async function save(restore = true): Promise<string | null> {
         }}</span>
       </template>
       <template #status>
-        <p class="text-text-2 m-0">
-          {{ t('connections.form.description') }}
+        <p class="text-text-2 m-0" data-testid="connections.form.description">
+          {{ t(fileBased ? 'connections.form.descriptionFile' : 'connections.form.description') }}
           <CommonButton
+            v-if="!fileBased"
             type="button"
             variant="link"
             class="h-auto p-0 align-baseline"
@@ -348,7 +354,7 @@ async function save(restore = true): Promise<string | null> {
       @input="edit"
       @focusout="touch"
     >
-      <div v-if="urlOpen" class="grid gap-1">
+      <div v-if="urlOpen && !fileBased" class="grid gap-1">
         <div class="flex gap-1.5">
           <CommonInput
             v-model="urlText"
@@ -430,16 +436,18 @@ async function save(restore = true): Promise<string | null> {
           </div>
         </CommonMoreFold>
       </CommonCard>
-      <TestSteps :result="testResult" :error="testError" />
+      <TestSteps :result="testResult" :error="testError" :file="fileBased" />
       <ErrorBlock v-if="saveError" :error="saveError" data-testid="connections.form.saveError" />
       <div class="grid gap-2">
         <div class="flex flex-wrap items-center gap-2.5">
           <p
+            v-if="!fileBased"
             class="text-text-3 m-0 flex flex-1 items-center gap-1.5 text-xs"
             data-testid="connections.form.passwordNote"
           >
             <Lock class="size-3.5 shrink-0" aria-hidden="true" />{{ t('connections.form.passwordNote') }}
           </p>
+          <span v-else class="flex-1" />
           <CommonButton
             type="button"
             variant="outline"

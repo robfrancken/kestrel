@@ -83,6 +83,34 @@ describe('testing a connection', () => {
     expect(byTestId('connections.test.result')?.textContent).toContain('PostgreSQL');
   });
 
+  // Hunt 5, F14: a database in a file has no Host, URL, password, TLS or sign-in.
+  it('speaks of the file for SQLite: no URL, password note, TLS or Authentication', async () => {
+    app = await mountConnections();
+    useConnectionsUiStore().openForm({ connectionId: CONNECTION_IDS.localSqlite });
+    await waitFor('connections.form.body');
+    expect(byTestId('connections.form.description')?.textContent).toContain(
+      'Choose the file the database is in.',
+    );
+    expect(byTestId('connections.form.importUrl')).toBeNull();
+    expect(byTestId('connections.form.passwordNote')).toBeNull();
+    overrideCore(app, {
+      'connections.test': (): TestResult => ({
+        ok: true,
+        serverVersion: '3.50.4',
+        steps: [
+          { step: 'tcp', status: 'ok', durationMs: 1 },
+          { step: 'tls', status: 'skipped', durationMs: 0 },
+          { step: 'auth', status: 'ok', durationMs: 0 },
+          { step: 'ready', status: 'ok', durationMs: 1 },
+        ],
+      }),
+    });
+    await click('connections.form.test');
+    await waitFor('connections.test.result');
+    await settle(20);
+    expect(steps()).toEqual([expect.stringContaining('Open the file'), expect.stringContaining('Ready')]);
+  });
+
   it('shows the failing step with its error', async () => {
     app = await mountConnections();
     await editProdEu();

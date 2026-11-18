@@ -389,6 +389,38 @@ test('showing or hiding one side panel keeps the other’s dragged width, also a
   await expect.poll(near(right, widened)).toBeLessThanOrEqual(1);
 });
 
+// Hunt 5, F10: at 1000×700 the side panels kept their widths and left the editor 113 px. They give way now, the right
+// panel first, so the centre keeps 320 px down to the window's 800×500 minimum, with Run in sight (#927's compact
+// header); a wider window gives the saved widths back.
+test('the side panels give way so the editor keeps a usable width down to 800×500', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openApp(page, app);
+  await openSqlite(page);
+  await page.getByRole('button', { name: 'New query', exact: true }).click();
+  await expect(page.getByTestId('query.editor')).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+Alt+B');
+  await expect(page.getByTestId('shell.panel.right')).toBeVisible();
+  const width = async (testId: string): Promise<number> => (await size(page, testId)).width;
+  const saved = { sidebar: await width('shell.sidebar'), right: await width('shell.panel.right') };
+
+  for (const [w, h] of [
+    [1000, 700],
+    [800, 500],
+  ] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    await expect.poll(() => width('shell.inset')).toBeGreaterThanOrEqual(318);
+    expect(await width('shell.sidebar')).toBeGreaterThanOrEqual(180);
+    expect(await width('shell.panel.right')).toBeGreaterThanOrEqual(198);
+    expect(await width('query.editor')).toBeGreaterThan(240);
+    const run = await page.getByTestId('query.toolbar.run').boundingBox();
+    expect((run?.x ?? w) + (run?.width ?? 0)).toBeLessThanOrEqual(w);
+  }
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect.poll(() => width('shell.sidebar')).toBe(saved.sidebar);
+  await expect.poll(() => width('shell.panel.right')).toBe(saved.right);
+});
+
 // UI hunt 4 (#2): tables opened past the strip's end, or ⌘T's new query, stayed out of sight; the strip scrolls just
 // enough to show the front tab whole whenever one opens or comes forward.
 test('the tab strip shows the front tab whole as tabs open and come forward', async ({ page }) => {
