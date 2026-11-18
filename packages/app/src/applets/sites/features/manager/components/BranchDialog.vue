@@ -258,7 +258,7 @@ function showSite(): void {
           <CommonButton
             :variant="kind === 'create' || kind === 'update' ? 'default' : 'destructive'"
             :disabled-reason="runWhy"
-            class="min-w-0"
+            class="min-w-0 shrink"
             :title="runWhy ? undefined : runLabel"
             data-testid="sites.branch.run"
             @click="branch.apply()"

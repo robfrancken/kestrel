@@ -99,8 +99,34 @@ test('at the smallest window the site’s tabs scroll inside its page, and the l
   expect(site!.x + site!.width).toBeLessThanOrEqual(800);
   expect(tabs!.x + tabs!.width).toBeLessThanOrEqual(site!.x + site!.width);
   expect(await list.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  // Hunt 4, finding 10: the tabs start at the list's start, so the first one, Overview, is whole and reachable.
+  const first = await page.getByTestId('sites.tabs.overview').boundingBox();
+  expect(first!.x).toBeGreaterThanOrEqual(tabs!.x);
+  expect(await list.evaluate((el) => el.scrollLeft)).toBe(0);
   await page.getByTestId('sites.tabs.settings').click();
   await expect(page.getByTestId('sites.tabs.settings')).toHaveAttribute('data-state', 'active');
+});
+
+// Hunt 4, finding 9: at the smallest window a long name truncates, with the whole name as its title, and the page's
+// main button and its ··· menu stay in the window.
+test('at the smallest window a long site name truncates, and Start site and ··· stay in reach', async ({ page }) => {
+  const long = 'Customer analytics warehouse EU reporting dashboard (legacy)';
+  await page.setViewportSize({ width: 800, height: 500 });
+  await openSites(page);
+  await page.getByTestId('sites.sidebar.add').click();
+  await page.getByTestId('sites.add.chooseFolder').click();
+  await page.getByTestId('shell.dialog.input').fill('/Users/dev/Code/site');
+  await page.getByTestId('shell.dialog.confirm').click();
+  await expect(page.getByTestId('sites.add.kind')).toContainText('Node');
+  await page.getByTestId('sites.add.name').fill(long);
+  await page.getByTestId('sites.add.submit').click();
+  const name = page.getByTestId('sites.header.name');
+  await expect(name).toHaveAttribute('title', long);
+  expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  for (const id of ['sites.header.start', 'sites.header.more']) {
+    const box = await page.getByTestId(id).boundingBox();
+    expect(box!.x + box!.width, id).toBeLessThanOrEqual(800);
+  }
 });
 
 test('adds the active Project as a site, which says when it can’t tell how to serve it', async ({ page }) => {
