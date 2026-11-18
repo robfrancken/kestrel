@@ -50,10 +50,10 @@ const serious = async (page: Page): Promise<string[]> => {
 
 test('the sidebar’s Servers open the Server page, whose Overview reads the probe', async ({ page }) => {
   await openDeploy(page);
-  // The name in the row, the SSH address as its tooltip (board OrbEnv).
+  // The name in the row (board OrbEnv); its tooltip, the name then the SSH address (hunt 4, #13).
   await expect(page.getByTestId(`deploy.sidebar.server.${STAGING}`)).toHaveAttribute(
     'title',
-    'deploy@staging.shop.example.com',
+    'shop-staging · deploy@staging.shop.example.com',
   );
   await openServer(page, STAGING);
   await expect(page.getByTestId(`deploy.sidebar.server.${STAGING}`)).toHaveAttribute('aria-current', 'true');
@@ -68,6 +68,20 @@ test('the sidebar’s Servers open the Server page, whose Overview reads the pro
   await page.getByTestId('deploy.sidebar.target.staging').click();
   await expect(page.getByTestId('deploy.target.staging')).toBeVisible();
   await expect(page.getByTestId('deploy.server')).toHaveCount(0);
+});
+
+// The dev run of 2026-11-18: wrapped onto two rows at 1280 wide, the server page's tabs ran under its panel, which took
+// Activity's clicks. Each tab now ends above the panel.
+test('the server page’s tabs, wrapped, sit above its panel', async ({ page }) => {
+  await openDeploy(page);
+  await openServer(page, STAGING);
+  const panel = await page.locator('[role="tabpanel"][data-state="active"]').boundingBox();
+  const tabs = await page.locator('[data-testid^="deploy.server.tabs."]').all();
+  expect(tabs.length).toBeGreaterThan(1);
+  for (const tab of tabs) {
+    const box = await tab.boundingBox();
+    expect(box!.y + box!.height, await tab.getAttribute('data-testid')).toBeLessThanOrEqual(panel!.y + 0.5);
+  }
 });
 
 test('without passwordless sudo, each section says what to add and that nothing asks for a password', async ({
