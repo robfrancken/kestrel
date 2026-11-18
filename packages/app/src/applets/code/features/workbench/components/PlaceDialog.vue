@@ -206,7 +206,8 @@ function configure(): void {
             <span
               id="code-target-folder-help"
               data-testid="code.target.folder.help"
-              class="text-text-3 text-xs break-all"
+              class="text-text-3 text-xs"
+              :class="folder && 'break-all'"
               >{{ folder ?? t('code.target.dialog.folder.help') }}</span
             >
           </span>

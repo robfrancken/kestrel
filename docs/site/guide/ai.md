@@ -8,7 +8,7 @@ Everything {brand} sends for a request is read by the company that runs the mode
 
 ## Providers
 
-Add one in **Settings → AI → Add provider**:
+Add one in **Settings → AI → Add a provider**:
 
 | Preset                       | Kind              | Address                                                       | Key      |
 | ---------------------------- | ----------------- | ------------------------------------------------------------- | -------- |
@@ -54,7 +54,7 @@ AI reads nothing from a connection until you opt it in, in **Settings → AI →
 
 ## What each action sends
 
-You see the exact text before the first send to each provider for each connection, and before every request with rows: **View context** shows it, part by part, with its size. What it shows is what is sent, byte for byte.
+You see the exact text before the first send to each provider for each connection, and before every request with rows: The **What is sent** chip shows its size in tokens, and its button shows the text, part by part, under **What is sent to the AI** (**View what is sent to the AI** in the command palette). What it shows is what is sent, byte for byte.
 
 | Action                   | Where                                                                                    | What it sends                                                                    |
 | ------------------------ | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |

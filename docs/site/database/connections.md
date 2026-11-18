@@ -155,7 +155,7 @@ An **Amazon Redshift** connection defaults to port 5439 and the TLS mode **Requi
 What differs from PostgreSQL:
 
 - **What you can browse.** Databases, schemas, tables, views, materialized views, functions and procedures. Redshift has no indexes, triggers, sequences or user-defined types, so none show, and nothing offers to add an index.
-- **The Info tab** shows a table's distribution style and key and its sort key. Primary, unique and foreign keys show as Redshift reports them, marked **Not enforced**: Redshift doesn't check them, so duplicate rows can exist.
+- **The Info tab** shows a table's distribution style and key and its sort key. Primary, unique and foreign keys show as Redshift reports them. Redshift doesn't check them, so duplicate rows can exist.
 - **DDL** comes from Redshift's `SHOW TABLE`, `SHOW VIEW` and `SHOW PROCEDURE`.
 - **Values.** `SUPER` shows as JSON and `VARBYTE` as binary. `GEOMETRY`, `GEOGRAPHY` and `HLLSKETCH` show as text. Query results aren't editable; open the table to edit its rows.
 - **Edits** commit and reload the page, since Redshift has no `RETURNING`.
@@ -346,7 +346,7 @@ To go back to the start page, run **Close connection** from the command palette 
 
 **File → Quick connect…** takes a connection URL or the path to a SQLite file, a DuckDB database or a data file:
 
-- A **URL** opens the connection form, filled in but not saved. Check it, then click **Save and connect**. {brand} never connects to a URL without asking.
+- A **URL** opens the connection form, filled in but not saved. Check it, then click **Save and open**. {brand} never connects to a URL without asking.
 - A **SQLite file**, a **DuckDB database** or a **data file** opens straight away. If you've saved a connection for that file, {brand} uses it; otherwise it saves a new one.
 
 ## From the command line

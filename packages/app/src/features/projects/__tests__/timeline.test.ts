@@ -1,6 +1,8 @@
 import { brand } from '@suite/brand';
-import type { TimelineEvent } from '@suite/contracts';
+import { TIMELINE_KINDS, type TimelineEvent } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import en from '../locales/en.json';
 
 import {
   byTestId,
@@ -62,6 +64,15 @@ async function openTimeline(target: TestApp, args?: unknown): Promise<void> {
   await waitFor('projects.timeline');
   await until(() => byTestId('projects.timeline.loading') === null);
 }
+
+// The guide check of 2026-11-19: the Kind filter showed raw keys for two kinds with no label. Every kind the contract
+// lists has one.
+describe("the timeline's kinds", () => {
+  it('each have a label', () => {
+    const labels: Record<string, string> = en.projects.timeline.kind;
+    expect(TIMELINE_KINDS.filter((kind) => !labels[kind])).toEqual([]);
+  });
+});
 
 describe('the Timeline tab', () => {
   it("opens on the envelope's Project with its filter, newest first, with rung sources", async () => {

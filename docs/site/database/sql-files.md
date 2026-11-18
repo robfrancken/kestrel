@@ -38,7 +38,7 @@ A file it no longer may open, such as a recent file you haven't used for 90 days
 
 ## Unsaved changes
 
-**Quitting never asks.** Unsaved changes are kept with the tab and come back, still unsaved, when you start {brand} again, even after a crash. They come back even when **Restore tabs on startup** is off in [Settings → General](../guide/settings.md#general): then only the files with unsaved changes come back, and a message offers to open their connection.
+**Quitting never asks.** Unsaved changes are kept with the tab and come back, still unsaved, when you start {brand} again, even after a crash. They come back even when **Reopen my tabs** is off in [Settings → General](../guide/settings.md#general): then only the files with unsaved changes come back, and a message offers to open their connection.
 
 Closing a tab with unsaved changes asks **Save changes to orders.sql?**, with **Save**, **Don't save** or **Cancel**. After **Don't save**, **Reopen closed tab** brings the changes back.
 

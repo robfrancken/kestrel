@@ -12,19 +12,18 @@ You can come back to Home any time with **Home** in the sidebar on the left, or 
 
 ## The start page
 
-Click **{applet.database.descriptor}** in the sidebar (or press <kbd>⌥⌘1</kbd> / <kbd>Ctrl+Alt+1</kbd>) for its start page, where your saved connections live. The first time, it helps you make your first connection:
+Click **{applet.database.descriptor}** in the sidebar (or press <kbd>⌥⌘1</kbd> / <kbd>Ctrl+Alt+1</kbd>) for its start page, where your saved connections live. The first time, it says **No databases yet**:
 
 <DocsScreenshot name="database-first-run" alt="The start page before any connection: a tile for each database engine, a box to paste a connection URL, and the apps to import connections from" caption="The start page: Connect your first database" light-only />
 
-- click an engine's tile (**ClickHouse**, **CockroachDB**, **DuckDB**, **libSQL / Turso**, **MySQL**, **MariaDB**, **PostgreSQL**, **Amazon Redshift** or **SQLite**) to open the connection form for it;
-- paste a connection URL into **Or paste a connection URL** and click **Continue** to open the form filled in;
-- or import connections from TablePlus, DBeaver, Beekeeper Studio or Sequel Ace (see [Switching to {brand}](./database/migrate/tableplus.md)).
+- click **Add a database** to open the connection form, where you pick the engine (below), or fill it in from a connection URL with **Fill in from a URL**;
+- or, when {brand} finds connections saved in TablePlus, DBeaver, Beekeeper Studio or Sequel Ace on this computer, it says how many and where, such as **4 in TablePlus and Beekeeper Studio**: click **Bring them in** to import them (see [Switching to {brand}](./database/migrate/tableplus.md)).
 
 **Add a database**, or <kbd>⌘N</kbd> on macOS and <kbd>Ctrl+N</kbd> on Windows and Linux, opens the form from anywhere in {applet.database}.
 
 ## Your first connection
 
-1. Choose the kind of database: PostgreSQL, MySQL, MariaDB or SQLite, or **More…** for CockroachDB, Amazon Redshift (a preview), libSQL / Turso, DuckDB and ClickHouse.
+1. Choose the kind of database: PostgreSQL, MySQL, MariaDB or SQLite, or **+5 more** for CockroachDB, Amazon Redshift (a preview), libSQL / Turso, DuckDB and ClickHouse.
 2. Fill in the fields. For a server that's usually **Host**, **User**, **Password** and **Database**; the **Port** is under **More** if it isn't the usual one. For SQLite it's the **Database file**, for DuckDB the **Database or data file**, and for libSQL / Turso the **Host** and an **Auth token**.
 3. Give the connection a **Name**, and choose its **Environment**: local, development, testing, staging or production.
 4. Click **Test**. {brand} tries each step of the connection and shows which one worked and which one failed.
@@ -36,7 +35,7 @@ Click **{applet.database.descriptor}** in the sidebar (or press <kbd>⌥⌘1</kb
 Paste it into the **Host** field, or open **Fill in from a URL**, paste it and click **Fill in**. {brand} fills the form from URLs such as `postgresql://user@db.example.com:5432/shop?sslmode=require`, including options like `sslmode`.
 :::
 
-You can also skip saving: **File → Quick connect…** takes a URL or a SQLite file. A URL opens the form already filled in, and you confirm with **Save and connect**. {brand} never connects to a URL without asking.
+You can also skip saving: **File → Quick connect…** takes a URL or a SQLite file. A URL opens the form already filled in, and you confirm with **Save and open**. {brand} never connects to a URL without asking.
 
 While a connection opens, a dialog shows what it's doing (**Opening the SSH tunnel…**, **Connecting…**). If it fails, you can **Try again** or **Edit connection**.
 
@@ -58,11 +57,11 @@ Set the connection's **Environment** to **production**. That changes three thing
 
 You can pick another level under **Safe mode**, including **Read-only**, which refuses anything that isn't a read, in the app and in the database itself. [Safe mode](./database/safety.md) explains every level.
 
-You can also give a connection a **Colour**. On local, development and testing, the dot on its environment badge takes that colour; on staging, the line along the top does. Production is always red.
+You can also give a connection a **Colour**. On local, development and testing, the dot on its environment badge takes that colour; on staging, it tints the title bar. Production is always red.
 
 ### 2. Add the SSH tunnel
 
-1. In the connection form, open **SSH tunnel** and turn on **Connect through an SSH server**.
+1. In the connection form, turn on **Connect through an SSH server**, under **Sign in with**.
 2. Fill in the bastion's **Host**, **Port** and **User**, or type an **SSH config alias** from your `~/.ssh/config`.
 3. Leave **Authentication** on **Automatic (like OpenSSH)**: it tries your SSH agent, then your keys, then asks for a password. Or choose **SSH agent**, **Private key**, **Password** or **Keyboard-interactive** yourself.
 4. Need to go through more than one bastion? Click **Add hop** (up to five). {brand} connects through each hop in order.

@@ -253,6 +253,21 @@ const columnVirtualizer = useColumnVirtualizer(viewport, {
 });
 
 /**
+ * The scrolling column the viewport's right edge cuts, and how much of it is past the edge (hunt 5, design question
+ * 13): its cells take that part as right padding, so a right-aligned number shows at the visible edge instead of off
+ * screen. The key changes only as the edge crosses a column; the amount is one style on the pane, set every frame.
+ */
+const cut = computed<{ key: string; hidden: number } | null>(() => {
+  const right = (columnVirtualizer.value.scrollOffset ?? 0) + viewportWidth.value;
+  for (const item of columnVirtualizer.value.getVirtualItems()) {
+    if (item.start < right && item.end > right)
+      return { key: String(item.key), hidden: Math.min(item.end - right, Math.max(0, item.size - 24)) };
+  }
+  return null;
+});
+const cutKey = computed(() => cut.value?.key ?? null);
+
+/**
  * The scrolling columns in the DOM, with their left offset inside the scrolling pane. The virtualizer reports
  * every move of the visible range, most of which leave the overscanned columns as they were: then the previous
  * array stays, so the rows (which take it as a prop) don't render again.
@@ -1069,13 +1084,18 @@ const onFollowFk = (event: { row: number; column: string }) => emit('follow-fk',
                 </template>
               </CellEditor>
             </div>
-            <div data-pane="scroll" class="grid-pane" :style="{ width: px(layout.scrollingWidth) }">
+            <div
+              data-pane="scroll"
+              class="grid-pane"
+              :style="{ width: px(layout.scrollingWidth), '--grid-cut': px(cut?.hidden ?? 0) }"
+            >
               <div class="grid-block" :style="blockStyle">
                 <GridRow
                   v-for="row in rows"
                   :key="row.index"
                   v-bind="rowProps(row)"
                   :columns="scrollingColumns"
+                  :cut-key="cutKey"
                   :gutter-width="0"
                   @follow-fk="onFollowFk"
                 />

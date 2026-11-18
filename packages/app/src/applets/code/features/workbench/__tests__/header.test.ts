@@ -113,6 +113,27 @@ describe('the place dialog', () => {
     expect(shownTab()?.target).toEqual({ kind: 'none' });
     await until(() => targetText().includes('plain PHP'));
   });
+
+  // The folder card's line is a sentence until a folder is chosen, then that folder's path. Only the path may break
+  // anywhere: the sentence broke mid-word ("…runs with wh / at's in it").
+  it('lets a chosen folder’s path break anywhere, and the folder card’s sentence only between words', async () => {
+    app = await mountCode();
+    await openScratchpad(app, 'users');
+    await until(() => targetText().includes('laravel.test'));
+    await click('code.target.trigger');
+    const sentence = await waitFor('code.target.folder.help');
+    expect(sentence.textContent).toContain('Pick a folder');
+    expect([...sentence.classList]).not.toContain('break-all');
+    await click('code.target.cancel');
+    await until(() => byTestId('code.target.dialog') === null);
+
+    vi.spyOn(app.shell.dialogs, 'prompt').mockResolvedValueOnce('/Users/dev/Code/blog');
+    await chooseTarget('code.target.folder');
+    await click('code.target.trigger');
+    const path = await waitFor('code.target.folder.help');
+    expect(path.textContent).toBe('/Users/dev/Code/blog');
+    expect([...path.classList]).toContain('break-all');
+  });
 });
 
 describe('the run’s output', () => {

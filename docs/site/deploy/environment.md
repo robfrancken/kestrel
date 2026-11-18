@@ -10,7 +10,7 @@ The app's `.env` is `shared/.env` in the deploy path, or the clone's own `.env` 
 
 - **Set value** beside a key opens a field for its new value. What you type is hidden, as a password is.
 - **Remove** marks a key **Removed on save**. Click it again to keep it.
-- **Add key** adds one: a **Key name** (**Use letters, digits and \_, not starting with a digit.**) and its **New value**. A key that's there already says **That key exists: use its Set value.**
+- **Add a key** adds one: a **Key name** (**Use letters, digits and \_, not starting with a digit.**) and its **New value**. A key that's there already says **That key exists: use its Set value.**
 
 **Write to .env on _server_** writes them, and says what it does by name, such as **Set APP_KEY, MAIL_PASSWORD; remove OLD_KEY**. Saving is a **Write** on [the safety ladder](../guide/safety.md), so on staging and production it asks first, naming the keys and the file, never a value. Saving changes the live app's settings at once. When you removed keys, it asks first in any environment, naming them: their values can't be recovered, the other keys stay, and the button says **Remove 2 keys and save**. With no `.env` yet, the tab says **No .env yet at** its path, and **Write to .env on _server_** creates it.
 
@@ -18,7 +18,7 @@ The values go to the server over the SSH connection's input, never on a command 
 
 ## Keys changed since the last good deploy
 
-When a deploy fails, the run's **Investigate** row helps find out why: **Open database**, **New scratchpad**, and **Changed .env keys**.
+When a deploy fails, the run's **Investigate** rows help find out why: **Open** for the environment's database, **New scratchpad**, and **Compare** for the `.env` keys.
 
 **Changed .env keys** compares the `.env` with how it was when the release before the deploy went live, such as **Since 20261021-140311-a1b2c3d:**, then **Added:**, **Removed:** and **Changed:**, by name only, or **No .env keys changed since** that release.
 

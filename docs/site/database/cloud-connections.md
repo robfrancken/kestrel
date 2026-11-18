@@ -6,14 +6,14 @@ This page covers what each tunnel and sign-in needs, where your credentials come
 
 ## What you can use
 
-| In the connection form                 | What it does                                                                                              | Engines                    | What it runs                                   |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------- | ---------------------------------------------- |
-| **Tunnel: AWS SSM**                    | Port forwarding through an EC2 instance (or another managed node) to a host it can reach, such as RDS     | any engine with a host     | the AWS CLI and the Session Manager plugin     |
-| **Tunnel: Kubernetes**                 | `kubectl port-forward` to a pod or a service                                                              | any engine with a host     | `kubectl`                                      |
-| **Sign in with: AWS IAM**              | An RDS IAM token instead of a password                                                                    | PostgreSQL, MySQL, MariaDB | the AWS CLI                                    |
-| **Sign in with: Azure Entra ID**       | An Entra ID token instead of a password, for flexible servers                                             | PostgreSQL, MySQL          | the Azure CLI, or nothing with a client secret |
-| **Sign in with: AWS IAM** (Redshift)   | Temporary Redshift credentials instead of a password, for a provisioned cluster or a Serverless workgroup | Redshift                   | the AWS CLI                                    |
-| **Sign in with: Google Cloud SQL IAM** | The Cloud SQL Auth Proxy reaches the instance and signs in with your Google identity                      | PostgreSQL, MySQL          | the Cloud SQL Auth Proxy                       |
+| In the connection form                      | What it does                                                                                              | Engines                    | What it runs                                   |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------- | ---------------------------------------------- |
+| **Cloud tunnel: AWS Systems Manager (SSM)** | Port forwarding through an EC2 instance (or another managed node) to a host it can reach, such as RDS     | any engine with a host     | the AWS CLI and the Session Manager plugin     |
+| **Cloud tunnel: Kubernetes port-forward**   | `kubectl port-forward` to a pod or a service                                                              | any engine with a host     | `kubectl`                                      |
+| **Sign in with: AWS IAM**                   | An RDS IAM token instead of a password                                                                    | PostgreSQL, MySQL, MariaDB | the AWS CLI                                    |
+| **Sign in with: Azure Entra ID**            | An Entra ID token instead of a password, for flexible servers                                             | PostgreSQL, MySQL          | the Azure CLI, or nothing with a client secret |
+| **Sign in with: AWS IAM** (Redshift)        | Temporary Redshift credentials instead of a password, for a provisioned cluster or a Serverless workgroup | Redshift                   | the AWS CLI                                    |
+| **Sign in with: Google Cloud SQL IAM**      | The Cloud SQL Auth Proxy reaches the instance and signs in with your Google identity                      | PostgreSQL, MySQL          | the Cloud SQL Auth Proxy                       |
 
 - **A tunnel and a sign-in combine:** an AWS SSM tunnel with AWS IAM sign-in is the usual way to reach a private RDS database. With both, the profile, region and access key are shared.
 - **A cloud tunnel replaces SSH:** a connection uses an SSH tunnel or a cloud tunnel, not both.
@@ -65,7 +65,7 @@ An AWS SSM tunnel uses Session Manager's port forwarding to a remote host (the `
 Fill in:
 
 - **Target:** the instance id, such as `i-0123456789abcdef0` (or a managed node `mi-…`, or an ECS task `ecs:…`).
-- **Remote host** and **port:** the database as the instance sees it. They follow **Host** and **Port** until you change them. Leave **Host** as the database's real name (the RDS endpoint, for example): TLS checks the certificate against it, and an RDS IAM token is signed for it.
+- **Database host from there** and **Port:** the database as the instance sees it. They follow **Host** and **Port** until you change them. Leave **Host** as the database's real name (the RDS endpoint, for example): TLS checks the certificate against it, and an RDS IAM token is signed for it.
 - **Profile:** one of your AWS CLI profiles (from `aws configure list-profiles`), or none for the default.
 - **Region:** the target's region, or empty to use the profile's (or `AWS_REGION`).
 - **Use an access key instead:** an access key id and its secret access key, in place of a profile.
@@ -85,7 +85,7 @@ A Kubernetes tunnel runs `kubectl port-forward` to a pod or a service, on `127.0
 - **Kubeconfig:** your default (`KUBECONFIG`, or `~/.kube/config`), or a file you pick, as you pick an SSH key file.
 - **Context:** one of the kubeconfig's contexts.
 - **Namespace:** from the cluster's list, or typed when your user can't list namespaces.
-- **Target:** a service or a running pod, with its ports, and the **remote port** to forward to.
+- **Target:** a service or a running pod, with its ports, and the **Port** to forward to.
 
 Through a service, each new tunnel picks a running pod, so if the pod is replaced, the next query reconnects to the new one.
 
@@ -204,7 +204,7 @@ What {brand} does control: the database connection itself goes only to the tunne
 
 When a step fails, the steps after it are skipped, and its hint says what to do (the table below). **Test** uses a tunnel and a token of its own, so it never disturbs an open connection.
 
-Opening a connection shows **Opening the cloud tunnel…** and **Signing in…** in the dialog. If the tunnel drops while the connection is open (an idle timeout, a pod replaced), the next query starts a new one behind the same local port.
+Opening a connection shows **Starting the tunnel…** and **Signing in…** in the dialog. If the tunnel drops while the connection is open (an idle timeout, a pod replaced), the next query starts a new one behind the same local port.
 
 ## When something fails
 
