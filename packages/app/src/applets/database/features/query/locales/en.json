@@ -30,6 +30,7 @@
       "pasteAsNewRows": "Paste as new rows",
       "openFile": "Open SQL file…",
       "openRecentFile": "Open recent SQL file…",
+      "saveFile": "Save file",
       "saveFileAs": "Save as file…",
       "revealFile": "Reveal in folder",
       "copyFilePath": "Copy file path",

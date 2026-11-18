@@ -12,6 +12,7 @@ import {
   waitFor,
 } from '#app/applets/database/features/query/__tests__/helpers';
 import type { QueryTabPayload } from '#app/applets/database/features/query/composables/tab-controller';
+import { buildMenuModel } from '#app/services/menu';
 import { RECENT_KEY } from '../recent';
 
 // Database 1.x §6.1: opening SQL files, recent files, file tab titles, the tab's file commands and outside changes,
@@ -61,6 +62,34 @@ const savedFiles = (sent: readonly { method: string; params: unknown }[]): strin
         )
       : [],
   );
+
+/** The File menu's label for query.save, for the window's active tab. */
+const saveLabel = (a: TestApp): string | undefined => {
+  const model = buildMenuModel({
+    registry: a.shell.registry,
+    commands: a.shell.commands,
+    keymap: a.shell.keymap.value,
+    context: a.shell.context.view,
+    platform: 'darwin',
+    t: a.shell.featureContext.i18n.t,
+  });
+  const file = model.menus.find((menu) => menu.id === 'app.file');
+  const item = file?.items.find((each) => each.type === 'command' && each.commandId === 'query.save');
+  return item?.type === 'command' ? item.label : undefined;
+};
+
+// Hunt 5, design question 11: File → Save names what it saves, the file on a SQL file's tab, else the query.
+describe('File → Save', () => {
+  it('reads Save file on a SQL file tab and Save query on a query tab', async () => {
+    app = await mountQuery({ scenario: 'files' });
+    await newTab(app);
+    await settle();
+    expect(saveLabel(app)).toBe('Save query');
+    await open(app, MONTHLY);
+    await settle();
+    expect(saveLabel(app)).toBe('Save file');
+  });
+});
 
 describe('opening SQL files', () => {
   it('opens a file clean in a tab named after it, replacing an empty untitled tab', async () => {
