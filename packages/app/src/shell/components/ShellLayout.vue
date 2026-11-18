@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { CommonResizableHandle, CommonResizablePanel, CommonResizablePanelGroup } from '@suite/ui-kit';
 import { useElementSize } from '@vueuse/core';
-import { computed, nextTick, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue';
 
-import { fitSides, RIGHT_MIN, SIDEBAR_MIN } from '../side-fit';
+import { fitSides, RIGHT_MIN, SIDEBAR_MAX, SIDEBAR_MIN, sideMax } from '../side-fit';
 import { useShellInternal } from '../use-shell';
 import PanelHost from './PanelHost.vue';
 import SidebarHost from './SidebarHost.vue';
@@ -29,8 +29,10 @@ type Resizable = { resize(size: number): void };
 const sidebarPanel = useTemplateRef<Resizable>('sidebarPanel');
 const rightPanel = useTemplateRef<Resizable>('rightPanel');
 let byUser = false;
+const held = shallowRef(false);
 const dragging = (on: boolean): void => {
   byUser = on;
+  held.value = on;
 };
 /** A handle's arrow keys resize in the same keydown, so the flag lasts that event only. */
 const keyed = (): void => {
@@ -45,6 +47,16 @@ const fitted = computed(() =>
     { open: layout.value.sidebarWidth > 0, saved: layout.value.sidebarWidth, min: SIDEBAR_MIN },
     { open: layout.value.rightPanel.open, saved: layout.value.rightPanel.width, min: RIGHT_MIN },
   ),
+);
+// The widest each side panel can be dragged. Fixed while a handle is held: a changed limit makes the splitter lay itself
+// out again, which drops the drag.
+const maxes = computed<{ sidebar?: number; right?: number }>((before) =>
+  held.value && before
+    ? before
+    : {
+        sidebar: sideMax(width.value, fitted.value.right, SIDEBAR_MIN, SIDEBAR_MAX),
+        right: sideMax(width.value, fitted.value.sidebar, RIGHT_MIN),
+      },
 );
 const side =
   (target: () => number, save: (size: number) => void, panel: () => Resizable | null) =>
@@ -84,7 +96,7 @@ watch(fitted, (next, before) => {
             size-unit="px"
             :default-size="layout.sidebarWidth"
             :min-size="SIDEBAR_MIN"
-            :max-size="480"
+            :max-size="maxes.sidebar"
             @resize="sidebarResized"
           >
             <SidebarHost />
@@ -136,6 +148,7 @@ watch(fitted, (next, before) => {
             size-unit="px"
             :default-size="layout.rightPanel.width"
             :min-size="RIGHT_MIN"
+            :max-size="maxes.right"
             class="border-line-faint border-s"
             data-testid="shell.inset.right"
             @resize="rightResized"
