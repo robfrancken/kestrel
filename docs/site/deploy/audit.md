@@ -48,7 +48,7 @@ Below the findings, **Listening ports** lists each port with its address (**Ever
 
 **Fix in** opens the **Provision** tab with the fields that fix the finding set: root login off (or by key only, when root is the login you use), unattended upgrades on, or fail2ban on. A note names the finding and the part that fixes it: **…review the profile, then Plan. Nothing changes on the server until you apply the plan's change sets.**
 
-Fix plans nothing and applies nothing. You review the profile, click **Plan**, then **Apply _n_ change sets to _server_**, with its own approval and its [lockout guards](./provisioning.md#ssh-hardening).
+Fix plans nothing and applies nothing. You review the profile, click **Plan**, then **Run on _server_**, with its own approval and its [lockout guards](./provisioning.md#ssh-hardening).
 
 ## Without sudo
 

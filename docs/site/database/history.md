@@ -32,7 +32,7 @@ In the panel you can:
 
 - search by name or SQL with **Search saved queries…**;
 - open a query in a new tab with **Open in new query tab**, or by pressing <kbd>Enter</kbd>;
-- organise queries in folders: **New folder**, **Rename…**, **Move to folder** and **Delete…**, or drag queries and folders where you want them;
+- organise queries in folders: **New folder**, **Rename…**, **Move saved query to a folder** (**Move folder into another folder** for a folder) and **Delete…**, or drag queries and folders where you want them;
 - press <kbd>F2</kbd> to rename and <kbd>Delete</kbd> to delete.
 
 Each query shows where it's available: **All connections**, or the name of its connection. Deleting a folder keeps its queries: they move to the folder above. Saved queries also show up in [Open Anything](./navigation.md#open-anything).

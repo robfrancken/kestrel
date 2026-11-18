@@ -24,7 +24,7 @@ If the Project has no repository on GitHub, or no open pull request comes from t
 
 ## Notifications
 
-While {brand} runs, it checks the pull requests you tested every few minutes (**Refresh pull requests every (minutes)** in [Settings](../guide/settings.md#review); 0 turns this off) and tells you when one:
+While {brand} runs, it checks the pull requests you tested every few minutes (**Look for new ones every** in [Settings](../guide/settings.md#review); 0 turns this off) and tells you when one:
 
 - **has new commits**, such as **#128 Add bulk refunds has new commits**, with how many and how many steps to [test again](./testing.md#new-commits);
 - **now targets** another base branch, such as **#128 Add bulk refunds now targets release**, so your sign-off was for another base (see [A new base](./testing.md#a-new-base));

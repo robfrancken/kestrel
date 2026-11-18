@@ -6,7 +6,7 @@ Projects are personal: they live on your computer. A team can share a Project's 
 
 ## Open a folder as a Project
 
-1. Click the Project picker at the left of the title bar (it reads **No Project** until you choose one) and choose **Open a project folder…**. You can also click **Open a project folder…** on [Home](./home.md), or run **Open a project folder…** from the command palette.
+1. Click the Project picker at the top of the sidebar (it reads **No Project yet** until you have a Project, and **No Project** while none is chosen) and choose **Open a project folder…**. You can also click **Open a project folder…** on [Home](./home.md), or run **Open a project folder…** from the command palette.
 2. Choose the codebase's folder.
 3. {brand} looks at the folder and shows what it found. Check the **Name**.
 4. Set up its **Environments**: give each a name and an **Environment** (local, development, testing, staging or production), which says how careful {brand} is there. A new Project starts with one, **Local**; **Add an environment** adds another. If the folder already has a project file, the dialog says so instead: the file brings its own environments. A project file that can't be read stays untouched, and the Project starts with one **Local** environment until it's fixed.
@@ -14,7 +14,7 @@ Projects are personal: they live on your computer. A team can share a Project's 
 
 <DocsScreenshot name="open-folder" alt="The Open a project folder dialog for /Users/dev/Code/blog, with its name, what was detected in the folder and one Local environment" caption="Open a project folder" />
 
-{brand} only reads the folder: it never runs the project's code, and it never writes to the folder unless you ask it to save the [project file](#the-project-file). Under **Detected** it lists what it found: the framework (such as Laravel), the PHP and Node.js versions the project asks for, its Git remote and default branch.
+{brand} only reads the folder: it never runs the project's code, and it never writes to the folder unless you ask it to save the [project file](#the-project-file). Under **Name** it lists what it found: the framework (such as Laravel), the PHP and Node.js versions the project asks for, its Git remote and default branch.
 
 ## The Project switcher
 
@@ -22,7 +22,7 @@ The button at the top of the sidebar shows the window's Project, such as **shop*
 
 <DocsScreenshot name="project-picker" alt="The Project switcher open, with No Project, the Projects shop, broken and old-shop (Folder missing), Open a project folder… and Manage Projects…" caption="The Project switcher" light-only />
 
-- **Projects** lists **No Project** and your Projects, with a check on the window's. A Project whose folder has gone shows **Folder missing** and can't be chosen until you [locate it](#when-a-folder-moves). Press <kbd>⌥⌘P</kbd> / <kbd>Ctrl+Alt+P</kbd> to open the switcher from the keyboard.
+- **Projects** lists **Not in a Project** and your Projects, with a check on the window's. A Project whose folder has gone shows **Folder missing** and can't be chosen until you [locate it](#when-a-folder-moves). Press <kbd>⌥⌘P</kbd> / <kbd>Ctrl+Alt+P</kbd> to open the switcher from the keyboard.
 - **Open a project folder…** and **Manage Projects…** close the menu.
 
 ### The environment switcher
@@ -41,13 +41,13 @@ The environment you choose decides:
 
 ## The Projects overview
 
-The overview is a page in the main area. Open it with **Manage Projects…** in the Project picker or **All Projects** on Home, which show **All Projects**: a card for every Project with its folder, a dot for each environment, and how many databases, sites and servers its environments link. A card says when it's the window's Project (**Open now**), when its folder is missing, or when its project file has an error (**Fix it**). With none yet, it offers **Open a project folder…**. Click a card to see its page. **Show Project overview** in the command palette, and the cards on Home, open the Project's page directly. **← All Projects** goes back to the list; <kbd>Esc</kbd>, Home or an applet in the sidebar leave the page.
+The overview is a page in the main area. Open it with **Manage Projects…** in the Project picker, which shows **Projects**: a card for every Project with its folder, a dot for each environment, and how many databases, sites and servers its environments link. A card says when it's the window's Project (**Open now**), when its folder is missing, or when its project file has an error (**Fix it**). With none yet, it offers **Open a project folder…**. Click a card to see its page. **Show Project overview** in the command palette, and the cards on Home, open the Project's page directly. **← All Projects** goes back to the list; <kbd>Esc</kbd>, Home or an applet in the sidebar leave the page.
 
 <DocsScreenshot name="projects-overview" alt="The Projects overview on shop: its folder as a sentence, Edit environments, a notice naming the database in .env, and Local, Staging and Production, each with its protection in words and its Database and Server rows with Open or Link one" caption="The Projects overview" light-only />
 
 A Project's page shows, from the top:
 
-- **Its name and folder**, and where its environments come from: **shared through its project file**, or **kept on this computer**. See [The project file](#the-project-file).
+- **Its name and folder**, and where its environments come from: **Shared in the project file**, or **Only on this computer**. See [The project file](#the-project-file).
 - **Edit environments**, the main button. The **···** menu beside it has **Timeline**, **Write project file** (when the Project has no project file yet) and **Delete Project…**.
 - **At most one notice:** the folder was moved or deleted (with **Locate…**), the project file can't be read (with the line and the problem), or the database the project's `.env` names: its driver, host, port, database and user (never the password), with **Copy the database details**. {brand} never creates a connection from it on its own; use the details in **New connection**.
 - **One section per environment:** its name with its colour, then what its protection does, in words (for example **Changes and deploys ask you to confirm. Deletions need you to type the name.**), from [the safety ladder](./safety.md) and any [team floor](./safety.md#team-floors).

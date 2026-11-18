@@ -85,7 +85,7 @@ Going live runs, on the server:
 
 A deploy ends as **Succeeded**, **Failed** (with **Failed at** the step and its exit code), **Cancelled** or **Discarded**. {brand} notifies you when a deploy finishes, fails, or waits for your approval.
 
-A deploy that failed shows **Investigate**, to find out why: **Open database** and **New scratchpad** for the environment, each file and line of a stack trace in the step's last lines as a link that opens it in your editor, and **Changed .env keys**: the `.env` keys added, removed or changed since the release that was live before this deploy, by name (see [Keys changed since the last good deploy](./environment.md#keys-changed-since-the-last-good-deploy)).
+A deploy that failed shows **Investigate**, to find out why: **Open** for the environment's database and **New scratchpad**, each file and line of a stack trace in the step's last lines as a link that opens it in your editor, and **Compare** for the `.env` keys: those added, removed or changed since the release that was live before this deploy, by name (see [Keys changed since the last good deploy](./environment.md#keys-changed-since-the-last-good-deploy)).
 
 The deploy runs on the server, not in {brand}: closing {brand}, or losing the connection, doesn't stop it. If the connection drops, {brand} reconnects for about a minute; after that, the deploy says **Lost contact with** the server, with **Reconnect**: it picks up the run where it is, and nothing runs again.
 

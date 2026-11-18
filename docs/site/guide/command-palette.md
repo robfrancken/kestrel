@@ -21,12 +21,19 @@ Type a name and the palette finds your databases, sites, scratchpads and Servers
 
 When the window has a Project, the palette lists **verbs** first under **Actions**, each with the environment it acts in: short words that act on the window's Project environment. The environment is the one in the sidebar's [Project switcher](./projects.md#the-project-switcher).
 
-| Verb          | What it does                                                                                                            |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `connect`     | Opens the environment's database connection in {applet.database}.                                                       |
-| `open ‹name›` | Finds a table or other object by name in that connection, such as `open users`, opening the connection first if needed. |
-| `timeline`    | Shows the Project's [timeline](./projects.md#the-project-timeline), filtered to the environment.                        |
-| `tinker here` | Starts a new scratchpad in {applet.code}, in this environment.                                                          |
+| Verb                               | What it does                                                                                                            |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `connect`                          | Opens the environment's database connection in {applet.database}.                                                       |
+| `open ‹name›`                      | Finds a table or other object by name in that connection, such as `open users`, opening the connection first if needed. |
+| `timeline`                         | Shows the Project's [timeline](./projects.md#the-project-timeline), filtered to the environment.                        |
+| `tinker here`                      | Starts a new scratchpad in {applet.code}, in this environment.                                                          |
+| `start site`                       | Starts the environment's site in {applet.sites}.                                                                        |
+| `open site`                        | Opens the environment's site in {applet.sites}.                                                                         |
+| `run branch ‹branch name›`         | Opens the Run branch dialog in {applet.sites} for that branch of the environment's site.                                |
+| `deploy`                           | Opens the Deploy sheet in {applet.deploy} for the environment, with its branch.                                         |
+| `roll back`                        | Shows the environment's releases in {applet.deploy}, to roll back to one.                                               |
+| `open deploys`                     | Opens the environment's page in {applet.deploy}.                                                                        |
+| `test ‹pr number, link or branch›` | Starts testing that pull request in {applet.review}.                                                                    |
 
 When the environment has several connections, or none yet, `connect` and `open` take you to the Project overview to choose or link one. When a verb needs something the environment doesn't have yet, the palette offers that step instead, such as **Link a connection to shop · Staging…**, which opens the Project overview at that environment.
 
@@ -40,12 +47,12 @@ Many actions that hand work from one part of {brand} to another can be shared as
 
 A link names the Project by the `name` in its project file and the environment by its key, and carries what the action needs, such as a query. It never carries a password, a token or a connection's address: whoever opens it uses their own connections and servers.
 
-Opening a link from outside {brand} (from a chat, a ticket, or your system's notifications) always asks first. **Open this link?** names the applet, the Project and the environment and what will open, such as **Open in {applet.database} · shop · Staging: a query tab with this SQL?**, and shows what the link carries as plain text.
+Opening a link from outside {brand} (from a chat, a ticket, or your system's notifications) always asks first. **Open this link?** names the applet, the Project and the environment and what will open, such as **In {applet.database} · shop · Staging: a query tab with this SQL, ready to show its plan.**, and shows what the link carries as plain text.
 
 <DocsScreenshot name="link-sheet" alt="The Open this link? dialog asking to open the Project timeline of shop · Production, with Cancel and Open" caption="Open this link?" light-only />
 
-- Nothing opens until you press **Open**, and what opens never runs on its own: you check it, then press its own button.
-- If you have several Projects with that name, or the environment has several connections that fit, it asks which one. If it has none, it says so and offers **Link one…**.
+- Nothing opens until you press its button, such as **Open in {applet.database}**, and what opens never runs on its own: you check it, then press its own button.
+- If you have several Projects with that name, or the environment has several connections that fit, it asks which one. If it has none, it says so, such as **No site is linked to shop · Staging.**, and offers to link one, such as **Link a site in shop…**, which opens the Project overview.
 - {brand} refuses a link to anything that can't be opened from a link, or one that is malformed or too large, and says why: **This link can't be opened**.
 
 Links from inside {brand}, such as a timeline entry or a notification, open at once, after the same checks.
