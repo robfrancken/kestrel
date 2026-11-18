@@ -52,7 +52,7 @@ The profile holds no secret: names, sizes and public keys only. The last step re
 - **off:** the profile leaves it out;
 - **apply:** the exact changes it would make, as on the Server page: each file with its diff, each command, each package.
 
-**Apply _n_ change sets to _server_** changes the server now, one part at a time. It asks once, on [the safety ladder](../guide/safety.md)'s **Provision** rung, raised to the highest rung of any change in the plan. That one approval covers the whole plan.
+**Run on _server_** changes the server now, one part at a time (the plan says how many change sets it runs). It asks once, on [the safety ladder](../guide/safety.md)'s **Provision** rung, raised to the highest rung of any change in the plan. That one approval covers the whole plan.
 
 The run then applies one part at a time. Just before each one, {brand} plans it again. If anything changed on the server since you approved, the run stops before that part, with nothing of it or after it applied. A part that is now in place is skipped.
 
