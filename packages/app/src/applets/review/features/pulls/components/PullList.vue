@@ -171,7 +171,8 @@ const initials = (login: string): string => login.slice(0, 2).toUpperCase();
           @click="choose(pull)"
         >
           <template #title>
-            <span :class="pull.draft ? 'text-text-2' : 'text-text'"
+            <!-- Its whole title on hover, where the row truncates it (the hunt of 2026-11-19, at 800 wide). -->
+            <span :class="pull.draft ? 'text-text-2' : 'text-text'" :title="pull.title"
               ><span class="text-text-3 font-normal tabular-nums">{{
                 ht('review.pull.number', { n: pull.number })
               }}</span>
