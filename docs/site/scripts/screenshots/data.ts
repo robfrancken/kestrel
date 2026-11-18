@@ -60,7 +60,7 @@ async function stageEdits(page: Page): Promise<void> {
   await editCell(page, 3, 'shipped_on', '2026-10-14');
   await selectRows(page, 5, 5);
   await page.getByTestId('tableBrowser.toolbar.delete').click();
-  await page.getByTestId('tableBrowser.toolbar.pending').getByText('3 changes').waitFor();
+  await page.getByTestId('tableBrowser.toolbar.pending').getByText('3 unsaved changes').waitFor();
 }
 
 /** Clicks a column header until the status line's SQL sorts by it in that direction. */
@@ -213,7 +213,7 @@ export const SCENES: Scene[] = [
       await shipped.fill('2026-10-14');
       await shipped.press('Tab');
       await shipped.focus();
-      await page.getByTestId('tableBrowser.toolbar.pending').getByText('3 changes').waitFor();
+      await page.getByTestId('tableBrowser.toolbar.pending').getByText('3 unsaved changes').waitFor();
     },
   },
   {

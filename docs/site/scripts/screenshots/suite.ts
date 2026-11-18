@@ -260,7 +260,8 @@ export const SCENES: Scene[] = [
       await page.getByTestId('projects.servers.form.name').fill('shop-staging');
       await page.getByTestId('projects.servers.form.host').fill('staging.shop.example.com');
       await page.getByTestId('projects.servers.form.user').fill('deploy');
-      await page.getByTestId('projects.servers.form.auth').selectOption('agent');
+      // Sign in with: a segmented choice since the v2 form (UI-32).
+      await page.getByTestId('projects.servers.form.auth.agent').click();
       await page.getByTestId('projects.servers.form.environment').selectOption('staging');
       await page.getByTestId('projects.servers.form.addJump').click();
       await page.getByTestId('projects.servers.form.jump.0.alias').fill('bastion-eu');
@@ -309,6 +310,8 @@ export const SCENES: Scene[] = [
   },
   settingsScene('history', { lightOnly: true }),
   settingsScene('servers', { scenario: 'projects' }, async (page) => {
+    // Test is in the row's ··· menu since the v2 page (UI-32).
+    await page.getByTestId(`projects.servers.more.${SHOP_PROD_SERVER}`).click();
     await page.getByTestId(`projects.servers.test.${SHOP_PROD_SERVER}`).click();
     await page.getByTestId(`projects.servers.testOk.${SHOP_PROD_SERVER}`).waitFor();
   }),
