@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page } from '@playwright/test';
 
-import { openApp, runFromPalette, test, type MockApp } from './_harness';
+import { lineCount, openApp, runFromPalette, test, type MockApp } from './_harness';
 
 // WP 2.2 in a real browser on the mock core: the 1,000,000-row big_events table (first page, estimated count,
 // paging, sorting and filtering, with the SQL shown matching what ran); a keyboard-only walkthrough of browse →
@@ -651,5 +651,48 @@ test('paste as new rows: 25 rows with a header from a spreadsheet, ⇧⌘V, Ente
   await page.getByTestId('grid.viewport').focus();
   await page.keyboard.press('ControlOrMeta+Z');
   await expect(page.getByTestId('tableBrowser.toolbar.pending')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+// Hunt 5, design question 7: at the default 1200 × 800, with History open in the right panel, the unsaved-change pill
+// keeps one line and History's filters keep their words.
+test('at 1200 × 800 with History open, the pending pill keeps one line and the filters their words', async ({
+  page,
+}, testInfo) => {
+  const errors: string[] = [];
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await openApp(page, app, { errors });
+  await openConnection(page, 'local.sqlite', LOCAL_SQLITE);
+  await openTable(page, 'countries');
+  await page.keyboard.press('ControlOrMeta+Shift+H');
+  await expect(page.getByTestId('history.panel')).toBeVisible();
+  await tabTo(page, 'grid.viewport');
+  await page.keyboard.press('ControlOrMeta+Home');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('grid.editor.input')).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.type('Country Atlantis');
+  await page.keyboard.press('Enter');
+  const pending = page.getByTestId('tableBrowser.toolbar.pending');
+  await expect(pending).toHaveText('1 unsaved change');
+  // One line; when the panel is too narrow for the whole pill, its words are cut, whole in its title.
+  expect(await lineCount(pending)).toBe(1);
+  await expect(pending).toHaveAttribute('title', '1 unsaved change');
+  await page.screenshot({ path: testInfo.outputPath('table-browser-1200-history.png') });
+  for (const id of ['history.filter.connection', 'history.filter.status', 'history.filter.range']) {
+    const whole = await page.getByTestId(id).evaluate((el) => {
+      const select = el as HTMLSelectElement;
+      const width = select.getBoundingClientRect().width;
+      const { width: w, flex } = select.style;
+      select.style.width = 'max-content';
+      select.style.flex = 'none';
+      const natural = select.getBoundingClientRect().width;
+      select.style.width = w;
+      select.style.flex = flex;
+      return width >= natural - 0.5;
+    });
+    expect(whole, id).toBe(true);
+  }
   expect(errors).toEqual([]);
 });
