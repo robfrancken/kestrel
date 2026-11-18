@@ -30,7 +30,9 @@ import OverlayControls from './OverlayControls.vue';
 // about), and Open in browser for a refused https popup. Everything the page sent is shown as text. Phase 3 plan
 // §3.2.2 (PR 11): in design mode, the mock-up overlay's panel. §3.6 (WP 14.16): with more than one window, which one the
 // strip drives (Site, a persona's, Base and branch); the persona it is signed in as; and, side by side, Match base and
-// Match branch, which load one view's page in the other.
+// Match branch, which load one view's page in the other. Hunt 6, design call 9: the address keeps room for a whole local
+// address (`http://127.0.0.1:47991/orders`), and the badges and actions after it stay one group, so File a finding never
+// wraps on its own: where they don't fit beside the address, the group takes the next line.
 const { t } = useI18n();
 const ht = useHostText();
 const review = useReviewStore();
@@ -152,7 +154,7 @@ function fileFinding(): void {
           <RotateCw class="size-4" aria-hidden="true" />
         </CommonButton>
         <div
-          class="bg-surface-2 focus-within:ring-ring flex h-9 min-w-48 flex-1 items-center gap-2 rounded-[10px] px-3 shadow-[0_0_0_1px_var(--border)] focus-within:ring-2"
+          class="bg-surface-2 focus-within:ring-ring flex h-9 min-w-[min(100%,22rem)] flex-1 items-center gap-2 rounded-[10px] px-3 shadow-[0_0_0_1px_var(--border)] focus-within:ring-2"
         >
           <Lock
             v-if="secure"
@@ -179,50 +181,56 @@ function fileFinding(): void {
             >{{ t('review.window.go') }}</CommonButton
           >
         </div>
-        <CommonBadge
-          v-if="sessions.session && stepNumber !== null"
-          tone="info"
-          :dot="false"
-          data-testid="review.window.step"
-          >{{
-            t('review.window.step', {
-              number: ht('review.pull.number', { n: sessions.session.number }),
-              step: stepNumber,
-            })
-          }}</CommonBadge
-        >
-        <CommonBadge v-if="browser.persona" tone="neutral" :dot="false" data-testid="review.window.persona">{{
-          t('review.window.signedInAs', { persona: browser.persona.label })
-        }}</CommonBadge>
-        <CommonButton
-          variant="outline"
-          size="sm"
-          data-testid="review.window.capture"
-          @click="windows.capture()"
-        >
-          <Camera class="size-3.5" aria-hidden="true" />
-          {{ t('review.window.capture') }}
-        </CommonButton>
-        <CommonButton
-          v-if="stepId !== null"
-          size="sm"
-          data-testid="review.window.finding"
-          @click="fileFinding"
-        >
-          <Flag class="size-3.5" aria-hidden="true" />
-          {{ t('review.window.finding') }}
-        </CommonButton>
-        <CommonButton
-          variant="ghost"
-          size="icon-sm"
-          class="text-text-2"
-          :aria-label="t('review.window.close')"
-          :title="t('review.window.close')"
-          data-testid="review.window.close"
-          @click="windows.close()"
-        >
-          <X class="size-4" aria-hidden="true" />
-        </CommonButton>
+        <div class="ml-auto flex shrink-0 items-center gap-1.5" data-testid="review.window.actions">
+          <CommonBadge
+            v-if="sessions.session && stepNumber !== null"
+            tone="info"
+            :dot="false"
+            data-testid="review.window.step"
+            >{{
+              t('review.window.step', {
+                number: ht('review.pull.number', { n: sessions.session.number }),
+                step: stepNumber,
+              })
+            }}</CommonBadge
+          >
+          <CommonBadge
+            v-if="browser.persona"
+            tone="neutral"
+            :dot="false"
+            data-testid="review.window.persona"
+            >{{ t('review.window.signedInAs', { persona: browser.persona.label }) }}</CommonBadge
+          >
+          <CommonButton
+            variant="outline"
+            size="sm"
+            data-testid="review.window.capture"
+            @click="windows.capture()"
+          >
+            <Camera class="size-3.5" aria-hidden="true" />
+            {{ t('review.window.capture') }}
+          </CommonButton>
+          <CommonButton
+            v-if="stepId !== null"
+            size="sm"
+            data-testid="review.window.finding"
+            @click="fileFinding"
+          >
+            <Flag class="size-3.5" aria-hidden="true" />
+            {{ t('review.window.finding') }}
+          </CommonButton>
+          <CommonButton
+            variant="ghost"
+            size="icon-sm"
+            class="text-text-2"
+            :aria-label="t('review.window.close')"
+            :title="t('review.window.close')"
+            data-testid="review.window.close"
+            @click="windows.close()"
+          >
+            <X class="size-4" aria-hidden="true" />
+          </CommonButton>
+        </div>
       </div>
       <div
         v-if="browser.base"

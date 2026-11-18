@@ -47,7 +47,8 @@ const props = defineProps<{
   plain?: boolean;
 }>();
 const emit = defineEmits<{
-  result: [result: StepResult];
+  /** null clears the result: the step is not done again (hunt 6, design call 10). */
+  result: [result: StepResult | null];
   note: [note: string];
   move: [by: 1 | -1];
   evidence: [files: File[]];
@@ -368,6 +369,12 @@ defineExpose({ focus });
                 :data-testid="`review.step.${step.id}.${result}`"
                 @select="emit('result', result)"
                 >{{ label(result) }}</CommonDropdownMenuItem
+              >
+              <CommonDropdownMenuItem
+                v-if="step.result !== null"
+                :data-testid="`review.step.${step.id}.clear`"
+                @select="emit('result', null)"
+                >{{ t('review.step.clear') }}</CommonDropdownMenuItem
               >
             </CommonDropdownMenuContent>
           </CommonDropdownMenu>

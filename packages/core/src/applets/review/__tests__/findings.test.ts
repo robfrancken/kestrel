@@ -22,6 +22,7 @@ import { copyRecords, jsonBytes } from '../findings/records';
 import { createFindings, type FindingsDeps } from '../findings/service';
 import { snapshotJob } from '../findings/snapshot';
 import { findingIssueTitle } from '../findings/text';
+import { testerLine } from '../markdown';
 import { captureRow, findingRow, harness, sha } from './fakes';
 
 // WP 14.14a (REVIEW-26): findings with server-side evidence. A finding copies its step's records from capture (parsed
@@ -621,6 +622,8 @@ describe('posting a finding (WP 14.14a)', () => {
     ])
       expect(preview.body, leaked).not.toContain(leaked);
     expect(preview.body).toContain('@‌ana');
+    // Hunt 6, design call 13: each line of the description is written as a step's note is.
+    expect(preview.body).toContain(`> ${testerLine('see #12 and https://evil.example')}`);
     expect(preview.body).toContain('\\!\\[x\\]');
     expect(preview.body).toContain('\\/close');
     // A backslash can't undo quiet's escapes (security review of #393).

@@ -23,9 +23,17 @@ const findings = useFindingsStore();
 const readOnly = computed(() => props.session.state === 'superseded');
 const tracking = computed(() => findings.tracking);
 const step = computed(() => (tracking.value?.on ? tracking.value.step : null));
-const line = computed(() =>
-  tracking.value === null ? '' : trackingLine(tracking.value, t, (bytes) => sizeText(bytes, t, locale.value)),
-);
+/**
+ * The tracking line. Tracking needs a branch site run locally, so why it isn't available is said only for a session
+ * testing on one (a site or an image), not for one at a URL or with no target yet (hunt 6, design call 7).
+ */
+const line = computed(() => {
+  const shown = tracking.value;
+  if (shown === null) return '';
+  if (!shown.available && props.session.target.kind !== 'site' && props.session.target.kind !== 'image')
+    return '';
+  return trackingLine(shown, t, (bytes) => sizeText(bytes, t, locale.value));
+});
 const stepTitle = (stepId: string): string =>
   props.session.steps.find((each) => each.id === stepId)?.title ?? stepId;
 /** The step's place in the checklist, for its chip ("Step 3"); null for a step that's gone. */
@@ -59,7 +67,7 @@ const stepNumber = (stepId: string): number | null => {
         }}</label>
       </template>
     </div>
-    <div v-if="tracking" class="flex flex-wrap items-center gap-2 px-1.5 text-xs" role="status">
+    <div v-if="line" class="flex flex-wrap items-center gap-2 px-1.5 text-xs" role="status">
       <span class="text-text-3 min-w-0 flex-1" data-testid="review.findings.tracking">{{ line }}</span>
       <template v-if="step?.state === 'snapshotting'">
         <CommonProgress
