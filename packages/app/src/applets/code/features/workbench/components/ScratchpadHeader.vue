@@ -45,7 +45,8 @@ import TargetLine from './TargetLine.vue';
 // line: "Runs in" (the place dialog) and "Changes to data" (the safety level). A shared scratchpad says it saves only on
 // request; once edited, Save shared file (it writes the Project folder's file) and Save as personal copy follow. What
 // keeps the environment from running shows once, under that line, with Change. In a narrow pane (container queries on
-// the workbench) the level's label and the keycaps go.
+// the workbench) the level's label and the keycaps go. A long name truncates, whole in its title, so Run and the ···
+// stay in the window (the hunt of 2026-11-18).
 const props = defineProps<{
   tab: WorkbenchTab;
   target: TargetChoice;
@@ -115,7 +116,7 @@ async function saveCopy(): Promise<void> {
 </script>
 
 <template>
-  <div class="grid gap-5">
+  <div class="grid grid-cols-[minmax(0,1fr)] gap-5">
     <CommonPageHeader :menu-label="t('code.toolbar.more')" class="items-center" data-testid="code.header">
       <template #lead>
         <CommonIconTile :size="40">
@@ -125,6 +126,7 @@ async function saveCopy(): Promise<void> {
       <template #title>
         <span
           class="block truncate text-[calc(var(--suite-ui-font-size)*22/14)]"
+          :title="tab.title"
           data-testid="code.header.name"
           >{{ tab.title }}</span
         >

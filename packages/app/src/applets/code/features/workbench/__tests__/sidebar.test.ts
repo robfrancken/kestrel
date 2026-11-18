@@ -169,7 +169,7 @@ describe('the workbench with nothing open', () => {
     await settle();
     const welcome = await waitFor('code.welcome');
     expect(welcome.textContent).not.toContain('No scratchpads yet');
-    expect(byTestId('code.welcome.shared')?.textContent).toContain('Shared in the project folder');
+    expect(byTestId('code.welcome.shared')?.textContent).toContain('Shared in the Project folder');
     await click('code.welcome.shared.top-customers.php');
     await until(() => useWorkbenchTabsStore().active?.title === 'top-customers.php');
     app.unmount();
@@ -198,6 +198,45 @@ describe('the workbench with nothing open', () => {
     expect(app.shell.workspace.activeApplet).toBe('code');
     expect(useWorkbenchTabsStore().tabs.map((tab) => tab.title)).toEqual(['users', 'top-customers.php']);
     expect(useWorkbenchTabsStore().active?.title).toBe('top-customers.php');
+  });
+
+  // The hunt of 2026-11-18, findings 6, 7 and 14: a long name truncates in the list, its tab and its header, and each
+  // holds the whole name in its title.
+  it('shows a long name whole on hover in the list, its tab and its header', async () => {
+    app = await ready();
+    const id = idOf('users');
+    const long = 'Backfill missing invoice numbers for legacy EU customers before the 2026 audit';
+    vi.spyOn(app.shell.dialogs, 'prompt').mockResolvedValueOnce(long);
+    await openMenu(`code.sidebar.item.${id}.menu`);
+    await click(`code.sidebar.item.${id}.rename`);
+    await until(() => itemNames('project').includes(long));
+    await click(`code.sidebar.item.${id}`);
+    const tab = useWorkbenchTabsStore().active;
+    await until(() => byTestId('code.header.name')?.textContent === long);
+    expect(byTestId(`code.sidebar.item.${id}.name`)?.getAttribute('title')).toBe(long);
+    expect(byTestId(`code.tab.${tab?.id ?? ''}.title`)?.getAttribute('title')).toBe(long);
+    expect(byTestId('code.header.name')?.getAttribute('title')).toBe(long);
+  });
+
+  // Finding 8: the editor/result split keeps the size the user gave it with its tab, across a reload.
+  it('keeps a moved split with its tab across a reload, and writes nothing until it moves', async () => {
+    const storage = memoryStorage();
+    app = await ready({ storage });
+    await click(`code.sidebar.item.${idOf('users')}`);
+    await click(`code.sidebar.item.${idOf('orders')}`);
+    await settle();
+    const tabs = useWorkbenchTabsStore();
+    expect(tabs.tabs.map((tab) => tab.split)).toEqual([undefined, undefined]);
+    const orders = tabs.active?.id ?? '';
+    tabs.update(orders, { split: 30 });
+    await settle(650);
+    app.unmount();
+    app = await mountCode({ storage });
+    await settle();
+    expect(useWorkbenchTabsStore().tabs.map((tab) => [tab.title, tab.split])).toEqual([
+      ['users', undefined],
+      ['orders', 30],
+    ]);
   });
 
   it('leaves the window’s saved state alone when the scratchpads load and nothing changed', async () => {

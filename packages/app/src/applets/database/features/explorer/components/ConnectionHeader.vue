@@ -48,9 +48,13 @@ const line = computed(() =>
       >{{ t('explorer.back') }}</CommonButton
     >
     <div class="flex min-w-0 items-center gap-2">
-      <span class="truncate font-semibold" translate="no" data-testid="explorer.header.name">{{
-        store.config.name
-      }}</span>
+      <span
+        class="truncate font-semibold"
+        translate="no"
+        :title="store.config.name"
+        data-testid="explorer.header.name"
+        >{{ store.config.name }}</span
+      >
       <span
         class="text-text-2 ml-auto flex shrink-0 items-center gap-1.5 text-xs"
         data-testid="explorer.header.environment"

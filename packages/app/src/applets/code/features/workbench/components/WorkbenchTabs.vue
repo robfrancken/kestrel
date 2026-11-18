@@ -13,7 +13,8 @@ const { t } = useI18n();
 const shell = useShell();
 const tabs = useWorkbenchTabsStore();
 const ui = useWorkbenchUiStore();
-// While Past runs fills the pane, no tab is selected; the active one keeps the keyboard's stop.
+// While Past runs fills the pane, no tab is selected; the active one keeps the keyboard's stop. A long title truncates,
+// whole in its title (the hunt of 2026-11-18).
 const selectedId = computed(() => (ui.pastRuns ? null : tabs.activeId));
 
 type Tab = WorkbenchTab | RunViewTab;
@@ -72,7 +73,9 @@ function onKeydown(event: KeyboardEvent, index: number): void {
           :class="{ 'text-accent-strong': tab.id === selectedId }"
           aria-hidden="true"
         />
-        <span class="truncate">{{ tab.title }}</span>
+        <span class="truncate" :title="tab.title" :data-testid="`code.tab.${tab.id}.title`">{{
+          tab.title
+        }}</span>
         <!-- For the mouse only: a button inside a tab is a nested control. The keyboard closes it with ⌘W. -->
         <span
           aria-hidden="true"
