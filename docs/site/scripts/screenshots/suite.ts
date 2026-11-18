@@ -253,6 +253,8 @@ export const SCENES: Scene[] = [
     scenario: 'projects',
     frame: { testIds: ['projects.servers.form'], pad: 16 },
     async run(page) {
+      // A taller window, so the v2 form (UI-32) shows down to its buttons.
+      await page.setViewportSize({ width: 1280, height: 1000 });
       await showSettings(page, 'servers');
       await page.getByTestId('projects.servers.new').click();
       await page.getByTestId('projects.servers.form').waitFor();
