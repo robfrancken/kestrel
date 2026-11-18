@@ -88,7 +88,9 @@ const addServer = (): void =>
                   ? 'bg-surface-1 text-text font-medium shadow-[0_0_0_1px_var(--color-line),0_1px_2px_var(--color-line)]'
                   : 'text-text-2 hover:bg-surface-3 hover:text-text'
               "
-              :title="t('deploy.sidebar.serverTip', { name: server.name, login: `${server.user}@${server.host}` })"
+              :title="
+                t('deploy.sidebar.serverTip', { name: server.name, login: `${server.user}@${server.host}` })
+              "
               :aria-current="ui.server?.serverId === server.id ? 'true' : undefined"
               :data-testid="`deploy.sidebar.server.${server.id}`"
               @click="openServer(server.id)"

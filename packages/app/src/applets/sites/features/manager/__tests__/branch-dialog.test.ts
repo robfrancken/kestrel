@@ -236,7 +236,9 @@ describe('running a branch', () => {
     await until(() => sidebarIds('project').includes(id));
     expect(sidebarIds('project')).toEqual([SITE_IDS.shop, SITE_IDS.featureX, id]);
     // A row's title gives its full text; a branch row's names the branch (the hunt of 2026-11-19).
-    expect(byTestId(`sites.sidebar.site.${id}`)?.getAttribute('title')).toBe('feature-y, a branch site of shop');
+    expect(byTestId(`sites.sidebar.site.${id}`)?.getAttribute('title')).toBe(
+      'feature-y, a branch site of shop',
+    );
     expect(byTestId(`sites.sidebar.site.${SITE_IDS.shop}`)?.getAttribute('title')).toBe('shop');
     expect(textOf('sites.branch.line.branch')).toContain('feature-y');
     expect(textOf('sites.branch.line.worktree')).toContain('shop.worktrees/feature-y');

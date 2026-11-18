@@ -109,7 +109,9 @@ test('at the smallest window the site’s tabs scroll inside its page, and the l
 
 // Hunt 4, finding 9: at the smallest window a long name truncates, with the whole name as its title, and the page's
 // main button and its ··· menu stay in the window.
-test('at the smallest window a long site name truncates, and Start site and ··· stay in reach', async ({ page }) => {
+test('at the smallest window a long site name truncates, and Start site and ··· stay in reach', async ({
+  page,
+}) => {
   const long = 'Customer analytics warehouse EU reporting dashboard (legacy)';
   await page.setViewportSize({ width: 800, height: 500 });
   await openSites(page);

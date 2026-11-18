@@ -45,7 +45,11 @@ const ui = useManagerUiStore();
 
 /** While a run shows, the kind it ran with: once a new branch site exists, the request turns to `update`. */
 const kind = computed(
-  () => (branch.run !== null ? branch.ran?.kind : undefined) ?? branch.request?.kind ?? branch.subject?.kind ?? 'create',
+  () =>
+    (branch.run !== null ? branch.ran?.kind : undefined) ??
+    branch.request?.kind ??
+    branch.subject?.kind ??
+    'create',
 );
 const form = computed(() => (branch.subject?.kind === 'create' ? branch.subject.form : null));
 const site = computed(() =>

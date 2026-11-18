@@ -77,7 +77,9 @@ test('tints the title bar amber on staging in light', async ({ page }) => {
 
 // Hunt 4, finding 13: a long Server name truncates in the sidebar, with the name in its row's title, and every row
 // keeps the sidebar's width: the list never scrolls sideways.
-test('a long server name truncates in the sidebar, with its name in the title, and no row widens', async ({ page }) => {
+test('a long server name truncates in the sidebar, with its name in the title, and no row widens', async ({
+  page,
+}) => {
   const long = 'eu-west-1 production web and queue workers (primary, autoscaled)';
   const host = 'ec2-18-202-154-231.eu-west-1.compute.amazonaws.com';
   await openApp(page, app, { scenario: 'deploy', settings: { 'appearance.theme': 'light' } });
