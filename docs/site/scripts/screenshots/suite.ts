@@ -25,11 +25,9 @@ const SCHEME = (
   }
 ).executableName;
 
-// Pages and dialogs are clipped to themselves, so they stay readable at the docs' width: Settings is a page in the
-// main area (UI design pass §2); the Projects page (UI-9) is its reading column, centred in the content panel right of
-// the sidebar.
-const SETTINGS_PAGE = { testIds: ['shell.page'], pad: 0 };
-const PROJECTS_PAGE = { x: 296, y: 40, width: 896, height: 760 };
+// Pages and dialogs are clipped to themselves, so they stay readable at the docs' width: Settings (UI design pass §2)
+// and the Projects page (UI-9) are pages in the main area, which they fill, left-aligned, since 2026-11-15.
+const PAGE = { testIds: ['shell.page'], pad: 0 };
 const PICKER_MENU = { x: 0, y: 0, width: 480, height: 520 };
 
 /** Opens the Projects page on shop, from its list. */
@@ -67,7 +65,7 @@ function settingsScene(
 ): Scene {
   return {
     name: `settings-${section}`,
-    frame: SETTINGS_PAGE,
+    frame: PAGE,
     ...extra,
     async run(page) {
       await showSettings(page, section);
@@ -210,7 +208,7 @@ export const SCENES: Scene[] = [
     lightOnly: true,
     scenario: 'projects',
     // A taller window, so the page shows all three environments.
-    clip: { ...PROJECTS_PAGE, height: 920 },
+    frame: PAGE,
     async run(page) {
       await page.setViewportSize({ width: 1280, height: 960 });
       await showOverview(page);
@@ -225,7 +223,7 @@ export const SCENES: Scene[] = [
     name: 'projects-environments',
     lightOnly: true,
     scenario: 'projects',
-    clip: PROJECTS_PAGE,
+    frame: PAGE,
     async run(page) {
       await showOverview(page);
       await page.getByTestId('projects.overview.editEnvironments').click();
@@ -237,7 +235,7 @@ export const SCENES: Scene[] = [
     name: 'projects-timeline',
     lightOnly: true,
     scenario: 'projects',
-    clip: PROJECTS_PAGE,
+    frame: PAGE,
     async run(page) {
       await showOverview(page);
       await page.getByTestId('projects.page.header.more').click();
@@ -301,7 +299,7 @@ export const SCENES: Scene[] = [
     name: 'settings-protection',
     lightOnly: true,
     scenario: 'projects',
-    frame: SETTINGS_PAGE,
+    frame: PAGE,
     async run(page) {
       await chooseShop(page, 'production');
       await showSettings(page, 'protection');
