@@ -13,8 +13,8 @@ import { useDeployUiStore } from '../stores/ui';
 import TargetItem from './TargetItem.vue';
 
 // The list of environments (deploy applet design §4.1; UI design pass v2, boards OrbEnv and OrbServer):
-// "Environments", one row per environment with a Failed badge or a dot; then "Servers", by name (its SSH address as
-// the tooltip), each opening its Server page (deploy.openServer); and at the foot "Add a server", which opens Settings
+// "Environments", one row per environment with a Failed badge or a dot; then "Servers", by name (the name and its SSH
+// address as the tooltip), each opening its Server page (deploy.openServer); and at the foot "Add a server", which opens Settings
 // at Servers, where they're added. A Project is a workspace (UI design pass principle 9, UI-19): the Servers are the window's Project's,
 // or under No project those in no Project (Settings → Servers lists every one). Saved Servers aren't secret: the list
 // has no password or passphrase.

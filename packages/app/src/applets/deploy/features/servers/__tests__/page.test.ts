@@ -40,9 +40,9 @@ describe('the sidebar’s Servers', () => {
     await showApplet(app);
     await waitFor(`deploy.sidebar.server.${STAGING}`);
     expect(textOf(`deploy.sidebar.server.${STAGING}`)).toContain('shop-staging');
-    // UI design pass (board OrbEnv): the name in the row, the SSH address as its tooltip.
+    // UI design pass (board OrbEnv): the name in the row; its tooltip, the name then the SSH address (hunt 4, #13).
     expect(byTestId(`deploy.sidebar.server.${STAGING}`)?.getAttribute('title')).toBe(
-      'deploy@staging.shop.example.com',
+      'shop-staging · deploy@staging.shop.example.com',
     );
     expect(byTestId(`deploy.sidebar.server.${PROD}`)).not.toBeNull();
     expect(byTestId(`deploy.sidebar.server.${SAVED_SERVER_IDS.web1}`)).not.toBeNull();
