@@ -23,10 +23,16 @@ const ROLES: Partial<Record<MenuId, string[]>> = {
   'app.window': ['minimize', 'zoom'],
 };
 
-/** Roles after a menu's commands. On macOS, Quit and About live in the app menu the main process adds. */
-const TRAILING_ROLES: Partial<Record<MenuId, string[]>> = {
-  'app.file': ['-', 'quit'],
-  'app.help': ['-', 'about'],
+/** View ends with Actual Size, Zoom In, Zoom Out and full screen (hunt 5, F6). */
+const VIEW_ROLES = ['-', 'resetZoom', 'zoomIn', 'zoomOut', '-', 'togglefullscreen'];
+
+/**
+ * Roles after a menu's commands. On macOS the Window menu ends with Bring All to Front, and the system lists the open
+ * windows after it (hunt 5, F4); Quit and About live in the app menu the main process adds.
+ */
+const TRAILING_ROLES: Record<'darwin' | 'other', Partial<Record<MenuId, string[]>>> = {
+  darwin: { 'app.view': VIEW_ROLES, 'app.window': ['-', 'front'] },
+  other: { 'app.file': ['-', 'quit'], 'app.view': VIEW_ROLES, 'app.help': ['-', 'about'] },
 };
 
 /**
@@ -72,22 +78,22 @@ export function buildMenuModel(deps: {
         if (items.length > 0 && entry.group !== group) items.push({ type: 'separator' });
         group = entry.group;
         const command = commands.get(entry.command);
-        // An editor-owned key (`editorKey`) shows no accelerator: Electron would take the key from the editor.
-        const chord = command?.editorKey ? null : keymap.chordFor(entry.command);
+        const chord = keymap.chordFor(entry.command);
+        const accelerator = chord ? toAccelerator(chord, platform) : null;
         const args = entry.args?.(context);
         items.push({
           type: 'command',
           commandId: entry.command,
           label: entry.title ? t(entry.title) : command ? commandTitle(command, t) : t(entry.command),
-          accelerator: chord ? toAccelerator(chord, platform) : null,
+          accelerator,
           enabled: commands.enabled(entry.command),
+          // An editor-owned key (`editorKey`) shows in the menu, which leaves the key to the editor (hunt 5, F9).
+          ...(command?.editorKey && accelerator ? { registerAccelerator: false } : {}),
           ...(args === undefined ? {} : { args }),
         });
       }
-      if (platform !== 'darwin') {
-        const trailing = roleItems(TRAILING_ROLES[menu] ?? []);
-        items.push(...(items.length === 0 ? trailing.slice(1) : trailing));
-      }
+      const trailing = roleItems(TRAILING_ROLES[platform === 'darwin' ? 'darwin' : 'other'][menu] ?? []);
+      items.push(...(items.length === 0 ? trailing.slice(1) : trailing));
       return items.length === 0 ? [] : [{ id: menu, label: t(`shell.menu.${menu.slice(4)}`), items }];
     }),
   };
