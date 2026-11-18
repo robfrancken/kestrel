@@ -181,7 +181,8 @@ describe('the production tint on the title bar', () => {
 });
 
 // UI hunt 2026-11-15: staging tints the bar with its own token. The light themes' staging colour is their dark text
-// shade (#b45309), which tinted the bar salmon; the tint is amber there, and each dark theme's own staging colour.
+// shade (#b45309), which tinted the bar salmon. Hunt 3 (#13): Nord's, Solarized dark's and Dracula's staging colours are
+// orange-reds next to their production reds, so their bars looked alike; the tint is amber in every theme.
 describe('the staging tint on the title bar', () => {
   /** A colour's hue, in degrees. */
   const hue = ({ r, g, b }: Rgba): number => {
@@ -191,24 +192,44 @@ describe('the staging tint on the title bar', () => {
     const sector = max === r ? ((g - b) / span) % 6 : max === g ? (b - r) / span + 2 : (r - g) / span + 4;
     return (sector * 60 + 360) % 360;
   };
+  // Dark themes pull the amber a little toward their own staging colour, so a teal frame (Solarized dark) doesn't
+  // turn it olive: color-mix(in oklab, <amber> <share>%, var(--env-staging)).
+  const DARK_TINT = /^color-mix\(in oklab, (#[0-9a-f]{6}) (\d+)%, var\(--env-staging\)\)$/;
   const tintOf = (id: (typeof BUILTIN_THEME_IDS)[number]): Rgba => {
     const theme = BUILTIN_THEMES[id];
-    const cue = theme.kind === 'dark' ? theme.env.staging : (light.get('--env-staging-tint') ?? '');
-    return mix(parse(cue), parse(theme.tokens.sidebar), amount(theme.kind === 'dark' ? dark : light));
+    const own = DARK_TINT.exec(dark.get('--env-staging-tint') ?? '');
+    const cue =
+      theme.kind === 'dark' && own?.[1] && own[2]
+        ? mix(parse(own[1]), parse(theme.env.staging), Number(own[2]) / 100)
+        : parse(light.get('--env-staging-tint') ?? '');
+    return mix(cue, parse(theme.tokens.sidebar), amount(theme.kind === 'dark' ? dark : light));
+  };
+  const productionOf = (id: (typeof BUILTIN_THEME_IDS)[number]): Rgba => {
+    const theme = BUILTIN_THEMES[id];
+    return mix(
+      parse(theme.env.production),
+      parse(theme.tokens.sidebar),
+      amount(theme.kind === 'dark' ? dark : light),
+    );
   };
 
-  it('is its own token: amber in light themes, the theme’s staging colour in dark ones', () => {
+  it('is its own token: amber, which dark themes pull toward their staging colour by 30%', () => {
     expect(light.get('--env-staging-tint')).toBe('#fbbf24');
-    expect(dark.get('--env-staging-tint')).toBe('var(--env-staging)');
+    expect(dark.get('--env-staging-tint')).toBe('color-mix(in oklab, #fbbf24 70%, var(--env-staging))');
   });
 
-  it.each(BUILTIN_THEME_IDS.filter((id) => BUILTIN_THEMES[id].kind === 'light'))(
-    'reads amber, not salmon, in the %s theme',
+  it.each(BUILTIN_THEME_IDS.filter((id) => BUILTIN_THEMES[id].kind === 'dark'))(
+    'never tints like production in the %s theme',
     (id) => {
-      expect(hue(tintOf(id))).toBeGreaterThanOrEqual(33);
-      expect(hue(tintOf(id))).toBeLessThanOrEqual(50);
+      const apart = Math.abs(hue(tintOf(id)) - hue(productionOf(id)));
+      expect(Math.min(apart, 360 - apart)).toBeGreaterThanOrEqual(30);
     },
   );
+
+  it.each(BUILTIN_THEME_IDS)('reads amber, not salmon, in the %s theme', (id) => {
+    expect(hue(tintOf(id))).toBeGreaterThanOrEqual(30);
+    expect(hue(tintOf(id))).toBeLessThanOrEqual(55);
+  });
 
   it.each(BUILTIN_THEME_IDS)(
     'keeps the title-bar text readable on the staging tint in the %s theme',

@@ -43,6 +43,9 @@ export const WRAPPER_DEFAULTS = {
     class: `border border-line-strong bg-transparent font-mono text-caption text-text-2 ${ON_PRIMARY}`,
   },
   CommonTabsList: { class: 'h-auto gap-1 rounded-none border-b bg-transparent p-0' },
+  // UI hunt 3 (#9): a panel is a Tab stop; shadcn's `outline-none` left it unmarked. The ring sits inside its edge, as
+  // its container clips what lies outside.
+  CommonTabsContent: { class: 'focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50' },
   CommonTabsTrigger: {
     class: [
       'rounded-none border-0 border-b-2 border-transparent bg-transparent text-text-2 shadow-none',

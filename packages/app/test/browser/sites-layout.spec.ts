@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 import { openApp, test, type MockApp } from './_harness';
+import { paintedContrast } from './_harness/paint';
 import { siteTab } from './_harness/sites';
 
 // UI hunt 2026-11-15 on the sites scenario, at 1440×900 and a short 1280×720 window: every tab of a site starts its
@@ -102,3 +103,35 @@ for (const viewport of [
       expect(toggle.x + toggle.width).toBeLessThanOrEqual(row.x + row.width);
     });
   });
+
+// UI hunt 3: the Requests tab's count chip, a neutral badge on the segmented track, reads 4.5:1 in the themes where its
+// second-step text fell short (#15); and a tab panel, a Tab stop, shows its focus ring (#9).
+const API = '0191f0a0-0000-7000-8000-00000000e003';
+
+async function openApi(page: Page, settings: Record<string, string> = {}): Promise<void> {
+  await openApp(page, app, { scenario: 'sites', settings });
+  await page.getByTestId('shell.switcher.sites').click();
+  await page.getByTestId(`sites.sidebar.site.${API}`).click();
+  await expect(page.getByTestId('sites.tabs.requests.count')).toBeVisible();
+}
+
+for (const theme of ['nord', 'solarized-dark'] as const) {
+  test(`the Requests count reads 4.5:1 on the track and on the chosen tab (${theme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await openApi(page, { 'appearance.theme': 'dark', 'appearance.darkTheme': theme });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    const count = page.getByTestId('sites.tabs.requests.count');
+    expect(await paintedContrast(count)).toBeGreaterThanOrEqual(4.5);
+    await siteTab(page, 'requests');
+    expect(await paintedContrast(count)).toBeGreaterThanOrEqual(4.5);
+  });
+}
+
+test('a tab panel shows its focus ring when Tab reaches it', async ({ page }) => {
+  await openApi(page);
+  await page.getByTestId('sites.tabs.overview').focus();
+  await page.keyboard.press('Tab');
+  const panel = page.locator('[role="tabpanel"][data-state="active"]');
+  await expect(panel).toBeFocused();
+  expect(await panel.evaluate((element) => getComputedStyle(element).boxShadow)).toMatch(/inset/);
+});

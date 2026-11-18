@@ -18,6 +18,12 @@ describe('tabs wrappers', () => {
   it('CommonTabsContent forwards props, attrs, events and slots', () => {
     expectWrapperForwards(CommonTabsContent, InnerTabsContent);
   });
+  it('CommonTabsContent applies its defaults from DEFAULTS.md', () => {
+    expectWrapperDefaults(CommonTabsContent, InnerTabsContent, {
+      props: {},
+      class: 'focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50',
+    });
+  });
   it('CommonTabsList forwards props, attrs, events and slots', () => {
     expectWrapperForwards(CommonTabsList, InnerTabsList);
   });

@@ -25,6 +25,8 @@ export interface AppFeatureDeps {
   /** Whether Home is on screen (home design §2). */
   isHome(): boolean;
   showHome(): void;
+  /** Runs a screen switch made by a shortcut, then focuses the new screen (UI hunt 3, #12). */
+  switchByKey(change: () => void): void;
   openExternal(url: string): Promise<void>;
   /** Runs another feature's command (Help → Keyboard shortcuts opens settings). */
   execute(commandId: string, args?: unknown): Promise<unknown>;
@@ -51,7 +53,7 @@ function appletCommands(deps: AppFeatureDeps): CommandDefinition<unknown>[] {
     icon: House,
     keybinding: { mac: 'Mod+Alt+0', key: 'Ctrl+Alt+0' },
     when: () => !deps.isHome(),
-    run: () => deps.showHome(),
+    run: () => deps.switchByKey(() => deps.showHome()),
   };
   const byId: CommandDefinition<{ appletId: string }> = {
     id: 'app.switchApplet',
@@ -78,7 +80,7 @@ function appletCommands(deps: AppFeatureDeps): CommandDefinition<unknown>[] {
     when: () => deps.applets[i] !== undefined && (several() || deps.isHome()),
     run: () => {
       const applet = deps.applets[i];
-      if (applet) deps.switchApplet(applet.id);
+      if (applet) deps.switchByKey(() => deps.switchApplet(applet.id));
     },
   }));
   const goTo = deps.applets.map((applet): CommandDefinition<unknown> => ({

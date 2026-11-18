@@ -1,6 +1,7 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import { cssColor, type MockApp, openApp, openPalette, test } from './_harness';
+import { paintedContrast, paintedHue } from './_harness/paint';
 import { openConnection, openSqlite, openTable, PROD_EU } from './a11y/screens';
 
 // Design-language design §3 item 5, DL7 and §7 item 7, SAFE-4 (amended 2026-10-19): production and staging tint the
@@ -20,42 +21,6 @@ const STAGING_SHOP = '0191f0a0-0000-7000-8000-000000000002';
 const tintOf = (page: Page, cue: string): Promise<string> =>
   cssColor(page, `color-mix(in oklab, ${cue} var(--env-tint-amount), var(--sidebar))`);
 
-/**
- * The WCAG contrast of an element's text as the page paints it: the title bar's colour and every surface between it
- * and the element (a translucent field included), composited on a canvas, under the text's colour.
- */
-function paintedContrast(locator: Locator): Promise<number> {
-  return locator.evaluate((element) => {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 1;
-    const context = canvas.getContext('2d', { willReadFrequently: true });
-    if (!context) throw new Error('no 2D canvas');
-    const paint = (color: string): [number, number, number] => {
-      context.fillStyle = color;
-      context.fillRect(0, 0, 1, 1);
-      const [r = 0, g = 0, b = 0] = context.getImageData(0, 0, 1, 1).data;
-      return [r, g, b];
-    };
-    const layers: string[] = [];
-    for (let node: Element | null = element; node; node = node.parentElement) {
-      layers.unshift(getComputedStyle(node).backgroundColor);
-      if (node.getAttribute('data-testid') === 'shell.titlebar') break;
-    }
-    let background: [number, number, number] = [0, 0, 0];
-    for (const layer of layers) background = paint(layer);
-    const text = paint(getComputedStyle(element).color);
-    const luminance = (rgb: [number, number, number]): number => {
-      const [r, g, b] = rgb.map((channel) => {
-        const c = channel / 255;
-        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-      }) as [number, number, number];
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    };
-    const [hi, lo] = [luminance(text), luminance(background)].sort((x, y) => y - x) as [number, number];
-    return (hi + 0.05) / (lo + 0.05);
-  });
-}
-
 /** Production and staging: the whole title bar tinted in `cue`, with no line along the top, and its text readable. */
 async function expectLoudCue(page: Page, cue: string): Promise<void> {
   const bar = page.getByTestId('shell.titlebar');
@@ -67,7 +32,7 @@ async function expectLoudCue(page: Page, cue: string): Promise<void> {
     bar.getByTestId('shell.titlebar.crumb.connection').locator('span'),
     bar.locator('[data-testid="shell.titlebar.breadcrumb"] ol'),
   ]) {
-    expect(await paintedContrast(text)).toBeGreaterThanOrEqual(4.5);
+    expect(await paintedContrast(text, 'shell.titlebar')).toBeGreaterThanOrEqual(4.5);
   }
   // Board PatTitleBar: the breadcrumb in the middle of the bar, the chip on its right.
   const barBox = await bar.boundingBox();
@@ -121,9 +86,10 @@ for (const [theme, kind] of [
       await page.screenshot({ path: testInfo.outputPath(`palette-${theme}-${shape}.png`) });
       await page.keyboard.press('Escape');
 
-      // Staging without a colour of its own: the bar tinted amber, the amber pill.
+      // Staging without a colour of its own: the bar tinted amber (its own tint token since the UI hunt of 2026-11-15),
+      // the amber pill.
       await openConnection(page, 'staging-shop', STAGING_SHOP);
-      await expectLoudCue(page, 'var(--env-staging)');
+      await expectLoudCue(page, 'var(--env-staging-tint)');
       await expect(page.getByTestId('safety.environment.badge')).toHaveCSS(
         'color',
         await cssColor(page, 'var(--env-staging-text)'),
@@ -176,5 +142,25 @@ for (const [theme, kind] of [
     await expect(pill).toHaveCSS('background-color', await cssColor(page, 'var(--env-staging-soft)'));
     await expect(page.getByTestId('shell.inset')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`staging-violet-${theme}.png`) });
+  });
+}
+
+// UI hunt 3 (#13): these dark themes' staging colours are orange-reds next to their production reds, and their bars
+// looked alike. Staging's bar is amber, at least 30° of hue from production's.
+for (const theme of ['nord', 'solarized-dark', 'dracula'] as const) {
+  test(`staging's title bar never looks like production's (${theme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    await openApp(page, app, { settings: { 'appearance.theme': 'dark', 'appearance.darkTheme': theme } });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await openConnection(page, 'prod-eu', PROD_EU);
+    await expectLoudCue(page, 'var(--env-production)');
+    const production = await paintedHue(page.getByTestId('shell.titlebar'));
+    await openConnection(page, 'staging-shop', STAGING_SHOP);
+    await expectLoudCue(page, 'var(--env-staging-tint)');
+    const staging = await paintedHue(page.getByTestId('shell.titlebar'));
+    expect(staging).toBeGreaterThanOrEqual(25);
+    expect(staging).toBeLessThanOrEqual(60);
+    const apart = Math.abs(staging - production);
+    expect(Math.min(apart, 360 - apart)).toBeGreaterThanOrEqual(30);
   });
 }

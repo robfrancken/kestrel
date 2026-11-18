@@ -12,16 +12,17 @@ export interface PaneUi {
   remember(paneId: string, element: HTMLElement): void;
   /**
    * After the next render, focuses a pane: the element last focused in it while it is still there ('last'), else its
-   * front tab in the strip ('tab'), else its empty state's action or Close pane button.
+   * front tab in the strip ('tab'), else its empty state's action or Close pane button, else its content.
    */
   focus(paneId: string, on?: 'last' | 'tab'): Promise<void>;
 }
 
-/** In order: the strip's front tab, then an empty pane's own actions. */
+/** In order: the strip's front tab, then an empty pane's own actions, then its content (UI hunt 3, #3). */
 const FALLBACKS = [
   '[role="tab"][aria-selected="true"]',
   '[data-testid="shared.emptyState.action"]',
   '[data-testid^="shell.pane."][data-testid$=".close"]',
+  '[data-testid="shell.tabContent"]',
 ];
 
 export function createPaneUi(): PaneUi {

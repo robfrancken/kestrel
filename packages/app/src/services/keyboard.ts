@@ -8,6 +8,19 @@ import { chordFromEvent, isGlobalChord, type Keymap } from './keybindings';
 
 const MODIFIER_KEYS = new Set(['shift', 'control', 'meta', 'alt', 'os']);
 
+/** The content of an open modal dialog, alert dialog, sheet or drawer (the kit's parts mark theirs with `data-slot`). */
+const OPEN_MODAL = ['dialog', 'alert-dialog', 'sheet', 'drawer']
+  .map((slot) => `[data-slot="${slot}-content"][data-state="open"]`)
+  .join(', ');
+
+/**
+ * Whether a modal is open. App shortcuts wait while one is (UI hunt 3, #5): ⌘T or Ctrl+Tab behind "Save changes?"
+ * switched tabs and left its question pending. Escape and the modal's own keys are its own listeners', so they work.
+ */
+export function modalOpen(doc: Pick<Document, 'querySelector'>): boolean {
+  return doc.querySelector(OPEN_MODAL) !== null;
+}
+
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
@@ -15,10 +28,11 @@ function isTypingTarget(target: EventTarget | null): boolean {
 
 export function installKeyboard(
   root: Pick<Document, 'addEventListener' | 'removeEventListener'>,
-  deps: { keymap: () => Keymap; commands: CommandRegistry; context: ContextKeys },
+  deps: { keymap: () => Keymap; commands: CommandRegistry; context: ContextKeys; modalOpen?: () => boolean },
 ): () => void {
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.defaultPrevented || MODIFIER_KEYS.has(event.key.toLowerCase())) return;
+    if (deps.modalOpen?.()) return;
     const chord = chordFromEvent(event);
     const id = deps
       .keymap()
