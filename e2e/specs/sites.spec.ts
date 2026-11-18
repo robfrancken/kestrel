@@ -9,7 +9,7 @@ import { expect, reloadApp, test } from '../fixtures/app';
 import { reconnectingCoreClient } from '../fixtures/core-client';
 import type { PickPaths } from '../fixtures/dialogs';
 import { pagesFor } from '../pages';
-import { closeApp, launchWith, pathPicker, userFolder } from './helpers';
+import { closeApp, httpGet, launchWith, ownRouterPort, pathPicker, userFolder } from './helpers';
 
 // Local sites design §12 "e2e" (WP 13.5): a Project on a plain PHP folder → Add site → Start → the URL answers
 // (fetched by the test) and the request line shows in the log → Restart → the child killed from the test is restarted
@@ -114,11 +114,15 @@ test(
         return web.pid;
       };
 
+      // The router starts with the first running site, on a port of this test's own (8180 may be the developer's).
+      // While it listens, the header shows the site's router address, <slug>.localhost on its port (§7.2,
+      // sites/running.md); the router maps that Host to the site, so the request goes to 127.0.0.1 with it.
+      const routerPort = await ownRouterPort(core);
       await sites.start.click();
       await sites.expectState('Running');
-      const url = (await sites.url.textContent())?.trim() ?? '';
-      expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
-      expect(await (await fetch(url)).text()).toContain('hello from blog');
+      const host = `${site.slug}.localhost:${routerPort}`;
+      await expect(sites.url).toHaveText(`http://${host}`);
+      expect((await httpGet(`http://127.0.0.1:${routerPort}/`, host)).body).toContain('hello from blog');
       await sites.tab('logs');
       await expect(sites.logView).toContainText('GET /');
 

@@ -1,3 +1,4 @@
+import { request } from 'node:http';
 import { createServer, type AddressInfo } from 'node:net';
 
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
@@ -147,6 +148,20 @@ export function confirmPrompts(core: CoreClient): () => void {
         promptId: request.promptId,
         response: { kind: 'confirm', confirmed: true, typedText: request.typed?.expected ?? '' },
       });
+  });
+}
+
+/** GETs a URL; `host` sends that Host header (the router maps it to a site), with the request to 127.0.0.1. */
+export function httpGet(url: string, host?: string): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const req = request(url, { headers: host === undefined ? {} : { host } }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk: string) => (body += chunk));
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, body }));
+    });
+    req.on('error', reject);
+    req.end();
   });
 }
 
