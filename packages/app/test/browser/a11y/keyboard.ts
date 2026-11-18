@@ -60,7 +60,7 @@ export async function palette(page: Page, query: string): Promise<void> {
 
 /**
  * The focused element shows a focus indicator: an outline, a ring (box-shadow) or a border that differs from its
- * unfocused state. Checked on the computed style (03 §9).
+ * unfocused state, or a frame its parent draws over it. Checked on the computed style (03 §9).
  */
 export async function expectFocusRing(page: Page): Promise<void> {
   const visible = await page.evaluate(() => {
@@ -79,7 +79,15 @@ export async function expectFocusRing(page: Page): Promise<void> {
       !!itemStyle &&
       ((itemStyle.outlineStyle !== 'none' && parseFloat(itemStyle.outlineWidth) > 0) ||
         itemStyle.boxShadow !== 'none');
-    return outline || ring || itemRing
+    // A scrolling widget whose sticky parts would paint over its own ring has its parent draw a frame over it instead,
+    // as an ::after that exists only while it has focus (the data grid, since #931).
+    const frame = el.parentElement ? getComputedStyle(el.parentElement, '::after') : null;
+    const parentFrame =
+      !!frame &&
+      frame.content !== 'none' &&
+      frame.borderTopStyle !== 'none' &&
+      parseFloat(frame.borderTopWidth) > 0;
+    return outline || ring || itemRing || parentFrame
       ? null
       : `${el.tagName} ${el.getAttribute('data-testid') ?? ''} has no ring`;
   });
