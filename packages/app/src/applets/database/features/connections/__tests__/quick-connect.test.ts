@@ -1,3 +1,4 @@
+import { suiteError } from '@suite/contracts';
 import { getActivePinia } from 'pinia';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -6,6 +7,7 @@ import {
   click,
   CONNECTION_IDS,
   mountConnections,
+  overrideCore,
   settle,
   type,
   waitFor,
@@ -80,6 +82,30 @@ describe('connections.quickConnect', () => {
       expect.objectContaining({ kind: 'error', title: "Couldn't quick connect" }),
     );
     expect(app.shell.workspace.activeConnectionId).toBeNull();
+  });
+
+  it('says which step failed when a new file opens but fails its test', async () => {
+    app = await mountConnections();
+    const toast = vi.spyOn(app.shell.toasts, 'show');
+    overrideCore(app, {
+      'connections.test': () => ({
+        ok: false,
+        serverVersion: null,
+        steps: [
+          {
+            step: 'ready',
+            status: 'error',
+            durationMs: 2,
+            error: suiteError('QUERY_ERROR', 'file is not a database'),
+          },
+        ],
+      }),
+    });
+    await app.shell.commands.execute('connections.quickConnect', { url: '/data/notes.txt.sqlite' });
+    await settle(20);
+    expect(app.mock.state.connections.size).toBe(4);
+    expect(toast.mock.calls.at(-1)?.[0]).toMatchObject({ kind: 'error', title: "Couldn't quick connect" });
+    expect(toast.mock.calls.at(-1)?.[0].reason).toContain('file is not a database');
   });
 
   it('in the desktop app, opens a typed path once it is chosen in the open dialog', async () => {

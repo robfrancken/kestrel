@@ -76,6 +76,21 @@ describe('DialogHost', () => {
     await expect(value).resolves.toBe('orders');
   });
 
+  // Hunt 5, F7: the alert dialog focused Cancel, so typing went nowhere and Enter cancelled.
+  it('opens a prompt with its text field focused and its text selected', async () => {
+    app = await mountTestApp();
+    void app.shell.dialogs.prompt({
+      title: 'Rename',
+      label: 'Name',
+      confirmLabel: 'Rename',
+      initial: 'orders',
+    });
+    const input = (await waitFor('shell.dialog.input')) as HTMLInputElement;
+    await settle(20);
+    expect(document.activeElement).toBe(input);
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, 'orders'.length]);
+  });
+
   it("names a prompt's action on its button", async () => {
     app = await mountTestApp();
     const renamed = app.shell.dialogs.prompt({ title: 'Rename', label: 'Name', confirmLabel: 'Rename' });
