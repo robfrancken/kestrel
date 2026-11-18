@@ -110,6 +110,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const page = shallowRef<OpenPage | null>(null);
   /** Home or a page covers the applet: its view is hidden and inert, and its tabs aren't on screen. */
   const covered = computed(() => home.value || page.value !== null);
+  /** The applet on screen: the active one, unless Home or a page covers it. */
+  const appletOnScreen = computed(() => (covered.value ? null : activeApplet.value));
   /** What each applet with tabs of its own shows, by applet id, for the title bar; null drops it. Not saved. */
   const appletTabs = shallowRef<Readonly<Record<string, AppletTabCrumb>>>({});
   function setAppletTab(appletId: string, crumb: AppletTabCrumb | null): void {
@@ -275,6 +277,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     home,
     page,
     covered,
+    appletOnScreen,
     appletTabs,
     setAppletTab,
     reveal,

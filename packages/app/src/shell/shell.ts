@@ -275,16 +275,35 @@ export function createShell(options: ShellOptions): Shell {
     workspace.setActiveConnection(connectionId);
   }
 
+  /** Resolves once the database applet is on screen: Home, a page or another applet may be in front of it. */
+  function databaseOnScreen(): Promise<void> {
+    if (workspace.appletOnScreen === DATABASE_APPLET) return Promise.resolve();
+    return new Promise((resolve) => {
+      const stop = watch(
+        () => workspace.appletOnScreen,
+        (applet) => {
+          if (applet !== DATABASE_APPLET) return;
+          stop();
+          resolve();
+        },
+      );
+    });
+  }
+
   /**
    * Opens the window's connection again after the core lost it (an app restart, a core restart; spec 01 §9), through
    * the connections feature when it is there, so its progress, prompts and errors show. Only the connection on screen
-   * reopens: when that fails the window goes back to its welcome view, and nothing retries behind the user's back.
+   * reopens, once the database applet is on screen: a call made behind Home or another applet (a restored tab loading
+   * there) waits for it, so the reopen's prompts never show over another screen (UI hunt 4). When it fails the window
+   * goes back to its welcome view, and nothing retries behind the user's back.
    */
   function reopenConnection(connectionId: string, background = false): Promise<boolean> {
     if (workspace.activeConnectionId !== connectionId) return Promise.resolve(false);
     let pending = reopening.get(connectionId);
     if (pending) return pending;
     pending = (async () => {
+      await databaseOnScreen();
+      if (workspace.activeConnectionId !== connectionId) return false;
       try {
         if (commands.exists('connections.open')) {
           const opened = await commands.execute('connections.open', {
@@ -466,12 +485,15 @@ export function createShell(options: ShellOptions): Shell {
     if (requested !== null && workspace.activeConnectionId === null)
       void openInWindow(requested).catch(() => undefined);
 
-    // A restored window shows a connection the core hasn't opened: showing it is using it, so it reopens now.
+    // A restored window shows a connection the core hasn't opened: showing it is using it, so it reopens once the
+    // database applet is on screen. A restored window opens on Home (home design H4), and the reopen waits behind it:
+    // its prompts (host key, password) wait for the applet instead of showing over Home, and as the core cancels a
+    // prompt nobody answers within PROMPT_TIMEOUT_MS, waiting to ask is how none is dropped (UI hunt 4).
     disposers.push(
       watch(
         () =>
           [
-            workspace.activeApplet,
+            workspace.appletOnScreen,
             workspace.activeConnectionId,
             workspace.activeConnectionId !== null &&
               connections.infos[workspace.activeConnectionId] !== undefined,

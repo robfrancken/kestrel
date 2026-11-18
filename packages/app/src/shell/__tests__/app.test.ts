@@ -282,6 +282,11 @@ describe('tabs and layout persist (criteria 3 and 4)', () => {
     app = await mountTestApp({ storage });
     await settle(50);
     expect(app.shell.workspace.activeConnectionId).toBe(CONNECTION_IDS.localSqlite);
+    // It opens on Home (home design H4), and the reopen waits for the database applet to be on screen (UI hunt 4).
+    expect(app.shell.workspace.home).toBe(true);
+    expect(app.mock.state.open.get(CONNECTION_IDS.localSqlite)?.state).not.toBe('ready');
+    await app.shell.commands.execute('app.switchApplet', { appletId: 'database' });
+    await settle(50);
     expect(app.shell.connections.infos[CONNECTION_IDS.localSqlite]).toMatchObject({ engine: 'sqlite' });
     expect(app.mock.state.open.get(CONNECTION_IDS.localSqlite)?.state).toBe('ready');
   });

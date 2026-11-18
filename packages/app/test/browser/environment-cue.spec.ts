@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 
-import { cssColor, type MockApp, openApp, openPalette, test } from './_harness';
+import { cssColor, leaveHome, type MockApp, openApp, openPalette, test } from './_harness';
 import { paintedContrast, paintedHue } from './_harness/paint';
 import { openConnection, openSqlite, openTable, PROD_EU } from './a11y/screens';
 
@@ -164,3 +164,36 @@ for (const theme of ['nord', 'solarized-dark', 'dracula'] as const) {
     expect(Math.min(apart, 360 - apart)).toBeGreaterThanOrEqual(30);
   });
 }
+
+// UI hunt 4: a reload with prod-eu's tabs restored opens on Home (home design H4). Home isn't the database applet, so
+// its title bar takes the Project environment's cue (none here), not prod-eu's (SAFE-4, "What sets the cue"). The
+// restored connection reopens once the database applet is on screen, so its host-key question waits for it rather
+// than showing over Home (the maintainer's call, 2026-11-18).
+test('a restored production connection neither tints Home nor asks over it', async ({ page }) => {
+  await openApp(page, app);
+  await openConnection(page, 'prod-eu', PROD_EU);
+  await expectLoudCue(page, 'var(--env-production)');
+  await page.waitForTimeout(700); // the workspace autosave
+
+  await page.reload();
+  const bar = page.getByTestId('shell.titlebar');
+  const hostKey = page.getByTestId('connections.prompt.hostKey');
+  await expect(page.getByTestId('shell.home')).toBeVisible();
+  await expect(bar).not.toHaveAttribute('data-env-tint');
+  // The reopen used to reach its host-key question over Home well within this.
+  await page.waitForTimeout(2500);
+  await expect(hostKey).toHaveCount(0);
+  await expect(bar).not.toHaveAttribute('data-env-tint');
+
+  await leaveHome(page);
+  await expect(hostKey).toBeVisible();
+  await page.getByTestId('connections.prompt.hostKey.acceptOnce').click();
+  const secret = page.getByTestId('connections.prompt.secret.input');
+  await expect(secret.or(page.getByTestId('explorer.header.name')).first()).toBeVisible();
+  if (await secret.isVisible()) {
+    await secret.fill('password');
+    await page.keyboard.press('Enter');
+  }
+  await expect(page.getByTestId('explorer.header.name')).toHaveText('prod-eu');
+  await expectLoudCue(page, 'var(--env-production)');
+});
