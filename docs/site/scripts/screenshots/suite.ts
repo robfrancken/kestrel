@@ -130,8 +130,8 @@ export const SCENES: Scene[] = [
     name: 'notifications',
     lightOnly: true,
     scenario: 'projects',
-    // The sidebar's lines from Search down, and the list, wider since its v2 design (UI-33).
-    frame: { testIds: ['shell.nav.search', 'notifications.list'], pad: 16 },
+    // The sidebar's lines from Search to Settings, and the list, wider since its v2 design (UI-33).
+    frame: { testIds: ['shell.nav.search', 'shell.switcher.settings', 'notifications.list'], pad: 16 },
     async run(page) {
       await page.setViewportSize({ width: 1280, height: 800 });
       await page.getByTestId('shell.nav.notifications').click();
