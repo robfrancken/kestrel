@@ -92,6 +92,11 @@ describe('title bar', () => {
     });
     await settle();
     expect(crumbs().slice(1)).toEqual(['local.sqlite', 'Note orders']);
+    // UI hunt 4 (design question, the coordinator's call): at a narrow width the applet's name stays whole, and the
+    // long connection or tab crumb truncates first.
+    expect(byTestId('shell.titlebar.crumb.applet')?.classList.contains('shrink-0')).toBe(true);
+    for (const key of ['connection', 'tab'])
+      expect(byTestId(`shell.titlebar.crumb.${key}`)?.classList.contains('min-w-0')).toBe(true);
   });
 
   it('names a page in the breadcrumb', async () => {
