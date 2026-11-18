@@ -49,7 +49,13 @@ async function openApp(page: Page, url: string, scene: Scene): Promise<void> {
   await page.route(
     (target) => target.pathname === '/' || target.pathname === '/index.html',
     async (route) => {
-      const response = await route.fetch();
+      // On a loaded machine the dev server can miss the fetch's timeout. Abort this load, which fails the scene (it is
+      // tried once more), rather than throw here, where nothing catches it and the whole run ends.
+      const response = await route.fetch().catch(() => null);
+      if (!response) {
+        await route.abort();
+        return;
+      }
       const html = (await response.text()).replace(
         /<script type="module" src="[^"]*main\.ts"><\/script>/,
         `<script type="module">
