@@ -113,6 +113,9 @@ export type MenuModelItem =
       accelerator: string | null;
       enabled: boolean;
       args?: unknown;
+      // false: the menu shows the accelerator but leaves the key to the page, as for an editor's own keys (⌘F, ⌘D…),
+      // which the menu would otherwise take. Omitted: the menu registers it.
+      registerAccelerator?: boolean;
     }
   | { type: 'separator' }
   | { type: 'role'; role: string } // Electron roles: undo, copy, quit…
@@ -160,6 +163,7 @@ export const MenuModelItemSchema: z.ZodType<MenuModelItem> = z.lazy(() =>
       accelerator: z.string().nullable(),
       enabled: z.boolean(),
       args: z.unknown().optional(),
+      registerAccelerator: z.boolean().optional(),
     }),
     z.object({ type: z.literal('separator') }),
     z.object({ type: z.literal('role'), role: z.string() }),

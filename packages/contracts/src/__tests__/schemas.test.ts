@@ -17,6 +17,7 @@ import {
   ExternalIdSchema,
   ENV_NAME_PATTERN,
   FilterGroupSchema,
+  MenuModelSchema,
   PRE_CONNECT_LIMITS,
   PreConnectCommandSchema,
   PromptRequestSchema,
@@ -158,10 +159,28 @@ describe('schemas parse what the spec allows and reject the rest', () => {
     );
   });
 
-  it('the contract version is 2.81.0', () => {
-    expect(CONTRACT_VERSION).toBe('2.81.0');
+  it('the contract version is 2.82.0', () => {
+    expect(CONTRACT_VERSION).toBe('2.82.0');
     expect(contractMajor('2.3.4')).toBe(2);
     expect(contractMajor('banana')).toBeNull();
+  });
+});
+
+describe('the menu model (spec 02 §10)', () => {
+  const find = {
+    type: 'command',
+    commandId: 'query.find',
+    label: 'Find',
+    accelerator: 'CmdOrCtrl+F',
+    enabled: true,
+  };
+  const model = (item: object) => ({ menus: [{ id: 'app.edit', label: 'Edit', items: [item] }] });
+
+  it('keeps a command item’s registerAccelerator, which says the menu shows its key without taking it', () => {
+    const parsed = MenuModelSchema.parse(model({ ...find, registerAccelerator: false }));
+    expect(parsed.menus[0]?.items[0]).toEqual({ ...find, registerAccelerator: false });
+    expect(MenuModelSchema.parse(model(find)).menus[0]?.items[0]).not.toHaveProperty('registerAccelerator');
+    expect(MenuModelSchema.safeParse(model({ ...find, registerAccelerator: 'no' })).success).toBe(false);
   });
 });
 
