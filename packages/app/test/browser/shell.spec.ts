@@ -357,6 +357,9 @@ test('showing or hiding one side panel keeps the other’s dragged width, also a
   await openSqlite(page);
   const sidebar = async (): Promise<number> => (await size(page, 'shell.sidebar')).width;
   const right = async (): Promise<number> => (await size(page, 'shell.panel.right')).width;
+  // The group lays out in percent, so a width put back can land a pixel off.
+  const near = (read: () => Promise<number>, width: number) => async (): Promise<number> =>
+    Math.abs((await read()) - width);
 
   const start = await sidebar();
   await drag(page, 'shell.sidebar.handle', 80, 0);
@@ -364,7 +367,7 @@ test('showing or hiding one side panel keeps the other’s dragged width, also a
   const dragged = await sidebar();
   await page.keyboard.press('ControlOrMeta+Alt+B');
   await expect(page.getByTestId('shell.panel.right')).toBeVisible();
-  await expect.poll(sidebar).toBe(dragged);
+  await expect.poll(near(sidebar, dragged)).toBeLessThanOrEqual(1);
 
   const opened = await right();
   await drag(page, 'shell.panel.right.handle', -100, 0);
@@ -372,18 +375,18 @@ test('showing or hiding one side panel keeps the other’s dragged width, also a
   const widened = await right();
   await page.keyboard.press('ControlOrMeta+B');
   await expect(page.getByTestId('shell.sidebar')).toHaveCount(0);
-  await expect.poll(right).toBe(widened);
+  await expect.poll(near(right, widened)).toBeLessThanOrEqual(1);
   await page.keyboard.press('ControlOrMeta+B');
-  await expect.poll(sidebar).toBe(dragged);
-  await expect.poll(right).toBe(widened);
+  await expect.poll(near(sidebar, dragged)).toBeLessThanOrEqual(1);
+  await expect.poll(near(right, widened)).toBeLessThanOrEqual(1);
 
   await page.waitForTimeout(1500);
   await page.reload();
   await expect(page.getByTestId('shell.root')).toBeVisible();
   await leaveHome(page);
   if ((await page.getByTestId('shell.sidebar').count()) === 0) await openSqlite(page);
-  await expect.poll(sidebar).toBe(dragged);
-  await expect.poll(right).toBe(widened);
+  await expect.poll(near(sidebar, dragged)).toBeLessThanOrEqual(1);
+  await expect.poll(near(right, widened)).toBeLessThanOrEqual(1);
 });
 
 // UI hunt 4 (#2): tables opened past the strip's end, or ⌘T's new query, stayed out of sight; the strip scrolls just
