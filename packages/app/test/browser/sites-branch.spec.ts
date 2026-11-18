@@ -77,6 +77,26 @@ test('a sites.runBranch link opens the dialog pre-filled with its plan, and runs
   await expect(page.getByTestId('sites.sidebar')).not.toContainText('pr-7');
 });
 
+// Hunt 4, finding 11: a long branch name truncates in Run's label, with the whole label as its title, and nothing
+// in the dialog runs past its edge.
+test('a long branch name keeps the Run a branch dialog within its edge', async ({ page }) => {
+  const long = 'feature/JIRA-48213-backfill-missing-invoice-numbers-for-legacy-eu-customers';
+  await openSites(page);
+  await siteMenu(page, 'runBranch');
+  const dialog = page.getByTestId('sites.branch.dialog');
+  await expect(dialog).toBeVisible();
+  await page.getByTestId('sites.branch.branch').fill(long);
+  await expect(page.getByTestId('sites.branch.opensAt')).toBeVisible();
+  const run = page.getByTestId('sites.branch.run');
+  await expect(run).toHaveAttribute('title', `Run ${long}`);
+  expect(await run.locator('span.truncate').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  const edge = await dialog.boundingBox();
+  for (const id of ['sites.branch.branch', 'sites.branch.opensAt', 'sites.branch.run']) {
+    const box = await page.getByTestId(id).boundingBox();
+    expect(box!.x + box!.width, id).toBeLessThanOrEqual(edge!.x + edge!.width);
+  }
+});
+
 test('Run branch shows the plan, then each step’s progress, then the branch site under shop', async ({
   page,
 }) => {

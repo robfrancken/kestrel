@@ -14,7 +14,8 @@ import ScratchpadItem from './ScratchpadItem.vue';
 // The scratchpads sidebar (run-code design §6; UI design pass v2, board "ComRun"): with a Project on screen, Mine (its
 // personal scratchpads) and Shared in <the Project> (the files in its folder); without one, Mine is those in no Project.
 // Then History, whose Past runs shows this window's runs (UI design pass v2, board "ComHistory"), and at the foot New
-// scratchpad.
+// scratchpad. The lists' one column is the sidebar's width, so a long name truncates and the list never scrolls
+// sideways (the hunt of 2026-11-18).
 const { t } = useI18n();
 const shell = useShell();
 const scratchpads = useScratchpadsStore();
@@ -55,10 +56,13 @@ function newScratchpad(): void {
     data-testid="code.sidebar"
   >
     <h2 class="shrink-0 px-[22px] pt-5 pb-2.5 font-semibold">{{ t('code.sidebar.label') }}</h2>
-    <div class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-auto px-3 pb-2">
+    <div
+      class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-x-hidden overflow-y-auto px-3 pb-2"
+      data-testid="code.sidebar.list"
+    >
       <section v-if="project !== null" data-testid="code.sidebar.section.project">
         <h3 :class="HEADING">{{ t('code.sidebar.project') }}</h3>
-        <ul class="grid gap-0.5">
+        <ul class="grid grid-cols-[minmax(0,1fr)] gap-0.5">
           <ScratchpadItem
             v-for="pad in projectPads"
             :key="pad.id"
@@ -75,7 +79,7 @@ function newScratchpad(): void {
         <h3 :class="HEADING">
           {{ projectName ? t('code.sidebar.sharedIn', { project: projectName }) : t('code.sidebar.shared') }}
         </h3>
-        <ul class="grid gap-0.5">
+        <ul class="grid grid-cols-[minmax(0,1fr)] gap-0.5">
           <ScratchpadItem
             v-for="file in scratchpads.list.shared"
             :key="file.fileName"
@@ -90,7 +94,7 @@ function newScratchpad(): void {
       <!-- A Project is a workspace (UI design pass principle 9, UI-19): scratchpads in no Project show only there. -->
       <section v-if="project === null" data-testid="code.sidebar.section.global">
         <h3 :class="HEADING">{{ t('code.sidebar.globalAlone') }}</h3>
-        <ul class="grid gap-0.5">
+        <ul class="grid grid-cols-[minmax(0,1fr)] gap-0.5">
           <ScratchpadItem
             v-for="pad in globalPads"
             :key="pad.id"

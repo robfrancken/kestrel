@@ -161,9 +161,13 @@ test('keyboard-only walkthrough, the database switch survives a reload, light an
   await page.evaluate(() => document.documentElement.classList.add('dark'));
   await page.screenshot({ path: testInfo.outputPath('explorer-dark.png') });
 
-  // The choice survives a reload (the workspace keeps ConnectionTabs.database).
+  // The choice survives a reload (the workspace keeps ConnectionTabs.database). The restored prod-eu tab connects
+  // again, and the mock asks its host key again (it keeps no known hosts across a reload). App shortcuts wait while a
+  // modal is open (UI hunt 3, #5), so its prompts are answered before ⌥⌘1 leaves Home.
   await page.reload();
   await expect(page.getByTestId('shell.root')).toBeVisible();
+  const schemas = page.locator('[data-testid^="explorer.node.schema."]');
+  await answerOpenPrompts(page, async () => (await schemas.count()) > 0);
   await leaveHome(page);
   await openProdEu(page);
   await expect(page.getByTestId('explorer.header.database')).toContainText('postgres');
@@ -192,13 +196,22 @@ test("the Objects heading sits as far below the panel's top as Scratchpads does 
   expect(Math.abs(objects - code)).toBeLessThanOrEqual(1);
 });
 
-/** Answers the connection prompts that opening prod-eu raises (host key, password) from the keyboard. */
-async function answerOpenPrompts(page: Page): Promise<void> {
-  const header = page.getByTestId('explorer.header.name');
+/**
+ * Answers the connection prompts that opening prod-eu raises (host key, password) from the keyboard, until `done`: by
+ * default its header shows. Under Home the explorer is hidden, so a caller there passes its own check.
+ */
+async function answerOpenPrompts(
+  page: Page,
+  done: () => Promise<boolean> = () => page.getByTestId('explorer.header.name').isVisible(),
+): Promise<void> {
   const hostKey = page.getByTestId('connections.prompt.hostKey.acceptOnce');
   const secret = page.getByTestId('connections.prompt.secret.input');
   for (let answered = 0; answered < 5; answered++) {
-    await expect(hostKey.or(secret).or(header).first()).toBeVisible({ timeout: 30_000 });
+    await expect
+      .poll(async () => (await hostKey.isVisible()) || (await secret.isVisible()) || (await done()), {
+        timeout: 30_000,
+      })
+      .toBe(true);
     if (await hostKey.isVisible()) {
       await hostKey.focus();
       await page.keyboard.press('Enter');
@@ -209,3 +222,39 @@ async function answerOpenPrompts(page: Page): Promise<void> {
     } else break;
   }
 }
+
+// The hunt of 2026-11-18, finding 3: the Open list stops at about a third of the panel and scrolls itself, keeping the
+// front tab in view, so the object tree keeps its room however many tables are open.
+test('the Open list scrolls past a third of the panel, so the object tree keeps its room', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openApp(page, app);
+  await openSqlite(page);
+  const tree = page.getByTestId('explorer.tree');
+  for (const name of [
+    'addresses',
+    'audit_log',
+    'carts',
+    'categories',
+    'countries',
+    'coupons',
+    'currency_rates',
+  ].concat(['customers', 'employees', 'event_log', 'gift_cards', 'inventory', 'orders', 'payments'])) {
+    await tree.getByText(name, { exact: true }).first().dblclick();
+    await expect(page.getByRole('tab', { name: new RegExp(`^${name}`) })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+  }
+  const panel = (await page.getByTestId('explorer.panel').boundingBox())?.height ?? 0;
+  const open = (await page.getByTestId('explorer.open').boundingBox())?.height ?? 0;
+  expect(open).toBeLessThanOrEqual(panel * 0.36);
+  const list = page.getByTestId('explorer.open.list');
+  expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  expect((await tree.boundingBox())?.height ?? 0).toBeGreaterThan(panel * 0.3);
+  // The front tab is in view in the list.
+  const front = list.locator('[aria-current="page"]');
+  await expect(front).toContainText('payments');
+  await expect(front).toBeInViewport();
+});

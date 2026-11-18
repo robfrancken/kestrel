@@ -54,10 +54,13 @@ const lastUsed = computed(() =>
 <template>
   <div class="flex min-w-0 items-center gap-3">
     <span class="flex min-w-0 flex-1 flex-col" :title="where">
+      <!-- A long name truncates: its own title holds the whole of it, over the column's address (the hunt of
+           2026-11-18). -->
       <span
         :id="ids.name"
         class="text-text cursor-pointer truncate font-semibold hover:underline"
         translate="no"
+        :title="connection.name"
         :data-testid="`connections.tree.name.${connection.id}`"
         @click="emit('open')"
         >{{ connection.name }}</span

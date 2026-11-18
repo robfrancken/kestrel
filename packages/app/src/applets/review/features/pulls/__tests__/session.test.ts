@@ -52,6 +52,8 @@ describe('the pull request list', () => {
     ]);
     expect(byTestId('review.pulls.group.waiting')?.textContent).toContain('Waiting for you');
     expect(byTestId('review.pulls.item.128.action')?.textContent).toBe('Start testing');
+    // The hunt of 2026-11-19: where a narrow window truncates a pull request's title, its row's title gives it whole.
+    expect(byTestId('review.pulls.item.128')?.querySelector('[title="Add bulk refunds"]')).not.toBeNull();
     expect(byTestId('review.pulls.item.131')?.textContent).toContain('fork:');
     expect(byTestId('review.pulls.item.131.reason')?.textContent).toContain('New commits');
     expect(byTestId('review.pulls.item.131.reason')?.getAttribute('title')).toBe(

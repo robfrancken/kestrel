@@ -85,7 +85,8 @@ const fromEnv = computed(() =>
 </script>
 
 <template>
-  <div class="grid gap-4">
+  <!-- One column the page's width (the hunt of 2026-11-19): a long name truncates instead of pushing the actions out. -->
+  <div class="grid grid-cols-1 gap-4">
     <CommonPageHeader :menu-label="t('sites.header.more', { name: site.name })" data-testid="sites.header">
       <template #lead>
         <CommonIconTile :size="44"><Globe aria-hidden="true" /></CommonIconTile>
@@ -93,6 +94,7 @@ const fromEnv = computed(() =>
       <template #title>
         <span
           class="block truncate text-[calc(var(--suite-ui-font-size)*22/14)]"
+          :title="site.name"
           data-testid="sites.header.name"
           >{{ site.name }}</span
         >

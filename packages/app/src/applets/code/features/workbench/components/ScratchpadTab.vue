@@ -25,7 +25,7 @@ import { useTargetFacts } from '../composables/target-facts';
 import { useHistoryStore } from '../stores/history';
 import { storedRun, useRunsStore, type RunRecord } from '../stores/runs';
 import { refKey, useScratchpadsStore } from '../stores/scratchpads';
-import { useWorkbenchTabsStore, type WorkbenchTab } from '../stores/tabs';
+import { DEFAULT_SPLIT, SPLIT_RANGE, useWorkbenchTabsStore, type WorkbenchTab } from '../stores/tabs';
 import { sameTarget, useTargetsStore } from '../stores/targets';
 import { PhpEditor, type LensMark } from './PhpEditor';
 import HistoryPanel from './HistoryPanel.vue';
@@ -38,6 +38,7 @@ import ScratchpadHeader from './ScratchpadHeader.vue';
 // A shared scratchpad says it saves only on request. Query-lens design §3.1, §5.6 and amendment 5: the editor shows the
 // lint's findings and the latest run's lens; a Write the environment refuses without a dry run says so here. §6.1–§6.2:
 // the History panel beside the output, a stored run shown read-only in the output, and the comparison of two runs.
+// The editor/result split keeps the size the user gave it with the tab, as the query tab does (the hunt of 2026-11-18).
 const props = defineProps<{ tab: WorkbenchTab }>();
 const { t } = useI18n();
 const shell = useShell();
@@ -129,6 +130,14 @@ const refusal = computed(() => {
 const editor = useTemplateRef<{ revealLine(line: number): void; focus(): void }>('editor');
 // A new scratchpad's editor takes the focus as soon as it has mounted.
 const tabs = useWorkbenchTabsStore();
+
+/** Keeps a moved split with the tab; the first layout, at its saved or default size, writes nothing. */
+function onLayout(sizes: number[]): void {
+  const editor = sizes[0];
+  if (editor === undefined) return;
+  const split = Math.min(SPLIT_RANGE.max, Math.max(SPLIT_RANGE.min, Math.round(editor)));
+  if (split !== Math.round(props.tab.split ?? DEFAULT_SPLIT)) tabs.update(props.tab.id, { split });
+}
 watch(
   [editor, () => tabs.editorFocus],
   ([api, id]) => {
@@ -186,8 +195,13 @@ function close(): void {
         :laravel="facts.laravel.value"
       />
       <!-- The editor and the output keep 24rem between them; a shorter window scrolls the page instead. -->
-      <CommonResizablePanelGroup direction="vertical" class="min-h-96 flex-1" data-testid="code.split">
-        <CommonResizablePanel :default-size="45" :min-size="15">
+      <CommonResizablePanelGroup
+        direction="vertical"
+        class="min-h-96 flex-1"
+        data-testid="code.split"
+        @layout="onLayout"
+      >
+        <CommonResizablePanel :default-size="tab.split ?? DEFAULT_SPLIT" :min-size="SPLIT_RANGE.min">
           <CommonCard
             class="h-full min-h-0 gap-0 overflow-hidden py-2 shadow-none dark:shadow-none"
             data-testid="code.scratchpad.editor"
@@ -207,7 +221,7 @@ function close(): void {
           </CommonCard>
         </CommonResizablePanel>
         <CommonResizableHandle class="my-2.5 bg-transparent" data-testid="code.split.handle" />
-        <CommonResizablePanel :min-size="20">
+        <CommonResizablePanel :min-size="100 - SPLIT_RANGE.max">
           <div class="flex h-full min-h-0 gap-3" data-testid="code.output">
             <div class="flex min-w-0 flex-1 flex-col gap-3">
               <RunDiffView

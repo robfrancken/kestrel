@@ -178,7 +178,9 @@ export function analyzeSfc(file, wrapperDir) {
         case 'defineSlots':
           slotsType = typeArgument;
           break;
+        // useForwardExpose is reka's way to pass on what the part it wraps exposes (ResizablePanel: resize, getSize).
         case 'defineExpose':
+        case 'useForwardExpose':
           hasExpose = true;
           break;
         case 'defineModel':

@@ -57,7 +57,7 @@ const id = (): string => (props.scratchpadRef.source === 'personal' ? props.scra
         :class="active ? 'text-accent-strong' : 'text-text-3'"
         aria-hidden="true"
       />
-      <span class="min-w-0 flex-1 truncate" :data-testid="`${testId}.name`">{{ name }}</span>
+      <span class="min-w-0 flex-1 truncate" :title="name" :data-testid="`${testId}.name`">{{ name }}</span>
       <CommonBadge
         v-if="scratchpadRef.source === 'shared'"
         variant="outline"
