@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { whyNot } from '#app/shell/__tests__/harness';
+import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import { inert, reasonOf } from '#app/shell/__tests__/tooltip';
 import { useRunStore } from '../stores/run';
 import { useTargetsStore } from '../stores/targets';
@@ -11,6 +12,7 @@ import {
   mountDeploy,
   otherWindow,
   PROJECT_IDS,
+  SAVED_SERVER_IDS,
   showDeploy,
   showTab,
   textOf,
@@ -68,7 +70,32 @@ describe('the sidebar', () => {
   });
 });
 
+// Hunt 4, finding 15: a Project is a workspace. Switching Project leaves another Project's Server page, and the
+// window's saved state forgets it, so a reload doesn't bring it back.
+describe('a Server page and the window’s Project', () => {
+  it('goes when the window switches Project, and isn’t saved for the next reload', async () => {
+    app = await mountDeploy({ project: null });
+    await showDeploy(app);
+    await click(`deploy.sidebar.server.${SAVED_SERVER_IDS.lockout1}`);
+    await waitFor('deploy.server');
+    expect(useDeployUiStore().server?.serverId).toBe(SAVED_SERVER_IDS.lockout1);
+    app.shell.workspace.setActiveProject({ projectId: PROJECT_IDS.shop, environmentKey: 'staging' });
+    await until(() => byTestId('deploy.server') === null);
+    expect(useDeployUiStore().server).toBeNull();
+    const saved = useWorkspaceStore().applets['deploy']?.data as { serverId?: unknown } | undefined;
+    expect(saved?.serverId ?? null).toBeNull();
+  });
+});
+
 describe('the environment page', () => {
+  // The hunt of 2026-11-19: under the environment's name, the badge says its kind, not the name again.
+  it('badges the environment with its kind, under its own name', async () => {
+    app = await mountDeploy({ environment: 'fleet' });
+    await showDeploy(app, 'deploy.target.fleet');
+    expect(textOf('shared.environmentBadge.staging')).toBe('Staging');
+    expect(textOf('deploy.toolbar')).toContain('Fleet');
+  });
+
   it('says the last deploy failed, with See what happened, under its tabs, Overview first', async () => {
     app = await mountDeploy();
     await showDeploy(app, 'deploy.target.staging');

@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
-import { chooseProject, type MockApp, openApp, runFromPalette, test } from './_harness';
+import { chooseProject, leaveHome, type MockApp, openApp, runFromPalette, test } from './_harness';
 
 // Run-code C4 task 7 (run-code design §6, §7 "Mock core"): the code applet on the mock's `code` scenario. The showcase
 // run renders the model tree, three queries and a dump; the toolbar stays on one line at 640 px; Run and Cancel work
@@ -517,3 +517,62 @@ for (const [theme, kind] of [
     await page.screenshot({ path: testInfo.outputPath(`code-handoff-banner-${theme}.png`) });
   });
 }
+
+// The hunt of 2026-11-18, findings 6 and 7: a long name truncates in the list and in the header, so the list never
+// scrolls sideways and Run and the ··· stay in the window at 1280 and 800 wide.
+test('a long scratchpad name truncates, and the list and the header keep their width', async ({ page }) => {
+  const long = 'Backfill missing invoice numbers for legacy EU customers before the 2026 audit';
+  await openCode(page);
+  await page.getByTestId(`code.sidebar.item.${USERS}`).hover();
+  await page.getByTestId(`code.sidebar.item.${USERS}.menu`).click();
+  await page.getByTestId(`code.sidebar.item.${USERS}.rename`).click();
+  await page.getByTestId('shell.dialog.input').fill(long);
+  await page.getByTestId('shell.dialog.confirm').click();
+  await expect(page.getByTestId(`code.sidebar.item.${USERS}.name`)).toHaveText(long);
+  await openScratchpad(page, USERS);
+  await expect(page.getByTestId('code.header.name')).toHaveAttribute('title', long);
+  for (const [width, height] of [
+    [1280, 720],
+    [800, 500],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    const list = page.getByTestId('code.sidebar.list');
+    expect(await list.evaluate((el) => el.scrollWidth <= el.clientWidth), `${width}`).toBe(true);
+    for (const id of ['code.toolbar.run', 'code.header.more']) {
+      const box = await page.getByTestId(id).boundingBox();
+      expect(box && box.x + box.width <= width, `${id} at ${width}`).toBe(true);
+    }
+  }
+});
+
+// Finding 8: the editor/result split keeps the size the user gave it with its tab, across a switch and a reload.
+test('the editor/result split keeps its size with its tab, across a switch and a reload', async ({
+  page,
+}) => {
+  await openCode(page);
+  await openScratchpad(page, USERS);
+  await openScratchpad(page, ORDERS);
+  const editor = page.getByTestId('code.scratchpad.editor');
+  const height = async (): Promise<number> => (await editor.boundingBox())?.height ?? 0;
+  const before = await height();
+  const handle = await page.getByTestId('code.split.handle').boundingBox();
+  if (!handle) throw new Error('no split handle');
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2, handle.y - 120, { steps: 8 });
+  await page.mouse.up();
+  const moved = await height();
+  expect(moved).toBeLessThan(before - 80);
+
+  await page.getByRole('tab', { name: /^users/ }).click();
+  await expect.poll(height).toBeCloseTo(before, -1);
+  await page.getByRole('tab', { name: /^orders/ }).click();
+  await expect.poll(height).toBeCloseTo(moved, -1);
+
+  await page.reload();
+  await expect(page.getByTestId('shell.root')).toBeVisible();
+  await leaveHome(page);
+  await page.getByTestId('shell.switcher.code').click();
+  await expect(page.getByRole('tab', { name: /^orders/ })).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(height).toBeCloseTo(moved, -1);
+});

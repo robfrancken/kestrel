@@ -169,6 +169,8 @@ export const useDeployUiStore = defineStore('deploy.ui', () => {
         () => {
           chosenKey.value = null;
           runId.value = null;
+          // A Project is a workspace (the hunt of 2026-11-19): another Project's Server page doesn't stay, or come back.
+          server.value = null;
           draft.value = null;
           editingRecipe.value = false;
           checkResults.value = {};

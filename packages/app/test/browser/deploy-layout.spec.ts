@@ -74,3 +74,32 @@ test('tints the title bar amber on staging in light', async ({ page }) => {
   expect(hue).toBeGreaterThanOrEqual(33);
   expect(hue).toBeLessThanOrEqual(50);
 });
+
+// Hunt 4, finding 13: a long Server name truncates in the sidebar, with the name in its row's title, and every row
+// keeps the sidebar's width: the list never scrolls sideways.
+test('a long server name truncates in the sidebar, with its name in the title, and no row widens', async ({
+  page,
+}) => {
+  const long = 'eu-west-1 production web and queue workers (primary, autoscaled)';
+  const host = 'ec2-18-202-154-231.eu-west-1.compute.amazonaws.com';
+  await openApp(page, app, { scenario: 'deploy', settings: { 'appearance.theme': 'light' } });
+  await page.getByTestId('shell.switcher.deploy').click();
+  await page.getByTestId('deploy.sidebar.addServer').click();
+  await page.getByTestId('projects.servers.new').click();
+  await page.getByTestId('projects.servers.form.name').fill(long);
+  await page.getByTestId('projects.servers.form.host').fill(host);
+  await page.getByTestId('projects.servers.form.user').fill('deploy');
+  await page.getByTestId('projects.servers.form.save').click();
+  await page.getByTestId('shell.switcher.deploy').click();
+  const row = page.locator('[data-testid^="deploy.sidebar.server."]').filter({ hasText: 'eu-west-1' });
+  await expect(row).toHaveAttribute('title', `${long} · deploy@${host}`);
+  expect(await row.locator('span.truncate').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  const list = page.getByTestId('deploy.sidebar.section.servers');
+  const scroller = list.locator('xpath=..');
+  expect(await scroller.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const listBox = await list.boundingBox();
+  for (const each of await page.locator('[data-testid^="deploy.sidebar.server."]').all()) {
+    const box = await each.boundingBox();
+    expect(box!.x + box!.width).toBeLessThanOrEqual(listBox!.x + listBox!.width + 0.5);
+  }
+});

@@ -68,6 +68,15 @@ describe('headerLine', () => {
 });
 
 describe('connection header', () => {
+  // The hunt of 2026-11-18, finding 14: a long connection name truncates, whole in its title.
+  it("holds the connection's whole name in its title", async () => {
+    app = await mountExplorer();
+    await openInExplorer(app, CONNECTION_IDS.stagingShop);
+    await eventually(() =>
+      expect(byTestId('explorer.header.name')?.getAttribute('title')).toBe('staging-shop'),
+    );
+  });
+
   it('shows the engine name before a bare server version', async () => {
     app = await mountExplorer();
     await openInExplorer(app, CONNECTION_IDS.stagingShop);
