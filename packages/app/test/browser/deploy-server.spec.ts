@@ -80,7 +80,8 @@ test('the server page’s tabs, wrapped, sit above its panel', async ({ page }) 
   expect(tabs.length).toBeGreaterThan(1);
   for (const tab of tabs) {
     const box = await tab.boundingBox();
-    expect(box!.y + box!.height, await tab.getAttribute('data-testid')).toBeLessThanOrEqual(panel!.y + 0.5);
+    const name = (await tab.getAttribute('data-testid')) ?? 'a server tab';
+    expect(box!.y + box!.height, name).toBeLessThanOrEqual(panel!.y + 0.5);
   }
 });
 
