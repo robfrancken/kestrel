@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
 import { openApp, test, type MockApp } from './_harness';
+import { paintedHue } from './_harness/paint';
 
 // UI hunt 2026-11-15 on the deploy scenario, in a short 1280×720 window in light: the server page's tabs stay inside
 // the panel, a Recent deploys row never draws its badge over its commit, the server overview's no-services line takes
@@ -69,18 +70,7 @@ test('fits every tab of the server page inside the panel, and gives the no-servi
 
 test('tints the title bar amber on staging in light', async ({ page }) => {
   await openStaging(page);
-  // Through a canvas: a color-mix() background may compute to oklab(), which a pixel reads back as RGB.
-  const [r, g, b] = await page.getByTestId('shell.titlebar').evaluate((bar) => {
-    const context = document.createElement('canvas').getContext('2d');
-    if (!context) return [0, 0, 0];
-    context.fillStyle = getComputedStyle(bar).backgroundColor;
-    context.fillRect(0, 0, 1, 1);
-    return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)];
-  });
-  const max = Math.max(r!, g!, b!);
-  const span = max - Math.min(r!, g!, b!);
-  const sector = max === r ? ((g! - b!) / span) % 6 : max === g ? (b! - r!) / span + 2 : (r! - g!) / span + 4;
-  const hue = (sector * 60 + 360) % 360;
-  expect(hue, `rgb(${r}, ${g}, ${b})`).toBeGreaterThanOrEqual(33);
+  const hue = await paintedHue(page.getByTestId('shell.titlebar'));
+  expect(hue).toBeGreaterThanOrEqual(33);
   expect(hue).toBeLessThanOrEqual(50);
 });

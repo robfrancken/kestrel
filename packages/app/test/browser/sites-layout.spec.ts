@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 import { openApp, test, type MockApp } from './_harness';
+import { paintedContrast } from './_harness/paint';
 import { siteTab } from './_harness/sites';
 
 // UI hunt 2026-11-15 on the sites scenario, at 1440×900 and a short 1280×720 window: every tab of a site starts its
@@ -112,35 +113,6 @@ async function openApi(page: Page, settings: Record<string, string> = {}): Promi
   await page.getByTestId('shell.switcher.sites').click();
   await page.getByTestId(`sites.sidebar.site.${API}`).click();
   await expect(page.getByTestId('sites.tabs.requests.count')).toBeVisible();
-}
-
-/** The contrast of an element's text on every surface under it, composited as the page paints them. */
-function paintedContrast(locator: Locator): Promise<number> {
-  return locator.evaluate((element) => {
-    const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-    if (!context) throw new Error('no 2D canvas');
-    const paint = (color: string): [number, number, number] => {
-      context.fillStyle = color;
-      context.fillRect(0, 0, 1, 1);
-      const [r = 0, g = 0, b = 0] = context.getImageData(0, 0, 1, 1).data;
-      return [r, g, b];
-    };
-    const layers: string[] = [];
-    for (let node: Element | null = element; node; node = node.parentElement)
-      layers.unshift(getComputedStyle(node).backgroundColor);
-    let background: [number, number, number] = [0, 0, 0];
-    for (const layer of layers) background = paint(layer);
-    const text = paint(getComputedStyle(element).color);
-    const luminance = (rgb: [number, number, number]): number => {
-      const [r, g, b] = rgb.map((channel) => {
-        const c = channel / 255;
-        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-      }) as [number, number, number];
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    };
-    const [hi, lo] = [luminance(text), luminance(background)].sort((x, y) => y - x) as [number, number];
-    return (hi + 0.05) / (lo + 0.05);
-  });
 }
 
 for (const theme of ['nord', 'solarized-dark'] as const) {
