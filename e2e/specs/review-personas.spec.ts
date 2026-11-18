@@ -60,10 +60,11 @@ test(
       await page.getByTestId('review.target.openAs').click();
       await expect(page.getByTestId('review.target.openAs.admin')).toContainText('Every permission');
       await page.getByTestId('review.target.openAs.admin').click();
+      // The badge is the window's record as the core sent it to the app window that opened it: review.browser.list
+      // answers only its caller's connection, so this test's own core client can't read it. The login URL's
+      // signature never reaches the app (the core's browser.test.ts checks the record itself).
       await expect(page.getByTestId('review.window.persona')).toContainText('Signed in as Admin');
-      const [admin] = await core.review.browser.list();
-      expect(admin?.persona).toEqual({ id: 'admin', label: 'Admin' });
-      expect(JSON.stringify(admin)).not.toContain('s3cret');
+      await expect(page.locator('body')).not.toContainText('s3cret');
 
       // Compare with base: main runs as pr-128-base, then beside the branch, signed in as Admin too.
       await page.getByTestId('review.target.runBase').click();
@@ -81,8 +82,7 @@ test(
       await expect(captures).toContainText('Base');
     } finally {
       offPrompts();
-      for (const browser of await core.review.browser.list().catch(() => []))
-        await core.review.browser.close({ browserId: browser.id }).catch(() => undefined);
+      // The review windows close with the app window that opened them (the core releases a connection's windows).
       await removeBranchSite(core, projectId, 'pr-128-base');
       await removeBranchSite(core, projectId);
     }

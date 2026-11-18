@@ -137,7 +137,10 @@ test(
     const site = await sitePage(app, hostile.origin);
     const results = site.getByTestId('hostile-results');
     for (const button of ['hostile-file', 'hostile-dev', 'hostile-devtools']) {
-      await site.getByTestId(button).click();
+      // Each tries to navigate, and main cancels it in will-frame-navigate before any request goes out, so
+      // Playwright would wait for a navigation that never finishes (dev run 2026-11-18): the page's own report says
+      // it stayed.
+      await site.getByTestId(button).click({ noWaitAfter: true });
       await expect(results).toContainText(`${button}: stayed`);
     }
     expect(site.url().startsWith(hostile.origin)).toBe(true);

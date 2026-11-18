@@ -616,7 +616,9 @@ describe('personas and the base beside the branch (§3.6)', () => {
     const both = await w.browsers.open({ sessionId: session.id, baseSiteId: baseId }, app, signal);
     // Side by side is a window of its own beside the plain one.
     expect(both.id).not.toBe(plain.id);
-    expect((await w.browsers.open({ sessionId: session.id, baseSiteId: baseId }, app, signal)).id).toBe(both.id);
+    expect((await w.browsers.open({ sessionId: session.id, baseSiteId: baseId }, app, signal)).id).toBe(
+      both.id,
+    );
     await w.browsers.sync({ browserId: both.id, from: 'branch' }, app);
     expect(w.main.calls.at(-1)).toEqual({ method: 'sync', params: { browserId: both.id, from: 'branch' } });
     w.browsers.changed({
@@ -680,6 +682,9 @@ describe('driving a review window', () => {
     });
     expect(w.browsers.list(other)).toEqual([]);
     expect(w.browsers.list(app).map((b) => b.id)).toEqual([browser.id]);
+    // A second connection from the same app window (an e2e test's own core client) is another caller: it lists
+    // nothing (dev run 2026-11-18, REVIEW-25).
+    expect(w.browsers.list({ id: 'app-2', windowId: app.windowId })).toEqual([]);
   });
 
   it('goes only where the window may, and names the host to allow otherwise', async () => {
