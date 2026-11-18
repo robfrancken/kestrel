@@ -27,6 +27,7 @@ import {
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { useMenuDialogFocus } from '#app/shared/focus';
 import { useShell } from '#app/shell/use-shell';
 import { failureText, installText, megabytes, runtimeGroups, runtimeKey } from '../composables/runtimes';
 import { keyedUrl, minutesLeft, shareActive, useShareClock, usesVite } from '../composables/shares';
@@ -46,6 +47,8 @@ import ShareTokens from './ShareTokens.vue';
 // will download its own build, from the runtimes manifest, behind the same confirmation as every managed runtime
 // (sites 13.18, Q13), and shows the download's progress; the tools are read again once it ends.
 const { t, locale } = useI18n();
+/** Opened from a menu (the site's ···), it returns focus to the menu's trigger (the keyboard hunt of 2026-11-18). */
+const menuFocus = useMenuDialogFocus();
 const ctx = useShell();
 const store = useSharesStore();
 const sites = useSitesStore();
@@ -166,7 +169,13 @@ async function copy(): Promise<void> {
 
 <template>
   <CommonDialog :open="site !== null" @update:open="(open: boolean) => !open && store.close()">
-    <CommonDialogContent v-if="site" class="sm:max-w-lg" data-testid="sites.share.dialog">
+    <CommonDialogContent
+      v-if="site"
+      class="sm:max-w-lg"
+      data-testid="sites.share.dialog"
+      @open-auto-focus="menuFocus.onOpen()"
+      @close-auto-focus="menuFocus.onClose"
+    >
       <CommonDialogHeader class="flex-row items-start gap-3 text-left">
         <div class="grid min-w-0 gap-1">
           <CommonDialogTitle>{{ t('sites.share.title', { name: site.name }) }}</CommonDialogTitle>

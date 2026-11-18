@@ -22,6 +22,8 @@ import {
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { useMenuDialogFocus } from '#app/shared/focus';
+
 import { extensionsState, parityRows } from '../composables/parity';
 import { useProject } from '../composables/project';
 import { useParityStore } from '../stores/parity';
@@ -35,6 +37,8 @@ import { useSitesStore } from '../stores/sites';
 // server's host key or for a password (review of #360). Trouble reads plainly: no linked server, no deploy recipe,
 // couldn't read the server, no readable .env; extensions are "not compared" unless both PHPs are known.
 const { t } = useI18n();
+/** Opened from a menu (the site's ···), it returns focus to the menu's trigger (the keyboard hunt of 2026-11-18). */
+const menuFocus = useMenuDialogFocus();
 const store = useParityStore();
 const sites = useSitesStore();
 const project = useProject(() => store.query?.projectId ?? null);
@@ -65,7 +69,13 @@ const sideText = (value: string | null): string =>
 
 <template>
   <CommonDialog :open="store.query !== null" @update:open="(open: boolean) => !open && store.close()">
-    <CommonDialogContent v-if="store.query" class="sm:max-w-2xl" data-testid="sites.parity.view">
+    <CommonDialogContent
+      v-if="store.query"
+      class="sm:max-w-2xl"
+      data-testid="sites.parity.view"
+      @open-auto-focus="menuFocus.onOpen()"
+      @close-auto-focus="menuFocus.onClose"
+    >
       <CommonDialogHeader>
         <CommonDialogTitle>{{
           t('sites.parity.title', { site: siteName, environment: environmentName })

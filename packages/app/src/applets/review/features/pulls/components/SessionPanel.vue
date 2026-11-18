@@ -17,11 +17,12 @@ import {
   CommonSkeleton,
   CommonSwitch,
 } from '@suite/ui-kit';
-import { computed, shallowRef } from 'vue';
+import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
+import { takeFocusIfLost } from '#app/shared/focus';
 import { useShell } from '#app/shell/use-shell';
 import { useHostText } from '../composables/nouns';
 import {
@@ -70,6 +71,8 @@ import WindowStrip from './WindowStrip.vue';
 // invalid, or a preflight warning needs the tester.
 // While the session has nowhere to test yet and sites can run the pull request, Run locally (a pick card across the
 // page) is the main thing to do and Finish testing waits, quiet; once there's an address, it's the main button again.
+// Opening a pull request from the list replaces the list, so the title takes focus as it shows when nothing holds focus
+// (the keyboard hunt of 2026-11-18).
 const { t, locale } = useI18n();
 const shell = useShell();
 const ht = useHostText();
@@ -81,6 +84,12 @@ const sites = useBranchSiteStore();
 const images = useImageSiteStore();
 
 const session = computed(() => sessions.session);
+const title = useTemplateRef<HTMLElement>('title');
+watch(
+  () => sessions.detail?.number,
+  () => void nextTick(() => takeFocusIfLost(title.value)),
+  { immediate: true },
+);
 const moved = computed(() => session.value !== null && headMoved(session.value));
 const retargeted = computed(() => session.value !== null && baseChanged(session.value));
 const withdrawable = computed(() => session.value !== null && canWithdraw(session.value));
@@ -228,7 +237,11 @@ const finish = (): void => store.runCommand('review.finish');
           </CommonButton>
         </template>
         <template #title>
-          <span class="text-[calc(var(--suite-ui-font-size)*22/14)]"
+          <span
+            ref="title"
+            tabindex="-1"
+            class="focus-visible:ring-ring rounded-sm text-[calc(var(--suite-ui-font-size)*22/14)] outline-none focus-visible:ring-2"
+            data-testid="review.session.title"
             >{{ ht('review.pull.number', { n: sessions.detail.number }) }} {{ sessions.detail.title }}</span
           >
         </template>

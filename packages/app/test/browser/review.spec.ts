@@ -360,3 +360,20 @@ for (const [theme, kind] of [
     await page.screenshot({ path: testInfo.outputPath(`review-signed-out-${theme}.png`) });
   });
 }
+
+// The keyboard hunt of 2026-11-18, finding 11: each step replaces the control that took it, and focus goes to what
+// replaced it: the pull requests, then the pull request's title.
+test('choosing a repository focuses its pull requests, and opening one focuses its title', async ({
+  page,
+}) => {
+  await openReview(page, { project: false });
+  await page.getByTestId('review.empty.action').focus();
+  await page.keyboard.press('Enter');
+  await page.getByTestId('review.choose.input').fill('acme/shop');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('review.choose')).toBeHidden();
+  await expect(page.getByTestId('review.pulls.list')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('review.session.title')).toBeFocused();
+});

@@ -59,6 +59,9 @@ describe('grid semantics', () => {
     expect(grid.attributes('aria-colcount')).toBe('29');
     expect(grid.attributes('aria-multiselectable')).toBe('true');
     expect(grid.attributes('aria-label')).toBe(DEFAULT_LABELS.gridName);
+    // Tab moves between cells, so the grid says how to leave them (the keyboard hunt of 2026-11-18).
+    expect(grid.attributes('aria-description')).toBe(DEFAULT_LABELS.gridDescription);
+    expect(DEFAULT_LABELS.gridDescription).toContain('Escape');
   });
 
   it('each rendered row part is a row with the same aria-rowindex', async () => {
