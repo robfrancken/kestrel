@@ -443,7 +443,7 @@ describe('the Home view', () => {
       contribute(
         project(),
         tool('database', { state: () => ({ text: long }) }),
-        tool('sites', { state: () => ({ text: long, tone: 'needsYou' }) }),
+        tool('sites', { state: () => ({ text: long, tone: 'warning' }) }),
       ),
     );
     for (const id of ['home.tool.database.state', 'home.tool.sites.state']) {

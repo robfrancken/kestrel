@@ -21,6 +21,7 @@ const registry = buildRegistry([
     switchApplet: () => undefined,
     isHome: () => false,
     showHome: () => undefined,
+    switchByKey: (change) => change(),
     openExternal: () => Promise.resolve(),
     execute: () => Promise.resolve(),
     // No connection: the pane commands are disabled.
