@@ -320,9 +320,9 @@
         "project": {
           "title": "Open a project folder",
           "finds": {
-            "databases": "Finds databases",
-            "site": "site",
-            "servers": "servers"
+            "databases": "Databases",
+            "site": "Sites",
+            "servers": "Servers"
           }
         },
         "connect": {
