@@ -1,6 +1,8 @@
 import { suiteError } from '@suite/contracts';
 import { nextTick, shallowRef, watch } from 'vue';
 
+import { focusLost } from '#app/shared/focus';
+
 import type { useWorkspaceStore } from './stores/workspace';
 import type { HomeProjectDefinition, HomeService, HomeToolDefinition } from './types';
 
@@ -107,8 +109,7 @@ export function keepFocusAcrossScreens(workspace: Workspace, doc: Document): Scr
     (covered) => {
       const target = last.get(screen());
       // Nothing has the focus: the body, or the main landmark a keyboard switch to Home focused.
-      const free =
-        doc.activeElement === null || doc.activeElement === doc.body || doc.activeElement === main();
+      const free = focusLost() || doc.activeElement === main();
       if (!covered && onScreen(target) && free) target.focus({ preventScroll: true });
     },
     { flush: 'post' },

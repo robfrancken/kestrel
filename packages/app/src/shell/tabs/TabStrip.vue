@@ -22,6 +22,7 @@ import { computed, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { errorText } from '#app/shared/error-text';
+import { focusLost } from '#app/shared/focus';
 import { menuContributions } from '#app/services/menu';
 import { allowDrop, dragging, endDrag, startDrag } from '../split/drag';
 import { paneById } from '../split/model';
@@ -84,8 +85,7 @@ watch(
   (now, before) => {
     const paneElement = strip.value?.closest('[data-pane-id]');
     if (!focusWasHere || !paneElement || before.every((id) => now.includes(id))) return;
-    const focused = document.activeElement;
-    if (focused && focused !== document.body && paneElement.contains(focused)) return;
+    if (!focusLost() && paneElement.contains(document.activeElement)) return;
     void shell.paneUi.focus(props.paneId, 'tab');
   },
   { flush: 'post' },
