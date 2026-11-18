@@ -11,6 +11,7 @@ import {
   type TestApp,
 } from '#app/shell/__tests__/harness';
 import { discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
+import { reasonOf } from '#app/shell/__tests__/tooltip';
 import { useAccountsStore } from '../stores/accounts';
 
 // Review design §4.1 on the mock core: Settings → Accounts (list, Test, Sign out and the link to revoke on GitHub), the
@@ -221,6 +222,18 @@ describe('the sign-in dialog', () => {
     await until(() => byTestId('accounts.signIn.dialog') === null);
   });
 
+  // Hunt 6, design question 1.
+  it('says what it is for on its first step only, not while it waits or once it is done', async () => {
+    await openDialog('review-empty');
+    const intro = (): string | null => byTestId('accounts.signIn.intro')?.textContent ?? null;
+    expect(intro()).toContain('Sign in with a code on GitHub, or paste a personal access token.');
+    await click('accounts.signIn.start');
+    await waitFor('accounts.signIn.code');
+    expect(intro()).toBeNull();
+    await waitFor('accounts.signIn.done');
+    expect(intro()).toBeNull();
+  });
+
   it('cancels the flow when the dialog closes while it waits', async () => {
     const opened = await openDialog('review-empty');
     const methods = watchMethods(opened);
@@ -256,17 +269,29 @@ describe('the sign-in dialog', () => {
     expect(methods).not.toContain('accounts.signIn.start');
   });
 
-  it('signs in with a token, listing the scopes it needs and showing GitHub’s refusal', async () => {
+  it('signs in with a token, listing the scopes it needs and saying in plain words when GitHub refuses it', async () => {
     await openDialog('review-empty');
     await click('accounts.signIn.token');
     const input = (await waitFor('accounts.signIn.tokenInput')) as HTMLInputElement;
     expect(input.type).toBe('password');
     expect(byTestId('accounts.signIn.tokenScopes')?.textContent).toContain('repo scope');
     expect(byTestId('accounts.signIn.clientId')).toBeNull();
+    // Hunt 6, design question 17: with nothing to send, the button is off and says why.
+    expect(reasonOf('accounts.signIn.tokenSubmit')).toBe('Paste a token first.');
     await type('accounts.signIn.tokenInput', 'bad-token');
+    expect(reasonOf('accounts.signIn.tokenSubmit')).toBeNull();
     await click('accounts.signIn.tokenSubmit');
-    await waitFor('shared.errorBlock');
-    expect(byTestId('shared.errorBlock')?.textContent).toContain('Bad credentials');
+    // Hunt 6, design question 18: what to do, with the code in small type, not GitHub's "Bad credentials".
+    const rejected = await waitFor('accounts.signIn.tokenRejected');
+    expect(rejected.textContent).toContain(
+      'GitHub didn’t accept this token. Check it hasn’t expired or been revoked.',
+    );
+    expect(byTestId('accounts.signIn.tokenRejected.code')?.textContent).toBe('AUTH_FAILED');
+    expect(rejected.textContent).not.toContain('Bad credentials');
+    // A new attempt clears the last one's error at once, even one the dialog itself turns down.
+    await type('accounts.signIn.tokenInput', 'not a token');
+    await click('accounts.signIn.tokenSubmit');
+    expect(byTestId('accounts.signIn.tokenRejected')).toBeNull();
     await type('accounts.signIn.tokenInput', 'ghp_good');
     await click('accounts.signIn.tokenSubmit');
     expect((await waitFor('accounts.signIn.done')).textContent).toContain('as @ana');
@@ -288,6 +313,16 @@ describe('the sign-in dialog', () => {
     expect(byTestId('accounts.signIn.open')?.textContent).toContain('Open GitLab');
     expect((await waitFor('accounts.signIn.done')).textContent).toContain('Signed in to gitlab.com');
     expect(useAccountsStore().accounts.map((a) => [a.kind, a.host])).toEqual([['gitlab', 'gitlab.com']]);
+  });
+
+  it('says GitLab didn’t accept a token in GitLab’s name', async () => {
+    await openDialog('review-empty', { host: 'gitlab.com' });
+    await click('accounts.signIn.token');
+    await type('accounts.signIn.tokenInput', 'bad-gitlab');
+    await click('accounts.signIn.tokenSubmit');
+    expect((await waitFor('accounts.signIn.tokenRejected')).textContent).toContain(
+      'GitLab didn’t accept this token. Check it hasn’t expired or been revoked.',
+    );
   });
 
   it('refuses a host another kind of account signs in to, and a GitLab bot’s token, in plain words', async () => {
