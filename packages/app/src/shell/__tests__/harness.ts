@@ -1,4 +1,4 @@
-import type { PreloadApi, SettingKey, Settings } from '@suite/contracts';
+import type { MenuModel, PreloadApi, SettingKey, Settings } from '@suite/contracts';
 import { CONNECTION_IDS, createMockCore, type MockCore } from '@suite/mock-core/testing';
 import type { ScenarioName, StorageLike } from '@suite/mock-core';
 import { createMemoryPair, type OriginPort, type RpcTransport } from '@suite/rpc';
@@ -107,6 +107,52 @@ export async function openConnection(app: MountedApp, id: string): Promise<void>
   app.shell.connections.opened(info);
   app.shell.workspace.setActiveConnection(id);
   await flushPromises();
+}
+
+/**
+ * A preload API for the desktop's paths: it records every menu model the app sends and each window.close(), and hands
+ * back the menu's command callback.
+ */
+export function recordingPreload(platform: PreloadApi['platform'] = 'linux'): {
+  preload: PreloadApi;
+  models: MenuModel[];
+  closes: () => number;
+  onCommand: () => ((id: string, args?: unknown) => void) | null;
+} {
+  const models: MenuModel[] = [];
+  let closes = 0;
+  let onCommand: ((id: string, args?: unknown) => void) | null = null;
+  const nothing = () => () => undefined;
+  const preload = {
+    platform,
+    versions: { app: '0', electron: '0', chrome: '0', node: '0' },
+    windowId: 'w-test',
+    isTestBuild: true,
+    connectCore: () => Promise.reject(new Error('unused')),
+    onCoreRestart: nothing,
+    dialogs: {
+      openFile: () => Promise.resolve(null),
+      saveFile: () => Promise.resolve(null),
+      openDirectory: () => Promise.resolve(null),
+    },
+    shell: { openExternal: () => Promise.resolve(), showItemInFolder: () => undefined },
+    menu: {
+      setModel: (model: MenuModel) => models.push(model),
+      onCommand: (cb: (id: string, args?: unknown) => void) => {
+        onCommand = cb;
+        return () => undefined;
+      },
+    },
+    window: {
+      setAccent: () => undefined,
+      setBackground: () => undefined,
+      setTitle: () => undefined,
+      newWindow: () => undefined,
+      close: () => void closes++,
+      onOpenRequest: nothing,
+    },
+  } satisfies PreloadApi;
+  return { preload, models, closes: () => closes, onCommand: () => onCommand };
 }
 
 /** Waits for lazy components and debounced work. */

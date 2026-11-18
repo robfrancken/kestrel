@@ -26,6 +26,8 @@ export default defineFeature({
       title: 'saved-queries.command.show',
       category: 'saved-queries.category',
       icon: BookMarked,
+      // Its panel is in a connection's workspace: off until one is open (hunt 5, F8).
+      when: (c) => c['connection.id'] !== null,
       run: () => feature?.panels.open('savedQueries'),
     },
     {

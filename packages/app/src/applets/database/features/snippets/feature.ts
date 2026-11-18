@@ -32,6 +32,8 @@ export default defineFeature({
       title: 'snippets.command.show',
       category: 'snippets.category',
       icon: Braces,
+      // Its panel is in a connection's workspace: off until one is open (hunt 5, F8).
+      when: (c) => c['connection.id'] !== null,
       run: () => show('search'),
     },
     {

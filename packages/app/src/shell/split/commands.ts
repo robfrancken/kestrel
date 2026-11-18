@@ -135,11 +135,23 @@ export function paneCommands(deps: PaneCommandDeps): CommandDefinition<unknown>[
 
 /** The Window menu's pane group. */
 export function paneMenus(): MenuContribution[] {
+  // Short labels in the menu, where the palette's titles explain more (hunt 5, design question 5).
+  const short: Record<string, string> = {
+    'app.splitRight': 'shell.menuItem.splitRight',
+    'app.splitDown': 'shell.menuItem.splitDown',
+    'app.closePane': 'shell.menuItem.closePane',
+  };
   return [
     'app.splitRight',
     'app.splitDown',
     'app.focusNextPane',
     'app.focusPreviousPane',
     'app.closePane',
-  ].map((command, order) => ({ menu: 'app.window', command, group: '7-panes', order }));
+  ].map((command, order) => ({
+    menu: 'app.window',
+    command,
+    group: '7-panes',
+    order,
+    ...(short[command] ? { title: short[command] } : {}),
+  }));
 }

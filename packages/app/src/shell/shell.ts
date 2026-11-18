@@ -23,7 +23,7 @@ import { createTabService, type ShellTabs } from './tabs/service';
 import { createCustomThemes } from '../services/custom-themes';
 import { accentSource, applyAccent, applyTheme, builtinResolver, chainResolvers } from '../services/theme';
 import { createToasts } from '../services/toasts';
-import { appFeature } from './app-feature';
+import { appFeature, closeEmptyWindowFeature } from './app-feature';
 import { createHome, keepFocusAcrossScreens, leaveHomeOnActivation, type Home } from './home';
 import { createSearch, type Search } from './search';
 import { createPageService } from './pages';
@@ -175,6 +175,8 @@ export function createShell(options: ShellOptions): Shell {
         },
       }),
       ...options.features,
+      // Last: ⌘W reaches it only when nothing registered before it can close anything.
+      closeEmptyWindowFeature((id, args) => commands.execute(id, args)),
     ],
     applets,
   );

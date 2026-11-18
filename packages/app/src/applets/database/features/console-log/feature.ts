@@ -27,6 +27,8 @@ export default defineFeature({
       category: 'console-log.category',
       icon: ScrollText,
       keybinding: { key: 'Mod+Shift+L' },
+      // Its panel is in a connection's workspace: off until one is open (hunt 5, F8).
+      when: (c) => c['connection.id'] !== null,
       run: () => feature?.panels.toggle('console'),
     },
   ],
