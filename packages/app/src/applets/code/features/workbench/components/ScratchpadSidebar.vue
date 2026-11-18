@@ -56,7 +56,10 @@ function newScratchpad(): void {
     data-testid="code.sidebar"
   >
     <h2 class="shrink-0 px-[22px] pt-5 pb-2.5 font-semibold">{{ t('code.sidebar.label') }}</h2>
-    <div class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-x-hidden overflow-y-auto px-3 pb-2">
+    <div
+      class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-x-hidden overflow-y-auto px-3 pb-2"
+      data-testid="code.sidebar.list"
+    >
       <section v-if="project !== null" data-testid="code.sidebar.section.project">
         <h3 :class="HEADING">{{ t('code.sidebar.project') }}</h3>
         <ul class="grid grid-cols-[minmax(0,1fr)] gap-0.5">
