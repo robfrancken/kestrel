@@ -131,18 +131,34 @@ export function fileCommands(deps: FileCommandDeps): CommandDefinition<never>[] 
   return commands;
 }
 
-const onFileTab = (c: { target?: { tabId?: string } }): boolean => {
-  const tabId = c.target?.tabId;
-  if (tabId === undefined) return false;
+/** Whether the tab is a SQL file's. */
+const isFileTab = (tabId: string | null | undefined): boolean => {
+  if (tabId === null || tabId === undefined) return false;
   const tab = useWorkspaceStore().tabs.find((candidate) => candidate.id === tabId);
   return tab !== undefined && fileOf(tab) !== undefined;
 };
+const onFileTab = (c: { target?: { tabId?: string } }): boolean => isFileTab(c.target?.tabId);
 const tabArgs = (c: { target?: { tabId?: string } }) => ({ tabId: c.target?.tabId });
 
 export const FILE_MENUS: MenuContribution[] = [
   { menu: 'app.file', command: 'query.openFile', group: '2-file', order: 1 },
   { menu: 'app.file', command: 'query.openRecentFile', group: '2-file', order: 2 },
-  { menu: 'app.file', command: 'query.save', group: '3-save', order: 1 },
+  // File → Save names what it saves (hunt 5, design question 11): the file on a SQL file's tab, else the query.
+  {
+    menu: 'app.file',
+    command: 'query.save',
+    group: '3-save',
+    order: 1,
+    when: (c) => !isFileTab(c['tab.id']),
+  },
+  {
+    menu: 'app.file',
+    command: 'query.save',
+    title: 'query.command.saveFile',
+    group: '3-save',
+    order: 1,
+    when: (c) => isFileTab(c['tab.id']),
+  },
   { menu: 'app.file', command: 'query.saveFileAs', group: '3-save', order: 2 },
   { menu: 'app.file', command: 'query.revealFile', group: '4-file', order: 1 },
   { menu: 'app.file', command: 'query.copyFilePath', group: '4-file', order: 2 },
