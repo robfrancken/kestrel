@@ -121,9 +121,10 @@ for (const [theme, kind] of [
       await page.screenshot({ path: testInfo.outputPath(`palette-${theme}-${shape}.png`) });
       await page.keyboard.press('Escape');
 
-      // Staging without a colour of its own: the bar tinted amber, the amber pill.
+      // Staging without a colour of its own: the bar tinted amber (its own tint token since the UI hunt of 2026-11-15),
+      // the amber pill.
       await openConnection(page, 'staging-shop', STAGING_SHOP);
-      await expectLoudCue(page, 'var(--env-staging)');
+      await expectLoudCue(page, 'var(--env-staging-tint)');
       await expect(page.getByTestId('safety.environment.badge')).toHaveCSS(
         'color',
         await cssColor(page, 'var(--env-staging-text)'),
@@ -176,5 +177,41 @@ for (const [theme, kind] of [
     await expect(pill).toHaveCSS('background-color', await cssColor(page, 'var(--env-staging-soft)'));
     await expect(page.getByTestId('shell.inset')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`staging-violet-${theme}.png`) });
+  });
+}
+
+/** The title bar's hue in degrees, as the page paints it. */
+function barHue(page: Page): Promise<number> {
+  return page.getByTestId('shell.titlebar').evaluate((bar) => {
+    const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    if (!context) throw new Error('no 2D canvas');
+    context.fillStyle = getComputedStyle(bar).backgroundColor;
+    context.fillRect(0, 0, 1, 1);
+    const [r = 0, g = 0, b = 0] = context.getImageData(0, 0, 1, 1).data;
+    const max = Math.max(r, g, b);
+    const span = max - Math.min(r, g, b);
+    if (span === 0) return 0;
+    const sector = max === r ? ((g - b) / span) % 6 : max === g ? (b - r) / span + 2 : (r - g) / span + 4;
+    return (sector * 60 + 360) % 360;
+  });
+}
+
+// UI hunt 3 (#13): these dark themes' staging colours are orange-reds next to their production reds, and their bars
+// looked alike. Staging's bar is amber, at least 30° of hue from production's.
+for (const theme of ['nord', 'solarized-dark', 'dracula'] as const) {
+  test(`staging's title bar never looks like production's (${theme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    await openApp(page, app, { settings: { 'appearance.theme': 'dark', 'appearance.darkTheme': theme } });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await openConnection(page, 'prod-eu', PROD_EU);
+    await expectLoudCue(page, 'var(--env-production)');
+    const production = await barHue(page);
+    await openConnection(page, 'staging-shop', STAGING_SHOP);
+    await expectLoudCue(page, 'var(--env-staging-tint)');
+    const staging = await barHue(page);
+    expect(staging).toBeGreaterThanOrEqual(25);
+    expect(staging).toBeLessThanOrEqual(60);
+    const apart = Math.abs(staging - production);
+    expect(Math.min(apart, 360 - apart)).toBeGreaterThanOrEqual(30);
   });
 }
