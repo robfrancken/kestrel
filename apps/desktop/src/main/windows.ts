@@ -1,6 +1,7 @@
 import { BrowserWindow, screen, type WebContents } from 'electron';
 import { v7 as uuidv7 } from 'uuid';
 
+import type { CloseReason } from './close-guard';
 import { showWindow, windowModeOptions, type WindowMode } from './test-hooks';
 import {
   closeEndsSession,
@@ -39,6 +40,11 @@ export interface WindowManagerOptions {
   load(window: BrowserWindow, query: Record<string, string>): Promise<void>;
   /** Called once per window before it loads: security hardening, menus, crash handling. */
   onCreated(window: BrowserWindow, windowId: string): void;
+  /**
+   * A window is about to close: true lets it, false holds it while its page is asked about unsaved work (close-guard.ts).
+   * `quit` when the close ends the session, which keeps the window's tabs.
+   */
+  mayClose(windowId: string, reason: CloseReason): boolean;
   /** A window was closed by the user (not by quitting): its workspace goes. */
   onClosedByUser(windowId: string): void;
 }
@@ -153,9 +159,14 @@ export function createWindowManager(options: WindowManagerOptions): WindowManage
     ])
       window.on(event as 'resize', scheduleSave);
     // The last window on Windows and Linux takes the app with it: keep it, and its workspace, for restore.
-    window.on('close', () => {
+    window.on('close', (event) => {
       const open = [...windows.values()].filter((w) => !w.isDestroyed()).length;
-      if (closeEndsSession({ platform: process.platform, openWindows: open })) beginQuit();
+      const endsSession = closeEndsSession({ platform: process.platform, openWindows: open });
+      if (!quitting && !options.mayClose(windowId, endsSession ? 'quit' : 'window')) {
+        event.preventDefault();
+        return;
+      }
+      if (endsSession) beginQuit();
     });
     window.on('closed', () => {
       if (quitting) return;

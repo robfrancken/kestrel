@@ -76,6 +76,11 @@ export interface FeatureDefinition {
 
 export type TabOf<P> = TabState & { payload: P };
 
+/** Why a window's tabs are closing: the window closes (`window`) or the app quits (`quit`). */
+export type CloseReason = 'window' | 'quit';
+/** Asks the user about a tab's unsaved work: true once nothing is kept, false to keep the window open. */
+export type ClosingAsk = () => Promise<boolean>;
+
 export interface TabTypeDefinition<P> {
   /** e.g. 'query'. */
   type: string;
@@ -90,6 +95,13 @@ export interface TabTypeDefinition<P> {
   titleIsName?(tab: TabOf<P>): boolean;
   /** e.g. pending edits → ask. */
   canClose?(tab: TabOf<P>): boolean | Promise<boolean>;
+  /**
+   * Hunt 5 F11, F12: work the tab would lose when its window closes (`window`: the tab goes for good) or the app quits
+   * (`quit`: the tab comes back on the next start, but not what only memory holds). Returns how to ask about it, as
+   * canClose does (false keeps the window), or null when nothing would be lost. The shell brings the tab on screen
+   * before it asks. Without it, closing the window or quitting never asks about the tab.
+   */
+  closing?(tab: TabOf<P>, reason: CloseReason): ClosingAsk | null | Promise<ClosingAsk | null>;
   onClose?(tab: TabOf<P>): void | Promise<void>;
   // Database 1.x §6.2 (WP 10.4): file-backed tabs.
   /**

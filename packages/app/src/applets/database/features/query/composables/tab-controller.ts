@@ -15,6 +15,7 @@ import type { useConnectionsStore } from '#app/shell/stores/connections';
 import type { useSettingsStore } from '#app/shell/stores/settings';
 import type { FeatureContext } from '#app/shell/types';
 import { disposePendingPrompt, settlePendingEdits } from '../editing/pending';
+import { pendingResults } from '../editing/use-result-editing';
 import { createFileBacking, type FileBacking, type QueryFile } from '../files/backing';
 import { createPlanFlow, type PlanFlow } from '../plan/flow';
 import { confirmFileClose, type SaveChangesPrompt } from '../files/close';
@@ -133,6 +134,10 @@ export interface QueryTab {
    * keeps the tab open (WP 2.3 item 6, database 1.x §6.1).
    */
   canClose(title: string): Promise<boolean>;
+  /** Whether canClose would ask anything now. */
+  closeAsks(): boolean;
+  /** With pending result edits: asks to commit, discard or cancel; true when the caller may go on (hunt 5 F12). */
+  settleEdits(): Promise<boolean>;
   /** Shows a statement's error (or the statement) in the editor. */
   jumpToMessage(message: StatementMessage): void;
   /** An editor `run` event. */
@@ -299,6 +304,15 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
     saver.schedule();
   }
 
+  /** Closing mid-transaction asks to commit or roll back, unless the setting says not to. */
+  const transactionAsks = (): boolean => {
+    const transaction = session.state.value?.transaction;
+    return (
+      (transaction === 'active' || transaction === 'failed') &&
+      deps.settings.get('query.confirmCloseWithTransaction')
+    );
+  };
+
   const file = createFileBacking({
     ctx,
     text,
@@ -390,14 +404,15 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
       if (!(await confirmFileClose(deps.files.prompt, file, backing ? fileName(backing.path) : title)))
         return false;
       if (!(await settlePendingEdits(ctx, id, showResult))) return false;
-      const transaction = session.state.value?.transaction;
-      const open = transaction === 'active' || transaction === 'failed';
-      if (!open || !deps.settings.get('query.confirmCloseWithTransaction')) return true;
+      if (!transactionAsks()) return true;
       const choice = await deps.closePrompt.ask(title);
       if (choice === 'cancel') return false;
       closeTransaction = choice;
       return true;
     },
+    closeAsks: () =>
+      (file.current() !== null && file.modified.value) || pendingResults(id).length > 0 || transactionAsks(),
+    settleEdits: () => settlePendingEdits(ctx, id, showResult),
     jumpToMessage(message) {
       const marker = markersFromMessages([message], text.value)[0];
       if (marker) editor.value?.revealRange(marker.from, marker.to);

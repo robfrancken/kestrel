@@ -22,8 +22,15 @@ import { gate } from '#app/shell/gate';
 import { useConnectionsStore } from '#app/shell/stores/connections';
 import { useSettingsStore } from '#app/shell/stores/settings';
 import { useWorkspaceStore } from '#app/shell/stores/workspace';
-import { defineFeature, type CommandDefinition, type FeatureContext, type TabOf } from '#app/shell/types';
+import {
+  defineFeature,
+  type CloseReason,
+  type CommandDefinition,
+  type FeatureContext,
+  type TabOf,
+} from '#app/shell/types';
 import { createChoicePrompt, createClosePrompt, type ClosePrompt } from './composables/close-prompt';
+import { queryTabClosing } from './composables/closing';
 import {
   findHistoryEntry,
   findSavedQuery,
@@ -75,6 +82,14 @@ export interface NewTabArgs {
 
 let feature: FeatureContext | null = null;
 let recentFiles: ReturnType<typeof createRecentFiles> | null = null;
+
+/** An untitled tab's "Query N" in the interface language; a file's name, or the name the user gave, as it is. */
+const queryTabTitle = (tab: TabOf<QueryTabPayload>): string =>
+  !feature
+    ? tab.title
+    : tab.payload.file || tab.payload.number === undefined
+      ? fileTabTitle(tab, feature.platform.platform, feature.i18n)
+      : feature.i18n.t('query.tab.title', { n: tab.payload.number });
 
 /**
  * Mounts one of the feature's dialogs (closing mid-transaction, saving a modified file, recent files) in a small app of
@@ -258,13 +273,7 @@ export default defineFeature({
       type: QUERY_TAB_TYPE,
       component: () => import('./components/QueryTab.vue'),
       icon: FileCode,
-      // An untitled tab's "Query N" in the interface language; a file's name, or the name the user gave, as it is.
-      title: (tab: TabOf<QueryTabPayload>) =>
-        !feature
-          ? tab.title
-          : tab.payload.file || tab.payload.number === undefined
-            ? fileTabTitle(tab, feature.platform.platform, feature.i18n)
-            : feature.i18n.t('query.tab.title', { n: tab.payload.number }),
+      title: queryTabTitle,
       titleIsName: (tab: TabOf<QueryTabPayload>) =>
         tab.payload.file !== undefined || tab.payload.number === undefined,
       status: fileTabStatus,
@@ -272,6 +281,10 @@ export default defineFeature({
       async canClose(tab) {
         const controller = queryTabs()?.peek(tab.id);
         return controller ? controller.canClose(tab.title) : true;
+      },
+      closing(tab: TabOf<QueryTabPayload>, reason: CloseReason) {
+        const tabs = queryTabs();
+        return feature && tabs ? queryTabClosing(feature, tabs, tab, queryTabTitle(tab), reason) : null;
       },
       async onClose(tab) {
         const tabs = queryTabs();

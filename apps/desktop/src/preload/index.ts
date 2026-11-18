@@ -51,8 +51,11 @@ function channel<A extends unknown[]>(
 }
 
 const onCoreRestart = channel<[]>(CORE_RESTARTED_CHANNEL, () => []);
-const onMenuCommand = channel<[string, unknown]>(IPC.menuCommand, (commandId, args) =>
-  typeof commandId === 'string' ? [commandId, args] : null,
+const onMenuCommand = channel<[string, unknown]>(
+  IPC.menuCommand,
+  (commandId, args) => (typeof commandId === 'string' ? [commandId, args] : null),
+  // From now on main asks this page before its window closes or the app quits (close-guard.ts).
+  () => ipcRenderer.send(IPC.commandsReady),
 );
 const onOpenRequest = channel<[OpenRequest]>(
   IPC.openRequest,

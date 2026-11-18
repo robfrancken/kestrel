@@ -11,6 +11,8 @@ export interface ShellPlatform extends PlatformService {
   setBackground(color: string): void;
   setTitle(title: string): void;
   newWindow(opts?: { connectionId?: string }): void;
+  /** Closes the window; under Electron, main's close guard takes it as the page's answer (hunt 5 F11, F12). */
+  closeWindow(): void;
   setMenuModel(model: MenuModel): void;
   onMenuCommand(cb: (commandId: string, args?: unknown) => void): () => void;
   onOpenRequest(cb: (req: OpenRequest) => void): () => void;
@@ -56,6 +58,7 @@ export function createBrowserPlatform(windowId = 'browser'): ShellPlatform {
     newWindow: () => {
       window.open(window.location.href, '_blank');
     },
+    closeWindow: () => window.close(),
     setMenuModel: () => undefined,
     onMenuCommand: nothing,
     onOpenRequest: nothing,
@@ -79,6 +82,7 @@ export function createElectronPlatform(api: PreloadApi): ShellPlatform {
     setBackground: (color) => api.window.setBackground(color),
     setTitle: (title) => api.window.setTitle(title),
     newWindow: (opts) => api.window.newWindow(opts),
+    closeWindow: () => api.window.close(),
     setMenuModel: (model) => api.menu.setModel(model),
     onMenuCommand: (cb) => api.menu.onCommand(cb),
     onOpenRequest: (cb) => api.window.onOpenRequest(cb),
