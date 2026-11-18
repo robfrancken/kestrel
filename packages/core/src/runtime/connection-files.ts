@@ -1,3 +1,5 @@
+import { stat } from 'node:fs/promises';
+
 import {
   suiteError,
   type ConnectionConfig,
@@ -86,6 +88,32 @@ async function requireTunnelFiles(
 ): Promise<TunnelConfig | null> {
   if (tunnel?.kind !== 'kubernetes' || tunnel.kubeconfig === null) return tunnel;
   return { ...tunnel, kubeconfig: await grants.require('key', tunnel.kubeconfig) };
+}
+
+/** The `options.create` words the file drivers read as on (driver-sqlite's and driver-duckdb's options). */
+const CREATE_ON: ReadonlySet<string> = new Set(['1', 'true', 'on', 'yes']);
+
+/** Whether a connection's options ask its file driver to create the file when it isn't there (New… sets this). */
+export const createsFile = (options: Readonly<Record<string, string>>): boolean =>
+  CREATE_ON.has((options['create'] ?? '').trim().toLowerCase());
+
+/**
+ * Hunt 5, design call 9: the `file` of a draft whose files were checked (requireConnectionFiles) when the draft asks
+ * its driver to create it and nothing is there yet, or null. A test never opens such a file, which would make it, so
+ * Cancel leaves nothing behind; Save makes it (connections.save).
+ */
+export async function fileToCreate(
+  files: Pick<ConnectionConfig, 'file' | 'options'>,
+  driver: Pick<DriverInfo, 'fields'>,
+): Promise<string | null> {
+  const { file } = files;
+  if (!usesFile(driver) || !createsFile(files.options) || file === null || NOT_FILES.has(file)) return null;
+  try {
+    await stat(file);
+    return null;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ENOENT' ? file : null;
+  }
 }
 
 /**
