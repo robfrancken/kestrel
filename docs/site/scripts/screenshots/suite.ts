@@ -155,7 +155,7 @@ export const SCENES: Scene[] = [
     name: 'link-sheet',
     lightOnly: true,
     scenario: 'projects',
-    clip: { x: 352, y: 288, width: 576, height: 224 },
+    frame: { testIds: ['handoffs.sheet'], pad: 24 },
     async run(page) {
       const link = `${SCHEME}://shell/openTimeline?project=shop&env=production`;
       const url = new URL(page.url());
