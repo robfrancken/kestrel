@@ -98,6 +98,14 @@ export async function leaveHome(page: Page): Promise<void> {
   await expect(page.getByTestId('shell.home')).toHaveCount(0);
 }
 
+/** How many lines an element's text takes: its line boxes, by their distinct tops. */
+export const lineCount = (locator: Locator): Promise<number> =>
+  locator.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
+  });
+
 /** Opens the command palette with its shortcut. */
 export async function openPalette(page: Page): Promise<void> {
   await page.keyboard.press('ControlOrMeta+K');

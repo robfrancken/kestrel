@@ -269,7 +269,9 @@ describe('the Home view', () => {
       'home.empty.action.connect',
     ]);
     expect(actions[0]?.textContent?.trim()).toBe('Open a project folder');
-    expect(actions[0]?.closest('[data-slot="card"]')?.textContent).toContain('Finds databases');
+    // Hunt 5, design question 1: what a project folder brings, as one set of names, like the other cards' chips.
+    const finds = actions[0]?.closest('[data-slot="card"]')?.querySelectorAll('[data-slot="chip"]') ?? [];
+    expect([...finds].map((chip) => chip.textContent?.trim())).toEqual(['Databases', 'Sites', 'Servers']);
     expect(actions[1]?.textContent?.trim()).toBe('Add a database');
     expect(actions[1]?.closest('[data-slot="card"]')?.textContent).toContain('PostgreSQL');
     for (const action of actions) action.click();
