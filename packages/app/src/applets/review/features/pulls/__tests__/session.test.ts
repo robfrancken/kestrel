@@ -1,7 +1,7 @@
 import { PROJECT_IDS } from '@suite/mock-core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { whyNot } from '#app/shell/__tests__/harness';
+import { openMenu, whyNot } from '#app/shell/__tests__/harness';
 import { useReviewStore } from '../stores/review';
 import { useSessionStore } from '../stores/session';
 import {
@@ -34,6 +34,16 @@ const items = (): string[] =>
   );
 
 describe('the pull request list', () => {
+  // Hunt 6, design question 4: the tiles are the repository's, whatever Show says, so Waiting for you stays true.
+  it('counts the stat tiles over the repository, whatever the Show filter', async () => {
+    app = await mountReview();
+    await waitFor('review.pulls.item.128');
+    useReviewStore().setFilter('mine');
+    await until(() => items().length === 1);
+    await until(() => byTestId('review.pulls.stat.waiting')?.textContent?.includes('2') ?? false);
+    expect(byTestId('review.pulls.stat.waiting')?.textContent).toContain('1 asks you');
+  });
+
   it("lists the Project's repository's open pull requests, grouped and filtered", async () => {
     app = await mountReview();
     await waitFor('review.pulls.item.128');
@@ -145,6 +155,37 @@ describe('the pull request list', () => {
     await app.shell.commands.execute('projects.switch', { projectId: PROJECT_IDS.shop });
     await waitFor('review.pulls.item.128');
     expect(store.repository).toEqual(expect.objectContaining({ owner: 'acme', name: 'shop' }));
+  });
+
+  // Hunt 6, design question 19: acme/shop on GitHub and on GitLab would read the same.
+  it('names each recent repository’s host while more than one host is signed in', async () => {
+    app = await mountReview();
+    await waitFor('review.pulls.item.128');
+    const store = useReviewStore();
+    await store.chooseRepository({ host: 'github.com', owner: 'acme', name: 'blog' });
+    await until(() => store.repository?.name === 'blog');
+    expect(new Set(store.accounts.map((account) => account.host)).size).toBe(2);
+    await openMenu('review.repo.picker');
+    expect((await waitFor('review.repo.item.acme/blog')).textContent).toContain('github.com');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    const gitlab = store.accounts.find((account) => account.host === 'gitlab.com');
+    await app.shell.core.client.accounts.remove({ accountId: gitlab?.id ?? '' });
+    await store.refresh();
+    await openMenu('review.repo.picker');
+    expect((await waitFor('review.repo.item.acme/blog')).textContent).not.toContain('github.com');
+  });
+
+  // Hunt 6, design question 3.
+  it('opens the pull request whose link was pasted, not just its repository', async () => {
+    app = await mountReview();
+    await waitFor('review.pulls.item.128');
+    useReviewStore().chooseOpen = true;
+    const input = (await waitFor('review.choose.input')) as HTMLInputElement;
+    input.value = 'https://github.com/acme/shop/pull/131';
+    input.dispatchEvent(new Event('input'));
+    await settle();
+    await click('review.choose.submit');
+    await until(() => byTestId('review.session.title')?.textContent?.includes('#131') ?? false);
   });
 
   it('chooses a repository typed as owner/name, and remembers it as recent', async () => {

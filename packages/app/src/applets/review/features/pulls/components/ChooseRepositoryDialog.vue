@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { parseRepoText, repoSlug, toSuiteError, type RepoRef } from '@suite/contracts';
+import { parsePullText, parseRepoText, repoSlug, toSuiteError, type RepoRef } from '@suite/contracts';
 import {
   CommonButton,
   CommonDialog,
@@ -22,7 +22,8 @@ import { useReviewStore } from '../stores/review';
 // Choose repository… (review design §2.1 item 3): one typed as owner/name or a URL, or one the App's installations
 // reach (none in token mode). The core checks the text (INVALID_INPUT, data.reason 'notARepository'). A repository the
 // account can't read yet (no account for its host, the App not installed, the limit used up) is still chosen: the
-// session panel's empty state says why and what to do.
+// session panel's empty state says why and what to do. A pull request's link, or `owner/name#n`, opens that pull request
+// too (hunt 6, design question 3).
 const { t } = useI18n();
 const shell = useShell();
 const store = useReviewStore();
@@ -60,10 +61,16 @@ watch(open, async (shown) => {
 /** A repository was chosen: its pull requests replace what opened the dialog. */
 let chosen = false;
 
-function pick(repo: RepoRef): void {
+function pick(repo: RepoRef, pull: number | null = null): void {
   chosen = true;
-  void store.chooseRepository(repo);
+  void (pull === null ? store.chooseRepository(repo) : store.openPullRequest(repo, pull));
   open.value = false;
+}
+
+/** The pull request the text names along with its repository, if it does. */
+function pullOf(text: string): number | null {
+  const parsed = parsePullText(text);
+  return parsed?.repository ? parsed.number : null;
 }
 
 /**
@@ -82,7 +89,7 @@ async function submit(): Promise<void> {
   busy.value = true;
   try {
     const resolved = await shell.core.review.repositories.resolve({ text: text.value.trim() });
-    pick(resolved.repository);
+    pick(resolved.repository, pullOf(text.value.trim()));
   } catch (error) {
     const e = toSuiteError(error);
     const typed = parseRepoText(text.value.trim());
