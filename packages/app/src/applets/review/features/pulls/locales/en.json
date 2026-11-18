@@ -28,10 +28,10 @@
         "intro": "Review windows of {repository} may also reach these hosts.",
         "noRepository": "Choose a repository in {applet.review} to see the hosts its review windows may reach.",
         "none": "No hosts yet. Use Always allow in a review window to add one.",
-        "loadFailed": "Couldn't load the hosts.",
+        "loadFailed": "Couldn’t load the hosts.",
         "remove": "Remove",
         "removeLabel": "Remove {host}",
-        "error": "Couldn't remove the host"
+        "error": "Couldn’t remove the host"
       },
       "heading": {
         "sessions": "Sessions",
@@ -54,7 +54,7 @@
       "copyRules": "The ruleset couldn’t be copied",
       "deploy": "The deploy couldn’t be opened",
       "updateHead": "The session couldn’t be updated to the new head",
-      "runBase": "Couldn't run the base branch",
+      "runBase": "Couldn’t run the base branch",
       "runImage": "Couldn’t open Run image",
       "copyWorkflow": "Couldn’t copy the workflow"
     },
@@ -64,7 +64,7 @@
     },
     "repo": {
       "none": "Choose a repository",
-      "thisProject": "This project",
+      "thisProject": "This Project",
       "recent": "Recent",
       "another": "Another repository"
     },
@@ -189,8 +189,8 @@
       "change": "Change…",
       "runLocally": "Run locally",
       "openProject": "Open a project folder…",
-      "openProjectTip": "Open {repository}'s folder as a Project, so {applet.sites} can run its branches",
-      "openProjectTipAny": "Open this repository's folder as a Project, so {applet.sites} can run its branches",
+      "openProjectTip": "Open {repository}’s folder as a Project, so {applet.sites} can run its branches",
+      "openProjectTipAny": "Open this repository’s folder as a Project, so {applet.sites} can run its branches",
       "waiting": "{branch} has no site yet. Press Run in the Run a branch dialog in {applet.sites} to set it up.",
       "running": "{step}…",
       "progress": "Setting up {branch}",
@@ -546,7 +546,7 @@
     },
     "window": {
       "label": "Review window",
-      "address": "The review window's address",
+      "address": "The review window’s address",
       "back": "Back in the review window",
       "forward": "Forward in the review window",
       "reload": "Reload the review window’s page",
@@ -563,12 +563,12 @@
       "notCovered": "This window may not reach {host} yet. Allow it from the blocked hosts first.",
       "crashed": "The page stopped responding.",
       "error": {
-        "open": "Couldn't open the review window",
-        "navigate": "Couldn't go to that address",
-        "allow": "Couldn't allow the host",
-        "close": "Couldn't close the review window",
-        "signIn": "Couldn't sign in as that test user",
-        "sync": "Couldn't match the two views"
+        "open": "Couldn’t open the review window",
+        "navigate": "Couldn’t go to that address",
+        "allow": "Couldn’t allow the host",
+        "close": "Couldn’t close the review window",
+        "signIn": "Couldn’t sign in as that test user",
+        "sync": "Couldn’t match the two views"
       },
       "secure": "Secure connection",
       "step": "{number} · step {step}",
@@ -580,9 +580,9 @@
       "personaSideBySide": "{persona} · base and branch",
       "signedInAs": "Signed in as {persona}",
       "syncBase": "Match base",
-      "syncBaseTip": "Open the branch view's page in the base view",
+      "syncBaseTip": "Open the branch view’s page in the base view",
       "syncBranch": "Match branch",
-      "syncBranchTip": "Open the base view's page in the branch view"
+      "syncBranchTip": "Open the base view’s page in the branch view"
     },
     "capture": {
       "taken": "Captured for “{step}”",
@@ -606,7 +606,7 @@
       "time": "Time",
       "ms": "{n} ms",
       "blocked": "Blocked by the review window",
-      "dropped": "{n} earlier entry wasn't kept | {n} earlier entries weren't kept",
+      "dropped": "{n} earlier entry wasn’t kept | {n} earlier entries weren’t kept",
       "copy": "Copy",
       "copied": "Copied the capture",
       "remove": "Delete",
@@ -615,10 +615,10 @@
       "removeConfirm": "Delete",
       "close": "Close",
       "error": {
-        "list": "Couldn't load the captures",
-        "take": "Couldn't capture",
-        "get": "Couldn't open the capture",
-        "remove": "Couldn't delete the capture"
+        "list": "Couldn’t load the captures",
+        "take": "Couldn’t capture",
+        "get": "Couldn’t open the capture",
+        "remove": "Couldn’t delete the capture"
       },
       "takenBoth": "Captured base and branch for “{step}”",
       "side": {
@@ -674,7 +674,7 @@
       "previewUpdate": "The comment, updated in place",
       "post": "Post comment",
       "postUpdate": "Update comment",
-      "posted": "Posted.",
+      "posted": "Posted",
       "openComment": "Open the comment",
       "close": "Close",
       "changed": "Something changed since the preview. Check it again, then post.",

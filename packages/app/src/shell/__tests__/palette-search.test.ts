@@ -7,7 +7,7 @@ import { defineFeature } from '../types';
 import { byTestId, mountTestApp, settle, waitFor, type TestApp } from './harness';
 
 // UI design pass principle 9 (UI-19; board ShellPalette): Search finds the things features register by name. The
-// window's Project's come under Go to, first; the rest under In other projects, with their Project and "Switches
+// window's Project's come under Go to, first; the rest under In other Projects, with their Project and "Switches
 // project", and choosing one switches the window's Project before it opens. A query starting with ">" lists commands
 // only. Since #865 the switch looks the Project up first and stays put for one that isn't there, so the thing belongs
 // to the mock's shop, which the `projects` scenario holds.
@@ -72,9 +72,9 @@ describe('Search in the palette', () => {
     await waitFor('shell.palette.goTo.fixture.things.loose');
     // No Project is open: what belongs to none is here, the shop's is elsewhere.
     expect(groupOf('shell.palette.goTo.fixture.things.loose')).toBe('Go to');
-    expect(groupOf('shell.palette.elsewhere.fixture.things.shop')).toBe('In other projects');
+    expect(groupOf('shell.palette.elsewhere.fixture.things.shop')).toBe('In other Projects');
     expect(byTestId('shell.palette.elsewhere.fixture.things.shop')?.textContent).toContain(
-      'Switches project',
+      'Switches Project',
     );
     const groups = [...document.querySelectorAll('[data-testid="shell.palette.list"] [role="group"]')].map(
       (g) => g.getAttribute('aria-label'),

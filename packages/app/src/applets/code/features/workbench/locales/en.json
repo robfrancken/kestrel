@@ -53,7 +53,7 @@
     "sidebar": {
       "label": "Scratchpads",
       "project": "Mine",
-      "shared": "Shared in the project folder",
+      "shared": "Shared in the Project folder",
       "projectEmpty": "No scratchpads for this Project yet.",
       "sharedEmpty": "A Project scratchpad saved to the Project folder as a file shows here.",
       "globalEmpty": "No scratchpads here yet.",
@@ -79,7 +79,8 @@
       "descriptionProject": "The scratchpad you open shows here, with what its code returns. It runs in the Project environment chosen in the sidebar, until you choose a folder or a site in Runs in.",
       "recent": "Recent",
       "none": "No scratchpads yet",
-      "noneHelp": "A scratchpad runs PHP or SQL against your app and its database."
+      "noneHelp": "A scratchpad is PHP you write and run here. It runs as plain PHP until you choose a Project environment, a folder or a site in Runs in.",
+      "noneHelpProject": "A scratchpad is PHP you write and run here. It runs in the Project environment chosen in the sidebar, until you choose a folder or a site in Runs in."
     },
     "rename": {
       "title": "Rename scratchpad",
@@ -160,10 +161,10 @@
           "help": "No app, just PHP."
         },
         "environment": {
-          "local": "On this computer, in the project folder.",
+          "local": "On this computer, in the Project folder.",
           "docker": "In Docker, in the {service} container.",
           "server": "On {server} over SSH.",
-          "sites": "In the project’s local site."
+          "sites": "In the Project’s local site."
         },
         "folder": {
           "title": "A folder on this computer",

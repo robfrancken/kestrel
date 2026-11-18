@@ -76,7 +76,7 @@ describe('snippets panel', () => {
     expect(byTestId('snippets.item.selall')).not.toBeNull();
     await type('snippets.panel.search', 'nothing like it');
     await until(() => byTestId('snippets.empty') !== null);
-    expect(text('snippets.empty')).toContain('No snippet matches "nothing like it".');
+    expect(text('snippets.empty')).toContain('No snippet matches “nothing like it”.');
   });
 
   it('Enter and Insert run query.insertSnippet with the body', async () => {

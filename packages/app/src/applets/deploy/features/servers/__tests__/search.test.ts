@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { byTestId, mountServers, SAVED_SERVER_IDS, settle, until, waitFor, type TestApp } from './helpers';
 
 // UI design pass principle 9 (UI-19; board ShellPalette): Search finds the saved Servers by name. With shop open, its
-// Servers come under Go to and open their page; a Server in no Project comes under In other projects.
+// Servers come under Go to and open their page; a Server in no Project comes under In other Projects.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -21,7 +21,7 @@ async function search(target: TestApp, query: string): Promise<void> {
 }
 
 describe('Search’s Servers', () => {
-  it('lists shop’s under Go to and opens its page; one in no Project is under In other projects', async () => {
+  it('lists shop’s under Go to and opens its page; one in no Project is under In other Projects', async () => {
     app = await mountServers();
     const servers = await app.mock.createClient().servers.list();
     const staging = servers.find((server) => server.id === SAVED_SERVER_IDS.shopStaging);
