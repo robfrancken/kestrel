@@ -90,7 +90,11 @@ describe('error markers', () => {
       ),
     ).not.toBeNull();
 
-    (await waitFor('query.messages.jump.1')).click();
+    // A real click focuses the button first. Since a new tab focuses its editor (#927), a bare click() would leave the
+    // focus there, and happy-dom then fires selectionchange inside the jump's own editor update, which no browser does.
+    const jump = await waitFor('query.messages.jump.1');
+    jump.focus();
+    jump.click();
     await until(() => tab.selection.value?.from === at && tab.selection.value.to === at + 13);
 
     // Editing elsewhere keeps the marker; editing it clears it.
