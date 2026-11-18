@@ -14,12 +14,14 @@ import ConnectionCells from './tree/ConnectionCells.vue';
 import TreeRowMenu from './tree/TreeRowMenu.vue';
 
 // The saved connections as a WAI-ARIA tree (spec 03 §9), as a grid of cards under group headings (UI-21, board
-// NebList): the connections the start page's scope shows (UI-19), in the user's groups. Arrows move,
-// Right/Left expand and collapse, Enter connects (or toggles a heading), F2 edits or renames, Delete deletes, Shift+F10
-// or the context-menu key opens the row's menu. A click on a connection's name or a double click on its row connects;
-// a click on a heading toggles it. Rows drag onto groups and "Not in a group" (move inside) and onto connections
-// (place before or after: the card's left or right half). Each row is named by its own text (1.0 audit SR-1), and a
-// heading's count and environments are its description.
+// NebList): the connections the start page's scope shows (UI-19), in the user's groups. Arrows move: on a card they
+// follow the grid as drawn, Left and Right along its line and Up and Down by column (the keyboard hunt of
+// 2026-11-18); on a heading Up and Down step through the rows and Right/Left expand and collapse. Enter connects (or
+// toggles a heading), F2 edits or renames, Delete deletes, Shift+F10 or the context-menu key opens the row's menu. A
+// click on a connection's name or a double click on its row connects; a click on a heading toggles it. Rows drag onto
+// groups and "Not in a group" (move inside) and onto connections (place before or after: the card's left or right
+// half). Each row is named by its own text (1.0 audit SR-1), and a heading's count and environments are its
+// description.
 const props = defineProps<{
   rows: readonly TreeRow[];
   groups: readonly { id: string; name: string }[];
@@ -117,6 +119,45 @@ function activate(row: TreeRow): void {
 }
 
 const isHeader = (row: TreeRow): row is Exclude<TreeRow, { kind: 'connection' }> => row.kind !== 'connection';
+
+/**
+ * The run of cards `index` is in, as row positions, and how many cards its grid draws on one line: those level with
+ * the first. Null for a heading.
+ */
+function cardRun(index: number): { indexes: number[]; columns: number } | null {
+  const block = blocks.value.find((b) => b.cards && b.rows.some((r) => r.index === index));
+  if (!block) return null;
+  const indexes = block.rows.map((r) => r.index);
+  const tops = block.rows.map(({ row }) => Math.round(rowEl(row.id)?.getBoundingClientRect().top ?? 0));
+  const columns = Math.max(1, tops.filter((top) => top === tops[0]).length);
+  return { indexes, columns };
+}
+
+/** Where an arrow goes from the card at `index`, along its grid; undefined stays put. */
+function cardStep(
+  key: string,
+  index: number,
+  run: { indexes: number[]; columns: number },
+): number | undefined {
+  const { indexes, columns } = run;
+  const at = indexes.indexOf(index);
+  const last = indexes.length - 1;
+  const line = (position: number): number => Math.floor(position / columns);
+  switch (key) {
+    case 'ArrowRight':
+      return at < last && line(at + 1) === line(at) ? indexes[at + 1] : undefined;
+    case 'ArrowLeft':
+      return at % columns > 0 ? indexes[at - 1] : undefined;
+    case 'ArrowDown':
+      // The card below; on a shorter last line, its last card; under the last line, the row after the grid.
+      if (at + columns <= last) return indexes[at + columns];
+      return line(at) < line(last) ? indexes[last] : (indexes[last] ?? index) + 1;
+    case 'ArrowUp':
+      // The card above; on the first line, the row before the grid (its heading).
+      return at - columns >= 0 ? indexes[at - columns] : (indexes[0] ?? index) - 1;
+  }
+  return undefined;
+}
 /** Rows with a menu: connections and the user's groups. */
 const hasMenu = (row: TreeRow): row is Extract<TreeRow, { kind: 'connection' | 'group' }> =>
   row.kind === 'connection' || row.kind === 'group';
@@ -128,6 +169,17 @@ function onKey(event: KeyboardEvent, row: TreeRow, index: number): void {
     event.preventDefault();
     void focusRow(props.rows[Math.max(0, Math.min(props.rows.length - 1, to))]?.id);
   };
+  const run = row.kind === 'connection' ? cardRun(index) : null;
+  if (run && ['ArrowDown', 'ArrowUp', 'ArrowRight'].includes(event.key)) {
+    const to = cardStep(event.key, index, run);
+    if (to === undefined) event.preventDefault();
+    else go(to);
+    return;
+  }
+  if (run && event.key === 'ArrowLeft') {
+    const to = cardStep(event.key, index, run);
+    if (to !== undefined) return go(to);
+  }
   switch (event.key) {
     case 'ArrowDown':
       return go(index + 1);

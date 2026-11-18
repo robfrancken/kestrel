@@ -56,8 +56,23 @@ test('the grid is operated by keyboard alone', async ({ page }) => {
   for (let i = 0; i < 20 && !(await grid.evaluate((el) => el === document.activeElement)); i++)
     await page.keyboard.press('Tab');
   await expect(grid).toBeFocused();
+  // Before any cell is active the grid's own ring shows, drawn by its root over the sticky header and row numbers,
+  // which painted over a ring inside the scrolling viewport (the keyboard hunt of 2026-11-18); a cell's ring then
+  // takes over.
+  const ring = () =>
+    page.getByTestId('grid.root').evaluate((root) => {
+      const after = getComputedStyle(root, '::after');
+      const header = root.querySelector('[data-part="header"]');
+      return {
+        shown: after.content !== 'none',
+        width: after.borderTopWidth,
+        above: Number(after.zIndex) > Number(header ? getComputedStyle(header).zIndex : 0),
+      };
+    });
+  expect(await ring()).toEqual({ shown: true, width: '2px', above: true });
 
   await page.keyboard.press('ArrowDown');
+  await expect.poll(async () => (await ring()).shown).toBe(false);
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowDown');
   await expect.poll(() => activeCell(page)).toEqual({ row: '1', column: 'name' });

@@ -19,6 +19,8 @@ import {
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { useMenuDialogFocus } from '#app/shared/focus';
+
 import { databaseCards, databaseModes, RUN_LOG, userWorktreeSite } from '../composables/branch';
 import { linkedSite } from '../composables/view';
 import { useBranchStore } from '../stores/branch';
@@ -35,6 +37,8 @@ import BranchProgress from './BranchProgress.vue';
 // Run, the one primary button, which applies that plan by its id. Opening it runs nothing. Once Run is pressed the
 // dialog follows the run; closing it leaves the run going.
 const { t } = useI18n();
+/** Opened from a menu (the site's ···), it returns focus to the menu's trigger (the keyboard hunt of 2026-11-18). */
+const menuFocus = useMenuDialogFocus();
 const branch = useBranchStore();
 const sites = useSitesStore();
 const ui = useManagerUiStore();
@@ -133,7 +137,13 @@ function showSite(): void {
 
 <template>
   <CommonDialog :open="branch.open" @update:open="(next: boolean) => !next && branch.close()">
-    <CommonDialogContent v-if="branch.open" class="sm:max-w-[540px]" data-testid="sites.branch.dialog">
+    <CommonDialogContent
+      v-if="branch.open"
+      class="sm:max-w-[540px]"
+      data-testid="sites.branch.dialog"
+      @open-auto-focus="menuFocus.onOpen()"
+      @close-auto-focus="menuFocus.onClose"
+    >
       <CommonDialogHeader class="flex-row items-start gap-3 text-left">
         <div class="grid min-w-0 gap-1">
           <CommonDialogTitle>{{ title }}</CommonDialogTitle>

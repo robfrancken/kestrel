@@ -10,11 +10,12 @@ import {
   CommonChip,
   CommonListRow,
 } from '@suite/ui-kit';
-import { computed, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { homeAge, useNow } from '#app/shell/components/home/age';
 import { useActiveOptionInView } from '#app/shared/composables/listbox';
+import { takeFocusIfLost } from '#app/shared/focus';
 import { useHostText } from '../composables/nouns';
 import { groupPulls, pullRow } from '../composables/model';
 import { useReviewStore } from '../stores/review';
@@ -24,7 +25,8 @@ import { useSessionStore } from '../stores/session';
 // for you" and "Everything else" with their counts, each row the pull request's number and title, then the
 // author, the branch (from a fork, marked so), the age and a badge saying why it is where it is, with its one action on
 // the right (drawn as a button; the row itself opens it). ↑/↓ move, ↵ opens, and typing filters by title or number (Backspace and
-// Esc undo it). A row, clicked or opened, opens the pull request's page.
+// Esc undo it). A row, clicked or opened, opens the pull request's page. The list takes focus as it shows when nothing
+// holds focus: it replaced the control that chose its repository (the keyboard hunt of 2026-11-18).
 const { t } = useI18n();
 const ht = useHostText();
 const store = useReviewStore();
@@ -60,6 +62,7 @@ watch(
 
 const optionId = (number: number): string => `review-pull-${number}`;
 const list = useTemplateRef<HTMLElement>('list');
+onMounted(() => takeFocusIfLost(list.value));
 const { pointerMoved } = useActiveOptionInView(list, () =>
   active.value === null ? undefined : optionId(active.value),
 );

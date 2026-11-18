@@ -11,9 +11,10 @@ import {
   CommonInput,
   CommonLabel,
 } from '@suite/ui-kit';
-import { computed, shallowRef, watch } from 'vue';
+import { computed, nextTick, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { focusTestId } from '#app/shared/focus';
 import { useShell } from '#app/shell/use-shell';
 import { repoKey } from '../composables/model';
 import { useReviewStore } from '../stores/review';
@@ -56,9 +57,24 @@ watch(open, async (shown) => {
   }
 });
 
+/** A repository was chosen: its pull requests replace what opened the dialog. */
+let chosen = false;
+
 function pick(repo: RepoRef): void {
+  chosen = true;
   void store.chooseRepository(repo);
   open.value = false;
+}
+
+/**
+ * Chosen, the dialog gives focus to the pull requests rather than to what opened it, which they replace; a list still
+ * loading takes it as it shows (PullList.vue). The keyboard hunt of 2026-11-18.
+ */
+function onCloseFocus(event: Event): void {
+  if (!chosen) return;
+  chosen = false;
+  event.preventDefault();
+  void nextTick(() => focusTestId('review.pulls.list'));
 }
 
 async function submit(): Promise<void> {
@@ -80,7 +96,7 @@ async function submit(): Promise<void> {
 
 <template>
   <CommonDialog v-model:open="open">
-    <CommonDialogContent class="sm:max-w-md" data-testid="review.choose">
+    <CommonDialogContent class="sm:max-w-md" data-testid="review.choose" @close-auto-focus="onCloseFocus">
       <CommonDialogHeader>
         <CommonDialogTitle>{{ t('review.choose.title') }}</CommonDialogTitle>
         <CommonDialogDescription>{{ t('review.choose.description') }}</CommonDialogDescription>
