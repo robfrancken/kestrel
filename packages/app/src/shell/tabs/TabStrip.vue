@@ -33,7 +33,8 @@ import { titleOf as tabTitle, titleIsName } from './title';
 // One pane's tab strip (WP 0.4 item 10, spec 03 §9: a WAI-ARIA tablist; WP 5.14: one per pane). Drag to reorder, or
 // onto another pane's strip to move (before the tab dropped on, or after the last); middle-click to close. The active pane's front tab has a 2 px selection-bar underline (design-language design §3
 // item 3); another pane's front tab stays selected in its own tablist, without one. A tab type's `status` puts a dot
-// in place of the close button until hovered, "modified" in the tab's name and its description in the tooltip; other
+// in place of the close button until hovered, "modified" in the tab's name and its description in the tooltip (a tab
+// without one says its whole name there, as a long name is cut in the strip: UI hunt 4, #14); other
 // features add `tabContext` entries to the tab's menu (database 1.x §6.1, WP 10.4).
 const props = defineProps<{ paneId: string; number: number; count: number }>();
 const shell = useShellInternal();
@@ -232,7 +233,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
             :data-tab-id="tab.id"
             :data-testid="`shell.tab.${tab.id}`"
             :aria-label="modified(tab) ? t('shell.tabs.modified', { title: titleOf(tab) }) : undefined"
-            :title="statuses.get(tab.id)?.description"
+            :title="statuses.get(tab.id)?.description ?? titleOf(tab)"
             draggable="true"
             class="group relative flex h-[40px] max-w-56 shrink-0 cursor-default items-center gap-[7px] px-3 text-sm transition-colors duration-[var(--suite-motion-medium)] select-none"
             :class="tab.id === frontId ? 'text-text font-medium' : 'text-text-2 hover:text-text'"
