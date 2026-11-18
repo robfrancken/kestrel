@@ -161,14 +161,18 @@ describe('owned sections', () => {
     }
   });
 
-  it('shows every setting with its label, description and a reset button', async () => {
+  it('shows every setting with its label, description and, once changed, a reset button', async () => {
     app = await mountSettingsApp();
     await openSettings(app, 'appearance');
     expect(row('appearance.theme')?.textContent).toContain('Light or dark');
     expect(row('appearance.theme')?.textContent).toContain('Follows your computer');
+    // Reset shows only once the value differs from its default (#920).
+    expect(row('appearance.theme', 'reset')).toBeNull();
+    await app.shell.settings.set('appearance.theme', 'dark');
+    await settle();
     const reset = row('appearance.theme', 'reset') as HTMLButtonElement;
     expect(reset.getAttribute('aria-label')).toBe('Reset Light or dark to its default');
-    expect(reset.disabled).toBe(true);
+    expect(reset.disabled).toBe(false);
     expect(row('appearance.theme', 'control')?.getAttribute('id')).toBe(
       row('appearance.theme')?.querySelector('label')?.getAttribute('for'),
     );
