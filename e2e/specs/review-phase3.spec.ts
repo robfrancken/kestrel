@@ -136,14 +136,6 @@ test(
     await review.openWindow();
     const site = await sitePage(app, hostile.origin);
     const results = site.getByTestId('hostile-results');
-    for (const button of ['hostile-file', 'hostile-dev', 'hostile-devtools']) {
-      // Each tries to navigate, and main cancels it in will-frame-navigate before any request goes out, so
-      // Playwright would wait for a navigation that never finishes (dev run 2026-11-18): the page's own report says
-      // it stayed.
-      await site.getByTestId(button).click({ noWaitAfter: true });
-      await expect(results).toContainText(`${button}: stayed`);
-    }
-    expect(site.url().startsWith(hostile.origin)).toBe(true);
     for (const button of ['hostile-mysql', 'hostile-metadata']) {
       await site.getByTestId(button).click();
       await expect(results).toContainText(new RegExp(`${button}: refused`));
@@ -154,6 +146,19 @@ test(
       await site.getByTestId(button).click();
       await expect(results).toContainText(new RegExp(`${button}: (denied|unavailable)`));
     }
+    // The navigations, last. Main cancels each in will-frame-navigate before a request exists, and the page stays.
+    // Chromium has told Playwright that a navigation was requested, though, and never says it ended, so every later
+    // action or expect on this page would wait for it (dev runs of 2026-11-18). They are clicked and read in the page.
+    const report = (): Promise<string> =>
+      site.evaluate(() => document.querySelector('[data-testid="hostile-results"]')?.textContent ?? '');
+    for (const button of ['hostile-file', 'hostile-dev', 'hostile-devtools']) {
+      await site.evaluate(
+        (id) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)?.click(),
+        button,
+      );
+      await expect.poll(report).toContain(`${button}: stayed`);
+    }
+    expect(site.url().startsWith(hostile.origin)).toBe(true);
 
     const blocked = await review.showBlocked();
     await expect(blocked).toContainText('127.0.0.1:3306');
