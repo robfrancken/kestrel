@@ -466,18 +466,22 @@ export function createShell(options: ShellOptions): Shell {
     if (requested !== null && workspace.activeConnectionId === null)
       void openInWindow(requested).catch(() => undefined);
 
-    // A restored window shows a connection the core hasn't opened: showing it is using it, so it reopens now.
+    // A restored window shows a connection the core hasn't opened: showing it is using it, so it reopens once the
+    // database applet is on screen. A restored window opens on Home (home design H4), and the reopen waits behind it:
+    // its prompts (host key, password) wait for the applet instead of showing over Home, and as the core cancels a
+    // prompt nobody answers within PROMPT_TIMEOUT_MS, waiting to ask is how none is dropped (UI hunt 4).
     disposers.push(
       watch(
         () =>
           [
             workspace.activeApplet,
+            workspace.covered,
             workspace.activeConnectionId,
             workspace.activeConnectionId !== null &&
               connections.infos[workspace.activeConnectionId] !== undefined,
           ] as const,
-        ([applet, id, known]) => {
-          if (applet === DATABASE_APPLET && id !== null && !known)
+        ([applet, covered, id, known]) => {
+          if (applet === DATABASE_APPLET && !covered && id !== null && !known)
             void reopenConnection(id, true).catch(() => undefined);
         },
         { immediate: true },
