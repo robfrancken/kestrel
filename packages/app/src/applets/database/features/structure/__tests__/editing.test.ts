@@ -40,6 +40,29 @@ async function openTable(connectionId: string, name: string): Promise<TestApp> {
   return app;
 }
 
+describe('closing the window or quitting with staged changes (hunt 5 F11, F12)', () => {
+  const closing = async (reason: 'window' | 'quit') => {
+    const tab = app!.shell.workspace.tabs.find((t) => t.type === 'structure');
+    return app!.shell.registry.tabTypes.get('structure')?.closing?.(tab!, reason) ?? null;
+  };
+
+  it('asks nothing without staged changes, and asks as closing the tab does with them', async () => {
+    await openTable(CONNECTION_IDS.localSqlite, 'customers');
+    expect(await closing('window')).toBeNull();
+    expect(await closing('quit')).toBeNull();
+    await type('structure.column.phone.comment', 'Mobile number');
+    const forQuit = await closing('quit');
+    expect(forQuit).not.toBeNull();
+    const kept = forQuit!();
+    await click('shell.dialog.cancel');
+    expect(await kept).toBe(false);
+    const forWindow = await closing('window');
+    const discarded = forWindow!();
+    await click('shell.dialog.confirm');
+    expect(await discarded).toBe(true);
+  });
+});
+
 describe('editing', () => {
   it('starts with no changes: Done instead of Review (UI-15)', async () => {
     await openTable(CONNECTION_IDS.localSqlite, 'customers');

@@ -6,7 +6,7 @@ import { brandAppletName } from '#app/shared/applet-name';
 import { paneCommands, paneMenus, type PaneCommandDeps } from './split/commands';
 import { gate } from './gate';
 import type { ShellTabs } from './tabs/service';
-import type { AppletDefinition, CommandDefinition, FeatureDefinition } from './types';
+import type { AppletDefinition, CloseReason, CommandDefinition, FeatureDefinition } from './types';
 
 // The shell's own commands (spec 03 §7.1–7.2), registered like any feature's under the `app` id.
 
@@ -17,6 +17,8 @@ export interface AppFeatureDeps {
   hasPanel(location: 'right' | 'bottom'): boolean;
   openPalette(): void;
   newWindow(): void;
+  /** Asks about the window's unsaved work, then closes it (window-close.ts). */
+  closeWindow(reason: CloseReason): Promise<void>;
   toggleTheme(): Promise<void>;
   /** Registered applets, in switcher order. */
   applets: readonly AppletDefinition[];
@@ -33,6 +35,10 @@ export interface AppFeatureDeps {
   /** What the pane commands use (WP 5.14). */
   panes: PaneCommandDeps;
 }
+
+/** Main's question before the window closes or the app quits (hunt 5 F11, F12): anything but a quit is the window's. */
+const closeReason = (args: unknown): CloseReason =>
+  (args as { reason?: unknown } | undefined)?.reason === 'quit' ? 'quit' : 'window';
 
 /** Whether the website is a GitHub repository, where the documentation and the issue tracker live. */
 const ON_GITHUB = /^https:\/\/github\.com\/[^/]+\/[^/]+\/?$/.test(brand.website);
@@ -121,6 +127,13 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
         category: 'shell.category.app',
         keybinding: { key: 'Mod+Shift+N' },
         run: () => deps.newWindow(),
+      },
+      {
+        id: 'app.closeWindow',
+        title: 'shell.command.closeWindow',
+        category: 'shell.category.app',
+        palette: false,
+        run: (args) => deps.closeWindow(closeReason(args)),
       },
       {
         id: 'app.closeTab',

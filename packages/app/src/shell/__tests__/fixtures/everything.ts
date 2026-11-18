@@ -1,12 +1,21 @@
 import { FileText, ListTree, PanelBottom, PanelRight } from '@lucide/vue';
 
 import { gate } from '#app/shell/gate';
+import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import { defineFeature, type CommandContext } from '#app/shell/types';
 
 // A test-only feature that registers one of every extension point (WP 0.4 acceptance criterion 1).
 
 export const calls: { command: string; source: CommandContext['source'] }[] = [];
 export const confirmations: unknown[] = [];
+/** Each time a note asked about its unsaved work, with what was on screen then (hunt 5 F11, F12). */
+export const closingAsks: {
+  tabId: string;
+  reason: string;
+  activeTab: string | null;
+  connection: string | null;
+  covered: boolean;
+}[] = [];
 
 export const fixtureCatalog = {
   fixture: {
@@ -35,6 +44,22 @@ export const fixtureFeature = defineFeature({
         const payload = tab.payload as { locked?: boolean; explode?: boolean };
         if (payload.explode) throw new Error('canClose failed');
         return !payload.locked;
+      },
+      // `unsaved` lists the reasons the note asks about; `keep` answers Cancel.
+      closing: (tab, reason) => {
+        const payload = tab.payload as { unsaved?: string[]; keep?: boolean };
+        if (!payload.unsaved?.includes(reason)) return null;
+        return () => {
+          const workspace = useWorkspaceStore();
+          closingAsks.push({
+            tabId: tab.id,
+            reason,
+            activeTab: workspace.activeTab?.id ?? null,
+            connection: workspace.activeConnectionId,
+            covered: workspace.covered,
+          });
+          return Promise.resolve(!payload.keep);
+        };
       },
     },
   ],

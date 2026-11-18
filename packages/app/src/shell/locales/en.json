@@ -16,6 +16,7 @@
     "command": {
       "commandPalette": "Show command palette",
       "newWindow": "New window",
+      "closeWindow": "Close window",
       "closeTab": "Close tab",
       "reopenClosedTab": "Reopen closed tab",
       "nextTab": "Next tab",

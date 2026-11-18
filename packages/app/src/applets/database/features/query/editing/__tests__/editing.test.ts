@@ -281,6 +281,29 @@ describe('editing a query result', () => {
     expect(editing.edits.pending.value).toBe(0);
   });
 
+  it('asks the same before the window closes or the app quits (hunt 5 F11, F12)', async () => {
+    app = await mountQuery();
+    const { tab, editing } = await runResult(app, 'SELECT * FROM countries');
+    editing.onEdit({ row: 0, column: 'name', value: 'pending' });
+    const closing = async (reason: 'window' | 'quit') =>
+      (await app!.shell.registry.tabTypes.get('query')?.closing?.(
+        app!.shell.workspace.tabs.find((t) => t.id === tab.id)!,
+        reason,
+      )) ?? null;
+    const kept = (await closing('quit'))!();
+    await waitFor('query.edits.pending');
+    // Hunt 5 F13: the question opens on Cancel, so Enter never discards.
+    await until(() => document.activeElement?.getAttribute('data-testid') === 'query.edits.pending.cancel');
+    await click('query.edits.pending.cancel');
+    expect(await kept).toBe(false);
+    const dropped = (await closing('window'))!();
+    await click('query.edits.pending.discard');
+    // Its text is saved nowhere either.
+    await click('query.file.saveChanges.discard');
+    expect(await dropped).toBe(true);
+    expect(editing.edits.pending.value).toBe(0);
+  });
+
   it('asks before a new run replaces a result with pending edits', async () => {
     app = await mountQuery();
     const { tab, resultId, editing } = await runResult(app, 'SELECT * FROM countries');

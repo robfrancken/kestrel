@@ -167,6 +167,19 @@ async function editDefinition(ctx: FeatureContext, args: { ref?: ObjectRef } | u
   });
 }
 
+/** How to ask before a tab's staged changes are lost, or null when it has none. */
+function askToClose(tab: TabOf<StructurePayload>): (() => Promise<boolean>) | null {
+  const ctx = feature;
+  if (!ctx || !useStagedStore().dirty(tab.id)) return null;
+  return () =>
+    ctx.dialogs.confirm({
+      title: ctx.i18n.t('structure.close.title', { name: tab.title }),
+      message: ctx.i18n.t('structure.close.message'),
+      confirmLabel: ctx.i18n.t('structure.close.confirm'),
+      destructive: true,
+    });
+}
+
 const connected = (ctx: ContextKeys): boolean => ctx['connection.id'] !== null;
 /** Whether a query tab can be opened (WP 2.3). Asks the registry: a menu's context may be a plain copy. */
 const canOpenQuery = (): boolean => feature?.commands.exists('query.newTab') ?? false;
@@ -185,16 +198,9 @@ export default defineFeature({
         tab.payload.mode === 'edit' ? tab.payload.ref.name : tab.title,
       titleIsName: (tab: TabOf<StructurePayload>) => tab.payload.mode === 'edit',
       // Staged changes are lost on close: ask first.
-      canClose: async (tab: TabOf<StructurePayload>) => {
-        if (!feature || !useStagedStore().dirty(tab.id)) return true;
-        const { i18n } = feature;
-        return feature.dialogs.confirm({
-          title: i18n.t('structure.close.title', { name: tab.title }),
-          message: i18n.t('structure.close.message'),
-          confirmLabel: i18n.t('structure.close.confirm'),
-          destructive: true,
-        });
-      },
+      canClose: (tab: TabOf<StructurePayload>) => askToClose(tab)?.() ?? true,
+      // Hunt 5 F11, F12: they live only in memory, so closing the window or quitting asks the same.
+      closing: (tab: TabOf<StructurePayload>) => askToClose(tab),
       onClose: (tab: TabOf<StructurePayload>) => useStagedStore().dispose(tab.id),
     },
   ],

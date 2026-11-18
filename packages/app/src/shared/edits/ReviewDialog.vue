@@ -68,6 +68,11 @@ const COUNTS = [
 const counts = computed(() =>
   COUNTS.map(({ op, label }) => ({ op, label, n: props.changes.filter((line) => line.op === op).length })),
 );
+/** Focus starts on Keep editing, never on Undo changes: Enter right after ⌘S keeps the changes (hunt 5 F13). */
+function focusKeep(event: Event): void {
+  event.preventDefault();
+  document.querySelector<HTMLElement>('[data-testid="edits.review.cancel"]')?.focus();
+}
 </script>
 
 <template>
@@ -76,6 +81,7 @@ const counts = computed(() =>
       class="flex max-h-[85vh] flex-col gap-4"
       :class="inWords ? 'sm:max-w-lg' : 'sm:max-w-3xl'"
       data-testid="edits.review"
+      @open-auto-focus="focusKeep"
     >
       <CommonDialogHeader v-if="inWords && labels.place" class="flex-row items-start gap-3">
         <CommonIconTile :size="40"><Table2 aria-hidden="true" /></CommonIconTile>
