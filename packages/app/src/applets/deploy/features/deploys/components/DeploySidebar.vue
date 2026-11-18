@@ -59,7 +59,8 @@ const addServer = (): void =>
         :aria-label="store.project?.name ?? t('deploy.sidebar.thisProject')"
         data-testid="deploy.sidebar.section.project"
       >
-        <ul class="grid gap-0.5">
+        <!-- One column the sidebar's width (the hunt of 2026-11-19): a long name truncates instead of widening it. -->
+        <ul class="grid grid-cols-1 gap-0.5">
           <TargetItem
             v-for="target in store.targets"
             :key="target.environmentKey"
@@ -77,7 +78,7 @@ const addServer = (): void =>
       </p>
       <section v-if="servers.length > 0" class="pt-6" data-testid="deploy.sidebar.section.servers">
         <h3 class="text-text-3 px-2.5 pb-1 text-xs font-medium">{{ t('deploy.sidebar.servers') }}</h3>
-        <ul class="grid gap-0.5">
+        <ul class="grid grid-cols-1 gap-0.5">
           <li v-for="server in servers" :key="server.id" class="relative">
             <button
               type="button"
@@ -87,7 +88,7 @@ const addServer = (): void =>
                   ? 'bg-surface-1 text-text font-medium shadow-[0_0_0_1px_var(--color-line),0_1px_2px_var(--color-line)]'
                   : 'text-text-2 hover:bg-surface-3 hover:text-text'
               "
-              :title="`${server.user}@${server.host}`"
+              :title="t('deploy.sidebar.serverTip', { name: server.name, login: `${server.user}@${server.host}` })"
               :aria-current="ui.server?.serverId === server.id ? 'true' : undefined"
               :data-testid="`deploy.sidebar.server.${server.id}`"
               @click="openServer(server.id)"
