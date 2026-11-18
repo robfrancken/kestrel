@@ -22,12 +22,11 @@ export function fitSides(
   width: number,
   sidebar: SidePanel,
   right: SidePanel,
-  centerMin = CENTER_MIN,
 ): { sidebar: number; right: number } {
   const wanted = { sidebar: sidebar.open ? sidebar.saved : 0, right: right.open ? right.saved : 0 };
   // Not laid out yet (and always in DOM-less tests): nothing to fit.
   if (width <= 0) return wanted;
-  let short = wanted.sidebar + wanted.right + centerMin - Math.floor(width);
+  let short = wanted.sidebar + wanted.right + CENTER_MIN - Math.floor(width);
   if (short <= 0) return wanted;
   const giveRight = right.open ? Math.min(short, Math.max(0, wanted.right - right.min)) : 0;
   short -= giveRight;
@@ -36,18 +35,12 @@ export function fitSides(
 }
 
 /**
- * The widest a side panel can be dragged in a workspace `width` px wide: what leaves the centre `centerMin` beside the
+ * The widest a side panel can be dragged in a workspace `width` px wide: what leaves the centre CENTER_MIN beside the
  * other side panel's width (`other`), never under the panel's own `min`, and at most `cap`. `cap` (none: the splitter's
  * own) before the workspace is laid out.
  */
-export function sideMax(
-  width: number,
-  other: number,
-  min: number,
-  cap?: number,
-  centerMin = CENTER_MIN,
-): number | undefined {
+export function sideMax(width: number, other: number, min: number, cap?: number): number | undefined {
   if (width <= 0) return cap;
-  const room = Math.max(min, Math.floor(width) - other - centerMin);
+  const room = Math.max(min, Math.floor(width) - other - CENTER_MIN);
   return cap === undefined ? room : Math.min(cap, room);
 }
