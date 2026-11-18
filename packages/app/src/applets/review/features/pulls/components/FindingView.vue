@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ReviewSession } from '@suite/contracts';
-import { Activity, Camera, Lock, Play, Trash2, TriangleAlert } from '@lucide/vue';
+import { Activity, Camera, Lock, Play, Trash2, TriangleAlert, VideoOff } from '@lucide/vue';
 import {
   CommonButton,
   CommonChip,
@@ -150,15 +150,22 @@ const TILE =
             }}</span>
           </div>
           <div class="grid gap-1.5">
+            <!-- Dark with play only while there is a capture to view (hunt 6, design call 12). -->
             <button
               type="button"
-              :class="[TILE, 'bg-primary text-primary-foreground']"
+              :class="[
+                TILE,
+                capture === null
+                  ? 'from-surface-3 to-surface-2 text-text-3 bg-gradient-to-br'
+                  : 'bg-primary text-primary-foreground',
+              ]"
               :disabled="capture === null"
               :aria-label="t('review.finding.view.capture')"
               data-testid="review.finding.view.capture"
               @click="capture && windows.view(capture)"
             >
-              <Play class="size-5" aria-hidden="true" />
+              <Play v-if="capture" class="size-5" aria-hidden="true" />
+              <VideoOff v-else class="size-5" aria-hidden="true" />
             </button>
             <span class="text-text text-sm font-medium">{{ t('review.finding.view.captureTitle') }}</span>
             <span class="text-text-3 text-xs">{{

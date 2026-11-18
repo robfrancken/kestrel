@@ -20,7 +20,11 @@ const SHOP = '0191f0a0-0000-7000-8000-00000000b001';
 const REFUNDS = 'refunds';
 const TARGET = 'https://staging.acme.test/orders?page=2';
 
-async function openWindow(page: Page, settings: Record<string, unknown> = {}): Promise<void> {
+async function openWindow(
+  page: Page,
+  settings: Record<string, unknown> = {},
+  target = TARGET,
+): Promise<void> {
   await openApp(page, app, { scenario: 'review', settings });
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${SHOP}`).click();
@@ -29,7 +33,7 @@ async function openWindow(page: Page, settings: Record<string, unknown> = {}): P
   await page.getByTestId('review.session.start').click();
   await expect(page.getByTestId('review.checklist')).toBeVisible();
   await page.getByTestId('review.target.url').click();
-  await page.getByTestId('review.target.urlInput').fill(TARGET);
+  await page.getByTestId('review.target.urlInput').fill(target);
   await page.getByTestId('review.target.save').click();
   await page.getByTestId('review.target.openWindow').click();
   await expect(page.getByTestId('review.window.strip')).toBeVisible();
@@ -57,6 +61,24 @@ test('opens #128 in a review window, goes where it may, and says which host to a
   await page.getByTestId('review.window.reload').click();
   await expect(page.getByTestId('review.window.notCovered')).toBeHidden();
 });
+
+// Hunt 6, design call 9: the address shows a whole local address, and File a finding never wraps on its own: beside the
+// address where there's room, else on the next line with the badge, Screenshot and Close.
+for (const width of [1200, 1440]) {
+  test(`at ${width} px the strip shows a whole local address and keeps File a finding with Screenshot`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await openWindow(page, {}, 'http://127.0.0.1:47991/orders');
+    const address = page.getByTestId('review.window.address');
+    await expect(address).toHaveValue('http://127.0.0.1:47991/orders');
+    expect(await address.evaluate((el: HTMLInputElement) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const top = async (testId: string) => Math.round((await page.getByTestId(testId).boundingBox())?.y ?? -1);
+    const finding = await top('review.window.finding');
+    expect(finding).toBe(await top('review.window.capture'));
+    expect(finding).toBe(await top('review.window.close'));
+  });
+}
 
 test('allows blocked hosts for the window and always for acme/shop, removed again in Settings', async ({
   page,

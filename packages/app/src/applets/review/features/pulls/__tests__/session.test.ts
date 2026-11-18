@@ -226,6 +226,34 @@ describe('a session', () => {
     expect(byTestId('review.step.refunds.word')?.textContent).toBe('Blocked');
   });
 
+  // Hunt 6, design call 5: the details fold is named for what it holds, before and after Start testing.
+  it('names the details fold for what it holds', async () => {
+    app = await mountReview();
+    await openPull(128);
+    const label = async () => (await waitFor('review.session.more.toggle')).textContent?.trim();
+    expect(await label()).toBe('More: the pull request’s details');
+    await click('review.session.start');
+    await until(() => useSessionStore().session !== null);
+    await settle();
+    expect(await label()).toBe('More: the pull request’s details, mode and browser');
+  });
+
+  // Hunt 6, design call 10: a marked step can go back to not done.
+  it('clears a step’s result from its ··· menu, which offers Clear only once there is a result', async () => {
+    app = await mountReview();
+    await startSession(128);
+    const sessions = useSessionStore();
+    await click('review.step.refunds.more');
+    expect(byTestId('review.step.refunds.clear')).toBeNull();
+    await click('review.step.refunds.blocked');
+    await until(() => sessions.session?.steps[1]?.result === 'blocked');
+    await click('review.step.refunds.more');
+    expect((await waitFor('review.step.refunds.clear')).textContent?.trim()).toBe('Clear the result');
+    await click('review.step.refunds.clear');
+    await until(() => sessions.session?.steps[1]?.result === null);
+    expect(byTestId('review.step.refunds')?.dataset['result']).toBe('none');
+  });
+
   it('saves a note after typing stops', async () => {
     app = await mountReview();
     await startSession(128);
@@ -266,6 +294,15 @@ describe('a session', () => {
     await click('review.target.save');
     expect((await waitFor('review.target.value')).textContent).toBe('https://staging.acme.com/');
     expect(byTestId('review.target.open')).not.toBeNull();
+
+    // Hunt 6, design call 8: a bare host is read as https, as a browser's address bar does.
+    await click('review.target.change');
+    const bare = (await waitFor('review.target.urlInput')) as HTMLInputElement;
+    bare.value = 'staging.acme.example';
+    bare.dispatchEvent(new Event('input'));
+    await settle();
+    await click('review.target.save');
+    expect((await waitFor('review.target.value')).textContent).toBe('https://staging.acme.example');
 
     await click('review.target.change');
     const again = (await waitFor('review.target.urlInput')) as HTMLInputElement;
@@ -373,5 +410,7 @@ describe('the banners', () => {
     const banner = await waitFor('review.banner.invalidChecklist');
     expect(banner.textContent).toContain('release/1.x');
     expect(byTestId('review.checklist.picker')?.textContent).toContain('(built-in)');
+    // Hunt 6, design call 15: the core's plain words, read as text rather than code.
+    expect(byTestId('review.banner.invalidChecklist.problem')?.className).not.toContain('font-mono');
   });
 });

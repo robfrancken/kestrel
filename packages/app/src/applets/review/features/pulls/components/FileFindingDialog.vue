@@ -27,7 +27,9 @@ import { useReviewWindowStore } from '../stores/window';
 
 // File a finding from a step (capture and snapshot design §8.3; WP 14.14b): its title and what happened, and what it
 // bundles: the step's newest screenshot and capture, the site's records of the capture's requests, and the step's
-// database diff while the session tracks database changes. Nothing is posted here.
+// database diff while the session tracks database changes. Nothing is posted here. Hunt 6: the title starts as the
+// first line of the step's note (design call 11), and the list names only what this target can keep (design call 22):
+// site records only for a branch site, and no database line at a URL, where there is never a diff.
 const props = defineProps<{ session: ReviewSession }>();
 const { t } = useI18n();
 const findings = useFindingsStore();
@@ -36,10 +38,17 @@ const windows = useReviewWindowStore();
 
 const title = shallowRef('');
 const description = shallowRef('');
+/** The first line of the step's note with words on it, cut to fit a title. */
+const noteTitle = (stepId: string | undefined): string =>
+  (props.session.steps.find((each) => each.id === stepId)?.note ?? '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => line !== '')
+    ?.slice(0, FINDING_TITLE_MAX) ?? '';
 watch(
   () => findings.filing,
-  () => {
-    title.value = '';
+  (filing) => {
+    title.value = noteTitle(filing?.stepId);
     description.value = '';
   },
 );
@@ -71,6 +80,9 @@ const database = computed(() => {
   const step = tracking.step?.stepId === stepId.value ? tracking.step : null;
   return step === null ? 'notStarted' : step.state;
 });
+const target = computed(() => props.session.target);
+/** The site's records of the capture's requests: only a branch site keeps them (the core's findings service). */
+const siteRecords = computed(() => target.value.kind === 'site' && target.value.siteId !== null);
 const bundles = computed(() => [
   {
     key: 'screenshot',
@@ -83,12 +95,16 @@ const bundles = computed(() => [
   {
     key: 'capture',
     text: t(
-      windows.forStep(stepId.value).length > 0
-        ? 'review.finding.file.capture'
-        : 'review.finding.file.noCapture',
+      windows.forStep(stepId.value).length === 0
+        ? 'review.finding.file.noCapture'
+        : siteRecords.value
+          ? 'review.finding.file.capture'
+          : 'review.finding.file.captureOnly',
     ),
   },
-  { key: 'database', text: t(`review.finding.file.database.${database.value}`) },
+  ...(target.value.kind === 'url'
+    ? []
+    : [{ key: 'database', text: t(`review.finding.file.database.${database.value}`) }]),
 ]);
 
 async function file(): Promise<void> {
