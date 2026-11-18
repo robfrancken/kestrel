@@ -107,6 +107,7 @@
       "newTitle": "Add a database",
       "editTitle": "Edit connection",
       "description": "Fill in what you have, or paste a connection URL into Host.",
+      "descriptionFile": "Choose the file the database is in.",
       "engine": "Database engine",
       "engineUnavailableLabel": "{name}: {reason}.",
       "engineUnavailable": {
@@ -340,6 +341,7 @@
         "sshHop": "SSH hop {n}",
         "tunnel": "Cloud tunnel",
         "tcp": "TCP connection",
+        "file": "Open the file",
         "tls": "TLS",
         "token": "Sign-in token",
         "auth": "Authentication",
