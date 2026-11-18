@@ -1,6 +1,7 @@
+import { brand } from '@suite/brand';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { TestApp } from '#app/shell/__tests__/harness';
+import { CONNECTION_IDS, openConnection, type TestApp } from '#app/shell/__tests__/harness';
 import {
   byTestId,
   key,
@@ -27,7 +28,42 @@ const sectionIds = (): string[] =>
   );
 
 describe('settings view', () => {
-  it('opens from settings.open with every contributed section, sorted by order', async () => {
+  it("names the page on screen in the title bar's breadcrumb (board PatTitleBar)", async () => {
+    app = await mountSettingsApp();
+    await openSettings(app, 'appearance');
+    const crumbs = (): string[] =>
+      [
+        ...(byTestId('shell.titlebar.breadcrumb')?.querySelectorAll(
+          '[data-testid^="shell.titlebar.crumb."]',
+        ) ?? []),
+      ].map((el) => el.textContent?.trim() ?? '');
+    expect(crumbs()).toEqual(['Settings', 'Appearance']);
+    byTestId('settings.sections.general')?.click();
+    await settle();
+    expect(crumbs()).toEqual(['Settings', 'General']);
+  });
+
+  // UI design pass, "Icon tiles: only where they carry meaning": the index keeps its small icons; the page title,
+  // the group headings and the rows have none.
+  it('draws the v2 frame: index icons, the title and line, groups as cards, rows with no tile', async () => {
+    app = await mountSettingsApp();
+    await openSettings(app, 'general');
+    const entry = byTestId('settings.sections.general');
+    expect(entry?.getAttribute('aria-current')).toBe('page');
+    expect(entry?.querySelector('svg')).not.toBeNull();
+    const head = byTestId('settings.page.general');
+    expect(head?.querySelector('[data-slot="icon-tile"], svg')).toBeNull();
+    expect(byTestId('settings.page.description')?.textContent?.trim()).toBe('This computer');
+    const section = byTestId('settings.section.general');
+    const cards = section?.querySelectorAll('[data-slot="card"]') ?? [];
+    expect(cards.length).toBeGreaterThan(0);
+    const row = cards[0]?.querySelector('[data-slot="setting-row"]');
+    expect(row).not.toBeNull();
+    expect(row?.querySelector('[data-slot="icon-tile"]')).toBeNull();
+    expect(section?.querySelector('h3 svg, h4 svg')).toBeNull();
+  });
+
+  it('lists its pages in groups: a page per suite-wide section, one per applet (UI design pass §2)', async () => {
     app = await mountSettingsApp();
     await openSettings(app);
     expect(sectionIds()).toEqual([
@@ -35,64 +71,145 @@ describe('settings view', () => {
       'general',
       'appearance',
       'editor',
-      'grid',
-      'connections',
-      'protection',
-      'history',
       'keymap',
+      'protection',
       'privacy',
+      'database',
     ]);
-    // The first section is shown until another is picked.
+    expect(
+      [...document.querySelectorAll<HTMLElement>('[data-testid^="settings.group."]')].map((el) =>
+        el.textContent?.trim(),
+      ),
+    ).toEqual(['You', 'Safety and privacy', 'Tools']);
+    // Cloud tools (order 41) sits between the connections and the grid.
+    expect(byTestId('settings.sections.database')?.dataset['sections']).toBe(
+      'connections cloudTools grid history',
+    );
+    // The first page is shown until another is picked.
     expect(byTestId('settings.section.fixture.settings')).not.toBeNull();
   });
 
-  it('opens with Mod+, and closes with Escape', async () => {
+  it('opens with Mod+, as a page in the main area, and Escape goes back (UI design pass §2)', async () => {
     app = await mountSettingsApp();
     key(',', { code: 'Comma', ctrlKey: true });
     await waitFor('settings.view');
     expect(app.shell.keymap.value.chordFor('settings.open')).toMatchObject({ ctrl: true, key: ',' });
+    expect(app.shell.workspace.page?.id).toBe('settings');
+    expect(byTestId('shell.page')?.contains(byTestId('settings.view'))).toBe(true);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
     byTestId('settings.search')?.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
     );
     await settle(50);
     expect(byTestId('settings.view')).toBeNull();
+    expect(app.shell.workspace.page).toBeNull();
     expect(app.shell.context.view.focus).toBe('other');
   });
 
-  it('opens at the section it is given, and switches section from the list', async () => {
+  // UI hunt 3 (#12): opened with Mod+, the page puts the focus in its search, and Escape gives the focus back to the
+  // element it had in the applet behind it.
+  it('focuses its search when opened with Mod+, and gives the focus back on Escape', async () => {
     app = await mountSettingsApp();
-    await openSettings(app, 'editor');
-    expect(byTestId('settings.section.editor')).not.toBeNull();
-    byTestId('settings.sections.grid')?.click();
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    app.shell.workspace.home = false;
+    const id = app.shell.tabs.open({
+      type: 'fixture.note',
+      title: 'n',
+      connectionId: CONNECTION_IDS.localSqlite,
+      pinned: false,
+      payload: { text: 'n' },
+    });
     await settle();
-    expect(byTestId('settings.section.grid')).not.toBeNull();
-    expect(byTestId('settings.sections.grid')?.getAttribute('aria-current')).toBe('page');
+    const tab = byTestId(`shell.tab.${id}`);
+    tab?.focus();
+    expect(document.activeElement).toBe(tab);
+
+    key(',', { code: 'Comma', ctrlKey: true });
+    await waitFor('settings.view');
+    await settle();
+    expect(document.activeElement).toBe(byTestId('settings.search'));
+
+    key('Escape', { code: 'Escape' });
+    await settle(50);
+    expect(app.shell.workspace.page).toBeNull();
+    expect(document.activeElement).toBe(tab);
   });
 
-  it('draws the selected section with the accent fill, ring and text; the others plain', async () => {
+  it('opens at the page it is given, and switches page from the index', async () => {
     app = await mountSettingsApp();
     await openSettings(app, 'editor');
-    const selected = byTestId('settings.sections.editor');
-    const other = byTestId('settings.sections.grid');
-    expect(selected?.className).toContain('aria-[current=page]:bg-accent-soft');
-    expect(selected?.className).toContain('aria-[current=page]:shadow-[inset_0_0_0_1px_var(--accent-ring)]');
-    expect(selected?.className).toContain('aria-[current=page]:text-text');
-    expect(selected?.getAttribute('aria-current')).toBe('page');
-    expect(other?.getAttribute('aria-current')).toBeNull();
-    expect(other?.className).toContain('text-text-2');
-    expect(other?.className).not.toMatch(/(^|\s)bg-accent-soft/);
+    expect(byTestId('settings.page.title')?.textContent?.trim()).toBe('Code editor');
+    expect(byTestId('settings.section.editor')).not.toBeNull();
+    byTestId('settings.sections.database')?.click();
+    await settle();
+    for (const id of ['connections', 'grid', 'history'])
+      expect(byTestId(`settings.section.${id}`)).not.toBeNull();
+    expect(byTestId('settings.section.editor')).toBeNull();
+    expect(byTestId('settings.sections.database')?.getAttribute('aria-current')).toBe('page');
+    expect(byTestId('settings.sections.editor')?.getAttribute('aria-current')).toBeNull();
   });
 
-  it('filters settings by label and by key across sections', async () => {
+  it("opens at a section of an applet's page: the page, with that section highlighted", async () => {
+    app = await mountSettingsApp();
+    await openSettings(app, 'grid');
+    expect(byTestId('settings.sections.database')?.getAttribute('aria-current')).toBe('page');
+    expect(byTestId('settings.section.grid')?.dataset['highlighted']).toBe('true');
+    expect(byTestId('settings.section.connections')?.dataset['highlighted']).toBeUndefined();
+    expect(byTestId('settings.page.anchors')?.textContent).toContain('On this page:');
+    expect(byTestId('settings.anchor.history')?.getAttribute('href')).toBe('#settings-section-history');
+  });
+
+  it('folds the rarely changed settings under a "More" line that names them', async () => {
+    app = await mountSettingsApp();
+    await app.shell.commands.execute('settings.open', { section: 'grid' });
+    await waitFor('settings.section.grid');
+    const toggle = byTestId('settings.section.grid.more.toggle');
+    expect(toggle?.textContent).toContain('More: ');
+    expect(toggle?.textContent).toContain('NULL text');
+    expect(byTestId('settings.setting.grid.pageSize')).not.toBeNull();
+    expect(byTestId('settings.setting.grid.nullText')).toBeNull();
+    toggle?.click();
+    await settle();
+    expect(byTestId('settings.setting.grid.nullText')).not.toBeNull();
+  });
+
+  it("groups a page's settings under small headings, which a search leaves out (UI-13, board SetGeneral)", async () => {
+    app = await mountSettingsApp();
+    await openSettings(app, 'general');
+    const headings = (): string[] =>
+      [...document.querySelectorAll<HTMLElement>('[data-testid^="settings.section.general.heading."]')].map(
+        (el) => el.textContent?.trim() ?? '',
+      );
+    expect(headings()).toEqual([
+      'Language',
+      `When ${brand.name} opens`,
+      'Updates',
+      'Your code editor',
+      'Notifications',
+    ]);
+    // Each heading sits right above the first row of its group.
+    const heading = byTestId('settings.section.general.heading.updates.autoCheck');
+    expect(heading?.nextElementSibling?.getAttribute('data-testid')).toBe(
+      'settings.setting.updates.autoCheck',
+    );
+
+    await typeInto(byTestId('settings.search'), 'updates', false);
+    expect(byTestId('settings.setting.updates.autoCheck')).not.toBeNull();
+    expect(headings()).toEqual([]);
+  });
+
+  it('filters settings by label and by key across pages, folded ones included', async () => {
     app = await mountSettingsApp();
     await openSettings(app);
     await typeInto(byTestId('settings.search'), 'tab size', false);
     expect(byTestId('settings.setting.editor.tabSize')).not.toBeNull();
     expect(byTestId('settings.setting.appearance.theme')).toBeNull();
-    expect(sectionIds()).toEqual(['editor']);
+    expect(byTestId('settings.section.editor.more')).toBeNull();
+    expect(sectionIds().filter((id) => byTestId(`settings.sections.${id}`)?.ariaCurrent)).toEqual([]);
 
     await typeInto(byTestId('settings.search'), 'grid.nullText', false);
     expect(byTestId('settings.setting.grid.nullText')).not.toBeNull();
+    expect(byTestId('settings.section.grid')?.textContent).toContain('› Data grid');
     expect(byTestId('settings.setting.editor.tabSize')).toBeNull();
 
     await typeInto(byTestId('settings.search'), 'zzz-nothing', false);

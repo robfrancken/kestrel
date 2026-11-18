@@ -18,21 +18,22 @@ import {
 // database/navigation.md, database/safety.md, database/index.md and getting-started.md).
 
 // Dialog scenes keep only the dialog and a margin of the dimmed window around it, to keep the files small. The
-// connection form is 90% of the window's height, centred.
-const FORM = { x: 288, y: 24, width: 704, height: 752 };
+// connection form is a page since UI-4a, so its scenes show the whole window.
 
-/** Scrolls the connection form so the element is at the top of the dialog. */
+/** Scrolls the connection form's page so the element is at the top. */
 async function scrollToTop(page: Page, testId: string): Promise<void> {
   await page.getByTestId(testId).evaluate((el) => el.scrollIntoView({ block: 'start' }));
 }
 
 async function newConnectionForm(page: Page): Promise<void> {
-  await page.getByTestId('connections.recent').waitFor();
+  await page.getByTestId('connections.tree').waitFor();
   await page.getByTestId('connections.welcome.new').click();
   await page.getByTestId('connections.form.body').waitFor();
   await typeInto(page, 'connections.form.name', 'shop-eu');
+  // The colour, TLS and startup fold under "More".
+  await press(page, 'connections.form.more.toggle');
   await press(page, 'connections.form.color.#7c3aed');
-  await page.getByTestId('connections.form.environment').selectOption('production');
+  await page.getByTestId('connections.form.environment.production').click();
   await typeInto(page, 'connections.form.field.host', 'db-eu-private.internal');
   await typeInto(page, 'connections.form.field.database', 'shop');
   await typeInto(page, 'connections.form.field.user', 'shop_rw');
@@ -101,7 +102,7 @@ async function ordersMenu(page: Page): Promise<void> {
 
 export const SCENES: Scene[] = [
   {
-    // The start page with a Project active (This project), and a second recent connection.
+    // The list of databases with a Project active: shop's databases first, one opened just now.
     name: 'database-start',
     scenario: 'projects',
     settings: { 'labs.projects': true },
@@ -110,15 +111,17 @@ export const SCENES: Scene[] = [
       await page.getByTestId(`connections.tree.name.${LOCAL_SQLITE}`).click();
       await page.getByTestId('explorer.header.name').waitFor();
       await runCommand(page, 'close connection');
-      await page.getByTestId(`connections.recent.card.${LOCAL_SQLITE}`).waitFor();
+      await page.getByTestId('connections.welcome').waitFor();
       await chooseShop(page);
-      await page.getByTestId('connections.project.title').waitFor();
+      // A Project is a workspace (UI-19): the page lists shop's databases.
+      await page.getByTestId(`connections.tree.row.${LOCAL_SQLITE}`).waitFor();
       await blur(page);
       await page.mouse.move(640, 790);
     },
   },
   {
     name: 'database-first-run',
+    lightOnly: true,
     scenario: 'empty',
     async run(page) {
       await page.getByTestId('connections.firstRun.title').waitFor();
@@ -126,7 +129,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'connection-form',
-    clip: FORM,
+    lightOnly: true,
     async run(page) {
       await newConnectionForm(page);
       await blur(page);
@@ -134,7 +137,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'connection-tls',
-    clip: FORM,
+    lightOnly: true,
     async run(page) {
       await newConnectionForm(page);
       await page.getByTestId('connections.form.tls.mode').selectOption('verify-full');
@@ -145,7 +148,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'connection-ssh',
-    clip: FORM,
+    lightOnly: true,
     async run(page) {
       await newConnectionForm(page);
       await addSsh(page);
@@ -155,7 +158,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'connection-startup',
-    clip: FORM,
+    lightOnly: true,
     async run(page) {
       await newConnectionForm(page);
       await addStartup(page);
@@ -165,7 +168,6 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'test-connection',
-    clip: FORM,
     async run(page) {
       await newConnectionForm(page);
       await addSsh(page);
@@ -190,6 +192,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'ssh-host-key',
+    lightOnly: true,
     clip: { x: 368, y: 248, width: 544, height: 304 },
     async run(page) {
       await showOpenAnything(page);
@@ -200,6 +203,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'known-hosts',
+    lightOnly: true,
     clip: { x: 240, y: 260, width: 800, height: 280 },
     async run(page) {
       await runCommand(page, 'manage known SSH hosts');
@@ -211,16 +215,16 @@ export const SCENES: Scene[] = [
     name: 'explorer',
     async run(page) {
       await openProdEu(page);
-      await page.getByTestId('explorer.tree').waitFor();
-      // Fold the tables, so the tree shows the other kinds of object too.
-      await page.getByTestId('explorer.node.group.public.table').click();
+      // The tables open; the other kinds of object sit in one line under them, past the window's bottom here.
+      await page.getByTestId('explorer.node.table.public.addresses').waitFor();
       await blur(page);
       await page.mouse.move(800, 600);
     },
   },
-  { name: 'explorer-menu', liveClock: true, run: ordersMenu },
+  { name: 'explorer-menu', liveClock: true, lightOnly: true, run: ordersMenu },
   {
     name: 'show-ddl',
+    lightOnly: true,
     liveClock: true,
     async run(page) {
       await ordersMenu(page);
@@ -236,6 +240,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'open-anything',
+    lightOnly: true,
     async run(page) {
       await openProdEu(page);
       await showOpenAnything(page);
@@ -253,6 +258,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'safety-confirm',
+    lightOnly: true,
     async run(page) {
       await openProdEu(page);
       showConfirmation(page);

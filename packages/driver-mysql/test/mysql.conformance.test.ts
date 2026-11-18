@@ -20,6 +20,7 @@ for (const server of SERVERS) {
     },
     databaseName: testDatabaseName(`conformance_${server.label}`),
     introspectionStatements: true,
+    bulkTables: true,
     socketFactory: true,
     splitStatements: (sql) => splitStatements(sql, server.flavor).map((s) => s.text),
     notice: {

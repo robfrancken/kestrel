@@ -29,6 +29,19 @@ const metaEntries = (setup: Awaited<ReturnType<typeof seeded>>) =>
   setup.consoleEntries({ sessionKey: 'meta', origin: 'app' });
 
 describe('schema service: introspection', () => {
+  it('never lists {brand}’s own databases: a snapshot’s, a restore’s or a masked clone’s copy', async () => {
+    const setup = await seeded();
+    await setup.behindTheBack(
+      ...[
+        'shop',
+        'shop__snap_1a2b3c4d5e6f',
+        'shop__restore_1a2b3c4d5e6f',
+        'shop__masking_1a2b3c4d5e6f',
+      ].flatMap((name) => ddl({ kind: 'createDatabase', name, options: {} })),
+    );
+    expect(await setup.internals.schema.databases('conn-1')).toEqual(['postgres', 'shop']);
+  });
+
   it('returns databases, schemas and objects through the meta session, recording each as console.entry', async () => {
     const setup = await seeded();
     const { schema } = setup.internals;
@@ -239,5 +252,102 @@ describe('schema service: caches', () => {
     expect((await schema.table(people)).columns).toHaveLength(3);
     expect((await schema.table(people, { fresh: true })).columns).toHaveLength(2);
     expect((await schema.table(people)).columns).toHaveLength(2);
+  });
+});
+
+describe('schema service: schema.tables (WP 5.8)', () => {
+  const people = (connectionId = 'conn-1'): ObjectRef => ({
+    connectionId,
+    database: 'postgres',
+    schema: 'public',
+    name: 'people',
+    kind: 'table',
+  });
+
+  async function three(options: Parameters<typeof setupData>[0] = {}) {
+    const setup = await setupData(options);
+    await setup.behindTheBack(
+      ...ddl({ kind: 'createTable', table: peopleTable() }),
+      ...ddl({ kind: 'createTable', table: tableDef('orders', [column('id', 'integer')]) }),
+      ...ddl({ kind: 'createTable', table: tableDef('notes', [column('body')]) }),
+      ...ddl({ kind: 'createSchema', database: null, name: 'audit' }),
+      ...ddl({ kind: 'createTable', table: tableDef('log', [column('line')], { schema: 'audit' }) }),
+      fakeSql.createView({ schema: 'public', name: 'v_people' }, { schema: 'public', name: 'people' }),
+    );
+    const tables = (signal = new AbortController().signal) =>
+      setup.internals.schema.tables('conn-1', null, 'public', signal);
+    const tableCalls = () =>
+      setup
+        .consoleEntries({ origin: 'app' })
+        .map((e) => e.sql)
+        .join('\n')
+        .split(`fake_introspect('table')`).length - 1;
+    return { setup, tables, tableCalls };
+  }
+
+  it("returns the scope's tables in schema.objects order, as schema.table describes each, and no views", async () => {
+    const { setup, tables } = await three();
+    const { items, truncated } = await tables();
+    expect(truncated).toBe(false);
+    const objects = await setup.internals.schema.objects('conn-1', null, 'public', ['table']);
+    expect(items.map((t) => t.ref.name)).toEqual(objects.map((o) => o.ref.name));
+    expect(items.map((t) => t.ref.name)).not.toContain('v_people');
+    for (const item of items) expect(item).toEqual(await setup.internals.schema.table(item.ref));
+    expect(items.every((t) => t.ref.connectionId === 'conn-1')).toBe(true);
+  });
+
+  it('fills the per-table cache, so schema.table and a second schema.tables read nothing', async () => {
+    const { setup, tables } = await three();
+    await tables();
+    const before = metaEntries(setup).length;
+    await setup.internals.schema.table(people());
+    await tables();
+    expect(metaEntries(setup).length).toBe(before);
+  });
+
+  it('reads only the tables not in the cache yet', async () => {
+    const { setup, tables, tableCalls } = await three({ fake: { bulkTables: false } });
+    await setup.internals.schema.table(people());
+    const before = tableCalls();
+    await tables();
+    expect(tableCalls() - before).toBe(2);
+  });
+
+  it('returns a table read fresh after a change, without a refresh', async () => {
+    const { setup, tables } = await three();
+    await tables();
+    await setup.behindTheBack(
+      ...ddl({ kind: 'alterTable', ref: people(), changes: [{ kind: 'dropColumn', name: 'email' }] }),
+    );
+    await setup.internals.schema.table(people(), { fresh: true });
+    const { items } = await tables();
+    expect(items.find((t) => t.ref.name === 'people')?.columns.map((c) => c.name)).toEqual(['id', 'name']);
+  });
+
+  it('reads again after a refresh', async () => {
+    const { setup, tables } = await three();
+    await tables();
+    setup.internals.schema.refresh('conn-1', { schema: 'public' });
+    const before = metaEntries(setup).length;
+    await tables();
+    expect(metaEntries(setup).length).toBeGreaterThan(before);
+  });
+
+  it('rejects CANCELLED once aborted, and keeps nothing it hadn’t read, so the next call reads it', async () => {
+    const { tables, tableCalls } = await three({ fake: { bulkTables: false } });
+    const controller = new AbortController();
+    const reading = tables(controller.signal);
+    controller.abort();
+    await expect(reading).rejects.toMatchObject({ code: 'CANCELLED' });
+    const before = tableCalls();
+    expect((await tables()).items).toHaveLength(3);
+    expect(tableCalls()).toBeGreaterThan(before);
+  });
+
+  it('rejects NOT_FOUND when the connection is not open', async () => {
+    const { setup } = await three();
+    await expect(
+      setup.internals.schema.tables('nope', null, null, new AbortController().signal),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });

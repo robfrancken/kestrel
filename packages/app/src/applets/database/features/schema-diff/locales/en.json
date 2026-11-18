@@ -1,0 +1,184 @@
+{
+  "schemaDiff": {
+    "category": "Schema diff",
+    "command": {
+      "open": "New schema comparison…",
+      "compare": "Compare in this tab",
+      "swap": "Swap source and target",
+      "apply": "Apply schema diff…",
+      "copyScript": "Copy schema diff script",
+      "saveScript": "Save schema diff script as file…",
+      "openScriptInQuery": "Open schema diff script in a query tab",
+      "compareEnvironments": "Compare environments’ schemas"
+    },
+    "menu": {
+      "compareWith": "Compare with…",
+      "compareSchemas": "Compare schemas…"
+    },
+    "handoff": {
+      "describe": "a schema comparison of {source} and {target}"
+    },
+    "tab": {
+      "title": "Schema diff",
+      "label": "Schema diff"
+    },
+    "toolbar": {
+      "label": "Schema diff",
+      "compare": "Compare",
+      "swapHelp": "The target is the database the changes run on.",
+      "options": "Options"
+    },
+    "picker": {
+      "source": "Source",
+      "target": "Target",
+      "connection": "{side} connection",
+      "database": "{side} database",
+      "schema": "{side} schema",
+      "default": "Default",
+      "fixed": "The target is this tab’s connection: use Swap source and target to compare the other way"
+    },
+    "options": {
+      "title": "Compare options",
+      "ignoreWhitespace": "Ignore whitespace in definitions",
+      "ignoreColumnOrder": "Ignore column order",
+      "ignoreComments": "Ignore comments",
+      "ignoreOwner": "Ignore owners",
+      "ignoreTablespace": "Ignore tablespaces",
+      "kinds": "Objects to compare",
+      "grants": "Grants are not compared yet."
+    },
+    "kind": {
+      "table": "Tables",
+      "column": "Columns",
+      "index": "Indexes",
+      "constraint": "Constraints",
+      "foreignKey": "Foreign keys",
+      "view": "Views",
+      "routine": "Routines",
+      "trigger": "Triggers",
+      "sequence": "Sequences",
+      "enum": "Enums"
+    },
+    "destructive": "Destructive",
+    "empty": "Pick a source and a target, then compare.",
+    "comparing": "Comparing…",
+    "summary": "No differences · compared {time} | 1 difference · {destructive} destructive · compared {time} | {count} differences · {destructive} destructive · compared {time}",
+    "engines": "{source} and {target} are compared in their shared form.",
+    "compareFailed": "Couldn’t compare the schemas",
+    "tree": {
+      "label": "Differences",
+      "filter": "Filter differences",
+      "selectAll": "Select all",
+      "selectNone": "Select none",
+      "noMatch": "No difference matches the filter.",
+      "clearFilter": "Clear filter",
+      "same": "The source and the target have the same schema: there is nothing to apply."
+    },
+    "ddl": {
+      "label": "Definitions",
+      "source": "Source: {scope}",
+      "target": "Target: {scope}",
+      "pick": "Pick a difference to see its definition on each side.",
+      "unchanged": "$ unchanged lines"
+    },
+    "script": {
+      "label": "Script",
+      "format": "Script format",
+      "sql": "SQL",
+      "laravel": "Laravel migration",
+      "empty": "Check differences to see the script that applies them.",
+      "scripting": "Writing the script…",
+      "warnings": "Warnings",
+      "copy": "Copy",
+      "copied": "Script copied",
+      "save": "Save as file…",
+      "openInQuery": "Open the script",
+      "apply": "Run changes on {target}…",
+      "applyHelp": "Runs the SQL for the checked differences. Laravel mode only changes what you copy.",
+      "failed": "Couldn’t write the script",
+      "nothingChecked": "Check at least one difference first",
+      "noStatements": "The checked differences need no statements",
+      "writing": "Wait for the script to be written",
+      "sqlOnly": "Switch the script format to SQL first",
+      "where": "The script opens in a query tab on {target}, where its safe mode asks before anything runs."
+    },
+    "save": {
+      "title": "Save the script",
+      "label": "File path",
+      "confirm": "Save",
+      "filterSql": "SQL files",
+      "filterPhp": "PHP files",
+      "filterAll": "All files",
+      "replaceTitle": "Replace {name}?",
+      "replaceMessage": "A file named {name} is there already. Replacing it overwrites its contents.",
+      "replace": "Replace",
+      "saved": "Saved the script to {path}",
+      "failed": "Couldn’t save the script"
+    },
+    "review": {
+      "title": "Apply the schema diff",
+      "description": "These statements change {target}, in this order.",
+      "statements": "Statements",
+      "destructive": "Destructive changes",
+      "nonTransactional": "{target} can’t run these changes in one transaction: each one stays applied even if a later one fails.",
+      "cancel": "Cancel",
+      "confirm": "Run on {target}",
+      "applying": "Wait for the changes to finish running"
+    },
+    "applied": "Applied {count} statement | Applied {count} statements",
+    "banner": {
+      "targetChanged": "The target has changed since the schemas were compared.",
+      "diffExpired": "This comparison has expired.",
+      "compare": "Compare again"
+    },
+    "applyFailed": {
+      "title": "The schema diff wasn’t applied",
+      "partial": "{executed} of {total} statements ran before an error."
+    },
+    "words": {
+      "added": "New {kind}: {name}",
+      "changed": "Changed {kind}: {name}",
+      "removed": "Dropped {kind}: {name}"
+    },
+    "kindWord": {
+      "table": "table",
+      "column": "column",
+      "index": "index",
+      "constraint": "constraint",
+      "foreignKey": "foreign key",
+      "view": "view",
+      "routine": "routine",
+      "trigger": "trigger",
+      "sequence": "sequence",
+      "enum": "enum"
+    },
+    "header": {
+      "title": "{source} compared with {target}",
+      "menu": "More for the comparison",
+      "notYet": "Not compared yet. Pick what to compare, then Compare.",
+      "comparing": "Comparing…",
+      "none": "No differences: {target} matches {source}.",
+      "count": "1 difference | {count} differences",
+      "destructive": "{count} would drop or narrow something on {target}",
+      "swap": "Swap sides",
+      "compareAgain": "Compare again"
+    },
+    "stat": {
+      "added": "New",
+      "changed": "Changed",
+      "removed": "Removed"
+    },
+    "view": {
+      "label": "Changes or details",
+      "changes": "Changes",
+      "details": "Details"
+    },
+    "changes": {
+      "title": "What changes on {target}",
+      "added": "new",
+      "changed": "changed",
+      "removed": "removed",
+      "sql": "SQL"
+    }
+  }
+}

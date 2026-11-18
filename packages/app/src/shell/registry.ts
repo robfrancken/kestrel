@@ -7,17 +7,20 @@ import type {
   CommandDefinition,
   FeatureDefinition,
   MenuContribution,
+  PageDefinition,
   PanelDefinition,
+  ResultViewDefinition,
   SettingsSectionDefinition,
   StatusBarItemDefinition,
+  SidebarItemDefinition,
   TabTypeDefinition,
-  TitleBarItemDefinition,
 } from './types';
+import { isResultViewId } from './types';
 
 // The applet and feature registry (WP 0.4 item 3, spec 01 §3.2–3.3). Applets are discovered from
 // `applets/*/applet.ts`; features from `applets/<applet>/features/*/feature.ts` (they belong to that applet) and
-// `features/*/feature.ts` (suite-wide). A duplicate applet, feature, command, tab type, panel, status bar item or
-// settings section throws at startup.
+// `features/*/feature.ts` (suite-wide). A duplicate applet, feature, command, tab type, panel, result view, status bar
+// item, sidebar item, page or settings section throws at startup.
 
 /** A feature and the applet whose folder holds it (null: suite-wide). */
 export interface FeatureEntry {
@@ -34,20 +37,25 @@ export interface Registry {
   tabTypes: ReadonlyMap<string, TabTypeDefinition<unknown>>;
   /** Sorted by `order`, then id. */
   panels: readonly PanelDefinition[];
+  /** Sorted by `order`, then id (WP 5.15). */
+  resultViews: readonly ResultViewDefinition[];
   statusBarItems: readonly StatusBarItemDefinition[];
   /** Sorted by `order`, then id. */
-  titleBarItems: readonly TitleBarItemDefinition[];
+  sidebarItems: readonly SidebarItemDefinition[];
+  /** By id. */
+  pages: ReadonlyMap<string, PageDefinition>;
   /** Suite-wide dialogs' hosts, in registration order. */
   overlays: readonly AsyncComponentLoader[];
   settingsSections: readonly SettingsSectionDefinition[];
   menus: readonly MenuContribution[];
-  /** The applet that owns each feature, command, tab type, panel and status bar item (null: suite-wide). */
+  /** The applet that owns each feature, command, tab type, panel, status bar item and settings section (null: none). */
   appletOf: {
     feature: ReadonlyMap<string, string | null>;
     command: ReadonlyMap<string, string | null>;
     tabType: ReadonlyMap<string, string | null>;
     panel: ReadonlyMap<string, string | null>;
     statusBarItem: ReadonlyMap<string, string | null>;
+    settingsSection: ReadonlyMap<string, string | null>;
   };
   /** Welcome views by applet id (null: a suite-wide feature's). */
   welcomeViews: ReadonlyMap<string | null, AsyncComponentLoader>;
@@ -85,8 +93,10 @@ export function buildRegistry(
   const commands = new Map<string, CommandDefinition<unknown>>();
   const tabTypes = new Map<string, TabTypeDefinition<unknown>>();
   const panels: PanelDefinition[] = [];
+  const resultViews: ResultViewDefinition[] = [];
   const statusBarItems: StatusBarItemDefinition[] = [];
-  const titleBarItems: TitleBarItemDefinition[] = [];
+  const sidebarItems: SidebarItemDefinition[] = [];
+  const pages = new Map<string, PageDefinition>();
   const overlays: AsyncComponentLoader[] = [];
   const settingsSections: SettingsSectionDefinition[] = [];
   const menus: MenuContribution[] = [];
@@ -96,6 +106,7 @@ export function buildRegistry(
     tabType: new Map<string, string | null>(),
     panel: new Map<string, string | null>(),
     statusBarItem: new Map<string, string | null>(),
+    settingsSection: new Map<string, string | null>(),
   };
   const welcomeViews = new Map<string | null, AsyncComponentLoader>();
   const entries = features.map(entryOf);
@@ -122,19 +133,39 @@ export function buildRegistry(
       panels.push(panel);
       appletOf.panel.set(panel.id, applet);
     }
+    for (const view of feature.resultViews ?? []) {
+      if (!isResultViewId(view.id))
+        throw suiteError(
+          'INTERNAL',
+          `Feature "${feature.id}" has a result view id "${view.id}" that isn't valid`,
+        );
+      claim('result view', view.id, feature.id);
+      resultViews.push(view);
+    }
     for (const item of feature.statusBarItems ?? []) {
       claim('status bar item', item.id, feature.id);
       statusBarItems.push(item);
       appletOf.statusBarItem.set(item.id, applet);
     }
-    for (const item of feature.titleBarItems ?? []) {
-      claim('title bar item', item.id, feature.id);
-      titleBarItems.push(item);
+    for (const item of feature.sidebarItems ?? []) {
+      claim('sidebar item', item.id, feature.id);
+      sidebarItems.push(item);
+    }
+    for (const page of feature.pages ?? []) {
+      claim('page', page.id, feature.id);
+      pages.set(page.id, page);
     }
     overlays.push(...(feature.overlays ?? []));
     for (const section of feature.settingsSections ?? []) {
       claim('settings section', section.id, feature.id);
+      const owner = section.applet ?? applet;
+      if (owner === null && section.group === undefined)
+        throw suiteError(
+          'INTERNAL',
+          `Settings section "${section.id}" of "${feature.id}" needs a group or an applet`,
+        );
       settingsSections.push(section);
+      appletOf.settingsSection.set(section.id, owner);
     }
     menus.push(...(feature.menus ?? []));
     if (feature.welcomeView) {
@@ -152,8 +183,10 @@ export function buildRegistry(
     commands,
     tabTypes,
     panels: panels.sort(byOrder),
+    resultViews: resultViews.sort(byOrder),
     statusBarItems: statusBarItems.sort(byOrder),
-    titleBarItems: titleBarItems.sort(byOrder),
+    sidebarItems: sidebarItems.sort(byOrder),
+    pages,
     overlays,
     settingsSections: settingsSections.sort(byOrder),
     menus,

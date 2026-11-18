@@ -31,17 +31,19 @@ export type MenuId =
  * ROB-121: what an open dialog's pick is for. `import`: a file of connections the core parses (connections.importFile,
  * .external.read); the renderer never sees its bytes, and it lasts an hour. `database`: a SQLite file to open, create,
  * back up and restore over. `key`: a TLS or SSH key to sign in with. Main words a `database` or `key` dialog itself,
- * and those grants last while a saved connection or server holds the path.
+ * and those grants last while a saved connection or server holds the path. `plugin` (WP 5.2): a `.suitedriver` file to
+ * install (plugins.installFile), for an hour, like `import`.
  */
-export type OpenFileGrant = 'import' | 'database' | 'key';
+export type OpenFileGrant = 'import' | 'database' | 'key' | 'plugin';
 /** ROB-121: a save dialog's pick is a new SQLite file to create (as OpenFileGrant's `database`). */
 export type SaveFileGrant = 'database';
 /**
  * ROB-121: a directory dialog's pick is a folder for a Project or a code run: the core reads it, writes its project
  * file there and runs code in it. Main words the dialog itself; the grant lasts while a Project or a window's code tab
- * holds the folder.
+ * holds the folder. `sync` (WP 5.20): a sync target, a folder or a git work tree the core reads and writes while sync
+ * is set to it.
  */
-export type OpenDirectoryGrant = 'project';
+export type OpenDirectoryGrant = 'project' | 'sync';
 
 export interface PreloadApi {
   platform: 'darwin' | 'win32' | 'linux';
@@ -89,7 +91,16 @@ export interface PreloadApi {
   };
 }
 
-export type OpenRequest = { kind: 'url'; url: string } | { kind: 'file'; path: string };
+/**
+ * Where a link came from (UI clarity audit 2, item 28). Only the main process sets it: a link from outside the app
+ * (argv, `open-url`, a second instance) is `external` whatever it says about itself, and a click on one of the app's
+ * own OS notifications is `notification`. The link's confirmation sheet makes the same checks either way; only its
+ * wording changes. A request without one is external.
+ */
+export type OpenRequestSource = 'external' | 'notification';
+
+export type OpenRequest =
+  { kind: 'url'; url: string; source?: OpenRequestSource } | { kind: 'file'; path: string };
 
 export interface MenuModel {
   menus: { id: MenuId; label: string; items: MenuModelItem[] }[];
@@ -132,8 +143,10 @@ export const MenuIdSchema = z.enum([
   'welcomeActions',
 ]);
 
+export const OpenRequestSourceSchema = z.enum(['external', 'notification']);
+
 export const OpenRequestSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('url'), url: z.string() }),
+  z.object({ kind: z.literal('url'), url: z.string(), source: OpenRequestSourceSchema.optional() }),
   z.object({ kind: z.literal('file'), path: z.string() }),
 ]);
 

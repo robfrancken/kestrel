@@ -5,6 +5,8 @@ import { availableLevels, defaultLevel, effectiveLevel } from '../composables/le
 import { useTargetsStore } from '../stores/targets';
 import {
   byTestId,
+  chooseLevel,
+  chooseTarget,
   click,
   levelOffered,
   mountCode,
@@ -15,10 +17,10 @@ import {
   settle,
   showCode,
   shownLevel,
+  type TestApp,
   until,
   waitFor,
   watchParams,
-  type TestApp,
 } from './helpers';
 
 // Code C8a task 4, Review Focus 2: the level control's defaults follow the environment's effective policy (production
@@ -31,12 +33,6 @@ afterEach(() => {
   app = null;
   vi.restoreAllMocks();
 });
-
-async function choose(item: string): Promise<void> {
-  await openMenu('code.target.trigger');
-  await click(item);
-  await settle(20);
-}
 
 describe('the default level', () => {
   const laravel = { readOnlyByDefault: true, inProject: true, laravel: true };
@@ -63,33 +59,38 @@ describe('the default level', () => {
 });
 
 describe('the level control', () => {
-  it('starts Read-only on production and at Write on local and staging, and resets when the chip moves', async () => {
+  it('starts Read-only on production and at Write on local and staging, and resets when the target moves', async () => {
     app = await mountCode();
     await openScratchpad(app, 'users');
     await waitFor('code.level.group');
     await until(() => shownLevel() === 'write');
-    await choose('code.target.environment.production');
+    // UI clarity audit item 58: Run is named for the level.
+    const runLabel = (): string => byTestId('code.toolbar.run')?.getAttribute('aria-label') ?? '';
+    expect(runLabel()).toBe('Run and commit');
+    await chooseTarget('code.target.environment.production');
     await until(() => shownLevel() === 'readOnly');
+    expect(runLabel()).toBe('Run read-only');
     // Chosen by hand, it holds for production only.
-    await click('code.level.write');
+    await chooseLevel('write');
     await until(() => shownLevel() === 'write');
-    await choose('code.target.environment.staging');
+    await chooseTarget('code.target.environment.staging');
     await until(() => shownLevel() === 'write');
-    await click('code.level.dryRun');
+    await chooseLevel('dryRun');
     await until(() => shownLevel() === 'dryRun');
+    expect(runLabel()).toBe('Dry run');
     // Never carried to another environment: production starts Read-only again.
-    await choose('code.target.environment.production');
+    await chooseTarget('code.target.environment.production');
     await until(() => shownLevel() === 'readOnly');
-    await choose('code.target.environment.staging');
+    await chooseTarget('code.target.environment.staging');
     await until(() => shownLevel() === 'write');
   });
 
-  it('keeps the level when its pressed item is pressed again', async () => {
+  it('keeps the level when it is chosen again', async () => {
     app = await mountCode();
     await openScratchpad(app, 'orders');
-    await choose('code.target.environment.production');
+    await chooseTarget('code.target.environment.production');
     await until(() => shownLevel() === 'readOnly');
-    await click('code.level.readOnly');
+    await chooseLevel('readOnly');
     await settle(20);
     expect(shownLevel()).toBe('readOnly');
   });
@@ -100,11 +101,11 @@ describe('the level control', () => {
     ladder.staging.readOnlyByDefault = true;
     app = await mountCode({ settings: { 'safety.ladder': ladder } });
     await openScratchpad(app, 'orders');
-    await choose('code.target.environment.production');
+    await chooseTarget('code.target.environment.production');
     await until(() => shownLevel() === 'write');
     await settle(50);
     expect(shownLevel()).toBe('write');
-    await choose('code.target.environment.staging');
+    await chooseTarget('code.target.environment.staging');
     await until(() => shownLevel() === 'readOnly');
   });
 
@@ -112,7 +113,7 @@ describe('the level control', () => {
     app = await mountCode();
     const sent = watchParams(app, 'code.run');
     await openScratchpad(app, 'orders');
-    await choose('code.target.environment.production');
+    await chooseTarget('code.target.environment.production');
     await until(() => shownLevel() === 'readOnly');
     const ladder = structuredClone(DEFAULT_SAFETY_LADDER);
     ladder.production.readOnlyByDefault = false;
@@ -129,7 +130,7 @@ describe('the level control', () => {
     vi.spyOn(useTargetsStore(), 'policy').mockRejectedValue(new Error('the core went away'));
     const sent = watchParams(app, 'code.run');
     await openScratchpad(app, 'orders');
-    await choose('code.target.environment.staging');
+    await chooseTarget('code.target.environment.staging');
     await until(() => shownLevel() === 'readOnly');
     await click('code.toolbar.run');
     await click('projects.confirm.run');
@@ -155,13 +156,18 @@ describe('the level control', () => {
     expect(levelOffered('dryRun')).toBe(false);
   });
 
-  it('starts a global run at Write, and offers only Write for plain PHP with the reason', async () => {
-    app = await mountCode();
+  it("starts a global run at Write, and shows plain PHP's only level as a line with its reason", async () => {
+    // scratch is in no Project, so it shows under No project (UI-19).
+    app = await mountCode({ project: null });
     await openScratchpad(app, 'scratch');
     await until(() => shownLevel() === 'write' && !levelOffered('readOnly'));
     expect(levelOffered('dryRun')).toBe(false);
-    expect(levelOffered('write')).toBe(true);
-    expect(byTestId('code.level.plainPhp')?.textContent).toContain('plain PHP runs only at Write');
+    // UI bug hunt, design question 7: one level on offer is no choice, so no one-segment group; its reason shows.
+    expect(byTestId('code.level')).toBeNull();
+    expect(byTestId('code.level.only')?.textContent).toBe('Kept');
+    const reason = byTestId('code.level.plainPhp');
+    expect(reason?.textContent).toContain('plain PHP runs only at Write');
+    expect(reason?.classList.contains('sr-only')).toBe(false);
   });
 
   it("offers every level on a server environment even when the Project folder isn't the Laravel app", async () => {
@@ -183,7 +189,7 @@ describe('the level control', () => {
     await waitFor('code.level.group');
     // Locally, in a folder that isn't Laravel: plain PHP, only Write.
     await until(() => !levelOffered('readOnly'));
-    await choose('code.target.environment.production');
+    await chooseTarget('code.target.environment.production');
     await until(() => shownLevel() === 'readOnly' && levelOffered('dryRun'));
     // No Server is linked, so the run fails before it asks; what matters is what it sent.
     await click('code.toolbar.run');
@@ -196,8 +202,8 @@ describe('the level control', () => {
     app = await mountCode();
     const sent = watchParams(app, 'code.run');
     await openScratchpad(app, 'orders');
-    await choose('code.target.environment.staging');
-    await click('code.level.dryRun');
+    await chooseTarget('code.target.environment.staging');
+    await chooseLevel('dryRun');
     await until(() => shownLevel() === 'dryRun');
     await click('code.toolbar.run');
     await click('projects.confirm.run');

@@ -368,7 +368,8 @@
   "EXPLAIN (ANALYZE false) DELETE FROM t": {
     "classify": [
       {
-        "kind": "read",
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"],
         "returnsRows": true
       }
     ]
@@ -376,7 +377,8 @@
   "EXPLAIN (ANALYZE off, COSTS) UPDATE t SET a = 1": {
     "classify": [
       {
-        "kind": "read",
+        "kind": "write",
+        "reasons": ["missingWhere"],
         "returnsRows": true
       }
     ]
@@ -1328,9 +1330,8 @@
   "SELECT set_config(E'default_transaction_read_only', 'off', false)": {
     "classify": [
       {
-        "kind": "session",
-        "reasons": ["disablesReadOnly"],
-        "returnsRows": true
+        "kind": "unknown",
+        "reasons": ["disablesReadOnly", "unknownStatement"]
       }
     ]
   },
@@ -1361,7 +1362,8 @@
   "SET default_transaction_read_only = o": {
     "classify": [
       {
-        "kind": "session"
+        "kind": "session",
+        "reasons": ["disablesReadOnly"]
       }
     ]
   },
@@ -1391,9 +1393,8 @@
   "SELECT set_config($$default_transaction_read_only$$, 'off', false)": {
     "classify": [
       {
-        "kind": "session",
-        "reasons": ["disablesReadOnly"],
-        "returnsRows": true
+        "kind": "unknown",
+        "reasons": ["disablesReadOnly", "unknownStatement"]
       }
     ]
   },
@@ -1428,6 +1429,50 @@
       {
         "kind": "unknown",
         "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "Unicode-escaped pg_terminate_backend": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "Unicode-escaped pg_read_file": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "Unicode-escaped dblink_exec": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "UESCAPE": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "Unicode-escaped string": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
       }
     ]
   }

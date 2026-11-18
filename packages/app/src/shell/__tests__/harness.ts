@@ -3,10 +3,11 @@ import { CONNECTION_IDS, createMockCore, type MockCore } from '@suite/mock-core/
 import type { ScenarioName, StorageLike } from '@suite/mock-core';
 import { createMemoryPair, type OriginPort, type RpcTransport } from '@suite/rpc';
 import { flushPromises } from '@vue/test-utils';
+import { defineComponent, getCurrentInstance, h, render, type Component } from 'vue';
 
 import { mountApp, type MountedApp } from '../mount';
 import type { FeatureEntry } from '../registry';
-import type { AppletDefinition, FeatureDefinition } from '../types';
+import type { AppletDefinition, CommandReason, FeatureDefinition } from '../types';
 import { fixtureCatalog, fixtureFeature } from './fixtures/everything';
 
 // Mounts the real app on a mock core in happy-dom, with storage that outlives a "reload".
@@ -117,6 +118,10 @@ export async function settle(ms = 0): Promise<void> {
 
 export const byTestId = (id: string): HTMLElement | null => document.querySelector(`[data-testid="${id}"]`);
 
+/** The `whyNot` key the palette shows for a command that is off here right now; null while it can run. */
+export const whyNot = (app: MountedApp, id: string): CommandReason | null =>
+  app.shell.commands.unavailableCommands().find((off) => off.command.id === id)?.reason ?? null;
+
 /** Resolves with the element once it appears (lazy components load asynchronously). */
 export async function waitFor(id: string, timeoutMs = 2000): Promise<HTMLElement> {
   const started = Date.now();
@@ -127,4 +132,64 @@ export async function waitFor(id: string, timeoutMs = 2000): Promise<HTMLElement
     if (Date.now() - started > timeoutMs) throw new Error(`No element with data-testid="${id}"`);
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
+}
+
+/** Opens a Reka dropdown menu: they open on pointerdown, not click. */
+export async function openMenu(testId: string, timeoutMs?: number): Promise<void> {
+  const trigger = await waitFor(testId, timeoutMs);
+  trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+  trigger.click();
+  await settle(10);
+}
+
+/**
+ * Renders a tab component a second time in the app's context, ahead of the app in the document (WP 5.14): two tabs of
+ * one type on screen at once, as split panes show them, where a document-wide lookup would find this copy first.
+ * Returns its unmount.
+ */
+export function renderBefore(app: TestApp, component: Component, props: Record<string, unknown>): () => void {
+  const host = document.createElement('div');
+  app.el.before(host);
+  // A root of its own counts useId from zero, as the app's root does: give its ids a prefix of their own, so they never
+  // collide with the app's (in the app, two panes share one tree and one count).
+  const Copy = defineComponent({
+    setup() {
+      const instance = getCurrentInstance() as unknown as { ids: [string, number, number] } | null;
+      if (instance) instance.ids = ['before-', 0, 0];
+      return () => h(component, props);
+    },
+  });
+  const vnode = h(Copy);
+  vnode.appContext = app.app._context;
+  render(vnode, host);
+  return () => {
+    render(null, host);
+    host.remove();
+  };
+}
+
+/** The ids more than one element of the document has. */
+export function duplicateIds(): string[] {
+  const seen = new Map<string, number>();
+  for (const element of document.querySelectorAll('[id]'))
+    seen.set(element.id, (seen.get(element.id) ?? 0) + 1);
+  return [...seen].filter(([, count]) => count > 1).map(([id]) => id);
+}
+
+/** Holds the app's requests for a core method until `release`, so a test sees the window while it waits. */
+export function hold(app: TestApp, method: string): { release: () => void } {
+  const transport = app.transport();
+  const send = transport.send.bind(transport);
+  const held: Parameters<typeof send>[0][] = [];
+  let holding = true;
+  transport.send = (message) => {
+    if (holding && message.t === 'req' && message.method === method) held.push(message);
+    else send(message);
+  };
+  return {
+    release: () => {
+      holding = false;
+      for (const message of held.splice(0)) send(message);
+    },
+  };
 }

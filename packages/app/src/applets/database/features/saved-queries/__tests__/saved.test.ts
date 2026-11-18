@@ -1,4 +1,5 @@
 import type { SavedQuery } from '@suite/contracts';
+import { createMockCore } from '@suite/mock-core';
 import { createMockCoreClient } from '@suite/mock-core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,9 +14,10 @@ import {
 } from '#app/shell/__tests__/harness';
 import { defineFeature } from '#app/shell/types';
 import { attach } from '../composables/host';
-import { buildTree, createLibrary } from '../composables/library';
+import { buildTree, createLibrary, followChanges } from '../composables/library';
 import feature from '../feature';
 import catalog from '../locales/en.json';
+import { inert, reasonOf } from '#app/shell/__tests__/tooltip';
 
 // Saved queries (WP 2.3 item 8, acceptance criterion 8). The fixtures: folder Reports with a subfolder Monthly;
 // "Top customers" (prod-eu) in Reports and "Orders this month" (global) in Monthly.
@@ -26,6 +28,81 @@ const TOP = '0191f0a0-0000-7000-8000-00000000d001';
 const ORDERS = '0191f0a0-0000-7000-8000-00000000d002';
 
 describe('library', () => {
+  // Review of #496, item 4: a load that started before an optimistic change, or that a newer load superseded, changes
+  // nothing when it ends late.
+  it('a stale load neither undoes an optimistic move nor reports its failure', async () => {
+    const core = createMockCoreClient();
+    const real = core.savedQueries;
+    let release: (() => void) | null = null;
+    let fail = false;
+    const slowList = async () => {
+      const list = await real.list();
+      await new Promise<void>((resolve) => (release = resolve));
+      if (fail) throw new Error('stale failure');
+      return list;
+    };
+    // The client's namespaces are proxies: wrap rather than spread, so every other method stays.
+    const api = new Proxy(real, {
+      get: (target, key, receiver): unknown =>
+        key === 'list' ? slowList : Reflect.get(target, key, receiver),
+    });
+    const library = createLibrary(api);
+    const first = library.load();
+    await vi.waitFor(() => expect(release).not.toBeNull());
+    release!();
+    await first;
+    const query = library.queries.value.find((q) => q.id === TOP)!;
+    // A load starts, then the user moves the query before it answers.
+    release = null;
+    const stale = library.load();
+    await vi.waitFor(() => expect(release).not.toBeNull());
+    const finishStale = release!;
+    await library.moveQuery(TOP, null, 0);
+    expect(library.queries.value.find((q) => q.id === TOP)?.folderId).toBeNull();
+    finishStale();
+    await stale;
+    expect(library.queries.value.find((q) => q.id === TOP)?.folderId).toBeNull();
+    expect(query.folderId).toBe(REPORTS);
+    // A load superseded by a newer one fails late: no error shows.
+    release = null;
+    fail = true;
+    const superseded = library.load();
+    await vi.waitFor(() => expect(release).not.toBeNull());
+    const failLate = release!;
+    release = null;
+    fail = false;
+    const newer = library.load();
+    await vi.waitFor(() => expect(release).not.toBeNull());
+    release!();
+    await newer;
+    fail = true;
+    failLate();
+    await superseded;
+    expect(library.error.value).toBeNull();
+  });
+
+  // WP 5.20 plan PR 3: another window, an import or sync saves; the library hears savedQueries.changed and reloads.
+  it('the saved-queries library reloads on savedQueries.changed', async () => {
+    const mock = createMockCore({ validateResults: true });
+    const here = mock.createClient({ windowId: 'here' });
+    const elsewhere = mock.createClient({ windowId: 'elsewhere' });
+    const library = createLibrary(here.savedQueries);
+    const stop = followChanges(library, here);
+    await library.load();
+    const before = library.queries.value.length;
+    await elsewhere.savedQueries.save({
+      query: { name: 'From elsewhere', sql: 'SELECT 2', folderId: null, connectionId: null, order: 0 },
+    });
+    await vi.waitFor(() => expect(library.queries.value).toHaveLength(before + 1));
+    stop();
+    await elsewhere.savedQueries.save({
+      query: { name: 'Unheard', sql: 'SELECT 3', folderId: null, connectionId: null, order: 1 },
+    });
+    await settle();
+    expect(library.queries.value).toHaveLength(before + 1);
+    mock.close();
+  });
+
   it('loads folders and queries and builds the tree', async () => {
     const library = createLibrary(createMockCoreClient().savedQueries);
     await library.load();
@@ -300,6 +377,12 @@ describe('savedQueries.saveDialog', () => {
       connectionId: CONNECTION_IDS.localSqlite,
     });
     await type('saved-queries.save.name', 'The answer');
+    const only = document.querySelector(
+      '[data-testid="saved-queries.save.scope"] option[value="connection"]',
+    );
+    expect(only?.textContent?.trim()).toMatch(/^Only \S/);
+    expect(only?.textContent).not.toContain(CONNECTION_IDS.localSqlite);
+    expect(byTestId('saved-queries.save.confirm')?.textContent?.trim()).toBe('Save');
     await choose('saved-queries.save.folder', MONTHLY);
     await choose('saved-queries.save.scope', 'connection');
     await click('saved-queries.save.confirm');
@@ -320,9 +403,15 @@ describe('savedQueries.saveDialog', () => {
       sql: 'SELECT 1',
       connectionId: CONNECTION_IDS.localSqlite,
     });
-    const confirm = await waitFor('saved-queries.save.confirm');
-    expect(confirm.hasAttribute('disabled')).toBe(true);
+    await waitFor('saved-queries.save.confirm');
+    expect(inert('saved-queries.save.confirm')).toBe(true);
+    expect(reasonOf('saved-queries.save.confirm')).toBe('Give the query a name first');
+    // The footer says why Save is disabled, and the reason goes once there is a name.
+    expect(byTestId('saved-queries.save.disabledReason')?.textContent?.trim()).toBe(
+      'Give the query a name first',
+    );
     await type('saved-queries.save.name', 'One');
+    expect(byTestId('saved-queries.save.disabledReason')).toBeNull();
     await click('saved-queries.save.confirm');
     expect(((await done) as SavedQuery).connectionId).toBeNull();
   });
@@ -337,6 +426,8 @@ describe('savedQueries.saveDialog', () => {
     const name = (await waitFor('saved-queries.save.name')) as HTMLInputElement;
     expect(name.value).toBe('Top customers');
     expect(((await waitFor('saved-queries.save.folder')) as HTMLSelectElement).value).toBe(REPORTS);
+    expect(byTestId('saved-queries.save.confirm')?.textContent?.trim()).toBe('Replace saved query');
+    expect(byTestId('saved-queries.save.replaceHelp')?.textContent).toContain('Overwrites the saved SQL');
     await click('saved-queries.save.confirm');
     const saved = (await done) as SavedQuery;
     expect(saved.id).toBe(TOP);

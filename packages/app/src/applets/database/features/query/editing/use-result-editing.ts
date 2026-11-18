@@ -27,6 +27,7 @@ import {
   type PastePlan,
   type ReviewController,
 } from '#app/shared/edits';
+import { fixAction, inspectRowItem, primeThroughApp, rowKey, type FixAction } from '#app/shared/through-app';
 import type { FeatureContext } from '#app/shell/types';
 import { formatCount } from '../composables/display';
 import type { ResultView } from '../composables/result-view';
@@ -75,6 +76,8 @@ export interface ResultEditing {
   /** Sort and filter would renumber the rows staged edits point at, or drop the committed rows: not allowed. */
   readonly locksView: ComputedRef<boolean>;
   readonly review: ReviewController;
+  /** "Fix this through the app" beside Review (workflow #4), while edits are staged; null leaves it out. */
+  readonly fix: ComputedRef<FixAction | null>;
   readonly selection: ShallowRef<Selection>;
   /** The clipboard text while "Paste as new rows" shows its preview; the result's tab shows it. */
   readonly pastePrompt: ShallowRef<string | null>;
@@ -89,7 +92,10 @@ export interface ResultEditing {
   onKeydown(event: KeyboardEvent): boolean;
   addRow(): number | null;
   deleteSelected(): Promise<void>;
-  /** The grid's context menu items for an editable result: Edit N rows… and Paste as new rows…. */
+  /**
+   * The grid's context menu items: Open this row as a model for a result of one table with its key, and for an editable
+   * result Edit N rows… and Paste as new rows….
+   */
   contextMenu(target: GridTarget): GridMenuItem[];
   /** Reads the clipboard and opens the paste-as-new-rows preview (database 1.x §4.1, DATA-15). */
   pasteAsNewRows(): Promise<void>;
@@ -98,6 +104,8 @@ export interface ResultEditing {
   /** Commits the reviewed changes and lays the returned rows over the result. */
   commit(): Promise<CommitOutcome>;
   discard(): void;
+  /** The edit bar's Discard: asks, naming how many changes go, then discards (UI clarity audit item 15). */
+  confirmDiscard(): Promise<void>;
   publishActiveRow(): void;
   dispose(): void;
 }
@@ -196,9 +204,13 @@ function createResultEditing(ctx: FeatureContext, tabId: string, view: ResultVie
   }
 
   const review = createReview(createEditCommit({ core: ctx.core, services: ctx.services }, edits, target));
+  const fix = computed(() =>
+    edits.pending.value > 0 && info().editable ? fixAction(ctx, edits, target) : null,
+  );
 
   // Defaults, NOT NULL and generated columns come from the table's structure, once, when the result can be edited.
   const editable = info().editable;
+  if (editable) primeThroughApp(ctx, editable.table.connectionId);
   if (editable)
     void ctx.core.schema
       .table({ ref: toRaw(editable.table) })
@@ -242,6 +254,7 @@ function createResultEditing(ctx: FeatureContext, tabId: string, view: ResultVie
     canEdit,
     locksView: computed(() => edits.pending.value > 0 || source.value.patched.value),
     review,
+    fix,
     selection,
     pastePrompt,
     target,
@@ -297,12 +310,19 @@ function createResultEditing(ctx: FeatureContext, tabId: string, view: ResultVie
     async deleteSelected() {
       await controller.onDeleteRows({ rows: selectedRows() });
     },
-    contextMenu(target) {
-      if (!canEdit.value) return [];
+    contextMenu(gridTarget) {
       const items: GridMenuItem[] = [];
+      // Workflow #3: a row of one table, with its key, through the Project's Laravel app.
+      const table = info().editable?.table;
+      const row = gridTarget.kind === 'cell' || gridTarget.kind === 'gutter' ? gridTarget.row : null;
+      const inspect =
+        table && row !== null ? inspectRowItem(ctx, table, rowKey(edits, row, target().keyColumns)) : null;
+      if (inspect) items.push(inspect);
+      if (!canEdit.value) return items;
+      if (inspect) items.push({ type: 'separator' });
       const { total } = rowsOf(selection.value.ranges, selection.value.active);
       if (
-        (target.kind === 'cell' || target.kind === 'gutter') &&
+        (gridTarget.kind === 'cell' || gridTarget.kind === 'gutter') &&
         total > 1 &&
         ctx.commands.exists('rowDetail.show')
       )
@@ -353,6 +373,16 @@ function createResultEditing(ctx: FeatureContext, tabId: string, view: ResultVie
       edits.discard();
       review.close();
       controller.publishActiveRow();
+    },
+    async confirmDiscard() {
+      const count = edits.pending.value;
+      const ok = await ctx.dialogs.confirm({
+        title: ctx.i18n.t('query.edits.discardTitle', { count }),
+        message: ctx.i18n.t('query.edits.discardMessage'),
+        confirmLabel: ctx.i18n.t('query.edits.discard', { count }),
+        destructive: true,
+      });
+      if (ok) controller.discard();
     },
     publishActiveRow() {
       const service = ctx.services.get('activeRow');

@@ -1,0 +1,53 @@
+{
+  "engine": "sqlite",
+  "analyzed": false,
+  "root": {
+    "id": "n1",
+    "type": "QUERY PLAN",
+    "detail": null,
+    "relation": null,
+    "estimatedRows": null,
+    "actualRows": null,
+    "loops": null,
+    "startupCost": null,
+    "totalCost": null,
+    "actualTimeMs": null,
+    "buffers": null,
+    "spilled": null,
+    "fullScan": false,
+    "extra": {},
+    "children": [
+      {
+        "id": "n2",
+        "type": "SEARCH",
+        "detail": "suite_customers USING INTEGER PRIMARY KEY (rowid=?)",
+        "relation": {
+          "connectionId": "",
+          "database": null,
+          "schema": null,
+          "name": "suite_customers",
+          "kind": "table"
+        },
+        "estimatedRows": null,
+        "actualRows": null,
+        "loops": null,
+        "startupCost": null,
+        "totalCost": null,
+        "actualTimeMs": null,
+        "buffers": null,
+        "spilled": null,
+        "fullScan": false,
+        "extra": {},
+        "children": []
+      }
+    ]
+  },
+  "planningMs": null,
+  "executionMs": null,
+  "raw": {
+    "format": "text",
+    "text": "QUERY PLAN\n`--SEARCH suite_customers USING INTEGER PRIMARY KEY (rowid=?)"
+  },
+  "highlights": [],
+  "truncated": false
+}

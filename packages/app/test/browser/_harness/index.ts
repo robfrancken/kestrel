@@ -65,6 +65,15 @@ export async function openApp(
     });
     page.on('pageerror', (error) => errors.push(error.message));
   }
+  // The sites scenario's crash-looping process raises an error notification, and an error toast stays until it is
+  // closed (UI-14): close it whenever it shows. The click goes straight to its close button, which a modal dialog's
+  // overlay would otherwise catch, and leaves the focus where the test put it. A closed toast counts as gone: a test's
+  // fake clock may keep it on the page. The toast is its title alone ("api’s web server stopped"); its body is in
+  // Notifications (UI-14).
+  await page.addLocatorHandler(
+    page.locator('[data-sonner-toast]:not([data-removed="true"])', { hasText: /’s .+ stopped/ }),
+    (toast) => toast.getByRole('button', { name: 'Close toast' }).dispatchEvent('click'),
+  );
   const scenario = options.scenario ?? 'default';
   await page.goto(`${app.url}?scenario=${scenario}`);
   await page.evaluate(
@@ -172,4 +181,29 @@ async function expectInside(element: Locator, container: Locator): Promise<void>
         : `${inner.y}..${inner.y + inner.height} is outside ${outer.y}..${outer.y + outer.height}`;
     })
     .toBe('inside');
+}
+
+/**
+ * The Settings index entry that shows a section: its own page, or the applet's page that holds it (UI design pass §2),
+ * whose entry lists its sections in `data-sections`.
+ */
+export function settingsEntry(page: Page, section: string): Locator {
+  return page
+    .locator(
+      `[data-testid="settings.sections.${section}"], [data-testid^="settings.sections."][data-sections~="${section}"]`,
+    )
+    .first();
+}
+
+/**
+ * Makes `projectId` the window's Project (null: No project) through the sidebar's Project switcher. A Project is a
+ * workspace (UI design pass principle 9, UI-19): an applet lists only the window's Project's things, so a spec chooses
+ * the Project a site, scratchpad or Server belongs to before it opens it.
+ */
+export async function chooseProject(page: Page, projectId: string | null): Promise<void> {
+  await page.getByTestId('projects.picker.trigger').click();
+  await page
+    .getByTestId(projectId === null ? 'projects.picker.none' : `projects.picker.project.${projectId}`)
+    .click();
+  await expect(page.getByTestId('projects.picker.menu')).toBeHidden();
 }

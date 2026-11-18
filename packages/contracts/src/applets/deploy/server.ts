@@ -1,0 +1,162 @@
+import { z } from 'zod';
+
+import {
+  ManagedDriftSchema,
+  ManagedPathSchema,
+  type ManagedDrift,
+} from '#contracts/server-changes/operations';
+import { ServerFirewallSchema, type ServerFirewall } from '#contracts/server-reads/firewall';
+import { PHP_VERSION_PATTERN } from '#contracts/server-reads/probe';
+
+// The probe's and the ufw reader's types are shared with {applet.monitor} (monitor applet design §4.13, 2.59.0): they
+// live in server-reads/ and are re-exported here under their names.
+export * from '#contracts/server-reads/firewall';
+export * from '#contracts/server-reads/probe';
+
+// Deploy Phase 2 plan §3.2–§3.5 and §5.6: what the Server page reads. A read-only probe, and the files {applet.deploy}
+// manages with their drift, the sites, workers, cron, firewall and certificates. No field carries a sudo password:
+// privileged reads run as root or `sudo -n`, or not at all. Change sets and jobs are in changes.ts.
+
+// ── Managed files and state ───────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The area whose change set rewrites a managed file: a site's nginx file and PHP-FPM pool are both `site`; sshd's
+ * drop-ins, the deploy user's keys, the swap unit, apt's files and the profile are `provision`'s.
+ */
+export const MANAGED_FILE_AREAS = [
+  'site',
+  'tls',
+  'workers',
+  'cron',
+  'provision',
+  'backup',
+  'heartbeat',
+  'monitorAccess',
+  'monitorWatcher',
+] as const;
+export type ManagedFileArea = (typeof MANAGED_FILE_AREAS)[number];
+
+/**
+ * A file at a managed path. `projectLabel` and `environmentKey` come from its header (for people; null without one):
+ * the Project as its writer named it, so a teammate's Project shows even when this machine doesn't have it.
+ */
+export interface ManagedFile {
+  path: string;
+  area: ManagedFileArea;
+  drift: ManagedDrift;
+  projectLabel: string | null;
+  environmentKey: string | null;
+}
+
+/** The Project environment a managed item belongs to, when it is one of this machine's. */
+export interface ManagedEnvironment {
+  projectId: string;
+  environmentKey: string;
+}
+
+export interface ManagedSite {
+  name: string; // `<exe>-<slug>`
+  domains: string[];
+  root: string;
+  php: string | null;
+  tls: boolean;
+  enabled: boolean; // linked into sites-enabled
+  environment: ManagedEnvironment | null;
+}
+
+export interface ManagedWorker {
+  program: string; // `<exe>-<slug>-<name>`
+  processes: number;
+  running: number;
+  environment: ManagedEnvironment | null;
+}
+
+export interface ManagedCron {
+  path: string;
+  scheduler: boolean; // Laravel's schedule:run every minute
+  jobs: { schedule: string; command: string }[];
+  environment: ManagedEnvironment | null;
+}
+
+/** From `certbot certificates`: names, domains and expiry only. No private key is read. */
+export interface ServerCertificate {
+  name: string;
+  domains: string[];
+  expiresAt: string;
+}
+
+/**
+ * deploy.servers.state. `firewall` and `certificates` are null without root or passwordless sudo. `environments` are
+ * this machine's Project environments linked to the Server, whose project files give `outOfDate` and `missing`.
+ */
+export interface ServerManagedState {
+  files: ManagedFile[];
+  sites: ManagedSite[];
+  workers: ManagedWorker[];
+  cron: ManagedCron[];
+  firewall: ServerFirewall | null;
+  certificates: ServerCertificate[] | null;
+  environments: { projectId: string; environmentKey: string; projectName: string }[];
+}
+
+// ── Limits and helpers ───────────────────────────────────────────────────────────────────────────────────────────
+
+// ── Schemas ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const iso = z.string();
+const count = z.number().int().nonnegative();
+const text = (max: number) => z.string().max(max);
+
+export const ManagedFileAreaSchema = z.enum(MANAGED_FILE_AREAS);
+
+export const ManagedFileSchema = z.object({
+  path: ManagedPathSchema,
+  area: ManagedFileAreaSchema,
+  drift: ManagedDriftSchema,
+  projectLabel: text(200).nullable(),
+  environmentKey: text(100).nullable(),
+});
+
+export const ManagedEnvironmentSchema = z.object({ projectId: z.string(), environmentKey: z.string() });
+
+export const ManagedSiteSchema = z.object({
+  name: text(200),
+  domains: z.array(text(253)).max(100),
+  root: text(1024),
+  php: z.string().regex(PHP_VERSION_PATTERN).nullable(),
+  tls: z.boolean(),
+  enabled: z.boolean(),
+  environment: ManagedEnvironmentSchema.nullable(),
+});
+
+export const ManagedWorkerSchema = z.object({
+  program: text(200),
+  processes: count,
+  running: count,
+  environment: ManagedEnvironmentSchema.nullable(),
+});
+
+export const ManagedCronSchema = z.object({
+  path: ManagedPathSchema,
+  scheduler: z.boolean(),
+  jobs: z.array(z.object({ schedule: text(100), command: text(2000) })).max(100),
+  environment: ManagedEnvironmentSchema.nullable(),
+});
+
+export const ServerCertificateSchema = z.object({
+  name: text(200),
+  domains: z.array(text(253)).max(100),
+  expiresAt: iso,
+});
+
+export const ServerManagedStateSchema = z.object({
+  files: z.array(ManagedFileSchema).max(500),
+  sites: z.array(ManagedSiteSchema).max(100),
+  workers: z.array(ManagedWorkerSchema).max(200),
+  cron: z.array(ManagedCronSchema).max(100),
+  firewall: ServerFirewallSchema.nullable(),
+  certificates: z.array(ServerCertificateSchema).max(100).nullable(),
+  environments: z
+    .array(z.object({ projectId: z.string(), environmentKey: z.string(), projectName: z.string() }))
+    .max(100),
+});

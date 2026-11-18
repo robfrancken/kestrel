@@ -1,9 +1,22 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { primaryButtons } from '#app/shared/components/__tests__/buttons';
-import { byTestId, mountTable, openTable, settle, sqliteRef, waitFor, type TestApp } from './helpers';
+import {
+  byTestId,
+  eventually,
+  mountTable,
+  openTable,
+  settle,
+  sqliteRef,
+  text,
+  waitFor,
+  type TestApp,
+} from './helpers';
+import { inert, off, reasonOf } from '#app/shell/__tests__/tooltip';
 
-// D4: the table toolbar has no primary action until there are pending edits; then Review & commit is the only one.
+// D4, UI-4b and UI-21 (board NebTable): the table's page header names it, with chips for its connection and its rows
+// and the environment badge, and has no main button. Pending edits show in the floating pill instead: "N unsaved
+// changes · Undo · Review". The Data / Structure switch and the toolbar share the row under the header.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -11,22 +24,59 @@ afterEach(() => {
   app = null;
 });
 
-const primaries = (toolbar: HTMLElement | null): (string | null)[] =>
-  primaryButtons(toolbar).map((b) => b.getAttribute('data-testid'));
+const primaries = (element: HTMLElement | null): (string | null)[] =>
+  primaryButtons(element).map((b) => b.getAttribute('data-testid'));
 
-describe('table toolbar', () => {
-  it('has no default-variant button without pending edits and exactly one with them', async () => {
+describe('table header and toolbar', () => {
+  it('names the table and its rows in words, with one main button once there are changes', async () => {
     app = await mountTable();
     const c = await openTable(app, sqliteRef('countries'));
     await c.source.value?.ensureRange(0, 10);
+    const header = await waitFor('tableBrowser.header');
+    expect(text('tableBrowser.header.title')).toBe('countries');
+    await eventually(() => expect(text('tableBrowser.header.rows')).toMatch(/^(About )?[\d,]+ rows$/));
+    expect(text('tableBrowser.header.connection')).toBe('local.sqlite');
+    expect(byTestId('shared.environmentBadge.local')).not.toBeNull();
+    expect(primaries(header)).toEqual([]);
+    expect(byTestId('tableBrowser.changes')).toBeNull();
     const toolbar = await waitFor('tableBrowser.toolbar');
     expect(primaries(toolbar)).toEqual([]);
-    expect(toolbar.className).toContain('min-h-11');
-    expect(toolbar.className).toContain('border-line');
 
     c.editing.onEdit({ row: 0, column: 'name', value: 'Renamed' });
     await settle();
-    expect(primaries(byTestId('tableBrowser.toolbar'))).toEqual(['tableBrowser.toolbar.review']);
-    expect(byTestId('tableBrowser.toolbar.discard')?.getAttribute('data-variant')).toBe('outline');
+    expect(text('tableBrowser.toolbar.pending')).toBe('1 unsaved change');
+    expect(byTestId('tableBrowser.changes')?.getAttribute('role')).toBe('status');
+    expect(text('tableBrowser.changes.undo')).toBe('Undo');
+    expect(text('tableBrowser.changes.action')).toBe('Review');
+    expect(primaries(byTestId('tableBrowser.header'))).toEqual([]);
+    expect(primaries(byTestId('tableBrowser.toolbar'))).toEqual([]);
+  });
+
+  it("reports its unsaved changes as the tab's status, for the explorer's Open list", async () => {
+    app = await mountTable();
+    const c = await openTable(app, sqliteRef('countries'));
+    await c.source.value?.ensureRange(0, 10);
+    const tab = app.shell.workspace.tabs.find((t) => t.type === 'table');
+    const status = () => (tab ? app?.shell.registry.tabTypes.get('table')?.status?.(tab) : undefined);
+    expect(status()).toBeNull();
+    c.editing.onEdit({ row: 0, column: 'name', value: 'Renamed' });
+    await settle();
+    expect(status()).toEqual({ modified: true, count: 1 });
+  });
+
+  it('says why Duplicate is disabled, and drops the reason once a row is selected', async () => {
+    app = await mountTable();
+    const c = await openTable(app, sqliteRef('countries'));
+    await c.source.value?.ensureRange(0, 10);
+    await eventually(() => expect(c.notEditable.value).toBeNull());
+    await settle();
+    await waitFor('tableBrowser.toolbar.duplicate');
+    // Off with a reason, the button itself stays focusable and announces it (CommonButton's disabledReason).
+    expect(inert('tableBrowser.toolbar.duplicate')).toBe(true);
+    expect(reasonOf('tableBrowser.toolbar.duplicate')).toBe('Select a row first');
+    c.editing.onSelection({ ranges: [], active: { row: 0, column: 'name' } });
+    await settle();
+    expect(off('tableBrowser.toolbar.duplicate')).toBe(false);
+    expect(reasonOf('tableBrowser.toolbar.duplicate')).toBeNull();
   });
 });

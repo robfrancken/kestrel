@@ -1,0 +1,119 @@
+[
+  {
+    "at": "2026-11-14T10:00:00.000Z",
+    "approx": false,
+    "level": 2,
+    "message": "signal process started",
+    "detail": null,
+    "unit": null,
+    "nginx": {
+      "client": null,
+      "server": null,
+      "request": null,
+      "upstream": null
+    },
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:00:01.000Z",
+    "approx": false,
+    "level": 4,
+    "message": "connect() failed (111: Connection refused) while connecting to upstream, client: 203.0.113.9, server: shop.example.com, request: \"GET /orders/42?token=[redacted] HTTP/2.0\", upstream: \"http://127.0.0.1:8000/orders/42?token=[redacted]\", host: \"shop.example.com\"",
+    "detail": null,
+    "unit": null,
+    "nginx": {
+      "client": "203.0.113.9",
+      "server": "shop.example.com",
+      "request": "GET /orders/42?token=[redacted] HTTP/2.0",
+      "upstream": "http://127.0.0.1:8000/orders/42?token=[redacted]"
+    },
+    "fingerprint": {
+      "key": "1bdf77e493b35b1452001f37838daa3b",
+      "title": "connect() failed (<n>: Connection refused) while connecting to upstream",
+      "culprit": null,
+      "release": null
+    }
+  },
+  {
+    "at": "2026-11-14T10:00:02.000Z",
+    "approx": false,
+    "level": 4,
+    "message": "connect() failed (111: Connection refused) while connecting to upstream, client: 198.51.100.7, server: shop.example.com, request: \"GET /cart HTTP/2.0\", upstream: \"http://127.0.0.1:8000/cart\", host: \"shop.example.com\"",
+    "detail": null,
+    "unit": null,
+    "nginx": {
+      "client": "198.51.100.7",
+      "server": "shop.example.com",
+      "request": "GET /cart HTTP/2.0",
+      "upstream": "http://127.0.0.1:8000/cart"
+    },
+    "fingerprint": {
+      "key": "1bdf77e493b35b1452001f37838daa3b",
+      "title": "connect() failed (<n>: Connection refused) while connecting to upstream",
+      "culprit": null,
+      "release": null
+    }
+  },
+  {
+    "at": "2026-11-14T10:00:03.000Z",
+    "approx": false,
+    "level": 4,
+    "message": "FastCGI sent in stderr: \"PHP message: PHP Fatal error:  Uncaught RuntimeException: Payment gateway timeout in /var/www/shop/releases/20261114093000/app/Payments/Gateway.php:88\" while reading response header from upstream, client: 203.0.113.9, server: shop.example.com, request: \"POST /checkout HTTP/2.0\", upstream: \"fastcgi://unix:/run/php/php8.3-fpm.sock:\", host: \"shop.example.com\"",
+    "detail": null,
+    "unit": null,
+    "nginx": {
+      "client": "203.0.113.9",
+      "server": "shop.example.com",
+      "request": "POST /checkout HTTP/2.0",
+      "upstream": "fastcgi://unix:/run/php/php8.3-fpm.sock:"
+    },
+    "exception": {
+      "class": "RuntimeException",
+      "message": "Payment gateway timeout",
+      "file": "/var/www/shop/releases/20261114093000/app/Payments/Gateway.php",
+      "line": 88,
+      "frames": []
+    },
+    "fingerprint": {
+      "key": "c628de55ffef17198fd91701cf27a14a",
+      "title": "RuntimeException: Payment gateway timeout",
+      "culprit": "app/Payments/Gateway.php:88",
+      "release": "20261114093000"
+    }
+  },
+  {
+    "at": "2026-11-14T10:00:04.000Z",
+    "approx": false,
+    "level": 3,
+    "message": "conflicting server name \"shop.example.com\" on 0.0.0.0:80, ignored",
+    "detail": null,
+    "unit": null,
+    "nginx": {
+      "client": null,
+      "server": null,
+      "request": null,
+      "upstream": null
+    },
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:00:05.000Z",
+    "approx": false,
+    "level": 5,
+    "message": "SSL_do_handshake() failed (SSL: error:0A00006C:SSL routines::bad key share) while SSL handshaking, client: 198.51.100.8, server: 0.0.0.0:443",
+    "detail": null,
+    "unit": null,
+    "nginx": {
+      "client": "198.51.100.8",
+      "server": "0.0.0.0:443",
+      "request": null,
+      "upstream": null
+    },
+    "fingerprint": {
+      "key": "7e9e13c2dd3f0b667157105252dc3a9b",
+      "title": "SSL_do_handshake() failed (SSL: error:<id>:SSL routines::bad key share) while SSL handshaking",
+      "culprit": null,
+      "release": null
+    }
+  }
+]

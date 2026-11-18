@@ -7,8 +7,9 @@ import {
 } from '@suite/contracts';
 import { startupProblems } from '@suite/sql-tools';
 
+import { dialectOf } from '#app/shared/dialect';
+import { fieldsBySignIn } from '../cloud/rules';
 import { envRowsOf, fieldValue, type EnvRow, type FormDraft } from '../stores/draft';
-import { dialectOf } from './startup';
 
 // Inline validation (WP 1.11 scope item 2): required fields and ranges. Errors are i18n keys by field:
 // 'name', a driver field key ('host', 'options.charset'), 'ssh.<hop>.host' or 'ssh.<hop>.port'; database 1.x §7
@@ -75,8 +76,10 @@ export function validateDraft(
 ): ValidationErrors {
   const errors: ValidationErrors = {};
   if (draft.name.trim() === '') errors['name'] = 'connections.validation.required';
+  // B10: a sign-in fills some fields itself (Cloud SQL's host and port, Redshift's user), and the form hides them.
+  const bySignIn = fieldsBySignIn(draft.auth);
   for (const field of driver.fields) {
-    if (field.key === 'password') continue;
+    if (field.key === 'password' || bySignIn.has(field.key)) continue;
     const value = fieldValue(draft, field.key);
     if (blank(value)) {
       if (field.required) errors[field.key] = 'connections.validation.required';

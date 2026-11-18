@@ -26,8 +26,8 @@ export const hcLight = ladderTheme({
   },
   ring: '#005fb8',
   status: {
-    success: { text: '#0b5c2a', soft: '#e6f2ea' },
-    warning: { text: '#7a4100', soft: '#f8eddd' },
+    success: { text: '#0a5929', soft: '#e6f2ea' },
+    warning: { text: '#773f00', soft: '#f8eddd' },
     neutral: { text: '#3d3d3d', soft: '#eeeeee' },
     danger: { text: '#8f0b0b', soft: '#fae6e6' },
   },

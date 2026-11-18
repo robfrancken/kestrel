@@ -1,0 +1,163 @@
+<script setup lang="ts">
+import type { SqlDialect } from '@suite/sql-tools';
+import {
+  CommonAlert,
+  CommonAlertDescription,
+  CommonAlertTitle,
+  CommonButton,
+  CommonSpinner,
+  CommonToggleGroup,
+  CommonToggleGroupItem,
+} from '@suite/ui-kit';
+import { ClipboardCopy, FileDown, Play, SquareTerminal } from '@lucide/vue';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
+import type { ScriptResult } from '../composables/session';
+import type { ScriptFormat } from '../types';
+import ScriptText from './ScriptText.vue';
+
+// The script for the checked differences (WP 5.12 §2.7): SQL or a Laravel migration, its warnings, and Copy, Save as
+// file, Run changes (Apply, behind its review) and Open the script (SQL only, while that command exists). UI-15
+// (board NebDiff): opening the script in a query tab on the target is the main action, where the target's safe mode
+// applies; a line under the actions says so. Without the query feature, Run changes is the main action again.
+const props = defineProps<{
+  script: ScriptResult | null;
+  format: ScriptFormat;
+  scripting: boolean;
+  dialect: SqlDialect;
+  canOpenInQuery: boolean;
+  /** The target scope, named on Apply: the database the changes run on. */
+  targetLabel: string;
+}>();
+const emit = defineEmits<{
+  format: [ScriptFormat];
+  copy: [];
+  save: [];
+  openInQuery: [];
+  apply: [];
+}>();
+const { t } = useI18n();
+
+const FORMATS: ScriptFormat[] = ['sql', 'laravel'];
+const empty = computed(() => (props.script?.statements.length ?? 0) === 0);
+// UI clarity: why the script's actions are disabled, or null when they aren't; Open in query tab also needs SQL.
+// A script with no statements means the checked differences need none; no script means nothing is checked.
+const scriptBlocked = computed(() => {
+  if (!empty.value) return null;
+  if (props.scripting) return t('schemaDiff.script.writing');
+  return props.script ? t('schemaDiff.script.noStatements') : t('schemaDiff.script.nothingChecked');
+});
+const openBlocked = computed(
+  () => scriptBlocked.value ?? (props.format === 'sql' ? null : t('schemaDiff.script.sqlOnly')),
+);
+const pickFormat = (value: unknown) => {
+  if (FORMATS.includes(value as ScriptFormat)) emit('format', value as ScriptFormat);
+};
+</script>
+
+<template>
+  <section
+    class="flex h-full min-h-0 flex-col"
+    :aria-label="t('schemaDiff.script.label')"
+    data-testid="schemaDiff.script"
+  >
+    <div
+      role="toolbar"
+      :aria-label="t('schemaDiff.script.label')"
+      class="border-line-faint flex flex-wrap items-center gap-1 border-b px-3 py-1.5"
+    >
+      <CommonToggleGroup
+        type="single"
+        variant="outline"
+        size="sm"
+        :spacing="0"
+        :model-value="format"
+        :aria-label="t('schemaDiff.script.format')"
+        data-testid="schemaDiff.script.format"
+        @update:model-value="pickFormat"
+      >
+        <CommonToggleGroupItem
+          v-for="value in FORMATS"
+          :key="value"
+          :value="value"
+          :data-testid="`schemaDiff.script.format.${value}`"
+        >
+          {{ t(`schemaDiff.script.${value}`) }}
+        </CommonToggleGroupItem>
+      </CommonToggleGroup>
+      <CommonSpinner v-if="scripting" class="size-3.5" :aria-label="t('schemaDiff.script.scripting')" />
+      <div class="ml-auto flex items-center gap-1">
+        <CommonButton
+          variant="ghost"
+          size="sm"
+          :disabled-reason="scriptBlocked"
+          data-testid="schemaDiff.script.copy"
+          @click="emit('copy')"
+        >
+          <ClipboardCopy class="size-3.5" />{{ t('schemaDiff.script.copy') }}
+        </CommonButton>
+        <CommonButton
+          variant="ghost"
+          size="sm"
+          :disabled-reason="scriptBlocked"
+          data-testid="schemaDiff.script.save"
+          @click="emit('save')"
+        >
+          <FileDown class="size-3.5" />{{ t('schemaDiff.script.save') }}
+        </CommonButton>
+        <CommonButton
+          :variant="canOpenInQuery ? 'secondary' : 'default'"
+          size="sm"
+          :disabled-reason="scriptBlocked"
+          :title="scriptBlocked ? undefined : t('schemaDiff.script.applyHelp')"
+          data-testid="schemaDiff.script.apply"
+          @click="emit('apply')"
+        >
+          <Play class="size-3.5" />{{ t('schemaDiff.script.apply', { target: targetLabel }) }}
+        </CommonButton>
+        <ShortcutHint command-id="schemaDiff.apply" />
+        <CommonButton
+          v-if="canOpenInQuery"
+          size="sm"
+          :disabled-reason="openBlocked"
+          data-testid="schemaDiff.script.openInQuery"
+          @click="emit('openInQuery')"
+        >
+          <SquareTerminal class="size-3.5" />{{ t('schemaDiff.script.openInQuery') }}
+        </CommonButton>
+      </div>
+    </div>
+    <p
+      v-if="canOpenInQuery && !empty"
+      class="text-text-3 px-3 pt-2 text-sm"
+      data-testid="schemaDiff.script.where"
+    >
+      {{ t('schemaDiff.script.where', { target: targetLabel }) }}
+    </p>
+    <CommonAlert
+      v-if="script && script.warnings.length > 0"
+      class="m-2"
+      data-testid="schemaDiff.script.warnings"
+    >
+      <CommonAlertTitle>{{ t('schemaDiff.script.warnings') }}</CommonAlertTitle>
+      <CommonAlertDescription>
+        <ul class="list-disc pl-4">
+          <li v-for="warning in script.warnings" :key="warning">{{ warning }}</li>
+        </ul>
+      </CommonAlertDescription>
+    </CommonAlert>
+    <p v-if="empty" class="text-text-2 p-3 text-sm">
+      {{ script ? t('schemaDiff.script.noStatements') : t('schemaDiff.script.empty') }}
+    </p>
+    <ScriptText
+      v-else-if="script"
+      class="flex-1"
+      :sql="script.text"
+      :dialect="format === 'sql' ? dialect : 'generic'"
+      :label="t('schemaDiff.script.label')"
+      test-id="schemaDiff.script.text"
+    />
+  </section>
+</template>

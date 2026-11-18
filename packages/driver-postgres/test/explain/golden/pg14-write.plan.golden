@@ -1,0 +1,66 @@
+{
+  "engine": "postgres",
+  "analyzed": false,
+  "root": {
+    "id": "n1",
+    "type": "ModifyTable",
+    "relation": {
+      "connectionId": "",
+      "database": null,
+      "schema": "public",
+      "name": "suite_customers",
+      "kind": "table"
+    },
+    "detail": null,
+    "estimatedRows": 0,
+    "actualRows": null,
+    "loops": null,
+    "startupCost": 0,
+    "totalCost": 1.02,
+    "actualTimeMs": null,
+    "buffers": null,
+    "spilled": null,
+    "fullScan": false,
+    "extra": {
+      "Operation": "Update",
+      "Async Capable": false,
+      "Alias": "suite_customers",
+      "Plan Width": 0
+    },
+    "children": [
+      {
+        "id": "n2",
+        "type": "Seq Scan",
+        "relation": {
+          "connectionId": "",
+          "database": null,
+          "schema": "public",
+          "name": "suite_customers",
+          "kind": "table"
+        },
+        "detail": "(suite_customers.id = 1)",
+        "estimatedRows": 1,
+        "actualRows": null,
+        "loops": null,
+        "startupCost": 0,
+        "totalCost": 1.02,
+        "actualTimeMs": null,
+        "buffers": null,
+        "spilled": null,
+        "fullScan": true,
+        "extra": {
+          "Parent Relationship": "Outer",
+          "Async Capable": false,
+          "Alias": "suite_customers",
+          "Plan Width": 38,
+          "Filter": "(suite_customers.id = 1)"
+        },
+        "children": []
+      }
+    ]
+  },
+  "planningMs": null,
+  "executionMs": null,
+  "highlights": [],
+  "truncated": false
+}

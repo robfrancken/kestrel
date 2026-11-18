@@ -10,10 +10,10 @@ import { useConnectionsStore } from '../stores/connections';
 import { useSettingsStore } from '../stores/settings';
 import { useWorkspaceStore } from '../stores/workspace';
 
-// Design language §3 item 5, D3 Review Focus 1: the window's effective environment (the active connection's, else
-// the active Project environment's) and how loud its cue is. Production is always red; otherwise the connection's
-// own colour wins for the top line and the title bar's tint; the quiet tags have neither; the pill always uses the
-// tag's tokens.
+// Design language §3 item 5, D3 Review Focus 1: the window's effective environment, which follows the applet on
+// screen (in the database applet its active connection's, else the Project environment's; elsewhere the Project
+// environment's alone), and how loud its cue is. Production is always red; otherwise the connection's own colour wins
+// for the title bar's tint; the quiet tags have none; the pill always uses the tag's tokens.
 
 const NAMES = {
   local: 'Local',
@@ -45,6 +45,7 @@ describe('environmentCue', () => {
     expect(cue).toEqual<EnvironmentCue>({
       tag: 'production',
       label: 'shop-prod · Production',
+      fromConnection: true,
       loud: true,
       color: 'var(--env-production)',
     });
@@ -75,7 +76,9 @@ describe('environmentCue', () => {
       },
       t,
     );
-    expect(cue).toMatchObject({ color: 'var(--env-staging)' });
+    // UI hunt 2026-11-15: staging tints with its own tint token, amber in every theme (its palette colour is the dark
+    // text shade in light themes, which tinted the bar salmon).
+    expect(cue).toMatchObject({ color: 'var(--env-staging-tint)' });
   });
 
   it.each(['local', 'development', 'testing'] as const)(
@@ -89,7 +92,13 @@ describe('environmentCue', () => {
         },
         t,
       );
-      expect(cue).toEqual<EnvironmentCue>({ tag, loud: false, label: `db · ${NAMES[tag]}`, color: null });
+      expect(cue).toEqual<EnvironmentCue>({
+        tag,
+        loud: false,
+        label: `db · ${NAMES[tag]}`,
+        fromConnection: true,
+        color: null,
+      });
     },
   );
 
@@ -98,13 +107,15 @@ describe('environmentCue', () => {
     expect(environmentCue(project, t)).toEqual<EnvironmentCue>({
       tag: 'staging',
       label: 'shop · Staging',
+      fromConnection: false,
       loud: true,
-      color: 'var(--env-staging)',
+      color: 'var(--env-staging-tint)',
     });
     const local = connection({ name: 'local.sqlite', environment: 'local', color: null });
     expect(environmentCue({ ...project, connection: local }, t)).toMatchObject({
       tag: 'local',
       label: 'local.sqlite · Local',
+      fromConnection: true,
       loud: false,
       color: null,
     });
@@ -169,6 +180,66 @@ describe('useEnvironmentCue', () => {
     useSettingsStore(pinia).settings = { ...defaultSettings(), 'labs.projects': true };
     await nextTick();
     expect(probe.cue()).toMatchObject({ tag: 'staging', label: 'shop · Staging', loud: true });
+    probe.unmount();
+  });
+
+  // The maintainer, 2026-11-15: another applet turned red on a Project whose only environment is Local, because a
+  // production connection was open in the database applet.
+  it('follows the applet on screen: the connection in the database applet, the Project environment elsewhere', async () => {
+    const pinia = window();
+    const probe = harness(pinia);
+    const workspace = useWorkspaceStore(pinia);
+    useSettingsStore(pinia).settings = { ...defaultSettings(), 'labs.projects': true };
+    workspace.environmentTag = 'local';
+    workspace.scopeLabel = 'shop · Local';
+    workspace.setActiveConnection('prod');
+    await nextTick();
+    expect(probe.cue()).toMatchObject({ tag: 'production', fromConnection: true, loud: true });
+    workspace.setActiveApplet('code');
+    expect(probe.cue()).toMatchObject({
+      tag: 'local',
+      label: 'shop · Local',
+      fromConnection: false,
+      loud: false,
+    });
+    // With no Project environment, another applet has no cue at all.
+    workspace.environmentTag = null;
+    workspace.scopeLabel = null;
+    expect(probe.cue()).toBeNull();
+    workspace.setActiveApplet('database');
+    expect(probe.cue()).toMatchObject({ tag: 'production', fromConnection: true });
+    probe.unmount();
+  });
+
+  // UI hunt 4: after a reload with prod-eu's tabs restored, Home showed the title bar tinted Production. Home and pages
+  // cover the database applet, so it isn't on screen (SAFE-4, "What sets the cue").
+  it('follows the Project environment while Home or a page covers the database applet', async () => {
+    const pinia = window();
+    const probe = harness(pinia);
+    const workspace = useWorkspaceStore(pinia);
+    useSettingsStore(pinia).settings = { ...defaultSettings(), 'labs.projects': true };
+    workspace.environmentTag = 'local';
+    workspace.scopeLabel = 'shop · Local';
+    workspace.setActiveConnection('prod');
+    workspace.home = true;
+    await nextTick();
+    expect(probe.cue()).toMatchObject({
+      tag: 'local',
+      label: 'shop · Local',
+      fromConnection: false,
+      loud: false,
+    });
+    workspace.home = false;
+    workspace.page = { id: 'settings', params: null };
+    expect(probe.cue()).toMatchObject({ tag: 'local', fromConnection: false });
+    // With no Project environment, Home has no cue at all.
+    workspace.page = null;
+    workspace.home = true;
+    workspace.environmentTag = null;
+    workspace.scopeLabel = null;
+    expect(probe.cue()).toBeNull();
+    workspace.home = false;
+    expect(probe.cue()).toMatchObject({ tag: 'production', fromConnection: true, loud: true });
     probe.unmount();
   });
 

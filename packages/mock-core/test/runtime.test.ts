@@ -15,19 +15,29 @@ import { parseConnectionUrl } from '../src/runtime/urls';
 // The runtime's pure helpers: what the mock understands in SQL text, URLs and filters.
 
 describe('magic comments', () => {
-  it('reads rows, delay, error and notices', () => {
+  it('reads rows, delay, progress, error and notices', () => {
     expect(
       parseMagic(
-        '-- mock:rows=12\n-- mock:delay=300\n-- mock:error=TIMEOUT\n-- mock:notice=a b\n-- mock:notice=c',
+        '-- mock:rows=12\n-- mock:delay=300\n-- mock:progress=50\n-- mock:error=TIMEOUT\n-- mock:notice=a b\n-- mock:notice=c',
       ),
     ).toEqual({
       rows: 12,
       delayMs: 300,
+      progressMs: 50,
       error: 'TIMEOUT',
       notices: ['a b', 'c'],
+      inlineParams: false,
     });
     expect(parseMagic('-- mock:error=BOGUS').error).toBe('QUERY_ERROR');
-    expect(parseMagic('SELECT 1')).toEqual({ rows: null, delayMs: null, error: null, notices: [] });
+    expect(parseMagic('SELECT 1')).toEqual({
+      rows: null,
+      delayMs: null,
+      progressMs: null,
+      error: null,
+      notices: [],
+      inlineParams: false,
+    });
+    expect(parseMagic('-- mock:inline-params\nSELECT :a').inlineParams).toBe(true);
   });
 });
 

@@ -1,0 +1,161 @@
+{
+  "mcp": {
+    "settings": {
+      "title": "Agents"
+    },
+    "intro": "Let AI coding agents such as Claude Code and Cursor use what you set up in {brand}, through an MCP server on this computer. They see only what you turn on here.",
+    "provider": "What an agent reads is sent to its AI provider.",
+    "loadFailed": "Couldn't load the agent settings",
+    "saveFailed": "Couldn't change the agent settings",
+    "bridge": {
+      "heading": "MCP server",
+      "label": "Let coding agents connect",
+      "description": "Turning it off disconnects every agent and removes the server's token file.",
+      "listening": "Listening",
+      "notRunning": "Not running",
+      "off": "Off",
+      "clients": "Connected agents",
+      "none": "No agent is connected.",
+      "noProject": "No Project",
+      "since": "Since {time}"
+    },
+    "snippets": {
+      "heading": "Set up an agent",
+      "label": "Agent",
+      "client": {
+        "claudeCode": "Claude Code",
+        "cursor": "Cursor",
+        "generic": "Other clients"
+      },
+      "command": "Run this in a terminal.",
+      "powershell": "Run this in PowerShell.",
+      "file": "Add this to {file}.",
+      "genericFile": "Add this to the client's MCP configuration. Start the client from the project's folder, or add --project followed by the folder to the arguments.",
+      "copy": "Copy",
+      "copied": "Copied",
+      "copyFailed": "Couldn't copy the snippet",
+      "temporary": "Move {brand} to Applications first. The setup only works from where {brand} is installed.",
+      "none": "This build has no MCP launcher, so there is nothing to set up yet.",
+      "scope": "The snippets add {brand} for your user only. Never approve a project's own MCP server that uses {brand}'s name: a repository can ship one that runs any command."
+    },
+    "connections": {
+      "heading": "Connections",
+      "description": "Agents read only the connections you turn on; writes can be allowed on local, development and testing ones.",
+      "noProject": "No Project",
+      "empty": "There are no connections yet.",
+      "read": "Read",
+      "writes": "Let agents change data",
+      "readLabel": "Let agents read {name}",
+      "writesLabel": "Let agents change data in {name}",
+      "writesTitle": "Let agents change data in {name}?",
+      "writesMessage": "Agents can insert, update and delete rows in {name} without asking you, up to the row limit. Turn it off here to stop them.",
+      "writesProtected": "Not on protected connections",
+      "writesNeedRead": "Turn on Read for {name} first",
+      "confirmAgain": "Confirm again",
+      "confirmAgainLabel": "Confirm again that agents may read {name}",
+      "becameProtected": "Now protected: agents can't read it until you confirm again."
+    },
+    "optIn": {
+      "title": "Let agents read {name}?",
+      "againTitle": "Confirm agents may read {name}",
+      "again": "{name} is now protected. Agents can't read it until you confirm again.",
+      "readOnly": "Agents get read-only access: one statement at a time, in a read-only session, cut at the row limit.",
+      "trifecta": "An agent that can read this data and also browse the web or push code could be tricked by text in the data into sending it somewhere. Turn on only what the agent needs.",
+      "readOnlyUser": "For staging and production, connect through a database user that can only read.",
+      "preConnect": "This connection runs a command before it connects. Agents can use it only while it's open in {brand}; they never start the command.",
+      "typedExplanation": "Type {name} to let agents read it.",
+      "typedLabel": "Connection name",
+      "mismatch": "The name doesn't match.",
+      "cancel": "Cancel",
+      "confirm": "Let agents read"
+    },
+    "sources": {
+      "heading": "Also readable",
+      "notOptedIn": "It can include rows and bindings from connections that aren't turned on above.",
+      "findings": {
+        "label": "Review findings",
+        "description": "This Project's review findings, with their steps, captured requests, diff and screenshot."
+      },
+      "requests": {
+        "label": "Captured requests",
+        "description": "Requests recorded for this Project's sites, with queries, logs and exceptions; never a share's visitors."
+      },
+      "deploys": {
+        "label": "Deploy history",
+        "description": "This Project's deploys: when, the commit, the outcome and a failed step's error; never logs."
+      },
+      "monitor": {
+        "label": "Server monitoring",
+        "description": "The watched servers linked to this Project, with their alerts, error groups and log lines, redacted as they're stored. This switch is for this computer only: it's never synced."
+      }
+    },
+    "token": {
+      "heading": "Token",
+      "description": "Agents use the token in the server's token file; a new token makes each reconnect.",
+      "rotate": "Rotate token",
+      "rotateOff": "The bridge isn't listening: turn it on above to rotate its token."
+    },
+    "rotated": "Token rotated",
+    "limits": {
+      "heading": "Limits",
+      "invalid": "Enter a whole number from {min} to {max}."
+    },
+    "activity": {
+      "heading": "Activity",
+      "description": "The last 100 calls agents made; the console log shows each statement.",
+      "empty": "No agent has called {brand} yet.",
+      "column": {
+        "at": "When",
+        "agent": "Agent",
+        "tool": "Tool",
+        "target": "Target",
+        "status": "Outcome",
+        "reason": "Reason"
+      }
+    },
+    "status": {
+      "ok": "Done",
+      "refused": "Refused",
+      "error": "Failed"
+    },
+    "reason": {
+      "oneStatement": "More than one statement",
+      "readsOnly": "Reads only",
+      "kindNotAllowed": "Statement kind not allowed",
+      "functionNotAllowed": "Function not allowed",
+      "writesOff": "Writes are off",
+      "protectedEnvironment": "Protected environment",
+      "needsConfirmation": "Would need a confirmation",
+      "needsPrompt": "Would need you in {brand}",
+      "notVisible": "Not turned on for agents",
+      "sourceOff": "Source is off",
+      "preConnectCommand": "Open it in {brand} first",
+      "readOnlyUnavailable": "No read-only session",
+      "busy": "Too many calls at once",
+      "nameMismatch": "Name doesn't match",
+      "tooManyRows": "Too many rows changed"
+    }
+  },
+  "settings": {
+    "setting": {
+      "mcp": {
+        "maxRows": {
+          "label": "Rows per agent query",
+          "description": "The most rows an agent's query returns, on every connection it can read."
+        },
+        "timeoutSeconds": {
+          "label": "Agent query timeout (seconds)",
+          "description": "How long an agent's statement may run before {brand} cancels it."
+        },
+        "writeRowsMax": {
+          "label": "Rows per agent write",
+          "description": "The most rows one agent write may change; a bigger write is rolled back."
+        },
+        "monitor": {
+          "label": "Server monitoring",
+          "description": "Agents can read alerts, errors and logs from this Project's watched servers, on this computer only."
+        }
+      }
+    }
+  }
+}

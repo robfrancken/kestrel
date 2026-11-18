@@ -1,5 +1,6 @@
 import { suiteError, toSuiteError } from '@suite/contracts';
 
+import { errorText } from '#app/shared/error-text';
 import type { FeatureContext } from '#app/shell/types';
 
 // The feature context `setup` received: the stores and commands run outside components.
@@ -30,7 +31,7 @@ export async function attempt<T>(title: string, action: () => Promise<T>): Promi
     const e = toSuiteError(error);
     if (e.code !== 'PROMPT_CANCELLED' && e.code !== 'CANCELLED') {
       const ctx = workbench();
-      ctx.toasts.show({ kind: 'error', title: ctx.i18n.t(title), description: e.message });
+      ctx.toasts.show({ kind: 'error', title: ctx.i18n.t(title), reason: errorText(e, ctx.i18n) });
     }
     return undefined;
   }

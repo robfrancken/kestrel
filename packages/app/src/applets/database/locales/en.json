@@ -1,6 +1,34 @@
 {
   "database": {
     "title": "{applet.database.title}",
-    "fullTitle": "{brand} {applet.database}"
+    "fullTitle": "{brand} {applet.database}",
+    "throughApp": {
+      "inspect": "Open this row as a model",
+      "fix": "Fix this through the app",
+      "because": "{label} ({reason})",
+      "reason": {
+        "checking": "checking the Project",
+        "noProject": "open a Project first",
+        "notLaravel": "the Project isn't a Laravel app",
+        "notLinked": "this connection isn't linked to the Project's environment",
+        "otherDatabase": "the table isn't in the connection's current database and schema, the ones the app's models read",
+        "noModel": "no model class name comes from the table's name",
+        "noKey": "the row has no key to load it by",
+        "notUpdates": "only changes to existing rows can go through the app",
+        "compositeKey": "the table's key has more than one column, and a model saves by one",
+        "differentChanges": "the rows are changed differently",
+        "notValues": "DEFAULT, binary, JSON and time-zone timestamp values can't go through the app",
+        "columnName": "a column name has ->, . or “ as ”, which Laravel reads as more than a name"
+      },
+      "error": {
+        "where": "The rows' keys couldn't be written as SQL",
+        "failed": "The scratchpad couldn't open"
+      }
+    },
+    "tableView": {
+      "label": "Data or structure",
+      "data": "Data",
+      "structure": "Structure"
+    }
   }
 }

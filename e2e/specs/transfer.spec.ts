@@ -120,7 +120,7 @@ test(
     await grid.waitForRows();
     await grid.menu(0, 'name', 'filter.eq');
     await tableBrowser.expectSql(/WHERE/);
-    await tableBrowser.contribution('transfer.export').click();
+    await (await tableBrowser.contribution('transfer.export')).click();
     const filtered = path.join(userFolder(), 'filtered.csv');
     await stubFileDialogs(app, { save: filtered });
     await transfer.exportTo('csv', filtered);

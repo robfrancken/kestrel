@@ -83,6 +83,22 @@ const INTERPRETER = 'php';
 const INTERPRETER_ARGS = ['-d', 'display_errors=stderr'] as const;
 /** A shell's "command not found". */
 const NOT_FOUND_EXIT = 127;
+/** PHP's own exit on a fatal error, which its stderr explains. */
+const PHP_FATAL_EXIT = 255;
+
+/**
+ * Why a run that ended before the loader started failed, when its exit tells: 127 from a server's shell or a container
+ * is a missing php. Through Lerd's wrapper (B9) any other exit but PHP's own is the wrapper's: outside the home folder
+ * its container can't reach the folder; inside it, Lerd couldn't start PHP.
+ */
+export function failureBeforeStart(
+  target: ResolvedTarget,
+  exitCode: number | null,
+): { status: CodeStatusCode; detail?: string } | null {
+  if (target.kind !== 'local') return exitCode === NOT_FOUND_EXIT ? { status: 'phpNotFound' } : null;
+  if (!target.lerd || exitCode === null || exitCode === 0 || exitCode === PHP_FATAL_EXIT) return null;
+  return target.lerd.shared ? { status: 'phpNotFound' } : { status: 'folderUnreachable', detail: target.cwd };
+}
 
 interface Run {
   id: string;
@@ -285,8 +301,9 @@ export function createCodeRuns(deps: CodeRunsDeps): CodeRuns {
     clearTimeout(timer);
     parser.end();
     if (run.stopped !== null) return finish(run.stopped);
-    if (!sawStarted && !failed && exited.code === NOT_FOUND_EXIT && target.kind !== 'local') {
-      status('phpNotFound');
+    const early = sawStarted || failed ? null : failureBeforeStart(target, exited.code);
+    if (early) {
+      status(early.status, early.detail);
       failed = true;
     }
     finish(failed ? 'failed' : exception ? 'exception' : complete ? 'ok' : 'failed');

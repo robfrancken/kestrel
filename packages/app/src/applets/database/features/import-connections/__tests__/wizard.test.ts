@@ -110,7 +110,7 @@ describe('import wizard', () => {
     // Step 2: candidates with checkboxes, engine, host and warnings; unsupported ones disabled with the reason.
     await waitFor('import-connections.candidate.tp-1');
     expect(primaries()).toEqual(['import-connections.next']);
-    expect(byTestId('import-connections.cancel')?.getAttribute('data-variant')).toBe('outline');
+    expect(byTestId('import-connections.cancel')?.getAttribute('data-variant')).toBe('secondary');
     expect(byTestId('import-connections.candidate.tp-1')?.textContent).toContain('analytics.example.com');
     expect(byTestId('import-connections.candidate.tp-2')?.textContent).toContain('keychain');
     expect(byTestId('import-connections.candidate.tp-2')?.querySelector('ul.text-warning')).not.toBeNull();
@@ -123,7 +123,7 @@ describe('import wizard', () => {
     // Step 3: TablePlus can't import passwords; say why instead of offering it.
     await waitFor('import-connections.passwords');
     expect(byTestId('import-connections.passwords.toggle')).toBeNull();
-    expect(byTestId('import-connections.passwords')?.textContent).toContain('keychain');
+    expect(byTestId('import-connections.passwords')?.textContent).toContain("your system's secret storage");
     await click('import-connections.next');
 
     // Step 4: the target group.
@@ -142,6 +142,22 @@ describe('import wizard', () => {
 
     await click('import-connections.done');
     expect(byTestId('import-connections.wizard')).toBeNull();
+  });
+
+  it('says why Next is disabled while no connection is selected', async () => {
+    await openWizard();
+    await click('import-connections.source.tableplus');
+    await waitFor('import-connections.candidate.tp-1');
+    const reason = (): string | null =>
+      byTestId('import-connections.next.reason')?.textContent?.trim() ?? null;
+    expect(reason()).toBeNull();
+    await click('import-connections.candidate.tp-1.check');
+    await click('import-connections.candidate.tp-2.check');
+    expect(byTestId('import-connections.next')?.hasAttribute('disabled')).toBe(true);
+    expect(reason()).toBe('Select at least one connection to import');
+    await click('import-connections.candidate.tp-1.check');
+    expect(reason()).toBeNull();
+    expect(byTestId('import-connections.next')?.hasAttribute('disabled')).toBe(false);
   });
 
   it('chooses a file through a path prompt in the browser, and shows a read error', async () => {

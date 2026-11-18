@@ -24,6 +24,11 @@ export class Shell {
     this.statusBar = page.getByTestId('shell.statusbar');
   }
 
+  /** A pane, numbered 1–4 in reading order (WP 5.14); with split panes, scope tab and content lookups to one. */
+  pane(n: number): Locator {
+    return this.page.getByTestId(`shell.pane.${n}`);
+  }
+
   /** Every open tab, in order. */
   tabs(): Locator {
     return this.tabStrip.getByRole('tab');
@@ -192,7 +197,9 @@ export class Shell {
   /** The result sub-tabs of the query tab on screen, without the messages tab. */
   resultTabs(): Locator {
     return this.queryTab()
-      .locator('[data-testid^="query.results.tab."]:not([data-testid="query.results.tab.messages"])')
+      .locator(
+        '[data-testid^="query.results.tab."]:not([data-testid="query.results.tab.messages"]):not([data-testid="query.results.tab.plan"])',
+      )
       .filter({ visible: true });
   }
 
@@ -220,9 +227,18 @@ export class Shell {
     return this.queryTab().getByTestId('query.runError');
   }
 
-  /** A query toolbar control: `run`, `runAll`, `cancel`, `explain`, `format`, `save`, `database`, `schema`, `transaction`… */
+  /** A query control on the page: `run`, `cancel` (while a run goes), `database`, `schema`, `transaction`… */
   queryToolbar(control: string): Locator {
     return this.queryTab().getByTestId(`query.toolbar.${control}`);
+  }
+
+  /** Opens the query header's ··· menu (UI-4b) and returns one of its items: `runAll`, `explain`, `askAi`,
+   *  `explainAi`, `format`, `saveAs`. The menu renders outside the tab. Save is the header's own button (UI-21). */
+  async queryMenuItem(control: string): Promise<Locator> {
+    await this.queryTab().getByTestId('query.header.more').click();
+    const item = this.page.getByTestId(`query.toolbar.${control}`);
+    await expect(item).toBeVisible();
+    return item;
   }
 
   /** The quick filter of the result on screen. */
@@ -274,6 +290,7 @@ export class Shell {
     name: string,
     options: { folder?: string; scope?: 'global' | 'connection' } = {},
   ): Promise<void> {
+    // Save is a button in the query header since UI-21, beside Run; Save as… stays in the ··· menu.
     await this.queryToolbar('save').click();
     const dialog = this.page.getByTestId('saved-queries.save');
     await expect(dialog).toBeVisible();

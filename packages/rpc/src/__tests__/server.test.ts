@@ -12,20 +12,62 @@ describe('RPC server', () => {
     for (const transport of open.splice(0)) transport.close();
   });
 
-  function rawClient(): { send: (message: unknown) => void; received: RpcMessage[] } {
+  function rawClient(admit?: (origin: { id: string }, method: string) => boolean): {
+    send: (message: unknown) => void;
+    received: RpcMessage[];
+    closed: () => boolean;
+  } {
     const server = createRpcServer({
       methods: TEST_METHODS,
       events: TEST_EVENTS,
       contractVersion: '1.0.0',
       handlers: testHandlers({ arrivals: [], signals: [] }),
+      ...(admit ? { admit } : {}),
     });
     const [clientSide, serverSide] = createMemoryPair();
     open.push(clientSide, serverSide);
     server.connect(serverSide);
     const received: RpcMessage[] = [];
+    let closed = false;
     clientSide.onMessage((message) => received.push(message as RpcMessage));
-    return { send: (message) => clientSide.send(message as RpcMessage), received };
+    clientSide.onClose?.(() => (closed = true));
+    return { send: (message) => clientSide.send(message as RpcMessage), received, closed: () => closed };
   }
+
+  describe('admit (WP 5.18, review of #421: the MCP bridge closes a call before prove without a reply)', () => {
+    it('serves a request admit lets through', async () => {
+      const seen: string[] = [];
+      const client = rawClient((_origin, method) => (seen.push(method), true));
+      client.send({ t: 'hello', contractVersion: '1.0.0', role: 'client' });
+      client.send({ t: 'req', id: 1, method: 'math.add', params: { a: 1, b: 2 } });
+      await vi.waitFor(() => expect(client.received).toHaveLength(2));
+      expect(client.received[1]).toMatchObject({ t: 'res', id: 1, ok: true });
+      expect(seen).toEqual(['math.add']);
+    });
+
+    it('disconnects without a reply when admit says no, before the hello and before the catalog lookup', async () => {
+      for (const method of ['math.add', 'no.such.method']) {
+        const client = rawClient(() => false);
+        client.send({ t: 'req', id: 1, method, params: { a: 1, b: 2 } });
+        await vi.waitFor(() => expect(client.closed(), method).toBe(true));
+        expect(client.received, method).toEqual([]);
+      }
+      const late = rawClient(() => false);
+      late.send({ t: 'hello', contractVersion: '1.0.0', role: 'client' });
+      late.send({ t: 'req', id: 1, method: 'no.such.method' });
+      await vi.waitFor(() => expect(late.closed()).toBe(true));
+      expect(late.received).toEqual([{ t: 'hello', contractVersion: '1.0.0', role: 'server' }]);
+    });
+
+    it('asks admit with the connection that sent the request', async () => {
+      const origins: string[] = [];
+      const client = rawClient((origin) => (origins.push(origin.id), true));
+      client.send({ t: 'hello', contractVersion: '1.0.0', role: 'client' });
+      client.send({ t: 'req', id: 1, method: 'math.add', params: { a: 1, b: 2 } });
+      await vi.waitFor(() => expect(origins).toHaveLength(1));
+      expect(origins[0]).toMatch(/^c\d+$/);
+    });
+  });
 
   it('answers a client hello with its own', async () => {
     const client = rawClient();

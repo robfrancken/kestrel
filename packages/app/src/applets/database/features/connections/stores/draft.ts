@@ -4,9 +4,11 @@ import {
   type ConnectionDraft,
   type ConnectionFieldSpec,
   type DriverInfo,
+  type EnvPasswordSource,
   type PreConnectCommand,
   type SecretKey,
   type SecretPolicy,
+  type Server,
   type SshConfigHost,
   type SshHop,
   type SslConfig,
@@ -56,6 +58,16 @@ function defaultOptions(driver: DriverInfo): Record<string, string> {
 
 const usesTls = (driver: DriverInfo): boolean => driver.defaultPort !== null;
 
+/**
+ * The TLS mode a new connection starts with where it isn't prefer, as the driver reads a URL without one: ClickHouse
+ * Cloud's certificates chain to public CAs, and prefer is refused through a tunnel (WP 5.5).
+ */
+const DEFAULT_TLS: Partial<Record<string, SslConfig['mode']>> = { clickhouse: 'verify-full' };
+
+/** The engine's TLS mode for a new connection: none for a file, prefer unless the driver verifies by default. */
+const defaultTlsMode = (driver: DriverInfo): SslConfig['mode'] =>
+  usesTls(driver) ? (DEFAULT_TLS[driver.engine] ?? 'prefer') : 'disable';
+
 /** Whether the engine signs in with a password (SQLite doesn't): only then can a command's output provide one. */
 export const takesPassword = (driver: DriverInfo | null): boolean =>
   driver?.fields.some((field) => field.kind === 'password') ?? false;
@@ -97,7 +109,7 @@ export function blankDraft(driver: DriverInfo, groupId: string | null = null): F
     database: null,
     user: null,
     file: null,
-    ssl: usesTls(driver) ? { ...noTls(), mode: 'prefer' } : noTls(),
+    ssl: { ...noTls(), mode: defaultTlsMode(driver) },
     ssh: null,
     options: defaultOptions(driver),
     secretPolicy: {},
@@ -123,6 +135,7 @@ export function draftFromConfig(config: ConnectionConfig): FormDraft {
     file: copy.file,
     ssl: copy.ssl,
     ssh: copy.ssh,
+    sshServerId: copy.sshServerId ?? null,
     options: copy.options,
     secretPolicy: copy.secretPolicy,
     // Saving replaces the stored connection, so both travel with every edit (database 1.x §7.2).
@@ -138,7 +151,8 @@ export function sendable(draft: FormDraft): FormDraft {
 
 /**
  * Switches engines, keeping what carries over (name, identity, host, user, startup SQL, the pre-connect command) and
- * resetting engine defaults. An engine without a password can't take one from the command (§7.1).
+ * resetting engine defaults. An engine without a password can't take one from the command (§7.1). The TLS mode follows
+ * the engine while it is the old engine's default; a mode the user chose stays, and so do certificate files.
  */
 export function withEngine(draft: FormDraft, from: DriverInfo | null, to: DriverInfo): FormDraft {
   const portWasDefault = draft.port === null || draft.port === from?.defaultPort;
@@ -149,11 +163,11 @@ export function withEngine(draft: FormDraft, from: DriverInfo | null, to: Driver
     engine: to.engine,
     port: portWasDefault ? to.defaultPort : draft.port,
     options: defaultOptions(to),
-    ssl: usesTls(to)
-      ? draft.ssl.mode === 'disable' && !usesTls(from ?? to)
-        ? { ...noTls(), mode: 'prefer' }
-        : draft.ssl
-      : noTls(),
+    ssl: !usesTls(to)
+      ? noTls()
+      : from && draft.ssl.mode === defaultTlsMode(from)
+        ? { ...draft.ssl, mode: defaultTlsMode(to) }
+        : draft.ssl,
   };
 }
 
@@ -186,24 +200,32 @@ export const useConnectionDraftStore = defineStore('connections.draft', () => {
   /** The secret store can't protect secrets (Linux without a keyring): new secrets default to "ask". */
   const weak = shallowRef(false);
   const sshHosts = shallowRef<SshConfigHost[]>([]);
+  /** The saved Servers a connection can tunnel through (2.55.0), kept current by `servers.changed`. */
+  const servers = shallowRef<Server[]>([]);
   /** For each hop on screen, its index when the form opened (null = added since): stored hop secrets follow it. */
   const hopOrigins = ref<(number | null)[]>([]);
   /** The pre-connect command's variables on screen; the draft's `env` follows them. */
   const envRows = ref<EnvRow[]>([]);
   /** The command's output signs in, so the password field has nothing to do (§7.1). */
   const passwordFromCommand = computed(() => (draft.value?.preConnect?.output ?? 'none') !== 'none');
+  /** B7: the password is the site's `.env`'s, which the core reads on Test and Save; null once the user types one. */
+  const passwordFromEnv = shallowRef<EnvPasswordSource | null>(null);
 
   async function start(core: CoreClient, request: FormRequest): Promise<void> {
     draft.value = null;
     original.value = null;
-    const [list, info, hosts] = await Promise.all([
-      drivers.value.length === 0 ? core.drivers.list() : Promise.resolve(drivers.value),
+    passwordFromEnv.value = request.fromEnv?.form.passwordFrom ?? null;
+    // Listed each time the form opens: a driver installed or removed since (WP 5.2) shows as it is now.
+    const [list, info, hosts, saved] = await Promise.all([
+      core.drivers.list(),
       core.app.info(),
       core.ssh.configHosts().catch(() => []),
+      core.servers.list().catch(() => []),
     ]);
     drivers.value = list;
     weak.value = info.secretStorage.weak || !info.secretStorage.available;
     sshHosts.value = hosts;
+    servers.value = saved;
     if (request.connectionId !== null) {
       const config = await core.connections.get({ id: request.connectionId });
       original.value = config;
@@ -275,9 +297,30 @@ export const useConnectionDraftStore = defineStore('connections.draft', () => {
     [order[index], order[to]] = [to, index];
     return permute(order);
   }
-  /** Turns SSH on (one empty hop) or off (no hops). */
-  const setSsh = (on: boolean): number[] =>
-    on ? (hopCount() === 0 ? permute([-1]) : identity()) : permute([]);
+  /** Whether the connection tunnels through SSH: its own hops or a saved Server. */
+  const sshOn = computed(() => hopCount() > 0 || Boolean(draft.value?.sshServerId));
+
+  /**
+   * Tunnels through the saved Server `serverId`, or through the connection's own hops (one empty hop when it has none)
+   * for null. The two never go together (`sshRouteConflict`). Returns the hop order for the secret bag.
+   */
+  function setRoute(serverId: string | null): number[] {
+    if (!draft.value) return [];
+    draft.value.sshServerId = serverId;
+    if (serverId !== null) return permute([]);
+    return hopCount() === 0 ? permute([-1]) : identity();
+  }
+
+  /** Turns SSH on (the first saved Server, else one empty hop) or off (neither). */
+  function setSsh(on: boolean): number[] {
+    if (on) return sshOn.value ? identity() : setRoute(servers.value[0]?.id ?? null);
+    if (draft.value) draft.value.sshServerId = null;
+    return permute([]);
+  }
+
+  async function refreshServers(core: CoreClient): Promise<void> {
+    servers.value = await core.servers.list().catch(() => servers.value);
+  }
 
   /** Turns the pre-connect command on (a blank one) or off (none). */
   function setPreConnect(on: boolean): void {
@@ -308,6 +351,7 @@ export const useConnectionDraftStore = defineStore('connections.draft', () => {
   function reset(): void {
     draft.value = null;
     original.value = null;
+    passwordFromEnv.value = null;
     hopOrigins.value = [];
     envRows.value = [];
   }
@@ -319,9 +363,12 @@ export const useConnectionDraftStore = defineStore('connections.draft', () => {
     driver,
     weak,
     sshHosts,
+    servers,
+    sshOn,
     hopOrigins,
     envRows,
     passwordFromCommand,
+    passwordFromEnv,
     start,
     setEngine,
     reset,
@@ -332,6 +379,8 @@ export const useConnectionDraftStore = defineStore('connections.draft', () => {
     removeHop,
     moveHop,
     setSsh,
+    setRoute,
+    refreshServers,
     setPreConnect,
     addEnv,
     removeEnv,

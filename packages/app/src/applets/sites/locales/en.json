@@ -1,0 +1,6 @@
+{
+  "sites": {
+    "title": "{applet.sites.title}",
+    "fullTitle": "{brand} {applet.sites}"
+  }
+}

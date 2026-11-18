@@ -4,14 +4,15 @@ import { FolderOpen, FolderKanban, History, Layers } from '@lucide/vue';
 import { defineFeature, type FeatureContext, type HandoffArgs } from '#app/shell/types';
 import { manageProjects, openFolderAsProject } from './composables/actions';
 import { useProjectsFlag } from './composables/flag';
+import { PROJECTS_PAGE, showProject } from './composables/page';
 import { listenForProjectsPrompts } from './composables/prompts';
 import { startProjects } from './composables/session';
-import { registerHomeSections } from './home/sections';
+import { registerHome } from './home/register';
 import { serversSection } from './sections/servers';
 import { useProjectsStore } from './stores/projects';
 import { useProjectsUiStore } from './stores/ui';
 
-// Projects (suite integration I4, §5): the title bar's Project and environment pickers, the Project overview,
+// Projects (suite integration I4, §5): the sidebar's Project switcher (UI design pass, UI-1), the Projects page (UI-9),
 // Settings → Servers, and the `confirm` and Server-secret prompts. Everything but the prompts sits behind the hidden
 // setting `labs.projects`. See README.md.
 
@@ -36,14 +37,25 @@ function openTimeline(ctx: FeatureContext, args: HandoffArgs<{ filter?: Timeline
     return;
   }
   const environment = args.environmentKey === undefined ? {} : { environmentKey: args.environmentKey };
-  useProjectsUiStore().showTimeline(projectId, { ...environment, ...args.payload.filter });
+  showProject(ctx.pages, projectId, { timeline: { ...environment, ...args.payload.filter } });
 }
 
 export default defineFeature({
   id: 'projects',
-  titleBarItems: [
-    { id: 'projects.project', order: 10, component: () => import('./components/ProjectPicker.vue') },
-    { id: 'projects.environment', order: 20, component: () => import('./components/EnvironmentPicker.vue') },
+  sidebarItems: [
+    { id: 'projects.switcher', order: 10, component: () => import('./components/ProjectSwitcher.vue') },
+    {
+      id: 'projects.environment',
+      order: 11,
+      component: () => import('./components/EnvironmentSwitcher.vue'),
+    },
+  ],
+  pages: [
+    {
+      id: PROJECTS_PAGE,
+      title: 'projects.overview.title',
+      component: () => import('./components/ProjectsPage.vue'),
+    },
   ],
   overlays: [() => import('./components/ProjectsOverlay.vue')],
   settingsSections: [serversSection],
@@ -63,10 +75,10 @@ export default defineFeature({
       icon: FolderKanban,
       keybinding: { key: 'Mod+Alt+P' },
       when: flagOn,
-      // With `{ projectId }` (null: No project) it switches; without, it opens the picker.
+      // With `{ projectId }` (null: No project) it switches; without, it opens the switcher.
       run: (args) => {
         const projectId = (args as { projectId?: string | null } | undefined)?.projectId;
-        if (projectId === undefined) useProjectsUiStore().projectMenu = true;
+        if (projectId === undefined) useProjectsUiStore().switcherMenu = true;
         else useProjectsStore().select(projectId);
       },
     },
@@ -76,7 +88,9 @@ export default defineFeature({
       category: 'projects.category',
       icon: Layers,
       keybinding: { key: 'Mod+Alt+N' },
-      when: hasActive,
+      // Whenever a Project is open, as the sidebar's environment switcher shows: with one environment too, whose menu
+      // adds another.
+      when: () => hasActive(),
       run: (args) => {
         const environmentKey = (args as { environmentKey?: string } | undefined)?.environmentKey;
         if (environmentKey === undefined) useProjectsUiStore().environmentMenu = true;
@@ -91,6 +105,14 @@ export default defineFeature({
       run: () => manageProjects(feature()),
     },
     {
+      // The Server form, from Settings → Servers or another feature (the connection form's "Add a server…").
+      id: 'projects.newServer',
+      title: 'projects.command.newServer',
+      category: 'projects.category',
+      when: flagOn,
+      run: () => void (useProjectsUiStore().serverForm = { serverId: null, linkTo: null }),
+    },
+    {
       id: 'projects.showOverview',
       title: 'projects.command.showOverview',
       category: 'projects.category',
@@ -99,7 +121,7 @@ export default defineFeature({
       run: (args) => {
         const projectId =
           (args as { projectId?: string } | undefined)?.projectId ?? useProjectsStore().active?.project.id;
-        if (projectId !== undefined) useProjectsUiStore().showOverview(projectId);
+        if (projectId !== undefined) showProject(feature().pages, projectId);
       },
     },
     {
@@ -127,13 +149,13 @@ export default defineFeature({
       when: hasActive,
       run: () => {
         const active = useProjectsStore().active;
-        if (active) useProjectsUiStore().showOverview(active.project.id, true);
+        if (active) showProject(feature().pages, active.project.id, { environments: true });
       },
     },
   ],
   setup(ctx) {
     shared = ctx;
-    const stops = [listenForProjectsPrompts(ctx), startProjects(ctx), registerHomeSections(ctx)];
+    const stops = [listenForProjectsPrompts(ctx), startProjects(ctx), registerHome(ctx)];
     return () => {
       for (const stop of stops) stop();
       if (shared === ctx) shared = null;

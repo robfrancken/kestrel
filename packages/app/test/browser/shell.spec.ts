@@ -66,7 +66,7 @@ test('renders the ui-kit gallery at #/dev/ui', async ({ page }) => {
 
 const LONG = 'a-project-with-a-really-quite-remarkably-long-name-for-a-narrow-window';
 
-test('title bar at 640 px: one 44 px row, the breadcrumb truncates, the search field becomes an icon', async ({
+test('title bar at 640 px: one 44 px row, the breadcrumb truncates, the sidebar is icons', async ({
   page,
 }, testInfo) => {
   await page.setViewportSize({ width: 640, height: 600 });
@@ -78,27 +78,28 @@ test('title bar at 640 px: one 44 px row, the breadcrumb truncates, the search f
   await page.getByTestId('shell.dialog.confirm').click();
   await page.getByTestId('projects.openFolder.name').fill(LONG);
   await page.getByTestId('projects.environments.name.local').fill('Production with a long environment name');
-  await page.getByTestId('projects.environments.tag.local').selectOption('production');
+  await page.getByTestId('projects.environments.tag.local.production').click();
   await page.getByTestId('projects.openFolder.create').click();
   await expect(page.getByTestId('projects.openFolder')).toBeHidden();
   await openSqlite(page);
   // A query tab with a long title.
   await runFromPalette(page, 'New query tab');
   await runFromPalette(page, 'Rename query tab');
-  await page.getByTestId('shell.dialog.input').fill('monthly revenue by region and channel, last quarter');
+  // Long enough to truncate in the title bar, which the sidebar's 56 px leave mostly to the breadcrumb.
+  await page
+    .getByTestId('shell.dialog.input')
+    .fill(
+      'monthly revenue by region and channel, last quarter, against the same quarter a year before, by product',
+    );
   await page.getByTestId('shell.dialog.confirm').click();
 
   const bar = page.getByTestId('shell.titlebar');
   expect((await bar.boundingBox())?.height).toBe(44);
-  for (const id of [
-    'projects.picker.trigger',
-    'projects.environment.trigger',
-    'shell.titlebar.breadcrumb',
-    'shell.titlebar.search',
-  ]) {
-    const box = await page.getByTestId(id).boundingBox();
-    expect(box && box.y >= 0 && box.y + box.height <= 44, `${id} on the one row`).toBe(true);
-  }
+  // UI hunt 4: the applet's name stays whole; the long tab crumb is the one cut.
+  const appletName = page.getByTestId('shell.titlebar.crumb.applet').locator('span');
+  expect(await appletName.evaluate((span) => span.scrollWidth <= span.clientWidth)).toBe(true);
+  const crumbsBox = await page.getByTestId('shell.titlebar.breadcrumb').boundingBox();
+  expect(crumbsBox && crumbsBox.y >= 0 && crumbsBox.y + crumbsBox.height <= 44).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(640);
 
   // The breadcrumb truncates, and its tooltip shows the whole path.
@@ -111,20 +112,50 @@ test('title bar at 640 px: one 44 px row, the breadcrumb truncates, the search f
   await crumbs.hover();
   await expect(page.getByText(/local\.sqlite \/ monthly revenue by region/).first()).toBeVisible();
 
-  // The search field is an icon button with the same accessible name, and still opens the palette.
-  const search = page.getByTestId('shell.titlebar.search');
-  expect((await search.boundingBox())?.width).toBeLessThanOrEqual(30);
+  // Below 900 px the sidebar collapses to icons (UI-1); Search is an icon with its words as its name, and still
+  // opens the palette.
+  await expect(page.getByTestId('shell.switcher')).toHaveAttribute('data-collapsed', '');
+  expect((await page.getByTestId('shell.switcher').boundingBox())?.width).toBe(56);
+  const search = page.getByTestId('shell.nav.search');
+  expect((await search.boundingBox())?.width).toBeLessThanOrEqual(40);
   await expect(search).toHaveAccessibleName('Search or run a command');
   await page.screenshot({ path: testInfo.outputPath('titlebar-640.png') });
   await search.click();
   await expect(page.getByTestId('shell.palette.input')).toBeFocused();
 });
 
-test('title bar at 1280 px: the search field shows its text and the palette shortcut', async ({ page }) => {
+for (const size of [14, 16]) {
+  test(`at ${size} px text every sidebar line keeps its icon and its words on one line, uncut`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openApp(page, app, { scenario: 'projects', settings: { 'appearance.uiFontSize': size } });
+    const lines = page.getByTestId('shell.switcher').locator('button');
+    expect(await lines.count()).toBeGreaterThan(5);
+    for (const line of await lines.all()) {
+      const id = await line.getAttribute('data-testid');
+      // One line: the 34 px row holds the icon and the words without wrapping, and nothing is cut by an ellipsis.
+      const fit = await line.evaluate((el) => ({
+        height: el.getBoundingClientRect().height,
+        icon: el.querySelector('svg')?.getBoundingClientRect().width ?? 0,
+        cut: [...el.querySelectorAll('span')].some((span) => span.scrollWidth > span.clientWidth + 0.5),
+      }));
+      if (id?.startsWith('projects.')) continue;
+      expect(fit.height, `${id} height`).toBeLessThanOrEqual(34);
+      expect(fit.icon, `${id} icon`).toBe(16);
+      expect(fit.cut, `${id} is cut`).toBe(false);
+    }
+  });
+}
+
+test('at 1280 px the sidebar has words, Search its palette shortcut, and the title bar drags', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await openApp(page, app);
-  const search = page.getByTestId('shell.titlebar.search');
-  await expect(search).toContainText('Search or run a command');
+  expect((await page.getByTestId('shell.switcher').boundingBox())?.width).toBe(232);
+  const search = page.getByTestId('shell.nav.search');
+  await expect(search).toContainText('Search');
   await expect(search.getByTestId('shared.shortcut.app.commandPalette')).toHaveText(/^(⌘K|Ctrl\+K)$/);
   // The title bar is the one drag region (its children inherit it); its controls aren't.
   const drags = await page.evaluate(() =>
@@ -140,24 +171,20 @@ test('title bar at 1280 px: the search field shows its text and the palette shor
       .locator('ol')
       .evaluate((el) => getComputedStyle(el).getPropertyValue('-webkit-app-region')),
   ).toBe('no-drag');
-  expect(await search.evaluate((el) => getComputedStyle(el).getPropertyValue('-webkit-app-region'))).toBe(
-    'no-drag',
-  );
 });
 
 for (const [theme, kind] of [
   ['graphite', 'dark'],
   ['graphite-light', 'light'],
 ] as const) {
-  test(`the rail and its mark, the Home tile (${theme})`, async ({ page }, testInfo) => {
+  test(`the sidebar with words, Home first (${theme})`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.emulateMedia({ colorScheme: kind, reducedMotion: 'reduce' });
     const pick = kind === 'dark' ? 'appearance.darkTheme' : 'appearance.lightTheme';
     const settings = { 'appearance.theme': kind, [pick]: theme } as const;
-    // One applet: the rail still shows, with the mark at its top (maintainer, 2026-10-15), which is Home's tile.
+    // The sidebar always shows (maintainer, 2026-10-15), with words (UI design pass §1.1).
     await openApp(page, app, { settings, home: true });
     const home = page.getByTestId('shell.rail.home');
-    await expect(home.getByTestId('shell.rail.mark')).toBeVisible();
     await expect(home).toHaveAttribute('aria-current', 'page');
     await expect(home).toHaveAccessibleName('Home');
     await expect(page.getByTestId('shell.switcher.database')).not.toHaveAttribute('aria-current', 'page');
@@ -182,7 +209,7 @@ for (const [theme, kind] of [
   ['graphite', 'dark'],
   ['graphite-light', 'light'],
 ] as const) {
-  test(`the status bar sits under the applet, so the rail never moves (${theme})`, async ({
+  test(`the status bar is the content panel's last row, so the sidebar never moves (${theme})`, async ({
     page,
   }, testInfo) => {
     const [width, height] = [1280, 800];
@@ -203,21 +230,24 @@ for (const [theme, kind] of [
     };
     await page.screenshot({ path: testInfo.outputPath(`statusbar-${theme}-database.png`) });
     await corner('corner');
-    // The inset panel beside the rail, with the sidebar hidden.
+    // The content panel beside the sidebar, with the workspace sidebar hidden.
     await page.keyboard.press('ControlOrMeta+B');
     await expect(page.getByTestId('shell.sidebar')).toHaveCount(0);
     await corner('corner-no-sidebar');
     await page.keyboard.press('ControlOrMeta+B');
     await expect(page.getByTestId('shell.sidebar')).toBeVisible();
 
-    // The rail runs to the window's bottom; the bar from the rail's right edge to the window's.
+    // The sidebar runs to the window's bottom; the bar is the last row inside the content panel (its 1 px border).
     const rail = await page.getByTestId('shell.switcher').boundingBox();
     expect(rail && rail.y + rail.height).toBe(height);
-    const right = rail ? rail.x + rail.width : NaN;
+    const panel = await page.getByTestId('shell.applet.database').boundingBox();
     const box = await bar.boundingBox();
-    expect(box).toEqual({ x: right, y: height - 30, width: width - right, height: 30 });
+    expect(panel && box).toBeTruthy();
+    expect(Math.abs(box!.x - (panel!.x + 1))).toBeLessThanOrEqual(1);
+    expect(Math.abs(box!.y + box!.height - (panel!.y + panel!.height - 1))).toBeLessThanOrEqual(1);
+    expect(box!.height).toBe(30);
 
-    // Switching applets, or closing the connection, takes the bar away and moves nothing on the rail.
+    // Switching applets, or closing the connection, takes the bar away and moves nothing on the sidebar.
     const settled = await gear.boundingBox();
     expect(settled).not.toBeNull();
     await page.getByTestId('shell.switcher.code').click();
@@ -237,7 +267,7 @@ for (const [theme, kind] of [
     expect(await bar.boundingBox()).toEqual(box);
     expect(await gear.boundingBox()).toEqual(settled);
     const home = await page.getByTestId('shell.home').boundingBox();
-    expect(home && home.y + home.height).toBe(height);
+    expect(Math.abs(home!.y + home!.height - (panel!.y + panel!.height - 1))).toBeLessThanOrEqual(1);
     await corner('corner-home');
     await page.getByTestId('shell.switcher.database').click();
     await expect(bar).toBeVisible();
@@ -274,14 +304,14 @@ test('the inset panel: the sidebar, right and bottom panels resize and keep thei
   await page.setViewportSize({ width: 1280, height: 800 });
   await openApp(page, app);
   await openSqlite(page);
-  // Tabs and panels sit on the inset panel; the sidebar on the frame.
+  // The centre holds the tabs and the bottom panel; the workspace sidebar sits beside it, past a hairline.
   const inset = page.getByTestId('shell.inset');
   await expect(inset.getByTestId('shell.tabs')).toBeVisible();
   await expect(inset.getByTestId('shell.sidebar')).toHaveCount(0);
   await page.keyboard.press('ControlOrMeta+J');
   await expect(inset.getByTestId('shell.panel.bottom')).toBeVisible();
   await page.keyboard.press('ControlOrMeta+Alt+B');
-  // The right panel continues the same inset surface beside it.
+  // The right panel sits past another hairline.
   await expect(page.getByTestId('shell.inset.right').getByTestId('shell.panel.right')).toBeVisible();
 
   const before = {
@@ -315,6 +345,88 @@ test('the inset panel: the sidebar, right and bottom panels resize and keep thei
   await expect.poll(async () => (await size(page, 'shell.sidebar')).width).toBe(after.sidebar);
   await expect.poll(async () => (await size(page, 'shell.panel.right')).width).toBe(after.right);
   await expect.poll(async () => (await size(page, 'shell.panel.bottom')).height).toBe(after.bottom);
+});
+
+// UI hunt 4 (#5): a side panel coming or going laid the group out again from the sizes at mount, snapping the other
+// side panel back, and that size was saved. Each keeps the width it was dragged to, and only dragged widths are saved.
+test('showing or hiding one side panel keeps the other’s dragged width, also after a reload', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openApp(page, app);
+  await openSqlite(page);
+  const sidebar = async (): Promise<number> => (await size(page, 'shell.sidebar')).width;
+  const right = async (): Promise<number> => (await size(page, 'shell.panel.right')).width;
+  // The group lays out in percent, so a width put back can land a pixel off.
+  const near = (read: () => Promise<number>, width: number) => async (): Promise<number> =>
+    Math.abs((await read()) - width);
+
+  const start = await sidebar();
+  await drag(page, 'shell.sidebar.handle', 80, 0);
+  await expect.poll(sidebar).toBeGreaterThan(start + 60);
+  const dragged = await sidebar();
+  await page.keyboard.press('ControlOrMeta+Alt+B');
+  await expect(page.getByTestId('shell.panel.right')).toBeVisible();
+  await expect.poll(near(sidebar, dragged)).toBeLessThanOrEqual(1);
+
+  const opened = await right();
+  await drag(page, 'shell.panel.right.handle', -100, 0);
+  await expect.poll(right).toBeGreaterThan(opened + 80);
+  const widened = await right();
+  await page.keyboard.press('ControlOrMeta+B');
+  await expect(page.getByTestId('shell.sidebar')).toHaveCount(0);
+  await expect.poll(near(right, widened)).toBeLessThanOrEqual(1);
+  await page.keyboard.press('ControlOrMeta+B');
+  await expect.poll(near(sidebar, dragged)).toBeLessThanOrEqual(1);
+  await expect.poll(near(right, widened)).toBeLessThanOrEqual(1);
+
+  await page.waitForTimeout(1500);
+  await page.reload();
+  await expect(page.getByTestId('shell.root')).toBeVisible();
+  await leaveHome(page);
+  if ((await page.getByTestId('shell.sidebar').count()) === 0) await openSqlite(page);
+  await expect.poll(near(sidebar, dragged)).toBeLessThanOrEqual(1);
+  await expect.poll(near(right, widened)).toBeLessThanOrEqual(1);
+});
+
+// UI hunt 4 (#2): tables opened past the strip's end, or ⌘T's new query, stayed out of sight; the strip scrolls just
+// enough to show the front tab whole whenever one opens or comes forward.
+test('the tab strip shows the front tab whole as tabs open and come forward', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openApp(page, app);
+  await openSqlite(page);
+  const tabs = page.locator('[data-testid="shell.tabs"] [role="tab"]');
+  const tablist = page.getByTestId('shell.tabs').getByRole('tablist');
+  const frontInView = async (): Promise<boolean> => {
+    const [tab, list] = [
+      await page.locator('[data-testid="shell.tabs"] [role="tab"][aria-selected="true"]').boundingBox(),
+      await tablist.boundingBox(),
+    ];
+    return !!tab && !!list && tab.x >= list.x - 1 && tab.x + tab.width <= list.x + list.width + 1;
+  };
+  const tables = [
+    'newsletter_subscribers',
+    'product_suppliers',
+    'currency_rates',
+    'order_items',
+    'product_images',
+  ];
+  for (const [index, table] of [...tables, 'addresses', 'categories'].entries()) {
+    await openTable(page, table);
+    await expect(tabs).toHaveCount(index + 1);
+    await expect.poll(frontInView).toBe(true);
+  }
+  expect(await tablist.evaluate((list) => list.scrollWidth > list.clientWidth)).toBe(true);
+
+  await page.keyboard.press('ControlOrMeta+T');
+  await expect(tabs).toHaveCount(8);
+  await expect.poll(frontInView).toBe(true);
+
+  // → on the last tab wraps to the first, which comes forward from out of sight.
+  await page.locator('[data-testid="shell.tabs"] [role="tab"][aria-selected="true"]').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(frontInView).toBe(true);
 });
 
 test("the active tab's underline is 2 px and the tab strip doesn't scroll", async ({ page }) => {

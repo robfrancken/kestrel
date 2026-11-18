@@ -7,11 +7,16 @@ import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
 import type { ResultEditing } from './use-result-editing';
 
 // An editable result's actions in its header bar (WP 3.1): add and delete rows, the pending-changes badge, review &
-// commit and discard.
+// commit, Fix this through the app (workflow #4) and discard.
 const props = defineProps<{ editing: ResultEditing; resultId: string }>();
 const { t } = useI18n();
 const pending = computed(() => props.editing.edits.pending.value);
 const id = (name: string): string => `query.result.${props.resultId}.edits.${name}`;
+// UI clarity: why Delete rows is disabled, or null when it isn't.
+const deleteBlocked = computed(() => {
+  const selection = props.editing.selection.value;
+  return selection.active === null && selection.ranges.length === 0 ? t('query.edits.deleteNone') : null;
+});
 </script>
 
 <template>
@@ -22,7 +27,7 @@ const id = (name: string): string => `query.result.${props.resultId}.edits.${nam
     <CommonButton
       variant="ghost"
       class="h-6 text-xs"
-      :disabled="editing.selection.value.active === null && editing.selection.value.ranges.length === 0"
+      :disabled-reason="deleteBlocked"
       :data-testid="id('delete')"
       @click="editing.deleteSelected()"
     >
@@ -37,12 +42,22 @@ const id = (name: string): string => `query.result.${props.resultId}.edits.${nam
         <ShortcutHint command-id="query.commitEdits" aria-hidden="true" />
       </CommonButton>
       <CommonButton
+        v-if="editing.fix.value"
+        variant="ghost"
+        class="h-6 text-xs"
+        :disabled-reason="editing.fix.value.reason"
+        :data-testid="id('fixThroughApp')"
+        @click="editing.fix.value.run()"
+      >
+        {{ t('database.throughApp.fix') }}
+      </CommonButton>
+      <CommonButton
         variant="ghost"
         class="h-6 text-xs"
         :data-testid="id('discard')"
-        @click="editing.discard()"
+        @click="editing.confirmDiscard()"
       >
-        {{ t('query.edits.discard') }}
+        {{ t('query.edits.discard', { count: pending }, pending) }}
       </CommonButton>
     </template>
   </div>

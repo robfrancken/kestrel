@@ -4,7 +4,7 @@ import { computed, shallowReactive, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { runLens, summaryText, useSlowMs } from '../composables/lens';
-import type { LensGroup, LensQuery } from '../lens';
+import type { LensGroup, LensQuery } from '#app/shared/lens';
 import type { RunRecord } from '../stores/runs';
 import QueryGroupRow from './QueryGroupRow.vue';
 import QueryRow from './QueryRow.vue';
@@ -115,8 +115,19 @@ watch(
         >{{ t(slowestFirst ? 'code.lens.sort.slowest' : 'code.lens.sort.order') }}</CommonButton
       >
     </div>
-    <p v-if="rows.length === 0" class="text-text-3 p-3 text-xs" data-testid="code.queries.filteredOut">
+    <p
+      v-if="rows.length === 0"
+      class="text-text-3 flex flex-wrap items-center gap-2 p-3 text-xs"
+      data-testid="code.queries.filteredOut"
+    >
       {{ t('code.lens.filteredOut') }}
+      <CommonButton
+        variant="outline"
+        size="xs"
+        data-testid="code.queries.clearFilters"
+        @click="filters.clear()"
+        >{{ t('code.lens.clearFilters') }}</CommonButton
+      >
     </p>
     <ol v-else class="grid">
       <template v-for="row in rows" :key="row.kind === 'query' ? `q${row.query.index}` : `g${row.group.id}`">

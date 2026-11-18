@@ -73,9 +73,15 @@ const defaultPath = computed(
   () =>
     `${target.value?.database ?? target.value?.name ?? 'backup'}.${backupExtension(engine.value, options.value.format)}`,
 );
-const canStart = computed(
-  () => target.value !== null && path.value.trim() !== '' && ready.value && !busy.value,
-);
+// UI clarity: why Back up is disabled, or null when it isn't (the dialog only shows with a target).
+const startBlocked = computed(() => {
+  if (path.value.trim() === '') return t('transfer.backup.noFile');
+  if (tools.loading.value) return t('transfer.blocked.checkingTools');
+  if (!ready.value) return t('transfer.blocked.toolNotReady', { name: needed.value.join(' / ') });
+  if (busy.value) return t('transfer.blocked.starting');
+  return null;
+});
+const canStart = computed(() => target.value !== null && startBlocked.value === null);
 
 function set<K extends keyof BackupOptions>(key: K, value: BackupOptions[K]): void {
   const next = { ...options.value, [key]: value };
@@ -245,9 +251,16 @@ const toolAlert = computed(() => {
         </div>
         <ErrorBlock v-if="error" :error="error" data-testid="transfer.backup.error" />
         <CommonDialogFooter>
+          <p
+            v-if="startBlocked"
+            class="text-muted-foreground self-center text-xs sm:mr-auto"
+            data-testid="transfer.backup.disabledReason"
+          >
+            {{ startBlocked }}
+          </p>
           <CommonButton
             type="button"
-            variant="outline"
+            variant="secondary"
             data-testid="transfer.backup.cancel"
             @click="ui.close()"
             >{{ t('transfer.cancel') }}</CommonButton
@@ -256,6 +269,7 @@ const toolAlert = computed(() => {
             type="submit"
             variant="default"
             :disabled="!canStart"
+            :disabled-reason="startBlocked"
             data-testid="transfer.backup.start"
             >{{ t('transfer.backup.start') }}</CommonButton
           >

@@ -1,0 +1,73 @@
+{
+  "engine": "mariadb",
+  "analyzed": false,
+  "root": {
+    "id": "n1",
+    "type": "query_block",
+    "relation": null,
+    "fullScan": false,
+    "detail": null,
+    "estimatedRows": null,
+    "actualRows": null,
+    "loops": null,
+    "startupCost": null,
+    "totalCost": 16.3871,
+    "actualTimeMs": null,
+    "buffers": null,
+    "spilled": null,
+    "extra": {
+      "select_id": 1
+    },
+    "children": [
+      {
+        "id": "n2",
+        "type": "nested_loop",
+        "relation": null,
+        "fullScan": false,
+        "detail": null,
+        "estimatedRows": null,
+        "actualRows": null,
+        "loops": null,
+        "startupCost": null,
+        "totalCost": null,
+        "actualTimeMs": null,
+        "buffers": null,
+        "spilled": null,
+        "extra": {},
+        "children": [
+          {
+            "id": "n3",
+            "type": "ALL",
+            "relation": {
+              "connectionId": "",
+              "database": null,
+              "schema": null,
+              "name": "suite_big",
+              "kind": "table"
+            },
+            "fullScan": true,
+            "detail": "suite_big.payload = 'row 5'",
+            "estimatedRows": 100000,
+            "actualRows": null,
+            "loops": null,
+            "startupCost": null,
+            "totalCost": 16.3871,
+            "actualTimeMs": null,
+            "buffers": null,
+            "spilled": null,
+            "extra": {
+              "loops": 1,
+              "filtered": 100,
+              "attached_condition": "suite_big.payload = 'row 5'"
+            },
+            "children": []
+          }
+        ]
+      }
+    ]
+  },
+  "planningMs": null,
+  "executionMs": null,
+  "highlights": [],
+  "truncated": false
+}

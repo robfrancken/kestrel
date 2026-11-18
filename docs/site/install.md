@@ -14,7 +14,7 @@
 | Windows | 10 and 11                                                                                                    | x64 and arm64                         |
 | Linux   | Ubuntu 22.04 or later, Debian 12 or later, Fedora 40 or later, and other glibc distributions of the same age | x64 and arm64                         |
 
-{brand} works with PostgreSQL 14 to 18, MySQL 8.0, 8.4 and 9.x, MariaDB 10.11, 11.4 and 11.8, and SQLite files.
+{brand} works with PostgreSQL 14 to 18, CockroachDB 25.4, MySQL 8.0, 8.4 and 9.x, MariaDB 10.11, 11.4 and 11.8, SQLite files, Turso databases and libSQL servers, DuckDB databases, with Parquet, CSV and JSON files opened as tables, and ClickHouse 25.3 or later, including ClickHouse Cloud. Amazon Redshift is a preview, not checked against a live cluster yet.
 
 ## macOS
 
@@ -42,6 +42,8 @@ The installer installs {brand} for your user only and doesn't need administrator
 | AppImage                                | Coming soon |
 | `.deb` package (Debian, Ubuntu)         | Coming soon |
 | `.rpm` package (Fedora, RHEL, openSUSE) | Coming soon |
+| AUR package (Arch Linux)                | Coming soon |
+| Flatpak (Flathub)                       | Planned     |
 
 To run the AppImage, make it executable and start it:
 
@@ -53,6 +55,8 @@ chmod +x ./<file>.AppImage
 If it closes straight away on Ubuntu 24.04 or later, see [Troubleshooting](./troubleshooting.md#the-app-closes-at-once-on-ubuntu-24-04-or-later).
 
 Saved passwords are encrypted with your desktop's keyring, such as GNOME Keyring or KWallet. If there's none, {brand} warns you and asks for passwords each time instead. See [secret storage on Linux](./troubleshooting.md#secret-storage-on-linux).
+
+In a Flatpak, {brand} still runs the programs installed on your computer (`pg_dump`, `git`, PHP, Docker, your editor), the same ones it would run outside the sandbox. It keeps its data in `~/.var/app/<app id>/config/` instead of `~/.config/`. See [Flatpak](./troubleshooting.md#flatpak) if a program or a folder isn't found.
 
 ## Command-line tool
 
@@ -71,12 +75,12 @@ Quote a URL that has a query string (`?…&…`), or the shell splits it at the 
 <command> '"postgres://me@db.example.com/sales?sslmode=require&application_name=me"'
 ```
 
-| System                 | How the command gets on your `PATH`                                                                         |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------- |
-| macOS                  | Choose **{brand} → Install Command-Line Tool…**. **Uninstall Command-Line Tool** removes it.                |
-| Windows                | The installer adds it to your user `PATH`; open a new terminal afterwards. Uninstalling {brand} removes it. |
-| Linux (`.deb`, `.rpm`) | The package installs `/usr/bin/<command>` and removes it when you uninstall.                                |
-| Linux (AppImage)       | Link the AppImage into a folder on your `PATH` yourself, as shown below.                                    |
+| System                      | How the command gets on your `PATH`                                                                         |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| macOS                       | Choose **{brand} → Install Command-Line Tool…**. **Uninstall Command-Line Tool** removes it.                |
+| Windows                     | The installer adds it to your user `PATH`; open a new terminal afterwards. Uninstalling {brand} removes it. |
+| Linux (`.deb`, `.rpm`, AUR) | The package installs `/usr/bin/<command>` and removes it when you uninstall.                                |
+| Linux (AppImage)            | Link the AppImage into a folder on your `PATH` yourself, as shown below.                                    |
 
 On macOS, install the command from the copy of {brand} in your **Applications** folder, not from the disk image. The command goes in `/usr/local/bin`. If {brand} can't write there (on a new Mac the folder may not exist), it goes in `~/.local/bin` instead, and {brand} tells you so: add that folder to your `PATH` if your terminal can't find the command.
 
@@ -96,6 +100,8 @@ In **Settings → General**:
 
 - **Check for updates** turns the check off. {brand} then never contacts GitHub.
 - **Update channel** picks **Stable** or **Beta**. Beta gets new features earlier, with more risk of bugs.
+
+A Flatpak or an AUR install (both planned) is updated by Flatpak or pacman, so {brand} never checks GitHub at all. Update it with your package manager. **Check for updates** and **Update channel** have no effect there.
 
 ## Uninstall
 

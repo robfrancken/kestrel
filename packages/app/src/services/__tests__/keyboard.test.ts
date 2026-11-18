@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createCommands } from '../commands';
 import { createContextKeys } from '../context-keys';
-import { installKeyboard } from '../keyboard';
+import { installKeyboard, modalOpen } from '../keyboard';
 import { buildKeymap } from '../keybindings';
 import { buildRegistry } from '#app/shell/registry';
 
@@ -112,5 +112,33 @@ describe('editor-owned keys', () => {
     expect(prevented).toBe(false);
     expect(runs).toEqual([]);
     expect(keymap.chordFor('x.find')).not.toBeNull();
+  });
+});
+
+// UI hunt 3 (#5): app shortcuts wait while a modal is open; a popover or a menu isn't one.
+describe('modalOpen', () => {
+  const content = (slot: string, state: string): HTMLElement => {
+    const element = document.createElement('div');
+    element.setAttribute('data-slot', slot);
+    element.setAttribute('data-state', state);
+    document.body.append(element);
+    return element;
+  };
+
+  it.each(['dialog-content', 'alert-dialog-content', 'sheet-content', 'drawer-content'])(
+    'is true while a %s is open',
+    (slot) => {
+      const element = content(slot, 'open');
+      expect(modalOpen(document)).toBe(true);
+      element.setAttribute('data-state', 'closed');
+      expect(modalOpen(document)).toBe(false);
+      element.remove();
+    },
+  );
+
+  it('is false for an open popover', () => {
+    const element = content('popover-content', 'open');
+    expect(modalOpen(document)).toBe(false);
+    element.remove();
   });
 });

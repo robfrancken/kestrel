@@ -1,0 +1,1393 @@
+{
+  "select": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "select into a table": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "select into a temporary table": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "select into a variable": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "a table hint": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "top with ties": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "group by with rollup": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "offset and fetch": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "case with else and end": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "union all and except": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "a query in parentheses": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "a common table expression": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "a common table expression after a semicolon": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "a temporal query": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "for xml": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "variables without semicolons": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "variables with semicolons": {
+    "statements": ["DECLARE @id int = 2; SELECT * FROM t WHERE id = @id;"],
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "a table variable": {
+    "classify": [
+      {
+        "kind": "read"
+      }
+    ]
+  },
+  "a cursor": {
+    "classify": [
+      {
+        "kind": "read"
+      }
+    ]
+  },
+  "fetch without into": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "set a variable": {
+    "classify": [
+      {
+        "kind": "read"
+      }
+    ]
+  },
+  "a cursor variable": {
+    "classify": [
+      {
+        "kind": "read"
+      }
+    ]
+  },
+  "print, raiserror and throw": {
+    "classify": [
+      {
+        "kind": "read"
+      }
+    ]
+  },
+  "control flow": {
+    "classify": [
+      {
+        "kind": "read"
+      }
+    ]
+  },
+  "a block": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "try and catch": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "waitfor delay": {
+    "classify": [
+      {
+        "kind": "read"
+      }
+    ]
+  },
+  "waitfor time": {
+    "classify": [
+      {
+        "kind": "read"
+      }
+    ]
+  },
+  "readtext": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "sp_help": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "sp_help in sys": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "sp_who2 in master": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "sp_who in master.sys": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "bracketed procedure names": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "a procedure called by name": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "a return value": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "sp_spaceused with one argument": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "dbcc show_statistics": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "dbcc useroptions": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "dbcc sqlperf logspace": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "dbcc inputbuffer": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "dbcc opentran": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "explain": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "set nocount": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "set an isolation level": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "set identity_insert": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "set showplan_xml": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "use": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "execute as": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "revert": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "setuser": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "a setting and a read": {
+    "classify": [
+      {
+        "kind": "session",
+        "returnsRows": true
+      }
+    ]
+  },
+  "begin tran": {
+    "classify": [
+      {
+        "kind": "transaction"
+      }
+    ]
+  },
+  "begin transaction with a name": {
+    "classify": [
+      {
+        "kind": "transaction"
+      }
+    ]
+  },
+  "begin distributed transaction": {
+    "classify": [
+      {
+        "kind": "transaction"
+      }
+    ]
+  },
+  "a bare begin": {
+    "classify": [
+      {
+        "kind": "transaction"
+      }
+    ]
+  },
+  "a bare begin with a semicolon": {
+    "statements": ["BEGIN;"],
+    "classify": [
+      {
+        "kind": "transaction"
+      }
+    ]
+  },
+  "commit and rollback": {
+    "classify": [
+      {
+        "kind": "transaction"
+      }
+    ]
+  },
+  "save transaction": {
+    "classify": [
+      {
+        "kind": "transaction"
+      }
+    ]
+  },
+  "a transaction around a write": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "insert values": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "insert select": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "insert default values": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "insert exec": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "insert output": {
+    "classify": [
+      {
+        "kind": "write",
+        "returnsRows": true
+      }
+    ]
+  },
+  "delete output into": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "insert into a table variable": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "insert into a temporary table": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "update without where": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere"]
+      }
+    ]
+  },
+  "delete without where": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "update from a join": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "update with a hint and an option": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "an option after a trivial where": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "merge": {
+    "statements": [
+      "MERGE t USING u ON t.id = u.id\nWHEN MATCHED THEN UPDATE SET a = u.a\nWHEN NOT MATCHED THEN INSERT (id, a) VALUES (u.id, u.a)\nWHEN NOT MATCHED BY SOURCE THEN DELETE\nOUTPUT $action;"
+    ],
+    "classify": [
+      {
+        "kind": "write",
+        "returnsRows": true
+      }
+    ]
+  },
+  "update statistics": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "writetext": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "updatetext": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "bulk insert": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "receive": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "waitfor receive": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "send": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "begin dialog": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "begin conversation timer": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "end conversation": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "move conversation": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "get conversation group": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "create table": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "alter table add": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "alter column": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "alter table with check": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "alter table drop column": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["alterDrop"]
+      }
+    ]
+  },
+  "drop table": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"]
+      }
+    ]
+  },
+  "drop table if exists": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"]
+      }
+    ]
+  },
+  "truncate table": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["truncate"]
+      }
+    ]
+  },
+  "grant with grant option": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "grant execute on a schema": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "deny": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "revoke grant option": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "enable trigger": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "disable trigger": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "create sequence": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "add signature": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "restore": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"]
+      }
+    ]
+  },
+  "sp_rename": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "a procedure body": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "a procedure body with semicolons": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "a function body": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "a trigger body": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "a view": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "raiserror with log": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "backup": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "dbcc checkdb": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "dbcc sqlperf clear": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "kill": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "shutdown": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "reconfigure": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "checkpoint": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "sp_spaceused with two arguments": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "sp_spaceused by name": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a user's own sp_help": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a user procedure": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "xp_cmdshell": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "sp_configure": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "dynamic sql": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "dynamic sql in a variable": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "sp_executesql": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a procedure named by a variable": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "next value for": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "openrowset": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "openquery inside if": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "next value for in set": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "next value for in declare": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "opendatasource in an insert": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a side effect in a procedure body": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a delete after a select": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "a drop behind if": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"]
+      }
+    ]
+  },
+  "a delete after a common table expression": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "dynamic sql without a space": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "xp_cmdshell after sp_who2": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "an update after a select": {
+    "classify": [
+      {
+        "kind": "write",
+        "returnsRows": true
+      }
+    ]
+  },
+  "then outside a merge continues nothing": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "a second set starts a statement": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "a label hides nothing": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "explain analyze is a name, not the plan-only form": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["missingWhere", "deleteAll", "unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "a reserved word that starts nothing": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "a reserved word outside its statement": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "writetext after a select": {
+    "classify": [
+      {
+        "kind": "write",
+        "returnsRows": true
+      }
+    ]
+  },
+  "a statement that starts with a literal": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "a bracketed procedure called by name": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "xmlnamespaces inside a batch": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "a common table expression with columns inside a batch": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "a waitfor the rules don't know": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "an end the rules don't know": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "an add the rules don't know": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "add countersignature": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "a begin the rules don't know": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "dbcc with an unclosed parenthesis": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "an option that hides nothing": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["missingWhere", "deleteAll", "unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "an explain label after a statement hides nothing": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "an explain label on its own line hides nothing": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["missingWhere", "unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "an explain after a semicolon is a name": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "an explain after a query is its alias": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "an explain label first is a name": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["missingWhere", "deleteAll", "unknownStatement"]
+      }
+    ]
+  },
+  "an explain before a table hint is a name": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["missingWhere", "deleteAll", "unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "an empty binary glued to update": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["missingWhere", "unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "an empty binary glued to shutdown": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "an empty binary glued to kill": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "an empty binary glued to grant": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "a float without exponent digits glued to exec": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "a float without exponent digits glued to delete": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["missingWhere", "deleteAll", "unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "a money sign glued to update": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["missingWhere", "unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "a number glued to a name": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "an empty binary, a bare exponent and a bare money sign": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "the pseudo-columns": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "a long s isn't an s": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a long s in a procedure name": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a dotless i in a procedure name": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a doubled ] inside a bracket name hides no string": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "a doubled ] inside a bracket name hides no comment": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"],
+        "returnsRows": true
+      }
+    ]
+  }
+}

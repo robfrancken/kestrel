@@ -88,8 +88,11 @@ describe('a connection that is not open in the window', () => {
     expect(app!.shell.commands.paletteCommands().map((c) => c.id)).toContain('transfer.backup');
     const show = vi.spyOn(app!.shell.featureContext.toasts, 'show');
     await app!.shell.commands.run('transfer.backup', undefined, 'palette');
-    expect(show.mock.calls[0]?.[0]).toMatchObject({ kind: 'info', title: 'Back up…' });
-    expect(show.mock.calls[0]?.[0].description).toContain('choose Back up…');
+    // One line (UI-14).
+    expect(show.mock.calls[0]?.[0]).toEqual({
+      kind: 'info',
+      title: expect.stringContaining('choose Back up…') as unknown,
+    });
     expect(calls).toEqual([]);
     expect(useTransferUiStore().dialog).toBeNull();
   });

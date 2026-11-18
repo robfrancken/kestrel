@@ -1,6 +1,7 @@
 import { brand } from '@suite/brand';
 import { toSuiteError, type ConnectionConfig, type ConnectionGroup } from '@suite/contracts';
 
+import { errorText } from '#app/shared/error-text';
 import { useConnectionsStore } from '#app/shell/stores/connections';
 import type { FeatureContext } from '#app/shell/types';
 import { planConnectionMove, planGroupMove, type DropPosition } from '../stores/tree';
@@ -15,7 +16,7 @@ export function connectionActions(ctx: FeatureContext) {
   const t = (key: string, params?: Record<string, unknown>): string => ctx.i18n.t(key, params);
   const refresh = (): Promise<void> => store.refresh(ctx.core);
   const failed = (title: string, error: unknown): void =>
-    ctx.toasts.show({ kind: 'error', title, description: toSuiteError(error).message });
+    ctx.toasts.show({ kind: 'error', title, reason: errorText(toSuiteError(error), ctx.i18n) });
 
   /** Runs a core change; a failure becomes an error toast. */
   async function attempt(title: string, work: () => Promise<void>): Promise<void> {
@@ -42,6 +43,7 @@ export function connectionActions(ctx: FeatureContext) {
     return ctx.dialogs.prompt({
       title: t('connections.file.exportTitle'),
       label: t('connections.file.path'),
+      confirmLabel: t('connections.file.exportConfirm'),
       initial: 'connections.json',
     });
   }
@@ -60,6 +62,7 @@ export function connectionActions(ctx: FeatureContext) {
     return ctx.dialogs.prompt({
       title: t('connections.file.importTitle'),
       label: t('connections.file.path'),
+      confirmLabel: t('connections.file.importConfirm'),
     });
   }
 
@@ -71,6 +74,7 @@ export function connectionActions(ctx: FeatureContext) {
         await ctx.dialogs.prompt({
           title: t('connections.group.newTitle'),
           label: t('connections.group.name'),
+          confirmLabel: t('connections.group.newConfirm'),
         })
       )?.trim();
       if (!name) return;
@@ -88,6 +92,7 @@ export function connectionActions(ctx: FeatureContext) {
           title: t('connections.group.renameTitle'),
           label: t('connections.group.name'),
           initial: group.name,
+          confirmLabel: t('connections.group.renameConfirm'),
         })
       )?.trim();
       if (!name || name === group.name) return;
@@ -142,7 +147,7 @@ export function connectionActions(ctx: FeatureContext) {
         ctx.toasts.show({
           kind: 'success',
           title: count === 1 ? t('connections.file.exportedOne') : t('connections.file.exported', { count }),
-          description: t('connections.file.noSecrets'),
+          reason: t('connections.file.noSecrets'),
         });
       });
     },
@@ -161,7 +166,7 @@ export function connectionActions(ctx: FeatureContext) {
               : t('connections.file.imported', { count: imported.length }),
           ...(skipped.length > 0
             ? {
-                description: skipped
+                reason: skipped
                   .map((s) => t('connections.file.skipped', { name: s.name, reason: s.reason }))
                   .join('\n'),
               }

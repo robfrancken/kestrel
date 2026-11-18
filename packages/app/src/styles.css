@@ -5,3 +5,13 @@
 @source '.';
 @source '../../grid/src';
 @source '../../sql-editor/src';
+
+/* A page's main panel (maintainer, 2026-11-15): the content area's whole width, left-aligned, with the same side padding
+   on every page; never centred and never capped. A block of prose may keep a readable measure inside it. */
+@utility page-panel {
+  width: 100%;
+  padding-inline: 1.5rem;
+  @media (width >= 40rem) {
+    padding-inline: 2rem;
+  }
+}

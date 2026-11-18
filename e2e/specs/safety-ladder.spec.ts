@@ -65,7 +65,10 @@ test('a team floor tightens SQL in a Project environment', async ({ page, core, 
   const { settings, reviewSql } = pagesFor(page);
   await settings.open();
   await settings.section('protection');
-  await expect(page.getByTestId('settings.protection.rung.production.write')).toHaveValue('preview');
+  await expect(page.getByTestId('settings.protection.rung.production.write.preview')).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
   const floor = page.getByTestId('settings.protection.team.production.write');
   await expect(floor).toHaveAttribute('data-source', 'team');
   await expect(floor).toContainText('Type the name');

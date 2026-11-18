@@ -30,7 +30,7 @@ function setup(
     createFakeDriver().descriptor,
     {
       ...createFakeDriver({ engine: 'filedb' }).descriptor,
-      info: { ...createFakeDriver({ engine: 'filedb' }).descriptor.info, fields: [] },
+      info: { ...createFakeDriver({ engine: 'filedb' }).descriptor.info, fields: [], urlSchemes: [] },
     },
   ]);
   const requests: PromptRequest[] = [];
@@ -98,6 +98,40 @@ describe('secret broker', () => {
     expect(requests.map((r) => (r.kind === 'secret' ? r.label : null))).toEqual([
       'SSH passphrase for hop 2',
       'SSH password for hop 1',
+    ]);
+  });
+
+  // WP 5.19 plan §3.6: the one cloud credential a user types, named by what it is for.
+  it('labels the cloud secret by the connection’s sign-in: an AWS secret key, or an Entra client secret', async () => {
+    const { store, secrets, requests } = setup({ answer: () => typed('x') });
+    store.connections.save(connectionConfig());
+    store.connections.save(
+      connectionConfig({
+        id: 'conn-aws',
+        tunnel: {
+          kind: 'awsSsm',
+          accessKeyId: 'AKIAIOSFODNN7EXAMPLE',
+          profile: null,
+          region: 'eu-west-1',
+          target: 'i-0123456789abcdef0',
+          remoteHost: 'db.internal',
+          remotePort: 5432,
+        },
+      }),
+    );
+    store.connections.save(
+      connectionConfig({
+        id: 'conn-entra',
+        auth: { kind: 'azureEntra', tenantId: 'contoso.com', clientId: 'app', method: 'clientSecret' },
+      }),
+    );
+    await secrets.get('conn-1', 'cloudSecret', windowA);
+    await secrets.get('conn-aws', 'cloudSecret', windowA);
+    await secrets.get('conn-entra', 'cloudSecret', windowA);
+    expect(requests.map((r) => (r.kind === 'secret' ? r.label : null))).toEqual([
+      'AWS secret access key',
+      'AWS secret access key',
+      'Entra client secret',
     ]);
   });
 
@@ -170,6 +204,35 @@ describe('secret broker', () => {
     await secrets.get('conn-1', 'dbPassword', windowA);
     expect(logger.lines.length).toBeGreaterThan(0);
     expect(logger.lines.join('\n')).not.toContain(PASSWORD);
+  });
+});
+
+// WP 5.20 PR 5 (plan §3.3): sync seals only what is stored under policy `store`, read without ever prompting.
+describe('secret broker: peekStored', () => {
+  it('reads a stored secret under policy store, and never prompts', async () => {
+    const { store, secrets, requests } = setup({ answer: () => typed('typed') });
+    store.connections.save(connectionConfig());
+    store.secrets.set('conn-1', 'dbPassword', { ciphertext: `enc:${PASSWORD}`, backend: 'keychain' });
+    await expect(secrets.peekStored('conn-1', 'dbPassword')).resolves.toBe(PASSWORD);
+    await expect(secrets.peekStored('conn-1', 'sshPassword:0')).resolves.toBeNull();
+    await expect(secrets.peekStored('nope', 'dbPassword')).resolves.toBeNull();
+    expect(requests).toEqual([]);
+  });
+
+  it('answers null under policy ask, on a weak keyring by default, and when decrypting fails', async () => {
+    const ask = setup();
+    ask.store.connections.save(connectionConfig({ secretPolicy: { dbPassword: 'ask' } }));
+    ask.store.secrets.set('conn-1', 'dbPassword', { ciphertext: `enc:${PASSWORD}`, backend: 'keychain' });
+    await expect(ask.secrets.peekStored('conn-1', 'dbPassword')).resolves.toBeNull();
+    const weak = setup({ status: { available: true, backend: 'basic_text', weak: true } });
+    weak.store.connections.save(connectionConfig());
+    weak.store.secrets.set('conn-1', 'dbPassword', { ciphertext: `enc:${PASSWORD}`, backend: 'basic_text' });
+    await expect(weak.secrets.peekStored('conn-1', 'dbPassword')).resolves.toBeNull();
+    const broken = setup({ decryptFails: true });
+    broken.store.connections.save(connectionConfig());
+    broken.store.secrets.set('conn-1', 'dbPassword', { ciphertext: `enc:${PASSWORD}`, backend: 'keychain' });
+    await expect(broken.secrets.peekStored('conn-1', 'dbPassword')).resolves.toBeNull();
+    expect(JSON.stringify(broken.logger)).not.toContain(PASSWORD);
   });
 });
 

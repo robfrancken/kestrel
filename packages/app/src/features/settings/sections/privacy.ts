@@ -5,6 +5,7 @@ export const privacySection: SettingsSectionDefinition = {
   id: 'privacy',
   title: 'settings.section.privacy',
   order: 70,
+  group: 'safety',
   keys: ['privacy.logLevel'],
   component: () => import('../components/PrivacySection.vue'),
 };

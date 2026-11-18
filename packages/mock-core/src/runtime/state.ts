@@ -31,6 +31,7 @@ import {
   type RoutedEvent,
   type SavedQuery,
   type SavedQueryFolder,
+  type Site,
   type Server,
   type ServerSecretKey,
   type Settings,
@@ -43,6 +44,7 @@ import type { OriginPort } from '@suite/rpc';
 
 import { FIXTURE_CONNECTIONS, FIXTURE_GROUPS, FIXTURE_KNOWN_HOSTS } from '../fixtures/connections';
 import { asMockEngine } from '../fixtures/engines';
+import { addDiagramObjects } from '../fixtures/er';
 import { addHugeObjects } from '../fixtures/huge';
 import { FIXTURE_FOLDERS, FIXTURE_HISTORY, FIXTURE_SAVED_QUERIES } from '../fixtures/library';
 import { seedProjects } from '../fixtures/projects';
@@ -70,6 +72,13 @@ import { TokenStore } from './safety';
 export interface MockEvents {
   broadcast<E extends BroadcastEvent>(event: E, payload: EventPayload<E>): void;
   toOrigin<E extends RoutedEvent>(origin: OriginPort, event: E, payload: EventPayload<E>): void;
+}
+
+/** A site as capture.* sees it: its slug, its kind, and the main site a branch site belongs to. */
+export interface MockSiteFacts {
+  slug: string;
+  kind: Site['kind'];
+  mainSiteId: string | null;
 }
 
 /**
@@ -178,6 +187,16 @@ export class MockState {
   /** Custom theme files (theming design §5), by file stem: the mock's pretend themes folder. */
   readonly customThemes = new Map<string, ThemeFile>();
   readonly lifecycle: MockLifecycle = { released: [], closed: [] };
+  /**
+   * Project link targets of later applets, by `<applet>/<kind>` (`sites/site`): each applet's state set-up registers
+   * how its kind resolves, so linkTarget needs no import of the applet.
+   */
+  readonly linkTargets = new Map<string, (targetId: string) => { name: string } | undefined>();
+  /**
+   * Capture and snapshot design §8: a site as capture.* sees it, registered by the sites applet's state set-up so the
+   * shared handlers import no applet. Undefined for an unknown site.
+   */
+  siteFacts: (siteId: string) => MockSiteFacts | undefined = () => undefined;
   readonly results: ResultStore;
   readonly jobs: JobStore;
   readonly prompts: PromptStore;
@@ -333,6 +352,7 @@ export class MockState {
       const connection = this.connection(connectionId);
       server = buildServer(connectionId, asMockEngine(connection.engine));
       if (this.scenario.huge && connection.engine === 'postgres') addHugeObjects(server);
+      if (this.scenario.erDiagram && connection.engine === 'postgres') addDiagramObjects(server);
       this.servers.set(connectionId, server);
     }
     return server;

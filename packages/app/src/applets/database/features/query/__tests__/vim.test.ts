@@ -1,6 +1,8 @@
+import { PanelBottom } from '@lucide/vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { byTestId, type TestApp } from '#app/shell/__tests__/harness';
+import { defineFeature } from '#app/shell/types';
 import { reservedKeys } from '../composables/reserved-keys';
 import { controller, editorText, mountQuery, newTab, until } from './helpers';
 
@@ -18,6 +20,20 @@ const content = (): HTMLElement => {
   if (!el) throw new Error('No editor');
   return el;
 };
+
+/** A bottom panel, so the connection workspace has one and app.toggleBottomPanel is enabled (#563). */
+const bottomPanel = defineFeature({
+  id: 'vim-test',
+  panels: [
+    {
+      id: 'vim-test.bottom',
+      location: 'bottom',
+      title: 'vim-test.bottom',
+      icon: PanelBottom,
+      component: () => Promise.resolve({ render: () => null }),
+    },
+  ],
+});
 
 const vimOn = (): boolean => byTestId('sql-editor.vimStatus') !== null;
 
@@ -74,11 +90,19 @@ describe('Vim mode in query tabs', () => {
   });
 
   it('reserves the chords of enabled app commands, not the editor keys, and follows the overrides', async () => {
-    app = await mountQuery();
+    app = await mountQuery({ features: [bottomPanel] });
     await newTab(app);
     const keys = reservedKeys(app.shell);
     expect(keys.value).toEqual(
-      expect.arrayContaining(['Ctrl+W', 'Ctrl+T', 'Ctrl+B', 'Ctrl+S', 'Ctrl+Shift+Tab', 'Ctrl+Alt+E']),
+      expect.arrayContaining([
+        'Ctrl+W',
+        'Ctrl+T',
+        'Ctrl+B',
+        'Ctrl+J',
+        'Ctrl+S',
+        'Ctrl+Shift+Tab',
+        'Ctrl+Alt+E',
+      ]),
     );
     // The editor's own keys: find, add next occurrence, undo, and run, which the editor emits itself. No command
     // uses CodeMirror's delete line (Mod+Shift+K), so it stays the editor's, as in default mode.
@@ -92,6 +116,14 @@ describe('Vim mode in query tabs', () => {
     expect(keys.value).not.toContain('Ctrl+B');
     expect(keys.value).not.toContain('Ctrl+J');
     expect(keys.value).toContain('Ctrl+Alt+J');
+  });
+
+  it('leaves the bottom panel chord to Vim where the workspace has no bottom panel', async () => {
+    app = await mountQuery();
+    await newTab(app);
+    const keys = reservedKeys(app.shell);
+    expect(keys.value).toContain('Ctrl+W');
+    expect(keys.value).not.toContain('Ctrl+J');
   });
 
   it('keeps Ctrl+W for closing the tab, in normal mode, and gives Ctrl+D to Vim', async () => {

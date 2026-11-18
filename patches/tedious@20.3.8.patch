@@ -1,0 +1,130 @@
+diff --git a/lib/connection.js b/lib/connection.js
+index 7672db6bff06c362ea2efd2536470daeffc5ce01..35960c2adba9054a480c08493212ee1ac47ab4e4 100644
+--- a/lib/connection.js
++++ b/lib/connection.js
+@@ -11,7 +11,8 @@ var net = _interopRequireWildcard(require("net"));
+ var _dns = _interopRequireDefault(require("dns"));
+ var _constants = _interopRequireDefault(require("constants"));
+ var _stream = require("stream");
+-var _identity = require("@azure/identity");
++// Patched: load @azure/identity only when an Entra credential is built, so loading tedious loads no Azure library.
++var _identity = new Proxy({}, { get: (_target, name) => require("@azure/identity")[name] });
+ var _coreAuth = require("@azure/core-auth");
+ var _bulkLoad = _interopRequireDefault(require("./bulk-load"));
+ var _debug = _interopRequireDefault(require("./debug"));
+diff --git a/lib/value-parser.js b/lib/value-parser.js
+index 9cfae8cae1cea9602f0e4b81b1ece9b22d228776..cb9952742d5718e14ed629eff52b33ecd175e3fb 100644
+--- a/lib/value-parser.js
++++ b/lib/value-parser.js
+@@ -48,7 +48,8 @@ function readSmallMoney(buf, offset) {
+     offset,
+     value
+   } = (0, _helpers.readInt32LE)(buf, offset));
+-  return new _helpers.Result(value / MONEY_DIVISOR, offset);
++  // Patched: the exact amount as a decimal string.
++  return new _helpers.Result(exactDecimal(BigInt(value), 4), offset);
+ }
+ function readMoney(buf, offset) {
+   let high;
+@@ -61,7 +62,18 @@ function readMoney(buf, offset) {
+     offset,
+     value: low
+   } = (0, _helpers.readUInt32LE)(buf, offset));
+-  return new _helpers.Result((low + 0x100000000 * high) / MONEY_DIVISOR, offset);
++  // Patched: the exact amount as a decimal string.
++  return new _helpers.Result(exactDecimal(BigInt(high) * 0x100000000n + BigInt(low), 4), offset);
++}
++// Patched: `units` (a bigint) over 10^scale as a decimal string, with exactly `scale` decimals.
++function exactDecimal(units, scale) {
++  const negative = units < 0n;
++  let digits = (negative ? -units : units).toString();
++  if (scale > 0) {
++    digits = digits.padStart(scale + 1, '0');
++    digits = digits.slice(0, -scale) + '.' + digits.slice(-scale);
++  }
++  return (negative ? '-' : '') + digits;
+ }
+ function readBit(buf, offset) {
+   let value;
+@@ -458,32 +470,48 @@ function readNumeric(buf, offset, dataLength, _precision, scale) {
+     offset,
+     value: sign
+   } = (0, _helpers.readUInt8)(buf, offset));
+-  sign = sign === 1 ? 1 : -1;
++  // Patched: the magnitude is read as an unsigned little-endian bigint and returned as an exact decimal string.
+   let value;
+   if (dataLength === 5) {
++    let low;
+     ({
+       offset,
+-      value
++      value: low
+     } = (0, _helpers.readUInt32LE)(buf, offset));
++    value = BigInt(low);
+   } else if (dataLength === 9) {
+     ({
+       offset,
+       value
+-    } = (0, _helpers.readUNumeric64LE)(buf, offset));
++    } = (0, _helpers.readBigUInt64LE)(buf, offset));
+   } else if (dataLength === 13) {
++    let low;
++    let high;
+     ({
+       offset,
+-      value
+-    } = (0, _helpers.readUNumeric96LE)(buf, offset));
++      value: low
++    } = (0, _helpers.readBigUInt64LE)(buf, offset));
++    ({
++      offset,
++      value: high
++    } = (0, _helpers.readUInt32LE)(buf, offset));
++    value = low + (BigInt(high) << 64n);
+   } else if (dataLength === 17) {
++    let low;
++    let high;
+     ({
+       offset,
+-      value
+-    } = (0, _helpers.readUNumeric128LE)(buf, offset));
++      value: low
++    } = (0, _helpers.readBigUInt64LE)(buf, offset));
++    ({
++      offset,
++      value: high
++    } = (0, _helpers.readBigUInt64LE)(buf, offset));
++    value = low + (high << 64n);
+   } else {
+     throw new Error(`Unsupported numeric dataLength ${dataLength}`);
+   }
+-  return new _helpers.Result(value * sign / Math.pow(10, scale), offset);
++  return new _helpers.Result(exactDecimal(sign === 1 ? value : -value, scale), offset);
+ }
+ function readVariant(buf, offset, options, dataLength) {
+   let baseType;
+@@ -860,15 +888,21 @@ function readDateTimeOffset(buf, offset, dataLength, scale) {
+     value: days
+   } = (0, _helpers.readUInt24LE)(buf, offset));
+ 
+-  // time offset?
++  // Patched: the offset is a signed number of minutes, kept as `offsetMinutes`.
++  let offsetMinutes;
+   ({
+-    offset
+-  } = (0, _helpers.readUInt16LE)(buf, offset));
++    offset,
++    value: offsetMinutes
++  } = (0, _helpers.readInt16LE)(buf, offset));
+   const date = new Date(UTC_EPOCH_2000 + (days - 730119) * MILLISECONDS_PER_DAY + Math.trunc(time / 10000));
+   Object.defineProperty(date, 'nanosecondsDelta', {
+     enumerable: false,
+     value: time % 10000 / 1e7
+   });
++  Object.defineProperty(date, 'offsetMinutes', {
++    enumerable: false,
++    value: offsetMinutes
++  });
+   return new _helpers.Result(date, offset);
+ }
+ module.exports.readValue = readValue;

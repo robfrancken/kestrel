@@ -1,4 +1,6 @@
+import { FileText } from '@lucide/vue';
 import { afterEach, describe, expect, it } from 'vitest';
+import { ref } from 'vue';
 
 import { headerLine } from '../composables/header-line';
 import { versionLabel } from '../composables/version-label';
@@ -66,6 +68,15 @@ describe('headerLine', () => {
 });
 
 describe('connection header', () => {
+  // The hunt of 2026-11-18, finding 14: a long connection name truncates, whole in its title.
+  it("holds the connection's whole name in its title", async () => {
+    app = await mountExplorer();
+    await openInExplorer(app, CONNECTION_IDS.stagingShop);
+    await eventually(() =>
+      expect(byTestId('explorer.header.name')?.getAttribute('title')).toBe('staging-shop'),
+    );
+  });
+
   it('shows the engine name before a bare server version', async () => {
     app = await mountExplorer();
     await openInExplorer(app, CONNECTION_IDS.stagingShop);
@@ -74,6 +85,35 @@ describe('connection header', () => {
     app.shell.connections.opened({ ...info, serverVersion: '9.3.0' });
     await eventually(() =>
       expect(byTestId('explorer.header.version')?.textContent?.trim()).toMatch(/^MySQL 9\.3\.0 · \S+/),
+    );
+  });
+
+  it('refreshes the engine names when the installed drivers change (WP 5.2)', async () => {
+    app = await mountExplorer();
+    await openInExplorer(app, CONNECTION_IDS.stagingShop);
+    const info = app.shell.connections.infos[CONNECTION_IDS.stagingShop];
+    if (!info) throw new Error('not open');
+    app.shell.connections.opened({ ...info, serverVersion: '9.3.0' });
+    await eventually(() =>
+      expect(byTestId('explorer.header.version')?.textContent?.trim()).toMatch(/^MySQL /),
+    );
+    const ctx = app.shell.featureContext;
+    const real = ctx.core;
+    const listed = await real.drivers.list();
+    ctx.core = new Proxy(real, {
+      get: (target, prop) =>
+        prop === 'drivers'
+          ? {
+              list: () =>
+                Promise.resolve(
+                  listed.map((d) => (d.engine === info.engine ? { ...d, displayName: 'Renamed SQL' } : d)),
+                ),
+            }
+          : (Reflect.get(target, prop) as unknown),
+    });
+    app.mock.state.events.broadcast('plugins.changed', { ids: [] });
+    await eventually(() =>
+      expect(byTestId('explorer.header.version')?.textContent?.trim()).toMatch(/^Renamed SQL 9\.3\.0/),
     );
   });
 
@@ -99,5 +139,102 @@ describe('connection header', () => {
     await click('explorer.header.database');
     await settle();
     await waitFor('explorer.switcher');
+  });
+});
+
+// UI-4a (board NebTable): the connected database's narrow left list.
+describe('the left list', () => {
+  it('"← Databases" shows the list of databases and leaves the connection open', async () => {
+    app = await mountExplorer();
+    await openInExplorer(app, CONNECTION_IDS.stagingShop);
+    expect((await waitFor('explorer.back')).textContent).toBe('← Databases');
+    await click('explorer.back');
+    expect(app.shell.workspace.activeConnectionId).toBeNull();
+    expect(app.shell.connections.infos[CONNECTION_IDS.stagingShop]).toBeDefined();
+  });
+
+  it('lists what is open on the connection, and a click brings it forward', async () => {
+    app = await mountExplorer();
+    await openInExplorer(app, CONNECTION_IDS.stagingShop);
+    expect(byTestId('explorer.open')).toBeNull();
+    const tabs = app.shell.featureContext.tabs;
+    const note = (text: string): string =>
+      tabs.open({
+        type: 'fixture.note',
+        connectionId: CONNECTION_IDS.stagingShop,
+        title: text,
+        payload: { text },
+        pinned: false,
+      });
+    const first = note('late orders');
+    const second = note('customers');
+    await settle();
+    expect(byTestId(`explorer.open.${second}`)?.getAttribute('aria-current')).toBe('page');
+    await click(`explorer.open.${first}`);
+    expect(tabs.active()?.id).toBe(first);
+    expect(byTestId(`explorer.open.${first}`)?.textContent?.trim()).toBe('Note late orders');
+  });
+
+  it("badges an open item with its tab's unsaved count (UI-21, board NebTable)", async () => {
+    const pending = ref(0);
+    app = await mountExplorer({
+      features: [
+        {
+          applet: 'database',
+          feature: {
+            id: 'counted-stub',
+            tabTypes: [
+              {
+                type: 'fixture.counted',
+                component: () => Promise.resolve({ render: () => null }),
+                icon: FileText,
+                title: () => 'orders',
+                status: () => (pending.value > 0 ? { modified: true, count: pending.value } : null),
+              },
+            ],
+          },
+        },
+      ],
+    });
+    await openInExplorer(app, CONNECTION_IDS.stagingShop);
+    const id = app.shell.featureContext.tabs.open({
+      type: 'fixture.counted',
+      connectionId: CONNECTION_IDS.stagingShop,
+      title: 'orders',
+      payload: {},
+      pinned: false,
+    });
+    await settle();
+    expect(byTestId(`explorer.open.${id}.count`)).toBeNull();
+    pending.value = 3;
+    await settle();
+    expect(byTestId(`explorer.open.${id}.count`)?.textContent?.trim()).toBe('3');
+    expect(byTestId(`explorer.open.${id}`)?.getAttribute('aria-label')).toBe('orders, 3 unsaved changes');
+  });
+
+  it('offers New query when the query feature is there', async () => {
+    const opened: unknown[] = [];
+    app = await mountExplorer({
+      features: [
+        {
+          applet: 'database',
+          feature: {
+            id: 'query-stub',
+            commands: [{ id: 'query.newTab', title: 'x', run: (args) => void opened.push(args ?? null) }],
+          },
+        },
+      ],
+    });
+    await openInExplorer(app, CONNECTION_IDS.stagingShop);
+    await click('explorer.newQuery');
+    expect(opened).toHaveLength(1);
+  });
+
+  it('has no New query without the query feature, and "Find a table" in the filter', async () => {
+    app = await mountExplorer();
+    await openInExplorer(app, CONNECTION_IDS.stagingShop);
+    await waitFor('explorer.filter');
+    expect(byTestId('explorer.newQuery')).toBeNull();
+    expect(byTestId('explorer.filter')?.getAttribute('placeholder')).toBe('Find a table');
   });
 });

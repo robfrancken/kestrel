@@ -17,6 +17,8 @@ import {
   createCoreServer,
   createMainClient,
   createMainServer,
+  createBridgeClient,
+  createBridgeServer,
   type CoreClient,
 } from '../typed';
 
@@ -74,6 +76,23 @@ describe('typed helpers', () => {
     });
   });
 
+  it('serves bridge.* to suite-mcp, and nothing of the core catalog (WP 5.18)', async () => {
+    const [clientSide, serverSide] = pair();
+    const nonce = 'N'.repeat(43);
+    createBridgeServer({
+      handlers: { 'bridge.hello': () => ({ nonce, proof: 'P'.repeat(43) }) },
+    }).connect(serverSide);
+    const bridge = createBridgeClient(clientSide);
+    await expect(bridge.bridge.hello({ nonce })).resolves.toEqual({ nonce, proof: 'P'.repeat(43) });
+    await expect(bridge.bridge.connections()).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    // A client speaking the core's catalog over the same kind of socket reaches nothing.
+    const [otherClient, otherServer] = pair();
+    createBridgeServer({ handlers: {} }).connect(otherServer);
+    await expect(createCoreClient(otherClient).connections.list()).rejects.toMatchObject({
+      code: 'UNSUPPORTED',
+    });
+  });
+
   it('refuses a catalog whose namespace collides with a client control', () => {
     const [clientSide] = pair();
     let error: unknown;
@@ -116,9 +135,14 @@ describe('typed helpers', () => {
         | 'themes.changed'
         | 'timeline.appended'
         | 'notification.posted'
+        | 'accounts.changed'
+        | 'review.sessions.changed'
+        | 'review.findings.changed'
+        | 'review.browser.changed'
         | 'prompt.request'
         | 'prompt.cancelled'
         | 'query.statementStarted'
+        | 'query.statementProgress'
         | 'query.resultOpened'
         | 'query.resultProgress'
         | 'query.statementFinished'
@@ -127,6 +151,45 @@ describe('typed helpers', () => {
         | 'job.finished'
         | 'code.run.event'
         | 'code.run.finished'
+        | 'sites.changed'
+        | 'sites.state'
+        | 'sites.log'
+        | 'sites.branches.progress'
+        | 'sites.branches.finished'
+        | 'sites.images.progress'
+        | 'sites.images.finished'
+        | 'sites.managed.progress'
+        | 'sites.native.changed'
+        | 'sites.system.changed'
+        | 'accounts.signIn.changed'
+        | 'deploy.run.changed'
+        | 'deploy.run.output'
+        | 'deploy.run.step'
+        | 'deploy.job.changed'
+        | 'deploy.job.step'
+        | 'deploy.job.output'
+        | 'deploy.provision.changed'
+        | 'deploy.smoke.changed'
+        | 'deploy.logs.lines'
+        | 'capture.requests.added'
+        | 'snapshots.changed'
+        | 'mcp.changed'
+        | 'mcp.activity'
+        | 'ai.changed'
+        | 'ai.delta'
+        | 'ai.finished'
+        | 'sync.changed'
+        | 'plugins.changed'
+        | 'plugins.progress'
+        | 'connections.changed'
+        | 'savedQueries.changed'
+        | 'monitor.server.changed'
+        | 'monitor.health.sample'
+        | 'monitor.logs.appended'
+        | 'monitor.errors.changed'
+        | 'monitor.alert.changed'
+        | 'monitor.scan.changed'
+        | 'monitor.reboot.changed'
       >();
     expectTypeOf<Parameters<Parameters<CoreClient['on']>[1]>[0]>().not.toBeAny();
     expectTypeOf<CoreClient>().not.toHaveProperty('nope');

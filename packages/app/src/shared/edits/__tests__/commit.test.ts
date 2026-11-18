@@ -4,7 +4,9 @@ import type { CoreClient } from '@suite/rpc';
 import { mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, nextTick } from 'vue';
+import { createI18n } from 'vue-i18n';
 
+import en from '#app/shell/locales/en.json';
 import type { ExecutionConfirmService, ServiceRegistry } from '#app/shell/types';
 import { createEditCommit } from '../commit';
 import ReviewDialog from '../ReviewDialog.vue';
@@ -172,6 +174,8 @@ describe('createEditCommit', () => {
 });
 
 describe('ReviewDialog', () => {
+  // Its punctuation (", ", "→") is the shell's.
+  const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
   const labels = {
     title: 'Review changes',
     description: 'These statements run in one transaction.',
@@ -202,6 +206,7 @@ describe('ReviewDialog', () => {
       {
         attachTo: document.body,
         global: {
+          plugins: [i18n],
           stubs: {
             ErrorBlock: {
               props: ['error'],
@@ -226,6 +231,86 @@ describe('ReviewDialog', () => {
     (document.querySelector('[data-testid="edits.review.discard"]') as HTMLElement).click();
     expect(commitSpy).toHaveBeenCalled();
     expect(discardSpy).toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('lists the changes in words and folds the SQL behind "Show the SQL that runs" (board NebReview)', async () => {
+    const wrapper = mount(
+      defineComponent({
+        setup: () => () =>
+          h(ReviewDialog, {
+            open: true,
+            statements: ['UPDATE "orders" SET "status" = \'shipped\' WHERE "id" = 10482;'],
+            changes: [
+              { op: 'update', key: '10482', cells: [{ column: 'status', before: 'paid', after: 'shipped' }] },
+              { op: 'update', key: '10480', cells: [{ column: 'total', before: '5', after: null }] },
+              {
+                op: 'update',
+                key: '10478',
+                cells: [
+                  { column: 'status', before: 'paid', after: 'shipped' },
+                  { column: 'total', before: '5', after: '6' },
+                ],
+              },
+              { op: 'insert', key: '', cells: [{ column: 'status', before: null, after: 'new' }] },
+              { op: 'delete', key: '10479', cells: [] },
+            ],
+            dialect: 'sqlite',
+            labels: {
+              ...labels,
+              showSql: 'Show the SQL that runs',
+              inserted: 'New row',
+              deleted: 'Deleted',
+              defaultValue: 'default',
+              place: { database: 'staging-shop', environment: 'staging' },
+            },
+          }),
+      }),
+      { attachTo: document.body, global: { plugins: [i18n] } },
+    );
+    await nextTick();
+    // UI-21: the table tile and title over chips for the database and its environment, then three counts.
+    expect(document.querySelector('[data-testid="edits.review.database"]')?.textContent).toBe('staging-shop');
+    expect(document.querySelector('[data-testid="shared.environmentBadge.staging"]')).not.toBeNull();
+    const count = (id: string): string =>
+      document
+        .querySelector(`[data-testid="edits.review.count.${id}"]`)
+        ?.textContent?.replace(/\s+/g, ' ')
+        .trim() ?? '';
+    expect([count('update'), count('insert'), count('delete')]).toEqual([
+      '3 updated',
+      '1 added',
+      '1 deleted',
+    ]);
+    const rows = [...document.querySelectorAll('[data-testid="edits.review.change"]')].map((li) =>
+      [...li.children]
+        .map((part) => part.textContent)
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    );
+    expect(rows).toEqual([
+      '#10482 status paid → shipped',
+      '#10480 total 5 → default',
+      '#10478 status paid → shipped, total 5 → 6',
+      'New row status new',
+      '#10479 Deleted',
+    ]);
+    // The value before is struck through, as a deletion.
+    expect(document.querySelector('[data-testid="edits.review.change"] del')?.textContent).toBe('paid');
+    expect(document.querySelector('[data-testid="edits.review.sql"]')).toBeNull();
+    const toggle = document.querySelector<HTMLElement>('[data-testid="edits.review.sqlFold.toggle"]');
+    expect(toggle?.textContent).toContain('Show the SQL that runs');
+    expect(document.querySelector('[data-testid="edits.review.statements"]')?.textContent?.trim()).toBe(
+      '1 statement',
+    );
+    toggle?.click();
+    await nextTick();
+    for (let i = 0; i < 200 && !document.querySelector('[data-testid="edits.review.sql"] .cm-content'); i++)
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(document.querySelector('[data-testid="edits.review.sql"]')?.textContent).toContain(
+      'UPDATE "orders"',
+    );
     wrapper.unmount();
   });
 });

@@ -39,6 +39,11 @@ const sourceName = computed(() =>
   source.value === null ? '' : t(`import-connections.sources.${source.value}`),
 );
 
+// UI clarity: why Next is disabled, or null when it isn't (while reading, the spinner says so).
+const nextBlocked = computed(() =>
+  busy.value || canContinue.value ? null : t('import-connections.candidates.noneSelected'),
+);
+
 /** Existing groups for the target-group step. */
 const groups = shallowRef<ConnectionGroup[]>([]);
 
@@ -66,6 +71,7 @@ async function chooseFile(chosen: ExternalSource): Promise<void> {
     file = await shell.dialogs.prompt({
       title: t('import-connections.source.pathPrompt', { source: name }),
       label: t('import-connections.source.pathLabel'),
+      confirmLabel: t('import-connections.source.pathConfirm'),
     });
   }
   if (file) await wizard.choose(chosen, file);
@@ -122,7 +128,14 @@ function onOpenChange(open: boolean): void {
           </CommonButton>
         </template>
         <template v-else>
-          <CommonButton variant="outline" data-testid="import-connections.cancel" @click="emit('close')">
+          <p
+            v-if="nextBlocked"
+            class="text-muted-foreground self-center text-xs sm:mr-auto"
+            data-testid="import-connections.next.reason"
+          >
+            {{ nextBlocked }}
+          </p>
+          <CommonButton variant="secondary" data-testid="import-connections.cancel" @click="emit('close')">
             {{ t('import-connections.cancel') }}
           </CommonButton>
           <CommonButton

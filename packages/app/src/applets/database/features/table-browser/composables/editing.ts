@@ -14,6 +14,7 @@ import {
   type PastePlan,
 } from '#app/shared/edits';
 import { referencedRowTarget } from '#app/shared/foreign-keys';
+import { inspectRowItem, primeThroughApp, rowKey } from '#app/shared/through-app';
 import type { FeatureContext } from '#app/shell/types';
 import type { TableTabController } from '../stores/table-tabs';
 import { plain } from '../types';
@@ -72,10 +73,19 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
   const t = (key: string, params?: Record<string, unknown>): string => ctx.i18n.t(key, params);
   // Nothing is staged while a page loads: staged edits are indexes into the page that is about to be replaced.
   const canEdit = (): boolean => controller.notEditable.value === null && !controller.loading.value;
+  // UI clarity: a disabled menu item can't show a tooltip, so its label carries the reason ("Delete row (views are
+  // read-only)"). editBlocked() is why the row items are disabled, or null when they aren't (canEdit's terms).
+  const editBlocked = (): string | null => {
+    const reason = controller.notEditable.value ?? (controller.loading.value ? 'loading' : null);
+    return reason === null ? null : t(`tableBrowser.menu.reason.${reason}`);
+  };
+  const because = (label: string, reason: string | null): string =>
+    reason === null ? label : t('tableBrowser.menu.because', { label, reason });
   const baseColumns = (): GridColumn[] => controller.gridColumns.value;
   const viewColumns = (): GridColumn[] => controller.columns.view.value.columns;
   const editable = (key: string): boolean => baseColumns().find((c) => c.key === key)?.editable !== false;
   const loadBulk = createBulkLoader();
+  primeThroughApp(ctx, controller.payload.value.ref.connectionId);
 
   function valueAt(row: number, key: string): CellValue {
     const index = baseColumns().findIndex((c) => c.key === key);
@@ -94,11 +104,12 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
   }
 
   function pasteItem(): GridMenuItem {
+    const blocked = editBlocked();
     return {
       type: 'item',
       id: 'row.pasteAsNewRows',
-      label: t('tableBrowser.menu.pasteAsNewRows'),
-      disabled: !canEdit(),
+      label: because(t('tableBrowser.menu.pasteAsNewRows'), blocked),
+      disabled: blocked !== null,
       run: () => void editing.pasteAsNewRows(),
     };
   }
@@ -158,7 +169,7 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
           title: t(errors.length === 1 ? 'tableBrowser.paste.skippedOne' : 'tableBrowser.paste.skippedMany', {
             count: errors.length,
           }),
-          description: errors
+          reason: errors
             .slice(0, 3)
             .map((e) =>
               t('tableBrowser.paste.error', {
@@ -192,7 +203,7 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
         ctx.toasts.show({
           kind: 'error',
           title: t('tableBrowser.copy.failed'),
-          description:
+          reason:
             cause instanceof Error
               ? cause.message
               : String((cause as { message?: unknown }).message ?? cause),
@@ -228,19 +239,26 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
           ['binary', 'large', 'bytes', 'array'].includes(value.$t)
         );
         const inserted = target.row >= (controller.source.value?.rowCount.value ?? 0);
+        const filterBlocked = !filterable
+          ? t('tableBrowser.menu.reason.notFilterable')
+          : value === null
+            ? t('tableBrowser.menu.reason.null')
+            : inserted
+              ? t('tableBrowser.menu.reason.inserted')
+              : null;
         items.push(
           {
             type: 'item',
             id: 'filter.eq',
-            label: t('tableBrowser.menu.filterEq', { column: name }),
-            disabled: !filterable || value === null || inserted,
+            label: because(t('tableBrowser.menu.filterEq', { column: name }), filterBlocked),
+            disabled: filterBlocked !== null,
             run: () => quickFilter(target.column, 'eq', value),
           },
           {
             type: 'item',
             id: 'filter.neq',
-            label: t('tableBrowser.menu.filterNeq', { column: name }),
-            disabled: !filterable || value === null || inserted,
+            label: because(t('tableBrowser.menu.filterNeq', { column: name }), filterBlocked),
+            disabled: filterBlocked !== null,
             run: () => quickFilter(target.column, 'neq', value),
           },
           {
@@ -265,34 +283,49 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
         const selected = rowsOf(selection.value.ranges, selection.value.active);
         const rows = selected.rows;
         const count = Math.max(rows.length, 1);
+        const blocked = editBlocked();
         if (items.length > 0) items.push({ type: 'separator' });
         const referencedBy = controller.foreignKeys.menu(rows.length > 0 ? rows : [target.row]);
         if (referencedBy) items.push(referencedBy, { type: 'separator' });
+        // Workflow #3: the row through the Project's Laravel app.
+        const ref = controller.payload.value.ref;
+        const inspect = inspectRowItem(
+          ctx,
+          ref,
+          rowKey(controller.edits, target.row, controller.keyColumns.value ?? []),
+        );
+        if (inspect) items.push(inspect, { type: 'separator' });
         // Database 1.x §4.1: the row detail panel edits the selected rows together.
         if (selected.total > 1 && ctx.commands.exists('rowDetail.show'))
           items.push({
             type: 'item',
             id: 'row.bulkEdit',
-            label: t('tableBrowser.menu.bulkEdit', { count: formatCount(selected.total) }),
-            disabled: !canEdit(),
+            label: because(t('tableBrowser.menu.bulkEdit', { count: formatCount(selected.total) }), blocked),
+            disabled: blocked !== null,
             run: () => void ctx.commands.execute('rowDetail.show').catch(() => undefined),
           });
         items.push(
           {
             type: 'item',
             id: 'row.duplicate',
-            label: t(count === 1 ? 'tableBrowser.menu.duplicateOne' : 'tableBrowser.menu.duplicateMany', {
-              count,
-            }),
-            disabled: !canEdit(),
+            label: because(
+              t(count === 1 ? 'tableBrowser.menu.duplicateOne' : 'tableBrowser.menu.duplicateMany', {
+                count,
+              }),
+              blocked,
+            ),
+            disabled: blocked !== null,
             run: () => void editing.duplicateSelected(),
           },
           {
             type: 'item',
             id: 'row.delete',
-            label: t(count === 1 ? 'tableBrowser.menu.deleteOne' : 'tableBrowser.menu.deleteMany', { count }),
+            label: because(
+              t(count === 1 ? 'tableBrowser.menu.deleteOne' : 'tableBrowser.menu.deleteMany', { count }),
+              blocked,
+            ),
             destructive: true,
-            disabled: !canEdit(),
+            disabled: blocked !== null,
             run: () => void editing.deleteSelected(),
           },
           { type: 'separator' },

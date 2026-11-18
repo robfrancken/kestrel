@@ -1,4 +1,4 @@
-import type { ServerDraft, WorkspaceState } from '@suite/contracts';
+import type { ServerDraft, SiteBranch, WorkspaceState } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { savedPaths } from '#core/files/saved-paths';
@@ -72,7 +72,7 @@ const codeTab = (id: string, target: unknown) => ({
 describe.each(STORES)('%s store: savedPaths', (_name, make) => {
   const f = useStore(make);
 
-  it('lists the paths connections, servers, Projects and code folder tabs hold, by kind', () => {
+  it('lists the paths connections, servers, Projects, sites and code folder tabs hold, by kind', () => {
     f.store.connections.save(connection('c1', { engine: 'sqlite', file: '~/db.sqlite' }));
     f.store.connections.save(
       connection('c2', {
@@ -85,8 +85,30 @@ describe.each(STORES)('%s store: savedPaths', (_name, make) => {
         ssh: { hops: [hop('~/.ssh/id_work'), hop(null), hop('/keys/inner')] },
       }),
     );
+    f.store.connections.save(
+      connection('c3', {
+        tunnel: {
+          kind: 'kubernetes',
+          kubeconfig: '~/.kube/work',
+          context: null,
+          namespace: 'data',
+          resource: { kind: 'pod', name: 'pg-0' },
+          remotePort: 5432,
+        },
+      }),
+    );
     f.store.servers.insert(server({ keyPath: '~/.ssh/id_deploy', jumpHosts: [hop('/keys/jump')] }));
     f.store.projects.insert({ rootPath: '/code/shop', data: project });
+    f.store.sites.insert({
+      name: 'blog',
+      slug: 'blog',
+      rootPath: '/code/blog',
+      projectId: null,
+      environmentKey: null,
+      phpSetting: '',
+      processes: {},
+      branch: null,
+    });
     f.store.workspace.save(
       windowWithCode('w1', {
         tabs: [codeTab('t1', { kind: 'folder', path: '/code/scratch' }), codeTab('t2', { kind: 'none' })],
@@ -103,11 +125,13 @@ describe.each(STORES)('%s store: savedPaths', (_name, make) => {
         { kind: 'key', path: '/keys/inner' },
         { kind: 'key', path: '~/.ssh/id_deploy' },
         { kind: 'key', path: '/keys/jump' },
+        { kind: 'key', path: '~/.kube/work' },
         { kind: 'project', path: '/code/shop' },
+        { kind: 'project', path: '/code/blog' },
         { kind: 'project', path: '/code/scratch' },
       ]),
     );
-    expect(savedPaths(f.store)).toHaveLength(10);
+    expect(savedPaths(f.store)).toHaveLength(12);
   });
 
   it('skips empty paths and code tab data that is not a folder target', () => {
@@ -132,5 +156,47 @@ describe.each(STORES)('%s store: savedPaths', (_name, make) => {
     ];
     odd.forEach((data, index) => f.store.workspace.save(windowWithCode(`w${index}`, data)));
     expect(savedPaths(f.store)).toEqual([{ kind: 'project', path: '/kept' }]);
+  });
+
+  // The review of #270: the SQLite file a branch run made is granted for the database applet, and the grant must last
+  // while the branch site holds it, or the sweep drops it an hour later and Open database finds it not chosen.
+  it("lists a branch site's SQLite file, and nothing for its server database", () => {
+    const branch = (slug: string, database: SiteBranch['database']): SiteBranch => ({
+      name: slug,
+      slug,
+      ref: `refs/heads/${slug}`,
+      head: { sha: 'a'.repeat(40), subject: 'The feature', fetchedAt: null },
+      mainSiteId: 'main',
+      worktreePath: `/code/shop.worktrees/${slug}`,
+      database,
+      run: null,
+    });
+    const site = (slug: string, database: SiteBranch['database']) =>
+      f.store.sites.insert({
+        name: slug,
+        slug,
+        rootPath: `/code/shop.worktrees/${slug}`,
+        projectId: null,
+        environmentKey: null,
+        phpSetting: '',
+        processes: {},
+        branch: branch(slug, database),
+      });
+    const file = '/code/shop.worktrees/feature-x/database/database.sqlite';
+    site('feature-x', { engine: 'sqlite', name: 'database', connectionId: null, file, createdBy: 'sites' });
+    site('feature-y', {
+      engine: 'mysql',
+      name: 'shop_feature_y',
+      connectionId: 'c1',
+      file: null,
+      createdBy: 'sites',
+    });
+    site('feature-z', null);
+    expect(savedPaths(f.store)).toEqual([
+      { kind: 'project', path: '/code/shop.worktrees/feature-x' },
+      { kind: 'database', path: file },
+      { kind: 'project', path: '/code/shop.worktrees/feature-y' },
+      { kind: 'project', path: '/code/shop.worktrees/feature-z' },
+    ]);
   });
 });

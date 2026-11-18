@@ -20,6 +20,8 @@ export function useTimeline(ctx: FeatureContext, projectId: Ref<string>, filter:
   const events = shallowRef<TimelineEvent[]>([]);
   const nextCursor = shallowRef<string | null>(null);
   const loading = shallowRef(false);
+  /** The last page couldn't be read: the tab says so, with Retry, instead of "nothing has happened". */
+  const failed = shallowRef(false);
   let generation = 0;
 
   async function page(cursor: string | null): Promise<void> {
@@ -35,7 +37,9 @@ export function useTimeline(ctx: FeatureContext, projectId: Ref<string>, filter:
         }),
       );
       // A newer load (another Project or filter) owns the list now.
-      if (mine !== generation || found === undefined) return;
+      if (mine !== generation) return;
+      failed.value = found === undefined;
+      if (found === undefined) return;
       const known = new Set(events.value.map((e) => e.id));
       events.value = [...events.value, ...found.events.filter((e) => !known.has(e.id))];
       nextCursor.value = found.nextCursor;
@@ -62,6 +66,8 @@ export function useTimeline(ctx: FeatureContext, projectId: Ref<string>, filter:
     events,
     nextCursor,
     loading,
+    failed,
+    reload,
     more: () => (nextCursor.value === null ? Promise.resolve() : page(nextCursor.value)),
   };
 }

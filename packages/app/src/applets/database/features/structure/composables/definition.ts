@@ -1,11 +1,12 @@
 import type { EngineId, ObjectKind, ObjectRef } from '@suite/contracts';
 import { quoteIdentifier } from '@suite/sql-tools';
 
-import { dialectOf } from './editor-settings';
+import { dialectOf } from '#app/shared/dialect';
 
 // "Edit definition" (WP 2.4 item 6): the definition from schema.ddl, rearranged so that running it replaces the
 // object. Only the statement's head changes, or a DROP … IF EXISTS goes before it; the definition itself is kept as
-// the database reported it. This is the only SQL text the feature puts together itself.
+// the database reported it. This is the only SQL text the feature puts together itself. A definition that can't be
+// replaced (a ClickHouse materialized view) opens as reported, after a comment that says how to change it.
 
 const EDITABLE: ReadonlySet<ObjectKind> = new Set([
   'view',
@@ -35,10 +36,16 @@ function orReplace(sql: string): string {
   return `${head} OR REPLACE${sql.slice(head.length)}`;
 }
 
+/** Engines that write definitions as Postgres does, in schemas (WP 5.6: CockroachDB's and Amazon Redshift's too). */
+const POSTGRES_SYNTAX: ReadonlySet<EngineId> = new Set(['postgres', 'cockroachdb', 'redshift']);
+
+/**
+ * The object's name in its database, for the engines that drop before recreating (MySQL, MariaDB and SQLite) and for
+ * ClickHouse's hint.
+ */
 function qualified(ref: ObjectRef, engine: EngineId): string {
   const dialect = dialectOf(engine);
-  const container = engine === 'postgres' ? ref.schema : ref.database;
-  return [container, ref.name]
+  return [ref.database, ref.name]
     .filter((part): part is string => part !== null && part !== '')
     .map((part) => quoteIdentifier(part, dialect))
     .join('.');
@@ -47,7 +54,7 @@ function qualified(ref: ObjectRef, engine: EngineId): string {
 export function rewriteDefinition(sql: string, ref: ObjectRef, engine: EngineId): string {
   const word = WORDS[ref.kind];
   if (!word) return sql;
-  if (engine === 'postgres') {
+  if (POSTGRES_SYNTAX.has(engine)) {
     // Materialized views and triggers have no CREATE OR REPLACE everywhere; they open as reported.
     return ref.kind === 'view' || ref.kind === 'function' || ref.kind === 'procedure' ? orReplace(sql) : sql;
   }
@@ -58,5 +65,11 @@ export function rewriteDefinition(sql: string, ref: ObjectRef, engine: EngineId)
     return `DROP ${word} IF EXISTS ${qualified(ref, engine)};\n\nDELIMITER $$\n${body}$$\nDELIMITER ;\n`;
   }
   if (engine === 'sqlite') return `DROP ${word} IF EXISTS ${qualified(ref, engine)};\n${sql}`;
+  if (engine === 'clickhouse') {
+    // WP 5.5 (plan §2.17): a materialized view has no CREATE OR REPLACE; its query changes in place.
+    if (ref.kind === 'materializedView')
+      return `-- ClickHouse can't replace a materialized view: change its query with ALTER TABLE ${qualified(ref, engine)} MODIFY QUERY.\n${sql}`;
+    return orReplace(sql);
+  }
   return sql;
 }

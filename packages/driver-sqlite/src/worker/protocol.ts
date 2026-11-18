@@ -28,13 +28,23 @@ export interface WorkerError {
 /** Parameters for catalog queries. */
 export type QueryParam = string | number | null;
 
+/** A value bound to one `?` of an executed statement (WP 5.13): NULL, INTEGER (bigint), REAL, TEXT or BLOB. */
+export type SqliteBindValue = null | number | bigint | string | Uint8Array;
+
 /** A catalog query's row, as better-sqlite3 returns it (safe integers off). */
 export type QueryRow = Record<string, unknown>;
 
 export type ToWorker =
   | { type: 'query'; id: number; sql: string; params: QueryParam[] }
-  /** Runs one statement. `command` is its first keyword(s), worked out on the main thread. */
-  | { type: 'execute'; id: number; sql: string; batchSize: number; command: string | null }
+  /** Runs one statement with `params` bound to its `?`. `command` is its first keyword(s), worked out on the main thread. */
+  | {
+      type: 'execute';
+      id: number;
+      sql: string;
+      params: SqliteBindValue[];
+      batchSize: number;
+      command: string | null;
+    }
   /** The main thread consumed the last `rows` batch; `stop` ends the stream early. */
   | { type: 'ack'; id: number; stop: boolean }
   | { type: 'close'; id: number };

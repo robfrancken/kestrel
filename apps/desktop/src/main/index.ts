@@ -1,3 +1,4 @@
+import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 
 import { brand } from '@suite/brand';
@@ -7,6 +8,8 @@ import { createCoreClient, electronPortTransport, type CoreClient } from '@suite
 import {
   app,
   BrowserWindow,
+  clipboard,
+  ClipboardItem,
   dialog,
   ipcMain,
   MessageChannelMain,
@@ -14,6 +17,7 @@ import {
   Notification,
   safeStorage,
   session,
+  WebContentsView,
   type MessagePortMain,
   type UtilityProcess,
 } from 'electron';
@@ -33,7 +37,10 @@ import { appIcon } from './app-icon';
 import { commandLineTool } from './cli';
 import { cliDirs } from './cli-install';
 import { createCommandConfirmer, type ConfirmerDeps } from './confirm-command';
+import { createPluginConfirmer } from './confirm-plugin';
 import { createProgramConfirmer } from './confirm-program';
+import { createSecretCopier } from './copy-secret';
+import { testRegistryOf } from './core-args';
 import { forkCoreProcess } from './core-process';
 import { createCoreSupervisor } from './core-supervisor';
 import { resolveDataDir } from './data-dir';
@@ -42,16 +49,22 @@ import { createFileGrants, osOpenGrants } from './file-grants';
 import { readUpdateHosts, startMainEgress, UPDATER_PARTITION, UPDATER_SESSION_OPTIONS } from './egress';
 import { showFatalScreen, type FatalScreen } from './fatal';
 import { onMessage, registerWindowIpc } from './ipc';
+import { createLanguageFollower, type LanguageFollower } from './language';
+import { createLogLevelFile, startLogLevel } from './log-level';
 import { createMainLogger } from './logging';
 import { serveMainRpc, utilityProcessTransport } from './main-rpc';
+import { mcpLauncher, mcpScript, type McpLauncherFacts } from './mcp-launcher';
 import { createMenuController } from './menu';
 import { createNotifier, type Notifier } from './notifications';
 import { createOpenRequestRouter, parseOpenRequests, protocolRegistration } from './open-requests';
+import { createReviewWindows } from './review-window';
 import { createSecretService } from './secrets';
 import { enableSandbox, hardenWebContents } from './security';
 import { devToolsAllowed } from './security-policy';
+import { followSetting, type SettingFollower } from './setting-follower';
+import { mainLanguages, setLanguage, t } from './strings';
 import { focusTestWindow, installTestHooks, isTestBuild, raiseWindow, readWindowMode } from './test-hooks';
-import { initUpdater } from './updater';
+import { currentInstallKind, initUpdater } from './updater';
 import { createWindowManager } from './windows';
 
 // The main process (spec 01 §2.1): windows, the core supervisor, the secret service, menus, dialogs, open requests
@@ -73,10 +86,11 @@ const windowMode = readWindowMode();
 // macOS: a test run that hides its windows, or never focuses them, has no Dock icon and never becomes the active app.
 if (process.platform === 'darwin' && windowMode !== 'shown') app.setActivationPolicy('accessory');
 const logsDir = path.join(dataDir, 'logs');
-const log = createMainLogger({
-  logsDir,
-  level: process.env['SUITE_LOG_LEVEL'] === 'debug' ? 'debug' : 'info',
+// privacy.logLevel, as main last saw it (log-level.ts): main's logger and each fork of the core use it.
+const logLevelFile = createLogLevelFile(path.join(dataDir, 'log-level'), {
+  warn: (message, fields) => log.warn(message, fields),
 });
+const log = createMainLogger({ logsDir, level: startLogLevel(logLevelFile, process.env) });
 enableSandbox();
 const icon = appIcon({
   platform: process.platform,
@@ -86,6 +100,32 @@ const icon = appIcon({
 });
 /** Every window's icon, where the platform takes it from the window. */
 const windowIcon = icon.window ? { icon: icon.path } : {};
+
+/** Where `/usr/bin/<exe>` leads (the deb and rpm link it to the binary), or null. */
+function usrBinTarget(): string | null {
+  try {
+    return realpathSync(`/usr/bin/${brand.executableName}`);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * WP 5.18 plan §3.6: how an agent's client starts suite-mcp on this computer, worked out once and handed to every core
+ * the supervisor starts. None when this build has no bundle (a development checkout before `pnpm build`).
+ */
+const mcpFacts: McpLauncherFacts = {
+  platform: process.platform,
+  execPath: process.execPath,
+  resourcesPath: process.resourcesPath,
+  isPackaged: app.isPackaged,
+  appPath: app.getAppPath(),
+  appImage: process.env['APPIMAGE'] ?? null,
+  appDir: process.env['APPDIR'] ?? null,
+  dataDir,
+  usrBinTarget: process.platform === 'linux' ? usrBinTarget() : null,
+};
+const coreMcpLauncher = existsSync(mcpScript(mcpFacts)) ? mcpLauncher(mcpFacts) : null;
 
 /** The SQL files the user chose, granted to each core as it starts (ROB-89). */
 const fileGrants = createFileGrants();
@@ -126,9 +166,11 @@ function main(): void {
   const listedLoopback = testBuild && process.env['SUITE_EGRESS_LOOPBACK'] === 'listed';
   const egressRecord = testBuild ? process.env['SUITE_EGRESS_RECORD'] : undefined;
   if (egressRecord) installRecorder({ file: egressRecord, loopback: listedLoopback });
+  // Read once: a Flatpak or an AUR install gets no update host and never loads the updater.
+  const installKind = currentInstallKind();
   const egress = startMainEgress({
     dataDir,
-    updateHosts: readUpdateHosts(process.resourcesPath),
+    updateHosts: readUpdateHosts(process.resourcesPath, installKind),
     log,
     loopback: listedLoopback ? 'listed' : 'exempt',
     dev: !app.isPackaged,
@@ -148,6 +190,10 @@ function main(): void {
     });
   // OS notifications for finished jobs (suite principles §7); started once the core and the windows are up.
   let notifier: Notifier | null = null;
+  // The main process's own text follows the interface language (WP 5.22); started with the core.
+  let language: LanguageFollower | null = null;
+  // privacy.logLevel, saved for the next start (log-level.ts); started with the core.
+  let logLevel: SettingFollower | null = null;
   // Database 1.x amendment 2 and ROB-121: the native boxes that approve a new or changed pre-connect command, or a
   // configured program, on the asking window, else the focused or last focused or first open one. Nothing about the
   // command or the program is logged.
@@ -171,21 +217,64 @@ function main(): void {
   };
   const confirmCommand = createCommandConfirmer(confirmerDeps);
   const confirmProgram = createProgramConfirmer(confirmerDeps);
+  const confirmPlugin = createPluginConfirmer(confirmerDeps);
+  // Deploy Phase 4 plan §3.6: push-to-deploy's private key, onto the clipboard for 60 s or until the app quits; test
+  // builds keep their own.
+  const copySecret = createSecretCopier({
+    onQuit: (listener) => app.on('will-quit', listener),
+    clipboard: testBuild
+      ? {
+          write: (text) => void (testClipboard = text),
+          readText: () => testClipboard,
+          clear: () => void (testClipboard = ''),
+        }
+      : {
+          write: (text, marks) => clipboard.write([new ClipboardItem({ 'text/plain': text, ...marks })]),
+          readText: () => clipboard.readText(),
+          clear: () => clipboard.clear(),
+        },
+  });
+  // Review Phase 3 plan §3.1: the review window, which the core drives over main.reviewWindow.*. Its site never sees
+  // the dev server: main's filter refuses its origin, and so does the core's proxy, which inherits the same variable.
+  const reviewWindows = createReviewWindows({
+    electron: {
+      fromPartition: (partition) => session.fromPartition(partition),
+      createWindow: (options) => new BrowserWindow({ ...windowIcon, ...options }),
+      createView: (options) => new WebContentsView(options),
+      appWindow: (windowId) => windows.byId(windowId),
+    },
+    devServerUrl: app.isPackaged ? null : (process.env['ELECTRON_RENDERER_URL'] ?? null),
+    overlayPreload: path.join(__dirname, '../preload/overlay.js'),
+    platform: process.platform,
+    windowTitle: (title) => t('reviewWindow.title', { title }),
+  });
   const supervisor = createCoreSupervisor<MessagePortMain>({
     fork: () =>
-      forkCoreProcess(path.join(__dirname, 'core.js'), { dataDir, logLevel: 'info', mainLogFile: log.file }),
+      forkCoreProcess(path.join(__dirname, 'core.js'), {
+        dataDir,
+        logLevel: startLogLevel(logLevelFile, process.env),
+        mainLogFile: log.file,
+        mcpLauncher: coreMcpLauncher,
+        // WP 5.2: the e2e's fake driver registry, from a test build that isn't packaged only (review of #506).
+        testRegistry: testRegistryOf(process.env, { packaged: app.isPackaged }),
+      }),
     createChannel: () => new MessageChannelMain(),
     onStart(child) {
       currentCore = child as UtilityProcess;
       log.info('Core started', { pid: currentCore.pid });
-      // Each core gets its own `main.*` server on its parent port; the previous one died with its core.
+      // Each core gets its own `main.*` server on its parent port; the previous one died with its core, and so did the
+      // review windows' proxy and state, so its windows close, unreported.
       stopMainRpc?.();
+      reviewWindows.closeAll();
       stopMainRpc = serveMainRpc(
         utilityProcessTransport(currentCore),
         secrets,
         egress,
         confirmCommand,
         confirmProgram,
+        reviewWindows,
+        copySecret,
+        confirmPlugin,
       );
       fileGrants.attach(currentCore);
     },
@@ -193,6 +282,8 @@ function main(): void {
     onRestart() {
       log.info('Core restarted; windows re-handshake');
       notifier?.restart();
+      language?.restart();
+      logLevel?.restart();
       fatalScreen?.close();
       fatalScreen = null;
       for (const id of windows.ids()) windows.byId(id)?.webContents.send(CORE_RESTARTED_CHANNEL);
@@ -209,6 +300,12 @@ function main(): void {
       });
     },
   });
+
+  /** A long-lived core client of the main process's own, for subscriptions, or null while the core is down. */
+  function openCoreClient(): CoreClient | null {
+    const port = supervisor.connectMain();
+    return port ? createCoreClient(electronPortTransport(port)) : null;
+  }
 
   /** One short-lived port for a call the main process makes itself (no window id). */
   async function callCore<T>(call: (client: CoreClient) => Promise<T>): Promise<T> {
@@ -306,7 +403,10 @@ function main(): void {
     createWindow: () => void windows.createWindow(),
   });
 
-  hardenWebContents({ isAppContents: (contents) => windows.windowFor(contents) !== null });
+  hardenWebContents({
+    isAppContents: (contents) => windows.windowFor(contents) !== null,
+    isReviewSite: (contents) => reviewWindows.isReviewSite(contents),
+  });
 
   ipcMain.on(CONNECT_CORE_CHANNEL, (event) => {
     const owner = windows.windowFor(event.sender);
@@ -419,6 +519,8 @@ function main(): void {
     if (coreStopped) return;
     event.preventDefault();
     notifier?.stop();
+    language?.stop();
+    logLevel?.stop();
     void supervisor.shutdown().finally(() => {
       coreStopped = true;
       egress.stop();
@@ -428,6 +530,24 @@ function main(): void {
   });
 
   supervisor.start();
+  language = createLanguageFollower({
+    openCoreClient,
+    preferred: () => app.getPreferredSystemLanguages(),
+    available: mainLanguages(),
+    apply(tag) {
+      setLanguage(tag);
+      menus.refresh();
+    },
+    log,
+  });
+  language.start();
+  logLevel = followSetting({
+    openCoreClient,
+    key: 'privacy.logLevel',
+    onValue: (level) => logLevelFile.save(level),
+    log,
+  });
+  logLevel.start();
   windows.restoreWindows();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) windows.createWindow();
@@ -436,10 +556,7 @@ function main(): void {
   routeOpenRequest = (request) => openRequests.open(request);
   notifier = createNotifier({
     scheme: brand.executableName,
-    openCoreClient() {
-      const port = supervisor.connectMain();
-      return port ? createCoreClient(electronPortTransport(port)) : null;
-    },
+    openCoreClient,
     // A test build that hides its windows shows no OS notifications either.
     supported: () => windowMode !== 'hidden' && Notification.isSupported(),
     anyWindowFocused: () => BrowserWindow.getFocusedWindow() !== null,
@@ -474,6 +591,7 @@ function main(): void {
     log,
     dataDir,
     testBuild,
+    installKind,
     callCore,
     openCoreClient() {
       const port = supervisor.connectMain();
@@ -506,7 +624,7 @@ if (!app.requestSingleInstanceLock()) {
   // a confirmation sheet first.
   app.on('open-url', (event, url) => {
     event.preventDefault();
-    openRequest({ kind: 'url', url });
+    openRequest({ kind: 'url', url, source: 'external' });
   });
   const registration = protocolRegistration({
     scheme: brand.executableName,

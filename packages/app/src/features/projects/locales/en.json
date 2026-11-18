@@ -2,51 +2,77 @@
   "projects": {
     "category": "Projects",
     "command": {
-      "open": "Open folder as Project…",
+      "open": "Open a project folder…",
       "switch": "Switch Project…",
       "switchEnvironment": "Switch environment…",
       "manage": "Manage Projects…",
       "showOverview": "Show Project overview",
       "editEnvironments": "Edit environments…",
-      "openTimeline": "Show the Project timeline"
+      "openTimeline": "Show the Project timeline",
+      "newServer": "New server…"
     },
     "action": {
       "cancel": "Cancel",
       "save": "Save"
     },
     "picker": {
-      "none": "No project",
+      "none": "No Project",
+      "noneYet": "No Project yet",
       "missing": "Folder missing",
+      "find": "Find a Project",
+      "fileError": "File error",
+      "notInProject": "Not in a Project",
+      "projects": "Projects",
+      "environments": "Environments",
       "projectLabel": "Project: {name}",
-      "projectTooltip": "Project: {name}",
-      "environmentLabel": "Environment: {name}",
-      "environmentTooltip": "Environment: {name}"
+      "environmentLabel": "Environment: {environment} ({tag})",
+      "environmentsOf": "Environments of {project}"
     },
     "toast": {
-      "restoreMissing": "The Project this window had open is gone, so it shows No project.",
-      "activeGone": "The active Project or environment was removed, so this window shows No project."
+      "restoreMissing": "The Project this window had open is gone, so it shows No Project.",
+      "activeGone": "The active Project or environment was removed, so this window shows No Project."
     },
     "openFolder": {
-      "title": "Open folder as Project",
+      "title": "Open a project folder",
       "pathLabel": "Folder path",
+      "pathConfirm": "Choose",
       "name": "Name",
-      "environmentsHint": "Used when the folder has no project file. A project file brings its own environments.",
-      "create": "Create Project"
+      "environmentsHint": "Used when the folder has no project file. If the folder has a project file, its environments are used and these are left out.",
+      "fromFile": "Environments come from the project file: {names}",
+      "noFileHint": "This folder has no project file, so these become the Project's environments.",
+      "fileOk": "Environments come from {file} in this folder.",
+      "fileInvalid": "{file} in this folder can't be read. It stays untouched: until it's fixed, the Project has one Local environment.",
+      "checking": "Checking the folder for a project file…",
+      "create": "Open as Project",
+      "nameNeeded": "Give the Project a name to open it.",
+      "creating": "Opening the folder as a Project…"
     },
     "environments": {
       "title": "Environments",
       "name": "Environment name",
-      "tag": "Environment tag",
+      "tag": "Environment level",
+      "tagHelp": "Environment: how careful {brand} is before risky actions on everything linked to it, from Local to Production. Saved with the Project, and in its project file when it has one.",
       "newName": "New environment",
-      "add": "Add environment",
+      "add": "Add an environment",
       "remove": "Remove {name}",
+      "removeTip": "Remove {name}: Save asks before it goes, and names what is linked to it",
+      "removeLast": "A Project keeps at least one environment",
       "removeTitle": "Remove {names}?",
-      "removeLinks": "What is linked to it goes too: {links}.",
+      "removeLinks": "These are unlinked: {links}. The connections and servers themselves stay.",
       "removeNoLinks": "Nothing is linked to it.",
-      "removeConfirm": "Remove"
+      "removeConfirm": "Remove",
+      "saveUnnamed": "Give every environment a name to save.",
+      "saveNone": "Add an environment to save.",
+      "shared": "Your team gets the same environments when they pull."
+    },
+    "looser": {
+      "warning": "Looser than before: {brand} asks less before risky actions here.",
+      "title": "Lower the protection?",
+      "environments": "Less careful from now on: {names}. {brand} asks less before risky actions on everything linked to them. You can raise it again later.",
+      "server": "{brand} will ask less before risky actions on {name}. You can raise it again later.",
+      "confirm": "Lower protection"
     },
     "facts": {
-      "title": "Detected",
       "none": "Nothing detected in this folder.",
       "framework": "Framework",
       "laravel": "Laravel",
@@ -56,25 +82,22 @@
       "defaultBranch": "Default branch"
     },
     "file": {
-      "inRepository": "Environments come from the project file in the repository.",
-      "localOnly": "Local only: environments are stored on this computer.",
-      "save": "Save to repository",
-      "invalid": "The project file is invalid",
+      "save": "Write project file",
+      "saveHint": "Writes the project file into the Project folder. Commit it to share it: {brand} doesn’t commit.",
       "errorAtLine": "Line {line}: {message}"
     },
     "overview": {
+      "seeAll": "See all",
       "title": "Projects",
-      "description": "Every Project, with its environments and what is linked to them.",
       "list": "Projects",
-      "empty": "No Project yet. Open a folder as a Project to start.",
-      "remove": "Remove Project",
-      "removeTitle": "Remove {name}?",
-      "removeMessage": "Its links go too. The folder and its project file are left as they are.",
-      "missingTitle": "Folder not found",
+      "empty": "No Project to show. Pick a codebase's folder to group its databases, servers and environments.",
+      "remove": "Delete Project…",
+      "removeTitle": "Delete {name}?",
+      "removeMessage": "This deletes its links, its timeline (approvals and blocks), its deploy history and its code runs on this computer. It can't be undone. The folder and its project file stay as they are.",
+      "removeConfirm": "Delete Project",
       "missingBody": "The Project's folder was moved or deleted.",
       "locate": "Locate…",
       "locateTitle": "Locate the Project's folder",
-      "envSuggestion": "Database in .env:",
       "copySuggestion": "Copy the database details",
       "noLinks": "Nothing is linked to this environment yet.",
       "open": "Open",
@@ -84,7 +107,6 @@
       "nothingToLink": "Nothing to link",
       "shared": "Servers",
       "tab": {
-        "overview": "Overview",
         "timeline": "Timeline"
       },
       "copyLink": "Copy link: {name}"
@@ -96,12 +118,19 @@
     "confirm": {
       "title": "Confirm: {action}",
       "message": "{applet} asks before it acts on {target} in this environment.",
-      "run": "Run",
+      "button": {
+        "write": "Write changes",
+        "destructive": "Run destructive change",
+        "execute": "Run code",
+        "deploy": "Deploy",
+        "provision": "Provision"
+      },
       "cancel": "Cancel",
       "source": {
         "default": "Default for {environment}",
         "personal": "Set by you",
-        "team": "The team’s project file for {project} requires this"
+        "team": "The team’s project file for {project} requires this",
+        "gate": "A required release gate isn’t met, so this asks for more"
       },
       "preview": "Previewed {age}: {summary}",
       "previewAge": "just now | {count} minute ago | {count} minutes ago",
@@ -109,24 +138,32 @@
       "typedLabel": "Name to type"
     },
     "prompt": {
-      "remember": "Remember in the system keychain",
+      "remember": "Remember in your system's secret storage",
       "cancel": "Cancel",
       "continue": "Continue"
     },
     "servers": {
+      "state": {
+        "reachable": "Reachable",
+        "unreachable": "Not reachable",
+        "notChecked": "Not checked"
+      },
+      "inUseNote": "A server in use can’t be removed until you move things off it",
       "title": "Servers",
-      "description": "SSH servers every applet can use. Passwords are asked for when needed, never typed here.",
       "new": "New server",
       "empty": "No servers yet.",
       "edit": "Edit",
       "test": "Test",
-      "remove": "Remove",
-      "removeTitle": "Remove {name}?",
-      "removeMessage": "This removes the server and its saved secrets.",
+      "testing": "Testing…",
+      "remove": "Delete server…",
+      "removeTitle": "Delete {name}?",
+      "removeMessage": "This deletes the server and its saved secrets from {brand}. It can't be undone. Nothing changes on the machine itself.",
+      "removeConfirm": "Delete server",
       "testOk": "Connected. Round trip {ms} ms.",
       "testFailed": "Couldn't connect",
       "inUse": "This server is still in use:",
       "usedBy": "{project} · {environment}",
+      "usedByConnection": "{connection} · database connection",
       "jumps": "via {count} jump host | via {count} jump hosts",
       "invalid": "Check this field",
       "authMethods": {
@@ -137,40 +174,51 @@
         "keyboardInteractive": "Keyboard-interactive"
       },
       "policy": {
-        "store": "Store secrets in the keychain",
+        "store": "Store secrets in your system's secret storage",
         "ask": "Ask every time"
       },
       "form": {
         "newTitle": "New server",
         "editTitle": "Edit server",
-        "description": "Host, user and how to sign in. Jump hosts are tried in order.",
+        "description": "Every applet can use it",
         "name": "Name",
         "host": "Host",
         "port": "Port",
         "user": "User",
-        "auth": "Authentication",
+        "auth": "Sign in with",
         "keyPath": "Key file",
         "environment": "Environment",
+        "environmentHint": "How careful {brand} is here",
         "secretPolicy": "Secrets",
         "jumpHost": "Jump host {n}",
         "alias": "SSH config alias",
+        "jumpHosts": "Jump hosts",
         "addJump": "Add jump host",
         "removeJump": "Remove jump host",
+        "removeJumpTip": "Remove jump host {n}",
         "up": "Move up",
-        "down": "Move down"
+        "upTip": "Move jump host {n} earlier in the chain",
+        "upFirst": "Jump host {n} is already first",
+        "down": "Move down",
+        "downTip": "Move jump host {n} later in the chain",
+        "downLast": "Jump host {n} is already last",
+        "saving": "Saving the server…",
+        "testing": "Testing the connection…",
+        "fixFields": "Fix the fields marked “Check this field” to save.",
+        "jumpLimit": "A server goes through at most {max} jump hosts."
       }
     },
     "error": {
       "load": "Couldn't load Projects",
       "create": "Couldn't create the Project",
       "update": "Couldn't save the environments",
-      "remove": "Couldn't remove the Project",
+      "remove": "Couldn't delete the Project",
       "locate": "Couldn't use that folder",
       "writeFile": "Couldn't save the project file",
       "link": "Couldn't link it",
       "unlink": "Couldn't unlink it",
       "saveServer": "Couldn't save the server",
-      "removeServer": "Couldn't remove the server",
+      "removeServer": "Couldn't delete the server",
       "copyLink": "Couldn't copy the link"
     },
     "verb": {
@@ -182,7 +230,11 @@
       "noProject": "Choose a Project first: the timeline belongs to a Project.",
       "local": "Approvals, blocks and significant actions on protected environments. Kept on this computer, never sent anywhere.",
       "loading": "Loading the timeline…",
-      "empty": "Nothing has happened here yet.",
+      "empty": "Nothing has happened here yet. Approvals, blocks and other significant actions on this Project’s environments appear here.",
+      "noMatch": "No entry matches these filters.",
+      "clearFilters": "Clear filters",
+      "failed": "The timeline couldn’t be loaded.",
+      "retry": "Retry",
       "more": "Load more",
       "open": "Open",
       "export": "Export…",
@@ -197,11 +249,11 @@
         "applet": "Applet",
         "actor": "Actor",
         "kind": "Kind",
-        "allEnvironments": "All environments",
         "allApplets": "All applets",
         "allActors": "Everyone",
         "agents": "Agents",
-        "allKinds": "Everything"
+        "allKinds": "Everything",
+        "everyEnvironment": "Every environment"
       },
       "actor": {
         "user": "You",
@@ -210,7 +262,8 @@
       "source": {
         "team": "team",
         "personal": "you",
-        "default": "default"
+        "default": "default",
+        "gate": "release gate"
       },
       "rung": {
         "allow": "Allowed",
@@ -234,31 +287,79 @@
         "rollback": "Rollback",
         "reviewSignOff": "Review sign-off",
         "branchRun": "Branch run",
-        "snapshotRestore": "Snapshot restore"
-      }
+        "snapshotRestore": "Snapshot restore",
+        "smoke": "Smoke checks",
+        "ciKey": "Push-to-deploy key"
+      },
+      "what": "{applet} · {kind}",
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "kept": "Kept {n} days on this computer."
     },
     "home": {
-      "projects": {
-        "title": "Projects",
-        "empty": "No Projects yet. Open a codebase's folder to group its databases, servers and environments.",
-        "new": "New project",
-        "all": "All projects",
-        "active": "Active",
-        "databases": "No databases | {count} database | {count} databases",
-        "servers": "No servers | {count} server | {count} servers",
-        "missing": "Folder not found",
-        "locate": "Locate folder…",
-        "openInEditor": "Open in editor",
-        "timeline": "Timeline"
+      "lately": {
+        "title": "Activity",
+        "empty": "Nothing has happened here yet.",
+        "all": "Timeline"
+      }
+    },
+    "page": {
+      "allProjects": "← All Projects",
+      "back": "← {name}",
+      "more": "More for {name}",
+      "listMore": "More for Projects",
+      "editEnvironments": "Edit environments",
+      "count": "No Projects yet. | One Project on this computer. | {count} Projects on this computer.",
+      "environments": "No environments | 1 environment | {n} environments",
+      "where": {
+        "shared": "Shared in the project file",
+        "local": "Only on this computer"
       },
-      "servers": {
-        "title": "Servers",
-        "empty": "No servers yet. Add one so every applet can reach it over SSH.",
-        "add": "Add server"
+      "invalid": "The project file can’t be read, so the Project keeps its last good environments.",
+      "envDatabase": "The .env file names a database:",
+      "detected": "More: what was found in the folder",
+      "counted": {
+        "databases": "No databases | 1 database | {n} databases",
+        "sites": "No sites | 1 site | {n} sites",
+        "servers": "No servers | 1 server | {n} servers"
       },
-      "activity": {
-        "title": "Recent activity",
-        "timeline": "Timeline"
+      "fileError": "Project file has an error",
+      "openNow": "Open now",
+      "fixIt": "Fix it",
+      "open": "Open",
+      "sharedHint": "Settings live in each folder’s project file, so the team shares them through git."
+    },
+    "protection": {
+      "level": {
+        "readOnly": "Read-only",
+        "free": "Runs freely",
+        "asks": "Asks first"
+      },
+      "readOnly": "Code runs start read-only.",
+      "subject": {
+        "changes": "changes",
+        "deletions": "deletions",
+        "deploys": "deploys"
+      },
+      "rung": {
+        "allow": "{subjects} run freely.",
+        "confirm": "{subjects} ask you to confirm.",
+        "preview": "{subjects} show a preview first.",
+        "typed": "{subjects} need you to type the name.",
+        "block": "{subjects} are blocked."
+      }
+    },
+    "row": {
+      "database": "Database",
+      "site": "Site",
+      "server": "Server",
+      "scratchpad": "Scratchpad",
+      "linkOne": "Link one",
+      "none": {
+        "database": "No database yet",
+        "site": "No site yet",
+        "server": "No server yet",
+        "scratchpad": "No scratchpad yet"
       }
     }
   }

@@ -1,4 +1,5 @@
 import type { MenuModel, PreloadApi } from '@suite/contracts';
+import { PanelRight } from '@lucide/vue';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { defineFeature } from '../types';
@@ -71,6 +72,40 @@ describe('extension points (criterion 1)', () => {
     app.shell.panels.close('right');
     await settle();
     expect(byTestId('shell.panel.right')).toBeNull();
+  });
+
+  // UI design pass v2, board NebSnippets: two features' right panels are tabs of one card (as Snippets and History),
+  // joined by the shell, so neither feature imports the other; the bottom panel keeps its underlined tabs.
+  it('draws the right panel as a card whose segmented tabs come from different features', async () => {
+    const other = defineFeature({
+      id: 'other-panel',
+      panels: [
+        {
+          id: 'other.notes',
+          location: 'right',
+          title: 'fixture.log',
+          icon: PanelRight,
+          component: () => import('./fixtures/FixturePanel.vue'),
+        },
+      ],
+    });
+    app = await mountTestApp({ features: [fixtureFeature, other] });
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    app.shell.panels.open('fixture.detail');
+    await waitFor('shell.panel.right.fixture.detail');
+    const tabs = byTestId('shell.panel.right')?.querySelector('[role="tablist"]');
+    expect(tabs?.className).toContain('bg-neutral-soft');
+    expect(
+      [...(tabs?.querySelectorAll('[role="tab"]') ?? [])].map((tab) => tab.getAttribute('data-testid')),
+    ).toEqual(['shell.panel.right.tab.fixture.detail', 'shell.panel.right.tab.other.notes']);
+    byTestId('shell.panel.right.tab.other.notes')?.click();
+    await waitFor('shell.panel.right.other.notes');
+    expect(byTestId('shell.panel.right.tab.other.notes')?.getAttribute('aria-selected')).toBe('true');
+    app.shell.panels.open('fixture.log');
+    await waitFor('shell.panel.bottom.fixture.log');
+    expect(byTestId('shell.panel.bottom')?.querySelector('[role="tablist"]')?.className).not.toContain(
+      'bg-neutral-soft',
+    );
   });
 
   it('runs the command from its keybinding, lists the settings section, and uses the replaced service', async () => {
@@ -247,6 +282,11 @@ describe('tabs and layout persist (criteria 3 and 4)', () => {
     app = await mountTestApp({ storage });
     await settle(50);
     expect(app.shell.workspace.activeConnectionId).toBe(CONNECTION_IDS.localSqlite);
+    // It opens on Home (home design H4), and the reopen waits for the database applet to be on screen (UI hunt 4).
+    expect(app.shell.workspace.home).toBe(true);
+    expect(app.mock.state.open.get(CONNECTION_IDS.localSqlite)?.state).not.toBe('ready');
+    await app.shell.commands.execute('app.switchApplet', { appletId: 'database' });
+    await settle(50);
     expect(app.shell.connections.infos[CONNECTION_IDS.localSqlite]).toMatchObject({ engine: 'sqlite' });
     expect(app.mock.state.open.get(CONNECTION_IDS.localSqlite)?.state).toBe('ready');
   });
@@ -288,9 +328,7 @@ describe('closing a tab whose canClose throws', () => {
     byTestId(`shell.tab.${id}.close`)?.click();
     await settle();
     expect(app.shell.workspace.tabs.map((t) => t.id)).toEqual([id]);
-    expect(shown).toEqual([
-      { kind: 'error', title: "Couldn't close the tab", description: 'canClose failed' },
-    ]);
+    expect(shown).toEqual([{ kind: 'error', title: "Couldn't close the tab", reason: 'canClose failed' }]);
   });
 });
 
@@ -366,31 +404,53 @@ describe('accent (criterion 6)', () => {
   });
 });
 
-// Design language D3 (§3 item 3), Review Focus 5: the workspace and the welcome view sit on one inset panel inside the
-// frame; tabs carry a selection-bar underline.
-describe('inset panel and tabs', () => {
-  it('puts Home and the welcome view on the inset panel', async () => {
+// The UI design pass (UI-1): Home, the welcome view and the workspace sit on one white, rounded content panel right
+// of the sidebar; tabs carry a selection-bar underline.
+describe('content panel and tabs', () => {
+  it('puts Home and the welcome view on the content panel', async () => {
     app = await mountTestApp();
-    expect(byTestId('shell.home')?.closest('[data-testid="shell.inset"]')?.className).toContain(
-      'bg-surface-2',
-    );
+    const panel = (): HTMLElement | null | undefined =>
+      byTestId('shell.switcher')?.nextElementSibling as HTMLElement;
+    expect(panel()?.tagName).toBe('MAIN');
+    expect(panel()?.className).toContain('bg-surface-2');
+    expect(panel()?.className).toContain('rounded-[calc(var(--suite-radius-panel)+4px)]');
+    expect(panel()?.querySelector('[data-testid="shell.home"]')).not.toBeNull();
     await app.shell.commands.execute('app.switchApplet', { appletId: 'database' });
     await settle();
-    const inset = byTestId('shell.inset');
-    expect(inset?.className).toContain('bg-surface-2');
-    expect(inset?.querySelector('[data-testid="shell.welcome"]')).not.toBeNull();
+    expect(panel()?.querySelector('[data-testid="shell.welcome"]')).not.toBeNull();
   });
 
-  it('puts the tabs and panels on the inset panel, the sidebar on the frame', async () => {
+  // UI clarity audit 2, item 32: the panel toggles are on only where the applet on screen shows that panel.
+  it('offers the right and bottom panel toggles only in a connection workspace', async () => {
+    app = await mountTestApp();
+    const on = (id: string): boolean | undefined =>
+      app!.shell.registry.commands.get(id)?.when?.(app!.shell.context.view);
+    const toggles = ['app.toggleRightPanel', 'app.toggleBottomPanel'];
+    for (const id of toggles) expect(on(id), id).toBe(false);
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    for (const id of toggles) expect(on(id), id).toBe(true);
+    app.shell.workspace.setActiveApplet('sites');
+    await settle();
+    for (const id of toggles) expect(on(id), id).toBe(false);
+  });
+
+  it('puts the workspace sidebar, the tabs, the panels and the status bar on the content panel', async () => {
     app = await mountTestApp();
     await openConnection(app, CONNECTION_IDS.localSqlite);
     await app.shell.commands.execute('app.toggleBottomPanel');
     await settle();
-    const inset = byTestId('shell.inset');
-    expect(inset?.className).toContain('bg-surface-2');
-    for (const id of ['shell.tabs', 'shell.tabContent', 'shell.panel.bottom'])
-      expect(inset?.querySelector(`[data-testid="${id}"]`), id).not.toBeNull();
-    expect(inset?.querySelector('[data-testid="shell.sidebar"]')).toBeNull();
+    const main = byTestId('shell.applet.database');
+    for (const id of [
+      'shell.sidebar',
+      'shell.tabs',
+      'shell.tabContent',
+      'shell.panel.bottom',
+      'shell.statusbar',
+    ])
+      expect(main?.querySelector(`[data-testid="${id}"]`), id).not.toBeNull();
+    // A hairline divides the workspace sidebar from the centre.
+    expect(byTestId('shell.inset')?.className).toContain('border-s');
+    expect(byTestId('shell.inset')?.querySelector('[data-testid="shell.sidebar"]')).toBeNull();
   });
 
   it('underlines the active tab with the selection bar', async () => {
@@ -449,40 +509,50 @@ describe('empty states', () => {
   });
 });
 
+/** A preload API that records every menu model the app sends, and hands back the menu's command callback. */
+function menuPreload(): {
+  preload: PreloadApi;
+  models: MenuModel[];
+  onCommand: () => ((id: string, args?: unknown) => void) | null;
+} {
+  const models: MenuModel[] = [];
+  let onCommand: ((id: string, args?: unknown) => void) | null = null;
+  const nothing = () => () => undefined;
+  const preload = {
+    platform: 'linux',
+    versions: { app: '0', electron: '0', chrome: '0', node: '0' },
+    windowId: 'w-test',
+    isTestBuild: true,
+    connectCore: () => Promise.reject(new Error('unused')),
+    onCoreRestart: nothing,
+    dialogs: {
+      openFile: () => Promise.resolve(null),
+      saveFile: () => Promise.resolve(null),
+      openDirectory: () => Promise.resolve(null),
+    },
+    shell: { openExternal: () => Promise.resolve(), showItemInFolder: () => undefined },
+    menu: {
+      setModel: (model: MenuModel) => models.push(model),
+      onCommand: (cb: (id: string, args?: unknown) => void) => {
+        onCommand = cb;
+        return () => undefined;
+      },
+    },
+    window: {
+      setAccent: () => undefined,
+      setBackground: () => undefined,
+      setTitle: () => undefined,
+      newWindow: () => undefined,
+      close: () => undefined,
+      onOpenRequest: nothing,
+    },
+  } satisfies PreloadApi;
+  return { preload, models, onCommand: () => onCommand };
+}
+
 describe('native menu (criterion 7)', () => {
   it('sends the menu model when registrations change and runs commands from the menu', async () => {
-    const models: MenuModel[] = [];
-    let onCommand: ((id: string, args?: unknown) => void) | null = null;
-    const nothing = () => () => undefined;
-    const preload = {
-      platform: 'linux',
-      versions: { app: '0', electron: '0', chrome: '0', node: '0' },
-      windowId: 'w-test',
-      isTestBuild: true,
-      connectCore: () => Promise.reject(new Error('unused')),
-      onCoreRestart: nothing,
-      dialogs: {
-        openFile: () => Promise.resolve(null),
-        saveFile: () => Promise.resolve(null),
-        openDirectory: () => Promise.resolve(null),
-      },
-      shell: { openExternal: () => Promise.resolve(), showItemInFolder: () => undefined },
-      menu: {
-        setModel: (model: MenuModel) => models.push(model),
-        onCommand: (cb: (id: string, args?: unknown) => void) => {
-          onCommand = cb;
-          return () => undefined;
-        },
-      },
-      window: {
-        setAccent: () => undefined,
-        setBackground: () => undefined,
-        setTitle: () => undefined,
-        newWindow: () => undefined,
-        close: () => undefined,
-        onOpenRequest: nothing,
-      },
-    } satisfies PreloadApi;
+    const { preload, models, onCommand } = menuPreload();
     app = await mountTestApp({ preload });
     await settle(150);
     const view = models.at(-1)?.menus.find((m) => m.id === 'app.view');
@@ -498,8 +568,31 @@ describe('native menu (criterion 7)', () => {
     await app.shell.settings.set('keymap.overrides', { 'fixture.hello': { key: 'Mod+Alt+Y' } });
     await settle(150);
     expect(models.length).toBe(sent + 1);
-    (onCommand as unknown as (id: string) => void)('fixture.hello');
+    onCommand()?.('fixture.hello');
     await settle();
     expect(calls).toEqual([{ command: 'fixture.hello', source: 'menu' }]);
+  });
+
+  it('a language switch re-sends the menu model with translated labels (WP 5.22)', async () => {
+    const { preload, models } = menuPreload();
+    app = await mountTestApp({ preload });
+    // The first model goes out in English; nothing else changes after it.
+    await settle(150);
+    const sent = models.length;
+    expect(models.at(-1)?.menus.find((m) => m.id === 'app.view')?.label).toBe('View');
+    app.shell.i18n.global.setLocaleMessage('de', {
+      fixture: { hello: 'Sag hallo' },
+      shell: { menu: { view: 'Ansicht' } },
+    } as unknown as Record<string, string>);
+    app.shell.i18n.global.locale.value = 'de';
+    await settle(150);
+    expect(models.length).toBeGreaterThan(sent);
+    const view = models.at(-1)?.menus.find((m) => m.id === 'app.view');
+    expect(view?.label).toBe('Ansicht');
+    expect(view?.items).toContainEqual(
+      expect.objectContaining({ commandId: 'fixture.hello', label: 'Sag hallo' }),
+    );
+    // English for what German lacks.
+    expect(models.at(-1)?.menus.find((m) => m.id === 'app.help')?.label).toBe('Help');
   });
 });

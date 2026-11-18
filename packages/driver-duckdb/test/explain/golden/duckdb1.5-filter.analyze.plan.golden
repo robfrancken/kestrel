@@ -1,0 +1,35 @@
+{
+  "engine": "duckdb",
+  "analyzed": true,
+  "root": {
+    "id": "n1",
+    "type": "SEQ_SCAN",
+    "relation": {
+      "connectionId": "",
+      "database": "memory",
+      "schema": "main",
+      "name": "suite_customers",
+      "kind": "table"
+    },
+    "detail": "id>1",
+    "estimatedRows": 1,
+    "actualRows": 1,
+    "loops": null,
+    "startupCost": null,
+    "totalCost": null,
+    "actualTimeMs": 0.020458,
+    "buffers": null,
+    "spilled": null,
+    "fullScan": true,
+    "extra": {
+      "Type": "Index Scan",
+      "Projections": "id, email",
+      "Filters": "id>1"
+    },
+    "children": []
+  },
+  "planningMs": null,
+  "executionMs": 0.412125,
+  "highlights": [],
+  "truncated": false
+}

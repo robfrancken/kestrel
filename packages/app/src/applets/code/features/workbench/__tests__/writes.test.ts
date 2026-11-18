@@ -6,17 +6,18 @@ import { useScratchpadsStore } from '../stores/scratchpads';
 import { useWorkbenchTabsStore } from '../stores/tabs';
 import {
   byTestId,
+  chooseLevel,
+  chooseTarget,
   click,
   mountCode,
-  openMenu,
   openScratchpad,
   settle,
   shownLevel,
+  type TestApp,
   until,
   waitFor,
   watchParams,
   watchToasts,
-  type TestApp,
 } from './helpers';
 
 // Code C8a task 5, Review Focus 4: the Writes tab, and Apply only doing what was reviewed. Apply is offered only for a
@@ -39,10 +40,9 @@ const finished = (): boolean => useRunsStore().current(tabId())?.finished != nul
 async function runAt(code: string, environment: string, level: 'dryRun' | 'write'): Promise<void> {
   const tab = useWorkbenchTabsStore().active;
   if (tab) useScratchpadsStore().editCode(tab.ref, code);
-  await openMenu('code.target.trigger');
-  await click(`code.target.environment.${environment}`);
+  await chooseTarget(`code.target.environment.${environment}`);
   await settle(20);
-  await click(`code.level.${level}`);
+  await chooseLevel(level);
   await until(() => shownLevel() === level);
   const before = useRunsStore().current(tabId())?.runId;
   await click('code.toolbar.run');
@@ -56,7 +56,7 @@ describe('the Writes tab', () => {
     await openScratchpad(app, 'orders');
     await runAt(DELETE, 'production', 'dryRun');
     await click('code.output.tab.writes');
-    expect(byTestId('code.output.tab.writes')?.textContent).toBe('Writes (1)');
+    expect(byTestId('code.output.tab.writes')?.textContent).toBe('Writes 1');
     expect((await waitFor('code.writes.0.text')).textContent).toBe('would delete 1 row in users');
     expect(byTestId('code.writes.state')?.textContent).toBe('Dry run, rolled back');
     expect(byTestId('code.apply.warning')?.textContent).toContain('happen again');
@@ -93,8 +93,7 @@ describe('the Writes tab', () => {
     expect(await waitFor('code.apply.again')).not.toBeNull();
     expect(byTestId('code.apply')).toBeNull();
     // Dry-run again runs where the chip points: once it points elsewhere, it's no longer offered here.
-    await openMenu('code.target.trigger');
-    await click('code.target.environment.local');
+    await chooseTarget('code.target.environment.local');
     await until(() => byTestId('code.apply.again') === null);
   });
 });
@@ -114,8 +113,8 @@ describe('Apply', () => {
     const apply = useRunsStore().current(tabId());
     expect(apply?.applyOf).toBe(dryRun?.runId);
     expect(apply?.finished?.outcome).toBe('ok');
-    expect((await waitFor('code.status.applied')).textContent).toBe('applied');
-    expect(byTestId('code.status.level')?.textContent).toBe('Apply');
+    expect((await waitFor('code.status.applied')).textContent).toBe('Applied');
+    expect(byTestId('code.status.outcome')?.textContent).toBe('Finished');
     await click('code.output.tab.writes');
     expect((await waitFor('code.writes.0.text')).textContent).toBe('deleted 1 row in users');
     expect(byTestId('code.apply')).toBeNull();
@@ -131,7 +130,7 @@ describe('Apply', () => {
     await click('projects.confirm.run');
     await until(() => useRunsStore().current(tabId())?.level === 'apply' && finished());
     expect(useRunsStore().current(tabId())?.finished?.outcome).toBe('failed');
-    expect((await waitFor('code.status.notApplied')).textContent).toBe('not applied');
+    expect((await waitFor('code.status.notApplied')).textContent).toBe('Not applied');
     expect(byTestId('code.result.failure')?.textContent).toContain('Nothing was applied');
     await click('code.output.tab.writes');
     expect((await waitFor('code.writes.mismatch')).textContent).toContain('didn’t match');

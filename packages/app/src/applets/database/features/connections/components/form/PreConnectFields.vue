@@ -48,6 +48,12 @@ async function chooseFolder(): Promise<void> {
 }
 
 const error = (key: string): string | undefined => props.errors[key];
+// UI clarity: why Add variable is disabled, or null when it isn't.
+const addVariableBlocked = computed(() =>
+  store.envRows.length >= PRE_CONNECT_LIMITS.env
+    ? t('connections.preConnect.maxVariables', { max: PRE_CONNECT_LIMITS.env })
+    : null,
+);
 </script>
 
 <template>
@@ -82,6 +88,7 @@ const error = (key: string): string | undefined => props.errors[key];
           <CommonButton
             type="button"
             variant="outline"
+            :title="t('connections.preConnect.chooseCommand')"
             :data-testid="`${base}.choose`"
             @click="chooseCommand"
             >{{ t('connections.preConnect.choose') }}</CommonButton
@@ -160,6 +167,7 @@ const error = (key: string): string | undefined => props.errors[key];
             <CommonButton
               type="button"
               variant="outline"
+              :title="t('connections.preConnect.chooseFolder')"
               :data-testid="`${base}.cwd.choose`"
               @click="chooseFolder"
               >{{ t('connections.preConnect.choose') }}</CommonButton
@@ -206,6 +214,7 @@ const error = (key: string): string | undefined => props.errors[key];
               variant="ghost"
               size="icon-sm"
               :aria-label="t('connections.preConnect.removeVariable', { n: index + 1 })"
+              :title="t('connections.preConnect.removeVariable', { n: index + 1 })"
               :data-testid="`${base}.env.${index}.remove`"
               @click="store.removeEnv(index)"
             >
@@ -220,16 +229,24 @@ const error = (key: string): string | undefined => props.errors[key];
             {{ t(error(`preConnect.env.${index}`) ?? '') }}
           </p>
         </div>
-        <CommonButton
-          type="button"
-          variant="outline"
-          class="justify-self-start"
-          :disabled="store.envRows.length >= PRE_CONNECT_LIMITS.env"
-          :data-testid="`${base}.env.add`"
-          @click="store.addEnv()"
-        >
-          <Plus class="size-3.5" />{{ t('connections.preConnect.addVariable') }}
-        </CommonButton>
+        <div class="flex items-center gap-2">
+          <CommonButton
+            type="button"
+            variant="outline"
+            :disabled-reason="addVariableBlocked"
+            :data-testid="`${base}.env.add`"
+            @click="store.addEnv()"
+          >
+            <Plus class="size-3.5" />{{ t('connections.preConnect.addVariable') }}
+          </CommonButton>
+          <p
+            v-if="addVariableBlocked"
+            class="text-muted-foreground text-xs"
+            :data-testid="`${base}.env.add.reason`"
+          >
+            {{ addVariableBlocked }}
+          </p>
+        </div>
       </div>
     </div>
   </div>

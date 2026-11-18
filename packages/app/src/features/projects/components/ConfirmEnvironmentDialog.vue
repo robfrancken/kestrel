@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PromptRequest } from '@suite/contracts';
+import { ShieldAlert } from '@lucide/vue';
 import {
   CommonButton,
   CommonDialog,
@@ -8,6 +9,7 @@ import {
   CommonDialogFooter,
   CommonDialogHeader,
   CommonDialogTitle,
+  CommonIconTile,
   CommonInput,
   CommonLabel,
 } from '@suite/ui-kit';
@@ -18,8 +20,9 @@ import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import { appletLabel } from '../composables/labels';
 
 // Environment protection (suite integration §4.3) and the safety ladder (suite principles §4.4): the core asks before a
-// risky action in a protected environment. The dialog wears the environment's colour; Escape, closing it and Cancel
-// all decline. The ladder's fields add the summary (plain text), where the rung came from, what was previewed and,
+// risky action in a protected environment (UI design pass v2, board OrbConfirm): a shield tile, red in production, the
+// question and the environment's badge; Escape, closing it and Cancel all decline. A typed rung's field counts what is
+// typed against the name ("7/10"), and its button stays off until they match. The ladder's fields add the summary (plain text), where the rung came from, what was previewed and,
 // for the typed rung, a field that must match; a prompt without them renders as a plain confirm.
 const props = defineProps<{ request: Extract<PromptRequest, { kind: 'confirm' }> }>();
 const emit = defineEmits<{ answer: [confirmed: boolean, typedText?: string] }>();
@@ -32,7 +35,19 @@ const title = computed(() => {
   return riskClass ? t(`shell.riskClass.${riskClass}`) : action;
 });
 
+// The button names what it does (UI clarity audit 2, item 15): the risk class's verb, or a plain confirm's action.
+const confirmLabel = computed(() => {
+  const { riskClass, action } = props.request;
+  return riskClass ? t(`projects.confirm.button.${riskClass}`) : action;
+});
+
 const typed = shallowRef('');
+/** How much of the name is typed, as the field's counter shows it ("7/10"). */
+const counter = computed(() =>
+  props.request.typed ? `${typed.value.trim().length}/${props.request.typed.expected.length}` : '',
+);
+/** The tile's tone: red in production, amber in any other protected environment. */
+const tone = computed(() => (props.request.environment.tag === 'production' ? 'danger' : 'warning'));
 const canRun = computed(
   () => props.request.typed === undefined || typed.value.trim() === props.request.typed.expected,
 );
@@ -41,6 +56,8 @@ const source = computed(() => {
   const { rungSource, team, environment } = props.request;
   if (rungSource === 'team' && team) return t('projects.confirm.source.team', { project: team.projectName });
   if (rungSource === 'personal') return t('projects.confirm.source.personal');
+  // Deploy WP 15.8: an unmet required release gate raised the rung.
+  if (rungSource === 'gate') return t('projects.confirm.source.gate');
   if (rungSource === 'default')
     return t('projects.confirm.source.default', { environment: t(`shell.environment.${environment.tag}`) });
   return null;
@@ -63,21 +80,19 @@ function run(): void {
 
 <template>
   <CommonDialog :open="true" @update:open="(open: boolean) => !open && emit('answer', false)">
-    <CommonDialogContent
-      class="border-t-4 sm:max-w-md"
-      :style="{ borderTopColor: `var(--env-${request.environment.tag})` }"
-      data-testid="projects.confirm"
-    >
-      <CommonDialogHeader>
-        <CommonDialogTitle>{{ t('projects.confirm.title', { action: title }) }}</CommonDialogTitle>
-        <CommonDialogDescription class="text-text-2">{{
-          t('projects.confirm.message', { applet: appletLabel(request.applet, t), target: request.target })
-        }}</CommonDialogDescription>
+    <CommonDialogContent class="sm:max-w-[540px]" data-testid="projects.confirm">
+      <CommonDialogHeader class="flex-row items-start gap-3 text-left">
+        <CommonIconTile :size="40" :tone="tone"><ShieldAlert aria-hidden="true" /></CommonIconTile>
+        <div class="grid min-w-0 gap-1.5">
+          <CommonDialogTitle>{{ t('projects.confirm.title', { action: title }) }}</CommonDialogTitle>
+          <p class="flex flex-wrap items-center gap-1.5 text-sm" data-testid="projects.confirm.environment">
+            <EnvironmentBadge :environment="request.environment.tag" :label="request.environment.name" />
+          </p>
+          <CommonDialogDescription class="text-text-2">{{
+            t('projects.confirm.message', { applet: appletLabel(request.applet, t), target: request.target })
+          }}</CommonDialogDescription>
+        </div>
       </CommonDialogHeader>
-      <p class="flex items-center gap-2 text-sm" data-testid="projects.confirm.environment">
-        <span class="font-medium">{{ request.environment.name }}</span>
-        <EnvironmentBadge :environment="request.environment.tag" />
-      </p>
       <pre
         v-if="request.summary !== undefined"
         class="bg-surface-1 border-line max-h-48 overflow-auto rounded-xl border p-2 text-xs whitespace-pre-wrap"
@@ -90,23 +105,36 @@ function run(): void {
         {{ source }}
       </p>
       <div v-if="request.typed" class="grid gap-1.5">
-        <p class="text-sm" data-testid="projects.confirm.typedExplanation">
+        <p class="text-text-2 text-sm" data-testid="projects.confirm.typedExplanation">
           {{ t('projects.confirm.typedExplanation', { expected: request.typed.expected }) }}
         </p>
-        <CommonLabel for="projects-confirm-typed">{{ t('projects.confirm.typedLabel') }}</CommonLabel>
-        <CommonInput
-          id="projects-confirm-typed"
-          v-model="typed"
-          autocomplete="off"
-          spellcheck="false"
-          :placeholder="request.typed.expected"
-          data-testid="projects.confirm.typed"
-          @keydown.enter.prevent="run()"
-        />
+        <CommonLabel for="projects-confirm-typed" class="sr-only">{{
+          t('projects.confirm.typedLabel')
+        }}</CommonLabel>
+        <div class="relative">
+          <CommonInput
+            id="projects-confirm-typed"
+            v-model="typed"
+            autocomplete="off"
+            spellcheck="false"
+            class="pr-14 font-mono"
+            :placeholder="request.typed.expected"
+            :aria-invalid="typed.trim() !== '' && !canRun ? true : undefined"
+            aria-describedby="projects-confirm-counter"
+            data-testid="projects.confirm.typed"
+            @keydown.enter.prevent="run()"
+          />
+          <span
+            id="projects-confirm-counter"
+            class="text-text-3 pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 font-mono text-xs tabular-nums"
+            data-testid="projects.confirm.counter"
+            >{{ counter }}</span
+          >
+        </div>
       </div>
       <CommonDialogFooter>
         <CommonButton
-          variant="outline"
+          variant="secondary"
           data-testid="projects.confirm.cancel"
           @click="emit('answer', false)"
           >{{ t('projects.confirm.cancel') }}</CommonButton
@@ -116,7 +144,7 @@ function run(): void {
           :disabled="!canRun"
           data-testid="projects.confirm.run"
           @click="run()"
-          >{{ t('projects.confirm.run') }}</CommonButton
+          >{{ confirmLabel }}</CommonButton
         >
       </CommonDialogFooter>
     </CommonDialogContent>

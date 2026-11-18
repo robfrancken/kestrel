@@ -202,6 +202,24 @@ describe.each(STORES)('%s store', (_name, make) => {
       });
     });
 
+    it('keeps the parameters a run used, and reads them back (WP 5.13)', () => {
+      const params = {
+        id: 7,
+        big: { $t: 'bigint' as const, v: '9007199254740993' },
+        nothing: null,
+        password: '[redacted]',
+      };
+      f.store.history.add(
+        historyEntry('2026-10-03T00:00:00.000Z', { sql: 'SELECT :id, :big, :nothing, :password', params }),
+      );
+      f.store.history.add(historyEntry('2026-10-03T00:00:01.000Z', { sql: 'SELECT 1' }));
+      const [plain, bound] = f.store.history.search({ limit: 2 });
+      expect(bound?.params).toEqual(params);
+      expect(plain).not.toHaveProperty('params');
+      // Values aren't searchable: only the SQL is.
+      expect(f.store.history.search({ text: '9007199254740993', limit: 10 })).toEqual([]);
+    });
+
     it('filters by text (case-insensitive substring), connection, status and the before cursor', () => {
       seed();
       expect(f.store.history.search({ text: 'USERS', limit: 10 }).map((e) => e.sql)).toEqual([

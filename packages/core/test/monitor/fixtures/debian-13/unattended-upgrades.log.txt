@@ -1,0 +1,12 @@
+2026-08-01 06:14:36,220 INFO Starting unattended upgrades script
+2026-08-01 06:14:36,221 INFO Allowed origins are: origin=Debian,codename=trixie,label=Debian, origin=Debian,codename=trixie,label=Debian-Security, origin=Debian,codename=trixie-security,label=Debian-Security
+2026-08-01 06:14:36,221 INFO Initial blacklist: 
+2026-08-01 06:14:36,221 INFO Initial whitelist (not strict): 
+2026-08-01 06:14:42,905 INFO No packages found that can be upgraded unattended and no pending auto-removals
+2026-08-02 06:47:51,038 INFO Starting unattended upgrades script
+2026-08-02 06:47:51,039 INFO Allowed origins are: origin=Debian,codename=trixie,label=Debian, origin=Debian,codename=trixie,label=Debian-Security, origin=Debian,codename=trixie-security,label=Debian-Security
+2026-08-02 06:47:51,039 INFO Initial blacklist: 
+2026-08-02 06:47:51,039 INFO Initial whitelist (not strict): 
+2026-08-02 06:47:58,467 INFO Packages that will be upgraded: libxml2 sudo
+2026-08-02 06:47:58,468 INFO Writing dpkg log to /var/log/unattended-upgrades/unattended-upgrades-dpkg.log
+2026-08-02 06:48:19,730 INFO All upgrades installed

@@ -1,0 +1,22 @@
+{
+  "params": {
+    "sessionId": "s1",
+    "kind": "variables"
+  },
+  "result": [
+    {
+      "name": "server_version",
+      "value": "Fake 1.0",
+      "source": "default",
+      "pendingRestart": false,
+      "description": "The server version"
+    },
+    {
+      "name": "max_connections",
+      "value": "100",
+      "source": "default",
+      "pendingRestart": false,
+      "description": "The most sessions at once"
+    }
+  ]
+}

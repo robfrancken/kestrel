@@ -76,9 +76,11 @@ describe('code run history across a restart', () => {
   });
 
   it.skipIf(!hasPhp())('lists and fetches a real run after the core restarts', async () => {
-    const folder = start().folder();
-    const file = path.join(folder, 'suite.db');
-    const first = start({ store: createSqliteStore(file), tempDir: folder });
+    const data = start().folder();
+    const file = path.join(data, 'suite.db');
+    const first = start({ store: createSqliteStore(file), tempDir: data });
+    // The run's folder is one the user chose, never the core's own temp folder, which a code run may not use.
+    const folder = first.folder();
     const pad = await first.client.code.scratchpads.create({
       draft: { name: 'hello', code: '', projectId: null, environmentKey: null },
     });
@@ -95,7 +97,7 @@ describe('code run history across a restart', () => {
     ]);
 
     // A second core over the same app database reads it from the file, not from the first one's memory.
-    const second = start({ store: createSqliteStore(file), tempDir: folder });
+    const second = start({ store: createSqliteStore(file), tempDir: data });
     expect((await second.client.code.history.list({ scratchpad: ref })).runs.map((run) => run.runId)).toEqual(
       [runId],
     );

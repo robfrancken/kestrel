@@ -12,7 +12,8 @@
       "readOnly": "Read-only"
     },
     "field": {
-      "null": "NULL",
+      "null": "Empty",
+      "notNull": "This column can't be empty",
       "invalidJson": "Not valid JSON: {message}",
       "invalid": {
         "required": "A value is required",
@@ -26,15 +27,18 @@
       "save": "Save to file…",
       "saveTitle": "Save {column} to a file",
       "savePath": "File path",
+      "saveConfirm": "Save",
       "saved": "Saved to {path}",
       "saveFailed": "Couldn't save the value",
       "large": "Large value ({size}); showing the start.",
       "load": "Load full value",
       "loadFailed": "Couldn't load the full value",
+      "oneRow": "Select one row to load or save its full value",
+      "notStored": "Save this new row first",
       "rerun": "Run the query again to load the full value.",
       "pick": "Choose…",
-      "default": "DEFAULT",
-      "setDefault": "Set DEFAULT"
+      "default": "Default",
+      "setDefault": "Set to the column's DEFAULT value"
     },
     "pick": {
       "button": "Pick…",
@@ -55,9 +59,9 @@
     },
     "referencedBy": {
       "title": "Referenced by",
-      "item": "{table} · {columns}",
-      "open": "Open",
-      "count": "Count",
+      "item": "{table}.{columns} points here",
+      "open": "Open rows",
+      "count": "Count rows",
       "cancel": "Cancel",
       "counting": "Counting…",
       "rows": "{count} row | {count} rows"

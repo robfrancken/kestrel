@@ -25,13 +25,14 @@ const SCHEME = (
   }
 ).executableName;
 
-// Dialogs are clipped to themselves, so they stay readable at the docs' width: the settings dialog is 1152 px wide and
-// the Projects overview 896 px, both centred, and 80 % of the window's height at most (720 and 768 px).
-const SETTINGS_DIALOG = { x: 64, y: 80, width: 1152, height: 640 };
-const PROJECTS_OVERVIEW = { x: 192, y: 80, width: 896, height: 640 };
-const PICKER_MENU = { x: 0, y: 0, width: 480, height: 240 };
+// Pages and dialogs are clipped to themselves, so they stay readable at the docs' width: Settings is a page in the
+// main area (UI design pass §2); the Projects page (UI-9) is its reading column, centred in the content panel right of
+// the sidebar.
+const SETTINGS_PAGE = { testIds: ['shell.page'], pad: 0 };
+const PROJECTS_PAGE = { x: 296, y: 40, width: 896, height: 760 };
+const PICKER_MENU = { x: 0, y: 0, width: 480, height: 520 };
 
-/** Opens the Project overview on shop. */
+/** Opens the Projects page on shop, from its list. */
 async function showOverview(page: Page): Promise<void> {
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId('projects.picker.manage').click();
@@ -40,13 +41,22 @@ async function showOverview(page: Page): Promise<void> {
   await page.getByTestId('projects.overview.environment.production').waitFor();
 }
 
-/** Opens Settings at a section, its first row in view. */
+/** Opens Settings at a section: its page, scrolled to the section when the page holds several (UI design pass §2). */
 async function showSettings(page: Page, section: string): Promise<void> {
   await page.keyboard.press('ControlOrMeta+Comma');
   await page.getByTestId('settings.view').waitFor();
   // A click, so the focus leaves the search field without drawing a focus ring.
-  await page.getByTestId(`settings.sections.${section}`).click();
-  await page.getByTestId(`settings.section.${section}`).waitFor();
+  await page
+    .locator(
+      `[data-testid="settings.sections.${section}"], [data-testid^="settings.sections."][data-sections~="${section}"]`,
+    )
+    .first()
+    .click();
+  const body = page.getByTestId(`settings.section.${section}`);
+  await body.waitFor();
+  // A section on an applet's page is scrolled to; a page of its own starts at its header.
+  if ((await page.getByTestId(`settings.sections.${section}`).count()) === 0)
+    await body.evaluate((el) => el.scrollIntoView({ block: 'start' }));
 }
 
 /** One scene per Settings section, named settings-<section id>. */
@@ -57,7 +67,7 @@ function settingsScene(
 ): Scene {
   return {
     name: `settings-${section}`,
-    clip: SETTINGS_DIALOG,
+    frame: SETTINGS_PAGE,
     ...extra,
     async run(page) {
       await showSettings(page, section);
@@ -74,8 +84,10 @@ export const SCENES: Scene[] = [
     scenario: 'projects',
     home: true,
     async run(page) {
-      await page.getByTestId('home.section.servers').waitFor();
-      await page.locator('[data-testid^="home.card.event."]').first().waitFor();
+      await page.getByTestId('projects.picker.trigger').click();
+      await page.getByTestId(`projects.picker.project.${SHOP_PROJECT}`).click();
+      await page.getByTestId('home.header').waitFor();
+      await page.locator('[data-testid^="home.event."]').first().waitFor();
       await rest(page);
     },
   },
@@ -97,7 +109,7 @@ export const SCENES: Scene[] = [
       await chooseShop(page, 'production');
       await openProdEu(page);
       await openTable(page, 'public', 'orders');
-      // Closes the tooltip a focused title-bar picker shows.
+      // Closes the tooltip a focused control may show.
       await blur(page);
       await page.locator('[role="tooltip"]').waitFor({ state: 'detached' });
       await rest(page);
@@ -105,13 +117,25 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'status-bar',
+    lightOnly: true,
     scenario: 'projects',
     // A narrow window, so the bar's items stay legible at the docs' width.
     clip: { x: 0, y: 540, width: 720, height: 260 },
     async run(page) {
       await page.setViewportSize({ width: 720, height: 800 });
       await openProdEu(page);
-      await page.getByTestId('notifications.bell').click();
+      await rest(page);
+    },
+  },
+  {
+    // The sidebar's Notifications line (UI-10), with its list open beside it.
+    name: 'notifications',
+    lightOnly: true,
+    scenario: 'projects',
+    clip: { x: 0, y: 360, width: 600, height: 440 },
+    async run(page) {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.getByTestId('shell.nav.notifications').click();
       await page.getByTestId('notifications.list').waitFor();
       await rest(page);
     },
@@ -130,6 +154,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'link-sheet',
+    lightOnly: true,
     scenario: 'projects',
     clip: { x: 352, y: 288, width: 576, height: 224 },
     async run(page) {
@@ -145,6 +170,7 @@ export const SCENES: Scene[] = [
   // Projects and environments (guide/projects.md).
   {
     name: 'project-picker',
+    lightOnly: true,
     scenario: 'projects',
     clip: PICKER_MENU,
     async run(page) {
@@ -155,6 +181,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'environment-picker',
+    lightOnly: true,
     scenario: 'projects',
     clip: PICKER_MENU,
     async run(page) {
@@ -180,9 +207,10 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'projects-overview',
+    lightOnly: true,
     scenario: 'projects',
-    // A taller window, so the overview shows all three environments.
-    clip: { x: 192, y: 96, width: 896, height: 768 },
+    // A taller window, so the page shows all three environments.
+    clip: { ...PROJECTS_PAGE, height: 920 },
     async run(page) {
       await page.setViewportSize({ width: 1280, height: 960 });
       await showOverview(page);
@@ -195,8 +223,9 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'projects-environments',
+    lightOnly: true,
     scenario: 'projects',
-    clip: PROJECTS_OVERVIEW,
+    clip: PROJECTS_PAGE,
     async run(page) {
       await showOverview(page);
       await page.getByTestId('projects.overview.editEnvironments').click();
@@ -206,11 +235,13 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'projects-timeline',
+    lightOnly: true,
     scenario: 'projects',
-    clip: PROJECTS_OVERVIEW,
+    clip: PROJECTS_PAGE,
     async run(page) {
       await showOverview(page);
-      await page.getByTestId('projects.overview.tab.timeline').click();
+      await page.getByTestId('projects.page.header.more').click();
+      await page.getByTestId('projects.overview.timeline').click();
       await page.locator('[data-testid^="projects.timeline.entry."]').first().waitFor();
       await rest(page);
     },
@@ -219,8 +250,9 @@ export const SCENES: Scene[] = [
   // Servers (guide/servers.md).
   {
     name: 'server-form',
+    lightOnly: true,
     scenario: 'projects',
-    clip: { x: 336, y: 80, width: 608, height: 640 },
+    frame: { testIds: ['projects.servers.form'], pad: 16 },
     async run(page) {
       await showSettings(page, 'servers');
       await page.getByTestId('projects.servers.new').click();
@@ -259,33 +291,34 @@ export const SCENES: Scene[] = [
   settingsScene('appearance', { scenario: 'themes' }, async (page) => {
     await page.getByTestId('settings.themes.dark').evaluate((el) => el.scrollIntoView({ block: 'start' }));
   }),
-  settingsScene('editor'),
-  settingsScene('grid'),
-  settingsScene('connections'),
-  settingsScene('safety'),
+  settingsScene('editor', { lightOnly: true }),
+  settingsScene('grid', { lightOnly: true }),
+  settingsScene('connections', { lightOnly: true }),
+  settingsScene('safety', { lightOnly: true }),
   {
     // With shop active, so the section lists the team floors its project file sets.
     name: 'settings-protection',
+    lightOnly: true,
     scenario: 'projects',
-    clip: SETTINGS_DIALOG,
+    frame: SETTINGS_PAGE,
     async run(page) {
       await chooseShop(page, 'production');
       await showSettings(page, 'protection');
       await rest(page);
     },
   },
-  settingsScene('history'),
+  settingsScene('history', { lightOnly: true }),
   settingsScene('servers', { scenario: 'projects' }, async (page) => {
     await page.getByTestId(`projects.servers.test.${SHOP_PROD_SERVER}`).click();
     await page.getByTestId(`projects.servers.testOk.${SHOP_PROD_SERVER}`).waitFor();
   }),
-  settingsScene('transfer'),
-  settingsScene('keymap'),
-  settingsScene('code'),
-  settingsScene('privacy', {}, async (page) => {
+  settingsScene('transfer', { lightOnly: true }),
+  settingsScene('keymap', { lightOnly: true }),
+  settingsScene('code', { lightOnly: true }),
+  settingsScene('privacy', { lightOnly: true }, async (page) => {
     await page.getByTestId('settings.privacy.secretStorage').waitFor();
   }),
-  settingsScene('network', {}, async (page) => {
+  settingsScene('network', { lightOnly: true }, async (page) => {
     await page.getByTestId('network.row').or(page.getByTestId('network.empty')).first().waitFor();
   }),
 ];

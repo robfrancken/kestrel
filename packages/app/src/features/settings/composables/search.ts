@@ -15,6 +15,10 @@ export interface SectionMatch {
 export interface SettingText {
   label(key: SettingKey): string;
   description(key: SettingKey): string;
+  /** What doesn't fit the description's one sentence: edge cases, platform notes, examples; empty when none. */
+  details(key: SettingKey): string;
+  /** A number's unit, shown in grey beside it ("px", "seconds"; Settings v2); empty when none. */
+  unit(key: SettingKey): string;
   title(section: SettingsSectionDefinition): string;
 }
 
@@ -39,13 +43,15 @@ export function searchSettings(
   });
 }
 
-/** Labels and descriptions of settings from `settings.setting.<key>.*`; the key itself when a label is missing. */
+/** Labels, descriptions and details of settings from `settings.setting.<key>.*`; the key when a label is missing. */
 export function useSettingText(): SettingText {
   const i18n = useI18n();
   const message = (key: string, fallback: string): string => (i18n.te(key) ? i18n.t(key) : fallback);
   return {
     label: (key) => message(`settings.setting.${key}.label`, key),
     description: (key) => message(`settings.setting.${key}.description`, ''),
+    details: (key) => message(`settings.setting.${key}.details`, ''),
+    unit: (key) => message(`settings.setting.${key}.unit`, ''),
     title: (section) => message(section.title, section.title),
   };
 }

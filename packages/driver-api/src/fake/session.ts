@@ -17,8 +17,9 @@ import type {
 } from '../types';
 import { evaluateFilter } from './filters';
 import { createFakeIntrospector } from './introspector';
-import { readOp, type FakeOp } from './ops';
-import { parsePlain } from './plain';
+import { boundInsert, readOp, type FakeOp } from './ops';
+import { literalKind, parameterMismatch, parsePlain } from './plain';
+import { applySecurity } from './principals';
 import type { FakeServer, FakeSessionHandle } from './server';
 import {
   alterTable,
@@ -92,6 +93,7 @@ const WRITES = new Set<FakeOp['op']>([
   'createDatabase',
   'dropDatabase',
   'generate',
+  'security',
 ]);
 
 /** A FakeDriver session: bound to one database (or none, for admin sessions), with Postgres-like transactions. */
@@ -100,10 +102,14 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
   readonly backendId: string;
   readonly introspector: Introspector;
   readonly database: string | null;
+  readonly user: string | null;
+  readonly applicationName: string;
+  readonly startedAt = new Date().toISOString();
   private schema = 'public';
   private tx: 'idle' | 'active' | 'failed' = 'idle';
   private snapshot: FakeDatabase | null = null;
   private running: Running | null = null;
+  private current: { sql: string; startedAt: number } | null = null;
   private alive = true;
 
   constructor(
@@ -113,6 +119,8 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
     this.server = { version: host.options.version, versionNumber: 10000, flavor: null };
     this.backendId = host.newBackendId();
     this.database = params.database;
+    this.user = params.user;
+    this.applicationName = params.applicationName;
     this.introspector = createFakeIntrospector(() => host.database(this.database), host);
     host.register(this);
   }
@@ -123,6 +131,7 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
     if (this.running) throw suiteError('INTERNAL', 'FakeDriver: the session is already running a statement');
     const run = new Running();
     this.running = run;
+    this.current = { sql, startedAt: Date.now() };
     const onAbort = (): void => run.interrupt(cancelled());
     opts.signal.addEventListener('abort', onAbort);
     try {
@@ -150,7 +159,12 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
     } finally {
       opts.signal.removeEventListener('abort', onAbort);
       this.running = null;
+      this.current = null;
     }
+  }
+
+  statement(): { sql: string; startedAt: number } | null {
+    return this.current && { ...this.current };
   }
 
   transactionState(): 'idle' | 'active' | 'failed' | 'unknown' {
@@ -207,8 +221,15 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
   }
 
   private async run(sql: string, opts: ExecuteOptions, run: Running): Promise<Output> {
-    const op = /^\s*EXPLAIN\s/i.test(sql) ? null : readOp(sql);
+    const explain = /^\s*EXPLAIN\s/i.test(sql);
+    const trailer = explain ? null : readOp(sql);
+    const params = opts.params ?? [];
+    // The one bound write the fake reads without a trailer: a single-value INSERT (conformance bindParameters).
+    const bound = explain || trailer || params.length !== 1 ? null : boundInsert(sql, params[0] ?? null);
+    const op = trailer ?? bound;
     if (op === null) return this.runPlain(sql, opts, run);
+    // A trailer statement has no placeholders.
+    if (trailer && params.length > 0) throw parameterMismatch(0, params.length);
     if (this.tx === 'failed')
       throw suiteError(
         'QUERY_ERROR',
@@ -230,7 +251,7 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
   }
 
   private async runPlain(sql: string, opts: ExecuteOptions, run: Running): Promise<Output> {
-    const statement = parsePlain(sql);
+    const statement = parsePlain(sql, opts.params);
     const none = (command: string): Output => ({
       columns: null,
       rows: [],
@@ -273,10 +294,35 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
         await run.wait(statement.seconds * 1000);
         return none('SELECT');
       }
-      case 'cancel': {
-        const target = this.host.session(statement.backendId);
-        target?.cancelRunning(cancelled());
-        return none('SELECT');
+      case 'cancel':
+      case 'terminate': {
+        // As pg_cancel_backend answers: whether a session matched (the id, and the start when one was given).
+        const found = this.host.session(statement.backendId);
+        const target =
+          found && (statement.startedAt === null || found.startedAt === statement.startedAt)
+            ? found
+            : undefined;
+        if (statement.kind === 'cancel') target?.cancelRunning(cancelled());
+        else
+          target?.drop(
+            suiteError('CONNECTION_LOST', 'terminating connection due to administrator command', {
+              engineCode: '57P01',
+              retryable: true,
+            }),
+          );
+        return {
+          columns: [
+            {
+              name: `fake_${statement.kind}`,
+              typeName: 'bool',
+              kind: 'boolean',
+              nullable: null,
+              source: null,
+            },
+          ],
+          rows: [[target !== undefined]],
+          result: { rowsAffected: null, command: 'SELECT', lastInsertId: null },
+        };
       }
       case 'notice':
         opts.onNotice?.(statement.message);
@@ -289,13 +335,11 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
         };
       case 'literals':
         return {
-          columns: statement.columns.map(({ name, value }) => ({
-            name,
-            typeName: typeof value === 'number' ? 'numeric' : typeof value === 'boolean' ? 'bool' : 'text',
-            kind: typeof value === 'number' ? 'number' : typeof value === 'boolean' ? 'boolean' : 'text',
-            nullable: null,
-            source: null,
-          })),
+          columns: statement.columns.map(({ name, value }) => {
+            const kind = literalKind(value);
+            const typeName = kind === 'number' ? 'numeric' : kind === 'boolean' ? 'bool' : kind;
+            return { name, typeName, kind, nullable: null, source: null };
+          }),
           rows: [statement.columns.map((c) => c.value)],
           result: { rowsAffected: null, command: 'SELECT', lastInsertId: null },
         };
@@ -510,6 +554,9 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
           });
         this.host.databases.delete(op.name);
         return ddl('DROP DATABASE');
+      case 'security':
+        if (op.operation) applySecurity(this.host, op.operation);
+        return ddl(op.command);
     }
   }
 

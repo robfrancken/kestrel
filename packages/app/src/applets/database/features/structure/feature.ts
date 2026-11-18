@@ -11,7 +11,10 @@ import {
 } from '#app/shell/types';
 import { editableDefinition, rewriteDefinition } from './composables/definition';
 import { closeDialog, openDialog } from './composables/dialog-host';
-import { connectionLabel, type ConnectionLabel } from './composables/labels';
+import { serverEngine } from './composables/engine-options';
+import { structureLimits } from './composables/limits';
+import { connectionLabel, qualifiedName, type ConnectionLabel } from './composables/labels';
+import { pickExact } from './composables/pick';
 import { useStagedStore } from './stores/staged';
 import { hasStructure, plain, sameObject, type StructurePayload } from './types';
 
@@ -49,12 +52,16 @@ function activeConnection(ctx: FeatureContext, connectionId: string): Connection
 
 /**
  * The object a command acts on: its `ref` argument; else the active structure tab's object (palette); else one the
- * user names, found with schema.search.
+ * user names, found with schema.search. A named object must match exactly (ignoring case), so a typo never targets
+ * another object; the near matches are named in the error instead. A name that still matches several objects after
+ * pickExact's preferences is never picked: the error lists them by schema. `action` names the prompt ("Drop which
+ * object?").
  */
 async function resolveRef(
   ctx: FeatureContext,
   args: { ref?: ObjectRef } | undefined,
   accept: (kind: ObjectKind) => boolean,
+  action: 'open' | 'drop' | 'truncate' | 'rename' | 'editDefinition',
 ): Promise<ObjectRef | null> {
   if (args?.ref) return plain(args.ref);
   const tab = ctx.tabs.active();
@@ -63,8 +70,9 @@ async function resolveRef(
   const here = activeLocation();
   if (!here) return null;
   const name = await ctx.dialogs.prompt({
-    title: ctx.i18n.t('structure.pick.title'),
+    title: ctx.i18n.t(`structure.pick.title.${action}`),
     label: ctx.i18n.t('structure.pick.label'),
+    confirmLabel: ctx.i18n.t('structure.pick.confirm'),
   });
   if (!name?.trim()) return null;
   const { items } = await ctx.core.schema.search({
@@ -73,13 +81,31 @@ async function resolveRef(
     limit: 20,
   });
   const candidates = items.filter((item) => accept(item.ref.kind));
-  const exact = candidates.find((item) => item.ref.name.toLowerCase() === name.trim().toLowerCase());
-  const found = (exact ?? candidates[0])?.ref;
-  if (!found) {
-    ctx.toasts.show({ kind: 'error', title: ctx.i18n.t('structure.pick.notFound', { name: name.trim() }) });
+  const picked = pickExact(
+    candidates.map((item) => item.ref),
+    name.trim(),
+    here,
+  );
+  if ('ref' in picked) return plain(picked.ref);
+  if (picked.ambiguous.length > 0) {
+    ctx.toasts.show({
+      kind: 'error',
+      title: ctx.i18n.t('structure.pick.ambiguous', {
+        name: name.trim(),
+        matches: picked.ambiguous.map(qualifiedName).join(', '),
+      }),
+    });
     return null;
   }
-  return plain(found);
+  const near = [...new Set(candidates.slice(0, 3).map((item) => item.ref.name))].join(', ');
+  ctx.toasts.show({
+    kind: 'error',
+    title: ctx.i18n.t(near ? 'structure.pick.notFoundNear' : 'structure.pick.notFound', {
+      name: name.trim(),
+      near,
+    }),
+  });
+  return null;
 }
 
 function openStructure(ctx: FeatureContext, ref: ObjectRef): string {
@@ -131,7 +157,7 @@ async function showDialog(
 }
 
 async function editDefinition(ctx: FeatureContext, args: { ref?: ObjectRef } | undefined): Promise<void> {
-  const ref = await resolveRef(ctx, args, editableDefinition);
+  const ref = await resolveRef(ctx, args, editableDefinition, 'editDefinition');
   if (!ref) return;
   const { sql } = await ctx.core.schema.ddl({ ref });
   const engine = ctx.context.get('connection.engine');
@@ -157,6 +183,7 @@ export default defineFeature({
       icon: TableProperties,
       title: (tab: TabOf<StructurePayload>) =>
         tab.payload.mode === 'edit' ? tab.payload.ref.name : tab.title,
+      titleIsName: (tab: TabOf<StructurePayload>) => tab.payload.mode === 'edit',
       // Staged changes are lost on close: ask first.
       canClose: async (tab: TabOf<StructurePayload>) => {
         if (!feature || !useStagedStore().dirty(tab.id)) return true;
@@ -180,8 +207,11 @@ export default defineFeature({
       when: connected,
       run: async (args: { ref?: ObjectRef } | undefined) => {
         if (!feature) return undefined;
-        const ref = await resolveRef(feature, args, (kind) =>
-          hasStructure({ connectionId: '', database: null, schema: null, name: '', kind }),
+        const ref = await resolveRef(
+          feature,
+          args,
+          (kind) => hasStructure({ connectionId: '', database: null, schema: null, name: '', kind }),
+          'open',
         );
         return ref ? openStructure(feature, ref) : undefined;
       },
@@ -191,7 +221,8 @@ export default defineFeature({
       title: 'structure.command.createTable',
       category: 'structure.category',
       icon: Grid2x2Plus,
-      when: connected,
+      when: (ctx) =>
+        connected(ctx) && structureLimits(ctx['connection.capabilities']).operation('createTable'),
       run: (args: { database?: string | null; schema?: string | null } | undefined) =>
         feature ? openCreateTable(feature, args ?? {}) : undefined,
     },
@@ -199,16 +230,17 @@ export default defineFeature({
       id: 'structure.drop',
       title: 'structure.command.drop',
       category: 'structure.category',
-      when: connected,
+      when: (ctx) =>
+        connected(ctx) && structureLimits(ctx['connection.capabilities']).operation('dropObject'),
       run: async (args: { ref?: ObjectRef } | undefined) => {
         const ctx = feature;
         if (!ctx) return;
-        const ref = await resolveRef(ctx, args, () => true);
+        const ref = await resolveRef(ctx, args, () => true, 'drop');
         if (!ref) return;
         await showDialog(ctx, () => import('./components/ops/DropDialog.vue'), {
           target: ref,
           connection: activeConnection(ctx, ref.connectionId),
-          engine: ctx.context.get('connection.engine'),
+          engine: serverEngine(ref.connectionId),
         });
       },
     },
@@ -216,16 +248,17 @@ export default defineFeature({
       id: 'structure.truncate',
       title: 'structure.command.truncate',
       category: 'structure.category',
-      when: connected,
+      when: (ctx) =>
+        connected(ctx) && structureLimits(ctx['connection.capabilities']).operation('truncateTable'),
       run: async (args: { ref?: ObjectRef } | undefined) => {
         const ctx = feature;
         if (!ctx) return;
-        const ref = await resolveRef(ctx, args, (kind) => TRUNCATABLE.has(kind));
+        const ref = await resolveRef(ctx, args, (kind) => TRUNCATABLE.has(kind), 'truncate');
         if (!ref) return;
         await showDialog(ctx, () => import('./components/ops/TruncateDialog.vue'), {
           target: ref,
           connection: activeConnection(ctx, ref.connectionId),
-          engine: ctx.context.get('connection.engine'),
+          engine: serverEngine(ref.connectionId),
         });
       },
     },
@@ -233,11 +266,12 @@ export default defineFeature({
       id: 'structure.rename',
       title: 'structure.command.rename',
       category: 'structure.category',
-      when: connected,
+      when: (ctx) =>
+        connected(ctx) && structureLimits(ctx['connection.capabilities']).operation('renameObject'),
       run: async (args: { ref?: ObjectRef } | undefined) => {
         const ctx = feature;
         if (!ctx) return;
-        const ref = await resolveRef(ctx, args, (kind) => RENAMEABLE.has(kind));
+        const ref = await resolveRef(ctx, args, (kind) => RENAMEABLE.has(kind), 'rename');
         if (!ref) return;
         await showDialog(ctx, () => import('./components/ops/RenameDialog.vue'), {
           target: ref,
@@ -249,7 +283,10 @@ export default defineFeature({
       id: 'structure.createSchema',
       title: 'structure.command.createSchema',
       category: 'structure.category',
-      when: (ctx) => connected(ctx) && ctx['connection.capabilities']?.schemas === true,
+      when: (ctx) =>
+        connected(ctx) &&
+        ctx['connection.capabilities']?.schemas === true &&
+        structureLimits(ctx['connection.capabilities']).operation('createSchema'),
       run: async (args: { database?: string | null } | undefined) => {
         const ctx = feature;
         const here = activeLocation();
@@ -265,7 +302,10 @@ export default defineFeature({
       id: 'structure.createDatabase',
       title: 'structure.command.createDatabase',
       category: 'structure.category',
-      when: (ctx) => connected(ctx) && ctx['connection.capabilities']?.multipleDatabases === true,
+      when: (ctx) =>
+        connected(ctx) &&
+        ctx['connection.capabilities']?.multipleDatabases === true &&
+        structureLimits(ctx['connection.capabilities']).operation('createDatabase'),
       run: async () => {
         const ctx = feature;
         const here = activeLocation();
@@ -340,6 +380,7 @@ export default defineFeature({
     {
       menu: 'objectContext',
       command: 'structure.rename',
+      title: 'structure.menu.rename',
       group: '7-change',
       order: 1,
       args: refArgs,
@@ -348,6 +389,7 @@ export default defineFeature({
     {
       menu: 'objectContext',
       command: 'structure.truncate',
+      title: 'structure.menu.truncate',
       group: '7-change',
       order: 2,
       args: refArgs,
@@ -356,6 +398,7 @@ export default defineFeature({
     {
       menu: 'objectContext',
       command: 'structure.drop',
+      title: 'structure.menu.drop',
       group: '7-change',
       order: 3,
       args: refArgs,

@@ -1,6 +1,16 @@
 import { z } from 'zod';
 
+import { ACCOUNTS_EVENTS } from './accounts';
 import { CODE_EVENTS } from './applets/code/events';
+import { SITES_EVENTS } from './applets/sites/events';
+import { REVIEW_EVENTS } from './applets/review/events';
+import { DEPLOY_EVENTS } from './applets/deploy/events';
+import { MONITOR_EVENTS } from './applets/monitor/events';
+import { CAPTURE_EVENTS } from './capture';
+import { MCP_EVENTS } from './mcp';
+import { AI_EVENTS } from './ai';
+import { PLUGINS_EVENTS } from './plugins';
+import { SYNC_EVENTS } from './sync';
 import { event, type PayloadOf } from './catalog';
 import { ConnectionStateSchema } from './connections';
 import { ConsoleEntrySchema } from './console';
@@ -8,8 +18,9 @@ import { SuiteErrorSchema } from './errors';
 import { ObjectRefSchema } from './objects';
 import { SuiteNotificationSchema } from './notifications';
 import { PromptRequestSchema } from './prompts';
-import { ResultInfoSchema } from './results';
+import { QueryProgressSchema, ResultInfoSchema } from './results';
 import { SessionStateSchema } from './sessions';
+import { SNAPSHOTS_EVENTS } from './snapshots';
 import { SettingKeySchema, SettingsSchema } from './settings';
 import { CustomThemeIdSchema } from './themes';
 import { TimelineEventSchema } from './timeline';
@@ -69,6 +80,12 @@ export const CORE_EVENTS = {
     z.object({ runId: z.string(), index: z.number().int(), startedAt: z.string() }),
     'origin',
   ),
+  // WP 5.5 (2.46.0): the server's progress while the statement runs, from a driver that reports it; at most 4 per
+  // second per statement.
+  'query.statementProgress': event(
+    z.object({ runId: z.string(), index: z.number().int(), progress: QueryProgressSchema }),
+    'origin',
+  ),
   'query.resultOpened': event(
     z.object({ runId: z.string(), index: z.number().int(), result: ResultInfoSchema }),
     'origin',
@@ -86,6 +103,8 @@ export const CORE_EVENTS = {
       error: SuiteErrorSchema.nullable(),
       resultId: z.string().nullable(),
       command: z.string().nullable(),
+      // WP 4.1 for WP 5.13: the core inlined the parameters as literals (the driver can't bind them); the UI says so.
+      paramsInlined: z.boolean().optional(),
     }),
     'origin',
   ),
@@ -116,6 +135,29 @@ export const CORE_EVENTS = {
   ),
   // Run-code design §3.4 and §5.
   ...CODE_EVENTS,
+  // Local sites design §4.2.
+  ...SITES_EVENTS,
+  // Review design §3.6.
+  ...ACCOUNTS_EVENTS,
+  ...REVIEW_EVENTS,
+  // Deploy applet design §3.8.
+  ...DEPLOY_EVENTS,
+  // Monitor applet design §4.13 (WP 16.1).
+  ...MONITOR_EVENTS,
+  // Capture and snapshot design §8.2 and §16.2.
+  ...CAPTURE_EVENTS,
+  ...SNAPSHOTS_EVENTS,
+  // WP 5.18 (2.39.0).
+  ...MCP_EVENTS,
+  // WPs 5.16 and 5.17 (2.42.0).
+  ...AI_EVENTS,
+  // WP 5.20 (2.47.0): sync's status; and, for every writer (a window, an import, sync), that connections, groups or
+  // their secrets changed, or saved queries or their folders did, so each window reloads its lists.
+  ...SYNC_EVENTS,
+  // WP 5.2 (2.48.0): installed drivers changed, and an install's progress.
+  ...PLUGINS_EVENTS,
+  'connections.changed': event(z.strictObject({}), 'broadcast'),
+  'savedQueries.changed': event(z.strictObject({}), 'broadcast'),
 } as const;
 
 export type CoreEventName = keyof typeof CORE_EVENTS;

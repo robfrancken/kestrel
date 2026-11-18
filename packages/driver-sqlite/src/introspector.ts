@@ -12,22 +12,23 @@ import { reportStatement, type IntrospectOptions, type Introspector } from '@sui
 import { ddlOf } from './introspect/ddl';
 import { builtinFunctions } from './introspect/functions';
 import { databaseInfo } from './introspect/info';
-import { listObjects, storedObject } from './introspect/objects';
+import { LISTED, listObjects, storedObject } from './introspect/objects';
 import { int, text, type Run } from './introspect/run';
-import { tableStructure } from './introspect/table';
+import { tableStructure, tableStructures } from './introspect/table';
 
 // Introspection for one session (spec 02 §7.4, WP 1.3 item 7). Every query runs in the session's worker and is
 // reported to `opts.onStatement` for the console log (SQL-12).
 
 const COMPLETION_SQL = `SELECT m.name AS tbl, m.type, c.name AS col, c.type AS col_type
 FROM sqlite_schema m JOIN pragma_table_xinfo(m.name) c
-WHERE m.type IN ('table', 'view') AND m.name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND c.hidden <> 1
+WHERE m.type IN ('table', 'view') AND ${LISTED} AND c.hidden <> 1
 ORDER BY m.name, c.cid`;
 
 export class SqliteIntrospector implements Introspector {
   constructor(
     private readonly run: Run,
-    private readonly file: string,
+    /** Null for a database with no file of its own (a libSQL server, WP 5.7). */
+    private readonly file: string | null,
     private readonly version: string,
   ) {}
 
@@ -62,6 +63,15 @@ export class SqliteIntrospector implements Introspector {
   async table(ref: ObjectRef, opts?: IntrospectOptions): Promise<TableStructure> {
     const run = this.on(opts);
     return tableStructure(run, ref, await databaseInfo(run, this.file, this.version));
+  }
+
+  /** Every table and view objects() lists, as `table()` builds each, in a fixed number of statements (WP 5.12). */
+  async tables(
+    _scope: { database: string | null; schema: string | null },
+    opts?: IntrospectOptions,
+  ): Promise<TableStructure[]> {
+    const run = this.on(opts);
+    return tableStructures(run, await databaseInfo(run, this.file, this.version));
   }
 
   ddl(ref: ObjectRef, opts?: IntrospectOptions): Promise<string> {

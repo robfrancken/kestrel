@@ -1,0 +1,28 @@
+{
+  "E string with an escaped quote": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement", "ambiguousSql"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "lower-case e string with an escaped quote": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement", "ambiguousSql"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "E string without a backslash": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  }
+}

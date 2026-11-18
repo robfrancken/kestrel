@@ -1,9 +1,11 @@
 import { existsSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 
 import { planRun, targetIdentity, type RunPlan } from '#core/applets/code/targets';
+import { programHash } from '#core/programs/approve';
+import { registerSiteTargets, type SiteTargetQuery } from '#core/runtimes';
 import { grantProjectFolder } from '../runtime/fakes';
 import { useCore } from './core';
 import { putProjectFile, serverDraft } from './projects';
@@ -44,6 +46,30 @@ describe('planRun', () => {
       t.store.settings.set('code.phpBinary', php);
       await expect(plan(t, {})).rejects.toMatchObject({ code: 'UNSUPPORTED', data: { use: 'php' } });
       expect(existsSync(`${php}.ran`)).toBe(false);
+    },
+  );
+
+  // B9: Lerd's wrapper, picked and approved, runs code in its container in the same folder; the target says whether the
+  // folder is inside the home folder Lerd shares. A fake wrapper: its `lerd` is a shell function, so no real Lerd runs.
+  it.skipIf(process.platform === 'win32')(
+    'runs through Lerd’s wrapper, knowing whether home holds the folder',
+    async () => {
+      const t = start();
+      const wrapper = path.join(t.folder(), 'php');
+      writeFileSync(wrapper, '#!/bin/sh\nlerd() { echo 8.4.15; }\nlerd php "$@"\n', { mode: 0o755 });
+      t.store.settings.set('code.phpBinary', wrapper);
+      t.store.programApprovals.add(programHash({ use: 'php', name: '', program: wrapper, args: [] }));
+      const dir = t.folder();
+      const params = { code, rollback: false, target: { kind: 'local', path: dir } } as const;
+      const deps = { services: t.core.services, windowId: 'w1' };
+      const away = await planRun(params, { ...deps, home: '/nowhere/home' });
+      expect(away).toMatchObject({ php: { version: '8.4.15' } });
+      expect(away.target).toEqual({ kind: 'local', binary: wrapper, cwd: dir, lerd: { shared: false } });
+      const home = await planRun(params, { ...deps, home: path.dirname(dir) });
+      expect(home.target).toMatchObject({ lerd: { shared: true } });
+      // PHP itself has no such flag.
+      t.store.settings.set('code.phpBinary', '/no/such/php');
+      expect((await planRun(params, deps)).target).not.toHaveProperty('lerd');
     },
   );
 
@@ -179,12 +205,8 @@ describe('planRun', () => {
     });
   });
 
-  it('never runs the reserved sites target or an invalid section', async () => {
+  it('never runs an invalid section', async () => {
     const t = start();
-    const sites = await project(t, { environments: { local: { target: 'sites', site: 'x' } } });
-    expect((await plan(t, { projectId: sites.id, environmentKey: 'local' })).target).toMatchObject({
-      detail: 'unsupportedTarget',
-    });
     const bad = await project(t, { environments: { local: { target: 'server', path: 'relative' } } });
     expect((await plan(t, { projectId: bad.id, environmentKey: 'local' })).target).toMatchObject({
       detail: 'invalidSection',
@@ -214,6 +236,79 @@ describe('planRun', () => {
 });
 
 // Query-lens design §6.1: shared scratchpads get proper names in traces.
+// Local sites design §6.3 (WP 13.13): a `sites` environment target and a `{ kind: 'site' }` run target run in the
+// site's folder with its PHP and environment, as the sites applet's resolver answers (runtimes/site-targets.ts).
+describe('planRun on a site', () => {
+  const SITE_ENV = { PATH: '/sites/php/bin:/usr/bin', HOME: '/home/me' };
+
+  /** Registers a resolver that knows the site `siteId` (also as the `local` environment's), until the test ends. */
+  function siteResolver(t: ReturnType<typeof start>, siteId: string, version = '8.3.4') {
+    const cwd = t.folder();
+    const asked: SiteTargetQuery[] = [];
+    const unregister = registerSiteTargets((query) => {
+      asked.push(query);
+      const known = 'siteId' in query ? query.siteId === siteId : query.environmentKey === 'local';
+      return Promise.resolve(
+        known ? { php: { binary: '/sites/php/bin/php', version }, cwd, env: SITE_ENV } : null,
+      );
+    });
+    onTestFinished(unregister);
+    return { cwd, asked };
+  }
+
+  it("runs a `sites` environment in its linked site's folder, with its PHP and environment, protected", async () => {
+    const t = start();
+    const { cwd, asked } = siteResolver(t, 'site-1');
+    const shop = await project(t, { environments: { local: { target: 'sites' } } });
+    const planned = await plan(t, { projectId: shop.id, environmentKey: 'local' });
+    expect(asked).toEqual([{ projectId: shop.id, environmentKey: 'local' }]);
+    expect(planned).toMatchObject({
+      root: cwd,
+      protection: { projectId: shop.id, environmentKey: 'local' },
+      php: { version: '8.3.4' },
+      target: { kind: 'local', binary: '/sites/php/bin/php', cwd, env: SITE_ENV },
+    });
+    expect(planned.label).toContain(`site ${cwd}`);
+  });
+
+  it('runs a site target by its id, unprotected, in its folder', async () => {
+    const t = start();
+    const { cwd } = siteResolver(t, 'site-1');
+    const planned = await plan(t, { target: { kind: 'site', siteId: 'site-1' } });
+    expect(planned).toMatchObject({
+      root: cwd,
+      protection: null,
+      label: `site ${cwd}`,
+      target: { kind: 'local', binary: '/sites/php/bin/php', cwd, env: SITE_ENV },
+    });
+    expect(targetIdentity(planned)).toBe(JSON.stringify(['local', cwd]));
+  });
+
+  it('is targetInvalid noSite for an unknown site, and with no resolver at all', async () => {
+    const t = start();
+    expect((await plan(t, { target: { kind: 'site', siteId: 'nope' } })).target).toEqual({
+      kind: 'failed',
+      status: 'targetInvalid',
+      detail: 'noSite',
+    });
+    const shop = await project(t, { environments: { local: { target: 'sites', site: 'x' } } });
+    expect((await plan(t, { projectId: shop.id, environmentKey: 'local' })).target).toMatchObject({
+      status: 'targetInvalid',
+      detail: 'noSite',
+    });
+  });
+
+  it("refuses a site's PHP older than the loader needs", async () => {
+    const t = start();
+    siteResolver(t, 'site-1', '7.4.33');
+    expect((await plan(t, { target: { kind: 'site', siteId: 'site-1' } })).target).toEqual({
+      kind: 'failed',
+      status: 'phpTooOld',
+      detail: '7.4.33',
+    });
+  });
+});
+
 describe('planRun with a shared file', () => {
   it('names the scratchpad after the shared file, without .php', async () => {
     const t = start();

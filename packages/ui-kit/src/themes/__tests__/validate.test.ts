@@ -135,9 +135,7 @@ describe('validateTheme', () => {
     });
 
     it("checks every text pair: the theming spec's, then the design language's", () => {
-      const pairs = TEXT_PAIRS.map(
-        ([text, background, page]) => `${text}/${background}${page ? ` on ${page}` : ''}`,
-      );
+      const pairs = TEXT_PAIRS.map(([text, ...layers]) => `${text}/${layers.join(' on ')}`);
       expect(pairs).toEqual([
         'tokens.foreground/tokens.background',
         'tokens.muted-foreground/tokens.muted',
@@ -159,6 +157,16 @@ describe('validateTheme', () => {
         'tokens.danger/tokens.danger-soft',
         'tokens.neutral/tokens.neutral-soft',
         'tokens.destructive/tokens.background',
+        'tokens.text-3/tokens.neutral-soft',
+        'tokens.text-3/tokens.neutral-soft on tokens.card',
+        'tokens.text-3/tokens.accent',
+        'tokens.muted-foreground/tokens.neutral-soft on tokens.accent',
+        'tokens.success/tokens.accent',
+        'tokens.warning/tokens.accent',
+        'tokens.danger/tokens.accent',
+        'tokens.success/tokens.success-soft on tokens.neutral-soft/60',
+        'tokens.warning/tokens.warning-soft on tokens.neutral-soft/60',
+        'tokens.danger/tokens.danger-soft on tokens.neutral-soft/60',
         'grid.null/grid.selection',
         'editor.keyword/tokens.background',
         'editor.string/tokens.background',
@@ -172,17 +180,15 @@ describe('validateTheme', () => {
         custom({ tokens: { warning: '#f59e0b', success: '#4ade80' } }),
         light,
       );
-      expect(codes(problems)).toEqual([
-        'textContrast tokens.warning',
-        'textContrast tokens.success',
-        'textContrast tokens.success',
-        'textContrast tokens.warning',
-      ]);
-      expect(problems.map((p) => p.against)).toEqual([
-        'tokens.background',
-        'tokens.background',
-        'tokens.success-soft',
-        'tokens.warning-soft',
+      expect(problems.map((p) => `${p.key}/${p.against}`)).toEqual([
+        'tokens.warning/tokens.background',
+        'tokens.success/tokens.background',
+        'tokens.success/tokens.success-soft',
+        'tokens.warning/tokens.warning-soft',
+        'tokens.success/tokens.accent',
+        'tokens.warning/tokens.accent',
+        'tokens.success/tokens.success-soft',
+        'tokens.warning/tokens.warning-soft',
       ]);
     });
 
@@ -192,6 +198,23 @@ describe('validateTheme', () => {
         'textContrast tokens.text-3/tokens.background',
         'textContrast tokens.text-3/tokens.sidebar',
         'textContrast tokens.text-3/tokens.card',
+        'textContrast tokens.text-3/tokens.neutral-soft',
+        'textContrast tokens.text-3/tokens.neutral-soft',
+        'textContrast tokens.text-3/tokens.accent',
+      ]);
+    });
+
+    it('reads muted text and pills on a highlighted row, a selected one and a change’s tile (dev run 2026-11-14)', () => {
+      // Graphite's text-3 before the fix, on the palette's highlighted option over the page (axe: 4.28) and a card.
+      const { problems } = validateTheme({ ...dark, tokens: { ...dark.tokens, 'text-3': '#8b8b91' } }, dark);
+      expect(problems.map((p) => `${p.key}/${p.against} ${p.ratio}`)).toEqual([
+        'tokens.text-3/tokens.neutral-soft 4.29',
+        'tokens.text-3/tokens.neutral-soft 4.49',
+      ]);
+      // A pill on the review's neutral-soft/60 tile: this fill reads on the page (4.72) but not on the tile (4.45, rounded down).
+      const onTile = validateTheme(custom({ tokens: { 'success-soft': '#16a34a5c' } }), light);
+      expect(onTile.problems.map((p) => `${p.key}/${p.against} ${p.ratio}`)).toEqual([
+        'tokens.success/tokens.success-soft 4.45',
       ]);
     });
 
@@ -209,7 +232,13 @@ describe('validateTheme', () => {
 
     it('reads status pill text on its soft fill', () => {
       const { problems } = validateTheme(custom({ tokens: { 'danger-soft': '#f87171' } }), light);
+      // On the page, then on a change's tile.
       expect(problems).toEqual([
+        expect.objectContaining({
+          code: 'textContrast',
+          key: 'tokens.danger',
+          against: 'tokens.danger-soft',
+        }),
         expect.objectContaining({
           code: 'textContrast',
           key: 'tokens.danger',

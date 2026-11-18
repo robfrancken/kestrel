@@ -23,6 +23,7 @@ const KEYS: Record<keyof GridLabels, true> = {
   copySqlInsert: true,
   selectColumn: true,
   gridName: true,
+  gridDescription: true,
   sortedBy: true,
   sortThen: true,
   sortRemoved: true,

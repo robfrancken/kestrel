@@ -1,6 +1,7 @@
 import { DEFAULT_SAFE_MODE_LEVELS, type ConfirmationRequired, type ObjectRef } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { useConnectionsStore } from '#app/shell/stores/connections';
 import { useJobsStore } from '../stores/jobs';
 import {
   all,
@@ -9,6 +10,7 @@ import {
   click,
   CONNECTION_IDS,
   mountTransfer,
+  overrideCore,
   paramsOf,
   run,
   settle,
@@ -18,6 +20,7 @@ import {
   watchRequests,
   type TestApp,
 } from './helpers';
+import { off } from '#app/shell/__tests__/tooltip';
 
 // WP 2.5 item 6: the CSV import wizard: file → preview → target → mapping → options → confirm → job (acceptance
 // criterion 7: prod-eu asks, readOnly explains the rejection).
@@ -45,10 +48,15 @@ function answerConfirm(a: TestApp, answer: boolean): ReturnType<typeof vi.fn<Con
   return confirm;
 }
 
-async function openWizard(connectionId: string, ref?: ObjectRef): Promise<TestApp> {
+async function openWizard(
+  connectionId: string,
+  ref?: ObjectRef,
+  prepare: (a: TestApp) => void = () => undefined,
+): Promise<TestApp> {
   app = await mountTransfer(connectionId);
+  prepare(app);
   void run(app, 'transfer.importCsv', ref ? { ref } : {});
-  await waitFor('transfer.import.dialog');
+  await waitFor('transfer.import.page');
   return app;
 }
 
@@ -65,10 +73,21 @@ const value = (id: string): string =>
 describe('import wizard: file and preview', () => {
   it('starts on the file step and needs a path to continue', async () => {
     await openWizard(CONNECTION_IDS.prodEu);
-    expect(text('transfer.import.step')).toContain('File');
-    expect((byTestId('transfer.import.next') as HTMLButtonElement).disabled).toBe(true);
+    expect(byTestId('transfer.import.stage.file')?.getAttribute('aria-current')).toBe('step');
+    // UI-27 (board NebImport): the steps run across a card; no header tile, as a tool page isn't an object (UI design
+    // pass, "Icon tiles").
+    expect(byTestId('transfer.import.step')?.closest('[data-slot="card"]')).not.toBeNull();
+    expect(byTestId('transfer.import.page')?.querySelector('[data-slot="icon-tile"]')).toBeNull();
+    expect(off('transfer.import.next')).toBe(true);
     await type('transfer.import.file', '/data/people.csv');
-    expect((byTestId('transfer.import.next') as HTMLButtonElement).disabled).toBe(false);
+    expect(off('transfer.import.next')).toBe(false);
+  });
+
+  it('says why Next is disabled, and drops the reason once a file is chosen', async () => {
+    await openWizard(CONNECTION_IDS.prodEu);
+    expect(text('transfer.import.disabledReason')).toBe('Choose a CSV file first');
+    await type('transfer.import.file', '/data/people.csv');
+    expect(byTestId('transfer.import.disabledReason')).toBeNull();
   });
 
   it('picks the file through the open dialog', async () => {
@@ -121,6 +140,36 @@ describe('import wizard: target and mapping', () => {
     expect(value('transfer.import.new.column.3.type')).toBe('timestamp');
   });
 
+  it('says why Next is disabled while the new table has no name', async () => {
+    await openWizard(CONNECTION_IDS.prodEu);
+    await toPreview();
+    await click('transfer.import.next');
+    await waitFor('transfer.import.target');
+    expect(byTestId('transfer.import.disabledReason')).toBeNull();
+    await type('transfer.import.new.name', '');
+    expect(text('transfer.import.disabledReason')).toBe('Name the new table first');
+    expect(off('transfer.import.next')).toBe(true);
+  });
+
+  it('says why Existing table is disabled when there are no tables, and not once there are', async () => {
+    let restore = (): void => undefined;
+    await openWizard(CONNECTION_IDS.prodEu, undefined, (a) => {
+      restore = overrideCore(a, { 'schema.objects': () => [] });
+    });
+    await toPreview();
+    await click('transfer.import.next');
+    await waitFor('transfer.import.target');
+    expect(text('transfer.import.target.existing.reason')).toBe(
+      'This database has no tables to import into yet',
+    );
+    restore();
+    await click('transfer.import.back');
+    await click('transfer.import.next');
+    await waitFor('transfer.import.target');
+    await settle(10);
+    expect(byTestId('transfer.import.target.existing.reason')).toBeNull();
+  });
+
   it('starts on the existing table the command was given, and maps columns by name', async () => {
     await openWizard(CONNECTION_IDS.prodEu, customers);
     await toPreview();
@@ -136,6 +185,18 @@ describe('import wizard: target and mapping', () => {
     // No column called "name" or "signed_up": skipped until the user maps them.
     expect(value('transfer.import.mapping.1')).toBe('');
     expect(value('transfer.import.mapping.3')).toBe('');
+    // UI-27 (board NebImport): a badge says how each column was matched, and the tiles count them.
+    const badge = (i: number): string =>
+      byTestId(`transfer.import.mapping.${i}.how`)?.textContent?.trim() ?? '';
+    expect([badge(0), badge(1), badge(2), badge(3)]).toEqual(['By name', 'Left out', 'By name', 'Left out']);
+    await type('transfer.import.mapping.1', 'email');
+    expect(badge(1)).toBe('You chose');
+    const stat = (id: string): string =>
+      byTestId(`transfer.import.stat.${id}`)
+        ?.querySelector('[data-slot="stat-tile-value"]')
+        ?.textContent?.trim() ?? '';
+    expect(stat('matched')).toBe('4 → 3');
+    expect(stat('leftOut')).toBe('1');
   });
 
   it('sends the edited table definition and skips unmapped columns', async () => {
@@ -175,8 +236,8 @@ describe('import wizard: target and mapping', () => {
 });
 
 describe('import wizard: options, confirmation and job', () => {
-  async function toOptions(connectionId: string): Promise<TestApp> {
-    const a = await openWizard(connectionId);
+  async function toOptions(connectionId: string, prepare?: (a: TestApp) => void): Promise<TestApp> {
+    const a = await openWizard(connectionId, undefined, prepare);
     await toPreview();
     await click('transfer.import.next');
     await waitFor('transfer.import.target');
@@ -222,6 +283,89 @@ describe('import wizard: options, confirmation and job', () => {
     expect(value('transfer.import.onError')).toBe('abort');
   });
 
+  it('says whether stopping undoes the import, following the transaction switch', async () => {
+    await toOptions(CONNECTION_IDS.localSqlite);
+    const abort = (): string | undefined =>
+      document
+        .querySelector('[data-testid="transfer.import.onError"] option[value="abort"]')
+        ?.textContent?.trim();
+    expect(abort()).toBe('Stop and undo the whole import');
+    await click('transfer.import.transaction');
+    expect(abort()).toBe('Stop (rows already imported stay)');
+  });
+
+  // WP 5.6 (plan §2.6, review focus 5): Amazon Redshift has no savepoints. Here the SQLite connection reports none.
+  it('turns the transaction off while skipping bad rows on an engine without savepoints, and says why', async () => {
+    const a = await toOptions(CONNECTION_IDS.localSqlite, () => {
+      const connections = useConnectionsStore();
+      const info = connections.infos[CONNECTION_IDS.localSqlite]!;
+      connections.opened({ ...info, capabilities: { ...info.capabilities, savepoints: false } });
+    });
+    const calls = watchRequests(a);
+    expect(checked('transfer.import.transaction')).toBe('true');
+    expect(byTestId('transfer.import.transaction')?.hasAttribute('disabled')).toBe(false);
+    expect(byTestId('transfer.import.noSavepoints')).toBeNull();
+    await type('transfer.import.onError', 'skip');
+    await settle(10);
+    expect(checked('transfer.import.transaction')).toBe('false');
+    expect(byTestId('transfer.import.transaction')?.hasAttribute('disabled')).toBe(true);
+    expect(text('transfer.import.noSavepoints')).toBe(
+      "SQLite has no savepoints, so bad rows can't be skipped inside one transaction. Import without a transaction, or stop at the first bad row.",
+    );
+    await click('transfer.import.start');
+    await click('edits.review.commit');
+    await settle(30);
+    expect((paramsOf(calls, 'transfer.importCsv')[0] as { options: unknown }).options).toMatchObject({
+      onError: 'skip',
+      useTransaction: false,
+    });
+  });
+
+  // WP 5.5 PR 6 (plan §2.12): an engine without transactions (ClickHouse) can't undo an import as a whole.
+  it('offers no transaction on an engine without transactions, and imports without one', async () => {
+    const a = await toOptions(CONNECTION_IDS.localSqlite, () => {
+      const connections = useConnectionsStore();
+      const info = connections.infos[CONNECTION_IDS.localSqlite]!;
+      connections.opened({ ...info, capabilities: { ...info.capabilities, transactions: false } });
+    });
+    const calls = watchRequests(a);
+    expect(byTestId('transfer.import.transaction')).toBeNull();
+    await click('transfer.import.start');
+    await click('edits.review.commit');
+    await settle(30);
+    expect((paramsOf(calls, 'transfer.importCsv')[0] as { options: unknown }).options).toMatchObject({
+      useTransaction: false,
+    });
+  });
+
+  // Review of #456: a reconnect may report other capabilities while the wizard is open.
+  it('rechecks savepoints when the connection’s info changes after the wizard opens', async () => {
+    await toOptions(CONNECTION_IDS.localSqlite);
+    await type('transfer.import.onError', 'skip');
+    await settle(10);
+    expect(byTestId('transfer.import.noSavepoints')).toBeNull();
+    const connections = useConnectionsStore();
+    const info = connections.infos[CONNECTION_IDS.localSqlite]!;
+    connections.opened({ ...info, capabilities: { ...info.capabilities, savepoints: false } });
+    await settle(30);
+    expect(checked('transfer.import.transaction')).toBe('false');
+    expect(byTestId('transfer.import.transaction')?.hasAttribute('disabled')).toBe(true);
+    expect(byTestId('transfer.import.noSavepoints')).not.toBeNull();
+    connections.opened(info);
+    await settle(30);
+    expect(byTestId('transfer.import.noSavepoints')).toBeNull();
+    expect(byTestId('transfer.import.transaction')?.hasAttribute('disabled')).toBe(false);
+  });
+
+  it('keeps the transaction switch on an engine with savepoints while skipping bad rows', async () => {
+    await toOptions(CONNECTION_IDS.localSqlite);
+    await type('transfer.import.onError', 'skip');
+    await settle(10);
+    expect(checked('transfer.import.transaction')).toBe('true');
+    expect(byTestId('transfer.import.transaction')?.hasAttribute('disabled')).toBe(false);
+    expect(byTestId('transfer.import.noSavepoints')).toBeNull();
+  });
+
   it('asks through executionConfirm on prod-eu, then starts the job with the token', async () => {
     const a = await toOptions(CONNECTION_IDS.prodEu);
     const confirm = answerConfirm(a, true);
@@ -242,7 +386,7 @@ describe('import wizard: options, confirmation and job', () => {
     expect(sent[0]?.confirmationToken).toBeUndefined();
     expect(sent[1]?.confirmationToken).toBeTruthy();
     expect(sent[1]?.options).toMatchObject({ batchRows: 250, onError: 'skip', useTransaction: false });
-    expect(byTestId('transfer.import.dialog')).toBeNull();
+    expect(byTestId('transfer.import.page')).toBeNull();
     expect(useJobsStore().jobs.some((j) => j.kind === 'importCsv')).toBe(true);
   });
 
@@ -254,7 +398,7 @@ describe('import wizard: options, confirmation and job', () => {
     await click('edits.review.commit');
     await settle(30);
     expect(paramsOf(calls, 'transfer.importCsv')).toHaveLength(1);
-    expect(byTestId('transfer.import.dialog')).not.toBeNull();
+    expect(byTestId('transfer.import.page')).not.toBeNull();
     expect(useJobsStore().jobs.some((j) => j.kind === 'importCsv')).toBe(false);
   });
 
@@ -265,7 +409,7 @@ describe('import wizard: options, confirmation and job', () => {
       value: { ...DEFAULT_SAFE_MODE_LEVELS, production: 'readOnly' },
     });
     void run(app, 'transfer.importCsv', {});
-    await waitFor('transfer.import.dialog');
+    await waitFor('transfer.import.page');
     const confirm = answerConfirm(app, true);
     await toPreview();
     await click('transfer.import.next');
@@ -277,6 +421,6 @@ describe('import wizard: options, confirmation and job', () => {
     expect(byTestId('edits.review')).toBeNull();
     expect(confirm).not.toHaveBeenCalled();
     expect(text('transfer.import.readOnly')).toContain('read-only');
-    expect(byTestId('transfer.import.dialog')).not.toBeNull();
+    expect(byTestId('transfer.import.page')).not.toBeNull();
   });
 });

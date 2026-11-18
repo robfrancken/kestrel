@@ -19,6 +19,9 @@
     "@suite/brand": "workspace:*",
     "@suite/contracts": "workspace:*",
     "@suite/driver-api": "workspace:*",
+    "@suite/driver-clickhouse": "workspace:*",
+    "@suite/driver-duckdb": "workspace:*",
+    "@suite/driver-libsql": "workspace:*",
     "@suite/driver-mysql": "workspace:*",
     "@suite/driver-postgres": "workspace:*",
     "@suite/driver-sqlite": "workspace:*",
@@ -33,13 +36,17 @@
     "csv-stringify": "^6.9.0",
     "fuzzysort": "^4.0.2",
     "jsonc-parser": "^3.3.1",
+    "tar": "7.5.22",
     "uuid": "^14.0.2",
+    "yaml": "2.9.1",
     "yauzl": "^3.4.0"
   },
   "devDependencies": {
+    "@suite/driver-protocol-sdk-node": "workspace:*",
     "@types/better-sqlite3": "^9.6.0",
     "@types/yauzl": "^3.4.0",
     "@types/yazl": "^3.3.1",
+    "esbuild": "^0.28.2",
     "fast-check": "^4.10.2",
     "yazl": "^3.3.1"
   }

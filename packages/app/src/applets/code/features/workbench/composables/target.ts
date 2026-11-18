@@ -17,6 +17,8 @@ export function targetKey(target: TargetChoice): string {
       return `environment:${target.projectId}/${target.environmentKey}`;
     case 'folder':
       return `folder:${target.path}`;
+    case 'site':
+      return `site:${target.siteId}`;
     default:
       return 'none';
   }
@@ -90,7 +92,8 @@ export function environmentPolicy(target: TargetChoice): Promise<EnvironmentPoli
 /**
  * Whether the target runs Laravel, as far as the renderer can tell: code.detect reads the local folder, which is the
  * app only for a folder, no folder, or an environment that runs locally. A server or Docker target runs the app
- * somewhere else, so that's unknown (null): every level stays on offer, and the core fails closed if it must.
+ * somewhere else, and only the core knows a site's folder, so that's unknown (null): every level stays on offer, and
+ * the core fails closed if it must.
  */
 export function laravelAt(
   target: TargetChoice,
@@ -98,7 +101,7 @@ export function laravelAt(
   detected: { laravel: boolean } | null,
 ): boolean | null {
   const remote = target.kind === 'environment' && (info?.settings.target ?? 'local') !== 'local';
-  return remote ? null : (detected?.laravel ?? null);
+  return remote || target.kind === 'site' ? null : (detected?.laravel ?? null);
 }
 
 /**
@@ -123,9 +126,13 @@ export function runParams(
         ...(shared?.projectId === target.projectId ? { sharedFileName: shared.fileName } : {}),
       };
     case 'folder':
+    case 'site':
       return {
         ...base,
-        target: { kind: 'local', path: target.path },
+        target:
+          target.kind === 'folder'
+            ? { kind: 'local', path: target.path }
+            : { kind: 'site', siteId: target.siteId },
         ...(shared ? { projectId: shared.projectId, sharedFileName: shared.fileName } : {}),
       };
     default:
@@ -133,7 +140,31 @@ export function runParams(
   }
 }
 
-/** The last segment of a folder path, for the chip. */
+/** How an environment runs its code, with what the sentences about it name. */
+export interface EnvironmentPlace {
+  kind: 'local' | 'docker' | 'server' | 'sites';
+  params: Record<string, string>;
+}
+
+/** Where an environment's runs go, as its target settings say (Local until they say otherwise). */
+export function environmentPlace(
+  info: CodeEnvironmentInfo | null | undefined,
+  noServer: string,
+): EnvironmentPlace {
+  const settings = info?.settings ?? { target: 'local' as const };
+  switch (settings.target) {
+    case 'server':
+      return { kind: 'server', params: { server: info?.serverName ?? noServer } };
+    case 'docker':
+      return { kind: 'docker', params: { service: settings.service } };
+    case 'sites':
+      return { kind: 'sites', params: {} };
+    default:
+      return { kind: 'local', params: {} };
+  }
+}
+
+/** The last segment of a folder path, for the header's sentence. */
 export function folderName(path: string): string {
   return (
     path

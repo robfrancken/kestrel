@@ -17,4 +17,11 @@ describe('toggle-group wrappers', () => {
   it('CommonToggleGroupItem forwards props, attrs, events and slots', () => {
     expectWrapperForwards(CommonToggleGroupItem, InnerToggleGroupItem);
   });
+  it('CommonToggleGroupItem applies its defaults from DEFAULTS.md', () => {
+    expectWrapperDefaults(CommonToggleGroupItem, InnerToggleGroupItem, {
+      props: {},
+      class:
+        'text-text-2 hover:text-text data-[state=on]:bg-background data-[state=on]:text-text data-[state=on]:shadow-[0_0_0_1px_var(--border),0_1px_2px_var(--line-faint)] dark:data-[state=on]:bg-surface-3',
+    });
+  });
 });

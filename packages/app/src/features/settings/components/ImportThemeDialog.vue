@@ -13,7 +13,7 @@ import {
   CommonNativeSelect,
   CommonNativeSelectOption,
 } from '@suite/ui-kit';
-import { ref, shallowRef, watch } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useShell, useShellInternal } from '#app/shell/use-shell';
@@ -35,13 +35,18 @@ const fileName = ref(result.value.fileName);
 /** The file a save would replace, once the core said it exists. */
 const existing = ref<string | null>(null);
 const error = ref<string | null>(null);
-const busy = ref(false);
+/** What runs now; the dialog's controls wait for it, and the footer says what it is (UI clarity, pass 2). */
+const busy = ref<'converting' | 'saving' | null>(null);
+const busyReason = computed((): string | null =>
+  busy.value === null ? null : t(`settings.themes.importDialog.${busy.value}`),
+);
 
 watch([name, fileName], () => (existing.value = null));
 
 async function pick(event: Event): Promise<void> {
   const index = Number((event.target as HTMLSelectElement).value);
-  busy.value = true;
+  if (busy.value !== null) return;
+  busy.value = 'converting';
   try {
     result.value = await core.themes.import({ path: props.draft.path, pick: index });
     name.value = result.value.file.name;
@@ -50,12 +55,13 @@ async function pick(event: Event): Promise<void> {
   } catch (cause) {
     error.value = describeThemeError(cause, t);
   } finally {
-    busy.value = false;
+    busy.value = null;
   }
 }
 
 async function save(overwrite: boolean): Promise<void> {
-  busy.value = true;
+  if (busy.value !== null) return;
+  busy.value = 'saving';
   error.value = null;
   try {
     const summary = await core.themes.save({
@@ -74,7 +80,7 @@ async function save(overwrite: boolean): Promise<void> {
     if (typeof id === 'string') existing.value = themeFileName(id);
     else error.value = describeThemeError(cause, t);
   } finally {
-    busy.value = false;
+    busy.value = null;
   }
 }
 </script>
@@ -103,7 +109,7 @@ async function save(overwrite: boolean): Promise<void> {
             <CommonNativeSelect
               id="settings-theme-import-pick"
               :model-value="String(result.picked)"
-              :disabled="busy"
+              :disabled="busy !== null"
               data-testid="settings.themes.importDialog.pick"
               @change="pick($event).catch(() => undefined)"
             >
@@ -152,9 +158,16 @@ async function save(overwrite: boolean): Promise<void> {
         {{ t('settings.themes.importDialog.exists', { file: existing }) }}
       </p>
       <p v-if="error" role="alert" class="bg-danger-soft text-danger rounded-md p-2 text-sm">{{ error }}</p>
-      <CommonDialogFooter>
+      <CommonDialogFooter class="items-center">
+        <p
+          v-if="busyReason"
+          class="text-text-2 me-auto text-xs"
+          data-testid="settings.themes.importDialog.busy"
+        >
+          {{ busyReason }}
+        </p>
         <CommonButton
-          variant="outline"
+          variant="secondary"
           data-testid="settings.themes.importDialog.cancel"
           @click="emit('close')"
         >
@@ -163,7 +176,7 @@ async function save(overwrite: boolean): Promise<void> {
         <CommonButton
           v-if="existing"
           variant="destructive"
-          :disabled="busy"
+          :disabled-reason="busyReason"
           data-testid="settings.themes.importDialog.replace"
           @click="save(true)"
         >
@@ -172,7 +185,7 @@ async function save(overwrite: boolean): Promise<void> {
         <CommonButton
           v-else
           variant="default"
-          :disabled="busy"
+          :disabled-reason="busyReason"
           data-testid="settings.themes.importDialog.save"
           @click="save(false)"
         >

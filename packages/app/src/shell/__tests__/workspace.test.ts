@@ -1,4 +1,10 @@
-import type { TabState, WorkspaceState } from '@suite/contracts';
+import {
+  WorkspaceStateSchema,
+  type ConnectionTabs,
+  type EditorSplit,
+  type TabState,
+  type WorkspaceState,
+} from '@suite/contracts';
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -120,5 +126,119 @@ describe('workspace active Project', () => {
     workspace.setActiveProject(null);
     expect(workspace.snapshot().activeProject).toBeNull();
     expect(workspace.environmentTag).toBeNull();
+  });
+});
+
+// WP 5.14 (plan §2.8): the store always holds a layout; a window that never splits saves in the v1 format.
+describe('workspace panes', () => {
+  const tab = (id: string, kept = false): TabState => ({
+    id,
+    type: 'fixture.note',
+    title: id,
+    connectionId: 'c1',
+    pinned: false,
+    payload: { kept },
+  });
+  const group = (id: string, tabIds: string[], activeTabId = tabIds[0] ?? null): EditorSplit => ({
+    kind: 'group',
+    id,
+    tabIds,
+    activeTabId,
+  });
+  const twoPanes = (): NonNullable<ConnectionTabs['groups']> => ({
+    root: {
+      kind: 'split',
+      direction: 'row',
+      sizes: [0.4, 0.6],
+      children: [group('p1', ['a']), group('p2', ['b', 'c'], 'c')],
+    },
+    activeGroupId: 'p2',
+  });
+  const withBucket = (bucket: Partial<ConnectionTabs>): WorkspaceState => ({
+    ...saved(DATABASE_APPLET),
+    database: {
+      activeConnectionId: 'c1',
+      connections: [
+        {
+          connectionId: 'c1',
+          tabs: [tab('a'), tab('b', true), tab('c')],
+          activeTabId: 'b',
+          database: 'app',
+          schema: null,
+          ...bucket,
+        },
+      ],
+      layout: structuredClone(DEFAULT_LAYOUT),
+    },
+  });
+
+  it('a v1 workspace loads as one pane and saves unchanged', () => {
+    const workspace = useWorkspaceStore();
+    const v1 = withBucket({});
+    workspace.hydrate(v1, true);
+    expect(workspace.activeTab?.id).toBe('b');
+    expect(workspace.activePane?.tabIds).toEqual(['a', 'b', 'c']);
+    expect(workspace.snapshot().database).toEqual(v1.database);
+    expect('groups' in (workspace.snapshot().database.connections[0] ?? {})).toBe(false);
+  });
+
+  it('a split window saves its layout, its tabs in reading order and the mirrored active tab', () => {
+    const workspace = useWorkspaceStore();
+    workspace.hydrate(
+      withBucket({ tabs: [tab('c'), tab('a'), tab('b', true)], activeTabId: 'a', groups: twoPanes() }),
+      true,
+    );
+    expect(workspace.activeTab?.id).toBe('c');
+    expect(workspace.tabs.map((t) => t.id)).toEqual(['a', 'b', 'c']);
+    const [bucket] = workspace.snapshot().database.connections;
+    expect(bucket?.groups).toEqual(twoPanes());
+    expect(bucket?.activeTabId).toBe('c');
+    expect(bucket?.tabs.map((t) => t.id)).toEqual(['a', 'b', 'c']);
+    expect(WorkspaceStateSchema.safeParse(workspace.snapshot()).success).toBe(true);
+  });
+
+  it('a broken layout loads as one pane holding every tab', () => {
+    const workspace = useWorkspaceStore();
+    const broken = {
+      root: {
+        kind: 'split',
+        direction: 'row',
+        sizes: [0.5, 0.5],
+        children: [group('p1', ['a', 'b']), group('p2', ['b', 'c'])],
+      },
+      activeGroupId: 'p1',
+    } as const;
+    workspace.hydrate(withBucket({ groups: broken as unknown as ConnectionTabs['groups'] }), true);
+    expect(workspace.activePane?.tabIds).toEqual(['a', 'b', 'c']);
+    const [bucket] = workspace.snapshot().database.connections;
+    expect(bucket?.groups).toBeUndefined();
+    expect(WorkspaceStateSchema.safeParse(workspace.snapshot()).success).toBe(true);
+  });
+
+  it("without restoreTabs, keeps the kept tabs' panes only, and saves one pane in the v1 format", () => {
+    const workspace = useWorkspaceStore();
+    const keep = (t: TabState): boolean => (t.payload as { kept: boolean }).kept;
+    workspace.hydrate(withBucket({ groups: twoPanes() }), false, [DATABASE_APPLET], keep);
+    workspace.setActiveConnection('c1');
+    expect(workspace.activeTab?.id).toBe('b');
+    const [bucket] = workspace.snapshot().database.connections;
+    expect(bucket?.tabs.map((t) => t.id)).toEqual(['b']);
+    expect(bucket?.groups).toBeUndefined();
+    expect(bucket?.activeTabId).toBe('b');
+  });
+
+  it("a new connection's tabs start as one empty pane, and the snapshot passes the contract", () => {
+    const workspace = useWorkspaceStore();
+    workspace.setActiveConnection('c9');
+    expect(workspace.activePane?.tabIds).toEqual([]);
+    expect(workspace.activeTab).toBeNull();
+    expect(WorkspaceStateSchema.safeParse(workspace.snapshot()).success).toBe(true);
+    expect(workspace.snapshot().database.connections[0]).toEqual({
+      connectionId: 'c9',
+      tabs: [],
+      activeTabId: null,
+      database: null,
+      schema: null,
+    });
   });
 });

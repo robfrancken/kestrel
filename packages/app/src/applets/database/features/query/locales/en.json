@@ -6,11 +6,14 @@
     },
     "command": {
       "newTab": "New query tab",
+      "insertSnippet": "Insert snippet",
       "renameTab": "Rename query tab…",
       "run": "Run statement",
       "runAll": "Run all",
       "cancel": "Cancel run",
-      "explain": "Explain",
+      "explainVisual": "Explain",
+      "explain": "Explain as text",
+      "showResultView": "Show a result view",
       "format": "Format SQL",
       "openSaved": "Open saved query",
       "openHistoryEntry": "Open from history",
@@ -23,7 +26,7 @@
       "addNextOccurrence": "Add next occurrence",
       "undo": "Undo",
       "redo": "Redo",
-      "commitEdits": "Review and commit result changes",
+      "commitEdits": "Review and save result changes",
       "pasteAsNewRows": "Paste as new rows",
       "openFile": "Open SQL file…",
       "openRecentFile": "Open recent SQL file…",
@@ -34,8 +37,15 @@
       "openSqlWithPlan": "Open SQL with its plan",
       "openSqlAtError": "Open SQL at its error"
     },
+    "whyNot": {
+      "noConnection": "Connect to a database first",
+      "noQueryTab": "Only on a query tab",
+      "notRunning": "No query is running",
+      "noEdits": "No edited rows to save"
+    },
     "rename": {
       "title": "Rename query tab",
+      "confirm": "Rename",
       "label": "Name"
     },
     "readOnlyBanner": "Read-only connection: writes will be rejected",
@@ -43,28 +53,43 @@
       "noStatement": "No statement at the cursor",
       "label": "SQL editor"
     },
+    "header": {
+      "menu": "More for this query",
+      "runsOn": "Runs on {database}.",
+      "safety": {
+        "off": "Changes run straight away.",
+        "confirmDestructive": "Anything that deletes or drops asks you first.",
+        "confirmWrites": "Anything that changes data asks you first.",
+        "confirmAll": "Every statement asks you first.",
+        "readOnly": "It’s read-only: nothing here can change data."
+      },
+      "safetyShort": {
+        "off": "Changes run straight away",
+        "confirmDestructive": "Deletes ask first",
+        "confirmWrites": "Changes ask first",
+        "confirmAll": "Everything asks first",
+        "readOnly": "Read-only"
+      }
+    },
     "toolbar": {
-      "label": "Query actions",
+      "label": "Database and transaction",
       "run": "Run",
+      "runHint": "Runs the selection, or the statement at the cursor.",
+      "runBlocked": "Wait for the run to finish, or cancel it",
       "runAll": "Run all",
+      "runAllHint": "Runs every statement in the editor, in order.",
       "cancel": "Cancel",
       "explain": "Explain",
+      "explainHint": "Shows how the database would run the statement, without running it.",
       "format": "Format",
       "save": "Save query",
       "saveUpdate": "Save",
       "saveAs": "Save as…",
       "database": "Database",
       "schema": "Schema",
-      "databaseFailed": "Couldn't switch the database"
-    },
-    "safeMode": {
-      "off": "Off",
-      "confirmDestructive": "Confirm destructive statements",
-      "confirmWrites": "Confirm writes",
-      "confirmAll": "Confirm every statement",
-      "readOnly": "Read-only",
-      "unknown": "Safe mode",
-      "badge": "Safe mode: {level}"
+      "databaseFailed": "Couldn’t switch the database",
+      "askAi": "Ask AI",
+      "explainAi": "Explain with AI"
     },
     "transaction": {
       "idle": "No transaction",
@@ -78,17 +103,19 @@
     "results": {
       "label": "Results",
       "messages": "Messages",
-      "pin": "Pin result",
-      "unpin": "Unpin result",
+      "pin": "Pin result: the next run keeps it",
+      "unpin": "Unpin result: the next run replaces it",
       "running": "Running…",
       "runningRows": "Running… {n} row | Running… {n} rows",
-      "finished": {
-        "ok": "Finished",
-        "error": "Finished with errors",
-        "cancelled": "Cancelled",
-        "running": "Running"
+      "readOf": "Read {read} of ~{total} rows · {bytes}",
+      "read": "Read {read} rows · {bytes}",
+      "summary": {
+        "rows": "{rows} in {duration}",
+        "ok": "Finished in {duration}",
+        "error": "Finished with errors in {duration}",
+        "cancelled": "Cancelled after {duration}"
       },
-      "summary": "{status} {separator} {duration}",
+      "rows": "{n} row | {n} rows",
       "separator": "·"
     },
     "result": {
@@ -97,7 +124,7 @@
       "streamingHint": "Sorting and filtering are available once every row has arrived",
       "rows": "{n} row | {n} rows",
       "truncated": "Showing first {n} rows (limit from settings)",
-      "copyFailed": "Couldn't copy the rows",
+      "copyFailed": "Couldn’t copy the rows",
       "copyRerun": "Run the query again to copy these rows.",
       "menu": {
         "bulkEdit": "Edit {count} rows…",
@@ -116,7 +143,9 @@
         "error": "Failed",
         "cancelled": "Cancelled",
         "skipped": "Skipped"
-      }
+      },
+      "paramsInlined": "The parameter values were written into this statement as literals: this connection’s driver can’t bind them.",
+      "fixAi": "Fix with AI"
     },
     "closeTransaction": {
       "title": "Close the tab with an open transaction?",
@@ -132,6 +161,7 @@
     "save": {
       "title": "Save query",
       "asTitle": "Save query as",
+      "confirm": "Save",
       "name": "Name",
       "copyName": "{name} (copy)",
       "saved": "Saved “{name}”",
@@ -142,41 +172,53 @@
     },
     "edits": {
       "addRow": "Add row",
-      "delete": "Delete rows",
+      "delete": "Delete selected rows",
+      "deleteNone": "Select the rows to delete first",
       "pending": "{count} change | {count} changes",
-      "review": "Review and commit",
-      "discard": "Discard",
-      "committedOne": "Committed {count} change",
-      "committedMany": "Committed {count} changes",
+      "review": "Review changes",
+      "discard": "Undo {count} change | Undo {count} changes",
+      "discardTitle": "Undo {count} change? | Undo {count} changes?",
+      "discardMessage": "Puts back every value you changed and drops what you added or marked for deletion, with its undo history. The database isn’t touched.",
+      "committedOne": "Saved {count} change",
+      "committedMany": "Saved {count} changes",
       "pasteSkippedOne": "{count} pasted value was skipped",
       "pasteSkippedMany": "{count} pasted values were skipped",
-      "lockedView": "Commit or discard your changes, or run the query again, to sort or filter",
+      "lockedView": "Save or undo your changes, or run the query again, to sort or filter",
       "hint": {
         "multipleTables": "Not editable: columns from more than one table",
         "noKeyColumns": "Not editable: no key columns in the result",
         "computedColumns": "Not editable: computed columns",
         "unknownSource": "Not editable: source unknown",
         "readOnly": "Not editable: read-only connection",
-        "streaming": "Rows still loading: editable when complete"
+        "streaming": "Rows still loading: editable when complete",
+        "asyncMutations": "Editing is off for {engine}: it runs updates and deletes later, as background mutations, so the grid can’t show what an edit did. Change rows with ALTER TABLE … UPDATE or DELETE in a query."
+      },
+      "hintShort": {
+        "asyncMutations": "Not editable: {engine} changes rows later"
       },
       "reviewDialog": {
-        "title": "Review changes",
-        "description": "These statements run in one transaction on {table}.",
-        "commit": "Commit {count} change | Commit {count} changes",
-        "discard": "Discard changes",
+        "title": "Save {count} change to {table}? | Save {count} changes to {table}?",
+        "description": "In {database}, on {environment}. They take effect as soon as you save.",
+        "descriptionNoEnvironment": "In {database}. They take effect as soon as you save.",
+        "commit": "Save {count} change | Save {count} changes",
+        "discard": "Undo {count} change | Undo {count} changes",
         "cancel": "Keep editing",
         "warnings": "Warnings",
         "loading": "Generating SQL…",
         "warning": {
-          "notNull": "Row {row}: {column} can't be NULL",
+          "notNull": "Row {row}: {column} can’t be NULL",
           "notNullWithoutDefault": "Row {row}: {column} needs a value (it has no default)"
-        }
+        },
+        "showSql": "Show the SQL that runs",
+        "inserted": "New row",
+        "deleted": "Deleted",
+        "defaultValue": "default"
       },
       "leave": {
-        "title": "Commit changes to the results?",
-        "message": "Results in this tab have changes that aren't committed yet.",
-        "commit": "Review and commit",
-        "discard": "Discard changes",
+        "title": "Save changes to the results?",
+        "message": "Results in this tab have changes that aren’t saved yet.",
+        "commit": "Review changes",
+        "discard": "Undo changes",
         "cancel": "Cancel"
       }
     },
@@ -201,6 +243,7 @@
       "copySqlInsert": "SQL INSERT",
       "selectColumn": "Select column",
       "gridName": "Rows of {result}",
+      "gridDescription": "Tab moves between cells. Press Escape, then Tab, to reach the column headers.",
       "sortedBy": "Sorted by {columns}",
       "sortThen": ", then ",
       "sortRemoved": "Sort removed",
@@ -226,7 +269,7 @@
     },
     "pasteRows": {
       "title": "Paste {count} row into {table} | Paste {count} rows into {table}",
-      "description": "Choose the column each clipboard column goes into. The rows are staged: nothing is saved until you review and commit.",
+      "description": "Choose the column each clipboard column goes into. The rows are staged: nothing is saved until you review and save.",
       "header": "First row is a header",
       "clipboardColumn": "Clipboard column",
       "column": "Column",
@@ -234,7 +277,7 @@
       "unnamed": "Column {position}",
       "databaseFills": "The database usually fills {column} in",
       "preview": "Preview: the first 5 rows",
-      "invalid": "doesn't parse",
+      "invalid": "doesn’t parse",
       "errors": "{count} row has errors and is skipped: | {count} rows have errors and are skipped:",
       "error": "Line {line}, {column}: {reason}",
       "reason": {
@@ -250,7 +293,7 @@
       "empty": "The clipboard has no rows to paste.",
       "cancel": "Cancel",
       "add": "Add {count} row | Add {count} rows",
-      "clipboardFailed": "Couldn't read the clipboard"
+      "clipboardFailed": "Couldn’t read the clipboard"
     },
     "file": {
       "tabTitle": "{name} — {folder}",
@@ -274,15 +317,17 @@
       },
       "open": {
         "title": "Open SQL file",
-        "label": "Path of the SQL file"
+        "label": "Path of the SQL file",
+        "confirm": "Open"
       },
       "saveAs": {
         "title": "Save as file",
-        "label": "Path of the new SQL file"
+        "label": "Path of the new SQL file",
+        "confirm": "Save"
       },
       "replace": {
         "title": "Replace the file?",
-        "message": "{name} already exists. Replace it with this tab's text?",
+        "message": "{name} already exists. Replace it with this tab’s text?",
         "confirm": "Replace"
       },
       "revert": {
@@ -294,19 +339,24 @@
         "changedOnDisk": "{name} changed on disk.",
         "deleted": "{name} is no longer on disk.",
         "saveConflict": "{name} changed on disk since you opened it.",
-        "reload": "Reload",
-        "keep": "Keep my version",
+        "readFailed": "{name} couldn’t be read: {reason}",
+        "saveFailed": "{name} couldn’t be saved: {reason}",
+        "retry": "Try again",
+        "dismiss": "Dismiss",
+        "reload": "Reload from disk",
+        "keep": "Keep mine, overwrite on save",
+        "keepHelp": "Your next save replaces the version on disk.",
         "save": "Save",
         "saveAs": "Save as file…",
-        "close": "Close",
-        "overwrite": "Overwrite",
-        "cancel": "Cancel"
+        "close": "Close tab",
+        "overwrite": "Overwrite the file on disk",
+        "cancel": "Cancel save"
       },
       "saveChanges": {
         "title": "Save changes to {name}?",
-        "message": "Your changes are lost if you don't save them.",
+        "message": "Your changes are lost if you don’t save them.",
         "save": "Save",
-        "discard": "Don't save",
+        "discard": "Don’t save",
         "cancel": "Cancel"
       },
       "recent": {
@@ -315,26 +365,26 @@
         "filter": "Filter recent files",
         "empty": "No recent files yet",
         "noMatch": "No recent file matches",
-        "clear": "Clear list"
+        "clear": "Forget recent files"
       },
       "invalid": {
         "notAFile": "It is not a file.",
         "tooLarge": "It is over 5 MB. Use File → Run SQL file… for files this large.",
         "binary": "It is not a text file.",
         "encoding": "It is not UTF-8 or UTF-16 text.",
-        "appData": "It is in one of {brand}'s own folders.",
+        "appData": "It is in one of {brand}’s own folders.",
         "notChosen": "{brand} only opens files you chose. Open it again with File → Open…"
       },
       "toast": {
         "reloaded": "{name} changed on disk and was reloaded",
         "reloadedHint": "Undo brings your previous text back.",
-        "readFailed": "{name} could not be opened",
-        "saveFailed": "{name} could not be saved",
+        "readFailed": "{name} couldn’t be opened",
         "gone": "{name} is no longer on disk and was removed from recent files",
-        "replaced": "{name} had characters that can't be saved (line {line}); they were saved as �",
+        "replaced": "{name} had characters that can’t be saved (line {line}); they were saved as �",
         "copied": "File path copied",
         "kept": "Unsaved changes in SQL files of {connection}",
-        "open": "Open"
+        "open": "Open",
+        "openConnection": "Open {connection}"
       }
     },
     "handoff": {
@@ -344,11 +394,255 @@
       "notRun": "Nothing has run yet.",
       "unfilled": "{n} value wasn’t filled in: its placeholder stays. | {n} values weren’t filled in: their placeholders stay.",
       "showPlan": "Show plan",
-      "close": "Close",
+      "close": "Dismiss this note",
       "noConnection": "Choose a connection to open this SQL on",
       "describe": {
-        "plan": "A query tab with this SQL, ready to show its plan",
-        "atError": "A query tab with this SQL, marked where it failed"
+        "plan": "a query tab with this SQL, ready to show its plan",
+        "atError": "a query tab with this SQL, marked where it failed"
+      },
+      "seeded": "{n} value is filled in: Run asks for it. | {n} values are filled in: Run asks for them.",
+      "filled": "{n} value from the query is filled in. | {n} values from the query are filled in.",
+      "reason": {
+        "namedPlaceholders": "The query uses named placeholders, so its values can’t be matched to them.",
+        "placeholderCount": "The query has a different number of placeholders than values.",
+        "unsupportedValue": "A value can’t be written as this database’s literal.",
+        "verifyFailed": "Filling the values in didn’t give one safe statement, so the placeholders stay."
+      }
+    },
+    "plan": {
+      "tab": "Plan",
+      "planning": "Planning…",
+      "analyzing": "Running with ANALYZE…",
+      "cancelled": "The plan was cancelled.",
+      "failed": "Couldn’t get the plan",
+      "oneStatement": "Select one statement to explain.",
+      "analyzeNote": "EXPLAIN ANALYZE runs the statement, then rolls it back. Sequences, non-transactional tables and anything outside the database keep their changes.",
+      "truncated": "This plan was too big to show in full: some steps or some of the raw text were cut.",
+      "summary": {
+        "planned": "Estimated, without running it",
+        "analyzed": "Measured",
+        "planning": "Planning {ms}",
+        "execution": "Execution {ms}",
+        "steps": "{n} step | {n} steps",
+        "measured": "Measured: {ms} in total"
+      },
+      "toolbar": {
+        "label": "Plan actions",
+        "analyze": "Run and time it",
+        "analyzeHelp": "Runs the statement, then rolls it back; sequences and non-transactional tables keep changes.",
+        "analyzeBlocked": "Wait for the query to finish",
+        "whySlow": "Ask AI why",
+        "layout": "Layout",
+        "widthBy": "Bars by",
+        "copy": "Copy",
+        "export": "Export",
+        "more": "More for the plan"
+      },
+      "layout": {
+        "tree": "Tree",
+        "flame": "Flame graph"
+      },
+      "widthBy": {
+        "time": "Time",
+        "cost": "Cost"
+      },
+      "copy": {
+        "json": "Copy plan as JSON",
+        "raw": "Copy the engine’s plan",
+        "done": "Copied the plan"
+      },
+      "export": {
+        "json": "Export plan as JSON…",
+        "svg": "Export flame graph as SVG…",
+        "png": "Export flame graph as PNG…",
+        "title": "Export plan",
+        "label": "File path",
+        "done": "Exported the plan to {path}",
+        "failed": "Couldn’t export the plan"
+      },
+      "view": {
+        "label": "View",
+        "diagram": "Plan",
+        "raw": "Text",
+        "byType": "Steps by type",
+        "byTable": "Steps by table"
+      },
+      "raw": {
+        "label": "The engine’s plan ({format})"
+      },
+      "column": {
+        "operation": "Operation",
+        "relation": "Table",
+        "estimated": "Est. rows",
+        "actual": "Rows",
+        "loops": "Loops",
+        "time": "Self / total",
+        "cost": "Cost"
+      },
+      "tree": {
+        "label": "Plan steps"
+      },
+      "highlight": {
+        "seqScanLarge": "Full scan",
+        "estimateMiss": "Estimate off ×{factor}",
+        "sortSpill": "Spilled to disk",
+        "manyLoops": "Many loops",
+        "description": {
+          "seqScanLarge": "Reads the whole of a large table. An index on the filtered columns may help.",
+          "estimateMiss": "The planner expected {estimated} rows and got {actual}. Fresh statistics may help.",
+          "sortSpill": "Ran out of working memory and wrote to disk.",
+          "manyLoops": "Runs once for each row of its parent, many times over."
+        }
+      },
+      "details": {
+        "label": "Step details",
+        "empty": "Select a step to see its details.",
+        "collapse": "Hide step details",
+        "expand": "Show step details",
+        "problems": "Problems",
+        "relation": "Table",
+        "detail": "Detail",
+        "estimatedRows": "Estimated rows",
+        "actualRows": "Actual rows",
+        "loops": "Loops",
+        "startupCost": "Startup cost",
+        "totalCost": "Total cost",
+        "time": "Total time",
+        "selfTime": "Self time",
+        "buffers": "Buffers",
+        "buffersValue": "{hit} hit · {read} read · {written} written",
+        "spilled": "Spilled to disk",
+        "fullScan": "Full scan",
+        "yes": "Yes",
+        "no": "No",
+        "extra": "Engine properties",
+        "openTable": "Open table"
+      },
+      "menu": {
+        "copyNode": "Copy step as JSON",
+        "openTable": "Open table"
+      },
+      "settings": {
+        "title": "Query plans"
+      },
+      "flame": {
+        "label": "Flame graph of the plan’s steps",
+        "more": "{n} more step | {n} more steps"
+      },
+      "stats": {
+        "selfTime": "Self time",
+        "byType": {
+          "type": "Step type",
+          "count": "Steps",
+          "share": "Share"
+        },
+        "byTable": {
+          "table": "Table",
+          "scans": "Scans",
+          "fullScans": "Full scans",
+          "rows": "Rows read",
+          "empty": "No step in this plan reads a table."
+        }
+      },
+      "notice": {
+        "time": "Most of the time ({share}) goes to {step}.",
+        "cost": "Most of the estimated cost ({share}) is in {step}.",
+        "scanTime": "Most of the time ({share}) goes to reading every row of {table}. An index on the columns it filters by would let it jump straight to the rows it needs.",
+        "scanCost": "Most of the estimated cost ({share}) is reading every row of {table}. An index on the columns it filters by would let it jump straight to the rows it needs.",
+        "step": "{type} on {table}"
+      },
+      "step": {
+        "scanAll": "Read every row of {table}",
+        "scanAllKeep": "Read every row of {table}, keep {cond}",
+        "lookup": "Look up {table} by index",
+        "lookupWhere": "Look up {table} where {cond}",
+        "read": "Read {table}",
+        "join": "Join the rows",
+        "joinOn": "Join on {cond}",
+        "sort": "Sort the rows",
+        "sortBy": "Sort by {cond}",
+        "group": "Add up the rows",
+        "groupBy": "Add up the rows by {cond}",
+        "hash": "Build a lookup of the rows",
+        "limit": "Keep the first rows",
+        "write": "Change the rows",
+        "writeIn": "Change rows in {table}",
+        "unique": "Remove duplicate rows",
+        "append": "Put the results together",
+        "materialize": "Keep the rows in memory",
+        "gather": "Collect the parallel workers’ rows",
+        "query": "Run the query",
+        "other": "{type}",
+        "rows": "{n} row | {n} rows",
+        "rowsAbout": "about {n} row | about {n} rows",
+        "column": "Step",
+        "share": "Share"
+      }
+    },
+    "params": {
+      "title": "Parameter values",
+      "description": "Each value is sent to the database separately from the SQL.",
+      "type": "Type of {name}",
+      "types": {
+        "auto": "Auto",
+        "text": "Text",
+        "number": "Number",
+        "boolean": "Boolean",
+        "json": "JSON"
+      },
+      "null": "NULL",
+      "apart": "Sent apart from the SQL",
+      "remembered": "Remembered for next time, except values that look like secrets",
+      "error": {
+        "number": "Not a number.",
+        "boolean": "Use true, false, 1 or 0.",
+        "json": "Not valid JSON."
+      },
+      "cancel": "Cancel",
+      "run": "Run",
+      "runBlocked": "Fix the value of {name} first",
+      "tooMany": "This SQL has {n} parameters; the values dialog takes at most {max}.",
+      "noVisualExplain": "Visual explain can’t take parameters yet. Explain as text asks for their values.",
+      "settings": {
+        "title": "Query parameters",
+        "hint": "Placeholders that are parameters: a run asks for their values and sends them apart from the SQL.",
+        "saveFailed": "Couldn’t save the parameter styles.",
+        "style": {
+          "colonName": ":name, and {'@'}name or $name where the database reads them",
+          "dollarNumber": "$1, $2 and so on",
+          "questionMark": "? and ?1",
+          "dollarBrace": "${'{'}name{'}'}"
+        }
+      }
+    },
+    "duration": {
+      "ms": "{value} ms",
+      "seconds": "{value} s"
+    },
+    "units": {
+      "thousand": "{value} K",
+      "million": "{value} M",
+      "billion": "{value} B",
+      "bytes": "{value} B",
+      "kib": "{value} KiB",
+      "mib": "{value} MiB",
+      "gib": "{value} GiB",
+      "tib": "{value} TiB"
+    },
+    "ai": {
+      "suggestion": "AI suggestion",
+      "accept": "Accept",
+      "reject": "Reject",
+      "retry": "Retry"
+    }
+  },
+  "settings": {
+    "setting": {
+      "query": {
+        "parameterStyles": {
+          "label": "Query parameters",
+          "description": "Which placeholders in a query tab’s SQL are parameters."
+        }
       }
     }
   }

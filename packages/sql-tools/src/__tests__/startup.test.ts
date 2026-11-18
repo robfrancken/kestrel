@@ -171,7 +171,8 @@ const REFUSED: [string, Engine[], StartupProblemReason][] = [
   // A comment before a statement isn't part of it, so it never reaches the server; on MySQL `/*M!` is one, and the
   // statement after it is what's checked.
   ['/*M!999999 SELECT 1 */ SET STATEMENT max_statement_time=1 FOR DELETE FROM t', ['mysql'], 'notAllowed'],
-  ['/*M!999999 SELECT 1 */ SET STATEMENT `tx_read_only`=0 FOR DELETE FROM t', ['mysql'], 'notAllowed'],
+  // A quoted setting name is read too (security review of #438), and turning read-only off outranks the refusal.
+  ['/*M!999999 SELECT 1 */ SET STATEMENT `tx_read_only`=0 FOR DELETE FROM t', ['mysql'], 'disablesReadOnly'],
 ];
 
 const rows = <T extends [string, Engine[], ...unknown[]]>(table: T[]) =>

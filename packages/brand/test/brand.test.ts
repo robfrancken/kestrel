@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import marks from '../assets/marks.json';
 import raw from '../brand.json';
 import {
+  appletDescriptor,
   appletFullTitle,
   appletName,
   appletTitle,
@@ -23,6 +24,7 @@ const valid = {
     code: { name: 'Widget', descriptor: 'Run code' },
   },
   icon: { mark: 'profile', style: 'midnight', colour: 'blue' },
+  github: { appClientId: '' },
 };
 
 /** The Midnight colourways the brand mark decision keeps (2026-10-14). */
@@ -129,11 +131,30 @@ describe('parseBrand icon', () => {
   });
 });
 
+describe('parseBrand github', () => {
+  it("accepts the App's client ID, or none before the App is registered", () => {
+    expect(parseBrand(valid).github).toEqual({ appClientId: '' });
+    expect(parseBrand({ ...valid, github: { appClientId: 'Iv23liAbC.1' } }).github.appClientId).toBe(
+      'Iv23liAbC.1',
+    );
+    expect(Object.isFrozen(parseBrand(valid).github)).toBe(true);
+  });
+
+  it('requires a github section with a client ID', () => {
+    expect(() => parseBrand({ ...valid, github: undefined })).toThrow('"github" must be an object');
+    expect(() => parseBrand({ ...valid, github: {} })).toThrow('"github.appClientId" must be');
+    expect(() => parseBrand({ ...valid, github: { appClientId: 'Iv1 x' } })).toThrow(
+      '"github.appClientId" must be',
+    );
+  });
+});
+
 describe('applet accessors', () => {
   const acme = parseBrand(valid);
 
   it('name the applet from brand.json', () => {
     expect(appletName('database', acme)).toBe('Gizmo');
+    expect(appletDescriptor('database', acme)).toBe('Databases');
     expect(appletTitle('database', acme)).toBe('Gizmo · Databases');
     expect(appletFullTitle('database', acme)).toBe('Acme Tools Gizmo');
   });

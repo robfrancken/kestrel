@@ -1,28 +1,37 @@
-import { brand } from '@suite/brand';
-import { suiteError, SuiteErrorException } from '@suite/contracts';
+import { brand, withBrand } from '@suite/brand';
+import { EDITOR_GROUPS_MAX, suiteError, SuiteErrorException } from '@suite/contracts';
 import type { Pinia } from 'pinia';
 import { computed, shallowRef, watch, watchEffect, type ComputedRef, type Ref } from 'vue';
 
-import { createShellI18n, type ShellI18n } from '../i18n';
+import { createShellI18n, englishCatalog, type ShellI18n } from '../i18n';
+import { availableLanguages, languageLoaders, withPseudoLanguages } from '../i18n/catalogs';
+import { applyLanguage } from '../i18n/language';
+import { createLanguageSwitcher } from '../i18n/switcher';
 import type { ShellPlatform } from '../platform';
-import { createCommands, type CommandRegistry } from '../services/commands';
+import { switchProjectFirst } from '#app/shared/composables/switch-project';
+import { commandTitle, createCommands, type CommandRegistry } from '../services/commands';
 import { createContextKeys } from '../services/context-keys';
 import { createCoreConnection, type CoreConnection, type CoreConnector } from '../services/core';
 import { createDialogs, type ShellDialogs } from '../services/dialogs';
-import { installKeyboard } from '../services/keyboard';
+import { installKeyboard, modalOpen } from '../services/keyboard';
 import { buildKeymap, type Keymap } from '../services/keybindings';
 import { createLinkService, isAppLink, refuseLinks } from '../services/links';
 import { buildMenuModel, createMenuSync } from '../services/menu';
 import { createPanelService } from '../services/panels';
 import { createActiveRow, createServiceRegistry } from '../services/service-registry';
-import { createTabService, type ShellTabs } from '../services/tabs';
+import { createTabService, type ShellTabs } from './tabs/service';
 import { createCustomThemes } from '../services/custom-themes';
 import { accentSource, applyAccent, applyTheme, builtinResolver, chainResolvers } from '../services/theme';
 import { createToasts } from '../services/toasts';
 import { appFeature } from './app-feature';
-import { createHomeSections, keepFocusAcrossHome, leaveHomeOnActivation, type HomeSections } from './home';
+import { createHome, keepFocusAcrossScreens, leaveHomeOnActivation, type Home } from './home';
+import { createSearch, type Search } from './search';
+import { createPageService } from './pages';
 import { autosaveWorkspace, loadWorkspace } from './persistence';
 import { buildRegistry, type FeatureEntry, type Registry } from './registry';
+import { panes } from './split/model';
+import { createPaneUi, type PaneUi } from './split/ui';
+import { titleOf } from './tabs/title';
 import { useConnectionsStore } from './stores/connections';
 import { useSettingsStore } from './stores/settings';
 import { DATABASE_APPLET, useWorkspaceStore } from './stores/workspace';
@@ -63,15 +72,22 @@ export interface Shell {
   commands: CommandRegistry;
   keymap: ComputedRef<Keymap>;
   tabs: ShellTabs;
-  panels: PanelService & { toggleLocation(location: 'sidebar' | 'right' | 'bottom'): void };
+  panels: PanelService & {
+    toggleLocation(location: 'sidebar' | 'right' | 'bottom'): void;
+    available(location: 'right' | 'bottom'): boolean;
+  };
   dialogs: ShellDialogs;
   toasts: ToastService;
   services: ServiceRegistry;
   platform: ShellPlatform;
   /** Whether the command palette is open. */
   palette: Ref<boolean>;
-  /** Home's sections (home design §2). */
-  home: HomeSections;
+  /** The panes' live region and focus (WP 5.14). */
+  paneUi: PaneUi;
+  /** Home's Project and applet rows (UI design pass §3). */
+  home: Home;
+  /** What Search finds besides commands (UI-19). */
+  search: Search;
   /** What every feature's `setup` receives. */
   featureContext: FeatureContext;
   workspace: ReturnType<typeof useWorkspaceStore>;
@@ -88,10 +104,13 @@ export function createShell(options: ShellOptions): Shell {
   const connections = useConnectionsStore(pinia);
   const settings = useSettingsStore(pinia);
   const palette = shallowRef(false);
+  const paneUi = createPaneUi();
   const dialogs = createDialogs();
-  const toasts = createToasts();
-  const i18n = createShellI18n(options.catalogs ?? []);
-  const t = (key: string, params?: Record<string, unknown>): string => i18n.global.t(key, params ?? {});
+  const languages = availableLanguages(import.meta.env.DEV);
+  const i18n = createShellI18n(options.catalogs ?? [], withBrand, languages);
+  const t = (key: string, params?: Record<string, unknown>, plural?: number): string =>
+    plural === undefined ? i18n.global.t(key, params ?? {}) : i18n.global.t(key, params ?? {}, plural);
+  const toasts = createToasts(t);
   const core = createCoreConnection(options.connector, {
     windowId: platform.windowId,
     ...(options.validateResults ? { validateResults: true } : {}),
@@ -100,14 +119,16 @@ export function createShell(options: ShellOptions): Shell {
 
   // In switcher order, as the registry sorts them: ⌥⌘1–9 and the "Go to" entries follow it, not discovery's.
   const applets = [...(options.applets ?? [])].sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
-  /** Shows an applet, leaving Home. */
+  /** Shows an applet, leaving Home and closing a page. */
   const switchApplet = (appletId: string): void => {
     if (!applets.some((a) => a.id === appletId))
       throw suiteError('NOT_FOUND', `Applet ${appletId} is not registered`);
-    workspace.home = false;
+    workspace.reveal();
     workspace.setActiveApplet(appletId);
   };
-  const home = createHomeSections();
+  const screenFocus = keepFocusAcrossScreens(workspace, document);
+  const home = createHome();
+  const search = createSearch();
 
   // The registry needs the tab service, and the tab service needs the registry: the app feature reads them lazily.
   const registry = buildRegistry(
@@ -117,6 +138,7 @@ export function createShell(options: ShellOptions): Shell {
           return tabs;
         },
         togglePanel: (location) => panels.toggleLocation(location),
+        hasPanel: (location) => panels.available(location),
         openPalette: () => (palette.value = true),
         newWindow: () => platform.newWindow(),
         toggleTheme: () =>
@@ -126,42 +148,65 @@ export function createShell(options: ShellOptions): Shell {
           ),
         applets,
         switchApplet,
-        isHome: () => workspace.home,
+        isHome: () => workspace.home && workspace.page === null,
         showHome: () => {
+          workspace.page = null;
           workspace.home = true;
         },
+        switchByKey: (change) => void screenFocus.switchTo(change),
         openExternal: (url) => platform.openExternal(url),
         // Called only once the shell is built, when a command runs.
         execute: (id, args) => commands.execute(id, args),
+        panes: {
+          get tabs() {
+            return tabs;
+          },
+          workspace,
+          ui: paneUi,
+          t,
+          titleOf: (tabId) => {
+            const tab = workspace.tabs.find((candidate) => candidate.id === tabId);
+            return tab ? titleOf(registry, tab) : '';
+          },
+          limit: () =>
+            toasts.show({ kind: 'info', title: t('shell.split.limit', { max: EDITOR_GROUPS_MAX }) }),
+        },
       }),
       ...options.features,
     ],
     applets,
   );
   const tabs: ShellTabs = createTabService(workspace, registry);
-  // Showing a panel shows the applet it belongs to: it leaves Home.
+  // Showing a panel shows the applet it belongs to: it leaves Home and closes a page.
   const layoutPanels = createPanelService(workspace, registry);
   const panels: Shell['panels'] = {
     ...layoutPanels,
     open: (panelId) => {
-      workspace.home = false;
+      workspace.reveal();
       layoutPanels.open(panelId);
     },
     toggle: (panelId) => {
-      workspace.home = false;
+      workspace.reveal();
       layoutPanels.toggle(panelId);
     },
     toggleLocation: (location) => {
-      workspace.home = false;
+      workspace.reveal();
       layoutPanels.toggleLocation(location);
     },
   };
+  const pages = createPageService(workspace, registry, screenFocus);
   const context = createContextKeys(platform.platform, (id) => registry.commands.has(id));
-  const commands = createCommands(registry, context.view, switchApplet);
+  // A hand-off for another Project's thing switches the window there first (UI-19), through the projects feature.
+  const commands = createCommands(registry, context.view, switchApplet, {
+    current: () =>
+      settings.settings['labs.projects'] ? (workspace.activeProject?.projectId ?? null) : undefined,
+    switchTo: (projectId, command) => switchProjectFirst(featureContext, projectId, commandTitle(command, t)),
+  });
   const services = createServiceRegistry({
     executionConfirm: { confirm: (request) => dialogs.confirmExecution(request) },
     activeRow: createActiveRow(),
     linkPresenter: refuseLinks,
+    queryEditor: { byTab: () => null, active: () => null },
   });
   const links = createLinkService({
     scheme: brand.executableName,
@@ -180,7 +225,11 @@ export function createShell(options: ShellOptions): Shell {
   });
   const keymap = computed(() =>
     buildKeymap(
-      [...registry.commands.values()].map((c) => ({ commandId: c.id, spec: c.keybinding })),
+      [...registry.commands.values()].map((c) => ({
+        commandId: c.id,
+        spec: c.keybinding,
+        scope: c.global === true ? null : (registry.appletOf.command.get(c.id) ?? null),
+      })),
       settings.settings['keymap.overrides'],
       platform.platform,
     ),
@@ -190,6 +239,10 @@ export function createShell(options: ShellOptions): Shell {
     commands: {
       execute: (id, args) => commands.execute(id, args),
       exists: (id) => commands.exists(id),
+      titleOf: (id) => {
+        const command = commands.get(id);
+        return command && commandTitle(command, t);
+      },
       handoffsFor: (target) => commands.handoffsFor(target),
     },
     tabs,
@@ -201,7 +254,12 @@ export function createShell(options: ShellOptions): Shell {
     platform,
     i18n: { t },
     links,
-    home: { section: (definition) => home.section(definition) },
+    home: {
+      project: (definition) => home.project(definition),
+      tool: (definition) => home.tool(definition),
+    },
+    search: { source: (definition) => search.source(definition) },
+    pages,
   };
 
   const disposers: (() => void)[] = [];
@@ -217,16 +275,35 @@ export function createShell(options: ShellOptions): Shell {
     workspace.setActiveConnection(connectionId);
   }
 
+  /** Resolves once the database applet is on screen: Home, a page or another applet may be in front of it. */
+  function databaseOnScreen(): Promise<void> {
+    if (workspace.appletOnScreen === DATABASE_APPLET) return Promise.resolve();
+    return new Promise((resolve) => {
+      const stop = watch(
+        () => workspace.appletOnScreen,
+        (applet) => {
+          if (applet !== DATABASE_APPLET) return;
+          stop();
+          resolve();
+        },
+      );
+    });
+  }
+
   /**
    * Opens the window's connection again after the core lost it (an app restart, a core restart; spec 01 §9), through
    * the connections feature when it is there, so its progress, prompts and errors show. Only the connection on screen
-   * reopens: when that fails the window goes back to its welcome view, and nothing retries behind the user's back.
+   * reopens, once the database applet is on screen: a call made behind Home or another applet (a restored tab loading
+   * there) waits for it, so the reopen's prompts never show over another screen (UI hunt 4). When it fails the window
+   * goes back to its welcome view, and nothing retries behind the user's back.
    */
   function reopenConnection(connectionId: string, background = false): Promise<boolean> {
     if (workspace.activeConnectionId !== connectionId) return Promise.resolve(false);
     let pending = reopening.get(connectionId);
     if (pending) return pending;
     pending = (async () => {
+      await databaseOnScreen();
+      if (workspace.activeConnectionId !== connectionId) return false;
       try {
         if (commands.exists('connections.open')) {
           const opened = await commands.execute('connections.open', {
@@ -270,7 +347,7 @@ export function createShell(options: ShellOptions): Shell {
     );
     // The app opens on Home (home design H4), unless the window was opened for a connection.
     workspace.home = (options.connectionId ?? null) === null;
-    disposers.push(leaveHomeOnActivation(workspace), keepFocusAcrossHome(workspace, document));
+    disposers.push(leaveHomeOnActivation(workspace), () => screenFocus.stop());
     disposers.push(autosaveWorkspace(core.client, workspace));
     disposers.push(core.onReconnected(() => void refreshFromCore().catch(() => undefined)));
     disposers.push(platform.onCoreRestart(() => core.reconnect()));
@@ -288,8 +365,8 @@ export function createShell(options: ShellOptions): Shell {
         context.set('connection.state', id === null ? null : (connections.states[id]?.state ?? 'closed'));
         context.set('connection.capabilities', info?.capabilities ?? null);
         context.set('safety.level', info?.safety.level ?? null);
-        // A tab hidden behind Home isn't the tab commands act on.
-        const tab = workspace.home ? null : workspace.activeTab;
+        // A tab hidden behind Home or a page isn't the tab commands act on.
+        const tab = workspace.covered ? null : workspace.activeTab;
         context.set('tab.id', tab?.id ?? null);
         context.set('tab.type', tab?.type ?? null);
       }),
@@ -310,6 +387,23 @@ export function createShell(options: ShellOptions): Shell {
         },
       ),
     );
+    // The interface language (WP 5.22): `general.language`, else the OS's languages.
+    disposers.push(
+      applyLanguage(
+        computed(() => settings.settings),
+        {
+          switcher: createLanguageSwitcher(i18n, {
+            loaders: withPseudoLanguages(languageLoaders(), languages, () =>
+              englishCatalog(options.catalogs ?? []),
+            ),
+            fill: withBrand,
+            english: i18n.global.getLocaleMessage('en'),
+          }),
+          available: languages,
+          preferred: () => navigator.languages,
+        },
+      ),
+    );
     disposers.push(
       applyAccent(
         computed(() =>
@@ -322,7 +416,12 @@ export function createShell(options: ShellOptions): Shell {
       ),
     );
     disposers.push(
-      installKeyboard(document, { keymap: () => keymap.value, commands, context: context.view }),
+      installKeyboard(document, {
+        keymap: () => keymap.value,
+        commands,
+        context: context.view,
+        modalOpen: () => modalOpen(document),
+      }),
     );
 
     const menu = createMenuSync(
@@ -339,8 +438,17 @@ export function createShell(options: ShellOptions): Shell {
     );
     disposers.push(
       watch(
-        // Home isn't a context key, but Go to Home's enabled state follows it.
-        () => [keymap.value, JSON.stringify(context.view), workspace.home],
+        // Home and pages aren't context keys, but Go to Home's enabled state follows them; the pane commands', the pane
+        // count.
+        // The labels follow the interface language.
+        () => [
+          i18n.global.locale.value,
+          keymap.value,
+          JSON.stringify(context.view),
+          workspace.home,
+          workspace.page,
+          workspace.activeBucket ? panes(workspace.activeBucket.groups.root).length : 0,
+        ],
         () => menu.schedule(),
         { immediate: true },
       ),
@@ -353,7 +461,8 @@ export function createShell(options: ShellOptions): Shell {
       platform.onOpenRequest((request) => {
         // The app's own links (suite principles §5.2) always show the confirmation sheet; anything else is quick connect.
         if (request.kind === 'url' && isAppLink(request.url, brand.executableName)) {
-          void links.open(request.url, { external: true }).catch(() => undefined);
+          const source = request.source;
+          void links.open(request.url, { external: true, ...(source && { source }) }).catch(() => undefined);
           return;
         }
         if (!commands.exists('connections.quickConnect')) return;
@@ -376,12 +485,15 @@ export function createShell(options: ShellOptions): Shell {
     if (requested !== null && workspace.activeConnectionId === null)
       void openInWindow(requested).catch(() => undefined);
 
-    // A restored window shows a connection the core hasn't opened: showing it is using it, so it reopens now.
+    // A restored window shows a connection the core hasn't opened: showing it is using it, so it reopens once the
+    // database applet is on screen. A restored window opens on Home (home design H4), and the reopen waits behind it:
+    // its prompts (host key, password) wait for the applet instead of showing over Home, and as the core cancels a
+    // prompt nobody answers within PROMPT_TIMEOUT_MS, waiting to ask is how none is dropped (UI hunt 4).
     disposers.push(
       watch(
         () =>
           [
-            workspace.activeApplet,
+            workspace.appletOnScreen,
             workspace.activeConnectionId,
             workspace.activeConnectionId !== null &&
               connections.infos[workspace.activeConnectionId] !== undefined,
@@ -409,7 +521,9 @@ export function createShell(options: ShellOptions): Shell {
     services,
     platform,
     palette,
+    paneUi,
     home,
+    search,
     featureContext,
     workspace,
     connections,

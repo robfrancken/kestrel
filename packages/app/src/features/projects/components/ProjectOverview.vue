@@ -1,75 +1,69 @@
 <script setup lang="ts">
-import type { ProjectEnvironment } from '@suite/contracts';
+import type { Project, ProjectEnvironment } from '@suite/contracts';
+import { Check, Folder, Share2 } from '@lucide/vue';
 import {
+  CommonBadge,
+  CommonChip,
   CommonButton,
-  CommonDialog,
-  CommonDialogContent,
-  CommonDialogDescription,
-  CommonDialogHeader,
-  CommonDialogTitle,
-  CommonTabs,
-  CommonTabsContent,
-  CommonTabsList,
-  CommonTabsTrigger,
+  CommonDropdownMenuItem,
+  CommonIconTile,
+  CommonMoreFold,
+  CommonNotice,
+  CommonPageHeader,
 } from '@suite/ui-kit';
-import { Copy, FolderSearch, Pencil, Trash2 } from '@lucide/vue';
-import { computed, onMounted, shallowRef, watch } from 'vue';
+import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { useSettingsStore } from '#app/shell/stores/settings';
 import { useShell } from '#app/shell/use-shell';
 import { attempt, locateFolder, removeProject, saveEnvironments } from '../composables/actions';
 import { environmentsValid } from '../composables/environments';
+import { showAllProjects } from '../composables/page';
 import { useProjectsStore } from '../stores/projects';
-import { useServersStore } from '../stores/servers';
 import { useProjectsUiStore } from '../stores/ui';
 import DetectedFacts from './DetectedFacts.vue';
 import EnvironmentSection from './EnvironmentSection.vue';
 import EnvironmentsEditor from './EnvironmentsEditor.vue';
-import FileStateBanner from './FileStateBanner.vue';
+import ProjectTimelineCard from './ProjectTimelineCard.vue';
 import TimelineTab from './TimelineTab.vue';
 
-// The Project overview (suite integration §5.3), a shell view rather than an applet: every Project on the left
-// (Manage Projects…), the chosen one on the right with its file state, detected facts, the .env suggestion and one
-// section per environment, and its Timeline tab (suite principles §6). Other windows' changes arrive through
-// `projects.changed`.
+// One Project on the Projects page (suite integration §5.3; board ProjPage v2): "← All projects", a folder tile, its
+// name, its folder in mono with how many environments it has and where they live as badges, Edit environments as the
+// main action and the rest in ···. At most one notice: a missing folder, an unreadable project file, else the database
+// the folder's .env names. Then one card per environment, or their editor, the Timeline card, and what detection found
+// under "More". Its timeline
+// (suite principles §6) is a view of the same page, with the Project as its way back.
+const props = defineProps<{ project: Project }>();
 const ctx = useShell();
+const settings = useSettingsStore();
 const { t } = useI18n();
 const store = useProjectsStore();
-const servers = useServersStore();
 const ui = useProjectsUiStore();
-const project = computed(() => (ui.overview === null ? undefined : store.byId(ui.overview)));
 const draft = shallowRef<ProjectEnvironment[] | null>(null);
 
-onMounted(() => {
-  void attempt(ctx, 'projects.error.load', () =>
-    Promise.all([store.refresh(ctx.core), servers.refresh(ctx.core)]),
-  );
-});
-
-// Opening on the editor (Edit environments…) starts a draft; another Project drops it.
+// Opening on the editor (Edit environments…) starts a draft; leaving it drops it.
 watch(
-  () => [ui.overview, ui.editingEnvironments, project.value !== undefined] as const,
-  ([, editing, known]) => {
-    if (editing && known && project.value) draft.value = structuredClone(project.value.environments);
-    else if (!editing) draft.value = null;
+  () => ui.editingEnvironments,
+  (editing) => {
+    draft.value = editing ? structuredClone(props.project.environments) : null;
   },
   { immediate: true },
 );
 
-const close = (): void => {
-  ui.overview = null;
-  ui.editingEnvironments = false;
-};
+const editEnvironments = (): void => void (ui.editingEnvironments = true);
+const cancelEdit = (): void => void (ui.editingEnvironments = false);
 
-/** Another Project from the list: its overview, with no filter carried over from this one. */
-function choose(projectId: string): void {
-  ui.overview = projectId;
-  ui.timelineFilter = {};
-  cancelEdit();
-}
+/** Where the environments live, as a badge: shared through the project file, or kept on this computer. */
+const where = computed(() =>
+  props.project.fileState === 'ok'
+    ? t('projects.page.where.shared')
+    : props.project.fileState === 'absent'
+      ? t('projects.page.where.local')
+      : null,
+);
 
 const envSuggestion = computed(() => {
-  const db = project.value?.detected.envDatabase;
+  const db = props.project.detected.envDatabase;
   if (!db) return null;
   const at = [db.host, db.port].filter((part) => part !== null).join(':');
   return [db.driver, at && `${db.username ? `${db.username}@` : ''}${at}`, db.database]
@@ -81,189 +75,226 @@ async function copySuggestion(): Promise<void> {
   if (envSuggestion.value) await ctx.platform.clipboard.writeText(envSuggestion.value);
 }
 
-function editEnvironments(): void {
-  ui.editingEnvironments = true;
-  if (project.value) draft.value = structuredClone(project.value.environments);
-}
+const fileError = computed(() => {
+  const error = props.project.fileError;
+  if (!error) return '';
+  return error.line != null
+    ? t('projects.file.errorAtLine', { line: error.line, message: error.message })
+    : error.message;
+});
 
-function cancelEdit(): void {
-  ui.editingEnvironments = false;
-  draft.value = null;
-}
+const writeFile = (): Promise<unknown> =>
+  attempt(ctx, 'projects.error.writeFile', async () => {
+    await ctx.core.projects.writeFile({ projectId: props.project.id });
+    await store.refresh(ctx.core);
+  });
+
+/** Save's reason when it's off (UI clarity, pass 2); null while it's on. */
+const saveBlocked = computed((): string | null => {
+  if (draft.value === null) return null;
+  if (draft.value.length === 0) return t('projects.environments.saveNone');
+  return environmentsValid(draft.value) ? null : t('projects.environments.saveUnnamed');
+});
+
+// Set before the first await: Save and Delete ask first, so a double press would otherwise ask, and act, twice.
+let saving = false;
+let removing = false;
 
 async function save(): Promise<void> {
-  if (project.value && draft.value && (await saveEnvironments(ctx, project.value, draft.value))) cancelEdit();
+  if (saving || !draft.value) return;
+  saving = true;
+  try {
+    if (await saveEnvironments(ctx, props.project, draft.value, settings.settings['safety.ladder']))
+      cancelEdit();
+  } finally {
+    saving = false;
+  }
 }
 
 async function remove(): Promise<void> {
-  if (project.value) await removeProject(ctx, project.value);
+  if (removing) return;
+  removing = true;
+  try {
+    await removeProject(ctx, props.project);
+  } finally {
+    removing = false;
+  }
+}
+
+function showTimeline(): void {
+  cancelEdit();
+  ui.timelineFilter = {};
+  ui.tab = 'timeline';
 }
 </script>
 
 <template>
-  <CommonDialog :open="true" @update:open="(open: boolean) => !open && close()">
-    <CommonDialogContent
-      class="grid h-[80vh] max-h-[48rem] grid-rows-[auto_1fr] sm:max-w-4xl"
-      data-testid="projects.overview"
-    >
-      <CommonDialogHeader>
-        <CommonDialogTitle>{{ t('projects.overview.title') }}</CommonDialogTitle>
-        <CommonDialogDescription class="sr-only">{{
-          t('projects.overview.description')
-        }}</CommonDialogDescription>
-      </CommonDialogHeader>
-      <!-- minmax(0, 1fr) here and in the detail: a long folder path never widens a column past the dialog. -->
-      <div class="grid min-h-0 grid-cols-[12rem_minmax(0,1fr)] gap-4">
-        <nav
-          class="border-line min-h-0 overflow-auto border-r pr-2"
-          :aria-label="t('projects.overview.list')"
+  <div v-if="ui.tab === 'timeline'" class="flex flex-col gap-7" data-testid="projects.overview.detail">
+    <CommonPageHeader :menu-label="t('projects.page.more', { name: project.name })">
+      <template #breadcrumb>
+        <CommonButton
+          variant="link"
+          class="text-text-2 h-auto p-0 text-xs"
+          data-testid="projects.page.backToProject"
+          @click="ui.tab = 'overview'"
+          >{{ t('projects.page.back', { name: project.name }) }}</CommonButton
         >
-          <ul class="grid gap-0.5">
-            <li v-for="item in store.projects" :key="item.id">
-              <CommonButton
-                variant="ghost"
-                size="sm"
-                class="w-full justify-start"
-                :class="
-                  item.id === ui.overview ? 'bg-accent-soft text-text ring-accent-ring ring-1' : 'text-text-2'
-                "
-                :aria-current="item.id === ui.overview ? 'page' : undefined"
-                :title="item.rootPath"
-                :data-testid="`projects.overview.project.${item.id}`"
-                @click="choose(item.id)"
-              >
-                <span class="truncate">{{ item.name }}</span>
-              </CommonButton>
-            </li>
-          </ul>
-        </nav>
-        <div
-          v-if="project"
-          class="grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr] gap-3"
-          data-testid="projects.overview.detail"
-        >
-          <header class="flex items-start gap-2">
-            <div class="min-w-0 flex-1">
-              <h2 class="text-screen truncate font-semibold" data-testid="projects.overview.name">
-                {{ project.name }}
-              </h2>
-              <p class="text-text-2 truncate font-mono text-xs" :title="project.rootPath">
-                {{ project.rootPath }}
-              </p>
-            </div>
-            <CommonButton size="sm" variant="ghost" data-testid="projects.overview.remove" @click="remove">
-              <Trash2 class="size-3.5" />{{ t('projects.overview.remove') }}
-            </CommonButton>
-          </header>
-
-          <CommonTabs
-            :model-value="ui.tab"
-            class="flex min-h-0 flex-col"
-            @update:model-value="(tab) => (ui.tab = tab === 'timeline' ? 'timeline' : 'overview')"
-          >
-            <CommonTabsList class="self-start">
-              <CommonTabsTrigger value="overview" data-testid="projects.overview.tab.overview">{{
-                t('projects.overview.tab.overview')
-              }}</CommonTabsTrigger>
-              <CommonTabsTrigger value="timeline" data-testid="projects.overview.tab.timeline">{{
-                t('projects.overview.tab.timeline')
-              }}</CommonTabsTrigger>
-            </CommonTabsList>
-            <CommonTabsContent value="overview" class="grid min-h-0 content-start gap-4 overflow-auto pr-1">
-              <div
-                v-if="project.missing"
-                role="alert"
-                class="bg-danger-soft text-danger border-line grid gap-1 rounded-xl border px-3 py-2 text-sm"
-                data-tone="danger"
-                data-testid="projects.overview.missing"
-              >
-                <p class="font-medium">{{ t('projects.overview.missingTitle') }}</p>
-                <div class="flex items-center gap-2">
-                  <span class="flex-1 text-xs">{{ t('projects.overview.missingBody') }}</span>
-                  <CommonButton
-                    size="sm"
-                    variant="outline"
-                    data-testid="projects.overview.locate"
-                    @click="locateFolder(ctx, project.id)"
-                  >
-                    <FolderSearch class="size-3.5" />{{ t('projects.overview.locate') }}
-                  </CommonButton>
-                </div>
-              </div>
-
-              <FileStateBanner :project="project" />
-              <DetectedFacts :facts="project.detected" />
-              <div
-                v-if="envSuggestion"
-                class="flex items-center gap-2 text-xs"
-                data-testid="projects.overview.envSuggestion"
-              >
-                <span class="text-text-2">{{ t('projects.overview.envSuggestion') }}</span>
-                <code class="min-w-0 truncate">{{ envSuggestion }}</code>
-                <CommonButton
-                  size="icon-xs"
-                  variant="ghost"
-                  :aria-label="t('projects.overview.copySuggestion')"
-                  data-testid="projects.overview.copySuggestion"
-                  @click="copySuggestion"
-                >
-                  <Copy class="size-3" />
-                </CommonButton>
-              </div>
-
-              <section class="grid gap-2">
-                <header class="flex items-center gap-2">
-                  <h3 class="text-text flex-1 text-sm font-semibold">
-                    {{ t('projects.environments.title') }}
-                  </h3>
-                  <CommonButton
-                    v-if="draft === null"
-                    size="sm"
-                    variant="outline"
-                    data-testid="projects.overview.editEnvironments"
-                    @click="editEnvironments"
-                  >
-                    <Pencil class="size-3.5" />{{ t('projects.command.editEnvironments') }}
-                  </CommonButton>
-                </header>
-                <template v-if="draft !== null">
-                  <EnvironmentsEditor v-model="draft" />
-                  <div class="flex justify-end gap-2">
-                    <CommonButton
-                      size="sm"
-                      variant="outline"
-                      data-testid="projects.environments.cancel"
-                      @click="cancelEdit"
-                      >{{ t('projects.action.cancel') }}</CommonButton
-                    >
-                    <CommonButton
-                      size="sm"
-                      :disabled="!environmentsValid(draft)"
-                      data-testid="projects.environments.save"
-                      @click="save"
-                      >{{ t('projects.action.save') }}</CommonButton
-                    >
-                  </div>
-                </template>
-                <template v-else>
-                  <EnvironmentSection
-                    v-for="environment in project.environments"
-                    :key="environment.key"
-                    :project="project"
-                    :environment="environment"
-                  />
-                </template>
-              </section>
-            </CommonTabsContent>
-            <CommonTabsContent value="timeline" class="min-h-0 overflow-auto pr-1">
-              <TimelineTab :project="project" />
-            </CommonTabsContent>
-          </CommonTabs>
-        </div>
-        <p v-else class="text-text-2 text-sm" data-testid="projects.overview.empty">
-          {{ t('projects.overview.empty') }}
+      </template>
+      <template #title>
+        <span class="text-[calc(var(--suite-ui-font-size)*22/14)]">{{
+          t('projects.overview.tab.timeline')
+        }}</span>
+      </template>
+      <template #status>
+        <p class="text-text-2 m-0 mt-1 flex flex-wrap items-center gap-2 text-sm">
+          <CommonChip translate="no">{{ project.name }}</CommonChip>
+          {{ t('projects.timeline.local') }}
         </p>
-      </div>
-    </CommonDialogContent>
-  </CommonDialog>
+      </template>
+    </CommonPageHeader>
+    <TimelineTab :project="project" />
+  </div>
+
+  <div v-else class="flex flex-col gap-7" data-testid="projects.overview.detail">
+    <CommonPageHeader
+      :menu-label="t('projects.page.more', { name: project.name })"
+      data-testid="projects.page.header"
+    >
+      <template #breadcrumb>
+        <CommonButton
+          variant="link"
+          class="text-text-2 h-auto p-0 text-xs"
+          data-testid="projects.page.allProjects"
+          @click="showAllProjects(ctx.pages)"
+          >{{ t('projects.page.allProjects') }}</CommonButton
+        >
+      </template>
+      <template #lead>
+        <CommonIconTile :size="44"><Folder aria-hidden="true" /></CommonIconTile>
+      </template>
+      <template #title>
+        <span
+          class="text-[calc(var(--suite-ui-font-size)*22/14)]"
+          translate="no"
+          data-testid="projects.overview.name"
+          >{{ project.name }}</span
+        >
+      </template>
+      <template #status>
+        <div
+          class="text-text-2 mt-1 flex flex-wrap items-center gap-2 text-xs"
+          :data-file-state="project.fileState"
+          data-testid="projects.overview.folder"
+        >
+          <Folder class="text-text-3 size-3.5 shrink-0" aria-hidden="true" />
+          <span class="font-mono break-all" translate="no">{{ project.rootPath }}</span>
+          <CommonBadge tone="neutral" :dot="false">{{
+            t('projects.page.environments', project.environments.length)
+          }}</CommonBadge>
+          <CommonBadge v-if="where" tone="info" :dot="false" data-testid="projects.overview.where">{{
+            where
+          }}</CommonBadge>
+        </div>
+      </template>
+      <template v-if="draft === null" #actions>
+        <CommonButton data-testid="projects.overview.editEnvironments" @click="editEnvironments">{{
+          t('projects.page.editEnvironments')
+        }}</CommonButton>
+      </template>
+      <template v-else #actions>
+        <CommonButton variant="secondary" data-testid="projects.environments.cancel" @click="cancelEdit">{{
+          t('projects.action.cancel')
+        }}</CommonButton>
+        <CommonButton :disabled-reason="saveBlocked" data-testid="projects.environments.save" @click="save">
+          <Check aria-hidden="true" />{{ t('projects.action.save') }}
+        </CommonButton>
+      </template>
+      <template #menu>
+        <CommonDropdownMenuItem data-testid="projects.overview.timeline" @select="showTimeline">{{
+          t('projects.overview.tab.timeline')
+        }}</CommonDropdownMenuItem>
+        <CommonDropdownMenuItem
+          v-if="project.fileState === 'absent' && !project.missing"
+          class="max-w-72 flex-col items-start gap-0.5"
+          data-testid="projects.file.save"
+          @select="writeFile"
+        >
+          <span>{{ t('projects.file.save') }}</span>
+          <span class="text-text-2 text-xs whitespace-normal" data-testid="projects.file.saveHint">{{
+            t('projects.file.saveHint')
+          }}</span>
+        </CommonDropdownMenuItem>
+        <CommonDropdownMenuItem data-testid="projects.overview.remove" @select="remove">{{
+          t('projects.overview.remove')
+        }}</CommonDropdownMenuItem>
+      </template>
+    </CommonPageHeader>
+
+    <CommonNotice v-if="project.missing" tone="failed" data-testid="projects.overview.missing">
+      {{ t('projects.overview.missingBody') }}
+      <template #action>
+        <CommonButton
+          size="sm"
+          variant="outline"
+          data-testid="projects.overview.locate"
+          @click="locateFolder(ctx, project.id)"
+          >{{ t('projects.overview.locate') }}</CommonButton
+        >
+      </template>
+    </CommonNotice>
+    <CommonNotice
+      v-else-if="project.fileState === 'invalid'"
+      tone="failed"
+      data-testid="projects.file.invalid"
+    >
+      {{ t('projects.page.invalid') }}
+      <span data-testid="projects.file.error">{{ fileError }}</span>
+    </CommonNotice>
+    <CommonNotice v-else-if="envSuggestion" data-testid="projects.overview.envSuggestion">
+      {{ t('projects.page.envDatabase') }}
+      <code class="break-all" translate="no">{{ envSuggestion }}</code>
+      <template #action>
+        <CommonButton
+          size="sm"
+          variant="outline"
+          data-testid="projects.overview.copySuggestion"
+          @click="copySuggestion"
+          >{{ t('projects.overview.copySuggestion') }}</CommonButton
+        >
+      </template>
+    </CommonNotice>
+
+    <section v-if="draft !== null" class="grid gap-3" :aria-label="t('projects.environments.title')">
+      <EnvironmentsEditor
+        v-model="draft"
+        :saved="project.environments"
+        :ladder="settings.settings['safety.ladder']"
+      />
+      <p v-if="saveBlocked" class="text-text-2 text-xs" data-testid="projects.environments.saveBlocked">
+        {{ saveBlocked }}
+      </p>
+      <p
+        v-if="project.fileState !== 'absent'"
+        class="bg-info-soft text-info flex items-center gap-2 justify-self-start rounded-[10px] px-3 py-2 text-xs"
+        data-testid="projects.environments.shared"
+      >
+        <Share2 class="size-3.5 shrink-0" aria-hidden="true" />
+        {{ t('projects.environments.shared') }}
+      </p>
+    </section>
+    <div v-else class="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
+      <EnvironmentSection
+        v-for="environment in project.environments"
+        :key="environment.key"
+        :project="project"
+        :environment="environment"
+      />
+    </div>
+
+    <ProjectTimelineCard v-if="draft === null" :project="project" @all="showTimeline" />
+
+    <CommonMoreFold :label="t('projects.page.detected')" data-testid="projects.overview.detected">
+      <DetectedFacts :facts="project.detected" />
+    </CommonMoreFold>
+  </div>
 </template>

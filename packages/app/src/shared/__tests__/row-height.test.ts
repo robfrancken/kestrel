@@ -4,7 +4,7 @@ import { sidebarRowHeight } from '../row-height';
 
 // WP 3.6, CONS-15: list rows follow density and the UI font size.
 describe('sidebarRowHeight', () => {
-  it('is --suite-sidebar-row-height (8 spacing steps) at the default font size', () => {
+  it('is --suite-sidebar-row-height (8 spacing steps) at a 13 px font', () => {
     expect(sidebarRowHeight('compact', 13)).toBe(28);
     expect(sidebarRowHeight('comfortable', 13)).toBe(32);
   });

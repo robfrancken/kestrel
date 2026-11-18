@@ -27,6 +27,7 @@
       "usualPath": "{source} usually keeps it in {path}",
       "pathPrompt": "Path to the {source} file",
       "pathLabel": "File path",
+      "pathConfirm": "Open",
       "countNone": "No connections",
       "countOne": "1 connection",
       "countMany": "{count} connections"
@@ -35,6 +36,7 @@
       "intro": "Select the connections to import.",
       "none": "{source} has no saved connections.",
       "selected": "{selected} of {total} selected",
+      "noneSelected": "Select at least one connection to import",
       "file": "File: {file}",
       "socket": "Socket: {socket}",
       "ssh": "via SSH",
@@ -42,8 +44,8 @@
     },
     "passwords": {
       "toggle": "Also import saved passwords",
-      "possible": "{source} saves passwords in a file it encrypts with a key that anyone can look up. {brand} can read them and keep them encrypted in its own secret store. You'll never see them, and they're only used to connect.",
-      "notPossible": "{source} keeps passwords in the system keychain, which {brand} can't read. You'll be asked for each password the first time you connect.",
+      "possible": "{source} saves passwords in a file it encrypts with a key that anyone can look up. {brand} can read them and keep them encrypted in your system's secret storage. You'll never see them, and they're only used to connect.",
+      "notPossible": "{source} keeps passwords in your system's secret storage, where {brand} can't read them. You'll be asked for each password the first time you connect.",
       "off": "Passwords won't be imported. You'll be asked for each password the first time you connect."
     },
     "group": {

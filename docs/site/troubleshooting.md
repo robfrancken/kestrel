@@ -56,7 +56,7 @@ Keys from your own `~/.ssh/known_hosts` file are shown as read-only. {brand} nev
 
 If {brand} finds no keyring:
 
-- the connection form warns you, and new passwords are set to **Ask every time** unless you choose **Store**;
+- the connection form warns you, and new passwords are set to **Ask every time** unless you choose **Save it**;
 - **Settings → Privacy and diagnostics** says the storage is weak.
 
 To fix it, install and unlock a keyring, then restart {brand}:
@@ -77,9 +77,9 @@ The Projects overview shows the line and the problem. Until you fix the file, th
 - It contains something that must never be committed, such as a `password`, `token`, `user` or a connection id. Remove it: each person links their own connections and servers.
 - A team floor under `safety` names an environment the file doesn't have, or a rung or kind of action {brand} doesn't know. See [Team floors](./guide/safety.md#team-floors).
 
-### "Folder not found"
+### "Folder missing"
 
-The Project's folder was moved, renamed or deleted. Click **Locate…** in the Projects overview, or **Locate folder…** on Home, and choose where it is now. Until then, the Project can't be chosen in the title bar.
+The Project's folder was moved, renamed or deleted. Click **Locate…** in the Projects overview, and choose where it is now. Until then, the Project can't be chosen in the title bar.
 
 ### An action is refused: "… doesn't allow … actions"
 
@@ -95,6 +95,14 @@ Ubuntu 24.04 restricts the sandbox that Electron apps use, so the AppImage may e
 sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 ```
 
+### Flatpak
+
+In a Flatpak, {brand} starts the programs it uses (backup tools, `git`, PHP, Docker, the pre-connect command, your editor) on your computer, outside the sandbox, and looks for them on your session's `PATH`.
+
+- **A program isn't found.** {brand} sees the programs in `/usr`, `/bin` and your home folder. For one in another folder, such as `/opt` or `/snap/bin`, enter its full path in Settings, and let {brand} see the folder: `flatpak override --user --filesystem=/opt:ro <app id>`.
+- **A file outside your home folder can't be opened.** Let {brand} see its folder the same way: `flatpak override --user --filesystem=/srv/data <app id>`.
+- **Connections and settings are gone after switching to the Flatpak.** The Flatpak keeps its data in `~/.var/app/<app id>/config/`. With {brand} closed, copy your old folder from `~/.config/` there.
+
 ### "Reconnecting to the core…"
 
 {brand} runs your queries in a separate background process. If it crashes, {brand} restarts it automatically: your tabs and drafts are kept, and queries that were running stop with an error, so run them again. If it keeps crashing, {brand} shows **Copy diagnostics**; please report it.
@@ -108,7 +116,7 @@ The window and the background process are different versions, usually just after
 {brand} writes logs on your computer only. Secrets are never logged.
 
 - **Settings → Privacy and diagnostics → Open logs folder** shows them. They're in the `logs` folder of [{brand}'s data folder](./faq.md#where-is-my-data-stored).
-- **Log level** adds more detail. Set it to **Debug (verbose)** while you reproduce a problem, then set it back.
+- **Log level** adds more detail. Set it to **Debug (verbose)**, restart {brand} (the level applies from the next start), reproduce the problem, then set it back.
 - **Copy diagnostics** copies text for a bug report: versions, your operating system, the secret storage in use and the last log lines, with passwords and other secrets removed. Read it before you share it.
 
 ## Reporting a bug

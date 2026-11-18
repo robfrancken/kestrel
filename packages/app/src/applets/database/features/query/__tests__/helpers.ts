@@ -1,4 +1,5 @@
 import type { StorageLike } from '@suite/mock-core';
+import type { RpcMessage } from '@suite/rpc';
 import { flushPromises } from '@vue/test-utils';
 import { vi } from 'vitest';
 
@@ -11,8 +12,9 @@ import {
   waitFor as waitForTestId,
   type TestApp,
 } from '#app/shell/__tests__/harness';
+import type { FeatureDefinition } from '#app/shell/types';
 import type { QueryTab } from '../composables/tab-controller';
-import feature from '../feature';
+import feature, { type NewTabArgs } from '../feature';
 import catalog from '../locales/en.json';
 import { queryTabs } from '../stores/query-tabs';
 
@@ -26,10 +28,12 @@ export async function mountQuery(
     storage?: StorageLike;
     scenario?: 'default' | 'huge' | 'files';
     open?: boolean;
+    /** Mounted beside the query feature. */
+    features?: FeatureDefinition[];
   } = {},
 ): Promise<TestApp> {
   const app = await mountTestApp({
-    features: [{ feature, applet: 'database' }],
+    features: [{ feature, applet: 'database' }, ...(options.features ?? [])],
     catalogs: [catalog],
     ...(options.storage ? { storage: options.storage } : {}),
     ...(options.scenario ? { scenario: options.scenario } : {}),
@@ -56,10 +60,7 @@ export async function openAccepting(app: TestApp, id: string): Promise<void> {
 }
 
 /** Runs `query.newTab` and returns the new tab's controller once its draft has loaded. */
-export async function newTab(
-  app: TestApp,
-  args: { sql?: string; connectionId?: string; run?: boolean } = {},
-): Promise<QueryTab> {
+export async function newTab(app: TestApp, args: NewTabArgs = {}): Promise<QueryTab> {
   const id = (await app.shell.commands.execute('query.newTab', args)) as string;
   return controller(id);
 }
@@ -82,6 +83,12 @@ vi.setConfig({ testTimeout: 60_000 });
 export const waitFor = (id: string, timeoutMs = WAIT_MS): Promise<HTMLElement> =>
   waitForTestId(id, timeoutMs);
 
+/** Opens the query header's ··· menu (UI-4b): Run all, Explain, the AI actions, Format and Save. */
+export async function openQueryMenu(): Promise<void> {
+  (await waitFor('query.header.more')).click();
+  await settle();
+}
+
 /** Waits until `check` passes, polling every 10 ms. */
 export async function until(check: () => boolean, timeoutMs = WAIT_MS): Promise<void> {
   const started = Date.now();
@@ -95,4 +102,35 @@ export async function until(check: () => boolean, timeoutMs = WAIT_MS): Promise<
 export function editorText(root: ParentNode = document): string {
   const lines = root.querySelectorAll('.cm-content .cm-line');
   return [...lines].map((line) => line.textContent ?? '').join('\n');
+}
+
+/** Every request the window sends for a core method, by its params; `hold` keeps them from the core. */
+export function watchRequests(
+  target: TestApp,
+  method: string,
+  options: { hold?: boolean } = {},
+): { params: Record<string, unknown>[]; cancels: number[] } {
+  const seen = { params: [] as Record<string, unknown>[], cancels: [] as number[] };
+  const ids = new Set<number>();
+  const transport = target.transport();
+  const send = transport.send.bind(transport);
+  transport.send = (message: RpcMessage) => {
+    if (message.t === 'req' && message.method === method) {
+      seen.params.push(message.params as Record<string, unknown>);
+      ids.add(message.id);
+      if (options.hold) return;
+    }
+    if (message.t === 'cancel' && ids.has(message.id)) seen.cancels.push(message.id);
+    send(message);
+  };
+  return seen;
+}
+
+/** The toasts the app showed, by kind and title (they aren't shown). */
+export function watchToasts(target: TestApp): { kind: string; title: string }[] {
+  const shown: { kind: string; title: string }[] = [];
+  vi.spyOn(target.shell.toasts, 'show').mockImplementation((options) => {
+    shown.push({ kind: options.kind, title: options.title });
+  });
+  return shown;
 }

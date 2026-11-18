@@ -178,6 +178,11 @@ const moveLabel = computed(() => (row: TreeRow) => t('saved-queries.query.moveTo
                 name: row.node.folder.name,
               })
             "
+            :title="
+              t(row.expanded ? 'saved-queries.folder.collapse' : 'saved-queries.folder.expand', {
+                name: row.node.folder.name,
+              })
+            "
             :data-testid="`saved-queries.folder.${row.node.id}.toggle`"
             @click="emit('toggle', row.node.id)"
           >
@@ -186,7 +191,7 @@ const moveLabel = computed(() => (row: TreeRow) => t('saved-queries.query.moveTo
           </CommonButton>
           <FolderOpen v-if="row.expanded" class="text-text-3 size-[13px] shrink-0" />
           <Folder v-else class="text-text-3 size-[13px] shrink-0" />
-          <span class="min-w-0 flex-1 truncate font-medium">{{ row.node.folder.name }}</span>
+          <span class="min-w-0 flex-1 truncate font-medium" translate="no">{{ row.node.folder.name }}</span>
           <CommonNativeSelect
             v-if="moving === row.node.id"
             class="h-6 py-0 text-xs"
@@ -240,7 +245,9 @@ const moveLabel = computed(() => (row: TreeRow) => t('saved-queries.query.moveTo
         </template>
         <template v-else>
           <FileCode class="text-text-3 ml-5 size-[13px] shrink-0" />
-          <span class="min-w-0 flex-1 truncate" :title="row.node.query.sql">{{ row.node.query.name }}</span>
+          <span class="min-w-0 flex-1 truncate" :title="row.node.query.sql" translate="no">{{
+            row.node.query.name
+          }}</span>
           <CommonNativeSelect
             v-if="moving === row.node.id"
             class="h-6 py-0 text-xs"
@@ -258,7 +265,12 @@ const moveLabel = computed(() => (row: TreeRow) => t('saved-queries.query.moveTo
               {{ option.label }}
             </CommonNativeSelectOption>
           </CommonNativeSelect>
-          <span v-else class="text-text-3 max-w-24 shrink-0 truncate">
+          <!-- A connection's name, or the app's word for every connection. -->
+          <span
+            v-else
+            class="text-text-3 max-w-24 shrink-0 truncate"
+            :translate="row.node.query.connectionId === null ? undefined : 'no'"
+          >
             {{ scopeLabel(row.node.query.connectionId) }}
           </span>
           <CommonButton

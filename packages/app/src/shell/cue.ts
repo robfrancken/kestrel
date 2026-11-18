@@ -4,30 +4,33 @@ import { useI18n } from 'vue-i18n';
 
 import { useConnectionsStore } from './stores/connections';
 import { useSettingsStore } from './stores/settings';
-import { useWorkspaceStore } from './stores/workspace';
+import { DATABASE_APPLET, useWorkspaceStore } from './stores/workspace';
 
-// The window's environment cue (design-language design §3 item 5, §7 item 7): the effective environment is the active
-// connection's, else (labs.projects on) the active Project environment's. Production and staging are loud (a solid top
-// line and the whole title bar tinted in the cue colour); the others get the neutral pill only. Production is always
-// red; otherwise the connection's own colour draws the line and the tint, and the pill always uses the tag's tokens
-// (SAFE-4).
+// The window's environment cue (design-language design §3 item 5, §7 item 7). It follows the applet on screen: in the
+// database applet, its active connection's environment, else the Project environment's; in every other applet, and on
+// Home and the pages that cover an applet, the active Project environment's alone (labs.projects on), so a connection
+// open in the database applet never colours another screen (SAFE-4). Production and staging are loud (the whole title bar tinted in the cue colour); the others get the
+// neutral pill only. Production is always red; otherwise the connection's own colour draws the tint, and the pill
+// always uses the tag's tokens (SAFE-4).
 
 export interface EnvironmentCue {
   tag: EnvironmentTag;
   /** "shop-prod · Production", "shop · Staging"; the pill's text. */
   label: string;
-  /** production and staging: the top line and the tint; the others: the neutral pill only. */
+  /** The active connection's environment, rather than the Project environment's. */
+  fromConnection: boolean;
+  /** production and staging: the tint; the others: the neutral pill only. */
   loud: boolean;
   /**
-   * The cue colour (CSS) the top line is drawn in and the title bar tinted with: production → var(--env-production);
-   * else the connection colour, else var(--env-<tag>). null for the quiet tags.
+   * The cue colour (CSS) the title bar is tinted with: production → var(--env-production); else the connection colour,
+   * else var(--env-staging-tint) for staging. null for the quiet tags.
    */
   color: string | null;
 }
 
 const LOUD: ReadonlySet<EnvironmentTag> = new Set(['production', 'staging']);
 
-/** Whether a tag gets the top line and the tint. */
+/** Whether a tag tints the title bar. */
 export const isLoud = (tag: EnvironmentTag): boolean => LOUD.has(tag);
 
 export interface CueSource {
@@ -50,12 +53,14 @@ export function environmentCue(source: CueSource, t: (key: string) => string): E
   return {
     tag,
     label: connection ? `${connection.name} · ${name}` : (source.scopeLabel ?? name),
+    fromConnection: connection !== null,
     loud,
-    color: loud ? (own ?? `var(--env-${tag})`) : null,
+    // Staging's own tint token: amber in light themes, whose staging colour is a dark text shade (UI hunt 2026-11-15).
+    color: loud ? (own ?? (tag === 'staging' ? 'var(--env-staging-tint)' : `var(--env-${tag})`)) : null,
   };
 }
 
-/** The cue for this window, kept current with its connection, its Project environment and labs.projects. */
+/** The cue for this window, kept current with the applet on screen, its connection, the Project environment and labs.projects. */
 export function useEnvironmentCue(): ComputedRef<EnvironmentCue | null> {
   const connections = useConnectionsStore();
   const workspace = useWorkspaceStore();
@@ -65,7 +70,7 @@ export function useEnvironmentCue(): ComputedRef<EnvironmentCue | null> {
     const projects = settings.settings['labs.projects'];
     return environmentCue(
       {
-        connection: connections.active,
+        connection: workspace.appletOnScreen === DATABASE_APPLET ? connections.active : null,
         environmentTag: projects ? workspace.environmentTag : null,
         scopeLabel: projects ? workspace.scopeLabel : null,
       },

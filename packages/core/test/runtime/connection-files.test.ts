@@ -47,12 +47,16 @@ const unchosen = (name: string, hint: string) => ({
 });
 const posixOnly = it.skipIf(process.platform === 'win32');
 
-/** A fake driver registered as `engine`; as SQLite's, its form has a `file` field (a driver that opens a file). */
+/**
+ * A fake driver registered as `engine`, claiming its engine id as its URL scheme (the registry refuses two drivers on
+ * one scheme); as SQLite's, its form has a `file` field (a driver that opens a file).
+ */
 function fakeDriver(engine: string): DriverDescriptor {
   const { descriptor } = createFakeDriver({ engine, databases: ['postgres'] });
-  if (engine !== 'sqlite') return descriptor;
+  const info = { ...descriptor.info, urlSchemes: [engine] };
+  if (engine !== 'sqlite') return { ...descriptor, info };
   const file = { key: 'file', label: 'Database file', kind: 'file', required: true, group: 'main' } as const;
-  return { ...descriptor, info: { ...descriptor.info, fields: [file, ...descriptor.info.fields] } };
+  return { ...descriptor, info: { ...info, fields: [file, ...info.fields] } };
 }
 const SQLITE: DriverInfo = fakeDriver('sqlite').info;
 const POSTGRES: DriverInfo = fakeDriver('postgres').info;
@@ -160,7 +164,7 @@ describe('usesFile: whether a connection opens a database file', () => {
     const drivers = createDriverRegistry([
       fakeDriver('postgres'),
       fakeDriver('sqlite'),
-      { ...fakeDriver('fake'), info: { ...SQLITE, engine: 'fake' } },
+      { ...fakeDriver('fake'), info: { ...SQLITE, engine: 'fake', urlSchemes: ['fake'] } },
     ]);
     expect(usesFile(SQLITE)).toBe(true);
     expect(usesFile(POSTGRES)).toBe(false);
@@ -260,6 +264,30 @@ describe('connections use only the files the user chose for them', () => {
     await grants.grant('key', [key]);
     await manager.open('conn-1', windowA);
     expect(ssh.tunnels.map((tunnel) => tunnel.options.hops[0]?.keyFiles)).toEqual([[key]]);
+  });
+
+  it("checks a Kubernetes tunnel's kubeconfig as a key and hands on its real path (WP 5.19)", async () => {
+    const kubeconfig = file('kubeconfig');
+    const tunnel = {
+      kind: 'kubernetes' as const,
+      kubeconfig,
+      context: 'staging',
+      namespace: 'data',
+      resource: { kind: 'service' as const, name: 'postgres' },
+      remotePort: 5432,
+    };
+    await expect(
+      requireConnectionFiles(connectionConfig({ tunnel }), grants, POSTGRES),
+    ).rejects.toMatchObject(notChosen);
+    await grants.grant('key', [kubeconfig]);
+    expect((await requireConnectionFiles(connectionConfig({ tunnel }), grants, POSTGRES)).tunnel).toEqual({
+      ...tunnel,
+      kubeconfig: realpathSync(kubeconfig),
+    });
+    const fallback = { ...tunnel, kubeconfig: null };
+    expect(
+      (await requireConnectionFiles(connectionConfig({ tunnel: fallback }), grants, POSTGRES)).tunnel,
+    ).toEqual(fallback);
   });
 
   it("refuses a key path it can't make absolute before touching anything", async () => {

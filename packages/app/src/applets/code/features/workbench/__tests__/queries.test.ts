@@ -77,6 +77,9 @@ describe('the query lens', () => {
     await runCode(N_PLUS_ONE);
     await click('code.queries.filter.slow');
     expect(byTestId('code.queries.filteredOut')).not.toBeNull();
+    await click('code.queries.clearFilters');
+    expect(byTestId('code.queries.filteredOut')).toBeNull();
+    await click('code.queries.filter.slow');
     await click('code.queries.filter.n1');
     expect(byTestId('code.queries.group.0')).not.toBeNull();
     expect(byTestId('code.queries.0')).toBeNull();

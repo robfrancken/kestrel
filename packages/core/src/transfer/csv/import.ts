@@ -15,6 +15,7 @@ import {
 import type { Dialect } from '@suite/driver-api';
 import { classify } from '@suite/sql-tools';
 
+import { transactionsOff } from '#core/runtime/capabilities';
 import { runtimeInternals } from '#core/runtime/internals';
 import type { CoreServices, InternalSessionKey, JobHandle, ManagedSession, OriginPort } from '#core/services';
 import { ensureOpen, jobSession, plural, throwIfCancelled } from '../common';
@@ -90,8 +91,8 @@ interface Plan {
 }
 
 /** A new table's DDL as `dialect` writes it; none for an existing table. */
-const createSql = (dialect: Dialect, table: TableDefinition | null): string[] =>
-  table ? dialect.structure({ kind: 'createTable', table }, null).statements : [];
+const createSql = async (dialect: Dialect, table: TableDefinition | null): Promise<string[]> =>
+  table ? (await dialect.structure({ kind: 'createTable', table }, null)).statements : [];
 
 async function planImport(services: CoreServices, params: ImportParams, origin: OriginPort): Promise<Plan> {
   const { target, mapping } = params;
@@ -123,7 +124,7 @@ async function planImport(services: CoreServices, params: ImportParams, origin: 
     connectionId,
     database: ref.database,
     ref,
-    create: createSql(dialect, table),
+    create: await createSql(dialect, table),
     table,
     columns: mapping.map((m) => m.target),
     numericBoolean: mapping.map(
@@ -147,6 +148,46 @@ function insertPrefix(plan: Plan): string {
   return `INSERT INTO ${plan.dialect.qualify(plan.ref)} (${plan.columns.map((c) => plan.dialect.quoteIdentifier(c)).join(', ')}) VALUES`;
 }
 
+/**
+ * Refuses skipping bad rows inside one transaction on an engine without savepoints (Amazon Redshift, WP 5.6 plan
+ * §2.6): each bad row's savepoint keeps the transaction going, and without one the first bad row would end it.
+ */
+function refuseWithoutSavepoints(
+  services: CoreServices,
+  connectionId: string,
+  options: CsvImportOptions,
+): void {
+  if (options.onError !== 'skip' || !options.useTransaction) return;
+  const info = services.connections.info(connectionId);
+  if (info?.capabilities.savepoints !== false) return;
+  const engine = services.drivers.get(info.engine).info.displayName;
+  throw suiteError(
+    'INVALID_INPUT',
+    `${engine} has no savepoints, so bad rows can't be skipped inside one transaction. Import without a transaction, or stop at the first bad row.`,
+  );
+}
+
+/**
+ * Refuses "one transaction" on an engine without transactions (ClickHouse, WP 5.5 plan §2.12), before the file is read:
+ * the import couldn't be undone as a whole.
+ */
+function refuseWithoutTransactions(services: CoreServices, params: ImportParams, origin: OriginPort): void {
+  if (!params.options.useTransaction) return;
+  const { target } = params;
+  const connectionId =
+    target.kind === 'existing'
+      ? target.ref.connectionId
+      : (target.connectionId ?? connectionOfWindow(services, origin));
+  const config = services.store.connections.get(connectionId);
+  if (!config) return;
+  const driver = services.drivers.get(config.engine).info;
+  if (!transactionsOff(driver.capabilities)) return;
+  throw suiteError(
+    'INVALID_INPUT',
+    `${driver.displayName} has no transactions, so an import can't be undone as a whole. Import without a transaction.`,
+  );
+}
+
 /** The gate's session key: bound to the file, so a token confirms an import of this file only. */
 const gateKey = (filePath: string): InternalSessionKey =>
   `job:import:${createHash('sha256').update(path.resolve(filePath)).digest('hex').slice(0, 16)}`;
@@ -164,11 +205,13 @@ export async function startImportCsv(
   origin: OriginPort,
 ): Promise<{ jobId: string } | ConfirmationRequired> {
   const { options, filePath } = params;
+  refuseWithoutTransactions(services, params, origin);
   const layout = await readLayout(filePath, options, 21);
   for (const m of params.mapping)
     if (m.source >= layout.columns.length)
       throw suiteError('INVALID_INPUT', `The file has no column ${m.source + 1}`);
   const plan = await planImport(services, params, origin);
+  refuseWithoutSavepoints(services, plan.connectionId, options);
   const prefix = insertPrefix(plan);
   const statements = summaries(plan, [...plan.create, `${prefix} (…)`]);
   const gate = await services.safety.check({
@@ -188,7 +231,7 @@ export async function startImportCsv(
       const session = await jobSession(services, plan.connectionId, job, plan.database);
       // The DDL the gate saw, written again as the job's session reads literals (ROB-96). When that session reads
       // them differently from meta, the gate never saw the text that would run, so nothing runs (ROB-100).
-      const create = createSql(session.dialect(), plan.table);
+      const create = await createSql(session.dialect(), plan.table);
       if (!isDeepStrictEqual(create, plan.create))
         throw suiteError('QUERY_ERROR', "The connection's settings changed after the import was checked", {
           hint: 'Start the import again.',

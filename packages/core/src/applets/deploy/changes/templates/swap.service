@@ -1,0 +1,12 @@
+[Unit]
+Description=Swap file {{file}}
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/swapon {{file}}
+ExecStop=/usr/sbin/swapoff {{file}}
+
+[Install]
+WantedBy=multi-user.target

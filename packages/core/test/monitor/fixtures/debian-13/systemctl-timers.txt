@@ -1,0 +1,11 @@
+Sat 2026-11-14 09:39:00 UTC     24min Sat 2026-11-14 09:09:02 UTC     5min ago phpsessionclean.timer        phpsessionclean.service
+Sat 2026-11-14 15:26:47 UTC        6h Sat 2026-11-14 03:14:05 UTC       6h ago certbot.timer                certbot.service
+Sat 2026-11-14 21:44:11 UTC       12h Sat 2026-11-14 08:02:39 UTC 1h 12min ago apt-daily.timer              apt-daily.service
+Sun 2026-11-15 00:00:00 UTC       14h Sat 2026-11-14 00:00:03 UTC       9h ago dpkg-db-backup.timer         dpkg-db-backup.service
+Sun 2026-11-15 00:00:00 UTC       14h Sat 2026-11-14 00:00:03 UTC       9h ago logrotate.timer              logrotate.service
+Sun 2026-11-15 00:51:18 UTC       15h Sat 2026-11-14 00:09:25 UTC       9h ago man-db.timer                 man-db.service
+Sun 2026-11-15 02:30:00 UTC       17h Sat 2026-11-14 02:30:00 UTC       6h ago suite-backup-shop.timer      suite-backup-shop.service
+Sun 2026-11-15 03:10:52 UTC       17h Sun 2026-11-08 03:10:52 UTC   6 days ago e2scrub_all.timer            e2scrub_all.service
+Sun 2026-11-15 06:31:06 UTC       21h Sat 2026-11-14 06:12:44 UTC  3h 2min ago apt-daily-upgrade.timer      apt-daily-upgrade.service
+Sun 2026-11-15 08:36:03 UTC       23h Sat 2026-11-14 08:36:03 UTC    38min ago systemd-tmpfiles-clean.timer systemd-tmpfiles-clean.service
+Mon 2026-11-16 00:02:47 UTC 1 day 14h -                                      - fstrim.timer                 fstrim.service

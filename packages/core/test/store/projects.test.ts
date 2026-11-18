@@ -192,5 +192,24 @@ describe.each(STORES)('%s store: projects', (_name, make) => {
       f.store.serverSecrets.removeAll(b.id);
       expect(f.store.serverSecrets.get(b.id, 'password')).toBeNull();
     });
+
+    it('lists a Server’s keys by prefix: its heartbeats’ URLs, never another Server’s (deploy Phase 4 plan §3.5)', () => {
+      const a = f.store.servers.insert(server());
+      const b = f.store.servers.insert(server({ name: 'b' }));
+      for (const key of ['heartbeat:web', 'heartbeat:app', 'password'] as const)
+        f.store.serverSecrets.set(a.id, key, { ciphertext: key, backend: 'test' });
+      f.store.serverSecrets.set(b.id, 'heartbeat:other', { ciphertext: 'o', backend: 'test' });
+      expect(f.store.serverSecrets.keys(a.id, 'heartbeat:')).toEqual(['heartbeat:app', 'heartbeat:web']);
+      expect(f.store.serverSecrets.get(a.id, 'heartbeat:app')).toEqual({
+        ciphertext: 'heartbeat:app',
+        backend: 'test',
+      });
+      // A prefix is text: `_` and `%` match only themselves.
+      expect(f.store.serverSecrets.keys(a.id, 'heart_eat')).toEqual([]);
+      expect(f.store.serverSecrets.keys(a.id, '%')).toEqual([]);
+      f.store.servers.remove(a.id);
+      expect(f.store.serverSecrets.keys(a.id, 'heartbeat:')).toEqual([]);
+      expect(f.store.serverSecrets.keys(b.id, 'heartbeat:')).toEqual(['heartbeat:other']);
+    });
   });
 });

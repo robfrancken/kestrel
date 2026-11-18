@@ -29,6 +29,11 @@ export interface WorkbenchTab {
    * while the tab still runs there, so it follows the chip and is never carried to another environment.
    */
   level?: { level: CodeRunLevel; for: string };
+  /**
+   * The editor's share of the editor/result split, in percent, once the user has moved it: kept with the tab like the
+   * query tab's, so a tab switch or a reload keeps it (the hunt of 2026-11-18).
+   */
+  split?: number;
 }
 
 /** A stored run, shown read-only (RunView.vue). */
@@ -61,6 +66,8 @@ function isTarget(value: unknown): value is TargetChoice {
       return isString(target['projectId']) && isString(target['environmentKey']);
     case 'folder':
       return isString(target['path']);
+    case 'site':
+      return isString(target['siteId']);
     case 'none':
       return true;
     default:
@@ -78,6 +85,16 @@ function isLevel(value: unknown): value is { level: CodeRunLevel; for: string } 
   );
 }
 
+/**
+ * The editor's share of the editor/result split until the user moves it, and what its panels allow: at least 15 % for
+ * the editor and 20 % for the result.
+ */
+export const DEFAULT_SPLIT = 45;
+export const SPLIT_RANGE = { min: 15, max: 80 } as const;
+
+const isSplit = (value: unknown): value is number =>
+  typeof value === 'number' && value >= SPLIT_RANGE.min && value <= SPLIT_RANGE.max;
+
 /** The saved tabs, keeping only well-formed ones: the data comes from disk. */
 export function parseSaved(data: unknown): Saved {
   const saved = data as { tabs?: unknown; activeId?: unknown } | null;
@@ -93,6 +110,7 @@ export function parseSaved(data: unknown): Saved {
           ...(isTarget(tab['target']) ? { target: tab['target'] } : {}),
           // A run-code tab's `rollback` choice is dropped: the tab starts from its target's default level.
           ...(isLevel(tab['level']) ? { level: tab['level'] } : {}),
+          ...(isSplit(tab['split']) ? { split: tab['split'] } : {}),
         },
       ];
     },
@@ -115,6 +133,8 @@ export const useWorkbenchTabsStore = defineStore('code.tabs', () => {
   const tabs = shallowRef<WorkbenchTab[]>([]);
   const runTabs = shallowRef<RunViewTab[]>([]);
   const activeId = shallowRef<string | null>(null);
+  /** A tab whose editor takes the focus once it shows (a new scratchpad is for typing in); cleared once taken. */
+  const editorFocus = shallowRef<string | null>(null);
   /** The shown scratchpad's tab; null while a run view (or nothing) is shown. */
   const active = computed(() => tabs.value.find((tab) => tab.id === activeId.value) ?? null);
   const activeRun = computed(() => runTabs.value.find((tab) => tab.id === activeId.value) ?? null);
@@ -274,6 +294,7 @@ export const useWorkbenchTabsStore = defineStore('code.tabs', () => {
     runTabs,
     strip,
     activeId,
+    editorFocus,
     active,
     activeRun,
     find,

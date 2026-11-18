@@ -1,0 +1,170 @@
+{
+  "erDiagram": {
+    "category": "ER diagram",
+    "tab": {
+      "title": "{scope} diagram"
+    },
+    "command": {
+      "open": "Show ER diagram",
+      "find": "Find a table in the diagram",
+      "fit": "Fit the diagram",
+      "zoomIn": "Zoom in on the diagram",
+      "zoomOut": "Zoom out of the diagram",
+      "actualSize": "Show the diagram at 100 %",
+      "showRelated": "Show related tables",
+      "showSchema": "Show the whole schema",
+      "toggleCompact": "Show keys only in the diagram",
+      "relayout": "Lay the diagram out again",
+      "openData": "Open the table’s data",
+      "openStructure": "Open the table’s structure",
+      "exportSvg": "Export the diagram as SVG…",
+      "exportPng": "Export the diagram as PNG…",
+      "exportMermaid": "Export the diagram as Mermaid…",
+      "copyImage": "Copy the diagram as an image",
+      "copyMermaid": "Copy the diagram as Mermaid"
+    },
+    "menu": {
+      "showDiagram": "Show diagram",
+      "showRelated": "Show related tables",
+      "openData": "Open table data",
+      "openStructure": "Open table structure",
+      "copyName": "Copy table name"
+    },
+    "relayout": {
+      "done": "Laid the diagram out again",
+      "undo": "Undo"
+    },
+    "toolbar": {
+      "label": "Diagram",
+      "schema": "Whole schema",
+      "related": "Related to {name}",
+      "back": "Back to whole schema",
+      "depth": "Depth",
+      "depthOption": "{n} key away | {n} keys away",
+      "compact": "Keys only",
+      "zoomIn": "Zoom in on the diagram",
+      "zoomOut": "Zoom out of the diagram",
+      "zoomLevel": "{n} %",
+      "fit": "Fit the whole diagram in view",
+      "relayout": "Re-layout",
+      "blocked": {
+        "loading": "Wait for the diagram to load",
+        "empty": "This schema has no tables to draw",
+        "tooMany": "Pick a table to draw first",
+        "notLoaded": "Load the diagram first"
+      }
+    },
+    "notice": {
+      "truncated": "Showing {shown} of {total} tables",
+      "limited": "Showing the first {n} related tables",
+      "noKeys": "No foreign keys in this schema"
+    },
+    "progress": {
+      "counting": "Counting tables…",
+      "reading": "Reading {n} table… | Reading {n} tables…",
+      "readingRelated": "Reading related tables…",
+      "layingOut": "Laying out {n} table… | Laying out {n} tables…",
+      "cancel": "Cancel"
+    },
+    "empty": {
+      "title": "This schema has no tables.",
+      "create": "Create table"
+    },
+    "tooMany": {
+      "title": "This schema has {n} tables, more than a diagram can show at once.",
+      "description": "Pick a table to see it with its related tables."
+    },
+    "picker": {
+      "search": "Find a table",
+      "none": "No table matches."
+    },
+    "cancelled": {
+      "title": "The diagram wasn’t loaded.",
+      "retry": "Load it"
+    },
+    "error": {
+      "title": "The diagram couldn’t be loaded",
+      "retry": "Try again"
+    },
+    "changed": {
+      "message": "The schema changed. Reload the diagram.",
+      "reload": "Reload"
+    },
+    "canvas": {
+      "roledescription": "diagram",
+      "label": "{scope} diagram, {n} table | {scope} diagram, {n} tables"
+    },
+    "node": {
+      "roledescription": "table",
+      "columns": "{n} column | {n} columns",
+      "references": "references {names}",
+      "referencedBy": "referenced by {names}",
+      "elsewhere": "in another schema",
+      "notLoaded": "not loaded",
+      "more": "+{n} more column | +{n} more columns"
+    },
+    "marker": {
+      "pk": "PK",
+      "fk": "FK",
+      "uq": "UQ"
+    },
+    "announce": {
+      "ready": "Showing {n} table | Showing {n} tables",
+      "relation": "{from} references {to} ({columns})",
+      "relationIn": "{from} is referenced by {to} ({columns})",
+      "moved": "Moved {name}"
+    },
+    "minimap": {
+      "hide": "Hide the minimap",
+      "show": "Show the minimap"
+    },
+    "clearSearch": "Clear search",
+    "list": {
+      "label": "Tables",
+      "search": "Find a table",
+      "none": "No table matches."
+    },
+    "details": {
+      "label": "Table details",
+      "empty": "Pick a table to see its columns and keys.",
+      "columns": "Columns",
+      "keysOut": "References",
+      "keysIn": "Referenced by",
+      "open": "Open data",
+      "structure": "Open structure",
+      "related": "Show related tables",
+      "nullable": "nullable"
+    },
+    "export": {
+      "title": "Export the diagram",
+      "label": "File path",
+      "svgView": "SVG of the view",
+      "svgWhole": "SVG of the whole diagram",
+      "pngView": "PNG of the view",
+      "pngWhole": "PNG of the whole diagram",
+      "mermaid": "Mermaid text",
+      "done": "Exported the diagram to {path}",
+      "failed": "The diagram couldn’t be exported",
+      "tooLarge": "The image is too large. Export the view, or export SVG instead.",
+      "more": "+{n} more"
+    },
+    "copy": {
+      "image": "As an image",
+      "mermaid": "As Mermaid text",
+      "imageDone": "Copied the diagram as an image",
+      "mermaidDone": "Copied the diagram as Mermaid",
+      "failed": "The diagram couldn’t be copied"
+    },
+    "header": {
+      "title": "ER diagram",
+      "menu": "More for the diagram",
+      "loading": "Loading the tables…",
+      "tables": "No tables | 1 table | {n} tables",
+      "around": "No tables, around {name} | 1 table, around {name} | {n} tables, around {name}",
+      "hint": "Drag to move, scroll to zoom."
+    },
+    "controls": {
+      "label": "Zoom and layout"
+    }
+  }
+}

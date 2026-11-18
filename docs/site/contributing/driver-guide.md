@@ -107,6 +107,13 @@ export const <engine>Info: DriverInfo = {
     objectKinds: ['database', 'table', 'view'],
     backup: null,
     identifierMaxLength: 63,
+    // Leave these out unless the engine lacks them (ClickHouse sets all five):
+    // transactions: false, // no BEGIN, COMMIT or ROLLBACK; overrides transactionalDdl and savepoints
+    // rowEdits: false, // updates and deletes run later, so the grid never edits rows
+    // structureChanges: ['addColumn', 'dropColumn'], // the TableChange kinds the structure editor may offer
+    // structureOperations: ['createTable', 'dropObject'], // the StructureOperation kinds it may offer
+    // alterColumnParts: ['comment'], // what an alterColumn may change ('type', 'nullable', 'default', 'comment');
+    //   with it, the name, autoIncrement and collation never change
   },
 };
 ```
@@ -146,6 +153,7 @@ Leave out parameters you don't use, as `capabilitiesFor` does here: `pnpm lint` 
 - `applicationName`: report it to the server if the engine has the concept.
 - `connectTimeoutMs`, `statementTimeoutMs`, and the `signal` to give up early.
 - `socketFactory`, when it's set: {brand} checks and lists every connection it makes (Settings → Network), so a driver that opens TCP connections takes every socket from `params.socketFactory()` (an unconnected `net.Socket`) instead of making its own. That includes cancel requests and the extra sessions `cancel` opens. A Unix socket (`socketPath`) doesn't use it. With `pg`, pass it as `stream`; with `mysql2`, `stream: () => { const s = params.socketFactory(); s.connect(port, host); return s; }`.
+- `fetch`, for a driver that speaks HTTP instead of opening sockets: every request goes through `params.fetch(url, init)`, which {brand} checks and lists the same way. It allows HTTPS, and plain HTTP only to this computer. A driver refuses to connect without it rather than use the global `fetch`, and hands it to its client library's custom-fetch option.
 
 ## 4. Sessions
 
@@ -170,10 +178,13 @@ async execute(sql, opts) {
   // 3. Send rows in batches of at most opts.batchSize, and await every opts.onRows(batch): that is the
   //    backpressure.
   // 4. Stop and reject with suiteError('CANCELLED', …) when opts.signal aborts.
-  // 5. Pass server notices to opts.onNotice?.(message).
+  // 5. Pass server notices to opts.onNotice?.(message), and the server's progress, if it reports any, to
+  //    opts.onProgress?.(progress): at most 4 calls a second, and once at the end (ClickHouse).
   return { returnedRows: true, rowsAffected: null, command: 'SELECT', lastInsertId: null };
 }
 ```
+
+**`rowsAffected`** is how many rows an INSERT, UPDATE, DELETE, MERGE or REPLACE changed, with RETURNING too: when the engine sends rows and no count, count the rows. It's null only for statements that change no rows. An agent's write is rolled back when its driver says null, because its row limit can't be checked.
 
 **Columns** are `ColumnMeta`: `name`, the database's `typeName`, a `kind` (`number`, `bigint`, `decimal`, `boolean`, `text`, `json`, `binary`, `date`, `time`, `timestamp`, `interval`, `uuid`, `array`, `enum` or `other`), `nullable` (or null if unknown) and `source` (the table and column it came from, or null).
 
@@ -217,6 +228,8 @@ The introspector answers the explorer, the structure view and autocompletion: `d
 
 You can return `suiteError('UNSUPPORTED', …)` from methods you haven't written yet; the groups that need them stay skipped until you do.
 
+`tables(scope)` is optional: every table and view of a scope, each as `table(ref)` returns it, in a fixed number of catalogue queries however many tables there are. Schema diff uses it to load whole schemas; without it the app calls `table()` once per table, which is slow on a large schema. Pass `bulkTables: true` to `runConformanceSuite` once you have it.
+
 ### Report the SQL you send
 
 The console log shows every statement the app sends, including catalogue queries (SQL-12). Every introspector method takes an optional `IntrospectOptions` last; when it has an `onStatement`, report each catalogue statement the call sends, before the call settles. The easiest way is to wrap each query in `reportStatement` from `@suite/driver-api`:
@@ -251,7 +264,7 @@ The `connect` and `typeSamples` groups need only `quoteIdentifier`, `qualify` an
 - `rowChanges(…)` turns grid edits into `INSERT`, `UPDATE` and `DELETE` statements keyed by `keyColumns`.
 - `structure(op, current)` turns a structure change into statements, with warnings and whether it can run in a transaction.
 - `explain(sql)` and `typeCatalog()` for the type picker.
-- `engine`, `sqlToolsDialect` (`'postgres'`, `'mysql'`, `'mariadb'`, `'sqlite'` or `'generic'`) and `formatterLanguage`.
+- `engine`, `sqlToolsDialect` (`'postgres'`, `'mysql'`, `'mariadb'`, `'sqlite'`, `'duckdb'`, `'sqlserver'`, `'cockroachdb'`, `'redshift'`, `'clickhouse'` or `'generic'`) and `formatterLanguage`.
 
 ## 7. The conformance fixture
 
@@ -367,6 +380,7 @@ The groups, and what each needs from you:
 | `literals`                | Quotes, backslashes, NUL, emoji, 1 MB of text survive `literal`   | `dialect.literal`, `quoteIdentifier`                                                   |
 | `nullVsEmpty`             | NULL and '' stay different                                        | Value mapping                                                                          |
 | `introspection`           | Every standard object, its columns, keys, DDL and completion data | The introspector                                                                       |
+| `bulkTables`              | `tables()` matches `table()` in a fixed number of queries         | `introspector.tables`, and the `bulkTables` option                                     |
 | `introspectionStatements` | Each introspector call reports the statements it sends            | `IntrospectOptions.onStatement`, and the `introspectionStatements` option              |
 | `ddlRoundTrip`            | DDL the introspector returns can recreate the table               | `introspector.ddl`                                                                     |
 | `filters`, `count`        | Every filter operator, and counting with filters                  | `dialect.select`, `dialect.count`                                                      |
@@ -377,8 +391,18 @@ The groups, and what each needs from you:
 | `notices`                 | Server notices reach `onNotice`                                   | `onNotice`, and the `notice` option                                                    |
 | `timestamps`              | Timestamps don't shift with the session's time zone               | The `setTimeZoneSql` option                                                            |
 | `socketFactory`           | Every TCP connection, cancels included, comes from the factory    | `ConnectParams.socketFactory`, and the `socketFactory: true` option                    |
+| `fetch`                   | Every HTTP request, cancels included, goes through `params.fetch` | `ConnectParams.fetch`, set by the fixture's `paramsFor`, and the `fetch: true` option  |
 
 Skip a group the engine genuinely can't support, with the reason as its value: the report shows it.
+
+To skip one test and keep the rest of its group, declare it in `skipCases` instead, again with its reason. The cases are `CONFORMANCE_CASES`:
+
+- `structure.addForeignKey`: the engine can't add a foreign key to an existing table.
+- `introspection.foreignKeyCascade`: the engine has no cascading foreign keys. The fixture creates `suite_orders`' key with no delete action, and the suite checks that instead.
+- `errors.unknownDatabase`: the engine accepts any database name at connect, and errors only when a name resolves (CockroachDB).
+- `structure.addIndex`: the engine can't add a plain index (ClickHouse's data-skipping indexes aren't one). The suite checks that the dialect refuses an added plain index with UNSUPPORTED instead, and the `bulkTables` group's extra tables have no index.
+- `introspection.foreignKeys`: the engine has no foreign keys. The fixture creates none, the suite checks that `suite_orders` reports none, and the `bulkTables` group's extra tables have none.
+- `introspection.uniques`: the engine has no unique constraints. The fixture creates none, and the suite checks that `suite_customers` reports none.
 
 ## 9. Run it
 

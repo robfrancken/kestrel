@@ -1,0 +1,32 @@
+{
+  "params": {
+    "engine": "csv",
+    "server": {
+      "version": "CSV files 0.1.0",
+      "versionNumber": 100,
+      "flavor": null
+    },
+    "query": {
+      "ref": {
+        "connectionId": "",
+        "database": null,
+        "schema": "public",
+        "name": "orders",
+        "kind": "table"
+      },
+      "columns": null,
+      "filters": null,
+      "sort": [
+        {
+          "column": "id",
+          "direction": "asc"
+        }
+      ],
+      "limit": 100,
+      "offset": 0
+    }
+  },
+  "result": {
+    "sql": "SELECT * FROM \"public\".\"orders\" ORDER BY \"id\" ASC LIMIT 100 OFFSET 0"
+  }
+}

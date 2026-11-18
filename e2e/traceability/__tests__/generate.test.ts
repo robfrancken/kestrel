@@ -3,7 +3,12 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { extractRequirements } from '../extract-requirements.ts';
+import { appletName } from '../../../packages/brand/src/index.ts';
+import {
+  extractAllRequirements,
+  extractAppletRequirements,
+  extractRequirements,
+} from '../extract-requirements.ts';
 import {
   buildMatrix,
   oses,
@@ -38,6 +43,60 @@ describe('extractRequirements', () => {
       area: 'Performance',
       title: 'Cold start to an interactive welcome view',
     });
+  });
+});
+
+describe('extractAppletRequirements', () => {
+  const requirements = extractAppletRequirements(fixture('applet.md'), 'sites');
+
+  it('lists the applet’s own bullets, table rows and phase lists, in order, and no mention or other area’s id', () => {
+    expect(requirements.map((r) => r.id)).toEqual([
+      'SITES-1',
+      'SITES-2',
+      'SITES-8',
+      'SITES-9',
+      'SITES-10',
+      'SITES-3',
+    ]);
+  });
+
+  it('names the area after the applet and keeps the phase of a later-phase requirement', () => {
+    expect(requirements[0]).toEqual({
+      id: 'SITES-1',
+      area: 'Sites',
+      title: 'Add a site from a folder',
+      text: 'Add a site from a folder. Detection reads files only.',
+    });
+    expect(requirements[1]?.title).toBe('PHP and Node runtimes');
+    expect(requirements[3]).toEqual({
+      id: 'SITES-9',
+      area: 'Sites',
+      title: 'Remove a branch site',
+      text: 'Remove a branch site (and its database)',
+      phase: 2,
+    });
+    expect(requirements[4]).toMatchObject({ title: 'The `*.localhost` router', phase: 2 });
+    expect(requirements[5]).toEqual({
+      id: 'SITES-3',
+      area: 'Sites',
+      title: 'Start, Stop and Restart a site',
+      text: 'Start, Stop and Restart a site.',
+    });
+  });
+
+  it('reads the suite spec, then each applet spec, and refuses an ID defined twice', () => {
+    const files: Record<string, string> = {
+      'suite/00-product.md': fixture('product.md'),
+      'sites.md': fixture('applet.md'),
+    };
+    const sources = { suite: 'suite/00-product.md', applets: [{ id: 'sites', file: 'sites.md' }] };
+    const all = extractAllRequirements(sources, (file) => files[file] ?? '');
+    expect(all.map((r) => r.id)).toEqual([
+      ...extractRequirements(fixture('product.md')).map((r) => r.id),
+      ...requirements.map((r) => r.id),
+    ]);
+    files['sites.md'] = `${fixture('applet.md')}\n- **SITES-2** Again.\n`;
+    expect(() => extractAllRequirements(sources, (file) => files[file] ?? '')).toThrow(/SITES-2.*twice/);
   });
 });
 
@@ -358,6 +417,55 @@ describe('buildMatrix and renderMarkdown', () => {
       perf: new Map(),
     });
     expect(fixme.uncovered).toContain('CONN-1');
+  });
+
+  it('names applets as the reader-facing matrix must, never by a placeholder (deploy Phase 2 plan PR 17)', () => {
+    const named = buildMatrix({
+      requirements: [
+        {
+          id: 'DEPLOY-16',
+          area: 'Deploy',
+          title: 'Migration SQL opens in {applet.database} as a read-only review',
+          text: 'Migration SQL opens in {applet.database} as a read-only review (workflow 8).',
+          phase: 2,
+        },
+      ],
+      tests: [],
+      manual: [],
+      perf: new Map(),
+    });
+    const markdown = renderMarkdown(named);
+    expect(markdown).toContain(
+      `| DEPLOY-16 | Migration SQL opens in ${appletName('database')} as a read-only review |`,
+    );
+    expect(markdown).not.toContain('{applet.');
+  });
+
+  it('lists a later phase’s uncovered requirement as planned, not missing', () => {
+    const later = buildMatrix({
+      requirements: extractAppletRequirements(fixture('applet.md'), 'sites'),
+      tests: [
+        {
+          file: 'e2e/specs/sites-branch.spec.ts',
+          line: 1,
+          title: 't',
+          ids: ['SITES-1', 'SITES-2', 'SITES-8'],
+          requires: [],
+          fails: null,
+          fixme: false,
+          os: null,
+        },
+      ],
+      manual: [],
+      perf: new Map(),
+    });
+    expect(later.uncovered).toEqual(['SITES-3']);
+    expect(later.planned).toEqual(['SITES-9', 'SITES-10']);
+    const markdown = renderMarkdown(later);
+    expect(markdown).toContain('| SITES-8 | Run branch | `sites-branch.spec.ts` (1) |');
+    expect(markdown).toContain('| SITES-9 | Remove a branch site | planned (Phase 2) |  |  |');
+    expect(markdown).toContain('| SITES-3 | Start, Stop and Restart a site | **missing** |');
+    expect(markdown).toContain('1 missing, 2 planned for a later phase.');
   });
 
   it('renders the table, the expected failures and the manual steps', () => {

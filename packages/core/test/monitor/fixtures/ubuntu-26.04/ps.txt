@@ -1,0 +1,6 @@
+php-fpm8.4      22.6  2.4 98112
+mysqld           9.8 11.2 459804
+nginx            1.1  0.3 12640
+node             0.9  2.0 81944
+systemd-journal  0.2  0.4 16088
+sshd-session     0.1  0.2  9132

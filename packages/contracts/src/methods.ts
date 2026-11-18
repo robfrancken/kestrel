@@ -1,7 +1,27 @@
 import { z } from 'zod';
 
+import {
+  KillModeSchema,
+  ProcessIdSchema,
+  SERVER_VARIABLES_MAX,
+  ServerLockListSchema,
+  ServerProcessListSchema,
+  ServerStatusSchema,
+  ServerVariableSchema,
+} from './activity';
+import { ACCOUNTS_METHODS } from './accounts';
 import { CODE_METHODS } from './applets/code/methods';
+import { SITES_METHODS } from './applets/sites/methods';
+import { REVIEW_METHODS } from './applets/review/methods';
+import { DEPLOY_METHODS } from './applets/deploy/methods';
+import { MONITOR_METHODS } from './applets/monitor/methods';
+import { CAPTURE_METHODS } from './capture';
+import { MCP_METHODS } from './mcp';
+import { AI_METHODS } from './ai';
+import { PLUGINS_METHODS } from './plugins';
+import { SYNC_METHODS } from './sync';
 import { method, NoParams, VoidResult, type ParamsOf, type ResultOf } from './catalog';
+import { CLOUD_TOOLS, CloudToolStatusSchema, KubeContextSchema, KubeTargetSchema } from './cloud';
 import {
   ConnectionConfigSchema,
   EnvironmentTagSchema,
@@ -18,28 +38,48 @@ import {
   TestResultSchema,
 } from './connections';
 import { DriverInfoSchema, EngineIdSchema, ObjectKindSchema } from './drivers';
+import { ConnectionFromEnvSchema, EnvPasswordSourceSchema } from './env-connection';
+import {
+  DiffIdSchema,
+  DiffOptionsSchema,
+  DiffSelectionSchema,
+  SchemaDiffSchema,
+  SchemaScopeSchema,
+} from './diff';
 import { RowChangeSchema } from './edits';
 import { LedgerEntrySchema } from './egress';
 import { SuiteErrorSchema } from './errors';
+import { ChartDataSchema, ChartExportSchema } from './charts';
+import { DiagramExportSchema } from './diagram';
+import { ExplainExportSchema, ExplainPlanSchema, ExplainSqlSchema } from './explain';
 import { FilterGroupSchema, SortSpecSchema } from './filters';
-import { HistoryEntrySchema, HistoryQuerySchema, SavedQueryFolderSchema, SavedQuerySchema } from './history';
+import {
+  ChartSpecSchema,
+  HistoryEntrySchema,
+  HistoryQuerySchema,
+  SavedQueryFolderSchema,
+  SavedQuerySchema,
+} from './history';
 import { SuiteNotificationSchema } from './notifications';
 import { CompletionSchemaSchema, ObjectRefSchema, SchemaInfoSchema, SchemaNodeSchema } from './objects';
 import {
   EnvironmentKeySchema,
-  ProjectFactsSchema,
+  ProjectDetectionSchema,
   ProjectLinkRefSchema,
   ProjectPatchSchema,
   ProjectSchema,
   ResolvedEnvironmentSchema,
 } from './projects';
+import { QueryParamsSchema } from './params';
 import { PromptResponseSchema } from './prompts';
 import { EffectiveSafetyPolicySchema } from './protection';
 import { ResultInfoSchema } from './results';
-import { ConfirmationRequiredSchema, StatementSummarySchema } from './safety';
+import { ConfirmationRequiredSchema, RunOriginSchema, StatementSummarySchema } from './safety';
 import { ServerDraftSchema, ServerSchema, ServerTestResultSchema } from './servers';
 import { SessionKeySchema, SessionStateSchema } from './sessions';
 import { SettingKeySchema, SettingsSchema } from './settings';
+import { SNAPSHOTS_METHODS } from './snapshots';
+import { SnippetFileEntryListSchema, SnippetFileReadSchema } from './snippets';
 import {
   SQL_FILE_FORGET_KEEP_MAX,
   SQL_FILE_STAT_MAX,
@@ -50,8 +90,19 @@ import {
   SqlFileStatSchema,
   SqlFileWriteResultSchema,
 } from './sql-files';
-import { DataTypeSpecSchema, StructureOperationSchema, TableStructureSchema } from './structure';
+import {
+  DataTypeSpecSchema,
+  SchemaTablesSchema,
+  StructureOperationSchema,
+  TableStructureSchema,
+} from './structure';
 import { TIMELINE_PAGE_MAX, TimelineFilterSchema, TimelinePageSchema } from './timeline';
+import {
+  DbPrincipalListSchema,
+  PrincipalRefSchema,
+  PrivilegeGrantListSchema,
+  SecurityOperationsSchema,
+} from './users';
 import {
   CustomThemeIdSchema,
   ResolvedThemeSchema,
@@ -82,6 +133,13 @@ import { DraftSchema, WorkspaceStateSchema } from './workspace';
 // database 1.x work packages 10.x, and the suite principles and shell work packages 11.x (F1 = 11.1 … F4 = 11.4).
 
 const byId = z.object({ id: z.string() });
+/** A draft to save or test; B7 (2.72.0): its password from a site's `.env` instead, never both. */
+const withEnvPassword = z
+  .object({ draft: ConnectionDraftSchema, passwordFrom: EnvPasswordSourceSchema.optional() })
+  .refine(
+    ({ draft, passwordFrom }) => passwordFrom === undefined || draft.secrets?.dbPassword === undefined,
+    'A password from .env, or one typed: never both',
+  );
 const connection = { connectionId: z.string() };
 const project = { projectId: z.string() };
 const nullableDatabase = { database: z.string().nullable() };
@@ -109,6 +167,29 @@ export const AppInfoSchema = z.object({
   secretStorage: z.object({ available: z.boolean(), backend: z.string(), weak: z.boolean() }),
 });
 
+// The pickers' parameters follow the cloud fields' rules (WP 5.19 plan §3.1.4): the core passes them to kubectl.
+const noControl = (text: string): boolean => !/\p{Cc}/u.test(text);
+/** An absolute path (POSIX, a Windows drive or a UNC share), or null for the default kubeconfig. */
+const kubeconfig = z
+  .string()
+  .min(1)
+  .max(4096)
+  .refine(noControl, 'A kubeconfig path has no control character')
+  .refine((path) => /^(\/|[A-Za-z]:[\\/]|\\\\)/.test(path), 'A kubeconfig path is absolute')
+  .nullable();
+/** A context name: no control character and no leading `-`, so it can't read as an option. */
+const kubeContext = z
+  .string()
+  .min(1)
+  .max(253)
+  .refine(
+    (name) => noControl(name) && !name.startsWith('-'),
+    'A context name has no control character or leading -',
+  )
+  .nullable();
+/** A DNS-1123 label. */
+const kubeNamespace = z.string().regex(/^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/);
+
 export const CORE_METHODS = {
   // §5.1 app
   'app.info': method(NoParams, AppInfoSchema, '1.7'),
@@ -129,13 +210,20 @@ export const CORE_METHODS = {
     '1.7',
   ),
   'connections.get': method(byId, ConnectionConfigSchema, '1.7'),
-  'connections.save': method(z.object({ draft: ConnectionDraftSchema }), ConnectionConfigSchema, '1.7'),
+  // B7 (2.72.0): `passwordFrom` takes the password from the site's `.env` the form was filled from, in the core, never
+  // with one in `draft.secrets` too. INVALID_INPUT `envChanged` when `.env` no longer holds it.
+  'connections.save': method(withEnvPassword, ConnectionConfigSchema, '1.7'),
   'connections.delete': method(byId, VoidResult, '1.7'),
   'connections.duplicate': method(byId, ConnectionConfigSchema, '1.7'),
   'connections.move': method(connectionMoves, VoidResult, '1.7'),
   'connections.parseUrl': method(
     z.object({ url: z.string() }),
-    z.object({ draft: ConnectionDraftSchema.partial(), warnings: z.array(z.string()) }),
+    // Neither a cloud tunnel, cloud sign-in nor a saved Server is ever set from a URL (WP 4.1, E16; 2.55.0): the
+    // schema drops them.
+    z.object({
+      draft: ConnectionDraftSchema.omit({ tunnel: true, auth: true, sshServerId: true }).partial(),
+      warnings: z.array(z.string()),
+    }),
     '1.7',
   ),
   'connections.exportFile': method(
@@ -151,7 +239,42 @@ export const CORE_METHODS = {
     }),
     '1.7',
   ),
-  'connections.test': method(z.object({ draft: ConnectionDraftSchema }), TestResultSchema, '1.6'),
+  'connections.test': method(withEnvPassword, TestResultSchema, '1.6'),
+  // B7 (2.72.0; WP 13.23): the connection form filled from a site's `.env`, read in the core; nothing is saved.
+  // INVALID_INPUT with an ENV_CONNECTION_REASONS reason when it can't be.
+  'connections.fromEnv': method(
+    z.strictObject({ siteId: z.string().min(1).max(64) }),
+    ConnectionFromEnvSchema,
+    '13.23',
+  ),
+  // WP 5.19 (2.45.0, 02 §5.av): the connection form's cloud pickers, from the user's own cloud tools. `kubeconfig` is a
+  // path the user chose (granted for 'key'), or null for the default.
+  'connections.cloud.tools': method(
+    NoParams,
+    // One per cloud tool (2.75.0: CLOUD_TOOLS.length, the Cloud SQL Auth Proxy among them).
+    z.object({ tools: z.array(CloudToolStatusSchema).max(CLOUD_TOOLS.length) }),
+    '5.19',
+  ),
+  'connections.cloud.awsProfiles': method(
+    NoParams,
+    z.object({ profiles: z.array(z.string().max(128)).max(500) }),
+    '5.19',
+  ),
+  'connections.cloud.kubeContexts': method(
+    z.object({ kubeconfig }),
+    z.object({ contexts: z.array(KubeContextSchema).max(500) }),
+    '5.19',
+  ),
+  'connections.cloud.kubeNamespaces': method(
+    z.object({ kubeconfig, context: kubeContext }),
+    z.object({ namespaces: z.array(z.string().max(63)).max(1000), listable: z.boolean() }),
+    '5.19',
+  ),
+  'connections.cloud.kubeTargets': method(
+    z.object({ kubeconfig, context: kubeContext, namespace: kubeNamespace }),
+    z.object({ targets: z.array(KubeTargetSchema).max(1000) }),
+    '5.19',
+  ),
   'connections.open': method(byId, ConnectionInfoSchema, '1.6'),
   'connections.close': method(byId, VoidResult, '1.6'),
   'connections.state': method(
@@ -224,6 +347,15 @@ export const CORE_METHODS = {
     '1.6',
   ),
   'schema.table': method(z.object({ ref: ObjectRefSchema }), TableStructureSchema, '1.6'),
+  // WP 5.8 (ER diagrams): every table (kind `table`; no views or partitions) of one scope, each as schema.table
+  // describes it, in schema.objects order. The core reads them with Introspector.tables where the driver has it, else
+  // one by one, and caches each table as schema.table does. `truncated` when the scope has more than
+  // SCHEMA_TABLES_MAX tables, or the answer would pass SCHEMA_TABLES_MAX_BYTES (capSchemaTables).
+  'schema.tables': method(
+    z.object({ ...connection, ...nullableDatabase, schema: z.string().nullable() }),
+    SchemaTablesSchema,
+    '5.8',
+  ),
   'schema.ddl': method(z.object({ ref: ObjectRefSchema }), z.object({ sql: z.string() }), '1.6'),
   'schema.search': method(
     z.object({
@@ -293,6 +425,13 @@ export const CORE_METHODS = {
       database: z.string().nullable().optional(),
       sql: z.string(),
       sqlOffset: z.number().int().nonnegative(),
+      // WP 5.17 (2.42.0): `ai` when the text runs AI-written SQL the user accepted; the gate, the console and history
+      // get it. Default `editor`.
+      origin: RunOriginSchema.optional(),
+      // WP 4.1 for WP 5.13 (params.ts): values by key. The core refuses any until 5.13. A key the text uses without a
+      // value is INVALID_INPUT `missingParameter`; a `large` value or a cut `binary` is `unbindableValue` (both with
+      // `data.key`).
+      params: QueryParamsSchema.optional(),
       options: z
         .object({
           stopOnError: z.boolean().optional(),
@@ -464,6 +603,7 @@ export const CORE_METHODS = {
     z.object({ queries: z.array(SavedQuerySchema), folders: z.array(SavedQueryFolderSchema) }),
     '1.7',
   ),
+  // WP 5.15: a save without `meta` keeps the stored one (a save of the SQL keeps its chart); `meta: {}` clears it.
   'savedQueries.save': method(
     z.object({
       query: SavedQuerySchema.omit({ id: true, createdAt: true, updatedAt: true }).extend({
@@ -558,7 +698,7 @@ export const CORE_METHODS = {
   // Suite integration design §4.1 projects
   'projects.list': method(NoParams, z.array(ProjectSchema), '7.2'),
   'projects.get': method(z.object(project), ProjectSchema, '7.2'),
-  'projects.detect': method(z.object({ rootPath: z.string() }), ProjectFactsSchema, '7.2'),
+  'projects.detect': method(z.object({ rootPath: z.string() }), ProjectDetectionSchema, '7.2'),
   'projects.create': method(
     z.object({ rootPath: z.string(), name: z.string().min(1).optional() }),
     ProjectSchema,
@@ -691,8 +831,166 @@ export const CORE_METHODS = {
     '10.4',
   ),
 
+  // WP 4.1 for WP 5.9: Visual EXPLAIN. Plan only unless `analyze: true` (query lens amendment 3), which runs the
+  // statement through the gate like the editor; nothing remembers it. More than one statement rejects with
+  // INVALID_INPUT and `data.reason: 'oneStatement'`.
+  'explain.plan': method(
+    z.object({
+      ...connection,
+      sessionKey: SessionKeySchema,
+      database: z.string().nullable().optional(),
+      sql: ExplainSqlSchema,
+      analyze: z.boolean().optional(),
+      // WP 5.17 (2.42.0): as query.run's. ANALYZE of AI text is a run of AI text.
+      origin: RunOriginSchema.optional(),
+      ...confirmationToken,
+    }),
+    z.union([z.object({ status: z.literal('done'), plan: ExplainPlanSchema }), ConfirmationRequiredSchema]),
+    '5.9',
+  ),
+  // WP 5.9: writes a plan, or its flame graph, to a file the user chose in main's save dialog (INVALID_INPUT
+  // `notChosen` otherwise), atomically. The core never logs `data`.
+  'explain.export': method(ExplainExportSchema, VoidResult, '5.9'),
+  // WP 5.8: writes an ER diagram as SVG, PNG or Mermaid text to a file the user chose in main's save dialog
+  // (INVALID_INPUT `notChosen` otherwise), atomically. The core never logs `data`.
+  'diagram.export': method(DiagramExportSchema, VoidResult, '5.8'),
+  // WP 5.15: the points a chart of a complete result (or its sorted or filtered view) draws, reduced in the core to at
+  // most CHART_POINTS_MAX. A chart the result can't draw is INVALID_INPUT, `data.reason` `incomplete`, `noSeries`,
+  // `unknownColumn`, `notChartable`, `notNumeric`, `mixedAggregates` or `pieShape` (with `data.column` where one is
+  // meant). Rows never cross to the renderer.
+  'chart.data': method(z.object({ resultId: z.string(), chart: ChartSpecSchema }), ChartDataSchema, '5.15'),
+  // WP 5.15: writes a chart as SVG or PNG to a file the user chose in main's save dialog (INVALID_INPUT `notChosen`
+  // otherwise), atomically. The core never logs `data`.
+  'chart.export': method(ChartExportSchema, VoidResult, '5.15'),
+  // WP 4.1 for WP 5.10: the plan of the statement another session runs. The core takes its text from the process
+  // list, splits it with sql-tools, refuses unless it is exactly one whole statement (INVALID_INPUT, `oneStatement`;
+  // a truncated query text is refused the same way), and plans it with the driver's explainPlan. Never ANALYZE.
+  // A session running nothing is INVALID_INPUT `nothingRunning`; one that has ended is NOT_FOUND `processGone`.
+  'explain.running': method(
+    z.object({ ...connection, processId: ProcessIdSchema }),
+    z.object({ plan: ExplainPlanSchema }),
+    '5.10',
+  ),
+  // WP 4.1 for WP 5.10: server activity (activity.ts). Lists are capped; `truncated` says the server had more.
+  'activity.list': method(
+    z.object({ ...connection, includeIdle: z.boolean().optional() }),
+    ServerProcessListSchema,
+    '5.10',
+  ),
+  'activity.locks': method(z.object(connection), ServerLockListSchema, '5.10'),
+  // The core gates the driver's kill statement (Dialect.kill) under the `admin` safety origin; the confirmation names
+  // the target session (`process`). It refuses an id it hasn't listed for the connection (INVALID_INPUT `notListed`),
+  // one of the connection's own sessions (INVALID_INPUT `ownSession`), and a session that has ended or whose id now
+  // belongs to another one (NOT_FOUND `processGone`). Cancelling a query is a write; ending a session is destructive
+  // (reason `dataLoss`).
+  'activity.kill': method(
+    z.object({ ...connection, processId: ProcessIdSchema, mode: KillModeSchema, ...confirmationToken }),
+    z.union([z.object({ status: z.literal('done') }), ConfirmationRequiredSchema]),
+    '5.10',
+  ),
+  'activity.status': method(z.object(connection), ServerStatusSchema, '5.10'),
+  'activity.variables': method(
+    z.object({ ...connection, kind: z.enum(['variables', 'status']) }),
+    z.array(ServerVariableSchema).max(SERVER_VARIABLES_MAX),
+    '5.10',
+  ),
+  // WP 4.1 for WP 5.11: users and privileges (users.ts). Previews and history show `display` text, with passwords
+  // masked. Apply runs under the `admin` safety origin. WP 5.11 (plan §2.3–§2.7): a `database` or `schema` object
+  // scopes users.privileges to that container, the grants on it and on everything in it (on MySQL and MariaDB a
+  // database also brings the global and wildcard-pattern grants that apply there); any other object, that object.
+  // Each previewed statement names the index of its operation. The core classifies each operation itself (drops,
+  // revokes, renames, new passwords and narrowing changes are destructive) and refuses, as INVALID_INPUT with
+  // `data.reason`: `ownAccount` (it would lock the connection's own account out), `oneDatabase` (object and schema
+  // grants in more than one Postgres database), `tooManyStatements`, `inProgress`. QUERY_ERROR carries `missingPrivilege`
+  // (with `privilege`) or `hasDependents`.
+  'users.list': method(z.object(connection), DbPrincipalListSchema, '5.11'),
+  'users.privileges': method(
+    z.object({ ...connection, principal: PrincipalRefSchema.optional(), object: ObjectRefSchema.optional() }),
+    PrivilegeGrantListSchema,
+    '5.11',
+  ),
+  'users.preview': method(
+    z.object({ ...connection, operations: SecurityOperationsSchema }),
+    z.object({
+      statements: z.array(z.object({ display: z.string(), operation: z.number().int().nonnegative() })),
+      warnings: z.array(z.string()),
+      transactional: z.boolean(),
+    }),
+    '5.11',
+  ),
+  'users.apply': method(
+    z.object({ ...connection, operations: SecurityOperationsSchema, ...confirmationToken }),
+    z.union([
+      z.object({ status: z.literal('done'), executed: z.number().int().nonnegative() }),
+      ConfirmationRequiredSchema,
+    ]),
+    '5.11',
+  ),
+  // WP 4.1 for WP 5.12: schema diff (diff.ts). Apply runs under the `structure` safety origin.
+  'diff.compare': method(
+    z.object({ source: SchemaScopeSchema, target: SchemaScopeSchema, options: DiffOptionsSchema }),
+    SchemaDiffSchema,
+    '5.12',
+  ),
+  'diff.script': method(
+    z.object({
+      diffId: DiffIdSchema,
+      selection: DiffSelectionSchema,
+      format: z.enum(['sql', 'laravel']).optional(),
+    }),
+    z.object({
+      text: z.string(),
+      statements: z.array(z.string()),
+      warnings: z.array(z.string()),
+      destructiveItemIds: z.array(z.string()),
+      transactional: z.boolean(),
+    }),
+    '5.12',
+  ),
+  'diff.apply': method(
+    z.object({ diffId: DiffIdSchema, selection: DiffSelectionSchema, ...confirmationToken }),
+    z.union([
+      z.object({ status: z.literal('done'), executed: z.number().int().nonnegative() }),
+      ConfirmationRequiredSchema,
+    ]),
+    '5.12',
+  ),
+
+  // WP 5.13: snippet files (snippets.ts). The core reads and writes only a path chosen in main's open or save
+  // dialog with `grant` (INVALID_INPUT `notChosen`). readFile skips and counts the entries that don't fit, and
+  // refuses text that isn't a snippet file (`invalidFile`, with `line` when known) or a file over
+  // SNIPPET_FILE_MAX_BYTES (`tooLarge`). writeFile writes atomically, without ids or connections. The library
+  // itself is the setting `snippets.library`.
+  'snippets.readFile': method(z.object({ path: z.string().min(1) }), SnippetFileReadSchema, '5.13'),
+  'snippets.writeFile': method(
+    z.object({ path: z.string().min(1), snippets: SnippetFileEntryListSchema }),
+    VoidResult,
+    '5.13',
+  ),
+
   // Run-code design §5 and §10.
   ...CODE_METHODS,
+  // Local sites design §4.2 and §9.2.
+  ...SITES_METHODS,
+  // Review design §3.6: the shared accounts.* namespace, then the review applet's.
+  ...ACCOUNTS_METHODS,
+  ...REVIEW_METHODS,
+  // Deploy applet design §3.8.
+  ...DEPLOY_METHODS,
+  // Monitor applet design §4.13 (WP 16.1).
+  ...MONITOR_METHODS,
+  // Capture and snapshot design §8.2 and §16.2: the shared capture.* and snapshots.* namespaces.
+  ...CAPTURE_METHODS,
+  ...SNAPSHOTS_METHODS,
+  // WP 5.18 (2.39.0): the suite MCP server's switch, access, snippets and activity. The bridge's own methods are
+  // MCP_BRIDGE_METHODS, which no window can call.
+  ...MCP_METHODS,
+  // WPs 5.16 and 5.17 (2.42.0): AI providers, each connection's opt-in, the context and completions.
+  ...AI_METHODS,
+  // WP 5.20 (2.47.0): settings and connection sync, its target, passphrase and review list.
+  ...SYNC_METHODS,
+  // WP 5.2 (2.48.0): the plugin manager.
+  ...PLUGINS_METHODS,
 } as const;
 
 export type CoreMethodName = keyof typeof CORE_METHODS;

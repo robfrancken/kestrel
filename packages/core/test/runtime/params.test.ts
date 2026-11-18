@@ -79,6 +79,12 @@ describe('buildConnectParams', () => {
   it('sets readOnly when asked', async () => {
     expect((await buildConnectParams(connectionConfig(), { ...base, readOnly: true })).readOnly).toBe(true);
   });
+
+  it('hands on the egress gate’s fetch when given one (WP 5.7), and none otherwise', async () => {
+    const fetch = (): Promise<Response> => Promise.resolve(new Response(null, { status: 204 }));
+    expect((await buildConnectParams(connectionConfig(), { ...base, fetch })).fetch).toBe(fetch);
+    expect(await buildConnectParams(connectionConfig(), base)).not.toHaveProperty('fetch');
+  });
 });
 
 describe('effectiveLevel', () => {

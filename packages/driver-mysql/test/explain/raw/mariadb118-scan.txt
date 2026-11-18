@@ -1,0 +1,19 @@
+{
+  "query_block": {
+    "select_id": 1,
+    "cost": 16.3871,
+    "nested_loop": [
+      {
+        "table": {
+          "table_name": "suite_big",
+          "access_type": "ALL",
+          "loops": 1,
+          "rows": 100000,
+          "cost": 16.3871,
+          "filtered": 100,
+          "attached_condition": "suite_big.payload = 'row 5'"
+        }
+      }
+    ]
+  }
+}

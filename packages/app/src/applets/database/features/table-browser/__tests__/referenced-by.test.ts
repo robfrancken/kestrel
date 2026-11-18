@@ -90,7 +90,7 @@ describe('Referenced by in the grid menu', () => {
     expect(items).toHaveLength(1);
     expect(item(items, 'referencedBy.blocked')).toMatchObject({
       disabled: true,
-      label: 'New rows aren’t referenced yet: commit them first',
+      label: 'New rows aren’t referenced yet: save them first',
     });
   });
 

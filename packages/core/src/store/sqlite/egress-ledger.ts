@@ -1,4 +1,4 @@
-import type { EgressSource } from '@suite/contracts';
+import { EgressSourceSchema, type EgressSource } from '@suite/contracts';
 import type { LedgerRow } from '@suite/egress';
 
 import type { AppStore } from '../types';
@@ -30,21 +30,10 @@ function sourceColumns(source: EgressSource): [string, string] {
   }
 }
 
+/** The source the two columns hold, or null for a kind this version doesn't know. */
 function sourceOf(kind: string, id: string): EgressSource | null {
-  switch (kind) {
-    case 'download':
-      return { kind, jobId: id };
-    case 'update':
-      return { kind };
-    case 'connection':
-    case 'server':
-    case 'account':
-    case 'provider':
-    case 'tunnel':
-      return { kind, id };
-    default:
-      return null;
-  }
+  const source = kind === 'download' ? { kind, jobId: id } : kind === 'update' ? { kind } : { kind, id };
+  return EgressSourceSchema.safeParse(source).data ?? null;
 }
 
 /** Suite principles §3.4: the Network ledger. A row of a source kind this version doesn't know is left out. */

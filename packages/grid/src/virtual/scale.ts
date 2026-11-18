@@ -50,6 +50,14 @@ export function scrollTopFor(g: ScrollGeometry, offset: number): number {
   return virtual > 0 ? clamp(Math.round((clamp(offset, virtual) * real) / virtual), real) : 0;
 }
 
+/**
+ * What moves the rows from their full-size place into the canvas at `scrollTop`, showing `offset` at the top. A row
+ * at `p` then shows at `p + shift - scrollTop` = `p - round(offset)`: on a whole pixel, at most half a pixel from its
+ * place. With a device scale the scroll position moves in fractions of a pixel (half pixels at 2x), so rounding
+ * `scrollTop - offset` instead would add that fraction to the error: past the bottom at the end.
+ */
+export const rowShift = (scrollTop: number, offset: number): number => scrollTop - Math.round(offset);
+
 /** The first row below the sticky header at `scrollTop`. */
 export function firstVisibleRow(g: ScrollGeometry, scrollTop: number): number {
   return clamp(Math.floor(virtualOffset(g, scrollTop) / g.rowHeight), g.rowCount - 1);

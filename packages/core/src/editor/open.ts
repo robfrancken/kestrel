@@ -1,15 +1,15 @@
-import { spawn as nodeSpawn } from 'node:child_process';
-import { statSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
 import { suiteError } from '@suite/contracts';
 
+import { inMagicFolder, looseName, pathOf, remoteLocation } from '../files/paths';
 import type { ApproveProgram } from '../programs/approve';
 import type { AppStore } from '../store/types';
+import { spawn as nodeSpawn } from '../util/host';
 import { resolveInside } from '../util/inside-root';
-import { hasSeparator, isAbsoluteProgram } from '../util/which';
+import { hasSeparator, isAbsoluteProgram, realFileSystem } from '../util/which';
 import { editorArgv, editorNotSet, posixProgram, windowsLaunch, type Launch } from './argv';
 
 // app.openInEditor (suite principles §5.3, shell.openInEditor's core side): opens a file in the user's editor command.
@@ -50,13 +50,7 @@ export interface EditorDeps {
   exists?: (file: string) => boolean;
 }
 
-const isFile = (file: string): boolean => {
-  try {
-    return statSync(file).isFile();
-  } catch {
-    return false;
-  }
-};
+const isFile = realFileSystem.isFile;
 
 const outside = () => suiteError('INVALID_INPUT', 'The path leaves the Project folder');
 
@@ -65,16 +59,42 @@ const outside = () => suiteError('INVALID_INPUT', 'The path leaves the Project f
  * long paths (`\\?\`, `\\.\`) and NT object paths (`\??\`), with either slash, on every platform.
  */
 const NETWORK = /^[\\/]{2}|^[\\/]\?\?[\\/]/;
-/** macOS's automounted network folders (auto_master's `/net` and `/Network`, and their place on the Data volume). */
-const AUTOMOUNTED = /^(?:\/system\/volumes\/data)?\/(?:net|network)(?:\/|$)/i;
+
+/** macOS's network folders, as folder names: all of /net and /Network, also on the data volume. */
+const DARWIN_NETWORK_FOLDERS = ['net', 'network'];
+const DATA_VOLUME = ['system', 'volumes', 'data'];
 
 /**
- * Not files/paths.ts `remoteLocation` (#115's review): that judges a path as one platform's `path.resolve` leaves it,
- * so it reads the UNC, `\\?\` and `\??\` forms as local on macOS and Linux, a drive's `\\?\C:\` and `\??\` as local on
- * Windows, and knows neither /System/Volumes/Data/net nor all of /Network. This refuses all of them on every platform.
+ * Whether a resolved macOS path is /net or /Network or inside one, in any spelling APFS folds to them (`looseName`).
+ * Wider than `remoteLocation`, which knows only the automounter's /net/<host> and /Network/Servers/<host>: directory
+ * services can mount more of /Network (/Network/Library, /Network/Users, /Network/Applications) over NFS.
  */
-const isNetworkPath = (file: string, platform: NodeJS.Platform): boolean =>
-  NETWORK.test(file) || (platform === 'darwin' && AUTOMOUNTED.test(path.posix.normalize(file)));
+function inDarwinNetworkFolder(resolved: string): boolean {
+  const names = resolved.split('/').slice(1).map(looseName);
+  const start = DATA_VOLUME.every((name, index) => names[index] === name) ? DATA_VOLUME.length : 0;
+  return DARWIN_NETWORK_FOLDERS.includes(names[start] ?? '');
+}
+
+/**
+ * The NETWORK forms on every platform, and on this one an absolute path the grants refuse too (ROB-138): one in the
+ * automounter's folders, in any spelling APFS folds to them (files/paths.ts `remoteLocation`), or in /proc or /.vol
+ * (`inMagicFolder`), and on macOS anything in /net or /Network (`inDarwinNetworkFolder`). NETWORK stays on its own
+ * (#115's review): `remoteLocation` judges a path as one platform's `path.resolve` leaves it, so it reads the UNC,
+ * `\\?\` and `\??\` forms as local on macOS and Linux, and a drive's `\\?\C:\` and `\??\` as local on Windows. A
+ * relative path is left alone: it only ever joins a Project's folder, and resolving it against the core's working
+ * folder could make `net/…` read as `/net/…`.
+ */
+function isNetworkPath(file: string, platform: NodeJS.Platform): boolean {
+  if (NETWORK.test(file)) return true;
+  const paths = pathOf(platform);
+  if (!paths.isAbsolute(file)) return false;
+  const resolved = paths.resolve(file);
+  return (
+    remoteLocation(resolved, platform) !== null ||
+    inMagicFolder(resolved, platform) ||
+    (platform === 'darwin' && inDarwinNetworkFolder(resolved))
+  );
+}
 
 /** `file` (absolute); INVALID_INPUT when it lies outside `root` by its path alone. */
 function within(root: string, file: string): string {

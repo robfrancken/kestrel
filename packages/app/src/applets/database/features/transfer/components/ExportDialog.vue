@@ -4,6 +4,7 @@ import {
   CommonAlert,
   CommonAlertDescription,
   CommonButton,
+  CommonChip,
   CommonDialog,
   CommonDialogContent,
   CommonDialogDescription,
@@ -11,10 +12,9 @@ import {
   CommonDialogHeader,
   CommonDialogTitle,
   CommonLabel,
-  CommonNativeSelect,
-  CommonNativeSelectOption,
 } from '@suite/ui-kit';
-import { computed, shallowRef, watch } from 'vue';
+import { Braces, Database, Download, List, Sheet } from '@lucide/vue';
+import { computed, nextTick, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
@@ -59,6 +59,24 @@ watch(
 );
 
 const several = computed(() => source.value?.kind === 'tables');
+/** Each format's pick (UI-27, board NebExport): an icon over its name, in a radio group the arrows move through. */
+const FORMAT_ICONS = { csv: Sheet, tsv: Sheet, json: Braces, ndjson: List, sql: Database } as const;
+function onFormatKey(event: KeyboardEvent, index: number): void {
+  const step =
+    event.key === 'ArrowRight' || event.key === 'ArrowDown'
+      ? 1
+      : event.key === 'ArrowLeft' || event.key === 'ArrowUp'
+        ? -1
+        : 0;
+  if (step === 0) return;
+  event.preventDefault();
+  const next = FORMATS[(index + step + FORMATS.length) % FORMATS.length];
+  if (next === undefined) return;
+  formatChoice.value = next;
+  void nextTick(() =>
+    document.querySelector<HTMLElement>(`[data-testid="transfer.export.format.${next}"]`)?.focus(),
+  );
+}
 const summary = computed(() => (source.value ? describeSource(source.value, t) : []));
 const filters = computed(() => [
   { name: format.value.toUpperCase(), extensions: [EXTENSIONS[format.value]] },
@@ -80,7 +98,14 @@ const formatChoice = computed({
   set: (next: string) => setFormat(FORMATS.find((f) => f === next) ?? 'csv'),
 });
 
-const canStart = computed(() => source.value !== null && path.value.trim() !== '' && !busy.value);
+// UI clarity: why Export is disabled, or null when it isn't (the dialog only shows with a source).
+const startBlocked = computed(() => {
+  if (path.value.trim() === '')
+    return t(several.value ? 'transfer.export.noDirectory' : 'transfer.export.noFile');
+  if (busy.value) return t('transfer.blocked.starting');
+  return null;
+});
+const canStart = computed(() => source.value !== null && startBlocked.value === null);
 
 async function start(): Promise<void> {
   const current = source.value;
@@ -109,26 +134,42 @@ async function start(): Promise<void> {
   <CommonDialog :open="source !== null" @update:open="(open: boolean) => !open && ui.close()">
     <CommonDialogContent v-if="source" class="sm:max-w-xl" data-testid="transfer.export.dialog">
       <CommonDialogHeader>
-        <CommonDialogTitle>{{ t('transfer.export.title') }}</CommonDialogTitle>
-        <CommonDialogDescription as="div" data-testid="transfer.export.source">
-          <p v-for="(line, i) in summary" :key="i" :class="i > 0 ? 'truncate font-mono text-xs' : ''">
-            {{ line }}
-          </p>
-        </CommonDialogDescription>
+        <div class="flex min-w-0 flex-col gap-1.5">
+          <CommonDialogTitle>{{ t('transfer.export.title') }}</CommonDialogTitle>
+          <CommonDialogDescription
+            as="div"
+            class="flex flex-wrap gap-1.5"
+            data-testid="transfer.export.source"
+          >
+            <CommonChip v-for="(line, i) in summary" :key="i" :mono="i > 0" class="max-w-full truncate">{{
+              line
+            }}</CommonChip>
+          </CommonDialogDescription>
+        </div>
       </CommonDialogHeader>
       <form class="grid gap-4" @submit.prevent="start">
-        <div class="grid gap-1">
-          <CommonLabel for="transfer-export-format">{{ t('transfer.export.format') }}</CommonLabel>
-          <CommonNativeSelect
-            id="transfer-export-format"
-            v-model="formatChoice"
-            class="w-full"
-            data-testid="transfer.export.format"
+        <div
+          role="radiogroup"
+          :aria-label="t('transfer.export.format')"
+          class="grid grid-cols-5 gap-2"
+          data-testid="transfer.export.format"
+        >
+          <CommonButton
+            v-for="(f, index) in FORMATS"
+            :key="f"
+            type="button"
+            role="radio"
+            variant="outline"
+            :aria-checked="formatChoice === f"
+            :tabindex="formatChoice === f ? 0 : -1"
+            class="bg-background h-auto flex-col gap-1.5 rounded-[12px] py-3 text-xs font-semibold aria-checked:bg-accent-soft aria-checked:ring-2 aria-checked:ring-accent-ring"
+            :data-testid="`transfer.export.format.${f}`"
+            @click="formatChoice = f"
+            @keydown="onFormatKey($event, index)"
           >
-            <CommonNativeSelectOption v-for="f in FORMATS" :key="f" :value="f">{{
-              t(`transfer.format.${f}`)
-            }}</CommonNativeSelectOption>
-          </CommonNativeSelect>
+            <component :is="FORMAT_ICONS[f]" class="text-text-2 size-4" aria-hidden="true" />
+            {{ t(`transfer.format.${f}`) }}
+          </CommonButton>
         </div>
         <DelimitedOptions
           v-if="format === 'csv' || format === 'tsv'"
@@ -168,9 +209,16 @@ async function start(): Promise<void> {
           <CommonAlertDescription>{{ t('transfer.export.committed') }}</CommonAlertDescription>
         </CommonAlert>
         <CommonDialogFooter>
+          <p
+            v-if="startBlocked"
+            class="text-muted-foreground self-center text-xs sm:mr-auto"
+            data-testid="transfer.export.disabledReason"
+          >
+            {{ startBlocked }}
+          </p>
           <CommonButton
             type="button"
-            variant="outline"
+            variant="secondary"
             data-testid="transfer.export.cancel"
             @click="ui.close()"
             >{{ t('transfer.cancel') }}</CommonButton
@@ -179,8 +227,9 @@ async function start(): Promise<void> {
             type="submit"
             variant="default"
             :disabled="!canStart"
+            :disabled-reason="startBlocked"
             data-testid="transfer.export.start"
-            >{{ t('transfer.export.start') }}</CommonButton
+            ><Download aria-hidden="true" />{{ t('transfer.export.start') }}</CommonButton
           >
         </CommonDialogFooter>
       </form>

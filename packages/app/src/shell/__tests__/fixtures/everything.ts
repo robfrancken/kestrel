@@ -1,5 +1,6 @@
 import { FileText, ListTree, PanelBottom, PanelRight } from '@lucide/vue';
 
+import { gate } from '#app/shell/gate';
 import { defineFeature, type CommandContext } from '#app/shell/types';
 
 // A test-only feature that registers one of every extension point (WP 0.4 acceptance criterion 1).
@@ -13,6 +14,8 @@ export const fixtureCatalog = {
     hello: 'Say hello',
     openNote: 'Open a note',
     onlyWithTab: 'Only with a tab',
+    blocked: 'Blocked by a reason',
+    useFirst: 'Press {command} first',
     tree: 'Fixture tree',
     detail: 'Fixture detail',
     log: 'Fixture log',
@@ -55,6 +58,16 @@ export const fixtureFeature = defineFeature({
         calls.push({ command: 'fixture.onlyWithTab', source: ctx.source });
       },
     },
+    {
+      // A reason that names another command by its title (gate's params).
+      id: 'fixture.blocked',
+      title: 'fixture.blocked',
+      category: 'fixture.category',
+      ...gate([() => false, 'fixture.useFirst', { command: 'fixture.hello' }]),
+      run: (_args, ctx) => {
+        calls.push({ command: 'fixture.blocked', source: ctx.source });
+      },
+    },
   ],
   menus: [{ menu: 'app.view', command: 'fixture.hello', group: '9-fixture' }],
   panels: [
@@ -84,7 +97,7 @@ export const fixtureFeature = defineFeature({
     { id: 'fixture.status', align: 'right', order: 1, component: () => import('./FixtureStatus.vue') },
   ],
   settingsSections: [
-    { id: 'fixture.settings', title: 'fixture.settings', order: 1, keys: ['grid.nullText'] },
+    { id: 'fixture.settings', title: 'fixture.settings', order: 1, group: 'you', keys: ['grid.nullText'] },
   ],
   setup(ctx) {
     ctx.services.register('executionConfirm', {

@@ -17,7 +17,7 @@ export const graphite = ladderTheme({
     'line-faint': '#ffffff0b',
     text: '#ededee',
     'text-2': '#a3a3a8',
-    'text-3': '#8b8b91',
+    'text-3': '#8f8f95',
     accent: '#f4f4f5',
     'accent-soft': '#ffffff14',
     'accent-ring': '#ffffff2e',
@@ -35,7 +35,7 @@ export const graphite = ladderTheme({
   grid: {
     'row-alt': '#ffffff05',
     'row-hover': '#1e1e21',
-    dirty: '#facc1538',
+    dirty: '#78350f59',
     inserted: '#4ade802e',
     deleted: '#f8717138',
   },

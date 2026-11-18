@@ -15,78 +15,67 @@
       "moveToGroup": "Move connection to group…",
       "newGroup": "New connection group…",
       "exportFile": "Export connections…",
-      "importFile": "Import connections…",
-      "openEnvironmentConnection": "Connect"
+      "importFile": "Import a {brand} connections file…",
+      "openEnvironmentConnection": "Connect",
+      "openConnection": "Open connection",
+      "fromEnv": "New connection from .env"
+    },
+    "whyNot": {
+      "noConnection": "No connection is open"
     },
     "welcome": {
-      "new": "New connection",
-      "newGroup": "New group",
-      "import": "Import",
+      "new": "Add a database",
+      "newGroup": "New connection group…",
       "export": "Export connections…",
-      "importExternal": "Import from other apps…",
-      "search": "Search connections by name, host or database",
-      "noMatches": "No connections match your search.",
-      "project": {
-        "title": "This project",
-        "link": "Link a connection…",
-        "empty": "No connections are linked to {environment} yet."
-      },
-      "title": "{applet.database}",
-      "summary": "{applet.database.descriptor} · {connections}",
-      "summaryGroups": "{applet.database.descriptor} · {connections} in {groups}",
-      "importFile": "Import a file…",
-      "more": "More actions",
-      "clearSearch": "Clear search",
-      "environments": "Filter by environment",
-      "allEnvironments": "All",
-      "aside": "This project, imports and shortcuts"
-    },
-    "recent": {
-      "title": "Jump back in",
-      "subtitle": "Recently opened",
-      "opened": "Opened {age}",
-      "open": "Open {name}",
-      "newQuery": "New query on {name}",
-      "browse": "Browse tables in {name}"
+      "exportNone": "No connections to export",
+      "importExternal": "Bring in from other apps…",
+      "search": "Find a database",
+      "noMatches": "No databases match the search.",
+      "clearFilters": "Clear the search",
+      "title": "Databases",
+      "summary": "No saved connections. | 1 saved connection. | {count} saved connections.",
+      "importFile": "Import a {brand} connections file…",
+      "more": "More ways to add databases",
+      "clearSearch": "Clear the connection search",
+      "summaryProject": "No databases in {project} yet. | 1 database in {project}. | {count} databases in {project}."
     },
     "tree": {
       "label": "Saved connections",
-      "expand": "Expand group",
-      "collapse": "Collapse group",
+      "expand": "Expand",
+      "collapse": "Collapse",
       "actions": "Actions for {name}",
       "connect": "Connect",
       "edit": "Edit…",
       "duplicate": "Duplicate",
       "moveTo": "Move to group",
+      "alreadyInGroup": "Already in this group",
       "export": "Export…",
       "delete": "Delete…",
       "newConnectionHere": "New connection in this group",
       "newSubgroup": "New group inside",
       "rename": "Rename…",
       "deleteGroup": "Delete group…",
-      "neverUsed": "Never",
+      "neverUsed": "Never opened",
       "deleteTitle": "Delete connection?",
       "deleteMessage": "Delete {name} ({environment})? Its saved passwords are deleted too.",
       "deleteConfirm": "Delete connection",
       "deleteFailed": "Couldn't delete the connection",
       "duplicateFailed": "Couldn't duplicate the connection",
       "moveFailed": "Couldn't move it; nothing changed",
-      "columns": {
-        "name": "Name",
-        "where": "Where",
-        "safety": "Safety",
-        "lastUsed": "Last used"
-      },
       "ungrouped": "Not in a group",
       "summary": "{connections}: {environments}",
-      "newConnectionIn": "New connection in {name}",
-      "ssh": "Through SSH",
-      "tlsRequired": "Requires TLS",
-      "tlsVerified": "TLS, certificate verified"
+      "newConnectionIn": "Add a database to {name}",
+      "ssh": "SSH",
+      "through": "through {host}",
+      "opened": "Opened {age}",
+      "separator": " · ",
+      "readOnly": "read-only"
     },
     "group": {
       "newTitle": "New group",
       "renameTitle": "Rename group",
+      "newConfirm": "Create group",
+      "renameConfirm": "Rename",
       "name": "Group name",
       "saveFailed": "Couldn't save the group",
       "deleteTitle": "Delete group?",
@@ -95,11 +84,15 @@
       "deleteFailed": "Couldn't delete the group",
       "moveTitle": "Move to group",
       "moveLabel": "Group name ({names})",
+      "moveConfirm": "Move",
       "notFound": "No group is named {name}"
     },
     "file": {
       "exportTitle": "Export connections",
+      "exportConfirm": "Export",
       "importTitle": "Import connections",
+      "importConfirm": "Import",
+      "importHint": "The file’s connections are added right away. Passwords never come with them.",
       "path": "File path",
       "exported": "Exported {count} connections",
       "exportedOne": "Exported 1 connection",
@@ -111,10 +104,24 @@
       "importFailed": "Couldn't import connections"
     },
     "form": {
-      "newTitle": "New connection",
+      "newTitle": "Add a database",
       "editTitle": "Edit connection",
-      "description": "Saved connections appear on Home and on the {applet.database} start page. Passwords are stored in your system's secret storage.",
+      "description": "Fill in what you have, or paste a connection URL into Host.",
       "engine": "Database engine",
+      "engineUnavailableLabel": "{name}: {reason}.",
+      "engineUnavailable": {
+        "protocol": "Speaks an unsupported protocol",
+        "platform": "Not built for this computer",
+        "integrity": "Failed its integrity check",
+        "handshake": "Didn't start",
+        "untrusted": "Not installed through {brand}",
+        "revoked": "Revoked"
+      },
+      "getMore": "Get more drivers…",
+      "preview": {
+        "label": "Preview:",
+        "redshift": "Not checked against a live Amazon Redshift cluster yet."
+      },
       "name": "Name",
       "group": "Group",
       "noGroup": "No group",
@@ -123,19 +130,45 @@
       "safeModeDefault": "Use environment default",
       "color": "Colour",
       "colorNone": "No colour (use the environment's)",
-      "advanced": "Advanced",
       "notSet": "Not set",
       "cancel": "Cancel",
       "save": "Save",
       "saved": "Saved {name}",
       "requiredMark": "*",
-      "importUrl": "Import from URL",
+      "importUrl": "Fill in from a URL",
       "importUrlApply": "Fill in",
-      "urlPlaceholder": "postgresql://user{'@'}host:5432/database",
+      "urlPlaceholder": "e.g. postgresql://user{'@'}host:5432/database",
+      "example": "e.g. {value}",
       "weakSecrets": "This computer has no keyring, so {brand} can't protect saved passwords well. New passwords are asked for every time unless you choose to store them.",
       "test": "Test",
       "testing": "Testing…",
-      "saveAndConnect": "Save and connect"
+      "blocked": {
+        "notLoaded": "The connection didn't load",
+        "invalid": "Fill in or correct {count} field first | Fill in or correct {count} fields first"
+      },
+      "saveAndConnect": "Save and open",
+      "back": "← Databases",
+      "backTo": "← {name}",
+      "more": "More actions",
+      "moreEngines": "+{count} more",
+      "moreFold": "More: port, TLS, safe mode, group, colour and startup",
+      "moreFoldFile": "More: options, safe mode, group, colour and startup",
+      "passwordNote": "The password is kept in your system's secret storage.",
+      "protection": {
+        "thisConnection": "This connection",
+        "off": "{subject} runs everything without asking.",
+        "confirmDestructive": "{subject} asks before deleting or dropping anything.",
+        "confirmWrites": "{subject} asks before changing data.",
+        "confirmAll": "{subject} asks before running anything.",
+        "readOnly": "{subject} is read-only until you allow writes."
+      },
+      "protectionShort": {
+        "off": "Runs freely",
+        "confirmDestructive": "Asks before deletes",
+        "confirmWrites": "Asks before changes",
+        "confirmAll": "Asks before everything",
+        "readOnly": "Read-only"
+      }
     },
     "field": {
       "host": "Host",
@@ -189,20 +222,30 @@
       "cleared": "Will be deleted when you save",
       "asked": "Asked when connecting",
       "clear": "Delete the saved value",
-      "undo": "Undo",
+      "undo": "Undo the change to this value",
       "policy": "When to ask",
-      "store": "Store",
-      "ask": "Ask every time"
+      "store": "Save it",
+      "ask": "Ask every time",
+      "askDeletes": "Ask every time (deletes the saved one)",
+      "askDeletesHelp": "Ask every time removes the saved value when you save this connection.",
+      "askConfirm": {
+        "title": "Delete the saved password? | Delete {count} saved passwords?",
+        "message": "This connection is set to ask every time, so saving deletes its saved password from your system's secret storage. You'll be asked for it when you connect. This can't be undone. | This connection is set to ask every time, so saving deletes its saved passwords from your system's secret storage. You'll be asked for them when you connect. This can't be undone.",
+        "confirm": "Save and delete the saved password | Save and delete {count} saved passwords"
+      }
     },
     "ssh": {
       "title": "SSH tunnel",
-      "enabled": "Connect through SSH",
+      "enabled": "Connect through an SSH server",
       "summary": "via {route}",
       "hop": "Hop {n}",
       "add": "Add hop",
+      "maxHops": "A connection can go through at most {max} hops",
       "up": "Move hop up",
       "down": "Move hop down",
       "remove": "Remove hop",
+      "firstHop": "This is already the first hop",
+      "lastHop": "This is already the last hop",
       "alias": "SSH config alias",
       "host": "Host",
       "port": "Port",
@@ -217,7 +260,12 @@
         "key": "Private key",
         "password": "Password",
         "keyboardInteractive": "Keyboard-interactive"
-      }
+      },
+      "help": "When the database only accepts connections from inside its network.",
+      "server": "SSH server",
+      "ownHops": "Enter the SSH details here",
+      "addServer": "Add a server…",
+      "missingServer": "A server that isn't on this computer"
     },
     "startup": {
       "title": "Startup",
@@ -255,8 +303,10 @@
       "argument": "Argument {n}",
       "removeArgument": "Remove argument {n}",
       "addArgument": "Add argument",
+      "maxArguments": "A command can take at most {max} arguments",
       "paste": "Paste a command line…",
       "pasteTitle": "Paste a command line",
+      "pasteConfirm": "Paste",
       "pasteLabel": "The first word becomes the command and the rest its arguments. Quotes group words; nothing is expanded.",
       "pasteError": {
         "unterminatedQuote": "A quote isn't closed, so nothing changed.",
@@ -279,16 +329,19 @@
       "variableValue": "Value of variable {n}",
       "removeVariable": "Remove variable {n}",
       "addVariable": "Add variable",
+      "maxVariables": "A command can take at most {max} variables",
       "provided": "Provided by the pre-connect command"
     },
     "test": {
-      "ok": "Connected: {version}",
+      "ok": "Connected · {version}",
       "failed": "The connection failed.",
       "steps": {
         "preConnect": "Pre-connect command",
         "sshHop": "SSH hop {n}",
+        "tunnel": "Cloud tunnel",
         "tcp": "TCP connection",
         "tls": "TLS",
+        "token": "Sign-in token",
         "auth": "Authentication",
         "startup": "Startup SQL",
         "ready": "Ready"
@@ -319,6 +372,8 @@
       "opening": "Starting…",
       "preConnecting": "Running the pre-connect command…",
       "sshConnecting": "Opening the SSH tunnel…",
+      "tunnelConnecting": "Starting the tunnel…",
+      "signingIn": "Signing in…",
       "connecting": "Connecting…",
       "ready": "Connected",
       "reconnecting": "Reconnecting…",
@@ -327,19 +382,21 @@
     "quick": {
       "title": "Quick connect",
       "label": "Connection URL or database file",
+      "connect": "Connect",
       "failed": "Couldn't quick connect",
       "noDriver": "No driver can open that file."
     },
     "knownHosts": {
       "title": "Known SSH hosts",
       "description": "Host keys {brand} trusts. Entries from ~/.ssh/known_hosts are read-only here.",
-      "empty": "No known hosts yet.",
+      "empty": "No known hosts yet. A host is added here the first time you connect to it over SSH and trust its key.",
+      "retry": "Retry",
       "port": "port {port}",
       "openssh": "~/.ssh/known_hosts",
       "suite": "{brand}",
       "added": "Added {date}",
       "readOnly": "Read-only",
-      "remove": "Remove {host}",
+      "remove": "Remove the saved key for {host}",
       "removeTitle": "Remove host key?",
       "removeMessage": "Remove the key for {host} (port {port})? The next connection asks you to check the key again.",
       "removeConfirm": "Remove key",
@@ -371,34 +428,14 @@
       "connect": "connect"
     },
     "home": {
-      "title": "Databases",
-      "empty": "No database connections yet.",
-      "new": "New connection",
-      "showAll": "Show all {count}",
-      "showFewer": "Show fewer",
-      "columns": {
-        "name": "Name",
-        "where": "Where",
-        "environment": "Environment",
-        "opened": "Opened"
-      },
-      "via": "{address} via {host}",
-      "open": "Open",
-      "connecting": "Connecting…"
+      "state": "No databases linked yet | 1 database | {count} databases",
+      "stat": "Database | Databases",
+      "via": "{address} via {host}"
     },
     "count": {
       "none": "No connections",
       "one": "1 connection",
       "many": "{count} connections"
-    },
-    "groupCount": {
-      "one": "1 group",
-      "many": "{count} groups"
-    },
-    "list": {
-      "all": "All connections",
-      "results": "Results",
-      "count": "{shown} of {total}"
     },
     "safety": {
       "off": "Off",
@@ -408,32 +445,224 @@
       "readOnly": "Read-only"
     },
     "import": {
-      "title": "Bring your connections",
-      "intro": "Found on this computer. Only read, never changed, and nothing leaves this computer.",
       "firstRunTitle": "Import from other apps",
       "firstRunIntro": "{brand} looked for connections saved by these apps on this computer. It only reads their files and never changes them, and nothing leaves this computer.",
       "action": "Import",
       "actionLabel": "Import from {name}",
-      "file": "Import a file…",
+      "file": "Import a {brand} connections file…",
       "notFound": "Not found",
       "chooseFile": "Import from {name}…"
     },
     "keys": {
-      "title": "Keyboard",
       "newConnection": "New connection",
-      "switchDatabase": "Switch database",
-      "openAnything": "Open anything",
       "commandPalette": "Command palette"
     },
     "firstRun": {
-      "title": "Connect your first database",
-      "body": "{applet.database} keeps your connections here, grouped the way you like. Pick an engine to start, paste a connection URL, or bring connections over from another app.",
-      "network": "Host, port and database",
-      "file": "A file on this computer",
-      "url": "Or paste a connection URL",
-      "urlPlaceholder": "postgres://user{'@'}host:5432/database",
-      "continue": "Continue",
-      "urlHint": "Opens the connection form filled in. The password is never saved from the URL unless you choose to."
+      "title": "No databases yet",
+      "add": "Add a database",
+      "found": "1 in {apps} | {count} in {apps}",
+      "bringIn": "Bring them in"
+    },
+    "handoff": {
+      "new": "a new connection's form, empty",
+      "open": "the connection",
+      "openDatabase": "the connection, on the {database} database",
+      "fromEnv": "a new connection's form, filled from the site's .env"
+    },
+    "cloud": {
+      "httpPort": "Through a tunnel, {engine} uses plain HTTP: enter the server's HTTP port ({port}).",
+      "tunnel": {
+        "title": "Cloud tunnel",
+        "kind": "Cloud tunnel",
+        "none": "None",
+        "kinds": {
+          "awsSsm": "AWS Systems Manager (SSM)",
+          "kubernetes": "Kubernetes port-forward"
+        },
+        "sshSet": "SSH is on. A connection can't use SSH and a cloud tunnel together: turn SSH off to choose a cloud tunnel.",
+        "cloudSet": "A cloud tunnel is chosen. A connection can't use SSH and a cloud tunnel together: choose None as the cloud tunnel to use SSH.",
+        "help": {
+          "none": "Direct",
+          "awsSsm": "No SSH needed",
+          "kubernetes": "Through kubectl to a service or pod"
+        }
+      },
+      "ssm": {
+        "target": "Instance or ECS task",
+        "targetPlaceholder": "e.g. i-0123456789abcdef0",
+        "remoteHost": "Database host from there",
+        "remotePort": "Port",
+        "remoteHelp": "Where the instance reaches the database. These follow Host and Port until you change them."
+      },
+      "aws": {
+        "profile": "AWS profile",
+        "profilePlaceholder": "default",
+        "region": "Region",
+        "regionPlaceholder": "The profile's region",
+        "useAccessKey": "Use an access key instead",
+        "accessKeyId": "Access key ID",
+        "secretAccessKey": "Secret access key"
+      },
+      "kube": {
+        "kubeconfig": "Kubeconfig",
+        "kubeconfigPlaceholder": "~/.kube/config (the default)",
+        "context": "Context",
+        "namespace": "Namespace",
+        "notListable": "You can't list this cluster's namespaces: type the namespace.",
+        "target": "Service or pod",
+        "chooseTarget": "Choose a service or pod",
+        "targetKind": "Kind",
+        "service": "Service",
+        "pod": "Pod",
+        "remotePort": "Port",
+        "signsInWith": "Signs in by running",
+        "waiting": "kubectl runs this command each time it talks to the cluster. Nothing has run yet.",
+        "loadNamespaces": "Load namespaces"
+      },
+      "signIn": {
+        "title": "Sign-in",
+        "kind": "Sign in with",
+        "kinds": {
+          "password": "Password",
+          "awsRdsIam": "AWS IAM",
+          "azureEntra": "Azure Entra ID",
+          "gcpCloudSqlIam": "Google Cloud SQL IAM",
+          "awsRedshiftIam": "AWS IAM"
+        },
+        "replacesPassword": "Signs in with {method}: no password is needed.",
+        "tlsMoved": "TLS mode changed from {from} to {to}: sign-in sends a token as the password, so it needs TLS.",
+        "tlsMovedByProxy": "TLS mode changed from {from} to {to}: the Cloud SQL Auth Proxy encrypts the connection to the instance.",
+        "sharedAws": "Uses the SSM tunnel's AWS profile, region and access key.",
+        "help": {
+          "password": "Kept in your keychain",
+          "awsRdsIam": "Short-lived token",
+          "azureEntra": "Your Microsoft sign-in",
+          "gcpCloudSqlIam": "Through the Cloud SQL Auth Proxy",
+          "awsRedshiftIam": "Temporary credentials"
+        }
+      },
+      "entra": {
+        "method": "Entra sign-in",
+        "methods": {
+          "default": "Your az login",
+          "clientSecret": "A client secret"
+        },
+        "tenantId": "Tenant ID",
+        "clientId": "Client ID",
+        "clientSecret": "Client secret"
+      },
+      "cloudSql": {
+        "instance": "Instance connection name",
+        "instancePlaceholder": "project:region:instance",
+        "ipType": "Connect through",
+        "ipTypes": {
+          "public": "Public IP",
+          "private": "Private IP",
+          "psc": "Private Service Connect"
+        }
+      },
+      "redshift": {
+        "target": "Redshift",
+        "targets": {
+          "cluster": "Provisioned cluster",
+          "serverless": "Serverless workgroup"
+        },
+        "names": {
+          "cluster": "Cluster identifier",
+          "serverless": "Workgroup"
+        }
+      },
+      "explain": {
+        "awsSsm": "Credentials come from your AWS CLI profile or SSO sign-in (~/.aws). {brand} stores none unless you enter an access key here.",
+        "kubernetes": "kubectl uses your kubeconfig and its sign-in. {brand} reads only names from it.",
+        "awsRdsIam": "{brand} gets a token from the AWS CLI for each sign-in. It lasts 15 minutes and is kept in memory only.",
+        "azureEntra": "{brand} signs in with your az login, or with a client secret stored in your system's keychain.",
+        "awsRedshiftIam": "{brand} gets temporary credentials from the AWS CLI for each sign-in, kept in memory only. Redshift names the database user to sign in as.",
+        "gcpCloudSqlIam": "{brand} runs your Cloud SQL Auth Proxy, which reaches the instance and signs in with your Application Default Credentials (gcloud auth application-default login), so {brand} holds no token. The user is the database user Cloud SQL made for your Google identity."
+      },
+      "tools": {
+        "title": "Cloud tools",
+        "recheck": "Check again",
+        "rechecking": "Checking…",
+        "failed": "Couldn't check the cloud tools: {message}",
+        "checking": "Looking for {name}…",
+        "names": {
+          "aws": "AWS CLI",
+          "sessionManagerPlugin": "Session Manager plugin",
+          "kubectl": "kubectl",
+          "az": "Azure CLI",
+          "cloudSqlProxy": "Cloud SQL Auth Proxy"
+        },
+        "found": "{name}: {path}, version {version}",
+        "foundNoVersion": "{name}: {path}",
+        "missing": "{name} isn't installed, or {brand} can't find it.",
+        "missingConfigured": "{name} isn't at the path set in Settings: {path}",
+        "notApproved": "{name} at {path} wasn't allowed to run. Check again to be asked again.",
+        "outdated": "{name} at {path} is version {version}, older than {minimum}: the AWS CLI passes it the session's token on its command line, where other users of this computer can read it. Update the plugin.",
+        "install": "How to install it",
+        "update": "How to update it",
+        "settings": "Set its path in Settings → Cloud tools"
+      },
+      "validation": {
+        "accessKeyId": "An access key ID is 16 or more capital letters and digits",
+        "signInUser": "Cloud sign-in needs the database user to sign in as",
+        "oneSecret": "A connection stores one cloud secret: use a profile for the SSM tunnel, or Entra's az login",
+        "instance": "A connection name is project:region:instance, as the instance's Overview page shows it",
+        "clusterId": "A cluster identifier is lowercase letters, digits and hyphens, starting with a letter",
+        "workgroup": "A workgroup name is 3 to 64 lowercase letters, digits and hyphens"
+      },
+      "problem": {
+        "format": "This value isn't valid here",
+        "optionLike": "Can't start with - or a file or URL prefix: the cloud tool would read it as an option or a file",
+        "engine": "Not available for this database engine",
+        "missing": "Required"
+      },
+      "conflict": {
+        "tunnelConflict": "A connection can't use SSH and a cloud tunnel together",
+        "authConflict": "Cloud sign-in replaces the password, so the pre-connect command can't output one",
+        "authNeedsTls": "Cloud sign-in sends a token as the password: choose TLS mode Require or stronger (verify the CA and host name for Azure Entra ID)",
+        "authTlsByProxy": "The Cloud SQL Auth Proxy encrypts the connection to the instance: choose TLS mode Off for the hop to it on this computer",
+        "proxyTunnel": "Cloud SQL sign-in runs its own tunnel, the Cloud SQL Auth Proxy: it can't go through SSH or another tunnel"
+      },
+      "reason": {
+        "toolMissing": "The cloud tool isn't installed, or {brand} can't find it. Install it, or set its path in Settings → Cloud tools.",
+        "signInExpired": "Your cloud sign-in has expired. Sign in again in a terminal (for example aws sso login or az login), then try again.",
+        "noCredentials": "No cloud credentials were found. Choose a profile, run aws configure, or enter an access key.",
+        "profileMissing": "That profile or context doesn't exist. Check its name.",
+        "regionMissing": "No region is set. Enter one, or set one for the profile.",
+        "denied": "Your cloud identity isn't allowed to do this. Ask for the permission the error names.",
+        "targetNotFound": "The target wasn't found. Check its name, the namespace and the region.",
+        "targetUnreachable": "The target can't be reached. Check that it's running and connected.",
+        "portInUse": "A local port was already in use. Try again.",
+        "timeout": "The cloud tool took too long. Check your network, then try again.",
+        "exited": "The cloud tool stopped. The details say why.",
+        "badOutput": "{brand} couldn't read the cloud tool's answer. Check that it's up to date."
+      }
+    },
+    "importNotice": {
+      "found": "{connections} found",
+      "foundIn": "in {apps}",
+      "action": "Bring them in"
+    },
+    "env": {
+      "failed": "Couldn't fill the form from .env",
+      "filled": "Filled from {site}'s .env. Nothing is saved until you press Save.",
+      "password": "From .env",
+      "typeInstead": "Type a password instead",
+      "changed": "The .env file changed since the form was filled.",
+      "refill": "Fill again from .env",
+      "note": {
+        "reference": "{field} was left blank: .env sets it from another variable.",
+        "invalid": "{field} was left blank: its value in .env doesn't fit."
+      },
+      "field": {
+        "host": "Host",
+        "port": "Port",
+        "database": "Database",
+        "user": "User",
+        "password": "Password",
+        "file": "File"
+      }
     }
   }
 }

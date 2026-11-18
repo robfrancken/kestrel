@@ -2,8 +2,9 @@ import { expect, type Locator, type Page } from '@playwright/test';
 
 import { ConnectionForm } from './connection-form';
 
-// The database applet's start page (WP 1.11, redesigned 2026-10-18): saved connections, recent cards, and the way into
-// the connection form.
+// The database applet's start page (WP 1.11; the list of databases since UI-4a, board NebList): saved connections,
+// grouped by project, and the way into the connection form. With no connection and no group yet it is the first-run
+// page instead (UI-12 item 3, board PatEmpty v2), whose one action, Add a database, opens the same form.
 
 /** A connection row's name, which opens it on a click. */
 const NAME_CELL = '[data-testid^="connections.tree.name."]';
@@ -22,8 +23,12 @@ export class Welcome {
     this.tree = page.getByTestId('connections.tree');
   }
 
+  /** The list's New connection, or the first run's Add a database while there is no connection yet. */
   async newConnection(): Promise<ConnectionForm> {
-    await this.page.getByTestId('connections.welcome.new').click();
+    await this.page
+      .getByTestId('connections.welcome.new')
+      .or(this.page.getByTestId('connections.firstRun.add'))
+      .click();
     const form = new ConnectionForm(this.page);
     await expect(form.body).toBeVisible();
     return form;
@@ -34,9 +39,9 @@ export class Welcome {
     return this.tree.getByRole('treeitem').filter({ hasText: name });
   }
 
-  /** Imports a {brand} connection file through the header's Import menu (the file dialog is stubbed by the test). */
+  /** Imports a {brand} connection file through the header's ··· menu (the file dialog is stubbed by the test). */
   async importFile(): Promise<void> {
-    await this.page.getByTestId('connections.welcome.import').click();
+    await this.page.getByTestId('connections.welcome.header.more').click();
     await this.page.getByTestId('connections.welcome.importFile').click();
   }
 
@@ -54,9 +59,12 @@ export class Welcome {
     return this.tree.getByRole('treeitem').filter({ has: nameCell }).first();
   }
 
-  /** Opens a saved connection in this window, as a double-click on its row does. */
+  /**
+   * Opens a saved connection in this window, as a double-click on its card does. A double-click on the name works too:
+   * its first click opens the connection, and the opening dialog ignores the second.
+   */
   async connect(name: string): Promise<void> {
-    await this.named(name).dblclick();
+    await this.named(name).locator(NAME_CELL).dblclick();
   }
 
   /** Opens a saved connection with a click on its name in the list. */
@@ -96,14 +104,11 @@ export class Welcome {
     return form;
   }
 
-  /** A recent connection's card ("Jump back in"), by its id; its name is the button that opens it. */
-  recent(connectionId: string): Locator {
-    return this.page.getByTestId(`connections.recent.${connectionId}`);
-  }
-
-  /** Opens a connection from its recent card. */
-  async openRecent(connectionId: string): Promise<void> {
-    await this.recent(connectionId).click();
+  /** When a connection's row says it was last opened ("Opened just now"), by its id. */
+  lastOpened(connectionId: string): Locator {
+    return this.page
+      .getByTestId(`connections.tree.row.${connectionId}`)
+      .getByTestId('connections.tree.lastUsed');
   }
 
   /**

@@ -1,0 +1,100 @@
+{
+  "engine": "redshift",
+  "analyzed": false,
+  "root": {
+    "id": "n1",
+    "type": "XN Hash Join DS_DIST_OUTER",
+    "relation": null,
+    "detail": "(\"outer\".venueid = \"inner\".venueid)",
+    "estimatedRows": 8712,
+    "actualRows": null,
+    "loops": null,
+    "startupCost": 2.52,
+    "totalCost": 58653620.93,
+    "actualTimeMs": null,
+    "buffers": null,
+    "spilled": null,
+    "fullScan": false,
+    "extra": {
+      "distribution": "DS_DIST_OUTER",
+      "width": 43,
+      "Hash Cond": "(\"outer\".venueid = \"inner\".venueid)"
+    },
+    "children": [
+      {
+        "id": "n2",
+        "type": "XN Seq Scan on event",
+        "relation": {
+          "connectionId": "",
+          "database": null,
+          "schema": null,
+          "name": "event",
+          "kind": "table"
+        },
+        "detail": null,
+        "estimatedRows": 8798,
+        "actualRows": null,
+        "loops": null,
+        "startupCost": 0,
+        "totalCost": 87.98,
+        "actualTimeMs": null,
+        "buffers": null,
+        "spilled": null,
+        "fullScan": true,
+        "extra": {
+          "width": 23
+        },
+        "children": []
+      },
+      {
+        "id": "n3",
+        "type": "XN Hash",
+        "relation": null,
+        "detail": null,
+        "estimatedRows": 202,
+        "actualRows": null,
+        "loops": null,
+        "startupCost": 2.02,
+        "totalCost": 2.02,
+        "actualTimeMs": null,
+        "buffers": null,
+        "spilled": null,
+        "fullScan": false,
+        "extra": {
+          "width": 22
+        },
+        "children": [
+          {
+            "id": "n4",
+            "type": "XN Seq Scan on venue",
+            "relation": {
+              "connectionId": "",
+              "database": null,
+              "schema": null,
+              "name": "venue",
+              "kind": "table"
+            },
+            "detail": null,
+            "estimatedRows": 202,
+            "actualRows": null,
+            "loops": null,
+            "startupCost": 0,
+            "totalCost": 2.02,
+            "actualTimeMs": null,
+            "buffers": null,
+            "spilled": null,
+            "fullScan": true,
+            "extra": {
+              "width": 22
+            },
+            "children": []
+          }
+        ]
+      }
+    ]
+  },
+  "planningMs": null,
+  "executionMs": null,
+  "highlights": [],
+  "truncated": false
+}

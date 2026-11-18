@@ -6,7 +6,9 @@ import {
   SETTING_KEYS,
   SettingsSchema,
   defaultSettings,
+  NON_PORTABLE_SETTINGS,
   parseSettingValue,
+  SYNC_SETTING_KEYS,
 } from '../index';
 
 describe('settings (spec 02 §11)', () => {
@@ -16,7 +18,7 @@ describe('settings (spec 02 §11)', () => {
       'appearance.lightTheme': 'graphite-light',
       'appearance.darkTheme': 'graphite',
       'appearance.density': 'compact',
-      'appearance.uiFontSize': 13,
+      'appearance.uiFontSize': 14,
       'appearance.shape': 'crisp',
       'appearance.reducedMotion': false,
       'startup.restoreTabs': true,
@@ -67,8 +69,121 @@ describe('settings (spec 02 §11)', () => {
       'timeline.retention': { days: 90, maxEntries: 5000 },
       'notifications.os': true,
       'shell.editorCommand': '',
+      'explain.layout': 'tree',
+      'explain.widthBy': 'time',
+      'explain.estimateMissFactor': 10,
+      'sites.basePort': 8200,
+      'sites.stopOnQuit': true,
+      'sites.autoRestart': true,
+      'sites.routerPort': 8180,
+      'sites.worktreesFolder': '',
+      'sites.containerRuntime': 'auto',
+      'sites.dnsPort': 15353,
+      'sites.httpsPort': 8443,
+      'sites.simpleMode': false,
+      'sites.idleMinutes': 0,
+      'query.parameterStyles': ['colonName', 'dollarNumber', 'questionMark', 'dollarBrace'],
+      'connections.ssmPluginPath': '',
+      'connections.awsCliPath': '',
+      'connections.kubectlPath': '',
+      'connections.azCliPath': '',
+      'connections.cloudSqlProxyPath': '',
+      'general.language': 'system',
+      'review.refreshMinutes': 5,
+      'review.evidence.retentionDays': 90,
+      'review.mode': 'qa',
+      'deploy.historyLimit': 200,
+      'monitor.focusedSeconds': 60,
+      'monitor.backgroundMinutes': 5,
+      'monitor.concurrency': 4,
+      'monitor.maxSessions': 16,
+      'monitor.logs.retentionDays': 7,
+      'monitor.logs.maxMiB': 200,
+      'monitor.logs.accessLines': 'errors',
+      'monitor.notifications.perServerPerHour': 6,
+      'monitor.rules': {
+        securityUpdates: { enabled: true, days: 3, reminderDays: 7 },
+        kernel: { enabled: true, reminderDays: 7 },
+        serviceDown: { enabled: true },
+        unreachable: { enabled: true },
+        errorSpike: { enabled: true, minCount: 20, factor: 3 },
+        newErrorGroup: { enabled: true, allSources: false },
+        disk: { enabled: true, pct: 90 },
+        memory: { enabled: true, availablePct: 10, samples: 3 },
+        newLoginAddress: { enabled: true, days: 30 },
+        vulnerability: { enabled: true },
+        certificate: { enabled: true, days: 14, criticalDays: 3 },
+        endOfLife: { enabled: true },
+        hardening: { enabled: true },
+        rebootFailed: { enabled: true },
+        siteDown: { enabled: true },
+        siteSlow: { enabled: true, p95Ms: 2000, minutes: 15 },
+        diskForecast: { enabled: true, days: 14, warnDays: 7 },
+      },
+      'monitor.vulnerabilityData': false,
+      'monitor.endOfLifeData': false,
+      'monitor.vulns.source': 'api',
+      'monitor.vulns.osFixableOnly': true,
+      'monitor.vulns.alertDev': false,
+      'capture.retentionHours': 24,
+      'capture.siteMiB': 256,
+      'capture.bodyKiB': 64,
+      'snapshots.maxGiB': 10,
+      'snapshots.autoKeep': 3,
+      'snippets.library': [],
+      'mcp.maxRows': 500,
+      'mcp.timeoutSeconds': 30,
+      'mcp.writeRowsMax': 1000,
+      'mcp.monitor': false,
+      'ai.maxContextTokens': 8000,
+      'ai.maxOutputTokens': 2048,
+      'plugins.registryUrl': '',
     });
-    expect(SETTING_KEYS).toHaveLength(49);
+    expect(SETTING_KEYS).toHaveLength(100);
+  });
+
+  it("bounds the monitor applet's settings, fills a rule a saved value lacks, and syncs them all (monitor §4.13)", () => {
+    expect(() => parseSettingValue('monitor.focusedSeconds', 14)).toThrow();
+    expect(parseSettingValue('monitor.focusedSeconds', 15)).toBe(15);
+    expect(() => parseSettingValue('monitor.logs.maxMiB', 4097)).toThrow();
+    expect(() => parseSettingValue('monitor.logs.accessLines', '5xx')).toThrow();
+    const rules = parseSettingValue('monitor.rules', { disk: { enabled: false, pct: 80 } });
+    expect(rules.disk).toEqual({ enabled: false, pct: 80 });
+    expect(rules.serviceDown).toEqual({ enabled: true });
+    expect(() => parseSettingValue('monitor.rules', { disk: { enabled: true, pct: 100 } })).toThrow();
+    expect(() => parseSettingValue('monitor.rules', { hostKeyChanged: { enabled: false } })).toThrow();
+    const monitor = SETTING_KEYS.filter((key) => key.startsWith('monitor.'));
+    expect(monitor).toHaveLength(14);
+    // Phase 2 (2.59.0): each computer turns on its own network use, and picks how much it downloads (§4.13).
+    const perComputer = ['monitor.vulnerabilityData', 'monitor.endOfLifeData', 'monitor.vulns.source'];
+    for (const key of monitor)
+      expect(perComputer.includes(key) ? NON_PORTABLE_SETTINGS : SYNC_SETTING_KEYS, key).toContain(key);
+    for (const key of perComputer) expect(SYNC_SETTING_KEYS, key).not.toContain(key);
+  });
+
+  it('keeps the Phase 2 data feeds off until asked, and bounds the certificate rule (monitor §4.13, MON-20)', () => {
+    expect(defaultSettings()['monitor.vulnerabilityData']).toBe(false);
+    expect(defaultSettings()['monitor.endOfLifeData']).toBe(false);
+    expect(() => parseSettingValue('monitor.vulns.source', 'mirror')).toThrow();
+    expect(parseSettingValue('monitor.vulns.source', 'offline')).toBe('offline');
+    // A rule saved before Phase 2 still parses, with Phase 2's rules at their defaults.
+    const old = parseSettingValue('monitor.rules', { disk: { enabled: true, pct: 90 } });
+    expect(old.certificate).toEqual({ enabled: true, days: 14, criticalDays: 3 });
+    expect(() =>
+      parseSettingValue('monitor.rules', { certificate: { enabled: true, days: 3, criticalDays: 7 } }),
+    ).toThrow();
+  });
+
+  it('names the settings an import or sync never carries, all of them real keys (WP 4.1)', () => {
+    for (const key of [
+      'connections.ssmPluginPath',
+      'connections.awsCliPath',
+      'connections.kubectlPath',
+      'connections.azCliPath',
+      'connections.cloudSqlProxyPath',
+    ] as const)
+      expect(NON_PORTABLE_SETTINGS).toContain(key);
+    for (const key of NON_PORTABLE_SETTINGS) expect(SETTING_KEYS, key).toContain(key);
   });
 
   it('returns a fresh object every time', () => {
@@ -226,6 +341,21 @@ describe('settings (spec 02 §11)', () => {
       );
   });
 
+  it('loads a 2.11 settings file, with the EXPLAIN keys at their defaults (WP 4.1)', () => {
+    const settings = SettingsSchema.parse({
+      'appearance.theme': 'dark',
+      'shell.editorCommand': 'code -g {path}',
+    });
+    expect(settings['explain.layout']).toBe('tree');
+    expect(settings['explain.widthBy']).toBe('time');
+    expect(settings['explain.estimateMissFactor']).toBe(10);
+    expect(parseSettingValue('explain.layout', 'flame')).toBe('flame');
+    for (const factor of [1, 1001, 2.5])
+      expect(() => parseSettingValue('explain.estimateMissFactor', factor), String(factor)).toThrow();
+    // Query lens C8b: nothing remembers ANALYZE.
+    expect(SETTING_KEYS.filter((key) => /analy[sz]e/i.test(key))).toEqual([]);
+  });
+
   it('loads settings saved before the suite principles keys existed, with their defaults (§4.2, §6, §7, §5.3)', () => {
     const settings = SettingsSchema.parse({
       'appearance.theme': 'dark',
@@ -324,5 +454,60 @@ describe('settings (spec 02 §11)', () => {
     expect(parseSettingValue('shell.editorCommand', 'x'.repeat(1000))).toHaveLength(1000);
     expect(() => parseSettingValue('shell.editorCommand', 'x'.repeat(1001))).toThrow(SuiteErrorException);
     expect(() => parseSettingValue('notifications.os', 'yes')).toThrow(SuiteErrorException);
+  });
+
+  it('mcp.writeRowsMax defaults to 1,000 and refuses 0 and 100,001 (#448, 2.42.0)', () => {
+    expect(defaultSettings()['mcp.writeRowsMax']).toBe(1000);
+    expect(() => parseSettingValue('mcp.writeRowsMax', 0)).toThrow(SuiteErrorException);
+    expect(() => parseSettingValue('mcp.writeRowsMax', 100_001)).toThrow(SuiteErrorException);
+  });
+
+  it('bounds capture and snapshots as the capture and snapshot design says (§5, §11), and the MCP and AI caps (WPs 5.18, 5.16)', () => {
+    const bounds = {
+      'capture.retentionHours': [1, 168],
+      'capture.siteMiB': [16, 4096],
+      'capture.bodyKiB': [0, 1024],
+      'snapshots.maxGiB': [1, 200],
+      'snapshots.autoKeep': [1, 20],
+      // WP 5.18 plan Q16: rows an agent's query returns at most, and seconds it may run.
+      'mcp.maxRows': [1, 5000],
+      'mcp.timeoutSeconds': [1, 300],
+      // #448 (2.42.0): the most rows one agent write may change; past it the write is rolled back.
+      'mcp.writeRowsMax': [1, 100_000],
+      // WP 5.16 plan Q16 (2.42.0): the context's estimated tokens, and the answer's.
+      'ai.maxContextTokens': [1000, 200_000],
+      'ai.maxOutputTokens': [256, 32_000],
+    } as const;
+    for (const [key, [min, max]] of Object.entries(bounds) as [
+      keyof typeof bounds,
+      readonly [number, number],
+    ][]) {
+      expect(parseSettingValue(key, min), key).toBe(min);
+      expect(parseSettingValue(key, max), key).toBe(max);
+      expect(() => parseSettingValue(key, min - 1), key).toThrow(SuiteErrorException);
+      expect(() => parseSettingValue(key, max + 1), key).toThrow(SuiteErrorException);
+      expect(() => parseSettingValue(key, min + 0.5), key).toThrow(SuiteErrorException);
+    }
+  });
+
+  it('takes an https registry mirror, or http to this computer, and nothing else (WP 5.2)', () => {
+    for (const value of [
+      '',
+      'https://mirror.example.com/registry.json',
+      'http://127.0.0.1:9/x',
+      'http://localhost:8/r',
+    ])
+      expect(parseSettingValue('plugins.registryUrl', value), value).toBe(value);
+    for (const value of [
+      'http://example.com/x',
+      'file:///x',
+      'ftp://example.com/x',
+      'not a url',
+      // Review of #498: no credentials in the URL.
+      'https://user:pass@mirror.example.com/registry.json',
+      'https://user@mirror.example.com/registry.json',
+    ])
+      expect(() => parseSettingValue('plugins.registryUrl', value), value).toThrow();
+    expect(NON_PORTABLE_SETTINGS).toContain('plugins.registryUrl');
   });
 });

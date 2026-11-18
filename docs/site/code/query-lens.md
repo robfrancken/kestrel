@@ -33,9 +33,9 @@ Plain PHP, without Laravel's database layer, makes no queries {applet.code} can 
 
 ## Run levels
 
-The toolbar's run levels decide what a run may do to the database: **Read-only**, **Dry run** or **Write**. The help button beside them says what each one does and doesn't cover.
+The run level decides what a run may do to the database. In the scratchpad's header it's **Changes to data**: **Kept** (Write), **Rolled back** (Dry run) or **Blocked** (Read-only). The help button beside it says what each one does and doesn't cover.
 
-<DocsScreenshot name="code-levels" alt="The users scratchpad on shop · Production, with Read-only chosen among Read-only, Dry run and Write, and the help for the levels open: what the database does at each level, and what isn't covered" caption="The run levels and their help, on production" />
+<DocsScreenshot name="code-levels" alt="The users scratchpad on shop · Production, with Changes to data set to Aren't allowed, and the help for the levels open: what the database does when changes to data are kept, rolled back or not allowed, and what isn't covered" caption="The run levels and their help, on production" light-only />
 
 | Level         | What the database does                                                                                                | Not covered                                                                                        |
 | ------------- | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
@@ -47,9 +47,9 @@ The toolbar's run levels decide what a run may do to the database: **Read-only**
 
 - **Production starts at Read-only**, and every other environment at **Write**. That's the **Code runs start read-only** switch for each environment tag in **Settings → Protected environments** (see [The safety ladder](../guide/safety.md#protected-environments)), which is on only for production out of the box.
 - **A run outside a Project**, in a local folder or in no folder, starts at **Write**.
-- **Plain PHP has only Write**: Read-only and Dry run need Laravel's database layer, and the other two levels are off. When {applet.code} can't tell beforehand, on a server or in a container, a Read-only run or a Dry run of plain PHP stops before the code runs and says so.
+- **Plain PHP has only Write**: Read-only and Dry run need Laravel's database layer, so **Kept** is the only answer on offer. When {applet.code} can't tell beforehand, on a server or in a container, a Read-only run or a Dry run of plain PHP stops before the code runs and says so.
 
-The level you choose holds for that tab while its chip points at the same target. Point the chip at another environment and the run starts at that environment's default. In a protected environment, **Write** is drawn in the environment's colour.
+The level you choose holds for that tab while it runs in the same place. Choose another environment with the **Runs in** pill and the run starts at that environment's default. In a protected environment, **Kept** is drawn in the environment's colour.
 
 ### What asks first
 
@@ -61,7 +61,7 @@ Each level is a kind of action on [the safety ladder](../guide/safety.md): Read-
 | **Write**                  | Runs                        | Confirm | Needs a dry run first: use Dry run, then [Apply](#apply) |
 | **Apply**                  | Runs                        | Confirm | Confirm, showing how old the dry run is                  |
 
-A Write on production doesn't start: a banner above the output says "This environment needs a dry run first." and offers **Dry run**, which switches the level and runs. Plain PHP has no dry run, so it can't write there at all.
+A Write on production doesn't start: a notice above the output says "This environment needs a dry run first." and offers **Dry run**, which switches the level and runs. Plain PHP has no dry run, so it can't write there at all.
 
 In a protected environment, a [lint](#the-lint) finding that's marked as dangerous, such as `User::truncate()`, makes any run a **Destructive** action: out of the box, you type the environment's key, such as `production`, to confirm.
 
@@ -76,33 +76,33 @@ These are guards against accidents, not a sandbox: the code runs with the app's 
 
 ## Dry run and the Writes tab
 
-A Dry run makes its changes inside transactions, lists them, and rolls them back. The status line then says **rolled back**, and a **Writes** tab after **Queries** lists what the run changed: one line for each connection, table and kind of write, such as "would delete 1 row in users", with how many statements made it and on which connection. "rows unknown" means the database didn't say how many rows a statement changed.
+A Dry run makes its changes inside transactions, lists them, and rolls them back. The result card then says **Rolled back**, and a **Writes** tab after **Queries** lists what the run changed: one line for each connection, table and kind of write, such as "would delete 1 row in users", with how many statements made it and on which connection. "rows unknown" means the database didn't say how many rows a statement changed.
 
 After a Write or an Apply, the same tab says what happened: "deleted 1 row in users".
 
-<DocsScreenshot name="code-writes" alt="A Dry run of a delete on Production: the Writes tab says Dry run, rolled back and would delete 1 row in users, 1 statement on pgsql, warns that Apply runs the code again, and offers Apply to Production…, dry run this minute" caption="The Writes tab after a dry run, with Apply" />
+<DocsScreenshot name="code-writes" alt="A Dry run of a delete on Production: the Writes tab says Dry run, rolled back and would delete 1 row in users, 1 statement on pgsql, warns that Apply runs the code again, and offers Apply to Production…, dry run this minute" caption="The Writes tab after a dry run, with Apply" light-only />
 
 A dry run holds the row locks of its writes until it ends, so other work on those rows waits for it. The run's [time limit](./runs.md#the-time-limit) bounds that.
 
 ## Apply
 
-When a Dry run finishes **Done** with at least one write, its Writes tab offers **Apply to** and the environment's name, such as **Apply to Production…** (**Apply…** outside a Project). Apply runs the dry run's code again for real, and keeps the changes only if they are the same:
+When a Dry run finishes with at least one write, its Writes tab offers **Apply to** and the environment's name, such as **Apply to Production…** (**Apply…** outside a Project). Apply runs the dry run's code again for real, and keeps the changes only if they are the same:
 
 1. **It runs the code of the dry run**, where the dry run ran: not what's in the editor now.
 2. **It asks first**, as a Write on [the safety ladder](../guide/safety.md) that the dry run previewed. On production, the confirmation shows how old the dry run is.
-3. **It commits only if the writes match** the dry run's: the same connections, tables, kinds of write and numbers of rows. Then the status line says **applied**, and the Writes tab says what was written.
-4. **Otherwise it rolls everything back**, the status line says **not applied**, and the run fails with "Nothing was applied: the code made other changes than its dry run. See Writes." The Writes tab shows the dry run's writes beside the Apply's.
+3. **It commits only if the writes match** the dry run's: the same connections, tables, kinds of write and numbers of rows. Then the result card says **Applied**, and the Writes tab says what was written.
+4. **Otherwise it rolls everything back**, the result card says **Not applied**, and the run fails with "Nothing was applied: the code made other changes than its dry run. See Writes." The Writes tab shows the dry run's writes beside the Apply's.
 
 Mind these:
 
 - **Side effects happen again.** Mail, jobs, HTTP calls and file changes from the dry run already happened, and Apply makes them a second time. The Writes tab warns about it.
 - **Apply compares counts, not rows.** If the data changed since the dry run, `->limit(3)->update()` can change three other rows and still match. The dry run's age shows beside the button.
-- **A dry run can be applied for 15 minutes.** After that the button becomes **Dry-run again**. The button shows only while the chip still points where the dry run ran.
+- **A dry run can be applied for 15 minutes.** After that the button becomes **Dry-run again**. The button shows only while the scratchpad still runs where the dry run ran.
 - **Across several connections**, Apply commits them one after another. If a commit fails after another one succeeded, the run says "A commit failed partway through the Apply." and lists the connections that had committed.
 
 ## The lint
 
-While you type, {applet.code} reads the scratchpad for code that is risky to run. A finding is underlined in the editor, and the toolbar shows how many there are, such as **⚠ 2**: click it to list them with their lines.
+While you type, {applet.code} reads the scratchpad for code that is risky to run. A finding is underlined in the editor, and the header shows how many there are, such as **⚠ 2**, beside **Changes to data**: click it to list them with their lines.
 
 - **Dangerous**: truncating a table, force-deleting, raw SQL or the connection's PDO, migrations and `db:wipe` or `db:seed`, schema changes, and shell commands.
 - **Warnings**: committing or rolling back by hand, other Artisan commands, and side effects that no level rolls back, such as mail, jobs, events, HTTP calls, files and the cache.
@@ -140,7 +140,7 @@ The connection comes from the environment the run ran in, not the one chosen in 
 | No linked connection                                 | The connection picker, with **Link to** the Project and environment, such as **Link to shop · Local**. |
 | No environment (the run was outside a Project)       | The connection picker, without **Link to**.                                                            |
 
-<DocsScreenshot name="code-picker" alt="Choose a connection: Local has no database connection linked yet, the saved local.sqlite connection with its Local tag, Link to shop · Local ticked, Cancel and Continue" caption="The connection picker" />
+<DocsScreenshot name="code-picker" alt="Choose a connection: Local has no database connection linked yet, the saved local.sqlite connection with its Local tag, Link to shop · Local ticked, Cancel and Continue" caption="The connection picker" light-only />
 
 The **connection picker** lists your saved connections of the query's engine: those on the run's database first, then those of the environment's tag. Each one shows its environment tag. If none fits, it says so and offers **New connection…**.
 

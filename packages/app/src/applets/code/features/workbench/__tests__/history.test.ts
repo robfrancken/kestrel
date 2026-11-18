@@ -1,4 +1,5 @@
 import { undo } from '@codemirror/commands';
+import { suiteError } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useHistoryStore } from '../stores/history';
@@ -153,6 +154,18 @@ describe('the History panel', () => {
     });
   });
 
+  it("says when the history couldn't be loaded, and Retry loads it", async () => {
+    app = await mountCode();
+    vi.spyOn(useHistoryStore(), 'refresh').mockRejectedValueOnce(suiteError('INTERNAL', 'The disk is full.'));
+    await openScratchpad(app, 'users');
+    await click('code.output.history');
+    await waitFor('code.history.failed');
+    expect(byTestId('code.history.empty')).toBeNull();
+    await click('code.history.retry');
+    await waitFor(`code.history.run.${NEWER}`);
+    expect(byTestId('code.history.failed')).toBeNull();
+  });
+
   it('clears the history after a destructive confirm that names the timeline excerpt', async () => {
     app = await mountCode();
     await openHistory(app);
@@ -282,6 +295,15 @@ describe('the run view', () => {
     await openScratchpad(app, 'users');
     await app.shell.commands.execute('code.openRun', { runId: OLDER });
     expect((await waitFor('code.runView.banner')).textContent).toContain('read-only');
+    // Its code can't be edited, but the keyboard still reaches it (axe scrollable-region-focusable), as the
+    // scratchpad's editor does.
+    const content = (): Element | null => document.querySelector('[data-testid="code.runView"] .cm-content');
+    await until(() => content() !== null);
+    expect(content()?.getAttribute('contenteditable')).toBe('false');
+    expect(content()?.getAttribute('tabindex')).toBe('0');
+    expect(document.querySelector('[data-testid="code.editor"] .cm-content')?.getAttribute('tabindex')).toBe(
+      '0',
+    );
     await waitFor('code.value.root.summary');
     expect(byTestId('code.value.root.summary')?.textContent).toBe('3');
     expect(useWorkbenchTabsStore().activeRun?.runId).toBe(OLDER);
@@ -308,23 +330,80 @@ describe('the run view', () => {
   });
 });
 
-describe('Run log', () => {
-  it("opens the Project timeline's code entries", async () => {
+// UI design pass v2, board ComHistory: Past runs is a page of the window's runs; its header keeps the timeline.
+describe('Past runs', () => {
+  it('lists the window’s runs, opens a stored run, and opens the Project timeline’s code entries', async () => {
     app = await mountCode();
     const execute = vi.spyOn(app.shell.commands, 'execute');
     await openScratchpad(app, 'users');
+    await click('code.toolbar.run');
+    const tabId = useWorkbenchTabsStore().activeId ?? '';
+    await until(() => useRunsStore().current(tabId)?.finished != null);
     await click('code.sidebar.runLog');
+    await waitFor('code.pastRuns');
+    expect(byTestId('code.sidebar.runLog')?.getAttribute('aria-current')).toBe('true');
+    await until(() => document.querySelector('[data-testid^="code.pastRuns.run."]') !== null);
+    expect(
+      Number(
+        byTestId('code.pastRuns.stat.today')?.querySelector('[data-slot="stat-tile-value"]')?.textContent,
+      ),
+    ).toBeGreaterThan(0);
+
+    await click('code.pastRuns.timeline');
     await until(() => execute.mock.calls.some(([id]) => id === 'shell.openTimeline'));
     expect(execute).toHaveBeenCalledWith('shell.openTimeline', {
       projectId: PROJECT_IDS.shop,
       payload: { filter: { applet: 'code' } },
     });
+
+    document.querySelector<HTMLElement>('[data-testid^="code.pastRuns.run."]')?.click();
+    await until(() => byTestId('code.pastRuns') === null && useWorkbenchTabsStore().activeRun !== null);
   });
 
-  it('is hidden without the shell timeline', async () => {
+  // UI bug hunt, findings 5 and 12: no tab reads as selected while Past runs fills the pane, and the open tab leads back;
+  // a plain-PHP run is named as the Runs in pill names it, not by the core's label "local".
+  it('selects no tab, names a plain-PHP run Plain PHP, and the open tab leads back', async () => {
+    app = await mountCode({ project: null });
+    await openScratchpad(app, 'scratch');
+    await click('code.toolbar.run');
+    const tabId = useWorkbenchTabsStore().activeId ?? '';
+    await until(() => useRunsStore().current(tabId)?.finished != null);
+    await click('code.sidebar.runLog');
+    await waitFor('code.pastRuns');
+    expect(byTestId(`code.tab.${tabId}`)?.getAttribute('aria-selected')).toBe('false');
+    const places = (): string[] =>
+      [...document.querySelectorAll('[data-testid^="code.pastRuns.run."][data-testid$=".place"]')].map(
+        (chip) => chip.textContent?.trim() ?? '',
+      );
+    await until(() => places().length > 0);
+    expect(places()).toContain('Plain PHP');
+    expect(places()).not.toContain('local');
+
+    await click(`code.tab.${tabId}`);
+    await until(() => byTestId('code.pastRuns') === null);
+    expect(byTestId(`code.tab.${tabId}`)?.getAttribute('aria-selected')).toBe('true');
+  });
+
+  // UI bug hunt, finding 8: the title bar read only the applet's name while a scratchpad was open.
+  it('the title bar names the open scratchpad, then Past runs, and nothing once every tab is closed', async () => {
+    app = await mountCode();
+    await openScratchpad(app, 'users');
+    const crumbs = (): string => byTestId('shell.titlebar.breadcrumb')?.textContent ?? '';
+    await until(() => crumbs().includes('users'));
+    await click('code.sidebar.runLog');
+    await until(() => crumbs().includes('Past runs'));
+    expect(crumbs()).not.toContain('users');
+    await click(`code.tab.${useWorkbenchTabsStore().activeId ?? ''}.close`);
+    await waitFor('code.welcome');
+    await until(() => !crumbs().includes('users') && !crumbs().includes('Past runs'));
+  });
+
+  it('has no timeline button without the shell timeline', async () => {
     app = await mountCode({ without: ['projects'] });
     await openScratchpad(app, 'users');
-    expect(byTestId('code.sidebar.runLog')).toBeNull();
+    await click('code.sidebar.runLog');
+    await waitFor('code.pastRuns');
+    expect(byTestId('code.pastRuns.timeline')).toBeNull();
   });
 });
 

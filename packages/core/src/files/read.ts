@@ -1,5 +1,5 @@
 import { constants, type Stats } from 'node:fs';
-import { open } from 'node:fs/promises';
+import { open, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 
 import { SQL_FILE_MAX_BYTES, SuiteErrorException, type SqlFileRead } from '@suite/contracts';
@@ -13,6 +13,45 @@ import { resolveChosenFile, type SqlFileGrants } from './grants';
 
 // Database 1.x §6.3: reading a SQL file.
 
+/** Opens a file to read without blocking (a FIFO would wait for a writer) and, on POSIX, without following a link. */
+export function openNoFollow(file: string): Promise<FileHandle> {
+  return open(file, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (constants.O_NOFOLLOW ?? 0));
+}
+
+/**
+ * A regular file's text through openNoFollow: null when it is missing, a link (POSIX), not a regular file, bigger than
+ * `maxBytes` or unreadable. For files of a folder whose contents someone else wrote (a site's project, local sites
+ * design §3.1), so a link there can't make the core read a file outside it. At most `maxBytes + 1` bytes are read (one past
+ * the size checked), so a file that grows after its size was checked is refused, never read past the cap (review of
+ * #495).
+ */
+export async function readTextNoFollow(file: string, maxBytes: number): Promise<string | null> {
+  let handle: FileHandle;
+  try {
+    handle = await openNoFollow(file);
+  } catch {
+    return null;
+  }
+  try {
+    const info = await handle.stat();
+    if (!info.isFile() || info.size > maxBytes) return null;
+    // One byte past the size checked: if it arrives, the file grew since (or past the cap), and is refused.
+    const expected = Math.min(info.size, maxBytes);
+    const buffer = Buffer.alloc(expected + 1);
+    let total = 0;
+    while (total < buffer.length) {
+      const { bytesRead } = await handle.read(buffer, total, buffer.length - total, total);
+      if (bytesRead === 0) break;
+      total += bytesRead;
+    }
+    return total > expected ? null : buffer.toString('utf8', 0, total);
+  } catch {
+    return null;
+  } finally {
+    await handle.close();
+  }
+}
+
 /**
  * Reads a regular file of at most SQL_FILE_MAX_BYTES. Opened without blocking (a FIFO would wait for a writer) and
  * checked on the open handle, so a folder, device or FIFO is refused unread and a file that grows is cut off. The
@@ -25,8 +64,7 @@ async function readBytes(
   name: string,
   checked: string | null,
 ): Promise<{ bytes: Uint8Array; info: Stats }> {
-  const flags = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (constants.O_NOFOLLOW ?? 0);
-  const handle = await open(real, flags).catch((error: unknown) => {
+  const handle = await openNoFollow(real).catch((error: unknown) => {
     throw errnoCode(error) === 'ELOOP' ? changedFile(name) : error;
   });
   try {

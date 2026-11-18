@@ -1,5 +1,6 @@
 import type { CodeRunLevel, CodeScratchpadRef } from '@suite/contracts';
 import { FilePlus, FolderOpen, Pencil, Trash2, Upload, X } from '@lucide/vue';
+import { nextTick } from 'vue';
 
 import type { CommandDefinition, HandoffArgs } from '#app/shell/types';
 import { personalRef, useScratchpadsStore } from '../stores/scratchpads';
@@ -12,11 +13,15 @@ import { environmentPolicy, initialTarget, targetKey } from './target';
 // The workbench's scratchpad commands (run-code design §6 "Sidebar", §8 hand-offs). They act on the scratchpad in
 // their args, else on the one shown. The code applet scopes them all.
 
-/** code.newScratchpad's payload (the hand-off catalogue's): code and a name to start with, and a safety level. */
+/**
+ * code.newScratchpad's payload (the hand-off catalogue's): code and a name to start with, a safety level, and a site
+ * to run in (a branch site's "Tinker here", local sites design §6.3).
+ */
 export interface NewScratchpadPayload {
   code?: string;
   name?: string;
   level?: CodeRunLevel;
+  siteId?: string;
 }
 
 /** The shown tab's personal scratchpad id, or null. */
@@ -67,20 +72,42 @@ export async function newScratchpad(args: HandoffArgs<NewScratchpadPayload>): Pr
   );
   if (!created) return;
   const ref = personalRef(created.id);
-  // A hand-off's environment, else where the tab would start; fixed when the hand-off sets a level for it.
+  // A hand-off's site, else its environment, else where the tab would start; fixed when the hand-off sets a level for
+  // it. A site runs by its id: the scratchpad keeps the envelope's Project, never runs as its environment.
   const target: TargetChoice | undefined =
-    projectId !== undefined && environmentKey !== undefined
-      ? { kind: 'environment', projectId, environmentKey }
-      : payload.level === undefined
-        ? undefined
-        : initialTarget(ref);
+    payload.siteId !== undefined
+      ? { kind: 'site', siteId: payload.siteId }
+      : projectId !== undefined && environmentKey !== undefined
+        ? { kind: 'environment', projectId, environmentKey }
+        : payload.level === undefined
+          ? undefined
+          : initialTarget(ref);
   const level = target ? await levelFor(payload.level, target) : {};
-  await attempt('code.error.open', () =>
-    useWorkbenchTabsStore().open(ref, {
+  const tabs = useWorkbenchTabsStore();
+  const tabId = await attempt('code.error.open', () =>
+    tabs.open(ref, {
       title: created.name,
       ...(target ? { target, ...level } : {}),
     }),
   );
+  // It was made to be written in, from whichever button or command made it.
+  if (tabId !== undefined) tabs.editorFocus = tabId;
+}
+
+/**
+ * After a tab closes with the focus inside it (its editor, or the tab itself), the focus goes to the tab shown now, or
+ * to the start screen's New scratchpad when no tab is left, rather than to the page.
+ */
+async function refocusAfterClose(): Promise<void> {
+  await nextTick();
+  const focused = document.activeElement;
+  if (focused && focused !== document.body && focused.isConnected) return;
+  const activeId = useWorkbenchTabsStore().activeId;
+  const next =
+    activeId === null
+      ? '[data-testid="code.welcome"] [data-testid="shared.emptyState.action"]'
+      : `[data-testid="code.tab.${activeId}"]`;
+  document.querySelector<HTMLElement>(next)?.focus();
 }
 
 /**
@@ -110,6 +137,7 @@ async function renameScratchpad(id: string): Promise<void> {
       title: ctx.i18n.t('code.rename.title'),
       label: ctx.i18n.t('code.rename.label'),
       initial: current,
+      confirmLabel: ctx.i18n.t('code.rename.confirm'),
     })
   )?.trim();
   if (!name || name === current) return;
@@ -207,7 +235,8 @@ export function scratchpadCommands(): CommandDefinition<unknown>[] {
       run: async (args) => {
         const tabs = useWorkbenchTabsStore();
         const id = (args as { tabId?: string } | undefined)?.tabId ?? tabs.activeId;
-        if (id !== null) await attempt('code.error.close', () => tabs.close(id));
+        if (id !== null && (await attempt('code.error.close', () => tabs.close(id))))
+          await refocusAfterClose();
       },
     },
   ];

@@ -9,10 +9,35 @@ import { t } from './strings';
 
 // Pure helpers for dialogs.ts (WP 1.8 item 7): request → Electron options, Electron result → path or null.
 
-/** `shell.openExternal` only opens web pages and mail: never files, other apps or scripts (spec 01 §7). */
+/**
+ * A local site's address (local sites design §11.1 and its coordinator approval): `127.0.0.1`, `[::1]` or `localhost`.
+ * URL has already lowercased the host and turned `127.1` or `0x7f.0.0.1` into `127.0.0.1`.
+ */
+const LOOPBACK_HOST = /^(?:127\.0\.0\.1|\[::1\]|localhost)$/;
+
+/**
+ * A name the sites router serves (local sites §7.2; Phase 3 plan §3.2.6): one or more labels under `localhost`, or under
+ * `test` once `.test` names are on. Nothing after the TLD: `shop.test.evil.com` and `shop.test.` aren't router names.
+ */
+const ROUTER_HOST = /^(?:[a-z0-9-]{1,63}\.)+(?:localhost|test)$/;
+
+/** The router's ports: none (80, once ports 80 and 443 are on) or an unprivileged one. URL drops `:80` for http. */
+const isRouterPort = (port: string): boolean =>
+  port === '' || (Number(port) >= 1024 && Number(port) <= 65_535);
+
+/**
+ * `shell.openExternal` only opens web pages and mail: never files, other apps or scripts (spec 01 §7). Plain `http:`
+ * only reaches a site running on this machine, never with credentials: a loopback address with an explicit port
+ * (`http://localhost:80` has none, and is refused), or a router name on one of the router's ports.
+ */
 export function isAllowedExternalUrl(value: string): boolean {
   try {
     const url = new URL(value);
+    if (url.protocol === 'http:') {
+      if (url.username !== '' || url.password !== '') return false;
+      if (LOOPBACK_HOST.test(url.hostname)) return url.port !== '';
+      return ROUTER_HOST.test(url.hostname) && isRouterPort(url.port);
+    }
     return url.protocol === 'https:' || url.protocol === 'mailto:';
   } catch {
     return false;
@@ -30,7 +55,7 @@ const isGranting = (request: { grant?: DialogGrant }): boolean =>
   request.grant === true || typeof request.grant === 'string';
 
 /**
- * ROB-121: main words the dialogs whose pick lasts (`key`, `database`, `project`) itself, so the page can't dress up
+ * ROB-121: main words the dialogs whose pick lasts (`key`, `database`, `project`, `sync`) itself, so the page can't dress up
  * what the user is agreeing to. Electron shows `message` on macOS and `title` elsewhere, so both are set. The page's
  * title stands for every other dialog.
  */
@@ -42,6 +67,8 @@ export function purposeText(
   if (request.grant === 'key') text = t('dialog.key');
   else if (request.grant === 'database') text = t(kind === 'save' ? 'dialog.databaseNew' : 'dialog.database');
   else if (request.grant === 'project') text = t('dialog.project');
+  else if (request.grant === 'sync') text = t('dialog.sync');
+  else if (request.grant === 'plugin') text = t('dialog.plugin');
   if (text !== undefined) return { title: text, message: text };
   return request.title === undefined ? {} : { title: request.title };
 }

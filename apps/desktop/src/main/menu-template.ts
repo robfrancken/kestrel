@@ -91,6 +91,33 @@ function toItems(items: MenuModelItem[], dispatch: TemplateOptions['dispatch']):
   });
 }
 
+/** The model's item for a command, at any depth. */
+function findCommand(
+  items: MenuModelItem[],
+  commandId: string,
+): Extract<MenuModelItem, { type: 'command' }> | null {
+  for (const item of items) {
+    if (item.type === 'command' && item.commandId === commandId) return item;
+    if (item.type === 'submenu') {
+      const found = findCommand(item.items, commandId);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+/**
+ * The macOS Settings item's accelerator: the user's, from the renderer's `settings.open` item (null when unbound or
+ * bound to a chord Electron can't express); the default before a window sends a model with one.
+ */
+function settingsAccelerator(model: MenuModel): string | null {
+  for (const menu of model.menus) {
+    const item = findCommand(menu.items, 'settings.open');
+    if (item) return item.accelerator;
+  }
+  return 'CmdOrCtrl+,';
+}
+
 function cliItems(tool: TemplateOptions['commandLineTool']): TemplateItem[] {
   if (!tool) return [];
   return [
@@ -110,6 +137,7 @@ export function buildMenuTemplate(model: MenuModel, options: TemplateOptions): T
     menus.splice(Math.min(1, menus.length), 0, { role: 'editMenu' });
   if (options.platform !== 'darwin') return menus;
 
+  const accelerator = settingsAccelerator(model);
   const appMenu: TemplateItem = {
     label: options.appName,
     submenu: [
@@ -118,7 +146,7 @@ export function buildMenuTemplate(model: MenuModel, options: TemplateOptions): T
       {
         id: 'settings.open',
         label: options.settingsLabel ?? 'Settings…',
-        accelerator: 'CmdOrCtrl+,',
+        ...(accelerator ? { accelerator } : {}),
         click: () => options.dispatch('settings.open', undefined),
       },
       { type: 'separator' },

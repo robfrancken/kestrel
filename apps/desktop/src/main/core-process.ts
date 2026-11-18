@@ -1,14 +1,22 @@
+import type { McpLauncher } from '@suite/contracts';
 import { app, utilityProcess, type UtilityProcess } from 'electron';
 
-import { appDirsOf, coreArgs, coreForkOptions, type CoreLogLevel } from './core-args';
+import { appDirsOf, coreArgs, coreForkOptions, type CoreLogLevel, type TestRegistry } from './core-args';
 
 /**
- * Forks the core utility process (spec 01 §2.2) with its paths and log level. core-supervisor.ts restarts it. The
- * app's resources and executable folders come from here: in the utility process, execPath is a helper's.
+ * Forks the core utility process (spec 01 §2.2) with its paths, log level and MCP launcher. core-supervisor.ts
+ * restarts it. The app's resources and executable folders come from here: in the utility process, execPath is a
+ * helper's.
  */
 export function forkCoreProcess(
   modulePath: string,
-  options: { dataDir: string; logLevel: CoreLogLevel; mainLogFile: string },
+  options: {
+    dataDir: string;
+    logLevel: CoreLogLevel;
+    mainLogFile: string;
+    mcpLauncher: McpLauncher | null;
+    testRegistry?: TestRegistry | null;
+  },
 ): UtilityProcess {
   return utilityProcess.fork(
     modulePath,

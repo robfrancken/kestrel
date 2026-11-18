@@ -1,28 +1,47 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
-// Home (home design §2–§3): the start screen, its sections and their cards and actions.
+// Home (UI design pass §3): the start screen. With no Project, the welcome and its choices; with one, its header, the
+// one notice, the stat tiles, a row per applet and Activity.
 
 export class Home {
   readonly root: Locator;
-  /** The rail's top tile: the brand's mark. */
+  /** The sidebar's Home line. */
   readonly tile: Locator;
+  /** The Project's name, in the header. */
+  readonly title: Locator;
+  readonly notice: Locator;
 
   constructor(readonly page: Page) {
     this.root = page.getByTestId('shell.home');
     this.tile = page.getByTestId('shell.rail.home');
+    this.title = page.getByTestId('home.title');
+    this.notice = page.getByTestId('home.notice');
   }
 
   section(id: string): Locator {
     return this.page.getByTestId(`home.section.${id}`);
   }
 
-  /** A card: `connection`, `project`, `server` or `event`, by its id. */
-  card(kind: string, id: string): Locator {
-    return this.page.getByTestId(`home.card.${kind}.${id}`);
+  /** An applet's row: the whole row opens the applet. */
+  tool(appletId: string): Locator {
+    return this.page.getByTestId(`home.tool.${appletId}`);
   }
 
-  action(id: string): Locator {
-    return this.page.getByTestId(`home.action.${id}`);
+  /** The row's sentence. */
+  toolState(appletId: string): Locator {
+    return this.page.getByTestId(`home.tool.${appletId}.state`);
+  }
+
+  /** One of the welcome's choices: `project`, `connect` or `import`. */
+  choice(key: string): Locator {
+    return this.page.getByTestId(`home.empty.action.${key}`);
+  }
+
+  /** Makes `projectId` the window's Project through the sidebar's Project switcher. */
+  async useProject(projectId: string): Promise<void> {
+    await this.page.getByTestId('projects.picker.trigger').click();
+    await this.page.getByTestId(`projects.picker.project.${projectId}`).click();
+    await expect(this.page.getByTestId('home.header')).toBeVisible();
   }
 
   /** Goes Home with ⌘⌥0 / Ctrl+Alt+0. */

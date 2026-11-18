@@ -9,6 +9,7 @@ import {
   click,
   CONNECTION_IDS,
   mountTransfer,
+  overrideCore,
   paramsOf,
   settle,
   text,
@@ -16,6 +17,7 @@ import {
   watchRequests,
   type TestApp,
 } from './helpers';
+import { inert, reasonOf } from '#app/shell/__tests__/tooltip';
 
 // WP 2.5 item 6: the jobs bottom panel (progress, cancel, reveal, error log), the running-jobs status item and a
 // toast when a job finishes. Mock jobs report progress four times a second and finish after about two seconds.
@@ -115,6 +117,26 @@ describe('jobs panel', () => {
     expect(byTestId(`transfer.jobs.row.${jobId}.cancel`)).toBeNull();
   });
 
+  it('says why Stop job is disabled while the job is stopping', async () => {
+    const a = (app = await mountTransfer(CONNECTION_IDS.prodEu));
+    const jobId = await startExport(a);
+    await openPanel(a);
+    const reason = (): string | null => reasonOf(`transfer.jobs.row.${jobId}.cancel`);
+    expect(reason()).toBeNull();
+    let release = (): void => undefined;
+    overrideCore(a, {
+      'jobs.cancel': () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    });
+    await click(`transfer.jobs.row.${jobId}.cancel`);
+    expect(reason()).toBe('The job is already stopping');
+    expect(inert(`transfer.jobs.row.${jobId}.cancel`)).toBe(true);
+    release();
+    await until(() => reason() === null);
+  });
+
   it('offers "Reveal in folder" for a finished job with an output', async () => {
     const a = (app = await mountTransfer(CONNECTION_IDS.prodEu));
     const reveal = vi.spyOn(a.shell.platform, 'showItemInFolder').mockImplementation(() => undefined);
@@ -203,6 +225,6 @@ describe('finish toasts', () => {
     const kinds = show.mock.calls.map((c) => c[0].kind);
     expect(kinds).toContain('error');
     expect(kinds).toContain('info');
-    expect(show.mock.calls.find((c) => c[0].kind === 'error')?.[0].description).toContain('disk full');
+    expect(show.mock.calls.find((c) => c[0].kind === 'error')?.[0].reason).toContain('disk full');
   });
 });

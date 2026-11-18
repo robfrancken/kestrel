@@ -8,33 +8,62 @@
       "copyDiagnostics": "Copy diagnostics"
     },
     "search": {
-      "placeholder": "Search settings",
+      "placeholder": "Find a setting",
       "label": "Search settings by name or key",
       "empty": "No settings match “{query}”."
     },
     "sectionsLabel": "Sections",
+    "group": {
+      "you": "You",
+      "safety": "Safety and privacy",
+      "projects": "Projects and servers",
+      "tools": "Tools",
+      "ai": "AI"
+    },
+    "onThisPage": "On this page:",
+    "more": "More: {names}",
+    "details": "Details",
+    "editorCommand": {
+      "other": "Other…"
+    },
+    "pageDescription": {
+      "general": "This computer",
+      "appearance": "How it looks on this computer",
+      "editor": "{applet.database} and {applet.code} editors",
+      "keymap": "Click one to change it",
+      "database": "Databases, queries, results",
+      "protection": "A Project can ask for more care, never less",
+      "servers": "Every server, in every Project",
+      "sync": "Through a folder you already sync",
+      "network": "Every host it talked to, and why",
+      "ai": "Nothing is sent until you ask"
+    },
     "reset": "Reset to default",
     "resetLabel": "Reset {name} to its default",
     "error": {
-      "invalid": "This value isn't allowed. {detail}",
+      "invalid": "This value isn’t allowed. {detail}",
       "range": "Enter a whole number from {min} to {max}.",
       "min": "Enter a whole number of at least {min}.",
       "number": "Enter a whole number.",
-      "notLoaded": "Settings aren't loaded yet. Try again in a moment."
+      "notLoaded": "Settings aren’t loaded yet. Try again in a moment."
     },
     "section": {
       "general": "General",
       "appearance": "Appearance",
-      "editor": "Editor",
+      "editor": "Code editor",
       "grid": "Data grid",
       "connections": "Connections",
+      "cloudTools": "Cloud tools",
       "history": "History",
       "keymap": "Keyboard shortcuts",
       "privacy": "Privacy and diagnostics",
       "protection": "Protected environments"
     },
     "option": {
-      "system": "System",
+      "auto": "Find one",
+      "docker": "Docker",
+      "podman": "Podman",
+      "system": "Match my computer",
       "light": "Light",
       "dark": "Dark",
       "compact": "Compact",
@@ -56,7 +85,18 @@
       "confirmAll": "Confirm every statement",
       "off": "Off",
       "default": "Default",
-      "vim": "Vim"
+      "vim": "Vim",
+      "tree": "Tree",
+      "flame": "Flame graph",
+      "time": "Time",
+      "cost": "Cost"
+    },
+    "language": {
+      "system": "System ({language})",
+      "both": "{own} — {current}",
+      "pseudoAccented": "Pseudo: accented and longer",
+      "pseudoRtl": "Pseudo: right to left",
+      "notOffered": "{tag} isn’t available in this version, so the system language is used"
     },
     "field": {
       "local": "Local",
@@ -72,162 +112,209 @@
       "value": "Value",
       "add": "Add entry",
       "remove": "Remove {name}",
+      "removeTip": "Remove the entry {name}; the setting saves at once",
       "empty": "No entries yet."
     },
     "history": {
-      "clear": "Clear all history",
-      "clearTitle": "Clear all history?",
-      "clearMessage": "This deletes the query history of every connection. It can't be undone.",
-      "clearConfirm": "Clear history",
+      "clear": "Clear query history…",
+      "clearTitle": "Clear query history?",
+      "clearMessage": "This deletes the query history of every connection. {applet.code} runs, Project timelines and recorded requests stay. It can’t be undone.",
+      "clearConfirm": "Clear query history",
       "cleared": "Query history cleared"
     },
     "setting": {
+      "general": {
+        "language": {
+          "label": "Interface language",
+          "description": "Your data is never translated"
+        }
+      },
       "appearance": {
         "theme": {
-          "label": "Theme",
-          "description": "System follows your operating system's light or dark mode."
+          "label": "Light or dark",
+          "description": "Follows your computer by default"
         },
         "density": {
           "label": "Density",
-          "description": "Compact fits more rows and controls on screen."
+          "description": "Compact fits more rows"
         },
         "shape": {
-          "label": "Shape",
-          "description": "Crisp has tight corners; Soft rounds controls, menus and dialogs more."
+          "label": "Corners",
+          "description": "Crisp or softer edges"
         },
         "uiFontSize": {
-          "label": "Interface font size",
-          "description": "Text size of menus, lists and dialogs, in pixels."
+          "label": "Text size",
+          "description": "Menus and labels; not editors"
         },
         "reducedMotion": {
           "label": "Reduce motion",
-          "description": "Turn off animations, even when your operating system allows them."
+          "description": "Fewer animations"
         },
         "lightTheme": {
           "label": "Light theme",
-          "description": "Used in light mode, and in system mode while your operating system is light."
+          "description": "Used when {brand} is light."
         },
         "darkTheme": {
           "label": "Dark theme",
-          "description": "Used in dark mode, and in system mode while your operating system is dark."
+          "description": "Used when {brand} is dark."
         }
       },
       "startup": {
         "restoreTabs": {
-          "label": "Restore tabs on startup",
-          "description": "Reopen the tabs you had open when {brand} last closed."
+          "label": "Reopen my tabs",
+          "description": "Where you left off, per window"
         }
       },
       "updates": {
         "autoCheck": {
           "label": "Check for updates",
-          "description": "Ask GitHub for a newer version when {brand} starts."
+          "description": "Asks before it restarts",
+          "details": "It asks GitHub. Where {brand} can update itself, it downloads the new version in the background and offers a restart; other installs get a notification with a link to the release. Flatpak and AUR installs never check: their package manager updates them."
         },
         "channel": {
-          "label": "Update channel",
-          "description": "Beta gets new features earlier, with more risk of bugs."
+          "label": "Which versions",
+          "description": "Beta is sooner, rougher",
+          "details": "Applies to this computer only. Going back to Stable keeps the beta you have until a newer stable version comes out."
         }
       },
       "editor": {
         "fontFamily": {
-          "label": "Editor font family",
-          "description": "Leave empty to use Geist Mono, the default."
+          "label": "Font",
+          "description": "Empty uses Geist Mono"
         },
         "fontSize": {
-          "label": "Editor font size",
-          "description": "In pixels."
+          "label": "Size",
+          "unit": "px"
         },
         "tabSize": {
-          "label": "Tab size",
-          "description": "Spaces per indentation level."
+          "label": "Tab width",
+          "description": "Also how Format SQL indents",
+          "unit": "spaces"
         },
         "lineNumbers": {
           "label": "Line numbers",
-          "description": "Show line numbers in the SQL editor."
+          "description": "For errors that name one"
         },
         "wordWrap": {
-          "label": "Word wrap",
-          "description": "Wrap long lines instead of scrolling sideways."
+          "label": "Wrap long lines",
+          "description": "Instead of scrolling sideways"
         },
         "autocomplete": {
-          "label": "Autocomplete",
-          "description": "Suggest keywords, tables and columns as you type."
+          "label": "Suggestions",
+          "description": "Tables, columns, keywords"
         },
         "keyBindings": {
-          "label": "Key bindings",
-          "description": "Vim gives the query editor normal, insert and visual modes. Shortcuts bound to commands keep working."
+          "label": "Keys",
+          "description": "In the SQL editor"
         },
         "formatKeywordCase": {
-          "label": "Keyword case when formatting",
-          "description": "How Format SQL writes keywords such as SELECT."
+          "label": "Keywords",
+          "description": "When formatting SQL"
         }
       },
       "grid": {
         "fontFamily": {
           "label": "Grid font family",
-          "description": "Leave empty to use Geist Mono, the default."
+          "description": "Empty uses Geist Mono"
         },
         "fontSize": {
           "label": "Grid font size",
-          "description": "In pixels."
+          "unit": "px"
         },
         "nullText": {
           "label": "NULL text",
-          "description": "What a NULL cell shows."
+          "description": "The value stays NULL"
         },
         "pageSize": {
           "label": "Page size",
-          "description": "Rows loaded per page when browsing a table."
+          "description": "When you browse a table",
+          "unit": "rows"
         },
         "rowNumbers": {
           "label": "Row numbers",
-          "description": "Show a row number column."
+          "description": "In results and tables"
         },
         "alternateRows": {
           "label": "Alternate row shading",
-          "description": "Shade every other row."
+          "description": "Every other row shaded"
         }
       },
       "query": {
         "maxResultRows": {
           "label": "Maximum result rows",
-          "description": "Stop reading a result after this many rows. 0 means no limit."
+          "description": "0 means no limit",
+          "unit": "rows",
+          "details": "Applies to every connection, and the rest stays on the server. No limit can use a lot of memory on a large result."
         },
         "stopOnError": {
-          "label": "Stop on error",
-          "description": "When running several statements, stop at the first one that fails."
+          "label": "Stop at the first error",
+          "description": "Else the rest still runs"
         },
         "statementTimeoutSeconds": {
-          "label": "Statement timeout",
-          "description": "Cancel a statement after this many seconds. 0 means no timeout."
+          "label": "Time limit",
+          "description": "0 means never",
+          "unit": "seconds",
+          "details": "Applies to every connection. With 0, statements run until they finish or the server stops them. A lower limit applies from the next statement; a higher one, or 0, applies to sessions opened after the change."
         },
         "confirmCloseWithTransaction": {
           "label": "Confirm closing a tab with an open transaction",
-          "description": "Ask before closing a tab whose transaction hasn't been committed or rolled back."
+          "description": "While its transaction is open",
+          "details": "Off closes the tab without asking, and the server rolls the transaction back."
         }
       },
       "history": {
         "maxEntries": {
-          "label": "Maximum entries",
-          "description": "Oldest entries are removed beyond this. 0 means no limit."
+          "label": "Query history: maximum entries",
+          "description": "0 means no limit",
+          "details": "Applies to every connection. Lowering it deletes the oldest entries for good, at the next start or within a day."
         },
         "retentionDays": {
-          "label": "Keep history for",
-          "description": "Days to keep entries. 0 keeps them forever."
+          "label": "Query history: keep for",
+          "description": "0 keeps them forever",
+          "unit": "days",
+          "details": "Applies to every connection, at the next start or within a day."
         }
       },
       "connections": {
         "connectTimeoutSeconds": {
           "label": "Connect timeout",
-          "description": "Seconds to wait for a database or SSH host to answer."
+          "description": "Databases and SSH",
+          "unit": "seconds"
         },
         "sshKeepaliveSeconds": {
           "label": "SSH keepalive",
-          "description": "Seconds between keepalive messages on SSH tunnels."
+          "description": "Keeps idle tunnels open",
+          "unit": "seconds"
         },
         "maxSessions": {
           "label": "Maximum sessions per connection",
-          "description": "Database sessions one connection may open at once."
+          "description": "Each query tab uses one",
+          "details": "At the limit, the session of the query tab idle the longest closes, with its temporary tables and session settings. One that is running or in a transaction never closes. If every session is busy, a new one opens anyway."
+        },
+        "awsCliPath": {
+          "label": "AWS CLI",
+          "description": "For AWS SSM tunnels and AWS IAM sign-in",
+          "details": "Empty finds it on your PATH, then in /opt/homebrew/bin, /usr/local/bin, ~/.local/bin and the CLI’s own folder. A path you set must be the file itself: {brand} runs it only once you allow it, and never looks anywhere else."
+        },
+        "ssmPluginPath": {
+          "label": "AWS Session Manager plugin",
+          "description": "For AWS SSM tunnels",
+          "details": "Empty finds it on your PATH and in the plugin’s own folder. Version 1.2.536.0 or later keeps the session’s token off its command line. A path you set must be the file itself: {brand} runs it only once you allow it, and never looks anywhere else."
+        },
+        "kubectlPath": {
+          "label": "kubectl",
+          "description": "For Kubernetes tunnels",
+          "details": "Empty finds it on your PATH and in the usual install folders, Docker Desktop’s included on Windows. A path you set must be the file itself: {brand} runs it only once you allow it, and never looks anywhere else."
+        },
+        "azCliPath": {
+          "label": "Azure CLI",
+          "description": "For Azure Entra ID sign-in",
+          "details": "Not needed when a connection signs in with a client secret. On Windows, {brand} runs the CLI’s own python.exe beside az.cmd. A path you set must be the file itself: {brand} runs it only once you allow it, and never looks anywhere else."
+        },
+        "cloudSqlProxyPath": {
+          "label": "Cloud SQL Auth Proxy",
+          "description": "For Google Cloud SQL sign-in",
+          "details": "Google’s cloud-sql-proxy, version 2. It signs in with your Application Default Credentials (gcloud auth application-default login). A path you set must be the file itself: {brand} runs it only once you allow it, and never looks anywhere else."
         }
       },
       "safety": {
@@ -237,11 +324,11 @@
         },
         "typedConfirmationForProduction": {
           "label": "Type the connection name on production",
-          "description": "Destructive statements on production ask you to type the connection's name."
+          "description": "Destructive statements on production ask you to type the connection’s name."
         },
         "ladder": {
           "label": "Safety ladder",
-          "description": "How careful each applet is before a risky action, per environment tag and risk class."
+          "description": "How careful each applet is before a risky action, per environment and risk class."
         }
       },
       "transfer": {
@@ -253,65 +340,85 @@
       "keymap": {
         "overrides": {
           "label": "Keyboard shortcuts",
-          "description": "Your changes to the default shortcuts."
+          "description": "Your changes to the default shortcuts, in every window."
         }
       },
       "privacy": {
         "logLevel": {
           "label": "Log level",
-          "description": "How much detail goes into the local log files. Secrets are never logged."
+          "description": "Never passwords or results",
+          "details": "Errors only writes the least, Debug the most. A change applies the next time {brand} starts."
         }
       },
       "protection": {
         "confirmTags": {
           "label": "Ask before risky actions in",
-          "description": "Applets ask before running code, deploying and other risky actions in environments with these tags. Database statements have their own safety settings."
+          "description": "Applets ask before risky actions in environments with these tags."
         }
       },
       "shell": {
         "editorCommand": {
-          "label": "Editor command",
-          "description": "Opens files from hand-offs and links in your editor, without a shell: {'{'}path{'}'}, {'{'}line{'}'} and {'{'}column{'}'} are replaced. VS Code: code -g {'{'}path{'}'}:{'{'}line{'}'}:{'{'}column{'}'}. PhpStorm: phpstorm --line {'{'}line{'}'} {'{'}path{'}'}. Sublime Text: subl {'{'}path{'}'}:{'{'}line{'}'}."
+          "label": "Open files in",
+          "description": "Opens files from links and logs",
+          "details": "It runs without a shell, and {'{'}path{'}'}, {'{'}line{'}'} and {'{'}column{'}'} are replaced.\nVS Code: code -g {'{'}path{'}'}:{'{'}line{'}'}:{'{'}column{'}'}\nPhpStorm: phpstorm --line {'{'}line{'}'} {'{'}path{'}'}\nSublime Text: subl {'{'}path{'}'}:{'{'}line{'}'}\nWhile it’s empty, links that open a file in your editor don’t work. Applies to this computer only."
         }
       },
       "notifications": {
         "os": {
-          "label": "System notifications",
-          "description": "When a long job such as a backup finishes while no {brand} window is focused, your system shows a notification. They are always listed in the app."
+          "label": "When a long job finishes",
+          "description": "Backups, deploys, test runs"
         }
       },
       "timeline": {
         "retention": {
           "label": "Project timeline",
-          "description": "Each Project keeps its timeline of approvals and changes for this many days, and at most this many entries. It stays on this computer."
+          "description": "How long each Project keeps it",
+          "details": "It stays on this computer, with at most this many entries. Lowering either deletes older entries for good."
+        }
+      },
+      "explain": {
+        "layout": {
+          "label": "Plan layout",
+          "description": "How the Plan sub-tab draws a query plan."
+        },
+        "widthBy": {
+          "label": "Plan bars by",
+          "description": "What the bars of a plan measure.",
+          "details": "Time needs EXPLAIN ANALYZE; without it, cost is used."
+        },
+        "estimateMissFactor": {
+          "label": "Estimate miss factor",
+          "description": "Flag a plan step whose actual rows are off from the estimate by this factor."
         }
       }
     },
     "keymap": {
-      "search": "Search by command or shortcut",
+      "search": "Find a command or a key",
       "resetAll": "Reset all shortcuts",
       "resetAllTitle": "Reset all keyboard shortcuts?",
       "resetAllMessage": "Every shortcut goes back to its default. Your changes are removed.",
       "resetAllConfirm": "Reset all shortcuts",
+      "resetAllTip": "Put your {count} changed shortcut back to its default | Put your {count} changed shortcuts back to their defaults",
+      "resetAllNone": "Every shortcut is already its default",
       "notBound": "Not bound",
       "source": {
-        "default": "Default",
         "user": "Custom"
       },
-      "record": "Change",
       "recordLabel": "Change the shortcut of {command}",
-      "recorderLabel": "Press the new shortcut",
-      "recorderHint": "Press the new shortcut, or Escape to cancel",
+      "recorderLabel": "Press the new keys, or Escape to cancel",
+      "recorderHint": "Press the new keys…",
       "unbind": "Remove shortcut",
       "unbindLabel": "Remove the shortcut of {command}",
       "resetLabel": "Reset the shortcut of {command}",
-      "conflict": "{key} is already used by {others}. Give it to {command} instead?",
-      "reassign": "Use it for {command}",
+      "conflict": "{key} already runs {others}. Pressing it again here moves it to {command}.",
       "cancel": "Cancel",
-      "alsoBound": "Same shortcut as {others}.",
+      "alsoBound": "Same shortcut as {others}, at the same time: the key runs only one of them.",
       "keep": "Keep it for {command}",
+      "shared": "Also {key} for {others}. They don’t clash: each runs in its own applet or at other times.",
       "empty": "No commands match.",
-      "category": "{category}:"
+      "more": "More for shortcuts",
+      "rowMore": "More for {command}",
+      "otherCategory": "Other"
     },
     "export": {
       "button": "Export settings",
@@ -319,33 +426,54 @@
       "done": "Settings exported"
     },
     "import": {
-      "button": "Import settings",
+      "button": "Import settings…",
+      "hint": "You’ll see every value it changes, safety settings included, before anything is applied.",
       "done": "Settings imported",
       "doneCount": "{count} settings changed",
+      "nothing": "The file matches your settings. Nothing was changed.",
+      "skippedCount": "{count} setting specific to this computer wasn’t imported. | {count} settings specific to this computer weren’t imported.",
+      "preview": {
+        "title": "Import settings from {file}?",
+        "description": "This file changes {count} value. Nothing changes until you apply it. | This file changes {count} values. Nothing changes until you apply them.",
+        "setting": "Setting",
+        "before": "Now",
+        "after": "After import",
+        "safety": "Safety",
+        "none": "—",
+        "cancel": "Cancel",
+        "apply": "Apply {count} change | Apply {count} changes",
+        "skippedTitle": "Not imported: specific to each computer",
+        "skippedHint": "They keep their values on this computer: program paths, ports, the log level, the update channel and other settings tied to one computer."
+      },
       "error": {
-        "title": "Settings weren't imported",
-        "notJson": "The file isn't valid JSON. Nothing was changed.",
-        "notSettings": "The file isn't a {brand} settings file. Nothing was changed.",
+        "title": "Settings weren’t imported",
+        "notJson": "The file isn’t valid JSON. Nothing was changed.",
+        "notSettings": "The file isn’t a {brand} settings file. Nothing was changed.",
         "version": "The file is from a newer settings version ({detail}). Update {brand} and try again. Nothing was changed.",
-        "invalidValue": "Some values aren't allowed: {detail}. Nothing was changed.",
-        "unknownKey": "The file has settings {brand} doesn't know: {detail}. Nothing was changed.",
-        "apply": "Some settings couldn't be applied: {detail}"
+        "invalidValue": "Some values aren’t allowed: {detail}. Nothing was changed.",
+        "unknownKey": "The file has settings {brand} doesn’t know: {detail}. Nothing was changed.",
+        "apply": "Some settings couldn’t be applied: {detail}"
       }
     },
     "privacy": {
+      "heroTitle": "Sends nothing about you",
+      "heroHint": "Only the hosts in Network",
+      "network": "Network",
+      "logsGroup": "Logs",
+      "reportGroup": "Reporting a problem",
       "statement": "{brand} has no telemetry. It connects only to what you configured or explicitly started: your databases, your SSH hosts and Servers, and GitHub to check for updates (if enabled). Settings → Network lists every host it has connected to.",
-      "logsTitle": "Logs",
+      "logsTitle": "Log files",
       "logsPath": "Log files are in {path}",
       "openLogs": "Open logs folder",
       "diagnosticsTitle": "Diagnostics",
-      "diagnosticsHint": "Text for bug reports. Passwords and other secrets are removed.",
+      "diagnosticsHint": "Versions, settings, recent errors",
       "copyDiagnostics": "Copy diagnostics",
       "copied": "Diagnostics copied to the clipboard",
-      "copyFailed": "Couldn't copy diagnostics",
+      "copyFailed": "Couldn’t copy diagnostics",
       "secretTitle": "Secret storage",
       "secretBackend": "Passwords and keys are encrypted with {backend}.",
       "secretWeak": "This storage is weak: no system keyring was found, so secrets are only obfuscated on disk. Install and unlock a keyring (such as GNOME Keyring or KWallet), then restart {brand}.",
-      "secretUnavailable": "No secret storage is available, so passwords can't be saved. You'll be asked for them each time you connect.",
+      "secretUnavailable": "No secret storage is available, so passwords can’t be saved. You’ll be asked for them each time you connect.",
       "loading": "Loading…"
     },
     "shape": {
@@ -354,7 +482,7 @@
     },
     "themes": {
       "toast": {
-        "missing": "The theme “{id}” isn't available, so the default theme is used instead."
+        "missing": "The theme “{id}” isn’t available, so the default theme is used instead."
       },
       "name": {
         "graphite": "Graphite",
@@ -383,7 +511,51 @@
         "envContrast": "{key} on {against} has a contrast of {ratio}:1; badge text needs {required}:1.",
         "envHue": "{key} must stay red, so production stays unmistakable.",
         "replaced": "It was replaced by the base theme’s colour.",
-        "envWash": "{key} is too opaque to be a faint wash; it may be at most 18% opaque."
+        "envWash": "{key} is too opaque to be a faint wash; it may be at most 18% opaque.",
+        "pair": "{key} on {against}"
+      },
+      "part": {
+        "tokens": {
+          "foreground": "body text",
+          "background": "the background",
+          "muted-foreground": "secondary text",
+          "muted": "muted surfaces",
+          "primary-foreground": "button text",
+          "primary": "primary buttons",
+          "popover-foreground": "menu text",
+          "popover": "menus",
+          "sidebar-foreground": "sidebar text",
+          "sidebar": "the sidebar",
+          "card": "cards",
+          "text-3": "faint text",
+          "accent-strong": "accent text",
+          "accent-soft": "accent tiles",
+          "accent": "highlighted rows",
+          "success": "success text",
+          "success-soft": "success badges",
+          "warning": "warning text",
+          "warning-soft": "warning badges",
+          "danger": "error text",
+          "danger-soft": "error badges",
+          "neutral": "neutral badge text",
+          "neutral-soft": "soft surfaces",
+          "destructive": "delete-action text",
+          "selection-bar": "the selection bar",
+          "border": "borders",
+          "input": "field borders",
+          "ring": "focus rings"
+        },
+        "grid": {
+          "selection": "selected grid cells",
+          "active-cell": "the active grid cell"
+        },
+        "env": {
+          "colour": "the {environment} colour",
+          "foreground": "{environment} badge text",
+          "soft": "the {environment} wash",
+          "text": "{environment} pill text",
+          "border": "the {environment} border"
+        }
       },
       "error": {
         "syntax": "The file isn’t valid JSON (line {line}).",
@@ -415,6 +587,8 @@
         "cancel": "Cancel",
         "save": "Save",
         "replace": "Replace",
+        "converting": "Converting the theme you picked…",
+        "saving": "Saving the theme…",
         "saved": "Theme “{name}” saved"
       },
       "newFromCurrent": {
@@ -429,19 +603,32 @@
         "failed": "Couldn’t open the themes folder"
       },
       "remove": {
-        "button": "Remove…",
-        "title": "Remove theme?",
-        "message": "“{name}” will be deleted from your themes folder.",
-        "confirm": "Remove",
-        "failed": "Couldn’t remove the theme"
+        "button": "Delete theme…",
+        "title": "Delete theme?",
+        "message": "“{name}” is deleted from your themes folder. It can’t be undone.",
+        "confirm": "Delete theme",
+        "failed": "Couldn’t delete the theme"
       }
     },
     "protection": {
-      "intro": "How careful {brand} is before a risky action, for each environment tag and kind of action. A team’s project file can make these stricter for its environments, never looser.",
       "environment": "Environment",
-      "cellLabel": "{environment}: {riskClass}",
+      "lead": "In {environment}, before {brand}…",
+      "action": {
+        "write": "changes data",
+        "destructive": "deletes or drops something",
+        "execute": "runs your code",
+        "deploy": "deploys",
+        "provision": "sets up a server"
+      },
+      "actionHelp": {
+        "write": "Saving edits, UPDATE, INSERT",
+        "destructive": "DELETE all, DROP, TRUNCATE, restore",
+        "execute": "A scratchpad, a server command",
+        "deploy": "A new release goes live",
+        "provision": "Software, firewall, SSH"
+      },
       "readOnly": "Code runs start read-only",
-      "readOnlyLabel": "{environment}: code runs start read-only",
+      "readOnlyHelp": "On by default for Production",
       "rung": {
         "allow": "Allow",
         "confirm": "Confirm",
@@ -456,14 +643,16 @@
         "typed": "Asks you to type the environment or target name.",
         "block": "Never allowed here."
       },
+      "whatChoicesMean": "What each choice means",
       "looser": "Looser than the default",
       "reset": "Reset to defaults",
+      "resetNone": "Every level is already its default.",
       "sqlNote": "SQL in {applet.database} follows each connection’s safe mode instead; team floors only make it stricter.",
       "openSafety": "Safety settings",
       "team": {
         "title": "Team floors for {project}",
         "explain": "These come from the safety key of the committed project file. To change one, edit the project file.",
-        "failed": "The Project’s floors could not be read.",
+        "failed": "The Project’s floors couldn’t be read.",
         "source": {
           "default": "default",
           "personal": "yours",
@@ -472,6 +661,46 @@
         },
         "cell": "{rung} · {source}"
       }
+    },
+    "heading": {
+      "language": "Language",
+      "startup": "When {brand} opens",
+      "updates": "Updates",
+      "editorCommand": "Your code editor",
+      "notifications": "Notifications",
+      "text": "Text",
+      "typing": "While you type",
+      "runSql": "When you run SQL",
+      "theme": "Theme",
+      "layout": "Layout",
+      "motion": "Motion"
+    },
+    "toolPath": {
+      "placeholder": "Found for you",
+      "choose": "Choose…",
+      "chooseTitle": "Choose {name}",
+      "detect": "Detect",
+      "detecting": "Looking…",
+      "found": "Found {path}, version {version}",
+      "foundNoVersion": "Found {path}",
+      "uses": "Uses {path}, version {version}",
+      "usesNoVersion": "Uses {path}",
+      "missing": "Not found on this computer. Install it, or choose where it is.",
+      "missingSet": "Nothing can run at {path}. Check the path, or empty it to find the tool for you.",
+      "notApproved": "{path} wasn’t allowed to run. {brand} asks again once you change the path or restart.",
+      "outdated": "{path} is version {version}, which gets the session’s token on its command line. Update the plugin.",
+      "failed": "Couldn’t check: {message}"
+    },
+    "phpBinary": {
+      "placeholder": "Found for you",
+      "found": "Found PHP",
+      "looking": "Looking for PHP…",
+      "none": "No PHP found on this computer",
+      "failed": "Couldn’t look: {message}",
+      "version": "PHP {version}",
+      "lerd": "Lerd’s PHP, in its container",
+      "container": "Runs PHP in a container, which can’t run code here",
+      "lerdNote": "Runs code in Lerd’s container, which reaches only the folders Lerd shares, such as your home folder."
     }
   }
 }

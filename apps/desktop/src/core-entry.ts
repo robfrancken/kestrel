@@ -1,7 +1,17 @@
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { enableQueryTimings, queryTimings, startCore } from '@suite/core';
+import {
+  adoptHostPath,
+  coreTempDir,
+  currentSandbox,
+  enableQueryTimings,
+  keyIdOf,
+  queryTimings,
+  startCore,
+  useTestGitHub,
+  useTestGitLab,
+} from '@suite/core';
 import { installRecorder, listLoopbackConnections } from '@suite/egress/testing';
 import Database from 'better-sqlite3';
 
@@ -40,17 +50,49 @@ if (process.env['SUITE_TEST'] === '1') {
   if (listed) listLoopbackConnections();
   const file = process.env['SUITE_EGRESS_RECORD'];
   if (file) installRecorder({ file, loopback: listed });
+  // Review design §5.1: github.com is the fake GitHub on loopback (test/fake-github), so the e2e never reaches GitHub.
+  // useTestGitHub throws unless the URL is plain http on a loopback address: even a packaged build started with these
+  // variables can't send a github.com token to another machine.
+  const github = process.env['SUITE_TEST_GITHUB_URL'];
+  if (github) useTestGitHub(github);
+  // Review Phase 3 plan §3.3.3: gitlab.com is the fake GitLab (test/fake-gitlab), under the same loopback-only rule.
+  const gitlab = process.env['SUITE_TEST_GITLAB_URL'];
+  if (gitlab) useTestGitLab(gitlab);
 }
+
+// WP 5.21: from a Flatpak, the programs the core starts run on the host, found on the host's PATH, and the files it
+// writes for them sit in a temp folder the host sees too.
+const sandbox = currentSandbox();
+adoptHostPath(sandbox);
 
 const core = startCore({
   parentPort: process.parentPort,
   logLevel: args.logLevel,
   paths: {
     dataDir: args.dataDir,
-    tempDir: path.join(tmpdir(), `suite-${process.pid}`),
+    tempDir: coreTempDir({ sandbox, env: process.env, tmpdir: tmpdir(), pid: process.pid }),
     logsDir: path.join(args.dataDir, 'logs'),
     appDirs: args.appDirs,
   },
+  // WP 5.18 plan §3.6: what Settings → Agents' setup snippets are built from.
+  mcp: { launcher: args.mcpLauncher },
+  // WP 5.2: the e2e's fake driver registry, which main passes only from a test build that isn't packaged.
+  ...(args.testRegistry
+    ? {
+        plugins: {
+          registryKeys: [
+            {
+              keyId: keyIdOf(args.testRegistry.publicKey) ?? '',
+              publicKey: args.testRegistry.publicKey,
+              status: 'active' as const,
+            },
+          ],
+          ...(args.testRegistry.artifactOrigin === null
+            ? {}
+            : { artifactOrigin: args.testRegistry.artifactOrigin }),
+        },
+      }
+    : {}),
 });
 
 // Graceful shutdown on quit (WP 1.8 item 2): close every window and connection, then exit. The main process kills

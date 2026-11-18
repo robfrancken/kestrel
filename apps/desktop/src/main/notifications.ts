@@ -54,7 +54,8 @@ export function createNotifier(deps: NotifierDeps): Notifier {
     held.add(shown);
     shown.onClick(() => {
       deps.focusWindow();
-      if (isAppLink(notification.link)) deps.openRequest({ kind: 'url', url: notification.link });
+      if (isAppLink(notification.link))
+        deps.openRequest({ kind: 'url', url: notification.link, source: 'notification' });
     });
     shown.onClose(() => held.delete(shown));
     shown.show();

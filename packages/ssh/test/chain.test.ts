@@ -120,7 +120,7 @@ describe('connectChain and openSocket', () => {
     expect(error).toMatchObject({
       code: 'SSH_CONNECT_FAILED',
       retryable: false,
-      data: { hop: 0, cause: 'EGRESS_DENIED' },
+      data: { hop: 0, cause: 'EGRESS_DENIED', host: 'bastion.example.com', port: 2222 },
     });
     expect(error.message).toBe(
       'Could not connect to hop 1 (deploy@bastion.example.com:2222): blocked a connection to bastion.example.com:2222',
@@ -131,7 +131,11 @@ describe('connectChain and openSocket', () => {
   it('reports a network error as a retryable SSH_CONNECT_FAILED, redacted', async () => {
     const refused = Object.assign(new Error('connect ECONNREFUSED hunter2'), { code: 'ECONNREFUSED' });
     const error = await failure(connectChain(context(() => Promise.reject(refused))));
-    expect(error).toMatchObject({ code: 'SSH_CONNECT_FAILED', retryable: true, data: { hop: 0 } });
+    expect(error).toMatchObject({
+      code: 'SSH_CONNECT_FAILED',
+      retryable: true,
+      data: { hop: 0, host: 'bastion.example.com', port: 2222 },
+    });
     expect(error.message).toBe(
       'Could not connect to hop 1 (deploy@bastion.example.com:2222): connect ECONNREFUSED [redacted]',
     );
@@ -146,7 +150,11 @@ describe('connectChain and openSocket', () => {
       );
     };
     const error = await failure(connectChain(context(openSocket, { readyTimeoutMs: 50 })));
-    expect(error).toMatchObject({ code: 'SSH_CONNECT_FAILED', retryable: true, data: { hop: 0 } });
+    expect(error).toMatchObject({
+      code: 'SSH_CONNECT_FAILED',
+      retryable: true,
+      data: { hop: 0, host: 'bastion.example.com', port: 2222 },
+    });
     expect(error.message).toBe('Timed out connecting to hop 1 (deploy@bastion.example.com:2222)');
     expect((seen as AbortSignal | null)?.aborted).toBe(true);
   });

@@ -13,13 +13,21 @@ import type { FeatureContext } from '#app/shell/types';
 export const usePromptsStore = defineStore('connections.prompts', () => {
   const queue = shallowRef<PromptRequest[]>([]);
   const current = computed(() => queue.value[0] ?? null);
+  /**
+   * Connections whose unknown host key the user turned down here: the open that asked fails with SSH_HOST_KEY_UNKNOWN,
+   * which is their choice, not an error (composables/open.ts).
+   */
+  const rejectedHostKeys = new Set<string>();
   const add = (request: PromptRequest): void => {
     if (!queue.value.some((q) => q.promptId === request.promptId)) queue.value = [...queue.value, request];
   };
   const remove = (promptId: string): void => {
     queue.value = queue.value.filter((q) => q.promptId !== promptId);
   };
-  return { queue, current, add, remove };
+  const rejectHostKey = (connectionId: string): void => void rejectedHostKeys.add(connectionId);
+  /** Whether the user turned down `connectionId`'s host key since the last call; clears it. */
+  const takeRejectedHostKey = (connectionId: string): boolean => rejectedHostKeys.delete(connectionId);
+  return { queue, current, add, remove, rejectHostKey, takeRejectedHostKey };
 });
 
 /** Whether this feature answers the prompt: not `confirm`, and not a Server's secret. */
@@ -47,7 +55,16 @@ export async function answerPrompt(
   promptId: string,
   response: PromptResponse,
 ): Promise<void> {
-  usePromptsStore().remove(promptId);
+  const store = usePromptsStore();
+  const request = store.queue.find((q) => q.promptId === promptId);
+  if (
+    request?.kind === 'hostKey' &&
+    request.connectionId !== null &&
+    response.kind === 'hostKey' &&
+    response.decision === 'reject'
+  )
+    store.rejectHostKey(request.connectionId);
+  store.remove(promptId);
   try {
     await ctx.core.prompts.respond({ promptId, response });
   } catch {

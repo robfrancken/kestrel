@@ -26,11 +26,13 @@ export interface ValidateOptions {
 
 /**
  * `group.token` keys: text, the background it sits on, and the page under that background (`tokens.background` when
- * left out). A translucent background is composited over its page, itself over the background.
+ * left out). A translucent background is composited over its page, itself over the background. A key may end in
+ * Tailwind's `/<percent>` opacity, as the class that draws it does (`tokens.neutral-soft/60`).
  */
 type Pair = readonly [text: string, background: string, page?: string];
 
 const ENV_TAGS = EnvironmentTagSchema.options;
+const TONES = ['success', 'warning', 'danger'] as const;
 
 /** The design language's text pairs (design-language design §2.2): the ladder's text tiers, pills and syntax. */
 export const DESIGN_TEXT_PAIRS: readonly Pair[] = [
@@ -47,6 +49,14 @@ export const DESIGN_TEXT_PAIRS: readonly Pair[] = [
   ['tokens.danger', 'tokens.danger-soft'],
   ['tokens.neutral', 'tokens.neutral-soft'],
   ['tokens.destructive', 'tokens.background'],
+  // Rows (axe found these under 4.5 in nine themes, dev run 2026-11-14): a highlighted palette option on neutral-soft,
+  // a selected grid row on accent with its pills, and a change's pills on a neutral-soft/60 tile (a dialog's rows).
+  ['tokens.text-3', 'tokens.neutral-soft'],
+  ['tokens.text-3', 'tokens.neutral-soft', 'tokens.card'],
+  ['tokens.text-3', 'tokens.accent'],
+  ['tokens.muted-foreground', 'tokens.neutral-soft', 'tokens.accent'],
+  ...TONES.map((tone) => [`tokens.${tone}`, 'tokens.accent'] as const),
+  ...TONES.map((tone) => [`tokens.${tone}`, `tokens.${tone}-soft`, 'tokens.neutral-soft/60'] as const),
   ['grid.null', 'grid.selection'],
   ...['keyword', 'string', 'number', 'function', 'comment', 'operator'].map(
     (token) => [`editor.${token}`, 'tokens.background'] as const,
@@ -172,7 +182,11 @@ export function validateTheme(
     return (theme[group] as Record<string, string>)[token] ?? '';
   };
   const background = parseColor(theme.tokens.background) ?? { r: 1, g: 1, b: 1, a: 1 };
-  const color = (key: string): Rgba => parseColor(raw(key)) ?? background;
+  const color = (key: string): Rgba => {
+    const [name = key, percent] = key.split('/');
+    const value = parseColor(raw(name)) ?? background;
+    return percent === undefined ? value : { ...value, a: (value.a * Number(percent)) / 100 };
+  };
   /** A colour as shown on `page`: composited over it, itself over the background, so translucency measures what's on screen. */
   const shown = (key: string, page = 'tokens.background'): Rgba =>
     over(color(key), page === 'tokens.background' ? background : shown(page));

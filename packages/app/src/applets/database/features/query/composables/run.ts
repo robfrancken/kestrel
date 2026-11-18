@@ -1,4 +1,10 @@
-import { toSuiteError, type SuiteError, type SessionKey } from '@suite/contracts';
+import {
+  toSuiteError,
+  type QueryParams,
+  type RunOrigin,
+  type SuiteError,
+  type SessionKey,
+} from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { statementAt, type SqlDialect } from '@suite/sql-tools';
 import { shallowRef, type ShallowRef } from 'vue';
@@ -11,7 +17,8 @@ import type { ResultEntry, RunTracker } from './run-events';
 
 // The run flow (WP 2.3 item 3, SQL-3). Every run goes through query.run on the tab's session; a
 // ConfirmationRequired goes to the executionConfirm service and, only if confirmed, is retried with its token.
-// Results of the previous run are closed when a new run starts, unless pinned.
+// Results of the previous run are closed when a new run starts, unless pinned. A run that takes in any text accepted
+// from the AI goes with origin `ai`, which asks before every write (WP 5.17 plan §3.7.4).
 
 export type RunOutcome = 'started' | 'cancelled' | 'failed' | 'busy' | 'empty';
 
@@ -33,7 +40,18 @@ export interface RunFlowDeps {
   dialect(): SqlDialect;
   /** Before a run replaces these results: false cancels the run (pending result edits, WP 3.1). */
   beforeReplace?(resultIds: string[]): Promise<boolean>;
+  /**
+   * The values of the text's parameters (WP 5.13): undefined when it has none, null when the user cancelled the
+   * values dialog. Throws when it can't ask (too many parameters).
+   */
+  askParams?(sql: string): Promise<QueryParams | null | undefined>;
+  /** Whether [from, to) of the text holds AI text (WP 5.17): its run goes with origin `ai`. */
+  aiTextIn?(from: number, to: number): boolean;
 }
+
+/** The origin of a run of [from, to): `ai` when any of it is AI text (WP 5.17 plan §3.7.4). */
+export const runOrigin = (deps: Pick<RunFlowDeps, 'aiTextIn'>, from: number, to: number): RunOrigin =>
+  deps.aiTextIn?.(from, to) ? 'ai' : 'editor';
 
 export interface RunFlow {
   /** Why the last run couldn't start (READ_ONLY_VIOLATION, a lost connection…). */
@@ -57,12 +75,27 @@ export interface RunFlow {
   closeAll(): Promise<void>;
 }
 
+/** The selection, or else the statement at the cursor, with where it starts in the text. */
+export function currentStatement(
+  text: string,
+  selection: { from: number; to: number } | null,
+  cursor: number,
+  dialect: SqlDialect,
+): { sql: string; offset: number } | null {
+  if (selection && selection.to > selection.from)
+    return { sql: text.slice(selection.from, selection.to), offset: selection.from };
+  const statement = statementAt(text, cursor, dialect);
+  return statement ? { sql: statement.text, offset: statement.start } : null;
+}
+
 export function createRunFlow(deps: RunFlowDeps): RunFlow {
   const { core, tracker, running } = deps;
   const failure = shallowRef<SuiteError | null>(null);
   const pinned = shallowRef<ResultEntry[]>([]);
   const active = shallowRef('messages');
   const views = new Map<string, ResultView>();
+  /** The values dialog is open for a run: another run until it closes is 'busy'. */
+  let asking = false;
 
   // The first result of a run comes to the front; a run with an error or no results shows Messages.
   tracker.onResultOpened((entry) => {
@@ -98,8 +131,23 @@ export function createRunFlow(deps: RunFlowDeps): RunFlow {
   }
 
   async function run(sql: string, sqlOffset: number, options: RunOptions = {}): Promise<RunOutcome> {
-    if (running.value) return 'busy';
+    if (running.value || asking) return 'busy';
     if (sql.trim() === '') return 'empty';
+    // The values first (WP 5.13): a cancelled dialog leaves the results and the session as they were.
+    let values: QueryParams | undefined;
+    if (deps.askParams) {
+      asking = true;
+      try {
+        const asked = await deps.askParams(sql);
+        if (asked === null) return 'cancelled';
+        values = asked;
+      } catch (error) {
+        failure.value = toSuiteError(error);
+        return 'failed';
+      } finally {
+        asking = false;
+      }
+    }
     const replaced = (tracker.state.value?.results ?? [])
       .filter((r) => !r.pinned)
       .map((r) => r.info.resultId);
@@ -107,11 +155,14 @@ export function createRunFlow(deps: RunFlowDeps): RunFlow {
     if (running.value) return 'busy';
     running.value = true;
     failure.value = null;
+    const origin = runOrigin(deps, sqlOffset, sqlOffset + sql.length);
     const params = {
       connectionId: deps.connectionId,
       sessionKey: deps.sessionKey,
       sql,
       sqlOffset,
+      origin,
+      ...(values ? { params: values } : {}),
       options: { stopOnError: deps.settings.get('query.stopOnError'), explain: options.explain ?? false },
     };
     try {
@@ -121,7 +172,7 @@ export function createRunFlow(deps: RunFlowDeps): RunFlow {
         tracker.abandon();
         const confirmed = await deps.services
           .get('executionConfirm')
-          .confirm({ ...response, origin: 'editor' });
+          .confirm({ ...response, origin, ...(values ? { params: values } : {}) });
         if (!confirmed) {
           running.value = false;
           return 'cancelled';
@@ -163,13 +214,8 @@ export function createRunFlow(deps: RunFlowDeps): RunFlow {
     },
     run,
     runStatement(options) {
-      const text = deps.text();
-      const selection = deps.selection();
-      if (selection && selection.to > selection.from)
-        return run(text.slice(selection.from, selection.to), selection.from, options);
-      const statement = statementAt(text, deps.cursor(), deps.dialect());
-      if (!statement) return Promise.resolve('empty');
-      return run(statement.text, statement.start, options);
+      const statement = currentStatement(deps.text(), deps.selection(), deps.cursor(), deps.dialect());
+      return statement ? run(statement.sql, statement.offset, options) : Promise.resolve('empty');
     },
     runAll: (options) => run(deps.text(), 0, options),
     async cancel() {

@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
-import { openApp, runFromPalette, test, type MockApp } from './_harness';
+import { chooseProject, leaveHome, type MockApp, openApp, runFromPalette, test } from './_harness';
 
 // Run-code C4 task 7 (run-code design §6, §7 "Mock core"): the code applet on the mock's `code` scenario. The showcase
 // run renders the model tree, three queries and a dump; the toolbar stays on one line at 640 px; Run and Cancel work
@@ -21,6 +21,7 @@ test.beforeAll(({ mockApp }) => {
 
 const SHOP = '0191f0a0-0000-7000-8000-00000000b001';
 const USERS = '0191f0a0-0000-7000-8000-00000000d001';
+const ORDERS = '0191f0a0-0000-7000-8000-00000000d002';
 const SCRATCH = '0191f0a0-0000-7000-8000-00000000d003';
 const LOCAL_SQLITE = '0191f0a0-0000-7000-8000-000000000004';
 const NEWER_RUN = 'code-run-seed-users-2';
@@ -31,7 +32,9 @@ async function openCode(page: Page, settings: Record<string, unknown> = {}): Pro
   await openApp(page, app, { scenario: 'code', settings });
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${SHOP}`).click();
-  await expect(page.getByTestId('projects.environment.trigger')).toContainText('Local');
+  await expect(page.getByTestId('projects.environment.trigger')).toHaveAccessibleName(
+    'Environment: Local (Local)',
+  );
   await page.getByTestId('shell.switcher.code').click();
   await expect(page.getByTestId('code.sidebar.section.project')).toBeVisible();
 }
@@ -50,12 +53,17 @@ async function setCode(page: Page, code: string): Promise<void> {
   await expect(page.locator('[data-testid="code.editor"] .cm-content')).toHaveText(code);
 }
 
+/** Change, the environment's card in the place dialog, then Choose. */
 async function chooseEnvironment(page: Page, key: string): Promise<void> {
   await page.getByTestId('code.target.trigger').click();
   await page.getByTestId(`code.target.environment.${key}`).click();
-  await expect(page.getByTestId('code.target.trigger')).toContainText(
-    key === 'production' ? 'Production' : 'Local',
-  );
+  await page.getByTestId('code.target.apply').click();
+  await expect(page.getByTestId('code.target')).toContainText(key === 'production' ? 'Production' : 'Local');
+}
+
+/** Picks a level in the header's "Changes to data" control. */
+async function chooseLevel(page: Page, level: 'readOnly' | 'dryRun' | 'write'): Promise<void> {
+  await page.getByTestId(`code.level.${level}`).click();
 }
 
 const N_PLUS_ONE = 'User::all()->each(fn ($u) => $u->posts->count());';
@@ -75,7 +83,7 @@ async function dryRunDelete(page: Page): Promise<void> {
   await openScratchpad(page, USERS);
   await chooseEnvironment(page, 'production');
   await setCode(page, DELETE);
-  await page.getByTestId('code.level.dryRun').click();
+  await chooseLevel(page, 'dryRun');
   await page.getByTestId('code.toolbar.run').click();
   await page.getByTestId('projects.confirm.run').click();
   await expect(page.getByTestId('code.status.rolledBack')).toBeVisible();
@@ -107,27 +115,19 @@ test('the showcase run renders the model tree, three queries and a dump', async 
   await expect(page.locator('[data-testid^="code.queries."][data-testid$=".sql"]')).toHaveCount(3);
   await page.getByTestId('code.output.tab.dumps').click();
   await expect(page.getByTestId('code.dumps.0')).toBeVisible();
-  await expect(page.getByTestId('code.status.php')).toContainText('8.3.12');
+  await expect(page.getByTestId('code.status.summary')).toHaveAttribute('title', /8\.3\.12/);
 });
 
-test('at 640 px the toolbar stays on one line and the chip truncates with a title', async ({
-  page,
-}, testInfo) => {
+test('at 640 px the header keeps its actions on one line, beside the title', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 640, height: 600 });
   await openCode(page);
   await openScratchpad(page, USERS);
-  // With a lint finding, the widest the toolbar gets.
+  // With a lint finding, the widest the actions get.
   await setCode(page, 'User::truncate();');
   await expect(page.getByTestId('code.toolbar.lint')).toBeVisible();
-  // One line: every control sits inside the toolbar's single row, side by side, none over another.
+  // One line: every control sits inside the actions' single row, side by side, none over another.
   const toolbar = await page.getByTestId('code.toolbar').boundingBox();
-  const controls = [
-    'code.target.trigger',
-    'code.toolbar.run',
-    'code.level.group',
-    'code.level.help',
-    'code.toolbar.lint',
-  ];
+  const controls = ['code.toolbar.lint', 'code.toolbar.run'];
   let right = (toolbar?.x ?? 0) - 1;
   for (const id of controls) {
     const box = await page.getByTestId(id).boundingBox();
@@ -138,19 +138,33 @@ test('at 640 px the toolbar stays on one line and the chip truncates with a titl
     expect(box?.x ?? 0, `${id} starts after the control before it`).toBeGreaterThanOrEqual(right);
     right = (box?.x ?? 0) + (box?.width ?? 0);
   }
-  expect(right, 'the last control ends inside the toolbar').toBeLessThanOrEqual(
+  expect(right, 'the last control ends inside the actions').toBeLessThanOrEqual(
     (toolbar?.x ?? 0) + (toolbar?.width ?? 0) + 1,
   );
-  expect((await page.getByTestId('code.target.trigger').boundingBox())?.width).toBeGreaterThanOrEqual(90);
   expect(toolbar?.height ?? 0).toBeLessThan(48);
-  // The chip gives way first, and its full text is its title.
-  const chip = page.getByTestId('code.target.trigger');
-  await expect(chip).toHaveAttribute('title', /Local · docker laravel\.test/);
+  // Where it runs is the "Runs in" pill under them, which opens the place dialog.
+  await expect(page.getByTestId('code.target')).toContainText('laravel.test');
+  await expect(page.getByTestId('code.target.trigger')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('code-640.png') });
+});
+
+// UI bug hunt, finding 1: the resizable panels clip each pane's outer card ring, which left only its corner arcs.
+test('the editor and output panes draw no ring their panels would clip', async ({ page }) => {
+  await openCode(page);
+  await openScratchpad(page, USERS);
+  for (const pane of ['code.scratchpad.editor', 'code.output.panel']) {
+    const shadow = await page.getByTestId(pane).evaluate((el) => getComputedStyle(el).boxShadow);
+    // Tailwind writes shadow-none as transparent layers.
+    expect(shadow.match(/rgba?\([^)]*\)/g)?.filter((colour) => !/,\s*0\)$/.test(colour)) ?? [], pane).toEqual(
+      [],
+    );
+  }
 });
 
 test('runs and cancels from the keyboard alone', async ({ page }) => {
   await openCode(page);
+  // scratch is in no Project, so it shows under No project (UI-19).
+  await chooseProject(page, null);
   await openScratchpad(page, SCRATCH);
   await page.locator('[data-testid="code.editor"] .cm-content').click();
   await page.keyboard.press('ControlOrMeta+A');
@@ -159,7 +173,87 @@ test('runs and cancels from the keyboard alone', async ({ page }) => {
   await expect(page.getByTestId('code.toolbar.cancel')).toBeEnabled();
   await expect(page.locator('[data-testid="code.editor"] .cm-content')).toHaveText('sleep(60);');
   await page.keyboard.press('ControlOrMeta+.');
-  await expect(page.getByTestId('code.status.outcome')).toHaveText('Cancelled');
+  await expect(page.getByTestId('code.status.outcome')).toHaveAttribute('data-outcome', 'cancelled');
+});
+
+// UI bug hunt, finding 7: the recent scratchpads sit under the welcome's text, not at the pane's foot.
+test('the welcome keeps Recent under New scratchpad', async ({ page }) => {
+  await openCode(page);
+  await expect(page.getByTestId('code.welcome.recent')).toBeVisible();
+  const action = await page.getByTestId('shared.emptyState.action').boundingBox();
+  const recent = await page.getByTestId('code.welcome.recent').boundingBox();
+  expect((recent?.y ?? 0) - (action?.y ?? 0) - (action?.height ?? 0)).toBeLessThan(80);
+});
+
+// UI bug hunt, finding 4: a run's time ("07:22 AM") stays on one line in Past runs.
+test("Past runs keeps each run's time on one line", async ({ page }) => {
+  await openCode(page);
+  await openScratchpad(page, USERS);
+  await page.getByTestId('code.toolbar.run').click();
+  await expect(page.getByTestId('code.status.summary')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('code.sidebar.runLog').click();
+  const times = page.locator('[data-testid^="code.pastRuns.run."][data-testid$=".time"]');
+  await expect(times.first()).toBeVisible();
+  const lines = await times.evaluateAll((spans) => spans.map((span) => span.getClientRects().length));
+  expect(lines.every((count) => count === 1)).toBe(true);
+});
+
+// UI bug hunt 2, finding 7: at the smallest window a run's result and the History tab stay in reach.
+test("at 800 × 500 a run's result keeps room under the status and tabs, and History stays in reach", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 800, height: 500 });
+  await openCode(page);
+  await openScratchpad(page, USERS);
+  await page.getByTestId('code.toolbar.run').click();
+  await expect(page.getByTestId('code.status.summary')).toBeVisible({ timeout: 20_000 });
+  const body = page.getByTestId('code.output.panel').locator('[role="tabpanel"]');
+  // Its minimum (6rem on the UI's spacing scale), not squeezed to a sliver.
+  const least = await body.evaluate((el) => parseFloat(getComputedStyle(el).minHeight));
+  expect(least).toBeGreaterThanOrEqual(80);
+  expect((await body.boundingBox())?.height).toBeGreaterThanOrEqual(least - 1);
+  const value = page.locator('[data-testid^="code.value.root"]').first();
+  await value.scrollIntoViewIfNeeded();
+  await expect(value).toBeInViewport();
+  const history = page.getByTestId('code.output.history');
+  await history.scrollIntoViewIfNeeded();
+  await expect(history).toBeInViewport();
+});
+
+// Keyboard hunt, item 7: a new scratchpad is for typing in, wherever it was made from.
+test('a new scratchpad takes the focus in its editor, from the empty state, the sidebar and the palette', async ({
+  page,
+}) => {
+  await openCode(page);
+  const editor = page.locator('[data-testid="code.editor"] .cm-content');
+  await page.getByTestId('shared.emptyState.action').focus();
+  await page.keyboard.press('Enter');
+  await expect(editor).toBeFocused();
+  await page.keyboard.type('$a = 1;');
+  await expect(editor).toContainText('$a = 1;');
+  await page.getByTestId('code.sidebar.new').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('tab', { name: /Scratchpad 2/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(editor).toBeFocused();
+  await runFromPalette(page, 'New scratchpad');
+  await expect(page.getByRole('tab', { name: /Scratchpad 3/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(editor).toBeFocused();
+});
+
+// Keyboard hunt, item 8: ⌘W leaves the focus on what takes the closed tab's place.
+test('⌘W moves the focus to the tab shown next, then to New scratchpad once none is left', async ({
+  page,
+}) => {
+  await openCode(page);
+  await openScratchpad(page, USERS);
+  await openScratchpad(page, ORDERS);
+  await page.locator('[data-testid="code.editor"] .cm-content').click();
+  await page.keyboard.press('ControlOrMeta+W');
+  const users = page.getByRole('tab', { name: /^users/ });
+  await expect(users).toHaveAttribute('aria-selected', 'true');
+  await expect(users).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+W');
+  await expect(page.getByTestId('shared.emptyState.action')).toBeFocused();
 });
 
 test('the code applet passes axe with a run on screen', async ({ page }) => {
@@ -190,15 +284,15 @@ test('the lens sums up the N+1 run, folds its group and marks line 1', async ({ 
 test('production starts Read-only and local at Write', async ({ page }) => {
   await openCode(page);
   await openScratchpad(page, USERS);
-  await expect(page.getByTestId('code.level.write')).toHaveAttribute('data-state', 'on');
+  await expect(page.getByTestId('code.level.group')).toHaveAttribute('data-value', 'write');
   await chooseEnvironment(page, 'production');
-  await expect(page.getByTestId('code.level.readOnly')).toHaveAttribute('data-state', 'on');
+  await expect(page.getByTestId('code.level.group')).toHaveAttribute('data-value', 'readOnly');
   await page.getByTestId('code.level.help').click();
   await expect(page.getByTestId('code.level.helpPanel')).toBeVisible();
   expect(await serious(page)).toEqual([]);
   await page.keyboard.press('Escape');
   await chooseEnvironment(page, 'local');
-  await expect(page.getByTestId('code.level.write')).toHaveAttribute('data-state', 'on');
+  await expect(page.getByTestId('code.level.group')).toHaveAttribute('data-value', 'write');
 });
 
 test("a Dry run lists its writes, and Apply goes through the ladder's dialog", async ({ page }) => {
@@ -210,7 +304,7 @@ test("a Dry run lists its writes, and Apply goes through the ladder's dialog", a
   await page.getByTestId('code.apply').click();
   await expect(page.getByTestId('projects.confirm')).toBeVisible();
   await page.getByTestId('projects.confirm.run').click();
-  await expect(page.getByTestId('code.status.applied')).toHaveText('applied');
+  await expect(page.getByTestId('code.status.applied')).toHaveText('Applied');
   await page.getByTestId('code.output.tab.writes').click();
   await expect(page.getByTestId('code.writes.0.text')).toHaveText('deleted 1 row in users');
 });
@@ -220,13 +314,13 @@ test('a Write on production says it needs a dry run first, and starts nothing', 
   await openScratchpad(page, USERS);
   await chooseEnvironment(page, 'production');
   await setCode(page, DELETE);
-  await page.getByTestId('code.level.write').click();
+  await chooseLevel(page, 'write');
   await page.getByTestId('code.toolbar.run').click();
   await expect(page.getByTestId('code.refusal')).toContainText('This environment needs a dry run first.');
   await expect(page.getByTestId('projects.confirm')).toHaveCount(0);
   await expect(page.getByTestId('code.status.outcome')).toHaveCount(0);
   await page.getByTestId('code.refusal.dryRun').click();
-  await expect(page.getByTestId('code.level.dryRun')).toHaveAttribute('data-state', 'on');
+  await expect(page.getByTestId('code.level.group')).toHaveAttribute('data-value', 'dryRun');
   await expect(page.getByTestId('projects.confirm')).toBeVisible();
 });
 
@@ -263,9 +357,10 @@ test('Explain opens the posts query with = 1 on the linked connection; Show plan
   expect(await serious(page, '[data-testid="query.handoff.banner"]')).toEqual([]);
   await page.getByTestId('query.handoff.showPlan').click();
   await expect(page.getByTestId('query.handoff.banner')).toHaveCount(0);
-  await expect(
-    page.locator('[data-testid^="query.results.tab."]:not([data-testid$=".messages"])').first(),
-  ).toContainText('EXPLAIN');
+  // WP 5.9: the visual plan, without ANALYZE.
+  await expect(page.getByTestId('query.results.tab.plan')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('[data-testid^="query.plan.row."]').first()).toBeVisible();
+  await expect(page.getByTestId('query.plan.summary')).toContainText('Estimated, without running it');
 });
 
 test('Open gives a plain query tab with the values filled in', async ({ page }) => {
@@ -280,8 +375,9 @@ test('Open gives a plain query tab with the values filled in', async ({ page }) 
 test('without a link, Explain asks for the connection and links it', async ({ page }) => {
   await openCode(page);
   await runFromPalette(page, 'Show Project overview');
+  await page.getByTestId(`projects.overview.link.database.connection.${LOCAL_SQLITE}.more`).click();
   await page.getByTestId(`projects.overview.unlink.${LOCAL_SQLITE}`).click();
-  await page.keyboard.press('Escape');
+  await page.getByTestId('projects.overview').press('Escape');
   await runNPlusOne(page);
   await groupAction(page, 'explain');
   await expect(page.getByTestId('code.picker.reason')).toContainText(
@@ -388,7 +484,7 @@ for (const [theme, kind] of [
     await page.screenshot({ path: testInfo.outputPath(`code-levels-${theme}.png`) });
     await page.keyboard.press('Escape');
     await setCode(page, DELETE);
-    await page.getByTestId('code.level.dryRun').click();
+    await chooseLevel(page, 'dryRun');
     await page.getByTestId('code.toolbar.run').click();
     await page.getByTestId('projects.confirm.run').click();
     await expect(page.getByTestId('code.status.rolledBack')).toBeVisible();
@@ -406,6 +502,8 @@ for (const [theme, kind] of [
     await page.screenshot({ path: testInfo.outputPath(`code-diff-${theme}.png`) });
     await page.getByTestId('code.diff.close').click();
     await page.getByTestId('code.history.close').click();
+    // scratch is in no Project, so it shows under No project (UI-19).
+    await chooseProject(page, null);
     await openScratchpad(page, SCRATCH);
     await setCode(page, N_PLUS_ONE);
     await page.getByTestId('code.toolbar.run').click();
@@ -419,3 +517,62 @@ for (const [theme, kind] of [
     await page.screenshot({ path: testInfo.outputPath(`code-handoff-banner-${theme}.png`) });
   });
 }
+
+// The hunt of 2026-11-18, findings 6 and 7: a long name truncates in the list and in the header, so the list never
+// scrolls sideways and Run and the ··· stay in the window at 1280 and 800 wide.
+test('a long scratchpad name truncates, and the list and the header keep their width', async ({ page }) => {
+  const long = 'Backfill missing invoice numbers for legacy EU customers before the 2026 audit';
+  await openCode(page);
+  await page.getByTestId(`code.sidebar.item.${USERS}`).hover();
+  await page.getByTestId(`code.sidebar.item.${USERS}.menu`).click();
+  await page.getByTestId(`code.sidebar.item.${USERS}.rename`).click();
+  await page.getByTestId('shell.dialog.input').fill(long);
+  await page.getByTestId('shell.dialog.confirm').click();
+  await expect(page.getByTestId(`code.sidebar.item.${USERS}.name`)).toHaveText(long);
+  await openScratchpad(page, USERS);
+  await expect(page.getByTestId('code.header.name')).toHaveAttribute('title', long);
+  for (const [width, height] of [
+    [1280, 720],
+    [800, 500],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    const list = page.getByTestId('code.sidebar.list');
+    expect(await list.evaluate((el) => el.scrollWidth <= el.clientWidth), `${width}`).toBe(true);
+    for (const id of ['code.toolbar.run', 'code.header.more']) {
+      const box = await page.getByTestId(id).boundingBox();
+      expect(box && box.x + box.width <= width, `${id} at ${width}`).toBe(true);
+    }
+  }
+});
+
+// Finding 8: the editor/result split keeps the size the user gave it with its tab, across a switch and a reload.
+test('the editor/result split keeps its size with its tab, across a switch and a reload', async ({
+  page,
+}) => {
+  await openCode(page);
+  await openScratchpad(page, USERS);
+  await openScratchpad(page, ORDERS);
+  const editor = page.getByTestId('code.scratchpad.editor');
+  const height = async (): Promise<number> => (await editor.boundingBox())?.height ?? 0;
+  const before = await height();
+  const handle = await page.getByTestId('code.split.handle').boundingBox();
+  if (!handle) throw new Error('no split handle');
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2, handle.y - 120, { steps: 8 });
+  await page.mouse.up();
+  const moved = await height();
+  expect(moved).toBeLessThan(before - 80);
+
+  await page.getByRole('tab', { name: /^users/ }).click();
+  await expect.poll(height).toBeCloseTo(before, -1);
+  await page.getByRole('tab', { name: /^orders/ }).click();
+  await expect.poll(height).toBeCloseTo(moved, -1);
+
+  await page.reload();
+  await expect(page.getByTestId('shell.root')).toBeVisible();
+  await leaveHome(page);
+  await page.getByTestId('shell.switcher.code').click();
+  await expect(page.getByRole('tab', { name: /^orders/ })).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(height).toBeCloseTo(moved, -1);
+});

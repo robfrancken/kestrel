@@ -1,0 +1,75 @@
+{
+  "engine": "duckdb",
+  "analyzed": false,
+  "root": {
+    "id": "n1",
+    "type": "HASH_GROUP_BY",
+    "relation": null,
+    "detail": null,
+    "estimatedRows": 50000,
+    "actualRows": null,
+    "loops": null,
+    "startupCost": null,
+    "totalCost": null,
+    "actualTimeMs": null,
+    "buffers": null,
+    "spilled": null,
+    "fullScan": false,
+    "extra": {
+      "Groups": "#0",
+      "Aggregates": "count_star(), max(#1)"
+    },
+    "children": [
+      {
+        "id": "n2",
+        "type": "PROJECTION",
+        "relation": null,
+        "detail": null,
+        "estimatedRows": 100000,
+        "actualRows": null,
+        "loops": null,
+        "startupCost": null,
+        "totalCost": null,
+        "actualTimeMs": null,
+        "buffers": null,
+        "spilled": null,
+        "fullScan": false,
+        "extra": {
+          "Projections": "bucket, label"
+        },
+        "children": [
+          {
+            "id": "n3",
+            "type": "SEQ_SCAN",
+            "relation": {
+              "connectionId": "",
+              "database": "memory",
+              "schema": "main",
+              "name": "suite_big",
+              "kind": "table"
+            },
+            "detail": null,
+            "estimatedRows": 100000,
+            "actualRows": null,
+            "loops": null,
+            "startupCost": null,
+            "totalCost": null,
+            "actualTimeMs": null,
+            "buffers": null,
+            "spilled": null,
+            "fullScan": true,
+            "extra": {
+              "Type": "Sequential Scan",
+              "Projections": "id, label"
+            },
+            "children": []
+          }
+        ]
+      }
+    ]
+  },
+  "planningMs": null,
+  "executionMs": null,
+  "highlights": [],
+  "truncated": false
+}

@@ -1,3 +1,4 @@
+import { Download } from '@lucide/vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { GRID_LABEL_KEYS } from '#app/shared/grid/labels';
@@ -9,6 +10,7 @@ import feature from '../feature';
 import catalog from '../locales/en.json';
 import { mountTestApp } from '#app/shell/__tests__/harness';
 import { CONNECTION_IDS, mountQuery, newTab, openAccepting, settle, until, waitFor } from './helpers';
+import { inert } from '#app/shell/__tests__/tooltip';
 
 // WP 2.3 item 4 (SQL-4, SQL-5, SQL-14), acceptance criteria 1, 2 and 10: result sub-tabs, Messages, streaming
 // progress, copy, row detail, local sort and filter, the resultToolbar slot, pinning and truncation.
@@ -181,6 +183,18 @@ describe('results area', () => {
     expect(text('query.messages.row.2')).toContain('Skipped');
   });
 
+  // WP 5.5 PR 6 (plan §2.9): the server's progress (ClickHouse) shows while the statement runs.
+  it('shows the server’s read progress while a statement runs', async () => {
+    app = await mountQuery();
+    const tab = await newTab(app, { sql: '-- mock:progress=1500\nSELECT 1 AS a;' });
+    await app.shell.commands.execute('query.runAll', { tabId: tab.id });
+    await waitFor('query.run.progress');
+    expect(text('query.run.progress')).toMatch(/^Read [\d.]+ (K|M) of ~1 M rows · [\d.]+ (KiB|MiB)$/);
+    await until(() => tab.run.value?.finished === true, 5000);
+    await settle();
+    expect(byTestId('query.run.progress')).toBeNull();
+  });
+
   it('shows a live row count and elapsed time while streaming, with sort and filter disabled', async () => {
     app = await mountQuery();
     const tab = await newTab(app, { sql: '-- mock:rows=200000\nSELECT * FROM generated;' });
@@ -193,7 +207,7 @@ describe('results area', () => {
     const filter = (await waitFor(`query.result.${resultId}.filter`)) as HTMLInputElement;
     expect(filter.disabled).toBe(true);
     expect(byTestId(`query.result.${resultId}.streamingHint`)).not.toBeNull();
-    expect(byTestId('query.toolbar.cancel')?.hasAttribute('disabled')).toBe(false);
+    expect(inert('query.toolbar.cancel')).toBe(false);
     await until(() => tab.run.value?.finished === true, 5000);
     await until(() => !(byTestId(`query.result.${resultId}.filter`) as HTMLInputElement).disabled);
     expect(text(`query.result.${resultId}.count`)).toContain('200,000 rows');
@@ -319,7 +333,7 @@ describe('results area', () => {
     const run = vi.fn();
     const exporter = defineFeature({
       id: 'exporter',
-      commands: [{ id: 'exporter.export', title: 'query.category', run }],
+      commands: [{ id: 'exporter.export', title: 'query.category', icon: Download, run }],
       menus: [
         {
           menu: 'resultToolbar',
@@ -340,6 +354,9 @@ describe('results area', () => {
     await runAll(app, tab);
     const resultId = tab.run.value?.results[0]?.info.resultId ?? '';
     const button = await waitFor(`query.result.${resultId}.action.exporter.export`);
+    // UI-27 (board NebQuery): an action with an icon is an icon button named by its label.
+    expect(button.getAttribute('aria-label')).toBeTruthy();
+    expect(button.querySelector('svg')).not.toBeNull();
     button.click();
     await settle();
     expect(run).toHaveBeenCalledOnce();

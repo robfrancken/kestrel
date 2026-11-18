@@ -19,6 +19,7 @@ for (const server of SERVERS) {
     },
     databaseName: testDatabaseName(`conformance_${server.label}`),
     introspectionStatements: true,
+    bulkTables: true,
     socketFactory: true,
     splitStatements: (sql) => splitStatements(sql, 'postgres').map((s) => s.text),
     notice: { sql: `DO $$ BEGIN RAISE NOTICE 'hi'; END $$`, message: 'hi' },

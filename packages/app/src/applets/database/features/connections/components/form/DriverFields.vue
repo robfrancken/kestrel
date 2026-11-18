@@ -1,15 +1,13 @@
 <script setup lang="ts">
 import type { ConnectionFieldSpec } from '@suite/contracts';
 import {
-  CommonButton,
   CommonCheckbox,
   CommonInput,
   CommonLabel,
   CommonNativeSelect,
   CommonNativeSelectOption,
 } from '@suite/ui-kit';
-import { ChevronDown, ChevronRight } from '@lucide/vue';
-import { computed, shallowRef } from 'vue';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import {
@@ -17,13 +15,18 @@ import {
   setFieldValue,
   useConnectionDraftStore,
 } from '#app/applets/database/features/connections/stores/draft';
+import { fieldsBySignIn } from '#app/applets/database/features/connections/cloud/rules';
 import { looksLikeUrl } from '#app/applets/database/features/connections/composables/url-paste';
+import catalog from '#app/applets/database/features/connections/locales/en.json';
 import FileInput from '#app/shared/components/FileInput.vue';
 import SecretField from './SecretField.vue';
 
-// The engine's own fields, rendered from DriverInfo.fields: main ones, then an "Advanced" group (WP 1.11 scope item
-// 2). The password field is a secret and has its own section.
-const props = defineProps<{ errors: Record<string, string> }>();
+// The engine's own fields, rendered from DriverInfo.fields (WP 1.11 scope item 2), in the parent's grid (UI-4a, board
+// NebAdd): `main` is what the board shows (host, database, user, password, a file), `more` what folds under the form's
+// "More" (the port and the driver's advanced fields). The password field is a secret (SecretField). WP 5.19: cloud
+// sign-in replaces the password with a token, so while one is chosen the field gives way to a note (a stored password
+// is kept, unused). B10: the fields a sign-in fills itself (Cloud SQL's host and port, Redshift's user) are hidden.
+const props = defineProps<{ errors: Record<string, string>; part: 'main' | 'more' }>();
 const emit = defineEmits<{ importUrl: [url: string] }>();
 
 // A connection URL pasted into the host field fills the whole form instead (WP 1.11 scope item 2).
@@ -35,17 +38,32 @@ function onPaste(event: ClipboardEvent, field: ConnectionFieldSpec): void {
   emit('importUrl', text);
 }
 const store = useConnectionDraftStore();
-const i18n = useI18n();
-const { t } = i18n;
-const advanced = shallowRef(false);
+const { t } = useI18n();
+const signIn = computed(() => store.draft?.auth?.kind ?? null);
 
-const fields = computed(() => store.driver?.fields ?? []);
-const main = computed(() => fields.value.filter((f) => f.group === 'main'));
-const extra = computed(() => fields.value.filter((f) => f.group === 'advanced'));
+/** Main fields that fold under "More" all the same: the port is rarely changed from the engine's default. */
+const FOLDED = new Set(['port']);
+const bySignIn = computed(() => fieldsBySignIn(store.draft?.auth));
+const fields = computed(() => (store.driver?.fields ?? []).filter((f) => !bySignIn.value.has(f.key)));
+const shown = computed(() =>
+  fields.value.filter((f) =>
+    props.part === 'main'
+      ? f.group === 'main' && !FOLDED.has(f.key)
+      : f.group !== 'main' || FOLDED.has(f.key),
+  ),
+);
+/** Fields that take the grid's full width: a file path, a checkbox, a note. */
+const wide = (field: ConnectionFieldSpec): boolean =>
+  field.kind === 'file' || field.kind === 'boolean' || (field.kind === 'password' && signIn.value !== null);
 
-// Known keys are translated; the driver's English label is the fallback (DriverInfo.fields).
+// A known key is translated while the driver keeps its standard English label; a driver that names the field itself
+// (libSQL's "Auth token" on `password`) shows its own label (DriverInfo.fields).
+const STANDARD_LABELS: Record<string, string | undefined> = catalog.connections.field;
 const label = (field: ConnectionFieldSpec): string =>
-  i18n.te(`connections.field.${field.key}`) ? t(`connections.field.${field.key}`) : field.label;
+  STANDARD_LABELS[field.key] === field.label ? t(`connections.field.${field.key}`) : field.label;
+// A driver's placeholder is a sample value: "e.g." keeps an empty field from reading as filled in.
+const example = (field: ConnectionFieldSpec): string | undefined =>
+  field.placeholder ? t('connections.form.example', { value: field.placeholder }) : undefined;
 const value = (field: ConnectionFieldSpec): string | number | null =>
   store.draft ? fieldValue(store.draft, field.key) : null;
 const set = (field: ConnectionFieldSpec, next: string | number | null): void => {
@@ -60,90 +78,90 @@ const inputId = (field: ConnectionFieldSpec): string => `connections-form-${fiel
 </script>
 
 <template>
-  <div class="grid gap-3">
-    <template
-      v-for="group in [main, ...(advanced ? [extra] : [])]"
-      :key="group === main ? 'main' : 'advanced'"
+  <div class="contents">
+    <div
+      v-for="field in shown"
+      :key="field.key"
+      class="grid content-start gap-1.5"
+      :class="wide(field) ? 'sm:col-span-2' : ''"
     >
-      <div v-for="field in group" :key="field.key" class="grid gap-1">
-        <SecretField v-if="field.kind === 'password'" secret-key="dbPassword" :label="label(field)" />
-        <div v-else-if="field.kind === 'boolean'" class="flex items-center gap-2">
-          <CommonCheckbox
-            :id="inputId(field)"
-            :model-value="value(field) === 'true'"
-            :data-testid="`connections.form.field.${field.key}`"
-            @update:model-value="(v) => set(field, v === true ? 'true' : 'false')"
-          />
-          <CommonLabel :for="inputId(field)">{{ label(field) }}</CommonLabel>
-        </div>
-        <template v-else>
-          <CommonLabel :for="inputId(field)"
-            >{{ label(field)
-            }}<span v-if="field.required" aria-hidden="true">
-              {{ t('connections.form.requiredMark') }}</span
-            ></CommonLabel
-          >
-          <FileInput
-            v-if="field.kind === 'file'"
-            :id="inputId(field)"
-            :test-id="`connections.form.field.${field.key}`"
-            :model-value="value(field) === null ? null : String(value(field))"
-            :placeholder="field.placeholder"
-            :invalid="props.errors[field.key] !== undefined"
-            :grant="field.key === 'file' ? 'database' : undefined"
-            :new-file="field.key === 'file' && field.fileMode === 'openOrCreate'"
-            @update:model-value="(v) => set(field, v)"
-            @created="createFile"
-          />
-          <CommonNativeSelect
-            v-else-if="field.kind === 'select'"
-            :id="inputId(field)"
-            :model-value="value(field) ?? ''"
-            :data-testid="`connections.form.field.${field.key}`"
-            @change="(e: Event) => set(field, (e.target as HTMLSelectElement).value || null)"
-          >
-            <CommonNativeSelectOption value="">{{ t('connections.form.notSet') }}</CommonNativeSelectOption>
-            <CommonNativeSelectOption
-              v-for="choice in field.choices ?? []"
-              :key="choice.value"
-              :value="choice.value"
-              >{{ choice.label }}</CommonNativeSelectOption
-            >
-          </CommonNativeSelect>
-          <CommonInput
-            v-else
-            :id="inputId(field)"
-            :type="field.kind === 'number' ? 'number' : 'text'"
-            :model-value="value(field) === null || Number.isNaN(value(field)) ? '' : String(value(field))"
-            :placeholder="field.placeholder"
-            :aria-invalid="props.errors[field.key] !== undefined || undefined"
-            :data-testid="`connections.form.field.${field.key}`"
-            @update:model-value="(v) => set(field, String(v))"
-            @paste="onPaste($event, field)"
-          />
-        </template>
-        <p v-if="field.help" class="text-muted-foreground text-xs">{{ field.help }}</p>
+      <template v-if="field.kind === 'password'">
         <p
-          v-if="props.errors[field.key]"
-          class="text-destructive text-xs"
-          :data-testid="`connections.form.error.${field.key}`"
+          v-if="signIn"
+          class="text-muted-foreground text-sm"
+          data-testid="connections.form.passwordBySignIn"
         >
-          {{ t(props.errors[field.key] ?? '') }}
+          {{
+            t('connections.cloud.signIn.replacesPassword', {
+              method: t(`connections.cloud.signIn.kinds.${signIn}`),
+            })
+          }}
         </p>
+        <SecretField v-else secret-key="dbPassword" :label="label(field)" />
+      </template>
+      <div v-else-if="field.kind === 'boolean'" class="flex items-center gap-2">
+        <CommonCheckbox
+          :id="inputId(field)"
+          :model-value="value(field) === 'true'"
+          :data-testid="`connections.form.field.${field.key}`"
+          @update:model-value="(v) => set(field, v === true ? 'true' : 'false')"
+        />
+        <CommonLabel :for="inputId(field)">{{ label(field) }}</CommonLabel>
       </div>
-    </template>
-    <CommonButton
-      v-if="extra.length > 0"
-      type="button"
-      variant="ghost"
-      class="justify-self-start"
-      :aria-expanded="advanced"
-      data-testid="connections.form.advanced"
-      @click="advanced = !advanced"
-    >
-      <ChevronDown v-if="advanced" class="size-3.5" />
-      <ChevronRight v-else class="size-3.5" />
-      {{ t('connections.form.advanced') }}
-    </CommonButton>
+      <template v-else>
+        <CommonLabel :for="inputId(field)"
+          >{{ label(field)
+          }}<span v-if="field.required" aria-hidden="true">
+            {{ t('connections.form.requiredMark') }}</span
+          ></CommonLabel
+        >
+        <FileInput
+          v-if="field.kind === 'file'"
+          :id="inputId(field)"
+          :test-id="`connections.form.field.${field.key}`"
+          :model-value="value(field) === null ? null : String(value(field))"
+          :placeholder="example(field)"
+          :invalid="props.errors[field.key] !== undefined"
+          :grant="field.key === 'file' ? 'database' : undefined"
+          :new-file="field.key === 'file' && field.fileMode === 'openOrCreate'"
+          @update:model-value="(v) => set(field, v)"
+          @created="createFile"
+        />
+        <CommonNativeSelect
+          v-else-if="field.kind === 'select'"
+          :id="inputId(field)"
+          :model-value="value(field) ?? ''"
+          :data-testid="`connections.form.field.${field.key}`"
+          @change="(e: Event) => set(field, (e.target as HTMLSelectElement).value || null)"
+        >
+          <CommonNativeSelectOption value="">{{ t('connections.form.notSet') }}</CommonNativeSelectOption>
+          <CommonNativeSelectOption
+            v-for="choice in field.choices ?? []"
+            :key="choice.value"
+            :value="choice.value"
+            >{{ choice.label }}</CommonNativeSelectOption
+          >
+        </CommonNativeSelect>
+        <CommonInput
+          v-else
+          :id="inputId(field)"
+          :type="field.kind === 'number' ? 'number' : 'text'"
+          :model-value="value(field) === null || Number.isNaN(value(field)) ? '' : String(value(field))"
+          :placeholder="example(field)"
+          :aria-invalid="props.errors[field.key] !== undefined || undefined"
+          :data-testid="`connections.form.field.${field.key}`"
+          @update:model-value="(v) => set(field, String(v))"
+          @paste="onPaste($event, field)"
+        />
+      </template>
+      <p v-if="field.help" class="text-muted-foreground text-xs">{{ field.help }}</p>
+      <p
+        v-if="props.errors[field.key]"
+        class="text-destructive text-xs"
+        :data-testid="`connections.form.error.${field.key}`"
+      >
+        {{ t(props.errors[field.key] ?? '') }}
+      </p>
+    </div>
   </div>
 </template>

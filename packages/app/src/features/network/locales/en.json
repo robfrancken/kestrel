@@ -3,11 +3,12 @@
     "settings": {
       "title": "Network"
     },
-    "intro": "Every host {brand} has connected to or tried to reach, and what configured it. {brand} connects only to what you configured or explicitly started, and blocks anything else. This list stays on this computer.",
     "refresh": "Refresh",
+    "refreshing": "Refreshing…",
     "export": "Export…",
     "exportTitle": "Export the Network ledger",
     "exportPath": "File path",
+    "exportConfirm": "Export",
     "exportFilter": "Network ledger",
     "exported": "Exported {count} rows",
     "exportFailed": "Couldn't export the Network ledger",
@@ -17,23 +18,16 @@
     "openLedger": "Open Network ledger",
     "allowed": "Allowed",
     "notAllowed": "Not allowed",
-    "column": {
-      "host": "Host",
-      "reason": "Reason",
-      "configuredBy": "Configured by",
-      "firstSeen": "First seen",
-      "lastUsed": "Last used",
-      "count": "Connections",
-      "blocked": "Blocked",
-      "status": "Status",
-      "actions": "Actions"
-    },
     "reason": {
       "database": "Database",
       "ssh": "SSH hop",
       "server": "Server",
       "tool": "Backup or restore",
-      "update": "Update check"
+      "api": "Code host API",
+      "signIn": "Signing in",
+      "git": "Fetching a branch",
+      "update": "Update check",
+      "tunnel": "Tunnel"
     },
     "owner": {
       "connection": "Connection {name}",
@@ -47,7 +41,20 @@
       "providerGone": "A provider that no longer exists",
       "download": "A download",
       "update": "The update check",
-      "tunnel": "A tunnel"
-    }
+      "tunnel": "A tunnel",
+      "site": "Site {name}",
+      "siteGone": "A site that no longer exists",
+      "reviewWindow": "A review window",
+      "sync": "Sync with git",
+      "registry": "Driver registry",
+      "feed": "Vulnerability and end-of-life data"
+    },
+    "stat": {
+      "hostsThisWeek": "Hosts this week",
+      "blocked": "Blocked",
+      "times": "1 time | {n} times"
+    },
+    "separator": " · ",
+    "blocked": "Blocked"
   }
 }

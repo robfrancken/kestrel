@@ -1,4 +1,5 @@
 import { suiteError, type ObjectKind, type ObjectRef } from '@suite/contracts';
+import { reportStatement, type IntrospectOptions } from '@suite/driver-api';
 
 // Shared helpers for the pg_catalog queries (WP 1.1 item 7). The session's type parsers hand back raw text, so each
 // catalog query returns its rows as one `json_agg` value: booleans, arrays and numbers keep their JSON types.
@@ -13,6 +14,24 @@ export interface Catalog {
   database: string;
   /** `standard_conforming_strings` at connect time. */
   standardStrings: boolean;
+}
+
+/**
+ * `catalog`, reporting each query to `opts.onStatement` when there is one (SQL-12), as written: without its `asJson`
+ * wrapper. The introspector and the server activity methods share it.
+ */
+export function reportingCatalog(catalog: Catalog, opts?: IntrospectOptions): Catalog {
+  if (!opts?.onStatement) return catalog;
+  return {
+    ...catalog,
+    rows: <T>(sql: string, params?: unknown[]) =>
+      reportStatement(
+        opts,
+        sql,
+        () => catalog.rows<T>(sql, params),
+        (rows) => rows.length,
+      ),
+  };
 }
 
 /** Wraps a query so that its whole result comes back as one JSON array. */

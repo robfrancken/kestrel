@@ -41,7 +41,7 @@ function focusCancel(event: Event): void {
       </CommonAlertDialogHeader>
       <CommonAlertDialogFooter>
         <CommonButton
-          variant="outline"
+          variant="secondary"
           data-testid="query.closeTransaction.cancel"
           @click="prompt.answer('cancel')"
         >

@@ -2,10 +2,31 @@ import { suiteError } from '@suite/contracts';
 
 import { inApplet, type Registry } from '../shell/registry';
 import { fuzzyMatch } from './fuzzy';
-import type { CommandContext, CommandDefinition, CommandService, ContextKeys } from '../shell/types';
+import type {
+  CommandContext,
+  CommandDefinition,
+  CommandReason,
+  CommandService,
+  ContextKeys,
+} from '../shell/types';
 import { handoffArgs } from './handoffs';
 
-export interface CommandRegistry extends CommandService {
+/** Translates an i18n key, filling named params; a key with no string comes back as itself. */
+export type Translate = (key: string, params?: Readonly<Record<string, string | number>>) => string;
+
+/**
+ * A command's title in the interface language, its params filled. Every list of commands (the palette, the keymap
+ * editor, the menu bar, a notification's action) translates titles here, so `titleParams` always applies.
+ */
+export function commandTitle(
+  command: Pick<CommandDefinition<unknown>, 'title' | 'titleParams'>,
+  t: Translate,
+): string {
+  return command.titleParams ? t(command.title, command.titleParams) : t(command.title);
+}
+
+/** The shell's command service, less `titleOf`: the shell fills that in, as it needs the interface language. */
+export interface CommandRegistry extends Omit<CommandService, 'titleOf'> {
   /**
    * Runs a command from a source. Palette, keybinding and menu runs respect `when` and the applet on screen; API
    * runs don't, and an API run of another applet's command switches to that applet first (spec 03 §7.1).
@@ -16,8 +37,19 @@ export interface CommandRegistry extends CommandService {
   /** Whether the command is in scope and its `when` passes now. */
   enabled(id: string): boolean;
   get(id: string): CommandDefinition<unknown> | undefined;
+  /** The applet a command belongs to (a hand-off's, by its id); null for the shell's own and suite-wide ones. */
+  appletOf(id: string): string | null;
   /** Commands the palette offers right now. */
   paletteCommands(): CommandDefinition<unknown>[];
+  /**
+   * Palette commands that are off right now, so the palette can say why one it doesn't offer is missing: each with the
+   * applet it belongs to when that applet isn't on screen, else null (its `when` fails), and then its `whyNot` key.
+   */
+  unavailableCommands(): {
+    command: CommandDefinition<unknown>;
+    applet: string | null;
+    reason: CommandReason | null;
+  }[];
   /** Commands with a palette verb whose applet is present and whose `when` passes, in any applet (§5.4). */
   verbs(): CommandDefinition<unknown>[];
 }
@@ -86,13 +118,13 @@ function keywordScore(keywords: string, query: string): number | null {
 export function rankCommands(
   commands: readonly CommandDefinition<unknown>[],
   query: string,
-  t: (key: string) => string,
+  t: Translate,
 ): RankedCommand[] {
   const byTitle: RankedCommand[] = [];
   const byKeyword: RankedCommand[] = [];
   for (const command of commands) {
     const category = command.category ? t(command.category) : '';
-    const title = t(command.title);
+    const title = commandTitle(command, t);
     const match = fuzzyMatch(`${category} ${title}`, query) ?? fuzzyMatch(title, query);
     if (match) {
       byTitle.push({ command, title, category, score: match.score });
@@ -107,10 +139,40 @@ export function rankCommands(
   return [...byTitle.sort(best), ...byKeyword.sort(best)];
 }
 
+/**
+ * A Project is a workspace (UI design pass principle 9, UI-19): an applet's hand-off for another Project's thing
+ * switches the window to that Project before it runs, wherever it came from (a link, Search, another applet).
+ */
+export interface HandoffProjects {
+  /** The window's Project, null for No project; undefined while there are no Projects (the lab is off). */
+  current(): string | null | undefined;
+  /** Switches the window to `projectId` (null: No project) before `command` runs there. */
+  switchTo(projectId: string | null, command: CommandDefinition<unknown>): Promise<void>;
+}
+
+/** The Project a hand-off's envelope names, if any. */
+function envelopeProject(args: unknown): string | undefined {
+  if (typeof args !== 'object' || args === null || !('projectId' in args)) return undefined;
+  return typeof args.projectId === 'string' ? args.projectId : undefined;
+}
+
+/**
+ * The Project a hand-off's thing lives in: its applet's answer when it has one, else the envelope's; undefined when
+ * neither names one. An applet that can't tell (its lookup failed) leaves it to the envelope.
+ */
+async function handoffProject(
+  command: CommandDefinition<unknown>,
+  args: unknown,
+): Promise<string | null | undefined> {
+  const own = await command.handoff?.projectOf?.(args).catch(() => undefined);
+  return own !== undefined ? own : envelopeProject(args);
+}
+
 export function createCommands(
   registry: Registry,
   context: ContextKeys,
   switchApplet: (appletId: string) => void = () => undefined,
+  projects?: HandoffProjects,
 ): CommandRegistry {
   const ownerOf = (id: string): string | null => registry.appletOf.command.get(id) ?? null;
   const inScope = (id: string): boolean => {
@@ -140,11 +202,22 @@ export function createCommands(
         resolve(enabled(id) ? command.run(args, { context, source }) : undefined);
         return;
       }
-      // A hand-off runs in its applet, whichever feature registered it.
-      const owner = command.handoff ? handoffApplet(command) : ownerOf(id);
-      if (owner !== null && owner !== context['applet.id'] && (command.handoff || !inScope(id)))
-        switchApplet(owner);
-      resolve(command.run(args, { context, source }));
+      // An applet's hand-off for another Project's thing switches the window there first (the shell's own, such as Open
+      // in editor, act app-wide); then it runs in its applet, whichever feature registered it.
+      const before = (async () => {
+        const current = projects?.current();
+        if (!projects || current === undefined || !command.handoff || handoffApplet(command) === null) return;
+        const target = await handoffProject(command, args);
+        if (target !== undefined && target !== current) await projects.switchTo(target, command);
+      })();
+      resolve(
+        before.then(() => {
+          const owner = command.handoff ? handoffApplet(command) : ownerOf(id);
+          if (owner !== null && owner !== context['applet.id'] && (command.handoff || !inScope(id)))
+            switchApplet(owner);
+          return command.run(args, { context, source });
+        }),
+      );
     });
   return {
     run,
@@ -153,18 +226,42 @@ export function createCommands(
     inScope,
     enabled,
     get: (id) => registry.commands.get(id),
+    appletOf: (id) => {
+      const command = registry.commands.get(id);
+      return command?.handoff ? handoffApplet(command) : ownerOf(id);
+    },
     paletteCommands: () =>
       [...registry.commands.values()].filter((c) => c.palette !== false && enabled(c.id)),
+    unavailableCommands: () =>
+      [...registry.commands.values()]
+        .filter((c) => c.palette !== false && appletPresent(c) && !enabled(c.id))
+        .map((command) => {
+          const here = inScope(command.id);
+          return {
+            command,
+            applet: here ? null : ownerOf(command.id),
+            reason: here ? (command.whyNot?.(context) ?? null) : null,
+          };
+        }),
     verbs: () =>
       [...registry.commands.values()].filter(
         (c) => c.verb !== undefined && appletPresent(c) && (c.when?.(context) ?? true),
       ),
+    // The target's own applet's hand-offs first, in the order they were registered, then the others': a link's Open
+    // runs the first one, so it always opens the thing in its own applet (B7: the database applet's "from .env" acts on
+    // a site, and is listed after the sites applet's own).
     handoffsFor: (target) =>
-      [...registry.commands.values()].filter((c) => {
-        const kinds = c.handoff?.kinds;
-        if (kinds === undefined || !appletPresent(c)) return false;
-        if (target === 'environment' || kinds === 'environment') return kinds === target;
-        return kinds.some((k) => k.applet === target.applet && k.kind === target.kind);
-      }),
+      [...registry.commands.values()]
+        .filter((c) => {
+          const kinds = c.handoff?.kinds;
+          if (kinds === undefined || !appletPresent(c)) return false;
+          if (target === 'environment' || kinds === 'environment') return kinds === target;
+          return kinds.some((k) => k.applet === target.applet && k.kind === target.kind);
+        })
+        .sort((a, b) =>
+          target === 'environment'
+            ? 0
+            : Number(!a.id.startsWith(`${target.applet}.`)) - Number(!b.id.startsWith(`${target.applet}.`)),
+        ),
   };
 }

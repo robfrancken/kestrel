@@ -1,0 +1,119 @@
+{
+  "engine": "sqlserver",
+  "analyzed": true,
+  "root": {
+    "id": "s1",
+    "type": "SELECT",
+    "relation": null,
+    "detail": "SELECT b.label, COUNT(*) FROM suite_big b JOIN suite_big c ON c.label = b.label GROUP BY b.label",
+    "estimatedRows": 100000,
+    "actualRows": null,
+    "loops": null,
+    "startupCost": null,
+    "totalCost": 4.2,
+    "actualTimeMs": null,
+    "buffers": null,
+    "spilled": null,
+    "fullScan": null,
+    "extra": {},
+    "children": [
+      {
+        "id": "s1.n0",
+        "type": "Hash Match",
+        "relation": null,
+        "detail": "Inner Join",
+        "estimatedRows": 100000,
+        "actualRows": 100000,
+        "loops": 1,
+        "startupCost": null,
+        "totalCost": 4.2,
+        "actualTimeMs": 610,
+        "buffers": {
+          "hit": 0,
+          "read": 0,
+          "written": 0
+        },
+        "spilled": true,
+        "fullScan": null,
+        "extra": {
+          "EstimateIO": 0,
+          "EstimateCPU": 2.1,
+          "Parallel": false,
+          "EstimatedExecutionMode": "Row"
+        },
+        "children": [
+          {
+            "id": "s1.n1",
+            "type": "Clustered Index Scan",
+            "relation": {
+              "connectionId": "",
+              "database": "suite_x",
+              "schema": "dbo",
+              "name": "suite_big",
+              "kind": "table"
+            },
+            "detail": "Clustered Index Scan",
+            "estimatedRows": 100000,
+            "actualRows": 100000,
+            "loops": 1,
+            "startupCost": null,
+            "totalCost": 0.9,
+            "actualTimeMs": 40,
+            "buffers": {
+              "hit": 596,
+              "read": 0,
+              "written": 0
+            },
+            "spilled": false,
+            "fullScan": true,
+            "extra": {
+              "EstimateIO": 0.79,
+              "EstimateCPU": 0.11,
+              "Parallel": false,
+              "EstimatedExecutionMode": "Row",
+              "index": "PK__suite_bi__3213E83F"
+            },
+            "children": []
+          },
+          {
+            "id": "s1.n2",
+            "type": "Clustered Index Scan",
+            "relation": {
+              "connectionId": "",
+              "database": "suite_x",
+              "schema": "dbo",
+              "name": "suite_big",
+              "kind": "table"
+            },
+            "detail": "Clustered Index Scan",
+            "estimatedRows": 100000,
+            "actualRows": 100000,
+            "loops": 1,
+            "startupCost": null,
+            "totalCost": 0.9,
+            "actualTimeMs": 45,
+            "buffers": {
+              "hit": 596,
+              "read": 0,
+              "written": 0
+            },
+            "spilled": false,
+            "fullScan": true,
+            "extra": {
+              "EstimateIO": 0.79,
+              "EstimateCPU": 0.11,
+              "Parallel": false,
+              "EstimatedExecutionMode": "Row",
+              "index": "PK__suite_bi__3213E83F"
+            },
+            "children": []
+          }
+        ]
+      }
+    ]
+  },
+  "planningMs": 5,
+  "executionMs": 640,
+  "highlights": [],
+  "truncated": false
+}

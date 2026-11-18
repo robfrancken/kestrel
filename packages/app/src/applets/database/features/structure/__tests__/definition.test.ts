@@ -34,6 +34,37 @@ describe('rewriteDefinition', () => {
     expect(rewriteDefinition(already, ref('procedure', 'p'), 'postgres')).toBe(already);
   });
 
+  // WP 5.6: CockroachDB and Amazon Redshift write views and routines as Postgres does, in schemas.
+  it('rewrites CockroachDB’s and Redshift’s views and routines to CREATE OR REPLACE, as Postgres’s', () => {
+    for (const engine of ['cockroachdb', 'redshift']) {
+      expect(rewriteDefinition('CREATE VIEW public.v AS SELECT 1;', ref('view', 'v'), engine), engine).toBe(
+        'CREATE OR REPLACE VIEW public.v AS SELECT 1;',
+      );
+      const proc = 'CREATE PROCEDURE public.p() AS $$ BEGIN END; $$ LANGUAGE plpgsql;';
+      expect(rewriteDefinition(proc, ref('procedure', 'p'), engine), engine).toBe(
+        proc.replace('CREATE PROCEDURE', 'CREATE OR REPLACE PROCEDURE'),
+      );
+    }
+  });
+
+  // WP 5.5 (plan §2.17): ClickHouse replaces views and functions; a materialized view can't be replaced.
+  it('rewrites ClickHouse views and functions to CREATE OR REPLACE, and opens materialized views as reported', () => {
+    const chRef = (kind: ObjectRef['kind'], name: string): ObjectRef => ({
+      ...ref(kind, name, 'db'),
+      schema: null,
+    });
+    expect(rewriteDefinition('CREATE VIEW db.v AS SELECT 1', chRef('view', 'v'), 'clickhouse')).toBe(
+      'CREATE OR REPLACE VIEW db.v AS SELECT 1',
+    );
+    expect(
+      rewriteDefinition('CREATE FUNCTION plus1 AS x -> (x + 1)', chRef('function', 'plus1'), 'clickhouse'),
+    ).toBe('CREATE OR REPLACE FUNCTION plus1 AS x -> (x + 1)');
+    const mv = 'CREATE MATERIALIZED VIEW db.mv TO db.totals AS SELECT id, sum(n) AS n FROM db.t GROUP BY id';
+    expect(rewriteDefinition(mv, chRef('materializedView', 'mv'), 'clickhouse')).toBe(
+      `-- ClickHouse can't replace a materialized view: change its query with ALTER TABLE \`db\`.\`mv\` MODIFY QUERY.\n${mv}`,
+    );
+  });
+
   it('keeps leading comments and whitespace', () => {
     expect(rewriteDefinition('-- a view\n  create view v as select 1;', ref('view', 'v'), 'postgres')).toBe(
       '-- a view\n  create OR REPLACE view v as select 1;',

@@ -1,0 +1,1638 @@
+{
+  "sites": {
+    "category": "{applet.sites}",
+    "command": {
+      "add": "Add a site…",
+      "toggle": "Start or stop site",
+      "start": "Start site",
+      "stop": "Stop site",
+      "restart": "Restart site",
+      "openInBrowser": "Open site in browser",
+      "showLogs": "Show site logs",
+      "openInEditor": "Open site folder in editor",
+      "openSite": "Open site",
+      "openProject": "Add a folder as a site…",
+      "runBranch": "Run a branch",
+      "removeBranch": "Remove branch site…",
+      "resetBranchDatabase": "Reset database…",
+      "startSite": "Start the environment’s site",
+      "openSiteUrl": "Open the environment’s site in the browser",
+      "runBranchNamed": "Run a branch of the environment’s site",
+      "openDatabase": "Open the site’s database",
+      "tinker": "Tinker in the site",
+      "showBranchRuns": "Show the branch site’s runs on the timeline",
+      "openRequest": "Open a recorded request",
+      "compareEnvironment": "Compare a site with its server…",
+      "runImage": "Run an image"
+    },
+    "whyNot": {
+      "noSite": "Pick a site first",
+      "noUrl": "This site has no web address",
+      "notBranch": "Only for a branch site",
+      "notRunning": "Only while the site runs"
+    },
+    "handoff": {
+      "openSite": "the site",
+      "openSiteTab": "the site’s {tab} tab",
+      "openNamedSite": "a specific site in this environment",
+      "openNamedSiteTab": "the {tab} tab of a specific site in this environment",
+      "runBranch": "the Run branch dialog for {branch}",
+      "openRequest": "the recorded request, in its site’s Requests tab",
+      "compareEnvironment": "a comparison of the site with this environment’s server",
+      "siteNotFound": "Site not found",
+      "siteNotFoundHint": "The link names a site that isn’t in its Project’s environment on this computer. It may have been removed.",
+      "runImage": "Run the image {reference}"
+    },
+    "settings": {
+      "title": "{applet.sites}",
+      "requestsTitle": "Recorded requests",
+      "heading": {
+        "sites": "Sites",
+        "branches": "Branches"
+      }
+    },
+    "list": {
+      "title": "Sites",
+      "noProject": "No Project",
+      "count": "No sites | 1 site | {n} sites",
+      "php": "PHP {version}",
+      "today": "requests today | request today | requests today",
+      "crashed": "{process} crashed",
+      "seeWhy": "See why",
+      "stoppedAgo": "Stopped {age}",
+      "idle": "Idle sites sleep after {n} min and wake on the next request.",
+      "all": "All sites"
+    },
+    "sidebar": {
+      "runBranch": "Run a branch",
+      "label": "Sites",
+      "projectEmpty": "No site yet",
+      "empty": "No sites yet",
+      "start": "Start {name}",
+      "stop": "Stop {name}",
+      "branch": "{branch}, a branch site of {name}",
+      "shared": "Shared",
+      "more": "More for sites"
+    },
+    "empty": {
+      "none": "No sites yet",
+      "noneHelp": "Open a project folder and {applet.sites} runs it at a .localhost address.",
+      "project": "{name} has no site yet.",
+      "projectHelp": "Add it to run it from {brand}, then see it here with its logs and requests.",
+      "loadFailed": "The sites couldn’t be listed.",
+      "addProject": "Add {name} as a site",
+      "unknown": "{brand} can’t tell how to serve this folder yet.",
+      "logs": "No output yet. Start the site to see its logs.",
+      "why": {
+        "loading": "Wait while the Project loads."
+      }
+    },
+    "state": {
+      "stopped": "Stopped",
+      "starting": "Starting",
+      "running": "Running",
+      "stopping": "Stopping",
+      "restarting": "Restarting",
+      "crashed": "Crashed",
+      "partial": "Partly running"
+    },
+    "kind": {
+      "laravel": "Laravel",
+      "php": "PHP",
+      "node": "Node",
+      "unknown": "Unknown"
+    },
+    "source": {
+      "path": "PATH",
+      "herd": "Herd",
+      "homebrew": "Homebrew",
+      "macports": "MacPorts",
+      "scoop": "Scoop",
+      "laragon": "Laragon",
+      "xampp": "XAMPP",
+      "system": "System",
+      "picked": "Picked",
+      "managed": "{brand}"
+    },
+    "header": {
+      "open": "Open in browser",
+      "start": "Start site",
+      "stop": "Stop",
+      "restart": "Restart",
+      "copyUrl": "Copy {url}",
+      "urlCopied": "URL copied",
+      "php": "PHP {version} ({source})",
+      "noPhp": "No PHP",
+      "separator": "·",
+      "missing": "The site’s folder is gone: {path}",
+      "runBranch": "Run a branch…",
+      "openDatabase": "Open in {applet.database}",
+      "tinker": "Tinker in {applet.code}",
+      "tinkerName": "Tinker: {branch}",
+      "hostsMissing": "{name} isn’t in the hosts file yet.",
+      "updateHosts": "Update hosts file",
+      "share": "Share…",
+      "compare": "Compare with the server…",
+      "suspended": "Suspended while idle: the next visit to its address starts it again.",
+      "why": {
+        "stopping": "The site is already stopping."
+      },
+      "servedBy": {
+        "at": "Also served by {tool} at {url}",
+        "only": "Also served by {tool}"
+      },
+      "more": "More for {name}",
+      "openFolder": "Open the folder",
+      "connectionFromEnv": "New {applet.database} connection from .env",
+      "runImage": "Run again"
+    },
+    "tabs": {
+      "overview": "Overview",
+      "logs": "Logs",
+      "settings": "Settings",
+      "recipe": "Recipe",
+      "services": "Services",
+      "requests": "Requests",
+      "snapshots": "Snapshots"
+    },
+    "overview": {
+      "processes": "What’s running",
+      "checks": "Checks",
+      "off": "Doesn’t start with the site",
+      "port": ":{port}",
+      "restarts": "Restarted once | Restarted {n} times",
+      "lastLines": "Last lines of {key}",
+      "processDetails": "Details",
+      "start": "Start {key}",
+      "stop": "Stop {key}",
+      "restart": "Restart {key}",
+      "noPhp": "No PHP for this site yet: get one first.",
+      "noPackages": "No Composer packages yet: install them first.",
+      "origin": {
+        "project": "Recipe",
+        "personal": "Yours"
+      },
+      "uses": "What it uses",
+      "name": {
+        "web": "The web server",
+        "vite": "Vite, for the front end",
+        "queue": "The queue worker",
+        "schedule": "The scheduler",
+        "reverb": "Reverb, for live updates",
+        "horizon": "Horizon, for the queues",
+        "dev": "The dev server"
+      },
+      "action": {
+        "start": "Start",
+        "restart": "Restart",
+        "stop": "Stop"
+      },
+      "database": "Its database",
+      "branchDatabase": "Its own database, “{name}”",
+      "node": "Node {version}",
+      "checksPass": "{n} check passes | {n} checks pass",
+      "checksSome": "{ok} of {total} checks pass",
+      "numbers": {
+        "perMinute": "Requests a minute",
+        "errorsToday": "Errors today",
+        "errorOn": "{status} on {path}",
+        "slowest": "Slowest request",
+        "ms": "{n} ms",
+        "slowQueries": "1 slow query | {n} slow queries"
+      }
+    },
+    "uptime": {
+      "seconds": "{n} s",
+      "minutes": "{n} m",
+      "hours": "{n} h",
+      "days": "{n} d"
+    },
+    "problem": {
+      "folderMissing": "The folder is gone.",
+      "phpNotFound": "No PHP that can serve this site was found. Install PHP, or choose a PHP binary in Settings.",
+      "phpMismatch": "No PHP found matches the site’s constraint.",
+      "phpWrapper": "The only PHP found runs in a container, which can’t serve here.",
+      "nodeNotFound": "No Node was found.",
+      "pmNotFound": "The package manager wasn’t found.",
+      "vendorMissing": "vendor/ is missing. Run composer install in the folder.",
+      "nodeModulesMissing": "node_modules/ is missing. Install the packages in the folder.",
+      "envMissing": ".env is missing. Create it from .env.example.",
+      "portInUse": "No free port was found from its preferred port up.",
+      "notReady": "Started, but nothing answers on its port yet.",
+      "crashLoop": "Keeps crashing: restarts stopped after 5 exits in 2 minutes.",
+      "unsafeArgument": "An argument can’t be passed safely on this system.",
+      "notLocalEnvironment": "A site can only belong to a local, development or testing environment.",
+      "appKeyMissing": "APP_KEY is empty. Run php artisan key:generate in the folder.",
+      "wslPath": "The folder is inside WSL or on a Windows drive seen from WSL, which makes the site slow.",
+      "routerPortInUse": "The port for names under .localhost is taken. Choose another in Settings.",
+      "localhostNotResolved": "This computer can’t open names under .localhost. The direct address always works.",
+      "migrationsPending": "Some migrations are pending.",
+      "notRunning": "Some processes that should run aren’t running.",
+      "proxiesNotTrusted": "Laravel doesn’t trust the proxy in front of it, so the links it builds may use http://.",
+      "serviceNotInstalled": "This service isn’t installed yet."
+    },
+    "check": {
+      "folder": {
+        "ok": "Folder found",
+        "warning": "Folder: {path}",
+        "problem": "The folder is gone."
+      },
+      "php": {
+        "ok": "PHP {version} matches {constraint}",
+        "okPlain": "PHP {version}",
+        "warning": "PHP {version} doesn’t match {constraint}",
+        "warningPlain": "PHP {version}",
+        "problem": "No PHP that can serve this site"
+      },
+      "node": {
+        "ok": "Node {version} matches {constraint}",
+        "okPlain": "Node {version}",
+        "warning": "Node {version} doesn’t match {constraint}",
+        "warningPlain": "Node {version}",
+        "problem": "No Node was found."
+      },
+      "vendor": {
+        "ok": "vendor/ installed",
+        "warning": "vendor/ may be out of date",
+        "problem": "vendor/ is missing."
+      },
+      "nodeModules": {
+        "ok": "node_modules/ installed",
+        "warning": "node_modules/ may be out of date",
+        "problem": "node_modules/ is missing."
+      },
+      "env": {
+        "ok": ".env present",
+        "warning": ".env needs a look",
+        "problem": ".env is missing."
+      },
+      "appUrl": {
+        "ok": "APP_URL matches the site",
+        "warning": "Links the app builds from APP_URL point at {appUrl}",
+        "problem": "Links the app builds from APP_URL point at {appUrl}"
+      },
+      "trustProxies": {
+        "ok": "Laravel trusts the proxy in front of it",
+        "warning": "Laravel doesn’t trust the proxy in front of it, so links may use http://. Add {snippet} to withMiddleware in bootstrap/app.php (in an older app, list 127.0.0.1 in its TrustProxies middleware).",
+        "problem": "Laravel doesn’t trust the proxy in front of it, so links may use http://. Add {snippet} to withMiddleware in bootstrap/app.php (in an older app, list 127.0.0.1 in its TrustProxies middleware)."
+      },
+      "database": {
+        "ok": "{driver} on {host}:{port}",
+        "warning": "{driver} on {host}:{port} needs a look",
+        "problem": "Nothing answers for {driver} on {host}:{port}"
+      },
+      "port": {
+        "ok": "Port {port} for {process}",
+        "warning": "Port {port} for {process} moved",
+        "problem": "Port {port} for {process} is in use"
+      },
+      "windowsPath": {
+        "ok": "The folder is on a local disk",
+        "warning": "The folder is inside WSL or on a Windows drive seen from WSL, which makes the site slow",
+        "problem": "The folder is inside WSL or on a Windows drive seen from WSL, which makes the site slow"
+      },
+      "appKey": {
+        "ok": "APP_KEY is set",
+        "warning": "APP_KEY needs a look",
+        "problem": "APP_KEY is empty. Run php artisan key:generate in the folder."
+      },
+      "router": {
+        "ok": "Names under .localhost answer on port {port}",
+        "warning": "Names under .localhost don’t answer on port {port}",
+        "problem": "Port {port} is taken, so names under .localhost don’t answer"
+      },
+      "localhostNames": {
+        "ok": "This computer opens names under .localhost",
+        "warning": "Safari and command-line tools on this computer can’t open names under .localhost. Chrome, Edge and Firefox can, and the direct address always works.",
+        "problem": "This computer can’t open names under .localhost. The direct address always works."
+      },
+      "migrations": {
+        "ok": "No migrations are pending",
+        "warning": "Migrations pending: {pending}",
+        "problem": "Migrations pending: {pending}"
+      },
+      "processes": {
+        "ok": "Every process that should run is running",
+        "warning": "Not running: {keys}",
+        "problem": "Not running: {keys}"
+      },
+      "mark": {
+        "ok": "OK",
+        "warning": "Warning",
+        "problem": "Problem"
+      }
+    },
+    "logs": {
+      "process": "Process",
+      "view": "Log of {key}",
+      "copy": "Copy",
+      "clear": "Delete log…",
+      "clearTitle": "Delete the log of {process}?",
+      "clearMessage": "{brand} empties {process}’s log file on this computer and deletes its rotated copy. This can’t be undone.",
+      "clearConfirm": "Delete log",
+      "reveal": "Reveal file",
+      "copied": "Copied {n} line | Copied {n} lines",
+      "runLog": "Run log",
+      "appLog": "Laravel log",
+      "task": {
+        "task-vendor": "composer install",
+        "task-packages": "Package install"
+      },
+      "why": {
+        "empty": "Nothing to copy: this log is empty.",
+        "none": "This site has no process with a log.",
+        "runLog": "The Run log can’t be deleted: it holds the output of each step that set up this branch site.",
+        "noFile": "This process hasn’t run yet, so it has no log file."
+      },
+      "filter": "Filter",
+      "pause": "Pause",
+      "following": "Following live",
+      "paused": "Paused: scroll to the end, or press Pause again, to follow",
+      "errorLine": "Error",
+      "imageRunLog": "Image run"
+    },
+    "siteSettings": {
+      "name": "Name",
+      "nameHint": "Also sets the site’s address, now {slug}.localhost.",
+      "environment": "Environment",
+      "php": "PHP",
+      "automatic": "Automatic",
+      "automaticWith": "Automatic (PHP {version})",
+      "runtime": "PHP {version} · {source} · {binary}",
+      "wrapper": "{runtime} — runs PHP in a container; can’t serve here",
+      "choosePhp": "Choose a PHP binary…",
+      "choosePhpTitle": "Choose a PHP binary",
+      "choosePhpConfirm": "Choose",
+      "phpPath": "Path to a PHP binary",
+      "processes": "Processes",
+      "enabled": "Start {key} with the site",
+      "port": "Preferred port of {key}",
+      "portInvalid": "A whole number from 1024 to 65,535",
+      "remove": "Remove site…",
+      "removeHint": "Removes the site from {brand}. Its folder and files stay as they are.",
+      "removeTitle": "Remove {name}?",
+      "removeMessage": "{brand} stops the site and forgets it. Its folder, its files and its database are left as they are.",
+      "removeConfirm": "Remove site",
+      "run": "Command of {key}",
+      "removeProcess": "Remove {key}",
+      "personalHint": "Your own processes run on this computer only. {brand} asks before it runs their commands, and again when one changes.",
+      "getPhp": "Get PHP…"
+    },
+    "add": {
+      "title": "Add a site",
+      "description": "{brand} runs the folder’s own development servers on this machine, on loopback ports.",
+      "folder": "Folder",
+      "chooseFolder": "Choose folder…",
+      "chooseFolderTitle": "Choose the site’s folder",
+      "chooseFolderConfirm": "Choose",
+      "folderPath": "Folder path",
+      "noFolder": "Choose the folder the site lives in.",
+      "detecting": "Looking at the folder…",
+      "docroot": "serves {docroot}",
+      "name": "Name",
+      "php": "PHP",
+      "processes": "Starts with the site",
+      "noProcesses": "{brand} can’t tell how to serve this folder yet.",
+      "cancel": "Cancel",
+      "submit": "Add site",
+      "submitAndStart": "Add and start",
+      "why": {
+        "detecting": "Wait while {brand} looks at the folder.",
+        "noName": "Give the site a name of 1 to 200 characters.",
+        "saving": "Wait while the site is added.",
+        "noProcesses": "Nothing to start: no process was found for this folder. Add the site, then add its processes."
+      },
+      "foundTitle": "What {applet.sites} found",
+      "phpFound": "PHP",
+      "viteFound": "Vite"
+    },
+    "error": {
+      "load": "Sites couldn’t be loaded",
+      "start": "The site couldn’t start",
+      "restart": "The site couldn’t restart",
+      "stop": "The site couldn’t stop",
+      "create": "The site couldn’t be added",
+      "update": "The site couldn’t be changed",
+      "remove": "The site couldn’t be removed",
+      "runtimes": "PHP and Node couldn’t be listed",
+      "logs": "The log couldn’t be read",
+      "clear": "The log couldn’t be cleared",
+      "recipe": "The recipe couldn’t be read",
+      "suggest": "The suggestion couldn’t be read",
+      "saveRecipe": "The recipe couldn’t be saved",
+      "writeFile": "The project file couldn’t be written",
+      "handoff": "That couldn’t be opened",
+      "checks": "Migrations couldn’t be checked",
+      "fix": "The fix couldn’t run",
+      "services": "The services couldn’t be changed",
+      "serviceLogs": "The service’s logs couldn’t be read",
+      "addServices": "The services couldn’t be added"
+    },
+    "branch": {
+      "title": {
+        "create": "Run a branch",
+        "resetDatabase": "Reset the database of {name}",
+        "remove": "Remove {name}",
+        "update": "Update {name}",
+        "createOf": "Run a branch of {name}"
+      },
+      "description": {
+        "create": "{brand} sets the branch up in a worktree of its own, with its own address, .env and database, so nothing in your site changes. Nothing runs until you press Run.",
+        "resetDatabase": "{brand} drops the branch’s database and rebuilds it from its migrations and seeds, or restores the snapshot taken after seeding when there is one and the migrations haven’t changed. Nothing runs until you press Reset database.",
+        "remove": "{brand} stops the branch site, drops the database it created and removes the worktree. Nothing runs until you press Remove branch site.",
+        "update": "{brand} fetches the branch’s new commit, checks it out in the branch site’s worktree, installs and migrates what changed, builds it and restarts the site. Its database and .env stay as they are. Nothing runs until you press Update branch site.",
+        "createOf": "It runs beside {name}, with its own address and its own database, so nothing in {name} changes. Nothing runs until you press Run."
+      },
+      "branch": "Branch or pull request",
+      "branchPlaceholder": "feature-x, origin/feature-x or #128",
+      "hint": "A local branch, origin/{branch}, or a pull request as #{number}",
+      "invalid": "Not a branch name, origin/{branch}, refs/heads/{branch} or a pull request (#{number})",
+      "pullRequest": "Pull request #{number} by {'@'}{author}",
+      "database": "Its database",
+      "mode": {
+        "seed": "Fresh, from migrations and seeds",
+        "migrate": "Fresh, from migrations only",
+        "empty": "Empty",
+        "copy": "A copy of the main database"
+      },
+      "planning": "Working out the plan…",
+      "changed": "The plan changed since you reviewed it. Review it again before running it.",
+      "plan": {
+        "url": "Address",
+        "worktree": "Worktree",
+        "head": "Commit",
+        "headFetched": "{ref}, fetched when it runs",
+        "headAt": "{ref} at {sha}",
+        "warnings": "Before you run it",
+        "steps": "Steps",
+        "network": "Reaches the network",
+        "env": ".env changes",
+        "masked": "••••",
+        "maskedLabel": "value hidden",
+        "generated": "a new key, made for this run",
+        "removed": "removed",
+        "to": "→",
+        "sql": "SQL for {name}",
+        "keepsBranch": "The git branch {name} stays: {brand} never deletes a branch.",
+        "more": "What it will do: the steps, the .env changes and the SQL"
+      },
+      "warning": {
+        "dirtyWorktree": "The worktree has changes that aren’t committed. Removing it deletes them.",
+        "dirtyWorktreeUpdate": "The worktree has changes that aren’t committed. They’re kept, unless the new commit changes the same files: then the update stops at the checkout.",
+        "branchCheckedOut": "The branch is checked out in the main folder too. The branch site serves its commit as it is now.",
+        "lockfileDiffers": "The branch’s lockfiles differ from the main folder’s, so its packages are installed afresh.",
+        "noConnection": "No database connection is linked to this environment, so {brand} can’t create the branch’s database. Link one in the Project overview.",
+        "noSeeder": "The branch has no database seeder: its database is migrated but not seeded.",
+        "noRouter": "The *.localhost addresses aren’t here yet: the branch site answers on its own loopback port.",
+        "fork": "This runs code from {'@'}{author}’s fork. It runs with your own access to this computer, so only run it if you trust it.",
+        "forkUnknown": "This pull request may come from someone else’s fork. Its code runs with your own access to this computer, so only run it if you trust it.",
+        "secretsWithheld": "Passwords and keys from your .env, such as mail, payment and third-party API keys, are left empty for this run, so features that need them won’t work here.",
+        "dbHostMismatch": "The linked database connection points at a different server than the .env’s DB_HOST and DB_PORT. The branch’s database may be created on one server while the site looks for it on another."
+      },
+      "typed": "Type {text} to confirm",
+      "run": {
+        "create": "Run branch",
+        "resetDatabase": "Reset database",
+        "remove": "Remove branch site",
+        "update": "Update branch site",
+        "createNamed": "Run {ref}"
+      },
+      "dismiss": "Cancel",
+      "cancel": "Cancel run",
+      "close": "Close",
+      "showSite": "Show branch site",
+      "showLog": "Show log",
+      "progressLabel": "Progress",
+      "state": {
+        "pending": "Waiting",
+        "running": "Running",
+        "done": "Done",
+        "failed": "Failed",
+        "skipped": "Skipped",
+        "cancelled": "Cancelled"
+      },
+      "outcome": {
+        "running": {
+          "create": "Setting the branch up…",
+          "resetDatabase": "Resetting the database…",
+          "remove": "Removing the branch site…",
+          "update": "Updating the branch site…"
+        },
+        "ok": {
+          "create": "{name} is ready.",
+          "resetDatabase": "The database of {name} is reset.",
+          "remove": "{name} is removed. The git branch stays.",
+          "update": "{name} runs the new commit."
+        },
+        "failed": "{step} failed.",
+        "cancelled": "Cancelled at {step}. What was done stays: remove the branch site to clean it up."
+      },
+      "step": {
+        "fetch": "Fetch the branch",
+        "worktree": "Create the worktree",
+        "checkout": "Check out the new commit",
+        "env": "Write the branch’s .env",
+        "vendor": "Install Composer packages",
+        "nodeModules": "Install JavaScript packages",
+        "database": "Create the database",
+        "recreateDatabase": "Recreate the database",
+        "migrate": "Migrate",
+        "seed": "Seed",
+        "setup": "Setup command {n}",
+        "build": "Build command {n}",
+        "start": "Start the site",
+        "restart": "Restart the site",
+        "stop": "Stop the site",
+        "dropDatabase": "Drop the database",
+        "removeWorktree": "Remove the worktree",
+        "forget": "Forget the site",
+        "copyDatabase": "Copy the main database",
+        "restoreSeeded": "Restore the seeded snapshot",
+        "snapshot": "Take a snapshot to reset from",
+        "removeSnapshots": "Remove the site’s snapshots"
+      },
+      "line": {
+        "label": "Branch",
+        "branch": "Branch",
+        "head": "Commit",
+        "worktree": "Worktree",
+        "run": {
+          "running": "Setting up: {step}",
+          "failed": "The run failed at {step}",
+          "cancelled": "The run was cancelled at {step}"
+        },
+        "showRun": "Show progress",
+        "reset": "Reset database…",
+        "remove": "Remove…",
+        "timeline": "Runs",
+        "why": {
+          "running": "Wait for the branch site’s setup to finish."
+        }
+      },
+      "error": {
+        "cancel": "The run couldn’t be cancelled",
+        "noProject": "Open a Project to run one of its branches"
+      },
+      "userWorktree": "This branch runs in your own worktree, so {brand} won’t update it: change it there with git.",
+      "why": {
+        "planning": "Wait while {brand} works out the plan.",
+        "noPlan": "There is no plan to run yet: name a branch, a commit or a pull request."
+      },
+      "modeHelp": {
+        "seed": "Only what the seeders create.",
+        "migrate": "The tables, with no rows.",
+        "empty": "No tables at all: you set it up yourself.",
+        "copy": "Real-looking data."
+      },
+      "moreModes": "More: from migrations only, or empty",
+      "opensAt": "It will open at {url} in about a minute.",
+      "bestForTesting": "Best for testing"
+    },
+    "process": {
+      "addTitle": "Add a process",
+      "key": "Name",
+      "run": "Command",
+      "runPlaceholder": "{'{'}php{'}'} artisan queue:work",
+      "takesPort": "Takes a port",
+      "add": "Add",
+      "cancel": "Cancel",
+      "keyProblem": {
+        "pattern": "Lowercase letters, digits and dashes, starting with a letter: at most 32 characters.",
+        "reserved": "“{key}” is kept for the Laravel log and the fix tasks.",
+        "taken": "There is already a process called {key}."
+      }
+    },
+    "recipe": {
+      "state": {
+        "ok": "The recipe in {file}, shared with everyone who works on this project.",
+        "absent": "No recipe yet. This one is suggested from the folder’s files; nothing is written until you save it.",
+        "invalid": "The sites section of {file} isn’t valid at {path} ({message}). Until it is fixed in the file, the site runs its detected processes and your own.",
+        "noProject": "This site isn’t part of a Project, so it has no recipe to share. Add your own processes in Settings."
+      },
+      "approval": {
+        "title": "Approval needed",
+        "needed": "{brand} asks before it runs these commands from the recipe and your own processes, and again whenever one changes:",
+        "approved": "Its commands are approved on this computer. A changed command asks again."
+      },
+      "suggestionTitle": "Suggested from",
+      "sourceKind": {
+        "detected": "Detection",
+        "personal": "Your own processes",
+        "composer": "Composer",
+        "herd": "Herd",
+        "lerd": "Lerd",
+        "sail": "Sail",
+        "ddev": "DDEV",
+        "mise": "mise",
+        "toolVersions": "asdf"
+      },
+      "sourceFile": "{kind} ({file})",
+      "used": "Filled: {keys}",
+      "skipped": "Skipped: {entries}",
+      "skippedEntry": "{what} ({reason})",
+      "skipReason": {
+        "needsShell": "needs a shell",
+        "downloads": "downloads a package to run it",
+        "appLog": "the Laravel log shows already",
+        "herdService": "the compose file has no such service",
+        "ddevDatabase": "DDEV runs its own database",
+        "composerOnly": "only Composer can run it",
+        "runStep": "Run branch does this step itself",
+        "unknown": "not a process the recipe knows",
+        "unreadable": "couldn’t be read",
+        "invalid": "not valid here"
+      },
+      "processes": "Processes",
+      "processesHint": "Commands run as typed tokens, never through a shell: {'{'}php{'}'}, {'{'}pm{'}'} and {'{'}port{'}'} are filled in when they run. Detected processes the recipe doesn’t name run as detected.",
+      "detected": "Detected",
+      "turnOff": "Don’t run {key}",
+      "remove": "Remove {key}",
+      "removedProcess": "Turned off: the detected process doesn’t run.",
+      "restore": "Restore",
+      "startsWithSite": "Starts with the site",
+      "runtime": "Runtimes",
+      "php": "PHP",
+      "phpPlaceholder": "From composer.json",
+      "node": "Node",
+      "nodePlaceholder": "From .nvmrc or package.json",
+      "docroot": "Document root",
+      "docrootPlaceholder": "Detected",
+      "services": {
+        "title": "Services",
+        "compose": "Compose file",
+        "composePlaceholder": "compose.yaml",
+        "start": "Start",
+        "startHint": "Service names, separated by spaces. Empty: all of them."
+      },
+      "branch": {
+        "title": "Run branch",
+        "database": "Database",
+        "databaseDefault": "Chosen in the Run branch dialog",
+        "setup": "Setup commands",
+        "build": "Build commands",
+        "linesHint": "One command per line.",
+        "env": ".env values",
+        "envHint": "Set in each branch’s .env. Secret values never go in the project file.",
+        "envKey": "Variable name",
+        "envAdd": "Add a variable",
+        "envRemove": "Remove {key}"
+      },
+      "save": "Write project file",
+      "reset": "Discard changes",
+      "writes": "Writes {file}. {brand} never stages or commits it.",
+      "saved": "Saved to {file}",
+      "noFile": {
+        "title": "Write the project file?",
+        "message": "This Project has no {file} yet. {brand} writes one, then saves the recipe in it.",
+        "confirm": "Write the file"
+      },
+      "invalid": {
+        "run": "Starts with {'{'}php{'}'}, {'{'}pm{'}'}, a program name or a relative path inside the folder: at most 64 tokens.",
+        "quote": "A quote isn’t closed.",
+        "constraint": "A version constraint such as ^8.3.",
+        "path": "A path inside the site folder.",
+        "compose": "A .yml or .yaml file inside the site folder.",
+        "services": "Service names: letters, digits, dots, dashes and underscores, starting with a letter or a digit; at most 32.",
+        "commands": "Each line is a command that starts with {'{'}php{'}'}, {'{'}pm{'}'}, a program name or a relative path inside the folder: at most 20.",
+        "database": "Not a database choice.",
+        "envKey": "Capital letters, digits and underscores: not a secret, and not a key the branch run sets itself.",
+        "section": "The sites section can’t be saved as it is: it is too large, or it holds a key that can’t go in the project file."
+      },
+      "why": {
+        "saving": "Wait while the recipe is saved.",
+        "invalid": "Fix the fields marked in red first."
+      },
+      "intro": "Saved in the project file, so the whole team runs {site} the same way."
+    },
+    "verb": {
+      "startSite": "start site",
+      "openSite": "open site",
+      "runBranch": "run branch",
+      "branchName": "branch name",
+      "noSite": "This environment has no site",
+      "notRunning": "{name} isn’t running"
+    },
+    "home": {
+      "none": "No site yet",
+      "stat": "Site running | Sites running",
+      "running": "Running",
+      "runningAt": "Running at {host}",
+      "runningMany": "{count} sites running",
+      "starting": "Starting {name}…",
+      "stopped": "Stopped | Stopped | {count} sites, none running",
+      "crashed": "{name} stopped unexpectedly",
+      "crashedNotice": "{name} stopped unexpectedly. Its log says why.",
+      "showLogs": "See what happened"
+    },
+    "health": {
+      "migrationsUnchecked": "Migrations not checked yet: checking boots the app",
+      "copied": "Command copied",
+      "action": {
+        "composerInstall": "Run composer install",
+        "packagesInstall": "Install packages",
+        "copyEnvExample": "Copy .env.example to .env",
+        "copyCommand": "Copy the command",
+        "checkMigrations": "Check migrations",
+        "installPhp": "Get PHP {install}",
+        "installNode": "Get Node {install}",
+        "prepareEnv": "Create .env and its key"
+      },
+      "why": {
+        "busy": "Wait for the fix or check in progress to finish."
+      }
+    },
+    "runtimes": {
+      "title": "Runtimes",
+      "description": "PHP, Node, the native services and cloudflared, which {brand} can download for this computer. Each comes from the host shown, and {brand} checks it against the size and SHA-256 it ships with before anything is unpacked.",
+      "loading": "Reading the runtimes…",
+      "name": "{kind} {version}",
+      "kind": {
+        "php": "PHP",
+        "node": "Node.js",
+        "mysql": "MySQL",
+        "mariadb": "MariaDB",
+        "postgres": "PostgreSQL",
+        "redis": "Valkey (Redis)",
+        "mailpit": "Mailpit",
+        "cloudflared": "cloudflared",
+        "s3": "RustFS (S3 storage)"
+      },
+      "installed": "Installed",
+      "download": "{size} from {host} · {licence}",
+      "inUseHint": "A running site, service or code run uses it: stop that first",
+      "install": "Install",
+      "update": "Update to {version}",
+      "remove": "Delete download…",
+      "removeTitle": "Delete {name}?",
+      "removeMessage": "{brand} deletes the downloaded {name} from this computer. Sites set to {name} can’t start until you install it again.",
+      "removeConfirm": "Delete download",
+      "cancel": "Cancel",
+      "step": {
+        "download": "Downloading {percent}%",
+        "verify": "Checking the download",
+        "extract": "Unpacking",
+        "probe": "Trying it out"
+      },
+      "problem": {
+        "network": "The download stopped. Check the connection, then try again.",
+        "sizeMismatch": "The download wasn’t the size {brand} expected, so nothing was installed.",
+        "checksumMismatch": "The download didn’t match its SHA-256, so nothing was installed.",
+        "signatureInvalid": "The program wasn’t signed by its publisher, so nothing was installed.",
+        "unsafeArchive": "The archive held a path outside its folder, so nothing was installed.",
+        "diskFull": "There isn’t enough free disk space for this download.",
+        "probeFailed": "It downloaded but didn’t run on this computer, so it was removed.",
+        "cpuUnsupported": "This build needs a newer processor than this computer’s.",
+        "missingLibrary": "It needs a library this computer doesn’t have: {detail}",
+        "extractorMissing": "Unpacking it needs tar and xz, which aren’t installed."
+      },
+      "confirm": {
+        "title": "Download {name}?",
+        "body": "{size} from {host}, licensed {licence}. {brand} checks its size and SHA-256 before unpacking it, and keeps it in its own folder.",
+        "download": "Download"
+      },
+      "error": {
+        "list": "The runtimes couldn’t be listed",
+        "install": "The install couldn’t start",
+        "cancel": "The install couldn’t be cancelled",
+        "remove": "The runtime couldn’t be removed"
+      },
+      "why": {
+        "removing": "It is being deleted."
+      },
+      "onDisk": "{size} on disk",
+      "inUseBadge": "In use",
+      "checked": "Each download is checked against its SHA-256 before it runs."
+    },
+    "system": {
+      "title": "System integration",
+      "description": "Changes to this computer that {applet.sites} makes only when you turn them on. Each shows exactly what it writes and runs first, asks before it starts, and can be undone.",
+      "badge": {
+        "optIn": "Opt-in",
+        "undoable": "Every change can be undone"
+      },
+      "loading": "Reading what is turned on…",
+      "separator": " · ",
+      "kind": {
+        "testNames": {
+          "title": ".test names",
+          "description": "Open sites at shop.test instead of shop.localhost and a port."
+        },
+        "caTrust": {
+          "title": "HTTPS",
+          "description": "Serve sites over HTTPS with certificates from a local authority this computer trusts for .test and .localhost names only."
+        },
+        "lowPorts": {
+          "title": "Ports 80 and 443",
+          "description": "Let the router use the standard web ports, so site URLs need no port."
+        }
+      },
+      "state": {
+        "off": "Off",
+        "on": "On",
+        "drifted": "Changed outside {brand}",
+        "onProblem": "On, with a problem"
+      },
+      "mechanism": {
+        "resolverFile": "A macOS resolver file for .test",
+        "resolvedDropIn": "A systemd-resolved setting for .test",
+        "hostsBlock": "A marked block in the hosts file, for main sites only",
+        "userKeychain": "Trusted in your login keychain",
+        "userRootStore": "Trusted in your Windows certificate store",
+        "systemStore": "Trusted in the system’s certificate store and the browsers’ own databases",
+        "sysctl": "A system setting that lets programs use ports from 80"
+      },
+      "chip": {
+        "resolverFile": "/etc/resolver/test",
+        "resolvedDropIn": "systemd-resolved",
+        "hostsBlock": "hosts file",
+        "userKeychain": "login keychain",
+        "userRootStore": "Windows certificate store",
+        "systemStore": "system certificate store",
+        "sysctl": "sysctl"
+      },
+      "detail": {
+        "names": "{names} | {n} names: {names}",
+        "fingerprint": "SHA-256 {fingerprint}",
+        "nss": "{n} browser database | {n} browser databases"
+      },
+      "problem": {
+        "elevationCancelled": "The administrator prompt was cancelled, so nothing changed.",
+        "elevationFailed": "The change didn’t finish as administrator, so nothing was recorded.",
+        "noElevation": "{brand} can’t ask for administrator rights on this computer: run the script yourself, then press Check.",
+        "changedOutside": "A file changed since {brand} read it, so it wasn’t written. Preview again.",
+        "portBusy": "Port 80 or 443 is used by another program, often Herd, Valet or a web server.",
+        "unsupportedDistro": "{brand} doesn’t know how to trust a certificate on this system.",
+        "weakSecretBackend": "The certificate’s key would be stored without encryption on this system."
+      },
+      "problemUndo": "Undo removes what was set up before it stopped.",
+      "note": {
+        "systemWide": "System-wide: while this is on, every program on this computer can use ports from 80, not only {brand}.",
+        "nssNone": "No browser’s own certificate database took it, so Firefox, and Chrome on Linux, may still warn on these sites. Install certutil (libnss3-tools on Debian and Ubuntu, nss-tools on Fedora), open each browser once, then Undo and turn HTTPS on again.",
+        "handRemoval": "If you remove the certificate yourself, {brand} won’t notice and this still says On. Undo still works."
+      },
+      "preview": "Preview",
+      "applyAsk": "Turn on…",
+      "undoAsk": "Undo…",
+      "apply": "Turn on",
+      "undo": "Undo",
+      "check": "Check",
+      "checkHint": "After running the script, check that the change is in place",
+      "undoAllAsk": "Undo everything…",
+      "undoAll": "Undo everything",
+      "undoAllHint": "Undoes each change in reverse order. Use it before uninstalling {brand}.",
+      "ports": {
+        "toggle": "Use ports 80 and 443",
+        "hint": "Changes every site’s address. Off goes back to ports 8180 and 8443, not to the ports you had before.",
+        "confirmTitle": {
+          "on": "Use ports 80 and 443?",
+          "off": "Stop using ports 80 and 443?"
+        },
+        "confirmMessage": {
+          "on": "Every site’s address changes to use ports 80 and 443.",
+          "off": "Every site’s address changes to ports 8180 and 8443, not to the ports you had before."
+        },
+        "confirm": {
+          "on": "Use ports 80 and 443",
+          "off": "Use ports 8180 and 8443"
+        }
+      },
+      "dialog": {
+        "look": "Preview: {name}",
+        "apply": "Turn on {name}?",
+        "undo": "Undo {name}?",
+        "undoAll": "Undo everything?",
+        "description": "These are the exact files and commands. Your computer may ask for your password before they run.",
+        "steps": "Steps",
+        "noSteps": "Nothing on this computer changes: only {brand}’s own settings.",
+        "changed": "This change is different from when you opened it. Here it is as it is now.",
+        "cancel": "Cancel",
+        "close": "Close",
+        "certificate": "The certificate it trusts: SHA-256 {sha256}, SHA-1 {sha1}",
+        "thumbprint": "Windows asks before it trusts this certificate, and shows its SHA-1 as the thumbprint: check that they match."
+      },
+      "step": {
+        "writeFile": "Write {path}",
+        "removeFile": "Remove {path}, if it’s still the file {brand} wrote",
+        "replaceFile": "Rewrite {path}, if it hasn’t changed since this preview",
+        "run": "Run",
+        "admin": "as administrator",
+        "user": "as you",
+        "content": "The content of {path}"
+      },
+      "manual": {
+        "text": "{brand} can’t ask for administrator rights here. Run this script in a terminal with sudo, then press Check.",
+        "script": "The script to run",
+        "copy": "Copy script",
+        "copied": "Script copied",
+        "why": {
+          "noScript": "This change has no script to copy: follow the steps above."
+        }
+      },
+      "error": {
+        "list": "System integration couldn’t be read",
+        "preview": "The change couldn’t be previewed",
+        "apply": "The change couldn’t be turned on",
+        "undo": "The change couldn’t be undone",
+        "check": "The change couldn’t be checked"
+      },
+      "why": {
+        "unavailable": "This change isn’t available on this computer."
+      }
+    },
+    "services": {
+      "loading": "Reading the services…",
+      "title": "Services",
+      "tool": {
+        "docker": "Docker",
+        "podman": "Podman"
+      },
+      "runtimeState": {
+        "ready": "{tool} with Compose {version}",
+        "notInstalled": "No Docker or Podman was found. Install Docker, OrbStack, Colima or Podman to run this site’s services: {brand} uses yours and never installs one.",
+        "daemonDown": "{tool} is installed, but its engine isn’t running. Start it, and the services show here.",
+        "noCompose": "{tool} has no compose command. Install Docker Compose or podman-compose."
+      },
+      "sourceKind": {
+        "recipe": "From {file}, as the project file says",
+        "project": "From the Project’s {file}",
+        "generated": "From {brand}’s own compose file, outside the repository",
+        "none": "No compose file"
+      },
+      "sail": "Laravel Sail: only its services start, and the app runs here.",
+      "loopbackOnly": {
+        "enforced": "Published ports stay on this computer (127.0.0.1).",
+        "notNeeded": "Published ports stay on this computer (127.0.0.1).",
+        "unsupported": "Compose {version} can’t keep published ports on this computer, so other computers on your network could reach them. Starting asks first."
+      },
+      "exposedUi": {
+        "text": "{name} on 127.0.0.1:{port} isn’t behind {brand}’s router, because its compose file was changed by hand. Any web page you open could read and delete what it holds. To fix it, undo the changes, or delete the file and add the services again.",
+        "mailpit": "Mailpit’s web UI",
+        "s3": "The S3 storage console"
+      },
+      "startAll": "Start all",
+      "addServices": "Add services…",
+      "state": {
+        "running": "Running",
+        "starting": "Starting",
+        "stopped": "Stopped",
+        "exited": "Exited",
+        "unknown": "Unknown",
+        "unhealthy": "Unhealthy"
+      },
+      "port": "{host}:{published}",
+      "start": "Start",
+      "stop": "Stop",
+      "startOne": "Start {name}",
+      "stopOne": "Stop {name}",
+      "logs": "Logs",
+      "logsOf": "Logs of {name}",
+      "truncated": "Last lines only",
+      "noLogs": "No output yet.",
+      "none": "This site has no compose file. Add services runs MySQL, Postgres, Redis, Mailpit or S3 storage from {brand}’s own compose file, with no passwords and ports on this computer only.",
+      "lan": {
+        "title": "Other computers could reach these ports",
+        "description": "Compose {version} can’t keep them on this computer, so anyone on your network could connect while the services run.",
+        "port": "{service}: {port}",
+        "cancel": "Cancel",
+        "confirm": "Start anyway"
+      },
+      "kind": {
+        "mysql": "MySQL 8.4",
+        "postgres": "Postgres 18",
+        "redis": "Redis 8",
+        "mailpit": "Mailpit (catches the mail the app sends)",
+        "s3": "S3 storage (RustFS)"
+      },
+      "add": {
+        "title": "Add services",
+        "description": "{brand} writes its own compose file, outside the repository: ports on 127.0.0.1 only, and no passwords.",
+        "cancel": "Cancel",
+        "submit": "Add services",
+        "done": "Done",
+        "native": "Native services",
+        "nativeHint": "Or run them natively, shared by every site, with no container.",
+        "why": {
+          "none": "Choose at least one service."
+        }
+      },
+      "env": {
+        "title": "Add these lines to .env",
+        "description": "{brand} doesn’t change your .env. Copy the lines and add them yourself.",
+        "key": "{key}=",
+        "copy": "Copy the lines",
+        "copied": ".env lines copied",
+        "copyFailed": "Couldn’t copy the lines",
+        "masked": "••••••••",
+        "hidden": "Hidden: Copy puts it on the clipboard"
+      },
+      "native": {
+        "title": "Native services",
+        "open": "Native services",
+        "envPoints": ".env points here"
+      },
+      "closeLogsOf": "Close the logs of {name}"
+    },
+    "native": {
+      "title": "Native services",
+      "description": "Databases and mail, run by {brand} on this computer with no container: one of each for every site, on 127.0.0.1 only and with no password. Each comes from a downloaded runtime.",
+      "loading": "Reading the native services…",
+      "noDocker": "No Docker needed",
+      "shared": "Shared by every site on this computer",
+      "running": "Running",
+      "onDisk": "Data on disk",
+      "sites": "Sites using them",
+      "name": "{kind} {line}",
+      "state": {
+        "notInstalled": "Not installed",
+        "stopped": "Stopped",
+        "starting": "Starting",
+        "running": "Running",
+        "stopping": "Stopping",
+        "crashed": "Crashed"
+      },
+      "unavailable": "No build here",
+      "useCompose": "There’s no build of it for this computer: add it as a Compose service from a site’s Services tab instead.",
+      "address": "127.0.0.1:{port}",
+      "ui": "UI on 127.0.0.1:{port}",
+      "data": "{size} of data",
+      "usedBy": "Used by {sites}",
+      "install": "Install",
+      "start": "Start",
+      "stop": "Stop for all sites",
+      "stopTitle": "Stop {name} for all sites?",
+      "stopMessage": "It stops for every site that uses it: {sites}. They lose it until it starts again. Its data stays.",
+      "stopMessageNone": "It stops for every site that uses it, until it starts again. Its data stays.",
+      "stopConfirm": "Stop {name}",
+      "openDatabase": "Open in database",
+      "openMail": "Open mail",
+      "openConsole": "Open console",
+      "unread": "No unread mail | {n} unread | {n} unread",
+      "logs": "Logs",
+      "logsOf": "Logs of {name}",
+      "closeLogs": "Close the logs of {name}",
+      "noLogs": "Nothing logged yet.",
+      "truncated": "The last lines only",
+      "env": {
+        "copy": "Copy .env lines",
+        "copyOf": "Copy the .env lines for {name}",
+        "copied": ".env lines copied",
+        "copyFailed": "Couldn’t copy the .env lines"
+      },
+      "remove": "Remove",
+      "removeOf": "Remove {name}",
+      "removeDialog": {
+        "title": "Remove {name}?",
+        "description": "It stops, and {brand} forgets it. Its data folder stays, so installing and starting it again brings the data back.",
+        "data": "Delete its data too",
+        "typed": "Type {id} to delete every database in it. This can’t be undone.",
+        "cancel": "Cancel",
+        "confirm": "Remove",
+        "deleteData": "Remove and delete data",
+        "why": {
+          "typed": "Type {id} above first."
+        }
+      },
+      "buckets": {
+        "title": "Buckets",
+        "none": "No buckets yet.",
+        "made": "Made {date}",
+        "name": "New bucket",
+        "placeholder": "shop-uploads",
+        "create": "Create bucket",
+        "invalid": "3 to 63 lowercase letters, digits, dots and hyphens, a letter or digit at each end",
+        "empty": "Empty",
+        "emptyOf": "Empty {name}",
+        "remove": "Remove",
+        "removeOf": "Remove {name}",
+        "why": {
+          "name": "Type a name first"
+        },
+        "dialog": {
+          "emptyTitle": "Empty {name}?",
+          "emptyDescription": "Every object in it is deleted, each version too. This can’t be undone.",
+          "removeTitle": "Remove {name}?",
+          "removeDescription": "The bucket is deleted with everything in it. This can’t be undone.",
+          "typed": "Type {name} to go on",
+          "why": "Type {name} first",
+          "cancel": "Cancel",
+          "empty": "Empty bucket",
+          "remove": "Remove bucket"
+        },
+        "error": {
+          "list": "Couldn’t list the buckets",
+          "create": "Couldn’t create the bucket",
+          "empty": "Couldn’t empty the bucket",
+          "remove": "Couldn’t remove the bucket"
+        }
+      },
+      "error": {
+        "list": "Couldn’t read the native services",
+        "start": "Couldn’t start the service",
+        "stop": "Couldn’t stop the service",
+        "logs": "Couldn’t read the service’s logs",
+        "remove": "Couldn’t remove the service"
+      },
+      "why": {
+        "busy": "Wait for this service’s change in progress to finish.",
+        "installing": "Wait for its runtime to finish downloading."
+      }
+    },
+    "share": {
+      "title": "Share {name}",
+      "description": "Let another device or person open this site for a while. It ends by itself when the time is up or the site stops, and when you press Stop.",
+      "way": "How to share",
+      "kind": {
+        "lan": "On this network (LAN)",
+        "cloudflare": "Cloudflare quick tunnel",
+        "ngrok": "ngrok",
+        "expose": "Expose"
+      },
+      "noAddress": "This computer has no private address on its networks.",
+      "toolMissing": {
+        "cloudflare": "cloudflared wasn’t found. Install it from Cloudflare’s downloads or with a package manager such as Homebrew (brew install cloudflared), make sure it’s on your PATH, then open this dialog again.",
+        "ngrok": "ngrok wasn’t found. Install it, then open this dialog again.",
+        "expose": "Expose wasn’t found. Install it, then open this dialog again."
+      },
+      "cloudflaredNote": "cloudflared isn’t installed. {brand} will download Cloudflare’s build of it ({size} from {host}) and check it before it runs.",
+      "cloudflaredDownload": "Download cloudflared",
+      "tokenNeeded": "Save your token first.",
+      "address": "Address",
+      "addressOption": "{address} ({name})",
+      "public": "A tunnel is public: anyone on the internet who has the URL can reach the site.",
+      "toolNote": {
+        "cloudflare": "Cloudflare’s quick tunnel needs no account. Its URL changes each time.",
+        "ngrok": "ngrok runs with its local request inspector turned off.",
+        "expose": "Expose keeps its own request dashboard, with replay, on 127.0.0.1:4040. Only Expose’s own configuration turns it off."
+      },
+      "exposeWebSockets": "WebSockets don’t work through Expose: it rewrites the Host header, so the share refuses them. Pages still load.",
+      "token": {
+        "label": {
+          "ngrok": "ngrok authtoken",
+          "expose": "Expose token"
+        },
+        "placeholder": "Paste the token",
+        "replace": "Paste a new token to replace the saved one",
+        "save": "Save",
+        "clear": "Delete saved token…",
+        "deleteTitle": "Delete the saved {name}?",
+        "deleteMessage": "It’s deleted from your system’s secret storage and can’t be shown again. Paste it again to share with this tunnel.",
+        "deleteConfirm": "Delete token",
+        "saved": "A token is saved. It is never shown again.",
+        "none": "No token saved.",
+        "why": {
+          "saving": "Wait while the token is saved.",
+          "empty": "Paste a token first."
+        }
+      },
+      "minutes": "For",
+      "duration": {
+        "15": "15 minutes",
+        "60": "1 hour",
+        "240": "4 hours",
+        "480": "8 hours"
+      },
+      "requireKey": "Require the share key",
+      "keyOff": "Without the key, anyone who has the URL can reach the site.",
+      "recordVisitors": "Record visitors",
+      "recordVisitorsHint": "Keeps each visitor’s requests in the request inspector, with their address. Off, nothing visitors do is recorded.",
+      "problem": {
+        "toolNotFound": "The tool for this way of sharing wasn’t found.",
+        "tokenMissing": "This tunnel needs your token: save it below.",
+        "toolFailed": "The tunnel’s tool stopped. Its output is in the share log.",
+        "urlNotFound": "The tunnel’s tool gave no public URL in time.",
+        "expired": "The share ended: its time was up.",
+        "siteStopped": "The share ended: the site stopped.",
+        "addressGone": "The share ended: this computer left the network it was shared on.",
+        "viteNotShared": "This page loads its assets from Vite’s dev server, which other devices can’t reach. Build the assets first (npm run build), or the shared page may look broken."
+      },
+      "start": "Share",
+      "cancel": "Cancel",
+      "close": "Close",
+      "stop": "Stop sharing",
+      "starting": {
+        "lan": "Opening the listener…",
+        "cloudflare": "Starting the tunnel…",
+        "ngrok": "Starting the tunnel…",
+        "expose": "Starting the tunnel…"
+      },
+      "on": "Shared · {minutes} min left",
+      "copy": "Copy",
+      "copied": "Share link copied",
+      "qrLabel": "QR code of the link to {name}",
+      "recordingVisitors": "Recording visitors",
+      "pill": "Shared · {minutes} min left",
+      "pillStarting": "Sharing…",
+      "pillRecording": "· Recording visitors",
+      "pillTitle": "Shared: the link, its QR code and Stop",
+      "error": {
+        "tools": "Couldn’t list the ways to share",
+        "link": "Couldn’t read the share link",
+        "start": "Couldn’t share the site",
+        "stop": "Couldn’t stop sharing",
+        "token": "Couldn’t save the token"
+      },
+      "why": {
+        "loading": "Wait while {brand} looks for the ways to share.",
+        "starting": "The share is starting."
+      },
+      "kindHelp": {
+        "lan": "Phones and colleagues on the same Wi-Fi",
+        "cloudflare": "A temporary link on the internet, through Cloudflare",
+        "ngrok": "A link on the internet through your ngrok account",
+        "expose": "A link on the internet through your Expose account"
+      }
+    },
+    "requests": {
+      "notFound": "Request not found",
+      "notFoundHint": "It isn’t recorded on this computer: it may have expired, been cleared, or come from another machine.",
+      "error": {
+        "mode": "Couldn’t change what is recorded",
+        "list": "Couldn’t list the recorded requests",
+        "get": "Couldn’t read the request",
+        "clear": "Couldn’t clear the recorded requests",
+        "export": "Couldn’t export the requests"
+      },
+      "recordApp": "Record queries, logs and mail",
+      "recordAppTitle": "Record what {name}’s app does?",
+      "recordAppExplained": "This runs {brand}’s recorder inside {name}’s PHP processes while {brand} runs them, so each request also shows its queries, logs, exceptions, mail and queued jobs. The PHP processes restart. Nothing in the project changes.",
+      "recordAppConfirm": "Record and restart",
+      "cancel": "Cancel",
+      "separator": "·",
+      "sqlCopied": "SQL copied",
+      "curlCopied": "Copied as cURL, without the redacted headers",
+      "ms": "{ms} ms",
+      "badge": {
+        "slow": "Slow",
+        "nPlusOne": "N+1",
+        "duplicate": "Duplicate"
+      },
+      "copySql": "Copy SQL",
+      "copyCurl": "Copy as cURL",
+      "explain": {
+        "action": "Explain in {applet.database}",
+        "off": {
+          "altered": "Off: a value was cut or redacted when it was captured, so the plan would be for other values.",
+          "namedPlaceholders": "Off: the query uses named placeholders, and the capture doesn’t keep their names."
+        },
+        "linkError": "The connection couldn’t be linked"
+      },
+      "altered": "A value was cut or redacted, so this SQL won’t run as recorded.",
+      "queriesTruncated": "Only the first queries were kept.",
+      "noQueries": "No queries.",
+      "noAppSide": "The app side wasn’t recorded for this request.",
+      "lens": {
+        "summary": {
+          "queries": "{n} query | {n} queries",
+          "duplicates": "{n} duplicate | {n} duplicates",
+          "duplicatesN1": "{n} duplicate (N+1 on {tables}) | {n} duplicates (N+1 on {tables})",
+          "slow": "{n} slow | {n} slow",
+          "time": "{ms} ms"
+        }
+      },
+      "noStatus": "No status",
+      "visitor": "Visitor {visitor}",
+      "tab": {
+        "request": "Request",
+        "response": "Response",
+        "queries": "Queries",
+        "logs": "Logs",
+        "exceptions": "Exceptions",
+        "mail": "Mail",
+        "jobs": "Jobs"
+      },
+      "tabCount": "{tab} ({n})",
+      "bodyNotKept": "A {type} body of {bytes} bytes, not kept (binary or compressed).",
+      "bodyTruncated": "Only the start of the body was kept.",
+      "noResponse": "No answer was recorded.",
+      "noLogs": "No log lines.",
+      "ownReport": "Exceptions the app reports itself, with their own report(), aren’t recorded here.",
+      "noMail": "No mail.",
+      "noSubject": "(no subject)",
+      "mailTo": "From {from} to {to}",
+      "htmlSource": "HTML, shown as its source:",
+      "attachment": "{name} ({type}, {size} bytes)",
+      "noJobs": "No queued jobs.",
+      "job": "{job} on {connection} {queue}",
+      "enabled": "Record requests",
+      "modeName": {
+        "off": "Not recording",
+        "http": "Recording requests",
+        "full": "Recording requests, queries, logs and mail"
+      },
+      "appRecorded": "App side on",
+      "stopApp": "Stop recording the app (restarts PHP)",
+      "unsupported": {
+        "notLaravel": "Queries, logs and mail are recorded for Laravel sites only.",
+        "laravelVersion": "Queries, logs and mail need Laravel 10 or later.",
+        "longRunning": "Queries, logs and mail aren’t recorded under Octane.",
+        "notRunHere": "Queries, logs and mail need the site’s PHP to run in a process {brand} starts."
+      },
+      "clear": "Delete all requests…",
+      "clearTitle": "Delete all recorded requests of {name}?",
+      "clearMessage": "Every request recorded for {name} goes, not only the ones shown. This can’t be undone.",
+      "clearConfirm": "Delete all requests",
+      "menu": "More request actions",
+      "export": {
+        "action": "Export…",
+        "title": "Choose a folder for the export",
+        "confirm": "Export",
+        "path": "Folder path",
+        "done": "Requests exported",
+        "showInFolder": "Show in folder"
+      },
+      "filter": {
+        "text": "Filter by path or route",
+        "status": "Status",
+        "statusOption": {
+          "all": "Any status",
+          "ok": "OK",
+          "error": "Errors (400+)"
+        },
+        "errors": "With errors",
+        "assets": "Show assets"
+      },
+      "dropped": "{n} request wasn’t recorded: the router was busy. | {n} requests weren’t recorded: the router was busy.",
+      "empty": "No requests recorded yet. Open the site to record some.",
+      "noMatch": "No request matches these filters.",
+      "queryCount": "{n} query | {n} queries",
+      "errorCount": "{n} error | {n} errors",
+      "mailCount": "{n} mail | {n} mails",
+      "viaShare": "Shared visitor",
+      "more": "Load more",
+      "pick": "Pick a request to see it whole.",
+      "part": "A file, {file} ({type}, {size} bytes): kept as its name only",
+      "nPlusOneHint": "{n} query ran once per row: load them together to make it one query | {n} queries ran once per row: load them together to make it one query"
+    },
+    "parity": {
+      "title": "Compare {site} with {environment}",
+      "description": "The .env key names and whether each is set, PHP’s version and the extensions that differ. No value leaves either file.",
+      "environment": "Environment",
+      "compare": "Compare",
+      "compareAgain": "Compare again",
+      "connects": "Compare connects to the server over SSH, which may ask about its host key or for a password.",
+      "error": "Couldn’t compare with the server",
+      "problem": {
+        "noLocalSite": "This Project has no site here to compare.",
+        "noServer": "No server is linked to this environment.",
+        "noDeployRecipe": "This environment has no deploy recipe, so its .env wasn’t compared. PHP still was.",
+        "serverUnreachable": "Couldn’t read the server: its host key, the sign-in or the read failed."
+      },
+      "php": {
+        "same": "PHP {local} here, {server} there: the same.",
+        "patch": "PHP {local} here, {server} there: a patch apart.",
+        "minor": "PHP {local} here, {server} there: a minor version apart.",
+        "major": "PHP {local} here, {server} there: a major version apart.",
+        "unknown": "PHP {local} here, {server} there: not compared."
+      },
+      "unknown": "unknown",
+      "extensions": {
+        "notCompared": "Extensions: not compared (a PHP is unknown).",
+        "same": "Extensions: no difference.",
+        "differ": "Extensions that differ:",
+        "localOnly": "{name}: here only",
+        "serverOnly": "{name}: there only"
+      },
+      "localEnvMissing": "There’s no readable .env here.",
+      "serverEnvMissing": "There’s no .env on the server.",
+      "serverEnvUnknown": "The server’s .env wasn’t read.",
+      "state": {
+        "set": "set",
+        "empty": "empty",
+        "missing": "missing",
+        "unknown": "not read",
+        "yes": "yes"
+      },
+      "truncated": "Only the first 1,000 keys are listed.",
+      "why": {
+        "comparing": "Wait for the comparison in progress to finish."
+      },
+      "differ": "Differ",
+      "match": "Match",
+      "inEnv": "{key} in .env",
+      "hereValue": "here {value}",
+      "thereValue": "there {value}",
+      "severity": {
+        "danger": "Would break there",
+        "warning": "May differ there"
+      },
+      "readOnly": "Read-only: nothing on the server changes, and .env values are never read."
+    },
+    "simple": {
+      "start": "Start",
+      "details": "Details",
+      "ready": "Ready to start.",
+      "copy": "Copy the command",
+      "fixAction": {
+        "composerInstall": "Run composer install",
+        "packagesInstall": "Install the packages",
+        "copyEnvExample": "Create .env from .env.example",
+        "installPhp": "Install PHP",
+        "installNode": "Install Node",
+        "prepareEnv": "Create .env and its key"
+      },
+      "why": {
+        "starting": "Wait while the site starts."
+      },
+      "open": "Open"
+    },
+    "worktrees": {
+      "title": "Worktrees not running here",
+      "adopt": "Adopt",
+      "adoptNamed": "Run {name} here as your own worktree",
+      "error": "Couldn’t adopt the worktree",
+      "why": {
+        "adopting": "Wait until the worktree being added has its site."
+      }
+    },
+    "snapshots": {
+      "description": "Snapshots of this branch’s own database. One is taken after each seeding, and a database reset restores it while the migrations haven’t changed.",
+      "noDatabase": "This branch has no database of its own that snapshots can reach.",
+      "empty": "No snapshots of {database} yet.",
+      "list": "Snapshots of {database}",
+      "origin": {
+        "user": "Taken by you",
+        "seeded": "After seeding",
+        "beforeMigrate": "Before migrating",
+        "step": "For a review step"
+      },
+      "separator": " · ",
+      "restore": "Restore…",
+      "remove": "Remove…",
+      "restoreNamed": "Restore {name}…",
+      "removeNamed": "Remove {name}…",
+      "stopFirst": "Stop the site to restore a snapshot: a restore replaces the database it uses.",
+      "dialog": {
+        "restore": "Restore “{name}”?",
+        "remove": "Remove “{name}”?",
+        "description": "These are the exact statements and commands. Your computer may ask before they run.",
+        "changed": "This plan is different from when you opened it. Here it is as it is now.",
+        "replaces": "This replaces {database} on {connection}, whole.",
+        "into": "Into a new database {database} on {connection}.",
+        "steps": "Steps",
+        "typed": "Type {name} to confirm",
+        "cancel": "Cancel",
+        "confirm": {
+          "restore": "Restore",
+          "remove": "Remove"
+        },
+        "why": {
+          "typed": "Type {name} above first."
+        },
+        "replacesBadge": "Replaces the whole database",
+        "whatRuns": "What runs"
+      },
+      "error": {
+        "list": "The snapshots couldn’t be read",
+        "plan": "That couldn’t be planned",
+        "restore": "The snapshot couldn’t be restored",
+        "remove": "The snapshot couldn’t be removed",
+        "unreachable": "That snapshot can’t be reached: its connection is gone or isn’t local"
+      },
+      "why": {
+        "interrupted": "An interrupted snapshot left this copy: it can only be removed."
+      },
+      "count": "Snapshots",
+      "onDisk": "On disk"
+    },
+    "why": {
+      "busy": "Wait for the change in progress to finish."
+    },
+    "otherTool": {
+      "herd": "Herd",
+      "valet": "Valet",
+      "lerd": "Lerd",
+      "ddev": "DDEV",
+      "sail": "Sail"
+    },
+    "image": {
+      "title": "Run image {name}",
+      "description": "A pull request’s image, built by its CI and pulled by its digest. It runs in your container runtime, reachable on this computer only. Nothing runs until you press Run image.",
+      "planning": "Reading what the run would do…",
+      "changed": "The plan changed since you read it, so nothing ran. This is the plan now: read it, then run it again.",
+      "image": "Image",
+      "registry": "Pulled from",
+      "runtime": "Runs in",
+      "port": "Port",
+      "portValue": "{port}, on this computer only",
+      "health": "Ready when",
+      "healthPort": "Its port answers",
+      "url": "Address",
+      "env": "What goes into the container",
+      "runtimes": {
+        "docker": "Docker",
+        "podman": "Podman"
+      },
+      "warning": {
+        "secretsWithheld": "No secret goes into the container: only the values above. Your .env and your files stay out.",
+        "replacesDigest": "It replaces the image this site runs now ({digest}), and that image’s data.",
+        "noHealthPath": "The project file names no health path, so the run waits for the port to answer."
+      },
+      "step": {
+        "pull": "Pull the image by its digest",
+        "start": "Start the container",
+        "health": "Wait until it answers"
+      },
+      "state": {
+        "waiting": "Waiting",
+        "running": "Running",
+        "done": "Done",
+        "failed": "Failed"
+      },
+      "outcome": {
+        "ok": "The image runs at {url}.",
+        "failed": "The run stopped, and nothing of it answers.",
+        "cancelled": "The run was cancelled."
+      },
+      "run": "Run image",
+      "cancel": "Cancel run",
+      "close": "Close",
+      "showSite": "Show site",
+      "why": {
+        "planning": "Wait for the plan.",
+        "noPlan": "There is no plan to run."
+      },
+      "error": {
+        "cancel": "Couldn’t cancel the image run"
+      }
+    }
+  },
+  "settings": {
+    "setting": {
+      "sites": {
+        "basePort": {
+          "label": "First preferred port",
+          "description": "For processes that need one",
+          "details": "Each such process is given a preferred port from here up, once. A busy port moves to the next free one, up to 799 above this."
+        },
+        "stopOnQuit": {
+          "label": "Stop sites when {brand} quits",
+          "description": "Off keeps them running"
+        },
+        "autoRestart": {
+          "label": "Restart after a crash",
+          "description": "Waits a little longer each time",
+          "details": "Five crashes within 2 minutes stop the restarts."
+        },
+        "routerPort": {
+          "label": "Router port",
+          "description": "For <name>.localhost, this computer only",
+          "details": "A change restarts the router."
+        },
+        "worktreesFolder": {
+          "label": "Branch copies go in",
+          "description": "Empty: next to the Project",
+          "details": "It goes in a <project>.worktrees folder, which must be an existing folder outside the Project."
+        },
+        "containerRuntime": {
+          "label": "Container runtime",
+          "description": "Auto tries Docker, then Podman"
+        },
+        "simpleMode": {
+          "label": "Simple mode",
+          "description": "One Start, its address, one fix"
+        },
+        "idleMinutes": {
+          "label": "Pause idle sites",
+          "description": "Wakes on the next request; 0 never",
+          "details": "Its queue workers and scheduler stop too, and it starts again on the next visit. Only visits through its {brand} address count: its direct 127.0.0.1 address doesn’t wake it. While it starts, up to 64 requests wait (32 on its http address and 32 on https).",
+          "unit": "min"
+        },
+        "httpsPort": {
+          "label": "HTTPS port",
+          "description": "For <name>.test, this computer only",
+          "details": "Certificates come from {brand}’s own local authority. Used only while HTTPS is on in System integration. A change restarts the router."
+        },
+        "dnsPort": {
+          "label": ".test DNS port",
+          "description": "Answers .test names",
+          "details": "Used on macOS, and on Linux with systemd-resolved; elsewhere .test names go in the hosts file and this port isn’t used. It can’t change while .test names is on: turn off .test names in System integration first, then change the port and turn it on again, which points the system and {brand} at the new one.",
+          "error": {
+            "testNamesOn": "Turn off .test names in System integration first, then change the port and turn it on again."
+          }
+        }
+      },
+      "capture": {
+        "retentionHours": {
+          "label": "Keep for",
+          "description": "Then they are deleted",
+          "unit": "hours"
+        },
+        "siteMiB": {
+          "label": "Space per site",
+          "description": "All sites share at most 1 GiB",
+          "unit": "MiB"
+        },
+        "bodyKiB": {
+          "label": "Body kept",
+          "description": "Of each request and response; 0 keeps none",
+          "unit": "KiB"
+        }
+      }
+    },
+    "option": {
+      "auto": "Find one",
+      "docker": "Docker",
+      "podman": "Podman"
+    }
+  }
+}

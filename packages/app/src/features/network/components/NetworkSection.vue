@@ -1,26 +1,30 @@
 <script setup lang="ts">
-import { Download, ExternalLink, RefreshCw } from '@lucide/vue';
+import { Ban, Download, ExternalLink, Globe, RefreshCw } from '@lucide/vue';
 import type { LedgerEntry } from '@suite/contracts';
 import {
+  CommonBadge,
   CommonButton,
-  CommonTable,
-  CommonTableBody,
-  CommonTableCell,
-  CommonTableHead,
-  CommonTableHeader,
-  CommonTableRow,
+  CommonChip,
+  CommonIconTile,
+  CommonListCard,
+  CommonListRow,
+  CommonStatTile,
 } from '@suite/ui-kit';
-import { onMounted } from 'vue';
+import { computed, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { errorText } from '#app/shared/error-text';
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
-import StatusPill from '#app/shared/components/StatusPill.vue';
 import { formatDateTime } from '#app/shared/dates';
+import { homeAge, useNow } from '#app/shell/components/home/age';
 import { useCore, useShell, useShellInternal } from '#app/shell/use-shell';
 import { hostPort, ownerLink, ownerOf, useLedger } from '../composables/ledger';
 
 // Settings → Network (suite principles §3.4): every host {brand} reached or tried to, grouped by applet, with what
 // configured it and whether it's allowed now. Open jumps to the owner; Export writes the ledger as JSON for an audit.
+// Settings v2 (board SetNetwork): two stat tiles (hosts this week, blocked), then each applet's hosts as a list card,
+// a row each with the applet's tile, the host in mono, why and who, when, and its state; a row with blocked attempts
+// is tinted amber with a Blocked badge.
 
 const shell = useShell();
 const { registry } = useShellInternal();
@@ -30,6 +34,23 @@ const { t } = i18n;
 const { rows, groups, loading, error, refresh } = useLedger(core);
 
 onMounted(() => void refresh());
+const now = useNow();
+
+const WEEK = 7 * 86_400_000;
+/** Hosts reached in the last seven days. */
+const thisWeek = computed(
+  () => rows.value.filter((row) => now.value.getTime() - Date.parse(row.lastUsed) < WEEK).length,
+);
+/** Hosts with blocked attempts, and how many attempts in all. */
+const blocked = computed(() => rows.value.filter((row) => row.blocked > 0));
+const blockedTimes = computed(() => blocked.value.reduce((sum, row) => sum + row.blocked, 0));
+const age = (iso: string): string =>
+  homeAge(iso, now.value, 'short', {
+    now: t('shell.home.age.now'),
+    yesterday: t('shell.home.age.yesterday'),
+  });
+/** The applet's own tile for an applet's group; the suite's is grey. */
+const appletOf = (groupId: string) => registry.applets.find((applet) => applet.id === groupId) ?? null;
 
 const reasonLabel = (reason: string): string =>
   i18n.te(`network.reason.${reason}`) ? t(`network.reason.${reason}`) : reason;
@@ -72,6 +93,7 @@ async function pickPath(): Promise<string | null> {
     title: t('network.exportTitle'),
     label: t('network.exportPath'),
     initial: FILE,
+    confirmLabel: t('network.exportConfirm'),
   });
 }
 
@@ -85,19 +107,41 @@ async function exportLedger(): Promise<void> {
     shell.toasts.show({
       kind: 'error',
       title: t('network.exportFailed'),
-      ...(cause instanceof Error ? { description: cause.message } : {}),
+      ...(cause instanceof Error ? { reason: errorText(cause, shell.i18n) } : {}),
     });
   }
 }
 </script>
 
 <template>
-  <div class="flex flex-col gap-6" data-testid="network.section">
-    <p class="text-text-2 text-sm" data-testid="network.intro">{{ t('network.intro') }}</p>
+  <div class="flex flex-col gap-4" data-testid="network.section">
+    <div class="flex flex-wrap gap-3">
+      <CommonStatTile
+        class="min-w-[200px] flex-1"
+        :value="thisWeek"
+        :label="t('network.stat.hostsThisWeek')"
+        tone="info"
+        data-testid="network.stat.hosts"
+      >
+        <template #icon><Globe aria-hidden="true" /></template>
+      </CommonStatTile>
+      <CommonStatTile
+        class="min-w-[200px] flex-1"
+        :value="blocked.length"
+        :label="t('network.stat.blocked')"
+        :tone="blocked.length > 0 ? 'warning' : undefined"
+        data-testid="network.stat.blocked"
+      >
+        <template #icon><Ban aria-hidden="true" /></template>
+        <CommonChip v-if="blockedTimes > 0">{{
+          t('network.stat.times', { n: blockedTimes }, blockedTimes)
+        }}</CommonChip>
+      </CommonStatTile>
+    </div>
 
     <div class="flex gap-2">
       <CommonButton variant="outline" :disabled="loading" data-testid="network.refresh" @click="refresh()">
-        <RefreshCw />{{ t('network.refresh') }}
+        <RefreshCw />{{ loading ? t('network.refreshing') : t('network.refresh') }}
       </CommonButton>
       <CommonButton variant="outline" data-testid="network.export" @click="exportLedger()">
         <Download />{{ t('network.export') }}
@@ -109,61 +153,56 @@ async function exportLedger(): Promise<void> {
       {{ t('network.empty') }}
     </p>
 
-    <section
+    <CommonListCard
       v-for="group in groups"
       :key="group.id"
-      class="flex flex-col gap-2"
+      :title="group.label"
+      :count="group.rows.length"
       :data-testid="`network.group.${group.id}`"
     >
-      <h4 class="text-text text-sm font-medium">{{ group.label }}</h4>
-      <div class="overflow-x-auto">
-        <CommonTable>
-          <CommonTableHeader>
-            <CommonTableRow>
-              <CommonTableHead>{{ t('network.column.host') }}</CommonTableHead>
-              <CommonTableHead>{{ t('network.column.reason') }}</CommonTableHead>
-              <CommonTableHead>{{ t('network.column.configuredBy') }}</CommonTableHead>
-              <CommonTableHead>{{ t('network.column.firstSeen') }}</CommonTableHead>
-              <CommonTableHead>{{ t('network.column.lastUsed') }}</CommonTableHead>
-              <CommonTableHead class="text-right">{{ t('network.column.count') }}</CommonTableHead>
-              <CommonTableHead class="text-right">{{ t('network.column.blocked') }}</CommonTableHead>
-              <CommonTableHead>{{ t('network.column.status') }}</CommonTableHead>
-              <CommonTableHead class="sr-only">{{ t('network.column.actions') }}</CommonTableHead>
-            </CommonTableRow>
-          </CommonTableHeader>
-          <CommonTableBody>
-            <CommonTableRow v-for="row in group.rows" :key="rowKey(row)" data-testid="network.row">
-              <CommonTableCell class="font-mono" data-testid="network.row.host">{{
-                hostPort(row)
-              }}</CommonTableCell>
-              <CommonTableCell>{{ reasonLabel(row.reason) }}</CommonTableCell>
-              <CommonTableCell data-testid="network.row.owner">{{ ownerLabel(row) }}</CommonTableCell>
-              <CommonTableCell>{{ formatDateTime(row.firstSeen) }}</CommonTableCell>
-              <CommonTableCell>{{ formatDateTime(row.lastUsed) }}</CommonTableCell>
-              <CommonTableCell class="text-right tabular-nums">{{ row.count }}</CommonTableCell>
-              <CommonTableCell class="text-right tabular-nums">{{ row.blocked }}</CommonTableCell>
-              <CommonTableCell>
-                <StatusPill
-                  :tone="row.allowed ? 'success' : 'danger'"
-                  :label="row.allowed ? t('network.allowed') : t('network.notAllowed')"
-                  data-testid="network.row.status"
-                />
-              </CommonTableCell>
-              <CommonTableCell>
-                <CommonButton
-                  v-if="linkFor(row)"
-                  size="xs"
-                  variant="ghost"
-                  data-testid="network.row.open"
-                  @click="open(row)"
-                >
-                  <ExternalLink />{{ t('network.open') }}
-                </CommonButton>
-              </CommonTableCell>
-            </CommonTableRow>
-          </CommonTableBody>
-        </CommonTable>
-      </div>
-    </section>
+      <ul role="list" class="m-0 flex list-none flex-col p-0">
+        <li v-for="row in group.rows" :key="rowKey(row)">
+          <CommonListRow :class="row.blocked > 0 ? 'bg-warning-soft' : undefined" data-testid="network.row">
+            <template #lead>
+              <CommonIconTile>
+                <component :is="appletOf(group.id)?.icon ?? Globe" aria-hidden="true" />
+              </CommonIconTile>
+            </template>
+            <template #title>
+              <span class="font-mono" translate="no" data-testid="network.row.host">{{ hostPort(row) }}</span>
+            </template>
+            <template #meta>
+              <span class="text-text-2 text-xs"
+                >{{ reasonLabel(row.reason) }}{{ t('network.separator')
+                }}<span data-testid="network.row.owner">{{ ownerLabel(row) }}</span></span
+              >
+            </template>
+            <template #trailing>
+              <CommonBadge v-if="row.blocked > 0" tone="warning" data-testid="network.row.blocked">{{
+                t('network.blocked')
+              }}</CommonBadge>
+              <CommonBadge :tone="row.allowed ? 'success' : 'danger'" data-testid="network.row.status">{{
+                row.allowed ? t('network.allowed') : t('network.notAllowed')
+              }}</CommonBadge>
+              <time
+                class="text-text-3 text-xs"
+                :datetime="row.lastUsed"
+                :title="formatDateTime(row.lastUsed)"
+                >{{ age(row.lastUsed) }}</time
+              >
+              <CommonButton
+                v-if="linkFor(row)"
+                size="xs"
+                variant="ghost"
+                data-testid="network.row.open"
+                @click="open(row)"
+              >
+                <ExternalLink />{{ t('network.open') }}
+              </CommonButton>
+            </template>
+          </CommonListRow>
+        </li>
+      </ul>
+    </CommonListCard>
   </div>
 </template>

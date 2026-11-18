@@ -1,19 +1,22 @@
 <script setup lang="ts">
 import type { ConsoleEntry, SafetyOrigin } from '@suite/contracts';
-import { CommonButton, CommonNativeSelect, CommonNativeSelectOption } from '@suite/ui-kit';
+import { CommonButton, CommonChip, CommonNativeSelect, CommonNativeSelectOption } from '@suite/ui-kit';
 import { Copy } from '@lucide/vue';
 import { useVirtualList } from '@vueuse/core';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EmptyState from '#app/shared/components/EmptyState.vue';
+import { visibleControls } from '#app/shared/controls';
 import { ICONS, STATUS_ICONS } from '#app/shared/icons';
 import { useSidebarRowHeight } from '#app/shared/row-height';
 import { useShell } from '#app/shell/use-shell';
 import { useConsoleLogStore } from '../stores/console';
 
 // The console log panel (WP 2.3 item 9): the active connection's statements, newest last, filtered by origin and
-// status, virtualized. It follows new entries while scrolled to the bottom.
+// status, virtualized. It follows new entries while scrolled to the bottom. An agent's statement (origin `mcp`, WP 5.18)
+// shows its agent's name beside its origin's dot. UI-27 (board NebConsole): the count as a chip, each origin as a
+// coloured dot and its name in that colour, and a failed row tinted red.
 const shell = useShell();
 const store = useConsoleLogStore();
 const { t, locale } = useI18n();
@@ -28,8 +31,16 @@ const ORIGINS: SafetyOrigin[] = [
   'restore',
   'app',
   'startup',
+  'mcp',
+  'ai',
 ];
 const STATUSES: ConsoleEntry['status'][] = ['ok', 'error', 'cancelled'];
+/** An origin's colour: amber where data comes in, the rest grey (no colour per applet, principle 8). */
+const ORIGIN_COLORS: Partial<Record<SafetyOrigin, { dot: string; text: string }>> = {
+  import: { dot: 'bg-warning', text: 'text-warning' },
+  restore: { dot: 'bg-warning', text: 'text-warning' },
+};
+const colorOf = (origin: SafetyOrigin) => ORIGIN_COLORS[origin] ?? { dot: 'bg-text-3', text: 'text-text-2' };
 const STATUS_CLASSES = {
   ok: 'text-success',
   error: 'text-destructive',
@@ -38,6 +49,11 @@ const STATUS_CLASSES = {
 
 const origin = ref<SafetyOrigin | ''>('');
 const status = ref<ConsoleEntry['status'] | ''>('');
+
+function clearFilters(): void {
+  origin.value = '';
+  status.value = '';
+}
 const connectionId = computed(() => shell.context.get('connection.id'));
 
 const forConnection = computed(() => store.entries.filter((e) => e.connectionId === connectionId.value));
@@ -109,6 +125,12 @@ function rows(entry: ConsoleEntry): string {
   return '';
 }
 
+/** "MCP · claude-code" for an agent's statement (WP 5.18, MCP-6): the agent's own name for itself, shown as text. */
+const originLabel = (entry: ConsoleEntry): string =>
+  entry.origin === 'mcp' && entry.agent
+    ? t('console-log.origin.mcpAgent', { agent: visibleControls(entry.agent) })
+    : t(`console-log.origin.${entry.origin}`);
+
 /** Statements are shown on one line. */
 const oneLine = (sql: string): string => sql.replace(/\s+/g, ' ').trim();
 
@@ -125,7 +147,8 @@ function clear(): void {
 
 <template>
   <div class="flex h-full min-h-0 flex-col" data-testid="console-log.panel">
-    <div class="flex shrink-0 items-center gap-1 border-line border-b px-2 py-1 text-xs">
+    <div class="border-line-faint flex shrink-0 items-center gap-1.5 border-b px-3 py-1.5 text-xs">
+      <CommonChip class="mr-auto tabular-nums" data-testid="console-log.count">{{ count }}</CommonChip>
       <CommonNativeSelect
         v-model="origin"
         class="h-6 py-0 text-xs"
@@ -148,9 +171,6 @@ function clear(): void {
           {{ t(`console-log.status.${s}`) }}
         </CommonNativeSelectOption>
       </CommonNativeSelect>
-      <span class="text-muted-foreground ml-auto tabular-nums" data-testid="console-log.count">{{
-        count
-      }}</span>
       <CommonButton
         size="icon"
         variant="ghost"
@@ -169,6 +189,12 @@ function clear(): void {
         :description="
           forConnection.length > 0 ? t('console-log.empty.noMatch') : t('console-log.empty.description')
         "
+        :action="
+          forConnection.length > 0
+            ? undefined
+            : { label: t('console-log.empty.newQuery'), commandId: 'query.newTab' }
+        "
+        :clear="forConnection.length > 0 ? clearFilters : undefined"
       />
     </div>
     <div
@@ -184,7 +210,8 @@ function clear(): void {
         <div
           v-for="{ data: entry } in list"
           :key="entry.id"
-          class="group hover:bg-surface-3 flex items-center gap-2 px-2"
+          class="group flex items-center gap-3 px-3"
+          :class="entry.status === 'error' ? 'bg-danger-soft' : 'hover:bg-surface-3'"
           :style="{ height: `${rowHeight}px` }"
           :data-origin="entry.origin"
           :data-status="entry.status"
@@ -193,9 +220,17 @@ function clear(): void {
           <span class="text-muted-foreground shrink-0 tabular-nums">{{
             time.format(new Date(entry.startedAt))
           }}</span>
-          <span class="bg-surface-3 text-text-2 shrink-0 rounded-sm px-1 font-sans">{{
-            t(`console-log.origin.${entry.origin}`)
-          }}</span>
+          <span
+            class="flex max-w-48 shrink-0 items-center gap-1.5 truncate font-sans"
+            :class="colorOf(entry.origin).text"
+            data-testid="console-log.entry.origin"
+            ><span
+              class="size-1.5 shrink-0 rounded-full"
+              :class="colorOf(entry.origin).dot"
+              aria-hidden="true"
+              data-testid="console-log.entry.dot"
+            /><span class="truncate">{{ originLabel(entry) }}</span></span
+          >
           <component
             :is="STATUS_ICONS[entry.status]"
             class="size-3.5 shrink-0"
@@ -209,7 +244,9 @@ function clear(): void {
           <span class="text-muted-foreground w-24 shrink-0 truncate font-sans tabular-nums">{{
             rows(entry)
           }}</span>
-          <span class="min-w-0 flex-1 truncate" :title="entry.sql">{{ oneLine(entry.sql) }}</span>
+          <span class="min-w-0 flex-1 truncate" :title="entry.sql" translate="no">{{
+            oneLine(entry.sql)
+          }}</span>
           <span
             v-if="entry.error"
             class="text-destructive max-w-[40%] shrink truncate font-sans"

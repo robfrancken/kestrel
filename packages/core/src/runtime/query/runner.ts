@@ -11,23 +11,30 @@ import {
   type SuiteError,
   type ObjectRef,
   type ParsedParamsOf,
+  type QueryParams,
+  type QueryProgress,
   type ResultInfo,
+  type RunOrigin,
   type StatementSummary,
 } from '@suite/contracts';
 import type { ExecuteResult } from '@suite/driver-api';
-import { tokenize } from '@suite/sql-tools';
+import { historyParameters, tokenize } from '@suite/sql-tools';
 
 import type { EventBus, Logger, OriginPort, ResultStore, ResultWriter, SafetyGate } from '#core/services';
 import type { AppStore } from '#core/store/types';
+import { rowEditsOff } from '../capabilities';
 import type { RuntimeConnectionManager } from '../connection-manager';
-import { notOpenError, type ConnectionRuntime } from '../connection-runtime';
+import type { ConnectionRuntime } from '../connection-runtime';
 import { decideEditability, fromRelation, joinsSources, resultSource } from '../editability';
 import type { RuntimeSession } from '../managed-session';
 import { summarize } from '../safety';
 import type { SchemaService } from '../schema/service';
 import { keyColumns } from '../table/key';
+import { stopCall } from './cancel';
 import { toEditorPosition } from './positions';
+import { createThrottle } from '#core/jobs/throttle';
 import { createProgress, type Progress } from './progress';
+import { planParameters, redactParamValues, type BoundStatement, type ParameterPlan } from './params';
 import { markFirstRows, markResultOpened } from './test-timings';
 
 // query.run (spec 01 §4.2, 02 §5.10): split with the driver's dialect, pass the safety gate, then run the statements
@@ -72,14 +79,14 @@ export interface QueryRunnerDeps {
 
 /** Rows per driver batch. */
 const BATCH_SIZE = 1000;
-/** How long a cancel waits for the driver's own cancel before the core stops waiting for the statement. */
-const CANCEL_FALLBACK_MS = 500;
-/** How long a cancel waits for the server at all; past it the session is closed instead. */
-const CANCEL_GIVE_UP_MS = 2000;
+/** query.statementProgress, at most 4 a second per statement (02 §5.aw). */
+const STATEMENT_PROGRESS_MS = 250;
 
 interface Run {
   runId: string;
   origin: OriginPort;
+  /** The gate's, the console's and history's origin: typed text, or text the user accepted from AI (WP 5.17). */
+  safetyOrigin: RunOrigin;
   connectionId: string;
   sessionKey: RunParams['sessionKey'];
   /** Chosen once, after the gate allowed the run: every statement runs there. */
@@ -87,9 +94,10 @@ interface Run {
   /** Aborted once the run is cancelled: the running statement's signal and the loop both follow it. */
   controller: AbortController;
   cancelRequested: boolean;
-  /** The session running (or queued to run) a statement right now, and that statement's place in line. */
+  /** The session running (or queued to run) a statement right now. */
   current: RuntimeSession | null;
-  seq: number;
+  /** Whether that statement's call is on the session's driver; null until it reaches the front of the queue. */
+  onDriver: (() => boolean) | null;
   /** Table keys looked up during this run, by table: one lookup per table per run. */
   keys: Map<string, Promise<string[] | null>>;
 }
@@ -104,6 +112,35 @@ function commandOf(sql: string): string | null {
   return first && /^[A-Za-z]+$/.test(first.text) ? first.text.toUpperCase() : null;
 }
 
+/** What a statement's history entry keeps of the run's parameters: only those it uses (review of #212). */
+function historyParamsOf(plan: ParameterPlan | null, statement: StatementSummary): { params?: QueryParams } {
+  const used = plan?.usedIn(statement) ?? {};
+  return Object.keys(used).length > 0 ? { params: historyParameters(used) } : {};
+}
+
+/**
+ * A driver's error as the user sees it, for a run with parameters: the values of secret-looking keys redacted from its
+ * message, detail and hint, and its position moved from the rewritten statement back to the one the user wrote.
+ */
+function asWritten(
+  failure: SuiteError,
+  plan: ParameterPlan | null,
+  bound: BoundStatement | null,
+): SuiteError {
+  if (!plan) return failure;
+  const redacted: SuiteError = {
+    ...failure,
+    message: redactParamValues(failure.message, plan.used),
+    ...(failure.detail === undefined ? {} : { detail: redactParamValues(failure.detail, plan.used) }),
+    ...(failure.hint === undefined ? {} : { hint: redactParamValues(failure.hint, plan.used) }),
+  };
+  if (!bound || !failure.position) return redacted;
+  return {
+    ...redacted,
+    position: { ...failure.position, offset: bound.originalOffset(failure.position.offset) },
+  };
+}
+
 export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
   const { connections, results, safety, store, events, logger } = deps;
   const now = deps.now ?? (() => new Date());
@@ -111,7 +148,6 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
   const keyLookupTimeoutMs = deps.keyLookupTimeoutMs ?? 2000;
   const runs = new Map<string, Run>();
   /** Orders statements handed to sessions: a session runs them first come, first served. */
-  let nextSeq = 0;
 
   /**
    * A result's editability (WP 3.1): the safe-mode level as it is now, the one table its columns come from, and
@@ -123,6 +159,9 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
     sql: string,
     session: RuntimeSession,
   ): Promise<Pick<ResultInfo, 'editable' | 'notEditableReason'>> {
+    // An engine that edits rows later (WP 5.5): never editable, whatever the result.
+    if (rowEditsOff(connections.ready(run.connectionId).capabilities))
+      return { editable: null, notEditableReason: 'asyncMutations' };
     const { level } = safety.effectiveLevel(run.connectionId);
     const dialect = connections.ready(run.connectionId).dialect().sqlToolsDialect;
     const options = { joined: joinsSources(sql, dialect), from: fromRelation(sql, dialect) };
@@ -168,6 +207,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
     params: RunParams,
     config: ConnectionConfig,
     statement: StatementSummary,
+    plan: ParameterPlan | null,
   ): Promise<{ status: StatementStatus; error: SuiteError | null }> {
     const { origin, runId } = run;
     const base = { runId, index: statement.index };
@@ -202,9 +242,15 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
     let opening: Promise<void> | null = null;
     /** When the driver delivered the first rows, for the PERF-3 timings. */
     let firstRowsAt: number | null = null;
+    /** The server's progress (WP 5.5): the first at once, at most 4 a second, the last before statementFinished. */
+    const serverProgress = createThrottle<QueryProgress>(STATEMENT_PROGRESS_MS, (value) =>
+      events.toOrigin(origin, 'query.statementProgress', { ...base, progress: value }),
+    );
     let rowCount = 0;
     let truncated = false;
     let result: ExecuteResult | null = null;
+    /** The statement as the driver got it, when the run has parameters. */
+    let bound: BoundStatement | null = null;
     let error: SuiteError | null = null;
     let status: StatementStatus = 'ok';
     const notices: string[] = [];
@@ -216,12 +262,25 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       session = await connections.session(params.connectionId, params.sessionKey, {
         database: run.database,
       });
-      const sql = params.options?.explain ? runtime.dialect().explain(statement.sql) : statement.sql;
+      bound = plan ? plan.bind(statement, session.dialect()) : null;
+      const text = bound?.sql ?? statement.sql;
+      const connectionDialect = runtime.dialect();
+      const explain = (sql: string): string =>
+        params.options?.explain ? connectionDialect.explain(sql) : sql;
+      const sql = explain(text);
+      // The console log shows what the driver got, unless values were written into it: then the user's placeholders.
+      const consoleEntry = plan && {
+        sql: explain(bound?.inlined ? statement.sql : text),
+        redact: (message: string) => redactParamValues(message, plan.used),
+      };
       attempted = true;
       run.current = session;
-      run.seq = ++nextSeq;
+      run.onDriver = null;
       result = await session.execute(sql, {
-        origin: 'editor',
+        origin: run.safetyOrigin,
+        ...(bound?.values ? { params: bound.values } : {}),
+        ...(consoleEntry ? { consoleEntry } : {}),
+        onStart: (onDriver) => (run.onDriver = onDriver),
         signal: controller.signal,
         batchSize: BATCH_SIZE,
         onColumns(columns) {
@@ -288,6 +347,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
           if (truncated && statement.classification.kind === 'read') stop();
         },
         onNotice: (message) => notices.push(message),
+        onProgress: (value) => serverProgress.push({ ...value }),
       });
     } catch (caught) {
       const failure = toSuiteError(caught);
@@ -306,7 +366,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
         };
       else if (isCancelled(run) || failure.code === 'CANCELLED') status = 'cancelled';
       else
-        error = toEditorPosition(failure, {
+        error = toEditorPosition(asWritten(failure, plan, bound), {
           sql: params.sql,
           sqlOffset: params.sqlOffset,
           statementStart: statement.start,
@@ -317,6 +377,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       if (timer) clearTimeout(timer);
       run.controller.signal.removeEventListener('abort', stop);
       run.current = null;
+      run.onDriver = null;
     }
 
     await (opening as Promise<void> | null);
@@ -326,6 +387,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       else opened.complete({ truncated: truncated || status === 'cancelled' });
     }
     await (progress as Progress | null)?.flush();
+    serverProgress.flush();
     const durationMs = Math.round(performance.now() - t0);
 
     if (attempted && statement.classification.kind === 'ddl') {
@@ -350,6 +412,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       error,
       resultId: opened?.id ?? null,
       command: result?.command ?? null,
+      ...(bound?.inlined ? { paramsInlined: true } : {}),
     });
     try {
       store.history.add({
@@ -363,7 +426,8 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
         rowCount: opened ? rowCount : null,
         rowsAffected: result?.rowsAffected ?? null,
         errorMessage: error?.message ?? null,
-        origin: 'editor',
+        origin: run.safetyOrigin,
+        ...historyParamsOf(plan, statement),
       });
     } catch (caught) {
       logger.warn('Recording query history failed', { code: toSuiteError(caught).code });
@@ -376,6 +440,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
     params: RunParams,
     config: ConnectionConfig,
     statements: StatementSummary[],
+    plan: ParameterPlan | null,
   ): Promise<void> {
     const t0 = performance.now();
     const stopOnError = params.options?.stopOnError ?? store.settings.get()['query.stopOnError'];
@@ -397,7 +462,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
         });
         continue;
       }
-      const { status } = await runStatement(run, params, config, statement);
+      const { status } = await runStatement(run, params, config, statement, plan);
       if (status === 'cancelled') halted = 'cancelled';
       if (status === 'error') {
         anyError = true;
@@ -417,12 +482,24 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       const config = store.connections.get(params.connectionId);
       if (!config) throw suiteError('NOT_FOUND', `Connection ${params.connectionId} not found`);
       const runtime = connections.ready(params.connectionId);
-      const statements = summarize(params.sql, runtime.dialect().sqlToolsDialect);
+      const sqlDialect = runtime.dialect().sqlToolsDialect;
+      const statements = summarize(params.sql, sqlDialect);
+      // Values are checked before the gate: a missing or unbindable one refuses the run before anything is confirmed.
+      const plan =
+        params.params && Object.keys(params.params).length > 0
+          ? planParameters({
+              sql: params.sql,
+              sqlDialect,
+              styles: store.settings.get()['query.parameterStyles'],
+              params: params.params,
+            })
+          : null;
       const gate = await safety.check({
         connectionId: params.connectionId,
         sessionKey: params.sessionKey,
         statements,
-        origin: 'editor',
+        origin: params.origin ?? 'editor',
+        ...(plan && plan.digest !== '' ? { paramsDigest: plan.digest } : {}),
         ...(params.confirmationToken === undefined ? {} : { confirmationToken: params.confirmationToken }),
       });
       if ('status' in gate) return gate;
@@ -433,10 +510,11 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       const run: Run = {
         runId: `run_${randomUUID()}`,
         origin,
+        safetyOrigin: params.origin ?? 'editor',
         connectionId: params.connectionId,
         sessionKey: params.sessionKey,
         database: runtime.selectedDatabase(params.sessionKey),
-        seq: 0,
+        onDriver: null,
         controller: new AbortController(),
         cancelRequested: false,
         current: null,
@@ -445,7 +523,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       runs.set(run.runId, run);
       // After the response: no event for this run may arrive before the window knows its runId.
       setTimeout(() => {
-        execute(run, params, config, statements)
+        execute(run, params, config, statements, plan)
           .catch((caught: unknown) => {
             logger.error('A query run failed unexpectedly', { code: toSuiteError(caught).code });
             events.toOrigin(origin, 'query.runFinished', {
@@ -466,27 +544,13 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       if (run.cancelRequested) return;
       run.cancelRequested = true;
       const session = run.current;
-      const seq = run.seq;
-      // A statement still queued behind another one never reached the driver: its aborted signal is enough, and a
-      // server cancel would stop the statement ahead of it.
-      const queued = [...runs.values()].some((r) => r !== run && r.current === session && r.seq < seq);
-      if (!session || queued) {
+      // A statement still queued behind another call on its session (another run's, or an explain's exclusive slot)
+      // never reached the driver: its aborted signal is enough (stopCall).
+      if (!session) {
         run.controller.abort();
         return;
       }
-      // The server stops the statement; if that takes too long or fails, the core stops waiting for it.
-      const fallback = setTimeout(() => run.controller.abort(), CANCEL_FALLBACK_MS);
-      let stopped = false;
-      try {
-        stopped = await cancelOnServer(run, session, seq);
-      } catch (caught) {
-        logger.warn('Cancelling a statement on the server failed', { code: toSuiteError(caught).code });
-      } finally {
-        clearTimeout(fallback);
-        run.controller.abort();
-      }
-      // The statement may still hold the connection: a fresh session replaces it on the next use.
-      if (!stopped) await connections.closeSession(run.connectionId, run.sessionKey).catch(() => undefined);
+      await stopCall({ connections, logger }, session, run.onDriver, () => run.controller.abort());
     },
 
     releaseOrigin(origin) {
@@ -497,40 +561,4 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       }
     },
   };
-
-  /**
-   * descriptor.cancel with a short-lived auxiliary connection to the same database, which the driver closes. True
-   * when the server answered in time. The auxiliary connection is only used while the same statement still runs, so
-   * a late cancel can't stop the next one.
-   */
-  async function cancelOnServer(run: Run, session: RuntimeSession, seq: number): Promise<boolean> {
-    const runtime = connections.ready(run.connectionId);
-    const giveUp = new AbortController();
-    const stillRunning = (): boolean => !giveUp.signal.aborted && run.current === session && run.seq === seq;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timedOut = new Promise<false>((resolve) => {
-      timer = setTimeout(() => {
-        giveUp.abort();
-        resolve(false);
-      }, CANCEL_GIVE_UP_MS);
-    });
-    const cancelled = runtime.descriptor
-      .cancel(session.driver, async () => {
-        const connector = runtime.connector;
-        if (!connector) throw notOpenError(run.connectionId);
-        const aux = await runtime.descriptor.connect(await connector.params(session.database), giveUp.signal);
-        if (!stillRunning()) {
-          await aux.close().catch(() => undefined);
-          throw suiteError('CANCELLED', 'The statement already ended');
-        }
-        return aux;
-      })
-      .then(() => true as const);
-    try {
-      return await Promise.race([cancelled, timedOut]);
-    } finally {
-      clearTimeout(timer);
-      cancelled.catch(() => undefined);
-    }
-  }
 }

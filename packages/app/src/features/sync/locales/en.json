@@ -1,0 +1,121 @@
+{
+  "sync": {
+    "settings": {
+      "title": "Sync"
+    },
+    "state": {
+      "label": "Status",
+      "off": "Off",
+      "idle": "Up to date",
+      "syncing": "Syncing…",
+      "error": "Couldn't sync",
+      "needsPassphrase": "Needs the passphrase"
+    },
+    "choose": {
+      "folder": "Choose a folder…",
+      "repo": "Choose a git repository…",
+      "folderTitle": "Choose a folder to sync through",
+      "repoTitle": "Choose a git repository to sync through",
+      "path": "Path",
+      "confirm": "Choose"
+    },
+    "target": {
+      "heading": "Where",
+      "folder": "Folder",
+      "git": "Git repository",
+      "folderSentence": "{brand} only reads and writes files in this folder. Your cloud drive's own app moves them between computers.",
+      "gitSentence": "git connects to {host} itself, with your git settings; {brand} lists the host but can't block it.",
+      "gitBranch": "Branch {branch}",
+      "noRemote": "No remote: commits stay on this computer."
+    },
+    "scopes": {
+      "heading": "What to sync",
+      "connections": "Connections and groups",
+      "savedQueries": "Saved queries",
+      "snippets": "Snippets",
+      "settings": "Settings"
+    },
+    "secrets": {
+      "heading": "Passwords",
+      "exclude": "Don't sync passwords",
+      "encrypt": "Encrypt them with a passphrase"
+    },
+    "passphrase": {
+      "label": "Passphrase",
+      "hint": "At least {min} characters. Anyone who can read the sync folder can try to guess it, so make it long.",
+      "save": "Save passphrase",
+      "change": "Change passphrase…",
+      "forget": "Forget passphrase on this computer…",
+      "forgetTitle": "Forget the passphrase on this computer?",
+      "forgetMessage": "Sync pauses on this computer until you enter the passphrase again.",
+      "forgetConfirm": "Forget passphrase",
+      "saved": "Saved on this computer",
+      "eachStart": "Enter it each time {brand} starts",
+      "newTitle": "Change passphrase",
+      "newLabel": "New passphrase",
+      "againLabel": "New passphrase again",
+      "next": "Next",
+      "change": "Change passphrase",
+      "mismatch": "The two passphrases didn't match.",
+      "tooShort": "Use at least {min} characters.",
+      "tooLong": "Use at most {max} characters.",
+      "wrongPassphrase": "That passphrase doesn't open the sync folder.",
+      "passphraseUnknown": "Enter the current passphrase before you change it."
+    },
+    "status": {
+      "lastSync": "Last synced {at}",
+      "never": "Not synced yet",
+      "skipped": "{count} file was skipped | {count} files were skipped",
+      "failed": "Sync couldn't finish"
+    },
+    "now": "Sync now",
+    "nowRunning": "Syncing…",
+    "turnOff": {
+      "button": "Turn off sync on this computer…",
+      "title": "Turn off sync on this computer?",
+      "message": "This computer stops syncing. The files already in the folder stay where they are.",
+      "items": "The {count} item waiting in To review is dropped. | The {count} items waiting in To review are dropped.",
+      "passphrase": "The passphrase saved here is forgotten.",
+      "confirm": "Turn off sync"
+    },
+    "review": {
+      "heading": "To review",
+      "empty": "Nothing to review.",
+      "conflict": "Changed on both computers",
+      "held": "Waiting for you",
+      "fromOther": "{machine}, {at}",
+      "deleted": "deleted",
+      "field": "Field",
+      "local": "Here",
+      "remote": "Other computer",
+      "none": "—",
+      "useOther": "Use the other version",
+      "dismiss": "Keep this computer's version",
+      "dismissHint": "The other computer's change is overwritten at the next sync.",
+      "apply": "Apply",
+      "keep": "Keep this computer's",
+      "bulk": "Deletes from the other computer ({count})",
+      "applyAll": "Apply all",
+      "keepAll": "Keep all",
+      "reason": {
+        "runsCode": "Runs code on this computer",
+        "endpointWithSecret": "Sends a saved password to a new address",
+        "lowersProtection": "Lowers protection",
+        "bulkDelete": "Deletes most of its kind"
+      },
+      "kind": {
+        "connection": "Connection",
+        "group": "Group",
+        "savedQuery": "Saved query",
+        "savedQueryFolder": "Saved-query folder",
+        "snippet": "Snippet",
+        "setting": "Setting"
+      }
+    },
+    "statusItem": {
+      "label": "Sync: {state} | Sync: {state}, {count} to review | Sync: {state}, {count} to review",
+      "tooltip": "{label}. Open Sync settings"
+    },
+    "failed": "Sync didn't accept that"
+  }
+}

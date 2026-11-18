@@ -1,0 +1,1111 @@
+{
+  "review": {
+    "category": "{applet.review}",
+    "command": {
+      "testPullRequest": "Test pull request",
+      "refresh": "Refresh pull requests",
+      "chooseRepository": "Choose a repository…",
+      "finish": "Finish testing…",
+      "openOnGitHub": "Open on GitHub",
+      "startOver": "Start over at the new head",
+      "exportEvidence": "Export evidence…",
+      "openFinding": "Open a finding"
+    },
+    "whyNot": {
+      "noRepository": "Choose a repository first",
+      "noSession": "Start testing a pull request first",
+      "superseded": "A newer session replaced this one",
+      "headSame": "No new commits since you started"
+    },
+    "handoff": {
+      "describe": "pull request {pr}, ready to test",
+      "openFinding": "a finding of a review session"
+    },
+    "settings": {
+      "title": "{applet.review}",
+      "hosts": {
+        "title": "Review window hosts",
+        "intro": "Review windows of {repository} may also reach these hosts.",
+        "noRepository": "Choose a repository in {applet.review} to see the hosts its review windows may reach.",
+        "none": "No hosts yet. Use Always allow in a review window to add one.",
+        "loadFailed": "Couldn’t load the hosts.",
+        "remove": "Remove",
+        "removeLabel": "Remove {host}",
+        "error": "Couldn’t remove the host"
+      },
+      "heading": {
+        "sessions": "Sessions",
+        "pulls": "Pull requests",
+        "evidence": "Evidence"
+      }
+    },
+    "error": {
+      "start": "The session couldn’t start",
+      "saveStep": "The result couldn’t be saved",
+      "update": "The session couldn’t be updated",
+      "open": "The page couldn’t be opened",
+      "copy": "The address couldn’t be copied",
+      "notAPullRequest": "That isn’t a pull request link or number.",
+      "noRepository": "Choose a repository first, or use the pull request’s link.",
+      "pulls": "The pull requests couldn’t be listed",
+      "pull": "The pull request couldn’t be opened",
+      "runLocally": "The pull request couldn’t be handed to {applet.sites}",
+      "copyLink": "The link couldn’t be copied",
+      "copyRules": "The ruleset couldn’t be copied",
+      "deploy": "The deploy couldn’t be opened",
+      "updateHead": "The session couldn’t be updated to the new head",
+      "runBase": "Couldn’t run the base branch",
+      "runImage": "Couldn’t open Run image",
+      "copyWorkflow": "Couldn’t copy the workflow"
+    },
+    "toast": {
+      "copied": "Copied the address",
+      "linkCopied": "Copied a link to test this pull request"
+    },
+    "repo": {
+      "none": "Choose a repository",
+      "thisProject": "This Project",
+      "recent": "Recent",
+      "another": "Another repository"
+    },
+    "account": {
+      "login": "{'@'}{login}",
+      "signedOut": "Not signed in",
+      "expired": "{host}: sign-in expired",
+      "signIn": "Sign in to GitHub",
+      "manage": "Open Settings → Accounts"
+    },
+    "pulls": {
+      "label": "Open pull requests",
+      "query": "Filtering by “{query}”: {n} shown",
+      "clearQuery": "Clear the filter",
+      "filter": {
+        "label": "Show",
+        "all": "All open",
+        "reviewRequested": "Requested",
+        "mine": "Mine"
+      },
+      "title": "Pull requests",
+      "menu": "More for the pull requests",
+      "loading": "Loading the pull requests",
+      "stillLoading": "Still asking GitHub for the pull requests…",
+      "group": {
+        "waiting": "Waiting for you",
+        "other": "Everything else"
+      },
+      "host": "GitHub",
+      "count": {
+        "all": "{n} open",
+        "reviewRequested": "{n} asking for your review",
+        "mine": "{n} of yours open"
+      },
+      "stat": {
+        "waiting": "Waiting for you",
+        "asks": "{n} asks you | {n} ask you",
+        "testing": "Testing now",
+        "retest": "New commits to test"
+      }
+    },
+    "pull": {
+      "number": "#{n}",
+      "reason": {
+        "requested": "asks you to review",
+        "testing": "you started testing it",
+        "newCommits": "new commits since you tested it",
+        "approved": "you approved it",
+        "changesRequested": "you asked for changes",
+        "commented": "you left a note",
+        "draft": "draft",
+        "mine": "yours"
+      },
+      "action": {
+        "start": "Start testing",
+        "continue": "Continue",
+        "testAgain": "Test again",
+        "open": "Open"
+      },
+      "fromFork": "From a fork",
+      "forkBranch": "fork:{branch}",
+      "badge": {
+        "requested": "Asks you",
+        "testing": "Testing",
+        "newCommits": "New commits",
+        "approved": "Approved",
+        "changesRequested": "Changes asked",
+        "commented": "Noted",
+        "draft": "Draft",
+        "mine": "Yours"
+      }
+    },
+    "empty": {
+      "signedOut": "Sign in to GitHub to see the pull requests you can test.",
+      "signedOutExpired": "Your GitHub sign-in has expired. Sign in again to see the pull requests you can test.",
+      "noRepository": "Choose a repository to see its open pull requests.",
+      "notInstalled": "The GitHub App isn’t installed on {repository} yet. An owner or admin installs it once.",
+      "rateLimited": "GitHub’s limit is used up until {time}. Lists refresh after that.",
+      "noOpenPulls": "{repository} has no open pull requests.",
+      "noPulls": {
+        "reviewRequested": "No open pull requests are waiting for your review.",
+        "mine": "You have no open pull requests in {repository}."
+      },
+      "signIn": "Sign in to GitHub",
+      "signInAgain": "Sign in again",
+      "checkToken": "Check the token’s access",
+      "install": "Install on GitHub",
+      "tryAgain": "Try again",
+      "showAll": "Show all open"
+    },
+    "session": {
+      "label": "Test session",
+      "forkAuthor": "{author}’s fork",
+      "branches": "{head} → {base}",
+      "commits": "{n} commit | {n} commits",
+      "files": "{n} file | {n} files",
+      "partial": "Your sign-off on {sha} was only partly posted.",
+      "signedOffOn": "You signed off {sha}: {verdict}.",
+      "startIntro": "Start a session to test {sha}. It pins this commit, so every result you record is about it.",
+      "start": "Start testing {sha}",
+      "description": "Description",
+      "tested": "You’re testing {sha}.",
+      "copyLink": "Copy link",
+      "menuOf": "More for {number}",
+      "back": "Pull requests",
+      "wants": "{author} wants to merge {head} into {base}.",
+      "wantsFork": "{author} wants to merge {head} from a fork into {base}.",
+      "footer": "Signing off on GitHub records your result.",
+      "changeChecklist": "Change the checklist",
+      "more": "More: browser, mode and details",
+      "testedLabel": "Tested commit"
+    },
+    "target": {
+      "none": "Where are you testing?",
+      "testAtUrl": "Test at a URL…",
+      "urlLabel": "The address you test at",
+      "save": "Save",
+      "cancel": "Cancel",
+      "invalid": "Enter an http or https address without a user name or password.",
+      "open": "Open",
+      "copy": "Copy",
+      "change": "Change…",
+      "runLocally": "Run locally",
+      "openProject": "Open a project folder…",
+      "openProjectTip": "Open {repository}’s folder as a Project, so {applet.sites} can run its branches",
+      "openProjectTipAny": "Open this repository’s folder as a Project, so {applet.sites} can run its branches",
+      "waiting": "{branch} has no site yet. Press Run in the Run a branch dialog in {applet.sites} to set it up.",
+      "running": "{step}…",
+      "progress": "Setting up {branch}",
+      "failed": "{step} failed",
+      "cancelled": "{step} was cancelled",
+      "idle": "{branch} · {state}",
+      "openSite": "Open site",
+      "openInSites": "Open in {applet.sites}",
+      "served": "{applet.sites} serves {served}, not the tested commit {tested}.",
+      "step": {
+        "fetch": "Fetching the pull request",
+        "worktree": "Creating the worktree",
+        "env": "Writing the .env",
+        "vendor": "Installing Composer packages",
+        "nodeModules": "Installing npm packages",
+        "database": "Creating the database",
+        "migrate": "Migrating",
+        "seed": "Seeding",
+        "setup": "Running the setup commands",
+        "build": "Building the assets",
+        "start": "Starting the site",
+        "other": "Step {step}"
+      },
+      "siteState": {
+        "stopped": "Stopped",
+        "starting": "Starting",
+        "running": "Running",
+        "stopping": "Stopping",
+        "restarting": "Restarting",
+        "crashed": "Crashed",
+        "partial": "Partly running"
+      },
+      "updateSite": "Update the branch site",
+      "reset": "Reset database…",
+      "openDatabase": "Open database",
+      "openWindow": "Review window",
+      "keepsServing": "The branch site keeps serving {served} until you update it.",
+      "heading": "Testing on",
+      "runLocallyHint": "As a branch site in {applet.sites}",
+      "testAtUrlHint": "Staging, a preview, or any address",
+      "settingUp": "Setting up {branch}",
+      "serving": "Running",
+      "short": {
+        "fetch": "Fetch",
+        "worktree": "Worktree",
+        "env": ".env",
+        "vendor": "Composer",
+        "nodeModules": "npm",
+        "database": "Database",
+        "migrate": "Migrate",
+        "seed": "Seed",
+        "setup": "Setup",
+        "build": "Build assets",
+        "start": "Start"
+      },
+      "openAs": "Open as…",
+      "openAsLabel": "Sign in as a test user",
+      "compare": "Compare with base",
+      "compareHint": "The base branch ({base}) beside this one, in one window",
+      "runBase": "Run base to compare",
+      "runBaseHint": "Runs {base} as its own site in {applet.sites}, so you can compare it with this branch",
+      "baseNotServing": "Start the base site ({branch}) in {applet.sites} to compare"
+    },
+    "checklist": {
+      "label": "Checklist",
+      "pickerLabel": "Checklist: {name}",
+      "builtIn": "{name} (built-in)",
+      "custom": "Custom…",
+      "customName": "Custom checklist",
+      "customTitle": "Custom checklist",
+      "customDescription": "Steps typed in for this session only. Everything posted labels them Added by the tester.",
+      "customNameLabel": "Name",
+      "customStepsLabel": "Steps, one per line",
+      "customCancel": "Cancel",
+      "customUse": "Use these steps",
+      "browserLabel": "Browser",
+      "browserNone": "Browser…",
+      "progress": "{done} of {total} done",
+      "switchTitle": "Start over with another checklist?",
+      "switchMessage": "A new session starts at the pull request’s current head. This session stays in your history, but its results don’t carry over.",
+      "switchConfirm": "Start over",
+      "fromPull": "From the pull request",
+      "explore": "Exploratory session…",
+      "exploreChosen": "Exploratory session · {minutes} min",
+      "fromPullTitle": "From the pull request",
+      "pullCheckboxes": "No checkboxes in its description | 1 checkbox in its description | {n} checkboxes in its description",
+      "addAsSteps": "Add as steps"
+    },
+    "step": {
+      "addedByTester": "Added by the tester",
+      "noteLabel": "Note for {title}",
+      "notePlaceholder": "What did you see?",
+      "add": "Add a step",
+      "newLabel": "New step",
+      "newPlaceholder": "What should be checked?",
+      "addConfirm": "Add",
+      "addCancel": "Cancel",
+      "retest": "To re-test",
+      "carried": "Carried from {sha}",
+      "previous": "Was {result} at {sha}",
+      "previousNote": "Was {result} at {sha}: {note}",
+      "fileFinding": "File a finding from “{title}”…",
+      "detailOf": "Show the details of “{title}”",
+      "addNoteTo": "Add a note to “{title}”",
+      "more": "Other results for “{title}”",
+      "noteQuote": "“{note}”",
+      "addedSuggested": "Added by the tester (suggested)"
+    },
+    "result": {
+      "pass": "Pass",
+      "fail": "Fail",
+      "blocked": "Blocked",
+      "na": "N/A",
+      "plain": {
+        "pass": "Works",
+        "fail": "Doesn’t work",
+        "blocked": "Couldn’t check",
+        "na": "Not relevant"
+      },
+      "done": {
+        "pass": "Passed",
+        "fail": "Failed",
+        "blocked": "Blocked",
+        "na": "Not applicable"
+      }
+    },
+    "banner": {
+      "headMoved": "New commits since you started: the head is now {head}, and your results are about {tested}.",
+      "invalidChecklist": "The checklist file on {ref} is invalid, so the built-in checklist is used.",
+      "invalidLine": "Line {line}: {message}",
+      "commits": "{n} new commit since you tested {tested}, now at {head} | {n} new commits since you tested {tested}, now at {head}",
+      "retest": "nothing to re-test | {n} step to re-test | {n} steps to re-test",
+      "rewritten": "The head is now {head}, and its history changed since you tested {tested}, so no earlier result still holds: “Move to {head}, show earlier results” tests every step again, and each step shows its earlier result.",
+      "update": "Move to {head}, keep results",
+      "updateRewritten": "Move to {head}, show earlier results",
+      "updateRewrittenHint": "Every step is tested again; each shows its earlier result.",
+      "updateBase": "Update for {now}, keep results",
+      "updateHint": "Starts a new session and keeps the results of steps the changes don’t affect.",
+      "updating": "Updating…",
+      "baseChanged": "This pull request now targets {now}. You tested it against {was}.",
+      "withdraw": "Withdraw the {check} check…"
+    },
+    "startOver": {
+      "label": "Start over at {head} without results…",
+      "title": "Start over at {head}?",
+      "message": "A new session starts at the pull request’s current head, {head}. This session stays in your history, but its results don’t carry over.",
+      "confirm": "Start over"
+    },
+    "verdict": {
+      "approve": "Approve",
+      "requestChanges": "Request changes",
+      "comment": "Comment only"
+    },
+    "finish": {
+      "open": "Finish testing",
+      "title": "Finish testing {number}",
+      "verdictLabel": "Your verdict",
+      "verdictHint": {
+        "approve": "Approves it, and posts a passing check.",
+        "requestChanges": "Asks the author to fix what failed, with a failing check.",
+        "comment": "No verdict either way: your note only, with no approval and no check."
+      },
+      "block": {
+        "ownPullRequest": "You opened this pull request.",
+        "stepsUnanswered": "Every step needs a result first.",
+        "stepsFailed": "A step failed.",
+        "baseChanged": "The pull request now targets another base: update the session first."
+      },
+      "summaryLabel": "A note for {author}",
+      "summaryPlaceholder": "Anything the author should know",
+      "warning": {
+        "headMoved": "The head moved to {head} after you started. This is posted on {tested}, so GitHub shows it as outdated.",
+        "noWriteAccess": "You can’t push to this repository, so GitHub records your review but it doesn’t count.",
+        "ownPullRequest": "You opened this pull request, so only Comment only is offered.",
+        "stepsUnanswered": "Some steps have no result.",
+        "blockedSteps": "Some steps are blocked.",
+        "tokenNoChecks": "Signed in with a token: a commit status is posted instead of a check run.",
+        "baseChanged": "The pull request now targets another base than the one you tested. Update the session to test it against that base.",
+        "carriedSteps": "Some results were carried from an earlier commit. What is posted says which.",
+        "partialChecklist": "Some steps of this checklist are for other roles than {mode}, so they weren’t in this session and no {check} check is posted."
+      },
+      "previewLabel": "What will be posted",
+      "previewing": "Preparing the preview…",
+      "previewError": "The preview couldn’t be prepared",
+      "tab": {
+        "review": "Review",
+        "checkRun": "Check run",
+        "status": "Status",
+        "comment": "Comment"
+      },
+      "record": {
+        "checkRun": "Check run “{name}”, conclusion {conclusion}",
+        "status": "Commit status “{context}”: {state}. {description}",
+        "none": "Comment only posts no check run or status."
+      },
+      "post": "Post to GitHub",
+      "postAnyway": "Post for {sha} anyway",
+      "postHint": {
+        "create": "Posted on GitHub as {'@'}{login}. Everyone who can see {repository} will see it.",
+        "update": "Posted on GitHub as {'@'}{login}, in place of your earlier summary comment. Everyone who can see {repository} will see it."
+      },
+      "unapprove": "Posting this also withdraws your approval.",
+      "postError": "The sign-off couldn’t be posted",
+      "stale": "Someone pushed since the preview. Check it again before posting.",
+      "changed": "What will be posted changed since the preview. Check it again before posting.",
+      "posted": "Posted: {verdict}.",
+      "partial": "Only part of the sign-off was posted. Retry the rest posts what’s missing.",
+      "partialError": "What stopped it",
+      "retry": "Retry the rest",
+      "link": {
+        "review": "Review",
+        "checkRun": "Check run",
+        "status": "Status",
+        "comment": "Comment"
+      },
+      "cancel": "Keep testing",
+      "done": "Done",
+      "deploy": "Deploy {sha}…",
+      "choice": {
+        "approve": "It works",
+        "requestChanges": "Needs changes",
+        "comment": "Just a note"
+      },
+      "previewToggle": "See exactly what’s posted"
+    },
+    "choose": {
+      "title": "Choose a repository",
+      "description": "Type a repository as owner/name, or paste its link from GitHub or GitLab.",
+      "label": "Repository",
+      "placeholder": "acme/shop",
+      "notARepository": "That isn’t a repository. Try owner/name or a link from GitHub or GitLab.",
+      "installed": "Where the GitHub App is installed",
+      "truncated": "More repositories are reachable: type one to choose it.",
+      "cancel": "Cancel",
+      "submit": "Choose"
+    },
+    "withdraw": {
+      "title": "Withdraw the {check} check",
+      "intro": "This pull request now targets {now}, but you signed it off for {was}. A check belongs to a commit, so your success still counts on {now}. Withdrawing posts a failing {check} check on {sha}, so the pull request waits for a new sign-off.",
+      "previewLabel": "What is posted",
+      "previewing": "Preparing the preview…",
+      "previewError": "The withdrawal couldn’t be previewed",
+      "postError": "The check couldn’t be withdrawn",
+      "post": "Withdraw",
+      "cancel": "Cancel",
+      "done": "Done",
+      "posted": "Withdrawn: GitHub now shows the {check} check as failing on {sha}.",
+      "open": "Open on GitHub"
+    },
+    "evidence": {
+      "addLabel": "Add a screenshot to {title}",
+      "listLabel": "Screenshots for {title}",
+      "thumbnail": "Screenshot {n} of {total} for {title}",
+      "fromCommit": "from {sha}",
+      "viewerTitle": "Screenshot",
+      "position": "{n} of {total}",
+      "dimensions": "{width} × {height}",
+      "size": {
+        "bytes": "{n} B",
+        "kilobytes": "{n} KB",
+        "megabytes": "{n} MB"
+      },
+      "prev": "Previous screenshot",
+      "next": "Next screenshot",
+      "copy": "Copy image",
+      "copied": "Copied the screenshot",
+      "remove": "Delete",
+      "removeTitle": "Delete this screenshot?",
+      "removeMessage": "It is deleted from this computer. Screenshots are never uploaded, so there is no other copy.",
+      "removeConfirm": "Delete",
+      "close": "Close",
+      "export": "Export evidence…",
+      "exportTitle": "Choose a folder for the evidence",
+      "exportConfirm": "Export",
+      "exportPath": "Folder",
+      "exported": "Exported the evidence to {folder}",
+      "showInFolder": "Show in folder",
+      "refused": {
+        "unsupportedImage": "Only PNG, JPEG and WebP screenshots can be kept",
+        "tooLarge": "A screenshot can be at most 10 MB",
+        "tooManyPixels": "That image is too large to show",
+        "tooMany": "A session keeps at most 50 screenshots",
+        "storageFull": "Screenshots fill their 2 GB. Delete some first."
+      },
+      "error": {
+        "list": "The screenshots couldn’t be listed",
+        "add": "The screenshot couldn’t be added",
+        "copy": "The screenshot couldn’t be copied",
+        "remove": "The screenshot couldn’t be deleted",
+        "export": "The evidence couldn’t be exported"
+      },
+      "page": {
+        "title": "Evidence",
+        "items": "No items | 1 item | {n} items",
+        "kept": "Screenshots kept {n} days",
+        "export": "Export…",
+        "kinds": "Kinds of evidence",
+        "tab": {
+          "all": "All",
+          "screenshots": "Screenshots",
+          "captures": "Captures"
+        },
+        "empty": "No screenshots or captures yet.",
+        "step": "Step {n} · {title}",
+        "open": {
+          "menu": "Evidence",
+          "screenshot": "Open the screenshot of {step}",
+          "capture": "Open the capture of {step}"
+        },
+        "kind": {
+          "screenshot": "Screenshot",
+          "capture": "Capture | Capture · 1 request | Capture · {n} requests"
+        },
+        "privacy": "Evidence stays on this computer: what you post only counts it, and Export writes a copy where you choose."
+      }
+    },
+    "preflight": {
+      "warning": {
+        "noWriteAccess": "Your approval won’t count: you don’t have write access to {repository}.",
+        "ownPullRequest": "You opened this pull request: you can post results but not approve.",
+        "appNotInstalled": "The GitHub App isn’t installed on {repository}.",
+        "advisoryOnly": "{repository} doesn’t require the {check} check on {branch}: your sign-off is a record only.",
+        "reviewsNotRequired": "{branch} doesn’t require an approving review.",
+        "statusNotAccepted": "{branch} requires {check} from a GitHub App: a token posts a commit status, which won’t count.",
+        "checkNameDiffers": "{branch} requires {required}, but this checklist posts {check}.",
+        "approvalsKept": "{repository} keeps approvals after new commits, or doesn’t say whether it does, so an approval alone doesn’t say which commit was tested, and the release gate trusts one only for the commit its tester signed off."
+      },
+      "install": "Install on GitHub",
+      "rulesHint": "You’re an admin of this repository.",
+      "rules": "Recommended branch rules…",
+      "openSettings": "Open the repository’s settings",
+      "hero": {
+        "counts": "Your sign-off will count",
+        "wontCount": "Your sign-off won’t count as it should yet",
+        "recorded": "Recorded on GitHub",
+        "branchRules": "Branch rules"
+      },
+      "before": "Before you start",
+      "ok": {
+        "notMine": "You didn’t open this pull request",
+        "canPush": "You can push to {repository}, so your approval counts",
+        "checkRequired": "{branch} requires the {check} check"
+      }
+    },
+    "rules": {
+      "title": "Recommended branch rules for {branch}",
+      "description": "Import this ruleset on GitHub (Settings → Rules → Rulesets → New ruleset → Import a ruleset) to require an approving review and the {check} check. {brand} never changes branch rules.",
+      "textLabel": "The ruleset, as JSON",
+      "copy": "Copy",
+      "copied": "Copied the ruleset",
+      "open": "Open rules on GitHub",
+      "close": "Close"
+    },
+    "window": {
+      "label": "Review window",
+      "address": "The review window’s address",
+      "back": "Back in the review window",
+      "forward": "Forward in the review window",
+      "reload": "Reload the review window’s page",
+      "go": "Go",
+      "capture": "Screenshot",
+      "close": "Close the review window",
+      "blocked": "{n} host blocked | {n} hosts blocked",
+      "blockedLabel": "Hosts the page tried to reach",
+      "tries": "{n} try | {n} tries",
+      "allow": "Allow for this window",
+      "remember": "Always allow for {repository}",
+      "service": "This looks like a database or service, not a site.",
+      "openInBrowser": "Open in browser",
+      "notCovered": "This window may not reach {host} yet. Allow it from the blocked hosts first.",
+      "crashed": "The page stopped responding.",
+      "error": {
+        "open": "Couldn’t open the review window",
+        "navigate": "Couldn’t go to that address",
+        "allow": "Couldn’t allow the host",
+        "close": "Couldn’t close the review window",
+        "signIn": "Couldn’t sign in as that test user",
+        "sync": "Couldn’t match the two views"
+      },
+      "secure": "Secure connection",
+      "step": "{number} · step {step}",
+      "finding": "File a finding",
+      "allowSome": "Allow…",
+      "windows": "Review windows",
+      "plain": "Site",
+      "sideBySide": "Base and branch",
+      "personaSideBySide": "{persona} · base and branch",
+      "signedInAs": "Signed in as {persona}",
+      "syncBase": "Match base",
+      "syncBaseTip": "Open the branch view’s page in the base view",
+      "syncBranch": "Match branch",
+      "syncBranchTip": "Open the base view’s page in the branch view"
+    },
+    "capture": {
+      "taken": "Captured for “{step}”",
+      "badge": "console {console} · network {network}",
+      "badgeLabel": "Capture for {title}: {console} console entries ({errors} errors), {requests} requests ({failed} failed)",
+      "listLabel": "Captures for {title}",
+      "title": "Capture",
+      "tabs": "What was captured",
+      "tab": {
+        "console": "Console ({n})",
+        "network": "Network ({n})"
+      },
+      "level": "Level",
+      "text": "Message",
+      "source": "Source",
+      "method": "Method",
+      "address": "Address",
+      "status": "Status",
+      "type": "Type",
+      "size": "Size",
+      "time": "Time",
+      "ms": "{n} ms",
+      "blocked": "Blocked by the review window",
+      "dropped": "{n} earlier entry wasn’t kept | {n} earlier entries weren’t kept",
+      "copy": "Copy",
+      "copied": "Copied the capture",
+      "remove": "Delete",
+      "removeTitle": "Delete this capture?",
+      "removeMessage": "Its console and network go. Its screenshot stays with the step.",
+      "removeConfirm": "Delete",
+      "close": "Close",
+      "error": {
+        "list": "Couldn’t load the captures",
+        "take": "Couldn’t capture",
+        "get": "Couldn’t open the capture",
+        "remove": "Couldn’t delete the capture"
+      },
+      "takenBoth": "Captured base and branch for “{step}”",
+      "side": {
+        "base": "Base",
+        "branch": "Branch"
+      }
+    },
+    "mode": {
+      "label": "Mode",
+      "qa": "QA",
+      "design": "Design",
+      "product": "Product",
+      "hint": {
+        "qa": "Every step, in testers’ words",
+        "design": "Design steps first, with the mock-up overlay",
+        "product": "Plain words, details open, no commits"
+      },
+      "switchTitle": "Start over in {mode} mode?",
+      "switchMessage": "A session keeps the steps for its mode, so another mode starts it over at the head. What you recorded stays with the old session.",
+      "switchConfirm": "Start over"
+    },
+    "explore": {
+      "label": "Exploratory session",
+      "charter": "Charter",
+      "timerText": "{time} of {minutes} min",
+      "over": "+{n} min",
+      "start": "Start the timer",
+      "pause": "Pause",
+      "resume": "Resume",
+      "timeUp": "Time’s up: wrap up when you’re ready.",
+      "screenshots": "Screenshots and captures",
+      "notes": "Notes ({n})",
+      "kind": {
+        "bug": "Finding",
+        "question": "Question",
+        "idea": "Idea",
+        "note": "Note"
+      },
+      "note": {
+        "kindLabel": "Kind",
+        "textLabel": "The note",
+        "placeholder": "What did you notice?",
+        "save": "Add",
+        "remove": "Delete the note",
+        "rowLabel": "{kind} at {at}. 1 to 4 change its kind."
+      },
+      "wrapUpOpen": "Wrap up…",
+      "wrapUpTitle": "Wrap up the session",
+      "wrapUpIntro": "One comment is posted to the pull request, and nothing else: no review, check or approval. Wrapping up again updates it.",
+      "summary": "Summary",
+      "summaryLive": "Mentions ({'@'}name), images and links in the summary post live, as written. The preview below is exactly what is posted.",
+      "previewCreate": "The comment to post",
+      "previewUpdate": "The comment, updated in place",
+      "post": "Post comment",
+      "postUpdate": "Update comment",
+      "posted": "Posted",
+      "openComment": "Open the comment",
+      "close": "Close",
+      "changed": "Something changed since the preview. Check it again, then post.",
+      "startTitle": "Exploratory session",
+      "startDescription": "Explore with a charter and a time box, taking notes as you go. Wrapping up posts one comment.",
+      "charterLabel": "Charter",
+      "charterPlaceholder": "Explore refunds with partial payments to find rounding errors",
+      "minutesLabel": "Time box",
+      "minutes": "{n} minutes",
+      "cancel": "Cancel",
+      "use": "Use this session",
+      "error": {
+        "notes": "Couldn’t load the notes",
+        "timer": "Couldn’t change the timer",
+        "add": "Couldn’t add the note",
+        "update": "Couldn’t change the note",
+        "remove": "Couldn’t delete the note",
+        "preview": "Couldn’t preview the wrap-up",
+        "post": "Couldn’t post the wrap-up"
+      },
+      "noteCount": "{n} note | {n} notes",
+      "ring": "{spent}/{box}",
+      "min": "min",
+      "timerLabel": "Time spent of the time box"
+    },
+    "overlay": {
+      "label": "Mock-up overlay",
+      "pick": "Overlay a mock-up…",
+      "replace": "Pick another",
+      "opacity": "Opacity",
+      "offsetText": "{x}, {y} px",
+      "follow": "Follow the page",
+      "difference": "Difference",
+      "hide": "Hide",
+      "show": "Show",
+      "remove": "Remove",
+      "keys": "The arrow keys nudge it by a pixel, Shift by 10. O hides or shows it.",
+      "error": "Couldn’t show the mock-up",
+      "title": "Overlay",
+      "normal": "Normal",
+      "blend": "How the mock-up blends with the page",
+      "nudge": "nudge",
+      "tenPx": "10 px",
+      "toggleKey": "toggle",
+      "percent": "{n}%",
+      "key": {
+        "nudge": "←→",
+        "shift": "⇧",
+        "toggle": "O"
+      }
+    },
+    "gitlab": {
+      "account": {
+        "signIn": "Sign in to GitLab"
+      },
+      "pulls": {
+        "label": "Open merge requests",
+        "title": "Merge requests",
+        "menu": "More for the merge requests",
+        "loading": "Loading the merge requests",
+        "stillLoading": "Still asking GitLab for the merge requests…",
+        "host": "GitLab"
+      },
+      "pull": {
+        "number": "!{n}"
+      },
+      "command": {
+        "testPullRequest": "Test merge request",
+        "refresh": "Refresh merge requests",
+        "openOnGitHub": "Open on GitLab"
+      },
+      "empty": {
+        "signedOut": "Sign in to GitLab to see the merge requests you can test.",
+        "signedOutExpired": "Your GitLab sign-in has expired. Sign in again to see the merge requests you can test.",
+        "rateLimited": "GitLab’s limit is used up until {time}. Lists refresh after that.",
+        "noOpenPulls": "{repository} has no open merge requests.",
+        "noPulls": {
+          "reviewRequested": "No open merge requests are waiting for your review.",
+          "mine": "You have no open merge requests in {repository}."
+        },
+        "signIn": "Sign in to GitLab"
+      },
+      "target": {
+        "step": {
+          "fetch": "Fetching the merge request"
+        }
+      },
+      "checklist": {
+        "switchMessage": "A new session starts at the merge request’s current head. This session stays in your history, but its results don’t carry over.",
+        "fromPull": "From the merge request",
+        "fromPullTitle": "From the merge request"
+      },
+      "banner": {
+        "baseChanged": "This merge request now targets {now}. You tested it against {was}."
+      },
+      "startOver": {
+        "message": "A new session starts at the merge request’s current head, {head}. This session stays in your history, but its results don’t carry over."
+      },
+      "finish": {
+        "block": {
+          "ownPullRequest": "You opened this merge request.",
+          "baseChanged": "The merge request now targets another base: update the session first."
+        },
+        "warning": {
+          "headMoved": "The head moved to {head} after you started. This is posted on {tested}, so GitLab shows it as outdated.",
+          "noWriteAccess": "You can’t push to this project, so your approval may not count toward its approval rules.",
+          "ownPullRequest": "You opened this merge request, so only Comment only is offered.",
+          "baseChanged": "The merge request now targets another base than the one you tested. Update the session to test it against that base."
+        },
+        "postHint": {
+          "create": "Posted on GitLab as {'@'}{login}. Everyone who can see {repository} will see it.",
+          "update": "Posted on GitLab as {'@'}{login}, in place of your earlier summary comment. Everyone who can see {repository} will see it."
+        },
+        "verdictHint": {
+          "approve": "Approves it, and posts a passing status.",
+          "requestChanges": "Asks the author to fix what failed, with a failed status.",
+          "comment": "No verdict either way: your note only, with no approval and no status."
+        },
+        "post": "Post to GitLab"
+      },
+      "withdraw": {
+        "posted": "Withdrawn: GitLab now shows the {check} status as failed on {sha}.",
+        "open": "Open on GitLab",
+        "intro": "This merge request now targets {now}, but you signed it off for {was}. A status belongs to a commit, so your success still counts on {now}. Withdrawing posts a failed {check} status on {sha} and withdraws your approval, so the merge request waits for a new sign-off."
+      },
+      "preflight": {
+        "warning": {
+          "ownPullRequest": "You opened this merge request: you can post results but not approve."
+        },
+        "openSettings": "Open merge request settings",
+        "hero": {
+          "recorded": "Recorded on GitLab"
+        },
+        "ok": {
+          "notMine": "You didn’t open this merge request"
+        }
+      },
+      "finding": {
+        "post": {
+          "previewComment": "Preview as a comment on the merge request",
+          "unsure": "The post didn’t finish, and it may have reached GitLab: check the merge request and the project’s issues before you post it again. To post, preview it again.",
+          "issueHint": "Visible to everyone who can see the project."
+        },
+        "warning": {
+          "headMoved": "The merge request has moved past the commit this finding was filed on."
+        },
+        "posted": {
+          "as": {
+            "comment": "A comment on the merge request, {at}"
+          }
+        }
+      },
+      "session": {
+        "back": "Merge requests",
+        "footer": "Signing off on GitLab records your result."
+      }
+    },
+    "finding": {
+      "heading": "Findings",
+      "empty": "No findings yet. File one from a step that went wrong.",
+      "postedPill": "Posted | Posted {n} times",
+      "count": {
+        "requests": "{n} request | {n} requests",
+        "queries": "{n} query | {n} queries",
+        "exceptions": "{n} exception | {n} exceptions",
+        "logs": "{n} log line | {n} log lines",
+        "mail": "{n} mail | {n} mails",
+        "jobs": "{n} job | {n} jobs",
+        "tables": "{n} table changed ({rows} rows) | {n} tables changed ({rows} rows)"
+      },
+      "tracking": {
+        "label": "Track database changes",
+        "unavailable": "Database changes are tracked only for a branch site’s own database in a local environment.",
+        "idle": "Each step’s database changes are kept from the first time it is focused.",
+        "estimate": "Each step’s database changes are kept from the first time it is focused. Its database is about {size}: each snapshot reads all of it.",
+        "snapshotting": "Taking the step’s snapshot…",
+        "progress": "Taking the step’s snapshot: {percent}%",
+        "ready": "The step’s snapshot is taken: a finding filed from it shows what changed since.",
+        "failed": "The step’s snapshot didn’t finish: a finding filed from it has no database diff.",
+        "cancel": "Cancel"
+      },
+      "file": {
+        "title": "File a finding",
+        "titleLabel": "What went wrong",
+        "descriptionLabel": "What you did and what you expected (optional)",
+        "bundles": "It keeps its own copy of:",
+        "screenshot": "the step’s newest screenshot",
+        "noScreenshot": "no screenshot: the step has none",
+        "capture": "the review window’s newest capture of the step, and the site’s records of its requests",
+        "noCapture": "no capture: the review window hasn’t captured the step",
+        "database": {
+          "ready": "the step’s database changes since it began",
+          "snapshotting": "no database diff yet: the step’s snapshot is still being taken",
+          "failed": "no database diff: the step’s snapshot didn’t finish",
+          "notStarted": "no database diff: the step’s snapshot was never taken",
+          "notTracked": "no database diff: database changes aren’t tracked",
+          "noDatabase": "no database diff: the session’s target has no branch database"
+        },
+        "cancel": "Cancel",
+        "submit": "File"
+      },
+      "view": {
+        "caption": "{step} · tested on {sha}",
+        "screenshot": "The step’s screenshot",
+        "noScreenshot": "None",
+        "capture": "Show the capture",
+        "captureKept": "From the review window",
+        "noCapture": "None",
+        "screenshotTitle": "Screenshot",
+        "openScreenshot": "Open the screenshot",
+        "networkTitle": "Network log",
+        "showRecords": "Show the requests",
+        "requests": "No requests | 1 request | {n} requests",
+        "captureTitle": "Capture",
+        "where": "Step {step} · {number}",
+        "privacy": "A posted finding carries your words and counts only: the address, requests, screenshots and rows stay on this computer."
+      },
+      "records": "The site’s records of the step’s requests",
+      "request": {
+        "open": "Open in {applet.sites}",
+        "copy": "{applet.sites} no longer holds this request: this is the finding’s own copy.",
+        "label": "What the site recorded for {method} {path}",
+        "route": "Route {name}",
+        "query": "Query ({ms} ms):",
+        "exception": "Exception:",
+        "mail": "Mail “{subject}” to {to}",
+        "job": "Job {job} on {queue}",
+        "defaultQueue": "the default queue"
+      },
+      "diff": {
+        "heading": "Database changes in the step",
+        "open": "Open in {applet.database}",
+        "none": "No rows changed.",
+        "table": "Changes to {name}",
+        "keyless": "{n} row added or removed (no primary key) | {n} rows added or removed (no primary key)",
+        "omitted": "{n} more row left out | {n} more rows left out",
+        "omittedTables": "{n} more table left out | {n} more tables left out",
+        "state": {
+          "notTracked": "Database changes weren’t tracked for this step.",
+          "noDatabase": "The session’s target has no branch database.",
+          "failed": "The step’s snapshot or its diff failed: the finding has no database changes."
+        }
+      },
+      "post": {
+        "heading": "Post it",
+        "previewComment": "Preview as a comment on the pull request",
+        "previewIssue": "Preview as an issue",
+        "body": "What would be posted",
+        "changed": "This preview is different from the one you saw: the finding or its target changed. Here it is as it is now.",
+        "confirm": {
+          "comment": "Post this comment",
+          "issue": "Create this issue",
+          "issueIn": "Create issue in {repository}"
+        },
+        "issueHint": "Visible to everyone who can see the repository.",
+        "unsure": "The post didn’t finish, and it may have reached GitHub: check the pull request and the repository’s issues before you post it again. To post, preview it again."
+      },
+      "warning": {
+        "issuesPermission": "The app may not be allowed to open issues in this repository yet: its installation has to approve Issues access first.",
+        "issuesDisabled": "Issues are turned off in this repository.",
+        "alreadyPosted": "This finding was posted before: this posts it again.",
+        "headMoved": "The pull request has moved past the commit this finding was filed on."
+      },
+      "posted": {
+        "comment": "Comment posted",
+        "issue": "Issue created",
+        "open": "Open",
+        "as": {
+          "comment": "A comment on the pull request, {at}",
+          "issue": "An issue, {at}"
+        }
+      },
+      "remove": "Remove",
+      "removeTitle": "Remove this finding?",
+      "removeMessage": "“{title}” and its copy of the evidence are removed. What was posted stays.",
+      "close": "Close",
+      "error": {
+        "list": "The findings couldn’t be read",
+        "track": "Database changes couldn’t be tracked",
+        "cancel": "The snapshot couldn’t be cancelled",
+        "create": "The finding couldn’t be filed",
+        "open": "The finding couldn’t be opened",
+        "preview": "The finding couldn’t be previewed",
+        "post": "The finding couldn’t be posted",
+        "remove": "The finding couldn’t be removed"
+      },
+      "recordsState": {
+        "none": "Capture held no records of the step’s requests when the finding was filed.",
+        "noSite": "The session’s target isn’t a branch site, so there are no site records.",
+        "omitted": "{n} more request left out | {n} more requests left out",
+        "invalid": "{n} record couldn’t be read and was left out | {n} records couldn’t be read and were left out"
+      },
+      "stepChip": "Step {n}"
+    },
+    "why": {
+      "superseded": "A newer session replaced this one, so it can’t change.",
+      "posting": "Wait for the post in progress to finish.",
+      "previewing": "Wait while the preview loads.",
+      "noPreview": "There is no preview to post: close this and open it again.",
+      "updating": "Wait for the update in progress to finish.",
+      "saving": "Wait while it is saved.",
+      "busy": "Wait for the change in progress to finish.",
+      "empty": "Type something first.",
+      "tooLong": "Shorten it to {max} characters.",
+      "noScreenshots": "There are no screenshots in this session yet.",
+      "oneScreenshot": "This step has only one screenshot.",
+      "noRepository": "Choose a repository first.",
+      "loadingPulls": "Wait while the pull requests load.",
+      "repository": "Type a repository, or its URL, first.",
+      "custom": "Give it a name and 1 to {steps} steps, one per line, each up to {max} characters."
+    },
+    "steps": {
+      "sentence": "Of {total} step, {parts}. | Of {total} steps, {parts}.",
+      "pass": "{n} passed",
+      "fail": "{n} failed",
+      "blocked": "{n} blocked",
+      "na": "{n} not applicable",
+      "left": "{n} to go",
+      "untested": "{n} wasn’t tested | {n} weren’t tested",
+      "notTested": "{n} not tested"
+    },
+    "suggest": {
+      "open": "Suggest steps…",
+      "title": "Suggest steps with AI",
+      "intro": "This is exactly what would be sent. Nothing goes until you press Send, and nothing is added until you choose it.",
+      "answeredIntro": "Add the steps you want. They join your checklist as your own, marked suggested.",
+      "loading": "Reading the pull request…",
+      "to": "To {provider} ({host}) · {model}",
+      "partsLabel": "What is sent",
+      "part": {
+        "pullRequest": "The title and description",
+        "files": "No changed files | {n} changed file | {n} changed files",
+        "steps": "No steps | {n} step | {n} steps"
+      },
+      "cut": "cut to fit",
+      "sentLabel": "The text sent",
+      "instructions": "What the AI is told",
+      "tokens": "About {n} tokens",
+      "asking": "Asking {provider}…",
+      "none": "No suggestions came back in a form that can be added.",
+      "add": "Add",
+      "addLabel": "Add “{title}” to your steps",
+      "added": "Added",
+      "send": "Send",
+      "cancel": "Stop",
+      "close": "Cancel",
+      "done": "Done",
+      "again": "Try again",
+      "openSettings": "Open AI settings",
+      "blocked": {
+        "aiDisabled": "AI is off. Turn it on in Settings → AI to get suggestions.",
+        "noProvider": "No AI provider is set up yet. Add one in Settings → AI.",
+        "noKey": "The AI provider has no key yet. Add it in Settings → AI.",
+        "noModel": "The AI provider has no model chosen. Pick one in Settings → AI.",
+        "tooLarge": "The pull request is too large to send within the context limit in Settings → AI.",
+        "noAccess": "AI may not read this.",
+        "needsConfirm": "AI may not read this.",
+        "protectedRows": "AI may not read this."
+      },
+      "error": {
+        "preview": "Couldn’t prepare the suggestion request",
+        "answer": "The AI didn’t answer"
+      }
+    },
+    "image": {
+      "run": "Run image",
+      "runHint": "The image CI built from this commit, in {applet.sites}",
+      "target": "Testing the image",
+      "builtBy": "Built by {login} from {sha}",
+      "notRunning": "{applet.sites} hasn’t run it yet.",
+      "runAgain": "Run image…",
+      "problem": {
+        "notBuilt": "No image for {sha} yet: CI hasn’t built it.",
+        "unreadable": "CI’s image status for {sha} doesn’t name an image by its digest, so none is offered.",
+        "registryNotAllowed": "CI’s image for {sha} comes from another registry than the code host’s, so it isn’t offered.",
+        "builderNotTrusted": "CI’s image for {sha} was recorded by someone who can’t write to the repository, so it isn’t offered."
+      },
+      "workflow": {
+        "open": "Set up images in CI…",
+        "title": "Build an image for each pull request",
+        "intro": {
+          "github": "Add this workflow to the repository: it builds each pull request’s head, pushes the image to ghcr.io and records it on the commit, so Run image can offer it. {brand} never commits it.",
+          "gitlab": "Add this job to the project’s .gitlab-ci.yml: it builds each merge request’s head, pushes the image to the project’s registry and records it on the commit, so Run image can offer it. {brand} never commits it."
+        },
+        "textLabel": "The workflow",
+        "copy": "Copy",
+        "copied": "Copied the workflow",
+        "close": "Close"
+      }
+    }
+  },
+  "settings": {
+    "setting": {
+      "review": {
+        "refreshMinutes": {
+          "label": "Look for new ones every",
+          "description": "While this applet shows; 0 when you ask",
+          "unit": "min"
+        },
+        "evidence": {
+          "retentionDays": {
+            "label": "Keep screenshots and recordings",
+            "description": "After the pull request closes",
+            "unit": "days"
+          }
+        },
+        "mode": {
+          "label": "Sessions start in",
+          "description": "Which checklist steps a session keeps",
+          "details": "The steps the checklist marks for this role, and the ones for everyone. QA keeps testers’ steps; Design keeps design steps and shows the mock-up overlay; Product keeps product steps, in plain words with the details open. It applies to sessions you start from now on, in every repository, and you can pick another mode when you start one.",
+          "choices": {
+            "qa": {
+              "label": "QA",
+              "hint": "Steps and findings"
+            },
+            "design": {
+              "label": "Design",
+              "hint": "Overlays, screenshots"
+            },
+            "product": {
+              "label": "Product",
+              "hint": "Plain words"
+            }
+          }
+        }
+      }
+    },
+    "option": {
+      "qa": "QA",
+      "design": "Design",
+      "product": "Product"
+    }
+  }
+}

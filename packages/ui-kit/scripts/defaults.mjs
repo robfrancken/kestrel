@@ -1,6 +1,8 @@
 // Design-language design §2.2–§2.4: fields sit on surface-1 with a line-strong outline; menus, popovers and the
 // select list take the card radius; keycaps are outlined mono caps (in the primary's foreground on a primary fill,
-// such as a primary button's shortcut); tabs are underlined by the selection bar.
+// such as a primary button's shortcut); tabs are underlined by the selection bar; a toggle group's selected item is raised
+// like a segmented tab (lib/variants.ts SEGMENTED_ITEM: the surface, a hairline ring and the full text, the others in
+// text-2).
 const FIELD = 'border-line-strong bg-surface-1 dark:bg-surface-1';
 const MENU = 'rounded-xl';
 const ON_PRIMARY = '[.bg-primary_&]:border-primary-foreground/30 [.bg-primary_&]:text-primary-foreground';
@@ -16,11 +18,17 @@ export const WRAPPER_DEFAULTS = {
   CommonButton: { props: { size: "'sm'" } },
   CommonInput: { class: `h-8 ${FIELD}` },
   CommonTextarea: { class: FIELD },
-  CommonNativeSelect: { class: FIELD },
+  CommonNativeSelect: { class: `h-8 py-0 ${FIELD}` },
   CommonInputGroup: { class: FIELD },
   CommonSelectTrigger: { props: { size: "'sm'" }, class: `${FIELD} dark:hover:bg-surface-3` },
   CommonToggle: { props: { size: "'sm'" } },
   CommonToggleGroup: { props: { size: "'sm'" } },
+  CommonToggleGroupItem: {
+    class: [
+      'text-text-2 hover:text-text data-[state=on]:bg-background data-[state=on]:text-text',
+      'data-[state=on]:shadow-[0_0_0_1px_var(--border),0_1px_2px_var(--line-faint)] dark:data-[state=on]:bg-surface-3',
+    ].join(' '),
+  },
   CommonSonner: { props: { position: "'bottom-right'" } },
   CommonDropdownMenuContent: { class: MENU },
   CommonDropdownMenuSubContent: { class: MENU },
@@ -35,6 +43,9 @@ export const WRAPPER_DEFAULTS = {
     class: `border border-line-strong bg-transparent font-mono text-caption text-text-2 ${ON_PRIMARY}`,
   },
   CommonTabsList: { class: 'h-auto gap-1 rounded-none border-b bg-transparent p-0' },
+  // UI hunt 3 (#9): a panel is a Tab stop; shadcn's `outline-none` left it unmarked. The ring sits inside its edge, as
+  // its container clips what lies outside.
+  CommonTabsContent: { class: 'focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50' },
   CommonTabsTrigger: {
     class: [
       'rounded-none border-0 border-b-2 border-transparent bg-transparent text-text-2 shadow-none',

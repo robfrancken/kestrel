@@ -1,0 +1,52 @@
+apparmor.service               loaded    active   exited  Load AppArmor profiles
+apt-daily-upgrade.service      loaded    inactive dead    Daily apt upgrade and clean activities
+apt-daily.service              loaded    inactive dead    Daily apt download activities
+certbot.service                loaded    inactive dead    Certbot
+cloud-config.service           loaded    active   exited  Apply the settings specified in cloud-config
+cloud-final.service            loaded    active   exited  Execute cloud user/final scripts
+cloud-init-local.service       loaded    active   exited  Initial cloud-init job (pre-networking)
+cloud-init.service             loaded    active   exited  Initial cloud-init job (metadata service crawler)
+containerd.service             loaded    active   running containerd container runtime
+cron.service                   loaded    active   running Regular background program processing daemon
+dbus.service                   loaded    active   running D-Bus System Message Bus
+display-manager.service        not-found inactive dead    display-manager.service
+docker.service                 loaded    active   running Docker Application Container Engine
+dpkg-db-backup.service         loaded    inactive dead    Daily dpkg database backup service
+e2scrub_all.service            loaded    inactive dead    Online ext4 Metadata Check for All Filesystems
+e2scrub_reap.service           loaded    inactive dead    Remove Stale Online ext4 Metadata Check Snapshots
+fstrim.service                 loaded    inactive dead    Discard unused blocks on filesystems from /etc/fstab
+getty@tty1.service             loaded    active   running Getty on tty1
+logrotate.service              loaded    inactive dead    Rotate log files
+man-db.service                 loaded    inactive dead    Daily man-db regeneration
+mariadb.service                loaded    active   running MariaDB 10.11.14 database server
+networking.service             loaded    active   exited  Raise network interfaces
+nginx.service                  loaded    active   running A high performance web server and a reverse proxy server
+php8.2-fpm.service             loaded    active   running The PHP 8.2 FastCGI Process Manager
+phpsessionclean.service        loaded    inactive dead    Clean php session files
+redis-server.service           loaded    active   running Advanced key-value store
+serial-getty@ttyS0.service     loaded    active   running Serial Getty on ttyS0
+ssh.service                    loaded    active   running OpenBSD Secure Shell server
+suite-backup-shop.service      loaded    failed   failed  Nightly backup of shop
+supervisor.service             loaded    active   running Supervisor process control system for UNIX
+systemd-journal-flush.service  loaded    active   exited  Flush Journal to Persistent Storage
+systemd-journald.service       loaded    active   running Journal Service
+systemd-logind.service         loaded    active   running User Login Management
+systemd-random-seed.service    loaded    active   exited  Load/Save OS Random Seed
+systemd-sysctl.service         loaded    active   exited  Apply Kernel Variables
+systemd-timesyncd.service      loaded    active   running Network Time Synchronization
+systemd-tmpfiles-clean.service loaded    inactive dead    Cleanup of Temporary Directories
+systemd-udevd.service          loaded    active   running Rule-based Manager for Device Events and Files
+systemd-user-sessions.service  loaded    active   exited  Permit User Sessions
+unattended-upgrades.service    loaded    active   running Unattended Upgrades Shutdown
+user@1000.service              loaded    active   running User Manager for UID 1000
+apt-daily-upgrade.timer        loaded    active   waiting Daily apt upgrade and clean activities
+apt-daily.timer                loaded    active   waiting Daily apt download activities
+certbot.timer                  loaded    active   waiting Run certbot twice daily
+dpkg-db-backup.timer           loaded    active   waiting Daily dpkg database backup timer
+e2scrub_all.timer              loaded    active   waiting Periodic ext4 Online Metadata Check for All Filesystems
+fstrim.timer                   loaded    active   waiting Discard unused blocks once a week
+logrotate.timer                loaded    active   waiting Daily rotation of log files
+man-db.timer                   loaded    active   waiting Daily man-db regeneration
+phpsessionclean.timer          loaded    active   waiting Clean PHP session files every 30 mins
+suite-backup-shop.timer        loaded    active   waiting Nightly backup of shop
+systemd-tmpfiles-clean.timer   loaded    active   waiting Daily Cleanup of Temporary Directories

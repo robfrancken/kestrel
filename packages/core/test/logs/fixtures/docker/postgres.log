@@ -1,0 +1,4 @@
+2026-11-14T10:00:00.000000000Z 2026-11-14 10:00:00.000 UTC [1] LOG:  database system is ready to accept connections
+2026-11-14T10:00:01.000000000Z 2026-11-14 10:00:01.000 UTC [77] app@shop ERROR:  relation "orderz" does not exist at character 15
+2026-11-14T10:00:01.000000000Z 2026-11-14 10:00:01.000 UTC [77] app@shop STATEMENT:  SELECT * FROM orderz WHERE email = 'ada@example.com'
+2026-11-14T10:00:02.000000000Z 2026-11-14 10:00:02.000 UTC [78] app@shop LOG:  statement: ALTER ROLE app PASSWORD 'hunter2-hunter2'

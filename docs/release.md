@@ -9,8 +9,10 @@ How to cut a release, which secrets the release workflow uses, how to roll one b
 | macOS   | DMG and ZIP, arm64 and x64 (`<exe>-<version>-mac-<arch>.*`)      | Yes (signed builds only)              |
 | Windows | One NSIS installer for x64 and arm64 (`<exe>-<version>-win.exe`) | Yes                                   |
 | Linux   | AppImage, `.deb` and `.rpm`, x64 and arm64                       | AppImage yes; deb and rpm notify only |
+| AUR     | A `-bin` package that repackages the `.deb` (WP 5.21)            | No: pacman updates it                 |
+| Flathub | Built from source by Flathub (WP 5.21, not submitted yet)        | No: Flatpak updates it                |
 
-`<exe>` is `executableName` from `packages/brand/brand.json`. Every release also carries `SHA256SUMS.txt`, the `latest*.yml` update feeds electron-updater reads, and `.blockmap` files for differential downloads.
+`<exe>` is `executableName` from `packages/brand/brand.json`. AUR and Flatpak installs never check for updates and never contact GitHub: the app sees `/.flatpak-info` in a Flatpak, and `pacman` in `resources/package-type` in an AUR install. Every release also carries `SHA256SUMS.txt`, the `latest*.yml` update feeds electron-updater reads, and `.blockmap` files for differential downloads.
 
 Installs open `.sqlite`, `.sqlite3`, `.db` and `.db3` files on every OS (the open-request path from WP 1.8).
 
@@ -25,7 +27,7 @@ The version comes from the tag; `apps/desktop/package.json` stays at `0.0.0`.
 3. The workflow builds macOS, Windows and Linux in parallel, writes `SHA256SUMS.txt` and creates a **draft** GitHub Release whose notes group the PR titles since the previous tag (Features, Fixes, Other changes); a stable release's notes start at the previous stable tag, so they include everything its betas shipped. The same titles refresh the What's new excerpt bundled into the app (`apps/desktop/build/whats-new.md`).
 4. Download an installer or two from the draft, install, and smoke-test.
 5. Edit the notes if you want, then **Publish release**. Installed apps on the stable channel see it at their next check (startup, then every 6 hours).
-6. Publishing triggers the `manifests` and `winget` jobs: they push the Homebrew cask and the Scoop manifest, and open a winget pull request. Each step is skipped when its token is missing.
+6. Publishing triggers the `manifests`, `winget` and `aur` jobs: they push the Homebrew cask, the Scoop manifest and the AUR package, and open a winget pull request. Each step is skipped when its token is missing.
 
 ### Beta
 
@@ -56,6 +58,8 @@ Set them under _Settings → Secrets and variables → Actions_. Every one is op
 | `SCOOP_BUCKET_TOKEN`                                        | secret   | Token with contents write access to the Scoop bucket repository.                                          |
 | `SCOOP_BUCKET_REPO`                                         | variable | The bucket, `owner/scoop-bucket` (manifests go in `bucket/`).                                             |
 | `WINGET_TOKEN`                                              | secret   | Classic token with `public_repo`, used by `wingetcreate` to fork `microsoft/winget-pkgs` and open the PR. |
+| `AUR_SSH_PRIVATE_KEY`                                       | secret   | Private half of the SSH key on the AUR account that maintains the package. Pushes the AUR package.        |
+| `AUR_PACKAGE`                                               | variable | The AUR package name. The `aur` job is skipped until both this and the key are set.                       |
 
 Signing turns on per platform when its full set is present: macOS signs with `MAC_CSC_LINK` and notarizes when the three `APPLE_API_*` values are also there; Windows signs when every Azure value is there. Anything less builds unsigned rather than failing.
 
@@ -69,6 +73,7 @@ Update signatures and checksums are always verified: the config never sets `veri
 - **A published release is bad:** in the release, either delete it or edit it back to a draft. Installed apps only see published releases, so new checks stop offering it at once. Apps that already updated stay on it: electron-updater never downgrades on its own.
 - **Re-point the channel:** publish a higher patch (`v1.2.1`) built from the last good commit (revert on `main`, then tag). That's how everyone, including those already on the bad version, gets back to good code.
 - **Package managers:** the next stable release overwrites the cask and Scoop manifest. To pull a version sooner, revert the commit in the tap and bucket; for winget, comment on or close the open PR.
+- **AUR:** fix a broken PKGBUILD by pushing it by hand (below) with `pkgrel` raised to `2`. A bad app version needs the next patch release: pushing an older `pkgver` moves nobody back, because AUR helpers only offer newer versions.
 
 ## Testing updates locally
 
@@ -102,12 +107,23 @@ What was verified for WP 3.4 on an arm64 Mac with an unsigned build: the check a
 - **Homebrew:** create a public `homebrew-tap` repository with a `Casks/` folder, and set `HOMEBREW_TAP_REPO` and `HOMEBREW_TAP_TOKEN`. Users install with `brew install --cask <owner>/tap/<exe>`. Check a rendered cask with `brew style` and `brew audit --cask --strict` inside the tap.
 - **Scoop:** create a public bucket repository with a `bucket/` folder, and set `SCOOP_BUCKET_REPO` and `SCOOP_BUCKET_TOKEN`. Users run `scoop bucket add <name> https://github.com/<bucket repo>` then `scoop install <exe>`. The manifest's `checkver` and `autoupdate` also let Scoop's own tooling find new versions.
 - **winget:** the first submission goes through Microsoft's review like any other; `WINGET_TOKEN` lets the workflow open each version's PR. Validate a rendered manifest with `winget validate --manifest <dir>` on Windows.
+- **AUR:** create an AUR account, add the public half of a new SSH key to it, and set `AUR_SSH_PRIVATE_KEY`. Choose the package name only once the product name is final: the AUR's `<exe>` and `<exe>-bin` belong to an unrelated project today, which also installs `/usr/bin/<exe>`. Then set `AUR_PACKAGE` and make the first push by hand (below); the job takes over from the next stable release. The repository must be public, because makepkg downloads the `.deb` files from the release without a token. Users install with an AUR helper (`yay -S <package>`), or with `git clone https://aur.archlinux.org/<package>.git`, then `makepkg -si` in the clone. `packaging/aur/README.md` lists what still needs checking on Arch.
 
 To render the manifests by hand for a published release:
 
 ```bash
 gh release download v1.2.0 --pattern SHA256SUMS.txt --dir /tmp
 node packaging/render.mjs --version v1.2.0 --sums /tmp/SHA256SUMS.txt --out /tmp/manifests
+```
+
+To push the AUR package by hand, render it with the package name, then do what the `aur` job does. `srcinfo.sh` needs Docker: it checks the sources, writes `.SRCINFO` and runs `namcap` in a pinned Arch container.
+
+```bash
+node packaging/render.mjs --version v1.2.0 --sums /tmp/SHA256SUMS.txt --out /tmp/manifests --aur-package <package>
+git clone ssh://aur@aur.archlinux.org/<package>.git /tmp/aur
+cp /tmp/manifests/aur/PKGBUILD /tmp/manifests/aur/LICENSE /tmp/aur/
+packaging/aur/srcinfo.sh /tmp/aur
+cd /tmp/aur && git add PKGBUILD LICENSE .SRCINFO && git commit -m "Update to 1.2.0" && git push origin HEAD:master
 ```
 
 ## Building installers locally

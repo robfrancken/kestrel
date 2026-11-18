@@ -6,7 +6,7 @@ import { TableDefinitionSchema, type TableDefinition } from './structure';
 
 // Spec 02 §2.11: jobs and transfer.
 
-export type JobKind = 'export' | 'importCsv' | 'runSqlFile' | 'backup' | 'restore';
+export type JobKind = 'export' | 'importCsv' | 'runSqlFile' | 'backup' | 'restore' | 'snapshot'; // snapshot: 2.34.0
 
 export interface JobInfo {
   jobId: string;
@@ -103,7 +103,7 @@ export interface RestoreOptions {
   extraArgs: string[];
 }
 
-export const JobKindSchema = z.enum(['export', 'importCsv', 'runSqlFile', 'backup', 'restore']);
+export const JobKindSchema = z.enum(['export', 'importCsv', 'runSqlFile', 'backup', 'restore', 'snapshot']);
 export const JobUnitSchema = z.enum(['rows', 'bytes', 'statements']);
 
 export const JobInfoSchema = z.object({

@@ -8,11 +8,11 @@ SQL in {applet.database} has its own, finer controls: each connection's **safe m
 
 Everything you can act on has an environment, and every environment has a **tag**: **local**, **development**, **testing**, **staging** or **production**.
 
-- A [Project's environments](./projects.md#editing-environments) each have a tag. With a Project chosen in the title bar, its environment is what the ladder looks at.
+- A [Project's environments](./projects.md#editing-environments) each have a tag, shown as their **Environment**. With a Project chosen in the sidebar, its environment is what the ladder looks at.
 - A database connection has an environment, set in the connection form. See [Connections and SSH](../database/connections.md).
-- A [server](./servers.md) has an environment too, used when it's reached outside a Project.
+- A [server](./servers.md) has one too, its **Environment**, used when it's reached outside a Project.
 
-The tag decides how careful {brand} is there, and how it looks: each tag has its colour, and production is always red. On staging and production the whole title bar is tinted in that colour, with a solid line along the top of the window, and in {applet.database} the status bar shows the connection's environment. See [The window](./window.md#the-title-bar).
+The tag decides how careful {brand} is there, and how it looks: each tag has its colour, and production is always red. On staging and production a solid line in that colour runs along the top of the window, on production the whole title bar is red too, and in {applet.database} the status bar shows the connection's environment. See [The window](./window.md#the-title-bar).
 
 ## Kinds of action
 
@@ -22,9 +22,9 @@ The tag decides how careful {brand} is there, and how it looks: each tag has its
 | **Destructive** | Deleting a server, a database or a site; code that looks destructive, on a protected environment |
 | **Run code**    | Running a scratchpad at Read-only or as a Dry run, which don't keep database changes             |
 | **Deploy**      | A release, a rollback, running migrations                                                        |
-| **Provision**   | Creating, resizing or destroying servers; firewall and key changes                               |
+| **Provision**   | Provisioning a server; installing PHP or a service; firewall changes                             |
 
-A scratchpad run in {applet.code} is **Run code** at the **Read-only** and **Dry run** levels, and **Write** at the **Write** level or when it applies a dry run. On production, runs start at **Read-only**. [Run levels](../code/query-lens.md#run-levels) explains them. **Deploy** and **Provision** are for applets still to come; you can set their rungs already.
+A scratchpad run in {applet.code} is **Run code** at the **Read-only** and **Dry run** levels, and **Write** at the **Write** level or when it applies a dry run. On production, runs start at **Read-only**. [Run levels](../code/query-lens.md#run-levels) explains them. **Deploy** covers a deploy or a rollback in [{applet.deploy}](../deploy/index.md), whose plan is its preview (see [Approve and go live](../deploy/deploying.md#approve-and-go-live)). **Provision** covers changing a server in {applet.deploy}: [provisioning](../deploy/provisioning.md) it, installing PHP or a [service](../deploy/services.md), and [firewall](../deploy/firewall.md) changes. Each shows its change set first (see [Review changes](../deploy/servers.md#review-changes)).
 
 ## The rungs
 
@@ -68,10 +68,10 @@ An environment is **protected** when running code there asks first, that is when
 
 Change the ladder in **Settings → Protected environments**:
 
-<DocsScreenshot name="settings-protection" alt="Settings, Protected environments: a grid of rungs for each environment tag and kind of action, a Code runs start read-only switch per tag, what each rung means, Reset to defaults and the team floors of shop" caption="Settings: Protected environments" />
+<DocsScreenshot name="settings-protection" alt="Settings, Protected environments: a grid of rungs for each environment and kind of action, a Database read-only for code runs switch per environment, what each rung means, Reset to defaults and the team floors of shop" caption="Settings: Protected environments" light-only />
 
-- Choose a rung for each environment tag and kind of action. A rung looser than the default says **Looser than the default**.
-- **Code runs start read-only**, for each tag, starts {applet.code}'s runs there at the **Read-only** [run level](../code/query-lens.md#run-levels), where the database refuses writes. It's on for production.
+- Choose a rung for each environment and kind of action. A rung looser than the default says **Looser than the default**.
+- **Database read-only for code runs**, for each tag, starts {applet.code}'s runs there at the **Read-only** [run level](../code/query-lens.md#run-levels), where the database refuses writes, until you allow writes. It's on by default for production; turned off there, it says **Looser than the default**.
 - **Reset to defaults** puts the whole ladder back.
 - With a Project chosen, **Team floors for shop** lists the rungs its project file sets, and where each rung in force comes from: **default**, **yours**, **team** or **connection**. They're read-only here: change them in the project file.
 - **Safety settings** goes to the [safe mode settings](./settings.md#safety) for SQL.

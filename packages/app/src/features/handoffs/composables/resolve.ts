@@ -5,7 +5,8 @@ import type { CoreClient } from '#app/shell/types';
 // Link resolution (suite principles §5.2): a link names a Project and an environment, and the recipient resolves them
 // through its own configuration, from core data only. `project` matches Projects whose file name equals it, else those
 // whose local name does; several → the user picks; none → explained. A command with a link target (a database
-// connection) takes the environment's own link; several → the user picks; none → "Link one…". Nothing is guessed.
+// connection) takes the environment's own link; several → the user picks; none → "Link one…". Nothing is guessed. A
+// payload that names its own target (a branch site, 02 §5.bb) skips that step, and its receiver checks the environment.
 
 export type Resolution =
   | {
@@ -43,6 +44,12 @@ function matching(projects: Project[], name: string): Project[] {
   return byFile.length > 0 ? byFile : projects.filter((p) => p.name === name);
 }
 
+/** The payload names the target itself (the spec's payloadTarget, 02 §5.bb): the receiver checks it, so no step. */
+function namesTarget({ spec, payload }: DeepLink): boolean {
+  const key = spec.payloadTarget;
+  return key !== null && typeof payload === 'object' && payload !== null && Object.hasOwn(payload, key);
+}
+
 export async function resolveLink(
   core: CoreClient,
   link: DeepLink,
@@ -66,7 +73,7 @@ export async function resolveLink(
 
   const envelope: HandoffEnvelope = { projectId: project.id, environmentKey: environment.key, payload };
   const target = link.spec.target;
-  if (target === null) return { kind: 'ready', envelope, project, environment };
+  if (target === null || namesTarget(link)) return { kind: 'ready', envelope, project, environment };
   const { links } = await core.projects.resolve({ projectId: project.id, environmentKey: environment.key });
   const linked = links.filter(
     (l) =>

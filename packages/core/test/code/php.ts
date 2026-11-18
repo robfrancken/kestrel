@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import type { CodeRunEvent } from '@suite/contracts';
 
 import { buildScript, CODE_RUN_LIMITS, newMarker, type LoaderOptions } from '#core/applets/code/script';
+import { defaultRuntimeSearch, runnableCandidate } from '#core/runtimes/candidates';
+import { which } from '#core/util/which';
 import { createStreamParser } from '#core/applets/code/stream';
 
 // Test helper for the PHP loader (run-code design §7): pipes a built script to the local `php` and parses what it
@@ -16,17 +18,23 @@ import { createStreamParser } from '#core/applets/code/stream';
 let cachedPhp: string | null | undefined;
 
 /**
- * The local `php` these tests can run against, as its PHP_BINARY, or null when there isn't one. It must run a script
- * from a fresh temp folder, as the loader's runs do, and report a binary that exists on this machine. A containerised
- * wrapper such as lerd's `php` fails both, so the PHP suites skip under it instead of failing.
+ * The local `php` these tests can run against, as its PHP_BINARY, or null when there isn't one. These suites and the
+ * fixture setup run `php` and `composer` by name, so it is the `php` PATH resolves to, and null without running it
+ * when that is a wrapper (Lerd's starts a container when it runs; runnableCandidate). It must run a script from a fresh
+ * temp folder, as the loader's runs do, and report a binary that exists on this machine.
  */
 export function usablePhp(): string | null {
   if (cachedPhp !== undefined) return cachedPhp;
+  const search = defaultRuntimeSearch();
+  const onPath = which('php', search);
+  const runnable = onPath === null ? null : runnableCandidate(onPath, search);
+  if (runnable === null || runnable.wrapper !== null) return (cachedPhp = null);
+  const program = runnable.binary;
   const folder = mkdtempSync(join(tmpdir(), 'suite-php-probe-'));
   try {
     const file = join(folder, 'probe.php');
     writeFileSync(file, '<?php echo PHP_BINARY;');
-    const run = spawnSync('php', [file], { encoding: 'utf8', timeout: 10_000 });
+    const run = spawnSync(program, [file], { encoding: 'utf8', timeout: 10_000 });
     const binary = run.status === 0 ? run.stdout.trim() : '';
     cachedPhp = binary !== '' && existsSync(binary) ? binary : null;
   } catch {

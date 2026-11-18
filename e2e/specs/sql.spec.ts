@@ -320,7 +320,8 @@ test(
     await expect.poll(() => editor.text()).toMatch(/SELECT\s+id,\s+email\s+FROM\s+suite_customers\s+WHERE/);
     await expect.poll(() => editor.text()).toContain('\n');
 
-    await page.keyboard.press('ControlOrMeta+Alt+E');
+    // ⌥⌘E is the visual plan (WP 5.9); the text EXPLAIN is the palette's "Explain as text".
+    await shell.runCommand('Explain as text', 'query.explain');
     await expect(shell.resultTabs().first()).toContainText(/EXPLAIN/i);
     await expect(shell.resultGrid().viewport).toBeVisible();
   },
@@ -610,11 +611,12 @@ test(
 
     running = await launchWith(appDir, { welcome: false });
     try {
-      // restoreTabs is off: only the modified file tab came back, behind the welcome view, and a toast offers Open.
+      // restoreTabs is off: only the modified file tab came back, behind the welcome view, and a toast offers to open
+      // its connection, by name ("Open files": the connection is called files).
       const { shell } = pagesFor(running.page);
       await shell
         .toast(/Unsaved changes in SQL files of files/)
-        .getByRole('button', { name: 'Open', exact: true })
+        .getByRole('button', { name: 'Open files', exact: true })
         .click();
       await expect(shell.tabs()).toHaveCount(1);
       await expect(shell.tab(/^monthly\.sql/)).toBeVisible();

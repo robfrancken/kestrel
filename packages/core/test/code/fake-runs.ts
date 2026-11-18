@@ -1,6 +1,6 @@
 import { PassThrough } from 'node:stream';
 
-import type { CodeRunEvent, CodeStatusCode } from '@suite/contracts';
+import { CORE_EVENTS, type CodeRunEvent, type CodeStatusCode } from '@suite/contracts';
 import { expect, vi } from 'vitest';
 
 import { createCodeRuns, type CodeRunsDeps, type Runners } from '#core/applets/code/runs';
@@ -126,6 +126,13 @@ export function setup(
     sent
       .filter((e) => (e.payload as { runId: string }).runId === runId)
       .map((e) => (e.event === 'code.run.event' ? (e.payload as { event: CodeRunEvent }).event : e.payload));
+  /** The run's own events (code.run.event, read as its contract has them), without the other events about it. */
+  const runEventsOf = (runId: string): CodeRunEvent[] =>
+    sent.flatMap((e) => {
+      if (e.event !== 'code.run.event') return [];
+      const parsed = CORE_EVENTS['code.run.event'].payload.safeParse(e.payload);
+      return parsed.success && parsed.data.runId === runId ? [parsed.data.event] : [];
+    });
   const finished = async (runId: string) => {
     await vi.waitFor(() => expect(sent.some((e) => e.event === 'code.run.finished')).toBe(true), {
       timeout: 4000,
@@ -138,7 +145,7 @@ export function setup(
     await vi.waitFor(() => expect(processes.length).toBeGreaterThan(0));
     return processes.shift() as FakeProcess;
   };
-  return { store, sent, runs, start, approve, registerPreview, eventsOf, finished, nextProcess };
+  return { store, sent, runs, start, approve, registerPreview, eventsOf, runEventsOf, finished, nextProcess };
 }
 
 export const params = { code: 'User::count()', rollback: false };

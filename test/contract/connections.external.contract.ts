@@ -186,4 +186,38 @@ contract('connections.external', ({ test }) => {
     expect(saved.startupSql ?? null).toBeNull();
     expect(saved.preConnect ?? null).toBeNull();
   });
+  test('import stores neither a cloud tunnel nor cloud sign-in, whatever the draft carries (WP 4.1)', async ({
+    core,
+  }) => {
+    const { candidates } = await core.connections.external.read({
+      source: 'beekeeper',
+      includeSecrets: false,
+    });
+    const first = candidates.find((c) => c.supported);
+    if (!first) throw new Error('no supported candidate');
+    expect(first.draft.tunnel ?? null).toBeNull();
+    expect(first.draft.auth ?? null).toBeNull();
+    // A tunnel runs a program, so neither may come from an import (database 1.x E16).
+    const draft = {
+      ...first.draft,
+      ssh: null,
+      tunnel: {
+        kind: 'awsSsm' as const,
+        target: 'i-0123456789abcdef0',
+        accessKeyId: null,
+        remoteHost: 'db.internal',
+        remotePort: 5432,
+        profile: null,
+        region: null,
+      },
+      auth: { kind: 'awsRdsIam' as const, accessKeyId: null, profile: null, region: null },
+    };
+    const { imported } = await core.connections.external.import({
+      items: [{ key: first.key, draft }],
+      groupId: null,
+    });
+    const saved = await core.connections.get({ id: imported[0] ?? '' });
+    expect(saved.tunnel ?? null).toBeNull();
+    expect(saved.auth ?? null).toBeNull();
+  });
 });

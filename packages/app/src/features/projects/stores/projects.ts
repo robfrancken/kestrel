@@ -77,5 +77,15 @@ export const useProjectsStore = defineStore('projects', () => {
     workspace.setActiveProject({ projectId: ref.projectId, environmentKey });
   }
 
-  return { projects, resolved, revision, active, byId, refresh, resolve, select, selectEnvironment };
+  return {
+    projects,
+    resolved,
+    revision,
+    active,
+    byId,
+    refresh,
+    resolve,
+    select,
+    selectEnvironment,
+  };
 });

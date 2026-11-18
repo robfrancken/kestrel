@@ -3,7 +3,7 @@ import type { DriverDescriptor } from '@suite/driver-api';
 import type { EgressGate } from '@suite/egress';
 import type { ResolvedSshHop, SshEvent, SshSessionOptions, SshTunnel } from '@suite/ssh';
 
-import { EGRESS_REASONS, sshSockets, type EgressGrant } from '../egress';
+import { EGRESS_REASONS, sshSockets, type EgressGrant, type HostRule } from '../egress';
 import type { OriginPort } from '../services';
 import type { AppStore } from '../store/types';
 import { createHostKeyVerifier, type HostKeyVerifier } from './host-keys';
@@ -22,6 +22,8 @@ export interface TunnelRequest {
   getSecret(hop: number, kind: 'password' | 'passphrase'): Promise<string | null>;
   /** Registers the first hop's rule and makes its socket (suite principles §3.2). */
   grant: EgressGrant;
+  /** WP 5.19: rules the connection needs beside the first hop (Entra's host), in the same one `allow`. */
+  alsoAllow?: HostRule[];
 }
 
 /** An open tunnel, and why its host-key check last rejected a key (a reconnect can meet a changed key). */
@@ -73,17 +75,19 @@ export function sshChainBasics(
 
 /**
  * Registers the rule an SSH chain needs (its resolved first hop: ~/.ssh/config aliases and ProxyJump already
- * applied) and returns the openSocket that makes that hop's socket. Hosts reached through the hops aren't
- * connections from this machine, so they get no rule.
+ * applied), with `alsoAllow` in the same call (the grant's rules are replaced by each `allow`), and returns the
+ * openSocket that makes that hop's socket. Hosts reached through the hops aren't connections from this machine, so
+ * they get no rule.
  */
 export function firstHopSockets(
   egress: EgressGate,
   grant: EgressGrant,
   hops: ResolvedSshHop[],
   reason: string,
+  alsoAllow: HostRule[] = [],
 ): Pick<SshSessionOptions, 'openSocket'> {
   const first = hops[0];
-  if (first) grant.allow([{ host: first.host, port: first.port, protocol: 'ssh' }], reason);
+  if (first) grant.allow([{ host: first.host, port: first.port, protocol: 'ssh' }, ...alsoAllow], reason);
   return { openSocket: sshSockets(egress, grant.purpose(reason)) };
 }
 
@@ -122,7 +126,7 @@ export function createTunnelOpener(deps: {
           ...(signal ? { signal } : {}),
         }),
         hops,
-        ...firstHopSockets(egress, request.grant, hops, EGRESS_REASONS.ssh),
+        ...firstHopSockets(egress, request.grant, hops, EGRESS_REASONS.ssh, request.alsoAllow),
         target: {
           host: request.config.host ?? 'localhost',
           port: request.config.port ?? request.descriptor.info.defaultPort ?? 0,

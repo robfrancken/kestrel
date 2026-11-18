@@ -1,0 +1,129 @@
+{
+  "engine": "duckdb",
+  "analyzed": true,
+  "root": {
+    "id": "n1",
+    "type": "CTE",
+    "relation": null,
+    "detail": null,
+    "estimatedRows": 9,
+    "actualRows": 0,
+    "loops": null,
+    "startupCost": null,
+    "totalCost": null,
+    "actualTimeMs": 0.08287800000000001,
+    "buffers": null,
+    "spilled": null,
+    "fullScan": false,
+    "extra": {
+      "CTE Name": "t",
+      "Table Index": "0"
+    },
+    "children": [
+      {
+        "id": "n2",
+        "type": "STREAMING_LIMIT",
+        "relation": null,
+        "detail": null,
+        "estimatedRows": null,
+        "actualRows": 3,
+        "loops": null,
+        "startupCost": null,
+        "totalCost": null,
+        "actualTimeMs": 0.038834,
+        "buffers": null,
+        "spilled": null,
+        "fullScan": false,
+        "extra": {},
+        "children": [
+          {
+            "id": "n3",
+            "type": "SEQ_SCAN",
+            "relation": {
+              "connectionId": "",
+              "database": "memory",
+              "schema": "main",
+              "name": "suite_big",
+              "kind": "table"
+            },
+            "detail": null,
+            "estimatedRows": 100000,
+            "actualRows": 2048,
+            "loops": null,
+            "startupCost": null,
+            "totalCost": null,
+            "actualTimeMs": 0.037167,
+            "buffers": null,
+            "spilled": null,
+            "fullScan": true,
+            "extra": {
+              "Type": "Sequential Scan",
+              "Projections": "id, label"
+            },
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "n4",
+        "type": "CROSS_PRODUCT",
+        "relation": null,
+        "detail": null,
+        "estimatedRows": null,
+        "actualRows": 9,
+        "loops": null,
+        "startupCost": null,
+        "totalCost": null,
+        "actualTimeMs": 0.03546,
+        "buffers": null,
+        "spilled": null,
+        "fullScan": false,
+        "extra": {},
+        "children": [
+          {
+            "id": "n5",
+            "type": "CTE_SCAN",
+            "relation": null,
+            "detail": null,
+            "estimatedRows": 3,
+            "actualRows": 3,
+            "loops": null,
+            "startupCost": null,
+            "totalCost": null,
+            "actualTimeMs": 0.0019579999999999997,
+            "buffers": null,
+            "spilled": null,
+            "fullScan": false,
+            "extra": {
+              "CTE Index": "0"
+            },
+            "children": []
+          },
+          {
+            "id": "n6",
+            "type": "CTE_SCAN",
+            "relation": null,
+            "detail": null,
+            "estimatedRows": 3,
+            "actualRows": 3,
+            "loops": null,
+            "startupCost": null,
+            "totalCost": null,
+            "actualTimeMs": 0.005626,
+            "buffers": null,
+            "spilled": null,
+            "fullScan": false,
+            "extra": {
+              "CTE Index": "0"
+            },
+            "children": []
+          }
+        ]
+      }
+    ]
+  },
+  "planningMs": null,
+  "executionMs": 2.349917,
+  "highlights": [],
+  "truncated": false
+}

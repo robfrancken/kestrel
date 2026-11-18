@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./styles.css": "./src/styles.css",
     "./gallery": "./src/gallery/index.ts",
+    "./line-diff": "./src/lib/line-diff.ts",
     "./themes": "./src/themes/index.ts"
   },
   "imports": {

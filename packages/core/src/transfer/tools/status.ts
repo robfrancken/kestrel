@@ -4,6 +4,7 @@ import {
   type ConnectionConfig,
   type EngineId,
   type ToolStatus,
+  toolData,
 } from '@suite/contracts';
 
 import { ensureProgramApproved, type ProgramContext, type ProgramUse } from '#core/programs/approve';
@@ -158,5 +159,6 @@ export async function chooseTool(
   if (tooOld) throw suiteError('TOOL_FAILED', tooOld.note ?? `${tooOld.name} doesn't suit this server`);
   throw suiteError('TOOL_NOT_FOUND', `${names.join(' or ')} was not found`, {
     hint: `Install it, or set its path in ${TOOL_PATHS_SETTING}.`,
+    data: { ...toolData(names[0] ?? '') },
   });
 }

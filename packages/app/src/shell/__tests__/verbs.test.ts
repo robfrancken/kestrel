@@ -108,7 +108,6 @@ describe('palette verbs', () => {
     const ids = [...document.querySelectorAll('[data-testid^="shell.palette."]')].map((el) =>
       el.getAttribute('data-testid'),
     );
-    const firstCommand = ids.findIndex((id) => id?.startsWith('shell.palette.item.'));
     const verbIds = ids.filter((id) => id?.startsWith('shell.palette.verb.'));
     expect(verbIds).toEqual(
       expect.arrayContaining([
@@ -117,7 +116,18 @@ describe('palette verbs', () => {
       ]),
     );
     expect(verbIds).not.toContain('shell.palette.verb.code.tinkerHere');
-    expect(ids.indexOf('shell.palette.verb.database.connectHere')).toBeLessThan(
+    // A verb acts in this window's Project: no "Switches Project" badge (its entry once lacked `elsewhere`).
+    expect(byTestId('shell.palette.verb.database.connectHere')?.textContent).not.toContain(
+      'Switches Project',
+    );
+    // The v2 palette (UI-33) lists Go to first, then Actions: the Project's verbs lead Actions, before its commands.
+    const actions = byTestId('shell.palette.verb.database.connectHere')?.closest('[role="group"]');
+    expect(actions?.getAttribute('aria-label')).toBe('Actions');
+    const inActions = [...(actions?.querySelectorAll('[data-testid^="shell.palette."]') ?? [])].map((el) =>
+      el.getAttribute('data-testid'),
+    );
+    const firstCommand = inActions.findIndex((id) => id?.startsWith('shell.palette.item.'));
+    expect(inActions.indexOf('shell.palette.verb.database.connectHere')).toBeLessThan(
       firstCommand === -1 ? Infinity : firstCommand,
     );
   });

@@ -3,7 +3,7 @@ import { diagnosticCount, forEachDiagnostic } from '@codemirror/lint';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { effectScope, nextTick, shallowRef } from 'vue';
 
-import { CONNECTION_IDS, openConnection } from '#app/shell/__tests__/harness';
+import { CONNECTION_IDS, openConnection, whyNot } from '#app/shell/__tests__/harness';
 import { completionsFor } from '../composables/completions';
 import { LINT_DEBOUNCE_MS, useLint } from '../composables/lint';
 import { useRunsStore } from '../stores/runs';
@@ -88,7 +88,8 @@ describe('the PHP editor', () => {
   });
 
   it('runs with ⌘↵ and cancels with ⌘. in the code applet, also from inside the editor', async () => {
-    app = await mountCode();
+    // scratch is in no Project, so it shows under No project (UI-19).
+    app = await mountCode({ project: null });
     const sent = watchParams(app, 'code.run');
     await openScratchpad(app, 'scratch');
     const view = await editorView();
@@ -100,8 +101,12 @@ describe('the PHP editor', () => {
     const runs = useRunsStore();
     const tabId = useWorkbenchTabsStore().activeId ?? '';
     await until(() => runs.current(tabId) !== null);
+    await until(() => runs.running(tabId));
+    expect(whyNot(app, 'code.run')).toBe('code.whyNot.running');
     press('.', view.contentDOM);
     await until(() => runs.current(tabId)?.finished?.outcome === 'cancelled');
+    await until(() => !runs.running(tabId));
+    expect(whyNot(app, 'code.cancel')).toBe('code.whyNot.notRunning');
   });
 
   it('leaves ⌘↵ to the database applet there', async () => {

@@ -1,12 +1,12 @@
 # {applet.database}
 
-{applet.database} ({applet.database.descriptor}) is the {brand} applet for PostgreSQL, MySQL, MariaDB and SQLite. Connect through SSH tunnels, browse and edit tables in a fast grid, write and run SQL, change structure, move data in and out, and stay safe on production. Every feature is free.
+{applet.database} ({applet.database.descriptor}) is the {brand} applet for PostgreSQL, CockroachDB, MySQL, MariaDB, SQLite, libSQL / Turso, DuckDB and ClickHouse, with Amazon Redshift in preview. Connect through SSH tunnels, browse and edit tables in a fast grid, write and run SQL, change structure, move data in and out, and stay safe on production. Every feature is free.
 
 Open it from the bar on the left of the window, or with <kbd>⌥⌘1</kbd> / <kbd>Ctrl+Alt+1</kbd>. It opens on the start page, with your saved connections. [Getting started](../getting-started.md) walks you through your first connection.
 
 ## Connections
 
-- [The start page](./connections.md#the-start-page): your saved connections in groups, with search, an environment filter, the ones you opened last under **Jump back in**, and the connections of the Project you're working in.
+- [The start page](./connections.md#the-start-page): your saved connections, each Project's first, then the rest in your groups, with search.
 - [Your first connection](./connections.md#your-first-connection): pick an engine, or paste a connection URL to fill in the form.
 - [Organise your connections](./connections.md#organise-your-connections) in groups, by dragging, and from the keyboard.
 - [The connection form](./connections.md#the-connection-form): the engine, the address, the environment, the safe mode level and a colour.
@@ -31,7 +31,7 @@ Open it from the bar on the left of the window, or with <kbd>⌥⌘1</kbd> / <kb
 
 - [Open a table](./data-grid.md#open-a-table) and page through it, however big, with [row counts](./data-grid.md#pages-and-row-counts).
 - [Sort](./data-grid.md#sort), [filter](./data-grid.md#filter) with nested conditions, and [arrange the columns](./data-grid.md#columns).
-- [Edit data](./data-grid.md#edit-data): edits are staged, and you [review the exact SQL and commit](./data-grid.md#review-and-commit) in one transaction.
+- [Edit data](./data-grid.md#edit-data): edits are staged, and you [review the exact SQL and save](./data-grid.md#review-and-save) in one transaction.
 - [Edit several rows](./data-grid.md#edit-several-rows) at once, and [paste rows](./data-grid.md#paste-as-new-rows) from a spreadsheet as new rows.
 - [Foreign keys](./data-grid.md#foreign-keys): follow one to the row it points to, [pick a value](./data-grid.md#pick-a-value) from the referenced table, and see the [rows that reference a row](./data-grid.md#rows-that-reference-a-row).
 - [Row details](./data-grid.md#row-details): a row as a form, one field per column.
@@ -42,6 +42,11 @@ Open it from the bar on the left of the window, or with <kbd>⌥⌘1</kbd> / <kb
 - [Query tabs](./sql-editor.md#query-tabs), each with its own session, [database and schema, and transaction state](./sql-editor.md#database-schema-and-transactions).
 - [Writing SQL](./sql-editor.md#writing-sql) with highlighting and completion from your schema, and [Vim mode](./sql-editor.md#vim-mode) if you like.
 - [Run queries](./sql-editor.md#run-queries): the statement at the cursor or the whole tab, with [results](./sql-editor.md#results) that stream in, a tab for each statement, and [errors](./sql-editor.md#errors) marked where they are.
+- [Query parameters](./query-parameters.md): placeholders such as `:id`, with their values asked for and sent apart from the SQL.
+- [Query plans](./query-plans.md): how the database runs a statement, as a tree or a flame graph, with the likely problems marked.
+- [Charts](./charts.md) of a result: bar, line, area, scatter or pie.
+- [Snippets](./snippets.md): SQL you use often, inserted by a short prefix.
+- [Split panes](../guide/window.md#split-panes): up to four panes of tabs side by side.
 
 ## SQL files
 
@@ -56,6 +61,13 @@ Open it from the bar on the left of the window, or with <kbd>⌥⌘1</kbd> / <kb
 - [View a table's structure](./structure.md#view-a-table-s-structure): its columns, keys, indexes and more.
 - [Change a table](./structure.md#change-a-table) in place, then [review the DDL and apply it](./structure.md#review-and-apply).
 - [Create a table](./structure.md#create-a-table), and work with [other objects](./structure.md#other-objects): rename, truncate, drop, and edit the definition of views and routines.
+- [ER diagrams](./er-diagrams.md): a schema's tables and foreign keys, drawn for you, to export as an image or Mermaid.
+- [Schema diff](./schema-diff.md): compare two schemas, and get the SQL or a Laravel migration that makes one match the other.
+
+## The server
+
+- [Server activity](./server-activity.md): sessions, blocking queries, locks and the server's status, and stopping a query.
+- [Users and privileges](./users.md): accounts and roles, and what they may do, changed after you review the SQL.
 
 ## Import, export and backup
 
@@ -64,6 +76,12 @@ Open it from the bar on the left of the window, or with <kbd>⌥⌘1</kbd> / <kb
 - [Run a SQL file](./import-export-backup.md#run-a-sql-file) of any size.
 - [Back up and restore](./import-export-backup.md#back-up-and-restore) with each engine's own tools.
 - [Jobs](./import-export-backup.md#jobs): imports, exports, backups and restores run in the background.
+
+## Snapshots and masked clones
+
+- [Snapshots](./snapshots.md): what a snapshot keeps, where, for how long, and what a [restore](./snapshots.md#restore) replaces.
+- [The step diff](./snapshots.md#step-diff): what one step of a test changed in a branch site's database.
+- [Masked clones](./masked-clones.md): tables from another environment, with [personal data and secrets masked](./masked-clones.md#what-is-masked), and [what masking doesn't promise](./masked-clones.md#limits).
 
 ## Safe mode
 

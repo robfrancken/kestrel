@@ -152,7 +152,7 @@ test(
     await focusEditorAt(page, 'end');
     const started = Date.now();
     await page.keyboard.press('ControlOrMeta+Shift+Enter');
-    await expect(page.getByTestId('query.results.summary')).toContainText('Finished', { timeout: 60_000 });
+    await expect(page.getByTestId('query.results.summary')).toContainText(' rows in ', { timeout: 60_000 });
     const streamMs = Date.now() - started;
     const counts = new Set(await page.evaluate(() => (window as unknown as TestWindow).__liveCounts ?? []));
     await expect(page.locator('[data-testid$=".count"]').first()).toContainText('1,000,000 rows');
@@ -191,7 +191,9 @@ const setTheme = (page: Page, theme: 'light' | 'dark'): Promise<void> =>
   );
 
 const resultTabs = (page: Page) =>
-  page.locator('[data-testid^="query.results.tab."]:not([data-testid$=".messages"])');
+  page.locator(
+    '[data-testid^="query.results.tab."]:not([data-testid$=".messages"]):not([data-testid$=".plan"])',
+  );
 
 test('runs a statement, a selection and everything, with result and message tabs', async ({
   page,
@@ -262,6 +264,42 @@ test('rejects writes on a read-only connection with an explanation', async ({ pa
   await focusEditorAt(page, 'end');
   await page.keyboard.press('ControlOrMeta+Enter');
   await expect(page.getByTestId('query.runError')).toContainText('This connection is read-only');
+  expect(errors).toEqual([]);
+});
+
+// UI bug hunt, finding 1: the resizable panels clip each pane's outer card ring, which left only its corner arcs.
+test('the editor and results panes draw no ring their panels would clip', async ({ page }) => {
+  const errors: string[] = [];
+  await openTestApp(page, errors);
+  await openConnection(page, IDS.localSqlite);
+  await newQuery(page, 'SELECT 1;');
+  for (const pane of ['query.editor', 'query.results']) {
+    const shadow = await page.getByTestId(pane).evaluate((el) => getComputedStyle(el).boxShadow);
+    // Tailwind writes shadow-none as transparent layers.
+    expect(shadow.match(/rgba?\([^)]*\)/g)?.filter((colour) => !/,\s*0\)$/.test(colour)) ?? [], pane).toEqual(
+      [],
+    );
+  }
+  expect(errors).toEqual([]);
+});
+
+test('a new query tab takes the focus in its editor, from the sidebar button and from ⌘T', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  await openTestApp(page, errors);
+  await openConnection(page, IDS.localSqlite);
+  const editor = page.locator('[data-testid="query.editor"] .cm-content');
+  await page.getByTestId('explorer.newQuery').click();
+  await expect(editor).toBeFocused();
+  // A space no longer presses the button again and opens a second tab.
+  await page.keyboard.type(' select 1');
+  await expect(editor).toHaveText(' select 1');
+  await page.keyboard.press('ControlOrMeta+T');
+  await expect(editor).toBeFocused();
+  await page.keyboard.type('select 2');
+  await expect(editor).toHaveText('select 2');
+  await expect(page.getByRole('tab', { name: /^Query \d/ })).toHaveCount(2);
   expect(errors).toEqual([]);
 });
 
@@ -386,17 +424,22 @@ test('works from the keyboard alone, in light and dark', async ({ page }, testIn
   await expect(content).toContainText('SELECT');
   await page.keyboard.press('ControlOrMeta+Enter');
   await expect(resultTabs(page)).toHaveCount(1);
+  // ⌥⌘E shows the visual plan (WP 5.9) after the results.
   await page.keyboard.press('ControlOrMeta+Alt+e');
-  await expect(resultTabs(page).first()).toContainText('EXPLAIN');
+  const plan = page.getByTestId('query.results.tab.plan');
+  await expect(plan).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('query.plan.tree')).toBeVisible();
 
   // Into the results with Tab, across sub-tabs with the arrow keys.
-  const active = resultTabs(page).first();
-  await active.focus();
+  await plan.focus();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByTestId('query.results.tab.messages')).toBeFocused();
   await expect(page.getByTestId('query.messages')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('query-messages-dark.png') });
   await page.keyboard.press('ArrowLeft');
+  await expect(plan).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(resultTabs(page).first()).toBeFocused();
   await expect(page.getByTestId('grid.root')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('query-results-dark.png') });
   expect(errors).toEqual([]);

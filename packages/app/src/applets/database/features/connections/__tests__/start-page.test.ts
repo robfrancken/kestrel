@@ -1,14 +1,18 @@
 import type { ConnectionConfig } from '@suite/contracts';
+import { PROJECT_IDS } from '@suite/mock-core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { primaryButtons } from '#app/shared/components/__tests__/buttons';
 import type { FeatureDefinition } from '#app/shell/types';
+import { linkToWindowProject } from '../composables/project-link';
+import { openFormFromUrl } from '../composables/quick-connect';
 import { useConnectionsUiStore } from '../stores/ui';
 import {
   byTestId,
   click,
   CONNECTION_IDS,
   GROUP_IDS,
+  key,
   mountConnections,
   pickMenu,
   settle,
@@ -18,8 +22,9 @@ import {
   type TestApp,
 } from './helpers';
 
-// The redesigned start page (start-page brief, approved design 2026-10-18): header, search and environment filter,
-// "Jump back in", the grouped list with its columns, the side column, and the first run.
+// The start page as the list of databases (UI design pass, UI-4a, board NebList): the page header with one main action
+// and a ··· menu, search, the list grouped by project, the quiet notice about other apps' connections, and the first
+// run.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -64,195 +69,157 @@ const APPS = [
   { source: 'sequelAce', name: 'Sequel Ace', status: 'chooseFile', found: false, count: null },
 ];
 
-/** Marks connections as opened, newest first, ten minutes apart. */
-async function openedRecently(testApp: TestApp, ids: string[]): Promise<void> {
-  const now = Date.now();
-  ids.forEach((id, i) => {
-    const config = testApp.mock.state.connections.get(id) as ConnectionConfig;
-    config.lastUsedAt = new Date(now - (i + 1) * 600_000).toISOString();
-  });
+/** Marks a connection as opened `minutes` ago. */
+async function openedAgo(testApp: TestApp, id: string, minutes: number): Promise<void> {
+  const config = testApp.mock.state.connections.get(id) as ConnectionConfig;
+  config.lastUsedAt = new Date(Date.now() - minutes * 60_000).toISOString();
   await testApp.shell.connections.refresh(testApp.shell.core.client);
   await settle();
 }
 
+async function until(check: () => boolean, timeoutMs = 5000): Promise<void> {
+  const started = Date.now();
+  while (!check()) {
+    if (Date.now() - started > timeoutMs) throw new Error('timed out');
+    await settle(10);
+  }
+}
+
+const shop = `project:${PROJECT_IDS.shop}`;
+
 describe('header', () => {
-  it('names the applet and says how many connections and groups there are', async () => {
+  it('is titled Databases and says how many are saved, in words', async () => {
     app = await mountConnections();
-    expect(text('connections.welcome.summary')).toContain('4 connections in 2 groups');
+    expect(text('connections.welcome.title')).toBe('Databases');
+    expect(text('connections.welcome.summary')).toBe('4 saved connections.');
   });
 
-  it('keeps one primary action, New connection, with its shortcut', async () => {
+  it("says how many databases the window's Project has", async () => {
+    app = await mountConnections({ scenario: 'projects', settings: { 'labs.projects': true } });
+    app.shell.workspace.setActiveProject({ projectId: PROJECT_IDS.shop, environmentKey: 'local' });
+    await until(() => text('connections.welcome.summary').includes('shop'));
+    expect(text('connections.welcome.summary')).toBe('3 databases in shop.');
+  });
+
+  it('keeps one main action, Add a database, with its shortcut', async () => {
     app = await mountConnections();
     expect(primaryButtons(byTestId('connections.welcome')).map((b) => b.getAttribute('data-testid'))).toEqual(
       ['connections.welcome.new'],
     );
+    expect(text('connections.welcome.new')).toContain('Add a database');
     expect(
       byTestId('connections.welcome.new')?.querySelector('[data-testid="shared.shortcut.connections.new"]'),
     ).not.toBeNull();
+    await click('connections.welcome.new');
+    expect(useConnectionsUiStore().form).toMatchObject({ connectionId: null });
   });
 
-  it('labels the New group icon button for screen readers', async () => {
+  it('puts New group, importing and exporting in the ··· menu', async () => {
     app = await mountConnections();
-    expect(byTestId('connections.welcome.newGroup')?.getAttribute('aria-label')).toBe('New group');
-  });
-
-  it('offers Import from other apps in the Import menu only when that command exists', async () => {
-    app = await mountConnections();
-    await pickMenu('connections.welcome.import', 'connections.welcome.importFile');
-    expect(byTestId('connections.welcome.importExternal')).toBeNull();
+    expect(byTestId('connections.welcome.header.more')?.getAttribute('aria-label')).toBe(
+      'More ways to add databases',
+    );
+    await pickMenu('connections.welcome.header.more', 'connections.welcome.newGroup');
+    expect(await waitFor('shell.dialog.input')).not.toBeNull();
     await click('shell.dialog.cancel');
-    app.unmount();
+    key(await waitFor('connections.welcome.header.more'), 'Enter');
+    await settle();
+    expect(byTestId('connections.welcome.importFile')).not.toBeNull();
+    expect(byTestId('connections.welcome.export')).not.toBeNull();
+    expect(byTestId('connections.welcome.importExternal')).toBeNull();
+  });
 
+  it('offers bringing in connections from other apps only when that command exists', async () => {
     const ran: [string, unknown][] = [];
     app = await mountConnections({
       extra: [recorder(['connections.importExternal'], ran)],
       catalogs: [{ x: { command: 'X' } }],
     });
-    await pickMenu('connections.welcome.import', 'connections.welcome.importExternal');
+    await pickMenu('connections.welcome.header.more', 'connections.welcome.importExternal');
     expect(ran).toEqual([['connections.importExternal', undefined]]);
   });
 });
 
-describe('search and the environment filter', () => {
-  it('offers All and only the environments in use, with counts, as toggle buttons', async () => {
+describe('search', () => {
+  it('finds databases by name, host, database, file or environment, and the clear button empties it', async () => {
     app = await mountConnections();
-    const chips = [...document.querySelectorAll<HTMLElement>('[data-testid^="connections.welcome.env."]')];
-    expect(chips.map((c) => c.dataset.testid)).toEqual([
-      'connections.welcome.env.all',
-      'connections.welcome.env.production',
-      'connections.welcome.env.staging',
-      'connections.welcome.env.development',
-      'connections.welcome.env.local',
-    ]);
-    expect(text('connections.welcome.env.all')).toBe('All 4');
-    expect(text('connections.welcome.env.production')).toBe('Production 1');
-    expect(chips.map((c) => c.getAttribute('aria-pressed'))).toEqual([
-      'true',
-      'false',
-      'false',
-      'false',
-      'false',
-    ]);
-    expect(byTestId('connections.welcome.envFilter')?.getAttribute('role')).toBe('group');
-  });
-
-  it('filters by environment, hides the recents and titles the list Results, N of M', async () => {
-    app = await mountConnections();
-    expect(text('connections.list.title')).toBe('All connections');
-    expect(text('connections.list.count')).toBe('4');
-    expect(byTestId('connections.recent')).not.toBeNull();
-
-    await click('connections.welcome.env.production');
+    expect(byTestId('connections.welcome.search')?.getAttribute('placeholder')).toBe('Find a database');
+    await type(await waitFor('connections.welcome.search'), 'production');
     expect(visibleRows()).toEqual([GROUP_IDS.shop, prodEu]);
-    expect(byTestId('connections.welcome.env.production')?.getAttribute('aria-pressed')).toBe('true');
-    expect(text('connections.list.title')).toBe('Results');
-    expect(text('connections.list.count')).toBe('1 of 4');
-    expect(byTestId('connections.recent')).toBeNull();
-
-    await click('connections.welcome.env.all');
-    expect(visibleRows()).toContain(devMaria);
-    expect(byTestId('connections.recent')).not.toBeNull();
-  });
-
-  it('searching hides the recents too, and the clear button empties the search', async () => {
-    app = await mountConnections();
-    await type(await waitFor('connections.welcome.search'), 'staging-db');
-    expect(byTestId('connections.recent')).toBeNull();
-    expect(text('connections.list.count')).toBe('1 of 4');
     await click('connections.welcome.search.clear');
     expect((byTestId('connections.welcome.search') as HTMLInputElement).value).toBe('');
     expect(visibleRows()).toContain(localSqlite);
   });
+
+  it('says when nothing matches, with a way to clear the search', async () => {
+    app = await mountConnections();
+    await type(await waitFor('connections.welcome.search'), 'nothing like this');
+    expect(byTestId('connections.tree.noMatches')).not.toBeNull();
+    await click('connections.tree.noMatches.clear');
+    expect(visibleRows()).toContain(localSqlite);
+  });
 });
 
-describe('Jump back in', () => {
-  it('shows the four most recently opened connections, newest first, with what they are', async () => {
-    app = await mountConnections();
-    await openedRecently(app, [stagingShop, devMaria, localSqlite, prodEu]);
-    const cards = [...document.querySelectorAll<HTMLElement>('[data-testid^="connections.recent.card."]')];
-    expect(cards.map((c) => c.dataset.testid?.slice('connections.recent.card.'.length))).toEqual([
-      stagingShop,
-      devMaria,
-      localSqlite,
-      prodEu,
-    ]);
-    const card = text(`connections.recent.card.${stagingShop}`);
-    expect(card).toContain('MY');
-    expect(card).toContain('staging-shop');
-    expect(card).toContain('shop_app@staging-db.example.com:3306');
-    expect(card).toContain('Staging');
-    expect(card).toContain('Confirm writes');
-    expect(card).toMatch(/Opened \d+ minutes ago/);
+// UI design pass principle 9 (UI-19): a Project is a workspace. With one open, the page lists its databases, flat;
+// under No project, the databases in no Project, in their groups; with the Projects lab off, every one.
+describe('scoped to the Project', () => {
+  it("lists only the window's Project's databases, flat", async () => {
+    app = await mountConnections({ scenario: 'projects', settings: { 'labs.projects': true } });
+    app.shell.workspace.setActiveProject({ projectId: PROJECT_IDS.shop, environmentKey: 'local' });
+    await until(() => visibleRows().length === 3);
+    expect([...visibleRows()].sort()).toEqual([localSqlite, prodEu, stagingShop].sort());
+    expect(byTestId('connections.tree.row.unlinked')).toBeNull();
+    expect(byTestId(`connections.tree.row.${shop}`)).toBeNull();
   });
 
-  it('says "just now" and "yesterday" as part of the sentence', async () => {
-    app = await mountConnections();
-    const now = Date.now();
-    const config = (id: string) => app?.mock.state.connections.get(id) as ConnectionConfig;
-    config(stagingShop).lastUsedAt = new Date(now).toISOString();
-    config(devMaria).lastUsedAt = new Date(now - 30 * 3_600_000).toISOString();
-    await app.shell.connections.refresh(app.shell.core.client);
-    await settle();
-    expect(text(`connections.recent.card.${stagingShop}`)).toContain('Opened just now');
-    expect(text(`connections.recent.card.${devMaria}`)).toContain('Opened yesterday');
+  it('lists only the databases in no Project under No project, leaving out groups the Projects emptied', async () => {
+    app = await mountConnections({ scenario: 'projects', settings: { 'labs.projects': true } });
+    await until(() => visibleRows().length === 2);
+    expect(visibleRows()).toEqual([GROUP_IDS.local, devMaria]);
   });
 
-  it('never shows more than four', async () => {
-    app = await mountConnections();
-    const core = app.shell.core.client;
-    const extra = await core.connections.duplicate({ id: prodEu });
-    await openedRecently(app, [stagingShop, devMaria, localSqlite, prodEu, extra.id]);
-    expect(document.querySelectorAll('[data-testid^="connections.recent.card."]')).toHaveLength(4);
+  it('lists every database in its group with the Projects lab off', async () => {
+    app = await mountConnections({ scenario: 'projects', settings: { 'labs.projects': false } });
+    await settle(50);
+    expect(visibleRows()[0]).toBe(GROUP_IDS.shop);
+    expect(visibleRows()).toContain(devMaria);
   });
 
-  it('outlines a production card', async () => {
-    app = await mountConnections();
-    expect(byTestId(`connections.recent.card.${prodEu}`)?.dataset.production).toBe('true');
-  });
-
-  it('opens the connection from its name', async () => {
-    app = await mountConnections();
-    await click(`connections.recent.${prodEu}`);
-    // prod-eu asks about its first hop's host key before it opens.
-    await waitFor('connections.prompt.hostKey');
-    expect(useConnectionsUiStore().opening?.connectionId).toBe(prodEu);
-  });
-
-  it('opens a new query or browses tables on the connection, through their commands', async () => {
-    const ran: [string, unknown][] = [];
-    app = await mountConnections({
-      extra: [recorder(['query.newTab', 'openAnything.show'], ran)],
-      catalogs: [{ x: { command: 'X' } }],
+  it('follows links changed in another window', async () => {
+    app = await mountConnections({ scenario: 'projects', settings: { 'labs.projects': true } });
+    await until(() => visibleRows().includes(devMaria));
+    await app.mock.createClient({ windowId: 'w-other' }).projects.link({
+      projectId: PROJECT_IDS.shop,
+      environmentKey: 'local',
+      applet: 'database',
+      kind: 'connection',
+      targetId: devMaria,
     });
-    await openedRecently(app, [localSqlite]);
-    await click(`connections.recent.${localSqlite}.newQuery`);
-    await settle(50);
-    expect(app.shell.workspace.activeConnectionId).toBe(localSqlite);
-    expect(ran).toEqual([['query.newTab', { connectionId: localSqlite }]]);
-
-    app.shell.workspace.setActiveConnection(null);
-    await settle();
-    await click(`connections.recent.${localSqlite}.browse`);
-    await settle(50);
-    expect(ran.at(-1)).toEqual(['openAnything.show', { query: '' }]);
+    // Every database is in the Project now: nothing is left under No project.
+    await until(() => visibleRows().length === 0);
   });
 
-  it('shows an action only when its command exists', async () => {
-    app = await mountConnections();
-    expect(byTestId(`connections.recent.${prodEu}.newQuery`)).toBeNull();
-    expect(byTestId(`connections.recent.${prodEu}.browse`)).toBeNull();
+  it('links a database created while a Project is open to it, in the environment with its tag', async () => {
+    app = await mountConnections({ scenario: 'projects', settings: { 'labs.projects': true } });
+    app.shell.workspace.setActiveProject({ projectId: PROJECT_IDS.shop, environmentKey: 'local' });
+    await until(() => visibleRows().length === 3);
+    const config = await app.shell.core.client.connections.get({ id: devMaria });
+    const { id, ...rest } = config;
+    const created = await app.shell.core.client.connections.save({
+      draft: { ...rest, name: 'shop-prod-copy', environment: 'production' },
+    });
+    expect(created.id).not.toBe(id);
+    await linkToWindowProject(app.shell.core.client, created);
+    const production = await app.shell.core.client.projects.resolve({
+      projectId: PROJECT_IDS.shop,
+      environmentKey: 'production',
+    });
+    expect(production.links.map((link) => link.targetId)).toContain(created.id);
   });
 });
 
-describe('All connections', () => {
-  it('has column headers', async () => {
-    app = await mountConnections();
-    const columns = [...(byTestId('connections.tree.columns')?.children ?? [])].map((c) => c.textContent);
-    expect(columns).toEqual(['Name', 'Where', 'Safety', 'Last used', '']);
-    expect(byTestId('connections.tree.columns')?.getAttribute('aria-hidden')).toBe('true');
-  });
-
-  it('shows the engine, where, SSH and TLS, the effective safety level and last used on a row', async () => {
+describe('a row', () => {
+  it('shows the engine, the environment as a badge, and SSH, where and read-only as chips (board NebList)', async () => {
     app = await mountConnections({
       settings: {
         'safety.defaultLevels': {
@@ -264,43 +231,45 @@ describe('All connections', () => {
         },
       },
     });
-    const cell = (id: string, part: string): string =>
+    await until(() => text(`connections.tree.about.${prodEu}`) === 'PostgreSQL');
+    const chips = (id: string): string[] =>
+      [...(byTestId(`connections.tree.chips.${id}`)?.querySelectorAll('[data-slot="chip"]') ?? [])].map(
+        (chip) => chip.textContent?.trim() ?? '',
+      );
+    expect(chips(prodEu)).toEqual(['through bastion-eu', 'SSH', 'read-only']);
+    expect(text(`connections.tree.about.${devMaria}`)).toBe('MariaDB');
+    expect(chips(devMaria)).toEqual(['root@localhost:3306']);
+    expect(chips(localSqlite)).toEqual(['~/Projects/shop/local.sqlite']);
+    const row = byTestId(`connections.tree.row.${prodEu}`);
+    expect(
+      row?.querySelector('[data-testid="shared.environmentBadge.production"]')?.textContent?.trim(),
+    ).toBe('Production');
+    // The card is its words: no icon tile (UI design pass "Icon tiles").
+    expect(row?.querySelector('[data-slot="icon-tile"]')).toBeNull();
+    expect(row?.querySelector('[data-testid="connections.tree.target"]')?.textContent).toBe(
+      'shop_ro@db-eu-private.internal:5432 via bastion-eu',
+    );
+    // A long name truncates, so hovering it shows the name, not the address (the hunt of 2026-11-18, finding 1).
+    expect(byTestId(`connections.tree.name.${prodEu}`)?.getAttribute('title')).toBe('prod-eu');
+  });
+
+  it('says when it was last opened', async () => {
+    app = await mountConnections();
+    await openedAgo(app, devMaria, 0);
+    const lastUsed = (id: string): string =>
       byTestId(`connections.tree.row.${id}`)
-        ?.querySelector(`[data-testid="connections.tree.${part}"]`)
+        ?.querySelector('[data-testid="connections.tree.lastUsed"]')
         ?.textContent?.trim() ?? '';
-    const has = (id: string, part: string): boolean =>
-      byTestId(`connections.tree.row.${id}`)?.querySelector(`[data-testid="connections.tree.${part}"]`) !==
-      null;
-    expect(cell(prodEu, 'engine')).toBe('PG');
-    expect(cell(prodEu, 'target')).toBe('shop_ro@db-eu-private.internal:5432 via bastion-eu');
-    expect(has(prodEu, 'ssh')).toBe(true);
-    expect(has(prodEu, 'tls')).toBe(true);
-    expect(cell(prodEu, 'safety')).toBe('Read-only');
-    expect(cell(devMaria, 'safety')).toBe('Off');
-    expect(has(devMaria, 'ssh')).toBe(false);
-    expect(has(devMaria, 'tls')).toBe(false);
-    expect(cell(localSqlite, 'target')).toBe('~/Projects/shop/local.sqlite');
-    expect(cell(localSqlite, 'lastUsed')).toBe('Never');
+    expect(lastUsed(devMaria)).toBe('Opened just now');
+    expect(lastUsed(localSqlite)).toBe('Never opened');
   });
 
-  it("names a row's TLS: required, or verified", async () => {
+  it("dots the environment badge in its environment's colour, or the connection's own", async () => {
     app = await mountConnections();
-    const tls = (id: string): string | null | undefined =>
-      byTestId(`connections.tree.row.${id}`)
-        ?.querySelector('[data-testid="connections.tree.tls"]')
-        ?.getAttribute('aria-label');
-    expect(tls(prodEu)).toBe('Requires TLS');
-    expect(tls(stagingShop)).toBe('TLS, certificate verified');
-  });
-
-  it('gives each group header its count and environments, and a New connection button for that group', async () => {
-    app = await mountConnections();
-    const group = byTestId(`connections.tree.row.${GROUP_IDS.shop}`);
-    expect(group?.querySelector('[data-testid="connections.tree.count"]')?.textContent).toBe('2');
-    const description = document.getElementById(group?.getAttribute('aria-describedby') ?? '');
-    expect(description?.textContent).toBe('2 connections: Production, Staging');
-    await click(`connections.tree.add.${GROUP_IDS.shop}`);
-    expect(useConnectionsUiStore().form).toMatchObject({ connectionId: null, groupId: GROUP_IDS.shop });
+    const dot = byTestId(`connections.tree.row.${prodEu}`)?.querySelector<HTMLElement>(
+      '[data-testid="shared.environmentBadge.dot"]',
+    );
+    expect(dot?.getAttribute('style')).toContain('var(--env-production)');
   });
 
   it('opens a connection with a click on its name', async () => {
@@ -308,6 +277,15 @@ describe('All connections', () => {
     await click(`connections.tree.name.${localSqlite}`);
     await settle(50);
     expect(app.shell.workspace.activeConnectionId).toBe(localSqlite);
+  });
+
+  it('gives each group header its count and environments, and a way to add a database to it', async () => {
+    app = await mountConnections();
+    const group = byTestId(`connections.tree.row.${GROUP_IDS.shop}`);
+    const description = document.getElementById(group?.getAttribute('aria-describedby') ?? '');
+    expect(description?.textContent).toBe('2 connections: Production, Staging');
+    await click(`connections.tree.add.${GROUP_IDS.shop}`);
+    expect(useConnectionsUiStore().form).toMatchObject({ connectionId: null, groupId: GROUP_IDS.shop });
   });
 
   it('lists connections outside any group under "Not in a group", which takes drops', async () => {
@@ -333,8 +311,31 @@ describe('All connections', () => {
   });
 });
 
-describe('the side column', () => {
-  it('lists the apps the import feature found, each with Import, and names the ones it did not', async () => {
+describe("other apps' connections", () => {
+  it('shows a quiet notice naming the apps with connections, and Bring them in opens the import', async () => {
+    const ran: [string, unknown][] = [];
+    const found = APPS.map((a) =>
+      a.source === 'dbeaver' ? { ...a, status: 'found', found: true, count: 2 } : a,
+    );
+    app = await mountConnections({
+      extra: [
+        recorder(['importConnections.detect', 'connections.importExternal'], ran, {
+          'importConnections.detect': found,
+        }),
+      ],
+      catalogs: [{ x: { command: 'X' } }],
+    });
+    const notice = await waitFor('connections.importNotice');
+    expect(notice.textContent?.replace(/\s+/g, ' ')).toContain(
+      '8 connections found in TablePlus and DBeaver',
+    );
+    await click('connections.importNotice.action');
+    expect(ran.at(-1)).toEqual(['connections.importExternal', undefined]);
+    // Once asked, it stays quiet until another app turns up.
+    expect(byTestId('connections.importNotice')).toBeNull();
+  });
+
+  it('opens the import at the app when only one has connections', async () => {
     const ran: [string, unknown][] = [];
     app = await mountConnections({
       extra: [
@@ -344,95 +345,69 @@ describe('the side column', () => {
       ],
       catalogs: [{ x: { command: 'X' } }],
     });
-    await waitFor('connections.import.app.tableplus');
-    expect(text('connections.import.app.tableplus')).toContain('TablePlus');
-    expect(text('connections.import.app.tableplus')).toContain('6 connections');
-    expect(text('connections.import.notFound')).toContain('DBeaver');
-    expect(byTestId('connections.import.app.dbeaver')).toBeNull();
-    await click('connections.import.app.tableplus.import');
+    expect((await waitFor('connections.importNotice')).textContent?.replace(/\s+/g, ' ')).toContain(
+      '6 connections found in TablePlus',
+    );
+    await click('connections.importNotice.action');
     expect(ran.at(-1)).toEqual(['connections.importExternal', { source: 'tableplus' }]);
   });
 
-  it('says why an app it found is unavailable, and still offers Import to try again', async () => {
-    const ran: [string, unknown][] = [];
+  it('shows nothing when no app has connections, or without the import feature', async () => {
     app = await mountConnections({
       extra: [
-        recorder(['importConnections.detect', 'connections.importExternal'], ran, {
-          'importConnections.detect': APPS,
+        recorder(['importConnections.detect'], [], {
+          'importConnections.detect': APPS.filter((a) => a.status !== 'found'),
         }),
       ],
       catalogs: [{ x: { command: 'X' } }],
     });
-    await waitFor('connections.import.app.beekeeper.reason');
-    expect(text('connections.import.app.beekeeper.reason')).toBe("app.db didn't answer within 5 seconds");
-    await click('connections.import.app.beekeeper.import');
-    expect(ran.at(-1)).toEqual(['connections.importExternal', { source: 'beekeeper' }]);
-  });
-
-  it('offers Import from an app whose file the user chooses, which opens the wizard at it', async () => {
-    const ran: [string, unknown][] = [];
-    app = await mountConnections({
-      extra: [
-        recorder(['importConnections.detect', 'connections.importExternal'], ran, {
-          'importConnections.detect': APPS,
-        }),
-      ],
-      catalogs: [{ x: { command: 'X' } }],
-    });
-    await waitFor('connections.import.app.sequelAce.chooseFile');
-    expect(text('connections.import.app.sequelAce.chooseFile')).toBe('Import from Sequel Ace…');
-    expect(byTestId('connections.import.app.sequelAce.import')).toBeNull();
-    expect(text('connections.import.notFound')).not.toContain('Sequel Ace');
-    await click('connections.import.app.sequelAce.chooseFile');
-    expect(ran.at(-1)).toEqual(['connections.importExternal', { source: 'sequelAce' }]);
-  });
-
-  it('still offers Import a file without the import feature', async () => {
+    await settle(50);
+    expect(byTestId('connections.importNotice')).toBeNull();
+    app.unmount();
     app = await mountConnections();
-    expect(document.querySelectorAll('[data-testid^="connections.import.app."]')).toHaveLength(0);
-    await click('connections.import.file');
-    expect(await waitFor('shell.dialog.input')).not.toBeNull();
-  });
-
-  it('builds the Keyboard card from the commands that exist and their real keys', async () => {
-    app = await mountConnections();
-    const rows = [...document.querySelectorAll<HTMLElement>('[data-testid^="connections.keys."]')];
-    expect(rows.map((r) => r.dataset.testid)).toEqual([
-      'connections.keys.connections.new',
-      'connections.keys.app.commandPalette',
-    ]);
-    expect(rows[0]?.querySelector('[data-testid="shared.shortcut.connections.new"]')?.textContent).toMatch(
-      /N/,
-    );
+    await settle(50);
+    expect(byTestId('connections.importNotice')).toBeNull();
   });
 });
 
 describe('the first run', () => {
-  it('invites the first connection with one tile per installed driver', async () => {
+  // UI-12 item 3, board PatEmpty v2: the applet's tile and name, "No databases yet", and one main action.
+  it('says No databases yet with one main action, Add a database, which opens a blank form', async () => {
     app = await mountConnections({ scenario: 'empty' });
-    expect(text('connections.firstRun.title')).toBe('Connect your first database');
-    await waitFor('connections.firstRun.engine.sqlite');
-    const tiles = [
-      ...document.querySelectorAll<HTMLElement>('[data-testid^="connections.firstRun.engine."]'),
-    ];
-    const drivers = await app.shell.core.client.drivers.list();
-    expect(tiles.map((t) => t.dataset.testid?.slice('connections.firstRun.engine.'.length))).toEqual(
-      drivers.map((d) => d.engine),
+    const empty = await waitFor('connections.firstRun');
+    expect(empty.querySelector('h3')?.textContent?.trim()).toBe('No databases yet');
+    // One accent for the whole app (principle 8): the applet's tile is the grey one.
+    expect(empty.querySelector('[data-slot="icon-tile"]')?.getAttribute('data-tone')).toBe('neutral');
+    expect(primaryButtons(byTestId('connections.welcome')).map((b) => b.getAttribute('data-testid'))).toEqual(
+      ['connections.firstRun.add'],
     );
-    expect(text('connections.firstRun.engine.postgres')).toContain('Host, port and database');
-    expect(text('connections.firstRun.engine.sqlite')).toContain('A file on this computer');
-    await click('connections.firstRun.engine.mysql');
-    expect(useConnectionsUiStore().form).toMatchObject({ connectionId: null, initial: { engine: 'mysql' } });
+    await click('connections.firstRun.add');
+    expect(useConnectionsUiStore().form).toMatchObject({ connectionId: null });
   });
 
-  it('opens the form filled in from a pasted URL, and never stores its password unless asked', async () => {
+  it('counts the connections other apps have, and brings them in', async () => {
+    const ran: [string, unknown][] = [];
+    app = await mountConnections({
+      scenario: 'empty',
+      extra: [
+        recorder(['importConnections.detect', 'connections.importExternal'], ran, {
+          'importConnections.detect': APPS,
+        }),
+      ],
+      catalogs: [{ x: { command: 'X' } }],
+    });
+    const found = await waitFor('connections.firstRun.found');
+    expect(found.getAttribute('data-tone')).toBe('info');
+    await click('connections.firstRun.import');
+    expect(ran.map(([id]) => id)).toContain('connections.importExternal');
+  });
+
+  it('opens the form filled in from a URL, and never stores its password unless asked', async () => {
     app = await mountConnections({ scenario: 'empty' });
     const ui = useConnectionsUiStore();
-    await type(await waitFor('connections.firstRun.url'), 'postgres://bob:s3cret@db.example.com:5433/shop');
-    await click('connections.firstRun.continue');
+    await openFormFromUrl(app.shell.featureContext, 'postgres://bob:s3cret@db.example.com:5433/shop');
     expect(ui.form).toMatchObject({
       connectionId: null,
-      quickConnect: true,
       initial: {
         engine: 'postgres',
         host: 'db.example.com',
@@ -445,44 +420,9 @@ describe('the first run', () => {
     expect(JSON.stringify(ui.form)).not.toContain('s3cret');
   });
 
-  it("says why a URL can't be read, and opens nothing", async () => {
+  it("refuses a URL it can't read, and opens nothing", async () => {
     app = await mountConnections({ scenario: 'empty' });
-    await type(await waitFor('connections.firstRun.url'), 'gopher://nope');
-    await click('connections.firstRun.continue');
-    expect(text('connections.firstRun.urlError')).not.toBe('');
+    await expect(openFormFromUrl(app.shell.featureContext, 'gopher://nope')).rejects.toBeTruthy();
     expect(useConnectionsUiStore().form).toBeNull();
-  });
-
-  it('lists every app the import feature checked, and the two shortcuts', async () => {
-    app = await mountConnections({
-      scenario: 'empty',
-      extra: [recorder(['importConnections.detect'], [], { 'importConnections.detect': APPS })],
-      catalogs: [{ x: { command: 'X' } }],
-    });
-    await waitFor('connections.import.app.dbeaver');
-    expect(text('connections.import.app.dbeaver')).toContain('Not found');
-    expect(byTestId('connections.import.app.dbeaver.import')).toBeNull();
-    expect(text('connections.import.app.beekeeper.reason')).toBe("app.db didn't answer within 5 seconds");
-    expect(text('connections.import.app.sequelAce.chooseFile')).toBe('Import from Sequel Ace…');
-    expect(byTestId('connections.import.file')).not.toBeNull();
-    const keys = byTestId('connections.firstRun.keys');
-    expect(keys?.querySelector('[data-testid="shared.shortcut.connections.new"]')).not.toBeNull();
-    expect(keys?.querySelector('[data-testid="shared.shortcut.app.commandPalette"]')).not.toBeNull();
-  });
-
-  it('keeps New connection, as the first shortcut, opening a blank form', async () => {
-    app = await mountConnections({ scenario: 'empty' });
-    const button = await waitFor('connections.welcome.new');
-    expect(byTestId('connections.firstRun.keys')?.contains(button)).toBe(true);
-    await click('connections.welcome.new');
-    expect(useConnectionsUiStore().form).toMatchObject({ connectionId: null });
-  });
-
-  it('has one primary action: Continue', async () => {
-    app = await mountConnections({ scenario: 'empty' });
-    await waitFor('connections.firstRun.continue');
-    expect(primaryButtons(byTestId('connections.welcome')).map((b) => b.getAttribute('data-testid'))).toEqual(
-      ['connections.firstRun.continue'],
-    );
   });
 });

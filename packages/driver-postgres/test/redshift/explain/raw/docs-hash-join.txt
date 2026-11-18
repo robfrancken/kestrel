@@ -1,0 +1,5 @@
+XN Hash Join DS_DIST_OUTER  (cost=2.52..58653620.93 rows=8712 width=43)
+  Hash Cond: ("outer".venueid = "inner".venueid)
+  ->  XN Seq Scan on event  (cost=0.00..87.98 rows=8798 width=23)
+  ->  XN Hash  (cost=2.02..2.02 rows=202 width=22)
+        ->  XN Seq Scan on venue  (cost=0.00..2.02 rows=202 width=22)

@@ -51,14 +51,13 @@ const withLabs = async (storage = memoryStorage()): Promise<TestApp> => {
 const databaseOnly = (): Promise<TestApp> => mountTestApp({ applets: [databaseApplet] });
 
 describe('with only the database applet', () => {
-  // The rail is always shown, so the mark is (design-language design §7 item 11, maintainer 2026-10-15).
-  it('shows the rail with its one applet active off Home, and runs everything as the database applet', async () => {
+  // The sidebar is always shown (maintainer 2026-10-15; UI design pass §1.1).
+  it('shows the sidebar with its one applet current off Home, and runs everything as the database applet', async () => {
     app = await databaseOnly();
     app.shell.workspace.home = false;
     await settle();
     expect(app.shell.registry.applets.map((a) => a.id)).toEqual(['database']);
     expect(byTestId('shell.switcher')).not.toBeNull();
-    expect(byTestId('shell.rail.mark')).not.toBeNull();
     expect(byTestId('shell.switcher.database')?.getAttribute('aria-current')).toBe('page');
     expect(byTestId('shell.applet.database')).not.toBeNull();
     expect(app.shell.context.get('applet.id')).toBe('database');
@@ -91,30 +90,24 @@ describe('with a second applet', () => {
     expect(byTestId('shell.switcher.labs')?.getAttribute('aria-current')).toBe('page');
   });
 
-  // Design language D3, Review Focus 4: the active tile is unmistakable; the others are flat.
-  it('marks the active tile with the accent fill, its ring and the selection bar', async () => {
+  // UI design pass §1.1: the current line has a soft grey fill; the others are flat, with no colour.
+  it('marks the current applet with the soft grey fill', async () => {
     app = await withLabs();
     const active = byTestId('shell.switcher.database');
-    expect(active?.className).toContain('bg-accent-soft');
-    expect(active?.className).toContain('shadow-[inset_0_0_0_1px_var(--accent-ring)]');
-    expect(active?.querySelector('[data-testid="shell.rail.marker"]')).not.toBeNull();
+    expect(active?.classList.contains('bg-surface-3')).toBe(true);
+    expect(active?.classList.contains('font-medium')).toBe(true);
     const other = byTestId('shell.switcher.labs');
-    expect(other?.className).not.toContain('bg-accent-soft');
+    expect(other?.classList.contains('bg-surface-3')).toBe(false);
     expect(other?.className).toContain('text-text-2');
-    expect(other?.querySelector('[data-testid="shell.rail.marker"]')).toBeNull();
   });
 
-  // Design language §7 item 11, home design H1: the monochrome mark at the top of the rail is the Home tile.
-  it('shows the mark at the top of the rail as the Home tile', async () => {
+  // UI design pass §1.1: Home first, then the applets in switcher order.
+  it('lists Home first, then the applets, and Home goes Home', async () => {
     app = await withLabs();
     const tiles = [...(byTestId('shell.switcher')?.querySelectorAll('button') ?? [])].map((b) =>
       b.getAttribute('data-testid'),
     );
     expect(tiles.slice(0, 3)).toEqual(['shell.rail.home', 'shell.switcher.database', 'shell.switcher.labs']);
-    const mark = byTestId('shell.rail.mark');
-    expect(mark?.getAttribute('aria-hidden')).toBe('true');
-    expect(mark?.closest('button')?.getAttribute('data-testid')).toBe('shell.rail.home');
-    expect(mark?.querySelector('svg')?.getAttribute('fill')).toBe('currentColor');
     byTestId('shell.rail.home')?.click();
     await settle();
     expect(app.shell.workspace.home).toBe(true);
@@ -147,6 +140,25 @@ describe('with a second applet', () => {
     ctrlAlt('1', 'Digit1');
     await settle();
     expect(app.shell.workspace.activeApplet).toBe('database');
+  });
+
+  // UI clarity audit 2, item 33: the palette names the applet another applet's matching command belongs to.
+  it("says which applet a matching command of another applet runs in, and doesn't run it", async () => {
+    app = await withLabs();
+    app.shell.palette.value = true;
+    await settle();
+    const input = byTestId('shell.palette.input') as HTMLInputElement;
+    input.value = 'run the bench';
+    input.dispatchEvent(new Event('input'));
+    await settle();
+    expect(byTestId('shell.palette.hidden.labsBench.run')?.textContent).toContain('Only in Labs');
+    // The line over it introduces it, rather than saying nothing here matches (the hunt of 2026-11-17).
+    expect(byTestId('shell.palette.empty')?.textContent?.trim()).toBe(
+      'Nothing here matches. From other applets:',
+    );
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await settle();
+    expect(labsRuns).toEqual([]);
   });
 
   it("scopes an applet's commands, panels and welcome view to it", async () => {

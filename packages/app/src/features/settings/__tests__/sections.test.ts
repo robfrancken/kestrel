@@ -39,6 +39,7 @@ const othersFeature = defineFeature({
       id: 'others',
       title: 'others.title',
       order: 90,
+      group: 'you',
       // protection.confirmTags is retired (no section shows it), but it is still the schema's list of an enum.
       keys: ['transfer.toolPaths', 'safety.defaultLevels', 'protection.confirmTags'],
     },
@@ -55,6 +56,8 @@ describe('owned sections', () => {
       'appearance.reducedMotion',
     ]);
     expect(generalSection.keys).toEqual([
+      // WP 5.22: the interface language, first.
+      'general.language',
       'startup.restoreTabs',
       'query.confirmCloseWithTransaction',
       'updates.autoCheck',
@@ -93,6 +96,24 @@ describe('owned sections', () => {
       'connections.maxSessions',
     ]);
     expect(historySection.keys).toEqual(['history.retentionDays', 'history.maxEntries']);
+  });
+
+  it('fold only their own keys under "More" (UI design pass §2)', () => {
+    for (const section of [generalSection, editorSection, gridSection, connectionsSection])
+      for (const key of section.more ?? []) expect(section.keys, `${section.id}: ${key}`).toContain(key);
+  });
+
+  it("are on {applet.database}'s page when they are about databases", () => {
+    expect([gridSection, connectionsSection, historySection].map((s) => s.applet)).toEqual([
+      'database',
+      'database',
+      'database',
+    ]);
+    expect([generalSection, appearanceSection, editorSection].map((s) => s.group)).toEqual([
+      'you',
+      'you',
+      'you',
+    ]);
   });
 
   it('puts Appearance directly after General', () => {
@@ -140,16 +161,20 @@ describe('owned sections', () => {
     }
   });
 
-  it('shows every setting with its label, description and a reset button', async () => {
+  it('shows every setting with its label, description and, once changed, a reset button', async () => {
     app = await mountSettingsApp();
     await openSettings(app, 'appearance');
-    expect(row('appearance.theme')?.textContent).toContain('Theme');
-    expect(row('appearance.theme')?.textContent).toContain('operating system');
+    expect(row('appearance.theme')?.textContent).toContain('Light or dark');
+    expect(row('appearance.theme')?.textContent).toContain('Follows your computer');
+    // Reset shows only once the value differs from its default (#920).
+    expect(row('appearance.theme', 'reset')).toBeNull();
+    await app.shell.settings.set('appearance.theme', 'dark');
+    await settle();
     const reset = row('appearance.theme', 'reset') as HTMLButtonElement;
-    expect(reset.textContent).toContain('Reset to default');
-    expect(reset.disabled).toBe(true);
+    expect(reset.getAttribute('aria-label')).toBe('Reset Light or dark to its default');
+    expect(reset.disabled).toBe(false);
     expect(row('appearance.theme', 'control')?.getAttribute('id')).toBe(
-      row('appearance.theme', 'label')?.getAttribute('for'),
+      row('appearance.theme')?.querySelector('label')?.getAttribute('for'),
     );
   });
 });
@@ -168,7 +193,10 @@ describe('controls', () => {
   it('applies a select, and density changes live', async () => {
     app = await mountSettingsApp();
     await openSettings(app, 'appearance');
-    await typeInto(row('appearance.density', 'control'), 'comfortable');
+    // Density is a segmented control (Settings v2): each option's test id is the control's plus `.<value>`.
+    const density = row('appearance.density', 'control');
+    density?.querySelector<HTMLElement>(`[data-testid="${density.dataset['testid']}.comfortable"]`)?.click();
+    await settle();
     expect(app.shell.settings.get('appearance.density')).toBe('comfortable');
     expect(document.documentElement.dataset['density']).toBe('comfortable');
   });
@@ -179,7 +207,7 @@ describe('controls', () => {
     await typeInto(row('appearance.uiFontSize', 'control'), '99');
     expect(row('appearance.uiFontSize', 'error')?.textContent).toContain('from 11 to 16');
     expect(row('appearance.uiFontSize', 'control')?.getAttribute('aria-invalid')).toBe('true');
-    expect(app.shell.settings.get('appearance.uiFontSize')).toBe(13);
+    expect(app.shell.settings.get('appearance.uiFontSize')).toBe(14);
 
     await typeInto(row('appearance.uiFontSize', 'control'), 'abc');
     expect(row('appearance.uiFontSize', 'error')?.textContent).toContain('whole number');
@@ -261,7 +289,7 @@ describe('history section', () => {
     expect(await entries(app)).toBe(before);
 
     (await waitFor('settings.history.clear')).click();
-    expect((await waitFor('shell.dialog')).textContent).toContain('Clear all history?');
+    expect((await waitFor('shell.dialog')).textContent).toContain('Clear query history?');
     (await waitFor('shell.dialog.confirm')).click();
     await settle(10);
     expect(await entries(app)).toBe(0);

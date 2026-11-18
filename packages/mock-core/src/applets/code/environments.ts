@@ -7,7 +7,7 @@ import {
   type Project,
 } from '@suite/contracts';
 
-import { projectFileAt, projectRecord, projectView } from '#mock-core/runtime/projects';
+import { linkedServers, projectFileAt, projectRecord, projectView } from '#mock-core/runtime/projects';
 import type { MockState } from '#mock-core/runtime/state';
 
 // Environment targets (run-code design §3.3): the `code` section of a Project's (fake) project file, and why an
@@ -21,20 +21,6 @@ function section(mock: MockState, project: Project): CodeProjectSection | null |
   if (file.state !== 'ok') return undefined;
   const parsed = CodeProjectSectionSchema.safeParse(file.file['code'] ?? {});
   return parsed.success ? parsed.data : null;
-}
-
-/** The saved Servers linked to an environment. */
-function linkedServers(mock: MockState, projectId: string, environmentKey: string) {
-  return mock.projectLinks.flatMap((link) => {
-    const server =
-      link.projectId === projectId &&
-      link.environmentKey === environmentKey &&
-      link.applet === 'shared' &&
-      link.kind === 'server'
-        ? mock.savedServers.get(link.targetId)
-        : undefined;
-    return server ? [server] : [];
-  });
 }
 
 function info(

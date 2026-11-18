@@ -40,6 +40,8 @@ export default defineConfig({
             '**/test/integration/**',
             '**/*.integration.test.ts',
             '**/*.conformance.test.ts',
+            // The provisioning VM tests run only through `pnpm test:vm`, which sets SUITE_VM_STATE (test/vm/README.md).
+            ...(process.env.SUITE_VM_STATE ? [] : ['**/test/vm/**']),
           ],
         },
       })),
@@ -47,6 +49,8 @@ export default defineConfig({
       'apps/desktop',
       'tools/eslint-plugin',
       'test/env',
+      'test/fake-github',
+      'test/fake-gitlab',
       'docs/site',
     ],
   },

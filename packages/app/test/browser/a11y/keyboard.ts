@@ -40,6 +40,15 @@ export async function activate(page: Page, testId: string, key = 'Enter'): Promi
   await page.keyboard.press(key);
 }
 
+/** Opens the ··· menu `trigger` with Tab and Enter, moves to `item` with the arrow keys and presses Enter on it. */
+export async function activateMenuItem(page: Page, trigger: string, item: string): Promise<void> {
+  await activate(page, trigger);
+  await expect(page.getByTestId(item)).toBeVisible();
+  for (let i = 0; i < 20 && !(await isFocused(page, item)); i++) await page.keyboard.press('ArrowDown');
+  await expect(page.getByTestId(item)).toBeFocused();
+  await page.keyboard.press('Enter');
+}
+
 /** Runs a command from the palette, by keyboard. */
 export async function palette(page: Page, query: string): Promise<void> {
   await page.keyboard.press('ControlOrMeta+K');
@@ -51,7 +60,7 @@ export async function palette(page: Page, query: string): Promise<void> {
 
 /**
  * The focused element shows a focus indicator: an outline, a ring (box-shadow) or a border that differs from its
- * unfocused state. Checked on the computed style (03 §9).
+ * unfocused state, or a frame its parent draws over it. Checked on the computed style (03 §9).
  */
 export async function expectFocusRing(page: Page): Promise<void> {
   const visible = await page.evaluate(() => {
@@ -70,7 +79,15 @@ export async function expectFocusRing(page: Page): Promise<void> {
       !!itemStyle &&
       ((itemStyle.outlineStyle !== 'none' && parseFloat(itemStyle.outlineWidth) > 0) ||
         itemStyle.boxShadow !== 'none');
-    return outline || ring || itemRing
+    // A scrolling widget whose sticky parts would paint over its own ring has its parent draw a frame over it instead,
+    // as an ::after that exists only while it has focus (the data grid, since #931).
+    const frame = el.parentElement ? getComputedStyle(el.parentElement, '::after') : null;
+    const parentFrame =
+      !!frame &&
+      frame.content !== 'none' &&
+      frame.borderTopStyle !== 'none' &&
+      parseFloat(frame.borderTopWidth) > 0;
+    return outline || ring || itemRing || parentFrame
       ? null
       : `${el.tagName} ${el.getAttribute('data-testid') ?? ''} has no ring`;
   });

@@ -1,8 +1,9 @@
-import type { EgressSource, LedgerEntry } from '@suite/contracts';
+import { defaultAccountHost, serverHops, type EgressSource, type LedgerEntry } from '@suite/contracts';
 import { ruleCovers, sourceKey } from '@suite/egress';
 
+import { hostEndpoints } from '../accounts/hosts';
+import { providerIdOf, providerRules } from '../ai/egress';
 import { egressOf, runtimeInternals } from '../runtime/internals';
-import { hopsOf } from '../servers/service';
 import type { CoreServices } from '../services';
 import { endpointRules, firstHopRule, type HostRule } from './owners';
 
@@ -39,7 +40,10 @@ async function ownerOf(
     case 'connection': {
       const config = store.connections.get(source.id);
       if (!config) return { name: null, needs: [] };
-      const hops = config.ssh?.hops ?? [];
+      // 2.55.0: through a saved Server, the Server's route; one that's gone allows nothing (the open fails).
+      const server = config.sshServerId ? store.servers.get(config.sshServerId) : null;
+      if (config.sshServerId && !server) return { name: config.name, needs: [] };
+      const hops = server ? serverHops(server) : (config.ssh?.hops ?? []);
       const needs =
         hops.length > 0
           ? await firstHopRule(hops, resolveHops)
@@ -49,7 +53,30 @@ async function ownerOf(
     case 'server': {
       const server = store.servers.get(source.id);
       if (!server) return { name: null, needs: [] };
-      return { name: server.name, needs: await firstHopRule(hopsOf(server), resolveHops) };
+      return { name: server.name, needs: await firstHopRule(serverHops(server), resolveHops) };
+    }
+    case 'account': {
+      // Review design §3.12: a saved sign-in keeps its host's rules; one in progress (a flow id) has no record.
+      const account = store.accounts.get(source.id);
+      if (!account) return { name: null, needs: [] };
+      // Review Phase 3 plan §3.3.1: a GitLab account's rows are named GitLab, with GitLab's rules.
+      const named = account.kind === 'gitlab' ? 'GitLab' : 'GitHub';
+      const where = account.host === defaultAccountHost(account.kind) ? '' : ` ${account.host}`;
+      return {
+        name: `${named}${where} (${account.login})`,
+        needs: hostEndpoints(account.host, account.kind).rules,
+      };
+    }
+    case 'site':
+      // Local sites design §4.8: a branch run's git fetch, whose one-off rule ended with it.
+      return { name: store.sites.get(source.id)?.name ?? null, needs: [] };
+    case 'provider': {
+      // WP 5.16 plan §3.2: an AI provider's rows are named after it, and need its host only while AI is on. Other
+      // providers (sites' loopback probe) have no record.
+      const id = providerIdOf(source);
+      const provider = id === null ? null : store.ai.provider(id);
+      if (!provider) return { name: null, needs: [] };
+      return { name: provider.name, needs: store.ai.state().enabled ? providerRules(provider.baseUrl) : [] };
     }
     default:
       return { name: null, needs: [] };

@@ -13,19 +13,20 @@ import { classify } from '@suite/sql-tools';
 import { savedGrantsOf } from '#core/files';
 import { engineUsesFile, requireDatabaseFile } from '#core/runtime/connection-files';
 import { runtimeInternals } from '#core/runtime/internals';
-import type { CoreServices, InternalSessionKey, OriginPort } from '#core/services';
+import type { CoreServices, InternalSessionKey, JobHandle, OriginPort } from '#core/services';
 import { jobSession } from '../common';
 import { ioError } from '../io';
 import { moreStatementsNotShown, summarizeSqlFile } from '../sql-file/summary';
 import { runToolInJob, toolTempDir } from '../tools/job';
-import { pgEnvironment, withMysqlOptionFile } from '../tools/secrets';
+import { pgEnvironment, withMysqlOptionFile, type ToolEndpoint } from '../tools/secrets';
 import { chooseTool, configOf, toolsOf } from '../tools/status';
 import { mysqlRestoreArgs } from './mysql';
 import { isCustomDump, pgRestoreArgs, psqlArgs } from './postgres';
 import { restoreSqlite } from './sqlite';
 
 // transfer.restore (spec 02 §5.19, WP 2.5 item 5): gated with origin `restore` and a summary naming the target and
-// the file; then psql or pg_restore, the mysql or mariadb client, or SQLite's file replacement.
+// the file; then psql or pg_restore, the mysql or mariadb client, or SQLite's file replacement. The tool's run is
+// restoreWithTool, which takes a running job, so snapshots run it inside their own (WP 13.19a).
 
 export interface RestoreParams {
   connectionId: string;
@@ -61,7 +62,8 @@ export async function startRestore(
 ): Promise<{ jobId: string } | ConfirmationRequired> {
   const { connectionId, filePath, options } = params;
   const config = configOf(services, connectionId);
-  // ROB-121: SQLite's own file, the one the user chose as its database (by its real path), before anything is touched.
+  // ROB-121: the database file of an engine that opens one, the one the user chose (by its real path), before anything
+  // is touched. Only SQLite's file goes to SQLite's restore (ROB-138): another such engine has no restore yet.
   const target = engineUsesFile(services.drivers, config.engine)
     ? await requireDatabaseFile(config, savedGrantsOf(services))
     : null;
@@ -85,7 +87,7 @@ export async function startRestore(
       ...(params.confirmationToken === undefined ? {} : { confirmationToken: params.confirmationToken }),
     });
 
-  if (target !== null) {
+  if (config.engine === 'sqlite' && target !== null) {
     if (services.connections.info(connectionId))
       throw suiteError('INVALID_INPUT', `${config.name} is open`, {
         hint: 'Close the connection to replace its file, or open the backup as a new connection.',
@@ -154,45 +156,82 @@ export async function startRestore(
       });
     }
     try {
-      if (config.engine === 'postgres') {
-        await runToolInJob(
-          services,
-          job,
-          {
-            name: tool.name,
-            command: tool.path,
-            args: custom
-              ? pgRestoreArgs(endpoint, database, options, filePath)
-              : psqlArgs(endpoint, database, options),
-            env: pgEnvironment(endpoint),
-            // pg_restore reads the archive itself (it seeks); psql reads stdin, which gives progress in bytes.
-            ...(custom ? {} : { input: filePath }),
-            secrets: [endpoint.password],
-          },
-          { total: file.size },
-        );
-      } else {
-        const client = tool.name.startsWith('mariadb') ? 'mariadb' : 'mysql';
-        await withMysqlOptionFile(await toolTempDir(services), endpoint, client, (optionFile) =>
-          runToolInJob(
-            services,
-            job,
-            {
-              name: tool.name,
-              command: tool.path,
-              args: mysqlRestoreArgs(optionFile, database, options),
-              env: {},
-              input: filePath,
-              secrets: [endpoint.password],
-            },
-            { total: file.size },
-          ),
-        );
-      }
+      await restoreWithTool(services, job, {
+        engine: config.engine,
+        tool,
+        endpoint,
+        database,
+        options,
+        filePath,
+        custom,
+        bytes: file.size,
+      });
     } finally {
       runtimeInternals(services).invalidate(connectionId);
     }
     return { summary: `${path.basename(filePath)} restored into ${database} with ${tool.name}` };
   });
   return { jobId: info.jobId };
+}
+
+/** What restoreWithTool runs: the engine's restore tool, chosen, through the tool endpoint, into `database`. */
+export interface ToolRestore {
+  engine: string;
+  tool: { name: string; path: string; version: string | null };
+  endpoint: ToolEndpoint;
+  database: string;
+  options: RestoreOptions;
+  filePath: string;
+  /** A Postgres custom-format archive, for pg_restore; else plain SQL on stdin. */
+  custom: boolean;
+  /** The file's size, for progress. */
+  bytes: number;
+}
+
+/**
+ * The restore tool's run, inside a job that is already running (capture and snapshot design §15, WP 13.19a):
+ * pg_restore, psql or the mysql or mariadb client, the target database already made. transfer.restore's job and a
+ * snapshot's both run it; each gates and approves its own statements first.
+ */
+export async function restoreWithTool(
+  services: CoreServices,
+  job: JobHandle,
+  run: ToolRestore,
+): Promise<void> {
+  const { engine, tool, endpoint, database, options, filePath, custom, bytes } = run;
+  if (engine === 'postgres') {
+    await runToolInJob(
+      services,
+      job,
+      {
+        name: tool.name,
+        command: tool.path,
+        args: custom
+          ? pgRestoreArgs(endpoint, database, options, filePath)
+          : psqlArgs(endpoint, database, options),
+        env: pgEnvironment(endpoint, job.jobId),
+        // pg_restore reads the archive itself (it seeks); psql reads stdin, which gives progress in bytes.
+        ...(custom ? {} : { input: filePath }),
+        secrets: [endpoint.password],
+      },
+      { total: bytes },
+    );
+    return;
+  }
+  const client = tool.name.startsWith('mariadb') ? 'mariadb' : 'mysql';
+  await withMysqlOptionFile(await toolTempDir(services), endpoint, client, (optionFile) =>
+    runToolInJob(
+      services,
+      job,
+      {
+        name: tool.name,
+        command: tool.path,
+        args: mysqlRestoreArgs(optionFile, database, options),
+        env: {},
+        input: filePath,
+        secrets: [endpoint.password],
+      },
+      { total: bytes },
+    ),
+  );
 }

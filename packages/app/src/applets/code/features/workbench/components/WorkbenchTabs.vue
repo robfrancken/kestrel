@@ -1,15 +1,21 @@
 <script setup lang="ts">
 import { FileCode, History, X } from '@lucide/vue';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useShell } from '#app/shell/use-shell';
 import { useWorkbenchTabsStore, type RunViewTab, type WorkbenchTab } from '../stores/tabs';
+import { useWorkbenchUiStore } from '../stores/ui';
 
 // The workbench's tab strip (spec 03 §9: a WAI-ARIA tablist), in the shell's look: a 2 px selection-bar underline under
 // the active tab. Close with the ×, a middle click or ⌘W. Scratchpads first, then the stored runs shown read-only.
 const { t } = useI18n();
 const shell = useShell();
 const tabs = useWorkbenchTabsStore();
+const ui = useWorkbenchUiStore();
+// While Past runs fills the pane, no tab is selected; the active one keeps the keyboard's stop. A long title truncates,
+// whole in its title (the hunt of 2026-11-18).
+const selectedId = computed(() => (ui.pastRuns ? null : tabs.activeId));
 
 type Tab = WorkbenchTab | RunViewTab;
 
@@ -18,6 +24,7 @@ function close(tab: Tab): void {
 }
 
 function activate(tab: Tab): void {
+  ui.pastRuns = false;
   void tabs.activate(tab.id);
 }
 
@@ -50,12 +57,12 @@ function onKeydown(event: KeyboardEvent, index: number): void {
         v-for="(tab, index) in tabs.strip"
         :key="tab.id"
         role="tab"
-        :aria-selected="tab.id === tabs.activeId"
+        :aria-selected="tab.id === selectedId"
         :tabindex="tab.id === tabs.activeId ? 0 : -1"
         :data-tab-id="tab.id"
         :data-testid="`code.tab.${tab.id}`"
         class="group relative flex h-[40px] max-w-56 shrink-0 cursor-default items-center gap-[7px] px-3 text-sm transition-colors duration-[var(--suite-motion-medium)] select-none"
-        :class="tab.id === tabs.activeId ? 'text-text font-medium' : 'text-text-2 hover:text-text'"
+        :class="tab.id === selectedId ? 'text-text font-medium' : 'text-text-2 hover:text-text'"
         @click="activate(tab)"
         @auxclick.prevent="(e: MouseEvent) => e.button === 1 && close(tab)"
         @keydown="(e: KeyboardEvent) => onKeydown(e, index)"
@@ -63,10 +70,12 @@ function onKeydown(event: KeyboardEvent, index: number): void {
         <component
           :is="'runId' in tab ? History : FileCode"
           class="size-[13px]"
-          :class="{ 'text-accent-strong': tab.id === tabs.activeId }"
+          :class="{ 'text-accent-strong': tab.id === selectedId }"
           aria-hidden="true"
         />
-        <span class="truncate">{{ tab.title }}</span>
+        <span class="truncate" :title="tab.title" :data-testid="`code.tab.${tab.id}.title`">{{
+          tab.title
+        }}</span>
         <!-- For the mouse only: a button inside a tab is a nested control. The keyboard closes it with ⌘W. -->
         <span
           aria-hidden="true"
@@ -78,7 +87,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
           <X class="size-3" />
         </span>
         <span
-          v-if="tab.id === tabs.activeId"
+          v-if="tab.id === selectedId"
           class="bg-selection-bar absolute inset-x-[10px] bottom-0 h-[2px] rounded-[2px]"
           aria-hidden="true"
         />

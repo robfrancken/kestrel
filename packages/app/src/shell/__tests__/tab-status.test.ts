@@ -126,7 +126,9 @@ describe('tab status', () => {
     expect(byTestId(`shell.tab.${id}`)?.hasAttribute('aria-label')).toBe(false);
     expect(byTestId(`shell.tab.${id}`)?.getAttribute('title')).toBe('/Users/dev/queries/orders.sql');
     expect(byTestId(`shell.tab.${id}.close`)?.className).not.toContain('group-hover:inline-flex');
-    expect(byTestId(`shell.tab.${note}`)?.hasAttribute('title')).toBe(false);
+    // UI hunt 4 (#14): a tab with no status says its whole name on hover, as a long name is cut in the strip.
+    const noteTab = byTestId(`shell.tab.${note}`);
+    expect(noteTab?.getAttribute('title')).toBe(noteTab?.querySelector('span.truncate')?.textContent?.trim());
     expect(byTestId(`shell.tab.${note}.modified`)).toBeNull();
   });
 
@@ -168,7 +170,7 @@ describe('tab context menu', () => {
     );
     (await waitFor(`shell.tab.${id}.menu.fileFixture.fail`)).click();
     await settle();
-    expect(shown).toEqual([{ kind: 'error', title: "Couldn't run Save", description: 'disk full' }]);
+    expect(shown).toEqual([{ kind: 'error', title: "Couldn't run Save", reason: 'disk full' }]);
   });
 });
 

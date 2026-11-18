@@ -42,6 +42,8 @@ export interface Target {
    * once the core answered; nothing on the mock, which has no dialogs and refuses no path.
    */
   chooseFiles(paths: readonly string[], access?: FileGrantAccess): Promise<void>;
+  /** The core's data folder, which a local client such as `suite-mcp` reads (test/mcp); null on the mock. */
+  readonly dataDir: string | null;
   close(): void;
 }
 
@@ -67,6 +69,7 @@ function mockTarget(): Target {
       return client;
     },
     chooseFiles,
+    dataDir: null,
     close: () => mock.close(),
   };
 }
@@ -91,6 +94,10 @@ export function testMainClient(confirmCommandCalls: ConfirmCommandCall[]): MainC
         confirmCommandCalls.push(params);
         return { confirmed: true };
       },
+      // Every configured program and deploy recipe, as if the user chose Run in main's "Run a program?" box.
+      'main.confirmProgram': () => ({ confirmed: true }),
+      // WP 5.2: the trust prompt, approved, except for the driver the contract cases decline.
+      'main.confirmPlugin': ({ plugin }) => ({ confirmed: plugin.id !== 'decline-me' }),
     },
   }).connect(server);
   return createMainClient(client);
@@ -135,6 +142,15 @@ function coreTarget(): Target {
     logger: silentLogger,
     main: testMainClient(confirmCommandCalls),
     validateResults: true,
+    // What main hands a packaged core (WP 5.18 plan §3.6), so `mcp.snippets` has something to build from.
+    mcp: {
+      launcher: {
+        command: '/Applications/Suite.app/Contents/MacOS/Suite',
+        args: ['/Applications/Suite.app/Contents/Resources/mcp/suite-mcp.js', '--data-dir', dataDir],
+        env: { ELECTRON_RUN_AS_NODE: '1' },
+        temporary: false,
+      },
+    },
   });
   const chooseFiles: Target['chooseFiles'] = (paths, access = 'sql') => parent.grant(access, paths);
   return {
@@ -148,6 +164,7 @@ function coreTarget(): Target {
       return client;
     },
     chooseFiles,
+    dataDir,
     close() {
       core.close();
       rmSync(dataDir, { recursive: true, force: true });

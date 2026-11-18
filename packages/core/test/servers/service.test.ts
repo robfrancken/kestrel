@@ -14,7 +14,14 @@ import { createSecretBroker } from '#core/runtime/secrets';
 import { createDriverRegistry } from '#core/server/drivers';
 import { createServersService } from '#core/servers/service';
 import { createMemoryStore } from '#core/store/memory';
-import { fakeMain, fakeSsh, recordingEvents, recordingLogger, windowA } from '../runtime/fakes';
+import {
+  connectionConfig,
+  fakeMain,
+  fakeSsh,
+  recordingEvents,
+  recordingLogger,
+  windowA,
+} from '../runtime/fakes';
 
 // servers.* (suite integration design §3.5, §4.2) with a fake @suite/ssh.
 
@@ -167,6 +174,24 @@ describe('servers CRUD', () => {
     });
     expect(service.get(server.id)).toEqual(server);
   });
+
+  it('refuses to remove a Server a connection tunnels through, naming the connection (2.56.0)', () => {
+    const { service, store } = setup();
+    const server = service.create(draft());
+    store.connections.save(connectionConfig({ id: 'c1', name: 'Shop', sshServerId: server.id }));
+    store.connections.save(connectionConfig({ id: 'c2', name: 'Blog', sshServerId: 'another-server' }));
+    store.connections.save(connectionConfig({ id: 'c3', name: 'Local' }));
+    expect(() => service.remove(server.id)).toThrow(
+      expect.objectContaining({
+        code: 'SERVER_IN_USE',
+        data: { uses: [{ kind: 'connection', connectionId: 'c1', connectionName: 'Shop' }] },
+      }),
+    );
+    expect(service.get(server.id)).toEqual(server);
+    store.connections.save(connectionConfig({ id: 'c1', name: 'Shop', sshServerId: null }));
+    service.remove(server.id);
+    expect(service.list()).toEqual([]);
+  });
 });
 
 // ROB-121: a Server signs in with only the keys the user chose for it in one of main's dialogs, jump hosts' too.
@@ -308,6 +333,68 @@ describe('servers.test', () => {
     );
     const server = service.create(draft({ auth: 'agent' }));
     await expect(service.test(server.id, windowA)).rejects.toMatchObject({ code: 'SSH_HOST_KEY_UNKNOWN' });
+  });
+
+  // Deploy Phase 3 plan §2 choice 7: the sshd guard proves the deploy user's login on the same record.
+  it('opens the same record as another user with keys only, never offering a stored password', async () => {
+    const { service, ssh, store, requests } = setup((request) =>
+      request.kind === 'secret' ? typed(PASSWORD, true) : null,
+    );
+    const hop = {
+      alias: null,
+      host: 'bastion',
+      port: 22,
+      user: 'jump',
+      auth: 'agent' as const,
+      keyFile: null,
+    };
+    const server = service.create(draft({ auth: 'auto', user: 'root', jumpHosts: [hop] }));
+    store.serverSecrets.set(server.id, 'password', { ciphertext: `enc:${PASSWORD}`, backend: 'keychain' });
+    const session = await service.open(server.id, windowA, undefined, 'deploy', {
+      user: 'deploy',
+      keysOnly: true,
+    });
+    await session.close();
+    const options = ssh.sessions[0]!.options;
+    expect(options.hops.map((h) => h.user)).toEqual(['jump', 'deploy']);
+    // Only the last hop is keys-only: agent and keys, never an empty keyboard-interactive try (review of #320).
+    expect(options.hops.map((h) => h.keysOnly === true)).toEqual([false, true]);
+    expect(await options.getSecret(1, 'password')).toBeNull(); // the target hop's password is never offered
+    expect(await options.keyboardInteractive(1, { name: '', instructions: '', prompts: [] })).toBeNull();
+    expect(requests.filter((r) => r.kind === 'secret' || r.kind === 'keyboardInteractive')).toEqual([]);
+    // A record that only logs in with a password can't prove a key login.
+    const password = service.create(draft({ name: 'web-2', auth: 'password' }));
+    await expect(
+      service.open(password.id, windowA, undefined, 'deploy', { user: 'deploy', keysOnly: true }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
+
+  // 2.69.0 (brief 2026-11-14, B3): push-to-deploy writes a jump host login's line in that login's own session.
+  it('opens a session that ends at one of the jump hosts, signing in there with that hop’s own secrets', async () => {
+    const { service, ssh, store } = setup();
+    const hop = (host: string, user: string, auth: 'agent' | 'password') => ({
+      alias: null,
+      host,
+      port: 22,
+      user,
+      auth,
+      keyFile: null,
+    });
+    const jumpHosts = [hop('edge', 'a', 'agent'), hop('inner', 'b', 'password')];
+    const server = service.create(draft({ auth: 'agent', jumpHosts }));
+    store.serverSecrets.set(server.id, 'hopPassword:1', {
+      ciphertext: `enc:${PASSWORD}`,
+      backend: 'keychain',
+    });
+    const session = await service.openHop(server.id, 1, windowA);
+    await session.close();
+    const options = ssh.sessions[0]!.options;
+    expect(options.hops.map((h) => [h.host, h.user])).toEqual([
+      ['edge', 'a'],
+      ['inner', 'b'],
+    ]);
+    expect(await options.getSecret(1, 'password')).toBe(PASSWORD);
+    await expect(service.openHop(server.id, 2, windowA)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
   });
 
   it('opens a session for applets that the caller closes', async () => {

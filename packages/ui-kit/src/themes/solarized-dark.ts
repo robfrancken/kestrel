@@ -28,11 +28,11 @@ export const solarizedDark = ladderTheme({
   },
   status: {
     success: { text: '#9cb10d', soft: '#85990024' },
-    warning: { text: '#c99b12', soft: '#b5890024' },
+    warning: { text: '#cb9f28', soft: '#b5890024' },
     neutral: { text: '#a3b1b1', soft: '#93a1a124' },
-    danger: { text: '#fd6a5f', soft: '#dc322f29' },
+    danger: { text: '#fe6e62', soft: '#dc322f29' },
   },
-  syntax: { keyword: '#8da218', string: '#34a99f', number: '#fd5ea5', function: '#3e9fe7' },
+  syntax: { keyword: '#8da218', string: '#34a99f', number: '#fd5ea5', function: '#4ba4e9' },
   grid: {
     'row-alt': '#01303c',
     'row-hover': '#073642',

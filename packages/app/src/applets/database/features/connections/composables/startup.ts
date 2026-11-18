@@ -1,5 +1,6 @@
-import { STARTUP_SQL_MAX_LENGTH, type EngineId } from '@suite/contracts';
+import { STARTUP_SQL_MAX_LENGTH } from '@suite/contracts';
 import {
+  countStatements,
   splitStatements,
   startupProblems,
   STARTUP_SQL_MAX_STATEMENTS,
@@ -9,6 +10,7 @@ import {
   type StatementRange,
 } from '@suite/sql-tools';
 
+import { dialectOf } from '#app/shared/dialect';
 import type { FormDraft } from '../stores/draft';
 
 // The Startup section's words (database 1.x §7.1): the summary line and the startup rule's problems, as i18n keys
@@ -19,12 +21,6 @@ export interface Message {
   key: string;
   values?: Record<string, string | number>;
 }
-
-const DIALECTS: readonly SqlDialect[] = ['postgres', 'mysql', 'mariadb', 'sqlite'];
-
-/** The SQL dialect of an engine: the editor's and the startup rule's. */
-export const dialectOf = (engine: EngineId | null | undefined): SqlDialect =>
-  DIALECTS.find((d) => d === engine) ?? 'generic';
 
 /** The first word of SQL that isn't whitespace or a comment, upper-cased ("INSERT"); '' when there is none. */
 function keywordOf(sql: string, dialect: SqlDialect): string {
@@ -73,9 +69,8 @@ export function startupMessages(sql: string, dialect: SqlDialect): Message[] {
   );
 }
 
-/** How many statements the startup SQL runs (the rule's count: empty and comment-only ones don't). */
-export const statementCount = (sql: string, dialect: SqlDialect): number =>
-  startupStatements(sql, dialect).length;
+/** How many statements the startup SQL runs: the rule's count, which counts each statement of a T-SQL batch. */
+export const statementCount = (sql: string, dialect: SqlDialect): number => countStatements(sql, dialect);
 
 /** The collapsed section's line: "Startup SQL: 2 statements · Pre-connect: aws", each part only when set. */
 export function startupSummary(draft: FormDraft): Message[] {

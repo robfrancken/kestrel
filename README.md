@@ -6,7 +6,7 @@
 
 **A free, open-source database client for macOS, Windows and Linux. Every feature is free, forever.**
 
-Kestrel starts with **Nebula**, a fast, safe desktop app for PostgreSQL, MySQL, MariaDB and SQLite: the first of a suite of free developer tools.
+Kestrel starts with **Nebula**, a fast, safe desktop app for PostgreSQL, CockroachDB, MySQL, MariaDB, SQLite, libSQL / Turso, DuckDB and ClickHouse, with Amazon Redshift in preview: the first of a suite of free developer tools.
 
 > **Status:** early development. Nothing is released yet, and the product name isn't final.
 
@@ -17,7 +17,7 @@ Kestrel starts with **Nebula**, a fast, safe desktop app for PostgreSQL, MySQL, 
 
 ## Features
 
-- **Connections:** PostgreSQL, MySQL, MariaDB and SQLite. Paste a connection URL, test it step by step, and colour-code connections by environment.
+- **Connections:** PostgreSQL, CockroachDB, MySQL, MariaDB, SQLite, libSQL / Turso, ClickHouse (including ClickHouse Cloud) and DuckDB, including Parquet, CSV and JSON files opened as tables, and Amazon Redshift in preview. Paste a connection URL, test it step by step, and colour-code connections by environment.
 - **SSH built in:** one or more bastion hops, keys, agents and `~/.ssh/config`, with host-key checks.
 - **Safe with production:** tag a connection as production and Kestrel asks before anything that changes data. Safe mode can make a connection read-only, in the app and in the database.
 - **A fast data grid:** millions of rows, filters, sorting, inline editing with a review of the exact SQL before it runs.
@@ -29,13 +29,13 @@ Kestrel starts with **Nebula**, a fast, safe desktop app for PostgreSQL, MySQL, 
 
 ## The suite
 
-| Applet              | What it does                                                                                                | Status              |
-| ------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------- |
-| **Kestrel Nebula**  | Databases: a database client                                                                                | In development (v1) |
-| **Kestrel Comet**   | Run code: PHP and Laravel, locally or over SSH                                                              | In progress         |
-| **Kestrel Outpost** | Local sites: a local PHP development environment                                                            | Planned             |
-| **Kestrel Orbit**   | Servers & deploys: provision servers and deploy apps                                                        | Planned             |
-| **Kestrel Airlock** | Test & approve: developers, QA and designers run a branch locally and approve it, with GitHub as the record | Planned             |
+| Applet              | What it does                                                                                                | Status                                     |
+| ------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| **Kestrel Nebula**  | Databases: a database client                                                                                | 1.0 done, release pending; 2.0 in progress |
+| **Kestrel Comet**   | Run code: PHP and Laravel, locally or over SSH                                                              | Done, release pending                      |
+| **Kestrel Orbit**   | Local sites: a local PHP development environment                                                            | Done, release pending                      |
+| **Kestrel Outpost** | Servers & deploys: provision servers and deploy apps                                                        | Done, release pending                      |
+| **Kestrel Airlock** | Test & approve: developers, QA and designers run a branch locally and approve it, with GitHub as the record | Done, release pending                      |
 
 The [roadmap](ROADMAP.md) says what's done, in progress and planned for the suite and each applet.
 

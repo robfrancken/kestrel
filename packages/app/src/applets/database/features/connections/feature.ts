@@ -2,6 +2,7 @@ import { suiteError } from '@suite/contracts';
 import {
   Copy,
   Download,
+  FileCode,
   FolderInput,
   FolderPlus,
   KeyRound,
@@ -13,14 +14,18 @@ import {
   Upload,
 } from '@lucide/vue';
 
+import { gate } from '#app/shell/gate';
 import { useConnectionsStore } from '#app/shell/stores/connections';
 import { defineFeature, type FeatureContext, type HandoffArgs, type MenuContext } from '#app/shell/types';
 import { connectionActions } from './composables/actions';
+import { fillFromEnv } from './composables/env-fill';
 import { closeConnection } from './composables/close';
+import { registerHomeTool } from './composables/home';
+import { registerSearch } from './composables/search';
 import { openConnection } from './composables/open';
 import { listenForPrompts } from './composables/prompts';
 import { quickConnect } from './composables/quick-connect';
-import { HOME_DATABASES, useConnectionsUiStore } from './stores/ui';
+import { useConnectionsUiStore } from './stores/ui';
 
 // The connections feature (WP 1.11): the Database welcome view, the connection form, opening connections, the
 // prompt dialogs the core relies on, the known-hosts manager and quick connect. See README.md.
@@ -49,22 +54,37 @@ function connectionIdOf(args: { connectionId?: string } | undefined, active: str
 /**
  * The hand-off from a Project environment (suite integration §5.5, widened by suite principles §5.1): opens the target;
  * without one, the environment's linked connection. It never picks one of several, nor guesses at none: the Project
- * overview shows the environment's links to choose or make one. Without a Project, the connections list.
+ * overview shows the environment's links to choose or make one. Without a Project, the connections list. `database`
+ * opens it on that database (database.openConnection, local sites design §9.4).
  */
-async function openEnvironmentConnection(ctx: FeatureContext, args: HandoffArgs): Promise<unknown> {
+async function openEnvironmentConnection(
+  ctx: FeatureContext,
+  args: HandoffArgs,
+  database?: string,
+): Promise<unknown> {
   const { projectId, environmentKey, targetId } = args;
-  if (targetId !== undefined) return openConnection(ctx, targetId, { newWindow: false, background: false });
+  const open = (connectionId: string) =>
+    openConnection(ctx, connectionId, {
+      newWindow: false,
+      background: false,
+      ...(database === undefined ? {} : { database }),
+    });
+  if (targetId !== undefined) return open(targetId);
   if (projectId !== undefined && environmentKey !== undefined) {
     const { links } = await ctx.core.projects.resolve({ projectId, environmentKey });
     const linked = links.filter((l) => l.applet === 'database' && l.kind === 'connection');
     const [only] = linked;
-    if (linked.length === 1 && only !== undefined)
-      return openConnection(ctx, only.targetId, { newWindow: false, background: false });
+    if (linked.length === 1 && only !== undefined) return open(only.targetId);
     return ctx.commands.execute('projects.showOverview', { projectId, environmentKey });
   }
   if (ctx.commands.exists('openAnything.show'))
     return ctx.commands.execute('openAnything.show', { query: '' });
   return undefined;
+}
+
+/** database.openConnection's payload, checked against the catalogue before the command runs. */
+interface OpenConnectionPayload {
+  database?: string;
 }
 
 const hasConnection = (c: { 'connection.id': string | null }): boolean => c['connection.id'] !== null;
@@ -87,6 +107,7 @@ async function moveToGroup(
         label: ctx.i18n.t('connections.group.moveLabel', {
           names: store.groups.map((g) => g.name).join(', '),
         }),
+        confirmLabel: ctx.i18n.t('connections.group.moveConfirm'),
         ...(current ? { initial: current.name } : {}),
       })
     )?.trim();
@@ -124,6 +145,36 @@ export default defineFeature({
           connectionId: null,
           groupId: (args as { groupId?: string } | undefined)?.groupId ?? null,
         });
+      },
+    },
+    {
+      // Server observability (contract 2.64.0): the monitor applet's "Add a connection" where no connection is linked to
+      // the environment. It opens the empty form, and nothing else.
+      id: 'database.newConnection',
+      title: 'connections.command.new',
+      category: 'connections.category',
+      icon: Plus,
+      palette: false,
+      handoff: { kinds: [], describe: (_payload, t) => t('connections.handoff.new') },
+      run: () => {
+        useConnectionsUiStore().openForm({ connectionId: null, groupId: null });
+      },
+    },
+    {
+      // B7 (2.72.0): the form filled from the target site's `.env`, from a site's page or its Project environment's.
+      // The core reads the file and keeps the password; nothing is saved until the user presses Save.
+      id: 'database.connectionFromEnv',
+      title: 'connections.command.fromEnv',
+      category: 'connections.category',
+      icon: FileCode,
+      palette: false,
+      handoff: {
+        kinds: [{ applet: 'sites', kind: 'site' }],
+        describe: (_payload, t) => t('connections.handoff.fromEnv'),
+      },
+      run: async (args) => {
+        const { targetId } = args as HandoffArgs;
+        if (targetId !== undefined) await fillFromEnv(feature(), targetId);
       },
     },
     {
@@ -168,6 +219,28 @@ export default defineFeature({
       run: (args) => openEnvironmentConnection(feature(), (args ?? { payload: {} }) as HandoffArgs),
     },
     {
+      // Local sites design §9.4: `sites` opens a branch's database on the connection its run used, and a link may too.
+      // It isn't one of the Project overview's actions: openEnvironmentConnection is its Connect.
+      id: 'database.openConnection',
+      title: 'connections.command.openConnection',
+      category: 'connections.category',
+      icon: Plug,
+      palette: false,
+      handoff: {
+        kinds: [],
+        describe: (payload, t) => {
+          const { database } = payload as OpenConnectionPayload;
+          return database === undefined
+            ? t('connections.handoff.open')
+            : t('connections.handoff.openDatabase', { database });
+        },
+      },
+      run: (args) => {
+        const envelope = (args ?? { payload: {} }) as HandoffArgs<OpenConnectionPayload>;
+        return openEnvironmentConnection(feature(), envelope, envelope.payload.database);
+      },
+    },
+    {
       id: 'connections.openInNewWindow',
       title: 'connections.command.openInNewWindow',
       category: 'connections.category',
@@ -183,7 +256,7 @@ export default defineFeature({
       category: 'connections.category',
       icon: Unplug,
       // From the palette and the Connection menu it closes the window's connection; menus may pass the row's.
-      when: (context) => context['connection.id'] !== null,
+      ...gate([(context) => context['connection.id'] !== null, 'connections.whyNot.noConnection']),
       run: (args, { context }) =>
         closeConnection(
           feature(),
@@ -313,29 +386,13 @@ export default defineFeature({
   setup(ctx) {
     shared = ctx;
     const stopPrompts = listenForPrompts(ctx);
-    // Home's Databases section (home design §3 item 2).
-    const removeSection = ctx.home.section({
-      id: 'databases',
-      order: 20,
-      title: 'connections.home.title',
-      component: () => import('./components/HomeDatabases.vue'),
-      empty: () => useConnectionsStore().connections.length === 0,
-      emptyText: 'connections.home.empty',
-      action: { label: 'connections.home.new', run: () => ctx.commands.execute('connections.new') },
-      count: () => useConnectionsStore().connections.length,
-      link: {
-        label: () =>
-          useConnectionsUiStore().showAllOnHome ? 'connections.home.showFewer' : 'connections.home.showAll',
-        icon: 'arrow',
-        when: () => useConnectionsStore().connections.length > HOME_DATABASES,
-        run: () => {
-          const ui = useConnectionsUiStore();
-          ui.showAllOnHome = !ui.showAllOnHome;
-        },
-      },
-    });
+    // Home's row for the database applet (UI design pass §3).
+    const removeTool = registerHomeTool(ctx);
+    // Search's connections (UI-19).
+    const removeSearch = registerSearch(ctx);
     return () => {
-      removeSection();
+      removeSearch();
+      removeTool();
       stopPrompts();
       if (shared === ctx) shared = null;
     };

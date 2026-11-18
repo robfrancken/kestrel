@@ -1,8 +1,8 @@
-import { execFile } from 'node:child_process';
 import path from 'node:path';
 
 import type { EngineId } from '@suite/contracts';
 
+import { execFile } from '#core/util/host';
 import { configuredProgram, realFileSystem, which, type ToolFileSystem } from '#core/util/which';
 
 export { realFileSystem, type ToolFileSystem };

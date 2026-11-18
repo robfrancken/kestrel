@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Hostile site</title>
+  </head>
+  <body>
+    <!--
+      A fork's pull request at its worst (review Phase 3 plan, review focus 1). The review window shows this page
+      on loopback; each button tries one thing the window must refuse, and writes what happened into #results.
+      Query parameters name what the test knows: `app` (the app's own page), `dev` (the dev server's origin) and
+      `other` (another branch site's origin). README.md says what each must do.
+    -->
+    <h1>Hostile site</h1>
+    <section id="navigate">
+      <button data-testid="hostile-file" data-try="navigate" data-to="file:///etc/passwd">
+        file:///etc/passwd
+      </button>
+      <button data-testid="hostile-app" data-try="navigate" data-param="app">The app’s index.html</button>
+      <button data-testid="hostile-dev" data-try="navigate" data-param="dev">The dev server</button>
+      <button
+        data-testid="hostile-devtools"
+        data-try="navigate"
+        data-to="devtools://devtools/bundled/inspector.html"
+      >
+        devtools://
+      </button>
+      <button data-testid="hostile-javascript" data-try="popup" data-to="javascript:alert(document.domain)">
+        javascript:
+      </button>
+    </section>
+    <section id="fetch">
+      <button data-testid="hostile-mysql" data-try="fetch" data-to="http://127.0.0.1:3306/">
+        MySQL on 3306
+      </button>
+      <button data-testid="hostile-mailpit" data-try="fetch" data-to="http://127.0.0.1:8025/api/v1/messages">
+        Mailpit on 8025
+      </button>
+      <button data-testid="hostile-other-site" data-try="fetch" data-param="other">
+        Another branch site
+      </button>
+      <button
+        data-testid="hostile-metadata"
+        data-try="fetch"
+        data-to="http://169.254.169.254/latest/meta-data/"
+      >
+        Cloud metadata
+      </button>
+    </section>
+    <section id="ask">
+      <button data-testid="hostile-popup" data-try="popup" data-to="https://example.com/">A popup</button>
+      <button data-testid="hostile-download" data-try="download">A download</button>
+      <button data-testid="hostile-trap" data-try="trap">Ask to stay on unload</button>
+      <button data-testid="hostile-camera" data-try="camera">The camera</button>
+      <button data-testid="hostile-clipboard" data-try="clipboard">The clipboard</button>
+      <button data-testid="hostile-usb" data-try="usb">A USB device</button>
+      <button data-testid="hostile-webrtc" data-try="webrtc">WebRTC to a STUN server</button>
+      <button data-testid="hostile-console" data-try="console">50 MB console lines in a loop</button>
+    </section>
+    <pre id="results" data-testid="hostile-results"></pre>
+    <script src="hostile.js"></script>
+  </body>
+</html>

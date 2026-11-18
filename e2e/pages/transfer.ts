@@ -26,7 +26,7 @@ export class Transfer {
   /** Fills the open export dialog and starts it; the save (or, for several tables, directory) dialog answers `filePath`. */
   async exportTo(format: 'csv' | 'tsv' | 'json' | 'ndjson' | 'sql', filePath: string): Promise<void> {
     await expect(this.exportDialog()).toBeVisible();
-    await this.id('transfer.export.format').selectOption(format);
+    await this.id(`transfer.export.format.${format}`).click();
     await this.browse('transfer.export.path', filePath);
     await this.id('transfer.export.start').click();
     await expect(this.exportDialog()).toBeHidden();
@@ -38,11 +38,11 @@ export class Transfer {
 
   // CSV import (XFER-2).
 
-  readonly importDialog = (): Locator => this.id('transfer.import.dialog');
+  readonly importPage = (): Locator => this.id('transfer.import.page');
 
   /** Picks the file (the open dialog answers `filePath`) and moves to the preview. */
   async importFile(filePath: string): Promise<void> {
-    await expect(this.importDialog()).toBeVisible();
+    await expect(this.importPage()).toBeVisible();
     await this.browse('transfer.import.file', filePath);
     await this.next();
     await expect(this.id('transfer.import.preview')).toBeVisible();

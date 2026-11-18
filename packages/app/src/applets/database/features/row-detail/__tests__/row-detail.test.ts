@@ -15,6 +15,7 @@ import {
 import type { ActiveRow } from '#app/shell/types';
 import rowDetail from '../feature';
 import catalog from '../locales/en.json';
+import { inert } from '#app/shell/__tests__/tooltip';
 
 // The row detail panel (WP 2.2 item 9, DATA-8, acceptance criterion 6): the active row of any grid, one field per
 // column, editors by kind, JSON validation, binary saved to a file, large values loaded in full.
@@ -297,6 +298,35 @@ describe('row detail', () => {
     (byTestId('rowDetail.field.thumbnail.save') as HTMLElement).click();
     await settle(50);
     expect(files.get('/tmp/thumbnail.bin')).toBe(files.get('/tmp/row3.bin'));
+  });
+
+  it('says why Load and Save are disabled for a row not in a result, and drops the reason once it is', async () => {
+    app = await mount();
+    const values: CellValue[] = [
+      { $t: 'large', kind: 'text', size: 300_000, preview: 'ab' },
+      { $t: 'binary', size: 2, hex: '0102' },
+      'NZ',
+    ];
+    const row = {
+      columns: [col('name', 'text'), col('thumbnail', 'binary'), col('code', 'text', { nullable: false })],
+      values,
+    };
+    publish(app, { ...row, resultId: null });
+    await openPanel(app);
+    const reason = 'Save this new row first';
+    expect(inert('rowDetail.field.name.load')).toBe(true);
+    expect(byTestId('rowDetail.field.name.load.reason')?.textContent?.trim()).toBe(reason);
+    expect(inert('rowDetail.field.thumbnail.save')).toBe(true);
+    expect(byTestId('rowDetail.field.thumbnail.save.reason')?.textContent?.trim()).toBe(reason);
+    expect(byTestId('rowDetail.field.code.null.reason')?.getAttribute('title')).toBe(
+      "This column can't be empty",
+    );
+    expect(byTestId('rowDetail.field.name.null.reason')?.hasAttribute('title')).toBe(false);
+    publish(app, { ...row, resultId: 'r1' });
+    await settle();
+    expect(inert('rowDetail.field.name.load')).toBe(false);
+    expect(byTestId('rowDetail.field.name.load.reason')).toBeNull();
+    expect(byTestId('rowDetail.field.thumbnail.save.reason')).toBeNull();
   });
 
   // A row a commit changed is laid over the stored result, which still holds its old values (`stored: null`):

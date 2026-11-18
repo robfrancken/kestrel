@@ -14,14 +14,14 @@ Safe-mode UX and environment cues for the database applet (WP 2.6: SAFE-1 UI, SA
 
 ## For other features
 
-- Ask before running SQL with `ctx.services.get('executionConfirm').confirm({ ...confirmationRequired, origin })`, with the `ConfirmationRequired` the core returned. It resolves `true` only when the user confirmed; then re-run with the token.
+- Ask before running SQL with `ctx.services.get('executionConfirm').confirm({ ...confirmationRequired, origin })`, with the `ConfirmationRequired` the core returned. It resolves `true` only when the user confirmed; then re-run with the token. Pass `note` (one translated sentence) to say something the statements can't, such as "EXPLAIN ANALYZE runs the statement"; it shows under the origin line, as text. Pass `action` (translated) when the origin's button wording isn't specific enough, such as "End session".
 - Read the level from the `safety.level` context key (`readOnly` → disable editing, show a banner). Never import this feature.
 - `safety.setDefaultLevel` with `{ environment, level }` saves an environment's default (the Settings section uses it).
 - `safety.changeLevel` with `{ level, connectionId? }` changes a connection's level (`'default'` = the environment default); without a level it opens the status item's menu.
 
 ## Behaviour
 
-- **The dialog** names the connection and environment ("Run 3 statements on prod-eu (production)?"), lists each statement with highlighting, a kind chip and destructive reasons in plain words, and words the heading and button for the origin (editor, grid, structure, import, SQL file, restore). Default focus is Cancel. With `requireTypedName` the confirm button stays disabled, and Enter does nothing, until the connection name is typed exactly.
+- **The dialog** names the connection and environment ("Run 3 statements on prod-eu (production)?"), lists each statement with highlighting, a kind chip and destructive reasons in plain words, and words the heading and button for the origin (editor, grid, structure, import, SQL file, restore, admin), with the caller's note under the origin line. A kill's confirmation (WP 5.10) names the session it stops: its id, user, database and statement, as text with bidi and control characters shown as escapes (`shared/controls.ts`). Default focus is Cancel. With `requireTypedName` the confirm button stays disabled, and Enter does nothing, until the connection name is typed exactly.
 - **Lowering safe mode** on a production connection asks first; turning it off needs the typed name (while `safety.typedConfirmationForProduction` is on).
 - **Environment badge:** filled with the environment colour (or the connection colour, with black or white text, whichever contrasts more); on production always red and reading "PRODUCTION".
 - **Window title:** `<connection> — {brand} {applet.database}`, plus ` — production` and ` (read-only)`; `{brand} {applet.database}` without a connection.

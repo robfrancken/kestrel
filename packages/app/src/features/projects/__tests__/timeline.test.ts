@@ -2,7 +2,17 @@ import { brand } from '@suite/brand';
 import type { TimelineEvent } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { byTestId, mountProjects, PROJECT_IDS, settle, until, waitFor, type TestApp } from './helpers';
+import {
+  byTestId,
+  click,
+  mountProjects,
+  openMenu,
+  PROJECT_IDS,
+  settle,
+  until,
+  waitFor,
+  type TestApp,
+} from './helpers';
 
 // Suite principles §6 and F4 task 10: the Timeline tab of the Project overview, opened by shell.openTimeline. Entries
 // come newest first from the mock's seeded timeline for shop (four events: a staging structure change, then three
@@ -74,14 +84,24 @@ describe('the Timeline tab', () => {
     expect(entryIds()).toEqual(SEEDED);
   });
 
-  it('filters by environment from its select', async () => {
+  // UI design pass v2, board ProjTimeline: the environment filter is a segmented control.
+  it('filters by environment from its segments', async () => {
     app = await mountProjects();
     await openTimeline(app, { projectId: PROJECT_IDS.shop, payload: {} });
-    const select = byTestId('projects.timeline.filter.environment') as HTMLSelectElement;
-    select.value = 'staging';
-    select.dispatchEvent(new Event('change'));
+    await click('projects.timeline.filter.env.staging');
+    expect(byTestId('projects.timeline.filter.environment')?.getAttribute('data-value')).toBe('staging');
     await until(() => entryIds().length === 1);
     expect(entryIds()).toEqual(['tl_seed_180']);
+  });
+
+  it('tells entries the filters hide apart from none yet, and Clear filters shows them again', async () => {
+    app = await mountProjects();
+    await openTimeline(app, { projectId: PROJECT_IDS.shop, payload: { filter: { kind: 'rollback' } } });
+    expect(byTestId('projects.timeline.noMatch')?.textContent).toContain('No entry matches these filters.');
+    expect(byTestId('projects.timeline.empty')).toBeNull();
+    byTestId('projects.timeline.clearFilters')?.click();
+    await until(() => entryIds().length === SEEDED.length);
+    expect(byTestId('projects.timeline.noMatch')).toBeNull();
   });
 
   it('loads more by cursor, and shows new entries as they arrive', async () => {
@@ -133,19 +153,21 @@ describe('the Timeline tab', () => {
   });
 });
 
-describe('environment hand-offs in the overview', () => {
+describe("environment hand-offs in the Project page's ··· menu", () => {
   it('offer the timeline and Copy link for the environment', async () => {
     app = await mountProjects();
     await app.shell.commands.execute('projects.switch', { projectId: PROJECT_IDS.shop });
     await app.shell.commands.execute('projects.showOverview');
     const { clipboard } = app.shell.platform;
     const write = vi.spyOn(clipboard, 'writeText').mockResolvedValue(undefined);
+    await openMenu('projects.overview.environment.production.more');
     (await waitFor('projects.overview.copyLink.shell.openTimeline.production')).click();
     await until(() => write.mock.calls.length > 0);
     expect(write).toHaveBeenCalledWith(
       `${brand.executableName}://shell/openTimeline?project=shop&env=production`,
     );
-    byTestId('projects.overview.envHandoff.shell.openTimeline.production')?.click();
+    await openMenu('projects.overview.environment.production.more');
+    (await waitFor('projects.overview.envHandoff.shell.openTimeline.production')).click();
     await waitFor('projects.timeline');
     await until(() => entryIds().length === 3);
     expect(entryIds()).toEqual(['tl_seed_12', 'tl_seed_40', 'tl_seed_95']);

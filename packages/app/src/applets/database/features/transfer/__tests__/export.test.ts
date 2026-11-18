@@ -20,6 +20,7 @@ import {
   watchRequests,
   type TestApp,
 } from './helpers';
+import { off } from '#app/shell/__tests__/tooltip';
 
 // WP 2.5 item 6: the export dialog (source summary, format, options per format, save-to picker, start → job).
 
@@ -104,11 +105,21 @@ describe('export dialog: source summary', () => {
 });
 
 describe('export dialog: footer', () => {
-  it('has exactly one default button (start); cancel is outlined', async () => {
+  it('has exactly one default button (start); Cancel is secondary (#735)', async () => {
     await openExport(tableSource);
     expect(confirmingVariants(byTestId('transfer.export.dialog'))).toEqual(['default']);
     expect(byTestId('transfer.export.start')?.getAttribute('data-variant')).toBe('default');
-    expect(byTestId('transfer.export.cancel')?.getAttribute('data-variant')).toBe('outline');
+    expect(byTestId('transfer.export.cancel')?.getAttribute('data-variant')).toBe('secondary');
+  });
+});
+
+describe('export dialog: disabled reason', () => {
+  it('says why Export is disabled, and drops the reason once a file is chosen', async () => {
+    await openExport(tableSource);
+    expect(text('transfer.export.disabledReason')).toBe('Choose where to save the export first');
+    await type('transfer.export.path', '/tmp/orders.csv');
+    expect(byTestId('transfer.export.disabledReason')).toBeNull();
+    expect(off('transfer.export.start')).toBe(false);
   });
 });
 
@@ -123,25 +134,35 @@ describe('export dialog: options per format', () => {
     expect((byTestId('transfer.export.csv.delimiter') as HTMLSelectElement).value).toBe(',');
   });
 
+  it('offers the formats as picks in a radio group, CSV first (UI-27, board NebExport)', async () => {
+    await openExport(tableSource);
+    expect(byTestId('transfer.export.format')?.getAttribute('role')).toBe('radiogroup');
+    expect(checked('transfer.export.format.csv')).toBe('true');
+    await click('transfer.export.format.json');
+    expect(checked('transfer.export.format.json')).toBe('true');
+    expect(checked('transfer.export.format.csv')).toBe('false');
+    expect(byTestId('transfer.export.csv.header')).toBeNull();
+  });
+
   it('switches TSV to a tab delimiter', async () => {
     await openExport(tableSource);
-    await type('transfer.export.format', 'tsv');
+    await click('transfer.export.format.tsv');
     expect((byTestId('transfer.export.csv.delimiter') as HTMLSelectElement).value).toBe('\t');
   });
 
   it('shows pretty-printing for JSON and nothing for NDJSON', async () => {
     await openExport(tableSource);
-    await type('transfer.export.format', 'json');
+    await click('transfer.export.format.json');
     expect(byTestId('transfer.export.json.pretty')).not.toBeNull();
     expect(byTestId('transfer.export.csv.delimiter')).toBeNull();
-    await type('transfer.export.format', 'ndjson');
+    await click('transfer.export.format.ndjson');
     expect(byTestId('transfer.export.json.pretty')).toBeNull();
     expect(byTestId('transfer.export.ndjson.none')).not.toBeNull();
   });
 
   it('shows rows per INSERT, CREATE TABLE and the table name for SQL', async () => {
     await openExport(tableSource);
-    await type('transfer.export.format', 'sql');
+    await click('transfer.export.format.sql');
     expect((byTestId('transfer.export.sql.rowsPerInsert') as HTMLInputElement).value).toBe('100');
     expect(checked('transfer.export.sql.includeCreate')).toBe('false');
     expect((byTestId('transfer.export.sql.tableName') as HTMLInputElement).value).toBe('orders');
@@ -183,9 +204,9 @@ describe('export dialog: save to', () => {
 
   it('keeps Export disabled until there is a path', async () => {
     await openExport(tableSource);
-    expect((byTestId('transfer.export.start') as HTMLButtonElement).disabled).toBe(true);
+    expect(off('transfer.export.start')).toBe(true);
     await type('transfer.export.path', '/tmp/orders.csv');
-    expect((byTestId('transfer.export.start') as HTMLButtonElement).disabled).toBe(false);
+    expect(off('transfer.export.start')).toBe(false);
   });
 });
 
@@ -193,7 +214,7 @@ describe('export dialog: start', () => {
   it('calls transfer.export with the format options and hands the job to the jobs store', async () => {
     const a = await openExport(tableSource);
     const calls = watchRequests(a);
-    await type('transfer.export.format', 'tsv');
+    await click('transfer.export.format.tsv');
     await click('transfer.export.csv.bom');
     await type('transfer.export.csv.nullText', 'NULL');
     await type('transfer.export.path', '/tmp/orders.tsv');
@@ -235,7 +256,7 @@ describe('export dialog: start', () => {
   it("lets each table's SQL file insert into that table when several are exported", async () => {
     const a = await openExport({ kind: 'tables', refs: [ref('orders'), ref('customers')] });
     const calls = watchRequests(a);
-    await type('transfer.export.format', 'sql');
+    await click('transfer.export.format.sql');
     expect(byTestId('transfer.export.sql.tableName')).toBeNull();
     await type('transfer.export.path', '/tmp/out');
     await click('transfer.export.start');
@@ -247,7 +268,7 @@ describe('export dialog: start', () => {
   it('sends only the SQL options for SQL', async () => {
     const a = await openExport(tableSource);
     const calls = watchRequests(a);
-    await type('transfer.export.format', 'sql');
+    await click('transfer.export.format.sql');
     await type('transfer.export.sql.rowsPerInsert', '500');
     await click('transfer.export.sql.includeCreate');
     await type('transfer.export.sql.tableName', 'orders_copy');

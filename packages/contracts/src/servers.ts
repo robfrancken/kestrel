@@ -38,12 +38,56 @@ export interface ServerTestResult {
   hops: number;
 }
 
-/** Something that keeps a Server from being removed (`SERVER_IN_USE`'s `data.uses`). */
-export interface ServerUse {
-  kind: 'projectLink';
-  projectId: string;
-  projectName: string;
-  environmentKey: string;
+/**
+ * Something that keeps a Server from being removed (`SERVER_IN_USE`'s `data.uses`): a Project environment linked to
+ * it, or (2.56.0) a connection that tunnels through it (`ConnectionConfig.sshServerId`).
+ */
+export type ServerUse =
+  | { kind: 'projectLink'; projectId: string; projectName: string; environmentKey: string }
+  | { kind: 'connection'; connectionId: string; connectionName: string };
+
+/** What locates a Server: its address and its route. Two records with the same are the same machine. */
+export type ServerRoute = Pick<ServerDraft, 'host' | 'port' | 'jumpHosts'>;
+
+/**
+ * A Server's SSH route: its jump hosts, then the Server itself with its own login. `servers.open` and a connection
+ * through the Server (`ConnectionConfig.sshServerId`, 2.55.0) both connect along it.
+ */
+export function serverHops(
+  server: Pick<ServerDraft, 'host' | 'port' | 'user' | 'auth' | 'keyPath' | 'jumpHosts'>,
+): SshHop[] {
+  return [
+    ...server.jumpHosts,
+    {
+      alias: null,
+      host: server.host,
+      port: server.port,
+      // An empty user lets ~/.ssh/config or the OS user fill it in.
+      user: server.user === '' ? null : server.user,
+      auth: server.auth,
+      keyFile: server.keyPath,
+    },
+  ];
+}
+
+const sameHop = (a: SshHop, b: SshHop): boolean =>
+  a.alias === b.alias &&
+  a.host?.toLowerCase() === b.host?.toLowerCase() &&
+  a.port === b.port &&
+  a.user === b.user;
+
+/**
+ * Deploy Phase 3 plan §3.6: true when two Server records reach the same machine (the host, case-insensitively, the
+ * port, and each jump host's alias, host, port and user, in order), whatever user each logs in as. A deploy user's
+ * record and the provisioning login's then share the environments linked to either.
+ */
+export function isSameMachine(a: ServerRoute, b: ServerRoute): boolean {
+  return (
+    a.host.toLowerCase() === b.host.toLowerCase() &&
+    a.port === b.port &&
+    a.jumpHosts.length === b.jumpHosts.length &&
+    a.jumpHosts.every((hop, index) => sameHop(hop, b.jumpHosts[index]!))
+  );
 }
 
 export const ServerDraftSchema = z.object({
@@ -77,12 +121,15 @@ export const ServerTestResultSchema = z.object({
   hops: z.number().int().nonnegative(),
 });
 
-export const ServerUseSchema = z.object({
-  kind: z.literal('projectLink'),
-  projectId: z.string(),
-  projectName: z.string(),
-  environmentKey: z.string(),
-});
+export const ServerUseSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('projectLink'),
+    projectId: z.string(),
+    projectName: z.string(),
+    environmentKey: z.string(),
+  }),
+  z.object({ kind: z.literal('connection'), connectionId: z.string(), connectionName: z.string() }),
+]);
 
 /** `data` of a SERVER_IN_USE error. */
 export const ServerInUseDataSchema = z.object({ uses: z.array(ServerUseSchema) });

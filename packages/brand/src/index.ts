@@ -33,6 +33,16 @@ export interface BrandIcon {
 }
 
 /**
+ * The GitHub App the project registers on github.com (review design §3.2, RV1). Its client ID isn't a secret; it stays
+ * empty until the maintainer registers the App, and a github.com sign-in then needs an organisation's own App or a
+ * token.
+ */
+export interface BrandGitHub {
+  /** The App's client ID (Iv1.…, Iv23…), or ''. */
+  readonly appClientId: string;
+}
+
+/**
  * The product's user-facing identity (suite foundation design §3.1). Edit `brand.json` to rebrand or rename an
  * applet; nothing else in the repository names the product or its applets.
  */
@@ -51,6 +61,8 @@ export interface Brand {
   readonly applets: Readonly<Record<BrandAppletId, AppletBrand>>;
   /** The app icon; `@suite/brand/icon` draws it. */
   readonly icon: BrandIcon;
+  /** The project's GitHub App. */
+  readonly github: BrandGitHub;
 }
 
 const FIELDS = ['name', 'appId', 'executableName', 'dataFolder', 'website'] as const;
@@ -99,6 +111,17 @@ function parseIcon(value: unknown): BrandIcon {
   return Object.freeze({ mark, style, colour });
 }
 
+function parseGitHub(value: unknown): BrandGitHub {
+  if (!isRecord(value)) throw new Error('brand.json: "github" must be an object');
+  const appClientId = value['appClientId'];
+  if (typeof appClientId !== 'string' || !/^[A-Za-z0-9._-]{0,100}$/.test(appClientId)) {
+    throw new Error(
+      'brand.json: "github.appClientId" must be a GitHub App client ID, or "" before there is one',
+    );
+  }
+  return Object.freeze({ appClientId });
+}
+
 /** Checks a parsed `brand.json` and returns it typed; throws naming the first bad field. */
 export function parseBrand(value: unknown): Brand {
   if (!isRecord(value)) throw new Error('brand.json must contain a JSON object');
@@ -123,6 +146,7 @@ export function parseBrand(value: unknown): Brand {
   }
   const applets = parseApplets(record['applets']);
   const icon = parseIcon(record['icon']);
+  const github = parseGitHub(record['github']);
   return Object.freeze({
     name: record['name'] as string,
     appId: record['appId'] as string,
@@ -131,6 +155,7 @@ export function parseBrand(value: unknown): Brand {
     website: record['website'] as string,
     applets,
     icon,
+    github,
   });
 }
 
@@ -146,6 +171,11 @@ function appletOf(id: string, current: Brand): AppletBrand {
 /** The applet's display name: `{applet.<id>}`. */
 export function appletName(id: BrandAppletId, current: Brand = brand): string {
   return appletOf(id, current).name;
+}
+
+/** What the applet is for, beside its name in the sidebar: `{applet.<id>.descriptor}`. */
+export function appletDescriptor(id: BrandAppletId, current: Brand = brand): string {
+  return appletOf(id, current).descriptor;
 }
 
 /** The applet's name and descriptor, for the switcher: '<name> · <descriptor>'. */

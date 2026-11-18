@@ -36,6 +36,15 @@ export interface ProjectFacts {
 
 export type ProjectFileState = 'absent' | 'ok' | 'invalid';
 
+/**
+ * What `projects.detect` returns: the folder's facts, and whether it already has a project file, so the open-folder
+ * dialog knows before creating a Project whether the environments come from that file (2.52.0, UI clarity follow-up
+ * from #568). Optional: a core before 2.52.0 leaves it out.
+ */
+export interface ProjectDetection extends ProjectFacts {
+  fileState?: ProjectFileState;
+}
+
 export interface Project {
   id: string;
   name: string;
@@ -91,7 +100,8 @@ export const FORBIDDEN_FILE_KEYS: readonly string[] = [
 
 /**
  * Secret-looking key names that free-form data (timeline `data`) may not hold. `isSecretKeyName` matches them as a
- * suffix, ignoring case, separators and a plural s: accessToken, client_secret, DB_PASSWORD, X-Api-Key, cookies.
+ * suffix, ignoring case, separators and a plural s: accessToken, client_secret, DB_PASSWORD, X-Api-Key, cookies,
+ * password_digest.
  * Notification text is never free-form.
  */
 export const SECRET_KEY_NAMES: readonly string[] = [
@@ -105,7 +115,18 @@ export const SECRET_KEY_NAMES: readonly string[] = [
   'authorization',
   'cookie',
   'credential',
+  'appKey',
+  'secretKey',
+  'secretAccessKey',
+  'passwordDigest', // a password's stored hash (Rails' has_secure_password), as the review of #433 asked
+  'passwordHash',
 ];
+
+/**
+ * Short secret names that `isSecretKeyName` matches only as the key's last word, where words split at separators and
+ * camelCase humps: DB_PASS, dbPass and SENTRY_DSN match, BYPASS and DB_PASS_FILE don't.
+ */
+export const SECRET_KEY_WORDS: readonly string[] = ['pass', 'dsn'];
 
 export interface ProjectLinkRef {
   projectId: string;
@@ -179,6 +200,10 @@ export const ProjectFactsSchema = z.object({
 
 export const ProjectFileStateSchema = z.enum(['absent', 'ok', 'invalid']);
 
+export const ProjectDetectionSchema = ProjectFactsSchema.extend({
+  fileState: ProjectFileStateSchema.optional(),
+});
+
 export const ProjectSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -199,31 +224,52 @@ export const ProjectPatchSchema = z.object({
   environments: environmentsSchema.optional(),
 });
 
-/** The path of every key in a JSON value that `matches`, at any depth. A matching key's children aren't searched. */
-function keyPathsWhere(value: unknown, matches: (key: string) => boolean): (string | number)[][] {
-  const walk = (node: unknown, path: (string | number)[]): (string | number)[][] => {
+type KeyPath = (string | number)[];
+
+/**
+ * The path of every key in a JSON value that `matches`, at any depth. A matching key's children aren't searched. A key
+ * at an `exempt` path is never reported, but its children are searched.
+ */
+function keyPathsWhere(
+  value: unknown,
+  matches: (key: string) => boolean,
+  exempt: (path: readonly (string | number)[]) => boolean = () => false,
+): KeyPath[] {
+  const walk = (node: unknown, path: KeyPath): KeyPath[] => {
     if (Array.isArray(node)) return node.flatMap((item, index) => walk(item, [...path, index]));
     if (typeof node !== 'object' || node === null) return [];
-    return Object.entries(node).flatMap(([key, child]) =>
-      matches(key) ? [[...path, key]] : walk(child, [...path, key]),
-    );
+    return Object.entries(node).flatMap(([key, child]) => {
+      const at = [...path, key];
+      return matches(key) && !exempt(at) ? [at] : walk(child, at);
+    });
   };
   return walk(value, []);
 }
 
-/** The path of every key in a JSON value whose name is in `names` (case-insensitively), at any depth. */
-export function keyPathsNamed(value: unknown, names: readonly string[]): (string | number)[][] {
+/**
+ * The path of every key in a JSON value whose name is in `names` (case-insensitively), at any depth, except at the
+ * `exempt` paths.
+ */
+export function keyPathsNamed(
+  value: unknown,
+  names: readonly string[],
+  exempt?: (path: readonly (string | number)[]) => boolean,
+): KeyPath[] {
   const wanted = new Set(names.map((name) => name.toLowerCase()));
-  return keyPathsWhere(value, (key) => wanted.has(key.toLowerCase()));
+  return keyPathsWhere(value, (key) => wanted.has(key.toLowerCase()), exempt);
 }
 
 const normalizeKey = (key: string): string => key.toLowerCase().replace(/[\s_.-]/g, '');
 const SECRET_SUFFIXES = SECRET_KEY_NAMES.map(normalizeKey);
+const lastWord = (key: string): string =>
+  (key.split(/[\s_.-]|(?<=[a-z0-9])(?=[A-Z])/).at(-1) ?? '').toLowerCase();
 
-/** True when a key looks like it holds a secret (SECRET_KEY_NAMES as a suffix). */
+/** True when a key looks like it holds a secret (SECRET_KEY_NAMES as a suffix, SECRET_KEY_WORDS as its last word). */
 export function isSecretKeyName(key: string): boolean {
   const normalized = normalizeKey(key).replace(/s$/, '');
-  return SECRET_SUFFIXES.some((suffix) => normalized.endsWith(suffix));
+  return (
+    SECRET_SUFFIXES.some((suffix) => normalized.endsWith(suffix)) || SECRET_KEY_WORDS.includes(lastWord(key))
+  );
 }
 
 /** The path of every secret-looking key in a JSON value, at any depth. */
@@ -234,6 +280,37 @@ export function secretKeyPaths(value: unknown): (string | number)[][] {
 /** Suite principles §4.3: environment key → team floor. */
 export const ProjectSafetySchema = z.record(EnvironmentKeySchema, SafetyFloorSchema);
 
+/**
+ * Capture and snapshot design §13.1 (review of #352): `database.masking` names tables and columns as keys
+ * (`tables.<table>`, `tables.<table>.<column>`, `columns.<column>`), and their values are only masking functions, so a
+ * `user` table or a `username` column is no personal data. Anything nested under one is checked as usual.
+ */
+function isMaskingRuleName(path: readonly (string | number)[]): boolean {
+  const [applet, section, kind] = path;
+  if (applet !== 'database' || section !== 'masking') return false;
+  return (
+    (kind === 'tables' && (path.length === 4 || path.length === 5)) ||
+    (kind === 'columns' && path.length === 4)
+  );
+}
+
+/**
+ * The project file's rule, for the whole file or an applet's section of it (`at`, its key path in the file): no
+ * FORBIDDEN_FILE_KEYS at any depth, except where a masking rule names a table or a column.
+ */
+export function refuseForbiddenFileKeys(
+  value: unknown,
+  ctx: z.RefinementCtx,
+  at: readonly string[] = [],
+): void {
+  for (const path of keyPathsNamed(value, FORBIDDEN_FILE_KEYS, (rest) => isMaskingRuleName([...at, ...rest])))
+    ctx.addIssue({
+      code: 'custom',
+      message: `The project file may not contain "${path.join('.')}": keep personal and secret data out of it`,
+      path,
+    });
+}
+
 export const ProjectFileSchema = z
   .looseObject({
     version: z.literal(1),
@@ -241,14 +318,7 @@ export const ProjectFileSchema = z
     environments: environmentsSchema,
     safety: ProjectSafetySchema.optional(),
   })
-  .superRefine((file, ctx) => {
-    for (const path of keyPathsNamed(file, FORBIDDEN_FILE_KEYS))
-      ctx.addIssue({
-        code: 'custom',
-        message: `The project file may not contain "${path.join('.')}": keep personal and secret data out of it`,
-        path,
-      });
-  });
+  .superRefine((file, ctx) => refuseForbiddenFileKeys(file, ctx));
 
 export const ProjectLinkRefSchema = z.object({
   projectId: z.string(),

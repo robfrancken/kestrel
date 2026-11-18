@@ -1,0 +1,59 @@
+{
+  "engine": "mariadb",
+  "analyzed": false,
+  "root": {
+    "id": "n1",
+    "type": "query_block",
+    "relation": null,
+    "fullScan": false,
+    "detail": null,
+    "estimatedRows": null,
+    "actualRows": null,
+    "loops": null,
+    "startupCost": null,
+    "totalCost": null,
+    "actualTimeMs": null,
+    "buffers": null,
+    "spilled": null,
+    "extra": {
+      "select_id": 1
+    },
+    "children": [
+      {
+        "id": "n2",
+        "type": "const",
+        "relation": {
+          "connectionId": "",
+          "database": null,
+          "schema": null,
+          "name": "suite_customers",
+          "kind": "table"
+        },
+        "fullScan": false,
+        "detail": "suite_customers.`id` = 1",
+        "estimatedRows": 1,
+        "actualRows": null,
+        "loops": null,
+        "startupCost": null,
+        "totalCost": null,
+        "actualTimeMs": null,
+        "buffers": null,
+        "spilled": null,
+        "extra": {
+          "update": 1,
+          "possible_keys": "PRIMARY",
+          "key": "PRIMARY",
+          "key_length": "4",
+          "used_key_parts": "id",
+          "filtered": 100,
+          "attached_condition": "suite_customers.`id` = 1"
+        },
+        "children": []
+      }
+    ]
+  },
+  "planningMs": null,
+  "executionMs": null,
+  "highlights": [],
+  "truncated": false
+}

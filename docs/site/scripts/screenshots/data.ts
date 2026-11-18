@@ -1,13 +1,19 @@
 import type { Page } from 'playwright';
 
 import {
-  LOCAL_SQLITE,
+  blur,
+  clickInGrid,
+  focusEditorAt,
+  hideSidebar,
+  newQuery,
+  nudgeClock,
+  openLocal,
   openProdEu,
   openTable,
   press,
   runCommand,
-  showOpenAnything,
   typeInto,
+  waitOutToast,
   type Scene,
 } from './harness.ts';
 
@@ -19,24 +25,11 @@ import {
 const SQL_FILES_KEY = 'suite.mock.v1.files.sqlFiles';
 const ORDERS_SQL = '/mock/project/queries/orders.sql';
 
-type AppWindow = Window & {
-  __docs: { shell: { commands: { execute(id: string, args?: unknown): Promise<unknown> } } };
-};
-
-/** Opens local.sqlite from Open Anything (no prompts: it's a local file). */
-async function openLocal(page: Page): Promise<void> {
-  await showOpenAnything(page);
-  await page.keyboard.type('local.sqlite');
-  await page.getByTestId(`openAnything.item.connection.${LOCAL_SQLITE}`).click();
-  await page.getByTestId('explorer.header.name').waitFor();
-}
-
 /** Opens a table of local.sqlite with the sidebar hidden, so the grid and its status line have the window. */
 async function openLocalTable(page: Page, name: string): Promise<void> {
   await openLocal(page);
   await openTable(page, 'main', name);
-  await page.keyboard.press('ControlOrMeta+B');
-  await page.getByTestId('explorer.header.name').waitFor({ state: 'hidden' });
+  await hideSidebar(page);
 }
 
 const cell = (page: Page, row: number, column: string) =>
@@ -44,7 +37,7 @@ const cell = (page: Page, row: number, column: string) =>
 
 /** Types a new value into a cell: select it, Enter, select all, type, Enter. */
 async function editCell(page: Page, row: number, column: string, text: string): Promise<void> {
-  await cell(page, row, column).click();
+  await clickInGrid(cell(page, row, column));
   await page.keyboard.press('Enter');
   await page.getByTestId('grid.editor.input').waitFor();
   await page.keyboard.press('ControlOrMeta+A');
@@ -54,9 +47,11 @@ async function editCell(page: Page, row: number, column: string, text: string): 
 
 /** Selects whole rows with the row numbers: a click on the first, a Shift-click on the last. */
 async function selectRows(page: Page, first: number, last: number): Promise<void> {
-  await page.locator(`[data-row="${first}"] [data-testid="grid.gutter"]`).click();
+  await clickInGrid(page.locator(`[data-row="${first}"] [data-testid="grid.gutter"]`));
   if (last !== first)
-    await page.locator(`[data-row="${last}"] [data-testid="grid.gutter"]`).click({ modifiers: ['Shift'] });
+    await clickInGrid(page.locator(`[data-row="${last}"] [data-testid="grid.gutter"]`), {
+      modifiers: ['Shift'],
+    });
 }
 
 /** Stages two edits and a delete in the open table: three changes waiting for review. */
@@ -86,20 +81,6 @@ async function sortBy(page: Page, column: string, direction: 'ASC' | 'DESC'): Pr
   );
 }
 
-/** Opens a query tab with this SQL (the command Open in new query tab runs) and waits for its editor. */
-async function newQuery(page: Page, sql: string): Promise<void> {
-  void page.evaluate(
-    (text) => (window as unknown as AppWindow).__docs.shell.commands.execute('query.newTab', { sql: text }),
-    sql,
-  );
-  await page.locator('[data-testid="query.editor"] .cm-content').waitFor();
-}
-
-async function focusEditorAt(page: Page, position: 'start' | 'end'): Promise<void> {
-  await page.locator('[data-testid="query.editor"] .cm-content').click();
-  await page.keyboard.press(position === 'end' ? 'ControlOrMeta+End' : 'ControlOrMeta+Home');
-}
-
 const resultTabs = (page: Page) =>
   page.locator('[data-testid^="query.results.tab."]:not([data-testid$=".messages"])');
 
@@ -109,13 +90,6 @@ async function openSqlFile(page: Page, path: string): Promise<void> {
   await page.getByTestId('shell.dialog.input').fill(path);
   await press(page, 'shell.dialog.confirm');
   await page.getByTestId('query.file.bar.format').waitFor();
-}
-
-/** Waits for the toast that just appeared to time out, so it doesn't cover the screen. */
-async function waitOutToast(page: Page): Promise<void> {
-  const toast = page.locator('[data-sonner-toast]').first();
-  await toast.waitFor();
-  await toast.waitFor({ state: 'detached', timeout: 30_000 });
 }
 
 /** Puts `text` on the clipboard, as a copy from a spreadsheet would. */
@@ -143,8 +117,15 @@ async function openStructure(page: Page): Promise<void> {
   await page.getByTestId('structure.column.email').waitFor();
 }
 
+/** Opens the structure editor ("Change the structure…", UI-15) of the open structure tab. */
+async function editStructure(page: Page): Promise<void> {
+  await page.getByTestId('structure.edit').click();
+  await page.getByTestId('structure.columns.add').waitFor();
+}
+
 /** Stages three changes in the open structure tab: rename phone, drop preferences, add nickname (text). */
 async function stageStructureChanges(page: Page): Promise<void> {
+  await editStructure(page);
   await page.getByTestId('structure.column.phone.name').fill('mobile');
   await page.getByTestId('structure.column.preferences.drop').click();
   await page.getByTestId('structure.columns.add').click();
@@ -185,27 +166,32 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'table-edit',
+    lightOnly: true,
     async run(page) {
       await openLocalTable(page, 'orders');
       await stageEdits(page);
-      await cell(page, 8, 'status').click();
+      await clickInGrid(cell(page, 8, 'status'));
     },
   },
   {
     name: 'table-review',
+    lightOnly: true,
     async run(page) {
       await openLocalTable(page, 'orders');
       await stageEdits(page);
       await page.getByTestId('grid.viewport').focus();
       await page.keyboard.press('ControlOrMeta+S');
+      await page.getByTestId('edits.review.change').first().waitFor();
+      await page.getByTestId('edits.review.sqlFold.toggle').click();
       await page.getByTestId('edits.review.sql').getByText('DELETE').first().waitFor();
     },
   },
   {
     name: 'fk-picker',
+    lightOnly: true,
     async run(page) {
       await openLocalTable(page, 'orders');
-      await cell(page, 2, 'customer_id').click();
+      await clickInGrid(cell(page, 2, 'customer_id'));
       await page.keyboard.press('Enter');
       await page.getByTestId('foreignKeys.picker.input').waitFor();
       await page.keyboard.press('ControlOrMeta+A');
@@ -216,6 +202,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'bulk-edit',
+    lightOnly: true,
     async run(page) {
       await openLocalTable(page, 'orders');
       await selectRows(page, 0, 2);
@@ -231,6 +218,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'paste-rows',
+    lightOnly: true,
     async run(page) {
       await openLocalTable(page, 'customers');
       const lines = [
@@ -242,6 +230,9 @@ export const SCENES: Scene[] = [
         'Finn Murphy\tfinn@example.com\t75',
       ];
       await copyToClipboard(page, ['full_name\temail\tloyalty_points', ...lines].join('\n') + '\n');
+      // Into the grid afresh, so the table tab hears the focus come in and ⇧⌘V applies.
+      await blur(page);
+      await nudgeClock(page);
       await page.getByTestId('grid.viewport').focus();
       await page.keyboard.press('ControlOrMeta+Shift+V');
       await page.getByTestId('edits.pasteRows.add').waitFor();
@@ -249,9 +240,10 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'row-detail',
+    lightOnly: true,
     async run(page) {
       await openLocalTable(page, 'customers');
-      await cell(page, 0, 'full_name').click();
+      await clickInGrid(cell(page, 0, 'full_name'));
       await page.keyboard.press(' ');
       await page.getByTestId('rowDetail.panel').waitFor();
       const count = page.locator('[data-testid^="rowDetail.referencedBy."][data-testid$=".count"]').first();
@@ -260,13 +252,14 @@ export const SCENES: Scene[] = [
         .locator('[data-testid^="rowDetail.referencedBy."][data-testid$=".result"]')
         .first()
         .waitFor();
-      await cell(page, 0, 'full_name').click();
+      await clickInGrid(cell(page, 0, 'full_name'));
     },
   },
 
   // database/sql-editor.md
   {
     name: 'query-results',
+    lightOnly: true,
     async run(page) {
       await openProdEu(page);
       await newQuery(
@@ -283,6 +276,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'query-error',
+    lightOnly: true,
     async run(page) {
       await openProdEu(page);
       await newQuery(
@@ -308,6 +302,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'vim-mode',
+    lightOnly: true,
     settings: { 'editor.keyBindings': 'vim' },
     async run(page) {
       await openProdEu(page);
@@ -344,6 +339,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'sql-file-changed',
+    lightOnly: true,
     scenario: 'files',
     async run(page) {
       await openLocal(page);
@@ -386,6 +382,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'save-query',
+    lightOnly: true,
     async run(page) {
       await openProdEu(page);
       await saveQueryDialog(page);
@@ -393,6 +390,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'saved-queries',
+    lightOnly: true,
     async run(page) {
       await openProdEu(page);
       await saveQueryDialog(page);
@@ -405,6 +403,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'console-log',
+    lightOnly: true,
     async run(page) {
       await openProdEu(page);
       await openTable(page, 'public', 'orders');
@@ -420,6 +419,12 @@ export const SCENES: Scene[] = [
 
   // database/structure.md
   {
+    name: 'structure-overview',
+    async run(page) {
+      await openStructure(page);
+    },
+  },
+  {
     name: 'structure',
     async run(page) {
       await openStructure(page);
@@ -429,6 +434,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'structure-review',
+    lightOnly: true,
     async run(page) {
       await openStructure(page);
       await stageStructureChanges(page);
@@ -440,20 +446,23 @@ export const SCENES: Scene[] = [
   // database/import-export-backup.md
   {
     name: 'export',
+    lightOnly: true,
     async run(page) {
       await openProdEu(page);
       await openTable(page, 'public', 'orders');
       await sortBy(page, 'ordered_at', 'DESC');
+      await page.getByTestId('tableBrowser.header.more').click();
       await page.getByTestId('tableBrowser.toolbar.contribution.transfer.export').click();
       await page.getByTestId('transfer.export.dialog').waitFor();
     },
   },
   {
     name: 'import-csv',
+    lightOnly: true,
     async run(page) {
       await openProdEu(page);
       await runCommand(page, 'Import CSV');
-      await page.getByTestId('transfer.import.dialog').waitFor();
+      await page.getByTestId('transfer.import.page').waitFor();
       await typeInto(page, 'transfer.import.file', '/data/people.csv');
       await press(page, 'transfer.import.next');
       await page.getByTestId('transfer.import.sample.row').first().waitFor();
@@ -461,6 +470,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'backup',
+    lightOnly: true,
     async run(page) {
       await openProdEu(page);
       await runCommand(page, 'Back up');
@@ -475,6 +485,7 @@ export const SCENES: Scene[] = [
     async run(page) {
       await openProdEu(page);
       await openTable(page, 'public', 'orders');
+      await page.getByTestId('tableBrowser.header.more').click();
       await page.getByTestId('tableBrowser.toolbar.contribution.transfer.export').click();
       await typeInto(page, 'transfer.export.path', '/Users/me/exports/orders.csv');
       await press(page, 'transfer.export.start');

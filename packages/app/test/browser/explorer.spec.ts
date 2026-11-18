@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
 import { leaveHome, type MockApp, openApp, test } from './_harness';
+import { openSqlite } from './a11y/screens';
 
 // WP 2.1 acceptance criteria 1, 2 and 7 in a real browser on the mock core: the `huge` scenario's 10,000-table
 // schema loads in < 300 ms, scrolls with no long task over 50 ms and filters within 100 ms; a keyboard-only
@@ -67,8 +68,10 @@ test(
       observer.disconnect();
       return found;
     });
-    // The last row of the tree (public sorts after bulk), and only a window of rows in the DOM.
-    await expect(page.getByTestId('explorer.node.type.public.product_status')).toBeVisible();
+    // The last row of the tree (public sorts after bulk), and only a window of rows in the DOM. Since UI-4a, a scope's
+    // kinds after its tables fold into one row of their counts while they're closed, so that row ends the tree.
+    await expect(page.getByTestId('explorer.node.more.public')).toBeVisible();
+    await expect(page.getByTestId('explorer.node.more.public')).toContainText('3 types');
     expect(await page.locator('[role="treeitem"]').count()).toBeLessThan(200);
 
     // Filter: from the keystroke to the one matching row.
@@ -158,13 +161,38 @@ test('keyboard-only walkthrough, the database switch survives a reload, light an
   await page.evaluate(() => document.documentElement.classList.add('dark'));
   await page.screenshot({ path: testInfo.outputPath('explorer-dark.png') });
 
-  // The choice survives a reload (the workspace keeps ConnectionTabs.database).
+  // The choice survives a reload (the workspace keeps ConnectionTabs.database). The restored prod-eu tab connects
+  // again once the database applet is on screen (UI hunt 4), so ⌥⌘1 leaves Home first; the mock then asks its host
+  // key again (it keeps no known hosts across a reload).
   await page.reload();
   await expect(page.getByTestId('shell.root')).toBeVisible();
   await leaveHome(page);
-  await openProdEu(page);
+  await answerOpenPrompts(page);
+  await expect(page.getByTestId('explorer.header.name')).toHaveText('prod-eu');
   await expect(page.getByTestId('explorer.header.database')).toContainText('postgres');
   expect(errors).toEqual([]);
+});
+
+test("the Objects heading sits as far below the panel's top as Scratchpads does in the code applet", async ({
+  page,
+}) => {
+  /** How far a panel's heading text starts below the panel's top edge. */
+  const offset = async (panel: string, heading: string): Promise<number> => {
+    const text = await page
+      .getByTestId(heading)
+      .locator('h2')
+      .evaluate((el) => el.getBoundingClientRect().top + parseFloat(getComputedStyle(el).paddingTop));
+    return text - ((await page.getByTestId(panel).boundingBox())?.y ?? 0);
+  };
+  await openApp(page, app, { scenario: 'code' });
+  await page.getByTestId('shell.switcher.code').click();
+  await expect(page.getByTestId('code.sidebar').locator('h2')).toBeVisible();
+  const code = await offset('code.sidebar', 'code.sidebar');
+  await page.getByTestId('shell.switcher.database').click();
+  await openSqlite(page);
+  const objects = await offset('shell.sidebar', 'shell.sidebar.explorer.tree');
+  expect(code).toBeGreaterThan(15);
+  expect(Math.abs(objects - code)).toBeLessThanOrEqual(1);
 });
 
 /** Answers the connection prompts that opening prod-eu raises (host key, password) from the keyboard. */
@@ -184,3 +212,39 @@ async function answerOpenPrompts(page: Page): Promise<void> {
     } else break;
   }
 }
+
+// The hunt of 2026-11-18, finding 3: the Open list stops at about a third of the panel and scrolls itself, keeping the
+// front tab in view, so the object tree keeps its room however many tables are open.
+test('the Open list scrolls past a third of the panel, so the object tree keeps its room', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openApp(page, app);
+  await openSqlite(page);
+  const tree = page.getByTestId('explorer.tree');
+  for (const name of [
+    'addresses',
+    'audit_log',
+    'carts',
+    'categories',
+    'countries',
+    'coupons',
+    'currency_rates',
+  ].concat(['customers', 'employees', 'event_log', 'gift_cards', 'inventory', 'orders', 'payments'])) {
+    await tree.getByText(name, { exact: true }).first().dblclick();
+    await expect(page.getByRole('tab', { name: new RegExp(`^${name}`) })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+  }
+  const panel = (await page.getByTestId('explorer.panel').boundingBox())?.height ?? 0;
+  const open = (await page.getByTestId('explorer.open').boundingBox())?.height ?? 0;
+  expect(open).toBeLessThanOrEqual(panel * 0.36);
+  const list = page.getByTestId('explorer.open.list');
+  expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  expect((await tree.boundingBox())?.height ?? 0).toBeGreaterThan(panel * 0.3);
+  // The front tab is in view in the list.
+  const front = list.locator('[aria-current="page"]');
+  await expect(front).toContainText('payments');
+  await expect(front).toBeInViewport();
+});

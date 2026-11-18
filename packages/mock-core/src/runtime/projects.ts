@@ -1,4 +1,4 @@
-import { suiteError, type Project, type ProjectLinkRef } from '@suite/contracts';
+import { suiteError, type Project, type ProjectLinkRef, type Server } from '@suite/contracts';
 
 import { FAKE_FOLDERS, NO_FACTS, type FakeFolder, type ReadResultLike } from '../fixtures/projects';
 import type { MockState } from './state';
@@ -94,7 +94,32 @@ export function linkTarget(
     const scratchpad = mock.codeScratchpads.get(link.targetId);
     return scratchpad && { name: scratchpad.name, environment: null };
   }
+  const resolve = mock.linkTargets.get(`${link.applet}/${link.kind}`);
+  if (resolve) {
+    const target = resolve(link.targetId);
+    return target && { name: target.name, environment: null };
+  }
   return null;
+}
+
+/** The Project environments a database connection is linked to (`database/connection` links). */
+export const connectionLinks = (mock: MockState, connectionId: string): ProjectLinkRef[] =>
+  mock.projectLinks.filter(
+    (l) => l.applet === 'database' && l.kind === 'connection' && l.targetId === connectionId,
+  );
+
+/** The saved Servers linked to a Project environment (`shared/server` links). */
+export function linkedServers(mock: MockState, projectId: string, environmentKey: string): Server[] {
+  return mock.projectLinks.flatMap((link) => {
+    const server =
+      link.projectId === projectId &&
+      link.environmentKey === environmentKey &&
+      link.applet === 'shared' &&
+      link.kind === 'server'
+        ? mock.savedServers.get(link.targetId)
+        : undefined;
+    return server ? [server] : [];
+  });
 }
 
 export const sameLink = (a: ProjectLinkRef, b: ProjectLinkRef): boolean =>

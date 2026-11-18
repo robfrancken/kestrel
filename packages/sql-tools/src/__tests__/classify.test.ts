@@ -1,7 +1,7 @@
 import type { Classification, SafetyReason, StatementKind } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { classify, opensFiles, type SqlDialect } from '../index';
+import { classify, opensFiles, tokenize, type SqlDialect } from '../index';
 
 // The classifier table lives in the corpus (test/corpus/*/classify.cases.sql). These tests cover what the corpus can't
 // (text a splitter would trim) and the invariant every version must keep: nothing that can modify data is a read.
@@ -124,5 +124,112 @@ describe('opensFiles', () => {
   it.each<SqlDialect>(['postgres', 'mysql', 'mariadb', 'generic'])('is false on %s', (dialect) => {
     expect(opensFiles('VACUUM t', dialect)).toBe(false);
     expect(opensFiles("ATTACH 'x' AS y", dialect)).toBe(false);
+  });
+
+  // WP 5.4: DuckDB's statements that reach files or extensions. The engine refuses them too (external access off,
+  // configuration locked); the gate refuses them first, with a clearer message.
+  const DUCKDB_FILE_STATEMENTS = [
+    "ATTACH 'x.duckdb' AS y",
+    "COPY t TO '/tmp/x.csv'",
+    "COPY t FROM '/tmp/x.csv'",
+    'COPY t TO STDOUT',
+    "COPY (SELECT 1) TO '/tmp/x.parquet' (FORMAT parquet)",
+    "EXPORT DATABASE '/tmp/x'",
+    "IMPORT DATABASE '/tmp/x'",
+    'INSTALL httpfs',
+    "INSTALL 'https://example.com/x.duckdb_extension'",
+    'FORCE INSTALL httpfs',
+    'LOAD httpfs',
+    'LOAD json',
+    'UPDATE EXTENSIONS',
+  ];
+
+  it.each(DUCKDB_FILE_STATEMENTS)('is true for DuckDB %j', (sql) => {
+    expect(opensFiles(sql, 'duckdb')).toBe(true);
+    expect(opensFiles(sql.toLowerCase(), 'duckdb')).toBe(true);
+    expect(opensFiles(`/* first */ -- and\n${sql}`, 'duckdb')).toBe(true);
+    expect(opensFiles(`SELECT 1; ${sql}`, 'duckdb')).toBe(true);
+  });
+
+  // DuckDB's EXPLAIN ANALYZE runs the statement: `EXPLAIN ANALYZE COPY t TO 'x'` writes the file.
+  it.each([
+    "EXPLAIN COPY t TO '/tmp/x.csv'",
+    "EXPLAIN ANALYZE COPY t TO '/tmp/x.csv'",
+    "explain (analyze) copy t to '/tmp/x.csv'",
+    'EXPLAIN INSTALL httpfs',
+    'EXPLAIN ANALYZE LOAD httpfs',
+  ])('is true for DuckDB %j, through EXPLAIN', (sql) => {
+    expect(opensFiles(sql, 'duckdb')).toBe(true);
+  });
+
+  it.each([
+    "SELECT 'COPY x'",
+    "-- ATTACH 'x'",
+    'SELECT * FROM copy',
+    'CREATE TABLE "load" (a INT)',
+    'SELECT * FROM install, load',
+    'UPDATE t SET a = 1 WHERE b = 2',
+    'DETACH x',
+    'EXPLAIN SELECT 1',
+    'EXPLAIN ANALYZE FROM t',
+    "SELECT * FROM read_csv('x.csv')",
+  ])('is false for DuckDB %j', (sql) => {
+    expect(opensFiles(sql, 'duckdb')).toBe(false);
+  });
+
+  // DuckDB's own spellings: the pragma forms of IMPORT DATABASE and COPY FROM DATABASE, a prepared statement, and
+  // the Unicode spaces DuckDB's parser reads as spaces (U+00A0, U+2000–U+200B, U+202F, U+205F, U+3000, U+FEFF).
+  it.each([
+    "PRAGMA import_database('/tmp/x')",
+    "PRAGMA copy_database('memory', 'other')",
+    "PREPARE p AS COPY t TO '/tmp/x.csv'",
+    "prepare p as export database '/tmp/x'",
+    "\u00a0COPY t TO '/tmp/x.csv'",
+    "COPY\u2003t TO '/tmp/x.csv'",
+    "\ufeffCOPY t TO '/tmp/x.csv'",
+    'INSTALL\u3000httpfs',
+    "EXPLAIN\u200bANALYZE\u00a0COPY t TO '/tmp/x.csv'",
+  ])('is true for DuckDB %j, as DuckDB spells it', (sql) => {
+    expect(opensFiles(sql, 'duckdb')).toBe(true);
+  });
+
+  it.each<SqlDialect>(['postgres', 'mysql', 'mariadb', 'generic', 'sqlite'])(
+    "leaves DuckDB's statements to %s's own rules",
+    (dialect) => {
+      for (const sql of DUCKDB_FILE_STATEMENTS)
+        expect(opensFiles(sql, dialect), sql).toBe(dialect === 'sqlite' && sql.startsWith('ATTACH'));
+    },
+  );
+});
+
+// WP 5.4 review: DuckDB's parser replaces these Unicode spaces with ASCII ones before it reads the SQL, so they
+// separate words; Postgres reads every non-ASCII character as part of a name.
+describe('DuckDB spaces', () => {
+  const types = (sql: string, dialect: SqlDialect) =>
+    tokenize(sql, dialect)
+      .filter((t) => t.type !== 'whitespace')
+      .map((t) => [t.type, t.text]);
+
+  it.each(['\u00a0', '\u2000', '\u2003', '\u200b', '\u202f', '\u205f', '\u3000', '\ufeff'])(
+    'reads %j as a space on duckdb only',
+    (space) => {
+      expect(types(`SELECT${space}a`, 'duckdb')).toEqual([
+        ['keyword', 'SELECT'],
+        ['identifier', 'a'],
+      ]);
+      expect(types(`SELECT${space}a`, 'postgres')).toEqual([['identifier', `SELECT${space}a`]]);
+    },
+  );
+
+  it('keeps the other non-ASCII characters in names, as DuckDB does', () => {
+    expect(types('SELECT x\u1680y', 'duckdb')).toEqual([
+      ['keyword', 'SELECT'],
+      ['identifier', 'x\u1680y'],
+    ]);
+  });
+
+  it('classifies what DuckDB runs', () => {
+    expect(classify('EXPLAIN\u00a0ANALYZE DELETE FROM t', 'duckdb').kind).toBe('write');
+    expect(classify("SELECT nextval\u00a0('s')", 'duckdb').kind).toBe('unknown');
   });
 });

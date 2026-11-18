@@ -40,7 +40,7 @@ const SCENES: Scene[] = [
     open: async (page) => {
       await openConnection(page, 'prod-eu', PROD_EU);
       await runQuery(page, 'SELECT * FROM orders;');
-      await expect(page.getByTestId('shared.environmentBadge.production').first()).toBeVisible();
+      await expect(page.getByTestId('safety.environment.badge')).toBeVisible();
     },
   },
   {
@@ -57,7 +57,7 @@ const SCENES: Scene[] = [
     open: async (page) => {
       await openSqlite(page);
       await openTable(page, 'customers');
-      await page.getByTestId('tableBrowser.toolbar.structure').click();
+      await page.getByTestId('tableBrowser.header.view.structure').click();
       await expect(page.getByTestId('structure.loaded')).toBeAttached();
     },
   },
@@ -92,15 +92,7 @@ const SCENES: Scene[] = [
     name: 'project-overview',
     scenario: 'projects',
     settings: { 'labs.projects': true },
-    open: async (page) => {
-      await openProjectOverview(page);
-      // The healthy project, with its three environments (the list opens on the first, a broken file).
-      await page
-        .locator('[data-testid^="projects.overview.project."]')
-        .filter({ hasText: /^\s*shop\s*$/ })
-        .click();
-      await expect(page.getByTestId('projects.overview.name')).toHaveText('shop');
-    },
+    open: openProjectOverview,
   },
 ];
 

@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 
 import { expect, type Page } from '@playwright/test';
 
-import { openApp, openPalette, runFromPalette, test, type MockApp } from './_harness';
+import { openApp, openPalette, runFromPalette, settingsEntry, test, type MockApp } from './_harness';
 
 // WP 2.7 browser flows: open with Mod+, search, change and reset settings, rebind a command and see it in the
 // palette, toggle the theme live, export and re-import, and a keyboard-only walkthrough. Light and dark screenshots
@@ -45,11 +45,12 @@ test('opens with Mod+, searches, changes and resets a setting, and toggles the t
   await expect(reset).toBeEnabled();
   await reset.click();
   await expect(tabSize).toHaveValue('2');
-  await expect(reset).toBeDisabled();
+  // Reset shows only while the value differs from its default (UI bug hunt, finding 11).
+  await expect(reset).toHaveCount(0);
 
   await search(page, '');
   await page.getByTestId('settings.sections.appearance').click();
-  await page.getByTestId('settings.setting.appearance.theme.control').selectOption('dark');
+  await page.getByTestId('settings.setting.appearance.theme.control.dark').click();
   await expect(page.locator('html')).toHaveClass(/dark/);
   await page.screenshot({ path: testInfo.outputPath('settings-dark.png') });
   await page.keyboard.press('Escape');
@@ -58,6 +59,32 @@ test('opens with Mod+, searches, changes and resets a setting, and toggles the t
   await runFromPalette(page, 'toggle light and dark');
   await expect(page.locator('html')).not.toHaveClass(/dark/);
   expect(errors).toEqual([]);
+});
+
+// UI bug hunt, finding 3: at 1280 px no section label in the nav is cut off.
+test('at 1280 px every section label in the nav shows in full', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openApp(page, app);
+  await openSettings(page);
+  const labels = page.locator('[data-testid^="settings.sections."] span');
+  await expect(page.getByTestId('settings.sections.protection')).toContainText('Protected environments');
+  const cut = await labels.evaluateAll((spans) =>
+    spans.filter((span) => span.scrollWidth > span.clientWidth).map((span) => span.textContent),
+  );
+  expect(cut).toEqual([]);
+});
+
+// The second UI hunt, finding 3: at the smallest window, Export and Import fit their buttons.
+test('at 800 × 500 the Export and Import buttons hold their words', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 500 });
+  await openApp(page, app);
+  await openSettings(page);
+  for (const id of ['settings.export', 'settings.import']) {
+    const button = page.getByTestId(id);
+    await expect(button).toBeVisible();
+    expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+  await expect(page.getByTestId('settings.import')).toHaveText('Import settings…');
 });
 
 test('rebinds a command and the palette shows it; the new shortcut runs it', async ({ page }, testInfo) => {
@@ -88,7 +115,9 @@ test('rebinds a command and the palette shows it; the new shortcut runs it', asy
 test('exports settings and imports them back', async ({ page }) => {
   await openApp(page, app);
   await openSettings(page);
-  await page.getByTestId('settings.sections.grid').click();
+  await settingsEntry(page, 'grid').click();
+  // How NULL reads folds under "More: …".
+  await page.getByTestId('settings.section.grid.more.toggle').click();
   const nullText = page.getByTestId('settings.setting.grid.nullText.control');
   await nullText.fill('(null)');
   await nullText.press('Enter');
@@ -102,6 +131,11 @@ test('exports settings and imports them back', async ({ page }) => {
   await page.getByTestId('settings.setting.grid.nullText.reset').click();
   await expect(nullText).toHaveValue('NULL');
   await page.getByTestId('settings.import.file').setInputFiles(path);
+  // The import previews what changes and applies nothing until Apply (UI clarity audit item 22).
+  await expect(page.getByTestId('settings.import.change.grid.nullText')).toContainText('(null)');
+  await expect(nullText).toHaveValue('NULL');
+  await page.getByTestId('settings.import.apply').click();
+  await expect(page.getByTestId('settings.import.preview')).toHaveCount(0);
   await expect(nullText).toHaveValue('(null)');
 
   await page.getByTestId('settings.import.file').setInputFiles({
@@ -109,7 +143,7 @@ test('exports settings and imports them back', async ({ page }) => {
     mimeType: 'application/json',
     buffer: Buffer.from('{ not json'),
   });
-  await expect(page.getByTestId('settings.import.error')).toContainText("isn't valid JSON");
+  await expect(page.getByTestId('settings.import.error')).toContainText('isn’t valid JSON');
   await expect(nullText).toHaveValue('(null)');
 });
 
@@ -119,7 +153,8 @@ test('works from the keyboard alone', async ({ page }) => {
   await page.getByTestId('settings.search').focus();
   await page.keyboard.type('word wrap');
   const toggle = page.getByTestId('settings.setting.editor.wordWrap.control');
-  for (let i = 0; i < 10 && !(await toggle.evaluate((el) => el === document.activeElement)); i++)
+  // The index of pages comes before the results in the Tab order.
+  for (let i = 0; i < 40 && !(await toggle.evaluate((el) => el === document.activeElement)); i++)
     await page.keyboard.press('Tab');
   await expect(toggle).toBeFocused();
   await page.keyboard.press('Space');
@@ -143,11 +178,15 @@ test('Protected environments edits the safety ladder (suite principles F3)', asy
   await page.emulateMedia({ colorScheme: 'light' });
   await openSettings(page);
   await page.getByTestId('settings.sections.protection').click();
-  const write = page.getByTestId('settings.protection.rung.production.write');
-  await expect(write).toHaveValue('preview');
+  await expect(page.getByTestId('settings.protection.rung.production.write.preview')).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
   await page.screenshot({ path: testInfo.outputPath('protection-light.png') });
-  await write.selectOption('allow');
+  await page.getByTestId('settings.protection.rung.production.write.allow').click();
   await expect(page.getByTestId('settings.protection.looser.production.write')).toBeVisible();
+  // The rows show one environment at a time: Production first, then the one picked.
+  await page.getByTestId('settings.protection.env.staging').click();
   await page.getByTestId('settings.protection.readOnly.staging').click();
   await expect(page.getByTestId('settings.protection.readOnly.staging')).toHaveAttribute(
     'aria-checked',
@@ -156,10 +195,14 @@ test('Protected environments edits the safety ladder (suite principles F3)', asy
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.screenshot({ path: testInfo.outputPath('protection-dark.png') });
   await page.getByTestId('settings.protection.reset').click();
-  await expect(write).toHaveValue('preview');
   await expect(page.getByTestId('settings.protection.readOnly.staging')).toHaveAttribute(
     'aria-checked',
     'false',
+  );
+  await page.getByTestId('settings.protection.env.production').click();
+  await expect(page.getByTestId('settings.protection.rung.production.write.preview')).toHaveAttribute(
+    'aria-checked',
+    'true',
   );
   await expect(page.getByTestId('settings.protection.looser.production.write')).toBeHidden();
 });

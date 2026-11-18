@@ -1,4 +1,5 @@
 import {
+  completionStatus,
   CompletionContext,
   startCompletion,
   type Completion,
@@ -9,7 +10,6 @@ import type { SqlDialect } from '@suite/sql-tools';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { sqlCompletionSource } from '../cm/completion/source';
-import { needsQuoting, quoteName } from '../cm/completion/quoting';
 import { matchTier } from '../cm/completion/ranking';
 import type { SchemaProvider } from '../types';
 import { mountEditor, SETTINGS } from './helpers';
@@ -205,19 +205,23 @@ describe('completion sources', () => {
     const on = await mountEditor({ modelValue: 'SEL' });
     expect(startCompletion(on.view)).toBe(true);
   });
-});
 
-describe('quoting', () => {
-  it('quotes what each dialect needs', () => {
-    expect(needsQuoting('orders', 'postgres')).toBe(false);
-    expect(needsQuoting('Orders', 'postgres')).toBe(true);
-    expect(needsQuoting('select', 'postgres')).toBe(true);
-    expect(needsQuoting('order items', 'mysql')).toBe(true);
-    expect(needsQuoting('Orders', 'mysql')).toBe(false);
-    expect(needsQuoting('1st', 'sqlite')).toBe(true);
-    expect(quoteName('we"ird', 'postgres')).toBe('"we""ird"');
-    expect(quoteName('Orders', 'mariadb')).toBe('Orders');
-    expect(quoteName('group', 'mariadb')).toBe('`group`');
+  // Mod+Enter right after typing opens the values dialog while the list is still on its way: it must not open later
+  // over an editor nobody is in, and cover it when the dialog gives the focus back.
+  it('drops a pending completion when the editor loses the focus', async () => {
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 200));
+    const shown = await mountEditor({ modelValue: 'SEL' });
+    startCompletion(shown.view);
+    await settle();
+    expect(completionStatus(shown.view.state)).toBe('active');
+
+    const left = await mountEditor({ modelValue: 'SEL' });
+    startCompletion(left.view);
+    expect(completionStatus(left.view.state)).toBe('pending');
+    left.view.contentDOM.dispatchEvent(new FocusEvent('blur'));
+    await settle();
+    expect(completionStatus(left.view.state)).toBeNull();
+    expect(document.querySelector('.cm-tooltip-autocomplete')?.closest('.cm-editor')).not.toBe(left.view.dom);
   });
 });
 

@@ -29,6 +29,10 @@ export const noRawNetwork = {
   rules: { 'suite/no-raw-network': 'error' },
 };
 
+/** DOM properties that parse HTML. */
+const HTML_SINKS = ['innerHTML', 'outerHTML', 'srcdoc'];
+const TEXT_NOT_HTML = 'Render text with {{ }} or textContent, never as HTML (reviewing-for-security, HTML).';
+
 export default defineConfig([
   globalIgnores([
     '**/node_modules/**',
@@ -88,6 +92,34 @@ export default defineConfig([
     },
   },
   {
+    // Messages, translations (untrusted text from contributors, WP 5.22 §4) and data render as text. Beside
+    // vue/no-v-html, these close the other ways into HTML. Tests may reset the DOM with innerHTML.
+    ignores: ['**/__tests__/**', '**/test/**', '**/*.test.ts', '**/*.spec.ts', '**/*.e2e.ts', 'e2e/**'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        ...[...HTML_SINKS, 'insertAdjacentHTML', 'createContextualFragment'].map((property) => ({
+          property,
+          message: TEXT_NOT_HTML,
+        })),
+        ...['write', 'writeln'].map((property) => ({ object: 'document', property, message: TEXT_NOT_HTML })),
+      ],
+      // h('div', { innerHTML }) and other props objects.
+      'no-restricted-syntax': [
+        'error',
+        { selector: `Property[key.name=/^(?:${HTML_SINKS.join('|')})$/]`, message: TEXT_NOT_HTML },
+      ],
+      // :innerHTML, v-bind:srcdoc, and :inner-h-t-m-l.prop, which Vue camelizes.
+      'vue/no-restricted-v-bind': [
+        'error',
+        {
+          argument: `/^(?:${HTML_SINKS.map((sink) => sink.replace(/(?=[A-Z])/g, '-?')).join('|')})$/i`,
+          message: TEXT_NOT_HTML,
+        },
+      ],
+    },
+  },
+  {
     // Imports climbing two or more folders use the package's #<name>/ prefix. The rule applies only in packages/* and
     // apps/desktop, so this glob also reaches packages with their own eslint.config.js. Not .js or .mjs: Node runs
     // those without a bundler, and adds no extensions to subpath-import targets.
@@ -102,6 +134,22 @@ export default defineConfig([
   },
   { files: ['packages/*/src/**/*.{ts,vue}', 'apps/*/src/**/*.{ts,vue}'], ...noRawColors },
   { files: ['packages/*/src/**/*.{ts,vue}', 'apps/*/src/**/*.{ts,vue}'], ...noRawNetwork },
+  {
+    // WP 5.21: the core starts every program through util/host.ts, which runs it on the host from a Flatpak. The one
+    // exception reads this core's own processes (jobs/identity.ts), whose pids only the sandbox can see.
+    files: ['packages/core/src/**/*.ts'],
+    ignores: ['packages/core/src/util/host.ts', 'packages/core/src/jobs/identity.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        ...['node:child_process', 'child_process'].map((name) => ({
+          name,
+          allowTypeImports: true,
+          message: 'Start programs through #core/util/host, which runs them on the host from a Flatpak.',
+        })),
+      ],
+    },
+  },
   {
     files: ['packages/app/src/**/*.vue'],
     plugins: { '@intlify/vue-i18n': vueI18n },

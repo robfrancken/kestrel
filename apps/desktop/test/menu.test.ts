@@ -1,7 +1,24 @@
 import type { MenuModel } from '@suite/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
+import { createMenuController } from '../src/main/menu';
 import { buildMenuTemplate, type TemplateItem } from '../src/main/menu-template';
+
+// The menu controller builds Electron menus: record them instead. Its own labels come from strings.ts, here a table
+// the refresh test switches.
+const fake: { applicationMenus: TemplateItem[][]; labels: Record<string, string> } = vi.hoisted(() => ({
+  applicationMenus: [],
+  labels: { 'menu.settings': 'Settings…' },
+}));
+vi.mock('electron', () => ({
+  Menu: {
+    buildFromTemplate: (template: TemplateItem[]) => ({ template }),
+    setApplicationMenu: (menu: { template: TemplateItem[] }) =>
+      void fake.applicationMenus.push(menu.template),
+    getApplicationMenu: () => null,
+  },
+}));
+vi.mock('../src/main/strings', () => ({ t: (key: string) => fake.labels[key] ?? key }));
 
 const model: MenuModel = {
   menus: [
@@ -80,6 +97,41 @@ describe('buildMenuTemplate', () => {
       'quit',
     ]);
     expect(appMenu.find((item) => item.id === 'settings.open')?.accelerator).toBe('CmdOrCtrl+,');
+  });
+
+  it("gives the macOS Settings item the user's shortcut from the model, and the default when the model has none", () => {
+    const settingsWith = (accelerator: string | null): MenuModel => ({
+      menus: [
+        ...model.menus,
+        {
+          id: 'app.window',
+          label: 'Window',
+          items: [
+            {
+              type: 'submenu',
+              label: 'More',
+              items: [
+                {
+                  type: 'command',
+                  commandId: 'settings.open',
+                  label: 'Settings',
+                  accelerator,
+                  enabled: true,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const settings = (from: MenuModel) =>
+      sub(buildMenuTemplate(from, { platform: 'darwin', appName: 'App', dispatch: () => undefined })[0]).find(
+        (item) => item.id === 'settings.open',
+      );
+    expect(settings(settingsWith('CmdOrCtrl+Alt+S'))?.accelerator).toBe('CmdOrCtrl+Alt+S');
+    // Unbound, or bound to a chord Electron can't express: no accelerator rather than the old one.
+    expect(settings(settingsWith(null))).not.toHaveProperty('accelerator');
+    expect(settings({ menus: [] })?.accelerator).toBe('CmdOrCtrl+,');
   });
 
   it('adds Install and Uninstall Command-Line Tool to the macOS app menu, handled by the main process', () => {
@@ -180,5 +232,77 @@ describe('buildMenuTemplate', () => {
       { platform: 'darwin', appName: 'App', dispatch: () => undefined },
     );
     expect(template.map((item) => item.label ?? item.role)).toEqual(['App', 'editMenu', 'windowMenu']);
+  });
+});
+
+describe('createMenuController.refresh', () => {
+  /** A window as far as the controller uses it: its menu bar, focus and webContents. */
+  function fakeWindow() {
+    const menus: TemplateItem[][] = [];
+    return {
+      menus,
+      window: {
+        setMenu: (menu: { template: TemplateItem[] }) => void menus.push(menu.template),
+        isFocused: () => true,
+        isDestroyed: () => false,
+        webContents: { send: () => undefined },
+      } as unknown as Electron.BrowserWindow,
+    };
+  }
+  const settingsLabel = (template: TemplateItem[] | undefined): string | undefined =>
+    sub(template?.[0]).find((item) => item.id === 'settings.open')?.label;
+
+  it("refresh rebuilds the app menu and each window's menu with the new Settings label", () => {
+    fake.labels = { 'menu.settings': 'Settings…', 'cli.install': 'Install Command-Line Tool…' };
+    const tool = {
+      get installLabel() {
+        return fake.labels['cli.install'] ?? '';
+      },
+      uninstallLabel: 'Uninstall',
+      install: () => Promise.resolve(),
+      uninstall: () => Promise.resolve(),
+    };
+    const mac = createMenuController({ platform: 'darwin', appName: 'App', commandLineTool: tool });
+    const one = fakeWindow();
+    mac.setModel('w1', one.window, model);
+    expect(settingsLabel(fake.applicationMenus.at(-1))).toBe('Settings…');
+
+    const linux = createMenuController({ platform: 'linux', appName: 'App' });
+    const a = fakeWindow();
+    const b = fakeWindow();
+    linux.windowCreated('a', a.window);
+    linux.setModel('b', b.window, model);
+
+    fake.labels = {
+      'menu.settings': 'Einstellungen…',
+      'cli.install': 'Befehlszeilenwerkzeug installieren…',
+    };
+    mac.refresh();
+    const appMenu = fake.applicationMenus.at(-1);
+    expect(settingsLabel(appMenu)).toBe('Einstellungen…');
+    expect(sub(appMenu?.[0]).find((item) => item.id === 'app.cli.install')?.label).toBe(
+      'Befehlszeilenwerkzeug installieren…',
+    );
+    // The window's own model is kept: its File menu is still there.
+    expect(labels(appMenu ?? [])).toContain('File');
+
+    linux.refresh();
+    expect(labels(a.menus.at(-1) ?? [])).toEqual(labels(a.menus[0] ?? []));
+    expect(labels(b.menus.at(-1) ?? [])).toEqual(['File', 'Edit']);
+    expect(a.menus).toHaveLength(2);
+    expect(b.menus).toHaveLength(2);
+    // A closed window isn't rebuilt.
+    linux.windowClosed('a');
+    linux.refresh();
+    expect(a.menus).toHaveLength(2);
+    expect(b.menus).toHaveLength(3);
+  });
+
+  it('refresh on macOS before any window sent a model rebuilds the bare app menu', () => {
+    fake.labels = { 'menu.settings': 'Settings…' };
+    const mac = createMenuController({ platform: 'darwin', appName: 'App' });
+    fake.labels = { 'menu.settings': 'Réglages…' };
+    mac.refresh();
+    expect(settingsLabel(fake.applicationMenus.at(-1))).toBe('Réglages…');
   });
 });

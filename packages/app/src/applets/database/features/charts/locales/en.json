@@ -1,0 +1,133 @@
+{
+  "charts": {
+    "category": "Chart",
+    "tab": "Chart",
+    "toolbarButton": "Chart",
+    "command": {
+      "show": "Chart the result",
+      "toggleData": "Show the chart’s data as a table",
+      "save": "Save the chart with the query",
+      "close": "Close the chart",
+      "exportSvg": "Export the chart as SVG…",
+      "exportPng": "Export the chart as PNG…",
+      "copyImage": "Copy the chart as an image",
+      "copyData": "Copy the chart’s data"
+    },
+    "type": {
+      "label": "Chart type",
+      "bar": "Bar",
+      "line": "Line",
+      "area": "Area",
+      "scatter": "Scatter",
+      "pie": "Pie",
+      "unavailable": "This chart can’t show the series and x axis chosen"
+    },
+    "config": {
+      "label": "Chart settings",
+      "x": "Along the bottom",
+      "rowNumber": "Row number",
+      "series": "Series {n}",
+      "seriesHeading": "Height",
+      "addSeries": "Add series",
+      "addSeriesLimit": "This chart type takes one series | This chart type takes at most {n} series",
+      "addSeriesNone": "No column of this result fits the aggregation",
+      "removeSeries": "Remove series {n}",
+      "removeLast": "A chart needs at least one series",
+      "aggregate": "Combine rows with",
+      "suggest": "Suggest a chart",
+      "suggestHelp": "Replaces these settings with a chart that fits the result",
+      "show": "Show the chart settings",
+      "hide": "Hide the chart settings",
+      "saveImage": "Save as an image…"
+    },
+    "aggregate": {
+      "none": "None",
+      "sum": "Sum",
+      "avg": "Average",
+      "count": "Count"
+    },
+    "seriesLabel": {
+      "none": "{column}",
+      "sum": "sum of {column}",
+      "avg": "average of {column}",
+      "count": "count of {column}"
+    },
+    "toolbar": {
+      "label": "Chart",
+      "source": "Result",
+      "mode": "Show",
+      "chart": "Chart",
+      "data": "Data",
+      "save": "Save chart with the query",
+      "close": "Close chart",
+      "export": "Export",
+      "copy": "Copy",
+      "noChart": "No chart is drawn yet",
+      "more": "More for the chart"
+    },
+    "plot": {
+      "label": "{type} chart of {series} by {x}, {n} point | {type} chart of {series} by {x}, {n} points",
+      "pieLabel": "Pie chart of {series} by {x}, {n} slice | Pie chart of {series} by {x}, {n} slices",
+      "roleDescription": "chart",
+      "announce": "{x}: {values}",
+      "value": "{series} {value}",
+      "noValue": "{series} no value"
+    },
+    "other": "Other",
+    "null": "NULL",
+    "row": "Row {n}",
+    "table": {
+      "label": "The chart’s data"
+    },
+    "notice": {
+      "minMax": "Showing {shown} of {rows} points: each x range keeps its lowest and highest values.",
+      "every": "Showing every {step}th row ({shown} of {rows} points).",
+      "ranges": "x is grouped into {ranges} equal ranges.",
+      "firstRows": "Showing the first {rows} rows. Pick an aggregation to chart them all.",
+      "other": "{rows} more row is in Other. | {rows} more rows are in Other.",
+      "skipped": "{rows} row without a usable value is left out. | {rows} rows without a usable value are left out.",
+      "columns": "The chart’s columns aren’t in this result, so it shows a suggestion.",
+      "truncated": "The result was cut at {rows} rows; the chart shows those.",
+      "pieNegative": "Pie leaves out {n} category with a zero, negative or missing value. | Pie leaves out {n} categories with a zero, negative or missing value."
+    },
+    "state": {
+      "noResult": "Run the query to chart its result.",
+      "run": "Run every statement in the editor",
+      "runHelp": "Statements that change data run too.",
+      "waiting": "The chart draws once every row has arrived.",
+      "nothing": "No column of this result can be charted. A chart needs a number, a date or a category column.",
+      "noRows": "The result has no rows.",
+      "loading": "Reading {n} row… | Reading {n} rows…",
+      "cancel": "Cancel",
+      "cancelled": "Charting was cancelled.",
+      "closed": "The result was closed. Run the query again.",
+      "error": "The chart couldn’t be drawn",
+      "retry": "Retry"
+    },
+    "save": {
+      "saved": "Chart saved with {name}",
+      "failed": "The chart couldn’t be saved"
+    },
+    "export": {
+      "svg": "Save as SVG…",
+      "png": "Save as an image…",
+      "title": "Export the chart",
+      "label": "File path",
+      "imageTitle": "{type} chart of {series} by {x}",
+      "done": "Exported the chart to {path}",
+      "failed": "The chart couldn’t be exported",
+      "tooLarge": "The image is too large. Export SVG instead."
+    },
+    "copy": {
+      "image": "Copy as an image",
+      "data": "Copy the data as tab-separated text",
+      "imageDone": "Copied the chart as an image",
+      "dataDone": "Copied the chart’s data",
+      "failed": "The chart couldn’t be copied"
+    },
+    "headline": {
+      "caption": "{series} by {x}",
+      "change": "{change} on {at}"
+    }
+  }
+}

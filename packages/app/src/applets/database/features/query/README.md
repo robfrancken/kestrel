@@ -11,11 +11,13 @@ command ids below.
 
 | Command                                                                                                     | Args                                                                                                          | Shortcut (macOS / others)                                                                                          |
 | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `query.newTab`                                                                                              | `{ sql?, connectionId?, run? }`                                                                               | ⌘T / Ctrl+T                                                                                                        |
+| `query.newTab`                                                                                              | `{ sql?, connectionId?, run?, database?, plan? }`                                                             | ⌘T / Ctrl+T                                                                                                        |
 | `query.run`                                                                                                 | `{ tabId? }`: selection, or statement                                                                         | ⌘↩ / Ctrl+Enter                                                                                                    |
 | `query.runAll`                                                                                              | `{ tabId? }`                                                                                                  | ⇧⌘↩ / Ctrl+Shift+Enter                                                                                             |
 | `query.cancel`                                                                                              | `{ tabId? }` (while running)                                                                                  | ⌘. / Ctrl+.                                                                                                        |
-| `query.explain`                                                                                             | `{ tabId? }`: runs with `explain`                                                                             | ⌥⌘E / Ctrl+Alt+E                                                                                                   |
+| `query.explainVisual`                                                                                       | `{ tabId?, analyze? }`: the visual plan (WP 5.9) of the selection or statement                                | ⌥⌘E / Ctrl+Alt+E                                                                                                   |
+| `query.explain`                                                                                             | `{ tabId? }`: "Explain as text", runs with `explain`                                                          | —                                                                                                                  |
+| `query.showResultView`                                                                                      | `{ view, tabId?, resultId? }`: opens a result view another feature contributes (WP 5.15); not in the palette  | —                                                                                                                  |
 | `query.format`                                                                                              | `{ tabId? }`                                                                                                  | ⌥⇧F / Shift+Alt+F                                                                                                  |
 | `query.export`                                                                                              | `{ tabId? }`: the selection, else the statement at the cursor, as a `query` export source (`transfer.export`) | —                                                                                                                  |
 | `query.toggleComment`, `query.find`, `query.replace`, `query.addNextOccurrence`, `query.undo`, `query.redo` | `{ tabId? }`: runs the editor's own command on the tab's editor                                               | the editor-internal keys (spec 03 §7.2); `editorKey`, so the editor handles the key and the native menu shows none |
@@ -81,10 +83,41 @@ for the current connection. Without args, `query.openSaved` and `query.openHisto
   editable result. `query.pasteAsNewRows` (⇧⌘V / Ctrl+Shift+V with the result's grid focused and editable; also in
   Edit in query tabs) reads the clipboard and opens the shared `PasteRowsDialog`; Add stages the rows as inserts in
   one undo step. Focusing a result's grid reports `focus: 'grid'` and `grid.editable` (`ResultTab.vue`).
+- **Query parameters (WP 5.13, PARAM-3, PARAM-4).** Before every run whose text has parameters (`findParameters` with
+  `query.parameterStyles`), the values dialog (`params/components/ParamsDialog.vue`) asks for them: one row per key,
+  prefilled, typed (Auto, Text, Number, Boolean, JSON) with NULL. Run sends them as `query.run`'s `params`, and to the
+  confirmation, whose token covers them. Values are remembered per tab (`QueryTabPayload.params`) and per connection
+  (uiState `query.params:<connectionId>`, shared by the window's tabs, `params/memory.ts`); a secret-looking name, or a
+  value over 4096 characters, stays in memory only. A history entry's values, and a hand-off's bindings for exactly
+  its bare `?`, prefill the dialog (`params/seed.ts`); nothing runs on arrival. Visual explain of a statement with
+  parameters shows a toast instead (`explain.plan` takes none). Settings → Query parameters turns styles on and off.
 - **Errors.** Errors with a position become editor markers that clear when their region is edited; "Jump to error"
   reveals the spot.
-- **Sessions.** The toolbar shows the session's database, schema (both switchable through `sessions.configure`) and
-  transaction state from `session.state`. Closing a tab with an open transaction asks Commit / Roll back / Keep open
+- **Result views (WP 5.15).** Other features contribute views of a result through `resultViews` (`FeatureDefinition`); the
+  tab shows each open one as a sub-tab after the results and before Plan and Messages (`view:<id>`), and passes it a
+  `ResultViewHost` (`composables/result-views.ts`): the tab's results as the grids show them (sorted or filtered, live
+  completeness and row count), the result its toolbar opened it from, the tab's saved query, and its own state, which
+  the tab keeps in the payload's `resultViews` (at most 16 KiB of JSON per view). A restored payload is read
+  defensively, own view-id keys only, and the record is rebuilt on every write, never merged. Views no feature
+  registers any more are dropped when the tab mounts. `query.showResultView` opens one; neither feature imports the
+  other.
+- **Visual EXPLAIN (WP 5.9).** `query.explainVisual` (⌥⌘E, Explain in the header's ··· menu, a hand-off's Show plan) sends
+  `explain.plan` for one statement on the tab's session (`plan/flow.ts`), and the Plan sub-tab after the results shows
+  it: a virtualised treegrid of steps with their rows, loops, time, cost and share, or a flame graph (`plan/flame.ts`,
+  an SVG drawn from the template, widths by time or cost); the core's highlights as pills; the selected step's
+  details; the engine's raw text; statistics per step type and per table (`plan/stats.ts`); Copy; and Export as JSON,
+  or the flame graph as SVG or PNG (`plan/image.ts`: every label XML-escaped, no script or external reference),
+  through `explain.export` to a path from the save dialog. It plans only; "Run with ANALYZE" in the plan's toolbar asks the core to run the shown statement,
+  which it confirms through `executionConfirm` with a note (the core rolls it back). Nothing remembers ANALYZE. A run
+  and a plan share the tab's `running`, and `query.cancel` cancels either. Without the driver feature `explainPlan`,
+  the text EXPLAIN runs instead. The plan isn't saved with the workspace; closing the tab aborts it. Settings → Query
+  plans holds `explain.layout`, `explain.widthBy` and `explain.estimateMissFactor`.
+- **Header (UI-4b, board NebQuery).** The tab's name; where it runs and what its safe-mode level asks first, in
+  words; "Run ⌘↵" as the main button, with Cancel beside it while a run goes; Run all, Explain, the AI actions,
+  Format and Save in the ··· menu. The results start with a status line: the live count while a run streams, then
+  "3 rows in 34 ms" for one result, or how the run ended.
+- **Sessions.** The toolbar under the header shows the session's database, schema (both switchable through
+  `sessions.configure`) and transaction state from `session.state`. Closing a tab with an open transaction asks Commit / Roll back / Keep open
   when `query.confirmCloseWithTransaction` is on.
 - **Autocomplete.** `composables/schema-provider.ts` serves `schema.completion` for the session's scope, cached per
   connection and scope for the window and dropped on `schema.invalidated`; columns come from `schema.table`.
@@ -121,25 +154,26 @@ from the native dialogs, the recent list and restored tabs (a prompt in a browse
 
 ## Layout
 
-| Path                             | What                                                                               |
-| -------------------------------- | ---------------------------------------------------------------------------------- |
-| `feature.ts`                     | Tab type, commands, menus, the close dialog's host                                 |
-| `stores/query-tabs.ts`           | The window's tab controllers, keyed by tab id                                      |
-| `composables/tab-controller.ts`  | One tab: text, cursor, session, runs, markers                                      |
-| `composables/drafts.ts`          | Draft autosave with retry                                                          |
-| `composables/run.ts`             | The run flow: gate confirmation, cancel, pinning, closing results                  |
-| `composables/run-events.ts`      | `query.*` events → run state; result titles                                        |
-| `composables/result-view.ts`     | Local sort and filter through `results.view`                                       |
-| `composables/session.ts`         | The tab's session                                                                  |
-| `composables/error-markers.ts`   | Markers from error positions; clearing on edit                                     |
-| `composables/schema-provider.ts` | The editor's schema provider                                                       |
-| `composables/entry-points.ts`    | Save, open saved query, open history entry, object SQL                             |
-| `composables/format.ts`          | `formatSql` with the dialect and `editor.formatKeywordCase`                        |
-| `composables/editor-keys.ts`     | The editor's own keys as commands, and the overrides handed to the editor          |
-| `composables/reserved-keys.ts`   | Vim mode: the chords the app keeps while the editor has focus                      |
-| `components/`                    | `QueryTab`, `Toolbar`, `ResultsArea`, `ResultTab`, `MessagesTab`, the close dialog |
-| `files/`                         | SQL files on disk (database 1.x §6): see below                                     |
-| `editing/`                       | Editable results (WP 3.1): the controller, patched rows, edit bar, hints, prompts  |
+| Path                             | What                                                                                              |
+| -------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `feature.ts`                     | Tab type, commands, menus, the close dialog's host                                                |
+| `stores/query-tabs.ts`           | The window's tab controllers, keyed by tab id                                                     |
+| `composables/tab-controller.ts`  | One tab: text, cursor, session, runs, markers                                                     |
+| `composables/drafts.ts`          | Draft autosave with retry                                                                         |
+| `composables/run.ts`             | The run flow: gate confirmation, cancel, pinning, closing results                                 |
+| `composables/run-events.ts`      | `query.*` events → run state; result titles                                                       |
+| `composables/result-view.ts`     | Local sort and filter through `results.view`                                                      |
+| `composables/session.ts`         | The tab's session                                                                                 |
+| `composables/error-markers.ts`   | Markers from error positions; clearing on edit                                                    |
+| `composables/schema-provider.ts` | The editor's schema provider                                                                      |
+| `composables/entry-points.ts`    | Save, open saved query, open history entry, object SQL                                            |
+| `composables/format.ts`          | `formatSql` with the dialect and `editor.formatKeywordCase`                                       |
+| `composables/editor-keys.ts`     | The editor's own keys as commands, and the overrides handed to the editor                         |
+| `composables/reserved-keys.ts`   | Vim mode: the chords the app keeps while the editor has focus                                     |
+| `components/`                    | `QueryTab`, `QueryHeader`, `Toolbar`, `ResultsArea`, `ResultTab`, `MessagesTab`, the close dialog |
+| `files/`                         | SQL files on disk (database 1.x §6): see below                                                    |
+| `editing/`                       | Editable results (WP 3.1): the controller, patched rows, edit bar, hints, prompts                 |
+| `plan/`                          | Visual EXPLAIN (WP 5.9): flow, model, flame layout, statistics, export, Plan tab                  |
 
 ## Tests
 
@@ -147,4 +181,5 @@ from the native dialogs, the recent list and restored tabs (a prompt in a browse
 `packages/app/test/browser/query.spec.ts` runs the flows in Chromium (`pnpm --filter @suite/app test:web`):
 streaming 1,000,000 rows with a live count and cancel (measurements in `test-results/query/streaming.json`), run
 modes, the prod-eu confirmation, read-only rejection, drafts after reload, the transaction close prompt and a
-keyboard-only walkthrough, with light and dark screenshots in `test-results/`.
+keyboard-only walkthrough, with light and dark screenshots in `test-results/`. `packages/app/test/browser/explain.spec.ts`
+covers the Plan sub-tab the same way.

@@ -5,25 +5,40 @@
       "open": "Open data",
       "refresh": "Refresh data",
       "openData": "Open data",
-      "commit": "Commit changes",
-      "discard": "Discard changes",
+      "commit": "Save changes",
+      "discard": "Undo changes",
       "toggleFilters": "Toggle filters",
       "addRow": "Add row",
       "showReferencedBy": "Show rows that reference this row",
       "pasteAsNewRows": "Paste as new rows"
     },
+    "whyNot": {
+      "noTable": "Only on a table tab"
+    },
+    "header": {
+      "menu": "More for {table}",
+      "rows": "{count} row | {count} rows",
+      "rowsAbout": "About {count} rows",
+      "pending": "{count} unsaved change | {count} unsaved changes",
+      "undo": "Undo",
+      "review": "Review",
+      "erDiagram": "Open in ER diagram"
+    },
     "toolbar": {
       "label": "Table toolbar",
-      "refresh": "Refresh",
-      "filters": "Filters",
-      "columns": "Columns",
+      "refresh": "Refresh rows",
+      "filters": "Filter rows",
+      "columns": "Show, hide or pin columns",
       "addRow": "Add row",
-      "duplicate": "Duplicate",
-      "delete": "Delete",
-      "structure": "Structure",
-      "pending": "{count} change | {count} changes",
-      "review": "Review and commit",
-      "discard": "Discard"
+      "duplicate": "Duplicate selected rows",
+      "delete": "Mark selected rows for deletion",
+      "selectFirst": "Select a row first",
+      "structure": "Open table structure",
+      "discard": "Undo {count} change | Undo {count} changes"
+    },
+    "discard": {
+      "title": "Undo {count} change? | Undo {count} changes?",
+      "message": "Puts back every value you changed and drops what you added or marked for deletion, with its undo history. The table itself isn't touched."
     },
     "status": {
       "range": "Rows {first}–{last}",
@@ -44,6 +59,9 @@
       "previous": "Previous page",
       "next": "Next page",
       "last": "Last page",
+      "loading": "Wait for the rows to load",
+      "atFirst": "Already on the first page",
+      "atLast": "Already on the last page",
       "position": "Page {page} of {pages}",
       "positionUnknown": "Page {page}",
       "jump": "Go to page",
@@ -61,7 +79,8 @@
       "applyAll": "Apply all",
       "apply": "Apply",
       "applyOne": "Apply only this condition",
-      "clear": "Clear",
+      "clear": "Clear filters",
+      "clearNone": "No filters to clear",
       "remove": "Remove condition",
       "removeGroup": "Remove group",
       "enabled": "Use this condition",
@@ -80,7 +99,11 @@
       "any": "Any of",
       "sqlTitle": "Filter SQL",
       "sqlDescription": "The query these filters run.",
-      "openInQuery": "Open in new query tab"
+      "openInQuery": "Open in new query tab",
+      "openUnavailable": "Opening needs the query editor, which isn't loaded",
+      "sqlLoading": "Wait for the SQL to load",
+      "sqlFailed": "The SQL for these filters couldn't be prepared: see the error above",
+      "sqlFailedTitle": "Couldn't prepare the filter SQL."
     },
     "operator": {
       "eq": "=",
@@ -108,7 +131,13 @@
       "noKey": "This table has no primary key or unique key, so its rows can't be edited.",
       "notTable": "Views are read-only.",
       "readOnly": "Safe mode is read-only for this connection, so rows can't be edited.",
+      "asyncMutations": "This engine runs updates and deletes later, as background mutations, so rows can't be edited here. Change rows with ALTER TABLE … UPDATE or DELETE in a query.",
+      "loading": "Wait for the table's keys to load",
       "readOnlyBadge": "Read-only"
+    },
+    "pageError": {
+      "hint": "Check that this connection's user may read the table, then refresh.",
+      "filtered": "Check the filters, and that this connection's user may read the table, then refresh."
     },
     "menu": {
       "filterEq": "Filter where {column} = this value",
@@ -120,7 +149,18 @@
       "deleteOne": "Delete row",
       "deleteMany": "Delete {count} rows",
       "bulkEdit": "Edit {count} rows…",
-      "pasteAsNewRows": "Paste as new rows…"
+      "pasteAsNewRows": "Paste as new rows…",
+      "because": "{label} ({reason})",
+      "reason": {
+        "noKey": "the table has no key",
+        "readOnly": "safe mode is read-only",
+        "notTable": "views are read-only",
+        "asyncMutations": "this engine can't edit rows here",
+        "loading": "the table is still loading",
+        "notFilterable": "this kind of value can't be filtered on",
+        "null": "the value is NULL",
+        "inserted": "the row isn't saved yet"
+      }
     },
     "paste": {
       "error": "{column}, row {row}: {reason}",
@@ -137,10 +177,11 @@
       "failed": "Couldn't copy"
     },
     "review": {
-      "title": "Review changes",
-      "description": "These statements run in one transaction on {table}.",
-      "commit": "Commit {count} change | Commit {count} changes",
-      "discard": "Discard changes",
+      "title": "Save {count} change to {table}? | Save {count} changes to {table}?",
+      "description": "In {database}, on {environment}. They take effect as soon as you save.",
+      "descriptionNoEnvironment": "In {database}. They take effect as soon as you save.",
+      "commit": "Save {count} change | Save {count} changes",
+      "discard": "Undo changes",
       "cancel": "Keep editing",
       "warnings": "Warnings",
       "loading": "Generating SQL…",
@@ -148,13 +189,17 @@
         "notNull": "Row {row}: {column} can't be NULL",
         "notNullWithoutDefault": "Row {row}: {column} needs a value (it has no default)"
       },
-      "committed": "Committed {count} change | Committed {count} changes"
+      "committed": "Saved {count} change | Saved {count} changes",
+      "showSql": "Show the SQL that runs",
+      "inserted": "New row",
+      "deleted": "Deleted",
+      "defaultValue": "default"
     },
     "pending": {
-      "title": "Commit changes to {table}?",
-      "message": "This tab has changes that aren't committed yet.",
-      "commit": "Review and commit",
-      "discard": "Discard changes",
+      "title": "Save changes to {table}?",
+      "message": "This tab has changes that aren't saved yet.",
+      "commit": "Review changes",
+      "discard": "Undo changes",
       "cancel": "Cancel"
     },
     "grid": {
@@ -178,6 +223,7 @@
       "copySqlInsert": "SQL INSERT",
       "selectColumn": "Select column",
       "gridName": "Rows of {table}",
+      "gridDescription": "Tab moves between cells. Press Escape, then Tab, to reach the column headers.",
       "sortedBy": "Sorted by {columns}",
       "sortThen": ", then ",
       "sortRemoved": "Sort removed",
@@ -227,7 +273,7 @@
       "item": "{table} · {columns}",
       "allInStructure": "All in Structure…",
       "blocked": {
-        "inserted": "New rows aren’t referenced yet: commit them first",
+        "inserted": "New rows aren’t referenced yet: save them first",
         "null": "The referenced columns are NULL",
         "tooMany": "Select at most 1,000 rows"
       },
@@ -240,7 +286,7 @@
     },
     "pasteRows": {
       "title": "Paste {count} row into {table} | Paste {count} rows into {table}",
-      "description": "Choose the column each clipboard column goes into. The rows are staged: nothing is saved until you review and commit.",
+      "description": "Choose the column each clipboard column goes into. The rows are staged: nothing is saved until you review and save.",
       "header": "First row is a header",
       "clipboardColumn": "Clipboard column",
       "column": "Column",

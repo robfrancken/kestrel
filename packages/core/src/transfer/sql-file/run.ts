@@ -79,7 +79,7 @@ export async function startRunSqlFile(
           throwIfCancelled(job.signal);
           index++;
           // The gate refuses these at every level, but it saw only the first statements, each cut short.
-          if (opensFiles(range.text, dialect)) throw opensFilesError(`Line ${line}: `);
+          if (opensFiles(range.text, dialect)) throw opensFilesError(dialect, `Line ${line}: `);
           if (readOnly && index > summarized) {
             const c = classify(range.text, dialect);
             if (!isRead(c.kind, c.reasons))

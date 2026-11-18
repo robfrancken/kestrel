@@ -1,0 +1,18 @@
+[Unit]
+Description=Backup {{slug}}: a dump of {{database}}
+{{#if heartbeat}}
+OnSuccess={{heartbeat}}.service
+OnFailure={{heartbeat}}-fail.service
+{{/if}}
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/bin/bash {{script}}
+Nice=10
+IOSchedulingClass=idle
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome={{protectHome}}
+NoNewPrivileges=yes
+ReadWritePaths={{folder}}{{sqliteFolder}}

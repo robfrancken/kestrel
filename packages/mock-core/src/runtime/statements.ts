@@ -6,18 +6,36 @@ import { SUITE_ERROR_CODES, type CellValue, type SuiteErrorCode } from '@suite/c
 export interface Magic {
   rows: number | null;
   delayMs: number | null;
+  /** `-- mock:progress=MS` (WP 5.5): the statement runs for MS, with the server's progress as ClickHouse reports it. */
+  progressMs: number | null;
   error: SuiteErrorCode | null;
   notices: string[];
+  /**
+   * `-- mock:inline-params` (WP 5.13): report the statement's parameters as inlined, as the core does for a driver that
+   * can't bind.
+   */
+  inlineParams: boolean;
 }
 
-/** Reads `-- mock:rows=N`, `-- mock:delay=MS`, `-- mock:error=CODE` and `-- mock:notice=TEXT` from `text`. */
+/**
+ * Reads `-- mock:rows=N`, `-- mock:delay=MS`, `-- mock:progress=MS`, `-- mock:error=CODE`, `-- mock:notice=TEXT` and
+ * `-- mock:inline-params` from `text`.
+ */
 export function parseMagic(text: string): Magic {
-  const magic: Magic = { rows: null, delayMs: null, error: null, notices: [] };
-  for (const match of text.matchAll(/--\s*mock:(rows|delay|error|notice)=([^\n\r]*)/g)) {
+  const magic: Magic = {
+    rows: null,
+    delayMs: null,
+    progressMs: null,
+    error: null,
+    notices: [],
+    inlineParams: /--\s*mock:inline-params\b/.test(text),
+  };
+  for (const match of text.matchAll(/--\s*mock:(rows|delay|progress|error|notice)=([^\n\r]*)/g)) {
     const [, key, raw = ''] = match;
     const value = raw.trim();
     if (key === 'rows' && /^\d+$/.test(value)) magic.rows = Number(value);
     if (key === 'delay' && /^\d+$/.test(value)) magic.delayMs = Number(value);
+    if (key === 'progress' && /^\d+$/.test(value)) magic.progressMs = Number(value);
     if (key === 'error')
       magic.error = (SUITE_ERROR_CODES as readonly string[]).includes(value)
         ? (value as SuiteErrorCode)

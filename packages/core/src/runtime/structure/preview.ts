@@ -1,7 +1,14 @@
 import { createHash } from 'node:crypto';
 
-import type { ConfirmationRequired, ObjectRef, StatementSummary, StructureOperation } from '@suite/contracts';
+import {
+  suiteError,
+  type ConfirmationRequired,
+  type ObjectRef,
+  type StatementSummary,
+  type StructureOperation,
+} from '@suite/contracts';
 
+import { capabilityRefusal, transactionsOff } from '../capabilities';
 import { statementsDigest } from '../edits/preview';
 import type { RuntimeSession } from '../managed-session';
 import { summaries } from '../table/statements';
@@ -67,8 +74,12 @@ export async function generate(
           { fresh: true },
         )
       : null;
-  const built = dialect.structure(op, current);
-  const transactionalDdl = connections.ready(connectionId).capabilities?.transactionalDdl === true;
+  const { capabilities } = connections.ready(connectionId);
+  // An engine that lists the operations, changes or column parts it takes (WP 5.5) gets only those.
+  const refused = capabilityRefusal(capabilities, op, current);
+  if (refused !== null) throw suiteError('UNSUPPORTED', refused);
+  const built = await dialect.structure(op, current);
+  const transactionalDdl = capabilities?.transactionalDdl === true && !transactionsOff(capabilities);
   return {
     statements: built.statements,
     warnings: built.warnings,

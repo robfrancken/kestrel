@@ -143,3 +143,26 @@ export async function setSafeMode(
   void [_order, _s, _c, _u, _l];
   await core.connections.save({ draft: { ...draft, safeMode } });
 }
+
+/**
+ * Opens one of the mock's fixture connections by name (`prod-eu`, `staging-shop`, …), answering its host-key and
+ * password prompts. Mock-only cases use it: the core starts with no connections.
+ */
+export async function openFixture(core: CoreClient, name: string): Promise<string> {
+  const { connections } = await core.connections.list();
+  const id = connections.find((connection) => connection.name === name)?.id;
+  if (id === undefined) throw new Error(`The mock has no fixture connection named ${name}`);
+  const off = core.on('prompt.request', (prompt) => {
+    const response =
+      prompt.kind === 'hostKey'
+        ? { kind: 'hostKey' as const, decision: 'acceptOnce' as const }
+        : { kind: 'secret' as const, value: 'pw', remember: false };
+    void core.prompts.respond({ promptId: prompt.promptId, response });
+  });
+  try {
+    await core.connections.open({ id });
+  } finally {
+    off();
+  }
+  return id;
+}

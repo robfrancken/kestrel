@@ -5,10 +5,12 @@ import type { BackupOptions, RestoreOptions } from '@suite/contracts';
 import Database from 'better-sqlite3';
 import { describe, expect, it, vi } from 'vitest';
 
+import { createDriverRegistry } from '#core/server/drivers';
+import type { CoreServices } from '#core/services';
 import { startBackup } from '#core/transfer/backup';
 import { startRestore } from '#core/transfer/restore';
 import { chooseTool, toolStatuses } from '#core/transfer/tools/status';
-import { setupTransfer } from './setup';
+import { setupTransfer, type TransferSetup } from './setup';
 
 // Backup and restore as jobs (WP 2.5 item 5, acceptance criteria 6 and 7), on SQLite; the engines' tools run in the
 // integration tests.
@@ -273,5 +275,56 @@ describe('SQLite restore', () => {
         t.origin,
       ),
     ).rejects.toMatchObject({ code: 'IO_ERROR' });
+  });
+});
+
+// ROB-138: whether a connection opens a database file decides the grant check; only SQLite takes SQLite's own backup
+// and restore. A file-based engine without one of its own is UNSUPPORTED.
+describe('another engine that opens a database file', () => {
+  /**
+   * The core's services with SQLite's driver also registered as engine `duckdb`: its form has a file field. It claims
+   * no URL scheme or file extension, since the registry routes each to one driver only (WP 5.1, review of #482).
+   */
+  function withFileEngine(t: TransferSetup): CoreServices {
+    const sqlite = t.core.services.drivers.get('sqlite');
+    const duckdb = {
+      ...sqlite,
+      info: { ...sqlite.info, engine: 'duckdb', urlSchemes: [], fileExtensions: [] },
+    };
+    return { ...t.core.services, drivers: createDriverRegistry([sqlite, duckdb]) };
+  }
+  const backup = (services: CoreServices, t: TransferSetup) =>
+    startBackup(
+      services,
+      { connectionId: 'conn-1', database: null, filePath: path.join(t.dir, 'backup.db'), options: BACKUP },
+      t.origin,
+    );
+  const restore = (services: CoreServices, t: TransferSetup, filePath: string) =>
+    startRestore(services, { connectionId: 'conn-1', database: null, filePath, options: RESTORE }, t.origin);
+
+  it('has its file checked against the grants', async () => {
+    const t = setupTransfer({ config: { engine: 'duckdb', file: '/elsewhere/other.duckdb' } });
+    const services = withFileEngine(t);
+    const notChosen = { code: 'INVALID_INPUT', data: { reason: 'notChosen' } };
+    await expect(backup(services, t)).rejects.toMatchObject(notChosen);
+    await expect(restore(services, t, t.dbFile)).rejects.toMatchObject(notChosen);
+  });
+
+  it("never reaches SQLite's backup or restore, even with its file granted", async () => {
+    const t = setupTransfer({ init: DATA, config: { engine: 'duckdb' } });
+    const services = withFileEngine(t);
+    const source = path.join(t.dir, 'source.db');
+    writeFileSync(source, 'a backup');
+    await expect(backup(services, t)).rejects.toMatchObject({
+      code: 'UNSUPPORTED',
+      message: 'Backup is not available for duckdb',
+    });
+    await expect(restore(services, t, source)).rejects.toMatchObject({
+      code: 'UNSUPPORTED',
+      message: 'Restore is not available for duckdb',
+    });
+    expect(services.jobs.list()).toEqual([]);
+    expect(existsSync(path.join(t.dir, 'backup.db'))).toBe(false);
+    expect(rows(t.dbFile, 'SELECT count(*) AS n FROM t')).toEqual([{ n: 2 }]);
   });
 });

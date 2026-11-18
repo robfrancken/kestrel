@@ -1,8 +1,8 @@
 import { onScopeDispose, shallowRef, type ShallowRef } from 'vue';
 
-// How long ago something happened, as Home's sections say it (home design, approved canvas): compact in a column
-// ("12m", "3h", "Yesterday", "3d", "2w"), spelled out on a card ("12 minutes ago", "3 days ago"), and the date once it
-// is more than a few weeks old. Features' sections import it from here, as they do HomeCard.
+// How long ago something happened, as Home and the applets say it (home design, approved canvas): compact in a column
+// ("12m", "3h", "Yesterday", "3d", "2w"), spelled out in a sentence ("12 minutes ago", "3 days ago"), and the date once
+// it is more than a few weeks old. Features import it from here.
 
 const MINUTE = 60;
 const HOUR = 3600;

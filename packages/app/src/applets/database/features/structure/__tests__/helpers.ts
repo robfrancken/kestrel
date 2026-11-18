@@ -9,6 +9,7 @@ import {
   waitFor,
   type TestApp,
 } from '#app/shell/__tests__/harness';
+import { useConnectionsStore } from '#app/shell/stores/connections';
 import type { FeatureDefinition } from '#app/shell/types';
 import feature from '../feature';
 import catalog from '../locales/en.json';
@@ -16,6 +17,47 @@ import catalog from '../locales/en.json';
 // Shared set-up for the structure feature's tests: the real shell on the mock core with this feature registered.
 
 export { byTestId, CONNECTION_IDS, settle, waitFor, type TestApp };
+
+/**
+ * Saves and opens a connection of `engine` on the mock's Postgres data (WP 5.6: CockroachDB and Amazon Redshift, which
+ * the mock serves as Postgres with their own capabilities), and makes it the active one.
+ */
+export async function openEngine(app: TestApp, engine: 'cockroachdb' | 'redshift'): Promise<string> {
+  const saved = await app.shell.core.client.connections.save({
+    draft: {
+      name: engine,
+      engine,
+      groupId: null,
+      color: null,
+      environment: 'development',
+      safeMode: 'off',
+      host: 'db.example.test',
+      port: engine === 'redshift' ? 5439 : 26257,
+      socketPath: null,
+      database: 'shop',
+      user: 'suite',
+      file: null,
+      ssl: { mode: 'verify-full', caFile: null, certFile: null, keyFile: null },
+      ssh: null,
+      options: {},
+      secretPolicy: {},
+    },
+  });
+  app.shell.connections.upsert(saved);
+  await openConnection(app, saved.id);
+  return saved.id;
+}
+
+/**
+ * Makes an open PostgreSQL connection read as one detected as CockroachDB (WP 5.6): the core keeps the saved engine,
+ * `postgres`, and reports the server's version, `CockroachDB CCL v…`.
+ */
+export function detectAsCockroachdb(connectionId: string): void {
+  const connections = useConnectionsStore();
+  const info = connections.infos[connectionId];
+  if (!info) throw new Error(`Connection ${connectionId} is not open`);
+  connections.opened({ ...info, serverVersion: 'CockroachDB CCL v25.4.18', serverVersionNumber: 250418 });
+}
 
 export async function mountStructure(
   connectionId: string = CONNECTION_IDS.localSqlite,
@@ -77,13 +119,25 @@ export async function fixtureRelations(app: TestApp, connectionId: string): Prom
   return refs;
 }
 
-/** Opens the structure tab for `ref` and waits for it to load. */
-export async function openStructure(app: TestApp, ref: ObjectRef): Promise<HTMLElement> {
+/**
+ * Opens the structure tab for `ref` and waits for it to load; then, unless `overview`, opens its editor ("Change the
+ * structure…", UI-15) when it has one.
+ */
+export async function openStructure(
+  app: TestApp,
+  ref: ObjectRef,
+  { overview = false }: { overview?: boolean } = {},
+): Promise<HTMLElement> {
   await app.shell.featureContext.commands.execute('structure.open', { ref });
   await eventually(() => {
     if (byTestId('structure.loaded')?.getAttribute('data-ref') !== ref.name)
       throw new Error(`${ref.name} not shown`);
   }, 20_000);
+  const edit = byTestId('structure.edit');
+  if (!overview && edit) {
+    edit.click();
+    await waitFor('structure.toolbar', 20_000);
+  }
   return byTestId('structure.tab') as HTMLElement;
 }
 

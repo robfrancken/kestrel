@@ -7,17 +7,25 @@ import {
   type CodeRunOutcome,
   type CodeScratchpadRef,
   type EnvironmentTag,
+  toolData,
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 
+import { sha256Hex } from '#mock-core/runtime/hash';
 import { projectRecord } from '#mock-core/runtime/projects';
 import { effective, registerPreview, requireApproval } from '#mock-core/runtime/protection';
 import type { MockState } from '#mock-core/runtime/state';
 import { appliableRun, rememberRun, type CodeRunParams, type RunRecord } from './apply';
 import { cannedRun, PHP_VERSION, type CannedContext, type CannedStep, type QueryFacts } from './canned';
 import { environmentTarget } from './environments';
-import { FAKE_CODE_FOLDERS, FAKE_PHP, type FakeCodeFolder, type FakePhp } from './fixtures';
-import { sha256Hex } from './hash';
+import {
+  FAKE_CODE_FOLDERS,
+  FAKE_HOME,
+  FAKE_LERD_PHP,
+  FAKE_PHP,
+  type FakeCodeFolder,
+  type FakePhp,
+} from './fixtures';
 import { recordHistory } from './history';
 import { approvalSummary, previewHash, riskClassFor } from './levels';
 import { lint } from './lint';
@@ -53,6 +61,7 @@ export function configuredPhp(mock: MockState): FakePhp | null {
     if (!found)
       throw suiteError('TOOL_NOT_FOUND', `No PHP at ${binary}`, {
         hint: 'Check the PHP binary in Settings.',
+        data: { ...toolData('php') },
       });
     return found;
   }
@@ -121,17 +130,34 @@ function queryFacts(mock: MockState, projectId: string, environmentKey: string):
 /** Resolves where a run happens and what would make it fail before it starts (the core's planRun). */
 function planRun(mock: MockState, params: CodeRunParams): Plan {
   const errors = mock.scenario.name === 'errors';
-  const local = (): Plan['failure'] =>
-    errors || configuredPhpOrNull(mock) === null ? { code: 'phpNotFound' } : null;
+  // 2.77.0: Lerd's container reaches only folders under the home folder; `folder` null is the global scratchpad's,
+  // the app's temp folder, which it reaches too.
+  const local = (folder: string | null = null): Plan['failure'] => {
+    const php = errors ? null : configuredPhpOrNull(mock);
+    if (php === null) return { code: 'phpNotFound' };
+    const outsideHome = folder !== null && folder !== FAKE_HOME && !folder.startsWith(`${FAKE_HOME}/`);
+    return php.binary === FAKE_LERD_PHP && outsideHome ? { code: 'folderUnreachable', detail: folder } : null;
+  };
   const outside = { context: null, environment: null, facts: NO_CONNECTION };
   if (params.projectId !== undefined) projectRecord(mock, params.projectId);
   // "Local folder…" never runs in place of an environment's protection.
   if (params.target !== undefined && params.environmentKey !== undefined)
     throw suiteError('INVALID_INPUT', 'A code run names an environment or a local folder, not both');
+  // Local sites design §6.3: a site target, as the core answers it until WP 13.13: no site runs it yet.
+  if (params.target?.kind === 'site') {
+    const label = `site ${params.target.siteId}`;
+    return {
+      ...outside,
+      laravel: false,
+      failure: { code: 'targetInvalid', detail: 'noSite' },
+      label,
+      identity: label,
+    };
+  }
   if (params.target) {
     const { path } = params.target;
     const label = `local ${path}`;
-    return { ...outside, laravel: codeFolder(path).laravel, failure: local(), label, identity: label };
+    return { ...outside, laravel: codeFolder(path).laravel, failure: local(path), label, identity: label };
   }
   if (params.projectId === undefined || params.environmentKey === undefined)
     return { ...outside, laravel: false, failure: local(), label: 'local', identity: 'local' };
@@ -164,7 +190,7 @@ function planRun(mock: MockState, params: CodeRunParams): Plan {
   if (errors && settings.target === 'server') failure = { code: 'sshFailed', detail: 'SSH_AUTH_FAILED' };
   else if (errors && settings.target === 'docker')
     failure = { code: 'serviceNotRunning', detail: settings.service };
-  else if (settings.target === 'local') failure = local();
+  else if (settings.target === 'local') failure = local(project.rootPath);
   return {
     ...base,
     failure,

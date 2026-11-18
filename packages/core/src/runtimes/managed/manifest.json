@@ -1,0 +1,1327 @@
+[
+  {
+    "kind": "cloudflared",
+    "version": "2026.10.7",
+    "line": "2026",
+    "os": "darwin",
+    "arch": "arm64",
+    "url": "https://github.com/cloudflare/cloudflared/releases/download/2026.10.7/cloudflared-darwin-arm64.tgz",
+    "archive": "tar.gz",
+    "strip": 0,
+    "bin": "cloudflared",
+    "licence": "Apache-2.0",
+    "upstream": {
+      "checksums": "https://api.github.com/repos/cloudflare/cloudflared/releases/tags/2026.10.7",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 19847161,
+    "sha256": "3586ccf397e98e5f437e60e7c307ca6ac463e110580503af8bb8e6f9ebf831bd",
+    "unpackedMax": 134217728
+  },
+  {
+    "kind": "cloudflared",
+    "version": "2026.10.7",
+    "line": "2026",
+    "os": "darwin",
+    "arch": "x64",
+    "url": "https://github.com/cloudflare/cloudflared/releases/download/2026.10.7/cloudflared-darwin-amd64.tgz",
+    "archive": "tar.gz",
+    "strip": 0,
+    "bin": "cloudflared",
+    "licence": "Apache-2.0",
+    "upstream": {
+      "checksums": "https://api.github.com/repos/cloudflare/cloudflared/releases/tags/2026.10.7",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 21834416,
+    "sha256": "02f3edfd87684dd5b705607688e4eb4b323f6e777b81e7b3a85af556aa356848",
+    "unpackedMax": 134217728
+  },
+  {
+    "kind": "cloudflared",
+    "version": "2026.10.7",
+    "line": "2026",
+    "os": "linux",
+    "arch": "arm64",
+    "url": "https://github.com/cloudflare/cloudflared/releases/download/2026.10.7/cloudflared-linux-arm64",
+    "archive": "binary",
+    "strip": 0,
+    "bin": "cloudflared",
+    "licence": "Apache-2.0",
+    "upstream": {
+      "checksums": "https://api.github.com/repos/cloudflare/cloudflared/releases/tags/2026.10.7",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 37667293,
+    "sha256": "3df43aedc9ff291d1735b5cb576cb97e0b157488796db2e32b28aecabb445775",
+    "unpackedMax": 134217728
+  },
+  {
+    "kind": "cloudflared",
+    "version": "2026.10.7",
+    "line": "2026",
+    "os": "linux",
+    "arch": "x64",
+    "url": "https://github.com/cloudflare/cloudflared/releases/download/2026.10.7/cloudflared-linux-amd64",
+    "archive": "binary",
+    "strip": 0,
+    "bin": "cloudflared",
+    "licence": "Apache-2.0",
+    "upstream": {
+      "checksums": "https://api.github.com/repos/cloudflare/cloudflared/releases/tags/2026.10.7",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 40274445,
+    "sha256": "1f99fb518b83dec2ba8d870a7cc991d82a77e6196295a3d2754ba17ab9f91872",
+    "unpackedMax": 134217728
+  },
+  {
+    "kind": "cloudflared",
+    "version": "2026.10.7",
+    "line": "2026",
+    "os": "win32",
+    "arch": "x64",
+    "url": "https://github.com/cloudflare/cloudflared/releases/download/2026.10.7/cloudflared-windows-amd64.exe",
+    "archive": "binary",
+    "strip": 0,
+    "bin": "cloudflared.exe",
+    "licence": "Apache-2.0",
+    "upstream": {
+      "checksums": "https://api.github.com/repos/cloudflare/cloudflared/releases/tags/2026.10.7",
+      "signature": "authenticode"
+    },
+    "signer": "Cloudflare, Inc.",
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 55390512,
+    "sha256": "2493dbc168923bb3e59e5e7716f71deced92992eea9acd6e9d74f84ac7751343",
+    "unpackedMax": 134217728
+  },
+  {
+    "kind": "mailpit",
+    "version": "1.32.0",
+    "line": "1",
+    "os": "darwin",
+    "arch": "arm64",
+    "url": "https://github.com/axllent/mailpit/releases/download/v1.32.0/mailpit-darwin-arm64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 0,
+    "bin": "mailpit",
+    "licence": "MIT",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 9968946,
+    "sha256": "23709bd727f20da2290de6a2a40c4685c48a3127586d77370efd1a3a595f9ef6",
+    "unpackedMax": 53477376
+  },
+  {
+    "kind": "mailpit",
+    "version": "1.32.0",
+    "line": "1",
+    "os": "darwin",
+    "arch": "x64",
+    "url": "https://github.com/axllent/mailpit/releases/download/v1.32.0/mailpit-darwin-amd64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 0,
+    "bin": "mailpit",
+    "licence": "MIT",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 10557583,
+    "sha256": "d7f3d0964cd2ea4c2a7d10660a12e02876718e67d88ced390d9cd90350a453da",
+    "unpackedMax": 56623104
+  },
+  {
+    "kind": "mailpit",
+    "version": "1.32.0",
+    "line": "1",
+    "os": "linux",
+    "arch": "arm64",
+    "url": "https://github.com/axllent/mailpit/releases/download/v1.32.0/mailpit-linux-arm64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 0,
+    "bin": "mailpit",
+    "licence": "MIT",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 9767050,
+    "sha256": "e1e45d1dc72bd497fb262a1e4100178eee057c42c5fc36d143eb8621769e1137",
+    "unpackedMax": 53477376
+  },
+  {
+    "kind": "mailpit",
+    "version": "1.32.0",
+    "line": "1",
+    "os": "linux",
+    "arch": "x64",
+    "url": "https://github.com/axllent/mailpit/releases/download/v1.32.0/mailpit-linux-amd64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 0,
+    "bin": "mailpit",
+    "licence": "MIT",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 10583464,
+    "sha256": "4b5993c978e8604c70d43927e2ad103b311bba3b1822fa0cf1d4ee4ec890a93c",
+    "unpackedMax": 56623104
+  },
+  {
+    "kind": "mailpit",
+    "version": "1.32.0",
+    "line": "1",
+    "os": "win32",
+    "arch": "arm64",
+    "url": "https://github.com/axllent/mailpit/releases/download/v1.32.0/mailpit-windows-arm64.zip",
+    "archive": "zip",
+    "strip": 0,
+    "bin": "mailpit.exe",
+    "licence": "MIT",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 9727265,
+    "sha256": "663a92d2741421ef33be6aff5eff1c1ad95579d66a41d6067d1209ff78951acb",
+    "unpackedMax": 53477376
+  },
+  {
+    "kind": "mailpit",
+    "version": "1.32.0",
+    "line": "1",
+    "os": "win32",
+    "arch": "x64",
+    "url": "https://github.com/axllent/mailpit/releases/download/v1.32.0/mailpit-windows-amd64.zip",
+    "archive": "zip",
+    "strip": 0,
+    "bin": "mailpit.exe",
+    "licence": "MIT",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 10632291,
+    "sha256": "16915767a6c95dca569336e8f561f91cf355e9a33c57b91deedcc10a4bba7fd4",
+    "unpackedMax": 56623104
+  },
+  {
+    "kind": "mariadb",
+    "version": "11.8.9",
+    "line": "11.8",
+    "os": "linux",
+    "arch": "x64",
+    "url": "https://archive.mariadb.org/mariadb-11.8.9/bintar-linux-systemd-x86_64/mariadb-11.8.9-linux-systemd-x86_64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/mariadbd",
+    "licence": "GPL-2.0-only",
+    "upstream": {
+      "checksums": "https://archive.mariadb.org/mariadb-11.8.9/bintar-linux-systemd-x86_64/sha256sums.txt",
+      "signature": null
+    },
+    "hosts": ["archive.mariadb.org"],
+    "size": 447936227,
+    "sha256": "32f8871a2aa38b36aa418b7f4abc6fc0c6ef1ba5a45798cacb2afa52c8a6113b",
+    "unpackedMax": 2147483648
+  },
+  {
+    "kind": "mariadb",
+    "version": "11.8.9",
+    "line": "11.8",
+    "os": "win32",
+    "arch": "x64",
+    "url": "https://archive.mariadb.org/mariadb-11.8.9/winx64-packages/mariadb-11.8.9-winx64.zip",
+    "archive": "zip",
+    "strip": 1,
+    "bin": "bin/mariadbd.exe",
+    "licence": "GPL-2.0-only",
+    "upstream": {
+      "checksums": "https://archive.mariadb.org/mariadb-11.8.9/winx64-packages/sha256sums.txt",
+      "signature": null
+    },
+    "hosts": ["archive.mariadb.org"],
+    "size": 97016251,
+    "sha256": "830c46727d9278eae212ae3eca44eeb9e71b2a68704e95f344a64fba7b1963f5",
+    "unpackedMax": 2147483648
+  },
+  {
+    "kind": "mysql",
+    "version": "8.4.11",
+    "line": "8.4",
+    "os": "darwin",
+    "arch": "x64",
+    "url": "https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.11-macos15-x86_64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/mysqld",
+    "licence": "GPL-2.0-only",
+    "upstream": {
+      "checksums": null,
+      "signature": "gpg"
+    },
+    "hosts": ["cdn.mysql.com"],
+    "size": 171974960,
+    "sha256": "90e8aea10698d01b978f0179e72e8d5e2cbe9f9bd5771e88b0b75d7c82244d3f",
+    "unpackedMax": 1355808768
+  },
+  {
+    "kind": "mysql",
+    "version": "8.4.13",
+    "line": "8.4",
+    "os": "darwin",
+    "arch": "arm64",
+    "url": "https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.13-macos15-arm64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/mysqld",
+    "licence": "GPL-2.0-only",
+    "upstream": {
+      "checksums": null,
+      "signature": "gpg"
+    },
+    "hosts": ["cdn.mysql.com"],
+    "size": 165362783,
+    "sha256": "f324f8950e24d4147470bbc6a6ef0b90ef93b91d3fc74154b3d2ba085b44912a",
+    "unpackedMax": 1334837248
+  },
+  {
+    "kind": "mysql",
+    "version": "8.4.13",
+    "line": "8.4",
+    "os": "linux",
+    "arch": "arm64",
+    "url": "https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.13-linux-glibc2.28-aarch64.tar.xz",
+    "archive": "tar.xz",
+    "strip": 1,
+    "bin": "bin/mysqld",
+    "licence": "GPL-2.0-only",
+    "upstream": {
+      "checksums": null,
+      "signature": "gpg"
+    },
+    "hosts": ["cdn.mysql.com"],
+    "size": 823781920,
+    "sha256": "6531bb50f64c986a2abdab6b647cbd553e8740b3e5d3867f5415e33568879fc9",
+    "unpackedMax": 3171942400
+  },
+  {
+    "kind": "mysql",
+    "version": "8.4.13",
+    "line": "8.4",
+    "os": "linux",
+    "arch": "x64",
+    "url": "https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.13-linux-glibc2.28-x86_64-minimal.tar.xz",
+    "archive": "tar.xz",
+    "strip": 1,
+    "bin": "bin/mysqld",
+    "licence": "GPL-2.0-only",
+    "upstream": {
+      "checksums": null,
+      "signature": "gpg"
+    },
+    "hosts": ["cdn.mysql.com"],
+    "size": 79753532,
+    "sha256": "5dfbb764f731df40ef9e4f5d69aed32bdac8ba1af20bd96b7d40a942d83d4ed2",
+    "unpackedMax": 847249408
+  },
+  {
+    "kind": "mysql",
+    "version": "8.4.13",
+    "line": "8.4",
+    "os": "win32",
+    "arch": "x64",
+    "url": "https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.13-winx64.zip",
+    "archive": "zip",
+    "strip": 1,
+    "bin": "bin/mysqld.exe",
+    "licence": "GPL-2.0-only",
+    "upstream": {
+      "checksums": null,
+      "signature": "gpg"
+    },
+    "hosts": ["cdn.mysql.com"],
+    "size": 281154912,
+    "sha256": "e9cd98b1d23f122987b1afca26ad942efec5891481103d48ae3cde237fa3ea54",
+    "unpackedMax": 2527068160
+  },
+  {
+    "kind": "node",
+    "version": "22.23.4",
+    "line": "22",
+    "os": "darwin",
+    "arch": "arm64",
+    "url": "https://nodejs.org/dist/v22.23.4/node-v22.23.4-darwin-arm64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/node",
+    "licence": "MIT",
+    "upstream": {
+      "checksums": "https://nodejs.org/dist/v22.23.4/SHASUMS256.txt",
+      "signature": "gpg"
+    },
+    "hosts": ["nodejs.org"],
+    "size": 49996369,
+    "sha256": "c9e1dbc748b33ed2d14f42445191ecaf14c56259c7a9a26d0042c49ec2b66428",
+    "unpackedMax": 536870912
+  },
+  {
+    "kind": "node",
+    "version": "22.23.4",
+    "line": "22",
+    "os": "darwin",
+    "arch": "x64",
+    "url": "https://nodejs.org/dist/v22.23.4/node-v22.23.4-darwin-x64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/node",
+    "licence": "MIT",
+    "upstream": {
+      "checksums": "https://nodejs.org/dist/v22.23.4/SHASUMS256.txt",
+      "signature": "gpg"
+    },
+    "hosts": ["nodejs.org"],
+    "size": 51190214,
+    "sha256": "efcc2b0db6f94bf53eddb038fe2b370277a042bd29e4f19b8f8e23598795b819",
+    "unpackedMax": 536870912
+  },
+  {
+    "kind": "node",
+    "version": "22.23.4",
+    "line": "22",
+    "os": "linux",
+    "arch": "arm64",
+    "url": "https://nodejs.org/dist/v22.23.4/node-v22.23.4-linux-arm64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/node",
+    "licence": "MIT",
+    "upstream": {
+      "checksums": "https://nodejs.org/dist/v22.23.4/SHASUMS256.txt",
+      "signature": "gpg"
+    },
+    "hosts": ["nodejs.org"],
+    "size": 56697252,
+    "sha256": "f7a1e486dbc8b286847815b477d4fb5e9fb963ed4489c3e1588853d685f589f9",
+    "unpackedMax": 536870912
+  },
+  {
+    "kind": "node",
+    "version": "22.23.4",
+    "line": "22",
+    "os": "linux",
+    "arch": "x64",
+    "url": "https://nodejs.org/dist/v22.23.4/node-v22.23.4-linux-x64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/node",
+    "licence": "MIT",
+    "upstream": {
+      "checksums": "https://nodejs.org/dist/v22.23.4/SHASUMS256.txt",
+      "signature": "gpg"
+    },
+    "hosts": ["nodejs.org"],
+    "size": 56807066,
+    "sha256": "b8492284c76a54baf58d61668dd0e41ee0fc98adabf9503d30f05d08f55b4406",
+    "unpackedMax": 536870912
+  },
+  {
+    "kind": "node",
+    "version": "22.23.4",
+    "line": "22",
+    "os": "win32",
+    "arch": "arm64",
+    "url": "https://nodejs.org/dist/v22.23.4/node-v22.23.4-win-arm64.zip",
+    "archive": "zip",
+    "strip": 1,
+    "bin": "node.exe",
+    "licence": "MIT",
+    "upstream": {
+      "checksums": "https://nodejs.org/dist/v22.23.4/SHASUMS256.txt",
+      "signature": "gpg"
+    },
+    "signer": "OpenJS Foundation",
+    "hosts": ["nodejs.org"],
+    "size": 31332011,
+    "sha256": "a8b8cd79cbbb3062435f449591d98dd63730bbbf30ce2d7cc3a6376c236cb111",
+    "unpackedMax": 536870912
+  },
+  {
+    "kind": "node",
+    "version": "22.23.4",
+    "line": "22",
+    "os": "win32",
+    "arch": "x64",
+    "url": "https://nodejs.org/dist/v22.23.4/node-v22.23.4-win-x64.zip",
+    "archive": "zip",
+    "strip": 1,
+    "bin": "node.exe",
+    "licence": "MIT",
+    "upstream": {
+      "checksums": "https://nodejs.org/dist/v22.23.4/SHASUMS256.txt",
+      "signature": "gpg"
+    },
+    "signer": "OpenJS Foundation",
+    "hosts": ["nodejs.org"],
+    "size": 35604229,
+    "sha256": "cbc74b5e0982c9dbb41525fd8fb5dcd32fbee237863f7829072f4639a1ce5f20",
+    "unpackedMax": 536870912
+  },
+  {
+    "kind": "node",
+    "version": "24.22.1",
+    "line": "24",
+    "os": "darwin",
+    "arch": "arm64",
+    "url": "https://nodejs.org/dist/v24.22.1/node-v24.22.1-darwin-arm64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/node",
+    "licence": "MIT",
+    "upstream": {
+      "checksums": "https://nodejs.org/dist/v24.22.1/SHASUMS256.txt",
+      "signature": "gpg"
+    },
+    "hosts": ["nodejs.org"],
+    "size": 53062778,
+    "sha256": "89c682593d76cd44233fa53b1563264e7de9cbb189cad169135c5b4fadfbc0a7",
+    "unpackedMax": 536870912
+  },
+  {
+    "kind": "node",
+    "version": "24.22.1",
+    "line": "24",
+    "os": "darwin",
+    "arch": "x64",
+    "url": "https://nodejs.org/dist/v24.22.1/node-v24.22.1-darwin-x64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/node",
+    "licence": "MIT",
+    "upstream": {
+      "checksums": "https://nodejs.org/dist/v24.22.1/SHASUMS256.txt",
+      "signature": "gpg"
+    },
+    "hosts": ["nodejs.org"],
+    "size": 54382566,
+    "sha256": "d132557e7ee2b85af08b0c8c34338e65c6430f2238d01f727728ef42dc83b035",
+    "unpackedMax": 536870912
+  },
+  {
+    "kind": "node",
+    "version": "24.22.1",
+    "line": "24",
+    "os": "linux",
+    "arch": "arm64",
+    "url": "https://nodejs.org/dist/v24.22.1/node-v24.22.1-linux-arm64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/node",
+    "licence": "MIT",
+    "upstream": {
+      "checksums": "https://nodejs.org/dist/v24.22.1/SHASUMS256.txt",
+      "signature": "gpg"
+    },
+    "hosts": ["nodejs.org"],
+    "size": 58021129,
+    "sha256": "33c37be234ba8bee041961047b19160f4d7d0f164e8e246f78bdd10feff148b3",
+    "unpackedMax": 536870912
+  },
+  {
+    "kind": "node",
+    "version": "24.22.1",
+    "line": "24",
+    "os": "linux",
+    "arch": "x64",
+    "url": "https://nodejs.org/dist/v24.22.1/node-v24.22.1-linux-x64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/node",
+    "licence": "MIT",
+    "upstream": {
+      "checksums": "https://nodejs.org/dist/v24.22.1/SHASUMS256.txt",
+      "signature": "gpg"
+    },
+    "hosts": ["nodejs.org"],
+    "size": 58290700,
+    "sha256": "eb6728e77c576a35162c122c45ccadf224d89ff00abc8dae46cc2897c6002d7c",
+    "unpackedMax": 536870912
+  },
+  {
+    "kind": "node",
+    "version": "24.22.1",
+    "line": "24",
+    "os": "win32",
+    "arch": "arm64",
+    "url": "https://nodejs.org/dist/v24.22.1/node-v24.22.1-win-arm64.zip",
+    "archive": "zip",
+    "strip": 1,
+    "bin": "node.exe",
+    "licence": "MIT",
+    "upstream": {
+      "checksums": "https://nodejs.org/dist/v24.22.1/SHASUMS256.txt",
+      "signature": "gpg"
+    },
+    "signer": "OpenJS Foundation",
+    "hosts": ["nodejs.org"],
+    "size": 33786263,
+    "sha256": "a0c807319fede24c4a0d8f84564c82a619bd313b16b10c007c383c2609e99171",
+    "unpackedMax": 536870912
+  },
+  {
+    "kind": "node",
+    "version": "24.22.1",
+    "line": "24",
+    "os": "win32",
+    "arch": "x64",
+    "url": "https://nodejs.org/dist/v24.22.1/node-v24.22.1-win-x64.zip",
+    "archive": "zip",
+    "strip": 1,
+    "bin": "node.exe",
+    "licence": "MIT",
+    "upstream": {
+      "checksums": "https://nodejs.org/dist/v24.22.1/SHASUMS256.txt",
+      "signature": "gpg"
+    },
+    "signer": "OpenJS Foundation",
+    "hosts": ["nodejs.org"],
+    "size": 37748064,
+    "sha256": "d2046d28c2c3dcd211ac5145c0bf30e2047ef9dfb306693c8c6e2eccd8b95fa5",
+    "unpackedMax": 536870912
+  },
+  {
+    "kind": "php",
+    "version": "8.2.30",
+    "line": "8.2",
+    "os": "win32",
+    "arch": "x64",
+    "url": "https://dl.static-php.dev/static-php-cli/windows/spc-max/php-8.2.30-cli-win.zip",
+    "archive": "zip",
+    "strip": 0,
+    "bin": "php.exe",
+    "licence": "PHP-3.01",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["dl.static-php.dev", "static-php-cli.fra1.digitaloceanspaces.com"],
+    "size": 8936716,
+    "sha256": "004f0fec7c7e92135f88a37d04236433b3627ef2339218cbfe503f15a83b9be1",
+    "unpackedMax": 18874368
+  },
+  {
+    "kind": "php",
+    "version": "8.2.32",
+    "line": "8.2",
+    "os": "darwin",
+    "arch": "arm64",
+    "url": "https://dl.static-php.dev/static-php-cli/common/php-8.2.32-cli-macos-aarch64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 0,
+    "bin": "php",
+    "licence": "PHP-3.01",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["dl.static-php.dev", "static-php-cli.fra1.digitaloceanspaces.com"],
+    "size": 13587943,
+    "sha256": "074e50b2b039a5f2c0830dd30494d714a10128f0d8eaf0e5e0c0dbe70c33d7f7",
+    "unpackedMax": 74448896
+  },
+  {
+    "kind": "php",
+    "version": "8.2.32",
+    "line": "8.2",
+    "os": "darwin",
+    "arch": "x64",
+    "url": "https://dl.static-php.dev/static-php-cli/common/php-8.2.32-cli-macos-x86_64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 0,
+    "bin": "php",
+    "licence": "PHP-3.01",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["dl.static-php.dev", "static-php-cli.fra1.digitaloceanspaces.com"],
+    "size": 14006663,
+    "sha256": "44013a26832908738a674848faa313282985fcd9f4efc20841d97bb9e2bc318c",
+    "unpackedMax": 80740352
+  },
+  {
+    "kind": "php",
+    "version": "8.2.32",
+    "line": "8.2",
+    "os": "linux",
+    "arch": "arm64",
+    "url": "https://dl.static-php.dev/static-php-cli/common/php-8.2.32-cli-linux-aarch64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 0,
+    "bin": "php",
+    "licence": "PHP-3.01",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["dl.static-php.dev", "static-php-cli.fra1.digitaloceanspaces.com"],
+    "size": 12078551,
+    "sha256": "2c646a48523015daa0aff703876cab6c66d3fdd8d9012a348ceff78569558913",
+    "unpackedMax": 25165824
+  },
+  {
+    "kind": "php",
+    "version": "8.2.32",
+    "line": "8.2",
+    "os": "linux",
+    "arch": "x64",
+    "url": "https://dl.static-php.dev/static-php-cli/common/php-8.2.32-cli-linux-x86_64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 0,
+    "bin": "php",
+    "licence": "PHP-3.01",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["dl.static-php.dev", "static-php-cli.fra1.digitaloceanspaces.com"],
+    "size": 11666920,
+    "sha256": "2e609bb88bae88661dbd447e409531f7c36931adff480d8a0a74e812b889d1be",
+    "unpackedMax": 24117248
+  },
+  {
+    "kind": "php",
+    "version": "8.3.30",
+    "line": "8.3",
+    "os": "win32",
+    "arch": "x64",
+    "url": "https://dl.static-php.dev/static-php-cli/windows/spc-max/php-8.3.30-cli-win.zip",
+    "archive": "zip",
+    "strip": 0,
+    "bin": "php.exe",
+    "licence": "PHP-3.01",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["dl.static-php.dev", "static-php-cli.fra1.digitaloceanspaces.com"],
+    "size": 9025634,
+    "sha256": "f56246d10eb1dd8b03cdb529d9bc7190bdc249a7c0f2b5dd172bfd37d2a27db6",
+    "unpackedMax": 18874368
+  },
+  {
+    "kind": "php",
+    "version": "8.3.32",
+    "line": "8.3",
+    "os": "darwin",
+    "arch": "arm64",
+    "url": "https://dl.static-php.dev/static-php-cli/common/php-8.3.32-cli-macos-aarch64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 0,
+    "bin": "php",
+    "licence": "PHP-3.01",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["dl.static-php.dev", "static-php-cli.fra1.digitaloceanspaces.com"],
+    "size": 13688227,
+    "sha256": "1cc8148750bd1722031daba1618825a8b7d0a3830bb92c50d8dd844a1dcfb306",
+    "unpackedMax": 76546048
+  },
+  {
+    "kind": "php",
+    "version": "8.3.32",
+    "line": "8.3",
+    "os": "darwin",
+    "arch": "x64",
+    "url": "https://dl.static-php.dev/static-php-cli/common/php-8.3.32-cli-macos-x86_64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 0,
+    "bin": "php",
+    "licence": "PHP-3.01",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["dl.static-php.dev", "static-php-cli.fra1.digitaloceanspaces.com"],
+    "size": 14110296,
+    "sha256": "aad1365eb29a6788c59494d39bc71ef5f72a8a384495b0d6004007a768449f8b",
+    "unpackedMax": 82837504
+  },
+  {
+    "kind": "php",
+    "version": "8.3.32",
+    "line": "8.3",
+    "os": "linux",
+    "arch": "arm64",
+    "url": "https://dl.static-php.dev/static-php-cli/common/php-8.3.32-cli-linux-aarch64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 0,
+    "bin": "php",
+    "licence": "PHP-3.01",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["dl.static-php.dev", "static-php-cli.fra1.digitaloceanspaces.com"],
+    "size": 12151982,
+    "sha256": "e7644c646a62c44627d00e3deff498eeb943814adcc948b3de42a8ebfe07aaf2",
+    "unpackedMax": 25165824
+  },
+  {
+    "kind": "php",
+    "version": "8.3.32",
+    "line": "8.3",
+    "os": "linux",
+    "arch": "x64",
+    "url": "https://dl.static-php.dev/static-php-cli/common/php-8.3.32-cli-linux-x86_64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 0,
+    "bin": "php",
+    "licence": "PHP-3.01",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["dl.static-php.dev", "static-php-cli.fra1.digitaloceanspaces.com"],
+    "size": 11744291,
+    "sha256": "d7ff2bc40846f4efed2757e5929f7469c96f672fbf33eb4bb80cd695534750fe",
+    "unpackedMax": 24117248
+  },
+  {
+    "kind": "php",
+    "version": "8.4.20",
+    "line": "8.4",
+    "os": "win32",
+    "arch": "x64",
+    "url": "https://dl.static-php.dev/static-php-cli/windows/spc-max/php-8.4.20-cli-win.zip",
+    "archive": "zip",
+    "strip": 0,
+    "bin": "php.exe",
+    "licence": "PHP-3.01",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["dl.static-php.dev", "static-php-cli.fra1.digitaloceanspaces.com"],
+    "size": 9768333,
+    "sha256": "174ee2fefa1da9727bfc3d89d37b0bc31b474d7cbbf2005d71bf364cf93fd3f2",
+    "unpackedMax": 20971520
+  },
+  {
+    "kind": "php",
+    "version": "8.4.23",
+    "line": "8.4",
+    "os": "darwin",
+    "arch": "arm64",
+    "url": "https://dl.static-php.dev/static-php-cli/common/php-8.4.23-cli-macos-aarch64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 0,
+    "bin": "php",
+    "licence": "PHP-3.01",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["dl.static-php.dev", "static-php-cli.fra1.digitaloceanspaces.com"],
+    "size": 14435029,
+    "sha256": "bba286e442796dbd420d778a016e2817b31d5036d11b3ba316d19a60de912cdc",
+    "unpackedMax": 81788928
+  },
+  {
+    "kind": "php",
+    "version": "8.4.23",
+    "line": "8.4",
+    "os": "darwin",
+    "arch": "x64",
+    "url": "https://dl.static-php.dev/static-php-cli/common/php-8.4.23-cli-macos-x86_64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 0,
+    "bin": "php",
+    "licence": "PHP-3.01",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["dl.static-php.dev", "static-php-cli.fra1.digitaloceanspaces.com"],
+    "size": 14862400,
+    "sha256": "bd1c20f355e73a9f807b24ba62fd98f3a57bc08d063ebb3aa6393909e01ce89e",
+    "unpackedMax": 88080384
+  },
+  {
+    "kind": "php",
+    "version": "8.4.23",
+    "line": "8.4",
+    "os": "linux",
+    "arch": "arm64",
+    "url": "https://dl.static-php.dev/static-php-cli/common/php-8.4.23-cli-linux-aarch64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 0,
+    "bin": "php",
+    "licence": "PHP-3.01",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["dl.static-php.dev", "static-php-cli.fra1.digitaloceanspaces.com"],
+    "size": 12768307,
+    "sha256": "0978d89157292bcc9268a34a73a4d5d2793f8dff1403b5138a94d2af6b7a09b0",
+    "unpackedMax": 26214400
+  },
+  {
+    "kind": "php",
+    "version": "8.4.23",
+    "line": "8.4",
+    "os": "linux",
+    "arch": "x64",
+    "url": "https://dl.static-php.dev/static-php-cli/common/php-8.4.23-cli-linux-x86_64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 0,
+    "bin": "php",
+    "licence": "PHP-3.01",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["dl.static-php.dev", "static-php-cli.fra1.digitaloceanspaces.com"],
+    "size": 12375301,
+    "sha256": "1aeed5bc7967977ca5b1da7163acd91bf9ba3ac56037045d4e91ee2ff2712bb7",
+    "unpackedMax": 25165824
+  },
+  {
+    "kind": "php",
+    "version": "8.5.5",
+    "line": "8.5",
+    "os": "win32",
+    "arch": "x64",
+    "url": "https://dl.static-php.dev/static-php-cli/windows/spc-max/php-8.5.5-cli-win.zip",
+    "archive": "zip",
+    "strip": 0,
+    "bin": "php.exe",
+    "licence": "PHP-3.01",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["dl.static-php.dev", "static-php-cli.fra1.digitaloceanspaces.com"],
+    "size": 10010638,
+    "sha256": "1eaacf3a0c91069a596cd9ce59d2931216c56cd575034514ac4bfb30cf8e1892",
+    "unpackedMax": 20971520
+  },
+  {
+    "kind": "php",
+    "version": "8.5.8",
+    "line": "8.5",
+    "os": "darwin",
+    "arch": "arm64",
+    "url": "https://dl.static-php.dev/static-php-cli/common/php-8.5.8-cli-macos-aarch64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 0,
+    "bin": "php",
+    "licence": "PHP-3.01",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["dl.static-php.dev", "static-php-cli.fra1.digitaloceanspaces.com"],
+    "size": 15106458,
+    "sha256": "cba9bd8b38b51ef2c7cebf02af689e4481bbd07f65edc0b63d3a43b04e0c9db7",
+    "unpackedMax": 89128960
+  },
+  {
+    "kind": "php",
+    "version": "8.5.8",
+    "line": "8.5",
+    "os": "darwin",
+    "arch": "x64",
+    "url": "https://dl.static-php.dev/static-php-cli/common/php-8.5.8-cli-macos-x86_64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 0,
+    "bin": "php",
+    "licence": "PHP-3.01",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["dl.static-php.dev", "static-php-cli.fra1.digitaloceanspaces.com"],
+    "size": 15606882,
+    "sha256": "05751000c6643f82e8377ed19d55bc159f84bbed46ace1fcc6f62be9866c787c",
+    "unpackedMax": 96468992
+  },
+  {
+    "kind": "php",
+    "version": "8.5.8",
+    "line": "8.5",
+    "os": "linux",
+    "arch": "arm64",
+    "url": "https://dl.static-php.dev/static-php-cli/common/php-8.5.8-cli-linux-aarch64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 0,
+    "bin": "php",
+    "licence": "PHP-3.01",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["dl.static-php.dev", "static-php-cli.fra1.digitaloceanspaces.com"],
+    "size": 13570407,
+    "sha256": "af995ef6b3187b39932a00714dfb97e44bfa40a9243c4c29f61f19d583950753",
+    "unpackedMax": 28311552
+  },
+  {
+    "kind": "php",
+    "version": "8.5.8",
+    "line": "8.5",
+    "os": "linux",
+    "arch": "x64",
+    "url": "https://dl.static-php.dev/static-php-cli/common/php-8.5.8-cli-linux-x86_64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 0,
+    "bin": "php",
+    "licence": "PHP-3.01",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["dl.static-php.dev", "static-php-cli.fra1.digitaloceanspaces.com"],
+    "size": 12931817,
+    "sha256": "517a18e0f0874de35669fe134eb3c52508e128a6d1da5bf890760cb800ada410",
+    "unpackedMax": 27262976
+  },
+  {
+    "kind": "postgres",
+    "version": "17.11",
+    "line": "17",
+    "os": "darwin",
+    "arch": "arm64",
+    "url": "https://github.com/theseus-rs/postgresql-binaries/releases/download/17.11.1/postgresql-17.11.1-aarch64-apple-darwin.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/postgres",
+    "licence": "PostgreSQL",
+    "upstream": {
+      "checksums": "https://github.com/theseus-rs/postgresql-binaries/releases/download/17.11.1/postgresql-17.11.1-aarch64-apple-darwin.tar.gz.sha256",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 90030572,
+    "sha256": "f4b2ff0587d80b6f22bf09ec2d133a3c2949b6423318d3fed0f4ddddddf2f004",
+    "unpackedMax": 1073741824
+  },
+  {
+    "kind": "postgres",
+    "version": "17.11",
+    "line": "17",
+    "os": "darwin",
+    "arch": "x64",
+    "url": "https://github.com/theseus-rs/postgresql-binaries/releases/download/17.11.1/postgresql-17.11.1-x86_64-apple-darwin.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/postgres",
+    "licence": "PostgreSQL",
+    "upstream": {
+      "checksums": "https://github.com/theseus-rs/postgresql-binaries/releases/download/17.11.1/postgresql-17.11.1-x86_64-apple-darwin.tar.gz.sha256",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 93265621,
+    "sha256": "edb44b25cf8bffec60fa300fbe100fa4238bf2cab4f4bd98d4b7255c61780df3",
+    "unpackedMax": 1073741824
+  },
+  {
+    "kind": "postgres",
+    "version": "17.11",
+    "line": "17",
+    "os": "linux",
+    "arch": "arm64",
+    "url": "https://github.com/theseus-rs/postgresql-binaries/releases/download/17.11.1/postgresql-17.11.1-aarch64-unknown-linux-gnu.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/postgres",
+    "licence": "PostgreSQL",
+    "upstream": {
+      "checksums": "https://github.com/theseus-rs/postgresql-binaries/releases/download/17.11.1/postgresql-17.11.1-aarch64-unknown-linux-gnu.tar.gz.sha256",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 39478345,
+    "sha256": "edaab3230a014680ebedd836824962628f66ceabd94c36ba3f953bf9e04dc166",
+    "unpackedMax": 1073741824
+  },
+  {
+    "kind": "postgres",
+    "version": "17.11",
+    "line": "17",
+    "os": "linux",
+    "arch": "x64",
+    "url": "https://github.com/theseus-rs/postgresql-binaries/releases/download/17.11.1/postgresql-17.11.1-x86_64-unknown-linux-gnu.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/postgres",
+    "licence": "PostgreSQL",
+    "upstream": {
+      "checksums": "https://github.com/theseus-rs/postgresql-binaries/releases/download/17.11.1/postgresql-17.11.1-x86_64-unknown-linux-gnu.tar.gz.sha256",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 40073705,
+    "sha256": "aa8e2e97574bd789119ac01f1dddcd7a038c84e5c308d7b753018618258f0fbd",
+    "unpackedMax": 1073741824
+  },
+  {
+    "kind": "postgres",
+    "version": "17.11",
+    "line": "17",
+    "os": "win32",
+    "arch": "x64",
+    "url": "https://github.com/theseus-rs/postgresql-binaries/releases/download/17.11.1/postgresql-17.11.1-x86_64-pc-windows-msvc.zip",
+    "archive": "zip",
+    "strip": 1,
+    "bin": "bin/postgres.exe",
+    "licence": "PostgreSQL",
+    "upstream": {
+      "checksums": "https://github.com/theseus-rs/postgresql-binaries/releases/download/17.11.1/postgresql-17.11.1-x86_64-pc-windows-msvc.zip.sha256",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 48338921,
+    "sha256": "4dee656719d4182055219765c29c9e692993d14ba0d1b4344dd24a8ff7296782",
+    "unpackedMax": 1073741824
+  },
+  {
+    "kind": "postgres",
+    "version": "18.6",
+    "line": "18",
+    "os": "darwin",
+    "arch": "arm64",
+    "url": "https://github.com/theseus-rs/postgresql-binaries/releases/download/18.6.1/postgresql-18.6.1-aarch64-apple-darwin.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/postgres",
+    "licence": "PostgreSQL",
+    "upstream": {
+      "checksums": "https://github.com/theseus-rs/postgresql-binaries/releases/download/18.6.1/postgresql-18.6.1-aarch64-apple-darwin.tar.gz.sha256",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 88814625,
+    "sha256": "89e91cc80650a43d22c018b95ca356a0c9e15838a1182fed2880bfb5d7d9c9a6",
+    "unpackedMax": 1073741824
+  },
+  {
+    "kind": "postgres",
+    "version": "18.6",
+    "line": "18",
+    "os": "darwin",
+    "arch": "x64",
+    "url": "https://github.com/theseus-rs/postgresql-binaries/releases/download/18.6.1/postgresql-18.6.1-x86_64-apple-darwin.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/postgres",
+    "licence": "PostgreSQL",
+    "upstream": {
+      "checksums": "https://github.com/theseus-rs/postgresql-binaries/releases/download/18.6.1/postgresql-18.6.1-x86_64-apple-darwin.tar.gz.sha256",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 92085423,
+    "sha256": "4229812543e19c91864ebdf5d8f78883c5816d51d4cc5d065298260c1f64d37e",
+    "unpackedMax": 1073741824
+  },
+  {
+    "kind": "postgres",
+    "version": "18.6",
+    "line": "18",
+    "os": "linux",
+    "arch": "arm64",
+    "url": "https://github.com/theseus-rs/postgresql-binaries/releases/download/18.6.1/postgresql-18.6.1-aarch64-unknown-linux-gnu.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/postgres",
+    "licence": "PostgreSQL",
+    "upstream": {
+      "checksums": "https://github.com/theseus-rs/postgresql-binaries/releases/download/18.6.1/postgresql-18.6.1-aarch64-unknown-linux-gnu.tar.gz.sha256",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 39898635,
+    "sha256": "1ab47fa2f06ff70454309ad02e5d89c46488300d43977231481fd6b160b9d556",
+    "unpackedMax": 1073741824
+  },
+  {
+    "kind": "postgres",
+    "version": "18.6",
+    "line": "18",
+    "os": "linux",
+    "arch": "x64",
+    "url": "https://github.com/theseus-rs/postgresql-binaries/releases/download/18.6.1/postgresql-18.6.1-x86_64-unknown-linux-gnu.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/postgres",
+    "licence": "PostgreSQL",
+    "upstream": {
+      "checksums": "https://github.com/theseus-rs/postgresql-binaries/releases/download/18.6.1/postgresql-18.6.1-x86_64-unknown-linux-gnu.tar.gz.sha256",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 40484450,
+    "sha256": "e84b02dd8d0ce5879fb697330a789231c8b8f8d958dae3ad4d90fecc710b1315",
+    "unpackedMax": 1073741824
+  },
+  {
+    "kind": "postgres",
+    "version": "18.6",
+    "line": "18",
+    "os": "win32",
+    "arch": "x64",
+    "url": "https://github.com/theseus-rs/postgresql-binaries/releases/download/18.6.1/postgresql-18.6.1-x86_64-pc-windows-msvc.zip",
+    "archive": "zip",
+    "strip": 1,
+    "bin": "bin/postgres.exe",
+    "licence": "PostgreSQL",
+    "upstream": {
+      "checksums": "https://github.com/theseus-rs/postgresql-binaries/releases/download/18.6.1/postgresql-18.6.1-x86_64-pc-windows-msvc.zip.sha256",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 48730935,
+    "sha256": "d82142f3a9a49be8467f0e87f5a079f627515539f94a070fe1463208fa8eb3c6",
+    "unpackedMax": 1073741824
+  },
+  {
+    "kind": "redis",
+    "version": "9.0.6",
+    "line": "9",
+    "os": "linux",
+    "arch": "arm64",
+    "url": "https://download.valkey.io/releases/valkey-9.0.6-jammy-arm64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/valkey-server",
+    "licence": "BSD-3-Clause",
+    "upstream": {
+      "checksums": "https://download.valkey.io/releases/valkey-9.0.6-jammy-arm64.tar.gz.sha256",
+      "signature": null
+    },
+    "hosts": ["download.valkey.io"],
+    "size": 38127141,
+    "sha256": "c8bcafe7351a40f4932d9c0522d9de26faba59905d86a731699b54c3bb4eb0aa",
+    "unpackedMax": 268435456
+  },
+  {
+    "kind": "redis",
+    "version": "9.0.6",
+    "line": "9",
+    "os": "linux",
+    "arch": "x64",
+    "url": "https://download.valkey.io/releases/valkey-9.0.6-jammy-x86_64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/valkey-server",
+    "licence": "BSD-3-Clause",
+    "upstream": {
+      "checksums": "https://download.valkey.io/releases/valkey-9.0.6-jammy-x86_64.tar.gz.sha256",
+      "signature": null
+    },
+    "hosts": ["download.valkey.io"],
+    "size": 38115760,
+    "sha256": "b79800f433bc4f26177b437f63fc9e0b4a02b73049e927407fb1269d0d59d41b",
+    "unpackedMax": 268435456
+  },
+  {
+    "kind": "s3",
+    "version": "1.0.5",
+    "line": "1",
+    "os": "darwin",
+    "arch": "arm64",
+    "url": "https://github.com/rustfs/rustfs/releases/download/1.0.5/rustfs-macos-aarch64-v1.0.5.zip",
+    "archive": "zip",
+    "strip": 0,
+    "bin": "rustfs",
+    "licence": "Apache-2.0",
+    "upstream": {
+      "checksums": "https://github.com/rustfs/rustfs/releases/download/1.0.5/SHA256SUMS",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 97090032,
+    "sha256": "7c568946ab86df54bb3a7fffee66b4d05896219bec6629f0f7e6366aa69a26ac",
+    "unpackedMax": 805306368
+  },
+  {
+    "kind": "s3",
+    "version": "1.0.5",
+    "line": "1",
+    "os": "linux",
+    "arch": "arm64",
+    "url": "https://github.com/rustfs/rustfs/releases/download/1.0.5/rustfs-linux-aarch64-musl-v1.0.5.zip",
+    "archive": "zip",
+    "strip": 0,
+    "bin": "rustfs",
+    "licence": "Apache-2.0",
+    "upstream": {
+      "checksums": "https://github.com/rustfs/rustfs/releases/download/1.0.5/SHA256SUMS",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 99986524,
+    "sha256": "082834d38167f2fa581e98d14a7126e3e203153e38ae5882eca8d02a4207d12f",
+    "unpackedMax": 805306368
+  },
+  {
+    "kind": "s3",
+    "version": "1.0.5",
+    "line": "1",
+    "os": "linux",
+    "arch": "x64",
+    "url": "https://github.com/rustfs/rustfs/releases/download/1.0.5/rustfs-linux-x86_64-musl-v1.0.5.zip",
+    "archive": "zip",
+    "strip": 0,
+    "bin": "rustfs",
+    "licence": "Apache-2.0",
+    "upstream": {
+      "checksums": "https://github.com/rustfs/rustfs/releases/download/1.0.5/SHA256SUMS",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 108471605,
+    "sha256": "3d9d42bb4cb7a1589266090d4f9f8238465506cdd9d5e897193377dd6f610aac",
+    "unpackedMax": 805306368
+  },
+  {
+    "kind": "s3",
+    "version": "1.0.5",
+    "line": "1",
+    "os": "win32",
+    "arch": "x64",
+    "url": "https://github.com/rustfs/rustfs/releases/download/1.0.5/rustfs-windows-x86_64-v1.0.5.zip",
+    "archive": "zip",
+    "strip": 0,
+    "bin": "rustfs.exe",
+    "licence": "Apache-2.0",
+    "upstream": {
+      "checksums": "https://github.com/rustfs/rustfs/releases/download/1.0.5/SHA256SUMS",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 117223006,
+    "sha256": "4df180336d9774ab63eeb86b99935e697967018962bbba876e67f2932fd05dff",
+    "unpackedMax": 805306368
+  }
+]

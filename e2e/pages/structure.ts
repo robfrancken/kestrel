@@ -15,10 +15,12 @@ export class Structure {
     this.statements = page.getByTestId('structure.review.statements');
   }
 
-  /** Waits for the structure of `table` to load. */
+  /** Waits for the structure of `table` to load, then opens its editor ("Change the structure…", UI-15) if it has one. */
   async expectLoaded(table: string): Promise<void> {
     // A hidden marker inside the structure tab on screen.
     await expect(this.tab.getByTestId('structure.loaded')).toHaveAttribute('data-ref', table);
+    const edit = this.tab.getByTestId('structure.edit');
+    if (await edit.isVisible()) await edit.click();
   }
 
   /** Shows a section: `columns`, `indexes`, `foreignKeys`, `constraints`, `triggers`, `info`, `ddl`… */

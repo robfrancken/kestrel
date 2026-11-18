@@ -1,6 +1,5 @@
 <script setup lang="ts">
-// A Home section's component for the tests: a paragraph to find.
-defineProps<{ navigateAway: () => void }>();
+// A feature's Home component for the tests: a paragraph to find.
 </script>
 
 <template>

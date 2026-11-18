@@ -1,0 +1,12 @@
+2026-11-13 06:21:44,307 INFO Starting unattended upgrades script
+2026-11-13 06:21:44,308 INFO Allowed origins are: o=Ubuntu,a=resolute, o=Ubuntu,a=resolute-security, o=UbuntuESMApps,a=resolute-apps-security, o=UbuntuESM,a=resolute-infra-security
+2026-11-13 06:21:44,308 INFO Initial blacklist: 
+2026-11-13 06:21:44,308 INFO Initial whitelist (not strict): 
+2026-11-13 06:21:50,913 INFO No packages found that can be upgraded unattended and no pending auto-removals
+2026-11-14 06:05:02,551 INFO Starting unattended upgrades script
+2026-11-14 06:05:02,552 INFO Allowed origins are: o=Ubuntu,a=resolute, o=Ubuntu,a=resolute-security, o=UbuntuESMApps,a=resolute-apps-security, o=UbuntuESM,a=resolute-infra-security
+2026-11-14 06:05:02,552 INFO Initial blacklist: 
+2026-11-14 06:05:02,552 INFO Initial whitelist (not strict): 
+2026-11-14 06:05:09,140 INFO Packages that will be upgraded: libxml2-16 libxml2-utils
+2026-11-14 06:05:09,141 INFO Writing dpkg log to /var/log/unattended-upgrades/unattended-upgrades-dpkg.log
+2026-11-14 06:05:21,678 INFO All upgrades installed

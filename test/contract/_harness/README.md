@@ -39,6 +39,7 @@ contract('settings', ({ test }) => {
 | `contract(namespace, define)`              | Registers `<namespace> [mock]` and `<namespace> [core]`; each case gets a fresh instance of its target                                                                 |
 | `test(name, run, { mockOnly?, timeout? })` | One case. `run` receives `{ core, target, openWindow }`                                                                                                                |
 | `mockOnly: '<WP>'`                         | The core doesn't implement this yet: the case is skipped on the core and reported as "mock only until WP x.y". The owning WP removes the option when its handlers land |
+| `timeout: <ms>`                            | The least time the case gets. Without it, a case gets 20 s on the core, which starts processes and opens real databases, and 5 s on the mock (`DEFAULT_TIMEOUT_MS`)    |
 | `openWindow(windowId?)`                    | Another window on the same instance, for broadcast and origin-routing cases                                                                                            |
 | `nextEvent(client, event, timeoutMs?)`     | The next event of that name, or a rejection after the timeout                                                                                                          |
 

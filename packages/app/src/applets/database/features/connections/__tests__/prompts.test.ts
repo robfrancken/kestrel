@@ -67,14 +67,24 @@ describe('host key prompt', () => {
     expect(app.mock.state.knownHosts.some((k) => k.host === 'bastion.eu.example.com')).toBe(false);
   });
 
-  it('cancelling fails the open with a clear message', async () => {
+  it('cancelling returns quietly to where the user was: no error, no connection, no key kept', async () => {
     app = await mountConnections();
     const done = open(prodEu);
     await waitFor('connections.prompt.hostKey', 5000);
     await click('connections.prompt.hostKey.cancel');
     await done;
+    await settle();
     expect(app.shell.workspace.activeConnectionId).toBeNull();
-    expect((await waitFor('connections.opening.error')).textContent).toContain('rejected');
+    expect(byTestId('connections.opening')).toBeNull();
+    expect(byTestId('connections.opening.error')).toBeNull();
+    expect(app.mock.state.knownHosts.some((k) => k.host === 'bastion.eu.example.com')).toBe(false);
+    expect(byTestId('connections.welcome')).not.toBeNull();
+    // The next open asks again.
+    const again = open(prodEu);
+    await waitFor('connections.prompt.hostKey', 5000);
+    await click('connections.prompt.hostKey.acceptOnce');
+    await again;
+    expect(app.shell.workspace.activeConnectionId).toBe(prodEu);
   });
 
   it('closing the dialog with Escape rejects the key', async () => {

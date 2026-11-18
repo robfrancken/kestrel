@@ -1,0 +1,87 @@
+{
+  "source": "docs",
+  "answers": [
+    {
+      "params": ["public", "orders"],
+      "rows": [
+        {
+          "oid": "100100",
+          "relkind": "r",
+          "diststyle": "1",
+          "reltuples": "120000",
+          "owner": "suite",
+          "comment": "Orders placed"
+        }
+      ]
+    },
+    {
+      "params": ["public", "customers"],
+      "rows": [
+        {
+          "oid": "100200",
+          "relkind": "r",
+          "diststyle": "8",
+          "reltuples": "500",
+          "owner": "suite",
+          "comment": null
+        }
+      ]
+    },
+    {
+      "params": ["public", "events"],
+      "rows": [
+        {
+          "oid": "100300",
+          "relkind": "r",
+          "diststyle": "0",
+          "reltuples": "0",
+          "owner": "suite",
+          "comment": null
+        }
+      ]
+    },
+    {
+      "params": ["public", "clicks"],
+      "rows": [
+        {
+          "oid": "100400",
+          "relkind": "r",
+          "diststyle": "1",
+          "reltuples": "42",
+          "owner": "suite",
+          "comment": null
+        }
+      ]
+    },
+    {
+      "params": ["public", "recent_orders"],
+      "rows": [
+        {
+          "oid": "100500",
+          "relkind": "v",
+          "diststyle": "0",
+          "reltuples": "0",
+          "owner": "suite",
+          "comment": null
+        }
+      ]
+    },
+    {
+      "params": ["public", "order_totals"],
+      "rows": [
+        {
+          "oid": "100600",
+          "relkind": "v",
+          "diststyle": "0",
+          "reltuples": "0",
+          "owner": "suite",
+          "comment": null
+        }
+      ]
+    },
+    {
+      "params": ["public", "missing"],
+      "rows": []
+    }
+  ]
+}

@@ -6,7 +6,7 @@ import { useT } from '../composables/context';
 import PickSelect from './PickSelect.vue';
 
 // The default editor (WP 2.4 item 2, DefaultValue): none, NULL, a literal the core quotes, or an SQL expression.
-const props = defineProps<{ modelValue: DefaultValue; testId: string; label: string }>();
+const props = defineProps<{ modelValue: DefaultValue; testId: string; label: string; disabled?: boolean }>();
 const emit = defineEmits<{ 'update:modelValue': [value: DefaultValue] }>();
 const t = useT();
 
@@ -43,11 +43,13 @@ function setText(value: string | number): void {
       :model-value="modelValue.kind"
       :options="KINDS.map((kind) => ({ value: kind, label: t(`structure.default.${kind}`) }))"
       :label="label"
+      :disabled="disabled"
       :test-id="`${testId}.kind`"
       @update:model-value="setKind"
     />
     <CommonInput
       v-if="modelValue.kind === 'literal' || modelValue.kind === 'expression'"
+      :disabled="disabled"
       :model-value="textOf(modelValue)"
       class="h-7 min-w-24 font-mono text-xs"
       :aria-label="t(`structure.default.${modelValue.kind}Value`)"

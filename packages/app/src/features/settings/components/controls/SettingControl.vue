@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ControlDescriptor } from '#app/features/settings/composables/schema';
 import EnumListControl from './EnumListControl.vue';
+import LanguageControl from './LanguageControl.vue';
 import NumberControl from './NumberControl.vue';
 import ObjectControl from './ObjectControl.vue';
 import RecordControl from './RecordControl.vue';
@@ -15,6 +16,8 @@ defineProps<{
   descriptor: ControlDescriptor;
   modelValue: unknown;
   invalid?: boolean;
+  /** A number's unit (Settings v2). */
+  unit?: string;
 }>();
 const emit = defineEmits<{ update: [value: unknown] }>();
 </script>
@@ -52,6 +55,7 @@ const emit = defineEmits<{ update: [value: unknown] }>();
     :min="descriptor.min"
     :max="descriptor.max"
     :invalid="invalid"
+    :unit="unit"
     @update="emit('update', $event)"
   />
   <TextControl
@@ -59,6 +63,14 @@ const emit = defineEmits<{ update: [value: unknown] }>();
     :id="id"
     :testid="testid"
     :model-value="String(modelValue ?? '')"
+    :invalid="invalid"
+    @update="emit('update', $event)"
+  />
+  <LanguageControl
+    v-else-if="descriptor.kind === 'language'"
+    :id="id"
+    :testid="testid"
+    :model-value="String(modelValue ?? 'system')"
     :invalid="invalid"
     @update="emit('update', $event)"
   />

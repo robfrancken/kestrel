@@ -18,7 +18,7 @@ export const nord = ladderTheme({
     'line-faint': '#eceff40d',
     text: '#eceff4',
     'text-2': '#c0c8d4',
-    'text-3': '#a4afc1',
+    'text-3': '#a8b3c4',
     accent: '#88c0d0',
     'accent-soft': '#88c0d024',
     'accent-ring': '#88c0d052',
@@ -27,10 +27,10 @@ export const nord = ladderTheme({
     'selection-bar': '#88c0d0',
   },
   status: {
-    success: { text: '#a3be8c', soft: '#a3be8c24' },
+    success: { text: '#acc497', soft: '#a3be8c1c' },
     warning: { text: '#ebcb8b', soft: '#ebcb8b24' },
     neutral: { text: '#d8dee9', soft: '#d8dee91a' },
-    danger: { text: '#f7949b', soft: '#bf616a33' },
+    danger: { text: '#f89aa0', soft: '#bf616a24' },
   },
   syntax: { keyword: '#92b2d2', string: '#a3be8c', number: '#c9a3c2', function: '#88c0d0' },
   grid: {

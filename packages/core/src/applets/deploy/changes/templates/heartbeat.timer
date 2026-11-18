@@ -1,0 +1,10 @@
+[Unit]
+Description=Heartbeat {{slug}}: a ping every {{every}} minutes
+
+[Timer]
+OnBootSec=1min
+OnActiveSec=1min
+OnUnitActiveSec={{every}}min
+
+[Install]
+WantedBy=timers.target

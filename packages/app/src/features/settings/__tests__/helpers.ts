@@ -46,8 +46,8 @@ export async function mountSettingsApp(
 }
 
 /**
- * Opens the settings view through its command and waits for it, and for the section's rows when one is named. The
- * view loads lazily, which is slow the first time in a file.
+ * Opens the settings view through its command and waits for it, and for the section's rows when one is named; then
+ * opens the page's "More" folds, so every row shows. The view loads lazily, which is slow the first time in a file.
  */
 export async function openSettings(app: Pick<MountedApp, 'shell'>, section?: string): Promise<HTMLElement> {
   await app.shell.commands.execute('settings.open', section === undefined ? {} : { section });
@@ -61,7 +61,17 @@ export async function openSettings(app: Pick<MountedApp, 'shell'>, section?: str
     )
       await settle(10);
   }
+  await openFolds();
   return view;
+}
+
+/** Opens every closed "More: …" fold on the page. */
+export async function openFolds(): Promise<void> {
+  for (const toggle of document.querySelectorAll<HTMLElement>(
+    '[data-testid$=".more.toggle"][aria-expanded="false"]',
+  ))
+    toggle.click();
+  await settle();
 }
 
 export const key = (k: string, extra: Partial<KeyboardEventInit> & { code?: string } = {}): void => {

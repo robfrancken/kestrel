@@ -1,0 +1,6 @@
+[
+  [3,0,0,"MATERIALIZE t"],
+  [7,3,216,"SCAN suite_big"],
+  [21,0,32,"SCAN t"],
+  [23,0,216,"SCAN t2"]
+]

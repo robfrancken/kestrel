@@ -16,7 +16,7 @@ import {
 } from './helpers';
 
 // Theming design §5 (Settings UI): custom themes among the cards with a badge and their problems, Import VS Code
-// theme… with its preview dialog, New from current…, Open themes folder and Remove…, on the mock core.
+// theme… with its preview dialog, New from current…, Open themes folder and Delete theme…, on the mock core.
 
 type App = MountedApp & { mock: MockCore };
 let app: App | null = null;
@@ -109,24 +109,41 @@ describe('custom theme cards', () => {
     expect(list.textContent).toContain('env.production');
     expect(list.textContent).toContain('replaced by the base theme');
     expect(list.textContent).toContain('tokens.foreground');
+    // Each line leads with plain words, the theme file's keys after it in small type.
+    const lines = [...list.querySelectorAll('li')];
+    expect(lines[0]?.firstChild?.textContent?.trim()).toBe(
+      'Body text on the background has a contrast of 2.16:1; text needs 4.5:1.',
+    );
+    expect(lines[0]?.querySelector('[data-testid="settings.themes.problems.keys"]')?.textContent).toBe(
+      'tokens.foreground on tokens.background',
+    );
+    expect(list.textContent).toContain('Secondary text on soft surfaces has a contrast of');
+    const production = lines.find((line) => line.textContent?.includes('env.production'));
+    expect(production?.firstChild?.textContent?.trim()).toMatch(/^The Production colour must stay red/);
   });
 
   it('pick a custom theme like a built-in one', async () => {
     app = await openAppearance('themes');
     await until(() => card('custom:midnight') !== null);
-    await typeInto(byTestId('settings.setting.appearance.theme.control'), 'dark');
+    byTestId('settings.setting.appearance.theme.control.dark')?.click();
+    await settle();
     card('custom:midnight')?.click();
     await until(() => document.documentElement.dataset['theme'] === 'custom:midnight');
     expect(app.mock.state.settings['appearance.darkTheme']).toBe('custom:midnight');
   });
 });
 
-describe('Remove…', () => {
-  it('asks, then removes the theme file and its card', async () => {
+describe('Delete theme…', () => {
+  it('asks, then deletes the theme file and its card', async () => {
     app = await openAppearance('themes');
     await until(() => card('custom:midnight') !== null);
+    expect(byTestId('settings.themes.card.custom:midnight.remove')?.textContent?.trim()).toBe(
+      'Delete theme…',
+    );
     byTestId('settings.themes.card.custom:midnight.remove')?.click();
-    (await waitFor('shell.dialog.confirm')).click();
+    const confirm = await waitFor('shell.dialog.confirm');
+    expect(confirm.textContent?.trim()).toBe('Delete theme');
+    confirm.click();
     await until(() => card('custom:midnight') === null);
     expect(app.mock.state.customThemes.has('midnight')).toBe(false);
   });
@@ -162,7 +179,8 @@ describe('Import VS Code theme…', () => {
     const dialog = byTestId('settings.themes.importDialog');
     expect(primaryButtons(dialog)).toHaveLength(1);
     expect(byTestId('settings.themes.importDialog.save')?.getAttribute('data-variant')).toBe('default');
-    expect(byTestId('settings.themes.importDialog.cancel')?.getAttribute('data-variant')).toBe('outline');
+    // Cancel is the secondary button everywhere (UI-33, PatDialogs).
+    expect(byTestId('settings.themes.importDialog.cancel')?.getAttribute('data-variant')).toBe('secondary');
     byTestId('settings.themes.importDialog.save')?.click();
     await until(() => byTestId('settings.themes.importDialog') === null);
     expect(app.mock.state.customThemes.get('one-light')?.name).toBe('One Light');

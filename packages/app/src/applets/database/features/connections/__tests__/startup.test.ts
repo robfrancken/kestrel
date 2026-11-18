@@ -1,6 +1,7 @@
 import type { PreConnectCommand } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { statementCount } from '../composables/startup';
 import { useConnectionDraftStore } from '../stores/draft';
 import { useConnectionsUiStore } from '../stores/ui';
 import {
@@ -8,12 +9,14 @@ import {
   click,
   CONNECTION_IDS,
   mountConnections,
+  openMore,
   settle,
   texts,
   type,
   waitFor,
   type TestApp,
 } from './helpers';
+import { off } from '#app/shell/__tests__/tooltip';
 
 // Database 1.x §7.1 (CONN-11): the form's collapsed Startup section, its summary and the startup SQL's inline
 // problems.
@@ -66,6 +69,7 @@ describe('the Startup section', () => {
   it('is collapsed, after SSH, and summarises what is set', async () => {
     app = await mountConnections();
     await editShop(app, { startupSql: 'SET NAMES utf8mb4;\n-- a note\n;SELECT 1', preConnect: AWS });
+    await openMore();
     expect(byTestId('connections.form.startup.toggle')?.getAttribute('aria-expanded')).toBe('false');
     expect(byTestId('connections.form.startup.sql')).toBeNull();
     expect(summary()).toBe('Startup SQL: 2 statements · Pre-connect: aws');
@@ -90,6 +94,7 @@ describe('the Startup section', () => {
     await click('connections.welcome.new');
     await waitFor('connections.form.body', FORM_LOADS_MS);
     await click('connections.form.engine.sqlite');
+    await openMore();
     await click('connections.form.startup.toggle');
     expect(await waitFor('connections.form.startup.sql')).not.toBeNull();
     expect(byTestId('connections.form.startup.help')?.textContent).toContain(
@@ -100,6 +105,7 @@ describe('the Startup section', () => {
   it('shows the startup rule’s problems inline and keeps Save disabled until they are fixed', async () => {
     app = await mountConnections();
     await editShop(app, {});
+    await openMore();
     await click('connections.form.startup.toggle');
     await waitFor('connections.form.startup.sql');
     const store = useConnectionDraftStore();
@@ -111,18 +117,18 @@ describe('the Startup section', () => {
       "Statement 4: USE switches databases; choose the connection's database instead.",
       "Statement 5: executable comments (/*! … */ or /*M! … */) aren't allowed in startup SQL.",
     ]);
-    expect(input('connections.form.save').disabled).toBe(true);
+    expect(off('connections.form.save')).toBe(true);
 
     store.draft!.startupSql = "SET NAMES utf8mb4; SET @x = '\\', GLOBAL max_connections = 1 -- '";
     expect(await problems()).toEqual([
       "Startup SQL can't contain a backslash on this engine: the server's settings decide whether it escapes a quote.",
     ]);
-    expect(input('connections.form.save').disabled).toBe(true);
+    expect(off('connections.form.save')).toBe(true);
 
     store.draft!.startupSql = 'SET NAMES utf8mb4; SELECT 1';
     expect(await problems()).toEqual([]);
     expect(byTestId('connections.form.startup.allowed')?.textContent).toContain('2 statements, all allowed');
-    expect(input('connections.form.save').disabled).toBe(false);
+    expect(off('connections.form.save')).toBe(false);
   });
 
   it('round-trips both fields when another field is edited, and stores blank SQL as null', async () => {
@@ -137,10 +143,19 @@ describe('the Startup section', () => {
     });
 
     await editShop(app, {});
+    await openMore();
     await click('connections.form.startup.toggle');
     await waitFor('connections.form.startup.sql');
     useConnectionDraftStore().draft!.startupSql = '  \n ';
     await click('connections.form.save');
     expect(app.mock.state.connections.get(CONNECTION_IDS.stagingShop)?.startupSql).toBeNull();
+  });
+});
+
+describe('the startup statement count', () => {
+  // WP 5.3 (§2.18): a SQL Server batch holds statements without semicolons; the summary counts each.
+  it('counts the statements inside a SQL Server batch', () => {
+    expect(statementCount('SET NOCOUNT ON\nSET LANGUAGE British\nGO\nSELECT 1', 'sqlserver')).toBe(3);
+    expect(statementCount("SET TIME ZONE 'UTC'; SELECT 1", 'postgres')).toBe(2);
   });
 });

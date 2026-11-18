@@ -1,7 +1,10 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
+import { brand } from '@suite/brand';
+
 import type { CoreServices } from '#core/services';
+import { cutUtf8 } from '#core/util/utf8';
 
 // Passwords for the tools (spec 01 §4.9, WP 2.5 acceptance criterion 9): never on a command line. Postgres tools get
 // PGPASSWORD in their environment; MySQL and MariaDB tools a temporary 0600 option file named by
@@ -9,14 +12,25 @@ import type { CoreServices } from '#core/services';
 
 export type ToolEndpoint = Awaited<ReturnType<CoreServices['connections']['toolEndpoint']>>;
 
-/** libpq environment variables: the password and the TLS settings. */
-export function pgEnvironment(endpoint: ToolEndpoint): Record<string, string> {
+/**
+ * The application name a job's tool connects with (WP 5.10, review of #198): the server activity list knows the
+ * session as one of the app's own while the job runs. Cut to Postgres's 63 bytes, as the server would cut it.
+ */
+export const jobApplicationName = (jobId: string): string => cutUtf8(`${brand.name} job ${jobId}`, 63);
+
+/**
+ * libpq environment variables: the password, the TLS settings, and the job's application name. Through a tunnel,
+ * PGHOSTADDR is its local end, so `--host` can name the server for TLS (pgConnectionArgs).
+ */
+export function pgEnvironment(endpoint: ToolEndpoint, jobId: string): Record<string, string> {
   const env: Record<string, string> = {};
   if (endpoint.password !== null) env['PGPASSWORD'] = endpoint.password;
+  if (endpoint.tlsHost && endpoint.socketPath === null) env['PGHOSTADDR'] = endpoint.host;
   env['PGSSLMODE'] = endpoint.ssl.mode;
   if (endpoint.ssl.caFile) env['PGSSLROOTCERT'] = endpoint.ssl.caFile;
   if (endpoint.ssl.certFile) env['PGSSLCERT'] = endpoint.ssl.certFile;
   if (endpoint.ssl.keyFile) env['PGSSLKEY'] = endpoint.ssl.keyFile;
+  env['PGAPPNAME'] = jobApplicationName(jobId);
   return env;
 }
 

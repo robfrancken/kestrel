@@ -139,8 +139,16 @@ export function applyChange(model: RebuildModel, change: TableChange): void {
   }
 }
 
-/** The 12 steps, for `current` with `changes` applied. */
-export function rebuildStatements(current: TableStructure, changes: TableChange[]): string[] {
+/**
+ * The 12 steps, for `current` with `changes` applied. `legacyAlterTable: false` (libSQL servers, which refuse that
+ * pragma; WP 5.7) leaves out PRAGMA legacy_alter_table: the rename back then fails while a view, or a trigger on
+ * another table, names the table, and the transaction is left for ROLLBACK.
+ */
+export function rebuildStatements(
+  current: TableStructure,
+  changes: TableChange[],
+  options: { legacyAlterTable: boolean } = { legacyAlterTable: true },
+): string[] {
   const model = modelOf(current);
   for (const change of changes) applyChange(model, change);
   const table = model.name;
@@ -163,9 +171,9 @@ export function rebuildStatements(current: TableStructure, changes: TableChange[
   statements.push(
     `DROP TABLE ${quoteIdentifier(table)}`,
     // Views that name the table stay as they are: the legacy rename neither checks nor rewrites them.
-    'PRAGMA legacy_alter_table = ON',
+    ...(options.legacyAlterTable ? ['PRAGMA legacy_alter_table = ON'] : []),
     `ALTER TABLE ${quoteIdentifier(temp)} RENAME TO ${quoteIdentifier(table)}`,
-    'PRAGMA legacy_alter_table = OFF',
+    ...(options.legacyAlterTable ? ['PRAGMA legacy_alter_table = OFF'] : []),
     ...model.indexes.map((index) => createIndexSql(table, { ...index, name: indexName(table, index) })),
     ...model.triggers,
     // Step 8, made to stop the rebuild: a whole-database check (which also fails on a "foreign key mismatch")
@@ -178,6 +186,13 @@ export function rebuildStatements(current: TableStructure, changes: TableChange[
   );
   return statements;
 }
+
+/** The rebuild's extra warning without PRAGMA legacy_alter_table (libSQL servers). */
+export const renameCheckWarning = (table: string): string =>
+  `Renaming the copy back to ${table} checks the whole schema: if a view or a trigger on another table uses ` +
+  `${table}, or any view or trigger in the database that no longer works exists, the server refuses that step. ` +
+  'Drop it first, then create it again. Until you run ROLLBACK after a failed step, the rows are in ' +
+  `new_${table}, not ${table}.`;
 
 export const rebuildWarning = (table: string): string =>
   `Rebuilds ${table}: SQLite's ALTER TABLE can't make this change, so the table is copied into a new one and ` +

@@ -1,5 +1,6 @@
-import type { Draft, TabState } from '@suite/contracts';
+import { suiteError, type CodeInlineReason, type Draft, type TabState } from '@suite/contracts';
 import type {
+  AiMarksSnapshot,
   CursorChangeEvent,
   ErrorMarker,
   RunEvent,
@@ -9,17 +10,25 @@ import type {
 import type { SqlDialect } from '@suite/sql-tools';
 import { effectScope, nextTick, shallowRef, watch, type ShallowRef } from 'vue';
 
+import { dialectOf } from '#app/shared/dialect';
 import type { useConnectionsStore } from '#app/shell/stores/connections';
 import type { useSettingsStore } from '#app/shell/stores/settings';
 import type { FeatureContext } from '#app/shell/types';
 import { disposePendingPrompt, settlePendingEdits } from '../editing/pending';
 import { createFileBacking, type FileBacking, type QueryFile } from '../files/backing';
+import { createPlanFlow, type PlanFlow } from '../plan/flow';
 import { confirmFileClose, type SaveChangesPrompt } from '../files/close';
 import { fileName } from '../files/paths';
+import { createTabParams, type TabParams } from '../params/asker';
+import { PARAMS_PROMPT_MAX } from '../params/fields';
+import { createParamMemory, type ConnectionParamValues } from '../params/memory';
+import type { ParamsPrompt } from '../params/prompt';
+import type { ParamDraft } from '../params/values';
 import type { CloseChoice, ClosePrompt } from './close-prompt';
 import { createDraftSaver } from './drafts';
-import { markersFromMessages, updateMarkers } from './error-markers';
-import { createRunFlow, type RunFlow, type RunOptions, type RunOutcome } from './run';
+import { markerAt, markersFromMessages, updateMarkers } from './error-markers';
+import { createResultViews, type ResultViews } from './result-views';
+import { createRunFlow, currentStatement, type RunFlow, type RunOptions, type RunOutcome } from './run';
 import { createRunTracker, type RunState, type StatementMessage } from './run-events';
 import type { SchemaCache } from './schema-provider';
 import { createTabSession, type TabSession } from './session';
@@ -37,6 +46,19 @@ export interface QueryTabPayload {
   closedText?: string;
   /** The SQL file this tab edits (database 1.x §6.2); a tab has at most one backing, this or `savedQueryId`. */
   file?: QueryFile;
+  /** The tab's remembered parameter values (WP 5.13), most recent last; secret-looking names are never here. */
+  params?: Record<string, ParamDraft>;
+  /** Open result views (WP 5.15), each with the state its feature keeps; read through result-views.ts only. */
+  resultViews?: Record<string, unknown>;
+  /** The N of an untitled tab's "Query N", so its title follows the interface language (WP 5.22). */
+  number?: number;
+}
+
+/** The payload of a tab given a name of its own (renamed, saved): its title no longer follows the language. */
+export function named(payload: QueryTabPayload): QueryTabPayload {
+  const rest = { ...payload };
+  delete rest.number;
+  return rest;
 }
 
 export const DEFAULT_PAYLOAD: QueryTabPayload = { split: 50, orientation: 'vertical', savedQueryId: null };
@@ -49,6 +71,12 @@ export interface HandoffNote {
   mode: 'plan' | 'atError';
   /** How many values the sender couldn't fill in: their placeholders stay in the SQL. */
   unfilled: number;
+  /** How many values were filled in as the parameters' values (WP 5.13): Run asks for them, prefilled. */
+  seeded?: number;
+  /** A plan's values the core filled into the SQL (13.20f): the statement the plan shows is exactly the tab's. */
+  filled?: number;
+  /** Why a plan's values weren't filled into the SQL, when the core said. */
+  reason?: CodeInlineReason;
   /** An error marker shows where the statement failed. */
   marked: boolean;
 }
@@ -59,6 +87,9 @@ export interface QueryTabDeps {
   connections: ReturnType<typeof useConnectionsStore>;
   schema: SchemaCache;
   closePrompt: ClosePrompt;
+  /** The values dialog, and each connection's last values, shared by the window's tabs (WP 5.13). */
+  paramsPrompt: ParamsPrompt;
+  paramValues: ConnectionParamValues;
   /** File tabs (database 1.x §6): the close question, and recent files and the last folder after an open or save. */
   files: { prompt: SaveChangesPrompt; remember(path: string): void };
 }
@@ -82,10 +113,17 @@ export interface QueryTab {
   readonly pinned: RunFlow['pinned'];
   readonly flow: RunFlow;
   readonly views: RunFlow['views'];
+  /** The visual plan (WP 5.9): the Plan sub-tab's state, and the flow that fills it. */
+  readonly plan: PlanFlow['state'];
+  readonly planFlow: PlanFlow;
+  /** Sub-tabs other features contribute (WP 5.15), with their state in the payload. */
+  readonly resultViews: ResultViews;
   /** Markers for errors with a position (WP 2.3 item 5). */
   readonly errorMarkers: ShallowRef<ErrorMarker[]>;
   /** The banner of the hand-off that opened the tab, until it closes. */
   readonly handoff: ShallowRef<HandoffNote | null>;
+  /** Its parameters: what the values dialog asks for before a run, and what it remembers (WP 5.13). */
+  readonly params: TabParams;
   /** Autocomplete for the session's database and schema (WP 2.3 item 10). */
   readonly schemaProvider: SchemaProvider;
   /** The SQL file behind the tab, if any (database 1.x §6). */
@@ -108,8 +146,17 @@ export interface QueryTab {
   /** Markers that come from outside the tab's runs (a hand-off's failing statement); they clear on edit, as its own do. */
   setOutsideMarkers(markers: ErrorMarker[]): void;
   setCursor(event: CursorChangeEvent): void;
-  /** Called by the tab component when its editor mounts (or with null when it unmounts). */
+  /**
+   * Called by the tab component when its editor mounts (or with null when it unmounts). On unmount the tab keeps the
+   * editor's AI marks (WP 5.17), so its runs still go with origin `ai`, and the next editor restores them.
+   */
   attachEditor(api: SqlEditorApi | null): void;
+  /** Focuses the editor: now when it has mounted, else as soon as it mounts (a new tab is for typing SQL). */
+  focusEditor(): void;
+  /** The AI marks kept while the editor is unmounted, for the next one to restore on mount; null when none. */
+  aiMarks(): AiMarksSnapshot | null;
+  /** Whether [from, to) holds AI text: the editor's marks, or the kept ones while it is unmounted. */
+  aiTextIn(from: number, to: number): boolean;
   setSplit(split: number): void;
   setOrientation(orientation: QueryTabPayload['orientation']): void;
   flushDraft(): Promise<void>;
@@ -117,10 +164,15 @@ export interface QueryTab {
   dispose(closing: boolean): Promise<void>;
 }
 
-export function dialectOf(engine: string | null | undefined): SqlDialect {
-  return engine === 'postgres' || engine === 'mysql' || engine === 'mariadb' || engine === 'sqlite'
-    ? engine
-    : 'generic';
+/**
+ * Whether kept marks touch [from, to) of `text`. Over text that changed since they were kept, any mark counts for the
+ * whole text, as the editor's restore does: it asks more, never less.
+ */
+export function keptAiTextIn(kept: AiMarksSnapshot | null, text: string, from: number, to: number): boolean {
+  if (!kept || kept.ranges.length === 0) return false;
+  if (kept.text !== text) return true;
+  const [start, end] = from <= to ? [from, to] : [to, from];
+  return kept.ranges.some(([markFrom, markTo]) => markFrom < end && markTo > start);
 }
 
 export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: string): QueryTab {
@@ -133,6 +185,11 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
   const cursor = shallowRef(0);
   const selection = shallowRef<{ from: number; to: number } | null>(null);
   const editor = shallowRef<SqlEditorApi | null>(null);
+  /** The editor's AI marks while it is unmounted (WP 5.17). */
+  let keptMarks: AiMarksSnapshot | null = null;
+  let focusOnAttach = false;
+  const aiTextIn = (from: number, to: number): boolean =>
+    editor.value ? editor.value.aiTextIn(from, to) : keptAiTextIn(keptMarks, text.value, from, to);
   const loaded = shallowRef(false);
   const running = shallowRef(false);
   const session = createTabSession(core, connectionId, id);
@@ -154,6 +211,7 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
     database: session.state.value?.database ?? null,
     schema: session.state.value?.schema ?? null,
   }));
+  const dialect = (): SqlDialect => dialectOf(connections.byId(connectionId)?.engine);
   const flow = createRunFlow({
     core,
     services: ctx.services,
@@ -165,10 +223,27 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
     text: () => text.value,
     cursor: () => cursor.value,
     selection: () => selection.value,
-    dialect: () => dialectOf(connections.byId(connectionId)?.engine),
+    dialect,
     beforeReplace: (resultIds) => settlePendingEdits(ctx, id, showResult, resultIds),
+    askParams: (sql) => params.ask(sql),
+    aiTextIn,
   });
   const showResult = (resultId: string): void => flow.select(resultId);
+  const planFlow = createPlanFlow({
+    ctx,
+    connectionId,
+    sessionKey: session.key,
+    running,
+    flow,
+    statement: () => currentStatement(text.value, selection.value, cursor.value, dialect()),
+    dialect,
+    capabilities: () => connections.infos[connectionId]?.capabilities ?? null,
+    mark(offset, message) {
+      const marker = markerAt(text.value, offset, message);
+      errorMarkers.value = marker ? [marker] : [];
+    },
+    aiTextIn,
+  });
   /** A restored cursor and selection waiting for the editor. */
   let restore: { cursor: number; selection: { from: number; to: number } | null } | null = null;
 
@@ -181,6 +256,27 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
     if (patch.closedText === undefined) delete next.closedText;
     ctx.tabs.update(id, { payload: next });
   };
+  const resultViews = createResultViews({
+    tabId: id,
+    connectionId,
+    flow,
+    run: tracker.state,
+    payload,
+    patchPayload,
+  });
+  const params = createTabParams({
+    prompt: deps.paramsPrompt,
+    memory: createParamMemory({
+      connectionId,
+      payload,
+      patchPayload,
+      connection: deps.paramValues,
+    }),
+    styles: () => deps.settings.get('query.parameterStyles'),
+    dialect,
+    tooMany: (count) =>
+      suiteError('INVALID_INPUT', ctx.i18n.t('query.params.tooMany', { n: count, max: PARAMS_PROMPT_MAX })),
+  });
 
   const snapshot = (): Draft => ({
     tabId: id,
@@ -281,8 +377,12 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
     pinned: flow.pinned,
     flow,
     views: flow.views,
+    plan: planFlow.state,
+    planFlow,
+    resultViews,
     errorMarkers,
     handoff,
+    params,
     schemaProvider,
     file,
     async canClose(title) {
@@ -309,7 +409,7 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
     session: session.state,
     sessionHandle: session,
     deps,
-    dialect: () => dialectOf(connections.byId(connectionId)?.engine),
+    dialect,
     payload,
     setText,
     setOutsideMarkers(markers) {
@@ -322,15 +422,29 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
       saver.schedule();
     },
     attachEditor(api) {
+      if (api === null && editor.value) keptMarks = editor.value.aiMarks();
+      else if (api !== null) keptMarks = null;
       editor.value = api;
       // The editor creates its view when it mounts; restore once it has.
       if (api) void nextTick(applyRestore);
+      if (api && focusOnAttach) {
+        focusOnAttach = false;
+        setTimeout(() => api.focus(), 0);
+      }
     },
+    focusEditor() {
+      if (editor.value) setTimeout(() => editor.value?.focus(), 0);
+      else focusOnAttach = true;
+    },
+    aiMarks: () => keptMarks,
+    aiTextIn,
     setSplit: (split) => patchPayload({ split }),
     setOrientation: (orientation) => patchPayload({ orientation }),
     flushDraft: () => saver.flush(),
     async dispose(closing) {
       scope.stop();
+      planFlow.dispose();
+      resultViews.dispose();
       session.dispose();
       tracker.dispose();
       if (typeof window !== 'undefined') window.removeEventListener('pagehide', onPageHide);

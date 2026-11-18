@@ -2,7 +2,7 @@ import type { SavedQuery } from '@suite/contracts';
 import { createApp, inject, type App, type InjectionKey } from 'vue';
 
 import type { FeatureContext } from '#app/shell/types';
-import { createLibrary, type Library } from './library';
+import { createLibrary, followChanges, type Library } from './library';
 
 // One library per window, shared by the panel and the save dialog, so a save shows up in an open panel. The save
 // dialog is mounted as a small app of its own next to the shell's (the shell has no extension point for a feature's
@@ -21,7 +21,9 @@ let library: Library | null = null;
 export function attach(ctx: FeatureContext): () => void {
   feature = ctx;
   library = createLibrary(ctx.core.savedQueries);
+  const unfollow = followChanges(library, ctx.core);
   return () => {
+    unfollow();
     closeSaveDialog(null);
     feature = null;
     library = null;

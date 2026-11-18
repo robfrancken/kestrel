@@ -1,5 +1,5 @@
 import type { ObjectRef } from '@suite/contracts';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { byTestId, mountTestApp, type TestApp } from '#app/shell/__tests__/harness';
 import type { MenuContext } from '#app/shell/types';
@@ -12,9 +12,11 @@ import {
   mountQuery,
   newTab,
   openAccepting,
+  openQueryMenu,
   settle,
   until,
   waitFor,
+  watchRequests,
 } from './helpers';
 
 // WP 2.3 items 8 and 11 (this feature's side): query.openSaved, query.openHistoryEntry, query.save and Save as…, the
@@ -38,7 +40,10 @@ describe('saved queries and history', () => {
     const tab = await controller(id);
     expect(activeTab(app)).toMatchObject({ title: saved.name, payload: { savedQueryId: saved.id } });
     expect(tab.text.value).toBe(saved.sql);
-    expect((await waitFor('query.toolbar.save')).getAttribute('aria-label')).toBe('Save');
+    await openQueryMenu();
+    const save = await waitFor('query.toolbar.save');
+    expect(save.textContent).toContain('Save');
+    expect(save.textContent).not.toContain('Save query');
     expect(byTestId('query.toolbar.saveAs')).not.toBeNull();
 
     tab.setText('SELECT 42 AS answer');
@@ -246,9 +251,11 @@ describe('menus', () => {
         .filter((m) => m.menu === 'app.query' || m.menu === 'app.edit' || m.menu === 'app.file')
         .map((m) => m.command),
     );
-    // Undo and redo are the native Edit menu's own roles.
+    // Undo and redo are the native Edit menu's own roles; query.insertSnippet takes a body, from the snippets panel;
+    // query.showResultView takes the view another feature contributes (WP 5.15), from that feature's own entries.
+    const elsewhere = new Set(['query.undo', 'query.redo', 'query.insertSnippet', 'query.showResultView']);
     const commands = [...app.shell.registry.commands.keys()].filter(
-      (id) => id.startsWith('query.') && id !== 'query.undo' && id !== 'query.redo',
+      (id) => id.startsWith('query.') && !elsewhere.has(id),
     );
     expect(commands.length).toBeGreaterThan(8);
     for (const id of commands) expect(inMenu, id).toContain(id);
@@ -262,5 +269,82 @@ describe('menus', () => {
         .get('query.save')
         ?.when?.({ ...app.shell.context.view, 'tab.type': 'table' }),
     ).toBe(false);
+  });
+
+  // WP 5.9 (plan Q3): the visual plan takes ⌥⌘E; the text EXPLAIN stays in the menu and the palette, without a key.
+  it('Mod+Alt+E runs query.explainVisual; query.explain has no default key', async () => {
+    app = await mountQuery();
+    const keymap = app.shell.keymap.value;
+    expect(app.shell.registry.commands.get('query.explainVisual')?.keybinding).toEqual({ key: 'Mod+Alt+E' });
+    expect(keymap.chordFor('query.explainVisual')).not.toBeNull();
+    expect(app.shell.registry.commands.get('query.explain')?.keybinding).toBeUndefined();
+    expect(keymap.chordFor('query.explain')).toBeNull();
+  });
+});
+
+describe('query.newTab on a database, with a plan (WP 5.10)', () => {
+  it('opens a tab on the database it names', async () => {
+    app = await mountQuery({ connectionId: CONNECTION_IDS.prodEu });
+    const tab = await newTab(app, {
+      sql: 'SELECT 1',
+      connectionId: CONNECTION_IDS.prodEu,
+      database: 'postgres',
+    });
+    await until(() => tab.session.value?.database === 'postgres');
+    expect(tab.session.value?.database).toBe('postgres');
+  });
+
+  it('opens a tab that shows the plan it was given, without planning again', async () => {
+    app = await mountQuery({ connectionId: CONNECTION_IDS.prodEu });
+    const requests = watchRequests(app, 'explain.plan');
+    const runs = watchRequests(app, 'query.run');
+    const { plan } = await app.shell.core.client.explain.running({
+      connectionId: CONNECTION_IDS.prodEu,
+      processId: '4102',
+    });
+    const sql = "UPDATE orders SET status = 'shipped' WHERE id = 9001";
+    const tab = await newTab(app, { sql, connectionId: CONNECTION_IDS.prodEu, plan });
+    expect(tab.text.value).toBe(sql);
+    expect(tab.plan.value).toMatchObject({ status: 'done', sql, sqlOffset: 0, analyze: false, error: null });
+    expect(tab.plan.value?.plan).toEqual(plan);
+    expect(tab.flow.active.value).toBe('plan');
+    expect(requests.params).toEqual([]);
+    expect(runs.params).toEqual([]);
+  });
+});
+
+describe('query.insertSnippet (WP 5.13, SNIP-1)', () => {
+  const BODY = 'SELECT * FROM ${1:table} LIMIT ${2:100}';
+  // happy-dom fires selectionchange synchronously when the editor takes focus, which CodeMirror reads mid-update; a
+  // browser fires it later (sql-editor's snippets test does the same). The browser spec covers the focus.
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('inserts into the active query tab at the cursor, with its tab stops', async () => {
+    app = await mountQuery();
+    const tab = await newTab(app, { sql: '' });
+    await until(() => tab.editor.value !== null);
+    expect(await app.shell.commands.execute('query.insertSnippet', { body: BODY })).toBe(tab.id);
+    await until(() => tab.text.value === 'SELECT * FROM table LIMIT 100');
+    expect(tab.selection.value).toEqual({ from: 14, to: 19 });
+  });
+
+  it('opens a query tab on the active connection first when none is active', async () => {
+    app = await mountQuery();
+    expect(app.shell.tabs.active()).toBeNull();
+    const id = (await app.shell.commands.execute('query.insertSnippet', { body: BODY })) as string;
+    const tab = await controller(id);
+    await until(() => tab.text.value === 'SELECT * FROM table LIMIT 100');
+    expect(activeTab(app)?.id).toBe(id);
+  });
+
+  it('does nothing without a body', async () => {
+    app = await mountQuery();
+    expect(await app.shell.commands.execute('query.insertSnippet', {})).toBeNull();
+    expect(app.shell.tabs.active()).toBeNull();
   });
 });

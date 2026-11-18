@@ -59,14 +59,16 @@ type Writable<T> = { -readonly [K in keyof T]: T[K] };
 
 /**
  * Patches net.Socket#connect, tls.connect and dns.lookup to record every TCP destination. Unix sockets and named
- * pipes are ignored, and loopback too unless `loopback` is set (the listed-loopback e2e). With `file`, each new
- * destination is appended to it as a JSON line, so a test can read what a separate process reached.
+ * pipes are ignored, and loopback (lookups of `*.localhost` names included) too unless `loopback` is set (the
+ * listed-loopback e2e). With `file`, each new destination is appended to it as a JSON line, so a test can read what a
+ * separate process reached.
  */
 export function installRecorder(options: { file?: string; loopback?: boolean } = {}): Recorder {
   const seen = new Map<string, Destination>();
   const record = (host: string, port: number | null): void => {
     const name = normalizeHost(host);
-    if (!options.loopback && isLoopback(name)) return;
+    // A `*.localhost` lookup is a loopback query (sites design §7.2): the name is reserved for loopback.
+    if (!options.loopback && (isLoopback(name) || name.endsWith('.localhost'))) return;
     const key = JSON.stringify([name, port]);
     if (seen.has(key)) return;
     const destination = { host: name, port };

@@ -7,6 +7,8 @@
 // reports is a framed line on STDOUT: "\x1e<marker>\x1f<JSON>\n" (§3.4), written past the output buffer. The query-lens
 // design (§3.2, §5.1–§5.5) adds the query facts and the levels: Read-only, Dry run and Apply run inside guarded
 // transactions (Read-only also makes the database refuse writes), and Apply commits only writes its dry run made.
+// Query origins and bindings come from the shared query-facts file (capture/php/query-facts.php, WP 13.20c), which the
+// script evaluates first.
 
 namespace SuiteCode;
 
@@ -97,8 +99,14 @@ final class Run
             return;
         }
         self::$queries++;
-        [$bindings, $altered] = Bindings::encode($connection, (array) $event->bindings);
-        [$origin, $scratchpadLine] = Frames::origin(\debug_backtrace(\DEBUG_BACKTRACE_IGNORE_ARGS));
+        [$bindings, $altered] = \SuiteFacts\Bindings::encode($connection, (array) $event->bindings, (int) self::$limits['stringBytes']);
+        [$origin, $scratchpadLine] = \SuiteFacts\Frames::origin(
+            \debug_backtrace(\DEBUG_BACKTRACE_IGNORE_ARGS),
+            self::$roots,
+            self::hiddenFile(...),
+            self::$userFile,
+            static fn (string $file): string => (string) self::mapFile($file),
+        );
         Channel::emit([
             'type' => 'query',
             'sql' => (string) $event->sql,
@@ -141,7 +149,7 @@ final class Run
             } catch (\Throwable) {
                 $connection = null;
             }
-            [$bindings, $altered] = Bindings::encode($connection, $x->getBindings());
+            [$bindings, $altered] = \SuiteFacts\Bindings::encode($connection, $x->getBindings(), (int) self::$limits['stringBytes']);
             return ['sql' => $x->getSql(), 'bindings' => $bindings, 'connection' => $name]
                 + ($connection === null ? [] : self::facts($connection))
                 + ['altered' => $altered];
@@ -336,7 +344,7 @@ final class Run
                 'line' => $frame['line'] ?? null,
                 // PHP 8.4 names closures after their file: '{closure:<file>:<line>}'.
                 'call' => \str_replace(self::$userFile, 'code://' . self::$name, ($frame['class'] ?? '') . ($frame['type'] ?? '') . $frame['function']),
-                'vendor' => $file !== null && \str_contains(\str_replace('\\', '/', $file), '/vendor/'),
+                'vendor' => \SuiteFacts\Frames::vendor($file),
             ];
         }
         $previous = [];
@@ -360,120 +368,6 @@ final class Run
             'trace' => $trace,
             'previous' => $previous,
         ] + ($query === null ? [] : ['query' => $query]);
-    }
-}
-
-/** Where a query came from (query-lens design §3.2): the innermost application frame, and the scratchpad line. */
-final class Frames
-{
-    /**
-     * @param list<array<string, mixed>> $frames debug_backtrace() frames, innermost first
-     * @return array{0: array{file: string, line: int}|null, 1: int|null} the origin and the scratchpad line
-     */
-    public static function origin(array $frames): array
-    {
-        $origin = null;
-        $scratchpadLine = null;
-        foreach ($frames as $frame) {
-            $file = $frame['file'] ?? null;
-            $line = $frame['line'] ?? 0;
-            if (!\is_string($file) || !\is_int($line) || $line < 1 || Run::hiddenFile($file)) {
-                continue;
-            }
-            $scratchpad = $file === Run::$userFile;
-            if ($scratchpad) {
-                $scratchpadLine ??= $line;
-            }
-            if ($origin === null && !\str_contains(\str_replace('\\', '/', $file), '/vendor/')) {
-                $origin = ['file' => $scratchpad ? (string) Run::mapFile($file) : self::relative($file, Run::$roots), 'line' => $line];
-            }
-            if ($origin !== null && $scratchpadLine !== null) {
-                break;
-            }
-        }
-        return [$origin, $scratchpadLine];
-    }
-
-    /** $file relative to the first root it is inside, with / separators; any other path unchanged. Drive letters
-     *  compare case-insensitively. */
-    public static function relative(string $file, array $roots): string
-    {
-        $path = \str_replace('\\', '/', $file);
-        foreach ($roots as $root) {
-            $root = \rtrim(\str_replace('\\', '/', (string) $root), '/') . '/';
-            if ($root !== '/' && self::inside($path, $root)) {
-                return \substr($path, \strlen($root));
-            }
-        }
-        return $file;
-    }
-
-    private static function inside(string $path, string $root): bool
-    {
-        $drive = '/^[A-Za-z]:/';
-        if (\preg_match($drive, $root) === 1 && \preg_match($drive, $path) === 1) {
-            return \strcasecmp($path[0], $root[0]) === 0 && \str_starts_with(\substr($path, 1), \substr($root, 1));
-        }
-        return \str_starts_with($path, $root);
-    }
-}
-
-/** Bindings as PDO received them (query-lens design §3.2): through the connection's prepareBindings(), then encoded
- *  for JSON. `altered` says a value isn't exactly what the database got. */
-final class Bindings
-{
-    /** The largest integer a JSON number carries exactly: 2^53 - 1. */
-    private const EXACT_INT = 9007199254740991;
-
-    /** @return array{0: list<string|int|float|bool|null>, 1: bool} the values and whether any was altered */
-    public static function encode(?object $connection, array $bindings): array
-    {
-        if ($connection !== null) {
-            try {
-                $bindings = $connection->prepareBindings($bindings);
-            } catch (\Throwable) {
-                // Encode them as they are.
-            }
-        }
-        $altered = false;
-        $values = [];
-        foreach ($bindings as $value) {
-            $values[] = self::value($value, $altered);
-        }
-        return [$values, $altered];
-    }
-
-    private static function value(mixed $value, bool &$altered): string|int|float|bool|null
-    {
-        $value = match (true) {
-            $value instanceof \DateTimeInterface => $value->format('Y-m-d H:i:s'),
-            $value instanceof \BackedEnum => $value->value,
-            $value instanceof \UnitEnum => $value->name,
-            $value instanceof \Stringable => (string) $value,
-            default => $value,
-        };
-        if (\is_string($value)) {
-            $cut = Encoder::cut($value, (int) Run::$limits['stringBytes']);
-            // The JSON encoder replaces invalid UTF-8 with U+FFFD.
-            if ($cut !== $value || \preg_match('//u', $cut) !== 1) {
-                $altered = true;
-            }
-            return $cut;
-        }
-        if (\is_int($value) && ($value > self::EXACT_INT || $value < -self::EXACT_INT)) {
-            // A JSON number would lose digits: decimal text keeps them.
-            $altered = true;
-            return (string) $value;
-        }
-        if (\is_float($value) && !\is_finite($value)) {
-            $altered = true;
-            return (string) $value;
-        }
-        if ($value === null || \is_bool($value) || \is_int($value) || \is_float($value)) {
-            return $value;
-        }
-        $altered = true;
-        return \get_debug_type($value);
     }
 }
 
@@ -1322,14 +1216,7 @@ final class Encoder
     /** Cuts a string to at most $max bytes without splitting a UTF-8 character. */
     public static function cut(string $value, int $max): string
     {
-        if (\strlen($value) <= $max) {
-            return $value;
-        }
-        $end = $max;
-        while ($end > 0 && (\ord($value[$end]) & 0xC0) === 0x80) {
-            $end--;
-        }
-        return \substr($value, 0, $end);
+        return \SuiteFacts\Text::cut($value, $max);
     }
 
     public function encode(mixed $value, int $depth = 0): array

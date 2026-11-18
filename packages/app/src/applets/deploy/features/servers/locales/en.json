@@ -1,0 +1,927 @@
+{
+  "deploy": {
+    "server": {
+      "tabs": {
+        "overview": "Overview",
+        "provision": "Provision",
+        "sites": "Sites",
+        "php": "PHP",
+        "services": "Services",
+        "workers": "Workers",
+        "cron": "Cron",
+        "firewall": "Firewall",
+        "backups": "Backups",
+        "heartbeats": "Heartbeats",
+        "audit": "Audit",
+        "activity": "Activity"
+      },
+      "refresh": "Run checks",
+      "probedAt": "Read {time}",
+      "missing": "This server is no longer saved.",
+      "notRead": "This server hasn’t been read yet. Refresh reads it.",
+      "sudoRequired": "Changes to {server} need root or passwordless sudo.",
+      "sudoHint": "Add “{user} ALL=(ALL) NOPASSWD: ALL” to its sudoers file. {brand} never asks for a sudo password.",
+      "sameMachine": "Use {server} for server changes: it’s the same machine.",
+      "privilege": {
+        "root": "Root",
+        "sudo": "Passwordless sudo",
+        "sudoPassword": "sudo asks for a password",
+        "none": "No sudo"
+      },
+      "fpm": {
+        "active": "FPM running",
+        "inactive": "FPM stopped",
+        "missing": "No FPM"
+      },
+      "running": "running",
+      "stopped": "stopped",
+      "overview": {
+        "osLabel": "System",
+        "provision": "Provision this server",
+        "provisionText": "{applet.deploy} can set this server up: a deploy user, SSH hardening, the firewall, nginx and PHP.",
+        "uptimeLabel": "Uptime",
+        "loadLabel": "Load",
+        "memoryLabel": "Memory",
+        "diskLabel": "Disk",
+        "privilegeLabel": "Access",
+        "unknownOs": "Unknown system",
+        "free": "{free} free of {total}",
+        "phpVersion": "PHP {version}",
+        "cliDefault": "CLI default",
+        "noPhp": "No PHP installed.",
+        "noServices": "No services installed.",
+        "reading": "Reading the server…",
+        "failed": "Couldn’t read the server",
+        "unsupported": "This system isn’t supported: changes need Ubuntu 24.04 or 26.04, or Debian 12.",
+        "runsHere": "What runs here",
+        "running": "Running",
+        "stopped": "Stopped",
+        "installed": "Installed",
+        "absent": "Not installed",
+        "tool": {
+          "nginx": "nginx",
+          "supervisor": "Supervisor",
+          "ufw": "Firewall",
+          "certbot": "Certificates"
+        },
+        "serves": "Serves",
+        "open": "Open",
+        "setUp": "Set up by {applet.deploy}",
+        "provisioned": "{applet.deploy} provisioned this server; its profile is on the server.",
+        "provisionAgain": "Provision again",
+        "machine": "The machine"
+      },
+      "sites": {
+        "tls": "TLS",
+        "noTls": "No TLS",
+        "enabled": "Enabled",
+        "disabled": "Not enabled",
+        "domains": "Domains",
+        "certificate": "Certificate",
+        "tlsSetting": {
+          "letsencrypt": "Let’s Encrypt",
+          "none": "None"
+        },
+        "uploads": "Upload limit",
+        "noSite": "The project file has no site for this environment.",
+        "notLive": "Not on the server yet.",
+        "certificateUntil": "Certificate until {date}",
+        "remove": "Remove site",
+        "issueCertificate": "Issue certificate",
+        "removeCertificate": "Turn off HTTPS and delete certificate",
+        "email": "Let’s Encrypt email",
+        "emailOptional": "Optional",
+        "terms": "Issuing a certificate accepts the Let’s Encrypt Subscriber Agreement for you.",
+        "termsOpen": "Read the agreement",
+        "others": "Other sites on this server",
+        "removeCertificateConfirm": {
+          "title": "Turn off HTTPS for {site}?",
+          "titleAny": "Turn off HTTPS for this site?",
+          "message": "certbot deletes the certificate, and the site serves plain HTTP until you issue a new one. The deleted certificate can’t be restored. The site and its files stay. You review the change before it runs."
+        }
+      },
+      "services": {
+        "notInstalled": "Not installed",
+        "name": {
+          "mysql": "MySQL",
+          "mariadb": "MariaDB",
+          "postgresql": "PostgreSQL",
+          "redis": "Redis"
+        },
+        "action": {
+          "install": "Install",
+          "start": "Start",
+          "stop": "Stop",
+          "restart": "Restart",
+          "remove": "Remove"
+        }
+      },
+      "workers": {
+        "running": "{running} of {processes} processes running",
+        "worker": "{name} · runs {processes} at once",
+        "none": "The project file lists no workers for this environment.",
+        "restart": "Restart"
+      },
+      "cron": {
+        "scheduler": "Laravel’s scheduler, every minute",
+        "none": "The project file runs no scheduler or cron jobs for this environment."
+      },
+      "firewall": {
+        "empty": "No rules.",
+        "rule": "{action} {ports} from {from}",
+        "action": {
+          "allow": "Allow",
+          "deny": "Deny",
+          "limit": "Limit"
+        },
+        "anywhere": "anywhere",
+        "active": "ufw is on. Incoming traffic is {incoming} unless a rule allows it.",
+        "inactive": "ufw is off. Its rules apply once it is on.",
+        "incoming": {
+          "deny": "denied",
+          "allow": "allowed",
+          "reject": "rejected"
+        },
+        "rules": "Rules",
+        "add": "Add rule",
+        "reset": "Undo edits",
+        "turnOff": "Turn off",
+        "turnOn": "Turn on",
+        "guard": "Changes keep this machine’s SSH connection reachable, and revert after two minutes unless a fresh connection reaches the server.",
+        "unknown": "Reading the firewall…",
+        "field": {
+          "action": "Action",
+          "port": "Port",
+          "toPort": "To port",
+          "proto": "Protocol",
+          "from": "From",
+          "comment": "Comment"
+        },
+        "label": {
+          "action": "Action of rule {n}",
+          "port": "Port of rule {n}",
+          "toPort": "Last port of rule {n}’s range",
+          "proto": "Protocol of rule {n}",
+          "from": "Source of rule {n}",
+          "comment": "Comment of rule {n}",
+          "remove": "Remove rule {n}"
+        },
+        "proto": {
+          "tcp": "tcp",
+          "udp": "udp",
+          "any": "any"
+        },
+        "invalid": {
+          "action": "Rule {n}: pick an action.",
+          "port": "Rule {n}: the port is a number from 1 to 65535.",
+          "toPort": "Rule {n}: the last port is a number from the first port to 65535.",
+          "proto": "Rule {n}: a port range needs tcp or udp.",
+          "from": "Rule {n}: the source is “any”, an IP address or a range such as 10.0.0.0/8.",
+          "comment": "Rule {n}: a comment takes letters, digits, spaces and . _ - only, up to 64."
+        }
+      },
+      "backups": {
+        "intro": "Timers on this server that dump a database to /var/backups on a schedule, keeping the newest dumps, and restore one when you need it. Every change shows here first, and Apply asks before it runs.",
+        "add": "Add a backup",
+        "addTitle": "New backup",
+        "editTitle": "Edit backup {slug}",
+        "edit": "Edit",
+        "cancel": "Cancel",
+        "loading": "Reading the server’s backups…",
+        "error": "Couldn’t read the server’s backups",
+        "empty": "No backups on this server yet.",
+        "action": {
+          "start": "Run now",
+          "remove": "Remove",
+          "purge": "Remove with dumps",
+          "deleteDumps": "Delete the dumps",
+          "restore": "Restore…",
+          "download": "Download"
+        },
+        "withDumps": "with dumps",
+        "engine": {
+          "mysql": "MySQL",
+          "mariadb": "MariaDB",
+          "postgresql": "PostgreSQL",
+          "sqlite": "SQLite"
+        },
+        "schedule": {
+          "hourly": "Hourly",
+          "daily": "Daily",
+          "dailyAt": "Daily at {time}"
+        },
+        "scheduleKind": {
+          "dailyAt": "Daily at…",
+          "daily": "Daily",
+          "hourly": "Hourly"
+        },
+        "keeps": "Keeps {n} dump | Keeps {n} dumps",
+        "next": "Next run {time}",
+        "noNext": "No next run scheduled",
+        "last": "Last run {time} · {result}",
+        "result": {
+          "ok": "Succeeded",
+          "failed": "Failed"
+        },
+        "neverRun": "Not run yet",
+        "heartbeat": "Pings heartbeat {slug} after each run",
+        "dumps": "Dumps of {slug}",
+        "noDumps": "No dumps yet.",
+        "keptDumps": {
+          "title": "Dumps left by a removed backup",
+          "intro": "These backups were removed without their dumps, which are still on the server. Delete the dumps removes their folder: nothing brings them back."
+        },
+        "field": {
+          "engine": "Engine",
+          "slug": "Name",
+          "database": "Database",
+          "keep": "Dumps to keep",
+          "schedule": "Schedule",
+          "time": "Time of day",
+          "path": "Database file"
+        },
+        "hint": {
+          "slug": "Names the timer and its folder, {folder}.",
+          "database": "The database to dump, as the engine names it.",
+          "keep": "Older dumps are deleted after each run.",
+          "schedule": "Times are in the server’s time zone.",
+          "path": "The app’s SQLite file on the server, under /var/www, /srv, /opt or a home folder.",
+          "databaseSqlite": "Names the dumps, such as database-20261114-031500.sqlite3.gz: letters, digits and _."
+        },
+        "invalid": {
+          "slug": "Use lowercase letters, digits and -, at most 32, not ending in -fail.",
+          "taken": "This server already has a backup named {slug}. Edit that one instead.",
+          "engine": "Choose MySQL, MariaDB, PostgreSQL or SQLite.",
+          "database": "Use letters, digits and _, at most 64.",
+          "time": "Use a time from 00:00 to 23:59, as HH:MM.",
+          "keep": "Keep from 1 to 90 dumps.",
+          "path": "Use the file’s full path, ending in .sqlite, .sqlite3 or .db, under /var/www, /srv, /opt or /home/<user>."
+        },
+        "noPassword": "Dumps log in through the engine’s socket as root (or postgres), so nothing here asks for a password, and no file on the server holds one.",
+        "noPasswordSqlite": "The file is copied with sqlite3’s own backup, as the file’s owner, so nothing here asks for a password.",
+        "beforeRestore": "Taken before a restore",
+        "restore": {
+          "title": "Restore {dump}",
+          "label": "Restore {dump}",
+          "intro": "Loads this dump into {database}, as it was on {time}. The database is dumped as it is now first, under Taken before a restore, so restoring that dump undoes this.",
+          "app": "App",
+          "appHint": "Its Laravel app shows its maintenance page while the restore runs.",
+          "chooseApp": "Choose the app that uses this database.",
+          "noApps": "No Project environment is linked to this server. Link the one whose app uses this database: its app shows a maintenance page while the restore runs.",
+          "newer": "A newer dump is on the server: {dump}, from {time}. Restoring this one loses that dump’s changes too.",
+          "olderAnyway": "Restore this older dump anyway",
+          "confirmOlder": "Tick Restore this older dump anyway first."
+        },
+        "download": {
+          "title": "Save {dump}",
+          "label": "Download {dump}",
+          "busy": "Another dump is downloading.",
+          "saved": "Saved {dump} ({size})",
+          "failed": "Couldn’t download {dump}"
+        }
+      },
+      "heartbeats": {
+        "intro": "Pings this server sends to a URL you choose, such as a Healthchecks.io check, every few minutes or after a backup. {brand} keeps the URL encrypted and writes it to one file on the server that only root reads. Every change shows here first, and Apply asks before it runs.",
+        "add": "Add a heartbeat",
+        "addTitle": "New heartbeat",
+        "editTitle": "Edit heartbeat {slug}",
+        "replaceTitle": "Replace the URL of heartbeat {slug}",
+        "edit": "Edit",
+        "install": "Install",
+        "replace": "Replace URL",
+        "cancel": "Cancel",
+        "loading": "Reading the server’s heartbeats…",
+        "error": "Couldn’t read the server’s heartbeats",
+        "empty": "No heartbeats on this server yet.",
+        "urlSet": "•••• set · {host}",
+        "urlSetNoHost": "•••• set",
+        "noUrl": "No URL yet",
+        "lastPing": "Last ping {time} · {result}",
+        "noPing": "No ping yet",
+        "pingResult": {
+          "ok": "Got through",
+          "failed": "Failed",
+          "reportedFailure": "Reported a failed backup",
+          "failureFailed": "A failed backup’s ping failed"
+        },
+        "when": {
+          "every": "Every {n} minute | Every {n} minutes",
+          "after": "After backup {slug}, and when it fails",
+          "both": "Every {n} minutes, and after backup {slug}",
+          "notInstalled": "Not on the server yet"
+        },
+        "action": {
+          "start": "Send a test ping",
+          "remove": "Remove"
+        },
+        "field": {
+          "slug": "Name",
+          "url": "URL",
+          "onMyNetwork": "It’s on my network",
+          "every": "Ping every",
+          "after": "After backup"
+        },
+        "everyNone": "Not on a schedule",
+        "minutes": "{n} minute | {n} minutes",
+        "afterNone": "No backup",
+        "hint": {
+          "slug": "Names its timer, {unit}.",
+          "url": "The https URL to ping. {brand} sends it to the server once and never shows it again.",
+          "every": "The server pings on its own clock, first a minute after it starts.",
+          "after": "Pings when that backup succeeds, and the URL with /fail added when it fails."
+        },
+        "invalid": {
+          "slug": "Use lowercase letters, digits and -, at most 32, not ending in -fail.",
+          "taken": "This server already has a heartbeat named {slug}. Edit that one instead.",
+          "url": "Use an https URL with no user name, password, #, space, quote or backslash.",
+          "missing": "Enter the URL to ping.",
+          "local": "That’s an address or localhost: turn on “It’s on my network” to ping it.",
+          "every": "Ping every few minutes, after a backup, or both."
+        }
+      },
+      "activity": {
+        "empty": "No changes made to this server through {applet.deploy} yet.",
+        "serverLevel": "Server",
+        "more": "Show more",
+        "jobs": "Changes"
+      },
+      "reason": {
+        "sudoRequired": "Changes to this server need root or passwordless sudo. {brand} never asks for a sudo password.",
+        "unsupportedOs": "This system isn’t supported: changes need Ubuntu 24.04 or 26.04, or Debian 12.",
+        "notLinked": "This server isn’t linked to that environment.",
+        "noSite": "The project file has no site for this environment.",
+        "notManaged": "That file has no {applet.deploy} header to keep.",
+        "firewallLockout": "These rules would block this machine’s SSH connection, from {address} to port {port}.",
+        "firewallReverted": "No fresh connection reached the server, so the firewall rules were restored.",
+        "phpInUse": "A site still uses this PHP version.",
+        "appUserRoot": "The deploy path belongs to root. The app never runs as root.",
+        "serverLocked": "Another change holds the server’s lock.",
+        "changedSincePlan": "A file changed on the server since you reviewed the changes. Nothing was written.",
+        "unsafeValue": "{field} has a value the server’s file can’t hold safely.",
+        "toolMissing": "A tool these changes need isn’t installed on the server.",
+        "recipeNotApproved": "This machine hasn’t allowed the recipe’s worker and cron lines for this environment.",
+        "noSettings": "The recipe doesn’t say where this environment deploys to.",
+        "alreadyFinished": "This job has already finished.",
+        "noSystemd": "Provisioning needs systemd running on the server.",
+        "noApt": "Provisioning needs apt-get and dpkg-query on the server.",
+        "keyLoginRequired": "Provisioning turns password login off. Log in to this server with a key first.",
+        "rootLoginInUse": "This server is provisioned as root: turning root login off would lock this login out. Keep root login with a key only.",
+        "noAuthorizedKeys": "Choose at least one key that may log in as the deploy user.",
+        "deployUserReserved": "That name belongs to the system or a service. Choose another deploy user.",
+        "deployUserSystem": "That user is a system account on the server. Choose another deploy user.",
+        "swapUnsupported": "The server’s filesystem can’t hold a swap file. Set swap to 0.",
+        "timezoneUnknown": "The server doesn’t know that time zone.",
+        "phpUnavailable": "One of the PHP versions has no build for this server’s release.",
+        "provisionRunning": "This server is already being provisioned from this machine.",
+        "sshdOverridden": "sshd isn’t using the settings that were written: another file or a Match block overrides them, so they were restored.",
+        "sshReverted": "No fresh session reached the server after the SSH change, so it was restored.",
+        "revertFailed": "The revert couldn’t restore every file. Look at the server before you change it again.",
+        "notWaiting": "This run isn’t waiting to continue.",
+        "backupNeedsSocketAuth": "The database engine’s admin login needs a password, and {brand} never puts one in a timer.",
+        "backupDatabaseMissing": "That database doesn’t exist on the server.",
+        "restoreNewerDumps": "A newer dump of this backup is on the server. Tick Restore this older dump anyway to restore this one.",
+        "restoreNeedsLaravel": "That app has no artisan, so it can’t show a maintenance page while the restore runs.",
+        "backupDumpMissing": "That dump isn’t on the server any more."
+      },
+      "files": "Managed files",
+      "environment": "{projectName} · {environmentKey}",
+      "editRecipe": "Edit in recipe",
+      "noEnvironments": "No Project environment on this machine is linked to this server.",
+      "review": "Review changes",
+      "overwrite": "Apply",
+      "keepLive": "Keep live",
+      "writtenFor": "Written for {project} · {environment}",
+      "driftHint": {
+        "handEdited": "Someone edited it on the server. Apply replaces the edit, showing it first; Keep live records the server’s text as it is.",
+        "outOfDate": "The project file now says something else.",
+        "missing": "The project file expects it, but it isn’t on the server.",
+        "foreign": "{brand} didn’t write it. Applying replaces it, showing it first."
+      },
+      "php": {
+        "install": "Install",
+        "remove": "Remove",
+        "cliDefault": "Set as CLI default",
+        "notInstalled": "Not installed"
+      },
+      "off": {
+        "probing": "Reading {server} again…",
+        "changes": "Planning or applying a change on {server}. The buttons that change it wait until that finishes.",
+        "busy": "Waiting for the server to answer…",
+        "paste": "Paste a public key above to add it.",
+        "rulesMax": "A server takes at most {n} firewall rules.",
+        "rulesSame": "Change, add or remove a rule to review it.",
+        "rulesInvalid": "Fix the rules marked below first.",
+        "reading": "Reading what the server has…",
+        "backupsMax": "A server takes at most {n} backups. Remove one to add another.",
+        "heartbeatsMax": "A server takes at most {n} heartbeats. Remove one to add another.",
+        "checking": "Checking the server again…",
+        "noServer": "Reading the server record first…",
+        "cliDefault": "Pick a PHP version above first.",
+        "loading": "Reading more…"
+      },
+      "menu": "More for {server}",
+      "edit": "Edit in Settings…",
+      "reach": {
+        "ok": "Reachable",
+        "failed": "Can’t be reached",
+        "reading": "Checking…"
+      },
+      "backupsPage": {
+        "title": "Backups and heartbeats",
+        "now": "Back up now",
+        "never": "Not yet",
+        "last": "Last backup",
+        "lastFailed": "Last backup failed",
+        "size": "Size",
+        "kept": "Kept",
+        "keptOf": "{n} of {keep}",
+        "backups": "Database backups",
+        "heartbeats": "Heartbeats",
+        "urlKept": "A heartbeat’s URL is never shown here, only its host."
+      }
+    },
+    "changes": {
+      "title": "Review changes to {server}",
+      "warnings": "Warnings",
+      "warning": {
+        "handEditedOverwritten": "A file was edited on the server. Applying replaces the edit, as its diff shows.",
+        "foreignFile": "A file at a managed path wasn’t written by {brand}. Applying replaces it.",
+        "packagesStay": "If the job fails, its revert restores files but never uninstalls packages.",
+        "dataStays": "Removing it keeps its data on the server: a service’s data, or a backup’s dumps.",
+        "dnsNotHere": "The domains don’t resolve to this server’s addresses yet, so certbot may fail.",
+        "acmeNeedsPort80": "Let’s Encrypt has to reach this server on port 80.",
+        "appUserSudo": "The app’s user has passwordless sudo: a bug in the app can run commands as root.",
+        "sshRestricted": "SSH is allowed only from some addresses: teammates elsewhere may lose access.",
+        "firewallInactive": "ufw is off: these rules apply once it is on.",
+        "backupDiskLow": "The backup folder’s disk has less free space than twice the last dump: the next dump may fill it.",
+        "rebootAfter": "A kernel or the C library is among these updates: the server needs a reboot afterwards.",
+        "rebootOneAtATime": "Other servers serve the same environment: reboot them one at a time.",
+        "restoreLosesChanges": "The database loses every change made since this dump. It’s dumped as it is now first, so restoring that dump undoes this.",
+        "restoreOlderDump": "A newer dump of this backup is on the server: restoring this older one loses that dump’s changes too.",
+        "restoreAppDown": "The app shows its maintenance page until the restore ends, whether it works or not."
+      },
+      "operations": "Changes",
+      "nothing": "Nothing to change.",
+      "handEdit": {
+        "title": "Edited on the server",
+        "note": "These lines changed since {applet.deploy} last wrote the file. Keep live records them as they are.",
+        "loading": "Looking for the text {applet.deploy} last wrote…",
+        "unknown": "The text {applet.deploy} last wrote isn’t in this server’s job history, so only the header line shows below.",
+        "label": "Edits to {path} on the server"
+      },
+      "file": {
+        "created": "New file",
+        "removed": "Removed",
+        "changed": "Changed",
+        "unchanged": "Unchanged"
+      },
+      "drift": {
+        "none": "Up to date",
+        "handEdited": "Edited on the server",
+        "outOfDate": "Differs from the project file",
+        "missing": "Missing on the server",
+        "foreign": "Not written by {brand}"
+      },
+      "diffOf": "Changes to {path}",
+      "why": {
+        "validate": "Validate",
+        "reload": "Reload",
+        "install": "Install",
+        "remove": "Remove",
+        "start": "Start",
+        "stop": "Stop",
+        "restart": "Restart",
+        "enable": "Enable",
+        "link": "Link",
+        "issue": "Issue certificate",
+        "firewall": "Firewall",
+        "other": "Prepare"
+      },
+      "packages": {
+        "install": "Install {packages}",
+        "remove": "Remove {packages}",
+        "sources": "Adds the source {sources}"
+      },
+      "reaches": "The server will reach {hosts}",
+      "rung": "Changes here: {rung} ({source})",
+      "blocked": "Changes here are blocked ({source})",
+      "rungName": {
+        "allow": "no confirmation",
+        "confirm": "confirm",
+        "preview": "preview first",
+        "typed": "type to confirm",
+        "block": "blocked"
+      },
+      "rungSource": {
+        "default": "default",
+        "personal": "your setting",
+        "team": "team",
+        "teamOf": "team: {project} · {environment}",
+        "connection": "connection",
+        "gate": "release gate"
+      },
+      "expired": "These changes are older than 15 minutes. Review them again before applying.",
+      "changed": "These changes are out of date. Review them again before applying.",
+      "discard": "Discard",
+      "again": "Review again",
+      "apply": "Apply",
+      "area": {
+        "site": "Site",
+        "tls": "TLS",
+        "php": "PHP",
+        "service": "Service",
+        "workers": "Workers",
+        "cron": "Cron",
+        "firewall": "Firewall",
+        "keepLive": "Keep live",
+        "provision": "Provisioning",
+        "backup": "Backup",
+        "heartbeat": "Heartbeat",
+        "monitorAccess": "Monitoring login",
+        "updates": "Updates",
+        "reboot": "Reboot",
+        "restart": "Restart services",
+        "monitorWatcher": "Watcher"
+      },
+      "action": {
+        "apply": "apply",
+        "remove": "remove",
+        "issue": "issue",
+        "install": "install",
+        "cliDefault": "set as CLI default",
+        "start": "start",
+        "stop": "stop",
+        "restart": "restart",
+        "enable": "enable",
+        "disable": "disable",
+        "reboot": "reboot",
+        "restore": "restore"
+      },
+      "error": {
+        "plan": "Couldn’t review the changes",
+        "apply": "Couldn’t apply the changes"
+      }
+    },
+    "job": {
+      "back": "Back to Activity",
+      "cancel": "Cancel",
+      "state": {
+        "running": "Running",
+        "waitingGuard": "Checking access",
+        "succeeded": "Succeeded",
+        "failed": "Failed",
+        "reverted": "Reverted",
+        "cancelled": "Cancelled",
+        "detached": "Lost contact"
+      },
+      "stepName": {
+        "lock": "Lock",
+        "verify": "Verify",
+        "packages": "Packages",
+        "files": "Files",
+        "validate": "Validate",
+        "commands": "Commands",
+        "reload": "Reload",
+        "revert": "Revert",
+        "guard": "Access check",
+        "unlock": "Unlock"
+      },
+      "stepState": {
+        "pending": "pending",
+        "running": "running",
+        "ok": "done",
+        "failed": "failed",
+        "skipped": "skipped",
+        "cancelled": "cancelled"
+      },
+      "announce": "{step}: {state}",
+      "seconds": "{n}s",
+      "failedAt": "Failed at {step} (exit code {code})",
+      "reverted": "The files were restored and the services reloaded.",
+      "cancelledReverted": "Cancelled. The files were restored.",
+      "cancelledClean": "Cancelled before anything changed.",
+      "guard": "The firewall reverts at {time} unless a fresh connection reaches {server}.",
+      "detached": "Lost contact with {server} during this job. Reconnect picks up the job where it is; nothing runs again.",
+      "retry": "Reconnect",
+      "steps": "Steps",
+      "log": "Output",
+      "noOutput": "No output yet.",
+      "changes": "What this job changes",
+      "error": {
+        "list": "Couldn’t load the server’s activity",
+        "load": "Couldn’t load the job",
+        "cancel": "Couldn’t cancel the job"
+      }
+    },
+    "provision": {
+      "checking": "Checking the server…",
+      "preconditions": "Before provisioning",
+      "status": {
+        "ok": "Met: ",
+        "fail": "Not met: "
+      },
+      "precondition": {
+        "os": {
+          "label": "System",
+          "hint": "Provisioning needs Ubuntu 24.04 or 26.04 LTS."
+        },
+        "systemd": {
+          "label": "systemd",
+          "hint": "Provisioning needs systemd running on the server."
+        },
+        "apt": {
+          "label": "apt",
+          "hint": "Provisioning needs apt-get and dpkg-query."
+        },
+        "privilege": {
+          "label": "Access",
+          "hint": "Add “{user} ALL=(ALL) NOPASSWD: ALL” with visudo, or log in as root. {brand} never asks for a sudo password."
+        },
+        "login": {
+          "label": "Login",
+          "hint": "Provisioning turns password login off. Log in with a key first, then check again."
+        }
+      },
+      "fixFirst": "Fix what isn’t met, then check again.",
+      "recheck": "Check again",
+      "warning": {
+        "deployUserSudo": "The deploy user already has sudo: anything that runs as it can run commands as root.",
+        "sshdMatchBlocks": "sshd has Match blocks, which can turn password login back on for some connections.",
+        "passwordLoginOff": "Password login turns off for every user on the server, not only the deploy user.",
+        "rootKeyLoginStays": "Root can still log in with a key.",
+        "profileUnreadable": "The profile recorded on the server isn’t one this version reads, so the form starts from a suggestion."
+      },
+      "profile": {
+        "title": "Profile",
+        "php": "PHP versions",
+        "phpVersion": "PHP {version}",
+        "cliDefault": "CLI default",
+        "database": "Database",
+        "node": "Node",
+        "deployUser": "Deploy user",
+        "rootLogin": "Root login",
+        "swapMiB": "Swap (MiB)",
+        "timezone": "Time zone",
+        "redis": "Redis",
+        "unattendedUpgrades": "Unattended security upgrades",
+        "fail2ban": "fail2ban"
+      },
+      "database": {
+        "none": "None",
+        "mysql": "MySQL",
+        "mariadb": "MariaDB",
+        "postgresql": "PostgreSQL"
+      },
+      "node": {
+        "none": "None",
+        "archive": "Ubuntu’s archive",
+        "nodesource": "NodeSource, Node {major}"
+      },
+      "rootLogin": {
+        "keys": "With a key only",
+        "no": "Off"
+      },
+      "hint": {
+        "rootLogin": "This server is provisioned as root, so root login stays on, with a key only.",
+        "swapNone": "The server has no swap. 0 adds none.",
+        "swapActive": "The server already has {size} of swap, so none is added.",
+        "timezone": "The server’s time zone is {timezone}."
+      },
+      "keys": {
+        "title": "Keys that may log in as {user}",
+        "noComment": "No comment",
+        "notOffered": "Not offered: the line has options, or its key type or size isn’t allowed.",
+        "none": "This login has no keys to offer. Add a public key below.",
+        "add": "Add a public key",
+        "addAction": "Add",
+        "placeholder": "ssh-ed25519 AAAA… you{'@'}laptop",
+        "note": "One public key line, without options. Never a private key."
+      },
+      "keyIssue": {
+        "options": "This line has options (from=, command=…). Paste the key without them: a key copied without its options can do more.",
+        "weak": "RSA keys need at least 2,048 bits.",
+        "type": "That key type isn’t allowed. Use ed25519, ECDSA, a security key, or RSA of at least 2,048 bits.",
+        "format": "That isn’t one public key line.",
+        "tooMany": "At most 20 keys may log in as the deploy user."
+      },
+      "invalid": {
+        "php": "Choose one to four PHP versions.",
+        "cliDefault": "The CLI default is one of the chosen PHP versions.",
+        "deployUser": "The deploy user’s name takes lowercase letters, digits, _ and -, starts with a letter or _, and isn’t a system or service account.",
+        "authorizedKeys": "Choose one to 20 keys that may log in as the deploy user, each once.",
+        "swapMiB": "Swap is 0 for none, or 256 to 65,536 MiB.",
+        "timezone": "Use a time zone such as UTC or Europe/Berlin."
+      },
+      "context": {
+        "label": "Environment",
+        "own": "This server’s own ({tag})",
+        "hint": "The run shows in that environment’s history and asks for its approval. Planning for another environment makes a new plan to approve."
+      },
+      "planAction": "Plan",
+      "planTitle": "Set up {server}",
+      "modules": "Modules",
+      "module": {
+        "base": "Base packages",
+        "user": "Deploy user",
+        "ssh": "SSH hardening",
+        "swap": "Swap",
+        "time": "Time zone and NTP",
+        "firewall": "Firewall",
+        "nginx": "nginx",
+        "php": "PHP",
+        "composer": "Composer",
+        "node": "Node",
+        "database": "Database",
+        "redis": "Redis",
+        "supervisor": "Supervisor",
+        "certbot": "certbot",
+        "unattendedUpgrades": "Unattended upgrades",
+        "fail2ban": "fail2ban",
+        "profile": "Profile record"
+      },
+      "moduleState": {
+        "apply": "Changes",
+        "done": "In place",
+        "off": "Off"
+      },
+      "changeSets": "{n} change set | {n} change sets",
+      "step": {
+        "base": "Base packages",
+        "user": "Deploy user and keys",
+        "ssh": "SSH hardening",
+        "swap": "Swap file",
+        "time": "Time zone and NTP",
+        "nginx": "nginx",
+        "composer": "Composer",
+        "nodeSource": "NodeSource repository",
+        "node": "Node",
+        "supervisor": "Supervisor",
+        "certbot": "certbot",
+        "unattendedUpgrades": "Unattended upgrades",
+        "fail2ban": "fail2ban",
+        "profile": "Profile record"
+      },
+      "expired": "This plan is older than 15 minutes. Plan again before provisioning.",
+      "changed": "This plan is out of date. Plan again before provisioning.",
+      "discard": "Discard",
+      "again": "Plan again",
+      "run": {
+        "title": "Provisioning {server}",
+        "back": "Back to provisioning",
+        "cancel": "Stop provisioning",
+        "guard": "Checking that you can still log in as {login} and {deployUser}…",
+        "detached": "This machine lost track of this run before it finished. Continue plans each module still to run again, then applies what you approved.",
+        "resume": "Continue",
+        "failedAt": "Stopped at ‘{module}’.",
+        "kept": "The modules before it stay applied.",
+        "cancelled": "Cancelled. The modules before it stay applied.",
+        "succeeded": "Provisioning finished.",
+        "followUps": "Deploys run as {user}, without sudo. Save a server for it, then link it to your environments; server changes keep using {server}.",
+        "save": "Save a server for {user}{'@'}{server}",
+        "openSaved": "Open {name}",
+        "link": "Link environments",
+        "stop": {
+          "title": "Stop provisioning {server}?",
+          "current": "The current step",
+          "kept": "{module} stops, and the files its current change set changed are put back. The change sets it already applied stay on {server}, and so do the steps that finished: {done}. You can plan again later.",
+          "none": "{module} stops, and the files its current change set changed are put back. The change sets it already applied stay on {server}. No other step has finished yet. You can plan again later."
+        },
+        "count": "{n} of {total} modules",
+        "progress": "{n}% done"
+      },
+      "runState": {
+        "running": "Running",
+        "waitingGuard": "Checking logins",
+        "succeeded": "Finished",
+        "failed": "Failed",
+        "cancelled": "Cancelled",
+        "detached": "Waiting to continue"
+      },
+      "runModuleState": {
+        "done": "In place",
+        "off": "Off",
+        "pending": "Waiting",
+        "running": "Running",
+        "waitingGuard": "Checking logins",
+        "succeeded": "Applied",
+        "skipped": "Already in place",
+        "failed": "Failed",
+        "reverted": "Reverted",
+        "cancelled": "Cancelled",
+        "stopped": "Not run"
+      },
+      "announce": "{module}: {state}",
+      "unfinished": {
+        "text": "Provisioning this server hasn’t finished.",
+        "open": "Open"
+      },
+      "history": {
+        "title": "Provisioning",
+        "stoppedAt": "stopped at {module}"
+      },
+      "error": {
+        "check": "Couldn’t check the server",
+        "plan": "Couldn’t plan provisioning",
+        "apply": "Couldn’t start provisioning",
+        "list": "Couldn’t list provisioning runs",
+        "load": "Couldn’t read the provisioning run",
+        "resume": "Couldn’t continue provisioning",
+        "cancel": "Couldn’t cancel provisioning",
+        "save": "Couldn’t save the server"
+      },
+      "fromAudit": "From the audit: {finding}. {module} fixes it: review the profile, then Plan. Nothing changes on the server until you apply the plan’s change sets.",
+      "applyHint": "Runs {n} change set on {server}, one step at a time. Steps that finish stay applied, even if a later one fails. | Runs {n} change sets on {server}, one step at a time. Steps that finish stay applied, even if a later one fails.",
+      "nothingYet": "Nothing runs until you approve",
+      "lockout": "Could lock you out",
+      "lockoutHint": "Reach this server on another port? Add that port to the rules first, or you’ll lock yourself out.",
+      "runOn": "Run on {server}"
+    },
+    "audit": {
+      "intro": "A read-only look at sshd, the firewall, updates, sudo and the listening ports. It changes nothing: a fix opens Provision for you to review.",
+      "run": "Run audit",
+      "again": "Run again",
+      "loading": "Reading the last audit…",
+      "running": "Auditing the server…",
+      "empty": "This server has not been audited yet. Run audit reads it without changing anything.",
+      "error": "Couldn’t audit the server",
+      "at": "Audited {time}",
+      "partial": "This audit couldn’t read {checks}: they need root or passwordless sudo.",
+      "check": {
+        "sshd": "sshd’s settings",
+        "firewall": "the firewall",
+        "sudoUsers": "whether sudo asks for a password",
+        "ports": "the processes behind the ports",
+        "unattendedUpgrades": "unattended upgrades",
+        "reboot": "a pending reboot",
+        "fail2ban": "fail2ban",
+        "updates": "the security updates"
+      },
+      "findings": "Findings",
+      "clean": "Nothing found.",
+      "cleanPartial": "Nothing found in what could be read.",
+      "severity": {
+        "high": "High",
+        "medium": "Medium",
+        "low": "Low",
+        "info": "Info"
+      },
+      "finding": {
+        "passwordLogin": {
+          "title": "Password login is on",
+          "text": "sshd takes passwords, which can be guessed. SSH hardening turns them off; keys keep working."
+        },
+        "rootLogin": {
+          "title": "Root can log in",
+          "text": "A break-in as root owns the whole server. SSH hardening turns root login off, or limits it to keys when root is the login you use."
+        },
+        "firewallOff": {
+          "title": "The firewall is off",
+          "text": "Every listening port is reachable from anywhere. The firewall module turns ufw on with SSH, HTTP and HTTPS allowed."
+        },
+        "openPort": {
+          "title": "{subject} is open to everyone",
+          "text": "A service listens on every address and the firewall lets it through. Close it in the firewall, or bind the service to 127.0.0.1."
+        },
+        "noUnattendedUpgrades": {
+          "title": "Unattended upgrades are off",
+          "text": "Security updates wait until someone installs them. Unattended upgrades install them every day."
+        },
+        "sudoNoPassword": {
+          "title": "sudo asks {subject} for no password",
+          "text": "Anyone with that login is root. Remove its NOPASSWD line with visudo, unless {applet.deploy} logs in as this user from another saved server."
+        },
+        "rebootRequired": {
+          "title": "A reboot is waiting",
+          "text": "Updates installed need a restart to take effect. Reboot the server when it suits you."
+        },
+        "securityUpdates": {
+          "title": "Security updates waiting: {subject}",
+          "text": "Packages with known security fixes aren’t updated yet. Unattended upgrades install them; until then, run apt upgrade on the server."
+        },
+        "noFail2ban": {
+          "title": "fail2ban isn’t running",
+          "text": "Nothing bans addresses that keep failing to log in. The fail2ban module installs it and watches sshd."
+        },
+        "foreignFirewall": {
+          "title": "Rules outside ufw: {subject}",
+          "text": "iptables or nftables hold rules ufw doesn’t manage, such as Docker’s, which can open ports past ufw. Check them on the server."
+        }
+      },
+      "fix": "Fix in {module}",
+      "ports": "Listening ports",
+      "portsNone": "None read.",
+      "noProcess": "Process unknown",
+      "everyAddress": "Every address",
+      "oneAddress": "One address only",
+      "sudoUsers": "sudo, admin and wheel members",
+      "sudoUsersNone": "No one is in sudo, admin or wheel.",
+      "unprompted": {
+        "yes": "Never asked for a password",
+        "no": "Asked for a password",
+        "unknown": "Unknown without sudo"
+      },
+      "updates": "Security updates waiting: {count}",
+      "updatesUnknown": "Security updates waiting: unknown"
+    }
+  }
+}

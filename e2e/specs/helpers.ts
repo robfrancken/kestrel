@@ -1,5 +1,8 @@
+import { request } from 'node:http';
+import { createServer, type AddressInfo } from 'node:net';
+
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
-import type { ConnectionConfig } from '@suite/contracts';
+import type { ConnectionConfig, PromptRequest } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 
 import {
@@ -132,4 +135,45 @@ export async function recordClipboard(page: Page): Promise<() => Promise<string[
     navigator.clipboard.readText = () => Promise.resolve(copied.at(-1) ?? '');
   });
   return () => page.evaluate(() => [...(window as unknown as { __e2eCopied: string[] }).__e2eCopied]);
+}
+
+/**
+ * Confirms what the approval ladder asks this client, as a person would: a destructive step (removing a branch site)
+ * asks to confirm even on Local. Returns the unsubscribe.
+ */
+export function confirmPrompts(core: CoreClient): () => void {
+  return core.on('prompt.request', (request: PromptRequest) => {
+    if (request.kind === 'confirm')
+      void core.prompts.respond({
+        promptId: request.promptId,
+        response: { kind: 'confirm', confirmed: true, typedText: request.typed?.expected ?? '' },
+      });
+  });
+}
+
+/** GETs a URL; `host` sends that Host header (the router maps it to a site), with the request to 127.0.0.1. */
+export function httpGet(url: string, host?: string): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const req = request(url, { headers: host === undefined ? {} : { host } }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk: string) => (body += chunk));
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, body }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+/**
+ * Points this test's app at a free port for the site router, before it starts a site. The default, 8180, is the
+ * developer's own: an app left running on this machine (`pnpm dev`) holds it, and the test's router then can't listen.
+ */
+export async function ownRouterPort(core: CoreClient): Promise<number> {
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  await core.settings.set({ key: 'sites.routerPort', value: port });
+  return port;
 }

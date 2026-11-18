@@ -40,9 +40,9 @@ Change them in **Settings → Safety → Default safe mode per environment** (se
 ### Changing a connection's level
 
 - In the connection form, set **Safe mode** to a level or to **Use environment default**.
-- While connected, click the safe mode item in the status bar, next to the environment badge, and pick a level, or **Environment default** to go back to the environment's. Or run **Change safe mode level** from the command palette.
+- While connected, click the safe mode item in the status bar, next to the environment badge, and pick a level, or **Environment default** to go back to the environment's. The menu, **Safe mode for** and the connection's name, saves the level with the connection, so it applies every time it opens; the Project environment doesn't change it. Or run **Change safe mode level** from the command palette.
 
-<DocsScreenshot name="safe-mode-menu" alt="The status bar of a production connection with the Safe mode menu open: Environment default, the five levels, and How safe mode works" caption="The status bar: Safe mode" />
+<DocsScreenshot name="safe-mode-menu" alt="The status bar of a production connection with the Safe mode for menu open: Environment default, the five levels, and How safe mode works" caption="The status bar: Safe mode" />
 
 **How safe mode works**, at the bottom of the menu or behind the **?** beside the item, explains each level.
 
@@ -65,11 +65,11 @@ A statement {brand} doesn't recognise is treated as a write, to be safe.
 
 When a statement needs your OK, {brand} shows a dialog before anything runs.
 
-<DocsScreenshot name="safety-confirm" alt="The confirmation dialog on prod-eu (production): an UPDATE, and a DELETE without a WHERE clause marked destructive, with a box to type the connection name before Run 2 statements is enabled" caption="The confirmation dialog" />
+<DocsScreenshot name="safety-confirm" alt="The confirmation dialog on prod-eu (production): an UPDATE, and a DELETE without a WHERE clause marked destructive, with a box to type the connection name before Run 2 statements is enabled" caption="The confirmation dialog" light-only />
 
-- The heading names the connection and its environment, such as "Run 3 statements on prod-eu (production)?". For grid edits it reads "Commit changes to …", for structure changes "Apply structure changes to …", and so on.
+- The heading names the connection and its environment, such as "Run 3 statements on prod-eu (production)?". For grid edits it reads "Save changes to …", for structure changes "Apply structure changes to …", and so on.
 - It lists every statement exactly as it will run, with its kind, and marks destructive ones with the reason in plain words.
-- The button says what will happen: **Run 3 statements**, **Commit changes**, **Apply changes**, **Import**, **Run file** or **Restore**.
+- The button says what will happen: **Run 3 statements**, **Save changes**, **Apply changes**, **Import**, **Run file** or **Restore**.
 - **Cancel** has the focus, so pressing Enter by accident doesn't run anything.
 
 What you review is exactly what runs: {brand} runs the statements you saw, byte for byte, or nothing.
@@ -78,7 +78,7 @@ What you review is exactly what runs: {brand} runs the statements you saw, byte 
 
 On a production connection, when at least one statement can't be undone, the dialog also asks you to type the connection's name, as in the picture above. The confirm button stays disabled, and Enter does nothing, until the name matches exactly.
 
-You can turn this off in **Settings → Safety** with **Type the connection name for destructive statements on production**. We recommend leaving it on.
+You can turn this off in **Settings → Safety** with **Type the connection name on production**. We recommend leaving it on.
 
 ## Read-only connections
 
@@ -99,7 +99,7 @@ On a SQLite connection, {brand} refuses `ATTACH` and `VACUUM INTO` at every safe
 {brand} makes the connection you're working on hard to miss:
 
 - **The environment badge** in the status bar shows the environment. On staging and production it is outlined in the environment's colour, with a ringed dot; on production it is always red and reads **PRODUCTION**. On the other environments its dot takes the connection's colour, if you picked one.
-- **The title bar.** On staging and production the whole title bar is tinted in the environment's colour, with a solid line along the top of the window. Production is always red; a staging connection's own colour, if you picked one, takes the environment's place.
+- **The title bar.** On staging and production the whole title bar takes the environment's colour while {applet.database} is on screen. Production is always red; a staging connection's own colour, if you picked one, takes the environment's place.
 - **The window title** names the connection, then "— production" on a production connection and "(read-only)" when safe mode is read-only.
 
 ## Every change shows its SQL first

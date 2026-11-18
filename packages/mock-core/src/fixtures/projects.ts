@@ -60,6 +60,8 @@ export const FAKE_FOLDERS: readonly FakeFolder[] = [
         version: 1,
         name: 'shop',
         environments: SHOP_ENVIRONMENTS,
+        // Review design §3.3: names the repository the mock's GitHub serves, ahead of the git remote.
+        review: { repository: 'github.com/acme/shop' },
         code: {
           environments: {
             local: { target: 'docker', service: 'laravel.test', path: '/var/www/html' },
@@ -67,6 +69,65 @@ export const FAKE_FOLDERS: readonly FakeFolder[] = [
           },
         },
         sites: {},
+        // The deploy applet's recipe (deploy applet design §3.2): staging overrides the health check.
+        deploy: {
+          recipe: {
+            strategy: 'releases',
+            repository: 'git@github.com:example/shop.git',
+            php: '8.3',
+            keepReleases: 5,
+            shared: ['.env', 'storage'],
+            build: [
+              'composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader',
+              'npm ci && npm run build',
+            ],
+            migrate: { run: 'php artisan migrate --force', preview: 'laravel' },
+            beforeSwitch: ['php artisan optimize'],
+            afterSwitch: ['php artisan queue:restart'],
+            healthCheck: { url: 'https://shop.example.com/up', expectStatus: 200, timeoutSeconds: 30 },
+            timeoutMinutes: 30,
+            // Deploy Phase 4 plan §3.1.1: two pass on staging's live release, and nothing came in today.
+            smoke: {
+              checks: [
+                {
+                  id: 'users',
+                  name: 'Users table answers',
+                  kind: 'sql',
+                  sql: 'select count(*) from users',
+                  expect: { op: 'gt', value: 0 },
+                },
+                {
+                  id: 'queue',
+                  name: 'Queue connection is set',
+                  kind: 'code',
+                  code: "return config('queue.default');",
+                  expect: 'truthy',
+                },
+                {
+                  id: 'orders-today',
+                  name: 'Orders came in today',
+                  kind: 'sql',
+                  sql: 'select count(*) from orders where created_at >= current_date',
+                  expect: { op: 'gt', value: 0 },
+                },
+              ],
+            },
+          },
+          environments: {
+            staging: {
+              path: '/var/www/shop-staging',
+              branch: 'develop',
+              overrides: {
+                healthCheck: {
+                  url: 'https://staging.shop.example.com/up',
+                  expectStatus: 200,
+                  timeoutSeconds: 30,
+                },
+              },
+            },
+            production: { path: '/var/www/shop', branch: 'main', smokeAfterDeploy: true },
+          },
+        },
         // A team floor (suite principles §4.3) on classes no applet uses yet, so it shows in Settings without
         // changing what the database or code applets ask.
         safety: { production: { deploy: 'block' }, staging: { provision: 'typed' } },
@@ -108,6 +169,19 @@ export const PROJECT_IDS = {
 
 export const SAVED_SERVER_IDS = {
   shopProd: '0191f0a0-0000-7000-8000-00000000c001',
+  /** Only in the `deploy` scenario. */
+  shopStaging: '0191f0a0-0000-7000-8000-00000000c002',
+  /** Only in the `deploy` scenario: the fleet environment's Servers (deploy Phase 2 plan §5.7). */
+  web1: '0191f0a0-0000-7000-8000-00000000c101',
+  web2: '0191f0a0-0000-7000-8000-00000000c102',
+  /**
+   * Only in the `deploy` scenario, for provisioning (deploy Phase 3 plan §5.4): a fresh Ubuntu 24.04, one set up by
+   * hand, an Ubuntu 22.04, and one whose `user` guard never sees a fresh session.
+   */
+  fresh1: '0191f0a0-0000-7000-8000-00000000c201',
+  half1: '0191f0a0-0000-7000-8000-00000000c202',
+  old1: '0191f0a0-0000-7000-8000-00000000c203',
+  lockout1: '0191f0a0-0000-7000-8000-00000000c204',
 };
 
 const LOCAL_ONLY: ProjectEnvironment[] = [{ key: 'local', name: 'Local', tag: 'local' }];
@@ -126,7 +200,19 @@ const SHOP_PROD: Server = {
   secretPolicy: 'store',
 };
 
-/** The `projects` scenario: shop (valid file), broken (invalid file) and old-shop (folder gone), plus shop-prod. */
+const SHOP_STAGING: Server = {
+  ...SHOP_PROD,
+  id: SAVED_SERVER_IDS.shopStaging,
+  name: 'shop-staging',
+  host: 'staging.shop.example.com',
+  jumpHosts: [],
+  environment: 'staging',
+};
+
+/**
+ * The `projects` scenario: shop (valid file), broken (invalid file) and old-shop (folder gone), plus shop-prod. The
+ * `deploy` scenario adds shop-staging, linked to shop's staging.
+ */
 export function seedProjects(mock: MockState): void {
   const [shop, , broken] = FAKE_FOLDERS as [FakeFolder, FakeFolder, FakeFolder];
   const records: ProjectRecord[] = [
@@ -170,6 +256,10 @@ export function seedProjects(mock: MockState): void {
     link('production', 'database', 'connection', CONNECTION_IDS.prodEu),
     link('production', 'shared', 'server', SHOP_PROD.id),
   );
+  if (mock.scenario.deploy) {
+    mock.savedServers.set(SHOP_STAGING.id, structuredClone(SHOP_STAGING));
+    mock.projectLinks.push(link('staging', 'shared', 'server', SHOP_STAGING.id));
+  }
   seedTimeline(mock);
 }
 
@@ -254,14 +344,14 @@ function seedTimeline(mock: MockState): void {
     notification(30, {
       level: 'error',
       title: 'Restore shop-staging from shop.sql failed',
-      body: 'psql failed (exit code 3)',
+      body: 'shop-staging · shop · psql failed (exit code 3)',
       link: timelineLink('staging', {}),
       projectId: PROJECT_IDS.shop,
       environmentKey: 'staging',
     }),
     notification(120, {
       title: 'Back up prod-eu to shop.sql finished',
-      body: 'shop backed up with pg_dump',
+      body: 'prod-eu · shop · shop backed up with pg_dump',
       read: true,
     }),
   ];

@@ -26,11 +26,17 @@ interface Collected {
   result: ExecuteResult;
 }
 
-async function exec(session: SqliteSession, sql: string, batchSize = 1000): Promise<Collected> {
+async function exec(
+  session: SqliteSession,
+  sql: string,
+  batchSize = 1000,
+  params?: CellValue[],
+): Promise<Collected> {
   const out = { columns: [] as ColumnMeta[], batches: [] as CellValue[][][] };
   const result = await session.execute(sql, {
     signal: signal(),
     batchSize,
+    ...(params ? { params } : {}),
     onColumns: (columns) => (out.columns = columns),
     onRows: (rows) => {
       out.batches.push(rows);
@@ -269,5 +275,74 @@ describe('SqliteSession.execute', () => {
     const session = await connectSqlite(params({ readOnly: true }), signal());
     sessions.push(session);
     await expect(exec(session, 'CREATE TABLE t (a)')).rejects.toMatchObject({ code: 'READ_ONLY_VIOLATION' });
+  });
+});
+
+describe('SqliteSession.execute with bound values (WP 5.13)', () => {
+  it('binds every kind and reads it back', async () => {
+    const session = await open();
+    await exec(
+      session,
+      'CREATE TABLE v (i INTEGER, r REAL, t TEXT, b BLOB, n, big INTEGER, flag INTEGER, j TEXT)',
+    );
+    const inserted = await exec(session, 'INSERT INTO v VALUES (?, ?, ?, ?, ?, ?, ?, ?)', 1000, [
+      42,
+      1.5,
+      'héllo 🦄',
+      { $t: 'bytes', base64: 'AP8Q' },
+      null,
+      { $t: 'bigint', v: '9223372036854775807' },
+      true,
+      { $t: 'json', v: '{"a": [1, 2]}' },
+    ]);
+    expect(inserted.result.rowsAffected).toBe(1);
+    const c = await exec(session, 'SELECT * FROM v');
+    expect(rowsOf(c)).toEqual([
+      [
+        42,
+        1.5,
+        'héllo 🦄',
+        { $t: 'bytes', base64: 'AP8Q' },
+        null,
+        { $t: 'bigint', v: '9223372036854775807' },
+        1,
+        '{"a": [1, 2]}',
+      ],
+    ]);
+  });
+
+  it('binds an integer as INTEGER and a fraction as REAL, as literal() writes them', async () => {
+    const session = await open();
+    const c = await exec(session, 'SELECT typeof(?), typeof(?), typeof(?), typeof(?)', 1000, [
+      5,
+      5.5,
+      'x',
+      null,
+    ]);
+    expect(rowsOf(c)).toEqual([['integer', 'real', 'text', 'null']]);
+  });
+
+  it('a quote, a semicolon and -- stay one value', async () => {
+    const session = await open();
+    await exec(session, 'CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT)');
+    const value = "x'); DROP TABLE t; --";
+    await exec(session, 'INSERT INTO t (id, name) VALUES (?, ?)', 1000, [1, value]);
+    const c = await exec(session, 'SELECT name, (SELECT count(*) FROM t) FROM t WHERE id = ?', 1000, [1]);
+    expect(rowsOf(c)).toEqual([[value, 1]]);
+  });
+
+  it("a count mismatch is the engine's error", async () => {
+    const session = await open();
+    await expect(exec(session, 'SELECT ?, ?', 1000, [1])).rejects.toMatchObject({ code: 'QUERY_ERROR' });
+    await expect(exec(session, 'SELECT ?', 1000, [1, 2])).rejects.toMatchObject({ code: 'QUERY_ERROR' });
+  });
+
+  it('refuses an unbindable value before the statement runs', async () => {
+    const session = await open();
+    await exec(session, 'CREATE TABLE t (a)');
+    await expect(
+      exec(session, 'INSERT INTO t VALUES (?)', 1000, [{ $t: 'array', v: [1] }]),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'unbindableValue' } });
+    expect(rowsOf(await exec(session, 'SELECT count(*) FROM t'))).toEqual([[0]]);
   });
 });
