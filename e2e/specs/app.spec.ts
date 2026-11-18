@@ -71,7 +71,7 @@ test(
     const connection = await openSqlite(page, core, pick);
     const second = await openNewWindow(app);
     await openSaved(second, 'shop');
-    const { explorer, grid, shell } = pagesFor(second);
+    const { explorer, grid } = pagesFor(second);
     await explorer.open('suite_customers');
     await grid.waitForRows();
     await grid.edit(0, 'name', 'Kept');
@@ -86,7 +86,12 @@ test(
 
     await mainHook('closeWindow', windowId);
     await second.getByTestId('tableBrowser.pending.discard').click();
-    await shell.answerSaveChanges('discard');
+    // Don't save is the window's last question, so the window closes at once and the dialog's page goes with it:
+    // answer it with a plain click (shell.answerSaveChanges would check the dialog hides on a page that's gone) and
+    // wait for the window instead.
+    const saveChanges = second.getByTestId('query.file.saveChanges');
+    await expect(saveChanges).toBeVisible();
+    await saveChanges.getByTestId('query.file.saveChanges.discard').click();
     await expect.poll(() => mainHook('windowIds')).not.toContain(windowId);
     expect(await mainHook('deletedWorkspaces')).toContain(windowId);
     expect(await querySql(core, connection.id, 'SELECT name FROM suite_customers WHERE id = 1')).not.toEqual([
