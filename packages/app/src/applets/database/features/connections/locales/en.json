@@ -386,7 +386,8 @@
       "label": "Connection URL or database file",
       "connect": "Connect",
       "failed": "Couldn't quick connect",
-      "noDriver": "No driver can open that file."
+      "noDriver": "No driver can open that file.",
+      "notOpened": "The file didn't open."
     },
     "knownHosts": {
       "title": "Known SSH hosts",

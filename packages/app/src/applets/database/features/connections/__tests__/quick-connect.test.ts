@@ -1,5 +1,5 @@
 import { getActivePinia } from 'pinia';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   byTestId,
@@ -9,10 +9,12 @@ import {
   settle,
   type,
   waitFor,
+  watchRequests,
   type TestApp,
 } from './helpers';
 
-// WP 1.11 scope item 7: quick connect from a URL or a SQLite file path.
+// WP 1.11 scope item 7: quick connect from a URL or a SQLite file path. Hunt 5, F15: a new file is saved only once it
+// opens, a failure shows as a toast, and in the desktop app a typed path is chosen again in main's open dialog.
 
 let app: TestApp | null = null;
 
@@ -63,6 +65,48 @@ describe('connections.quickConnect', () => {
     const created = [...app.mock.state.connections.values()].find((c) => c.file === '/data/new.sqlite');
     expect(created).toMatchObject({ engine: 'sqlite', name: 'new.sqlite' });
     expect(app.shell.workspace.activeConnectionId).toBe(created?.id);
+  });
+
+  it("saves nothing for a new file that doesn't open, and says why in a toast", async () => {
+    app = await mountConnections();
+    const toast = vi.spyOn(app.shell.toasts, 'show');
+    const requests = watchRequests(app, ['connections.test']);
+    await app.shell.commands.execute('connections.quickConnect', { url: '/data/new.sqlite' });
+    await settle(20);
+    expect(requests.map((r) => r.method)).toContain('connections.test');
+    expect(requests.map((r) => r.method)).not.toContain('connections.save');
+    expect(app.mock.state.connections.size).toBe(4);
+    expect(toast).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'error', title: "Couldn't quick connect" }),
+    );
+    expect(app.shell.workspace.activeConnectionId).toBeNull();
+  });
+
+  it('in the desktop app, opens a typed path once it is chosen in the open dialog', async () => {
+    app = await mountConnections();
+    Object.assign(app.shell.platform, { isElectron: true });
+    const openFile = vi.spyOn(app.shell.platform, 'openFile').mockResolvedValue(['/data/chosen.sqlite']);
+    void app.shell.commands.execute('connections.quickConnect');
+    await type(await waitFor('shell.dialog.input'), '/data/typed.sqlite');
+    await click('shell.dialog.confirm');
+    await until(() => app?.shell.workspace.activeConnectionId !== null);
+    expect(openFile).toHaveBeenCalledWith({ grant: 'database' });
+    const files = [...app.mock.state.connections.values()].map((c) => c.file);
+    expect(files).toContain('/data/chosen.sqlite');
+    expect(files).not.toContain('/data/typed.sqlite');
+  });
+
+  it('in the desktop app, saves nothing when the open dialog is cancelled', async () => {
+    app = await mountConnections();
+    Object.assign(app.shell.platform, { isElectron: true });
+    const openFile = vi.spyOn(app.shell.platform, 'openFile').mockResolvedValue(null);
+    void app.shell.commands.execute('connections.quickConnect');
+    await type(await waitFor('shell.dialog.input'), '/data/typed.sqlite');
+    await click('shell.dialog.confirm');
+    await until(() => openFile.mock.calls.length > 0);
+    await settle(20);
+    expect(app.mock.state.connections.size).toBe(4);
+    expect(app.shell.workspace.activeConnectionId).toBeNull();
   });
 
   it('asks for the URL when run from the palette without one', async () => {
