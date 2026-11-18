@@ -1,5 +1,5 @@
 import type { PreloadApi } from '@suite/contracts';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { closingAsks } from './fixtures/everything';
 import { CONNECTION_IDS, mountTestApp, openConnection, settle, type TestApp } from './harness';
@@ -144,5 +144,50 @@ describe('closing the window (app.closeWindow)', () => {
     send('app.closeWindow', { reason: 'nonsense' });
     await settle();
     expect(closingAsks.map((ask) => ask.reason)).toEqual(['window']);
+  });
+
+  it('closes even when a tab’s check or question throws, and still asks the other tabs', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { preload, closes, send } = closingPreload();
+    app = await mountTestApp({ preload });
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    note(app, CONNECTION_IDS.localSqlite, 'secret-a', { unsaved: ['quit'], fails: 'check' });
+    note(app, CONNECTION_IDS.localSqlite, 'secret-b', { unsaved: ['quit'], fails: 'question' });
+    const c = note(app, CONNECTION_IDS.localSqlite, 'c', { unsaved: ['quit'] });
+    send('app.closeWindow', { reason: 'quit' });
+    await settle();
+    expect(closingAsks.map((ask) => ask.tabId).at(-1)).toBe(c);
+    expect(closes()).toBe(1);
+    // Logged, but never with the tab's content.
+    expect(warn).toHaveBeenCalled();
+    expect(JSON.stringify(warn.mock.calls)).not.toMatch(/secret-/);
+    warn.mockRestore();
+  });
+
+  it('goes ahead when main asks again, insisting, while a question is still open', async () => {
+    const { preload, closes, send } = closingPreload();
+    app = await mountTestApp({ preload });
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    note(app, CONNECTION_IDS.localSqlite, 'a', { unsaved: ['quit'], hangs: true });
+    send('app.closeWindow', { reason: 'quit' });
+    await settle();
+    expect(closes()).toBe(0);
+    send('app.closeWindow', { reason: 'quit', insist: true });
+    await settle();
+    expect(closes()).toBe(1);
+    expect(closingAsks).toHaveLength(1);
+  });
+
+  it('asks again when main insists after the user cancelled: nothing is open to go ahead from', async () => {
+    const { preload, closes, send } = closingPreload();
+    app = await mountTestApp({ preload });
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    note(app, CONNECTION_IDS.localSqlite, 'a', { unsaved: ['quit'], keep: true });
+    send('app.closeWindow', { reason: 'quit' });
+    await settle();
+    send('app.closeWindow', { reason: 'quit', insist: true });
+    await settle();
+    expect(closingAsks).toHaveLength(2);
+    expect(closes()).toBe(0);
   });
 });

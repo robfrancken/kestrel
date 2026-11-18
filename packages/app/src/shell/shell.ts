@@ -45,6 +45,7 @@ import type {
   ServiceRegistry,
   ToastService,
 } from './types';
+import { useLogger } from './logger';
 import { createWindowClose } from './window-close';
 
 // The shell (WP 0.4): one object that owns the services, the registry and the stores, and wires them together.
@@ -142,7 +143,7 @@ export function createShell(options: ShellOptions): Shell {
         hasPanel: (location) => panels.available(location),
         openPalette: () => (palette.value = true),
         newWindow: () => platform.newWindow(),
-        closeWindow: (reason) => windowClose.request(reason),
+        closeWindow: (reason, insist) => windowClose.request(reason, insist),
         toggleTheme: () =>
           settings.set(
             'appearance.theme',
@@ -187,6 +188,7 @@ export function createShell(options: ShellOptions): Shell {
     tabs,
     switchApplet,
     close: () => platform.closeWindow(),
+    warn: useLogger().warn,
   });
   // Showing a panel shows the applet it belongs to: it leaves Home and closes a page.
   const layoutPanels = createPanelService(workspace, registry);

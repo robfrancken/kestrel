@@ -28,11 +28,13 @@ import { useShellInternal } from '../use-shell';
 // destructive one also has a red bin tile, the one tile that says something here, and a red button. The execution
 // confirm (board PatDialogs, Production, as the database's own ConfirmDialog draws it) has a shield tile, red on
 // production or for a destructive statement, the environment, the statement count and "Destructive" as badges, and
-// the name typed into CommonTypeToConfirm; Run stays pale until it matches.
+// the name typed into CommonTypeToConfirm; Run stays pale until it matches. A prompt opens with its text field focused and
+// its text selected, so typing starts at once (hunt 5, F7: the alert dialog focused Cancel).
 const shell = useShellInternal();
 const { t } = useI18n();
 const current = computed<DialogRequest | null>(() => shell.dialogs.queue.value[0] ?? null);
 const text = shallowRef('');
+const PROMPT_INPUT = 'shell-dialog-input';
 
 watch(current, (request) => {
   text.value = request?.kind === 'prompt' ? request.initial : '';
@@ -53,6 +55,18 @@ const typedNameOk = computed(() => {
     text.value === request.request.connectionName
   );
 });
+
+/** The alert dialog focuses its Cancel in a nextTick of its own, after this handler: a prompt's field follows that. */
+function focusPrompt(event: Event): void {
+  if (current.value?.kind !== 'prompt') return;
+  event.preventDefault();
+  setTimeout(() => {
+    const input = document.getElementById(PROMPT_INPUT);
+    if (!(input instanceof HTMLInputElement)) return;
+    input.focus();
+    input.select();
+  }, 0);
+}
 
 function answer(ok: boolean): void {
   const request = current.value;
@@ -77,7 +91,7 @@ function dismissed(): void {
 
 <template>
   <CommonAlertDialog :open="current !== null" @update:open="(open: boolean) => !open && dismissed()">
-    <CommonAlertDialogContent v-if="current" data-testid="shell.dialog">
+    <CommonAlertDialogContent v-if="current" data-testid="shell.dialog" @open-auto-focus="focusPrompt">
       <template v-if="current.kind === 'execution'">
         <CommonAlertDialogHeader class="text-left">
           <ExecutionConfirmHead
@@ -132,9 +146,9 @@ function dismissed(): void {
         }}</CommonAlertDialogDescription>
       </CommonAlertDialogHeader>
       <div v-if="current.kind === 'prompt'" class="grid gap-1.5">
-        <CommonLabel for="shell-dialog-input">{{ current.label }}</CommonLabel>
+        <CommonLabel :for="PROMPT_INPUT">{{ current.label }}</CommonLabel>
         <CommonInput
-          id="shell-dialog-input"
+          :id="PROMPT_INPUT"
           v-model="text"
           :type="current.secret ? 'password' : 'text'"
           data-testid="shell.dialog.input"

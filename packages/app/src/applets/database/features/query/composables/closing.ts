@@ -1,3 +1,6 @@
+import { toSuiteError } from '@suite/contracts';
+
+import { errorText } from '#app/shared/error-text';
 import type { CloseReason, ClosingAsk, FeatureContext, TabOf } from '#app/shell/types';
 import { pendingResults } from '../editing/use-result-editing';
 import type { QueryTabs } from '../stores/query-tabs';
@@ -57,6 +60,18 @@ export async function queryTabClosing(
     if (!current || !(await unsavedText(ctx, current, controller))) return true;
     const choice = await tabs.deps.files.prompt.ask(title);
     if (choice === 'cancel') return false;
-    return choice === 'discard' || (await saveTab(ctx, controller, { asNew: false })) !== null;
+    if (choice === 'discard') return true;
+    // A save that fails keeps the window, saying why: the user asked for the text to be kept.
+    return saveTab(ctx, controller, { asNew: false }).then(
+      (saved) => saved !== null,
+      (error: unknown) => {
+        ctx.toasts.show({
+          kind: 'error',
+          title: ctx.i18n.t('query.save.failed'),
+          reason: errorText(toSuiteError(error), ctx.i18n),
+        });
+        return false;
+      },
+    );
   };
 }

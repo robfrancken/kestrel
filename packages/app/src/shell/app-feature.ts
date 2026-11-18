@@ -18,7 +18,7 @@ export interface AppFeatureDeps {
   openPalette(): void;
   newWindow(): void;
   /** Asks about the window's unsaved work, then closes it (window-close.ts). */
-  closeWindow(reason: CloseReason): Promise<void>;
+  closeWindow(reason: CloseReason, insist: boolean): Promise<void>;
   toggleTheme(): Promise<void>;
   /** Registered applets, in switcher order. */
   applets: readonly AppletDefinition[];
@@ -36,9 +36,14 @@ export interface AppFeatureDeps {
   panes: PaneCommandDeps;
 }
 
-/** Main's question before the window closes or the app quits (hunt 5 F11, F12): anything but a quit is the window's. */
-const closeReason = (args: unknown): CloseReason =>
-  (args as { reason?: unknown } | undefined)?.reason === 'quit' ? 'quit' : 'window';
+/**
+ * Main's question before the window closes or the app quits (hunt 5 F11, F12): anything but a quit is the window's.
+ * `insist` is a second quit while this page still owes the first an answer (close-guard.ts).
+ */
+const closeRequest = (args: unknown): { reason: CloseReason; insist: boolean } => {
+  const raw = args as { reason?: unknown; insist?: unknown } | undefined;
+  return { reason: raw?.reason === 'quit' ? 'quit' : 'window', insist: raw?.insist === true };
+};
 
 /** Whether the website is a GitHub repository, where the documentation and the issue tracker live. */
 const ON_GITHUB = /^https:\/\/github\.com\/[^/]+\/[^/]+\/?$/.test(brand.website);
@@ -136,7 +141,10 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
         palette: false,
         // ⇧⌘W, as ⌘W closes tabs (hunt 5, F3); ⌘W closes the window too when there's nothing else to close.
         keybinding: { key: 'Mod+Shift+W' },
-        run: (args) => deps.closeWindow(closeReason(args)),
+        run: (args) => {
+          const { reason, insist } = closeRequest(args);
+          return deps.closeWindow(reason, insist);
+        },
       },
       {
         id: 'app.closeTab',

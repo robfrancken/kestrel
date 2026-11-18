@@ -108,6 +108,7 @@
       "newTitle": "Add a database",
       "editTitle": "Edit connection",
       "description": "Fill in what you have, or paste a connection URL into Host.",
+      "descriptionFile": "Choose the file the database is in.",
       "engine": "Database engine",
       "engineUnavailableLabel": "{name}: {reason}.",
       "engineUnavailable": {
@@ -341,6 +342,7 @@
         "sshHop": "SSH hop {n}",
         "tunnel": "Cloud tunnel",
         "tcp": "TCP connection",
+        "file": "Open the file",
         "tls": "TLS",
         "token": "Sign-in token",
         "auth": "Authentication",
@@ -385,7 +387,8 @@
       "label": "Connection URL or database file",
       "connect": "Connect",
       "failed": "Couldn't quick connect",
-      "noDriver": "No driver can open that file."
+      "noDriver": "No driver can open that file.",
+      "notOpened": "The file didn't open."
     },
     "knownHosts": {
       "title": "Known SSH hosts",
