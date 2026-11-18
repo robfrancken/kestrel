@@ -246,10 +246,17 @@ describe('buildMenuTemplate', () => {
         },
       ],
     };
-    const edit = sub(buildMenuTemplate(editorKey, { platform: 'linux', appName: 'App', dispatch: () => undefined })[0]);
-    expect(edit[0]).toMatchObject({ id: 'query.find', accelerator: 'CmdOrCtrl+F', registerAccelerator: false });
-    expect(sub(buildMenuTemplate(model, { platform: 'linux', appName: 'App', dispatch: () => undefined })[0])[0])
-      .not.toHaveProperty('registerAccelerator');
+    const edit = sub(
+      buildMenuTemplate(editorKey, { platform: 'linux', appName: 'App', dispatch: () => undefined })[0],
+    );
+    expect(edit[0]).toMatchObject({
+      id: 'query.find',
+      accelerator: 'CmdOrCtrl+F',
+      registerAccelerator: false,
+    });
+    expect(
+      sub(buildMenuTemplate(model, { platform: 'linux', appName: 'App', dispatch: () => undefined })[0])[0],
+    ).not.toHaveProperty('registerAccelerator');
   });
 
   // Hunt 5, F4: with role 'window', macOS lists the open windows in the Window menu.
@@ -270,7 +277,9 @@ describe('buildMenuTemplate', () => {
     const withZoom: MenuModel = {
       menus: [{ id: 'app.view', label: 'View', items: [{ type: 'role', role: 'zoomIn' }] }],
     };
-    const view = sub(buildMenuTemplate(withZoom, { platform: 'linux', appName: 'App', dispatch: () => undefined })[0]);
+    const view = sub(
+      buildMenuTemplate(withZoom, { platform: 'linux', appName: 'App', dispatch: () => undefined })[0],
+    );
     expect(view).toEqual([
       { role: 'zoomIn' },
       { role: 'zoomIn', accelerator: 'CommandOrControl+=', visible: false },
@@ -307,7 +316,13 @@ describe('buildMenuTemplate', () => {
       sub(template.find((item) => item.label === 'File')).map((item) => item.id ?? item.type);
     expect(file(mac)).toEqual(['app.newWindow', 'separator', 'app.closeTab']);
     expect(sub(mac[0]).find((item) => item.id === 'settings.open')?.accelerator).toBe('CmdOrCtrl+Alt+S');
-    expect(file(build('win32'))).toEqual(['app.newWindow', 'separator', 'settings.open', 'separator', 'app.closeTab']);
+    expect(file(build('win32'))).toEqual([
+      'app.newWindow',
+      'separator',
+      'settings.open',
+      'separator',
+      'app.closeTab',
+    ]);
   });
 
   it('builds a usable menu from an empty model (before the renderer sends one)', () => {

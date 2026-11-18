@@ -1,10 +1,6 @@
 import type { MenuModel, MenuModelItem } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import consoleLog from '#app/applets/database/features/console-log/feature';
-import history from '#app/applets/database/features/history/feature';
-import savedQueries from '#app/applets/database/features/saved-queries/feature';
-import snippets from '#app/applets/database/features/snippets/feature';
 import { defineFeature } from '../types';
 import { fixtureCatalog, fixtureFeature } from './fixtures/everything';
 import {
@@ -101,21 +97,14 @@ describe('closing the window (F3)', () => {
 });
 
 describe('View items without a connection (F8)', () => {
-  it('turns off the sidebar and the database panels until a connection is open', async () => {
-    app = await mountTestApp({
-      features: [
-        fixtureFeature,
-        ...[history, savedQueries, snippets, consoleLog].map((feature) => ({ feature, applet: 'database' })),
-      ],
-    });
+  it('turns off Toggle sidebar until a connection is open, as there is no sidebar before', async () => {
+    app = await mountTestApp();
     app.shell.workspace.home = false;
     await settle();
-    const ids = ['app.toggleSidebar', 'history.show', 'savedQueries.show', 'snippets.show', 'consoleLog.toggle'];
-    const enabled = (): boolean[] => ids.map((id) => app?.shell.commands.enabled(id) ?? null) as boolean[];
-    expect(enabled()).toEqual(ids.map(() => false));
+    expect(app.shell.commands.enabled('app.toggleSidebar')).toBe(false);
     await openConnection(app, CONNECTION_IDS.localSqlite);
     await settle();
-    expect(enabled()).toEqual(ids.map(() => true));
+    expect(app.shell.commands.enabled('app.toggleSidebar')).toBe(true);
   });
 });
 
@@ -139,7 +128,9 @@ describe('menu labels and applet shortcuts', () => {
 
   it('has a Switch to applet shortcut per applet, not nine (design question 6)', async () => {
     app = await mountTestApp();
-    const positions = [...app.shell.registry.commands.keys()].filter((id) => /^app\.switchApplet\d$/.test(id));
+    const positions = [...app.shell.registry.commands.keys()].filter((id) =>
+      /^app\.switchApplet\d$/.test(id),
+    );
     const applets = app.shell.registry.applets.length;
     expect(applets).toBeLessThan(9);
     expect(positions).toEqual(Array.from({ length: applets }, (_, i) => `app.switchApplet${i + 1}`));

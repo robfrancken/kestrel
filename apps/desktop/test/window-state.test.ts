@@ -160,7 +160,12 @@ describe('fitToDisplays', () => {
 // Hunt 5, F5: New window opened exactly on top of the window it came from.
 describe('newWindowBounds', () => {
   it('centres the first window on the primary display at the default size', () => {
-    expect(newWindowBounds(null, [primary, second], primary)).toEqual({ x: 360, y: 140, width: 1200, height: 800 });
+    expect(newWindowBounds(null, [primary, second], primary)).toEqual({
+      x: 360,
+      y: 140,
+      width: 1200,
+      height: 800,
+    });
   });
 
   it('opens down and right of the window it came from, at its size', () => {
@@ -170,7 +175,12 @@ describe('newWindowBounds', () => {
 
   it('cascades on the display the window is on', () => {
     const from = { x: 2000, y: 100, width: 1200, height: 800 };
-    expect(newWindowBounds(from, [primary, second], primary)).toEqual({ x: 2022, y: 122, width: 1200, height: 800 });
+    expect(newWindowBounds(from, [primary, second], primary)).toEqual({
+      x: 2022,
+      y: 122,
+      width: 1200,
+      height: 800,
+    });
   });
 
   it('starts again at the top left of the work area when the cascade would run off it', () => {

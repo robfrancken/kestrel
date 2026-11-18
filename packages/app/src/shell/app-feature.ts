@@ -83,18 +83,21 @@ function appletCommands(deps: AppFeatureDeps): CommandDefinition<unknown>[] {
       : { title: 'shell.command.switchToAppletN', titleParams: { n: i + 1 } };
   };
   // One per applet, up to nine: the keymap lists no shortcut for an applet that isn't there (hunt 5, design question 6).
-  const byPosition = Array.from({ length: Math.min(9, deps.applets.length) }, (_, i): CommandDefinition<unknown> => ({
-    id: `app.switchApplet${i + 1}`,
-    ...positionTitle(i),
-    category: 'shell.category.app',
-    palette: false,
-    keybinding: { mac: `Mod+Alt+${i + 1}`, key: `Ctrl+Alt+${i + 1}` },
-    when: () => deps.applets[i] !== undefined && (several() || deps.isHome()),
-    run: () => {
-      const applet = deps.applets[i];
-      if (applet) deps.switchByKey(() => deps.switchApplet(applet.id));
-    },
-  }));
+  const byPosition = Array.from(
+    { length: Math.min(9, deps.applets.length) },
+    (_, i): CommandDefinition<unknown> => ({
+      id: `app.switchApplet${i + 1}`,
+      ...positionTitle(i),
+      category: 'shell.category.app',
+      palette: false,
+      keybinding: { mac: `Mod+Alt+${i + 1}`, key: `Ctrl+Alt+${i + 1}` },
+      when: () => deps.applets[i] !== undefined && (several() || deps.isHome()),
+      run: () => {
+        const applet = deps.applets[i];
+        if (applet) deps.switchByKey(() => deps.switchApplet(applet.id));
+      },
+    }),
+  );
   const goTo = deps.applets.map((applet): CommandDefinition<unknown> => ({
     id: `app.goToApplet.${applet.id}`,
     title: applet.title,

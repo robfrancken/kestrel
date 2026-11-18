@@ -175,7 +175,8 @@ export function newWindowBounds(from: Rect | null, displays: DisplayLike[], prim
   const area = (displays.find((display) => overlap(from, display.workArea) > 0) ?? primary).workArea;
   const cascaded = { ...from, x: from.x + CASCADE, y: from.y + CASCADE };
   const fits =
-    cascaded.x + cascaded.width <= area.x + area.width && cascaded.y + cascaded.height <= area.y + area.height;
+    cascaded.x + cascaded.width <= area.x + area.width &&
+    cascaded.y + cascaded.height <= area.y + area.height;
   const atCorner = from.x === area.x && from.y === area.y;
   return fitToDisplays(fits || atCorner ? cascaded : { ...from, x: area.x, y: area.y }, displays, primary);
 }

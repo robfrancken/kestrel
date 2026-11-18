@@ -82,8 +82,14 @@ describe('the native menu model', () => {
 
   it('ends View with Actual Size, Zoom In, Zoom Out and full screen on every platform (hunt 5, F6)', () => {
     for (const platform of ['darwin', 'win32', 'linux'] as const) {
-      const view = buildMenuModel({ registry, commands, keymap, context: context.view, platform, t: (k) => k })
-        .menus.find((m) => m.id === 'app.view')?.items;
+      const view = buildMenuModel({
+        registry,
+        commands,
+        keymap,
+        context: context.view,
+        platform,
+        t: (k) => k,
+      }).menus.find((m) => m.id === 'app.view')?.items;
       expect(view?.slice(-6), platform).toEqual([
         { type: 'separator' },
         { type: 'role', role: 'resetZoom' },
@@ -194,9 +200,9 @@ describe('the native menu model', () => {
       accelerator: 'CmdOrCtrl+F',
       registerAccelerator: false,
     });
-    expect(items.find((i) => i.type === 'command' && i.commandId === 'app.commandPalette')).not.toHaveProperty(
-      'registerAccelerator',
-    );
+    expect(
+      items.find((i) => i.type === 'command' && i.commandId === 'app.commandPalette'),
+    ).not.toHaveProperty('registerAccelerator');
   });
 
   it('sends at most every 100 ms, and only when the model changed', () => {
