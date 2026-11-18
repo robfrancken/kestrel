@@ -4,12 +4,11 @@
 // UI hunt 4 (#4): its words truncate inside the fill, each run of them in a span with min-w-0 and truncate (an icon or
 // an element the consumer passes stays as it is), and a cut label shows its full text as the chip's title, unless the
 // consumer gave one. A label that fits looks the same.
-import { Fragment, h, shallowRef, Text, useAttrs, useSlots, type VNode } from 'vue';
+import { Fragment, h, shallowRef, Text, useAttrs, type FunctionalComponent, type VNode } from 'vue';
 
 import { TEXT_SMALL } from '#ui-kit/lib/variants';
 
 const { mono = false } = defineProps<{ mono?: boolean }>();
-const slots = useSlots();
 const attrs = useAttrs();
 
 const wrap = (nodes: VNode[]): VNode[] =>
@@ -20,7 +19,13 @@ const wrap = (nodes: VNode[]): VNode[] =>
       return h(Fragment, { key: node.key ?? undefined }, wrap(node.children as VNode[]));
     return node;
   });
-const Words = () => wrap(slots.default?.() ?? []);
+/**
+ * The slot is called in the chip's own render and handed over as `nodes`, a new array each time, so the words follow
+ * every new render of the chip. Called inside a prop-less component, they kept their first render (the dev run of
+ * 2026-11-18: Home's review row kept "4 pull requests…" once none waited).
+ */
+const Words: FunctionalComponent<{ nodes: VNode[] }> = (props) => wrap(props.nodes);
+Words.props = ['nodes'];
 
 /** The full text, while a run of words is cut; read on hover, as the chip's width can change at any time. */
 const cutTitle = shallowRef<string | undefined>();
@@ -41,6 +46,6 @@ function measure(event: PointerEvent): void {
     :class="[TEXT_SMALL, mono && 'font-mono']"
     :title="cutTitle"
     @pointerenter="measure"
-    ><Words
+    ><Words :nodes="$slots.default?.() ?? []"
   /></span>
 </template>

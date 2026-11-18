@@ -1,6 +1,6 @@
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
-import { h } from 'vue';
+import { computed, defineComponent, h, nextTick, ref } from 'vue';
 
 import { CommonChip } from '.';
 
@@ -25,6 +25,29 @@ describe('CommonChip', () => {
 
 // UI hunt 4 (#4): a long label ran past the chip's fill with no ellipsis and no way to read it. The chip's words now
 // truncate inside the fill, and a cut label shows its full text as the chip's title; a label that fits is unchanged.
+// The dev run of 2026-11-18 (#935): the words, wrapped in their own component, kept their first render. A chip whose
+// parent renders new words from plain data, as Home's rows do from a computed, showed the old ones for good.
+describe('CommonChip as its words change', () => {
+  it('shows the new words when its parent renders new ones', async () => {
+    const count = ref(4);
+    const Parent = defineComponent({
+      setup() {
+        const rows = computed(() => [{ id: 'review', text: `${count.value} waiting` }]);
+        return () =>
+          h(
+            'div',
+            rows.value.map((row) => h(CommonChip, { key: row.id }, () => row.text)),
+          );
+      },
+    });
+    const parent = mount(Parent);
+    expect(parent.text()).toBe('4 waiting');
+    count.value = 0;
+    await nextTick();
+    expect(parent.text()).toBe('0 waiting');
+  });
+});
+
 describe('CommonChip with a long label', () => {
   const NAME = 'Customer analytics warehouse (read replica, eu-west-1, nightly refresh)';
 

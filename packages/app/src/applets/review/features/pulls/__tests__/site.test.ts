@@ -268,7 +268,7 @@ describe('Run locally', () => {
     await startSession(128);
     expect(byTestId('review.target.runLocally')).toBeNull();
     expect(byTestId('review.target.openProject')?.getAttribute('title')).toContain(
-      "Open acme/shop's folder as a Project",
+      'Open acme/shop’s folder as a Project',
     );
     const execute = vi.spyOn(app.shell.featureContext.commands, 'execute').mockResolvedValue(undefined);
     await click('review.target.openProject');
