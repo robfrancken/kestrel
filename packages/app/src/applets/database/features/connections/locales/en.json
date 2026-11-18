@@ -337,6 +337,7 @@
     "test": {
       "ok": "Connected · {version}",
       "failed": "The connection failed.",
+      "newFile": "The file doesn't exist yet. Save creates it.",
       "steps": {
         "preConnect": "Pre-connect command",
         "sshHop": "SSH hop {n}",
@@ -388,7 +389,8 @@
       "connect": "Connect",
       "failed": "Couldn't quick connect",
       "noDriver": "No driver can open that file.",
-      "notOpened": "The file didn't open."
+      "notOpened": "The file didn't open.",
+      "browse": "Browse…"
     },
     "knownHosts": {
       "title": "Known SSH hosts",

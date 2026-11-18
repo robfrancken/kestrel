@@ -18,8 +18,9 @@ import { uniqueName } from '../importers/common';
 import { readSourceFile } from '../importers/source-file';
 import { withEnvPassword } from '../importers/site-env';
 import { removeTargetLinks } from '../projects/service';
+import { createsFile, engineUsesFile } from '../runtime/connection-files';
 import { endpointChanged } from '../runtime/endpoint';
-import { forgetEndpoint } from '../runtime/internals';
+import { forgetEndpoint, runtimeInternals } from '../runtime/internals';
 import { validateRunnable } from '../runtime/runnable';
 import { defineHandlers, type HandlerContext } from '../server/handlers';
 import type { CoreServices } from '../services';
@@ -297,8 +298,13 @@ export default defineHandlers({
     groups: store.groups.list(),
   }),
   'connections.get': ({ id }, { services }) => connection(services.store, id),
-  'connections.save': async ({ draft, passwordFrom }, { services }) =>
-    saveDraft(services, await withEnvPassword(services, draft, passwordFrom)),
+  'connections.save': async ({ draft, passwordFrom }, { services, origin, signal }) => {
+    const full = await withEnvPassword(services, draft, passwordFrom);
+    // Hunt 5, design call 9: the file New… named is made here, never by Test; one that can't be made saves nothing.
+    if (createsFile(full.options) && engineUsesFile(services.drivers, full.engine))
+      await runtimeInternals(services).connections.createFile(full, origin, signal);
+    return saveDraft(services, full);
+  },
   'connections.delete': ({ id }, ctx) => deleteConnection(ctx, id),
   'connections.duplicate': ({ id }, { services }) => duplicate(services.store, id),
   'connections.move': ({ items }, { services }) => services.store.connections.move(items),

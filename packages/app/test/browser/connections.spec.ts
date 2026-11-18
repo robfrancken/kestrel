@@ -212,6 +212,32 @@ test('a reopen after a reload waits for the dialog the user opened', async ({ pa
 
 // Database 1.x §7.1 (CONN-11, CONN-12), keyboard only: the Startup section's checks and summary, the argument list
 // and Paste a command line, Test connection's two steps, then the pre-connect state and Cancel. The mock's command
+// Hunt 5, design call 8: a new SQLite connection takes its file's name, and a long path shows its end, the file name,
+// once the field is left, with the whole path as the field's title.
+test("a SQLite file's long path shows its end, and the new connection takes the file's name", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openApp(page, app);
+  await press(page, 'connections.welcome.new');
+  await expect(page.getByTestId('connections.form.body')).toBeVisible();
+  await press(page, 'connections.form.engine.sqlite');
+  const long = `/Users/dev/${'a-long-folder-name/'.repeat(10)}shop.db`;
+  await typeInto(page, 'connections.form.field.file', long);
+  await expect(page.getByTestId('connections.form.name')).toHaveValue('shop');
+  await page.keyboard.press('Tab');
+  const field = page.getByTestId('connections.form.field.file');
+  await expect(field).toHaveAttribute('title', long);
+  const hidden = (which: 'start' | 'end') =>
+    field.evaluate(
+      (el: HTMLInputElement, side) =>
+        side === 'start' ? el.scrollLeft : el.scrollWidth - el.clientWidth - el.scrollLeft,
+      which,
+    );
+  await expect.poll(() => hidden('end')).toBeLessThanOrEqual(1);
+  expect(await hidden('start')).toBeGreaterThan(0);
+});
+
 // `wait` runs until its timeout; any other name succeeds and resolves to /usr/local/bin.
 test('sets startup SQL and a pre-connect command, tests them, and cancels a running command', async ({
   page,

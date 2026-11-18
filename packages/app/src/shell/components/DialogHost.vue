@@ -9,6 +9,7 @@ import {
   CommonAlertDialogFooter,
   CommonAlertDialogHeader,
   CommonAlertDialogTitle,
+  CommonButton,
   CommonIconTile,
   CommonInput,
   CommonLabel,
@@ -29,7 +30,8 @@ import { useShellInternal } from '../use-shell';
 // confirm (board PatDialogs, Production, as the database's own ConfirmDialog draws it) has a shield tile, red on
 // production or for a destructive statement, the environment, the statement count and "Destructive" as badges, and
 // the name typed into CommonTypeToConfirm; Run stays pale until it matches. A prompt opens with its text field focused and
-// its text selected, so typing starts at once (hunt 5, F7: the alert dialog focused Cancel).
+// its text selected, so typing starts at once (hunt 5, F7: the alert dialog focused Cancel). A prompt with a `pick` has
+// a button beside its field (Quick connect's Browse…, hunt 5 design call 14).
 const shell = useShellInternal();
 const { t } = useI18n();
 const current = computed<DialogRequest | null>(() => shell.dialogs.queue.value[0] ?? null);
@@ -66,6 +68,16 @@ function focusPrompt(event: Event): void {
     input.focus();
     input.select();
   }, 0);
+}
+
+/** The prompt's `pick`: a value answers the prompt with it; none (cancelled) leaves it open. */
+async function pick(): Promise<void> {
+  const request = current.value;
+  if (request?.kind !== 'prompt' || !request.pick) return;
+  const value = await request.pick.run();
+  if (value === null || current.value !== request) return;
+  text.value = value;
+  answer(true);
 }
 
 function answer(ok: boolean): void {
@@ -147,13 +159,24 @@ function dismissed(): void {
       </CommonAlertDialogHeader>
       <div v-if="current.kind === 'prompt'" class="grid gap-1.5">
         <CommonLabel :for="PROMPT_INPUT">{{ current.label }}</CommonLabel>
-        <CommonInput
-          :id="PROMPT_INPUT"
-          v-model="text"
-          :type="current.secret ? 'password' : 'text'"
-          data-testid="shell.dialog.input"
-          @keydown.enter="answer(true)"
-        />
+        <div class="flex gap-1.5">
+          <CommonInput
+            :id="PROMPT_INPUT"
+            v-model="text"
+            class="flex-1"
+            :type="current.secret ? 'password' : 'text'"
+            data-testid="shell.dialog.input"
+            @keydown.enter="answer(true)"
+          />
+          <CommonButton
+            v-if="current.pick"
+            type="button"
+            variant="outline"
+            data-testid="shell.dialog.pick"
+            @click="pick"
+            >{{ current.pick.label }}</CommonButton
+          >
+        </div>
       </div>
       <CommonAlertDialogFooter>
         <CommonAlertDialogCancel

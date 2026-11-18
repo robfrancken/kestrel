@@ -30,7 +30,7 @@ import { importUrl } from '../composables/url-paste';
 import { fieldKeyOf, validateDraft } from '../composables/validation';
 import { fillFromEnv } from '../composables/env-fill';
 import { linkConnection, linkToWindowProject } from '../composables/project-link';
-import { sendable, useConnectionDraftStore } from '../stores/draft';
+import { fillsMore, sendable, useConnectionDraftStore } from '../stores/draft';
 import { useConnectionsUiStore } from '../stores/ui';
 import CloudTunnelSection from '../cloud/CloudTunnelSection.vue';
 import { useCloudForm } from '../cloud/form';
@@ -106,6 +106,7 @@ watch(
     }
     try {
       await store.start(ctx.core, request);
+      if (request.fromUrl) showFilled();
       cloud.start();
       // Quick connect hands over a password; it goes to the bag, never a store.
       for (const [key, value] of Object.entries(ui.takeSecrets() ?? {}) as [SecretKey, string][])
@@ -146,8 +147,9 @@ const back = computed(() => {
 });
 const usesTls = computed(() => store.driver?.defaultPort !== null && store.driver !== null);
 /**
- * A database in a file (SQLite, DuckDB): no host, URL, password or network steps, so the form and its test say only
- * what applies to a file (hunt 5, F14).
+ * A database in a file (SQLite, DuckDB): no host, password or network steps, so the form and its test say only what
+ * applies to a file (hunt 5, F14). "Fill in from a URL" stays: a URL is also how the form moves to another engine
+ * (CONN-3).
  */
 const fileBased = computed(() => store.driver?.fields.some((field) => field.key === 'file') ?? false);
 
@@ -182,10 +184,16 @@ function edit(event: Event): void {
   if (key !== null) cloudStore.forget(key);
 }
 
+/** A URL's port or TLS mode lands under "More", which opens so the user sees what was filled (stores/draft.ts). */
+function showFilled(): void {
+  if (store.draft && store.driver && fillsMore(store.draft, store.driver)) moreOpen.value = true;
+}
+
 async function applyUrl(url: string): Promise<void> {
   urlError.value = null;
   try {
     warnings.value = await importUrl(core, store, bag, url);
+    showFilled();
     urlOpen.value = false;
     urlText.value = '';
   } catch (error) {
@@ -333,7 +341,6 @@ async function save(restore = true): Promise<string | null> {
         <p class="text-text-2 m-0" data-testid="connections.form.description">
           {{ t(fileBased ? 'connections.form.descriptionFile' : 'connections.form.description') }}
           <CommonButton
-            v-if="!fileBased"
             type="button"
             variant="link"
             class="h-auto p-0 align-baseline"
@@ -354,7 +361,7 @@ async function save(restore = true): Promise<string | null> {
       @input="edit"
       @focusout="touch"
     >
-      <div v-if="urlOpen && !fileBased" class="grid gap-1">
+      <div v-if="urlOpen" class="grid gap-1">
         <div class="flex gap-1.5">
           <CommonInput
             v-model="urlText"
