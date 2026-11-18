@@ -249,6 +249,8 @@ describe('a row', () => {
     expect(row?.querySelector('[data-testid="connections.tree.target"]')?.textContent).toBe(
       'shop_ro@db-eu-private.internal:5432 via bastion-eu',
     );
+    // A long name truncates, so hovering it shows the name, not the address (the hunt of 2026-11-18, finding 1).
+    expect(byTestId(`connections.tree.name.${prodEu}`)?.getAttribute('title')).toBe('prod-eu');
   });
 
   it('says when it was last opened', async () => {
