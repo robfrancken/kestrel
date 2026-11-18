@@ -45,7 +45,7 @@ const mainName = computed(() =>
           : 'text-text-2 hover:bg-accent-soft hover:text-text'
       "
       :aria-current="active ? 'true' : undefined"
-      :title="mainName ? t('sites.sidebar.branch', { name: mainName }) : undefined"
+      :title="site.branch && mainName ? t('sites.sidebar.branch', { branch: site.branch.name, name: mainName }) : site.name"
       :data-testid="`sites.sidebar.site.${site.id}`"
       @click="ui.select(site.id)"
     >
