@@ -6,7 +6,8 @@ import { DATABASE_APPLET, useWorkspaceStore } from '#app/shell/stores/workspace'
 import type { FeatureContext } from '#app/shell/types';
 
 // The window title names the connection and says " — production" or " (read-only)" (WP 2.6 item 3, SAFE-4). It
-// follows the active applet and connection and the `safety.level` context key.
+// follows the applet on screen and the active connection and the `safety.level` context key: Home or a page names
+// only the product, whatever applet is behind it (hunt 5, F2).
 
 /** The shell hands features its full platform; `setTitle` isn't part of the frozen PlatformService (02 §9.3). */
 const canSetTitle = (platform: FeatureContext['platform']): platform is ShellPlatform =>
@@ -15,7 +16,7 @@ const canSetTitle = (platform: FeatureContext['platform']): platform is ShellPla
 export function windowTitle(ctx: FeatureContext): string {
   const t = (key: string, params?: Record<string, unknown>): string => ctx.i18n.t(key, params);
   const workspace = useWorkspaceStore();
-  if (workspace.activeApplet !== DATABASE_APPLET) return t('safety.title.suite');
+  if (workspace.appletOnScreen !== DATABASE_APPLET) return t('safety.title.suite');
   const product = t('safety.title.product');
   const config = useConnectionsStore().active;
   if (!config) return product;
