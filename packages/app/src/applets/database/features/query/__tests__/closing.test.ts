@@ -1,5 +1,5 @@
 import { MOCK_SQL_FILE_PATHS } from '@suite/mock-core/testing';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { CloseReason, ClosingAsk } from '#app/shell/types';
 import { byTestId, type TestApp } from '#app/shell/__tests__/harness';
@@ -77,6 +77,24 @@ describe('closing the window', () => {
     expect(await saved).toBe(true);
     const { queries } = await app.shell.core.client.savedQueries.list();
     expect(queries.find((q) => q.name === 'Answer')?.sql).toBe('SELECT 42');
+  });
+
+  it('keeps the window when Save fails, saying so: the user asked for the text to be kept', async () => {
+    app = await mountQuery();
+    const tab = await newTab(app);
+    tab.setText('SELECT 43');
+    const saved = (await closing(app, tab.id, 'window'))!();
+    await answer('save');
+    const name = (await waitFor('shell.dialog.input')) as HTMLInputElement;
+    name.value = 'Lost';
+    name.dispatchEvent(new Event('input'));
+    // The core can't store it.
+    vi.spyOn(app.mock.state.savedQueries, 'set').mockImplementationOnce(() => {
+      throw new Error('disk full');
+    });
+    (await waitFor('shell.dialog.confirm')).click();
+    expect(await saved).toBe(false);
+    expect(document.querySelector('[data-sonner-toast]')?.textContent).toContain('Couldn’t save the query');
   });
 
   it('asks about a saved query only once its text differs from what was saved', async () => {

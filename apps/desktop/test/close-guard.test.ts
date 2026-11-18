@@ -7,12 +7,14 @@ import { createCloseGuard, type CloseReason } from '../src/main/close-guard';
 
 function setup(windows: string[] = ['a', 'b']) {
   const open = [...windows];
-  const asked: [string, CloseReason][] = [];
+  /** Each question main asked: the window, the reason, and 'insist' when the page should go ahead if still asking. */
+  const asked: string[][] = [];
   const closed: string[] = [];
   let quits = 0;
   const guard = createCloseGuard({
     ids: () => [...open],
-    ask: (id, reason) => asked.push([id, reason]),
+    ask: (id: string, reason: CloseReason, insist: boolean) =>
+      asked.push(insist ? [id, reason, 'insist'] : [id, reason]),
     close: (id) => closed.push(id),
     quit: () => quits++,
   });
@@ -114,13 +116,36 @@ describe('quitting', () => {
     expect(asked).toEqual([]);
   });
 
-  it('stops at a window that keeps its work: the quit waits, and the next one starts over', () => {
+  it('waits at a window that hasn’t answered: a cancel never answers', () => {
     const { guard, asked, quits } = setup();
     guard.mayQuit();
     guard.answered('a');
-    // b's page was cancelled: it never answers.
+    expect(asked.at(-1)).toEqual(['b', 'quit']);
+    expect(quits()).toBe(0);
+  });
+
+  it('goes through on a second quit: the window that hasn’t answered is asked to go ahead, the others aren’t asked again', () => {
+    const { guard, asked, quits } = setup();
+    guard.mayQuit();
+    guard.answered('a');
     expect(guard.mayQuit()).toBe(false);
-    expect(asked.at(-1)).toEqual(['a', 'quit']);
+    expect(asked).toEqual([
+      ['a', 'quit'],
+      ['b', 'quit'],
+      ['b', 'quit', 'insist'],
+    ]);
+    guard.answered('b');
+    expect(quits()).toBe(1);
+  });
+
+  it('drops a waiting quit when its window is closed by hand, so closing it doesn’t quit the app', () => {
+    const { guard, quits, gone } = setup();
+    guard.mayQuit();
+    guard.answered('a');
+    // b's quit question was cancelled; later the user closes b itself.
+    expect(guard.mayClose('b', 'window')).toBe(false);
+    guard.answered('b');
+    gone('b');
     expect(quits()).toBe(0);
   });
 

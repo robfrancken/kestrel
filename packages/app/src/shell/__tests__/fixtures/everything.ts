@@ -45,11 +45,22 @@ export const fixtureFeature = defineFeature({
         if (payload.explode) throw new Error('canClose failed');
         return !payload.locked;
       },
-      // `unsaved` lists the reasons the note asks about; `keep` answers Cancel.
+      // `unsaved` lists the reasons the note asks about; `keep` answers Cancel. `fails` makes the check or the question
+      // throw; `hangs` asks a question that is never answered.
       closing: (tab, reason) => {
-        const payload = tab.payload as { unsaved?: string[]; keep?: boolean };
+        const payload = tab.payload as {
+          text: string;
+          unsaved?: string[];
+          keep?: boolean;
+          fails?: 'check' | 'question';
+          hangs?: boolean;
+        };
+        // The message quotes the tab's text, as an error from a real check might.
+        if (payload.fails === 'check') throw new Error(`closing failed on ${payload.text}`);
         if (!payload.unsaved?.includes(reason)) return null;
         return () => {
+          if (payload.fails === 'question')
+            return Promise.reject(new Error(`question failed on ${payload.text}`));
           const workspace = useWorkspaceStore();
           closingAsks.push({
             tabId: tab.id,
@@ -58,6 +69,7 @@ export const fixtureFeature = defineFeature({
             connection: workspace.activeConnectionId,
             covered: workspace.covered,
           });
+          if (payload.hangs) return new Promise<boolean>(() => undefined);
           return Promise.resolve(!payload.keep);
         };
       },

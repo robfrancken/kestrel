@@ -346,11 +346,11 @@ function main(): void {
   // thrown away behind its back. The question goes to the front.
   const closeGuard = createCloseGuard({
     ids: () => windows.ids(),
-    ask(windowId, reason) {
+    ask(windowId, reason, insist) {
       const window = windows.byId(windowId);
       if (!window) return;
       raiseWindow(window, windowMode);
-      window.webContents.send(IPC.menuCommand, CLOSE_WINDOW_COMMAND, { reason });
+      window.webContents.send(IPC.menuCommand, CLOSE_WINDOW_COMMAND, { reason, insist });
     },
     close: (windowId) => windows.byId(windowId)?.close(),
     quit: () => app.quit(),

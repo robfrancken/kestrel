@@ -166,7 +166,8 @@
       "name": "Name",
       "copyName": "{name} (copy)",
       "saved": "Saved “{name}”",
-      "notFound": "That saved query no longer exists."
+      "notFound": "That saved query no longer exists.",
+      "failed": "Couldn’t save the query"
     },
     "history": {
       "notFound": "That history entry no longer exists."
