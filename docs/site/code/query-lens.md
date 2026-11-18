@@ -12,7 +12,7 @@ Each query can carry badges:
 
 | Badge               | What it means                                                                                                                                                      |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **slow**            | It took at least **Slow query threshold (ms)**, 100 ms by default. Change it in **Settings → {applet.code}**; open runs are badged again without running them.     |
+| **slow**            | It took at least **Slow from**, 100 ms by default. Change it in **Settings → {applet.code}**; open runs are badged again without running them.                     |
 | **duplicate ×3**    | A query of the same shape already ran in this run, and the shape ran 3 times in all. **same values** means it also had the same values: the very same query again. |
 | **N+1**             | It belongs to an N+1 group (below).                                                                                                                                |
 | **update · 3 rows** | A write: what it did, and how many rows it changed, when the database said.                                                                                        |

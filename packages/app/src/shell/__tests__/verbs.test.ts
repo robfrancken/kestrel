@@ -1,9 +1,11 @@
 import { CONNECTION_IDS, PROJECT_IDS } from '@suite/mock-core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { Rocket } from '@lucide/vue';
+
 import databaseApplet from '#app/applets/database/applet';
 import { rankVerbs } from '#app/services/commands';
-import { defineFeature, type CommandDefinition } from '../types';
+import { defineApplet, defineFeature, type CommandDefinition } from '../types';
 import { byTestId, mountTestApp, settle, waitFor, type TestApp } from './harness';
 
 // Suite principles §5.4 and F4 task 9: with a Project active, the palette offers verbs scoped to its environment, ranked
@@ -55,6 +57,7 @@ const catalog = {
     open: 'open',
     deploy: 'deploy',
     tinker: 'tinker here',
+    ship: 'ship',
     name: 'name',
   },
 };
@@ -97,6 +100,40 @@ describe('rankVerbs', () => {
     ]);
     // A verb without an argument never takes one.
     expect(rankVerbs(defs, 'connect users', t)).toEqual([]);
+  });
+});
+
+// The guide check of 2026-11-19: ⇧⌘D is row detail's in the database applet and Deploy's in the deploy applet. A
+// command runs from the keys only in its own applet, so a verb shows its shortcut only where the keys run it.
+const deployApplet = defineApplet({ id: 'deploy', title: 'verbs.title', icon: Rocket, order: 5 });
+const deployVerbs = defineFeature({
+  id: 'deploy-verbs',
+  commands: [
+    command('deploy.shipHere', {
+      handoff: { kinds: 'environment' },
+      verb: { phrase: 'verbs.ship' },
+      keybinding: { key: 'Mod+Shift+D' },
+    }),
+  ],
+});
+
+describe("a verb's shortcut in the palette", () => {
+  it('shows only in the applet where the keys run it', async () => {
+    app = await mountTestApp({
+      applets: [databaseApplet, deployApplet],
+      features: [verbs, { feature: deployVerbs, applet: 'deploy' }],
+      catalogs: [catalog],
+      scenario: 'projects',
+      settings: { 'labs.projects': true },
+    });
+    app.shell.workspace.setActiveProject({ projectId: PROJECT_IDS.shop, environmentKey: 'staging' });
+    await app.shell.commands.execute('app.switchApplet', { appletId: 'database' });
+    await openPalette(app, 'ship');
+    expect((await waitFor('shell.palette.verb.deploy.shipHere')).querySelector('kbd')).toBeNull();
+    app.shell.palette.value = false;
+    await app.shell.commands.execute('app.switchApplet', { appletId: 'deploy' });
+    await openPalette(app, 'ship');
+    expect((await waitFor('shell.palette.verb.deploy.shipHere')).querySelector('kbd')).not.toBeNull();
   });
 });
 

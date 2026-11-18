@@ -16,7 +16,7 @@ While a run is going, the result card shows **Running** and the time so far, and
 
 ### The time limit
 
-A run that takes longer than the time limit is stopped, and ends as **Timed out**. The limit is 30 seconds; change it with **Run time limit (seconds)** in **Settings → {applet.code}** (up to 3,600 seconds). See [Settings](../guide/settings.md).
+A run that takes longer than the time limit is stopped, and ends as **Timed out**. The limit is 30 seconds; change it with **Time limit** in **Settings → {applet.code}** (up to 3,600 seconds). See [Settings](../guide/settings.md).
 
 ## The status line
 
@@ -150,10 +150,10 @@ The Markdown document has the scratchpad's name and the run's time as its title,
 
 Two settings in **Settings → {applet.code}** decide what's stored (see [Settings](../guide/settings.md#code)):
 
-| Setting                                               | What it does                                                                                                                                                                                                                                                                                      |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Runs kept per scratchpad** (`code.history.maxRuns`) | Each scratchpad keeps its newest runs: 50 by default, up to 500, and 0 keeps none. A lower number removes the older runs at the scratchpad's next run.                                                                                                                                            |
-| **Keep run values** (`code.history.keepOutput`)       | **Outside protected environments** (the default), **Always** or **Never**. A run stored without its values keeps its code, when and where it ran, its queries' SQL, times and places, and its writes, but not its result, dumps, output, query values or exception message, which can quote them. |
+| Setting                                           | What it does                                                                                                                                                                                                                                                                                      |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Keep the last** (`code.history.maxRuns`)        | Each scratchpad keeps its newest runs: 50 by default, up to 500, and 0 keeps none. A lower number removes the older runs at the scratchpad's next run.                                                                                                                                            |
+| **Keep their output** (`code.history.keepOutput`) | **Outside protected environments** (the default), **Always** or **Never**. A run stored without its values keeps its code, when and where it ran, its queries' SQL, times and places, and its writes, but not its result, dumps, output, query values or exception message, which can quote them. |
 
 - **Changing Keep run values applies to runs from then on.** Runs already stored keep what they kept: a stricter setting doesn't remove values from them. To remove those, delete the runs or clear the history.
 - **Secrets are blanked**, as far as {applet.code} can tell, in stored runs, copies and saved Markdown: values under keys such as `password`, `secret`, `token`, `api_key` or `cookie`, model attributes that Laravel hides (`$hidden`), private keys, and query values for columns with such names show as **redacted**. The run on screen as it happens shows everything.

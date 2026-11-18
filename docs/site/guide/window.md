@@ -43,7 +43,7 @@ In {applet.database}, what you open opens in a tab: a table, a query, a SQL file
 | Close other tabs, or those to the right | Right-click a tab: **Close other tabs**, **Close tabs to the right**                 |
 | Keep a tab at the front                 | Right-click it and choose **Pin tab**; **Unpin tab** undoes it                       |
 
-A tab with unsaved changes shows a dot in place of its **×** until you point at it, and a pinned tab has no **×**. When there are more tabs than fit, **More tabs** at the end of the strip lists them all, and lets you split or close the pane. With **Restore tabs on startup** on (**Settings → General**), your tabs are still there the next time you start {brand}.
+A tab with unsaved changes shows a dot in place of its **×** until you point at it, and a pinned tab has no **×**. When there are more tabs than fit, **More tabs** at the end of the strip lists them all, and lets you split or close the pane. With **Reopen my tabs** on (**Settings → General**, under **When {brand} opens**), your tabs are still there the next time you start {brand}.
 
 ## Split panes
 
@@ -90,7 +90,7 @@ When a long job such as a backup or a restore finishes, {brand} lists it under *
 
 <DocsScreenshot name="notifications" alt="The bottom of the sidebar: Search, Notifications with the number unread, and Settings, with the notifications list open beside it" caption="The notifications list" light-only />
 
-While the window has the focus, a new notification also shows for a moment in the corner, as one line: its title, with a button such as **Open** when it points at something. Its details are in the **Notifications** list. While no {brand} window is focused, your operating system shows it instead; turn that off with **System notifications** in **Settings → General**. Notifications never contain passwords.
+While the window has the focus, a new notification also shows for a moment in the corner, as one line: its title, with a button such as **Open** when it points at something. Its details are in the **Notifications** list. While no {brand} window is focused, your operating system shows it instead; turn that off with **When a long job finishes** in **Settings → General**, under **Notifications**. Notifications never contain passwords.
 
 ## More than one window
 

@@ -32,7 +32,7 @@ Nothing runs until you press **Run** _branch_, which asks as the [safety ladder]
 The steps, in order:
 
 1. **Fetch the branch**, when it isn't local, or for a pull request.
-2. **Create the worktree**, in the **Folder for branch checkouts** from [Settings](../guide/settings.md#sites): a `<project>.worktrees` folder next to the Project's folder, out of the box.
+2. **Create the worktree**, in the **Branch copies go in** from [Settings](../guide/settings.md#sites): a `<project>.worktrees` folder next to the Project's folder, out of the box.
 3. **Write the branch's .env:** a copy of the main folder's `.env` (else its `.env.example`), line by line, keeping comments and order. `APP_URL` becomes the branch's address and `DB_DATABASE` its database, `SESSION_DOMAIN` goes, then the recipe's `.env` values apply.
 4. **Install Composer packages** and **Install JavaScript packages:** when the lockfile is the main folder's and the disk can clone files (APFS, Btrfs and XFS), `vendor/` and `node_modules/` are cloned in moments. Otherwise they install with the lockfile's own command, such as `composer install` or `npm ci`.
 5. **Create the database:**

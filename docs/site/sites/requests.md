@@ -56,7 +56,7 @@ Personal data such as names and email addresses is kept, as a screenshot would k
 ## How long requests are kept
 
 - **A day**, then they go (**Settings → Recorded requests → Keep requests for**, 1 to 168 hours).
-- **256 MB a site** (**Space for each site’s requests**), 1 GiB in all: past it, the oldest requests go first. A body keeps its first 64 KiB (**Body kept of each request and response**).
+- **256 MB a site** (**Space per site**), 1 GiB in all: past it, the oldest requests go first. A body keeps its first 64 KiB (**Body kept of each request and response**).
 - **Delete all requests…** deletes every request recorded for the site, not only the ones shown, after asking. This can't be undone. Removing a site deletes them too.
 - Requests are kept unencrypted, in a folder only you can read, as {applet.sites}' logs are.
 

@@ -2,7 +2,7 @@
 
 A site runs as one or more processes on your computer, each a development server or worker the project already has (see [Processes](./adding.md#processes)). {applet.sites} starts them, gives them ports, keeps their logs, and restarts them when they crash.
 
-The sidebar lists your sites, with a dot for each one's state: green for running, red for crashed, grey for stopped, amber in between. Click a site to show its page: where it runs, in words (**Running at http://shop.localhost:8180**), at most one notice when something needs you, **What's running** (its processes) and **What it uses** (its database and services). The line at the bottom names its PHP and Node.js, its checks, and **Logs, requests and details**, which opens its tabs: **Logs**, **Requests** (see [The request inspector](./requests.md)), **Settings**, **Recipe** (see [The recipe](./recipe.md)) and **Services** (see [Services](./services.md)). **← shop**, above them, goes back to the page. <kbd>⌘B</kbd> / <kbd>Ctrl+B</kbd> hides and shows the sidebar.
+The sidebar lists your sites, with a dot for each one's state: green for running, red for crashed, grey for stopped, amber in between. Click a site to show its page. Its header shows its name, its state, such as **Running**, and its address, with its PHP and Node.js, its kind and its environment. Its tabs are right under the header: **Overview**, with at most one notice when something needs you, **What's running** (its processes) and **What it uses** (its database and services); **Logs**; **Requests** (see [The request inspector](./requests.md)); **Services** (see [Services](./services.md)); **Recipe** (see [The recipe](./recipe.md)); and **Settings**. A branch site has **Snapshots** too. The line at the foot of the Overview gives its direct address and how many of its checks pass. <kbd>⌘B</kbd> / <kbd>Ctrl+B</kbd> hides and shows the sidebar.
 
 <DocsScreenshot name="sites-running" alt="The page of shop: Running at http://shop.localhost:8180, with Stop and Open in browser, a notice about its APP_URL, what's running and what it uses" caption="A site’s page" light-only />
 
@@ -101,7 +101,7 @@ When a process stops without being asked to, {applet.sites} starts it again afte
 
 If it exits five times within two minutes, {brand} stops restarting it: it's **Crashed**, with **Keeps crashing: restarts stopped after 5 exits in 2 minutes.** and its last lines shown under it, and a notification says which process keeps crashing. For a site in a Project environment, clicking it opens the site, where the **Logs** tab has the last lines. Fix the cause, then **Restart** it.
 
-Turn **Restart a process that crashes** off in [Settings](../guide/settings.md#sites) to leave a crashed process stopped.
+Turn **Restart after a crash** off in [Settings](../guide/settings.md#sites) to leave a crashed process stopped.
 
 ## Home and the command palette
 

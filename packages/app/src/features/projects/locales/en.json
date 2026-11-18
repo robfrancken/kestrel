@@ -289,7 +289,9 @@
         "branchRun": "Branch run",
         "snapshotRestore": "Snapshot restore",
         "smoke": "Smoke checks",
-        "ciKey": "Push-to-deploy key"
+        "ciKey": "Push-to-deploy key",
+        "serverChange": "Server change",
+        "provision": "Provisioning"
       },
       "what": "{applet} · {kind}",
       "today": "Today",
