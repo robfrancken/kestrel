@@ -84,14 +84,16 @@ describe('testing a connection', () => {
   });
 
   // Hunt 5, F14: a database in a file has no Host, URL, password, TLS or sign-in.
-  it('speaks of the file for SQLite: no URL, password note, TLS or Authentication', async () => {
+  it('speaks of the file for SQLite: no Host, password note, TLS or Authentication; a URL still fills it', async () => {
     app = await mountConnections();
     useConnectionsUiStore().openForm({ connectionId: CONNECTION_IDS.localSqlite });
     await waitFor('connections.form.body');
     expect(byTestId('connections.form.description')?.textContent).toContain(
       'Choose the file the database is in.',
     );
-    expect(byTestId('connections.form.importUrl')).toBeNull();
+    expect(byTestId('connections.form.description')?.textContent).not.toContain('Host');
+    // A URL is also how the form moves to another engine (CONN-3).
+    expect(byTestId('connections.form.importUrl')).not.toBeNull();
     expect(byTestId('connections.form.passwordNote')).toBeNull();
     overrideCore(app, {
       'connections.test': (): TestResult => ({
@@ -109,6 +111,23 @@ describe('testing a connection', () => {
     await waitFor('connections.test.result');
     await settle(20);
     expect(steps()).toEqual([expect.stringContaining('Open the file'), expect.stringContaining('Ready')]);
+  });
+
+  // Hunt 5, design call 9: the core doesn't open a new file New… named (that would make it): ok, with no steps.
+  it('says Save creates a new file the test left alone', async () => {
+    app = await mountConnections();
+    useConnectionsUiStore().openForm({ connectionId: CONNECTION_IDS.localSqlite });
+    await waitFor('connections.form.body');
+    overrideCore(app, {
+      'connections.test': (): TestResult => ({ ok: true, serverVersion: null, steps: [] }),
+    });
+    await click('connections.form.test');
+    await waitFor('connections.test.result');
+    await settle(20);
+    expect(byTestId('connections.test.result')?.textContent).toContain(
+      "The file doesn't exist yet. Save creates it.",
+    );
+    expect(steps()).toEqual([]);
   });
 
   it('shows the failing step with its error', async () => {

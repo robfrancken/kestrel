@@ -20,6 +20,8 @@ export interface FormRequest {
   groupId?: string | null;
   /** Prefilled values for a new connection (quick connect). Never secrets: those go through `openForm`'s handoff. */
   initial?: Omit<Partial<ConnectionDraft>, 'secrets'>;
+  /** `initial` is a connection URL's: the form shows what it filled, under "More" too (hunt 5, design call 10). */
+  fromUrl?: boolean;
   warnings?: string[];
   /**
    * B7: filled from a site's `.env` (connections.fromEnv): the notes on fields left blank, the environment it joins,

@@ -67,7 +67,9 @@ const example = (field: ConnectionFieldSpec): string | undefined =>
 const value = (field: ConnectionFieldSpec): string | number | null =>
   store.draft ? fieldValue(store.draft, field.key) : null;
 const set = (field: ConnectionFieldSpec, next: string | number | null): void => {
-  if (store.draft) setFieldValue(store.draft, field.key, next);
+  if (!store.draft) return;
+  setFieldValue(store.draft, field.key, next);
+  if (field.key === 'file') store.nameAfterFile();
 };
 // New… names a file that does not exist yet, so the driver has to create it when it opens (ROB-121).
 const createFile = (): void => {
@@ -124,6 +126,7 @@ const inputId = (field: ConnectionFieldSpec): string => `connections-form-${fiel
           :invalid="props.errors[field.key] !== undefined"
           :grant="field.key === 'file' ? 'database' : undefined"
           :new-file="field.key === 'file' && field.fileMode === 'openOrCreate'"
+          :end-in-view="field.key === 'file'"
           @update:model-value="(v) => set(field, v)"
           @created="createFile"
         />

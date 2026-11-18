@@ -1,6 +1,8 @@
 import { readFile as readFileFromDisk } from 'node:fs/promises';
 
 import {
+  suiteError,
+  SuiteErrorException,
   toSuiteError,
   type ConnectionConfig,
   type ConnectionDraft,
@@ -22,7 +24,7 @@ import type { AppStore } from '../store/types';
 import { cloudTunnelOf, type CloudTunnels } from '../tunnels/cloud-tunnels';
 import type { RuntimeTunnel } from '../tunnels/supervisor';
 import { cloudSignIn, signInRules, tokenMessage } from './cloud-session';
-import { requireConnectionFiles, usesFile } from './connection-files';
+import { fileToCreate, requireConnectionFiles, usesFile } from './connection-files';
 import { withEndpoint } from './endpoint';
 import { secretEndpoint } from './secret-endpoint';
 import { serverRouteSecret, withServerRoute } from './server-route';
@@ -130,8 +132,17 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
     return secrets.get(saved.id, key, origin, signal);
   };
 
-  return {
-    async test(draft: ConnectionDraft, origin: OriginPort, signal?: AbortSignal): Promise<TestResult> {
+  const tester = {
+    /**
+     * `create` lets the driver make a new file (createFile); without it, a draft whose file New… named and nothing has
+     * made yet reports ok with no steps and opens nothing (hunt 5, design call 9): Save makes it.
+     */
+    async test(
+      draft: ConnectionDraft,
+      origin: OriginPort,
+      signal?: AbortSignal,
+      { create = false }: { create?: boolean } = {},
+    ): Promise<TestResult> {
       const descriptor = drivers.get(draft.engine);
       // ROB-121: before anything runs, the files the user chose for it, by their real paths, for the tunnel and the
       // connect.
@@ -141,6 +152,8 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
         deps.savedGrants,
         descriptor.info,
       );
+      if (!create && (await fileToCreate(files, descriptor.info)) !== null)
+        return { ok: true, steps: [], serverVersion: null };
       const steps: TestStep[] = [];
       const hops = files.ssh?.hops ?? [];
       const tls = usesTls(descriptor.info, draft);
@@ -439,5 +452,24 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
         grant.end();
       }
     },
+
+    /**
+     * Save's part of New… (hunt 5, design call 9): the draft's new file, made by opening it once with its driver, as a
+     * test does with `create`. Nothing to do when the draft doesn't ask for it, the file is there, or it was never
+     * chosen here (the open refuses that, as before Save made files). A failure throws the failing step's error, so
+     * nothing is saved.
+     */
+    async createFile(draft: ConnectionDraft, origin: OriginPort, signal?: AbortSignal): Promise<void> {
+      const { info } = drivers.get(draft.engine);
+      const files = await requireConnectionFiles(draft, deps.savedGrants, info).catch(() => null);
+      if (files === null || (await fileToCreate(files, info)) === null) return;
+      const result = await tester.test(draft, origin, signal, { create: true });
+      if (result.ok) return;
+      const failure = result.steps.find((step) => step.status === 'error')?.error;
+      throw new SuiteErrorException(
+        failure ?? suiteError('INTERNAL', `${draft.name}'s database file wasn't created`),
+      );
+    },
   };
+  return tester;
 }

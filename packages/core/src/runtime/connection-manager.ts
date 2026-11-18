@@ -85,6 +85,8 @@ export interface ConnectionManagerDeps {
 export interface RuntimeConnectionManager extends ConnectionManager {
   open(connectionId: string, origin: OriginPort, signal?: AbortSignal): Promise<ConnectionInfo>;
   test(draft: ConnectionDraft, origin: OriginPort, signal?: AbortSignal): Promise<TestResult>;
+  /** connections.save's part of New…: the draft's new database file (test-connection.ts, createFile). */
+  createFile(draft: ConnectionDraft, origin: OriginPort, signal?: AbortSignal): Promise<void>;
   session(
     connectionId: string,
     key: InternalSessionKey,
@@ -568,6 +570,8 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       refuseCloudProblems(draft);
       return tester.test(draft, origin, signal);
     },
+
+    createFile: (draft, origin, signal) => tester.createFile(draft, origin, signal),
 
     async session(connectionId, key, opts = {}) {
       const runtime = ready(connectionId);

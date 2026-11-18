@@ -425,3 +425,41 @@ describe('sockets are local', () => {
     },
   );
 });
+
+// Hunt 5, design call 9: a test never makes the file New… named (the driver would, with `options.create`), so Cancel
+// leaves nothing behind; Save makes it, through createFile.
+describe('a new database file (New…)', () => {
+  /** A SQLite connection on `target` that asks its driver to create the file, as New… does. */
+  const fresh = (target: string, create = 'true') => sqlite(target, { options: { create } });
+
+  it('a test opens nothing for a file not there yet, and answers ok with no steps', async () => {
+    const { manager, connects } = managerOf();
+    const target = work('new.sqlite');
+    await grants.grant('database', [target]);
+    expect(await manager.test(fresh(target), windowA)).toEqual({ ok: true, steps: [], serverVersion: null });
+    expect(connects).toEqual([]);
+  });
+
+  it('a test opens a file that is there, and a missing one whose draft asks for no new file', async () => {
+    const { manager, connects } = managerOf();
+    const there = file('there.sqlite');
+    const missing = work('missing.sqlite');
+    await grants.grant('database', [there, missing]);
+    expect((await manager.test(fresh(there), windowA)).ok).toBe(true);
+    await manager.test(fresh(missing, 'false'), windowA);
+    expect(connects.map((params) => params.file)).toEqual([there, missing]);
+  });
+
+  it("Save's createFile opens a new file once, with create on; a file there, or never chosen, it leaves", async () => {
+    const { manager, connects } = managerOf();
+    const target = work('new.sqlite');
+    const there = file('there.sqlite');
+    await grants.grant('database', [target, there]);
+    await manager.createFile(fresh(target), windowA);
+    expect(connects).toMatchObject([{ file: target, options: { create: 'true' } }]);
+    await manager.createFile(fresh(there), windowA);
+    await manager.createFile(fresh(work('unchosen.sqlite')), windowA);
+    await manager.createFile(fresh(target, 'false'), windowA);
+    expect(connects).toHaveLength(1);
+  });
+});

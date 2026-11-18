@@ -602,6 +602,12 @@ export interface CommandService {
   handoffsFor(target: { applet: string; kind: string } | 'environment'): CommandDefinition<unknown>[];
 }
 
+/** A prompt's other way to its value (DialogService.prompt's `pick`). */
+export interface PromptPick {
+  label: string;
+  run(): Promise<string | null>;
+}
+
 export interface DialogService {
   confirm(opts: {
     title: string;
@@ -609,13 +615,18 @@ export interface DialogService {
     confirmLabel: string;
     destructive?: boolean;
   }): Promise<boolean>;
-  /** `confirmLabel` names what the button does ("Rename", "Create folder", "Save"). */
+  /**
+   * `confirmLabel` names what the button does ("Rename", "Create folder", "Save"). `pick` adds a button beside the field
+   * that finds its value another way (Quick connect's Browse…): the value it returns answers the prompt at once, and
+   * null (cancelled) leaves the prompt open.
+   */
   prompt(opts: {
     title: string;
     label: string;
     initial?: string;
     secret?: boolean;
     confirmLabel: string;
+    pick?: PromptPick;
   }): Promise<string | null>;
   alert(opts: { title: string; message: string }): Promise<void>;
 }
