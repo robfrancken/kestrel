@@ -13,8 +13,8 @@ import type { AppletDefinition, CloseReason, CommandDefinition, FeatureDefinitio
 export interface AppFeatureDeps {
   tabs: ShellTabs;
   togglePanel(location: 'sidebar' | 'right' | 'bottom'): void;
-  /** Whether the window shows a right or bottom panel now (only a database connection workspace has them). */
-  hasPanel(location: 'right' | 'bottom'): boolean;
+  /** Whether the window shows a sidebar, right or bottom panel now (only a database connection workspace has them). */
+  hasPanel(location: 'sidebar' | 'right' | 'bottom'): boolean;
   openPalette(): void;
   newWindow(): void;
   /** Asks about the window's unsaved work, then closes it (window-close.ts). */
@@ -82,18 +82,22 @@ function appletCommands(deps: AppFeatureDeps): CommandDefinition<unknown>[] {
       ? { title: 'shell.command.switchToApplet', titleParams: { applet: name } }
       : { title: 'shell.command.switchToAppletN', titleParams: { n: i + 1 } };
   };
-  const byPosition = Array.from({ length: 9 }, (_, i): CommandDefinition<unknown> => ({
-    id: `app.switchApplet${i + 1}`,
-    ...positionTitle(i),
-    category: 'shell.category.app',
-    palette: false,
-    keybinding: { mac: `Mod+Alt+${i + 1}`, key: `Ctrl+Alt+${i + 1}` },
-    when: () => deps.applets[i] !== undefined && (several() || deps.isHome()),
-    run: () => {
-      const applet = deps.applets[i];
-      if (applet) deps.switchByKey(() => deps.switchApplet(applet.id));
-    },
-  }));
+  // One per applet, up to nine: the keymap lists no shortcut for an applet that isn't there (hunt 5, design question 6).
+  const byPosition = Array.from(
+    { length: Math.min(9, deps.applets.length) },
+    (_, i): CommandDefinition<unknown> => ({
+      id: `app.switchApplet${i + 1}`,
+      ...positionTitle(i),
+      category: 'shell.category.app',
+      palette: false,
+      keybinding: { mac: `Mod+Alt+${i + 1}`, key: `Ctrl+Alt+${i + 1}` },
+      when: () => deps.applets[i] !== undefined && (several() || deps.isHome()),
+      run: () => {
+        const applet = deps.applets[i];
+        if (applet) deps.switchByKey(() => deps.switchApplet(applet.id));
+      },
+    }),
+  );
   const goTo = deps.applets.map((applet): CommandDefinition<unknown> => ({
     id: `app.goToApplet.${applet.id}`,
     title: applet.title,
@@ -138,6 +142,8 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
         title: 'shell.command.closeWindow',
         category: 'shell.category.app',
         palette: false,
+        // ⇧⌘W, as ⌘W closes tabs (hunt 5, F3); ⌘W closes the window too when there's nothing else to close.
+        keybinding: { key: 'Mod+Shift+W' },
         run: (args) => {
           const { reason, insist } = closeRequest(args);
           return deps.closeWindow(reason, insist);
@@ -212,6 +218,7 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
         id: 'app.toggleSidebar',
         title: 'shell.command.toggleSidebar',
         category: 'shell.category.view',
+        when: () => deps.hasPanel('sidebar'),
         keybinding: { key: 'Mod+B' },
         run: () => deps.togglePanel('sidebar'),
       },
@@ -261,13 +268,27 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
     ],
     menus: [
       { menu: 'app.file', command: 'app.newWindow', group: '1-window' },
+      { menu: 'app.file', command: 'app.closeWindow', group: '1-window', order: 1 },
       { menu: 'app.file', command: 'app.closeTab', group: '9-tabs' },
       { menu: 'app.file', command: 'app.reopenClosedTab', group: '9-tabs', order: 1 },
       { menu: 'app.view', command: 'app.commandPalette', group: '1-palette' },
       { menu: 'app.view', command: 'app.toggleSidebar', group: '2-layout' },
-      { menu: 'app.view', command: 'app.toggleRightPanel', group: '2-layout', order: 1 },
-      { menu: 'app.view', command: 'app.toggleBottomPanel', group: '2-layout', order: 2 },
-      { menu: 'app.view', command: 'app.toggleTheme', group: '3-theme' },
+      // Menu labels stay short; the palette's titles explain more (hunt 5, design question 5).
+      {
+        menu: 'app.view',
+        command: 'app.toggleRightPanel',
+        group: '2-layout',
+        order: 1,
+        title: 'shell.menuItem.toggleRightPanel',
+      },
+      {
+        menu: 'app.view',
+        command: 'app.toggleBottomPanel',
+        group: '2-layout',
+        order: 2,
+        title: 'shell.menuItem.toggleBottomPanel',
+      },
+      { menu: 'app.view', command: 'app.toggleTheme', group: '3-theme', title: 'shell.menuItem.toggleTheme' },
       { menu: 'app.help', command: 'app.openDocs', group: '1-docs', order: 1 },
       { menu: 'app.help', command: 'app.showShortcuts', group: '1-docs', order: 2 },
       { menu: 'app.help', command: 'app.reportIssue', group: '5-report', order: 1 },
@@ -279,6 +300,27 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
       { menu: 'app.window', command: 'app.closeTabsToRight', group: '6-tabs', order: 3 },
       { menu: 'app.window', command: 'app.closeAllTabs', group: '6-tabs', order: 4 },
       ...paneMenus(),
+    ],
+  };
+}
+
+/**
+ * ⌘W / Ctrl+W with nothing else to close closes the window (hunt 5, F3), asking about its unsaved work first. A key runs
+ * the first enabled command bound to it, in registration order, so the shell registers this after every other feature:
+ * a tab, a scratchpad tab or anything else ⌘W closes comes first.
+ */
+export function closeEmptyWindowFeature(execute: AppFeatureDeps['execute']): FeatureDefinition {
+  return {
+    id: 'close-empty-window',
+    commands: [
+      {
+        id: 'app.closeEmptyWindow',
+        title: 'shell.command.closeEmptyWindow',
+        category: 'shell.category.app',
+        palette: false,
+        keybinding: { key: 'Mod+W' },
+        run: () => execute('app.closeWindow'),
+      },
     ],
   };
 }

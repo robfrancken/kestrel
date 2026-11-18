@@ -12,12 +12,12 @@ export function createPanelService(
   registry: Registry,
 ): PanelService & {
   toggleLocation(location: 'sidebar' | 'right' | 'bottom'): void;
-  available(location: 'right' | 'bottom'): boolean;
+  available(location: 'sidebar' | 'right' | 'bottom'): boolean;
 } {
   const sidebarActive = shallowRef<string | null>(null);
   const find = (panelId: string) => registry.panels.find((p) => p.id === panelId);
-  // Only the applet on screen's panels (and suite-wide ones) fill its right and bottom panels.
-  const firstAt = (location: 'right' | 'bottom') =>
+  // Only the applet on screen's panels (and suite-wide ones) fill its sidebar, right and bottom panels.
+  const firstAt = (location: 'sidebar' | 'right' | 'bottom') =>
     registry.panels.find(
       (p) => p.location === location && inApplet(registry.appletOf.panel.get(p.id), workspace.activeApplet),
     )?.id ?? null;
@@ -57,10 +57,10 @@ export function createPanelService(
       return slot.open ? (slot.view ?? firstAt(location)) : null;
     },
     /**
-     * Whether the window shows a panel there: only the database applet's connection workspace has right and bottom
-     * panels, and only when a panel is registered there for it.
+     * Whether the window shows a panel there: only the database applet's connection workspace has a sidebar, right and
+     * bottom panels, and only when a panel is registered there for it.
      */
-    available(location: 'right' | 'bottom') {
+    available(location: 'sidebar' | 'right' | 'bottom') {
       return (
         workspace.activeApplet === DATABASE_APPLET &&
         workspace.activeConnectionId !== null &&

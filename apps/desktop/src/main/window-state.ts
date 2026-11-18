@@ -153,6 +153,34 @@ export function fitToDisplays(bounds: Rect, displays: DisplayLike[], primary: Di
   };
 }
 
+/** How far down and right of the window it was opened from a new window opens. */
+const CASCADE = 22;
+
+/**
+ * Where a new window opens (hunt 5, F5): down and right of the window it was opened from (`from`), at its size, so it
+ * never covers it exactly; at the top left of that display's work area when the cascade would run off it; centred on
+ * the primary display at the default size when there is no such window. Then fitted like a restored window.
+ */
+export function newWindowBounds(from: Rect | null, displays: DisplayLike[], primary: DisplayLike): Rect {
+  if (!from) {
+    const area = primary.workArea;
+    const centred = {
+      x: area.x + Math.round((area.width - DEFAULT_WIDTH) / 2),
+      y: area.y + Math.round((area.height - DEFAULT_HEIGHT) / 2),
+      width: DEFAULT_WIDTH,
+      height: DEFAULT_HEIGHT,
+    };
+    return fitToDisplays(centred, displays, primary);
+  }
+  const area = (displays.find((display) => overlap(from, display.workArea) > 0) ?? primary).workArea;
+  const cascaded = { ...from, x: from.x + CASCADE, y: from.y + CASCADE };
+  const fits =
+    cascaded.x + cascaded.width <= area.x + area.width &&
+    cascaded.y + cascaded.height <= area.y + area.height;
+  const atCorner = from.x === area.x && from.y === area.y;
+  return fitToDisplays(fits || atCorner ? cascaded : { ...from, x: area.x, y: area.y }, displays, primary);
+}
+
 /**
  * Frame options per platform (spec 03 §4): inset traffic lights on macOS, centred in the app's 44 px title bar
  * (design-language design §3 item 1), and a native frame elsewhere.

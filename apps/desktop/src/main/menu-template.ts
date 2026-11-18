@@ -68,13 +68,22 @@ const ROLES = new Set<string>([
   'windowMenu',
 ]);
 
+/**
+ * Zoom In's own key is ⌘+ / Ctrl++, which takes Shift on most keyboards; browsers zoom in on ⌘= too, so a hidden second
+ * Zoom In takes it (hunt 5, F6).
+ */
+const ZOOM_IN_ALIAS: TemplateItem = { role: 'zoomIn', accelerator: 'CommandOrControl+=', visible: false };
+
 function toItems(items: MenuModelItem[], dispatch: TemplateOptions['dispatch']): TemplateItem[] {
   return items.flatMap((item): TemplateItem[] => {
     switch (item.type) {
       case 'separator':
         return [{ type: 'separator' }];
       case 'role':
-        return ROLES.has(item.role) ? [{ role: item.role as TemplateItem['role'] }] : [];
+        if (!ROLES.has(item.role)) return [];
+        return item.role === 'zoomIn'
+          ? [{ role: 'zoomIn' }, ZOOM_IN_ALIAS]
+          : [{ role: item.role as TemplateItem['role'] }];
       case 'submenu':
         return [{ label: item.label, submenu: toItems(item.items, dispatch) }];
       case 'command':
@@ -84,6 +93,8 @@ function toItems(items: MenuModelItem[], dispatch: TemplateOptions['dispatch']):
             label: item.label,
             enabled: item.enabled,
             ...(item.accelerator ? { accelerator: item.accelerator } : {}),
+            // Shown, but the key stays with the page: an editor's own key (hunt 5, F9).
+            ...(item.registerAccelerator === false ? { registerAccelerator: false } : {}),
             click: () => dispatch(item.commandId, item.args),
           },
         ];
@@ -127,15 +138,28 @@ function cliItems(tool: TemplateOptions['commandLineTool']): TemplateItem[] {
   ];
 }
 
+/** A menu's items without a command, and without a separator that leaves at an end or next to another. */
+function withoutCommand(items: MenuModelItem[], commandId: string): MenuModelItem[] {
+  const kept = items.filter((item) => item.type !== 'command' || item.commandId !== commandId);
+  return kept.filter(
+    (item, i) =>
+      item.type !== 'separator' || (i > 0 && i < kept.length - 1 && kept[i + 1]?.type !== 'separator'),
+  );
+}
+
 export function buildMenuTemplate(model: MenuModel, options: TemplateOptions): TemplateItem[] {
+  const mac = options.platform === 'darwin';
   const menus: TemplateItem[] = model.menus.map((menu) => ({
     label: menu.label,
-    submenu: toItems(menu.items, options.dispatch),
+    // macOS: Settings is in the app menu alone (hunt 5, design question 4).
+    submenu: toItems(mac ? withoutCommand(menu.items, 'settings.open') : menu.items, options.dispatch),
+    // macOS lists the open windows, after Bring All to Front, in the menu with this role (hunt 5, F4).
+    ...(mac && menu.id === 'app.window' ? { role: 'window' as const } : {}),
   }));
   // Standard Edit roles keep copy, paste and undo working in text fields (on macOS they only work through the menu).
   if (!model.menus.some((menu) => menu.id === 'app.edit'))
     menus.splice(Math.min(1, menus.length), 0, { role: 'editMenu' });
-  if (options.platform !== 'darwin') return menus;
+  if (!mac) return menus;
 
   const accelerator = settingsAccelerator(model);
   const appMenu: TemplateItem = {
