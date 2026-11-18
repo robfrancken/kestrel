@@ -21,7 +21,8 @@
       "fromEnv": "New connection from .env"
     },
     "whyNot": {
-      "noConnection": "No connection is open"
+      "noConnection": "No connection is open",
+      "noConnectionsToExport": "No connections to export"
     },
     "welcome": {
       "new": "Add a database",

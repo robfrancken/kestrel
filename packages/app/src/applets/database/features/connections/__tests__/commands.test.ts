@@ -1,6 +1,7 @@
 import { PROJECT_IDS } from '@suite/mock-core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { buildMenuModel } from '#app/services/menu';
 import { defineFeature } from '#app/shell/types';
 import {
   click,
@@ -33,6 +34,36 @@ const IDS = [
   'connections.exportFile',
   'connections.importFile',
 ];
+
+// Hunt 5, design question 12: with no connections, Export connections is off, saying why, in the File menu and the
+// palette, instead of opening a save dialog for nothing.
+describe('Export connections with none', () => {
+  it('is off, with its reason, in the palette and the File menu', async () => {
+    app = await mountConnections({ scenario: 'empty' });
+    await settle();
+    expect(app.shell.commands.enabled('connections.exportFile')).toBe(false);
+    const off = app.shell.commands
+      .unavailableCommands()
+      .find((u) => u.command.id === 'connections.exportFile');
+    expect(off?.reason).toBe('connections.whyNot.noConnectionsToExport');
+    expect(app.shell.featureContext.i18n.t('connections.whyNot.noConnectionsToExport')).toBe(
+      'No connections to export',
+    );
+    const { i18n } = app.shell.featureContext;
+    const model = buildMenuModel({
+      registry: app.shell.registry,
+      commands: app.shell.commands,
+      keymap: app.shell.keymap.value,
+      context: app.shell.context.view,
+      platform: 'darwin',
+      t: (key, params) => i18n.t(key, params),
+    });
+    const item = model.menus
+      .find((menu) => menu.id === 'app.file')
+      ?.items.find((each) => each.type === 'command' && each.commandId === 'connections.exportFile');
+    expect(item?.type === 'command' && item.enabled).toBe(false);
+  });
+});
 
 describe('connection commands', () => {
   it('are registered for the palette', async () => {
