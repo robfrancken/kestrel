@@ -1,6 +1,5 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { request } from 'node:http';
 import path from 'node:path';
 
 import { brand } from '@suite/brand';
@@ -12,7 +11,7 @@ import { expect, reloadApp, test } from '../fixtures/app';
 import { reconnectingCoreClient } from '../fixtures/core-client';
 import type { PickPaths } from '../fixtures/dialogs';
 import { pagesFor } from '../pages';
-import { closeApp, confirmPrompts, launchWith, pathPicker, userFolder } from './helpers';
+import { closeApp, confirmPrompts, httpGet, launchWith, pathPicker, userFolder } from './helpers';
 
 // Local sites design §12 "e2e" (WP 13.7, SITES-8, SITES-9): a git repository with a plain PHP site and a SQLite .env →
 // run its branch feature-x through sites.branches.* → the worktree beside the repository has its own .env and SQLite
@@ -200,20 +199,6 @@ test(
   },
 );
 
-/** GETs a URL; `host` sends that Host header (the router maps it to a site), with the request to 127.0.0.1. */
-function get(url: string, host?: string): Promise<{ status: number; body: string }> {
-  return new Promise((resolve, reject) => {
-    const req = request(url, { headers: host === undefined ? {} : { host } }, (res) => {
-      let body = '';
-      res.setEncoding('utf8');
-      res.on('data', (chunk: string) => (body += chunk));
-      res.on('end', () => resolve({ status: res.statusCode ?? 0, body }));
-    });
-    req.on('error', reject);
-    req.end();
-  });
-}
-
 test(
   'the Run branch dialog runs feature-x, shows its progress and branch line, and Remove leaves no worktree',
   { tag: ['@SITES-8', '@SITES-9'] },
@@ -246,14 +231,16 @@ test(
         .poll(async () => (await core.sites.get({ siteId: site?.id ?? '' })).directUrl, { timeout: 30_000 })
         .not.toBeNull();
       const served = await core.sites.get({ siteId: site?.id ?? '' });
-      expect((await get(served.directUrl ?? '')).body).toBe('feature-x');
+      expect((await httpGet(served.directUrl ?? '')).body).toBe('feature-x');
       // The router starts with the first running site; while it listens, the site's URL is <branch slug>.<main site's
       // slug>.localhost on its port (§7.2, WP 13.9b), and the router forwards that Host, port included, to the site.
       const main = await core.sites.get({ siteId: site?.branch?.mainSiteId ?? '' });
       const host = `${site?.branch?.slug ?? ''}.${main.slug}.localhost`;
       const routed = new RegExp(`^http://${host.replaceAll('.', '\\.')}:(\\d+)$`).exec(served.url ?? '');
       if (routed)
-        expect((await get(`http://127.0.0.1:${routed[1]}/`, `${host}:${routed[1]}`)).body).toBe('feature-x');
+        expect((await httpGet(`http://127.0.0.1:${routed[1]}/`, `${host}:${routed[1]}`)).body).toBe(
+          'feature-x',
+        );
 
       await page.getByTestId('sites.branch.showSite').click();
       await expect(sites.name).toHaveText('feature-x');
