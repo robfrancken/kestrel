@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CommonBadge, CommonButton } from '@suite/ui-kit';
-import { computed, useId } from 'vue';
+import { computed, nextTick, useId, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { titleIsName, titleOf } from '#app/shell/tabs/title';
@@ -8,10 +8,12 @@ import { useShellInternal } from '#app/shell/use-shell';
 
 // What is open on this connection (UI-4a, board NebQuery; UI-21, board NebTable): its tabs, each with its type's icon
 // and title, above the objects; the front one raised in white, and an amber count beside a tab with unsaved changes
-// (its tab type's `status().count`). A click brings one forward. Nothing shows while nothing is open.
+// (its tab type's `status().count`). A click brings one forward. Nothing shows while nothing is open. Past about a
+// third of the panel the list scrolls, keeping the front tab in view (the hunt of 2026-11-18).
 const shell = useShellInternal();
 const { t } = useI18n();
 const headingId = useId();
+const list = useTemplateRef<HTMLElement>('list');
 
 const items = computed(() =>
   shell.workspace.tabs.map((tab) => {
@@ -29,6 +31,17 @@ const items = computed(() =>
     };
   }),
 );
+
+watch(
+  () => shell.workspace.activeTab?.id,
+  async (id) => {
+    await nextTick();
+    if (id === undefined) return;
+    list.value
+      ?.querySelector<HTMLElement>(`[data-testid="explorer.open.${CSS.escape(id)}"]`)
+      ?.scrollIntoView({ block: 'nearest' });
+  },
+);
 </script>
 
 <template>
@@ -43,7 +56,11 @@ const items = computed(() =>
     <h3 :id="headingId" class="text-text-3 m-0 px-4 pb-1 text-xs font-medium">
       {{ t('explorer.open.title') }}
     </h3>
-    <div class="flex min-h-0 flex-col gap-0.5 overflow-y-auto px-2" data-testid="explorer.open.list">
+    <div
+      ref="list"
+      class="flex min-h-0 flex-col gap-0.5 overflow-y-auto px-2"
+      data-testid="explorer.open.list"
+    >
       <CommonButton
         v-for="item in items"
         :key="item.id"
