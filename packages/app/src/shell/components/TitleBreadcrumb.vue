@@ -85,7 +85,12 @@ const path = computed(() => crumbs.value.map((crumb) => crumb.text).join(' / '))
             <CommonBreadcrumbSeparator v-if="index > 0" class="text-text-3/50 [&>svg]:size-3">
               <Slash />
             </CommonBreadcrumbSeparator>
-            <CommonBreadcrumbItem class="min-w-0 gap-1.5" :data-testid="`shell.titlebar.crumb.${crumb.key}`">
+            <!-- The applet's name stays whole; a long connection or tab crumb truncates first (UI hunt 4). -->
+            <CommonBreadcrumbItem
+              class="gap-1.5"
+              :class="crumb.key === 'applet' ? 'shrink-0' : 'min-w-0'"
+              :data-testid="`shell.titlebar.crumb.${crumb.key}`"
+            >
               <component
                 :is="crumb.icon"
                 v-if="crumb.icon"

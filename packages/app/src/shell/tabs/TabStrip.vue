@@ -18,7 +18,7 @@ import {
   CommonTooltipTrigger,
 } from '@suite/ui-kit';
 import { ChevronDown, Pin, X } from '@lucide/vue';
-import { computed, useTemplateRef, watch } from 'vue';
+import { computed, onMounted, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { errorText } from '#app/shared/error-text';
@@ -33,7 +33,8 @@ import { titleOf as tabTitle, titleIsName } from './title';
 // One pane's tab strip (WP 0.4 item 10, spec 03 §9: a WAI-ARIA tablist; WP 5.14: one per pane). Drag to reorder, or
 // onto another pane's strip to move (before the tab dropped on, or after the last); middle-click to close. The active pane's front tab has a 2 px selection-bar underline (design-language design §3
 // item 3); another pane's front tab stays selected in its own tablist, without one. A tab type's `status` puts a dot
-// in place of the close button until hovered, "modified" in the tab's name and its description in the tooltip; other
+// in place of the close button until hovered, "modified" in the tab's name and its description in the tooltip (a tab
+// without one says its whole name there, as a long name is cut in the strip: UI hunt 4, #14); other
 // features add `tabContext` entries to the tab's menu (database 1.x §6.1, WP 10.4).
 const props = defineProps<{ paneId: string; number: number; count: number }>();
 const shell = useShellInternal();
@@ -90,6 +91,21 @@ watch(
   },
   { flush: 'post' },
 );
+// UI hunt 4 (#2): the tablist scrolls sideways, but nothing brought the front tab into it, so a table opened past the
+// strip's end, or ⌘T's new query, stayed out of sight. When a tab comes to the front (opened or activated), the strip
+// scrolls just enough to show it whole. It sets the tablist's own scrollLeft: scrollIntoView would also scroll the
+// clipped panels around it.
+const tablist = useTemplateRef<HTMLElement>('tablist');
+function revealFront(): void {
+  const list = tablist.value;
+  const tab = frontId.value === null ? undefined : elements.get(frontId.value);
+  if (!list || !tab) return;
+  const [box, view] = [tab.getBoundingClientRect(), list.getBoundingClientRect()];
+  if (box.left < view.left) list.scrollLeft -= view.left - box.left;
+  else if (box.right > view.right) list.scrollLeft += Math.min(box.right - view.right, box.left - view.left);
+}
+watch(frontId, revealFront, { flush: 'post' });
+onMounted(revealFront);
 /** Work started from the strip can throw (canClose, onClose, a menu command): show it as a toast instead. */
 function reporting(work: Promise<unknown>, title: string): void {
   void work.catch((error: unknown) =>
@@ -218,6 +234,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
     @drop="onDrop($event, null)"
   >
     <div
+      ref="tablist"
       role="tablist"
       :aria-label="count > 1 ? t('shell.split.tabsIn', { n: number }) : t('shell.tabs.label')"
       class="flex min-w-0 flex-1 items-end overflow-x-auto"
@@ -232,7 +249,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
             :data-tab-id="tab.id"
             :data-testid="`shell.tab.${tab.id}`"
             :aria-label="modified(tab) ? t('shell.tabs.modified', { title: titleOf(tab) }) : undefined"
-            :title="statuses.get(tab.id)?.description"
+            :title="statuses.get(tab.id)?.description ?? titleOf(tab)"
             draggable="true"
             class="group relative flex h-[40px] max-w-56 shrink-0 cursor-default items-center gap-[7px] px-3 text-sm transition-colors duration-[var(--suite-motion-medium)] select-none"
             :class="tab.id === frontId ? 'text-text font-medium' : 'text-text-2 hover:text-text'"

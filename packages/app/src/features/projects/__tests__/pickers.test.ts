@@ -97,6 +97,9 @@ describe('pickers', () => {
       byTestId('projects.environment.production')?.querySelector('[data-testid="shared.connectionColorDot"]'),
     ).not.toBeNull();
     expect(byTestId('projects.environment.production.protection')?.getAttribute('title')).not.toBe('');
+    // UI hunt 4 (#14): a long environment name is cut in the menu; its row says it whole on hover.
+    const name = byTestId('projects.environment.production')?.querySelector('span.truncate');
+    expect(name?.getAttribute('title')).toBe(name?.textContent?.trim());
     await click('projects.environment.production');
     await until(() => accent() === 'var(--env-production)');
     expect(app.shell.workspace.activeProject).toEqual({

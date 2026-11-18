@@ -126,7 +126,10 @@ const rows = computed(() =>
         @select="store.selectEnvironment(item.key)"
       >
         <ConnectionColorDot class="size-2.5 shrink-0" :color="null" :environment="item.tag" />
-        <span class="min-w-0 flex-1 truncate font-medium" translate="no">{{ item.name }}</span>
+        <!-- A long name is cut; the row says it whole on hover (UI hunt 4, #14), as the trigger does. -->
+        <span class="min-w-0 flex-1 truncate font-medium" translate="no" :title="item.name">{{
+          item.name
+        }}</span>
         <CommonBadge
           v-if="badge"
           :tone="badge.tone"

@@ -95,6 +95,9 @@ test('title bar at 640 px: one 44 px row, the breadcrumb truncates, the sidebar 
 
   const bar = page.getByTestId('shell.titlebar');
   expect((await bar.boundingBox())?.height).toBe(44);
+  // UI hunt 4: the applet's name stays whole; the long tab crumb is the one cut.
+  const appletName = page.getByTestId('shell.titlebar.crumb.applet').locator('span');
+  expect(await appletName.evaluate((span) => span.scrollWidth <= span.clientWidth)).toBe(true);
   const crumbsBox = await page.getByTestId('shell.titlebar.breadcrumb').boundingBox();
   expect(crumbsBox && crumbsBox.y >= 0 && crumbsBox.y + crumbsBox.height <= 44).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(640);
@@ -342,6 +345,88 @@ test('the inset panel: the sidebar, right and bottom panels resize and keep thei
   await expect.poll(async () => (await size(page, 'shell.sidebar')).width).toBe(after.sidebar);
   await expect.poll(async () => (await size(page, 'shell.panel.right')).width).toBe(after.right);
   await expect.poll(async () => (await size(page, 'shell.panel.bottom')).height).toBe(after.bottom);
+});
+
+// UI hunt 4 (#5): a side panel coming or going laid the group out again from the sizes at mount, snapping the other
+// side panel back, and that size was saved. Each keeps the width it was dragged to, and only dragged widths are saved.
+test('showing or hiding one side panel keeps the other’s dragged width, also after a reload', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openApp(page, app);
+  await openSqlite(page);
+  const sidebar = async (): Promise<number> => (await size(page, 'shell.sidebar')).width;
+  const right = async (): Promise<number> => (await size(page, 'shell.panel.right')).width;
+  // The group lays out in percent, so a width put back can land a pixel off.
+  const near = (read: () => Promise<number>, width: number) => async (): Promise<number> =>
+    Math.abs((await read()) - width);
+
+  const start = await sidebar();
+  await drag(page, 'shell.sidebar.handle', 80, 0);
+  await expect.poll(sidebar).toBeGreaterThan(start + 60);
+  const dragged = await sidebar();
+  await page.keyboard.press('ControlOrMeta+Alt+B');
+  await expect(page.getByTestId('shell.panel.right')).toBeVisible();
+  await expect.poll(near(sidebar, dragged)).toBeLessThanOrEqual(1);
+
+  const opened = await right();
+  await drag(page, 'shell.panel.right.handle', -100, 0);
+  await expect.poll(right).toBeGreaterThan(opened + 80);
+  const widened = await right();
+  await page.keyboard.press('ControlOrMeta+B');
+  await expect(page.getByTestId('shell.sidebar')).toHaveCount(0);
+  await expect.poll(near(right, widened)).toBeLessThanOrEqual(1);
+  await page.keyboard.press('ControlOrMeta+B');
+  await expect.poll(near(sidebar, dragged)).toBeLessThanOrEqual(1);
+  await expect.poll(near(right, widened)).toBeLessThanOrEqual(1);
+
+  await page.waitForTimeout(1500);
+  await page.reload();
+  await expect(page.getByTestId('shell.root')).toBeVisible();
+  await leaveHome(page);
+  if ((await page.getByTestId('shell.sidebar').count()) === 0) await openSqlite(page);
+  await expect.poll(near(sidebar, dragged)).toBeLessThanOrEqual(1);
+  await expect.poll(near(right, widened)).toBeLessThanOrEqual(1);
+});
+
+// UI hunt 4 (#2): tables opened past the strip's end, or ⌘T's new query, stayed out of sight; the strip scrolls just
+// enough to show the front tab whole whenever one opens or comes forward.
+test('the tab strip shows the front tab whole as tabs open and come forward', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openApp(page, app);
+  await openSqlite(page);
+  const tabs = page.locator('[data-testid="shell.tabs"] [role="tab"]');
+  const tablist = page.getByTestId('shell.tabs').getByRole('tablist');
+  const frontInView = async (): Promise<boolean> => {
+    const [tab, list] = [
+      await page.locator('[data-testid="shell.tabs"] [role="tab"][aria-selected="true"]').boundingBox(),
+      await tablist.boundingBox(),
+    ];
+    return !!tab && !!list && tab.x >= list.x - 1 && tab.x + tab.width <= list.x + list.width + 1;
+  };
+  const tables = [
+    'newsletter_subscribers',
+    'product_suppliers',
+    'currency_rates',
+    'order_items',
+    'product_images',
+  ];
+  for (const [index, table] of [...tables, 'addresses', 'categories'].entries()) {
+    await openTable(page, table);
+    await expect(tabs).toHaveCount(index + 1);
+    await expect.poll(frontInView).toBe(true);
+  }
+  expect(await tablist.evaluate((list) => list.scrollWidth > list.clientWidth)).toBe(true);
+
+  await page.keyboard.press('ControlOrMeta+T');
+  await expect(tabs).toHaveCount(8);
+  await expect.poll(frontInView).toBe(true);
+
+  // → on the last tab wraps to the first, which comes forward from out of sight.
+  await page.locator('[data-testid="shell.tabs"] [role="tab"][aria-selected="true"]').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(frontInView).toBe(true);
 });
 
 test("the active tab's underline is 2 px and the tab strip doesn't scroll", async ({ page }) => {
