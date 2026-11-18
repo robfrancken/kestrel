@@ -9,6 +9,7 @@ import {
   fitToDisplays,
   MIN_HEIGHT,
   MIN_WIDTH,
+  newWindowBounds,
   parseWindowBackground,
   parseWindowState,
   readWindowBackground,
@@ -153,6 +154,34 @@ describe('fitToDisplays', () => {
     expect(fitted.width).toBe(MIN_WIDTH);
     expect(fitted.height).toBe(MIN_HEIGHT);
     expect([MIN_WIDTH, MIN_HEIGHT]).toEqual([800, 500]);
+  });
+});
+
+// Hunt 5, F5: New window opened exactly on top of the window it came from.
+describe('newWindowBounds', () => {
+  it('centres the first window on the primary display at the default size', () => {
+    expect(newWindowBounds(null, [primary, second], primary)).toEqual({ x: 360, y: 140, width: 1200, height: 800 });
+  });
+
+  it('opens down and right of the window it came from, at its size', () => {
+    const from = { x: 360, y: 140, width: 1000, height: 700 };
+    expect(newWindowBounds(from, [primary], primary)).toEqual({ x: 382, y: 162, width: 1000, height: 700 });
+  });
+
+  it('cascades on the display the window is on', () => {
+    const from = { x: 2000, y: 100, width: 1200, height: 800 };
+    expect(newWindowBounds(from, [primary, second], primary)).toEqual({ x: 2022, y: 122, width: 1200, height: 800 });
+  });
+
+  it('starts again at the top left of the work area when the cascade would run off it', () => {
+    const from = { x: 700, y: 270, width: 1200, height: 800 };
+    expect(newWindowBounds(from, [primary], primary)).toEqual({ x: 0, y: 0, width: 1200, height: 800 });
+  });
+
+  it('never opens exactly on the window it came from, even one that fills the work area', () => {
+    const from = { x: 0, y: 0, width: 1920, height: 1080 };
+    const bounds = newWindowBounds(from, [primary], primary);
+    expect([bounds.x, bounds.y]).not.toEqual([from.x, from.y]);
   });
 });
 

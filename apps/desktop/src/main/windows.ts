@@ -5,9 +5,8 @@ import type { CloseReason } from './close-guard';
 import { showWindow, windowModeOptions, type WindowMode } from './test-hooks';
 import {
   closeEndsSession,
-  DEFAULT_HEIGHT,
-  DEFAULT_WIDTH,
   fitToDisplays,
+  newWindowBounds,
   readWindowBackground,
   readWindowState,
   windowBackgroundOptions,
@@ -106,21 +105,18 @@ export function createWindowManager(options: WindowManagerOptions): WindowManage
     quitting = true;
   }
 
+  /** The window a new one opens down and right of: the focused one, else the last opened (hunt 5, F5). */
+  function opener(): BrowserWindow | null {
+    const open = [...windows.values()].filter((window) => !window.isDestroyed());
+    return open.find((window) => window.isFocused()) ?? open.at(-1) ?? null;
+  }
+
   function createWindow(create: CreateWindowOptions = {}, saved?: SavedWindow): BrowserWindow {
     const windowId = create.windowId ?? uuidv7();
     const display = screen.getPrimaryDisplay();
     const bounds = saved
       ? fitToDisplays(saved.bounds, screen.getAllDisplays(), display)
-      : fitToDisplays(
-          {
-            x: display.workArea.x + Math.round((display.workArea.width - DEFAULT_WIDTH) / 2),
-            y: display.workArea.y + Math.round((display.workArea.height - DEFAULT_HEIGHT) / 2),
-            width: DEFAULT_WIDTH,
-            height: DEFAULT_HEIGHT,
-          },
-          screen.getAllDisplays(),
-          display,
-        );
+      : newWindowBounds(opener()?.getNormalBounds() ?? null, screen.getAllDisplays(), display);
     // Spec 01 §7: sandboxed, isolated, no Node, web security on; spellcheck off.
     const webPreferences = {
       preload: options.preloadPath,
