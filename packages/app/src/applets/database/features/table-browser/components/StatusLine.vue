@@ -9,7 +9,8 @@ import type { TableTabController } from '../stores/table-tabs';
 
 // The status line (WP 2.2 item 1): the rows shown, the count (an estimate first, "Count exactly" on demand), how
 // long the page took, and the exact SQL that ran: hover shows it, a click copies it. The SQL asks for room for its first
-// words, so a footer too narrow for it puts the pager on the next line rather than squeeze the SQL away.
+// words, so a footer too narrow for it puts the pager on the next line rather than squeeze the SQL away. A line too
+// narrow even then (200% zoom) shortens the SQL with its ellipsis rather than cut the button off.
 const props = defineProps<{ controller: TableTabController }>();
 const { t } = useI18n();
 const shell = useShell();
@@ -70,7 +71,7 @@ async function copySql(): Promise<void> {
     <CommonButton
       size="xs"
       variant="ghost"
-      class="text-text-3 w-24 min-w-0 grow justify-start font-mono font-normal"
+      class="text-text-3 w-24 min-w-0 shrink grow justify-start font-mono font-normal"
       :title="controller.sql.value"
       :aria-label="t('tableBrowser.status.copySql')"
       data-testid="tableBrowser.status.sql"

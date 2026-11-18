@@ -4,7 +4,7 @@ import { openApp, test, type MockApp } from '../_harness';
 import { openByKeyboard } from './keyboard';
 
 // 1.0 audit SR-1, SR-2 and A11Y-14, checked on the accessibility tree: tree items and column headers are named by
-// their labels, never by the buttons inside them, and at 200% zoom the table status line truncates its "Rows" label.
+// their labels, never by the buttons inside them, and at 200% zoom the table status line never clips its "Rows" label.
 
 test.describe.configure({ timeout: 150_000 });
 
@@ -58,7 +58,9 @@ test('SR-2: grid column headers are named by column name and type only', async (
   }
 });
 
-test('A11Y-14: at 200% zoom the status line truncates "Rows" with an ellipsis', async ({ page }) => {
+// A11Y-14 found "Rows" cut off at 200% zoom, and 1.0 shortened it with an ellipsis. Since the UI hunt (#920) the row
+// range shows whole and the SQL beside it gives way, so the label is never cut, nor shortened.
+test('A11Y-14: at 200% zoom the status line shows "Rows" whole, never clipped', async ({ page }) => {
   // 200% browser zoom halves the CSS viewport.
   await page.setViewportSize({ width: 640, height: 400 });
   await openApp(page, app);
@@ -70,11 +72,11 @@ test('A11Y-14: at 200% zoom the status line truncates "Rows" with an ellipsis', 
     const box = el.getBoundingClientRect();
     const status = el.closest('[data-testid="tableBrowser.status"]')!.getBoundingClientRect();
     return {
-      ellipsis: getComputedStyle(el).textOverflow === 'ellipsis',
+      whole: el.scrollWidth <= el.clientWidth,
       left: box.left >= status.left - 1,
       right: box.right <= status.right + 1,
     };
   });
-  // The label sits inside the status line (never cut by it) and shortens with an ellipsis when space runs out.
-  expect(layout).toEqual({ ellipsis: true, left: true, right: true });
+  // The label sits inside the status line, whole: neither cut by it nor shortened.
+  expect(layout).toEqual({ whole: true, left: true, right: true });
 });
