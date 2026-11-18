@@ -35,6 +35,23 @@
       ]
     },
     {
+      "id": "app.closeWindow",
+      "title": "Close window",
+      "category": "App",
+      "applet": null,
+      "keys": {
+        "mac": "⇧⌘W",
+        "win": "Ctrl+Shift+W",
+        "linux": "Ctrl+Shift+W"
+      },
+      "menus": [
+        {
+          "menu": "app.file",
+          "title": null
+        }
+      ]
+    },
+    {
       "id": "app.closeTab",
       "title": "Close tab",
       "category": "Tabs",
@@ -200,7 +217,7 @@
       "menus": [
         {
           "menu": "app.view",
-          "title": null
+          "title": "Toggle right panel"
         }
       ]
     },
@@ -217,7 +234,7 @@
       "menus": [
         {
           "menu": "app.view",
-          "title": null
+          "title": "Toggle bottom panel"
         }
       ]
     },
@@ -234,7 +251,7 @@
       "menus": [
         {
           "menu": "app.view",
-          "title": null
+          "title": "Toggle light and dark theme"
         }
       ]
     },
@@ -379,54 +396,6 @@
       "menus": []
     },
     {
-      "id": "app.switchApplet6",
-      "title": "Switch to applet 6",
-      "category": "App",
-      "applet": null,
-      "keys": {
-        "mac": "⌥⌘6",
-        "win": "Ctrl+Alt+6",
-        "linux": "Ctrl+Alt+6"
-      },
-      "menus": []
-    },
-    {
-      "id": "app.switchApplet7",
-      "title": "Switch to applet 7",
-      "category": "App",
-      "applet": null,
-      "keys": {
-        "mac": "⌥⌘7",
-        "win": "Ctrl+Alt+7",
-        "linux": "Ctrl+Alt+7"
-      },
-      "menus": []
-    },
-    {
-      "id": "app.switchApplet8",
-      "title": "Switch to applet 8",
-      "category": "App",
-      "applet": null,
-      "keys": {
-        "mac": "⌥⌘8",
-        "win": "Ctrl+Alt+8",
-        "linux": "Ctrl+Alt+8"
-      },
-      "menus": []
-    },
-    {
-      "id": "app.switchApplet9",
-      "title": "Switch to applet 9",
-      "category": "App",
-      "applet": null,
-      "keys": {
-        "mac": "⌥⌘9",
-        "win": "Ctrl+Alt+9",
-        "linux": "Ctrl+Alt+9"
-      },
-      "menus": []
-    },
-    {
       "id": "app.goToApplet.database",
       "title": "{applet.database.title}",
       "category": "Go to",
@@ -499,7 +468,7 @@
       "menus": [
         {
           "menu": "app.window",
-          "title": null
+          "title": "Split right"
         }
       ]
     },
@@ -516,7 +485,7 @@
       "menus": [
         {
           "menu": "app.window",
-          "title": null
+          "title": "Split down"
         }
       ]
     },
@@ -639,7 +608,7 @@
       "menus": [
         {
           "menu": "app.window",
-          "title": null
+          "title": "Close pane"
         }
       ]
     },
@@ -1833,6 +1802,10 @@
         {
           "menu": "app.file",
           "title": null
+        },
+        {
+          "menu": "app.file",
+          "title": "Save file"
         }
       ]
     },
@@ -3760,6 +3733,18 @@
           "title": null
         }
       ]
+    },
+    {
+      "id": "app.closeEmptyWindow",
+      "title": "Close window when there’s nothing else to close",
+      "category": "App",
+      "applet": null,
+      "keys": {
+        "mac": "⌘W",
+        "win": "Ctrl+W",
+        "linux": "Ctrl+W"
+      },
+      "menus": []
     }
   ]
 }
