@@ -42,16 +42,21 @@ describe('Export connections with none', () => {
     app = await mountConnections({ scenario: 'empty' });
     await settle();
     expect(app.shell.commands.enabled('connections.exportFile')).toBe(false);
-    const off = app.shell.commands.unavailableCommands().find((u) => u.command.id === 'connections.exportFile');
+    const off = app.shell.commands
+      .unavailableCommands()
+      .find((u) => u.command.id === 'connections.exportFile');
     expect(off?.reason).toBe('connections.whyNot.noConnectionsToExport');
-    expect(app.shell.featureContext.i18n.t('connections.whyNot.noConnectionsToExport')).toBe('No connections to export');
+    expect(app.shell.featureContext.i18n.t('connections.whyNot.noConnectionsToExport')).toBe(
+      'No connections to export',
+    );
+    const { i18n } = app.shell.featureContext;
     const model = buildMenuModel({
       registry: app.shell.registry,
       commands: app.shell.commands,
       keymap: app.shell.keymap.value,
       context: app.shell.context.view,
       platform: 'darwin',
-      t: app.shell.featureContext.i18n.t,
+      t: (key, params) => i18n.t(key, params),
     });
     const item = model.menus
       .find((menu) => menu.id === 'app.file')

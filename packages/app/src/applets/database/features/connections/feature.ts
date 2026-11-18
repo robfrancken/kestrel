@@ -325,7 +325,10 @@ export default defineFeature({
       category: 'connections.category',
       icon: Download,
       // With nothing to export it's off, saying why, in the File menu and the palette (hunt 5, design question 12).
-      ...gate([() => useConnectionsStore().connections.length > 0, 'connections.whyNot.noConnectionsToExport']),
+      ...gate([
+        () => useConnectionsStore().connections.length > 0,
+        'connections.whyNot.noConnectionsToExport',
+      ]),
       run: (args) =>
         connectionActions(feature()).exportFile(
           (args as { ids?: string[] } | undefined)?.ids ?? useConnectionsStore().connections.map((c) => c.id),

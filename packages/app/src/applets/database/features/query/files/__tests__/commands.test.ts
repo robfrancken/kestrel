@@ -71,7 +71,7 @@ const saveLabel = (a: TestApp): string | undefined => {
     keymap: a.shell.keymap.value,
     context: a.shell.context.view,
     platform: 'darwin',
-    t: a.shell.featureContext.i18n.t,
+    t: (key, params) => a.shell.featureContext.i18n.t(key, params),
   });
   const file = model.menus.find((menu) => menu.id === 'app.file');
   const item = file?.items.find((each) => each.type === 'command' && each.commandId === 'query.save');

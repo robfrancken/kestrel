@@ -144,7 +144,13 @@ export const FILE_MENUS: MenuContribution[] = [
   { menu: 'app.file', command: 'query.openFile', group: '2-file', order: 1 },
   { menu: 'app.file', command: 'query.openRecentFile', group: '2-file', order: 2 },
   // File → Save names what it saves (hunt 5, design question 11): the file on a SQL file's tab, else the query.
-  { menu: 'app.file', command: 'query.save', group: '3-save', order: 1, when: (c) => !isFileTab(c['tab.id']) },
+  {
+    menu: 'app.file',
+    command: 'query.save',
+    group: '3-save',
+    order: 1,
+    when: (c) => !isFileTab(c['tab.id']),
+  },
   {
     menu: 'app.file',
     command: 'query.save',
