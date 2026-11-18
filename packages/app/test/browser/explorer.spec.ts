@@ -162,14 +162,13 @@ test('keyboard-only walkthrough, the database switch survives a reload, light an
   await page.screenshot({ path: testInfo.outputPath('explorer-dark.png') });
 
   // The choice survives a reload (the workspace keeps ConnectionTabs.database). The restored prod-eu tab connects
-  // again, and the mock asks its host key again (it keeps no known hosts across a reload). App shortcuts wait while a
-  // modal is open (UI hunt 3, #5), so its prompts are answered before ⌥⌘1 leaves Home.
+  // again once the database applet is on screen (UI hunt 4), so ⌥⌘1 leaves Home first; the mock then asks its host
+  // key again (it keeps no known hosts across a reload).
   await page.reload();
   await expect(page.getByTestId('shell.root')).toBeVisible();
-  const schemas = page.locator('[data-testid^="explorer.node.schema."]');
-  await answerOpenPrompts(page, async () => (await schemas.count()) > 0);
   await leaveHome(page);
-  await openProdEu(page);
+  await answerOpenPrompts(page);
+  await expect(page.getByTestId('explorer.header.name')).toHaveText('prod-eu');
   await expect(page.getByTestId('explorer.header.database')).toContainText('postgres');
   expect(errors).toEqual([]);
 });
@@ -196,22 +195,13 @@ test("the Objects heading sits as far below the panel's top as Scratchpads does 
   expect(Math.abs(objects - code)).toBeLessThanOrEqual(1);
 });
 
-/**
- * Answers the connection prompts that opening prod-eu raises (host key, password) from the keyboard, until `done`: by
- * default its header shows. Under Home the explorer is hidden, so a caller there passes its own check.
- */
-async function answerOpenPrompts(
-  page: Page,
-  done: () => Promise<boolean> = () => page.getByTestId('explorer.header.name').isVisible(),
-): Promise<void> {
+/** Answers the connection prompts that opening prod-eu raises (host key, password) from the keyboard. */
+async function answerOpenPrompts(page: Page): Promise<void> {
+  const header = page.getByTestId('explorer.header.name');
   const hostKey = page.getByTestId('connections.prompt.hostKey.acceptOnce');
   const secret = page.getByTestId('connections.prompt.secret.input');
   for (let answered = 0; answered < 5; answered++) {
-    await expect
-      .poll(async () => (await hostKey.isVisible()) || (await secret.isVisible()) || (await done()), {
-        timeout: 30_000,
-      })
-      .toBe(true);
+    await expect(hostKey.or(secret).or(header).first()).toBeVisible({ timeout: 30_000 });
     if (await hostKey.isVisible()) {
       await hostKey.focus();
       await page.keyboard.press('Enter');

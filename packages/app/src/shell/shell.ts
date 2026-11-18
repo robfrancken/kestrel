@@ -275,16 +275,35 @@ export function createShell(options: ShellOptions): Shell {
     workspace.setActiveConnection(connectionId);
   }
 
+  /** Resolves once the database applet is on screen: Home, a page or another applet may be in front of it. */
+  function databaseOnScreen(): Promise<void> {
+    if (workspace.appletOnScreen === DATABASE_APPLET) return Promise.resolve();
+    return new Promise((resolve) => {
+      const stop = watch(
+        () => workspace.appletOnScreen,
+        (applet) => {
+          if (applet !== DATABASE_APPLET) return;
+          stop();
+          resolve();
+        },
+      );
+    });
+  }
+
   /**
    * Opens the window's connection again after the core lost it (an app restart, a core restart; spec 01 §9), through
    * the connections feature when it is there, so its progress, prompts and errors show. Only the connection on screen
-   * reopens: when that fails the window goes back to its welcome view, and nothing retries behind the user's back.
+   * reopens, once the database applet is on screen: a call made behind Home or another applet (a restored tab loading
+   * there) waits for it, so the reopen's prompts never show over another screen (UI hunt 4). When it fails the window
+   * goes back to its welcome view, and nothing retries behind the user's back.
    */
   function reopenConnection(connectionId: string, background = false): Promise<boolean> {
     if (workspace.activeConnectionId !== connectionId) return Promise.resolve(false);
     let pending = reopening.get(connectionId);
     if (pending) return pending;
     pending = (async () => {
+      await databaseOnScreen();
+      if (workspace.activeConnectionId !== connectionId) return false;
       try {
         if (commands.exists('connections.open')) {
           const opened = await commands.execute('connections.open', {

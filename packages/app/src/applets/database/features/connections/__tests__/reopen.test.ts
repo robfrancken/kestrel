@@ -100,6 +100,31 @@ describe('reopening a connection the core lost', () => {
     expect(restored.shell.workspace.activeConnectionId).toBe(devMaria);
   });
 
+  // A restored tab loads behind Home, and its first call on the lost connection asks for the reopen: that waits for the
+  // database applet too, and the call goes through once the prompts are answered there.
+  it('a call made behind Home waits for the database applet before its reopen asks anything', async () => {
+    const storage = memoryStorage();
+    app = await mountConnections({ storage });
+    await openDevMaria();
+    await settle(650);
+    app.unmount();
+
+    app = await mountTestApp({ storage, features: [{ applet: 'database', feature }], catalogs: [catalog] });
+    const restored = app;
+    expect(restored.shell.workspace.home).toBe(true);
+    const call = restored.shell.core.client.schema.databases({ connectionId: devMaria });
+    await settle(300);
+    expect(byTestId('connections.prompt.secret')).toBeNull();
+    expect(restored.shell.workspace.home).toBe(true);
+
+    await restored.shell.commands.execute('app.switchApplet', { appletId: 'database' });
+    await waitFor('connections.prompt.secret', 5000);
+    await type(byTestId('connections.prompt.secret.input'), 'pw');
+    await click('connections.prompt.secret.submit');
+    await expect(call).resolves.toContain('shop_dev');
+    expect(byTestId('connections.prompt.secret')).toBeNull();
+  });
+
   it('after a core restart the next call reopens the connection and succeeds', async () => {
     app = await mountConnections();
     await open(localSqlite);
