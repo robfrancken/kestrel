@@ -180,10 +180,11 @@ onBeforeUnmount(() => {
           <component :is="ICONS.clear" class="size-3.5" />
         </CommonButton>
       </div>
-      <div class="grid grid-cols-3 gap-1">
+      <!-- Each filter keeps its words: the row wraps rather than cutting them ("All conn"; hunt 5, design question 7). -->
+      <div class="flex flex-wrap gap-1">
         <CommonNativeSelect
           v-model="connectionFilter"
-          class="h-7 w-full py-0 text-xs"
+          class="h-7 w-auto flex-auto py-0 text-xs"
           :aria-label="t('history.filter.connection')"
           data-testid="history.filter.connection"
         >
@@ -196,7 +197,7 @@ onBeforeUnmount(() => {
         </CommonNativeSelect>
         <CommonNativeSelect
           v-model="statusFilter"
-          class="h-7 w-full py-0 text-xs"
+          class="h-7 w-auto flex-auto py-0 text-xs"
           :aria-label="t('history.filter.status')"
           data-testid="history.filter.status"
         >
@@ -207,7 +208,7 @@ onBeforeUnmount(() => {
         </CommonNativeSelect>
         <CommonNativeSelect
           v-model="rangeFilter"
-          class="h-7 w-full py-0 text-xs"
+          class="h-7 w-auto flex-auto py-0 text-xs"
           :aria-label="t('history.filter.range')"
           data-testid="history.filter.range"
         >
