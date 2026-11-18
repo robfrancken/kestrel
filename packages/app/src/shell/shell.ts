@@ -474,14 +474,13 @@ export function createShell(options: ShellOptions): Shell {
       watch(
         () =>
           [
-            workspace.activeApplet,
-            workspace.covered,
+            workspace.appletOnScreen,
             workspace.activeConnectionId,
             workspace.activeConnectionId !== null &&
               connections.infos[workspace.activeConnectionId] !== undefined,
           ] as const,
-        ([applet, covered, id, known]) => {
-          if (applet === DATABASE_APPLET && !covered && id !== null && !known)
+        ([applet, id, known]) => {
+          if (applet === DATABASE_APPLET && id !== null && !known)
             void reopenConnection(id, true).catch(() => undefined);
         },
         { immediate: true },

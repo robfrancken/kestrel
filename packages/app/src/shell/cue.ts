@@ -70,9 +70,7 @@ export function useEnvironmentCue(): ComputedRef<EnvironmentCue | null> {
     const projects = settings.settings['labs.projects'];
     return environmentCue(
       {
-        // Home and pages cover the applet, so the database applet isn't on screen behind them.
-        connection:
-          workspace.activeApplet === DATABASE_APPLET && !workspace.covered ? connections.active : null,
+        connection: workspace.appletOnScreen === DATABASE_APPLET ? connections.active : null,
         environmentTag: projects ? workspace.environmentTag : null,
         scopeLabel: projects ? workspace.scopeLabel : null,
       },
