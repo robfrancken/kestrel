@@ -21,16 +21,19 @@ afterAll(() => {
   app = null;
 });
 
+/** The ladder's rungs by the theme token each lives on (`surface-3` is `accent`). */
+const LADDER: Readonly<Record<string, UiToken>> = THEME_LADDER;
+
 /**
  * The theme tokens that paint the backgrounds in the current row: each element's plain `bg-*` class (not hover: or
- * dark:), as the ladder rung or token it names. `bg-surface-3` is the ladder's surface-3, the theme's `accent`.
+ * dark:), as the ladder rung or token it names.
  */
 function marks(row: Element): UiToken[] {
   return [row, ...row.querySelectorAll('*')].flatMap((element) =>
-    [...element.classList].flatMap((name) => {
+    [...element.classList].flatMap((name): UiToken[] => {
       const rung = /^bg-([a-z0-9-]+)$/.exec(name)?.[1];
       if (!rung) return [];
-      return [((THEME_LADDER as Record<string, string>)[rung] ?? rung) as UiToken];
+      return [LADDER[rung] ?? (rung as UiToken)];
     }),
   );
 }
@@ -45,7 +48,9 @@ describe('the current applet in the sidebar', () => {
     const tokens = BUILTIN_THEMES[id].tokens;
     const color = (token: UiToken): Rgba => parseColor(tokens[token])!;
     const sidebar = color('sidebar');
-    const best = Math.max(...marks(current!).map((token) => contrastRatio(over(color(token), sidebar), sidebar)));
+    const best = Math.max(
+      ...marks(current!).map((token) => contrastRatio(over(color(token), sidebar), sidebar)),
+    );
     expect(best).toBeGreaterThanOrEqual(3);
   });
 });
