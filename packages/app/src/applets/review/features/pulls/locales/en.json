@@ -63,7 +63,7 @@
       "linkCopied": "Copied a link to test this pull request"
     },
     "repo": {
-      "none": "Choose a repository",
+      "none": "Choose a repository…",
       "thisProject": "This Project",
       "recent": "Recent",
       "another": "Another repository"
