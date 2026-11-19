@@ -52,8 +52,8 @@ import ResultsBar from './ResultsBar.vue';
 
 // The finish dialog (review design §3.5, §4.1; UI design pass v2, board AirFinish): the pull request
 // and its author and branch; how the steps went as a card (a ring, the bar, a badge per result, and the sentence for
-// screen readers); three verdicts as pick cards in plain words, Needs changes in red once picked (choices that can't
-// be made say why); a note for the author in its own card; the preview's warnings; and one line on where it is posted, as whom, who sees it, and that it replaces the earlier summary comment or
+// screen readers); three verdicts as pick cards named as everywhere else (Approve, Request changes, Comment: the words
+// of what is posted), Request changes in red once picked (choices that can't be made say why); a note for the author in its own card; the preview's warnings; and one line on where it is posted, as whom, who sees it, and that it replaces the earlier summary comment or
 // withdraws an approval when it does (UI clarity audit items 50–51). Exactly what will be posted (review, check run or
 // status, comment) folds under "See exactly what's posted". Post sends that preview by its hash; when the head moved
 // it reads "Post for <tested> anyway" and acknowledges it. After posting: links to what was posted, or Retry the rest
@@ -113,9 +113,17 @@ async function loadPreview(): Promise<void> {
 const previewSoon = useDebounceFn(() => void loadPreview(), PREVIEW_MS);
 
 watch(open, (shown) => {
-  if (!shown || !session.value) return;
-  verdict.value = defaultVerdict(session.value);
-  summary.value = '';
+  if (!session.value) return;
+  if (!shown) {
+    // Keep testing keeps the verdict and the note for this session; posting a sign-off drops them (session store).
+    if (submission.value === null)
+      sessions.finishDraft = { sessionId: session.value.id, verdict: verdict.value, summary: summary.value };
+    return;
+  }
+  const draft = sessions.finishDraft?.sessionId === session.value.id ? sessions.finishDraft : null;
+  verdict.value =
+    draft && blocks.value?.[draft.verdict] === null ? draft.verdict : defaultVerdict(session.value);
+  summary.value = draft?.summary ?? '';
   preview.value = null;
   postError.value = null;
   notice.value = null;
@@ -314,7 +322,7 @@ const links = computed(() => {
               "
             >
               <span class="grid min-w-0 flex-1 gap-0.5">
-                <span class="text-text text-sm font-medium">{{ t(`review.finish.choice.${value}`) }}</span>
+                <span class="text-text text-sm font-medium">{{ t(`review.verdict.${value}`) }}</span>
                 <span
                   :id="`review-verdict-${value}-hint`"
                   class="text-text-3 text-xs"

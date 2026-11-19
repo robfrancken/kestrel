@@ -110,9 +110,19 @@ export const preflightNotice = (warnings: readonly PreflightWarning[]): Prefligh
 
 /** §4.2's empty states, plus `error` for a failure none of them explains. */
 export type EmptyState =
-  'signedOut' | 'noRepository' | 'notInstalled' | 'rateLimited' | 'error' | 'noPulls' | 'noSelection';
+  'signedOut' | 'noRepository' | 'notFound' | 'rateLimited' | 'error' | 'noPulls' | 'noSelection';
 
 const SIGNED_OUT_CODES = new Set(['ACCOUNT_REQUIRED', 'AUTH_FAILED']);
+
+/**
+ * The repository isn't on its host, or the account can't see it: a host answers both alike, and the core says "the
+ * App isn't installed" for a GitHub App account that no installation reaches (hunt 6 F1).
+ */
+export function repositoryUnreachable(error: SuiteError | null): boolean {
+  if (error?.code === 'NOT_FOUND') return true;
+  const reason = (error?.data as { reason?: unknown } | undefined)?.reason;
+  return error?.code === 'REMOTE_FORBIDDEN' && reason === 'appNotInstalled';
+}
 
 /** What the session panel shows instead of a pull request, or null when one is open. */
 export function emptyState(state: {
@@ -127,9 +137,7 @@ export function emptyState(state: {
   if (state.repository === null) return 'noRepository';
   if (error !== null) {
     if (error.code === 'RATE_LIMITED') return 'rateLimited';
-    const reason = (error.data as { reason?: unknown } | undefined)?.reason;
-    if (error.code === 'REMOTE_FORBIDDEN' && reason === 'appNotInstalled') return 'notInstalled';
-    return 'error';
+    return repositoryUnreachable(error) ? 'notFound' : 'error';
   }
   if (state.selected !== null) return null;
   return state.pullCount === 0 ? 'noPulls' : 'noSelection';
@@ -177,7 +185,7 @@ export function stepKey(
 
 /**
  * The verdict the finish dialog starts on: Approve when it can be chosen, Request changes after a failed step, else
- * Comment only (always offered).
+ * Comment (always offered).
  */
 export function defaultVerdict(session: Pick<ReviewSession, 'mine' | 'steps'>): Verdict {
   const blocks = verdictBlocks(session);

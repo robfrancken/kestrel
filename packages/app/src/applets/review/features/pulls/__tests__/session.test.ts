@@ -122,7 +122,11 @@ describe('the pull request list', () => {
     await waitFor('review.pulls.item.128');
     const store = useReviewStore();
     await store.chooseRepository({ host: 'github.com', owner: 'acme', name: 'legacy' });
-    expect(await waitFor('review.empty.notInstalled')).not.toBeNull();
+    expect((await waitFor('review.empty.notFound')).textContent).toContain(
+      'Couldn’t find acme/legacy: it isn’t on GitHub, or the GitHub App isn’t installed on it.',
+    );
+    expect(byTestId('review.empty.action')?.textContent?.trim()).toBe('Choose another repository…');
+    expect(byTestId('review.empty.secondary')?.textContent?.trim()).toBe('Install on GitHub');
     await store.chooseRepository({ host: 'github.com', owner: 'acme', name: 'limits' });
     expect(await waitFor('review.empty.rateLimited')).not.toBeNull();
     await store.chooseRepository({ host: 'github.com', owner: 'acme', name: 'blog' });
@@ -137,6 +141,38 @@ describe('the pull request list', () => {
     );
     await click('review.empty.action');
     await until(() => store.filter === 'all');
+  });
+
+  // Hunt 6 F1 and F2: a repository that isn't there (or the account can't see) says so, offers another one, and
+  // leaves Recent, since it would only lead back here.
+  it('says a repository it can’t find may not exist, offers another, and drops it from Recent', async () => {
+    app = await mountReview({ project: false });
+    await waitFor('review.empty.noRepository');
+    const store = useReviewStore();
+    await store.chooseRepository({ host: 'github.com', owner: 'acme', name: 'blog' });
+    await waitFor('review.empty.noPulls');
+    await store.chooseRepository({ host: 'github.com', owner: 'acme', name: 'nope' });
+    expect((await waitFor('review.empty.notFound')).textContent).toContain(
+      'Couldn’t find acme/nope: it isn’t on GitHub, or the GitHub App isn’t installed on it.',
+    );
+    // No install link for a repository the mock doesn't know: only another repository.
+    expect(byTestId('review.empty.secondary')).toBeNull();
+    await until(() => !store.recent.some((r) => r.name === 'nope'));
+    expect(store.recent.map((r) => r.name)).toEqual(['blog']);
+    await click('review.empty.action');
+    await until(() => store.chooseOpen);
+  });
+
+  it('asks a token account to check the token’s access for a repository it can’t find', async () => {
+    app = await mountReview({ scenario: 'sites', project: false });
+    const store = useReviewStore();
+    await until(() => store.account?.auth === 'token');
+    await store.chooseRepository({ host: 'github.com', owner: 'acme', name: 'nope' });
+    expect((await waitFor('review.empty.notFound')).textContent).toContain(
+      'Couldn’t find acme/nope: it isn’t on GitHub, or your token can’t see it.',
+    );
+    expect(byTestId('review.empty.action')?.textContent?.trim()).toBe('Choose another repository…');
+    expect(byTestId('review.empty.secondary')?.textContent?.trim()).toBe('Check the token’s access');
   });
 
   // UI design pass principle 9 (UI-19): a Project is a workspace, so the list is its repository's; another
