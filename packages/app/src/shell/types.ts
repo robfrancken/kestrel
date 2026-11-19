@@ -46,6 +46,8 @@ export interface AppletDefinition {
   icon: Component;
   /** Position in the switcher. */
   order: number;
+  /** i18n key: the title of the applet's own menu (APPLET_MENU) while it is on screen ("Scratchpad"); default "Query". */
+  menuTitle?: string;
   setup?(ctx: FeatureContext): void | (() => void);
 }
 
@@ -240,10 +242,21 @@ export interface LinkPresenter {
   present(request: LinkRequest): Promise<void>;
 }
 
+/**
+ * The menu of the applet on screen, between View and Window, titled by its `menuTitle` (hunt 5, design question 3). It
+ * is the slot {applet.database} has used for Query since WP 0.4, so the menu needs no new MenuId (spec 02 §12).
+ */
+export const APPLET_MENU = 'app.query' satisfies MenuId;
+
 export interface MenuContribution {
   menu: MenuId;
   /** May belong to another feature; hidden if not registered. */
   command: string;
+  /**
+   * A command whose entry in the same menu this one stands in for while it shows: the code applet's Close scratchpad
+   * tab for the shell's Close tab.
+   */
+  replaces?: string;
   args?(ctx: MenuContext): unknown;
   /** Overrides the command title (an i18n key). */
   title?: string;

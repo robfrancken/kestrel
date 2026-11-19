@@ -1,7 +1,7 @@
 import type { MenuId, MenuModel, MenuModelItem } from '@suite/contracts';
 
 import type { Registry } from '../shell/registry';
-import type { ContextKeys, MenuContext, MenuContribution } from '../shell/types';
+import { APPLET_MENU, type ContextKeys, type MenuContext, type MenuContribution } from '../shell/types';
 import { commandTitle, type CommandRegistry, type Translate } from './commands';
 import { toAccelerator, type Keymap, type Platform } from './keybindings';
 
@@ -37,7 +37,7 @@ const TRAILING_ROLES: Record<'darwin' | 'other', Partial<Record<MenuId, string[]
 
 /**
  * The contributions to `menu` that show in `context`: their command is registered and active in the applet on screen,
- * and their `when` agrees. Sorted by group, then order.
+ * their `when` agrees, and no other one that shows `replaces` it. Sorted by group, then order.
  */
 export function menuContributions(
   menus: readonly MenuContribution[],
@@ -45,14 +45,16 @@ export function menuContributions(
   menu: MenuId,
   context: MenuContext,
 ): MenuContribution[] {
-  return menus
-    .filter(
-      (m) =>
-        m.menu === menu &&
-        commands.exists(m.command) &&
-        commands.inScope(m.command) &&
-        (m.when?.(context) ?? true),
-    )
+  const shown = menus.filter(
+    (m) =>
+      m.menu === menu &&
+      commands.exists(m.command) &&
+      commands.inScope(m.command) &&
+      (m.when?.(context) ?? true),
+  );
+  const replaced = new Set(shown.flatMap((m) => (m.replaces ? [m.replaces] : [])));
+  return shown
+    .filter((m) => !replaced.has(m.command))
     .sort((a, b) => (a.group ?? '').localeCompare(b.group ?? '') || (a.order ?? 0) - (b.order ?? 0));
 }
 
@@ -68,6 +70,11 @@ export function buildMenuModel(deps: {
   t: Translate;
 }): MenuModel {
   const { registry, commands, keymap, context, platform, t } = deps;
+  /** A menu's title; the applet's own menu takes the title of the applet on screen, when it gives one. */
+  const title = (menu: MenuId): string => {
+    const applet = menu === APPLET_MENU ? registry.applets.find((a) => a.id === context['applet.id']) : undefined;
+    return t(applet?.menuTitle ?? `shell.menu.${menu.slice(4)}`);
+  };
   return {
     menus: APP_MENUS.flatMap((menu) => {
       const roles = roleItems(ROLES[menu] ?? []);
@@ -94,7 +101,7 @@ export function buildMenuModel(deps: {
       }
       const trailing = roleItems(TRAILING_ROLES[platform === 'darwin' ? 'darwin' : 'other'][menu] ?? []);
       items.push(...(items.length === 0 ? trailing.slice(1) : trailing));
-      return items.length === 0 ? [] : [{ id: menu, label: t(`shell.menu.${menu.slice(4)}`), items }];
+      return items.length === 0 ? [] : [{ id: menu, label: title(menu), items }];
     }),
   };
 }

@@ -1,10 +1,11 @@
-import type { MenuModel, PreloadApi, SettingKey, Settings } from '@suite/contracts';
+import type { MenuId, MenuModel, MenuModelItem, PreloadApi, SettingKey, Settings } from '@suite/contracts';
 import { CONNECTION_IDS, createMockCore, type MockCore } from '@suite/mock-core/testing';
 import type { ScenarioName, StorageLike } from '@suite/mock-core';
 import { createMemoryPair, type OriginPort, type RpcTransport } from '@suite/rpc';
 import { flushPromises } from '@vue/test-utils';
 import { defineComponent, getCurrentInstance, h, render, type Component } from 'vue';
 
+import { buildMenuModel } from '../../services/menu';
 import { mountApp, type MountedApp } from '../mount';
 import type { FeatureEntry } from '../registry';
 import type { AppletDefinition, CommandReason, FeatureDefinition } from '../types';
@@ -153,6 +154,32 @@ export function recordingPreload(platform: PreloadApi['platform'] = 'linux'): {
     },
   } satisfies PreloadApi;
   return { preload, models, closes: () => closes, onCommand: () => onCommand };
+}
+
+/** The native menu model the app would send now (services/menu.ts), for the platform its keymap was built for. */
+export function menuModel(app: MountedApp): MenuModel {
+  const { shell } = app;
+  return buildMenuModel({
+    registry: shell.registry,
+    commands: shell.commands,
+    keymap: shell.keymap.value,
+    context: shell.context.view,
+    platform: shell.platform.platform,
+    t: (key, params) => shell.i18n.global.t(key, params ?? {}),
+  });
+}
+
+/** A menu of the model, or undefined when it has no items now. */
+export const modelMenu = (model: MenuModel, menu: MenuId): MenuModel['menus'][number] | undefined =>
+  model.menus.find((m) => m.id === menu);
+
+/** The command items of one menu of the model, by command id. */
+export function menuCommands(
+  model: MenuModel,
+  menu: MenuId,
+): Map<string, Extract<MenuModelItem, { type: 'command' }>> {
+  const items = modelMenu(model, menu)?.items ?? [];
+  return new Map(items.flatMap((item) => (item.type === 'command' ? [[item.commandId, item] as const] : [])));
 }
 
 /** Waits for lazy components and debounced work. */

@@ -5,6 +5,8 @@ import { defineFeature } from '../types';
 import { fixtureCatalog, fixtureFeature } from './fixtures/everything';
 import {
   CONNECTION_IDS,
+  menuModel,
+  modelMenu,
   mountTestApp,
   openConnection,
   recordingPreload,
@@ -134,5 +136,20 @@ describe('menu labels and applet shortcuts', () => {
     const applets = app.shell.registry.applets.length;
     expect(applets).toBeLessThan(9);
     expect(positions).toEqual(Array.from({ length: applets }, (_, i) => `app.switchApplet${i + 1}`));
+  });
+
+  // Hunt 5, design question 3: no Window-menu item went to an applet.
+  it('lists the applets in the Window menu after Go to Home, with their ⌥⌘ shortcuts', async () => {
+    app = await mountTestApp();
+    const window = modelMenu(menuModel(app), 'app.window')?.items ?? [];
+    const ids = window.flatMap((entry) => (entry.type === 'command' ? [entry.commandId] : []));
+    const applets = app.shell.registry.applets.map((_, i) => `app.switchApplet${i + 1}`);
+    expect(ids.slice(ids.indexOf('shell.home'), ids.indexOf('shell.home') + 1 + applets.length)).toEqual([
+      'shell.home',
+      ...applets,
+    ]);
+    expect(window.find((entry) => entry.type === 'command' && entry.commandId === 'app.switchApplet1')).toMatchObject(
+      { accelerator: 'CmdOrCtrl+Alt+1' },
+    );
   });
 });

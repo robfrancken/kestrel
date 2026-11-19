@@ -1,6 +1,7 @@
 {
   "deploy": {
     "title": "{applet.deploy.title}",
-    "fullTitle": "{brand} {applet.deploy}"
+    "fullTitle": "{brand} {applet.deploy}",
+    "menuTitle": "Deploy"
   }
 }
