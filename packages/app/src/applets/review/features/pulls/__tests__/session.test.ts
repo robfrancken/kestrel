@@ -148,13 +148,18 @@ describe('the pull request list', () => {
   it('says a repository it can’t find may not exist, offers another, and drops it from Recent', async () => {
     app = await mountReview({ project: false });
     await waitFor('review.empty.noRepository');
+    // Hunt 6, design question 2: the header's picker offers "another" repository only while one is in use.
+    const picker = (): string => byTestId('review.repo.picker')?.textContent?.trim() ?? '';
+    expect(picker()).toBe('Choose a repository…');
     const store = useReviewStore();
     await store.chooseRepository({ host: 'github.com', owner: 'acme', name: 'blog' });
     await waitFor('review.empty.noPulls');
+    expect(picker()).toBe('Another repository');
     await store.chooseRepository({ host: 'github.com', owner: 'acme', name: 'nope' });
     expect((await waitFor('review.empty.notFound')).textContent).toContain(
       'Couldn’t find acme/nope: it isn’t on GitHub, or the GitHub App isn’t installed on it.',
     );
+    expect(picker()).toBe('Choose a repository…');
     // No install link for a repository the mock doesn't know: only another repository.
     expect(byTestId('review.empty.secondary')).toBeNull();
     await until(() => !store.recent.some((r) => r.name === 'nope'));
