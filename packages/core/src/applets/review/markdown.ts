@@ -10,6 +10,7 @@ import {
   type ExploreState,
   type NoteKind,
   type ReviewCaptureSummary,
+  type ReviewFindingSummary,
   type ReviewNote,
   type ReviewSession,
   type ReviewStep,
@@ -25,8 +26,10 @@ import { signsWithCheckRuns, type HostingCapabilities } from './hosting/api';
 // Review design §3.5: the Markdown a sign-off posts, which the finish dialog shows as text first. The review carries
 // the verdict, the tally, the failing and blocked steps and the tester's summary; the check run and the summary comment
 // carry the full table. Every part names the checklist's source and marks the tester's own steps (§3.3). Step titles
-// and notes are escaped for tables and HTML; a mention in text that came from the repository never pings anyone (the
-// tester's own words keep theirs); every body stays below GitHub's limit.
+// and notes are escaped for tables and HTML; a mention never pings anyone and a reference never links, in text that
+// came from the repository or in the tester's notes (testerLine, hunt 6 design call 13); the tester's summary and the
+// steps they added keep theirs. Every body stays below GitHub's limit. The check run and the summary comment
+// list the findings filed in the session (hunt 6, design call 16).
 //
 // Review Phase 2 plan §3.1, §3.2, §3.4 and §3.6: every part names the base it was tested against, and the check run
 // ends with a marker the deploy gate reads it from (a commit status's description ends `· base <ref>` when it fits).
@@ -97,6 +100,14 @@ export const quiet = (text: string): string =>
       .replace(/[~%$^](?=[\w"'])/g, (c) => `\\${c}`),
   );
 
+/**
+ * One line of the tester's notes as posted: a step's note, a finding's title and each line of its description, an
+ * exploratory session's charter and notes. Hunt 6, design call 13: none of it links an issue or
+ * pings anyone by accident (`#77`, `@bob`), as nothing from the repository does: `inline`'s escapes first (backslashes,
+ * so none undoes one of quiet's: security review of #393), then quiet.
+ */
+export const testerLine = (text: string): string => quiet(inline(text));
+
 /** The tester's summary: its lines and mentions kept, no HTML. */
 const prose = (text: string): string => text.replace(/</g, '&lt;').trim();
 
@@ -159,7 +170,7 @@ function source(session: ReviewSession): string {
   const { kind, name } = session.checklist;
   if (kind === 'file')
     return `Checklist: ${quiet(inline(name))}, from the team's project file on ${quiet(inline(session.checklist.source?.ref ?? session.baseRef))}`;
-  if (kind === 'builtIn') return `Checklist: ${inline(name)} (built in)`;
+  if (kind === 'builtIn') return `Checklist: ${inline(name)} (built-in)`;
   return `Checklist: ${inline(name)} (added by the tester)`;
 }
 
@@ -288,7 +299,7 @@ function noteCell(step: ReviewStep, login: string, captures: CaptureCount | unde
     step.evidence > 0
       ? `${step.evidence} ${step.evidence === 1 ? 'screenshot' : 'screenshots'} kept by @${inline(login)}`
       : '';
-  return [inline(step.note), shots, captureText(captures)].filter(Boolean).join(' · ');
+  return [testerLine(step.note), shots, captureText(captures)].filter(Boolean).join(' · ');
 }
 
 const tableRows = (
@@ -335,6 +346,32 @@ export interface SignOffInput {
   history: readonly Pick<ReviewSubmission, 'verdict' | 'sha' | 'at'>[];
   /** Phase 3 plan §3.6: the labels of the personas the session's review windows signed in as. */
   personas?: readonly string[];
+  /** Hunt 6, design call 16: the findings filed in the session, oldest first. */
+  findings?: readonly SignOffFinding[];
+}
+
+/** What a sign-off says of a finding: its title, its step, and where it was posted. */
+export type SignOffFinding = Pick<ReviewFindingSummary, 'title' | 'stepId' | 'posted'>;
+
+/** How many findings a sign-off lists; the rest are counted. */
+const FINDINGS_LISTED = 10;
+
+/** The session's findings, each by its title and step, and the newest place it was posted; '' for none. */
+function findingsText(steps: readonly ReviewStep[], findings: readonly SignOffFinding[]): string {
+  if (findings.length === 0) return '';
+  const lines = findings.slice(0, FINDINGS_LISTED).map((finding) => {
+    const index = steps.findIndex((step) => step.id === finding.stepId);
+    const step = index < 0 ? '' : ` · step ${index + 1}, ${quiet(inline(steps[index]!.title))}`;
+    const post = finding.posted.at(-1);
+    const where = post ? ` · posted as ${post.as === 'issue' ? 'an issue' : 'a comment'}: ${post.url}` : '';
+    return `- ${testerLine(finding.title)}${step}${where}`;
+  });
+  const left = findings.length - FINDINGS_LISTED;
+  return [
+    `**Findings filed in this session** (${findings.length})`,
+    ...lines,
+    ...(left > 0 ? [`… and ${left} more`] : []),
+  ].join('\n');
 }
 
 /** Exactly what a sign-off posts: the review, the check run or status, and the summary comment. */
@@ -348,6 +385,7 @@ export function signOffText({
   summary,
   history,
   personas = [],
+  findings = [],
 }: SignOffInput): ReviewPostedText {
   const posts = VERDICT_POSTS[verdict];
   const counts = stepCounts(session.steps);
@@ -360,11 +398,12 @@ export function signOffText({
   const origin = [source(session), baseLine(session), modeLine(session, leftOut)].filter(Boolean).join('\n');
   const tester = [testedBy(session, account.login), testedAsLine(personas)].filter(Boolean).join('\n');
   const footer = `${origin}\n\n${tester}`;
+  const filed = findingsText(session.steps, findings);
 
   const problems = session.steps
     .filter((step) => step.result === 'fail' || step.result === 'blocked')
     .map((step) => {
-      const note = inline(step.note);
+      const note = testerLine(step.note);
       return `- ${RESULT_TEXT[step.result!]}: ${stepTitle(step)}${note === '' ? '' : ` — ${note}`}`;
     });
   const review = {
@@ -396,7 +435,12 @@ export function signOffText({
       summary: fitted(
         [updatedLine(session), origin].filter(Boolean).join('\n'),
         rows,
-        `${tester}\n\nTo test again, start a new session in ${brand.name}: this check isn't re-run from GitHub.\n${checkMarker(session.baseRef, session.testedSha)}`,
+        [
+          filed,
+          `${tester}\n\nTo test again, start a new session in ${brand.name}: this check isn't re-run from GitHub.\n${checkMarker(session.baseRef, session.testedSha)}`,
+        ]
+          .filter(Boolean)
+          .join('\n\n'),
         TABLE_HEAD,
       ),
     };
@@ -411,7 +455,9 @@ export function signOffText({
     body: fitted(
       [`${SUMMARY_COMMENT_MARKER}\n${heading}`, summaryText, origin].filter(Boolean).join('\n\n'),
       rows,
-      [tester, ...(earlier.length > 0 ? [`**Earlier sign-offs**\n${earlier.join('\n')}`] : [])].join('\n\n'),
+      [filed, tester, ...(earlier.length > 0 ? [`**Earlier sign-offs**\n${earlier.join('\n')}`] : [])]
+        .filter(Boolean)
+        .join('\n\n'),
       TABLE_HEAD,
     ),
   };
@@ -453,13 +499,13 @@ export function wrapUpText({ session, notes, login, summary, elapsedMs, captures
   ]
     .filter(Boolean)
     .join('\n');
-  const head = `${exploreMarker(session.id)}\n${title}\n\nCharter: ${quiet(inline(explore.charter))}`;
+  const head = `${exploreMarker(session.id)}\n${title}\n\nCharter: ${testerLine(explore.charter)}`;
   // Grouped by kind, each group under its heading, a blank line between groups.
   const rows = NOTE_KINDS.flatMap((kind) =>
     notes
       .filter((note) => note.kind === kind)
       .map((note, i) => {
-        const line = `- ${minutes(note.elapsedMs)} min · ${quiet(inline(note.text))}${note.evidenceId === null ? '' : ' · with a screenshot'}`;
+        const line = `- ${minutes(note.elapsedMs)} min · ${testerLine(note.text)}${note.evidenceId === null ? '' : ' · with a screenshot'}`;
         return i === 0 ? `**${NOTE_HEADINGS[kind]}**\n${line}` : line;
       }),
   ).map((row, i) => (i > 0 && row.startsWith('**') ? `\n${row}` : row));

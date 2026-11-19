@@ -1,7 +1,7 @@
 import { PREVIEW_TTL_MS, SUMMARY_COMMENT_MARKER, type Verdict } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { ana, harness, sessionEvents, sha, shop, type Harness } from './fakes';
+import { ana, findingRow, harness, sessionEvents, sha, shop, type Harness } from './fakes';
 
 // Review design §3.5: preview, then post exactly what was previewed: the review, the summary comment, then the check
 // run (or, with a token, a commit status), each recorded as it succeeds; Retry the rest posts only what is missing.
@@ -59,6 +59,19 @@ describe('review.submit.preview', () => {
       'tokenNoChecks',
     ]);
     expect(shown).toMatchObject({ testedSha: sha('a'), headSha: sha('b'), comment: { mode: 'create' } });
+  });
+});
+
+// Hunt 6, design call 16: the sign-off names the findings filed in the session.
+describe('the findings in a sign-off', () => {
+  it('lists the session’s findings in the summary comment and the check run', async () => {
+    const h = harness();
+    const session = await passed(h);
+    h.store.reviewFindings.insert(findingRow(session, session.steps[1]!.id, { title: 'Totals off by one' }));
+    const shown = await preview(h, session.id);
+    const line = `**Findings filed in this session** (1)\n- Totals off by one · step 2, ${session.steps[1]!.title}`;
+    expect(shown.comment.body).toContain(line);
+    expect(JSON.stringify(shown.record)).toContain(JSON.stringify(line).slice(1, -1));
   });
 });
 

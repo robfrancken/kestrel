@@ -65,6 +65,8 @@ describe('the finish dialog', () => {
     // UI clarity audit items 50–51: Post names the host, the line above it the account and who sees it, and each
     // verdict says what it posts.
     expect(byTestId('review.finish.post')?.textContent?.trim()).toBe('Post to GitHub');
+    // Hunt 6, design call 14: it posts in place, so no external-link icon (which means "opens your browser").
+    expect(byTestId('review.finish.post')?.querySelector('.lucide-external-link')).toBeNull();
     expect(byTestId('review.finish.verdict.approve.hint')?.textContent).toContain('passing check');
     expect(byTestId('review.finish.verdict.requestChanges.hint')?.textContent).toContain('failing check');
     expect(byTestId('review.finish.verdict.comment.hint')?.textContent).toContain('no approval and no check');

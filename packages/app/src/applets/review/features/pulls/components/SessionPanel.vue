@@ -408,7 +408,8 @@ const finish = (): void => store.runCommand('review.finish');
         data-testid="review.banner.invalidChecklist"
       >
         <span class="block">{{ t('review.banner.invalidChecklist', { ref: sessions.detail.baseRef }) }}</span>
-        <span class="text-text-2 block font-mono text-xs">{{
+        <!-- The core's words first (which checklist and step, and what's wrong), its details after: plain text. -->
+        <span class="text-text-2 block text-xs" data-testid="review.banner.invalidChecklist.problem">{{
           problem.line === null
             ? problem.message
             : t('review.banner.invalidLine', { line: problem.line, message: problem.message })

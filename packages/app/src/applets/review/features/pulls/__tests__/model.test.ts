@@ -22,6 +22,7 @@ import {
   headMoved,
   preflightNotice,
   pullRow,
+  pullStats,
   resultCounts,
   sameRepo,
   sha7,
@@ -159,6 +160,24 @@ describe('a pull request in the list', () => {
     const groups = groupPulls([a, b, c, d]);
     expect(groups.waiting.map((p) => p.number)).toEqual([2, 4]);
     expect(groups.other.map((p) => p.number)).toEqual([1, 3]);
+  });
+});
+
+describe('the stat tiles', () => {
+  const testing = { id: 's', testedSha: sha('3f2a1c0'), verdict: null, state: 'open' as const };
+  const moved = {
+    id: 's',
+    testedSha: sha('5c4d3e2'),
+    verdict: 'approve' as const,
+    state: 'submitted' as const,
+  };
+
+  it('count a pull request being tested once: in Testing now, not also in Waiting for you (hunt 6, 21)', () => {
+    const asked = pull({ number: 1 });
+    const inTest = pull({ number: 2, lastSession: testing });
+    const again = pull({ number: 3, lastSession: moved });
+    const other = pull({ number: 4, reviewRequestedFromMe: false });
+    expect(pullStats([asked, inTest, again, other])).toEqual({ waiting: 2, asks: 1, testing: 1, retest: 1 });
   });
 });
 

@@ -10,7 +10,7 @@ import {
   type SuiteError,
   type Verdict,
 } from '@suite/contracts';
-import { ExternalLink, Rocket } from '@lucide/vue';
+import { ExternalLink, Rocket, Send } from '@lucide/vue';
 import {
   CommonAvatar,
   CommonAvatarFallback,
@@ -475,7 +475,8 @@ const links = computed(() => {
           data-testid="review.finish.post"
           @click="post"
         >
-          <ExternalLink class="size-3.5" aria-hidden="true" />
+          <!-- It posts in place: no external-link icon, which means "opens your browser" (hunt 6, design call 14). -->
+          <Send class="size-3.5" aria-hidden="true" />
           {{ postLabel }}
         </CommonButton>
       </CommonDialogFooter>

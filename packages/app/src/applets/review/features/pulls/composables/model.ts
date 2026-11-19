@@ -73,6 +73,26 @@ export function groupPulls(pulls: readonly PullSummary[]): { waiting: PullSummar
 }
 
 /**
+ * The page's stat tiles (UI design pass v2, board AirList): waiting for you, and how many of those ask you; testing
+ * now; new commits to test again. A pull request being tested counts once, in Testing now (hunt 6, 21).
+ */
+export function pullStats(pulls: readonly PullSummary[]): {
+  waiting: number;
+  asks: number;
+  testing: number;
+  retest: number;
+} {
+  const rows = pulls.map(pullRow);
+  const count = (reason: PullRow['reason']): number => rows.filter((row) => row.reason === reason).length;
+  return {
+    waiting: rows.filter((row) => row.waiting && row.reason !== 'testing').length,
+    asks: count('requested'),
+    testing: count('testing'),
+    retest: count('newCommits'),
+  };
+}
+
+/**
  * The preflight warnings that need the tester (UI design pass: one notice at the top of a page), most important first:
  * each says the sign-off won't count as it should. The rest are facts, said in the page's footer line.
  */

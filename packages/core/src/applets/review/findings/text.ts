@@ -5,14 +5,15 @@ import {
   type ReviewFindingSummary,
 } from '@suite/contracts';
 
-import { inline, quiet, shortSha, unreferenced } from '../markdown';
+import { inline, quiet, shortSha, testerLine, unreferenced } from '../markdown';
 import { counted, cut } from '../text';
 
 // WP 14.14a (the review of #390): what a finding posts, as a comment or an issue. Counts only, and the tester's words:
 // never a URL, a request path, SQL, a log line, a body or a row value, which stay on the tester's machine (RV6). The
 // title, the step and the description are made inert with markdown.ts (no mention, image, link, reference or GitLab
-// quick action); the description keeps its lines, each quoted, its backslashes escaped first so none undoes an escape
-// of quiet's (`\[x\](//evil.example)`, security review of #393). An issue's own title mentions and references no one
+// quick action); the description keeps its lines, each quoted and written as a step's note is (testerLine, hunt 6
+// design call 13), its backslashes escaped first so none undoes an escape of quiet's (`\[x\](//evil.example)`,
+// security review of #393). An issue's own title mentions and references no one
 // (GitLab reads `@ana`, `#12` and `group/proj#3` in a title as real ones), and its backslashes stay as typed.
 
 /** The title an issue is filed with: no mention, reference or commit SHA, within the issue title limit. */
@@ -87,12 +88,12 @@ export function findingText({ finding, step, capture }: FindingTextInput): strin
   return [
     findingMarker(finding.id),
     `**Finding** · ${quiet(inline(step))} · tested at \`${shortSha(finding.sha)}\``,
-    `**${quiet(inline(finding.title))}**`,
+    `**${testerLine(finding.title)}**`,
     description === ''
       ? null
       : description
           .split(/\r?\n/)
-          .map((line) => `> ${quiet(line.replace(/\\/g, '\\\\').replace(/</g, '&lt;'))}`.trimEnd())
+          .map((line) => `> ${testerLine(line)}`.trimEnd())
           .join('\n'),
     evidence.length === 0
       ? null

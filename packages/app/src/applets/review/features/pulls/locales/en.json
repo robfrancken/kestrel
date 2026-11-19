@@ -178,7 +178,9 @@
       "wantsFork": "{author} wants to merge {head} from a fork into {base}.",
       "footer": "Signing off on GitHub records your result.",
       "changeChecklist": "Change the checklist",
-      "more": "More: browser, mode and details",
+      "more": "More: the pull request’s details, mode and browser",
+      "moreExplore": "More: the pull request’s details and browser",
+      "moreDetails": "More: the pull request’s details",
       "testedLabel": "Tested commit"
     },
     "target": {
@@ -300,6 +302,7 @@
       "detailOf": "Show the details of “{title}”",
       "addNoteTo": "Add a note to “{title}”",
       "more": "Other results for “{title}”",
+      "clear": "Clear the result",
       "noteQuote": "“{note}”",
       "addedSuggested": "Added by the tester (suggested)"
     },
@@ -868,6 +871,7 @@
         "screenshot": "the step’s newest screenshot",
         "noScreenshot": "no screenshot: the step has none",
         "capture": "the review window’s newest capture of the step, and the site’s records of its requests",
+        "captureOnly": "the review window’s newest capture of the step",
         "noCapture": "no capture: the review window hasn’t captured the step",
         "database": {
           "ready": "the step’s database changes since it began",

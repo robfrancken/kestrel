@@ -84,6 +84,10 @@ const problems = computed(() => ({
   token: mode.value === 'token' && !TOKEN.test(token.value.trim()),
 }));
 const busy = computed(() => step.value.kind === 'busy');
+/** The form's steps: the intro says what the dialog is for there, not while it waits or once it is done. */
+const onForm = computed(() => step.value.kind === 'form' || step.value.kind === 'busy');
+/** Why Sign in with the token is off: there is nothing to send yet. */
+const tokenWhy = computed(() => (token.value.trim() === '' ? t('accounts.signIn.tokenEmpty') : undefined));
 /** A refusal the dialog words itself (another kind's host, a bot's token); others show as the core wrote them. */
 const refused = computed(() => {
   const key = error.value === null ? null : refusalKey(error.value);
@@ -91,6 +95,8 @@ const refused = computed(() => {
   const other: AccountKind = codeHost.value === 'gitlab' ? 'github' : 'gitlab';
   return t(key, { host: target.value ?? hostText.value, other: t(`accounts.kind.${other}`) });
 });
+/** A token the code host turned down: what to do about it, in the dialog's words, rather than the host's own. */
+const tokenRejected = computed(() => mode.value === 'token' && error.value?.code === 'AUTH_FAILED');
 
 onMounted(() => {
   void store.ensure(ctx.core).catch(() => undefined);
@@ -112,6 +118,8 @@ onBeforeUnmount(() => signIn.close());
 
 async function submit(): Promise<void> {
   attempted.value = true;
+  // A new attempt starts clean, even one the form turns down before asking the core.
+  error.value = null;
   const host = target.value;
   if (host === null || problems.value.clientId || problems.value.token) return;
   if (mode.value === 'code') {
@@ -144,7 +152,9 @@ function switchMode(next: 'code' | 'token'): void {
     <CommonDialogContent class="max-h-[85vh] overflow-auto sm:max-w-lg" data-testid="accounts.signIn.dialog">
       <CommonDialogHeader>
         <CommonDialogTitle>{{ kt('title') }}</CommonDialogTitle>
-        <CommonDialogDescription>{{ kt('description') }}</CommonDialogDescription>
+        <CommonDialogDescription v-if="onForm" data-testid="accounts.signIn.intro">{{
+          kt('description')
+        }}</CommonDialogDescription>
       </CommonDialogHeader>
 
       <form
@@ -268,6 +278,21 @@ function switchMode(next: 'code' | 'token'): void {
         <p v-if="refused" class="text-danger text-sm" role="alert" data-testid="accounts.signIn.refused">
           {{ refused }}
         </p>
+        <div
+          v-else-if="tokenRejected && error"
+          class="grid gap-1"
+          role="alert"
+          data-testid="accounts.signIn.tokenRejected"
+        >
+          <p class="text-danger text-sm">{{ kt('tokenRejected') }}</p>
+          <p
+            class="text-text-3 font-mono text-xs"
+            translate="no"
+            data-testid="accounts.signIn.tokenRejected.code"
+          >
+            {{ error.code }}
+          </p>
+        </div>
         <ErrorBlock v-else-if="error" :error="error" :title="t('accounts.signIn.startFailed')" />
         <p
           v-if="busy"
@@ -305,9 +330,14 @@ function switchMode(next: 'code' | 'token'): void {
             data-testid="accounts.signIn.start"
             >{{ t('accounts.signIn.start') }}</CommonButton
           >
-          <CommonButton v-else type="submit" :disabled="busy" data-testid="accounts.signIn.tokenSubmit">{{
-            t('accounts.signIn.tokenSubmit')
-          }}</CommonButton>
+          <CommonButton
+            v-else
+            type="submit"
+            :disabled="busy"
+            :disabled-reason="tokenWhy"
+            data-testid="accounts.signIn.tokenSubmit"
+            >{{ t('accounts.signIn.tokenSubmit') }}</CommonButton
+          >
         </CommonDialogFooter>
       </form>
 
