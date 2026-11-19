@@ -77,7 +77,8 @@ export function createCloseGuard(deps: CloseGuardDeps): CloseGuard {
       // The user turned to the window a quit waits for: that quit is over, and closing the window won't revive it.
       if (quit?.current === windowId) quit = null;
       asked.set(windowId, 'close');
-      deps.ask(windowId, reason);
+      // A window's own close never goes ahead of its question: only a quit asked again does (mayQuit).
+      deps.ask(windowId, reason, false);
       return false;
     },
     mayQuit() {
