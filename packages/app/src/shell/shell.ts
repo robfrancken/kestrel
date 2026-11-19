@@ -76,7 +76,7 @@ export interface Shell {
   tabs: ShellTabs;
   panels: PanelService & {
     toggleLocation(location: 'sidebar' | 'right' | 'bottom'): void;
-    available(location: 'right' | 'bottom'): boolean;
+    available(location: 'sidebar' | 'right' | 'bottom'): boolean;
   };
   dialogs: ShellDialogs;
   toasts: ToastService;

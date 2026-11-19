@@ -156,7 +156,7 @@ describe('window title', () => {
     await settle();
     expect(document.title).toBe(withBrand('{brand}'));
     a.shell.workspace.home = false;
-    a.shell.workspace.page = { id: 'settings' };
+    a.shell.workspace.page = { id: 'settings', params: null };
     await settle();
     expect(document.title).toBe(withBrand('{brand}'));
     a.shell.workspace.page = null;
