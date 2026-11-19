@@ -141,7 +141,11 @@
       "signedOut": "Sign in to GitHub to see the pull requests you can test.",
       "signedOutExpired": "Your GitHub sign-in has expired. Sign in again to see the pull requests you can test.",
       "noRepository": "Choose a repository to see its open pull requests.",
-      "notInstalled": "The GitHub App isn’t installed on {repository} yet. An owner or admin installs it once.",
+      "notFound": {
+        "app": "Couldn’t find {repository}: it isn’t on GitHub, or the GitHub App isn’t installed on it.",
+        "token": "Couldn’t find {repository}: it isn’t on GitHub, or your token can’t see it."
+      },
+      "chooseAnother": "Choose another repository…",
       "rateLimited": "GitHub’s limit is used up until {time}. Lists refresh after that.",
       "noOpenPulls": "{repository} has no open pull requests.",
       "noPulls": {
@@ -342,7 +346,7 @@
     "verdict": {
       "approve": "Approve",
       "requestChanges": "Request changes",
-      "comment": "Comment only"
+      "comment": "Comment"
     },
     "finish": {
       "open": "Finish testing",
@@ -364,7 +368,7 @@
       "warning": {
         "headMoved": "The head moved to {head} after you started. This is posted on {tested}, so GitHub shows it as outdated.",
         "noWriteAccess": "You can’t push to this repository, so GitHub records your review but it doesn’t count.",
-        "ownPullRequest": "You opened this pull request, so only Comment only is offered.",
+        "ownPullRequest": "You opened this pull request, so only Comment is offered.",
         "stepsUnanswered": "Some steps have no result.",
         "blockedSteps": "Some steps are blocked.",
         "tokenNoChecks": "Signed in with a token: a commit status is posted instead of a check run.",
@@ -384,7 +388,7 @@
       "record": {
         "checkRun": "Check run “{name}”, conclusion {conclusion}",
         "status": "Commit status “{context}”: {state}. {description}",
-        "none": "Comment only posts no check run or status."
+        "none": "Comment posts no check run or status."
       },
       "post": "Post to GitHub",
       "postAnyway": "Post for {sha} anyway",
@@ -409,11 +413,6 @@
       "cancel": "Keep testing",
       "done": "Done",
       "deploy": "Deploy {sha}…",
-      "choice": {
-        "approve": "It works",
-        "requestChanges": "Needs changes",
-        "comment": "Just a note"
-      },
       "previewToggle": "See exactly what’s posted"
     },
     "choose": {
@@ -525,6 +524,7 @@
       "hero": {
         "counts": "Your sign-off will count",
         "wontCount": "Your sign-off won’t count as it should yet",
+        "recordOnly": "Your sign-off will be a record only",
         "recorded": "Recorded on GitHub",
         "branchRules": "Branch rules"
       },
@@ -560,7 +560,7 @@
       "remember": "Always allow for {repository}",
       "service": "This looks like a database or service, not a site.",
       "openInBrowser": "Open in browser",
-      "notCovered": "This window may not reach {host} yet. Allow it from the blocked hosts first.",
+      "notCovered": "This window may not reach {host} yet.",
       "crashed": "The page stopped responding.",
       "error": {
         "open": "Couldn’t open the review window",
@@ -750,6 +750,10 @@
         "signedOut": "Sign in to GitLab to see the merge requests you can test.",
         "signedOutExpired": "Your GitLab sign-in has expired. Sign in again to see the merge requests you can test.",
         "rateLimited": "GitLab’s limit is used up until {time}. Lists refresh after that.",
+        "notFound": {
+          "app": "Couldn’t find {repository}: it isn’t on GitLab, or your account can’t see it.",
+          "token": "Couldn’t find {repository}: it isn’t on GitLab, or your token can’t see it."
+        },
         "noOpenPulls": "{repository} has no open merge requests.",
         "noPulls": {
           "reviewRequested": "No open merge requests are waiting for your review.",
@@ -781,7 +785,7 @@
         "warning": {
           "headMoved": "The head moved to {head} after you started. This is posted on {tested}, so GitLab shows it as outdated.",
           "noWriteAccess": "You can’t push to this project, so your approval may not count toward its approval rules.",
-          "ownPullRequest": "You opened this merge request, so only Comment only is offered.",
+          "ownPullRequest": "You opened this merge request, so only Comment is offered.",
           "baseChanged": "The merge request now targets another base than the one you tested. Update the session to test it against that base."
         },
         "postHint": {

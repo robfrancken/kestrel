@@ -11,6 +11,21 @@ export const SERVICE_PORTS: readonly number[] = [3306, 5432, 6379, 8025, 11211, 
 /** `host:port`, as the strip's test ids and the blocked list key a host. */
 export const hostKey = (host: BrowserHost): string => `${host.host}:${host.port}`;
 
+/** A typed address's host and port, the port defaulting to the scheme's as the core reads it; null if it isn't one. */
+export function addressHost(address: string): BrowserHost | null {
+  let url: URL;
+  try {
+    url = new URL(address);
+  } catch {
+    return null;
+  }
+  if (url.hostname === '') return null;
+  return {
+    host: url.hostname.toLowerCase(),
+    port: Number(url.port) || (url.protocol === 'https:' ? 443 : 80),
+  };
+}
+
 /** The step a capture is for: the one whose row last had the focus, else the first unanswered, else the first. */
 export function captureStepId(
   steps: readonly Pick<ReviewStep, 'id' | 'result'>[],

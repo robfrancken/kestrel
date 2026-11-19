@@ -9,7 +9,9 @@ import { useHostText } from '../composables/nouns';
 import type { EmptyState as State } from '../composables/model';
 import { useReviewStore } from '../stores/review';
 
-// The page of pull requests' empty states (review design §4.2): one sentence and at most one primary action each.
+// The page of pull requests' empty states (review design §4.2): one sentence and at most one primary action each. A
+// repository the host can't find, or the account can't see, offers another repository, then a way to let the account
+// see it: the App's install page, or the token's access (hunt 6 F1).
 const props = defineProps<{ state: Exclude<State, 'noSelection'> }>();
 const { t } = useI18n();
 const ht = useHostText();
@@ -34,8 +36,10 @@ const sentence = computed(() => {
       return expired.value ? ht('review.empty.signedOutExpired') : ht('review.empty.signedOut');
     case 'noRepository':
       return t('review.empty.noRepository');
-    case 'notInstalled':
-      return t('review.empty.notInstalled', { repository: slug.value });
+    case 'notFound':
+      return ht(`review.empty.notFound.${store.account?.auth === 'token' ? 'token' : 'app'}`, {
+        repository: slug.value,
+      });
     case 'rateLimited':
       return ht('review.empty.rateLimited', { time: resetAt.value });
     case 'noPulls':
@@ -65,14 +69,11 @@ const action = computed((): { label: string; run(): void } | null => {
         label: t('review.command.chooseRepository'),
         run: () => store.runCommand('review.chooseRepository'),
       };
-    case 'notInstalled':
-      if (store.account?.auth === 'token')
-        return store.hasCommand('accounts.manage')
-          ? { label: t('review.empty.checkToken'), run: () => store.runCommand('accounts.manage') }
-          : null;
-      return installUrl.value
-        ? { label: t('review.empty.install'), run: () => void store.openLink(installUrl.value ?? '') }
-        : null;
+    case 'notFound':
+      return {
+        label: t('review.empty.chooseAnother'),
+        run: () => store.runCommand('review.chooseRepository'),
+      };
     case 'rateLimited':
       return { label: t('review.empty.tryAgain'), run: () => store.runCommand('review.refresh') };
     case 'noPulls':
@@ -86,6 +87,18 @@ const action = computed((): { label: string; run(): void } | null => {
       return null;
   }
 });
+
+/** A second, lesser action: for a repository it can't find, the way to let the account see it. */
+const secondary = computed((): { label: string; run(): void } | null => {
+  if (props.state !== 'notFound') return null;
+  if (store.account?.auth === 'token')
+    return store.hasCommand('accounts.manage')
+      ? { label: t('review.empty.checkToken'), run: () => store.runCommand('accounts.manage') }
+      : null;
+  return installUrl.value
+    ? { label: t('review.empty.install'), run: () => void store.openLink(installUrl.value ?? '') }
+    : null;
+});
 </script>
 
 <template>
@@ -97,10 +110,17 @@ const action = computed((): { label: string; run(): void } | null => {
       :retry="() => store.runCommand('review.refresh')"
     />
     <EmptyState v-else :title="sentence">
-      <div v-if="action" class="flex justify-center">
+      <div v-if="action" class="flex flex-wrap justify-center gap-2">
         <CommonButton data-testid="review.empty.action" @click="action.run()">{{
           action.label
         }}</CommonButton>
+        <CommonButton
+          v-if="secondary"
+          variant="outline"
+          data-testid="review.empty.secondary"
+          @click="secondary.run()"
+          >{{ secondary.label }}</CommonButton
+        >
       </div>
     </EmptyState>
   </div>

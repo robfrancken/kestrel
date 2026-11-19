@@ -54,8 +54,16 @@ test('opens #128 in a review window, goes where it may, and says which host to a
   await address.fill('https://elsewhere.example/');
   await address.press('Enter');
   await expect(page.getByTestId('review.window.notCovered')).toContainText('elsewhere.example');
+  // Hunt 6 F5: the field shows the page still on screen, not the address that was refused.
+  await expect(address).toHaveValue('https://staging.acme.test/refunds?id=…');
   await page.getByTestId('review.window.reload').click();
   await expect(page.getByTestId('review.window.notCovered')).toBeHidden();
+  // Hunt 6 F4: the message itself allows the host for the window, then goes there.
+  await address.fill('https://elsewhere.example/');
+  await address.press('Enter');
+  await page.getByTestId('review.window.notCovered.allow').click();
+  await expect(page.getByTestId('review.window.notCovered')).toBeHidden();
+  await expect(address).toHaveValue('https://elsewhere.example/');
 });
 
 test('allows blocked hosts for the window and always for acme/shop, removed again in Settings', async ({

@@ -15,7 +15,7 @@ import { computed, shallowRef, watch } from 'vue';
 
 import type { FeatureContext } from '#app/shell/types';
 import { evidenceKey, quickRefusal, refusalOf, toBase64 } from '../composables/evidence';
-import { captureStepId, hostKey } from '../composables/window';
+import { addressHost, captureStepId, hostKey } from '../composables/window';
 import { useReviewStore } from './review';
 import { useSessionStore } from './session';
 
@@ -81,8 +81,8 @@ export const useReviewWindowStore = defineStore('review.window', () => {
   /** The windows main says crashed, until they navigate or reload. */
   const crashedIds = shallowRef<ReadonlySet<string>>(new Set());
   const crashed = computed(() => browser.value !== null && crashedIds.value.has(browser.value.id));
-  /** The host a typed address needs allowed first. */
-  const notCovered = shallowRef<string | null>(null);
+  /** A typed address the window may not open yet, and its host to allow first (null when it isn't one). */
+  const notCovered = shallowRef<{ url: string; host: BrowserHost | null; name: string } | null>(null);
   /** `host:port` → the https page a refused popup asked for: Open in browser sends it to the user's browser. */
   const popups = shallowRef<Record<string, string>>({});
   /** The open session's captures, oldest first. */
@@ -240,15 +240,21 @@ export const useReviewWindowStore = defineStore('review.window', () => {
     } catch (error) {
       const e = toSuiteError(error);
       const host = (e.data as { reason?: unknown; host?: unknown } | undefined) ?? {};
-      if (e.code === 'INVALID_INPUT' && host.reason === 'notCovered' && typeof host.host === 'string')
-        notCovered.value = host.host;
+      if (
+        e.code === 'INVALID_INPUT' &&
+        host.reason === 'notCovered' &&
+        typeof host.host === 'string' &&
+        typeof to === 'object'
+      )
+        notCovered.value = { url: to.url, host: addressHost(to.url), name: host.host };
       else review.fail('review.window.error.navigate', error);
     }
   }
 
-  async function allow(host: BrowserHost, remember: boolean): Promise<void> {
+  /** Allows `host` for the window (and the repository, `remember`); false when it couldn't, which a toast says. */
+  async function allow(host: BrowserHost, remember: boolean): Promise<boolean> {
     const shown = browser.value;
-    if (!shown) return;
+    if (!shown) return false;
     try {
       put(
         await ctx().core.review.browser.allow({
@@ -258,9 +264,17 @@ export const useReviewWindowStore = defineStore('review.window', () => {
           remember,
         }),
       );
+      return true;
     } catch (error) {
       review.fail('review.window.error.allow', error);
+      return false;
     }
+  }
+
+  /** Allows for the window the host a typed address was refused for, then opens that address (hunt 6 F4). */
+  async function allowRefused(): Promise<void> {
+    const refused = notCovered.value;
+    if (refused?.host && (await allow(refused.host, false))) await navigate({ url: refused.url });
   }
 
   async function capture(): Promise<void> {
@@ -500,6 +514,7 @@ export const useReviewWindowStore = defineStore('review.window', () => {
     removeOverlay,
     navigate,
     allow,
+    allowRefused,
     capture,
     close,
     view,

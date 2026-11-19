@@ -79,6 +79,25 @@ test('files a finding from a captured step, previews it before Post, and lists w
   await expect(page.locator('[data-testid^="review.findings."][data-testid$=".open"]')).toHaveCount(1);
 });
 
+// Hunt 6 F6: the screenshot viewer opened from a finding is above it, so its buttons take the clicks, and the finding
+// is usable again once it closes.
+test('opens the screenshot from a finding above the finding', async ({ page }) => {
+  await fileFinding(page);
+  await page.getByTestId('review.finding.view.screenshotTile').click();
+  const viewer = page.getByTestId('review.evidence.viewer');
+  await expect(viewer).toBeVisible();
+  const onTop = await viewer.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return hit !== null && element.contains(hit);
+  });
+  expect(onTop).toBe(true);
+  await page.getByTestId('review.evidence.close').click();
+  await expect(viewer).toBeHidden();
+  await page.getByTestId('review.finding.preview.comment').click();
+  await expect(page.getByTestId('review.finding.preview.body')).toContainText('Refunding two orders fails');
+});
+
 test('works from the keyboard alone', async ({ page }) => {
   await fileFinding(page);
   await page.keyboard.press('Escape');

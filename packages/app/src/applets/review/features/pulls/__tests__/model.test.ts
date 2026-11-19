@@ -194,14 +194,22 @@ describe('empty states', () => {
     expect(emptyState({ ...base, pullsError: err('AUTH_FAILED', 'Expired') })).toBe('signedOut');
   });
 
-  it('asks for a repository, then explains a missing App or a used-up limit', () => {
+  it('asks for a repository, then explains one it can’t find or see, or a used-up limit', () => {
     expect(emptyState({ ...base, repository: null })).toBe('noRepository');
+    // Hunt 6 F1: the host answers a missing repository and one the App can't see alike, so both say so.
     expect(
       emptyState({
         ...base,
         pullsError: err('REMOTE_FORBIDDEN', 'Not installed', { data: { reason: 'appNotInstalled' } }),
       }),
-    ).toBe('notInstalled');
+    ).toBe('notFound');
+    expect(emptyState({ ...base, pullsError: err('NOT_FOUND', 'acme/nope not found') })).toBe('notFound');
+    expect(
+      emptyState({
+        ...base,
+        pullsError: err('REMOTE_FORBIDDEN', 'No permission', { data: { reason: 'permission' } }),
+      }),
+    ).toBe('error');
     expect(
       emptyState({ ...base, pullsError: err('RATE_LIMITED', 'Limit', { data: { resetAt: 'x' } }) }),
     ).toBe('rateLimited');
@@ -244,7 +252,7 @@ describe('step row keys', () => {
 });
 
 describe('the finish dialog’s first verdict', () => {
-  it('starts on Approve when it can, Request changes after a failure, else Comment only', () => {
+  it('starts on Approve when it can, Request changes after a failure, else Comment', () => {
     expect(defaultVerdict(session({ steps: [step('a', { result: 'pass' })] }))).toBe('approve');
     expect(defaultVerdict(session({ steps: [step('a', { result: 'fail' })] }))).toBe('requestChanges');
     expect(defaultVerdict(session({ steps: [step('a')] }))).toBe('comment');

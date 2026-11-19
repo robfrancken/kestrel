@@ -63,6 +63,8 @@ export const useSessionStore = defineStore('review.session', () => {
   const choice = shallowRef<ChecklistChoice>({ kind: 'builtIn' });
   const session = shallowRef<ReviewSession | null>(null);
   const finishOpen = shallowRef(false);
+  /** The finish dialog's verdict and note, kept when it closes unposted (Keep testing) until a sign-off is posted. */
+  const finishDraft = shallowRef<{ sessionId: string; verdict: Verdict; summary: string } | null>(null);
   /** What changed since the tested commit, while the head moved or the base changed; null otherwise or unknown. */
   const comparison = shallowRef<SessionComparison | null>(null);
   const withdrawOpen = shallowRef(false);
@@ -399,6 +401,7 @@ export const useSessionStore = defineStore('review.session', () => {
     core().review.submit.preview({ sessionId: sessionId(), verdict, summary });
 
   async function posted(submission: ReviewSubmission): Promise<ReviewSubmission> {
+    finishDraft.value = null;
     await Promise.all([reload(), review.loadPulls()]).catch(() => undefined);
     return submission;
   }
@@ -422,6 +425,7 @@ export const useSessionStore = defineStore('review.session', () => {
     choice,
     session,
     finishOpen,
+    finishDraft,
     comparison,
     withdrawOpen,
     preflight,

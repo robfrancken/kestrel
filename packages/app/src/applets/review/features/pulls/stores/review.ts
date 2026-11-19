@@ -20,7 +20,7 @@ import { errorText } from '#app/shared/error-text';
 import { useSettingsStore } from '#app/shell/stores/settings';
 import { DEFAULT_LAYOUT, plain, useWorkspaceStore } from '#app/shell/stores/workspace';
 import type { FeatureContext, HandoffArgs } from '#app/shell/types';
-import { repoKey, sameRepo, withRecent } from '../composables/model';
+import { repoKey, repositoryUnreachable, sameRepo, withRecent } from '../composables/model';
 import { NOTHING_SAVED, parseSaved, type Saved } from '../composables/saved';
 import { useSessionStore } from './session';
 
@@ -160,6 +160,9 @@ export const useReviewStore = defineStore('review.pulls', () => {
       if (mine !== pullsRequest) return;
       pulls.value = [];
       pullsError.value = toSuiteError(error);
+      // A repository that isn't there, or that the account can't see, leaves Recent: it would only lead back here.
+      if (repositoryUnreachable(pullsError.value) && saved.value.recent.some((r) => sameRepo(r, repo)))
+        save({ recent: saved.value.recent.filter((r) => !sameRepo(r, repo)) });
     } finally {
       if (mine === pullsRequest) loadingPulls.value = false;
     }

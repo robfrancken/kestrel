@@ -12,7 +12,7 @@ import { body, HEAD_128, posted, seedProject, sha, signIn, test } from './review
 //  2. Review requested, #128, test at a URL, every step passed, Approve: one APPROVE review on the head, one
 //     completed QA check run with conclusion success on it, and one comment with the marker (bob's untouched);
 //  3. signing off again with Request changes updates that comment and posts a second, failing check run;
-//  4. on ana's own #134 only Comment only is offered;
+//  4. on ana's own #134 only Comment is offered;
 //  5. a head the fake moves mid-session blocks Post until it is acknowledged (Post for 3f2a1c0 anyway);
 //  6. a token account posts a commit status, never a check run;
 //  7. with the shop Project active, the sign-off is on its timeline.
@@ -122,7 +122,7 @@ test(
 );
 
 test(
-  'offers only Comment only on your own pull request',
+  'offers only Comment on your own pull request',
   { tag: ['@REVIEW-4', '@REVIEW-7'] },
   async ({ page, core, github }) => {
     const review = pagesFor(page).review;

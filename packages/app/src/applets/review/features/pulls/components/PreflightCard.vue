@@ -12,7 +12,8 @@ import RulesDialog from './RulesDialog.vue';
 
 // Preflight before a session starts (review Phase 2 plan §3.5, REVIEW-13; UI design pass v2, board AirPreflight),
 // never blocking: a hero saying whether the sign-off will count (green, with where it's recorded, the base branch and
-// Branch rules; amber when a warning says it won't, with the recommended rules for an admin), then "Before you start":
+// Branch rules; amber when a warning says it won't, with the recommended rules for an admin, or that it will be a record
+// only, so the hero never contradicts the warnings under it: hunt 6 F3), then "Before you start":
 // each fact with a tick, and each warning with its tile, its sentence and its one fix (Install on GitHub, the host's
 // settings). The warning that most needs the tester comes first. Names come from the repository and its rules and are
 // shown as text.
@@ -29,6 +30,14 @@ const RULES_WARNINGS: readonly PreflightWarning[] = [
   'checkNameDiffers',
 ];
 const CHECK_WARNINGS: readonly PreflightWarning[] = ['advisoryOnly', 'statusNotAccepted', 'checkNameDiffers'];
+/** The warnings that leave a sign-off a record only: no check is required, or only Comment is offered. */
+const RECORD_ONLY_WARNINGS: readonly PreflightWarning[] = ['advisoryOnly', 'ownPullRequest'];
+/** The warnings that leave an approval nothing to count toward: you can't approve, or no review is required. */
+const NO_APPROVAL_WARNINGS: readonly PreflightWarning[] = [
+  'noWriteAccess',
+  'ownPullRequest',
+  'reviewsNotRequired',
+];
 
 const params = computed(() => ({
   repository: repoSlug(props.pull.repository),
@@ -37,18 +46,24 @@ const params = computed(() => ({
   required: (props.preflight.branch.requiredChecks ?? []).map((c) => c.context).join(', '),
 }));
 const lead = computed(() => preflightNotice(props.preflight.warnings));
-const counts = computed(() => lead.value === null);
+const has = (warning: PreflightWarning): boolean => props.preflight.warnings.includes(warning);
+const hero = computed((): 'counts' | 'recordOnly' | 'wontCount' => {
+  if (lead.value !== null) return 'wontCount';
+  return RECORD_ONLY_WARNINGS.some(has) ? 'recordOnly' : 'counts';
+});
+const counts = computed(() => hero.value === 'counts');
 /** The warnings, the one that most needs the tester first. */
 const warnings = computed(() =>
   lead.value === null
     ? props.preflight.warnings
     : [lead.value, ...props.preflight.warnings.filter((warning) => warning !== lead.value)],
 );
-const has = (warning: PreflightWarning): boolean => props.preflight.warnings.includes(warning);
-/** What holds, as ticks: you didn't open it, you can push, the check is required. */
+/** What holds, as ticks: you didn't open it, you can push so your approval counts, the check is required. */
 const facts = computed(() => [
   ...(has('ownPullRequest') ? [] : [{ key: 'notMine', chip: null }]),
-  ...(props.preflight.canPush === true && !has('noWriteAccess') ? [{ key: 'canPush', chip: null }] : []),
+  ...(props.preflight.canPush === true && !NO_APPROVAL_WARNINGS.some(has)
+    ? [{ key: 'canPush', chip: null }]
+    : []),
   ...(CHECK_WARNINGS.some(has) ? [] : [{ key: 'checkRequired', chip: props.preflight.check }]),
 ]);
 const rulesShown = computed(
@@ -90,9 +105,7 @@ function actionOf(warning: PreflightWarning): { label: string; testid: string; u
         <ShieldAlert v-else aria-hidden="true" />
       </CommonIconTile>
       <div class="grid min-w-0 flex-1 gap-1.5">
-        <span class="text-text font-semibold">{{
-          t(counts ? 'review.preflight.hero.counts' : 'review.preflight.hero.wontCount')
-        }}</span>
+        <span class="text-text font-semibold">{{ t(`review.preflight.hero.${hero}`) }}</span>
         <span class="flex flex-wrap items-center gap-2">
           <CommonBadge :tone="counts ? 'success' : 'warning'">{{
             ht('review.preflight.hero.recorded')
