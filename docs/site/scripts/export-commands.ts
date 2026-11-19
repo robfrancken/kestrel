@@ -8,7 +8,7 @@ import {
   type Platform,
 } from '../../../packages/app/src/services/keybindings';
 import type { Registry } from '../../../packages/app/src/shell/registry';
-import type { CommandDefinition } from '../../../packages/app/src/shell/types';
+import { APPLET_MENU, type CommandDefinition } from '../../../packages/app/src/shell/types';
 
 // The keyboard shortcuts page's data (WP 3.5): every command the app registers, with its English title, its
 // default keys per platform (shown the way the app shows them) and the menus it appears in. The data comes from
@@ -23,8 +23,11 @@ export interface ExportedCommand {
   applet: string | null;
   /** Default keys as shown in the app, e.g. '⇧⌘P' and 'Ctrl+Shift+P'; null when unbound. */
   keys: Record<'mac' | 'win' | 'linux', string | null>;
-  /** Where the command appears; `title` is set when the menu entry has its own wording. */
-  menus: { menu: string; title: string | null }[];
+  /**
+   * Where the command appears; `title` is set when the menu entry has its own wording, and `menuTitle` when the menu is
+   * the applet's own (APPLET_MENU), which the applet titles ("Scratchpad").
+   */
+  menus: { menu: string; title: string | null; menuTitle?: string }[];
 }
 
 export interface CommandExport {
@@ -54,10 +57,15 @@ function unbrand(text: string): string {
  * them in.
  */
 export function exportCommands(
-  registry: Pick<Registry, 'commands' | 'menus' | 'appletOf'>,
+  registry: Pick<Registry, 'commands' | 'menus' | 'appletOf' | 'applets'>,
   t: Translate,
 ): CommandExport {
   const text = (key: string): string => unbrand(t(key));
+  /** The applet's own menu's title, for an entry in that menu by a command of an applet that titles it. */
+  const menuTitle = (menu: string, applet: string | null): string | undefined => {
+    const key = menu === APPLET_MENU ? registry.applets.find((a) => a.id === applet)?.menuTitle : undefined;
+    return key ? text(key) : undefined;
+  };
   const keys = (spec: CommandDefinition<unknown>['keybinding']): ExportedCommand['keys'] =>
     Object.fromEntries(
       Object.entries(PLATFORMS).map(([name, platform]) => {
@@ -67,15 +75,21 @@ export function exportCommands(
       }),
     ) as ExportedCommand['keys'];
   return {
-    commands: [...registry.commands.values()].map((command) => ({
-      id: command.id,
-      title: unbrand(commandTitle(command, t)),
-      category: command.category ? text(command.category) : null,
-      applet: registry.appletOf.command.get(command.id) ?? null,
-      keys: keys(command.keybinding),
-      menus: registry.menus
-        .filter((entry) => entry.command === command.id)
-        .map((entry) => ({ menu: entry.menu, title: entry.title ? text(entry.title) : null })),
-    })),
+    commands: [...registry.commands.values()].map((command) => {
+      const applet = registry.appletOf.command.get(command.id) ?? null;
+      return {
+        id: command.id,
+        title: unbrand(commandTitle(command, t)),
+        category: command.category ? text(command.category) : null,
+        applet,
+        keys: keys(command.keybinding),
+        menus: registry.menus
+          .filter((entry) => entry.command === command.id)
+          .map((entry) => {
+            const own = menuTitle(entry.menu, applet);
+            return { menu: entry.menu, title: entry.title ? text(entry.title) : null, ...(own ? { menuTitle: own } : {}) };
+          }),
+      };
+    }),
   };
 }
