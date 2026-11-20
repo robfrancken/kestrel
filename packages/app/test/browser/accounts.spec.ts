@@ -85,9 +85,11 @@ test('signs in with a token, shows GitHub’s refusal, then signs out from Setti
   expect(await serious(page)).toEqual([]);
   await page.getByTestId('accounts.signIn.tokenInput').fill('bad-token');
   await page.getByTestId('accounts.signIn.tokenSubmit').click();
-  await expect(page.getByTestId('accounts.signIn.dialog').getByTestId('shared.errorBlock')).toContainText(
-    'Bad credentials',
+  // #964 (hunt 6, design call 18): GitHub's refusal reads in the dialog's own words, with the code in small type.
+  await expect(page.getByTestId('accounts.signIn.tokenRejected')).toContainText(
+    'GitHub didn’t accept this token. Check it hasn’t expired or been revoked.',
   );
+  await expect(page.getByTestId('accounts.signIn.tokenRejected.code')).toHaveText('AUTH_FAILED');
   await page.getByTestId('accounts.signIn.tokenInput').fill('ghp_example');
   await page.getByTestId('accounts.signIn.tokenSubmit').click();
   await expect(page.getByTestId('accounts.signIn.done')).toHaveText('Signed in to github.com as @ana.');

@@ -71,6 +71,34 @@ describe('closing the window (F3)', () => {
     expect(closes()).toBe(1);
   });
 
+  // The dev run of 2026-11-20 (home.spec.ts, Review Focus 3): ⌘W on Home asked to save the tab Home hid, closing the
+  // window. A tab Home or a page hides is left alone, window and all; Home with no tab behind it closes the window.
+  it('leaves a tab Home hides, and the window, alone on ⌘W; with no tab, ⌘W on Home closes the window', async () => {
+    const { preload, closes } = recordingPreload();
+    app = await mountTestApp({ preload });
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    note(app, 'a');
+    await settle();
+    await app.shell.commands.execute('shell.home');
+    await settle();
+    expect(app.shell.workspace.covered).toBe(true);
+    closeKey();
+    await settle();
+    expect([app.shell.workspace.tabs.length, closes()]).toEqual([1, 0]);
+    expect(document.querySelector('[data-testid="shell.dialog"]')).toBeNull();
+
+    app.shell.workspace.reveal();
+    await settle();
+    closeKey();
+    await settle();
+    expect([app.shell.workspace.tabs.length, closes()]).toEqual([0, 0]);
+    await app.shell.commands.execute('shell.home');
+    await settle();
+    closeKey();
+    await settle();
+    expect(closes()).toBe(1);
+  });
+
   it('leaves ⌘W to any other command that can close something first, such as a scratchpad tab', async () => {
     let open = true;
     const scratch = defineFeature({

@@ -177,7 +177,10 @@ export function createShell(options: ShellOptions): Shell {
       }),
       ...options.features,
       // Last: ⌘W reaches it only when nothing registered before it can close anything.
-      closeEmptyWindowFeature((id, args) => commands.execute(id, args)),
+      closeEmptyWindowFeature(
+        (id, args) => commands.execute(id, args),
+        () => workspace.covered && workspace.activeTab !== null,
+      ),
     ],
     applets,
   );
