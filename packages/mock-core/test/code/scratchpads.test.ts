@@ -110,10 +110,26 @@ describe('code.scratchpads', () => {
     await core.code.scratchpads.update({ id: pad.id, patch: { code: 'return 2;' } });
     expect(await core.code.scratchpads.saveToRepository({ id: pad.id, overwrite: true })).toEqual(first);
     const { shared } = await core.code.scratchpads.list({ projectId: SHOP });
-    expect(shared.find((s) => s.fileName === 'top-users.php')?.code).toBe('return 2;');
+    expect(shared.find((s) => s.fileName === 'top-users.php')?.code).toBe('<?php\n\nreturn 2;');
     await expect(
       core.code.scratchpads.saveToRepository({ id: CODE_SCRATCHPAD_IDS.scratch }),
     ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    close();
+  });
+
+  it('saves to the repository as a valid PHP file, adding `<?php` only when the code has none', async () => {
+    const { core, close } = setup({ scenario: 'code' });
+    const bare = await core.code.scratchpads.create({
+      draft: { name: 'bare', code: "echo 'hi';", projectId: SHOP, environmentKey: null },
+    });
+    const tagged = await core.code.scratchpads.create({
+      draft: { name: 'tagged', code: "<?php echo 'hi';", projectId: SHOP, environmentKey: null },
+    });
+    await core.code.scratchpads.saveToRepository({ id: bare.id });
+    await core.code.scratchpads.saveToRepository({ id: tagged.id });
+    const { shared } = await core.code.scratchpads.list({ projectId: SHOP });
+    expect(shared.find((s) => s.fileName === 'bare.php')?.code).toBe("<?php\n\necho 'hi';");
+    expect(shared.find((s) => s.fileName === 'tagged.php')?.code).toBe("<?php echo 'hi';");
     close();
   });
 

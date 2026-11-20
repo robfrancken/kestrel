@@ -141,7 +141,11 @@ contract('code', ({ test }) => {
     expect(await core.code.scratchpads.saveToRepository({ id: pad.id, overwrite: true })).toEqual(written);
     const { shared } = await core.code.scratchpads.list({ projectId: project.id });
     expect(shared).toEqual([
-      expect.objectContaining({ projectId: project.id, fileName: 'top-users.php', code: 'return 1;' }),
+      expect.objectContaining({
+        projectId: project.id,
+        fileName: 'top-users.php',
+        code: '<?php\n\nreturn 1;',
+      }),
     ]);
     const global = await core.code.scratchpads.create({
       draft: { name: 'g', code: '', projectId: null, environmentKey: null },

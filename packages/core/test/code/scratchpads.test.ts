@@ -170,6 +170,23 @@ describe('scratchpads', () => {
     expect(readdirSync(elsewhere)).toEqual([]);
   });
 
+  // The hunt of 2026-11-20, C3: the file is PHP to every other tool, so it opens with `<?php`; a scratchpad that has its
+  // own keeps it as written.
+  it('saves to the repository as a valid PHP file, adding `<?php` only when the code has none', async () => {
+    const t = start();
+    const { root, projectId } = await withProject(t);
+    const bare = await t.client.code.scratchpads.create({
+      draft: { name: 'bare', code: "echo 'hi';", projectId, environmentKey: null },
+    });
+    const tagged = await t.client.code.scratchpads.create({
+      draft: { name: 'tagged', code: "\n<?PHP\necho 'hi';", projectId, environmentKey: null },
+    });
+    await t.client.code.scratchpads.saveToRepository({ id: bare.id });
+    await t.client.code.scratchpads.saveToRepository({ id: tagged.id });
+    expect(readFileSync(path.join(shared(root), 'bare.php'), 'utf8')).toBe("<?php\n\necho 'hi';");
+    expect(readFileSync(path.join(shared(root), 'tagged.php'), 'utf8')).toBe("\n<?PHP\necho 'hi';");
+  });
+
   it('saves to the repository, never overwriting without asking', async () => {
     const t = start();
     const { root, projectId } = await withProject(t);
@@ -191,7 +208,7 @@ describe('scratchpads', () => {
       status: 'written',
       path: file,
     });
-    expect(readFileSync(file, 'utf8')).toBe('return 1;');
+    expect(readFileSync(file, 'utf8')).toBe('<?php\n\nreturn 1;');
     const global = await t.client.code.scratchpads.create({
       draft: { name: 'g', code: '', projectId: null, environmentKey: null },
     });

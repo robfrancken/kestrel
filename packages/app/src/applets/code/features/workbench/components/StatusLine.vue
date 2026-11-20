@@ -61,8 +61,10 @@ const summary = computed(() => {
   return summaryText(runLens(record, slowMs.value), t);
 });
 /**
- * What became of the data, by the run's level: Read-only changed none, a Dry run's were rolled back, Write kept them,
- * and an Apply committed the dry run's (or didn't). A run that failed to start says nothing about data.
+ * What became of the data, by the run's level: Read-only changed none, a Dry run's were rolled back, Write kept the
+ * writes its summary lists, and an Apply committed the dry run's (or didn't). A Write that wrote nothing changed
+ * nothing, as Past runs says; one that threw before writing says nothing about data, nor does a run that failed to
+ * start. Plain PHP has no writes summary, so it counts as no writes, as in Past runs.
  */
 const ending = computed(() => {
   const record = props.record;
@@ -75,7 +77,8 @@ const ending = computed(() => {
     case 'readOnly':
       return 'unchanged';
     default:
-      return 'kept';
+      if ((record.output.writes?.length ?? 0) > 0) return 'kept';
+      return record.finished.outcome === 'exception' ? null : 'unchanged';
   }
 });
 </script>

@@ -15,6 +15,15 @@ const SEGMENTS = [`.${brand.executableName}`, 'code'];
 
 export const sharedFolder = (rootPath: string): string => path.join(rootPath, ...SEGMENTS);
 
+/** A leading `<?php`, as the loader strips it before a run. */
+const OPEN_TAG = /^\s*<\?php(?=\s|$)/i;
+
+/**
+ * A scratchpad's code as a file of its own: it opens with `<?php`, so PHP and editors read it as PHP (the hunt of
+ * 2026-11-20, C3). Code that has its own opening tag is kept as written.
+ */
+export const asPhpFile = (code: string): string => (OPEN_TAG.test(code) ? code : `<?php\n\n${code}`);
+
 /** Where a shared file lives, as Save to repository reports it. */
 export const sharedFilePath = (rootPath: string, fileName: string): string =>
   path.join(sharedFolder(rootPath), fileName);
