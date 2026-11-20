@@ -124,7 +124,8 @@ describe('window title', () => {
 
   it('follows connection switches and closing', async () => {
     const a = await mountSafety();
-    expect(document.title).toBe(product);
+    // The window opens on Home, which names only the product (hunt 5, F2).
+    expect(document.title).toBe(withBrand('{brand}'));
     await open(a, CONNECTION_IDS.prodEu);
     await open(a, CONNECTION_IDS.localSqlite);
     expect(document.title).toBe(`local.sqlite — ${product}`);
@@ -143,6 +144,22 @@ describe('window title', () => {
     await settle();
     expect(document.title).toBe(withBrand('{brand}'));
     a.shell.workspace.setActiveApplet('database');
+    await settle();
+    expect(document.title).toBe(`prod-eu — ${product} — production`);
+  });
+
+  // Hunt 5, F2: Home said "{brand} {applet.database}" when the database applet was behind it.
+  it('names only the product while Home or a page covers the applet', async () => {
+    const a = await mountSafety();
+    await open(a, CONNECTION_IDS.prodEu);
+    a.shell.workspace.home = true;
+    await settle();
+    expect(document.title).toBe(withBrand('{brand}'));
+    a.shell.workspace.home = false;
+    a.shell.workspace.page = { id: 'settings', params: null };
+    await settle();
+    expect(document.title).toBe(withBrand('{brand}'));
+    a.shell.workspace.page = null;
     await settle();
     expect(document.title).toBe(`prod-eu — ${product} — production`);
   });

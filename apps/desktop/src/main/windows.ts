@@ -1,12 +1,12 @@
 import { BrowserWindow, screen, type WebContents } from 'electron';
 import { v7 as uuidv7 } from 'uuid';
 
+import type { CloseReason } from './close-guard';
 import { showWindow, windowModeOptions, type WindowMode } from './test-hooks';
 import {
   closeEndsSession,
-  DEFAULT_HEIGHT,
-  DEFAULT_WIDTH,
   fitToDisplays,
+  newWindowBounds,
   readWindowBackground,
   readWindowState,
   windowBackgroundOptions,
@@ -39,6 +39,11 @@ export interface WindowManagerOptions {
   load(window: BrowserWindow, query: Record<string, string>): Promise<void>;
   /** Called once per window before it loads: security hardening, menus, crash handling. */
   onCreated(window: BrowserWindow, windowId: string): void;
+  /**
+   * A window is about to close: true lets it, false holds it while its page is asked about unsaved work (close-guard.ts).
+   * `quit` when the close ends the session, which keeps the window's tabs.
+   */
+  mayClose(windowId: string, reason: CloseReason): boolean;
   /** A window was closed by the user (not by quitting): its workspace goes. */
   onClosedByUser(windowId: string): void;
 }
@@ -100,21 +105,18 @@ export function createWindowManager(options: WindowManagerOptions): WindowManage
     quitting = true;
   }
 
+  /** The window a new one opens down and right of: the focused one, else the last opened (hunt 5, F5). */
+  function opener(): BrowserWindow | null {
+    const open = [...windows.values()].filter((window) => !window.isDestroyed());
+    return open.find((window) => window.isFocused()) ?? open.at(-1) ?? null;
+  }
+
   function createWindow(create: CreateWindowOptions = {}, saved?: SavedWindow): BrowserWindow {
     const windowId = create.windowId ?? uuidv7();
     const display = screen.getPrimaryDisplay();
     const bounds = saved
       ? fitToDisplays(saved.bounds, screen.getAllDisplays(), display)
-      : fitToDisplays(
-          {
-            x: display.workArea.x + Math.round((display.workArea.width - DEFAULT_WIDTH) / 2),
-            y: display.workArea.y + Math.round((display.workArea.height - DEFAULT_HEIGHT) / 2),
-            width: DEFAULT_WIDTH,
-            height: DEFAULT_HEIGHT,
-          },
-          screen.getAllDisplays(),
-          display,
-        );
+      : newWindowBounds(opener()?.getNormalBounds() ?? null, screen.getAllDisplays(), display);
     // Spec 01 §7: sandboxed, isolated, no Node, web security on; spellcheck off.
     const webPreferences = {
       preload: options.preloadPath,
@@ -153,9 +155,14 @@ export function createWindowManager(options: WindowManagerOptions): WindowManage
     ])
       window.on(event as 'resize', scheduleSave);
     // The last window on Windows and Linux takes the app with it: keep it, and its workspace, for restore.
-    window.on('close', () => {
+    window.on('close', (event) => {
       const open = [...windows.values()].filter((w) => !w.isDestroyed()).length;
-      if (closeEndsSession({ platform: process.platform, openWindows: open })) beginQuit();
+      const endsSession = closeEndsSession({ platform: process.platform, openWindows: open });
+      if (!quitting && !options.mayClose(windowId, endsSession ? 'quit' : 'window')) {
+        event.preventDefault();
+        return;
+      }
+      if (endsSession) beginQuit();
     });
     window.on('closed', () => {
       if (quitting) return;

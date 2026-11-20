@@ -45,6 +45,9 @@ export const TEST_SECRETS_RESULT_MESSAGE = 'test-secrets-result';
 export const TEST_QUERY_TIMINGS_MESSAGE = 'test-query-timings';
 export const TEST_QUERY_TIMINGS_RESULT_MESSAGE = 'test-query-timings-result';
 
+/** The shell's command that asks a window's page whether it may close (close-guard.ts), with `{ reason, insist }`. */
+export const CLOSE_WINDOW_COMMAND = 'app.closeWindow';
+
 /** The preload API's IPC channels (spec 02 §10). `invoke` channels answer; the others are one-way. */
 export const IPC = {
   openFile: 'suite:dialogs:open-file',
@@ -59,6 +62,8 @@ export const IPC = {
   setTitle: 'suite:window:set-title',
   newWindow: 'suite:window:new',
   closeWindow: 'suite:window:close',
+  /** The page listens for commands: main asks it before the window closes or the app quits (close-guard.ts). */
+  commandsReady: 'suite:menu:commands-ready',
   openRequest: 'suite:window:open-request',
   /** The page subscribed to open requests: the main process delivers the ones it queued. */
   openRequestsReady: 'suite:window:open-requests-ready',

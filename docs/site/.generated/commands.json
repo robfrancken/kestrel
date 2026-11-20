@@ -35,6 +35,23 @@
       ]
     },
     {
+      "id": "app.closeWindow",
+      "title": "Close window",
+      "category": "App",
+      "applet": null,
+      "keys": {
+        "mac": "⇧⌘W",
+        "win": "Ctrl+Shift+W",
+        "linux": "Ctrl+Shift+W"
+      },
+      "menus": [
+        {
+          "menu": "app.file",
+          "title": null
+        }
+      ]
+    },
+    {
       "id": "app.closeTab",
       "title": "Close tab",
       "category": "Tabs",
@@ -200,7 +217,7 @@
       "menus": [
         {
           "menu": "app.view",
-          "title": null
+          "title": "Toggle right panel"
         }
       ]
     },
@@ -217,7 +234,7 @@
       "menus": [
         {
           "menu": "app.view",
-          "title": null
+          "title": "Toggle bottom panel"
         }
       ]
     },
@@ -234,7 +251,7 @@
       "menus": [
         {
           "menu": "app.view",
-          "title": null
+          "title": "Toggle light and dark theme"
         }
       ]
     },
@@ -328,7 +345,12 @@
         "win": "Ctrl+Alt+1",
         "linux": "Ctrl+Alt+1"
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.window",
+          "title": null
+        }
+      ]
     },
     {
       "id": "app.switchApplet2",
@@ -340,7 +362,12 @@
         "win": "Ctrl+Alt+2",
         "linux": "Ctrl+Alt+2"
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.window",
+          "title": null
+        }
+      ]
     },
     {
       "id": "app.switchApplet3",
@@ -352,7 +379,12 @@
         "win": "Ctrl+Alt+3",
         "linux": "Ctrl+Alt+3"
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.window",
+          "title": null
+        }
+      ]
     },
     {
       "id": "app.switchApplet4",
@@ -364,7 +396,12 @@
         "win": "Ctrl+Alt+4",
         "linux": "Ctrl+Alt+4"
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.window",
+          "title": null
+        }
+      ]
     },
     {
       "id": "app.switchApplet5",
@@ -376,55 +413,12 @@
         "win": "Ctrl+Alt+5",
         "linux": "Ctrl+Alt+5"
       },
-      "menus": []
-    },
-    {
-      "id": "app.switchApplet6",
-      "title": "Switch to applet 6",
-      "category": "App",
-      "applet": null,
-      "keys": {
-        "mac": "⌥⌘6",
-        "win": "Ctrl+Alt+6",
-        "linux": "Ctrl+Alt+6"
-      },
-      "menus": []
-    },
-    {
-      "id": "app.switchApplet7",
-      "title": "Switch to applet 7",
-      "category": "App",
-      "applet": null,
-      "keys": {
-        "mac": "⌥⌘7",
-        "win": "Ctrl+Alt+7",
-        "linux": "Ctrl+Alt+7"
-      },
-      "menus": []
-    },
-    {
-      "id": "app.switchApplet8",
-      "title": "Switch to applet 8",
-      "category": "App",
-      "applet": null,
-      "keys": {
-        "mac": "⌥⌘8",
-        "win": "Ctrl+Alt+8",
-        "linux": "Ctrl+Alt+8"
-      },
-      "menus": []
-    },
-    {
-      "id": "app.switchApplet9",
-      "title": "Switch to applet 9",
-      "category": "App",
-      "applet": null,
-      "keys": {
-        "mac": "⌥⌘9",
-        "win": "Ctrl+Alt+9",
-        "linux": "Ctrl+Alt+9"
-      },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.window",
+          "title": null
+        }
+      ]
     },
     {
       "id": "app.goToApplet.database",
@@ -499,7 +493,7 @@
       "menus": [
         {
           "menu": "app.window",
-          "title": null
+          "title": "Split right"
         }
       ]
     },
@@ -516,7 +510,7 @@
       "menus": [
         {
           "menu": "app.window",
-          "title": null
+          "title": "Split down"
         }
       ]
     },
@@ -639,7 +633,7 @@
       "menus": [
         {
           "menu": "app.window",
-          "title": null
+          "title": "Close pane"
         }
       ]
     },
@@ -653,7 +647,12 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.file",
+          "title": null
+        }
+      ]
     },
     {
       "id": "code.openScratchpad",
@@ -677,7 +676,13 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Scratchpad"
+        }
+      ]
     },
     {
       "id": "code.deleteScratchpad",
@@ -689,7 +694,13 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Scratchpad"
+        }
+      ]
     },
     {
       "id": "code.saveToRepository",
@@ -701,7 +712,12 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.file",
+          "title": null
+        }
+      ]
     },
     {
       "id": "code.closeTab",
@@ -713,7 +729,12 @@
         "win": "Ctrl+W",
         "linux": "Ctrl+W"
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.file",
+          "title": null
+        }
+      ]
     },
     {
       "id": "code.run",
@@ -725,7 +746,13 @@
         "win": "Ctrl+Enter",
         "linux": "Ctrl+Enter"
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Scratchpad"
+        }
+      ]
     },
     {
       "id": "code.cancel",
@@ -737,7 +764,13 @@
         "win": "Ctrl+.",
         "linux": "Ctrl+."
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Scratchpad"
+        }
+      ]
     },
     {
       "id": "code.pickFolder",
@@ -749,7 +782,13 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Scratchpad"
+        }
+      ]
     },
     {
       "id": "code.configureTarget",
@@ -761,7 +800,13 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Scratchpad"
+        }
+      ]
     },
     {
       "id": "code.explainInDatabase",
@@ -821,7 +866,12 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.view",
+          "title": null
+        }
+      ]
     },
     {
       "id": "ai.ask",
@@ -1833,6 +1883,10 @@
         {
           "menu": "app.file",
           "title": null
+        },
+        {
+          "menu": "app.file",
+          "title": "Save file"
         }
       ]
     },
@@ -3089,7 +3143,13 @@
         "win": "Ctrl+Shift+D",
         "linux": "Ctrl+Shift+D"
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Deploy"
+        }
+      ]
     },
     {
       "id": "deploy.cancel",
@@ -3101,7 +3161,13 @@
         "win": "Ctrl+.",
         "linux": "Ctrl+."
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Deploy"
+        }
+      ]
     },
     {
       "id": "deploy.discardPlan",
@@ -3113,7 +3179,13 @@
         "win": "Ctrl+.",
         "linux": "Ctrl+."
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Deploy"
+        }
+      ]
     },
     {
       "id": "deploy.rollback",
@@ -3125,7 +3197,13 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Deploy"
+        }
+      ]
     },
     {
       "id": "deploy.openTarget",
@@ -3149,7 +3227,13 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Deploy"
+        }
+      ]
     },
     {
       "id": "deploy.openDeploy",
@@ -3269,7 +3353,13 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Pull request"
+        }
+      ]
     },
     {
       "id": "review.chooseRepository",
@@ -3281,7 +3371,12 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.file",
+          "title": null
+        }
+      ]
     },
     {
       "id": "review.finish",
@@ -3293,7 +3388,13 @@
         "win": "Ctrl+Enter",
         "linux": "Ctrl+Enter"
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Pull request"
+        }
+      ]
     },
     {
       "id": "review.openOnGitHub",
@@ -3305,7 +3406,13 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Pull request"
+        }
+      ]
     },
     {
       "id": "review.startOver",
@@ -3317,7 +3424,13 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Pull request"
+        }
+      ]
     },
     {
       "id": "review.exportEvidence",
@@ -3329,7 +3442,12 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.file",
+          "title": null
+        }
+      ]
     },
     {
       "id": "sites.add",
@@ -3341,7 +3459,12 @@
         "win": "Ctrl+N",
         "linux": "Ctrl+N"
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.file",
+          "title": null
+        }
+      ]
     },
     {
       "id": "sites.toggle",
@@ -3353,7 +3476,13 @@
         "win": "Ctrl+Enter",
         "linux": "Ctrl+Enter"
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Site"
+        }
+      ]
     },
     {
       "id": "sites.restart",
@@ -3365,7 +3494,13 @@
         "win": "Ctrl+R",
         "linux": "Ctrl+R"
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Site"
+        }
+      ]
     },
     {
       "id": "sites.openInBrowser",
@@ -3377,7 +3512,13 @@
         "win": "Ctrl+O",
         "linux": "Ctrl+O"
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Site"
+        }
+      ]
     },
     {
       "id": "sites.showLogs",
@@ -3389,7 +3530,12 @@
         "win": "Ctrl+Shift+L",
         "linux": "Ctrl+Shift+L"
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.view",
+          "title": null
+        }
+      ]
     },
     {
       "id": "sites.openInEditor",
@@ -3401,7 +3547,13 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Site"
+        }
+      ]
     },
     {
       "id": "sites.openSite",
@@ -3521,7 +3673,13 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Site"
+        }
+      ]
     },
     {
       "id": "sites.tinker",
@@ -3533,7 +3691,13 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Site"
+        }
+      ]
     },
     {
       "id": "sites.showBranchRuns",
@@ -3545,7 +3709,13 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Site"
+        }
+      ]
     },
     {
       "id": "sites.removeBranch",
@@ -3557,7 +3727,13 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Site"
+        }
+      ]
     },
     {
       "id": "sites.resetBranchDatabase",
@@ -3760,6 +3936,18 @@
           "title": null
         }
       ]
+    },
+    {
+      "id": "app.closeEmptyWindow",
+      "title": "Close window when there’s nothing else to close",
+      "category": "App",
+      "applet": null,
+      "keys": {
+        "mac": "⌘W",
+        "win": "Ctrl+W",
+        "linux": "Ctrl+W"
+      },
+      "menus": []
     }
   ]
 }

@@ -28,8 +28,11 @@ test('a connection URL from the command line opens the prefilled connection form
     expect(exitCode).toBe(0);
     await expect(page.getByTestId('connections.form')).toBeVisible();
     await expect(page.getByTestId('connections.form.field.host')).toHaveValue('db.example.com');
-    // The port folds under "More" (UI-4a).
-    await page.getByTestId('connections.form.more.toggle').click();
+    // The port folds under "More" (UI-4a), which a URL's other port opens by itself (#962, hunt 5 design call 10):
+    // open it only while it is shut, as the e2e page object does.
+    const more = page.getByTestId('connections.form.more.toggle');
+    if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click();
+    await expect(more).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByTestId('connections.form.field.port')).toHaveValue('5433');
     await expect(page.getByTestId('connections.form.field.database')).toHaveValue('sales');
     await expect(page.getByTestId('connections.form.field.user')).toHaveValue('me');

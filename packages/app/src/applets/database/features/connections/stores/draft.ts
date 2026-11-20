@@ -171,6 +171,20 @@ export function withEngine(draft: FormDraft, from: DriverInfo | null, to: Driver
   };
 }
 
+/**
+ * Hunt 5, design call 10: whether a draft holds what folds under "More" yet differs from a new connection's, a port
+ * other than the engine's default or another TLS mode, so a form a URL filled opens More to show it.
+ */
+export const fillsMore = (draft: FormDraft, driver: DriverInfo): boolean =>
+  (draft.port !== null && draft.port !== driver.defaultPort) || draft.ssl.mode !== defaultTlsMode(driver);
+
+/** A file's name without its last extension: `shop.db` is "shop" (a leading dot names no extension). */
+export function fileStem(path: string): string {
+  const name = path.split(/[\\/]/).pop() ?? '';
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(0, dot) : name;
+}
+
 /** A driver field's value in the draft ('password' is a secret and has none). */
 export function fieldValue(draft: FormDraft, key: FieldKey): string | number | null {
   const name = optionName(key);
@@ -210,10 +224,13 @@ export const useConnectionDraftStore = defineStore('connections.draft', () => {
   const passwordFromCommand = computed(() => (draft.value?.preConnect?.output ?? 'none') !== 'none');
   /** B7: the password is the site's `.env`'s, which the core reads on Test and Save; null once the user types one. */
   const passwordFromEnv = shallowRef<EnvPasswordSource | null>(null);
+  /** The name a new connection took from its file (nameAfterFile); null once there is none. */
+  const fileName = shallowRef<string | null>(null);
 
   async function start(core: CoreClient, request: FormRequest): Promise<void> {
     draft.value = null;
     original.value = null;
+    fileName.value = null;
     passwordFromEnv.value = request.fromEnv?.form.passwordFrom ?? null;
     // Listed each time the form opens: a driver installed or removed since (WP 5.2) shows as it is now.
     const [list, info, hosts, saved] = await Promise.all([
@@ -348,9 +365,22 @@ export const useConnectionDraftStore = defineStore('connections.draft', () => {
     draft.value = withEngine(draft.value, driver.value, to);
   }
 
+  /**
+   * Hunt 5, design call 8: a new connection's name follows its file (shop.db: "shop") while the name is empty or still
+   * the one the file gave it, so a name the user typed stays.
+   */
+  function nameAfterFile(): void {
+    const current = draft.value;
+    if (!current || original.value !== null) return;
+    if (current.name !== '' && current.name !== fileName.value) return;
+    current.name = current.file ? fileStem(current.file) : '';
+    fileName.value = current.name;
+  }
+
   function reset(): void {
     draft.value = null;
     original.value = null;
+    fileName.value = null;
     passwordFromEnv.value = null;
     hopOrigins.value = [];
     envRows.value = [];
@@ -371,6 +401,7 @@ export const useConnectionDraftStore = defineStore('connections.draft', () => {
     passwordFromEnv,
     start,
     setEngine,
+    nameAfterFile,
     reset,
     policyOf,
     stillValid,

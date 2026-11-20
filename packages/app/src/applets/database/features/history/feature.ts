@@ -26,6 +26,8 @@ export default defineFeature({
       category: 'history.category',
       icon: History,
       keybinding: { key: 'Mod+Shift+H' },
+      // Its panel is in a connection's workspace: off until one is open (hunt 5, F8).
+      when: (c) => c['connection.id'] !== null,
       run: () => feature?.panels.open('history'),
     },
   ],

@@ -76,6 +76,39 @@ describe('DialogHost', () => {
     await expect(value).resolves.toBe('orders');
   });
 
+  // Hunt 5, F7: the alert dialog focused Cancel, so typing went nowhere and Enter cancelled.
+  it('opens a prompt with its text field focused and its text selected', async () => {
+    app = await mountTestApp();
+    void app.shell.dialogs.prompt({
+      title: 'Rename',
+      label: 'Name',
+      confirmLabel: 'Rename',
+      initial: 'orders',
+    });
+    const input = (await waitFor('shell.dialog.input')) as HTMLInputElement;
+    await settle(20);
+    expect(byTestId('shell.dialog.pick')).toBeNull();
+    expect(document.activeElement).toBe(input);
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, 'orders'.length]);
+  });
+
+  // Hunt 5, design call 14: Quick connect's Browse…, a prompt's other way to its value.
+  it("answers a prompt with its pick's value, and stays open when the pick finds none", async () => {
+    app = await mountTestApp();
+    const found: (string | null)[] = [null, '/data/shop.db'];
+    const value = app.shell.dialogs.prompt({
+      title: 'Quick connect',
+      label: 'File',
+      confirmLabel: 'Connect',
+      pick: { label: 'Browse…', run: () => Promise.resolve(found.shift() ?? null) },
+    });
+    expect((await waitFor('shell.dialog.pick')).textContent?.trim()).toBe('Browse…');
+    await click('shell.dialog.pick');
+    expect(byTestId('shell.dialog')).not.toBeNull();
+    await click('shell.dialog.pick');
+    await expect(value).resolves.toBe('/data/shop.db');
+  });
+
   it("names a prompt's action on its button", async () => {
     app = await mountTestApp();
     const renamed = app.shell.dialogs.prompt({ title: 'Rename', label: 'Name', confirmLabel: 'Rename' });

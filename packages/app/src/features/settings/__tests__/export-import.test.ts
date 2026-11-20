@@ -215,6 +215,27 @@ describe('export and import, in the view', () => {
     expect(app.shell.settings.get('safety.ladder').production.write).toBe('allow');
   });
 
+  // Hunt 5, F16: the preview read "Size · 16 · 18" for the editor's font size, and themes by their ids.
+  it('names a setting so it reads outside its page, and a theme by its name', async () => {
+    app = await mountSettingsApp();
+    await openSettings(app);
+    await importText(
+      JSON.stringify({
+        format: 'suite.settings',
+        version: 1,
+        settings: { 'editor.fontSize': 18, 'appearance.darkTheme': 'dracula' },
+      }),
+    );
+    await waitFor('settings.import.preview');
+    const cells = (id: string): string[] =>
+      [...(byTestId(`settings.import.change.${id}`)?.querySelectorAll('td') ?? [])].map(
+        (cell) => cell.textContent?.trim() ?? '',
+      );
+    expect(cells('editor.fontSize')[0]).toBe('Editor font size');
+    await settle(20);
+    expect(cells('appearance.darkTheme')).toEqual(['Dark theme', 'Graphite', 'Dracula-style']);
+  });
+
   it('lists the program paths and other settings specific to this computer as not imported, and keeps them', async () => {
     app = await mountSettingsApp();
     await openSettings(app);

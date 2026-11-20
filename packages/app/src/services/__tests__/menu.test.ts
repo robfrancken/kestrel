@@ -22,6 +22,7 @@ const registry = buildRegistry([
     isHome: () => false,
     showHome: () => undefined,
     switchByKey: (change) => change(),
+    closeWindow: () => Promise.resolve(),
     openExternal: () => Promise.resolve(),
     execute: () => Promise.resolve(),
     // No connection: the pane commands are disabled.
@@ -75,7 +76,38 @@ describe('the native menu model', () => {
       accelerator: 'CmdOrCtrl+K',
       enabled: true,
     });
-    expect(view?.items.filter((i) => i.type === 'separator')).toHaveLength(2);
+    // Palette, layout and theme, then zoom and full screen (hunt 5, F6).
+    expect(view?.items.filter((i) => i.type === 'separator')).toHaveLength(4);
+  });
+
+  it('ends View with Actual Size, Zoom In, Zoom Out and full screen on every platform (hunt 5, F6)', () => {
+    for (const platform of ['darwin', 'win32', 'linux'] as const) {
+      const view = buildMenuModel({
+        registry,
+        commands,
+        keymap,
+        context: context.view,
+        platform,
+        t: (k) => k,
+      }).menus.find((m) => m.id === 'app.view')?.items;
+      expect(view?.slice(-6), platform).toEqual([
+        { type: 'separator' },
+        { type: 'role', role: 'resetZoom' },
+        { type: 'role', role: 'zoomIn' },
+        { type: 'role', role: 'zoomOut' },
+        { type: 'separator' },
+        { type: 'role', role: 'togglefullscreen' },
+      ]);
+    }
+  });
+
+  it('ends the macOS Window menu with Bring All to Front, which the window list follows (hunt 5, F4)', () => {
+    const window = (platform: 'darwin' | 'win32') =>
+      buildMenuModel({ registry, commands, keymap, context: context.view, platform, t: (k) => k }).menus.find(
+        (m) => m.id === 'app.window',
+      )?.items;
+    expect(window('darwin')?.slice(-2)).toEqual([{ type: 'separator' }, { type: 'role', role: 'front' }]);
+    expect(window('win32')).not.toContainEqual({ type: 'role', role: 'front' });
   });
 
   it('hides entries for unregistered commands and empty menus, and disables commands whose when fails', () => {
@@ -161,10 +193,16 @@ describe('the native menu model', () => {
     expect(build({ 'app.commandPalette': null })).toMatchObject({ accelerator: null });
   });
 
-  it('gives editor-owned keys no accelerator, so the native menu never takes the key from the editor', () => {
-    const find = model.menus.find((m) => m.id === 'app.edit')?.items.find((i) => i.type === 'command');
-    expect(find).toMatchObject({ commandId: 'x.find', accelerator: null });
-    expect(keymap.chordFor('x.find')).not.toBeNull();
+  // Hunt 5, F9: the menu showed no shortcut for Find, Replace, Add next occurrence and Toggle comment.
+  it('shows an editor-owned key without registering it, so the native menu never takes the key from the editor', () => {
+    const items = model.menus.flatMap((m) => m.items);
+    expect(items.find((i) => i.type === 'command' && i.commandId === 'x.find')).toMatchObject({
+      accelerator: 'CmdOrCtrl+F',
+      registerAccelerator: false,
+    });
+    expect(
+      items.find((i) => i.type === 'command' && i.commandId === 'app.commandPalette'),
+    ).not.toHaveProperty('registerAccelerator');
   });
 
   it('sends at most every 100 ms, and only when the model changed', () => {

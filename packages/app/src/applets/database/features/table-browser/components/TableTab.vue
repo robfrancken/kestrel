@@ -313,16 +313,21 @@ onBeforeUnmount(() => {
       </CommonCard>
       <CommonActionPill
         v-if="pending > 0"
-        class="absolute bottom-4 left-1/2 z-10 -translate-x-1/2"
+        class="absolute bottom-4 left-1/2 z-10 w-max max-w-full -translate-x-1/2 [&_[data-slot=action-pill-text]]:min-w-0"
         :undo-label="t('tableBrowser.header.undo')"
         :action-label="t('tableBrowser.header.review')"
         data-testid="tableBrowser.changes"
         @undo="confirmDiscard(shell, controller)"
         @action="review.start()"
       >
-        <span data-testid="tableBrowser.toolbar.pending">{{
-          t('tableBrowser.header.pending', { count: formatCount(pending) }, pending)
-        }}</span>
+        <!-- One line, as wide as it needs (hunt 5, design question 7): centred from the middle, the pill had only half
+             the panel and its words broke over three lines. Cut short only if the panel itself is too narrow. -->
+        <span
+          class="block truncate"
+          :title="t('tableBrowser.header.pending', { count: formatCount(pending) }, pending)"
+          data-testid="tableBrowser.toolbar.pending"
+          >{{ t('tableBrowser.header.pending', { count: formatCount(pending) }, pending) }}</span
+        >
       </CommonActionPill>
     </div>
     <!-- Where the status line and the pager don't fit side by side, the pager goes under it. -->

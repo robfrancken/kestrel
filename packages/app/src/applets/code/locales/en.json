@@ -1,6 +1,7 @@
 {
   "code": {
     "title": "{applet.code.title}",
-    "fullTitle": "{brand} {applet.code}"
+    "fullTitle": "{brand} {applet.code}",
+    "menuTitle": "Scratchpad"
   }
 }

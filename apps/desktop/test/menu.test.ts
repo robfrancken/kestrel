@@ -226,6 +226,105 @@ describe('buildMenuTemplate', () => {
     expect(edit).toBeDefined();
   });
 
+  // Hunt 5, F9: Find, Replace, Add next occurrence and Toggle comment showed no shortcut.
+  it('shows an editor key the model leaves to the page without registering it', () => {
+    const editorKey: MenuModel = {
+      menus: [
+        {
+          id: 'app.edit',
+          label: 'Edit',
+          items: [
+            {
+              type: 'command',
+              commandId: 'query.find',
+              label: 'Find',
+              accelerator: 'CmdOrCtrl+F',
+              enabled: true,
+              registerAccelerator: false,
+            },
+          ],
+        },
+      ],
+    };
+    const edit = sub(
+      buildMenuTemplate(editorKey, { platform: 'linux', appName: 'App', dispatch: () => undefined })[0],
+    );
+    expect(edit[0]).toMatchObject({
+      id: 'query.find',
+      accelerator: 'CmdOrCtrl+F',
+      registerAccelerator: false,
+    });
+    expect(
+      sub(buildMenuTemplate(model, { platform: 'linux', appName: 'App', dispatch: () => undefined })[0])[0],
+    ).not.toHaveProperty('registerAccelerator');
+  });
+
+  // Hunt 5, F4: with role 'window', macOS lists the open windows in the Window menu.
+  it('makes the model’s Window menu the macOS window menu', () => {
+    const withWindow: MenuModel = {
+      menus: [{ id: 'app.window', label: 'Window', items: [{ type: 'role', role: 'minimize' }] }],
+    };
+    const window = (platform: NodeJS.Platform) =>
+      buildMenuTemplate(withWindow, { platform, appName: 'App', dispatch: () => undefined }).find(
+        (item) => item.label === 'Window',
+      );
+    expect(window('darwin')).toMatchObject({ role: 'window', submenu: [{ role: 'minimize' }] });
+    expect(window('linux')).not.toHaveProperty('role');
+  });
+
+  // Hunt 5, F6: Zoom In's own key is ⌘+ (⇧⌘= on most keyboards); ⌘= zooms in too, as in browsers.
+  it('adds a hidden ⌘= beside Zoom In', () => {
+    const withZoom: MenuModel = {
+      menus: [{ id: 'app.view', label: 'View', items: [{ type: 'role', role: 'zoomIn' }] }],
+    };
+    const view = sub(
+      buildMenuTemplate(withZoom, { platform: 'linux', appName: 'App', dispatch: () => undefined })[0],
+    );
+    expect(view).toEqual([
+      { role: 'zoomIn' },
+      { role: 'zoomIn', accelerator: 'CommandOrControl+=', visible: false },
+    ]);
+  });
+
+  // Hunt 5, design question 4: the Mac convention is Settings in the app menu alone.
+  it('keeps Settings out of the macOS File menu, which the app menu has, with the user’s shortcut', () => {
+    const withSettings: MenuModel = {
+      menus: [
+        {
+          id: 'app.file',
+          label: 'File',
+          items: [
+            { type: 'command', commandId: 'app.newWindow', label: 'New', accelerator: null, enabled: true },
+            { type: 'separator' },
+            {
+              type: 'command',
+              commandId: 'settings.open',
+              label: 'Open settings',
+              accelerator: 'CmdOrCtrl+Alt+S',
+              enabled: true,
+            },
+            { type: 'separator' },
+            { type: 'command', commandId: 'app.closeTab', label: 'Close', accelerator: null, enabled: true },
+          ],
+        },
+      ],
+    };
+    const build = (platform: NodeJS.Platform) =>
+      buildMenuTemplate(withSettings, { platform, appName: 'App', dispatch: () => undefined });
+    const mac = build('darwin');
+    const file = (template: TemplateItem[]) =>
+      sub(template.find((item) => item.label === 'File')).map((item) => item.id ?? item.type);
+    expect(file(mac)).toEqual(['app.newWindow', 'separator', 'app.closeTab']);
+    expect(sub(mac[0]).find((item) => item.id === 'settings.open')?.accelerator).toBe('CmdOrCtrl+Alt+S');
+    expect(file(build('win32'))).toEqual([
+      'app.newWindow',
+      'separator',
+      'settings.open',
+      'separator',
+      'app.closeTab',
+    ]);
+  });
+
   it('builds a usable menu from an empty model (before the renderer sends one)', () => {
     const template = buildMenuTemplate(
       { menus: [] },

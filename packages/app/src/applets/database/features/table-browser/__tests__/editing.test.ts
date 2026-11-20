@@ -246,6 +246,62 @@ describe('closing with pending changes', () => {
   });
 });
 
+describe('the review dialog (hunt 5 F13)', () => {
+  it('opens with focus on Keep editing, so Enter never throws the changes away', async () => {
+    app = await mountTable();
+    const c = await openTable(app, sqliteRef('countries'));
+    c.editing.onInsertRow({ after: null });
+    void c.review.start();
+    await waitFor('edits.review');
+    await eventually(() =>
+      expect(document.activeElement?.getAttribute('data-testid')).toBe('edits.review.cancel'),
+    );
+  });
+
+  it('and the question on closing with pending changes opens on Cancel, not Discard', async () => {
+    app = await mountTable();
+    const c = await openTable(app, sqliteRef('countries'));
+    c.editing.onInsertRow({ after: null });
+    const closing = app.shell.tabs.close(c.tabId);
+    await waitFor('tableBrowser.pending');
+    await eventually(() =>
+      expect(document.activeElement?.getAttribute('data-testid')).toBe('tableBrowser.pending.cancel'),
+    );
+    await click('tableBrowser.pending.cancel');
+    expect(await closing).toBe(false);
+  });
+});
+
+describe('closing the window or quitting with pending changes (hunt 5 F11, F12)', () => {
+  const closing = async (reason: 'window' | 'quit', tabId: string) => {
+    const tab = app!.shell.workspace.tabs.find((t) => t.id === tabId);
+    return app!.shell.registry.tabTypes.get('table')?.closing?.(tab!, reason) ?? null;
+  };
+
+  it('asks nothing without pending changes', async () => {
+    app = await mountTable();
+    const c = await openTable(app, sqliteRef('countries'));
+    expect(await closing('window', c.tabId)).toBeNull();
+    expect(await closing('quit', c.tabId)).toBeNull();
+  });
+
+  it('asks to commit, discard or cancel, as closing the tab does, for a window close and a quit alike', async () => {
+    app = await mountTable();
+    const c = await openTable(app, sqliteRef('countries'));
+    c.editing.onInsertRow({ after: null });
+    const forQuit = await closing('quit', c.tabId);
+    expect(forQuit).not.toBeNull();
+    const kept = forQuit!();
+    await click('tableBrowser.pending.cancel');
+    expect(await kept).toBe(false);
+    const forWindow = await closing('window', c.tabId);
+    const discarded = forWindow!();
+    await click('tableBrowser.pending.discard');
+    expect(await discarded).toBe(true);
+    expect(c.edits.pending.value).toBe(0);
+  });
+});
+
 describe('menus and the active row', () => {
   it('offers "Open data" for tables, views and materialized views', async () => {
     app = await mountTable();

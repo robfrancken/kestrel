@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, type Page } from '@playwright/test';
 
-import { leaveHome, type MockApp, test } from './_harness';
+import { leaveHome, lineCount, type MockApp, test } from './_harness';
 
 // WP 2.3a in Chromium against the mock core: streaming a 1,000,000-row result with a live count and cancel, and no
 // long main-thread task while it streams (acceptance criterion 2, a preview of PERF-7). No connections UI exists
@@ -224,6 +224,24 @@ test('runs a statement, a selection and everything, with result and message tabs
   await page.screenshot({ path: testInfo.outputPath('query-results-light.png') });
   await page.getByTestId('query.results.tab.messages').click();
   await expect(page.locator('[data-testid^="query.messages.row."]')).toHaveCount(2);
+  expect(errors).toEqual([]);
+});
+
+// Hunt 5, design question 7: at the default 1200 × 800, with History open in the right panel, a result's row count
+// keeps one line ("3 rows" broke over two beside Add row and Delete selected rows).
+test('at 1200 × 800 with History open, a result’s row count keeps one line', async ({ page }) => {
+  const errors: string[] = [];
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await openTestApp(page, errors);
+  await openConnection(page, IDS.localSqlite);
+  await newQuery(page, 'SELECT * FROM countries;');
+  await page.keyboard.press('ControlOrMeta+Shift+H');
+  await expect(page.getByTestId('history.panel')).toBeVisible();
+  await focusEditorAt(page, 'start');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  const count = page.locator('[data-testid^="query.result."][data-testid$=".count"]').first();
+  await expect(count).toContainText('rows');
+  expect(await lineCount(count)).toBe(1);
   expect(errors).toEqual([]);
 });
 

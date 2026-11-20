@@ -194,6 +194,50 @@ describe('a finding filed from a step', () => {
   });
 });
 
+// Hunt 6, design calls 7, 11, 12 and 22: on a session testing at a URL.
+describe('a finding on a URL session', () => {
+  async function atUrl(): Promise<string> {
+    app = await mountReview();
+    await startSession(128);
+    await useSessionStore().setTarget({ kind: 'url', url: 'https://staging.acme.com/' });
+    await until(() => useSessionStore().session?.target.kind === 'url');
+    return firstStep();
+  }
+
+  it('prefills the title from the step’s note, and lists only what it keeps: no site records or database', async () => {
+    const step = await atUrl();
+    await useSessionStore().setNote(step, '\n  The second order stays paid  \nThen the total is wrong');
+    await click(`review.step.${step}.finding`);
+    expect(((await waitFor('review.finding.file.titleInput')) as HTMLInputElement).value).toBe(
+      'The second order stays paid',
+    );
+    const kept = byTestId('review.finding.file.bundled')?.textContent ?? '';
+    expect(kept).not.toContain('site’s records');
+    expect(byTestId('review.finding.file.bundled.database')).toBeNull();
+  });
+
+  it('shows the Capture tile as nothing to play when the finding kept no capture', async () => {
+    const step = await atUrl();
+    await file(step, 'Refunding fails');
+    const tile = await waitFor('review.finding.view.capture');
+    expect(tile.className).not.toContain('bg-primary');
+    expect(tile.querySelector('.lucide-play')).toBeNull();
+  });
+
+  it('says why database changes aren’t tracked only for a target they could be tracked on', async () => {
+    await atUrl();
+    const findings = useFindingsStore();
+    const sessions = useSessionStore();
+    const sessionId = sessions.session!.id;
+    findings.tracking = { sessionId, available: false, on: false, estimateBytes: null, step: null };
+    await settle();
+    expect(byTestId('review.findings.tracking')).toBeNull();
+    sessions.session = { ...sessions.session!, target: { kind: 'site', branch: 'feature-x', siteId: null } };
+    await settle();
+    expect(byTestId('review.findings.tracking')?.textContent).toContain('tracked only for a branch site');
+  });
+});
+
 describe('posting a finding', () => {
   it('shows the exact body and the warnings, and posts that preview’s hash only on Post', async () => {
     app = await mountReview();

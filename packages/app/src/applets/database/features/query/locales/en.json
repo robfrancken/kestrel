@@ -30,6 +30,7 @@
       "pasteAsNewRows": "Paste as new rows",
       "openFile": "Open SQL file…",
       "openRecentFile": "Open recent SQL file…",
+      "saveFile": "Save file",
       "saveFileAs": "Save as file…",
       "revealFile": "Reveal in folder",
       "copyFilePath": "Copy file path",
@@ -165,7 +166,8 @@
       "name": "Name",
       "copyName": "{name} (copy)",
       "saved": "Saved “{name}”",
-      "notFound": "That saved query no longer exists."
+      "notFound": "That saved query no longer exists.",
+      "failed": "Couldn’t save the query"
     },
     "history": {
       "notFound": "That history entry no longer exists."

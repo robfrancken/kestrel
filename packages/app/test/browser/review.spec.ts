@@ -7,7 +7,7 @@ import { openApp, openPalette, test, type MockApp } from './_harness';
 // the shop Project's repository acme/shop with #128, #131 from a fork and approved two commits ago, #132 a draft whose
 // head moves once a session starts, #134 ana's own on release/1.x with an invalid checklist) and `review-empty`
 // (signed out). The list's groups and filters, opening a pull request's page and coming back, testing at a URL, the
-// keyboard walk through the checklist, each verdict with its previews, Comment only on your own pull request, the
+// keyboard walk through the checklist, each verdict with its previews, Comment on your own pull request, the
 // head-moved notice, a partial sign-off and Retry the rest, every empty state, axe (the pull list in Graphite too),
 // and screenshots in Graphite and Graphite Light for the pull request. UI design pass (boards AirList, AirSession,
 // AirFinish): the list and each pull request are pages of their own.
@@ -161,6 +161,28 @@ test('tests at a URL: https opens, a remote http address is copied', async ({ pa
   await expect(page.getByTestId('review.target.open')).toHaveCount(0);
 });
 
+// Hunt 6 F8: a long address (a preview link with a token) truncates, its whole text in its title, and the column
+// beside the checklist stays in the window.
+test('truncates a long address under Testing on and keeps its column in the window', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await openReview(page);
+  await startSession(page, 128);
+  const long = `https://staging.acme.com/orders?preview_token=${'a1b2c3d4'.repeat(12)}#frag`;
+  await page.getByTestId('review.target.url').click();
+  await page.getByTestId('review.target.urlInput').fill(long);
+  await page.keyboard.press('Enter');
+  const value = page.getByTestId('review.target.value');
+  await expect(value).toHaveAttribute('title', long);
+  expect(await value.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+  const overflowing = await page.evaluate(() =>
+    ['review.session.progressCard', 'review.target', 'review.findings'].filter((id) => {
+      const box = document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect();
+      return box === undefined || box.right > window.innerWidth;
+    }),
+  );
+  expect(overflowing).toEqual([]);
+});
+
 test('walks the checklist from the keyboard', async ({ page }) => {
   await openReview(page);
   await startSession(page, 128);
@@ -232,7 +254,7 @@ test('approves, then signs off again with Request changes', async ({ page }) => 
   await expect(page.getByTestId('review.pulls.item.128.reason')).toHaveText('Changes asked');
 });
 
-test('offers only Comment only on your own pull request', async ({ page }) => {
+test('offers only Comment on your own pull request', async ({ page }) => {
   await openReview(page);
   await startSession(page, 134);
   await expect(page.getByTestId('review.banner.invalidChecklist')).toContainText('release/1.x');
@@ -246,7 +268,7 @@ test('offers only Comment only on your own pull request', async ({ page }) => {
   await expect(page.getByTestId('review.finish.verdict.comment')).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByTestId('review.finish.warning.ownPullRequest')).toBeVisible();
   await page.getByTestId('review.finish.post').click();
-  await expect(page.getByTestId('review.finish.result')).toContainText('Comment only');
+  await expect(page.getByTestId('review.finish.result')).toContainText('Posted: Comment.');
 });
 
 test('says the head moved on #132 and starts over at the new head', async ({ page }) => {
@@ -289,7 +311,10 @@ test('shows every empty state', async ({ page }) => {
   await expect(page.getByTestId('review.choose.problem')).toBeVisible();
   await page.getByTestId('review.choose.input').fill('acme/legacy');
   await page.getByTestId('review.choose.submit').click();
-  await expect(page.getByTestId('review.empty.notInstalled')).toBeVisible();
+  await expect(page.getByTestId('review.empty.notFound')).toContainText(
+    'Couldn’t find acme/legacy: it isn’t on GitHub, or the GitHub App isn’t installed on it.',
+  );
+  await expect(page.getByTestId('review.empty.secondary')).toHaveText('Install on GitHub');
   await chooseRepository(page, 'acme/limits');
   await expect(page.getByTestId('review.empty.rateLimited')).toBeVisible();
   await chooseRepository(page, 'https://github.com/acme/blog');

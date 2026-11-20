@@ -101,6 +101,8 @@
       "tokenFineGrained": "A fine-grained token: Pull requests read and write, Commit statuses read and write, Contents read and Metadata read. Your organisation may need to approve it.",
       "tokenNoChecks": "GitHub lets only Apps create check runs, so a sign-off with a token posts a commit status instead.",
       "tokenSubmit": "Sign in with the token",
+      "tokenEmpty": "Paste a token first.",
+      "tokenRejected": "GitHub didn’t accept this token. Check it hasn’t expired or been revoked.",
       "tokenChecking": "Checking the token with GitHub…",
       "openFailed": "Couldn’t open GitHub",
       "refused": {
@@ -130,6 +132,7 @@
       "tokenHint": "Paste it once. {brand} checks it with GitLab, then stores it encrypted.",
       "tokenScope": "A personal access token with the api scope: read_api can’t post sign-offs. A project or group access token signs in as a bot, whose approval never counts.",
       "tokenChecking": "Checking the token with GitLab…",
+      "tokenRejected": "GitLab didn’t accept this token. Check it hasn’t expired or been revoked.",
       "openFailed": "Couldn’t open GitLab"
     },
     "mark": {

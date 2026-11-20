@@ -23,7 +23,7 @@ import { createTabService, type ShellTabs } from './tabs/service';
 import { createCustomThemes } from '../services/custom-themes';
 import { accentSource, applyAccent, applyTheme, builtinResolver, chainResolvers } from '../services/theme';
 import { createToasts } from '../services/toasts';
-import { appFeature } from './app-feature';
+import { appFeature, closeEmptyWindowFeature } from './app-feature';
 import { createHome, keepFocusAcrossScreens, leaveHomeOnActivation, type Home } from './home';
 import { createSearch, type Search } from './search';
 import { createPageService } from './pages';
@@ -45,6 +45,8 @@ import type {
   ServiceRegistry,
   ToastService,
 } from './types';
+import { useLogger } from './logger';
+import { createWindowClose } from './window-close';
 
 // The shell (WP 0.4): one object that owns the services, the registry and the stores, and wires them together.
 
@@ -74,7 +76,7 @@ export interface Shell {
   tabs: ShellTabs;
   panels: PanelService & {
     toggleLocation(location: 'sidebar' | 'right' | 'bottom'): void;
-    available(location: 'right' | 'bottom'): boolean;
+    available(location: 'sidebar' | 'right' | 'bottom'): boolean;
   };
   dialogs: ShellDialogs;
   toasts: ToastService;
@@ -141,6 +143,7 @@ export function createShell(options: ShellOptions): Shell {
         hasPanel: (location) => panels.available(location),
         openPalette: () => (palette.value = true),
         newWindow: () => platform.newWindow(),
+        closeWindow: (reason, insist) => windowClose.request(reason, insist),
         toggleTheme: () =>
           settings.set(
             'appearance.theme',
@@ -173,10 +176,23 @@ export function createShell(options: ShellOptions): Shell {
         },
       }),
       ...options.features,
+      // Last: ⌘W reaches it only when nothing registered before it can close anything.
+      closeEmptyWindowFeature(
+        (id, args) => commands.execute(id, args),
+        () => workspace.covered && workspace.activeTab !== null,
+      ),
     ],
     applets,
   );
   const tabs: ShellTabs = createTabService(workspace, registry);
+  const windowClose = createWindowClose({
+    workspace,
+    registry,
+    tabs,
+    switchApplet,
+    close: () => platform.closeWindow(),
+    warn: useLogger().warn,
+  });
   // Showing a panel shows the applet it belongs to: it leaves Home and closes a page.
   const layoutPanels = createPanelService(workspace, registry);
   const panels: Shell['panels'] = {

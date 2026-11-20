@@ -21,7 +21,8 @@
       "fromEnv": "New connection from .env"
     },
     "whyNot": {
-      "noConnection": "No connection is open"
+      "noConnection": "No connection is open",
+      "noConnectionsToExport": "No connections to export"
     },
     "welcome": {
       "new": "Add a database",
@@ -107,6 +108,7 @@
       "newTitle": "Add a database",
       "editTitle": "Edit connection",
       "description": "Fill in what you have, or paste a connection URL into Host.",
+      "descriptionFile": "Choose the file the database is in.",
       "engine": "Database engine",
       "engineUnavailableLabel": "{name}: {reason}.",
       "engineUnavailable": {
@@ -335,11 +337,13 @@
     "test": {
       "ok": "Connected · {version}",
       "failed": "The connection failed.",
+      "newFile": "The file doesn't exist yet. Save creates it.",
       "steps": {
         "preConnect": "Pre-connect command",
         "sshHop": "SSH hop {n}",
         "tunnel": "Cloud tunnel",
         "tcp": "TCP connection",
+        "file": "Open the file",
         "tls": "TLS",
         "token": "Sign-in token",
         "auth": "Authentication",
@@ -384,7 +388,9 @@
       "label": "Connection URL or database file",
       "connect": "Connect",
       "failed": "Couldn't quick connect",
-      "noDriver": "No driver can open that file."
+      "noDriver": "No driver can open that file.",
+      "notOpened": "The file didn't open.",
+      "browse": "Browse…"
     },
     "knownHosts": {
       "title": "Known SSH hosts",

@@ -262,6 +262,9 @@ const finish = (): void => store.runCommand('review.finish');
               data-testid="review.session.branch"
               >{{ sessions.detail.headRef }}</CommonChip
             >
+            <CommonBadge v-if="sessions.detail.draft" tone="neutral" data-testid="review.session.draft">{{
+              t('review.pull.badge.draft')
+            }}</CommonBadge>
             <template v-if="session">
               <CommonChip
                 v-if="!plain"
@@ -405,7 +408,8 @@ const finish = (): void => store.runCommand('review.finish');
         data-testid="review.banner.invalidChecklist"
       >
         <span class="block">{{ t('review.banner.invalidChecklist', { ref: sessions.detail.baseRef }) }}</span>
-        <span class="text-text-2 block font-mono text-xs">{{
+        <!-- The core's words first (which checklist and step, and what's wrong), its details after: plain text. -->
+        <span class="text-text-2 block text-xs" data-testid="review.banner.invalidChecklist.problem">{{
           problem.line === null
             ? problem.message
             : t('review.banner.invalidLine', { line: problem.line, message: problem.message })
@@ -426,13 +430,14 @@ const finish = (): void => store.runCommand('review.finish');
           data-testid="review.checklist.bar"
         />
         <TargetBar v-if="targetWide" :session="session" />
-        <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-          <div class="grid min-w-0 gap-4">
+        <!-- Explicit minmax(0, 1fr) tracks: an implicit auto track grows to a long address's full width (hunt 6 F8). -->
+        <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <div class="grid min-w-0 grid-cols-1 gap-4">
             <WindowStrip />
             <ExplorePanel v-if="session.explore" :session="session" />
             <ChecklistSection v-else :session="session" />
           </div>
-          <div class="grid min-w-0 gap-4">
+          <div class="grid min-w-0 grid-cols-1 gap-4">
             <CommonCard
               v-if="!session.explore && counts.total > 0"
               class="flex-row items-center gap-3.5 px-4 py-4"

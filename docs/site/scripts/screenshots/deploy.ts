@@ -150,6 +150,8 @@ export const SCENES: Scene[] = [
         await page.setViewportSize({ width: 1280, height: 1400 });
         await openDeploy(page, 'staging');
         await showTab(page, 'recipe');
+        // The form, behind Edit recipe since the tab opens on the saved recipe's summary (UI-31).
+        await page.getByTestId('deploy.recipe.edit').click();
         await page.getByTestId('deploy.recipe.repository').waitFor();
         await page.getByTestId('deploy.recipe.env.staging.path').waitFor();
         await settle(page);
@@ -168,6 +170,8 @@ export const SCENES: Scene[] = [
       async run(page) {
         await openDeploy(page, 'staging');
         await showTab(page, 'recipe');
+        // The form, behind Edit recipe since the tab opens on the saved recipe's summary (UI-31).
+        await page.getByTestId('deploy.recipe.edit').click();
         await page.getByTestId('deploy.recipe.repository').waitFor();
         await page.getByTestId('deploy.recipe.source.upload').click();
         await page.getByTestId('deploy.recipe.repository').waitFor({ state: 'detached' });

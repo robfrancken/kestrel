@@ -1,4 +1,3 @@
-import type { MenuModel, PreloadApi } from '@suite/contracts';
 import { PanelRight } from '@lucide/vue';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -10,6 +9,7 @@ import {
   memoryStorage,
   mountTestApp,
   openConnection,
+  recordingPreload,
   settle,
   waitFor,
   type TestApp,
@@ -509,50 +509,9 @@ describe('empty states', () => {
   });
 });
 
-/** A preload API that records every menu model the app sends, and hands back the menu's command callback. */
-function menuPreload(): {
-  preload: PreloadApi;
-  models: MenuModel[];
-  onCommand: () => ((id: string, args?: unknown) => void) | null;
-} {
-  const models: MenuModel[] = [];
-  let onCommand: ((id: string, args?: unknown) => void) | null = null;
-  const nothing = () => () => undefined;
-  const preload = {
-    platform: 'linux',
-    versions: { app: '0', electron: '0', chrome: '0', node: '0' },
-    windowId: 'w-test',
-    isTestBuild: true,
-    connectCore: () => Promise.reject(new Error('unused')),
-    onCoreRestart: nothing,
-    dialogs: {
-      openFile: () => Promise.resolve(null),
-      saveFile: () => Promise.resolve(null),
-      openDirectory: () => Promise.resolve(null),
-    },
-    shell: { openExternal: () => Promise.resolve(), showItemInFolder: () => undefined },
-    menu: {
-      setModel: (model: MenuModel) => models.push(model),
-      onCommand: (cb: (id: string, args?: unknown) => void) => {
-        onCommand = cb;
-        return () => undefined;
-      },
-    },
-    window: {
-      setAccent: () => undefined,
-      setBackground: () => undefined,
-      setTitle: () => undefined,
-      newWindow: () => undefined,
-      close: () => undefined,
-      onOpenRequest: nothing,
-    },
-  } satisfies PreloadApi;
-  return { preload, models, onCommand: () => onCommand };
-}
-
 describe('native menu (criterion 7)', () => {
   it('sends the menu model when registrations change and runs commands from the menu', async () => {
-    const { preload, models, onCommand } = menuPreload();
+    const { preload, models, onCommand } = recordingPreload();
     app = await mountTestApp({ preload });
     await settle(150);
     const view = models.at(-1)?.menus.find((m) => m.id === 'app.view');
@@ -574,7 +533,7 @@ describe('native menu (criterion 7)', () => {
   });
 
   it('a language switch re-sends the menu model with translated labels (WP 5.22)', async () => {
-    const { preload, models } = menuPreload();
+    const { preload, models } = recordingPreload();
     app = await mountTestApp({ preload });
     // The first model goes out in English; nothing else changes after it.
     await settle(150);

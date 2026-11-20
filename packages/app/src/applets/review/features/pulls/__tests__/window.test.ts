@@ -98,8 +98,35 @@ describe('the review window strip', () => {
     await settle();
     await click('review.window.go');
     expect((await waitFor('review.window.notCovered')).textContent).toContain('elsewhere.example');
+    // Hunt 6 F5: refused, the field shows the page the window is still on, not the address it refused.
+    expect((byTestId('review.window.address') as HTMLInputElement).value).toBe(
+      'https://staging.acme.test/refunds?id=…',
+    );
     for (const button of ['back', 'forward', 'reload']) await click(`review.window.${button}`);
     expect(byTestId('review.window.notCovered')).toBeNull();
+  });
+
+  // Hunt 6 F4: a typed host the window may not reach is allowed from the message itself, which then goes there.
+  it('allows a typed host for the window from the message, then opens it', async () => {
+    await openWindow();
+    type(byTestId('review.window.address')!, 'https://elsewhere.example/docs');
+    await settle();
+    await click('review.window.go');
+    const refused = await waitFor('review.window.notCovered');
+    expect(refused.textContent).toContain('This window may not reach elsewhere.example yet.');
+    expect(refused.textContent).not.toContain('blocked hosts');
+    expect(byTestId('review.window.notCovered.service')).toBeNull();
+    await click('review.window.notCovered.allow');
+    await until(() => byTestId('review.window.notCovered') === null);
+    await until(
+      () =>
+        (byTestId('review.window.address') as HTMLInputElement).value === 'https://elsewhere.example/docs',
+    );
+    // A port that looks like a database or a service is warned about before it is allowed, as in the blocked list.
+    type(byTestId('review.window.address')!, 'http://127.0.0.1:5432/');
+    await settle();
+    await click('review.window.go');
+    expect((await waitFor('review.window.notCovered.service')).textContent).toContain('database or service');
   });
 
   it('allows a blocked host for the window, or always for the repository, listed in Settings with Remove', async () => {

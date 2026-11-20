@@ -84,7 +84,7 @@ const statusDescription = (s: ReviewSession): string =>
 function source(s: ReviewSession): string {
   const { kind, name } = s.checklist;
   if (kind === 'file') return `Checklist: ${name}, from ${s.checklist.source?.ref ?? s.baseRef}`;
-  if (kind === 'builtIn') return `Checklist: ${name} (built in)`;
+  if (kind === 'builtIn') return `Checklist: ${name} (built-in)`;
   return `Checklist: ${name} (added by the tester)`;
 }
 

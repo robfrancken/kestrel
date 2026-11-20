@@ -17,8 +17,10 @@ import { formatDuration } from '../composables/format';
 // WP 5.19 adds the cloud tunnel (after the SSH hops) and the sign-in token (before auth); a cloud tool's failure gets
 // the form's guidance for its reason, with the core's hint, which names the exact command, after it. Any other failure
 // gets the shared next step for its code (UI clarity audit, third pass). The outcome leads as a status line (UI-4a,
-// board NebAdd), the steps under it.
-const props = defineProps<{ result: TestResult | null; error: SuiteError | null }>();
+// board NebAdd), the steps under it. A database in a file (`file`) has no TLS or sign-in, so those steps show only if
+// one failed, and its connect step is opening the file (hunt 5, F14). A new file New… named isn't opened by a test,
+// which would make it: the core answers ok with no steps, and the outcome says Save makes it (hunt 5, design call 9).
+const props = defineProps<{ result: TestResult | null; error: SuiteError | null; file?: boolean }>();
 const ctx = useShell();
 const { t } = useI18n();
 
@@ -28,10 +30,20 @@ const HINTS: Record<string, string> = {
   TLS_ERROR: 'connections.test.hints.tls',
 };
 
-const label = (step: TestStep): string =>
-  step.step === 'sshHop'
-    ? t('connections.test.steps.sshHop', { n: (step.hop ?? 0) + 1 })
-    : t(`connections.test.steps.${step.step}`);
+const newFile = computed(
+  () => props.file === true && props.result?.ok === true && props.result.steps.length === 0,
+);
+/** The network steps a file never goes through. */
+const NOT_FOR_FILES: ReadonlySet<TestStep['step']> = new Set(['tls', 'auth']);
+const steps = computed(() =>
+  (props.result?.steps ?? []).filter(
+    (step) => !(props.file && NOT_FOR_FILES.has(step.step) && step.status !== 'error'),
+  ),
+);
+const label = (step: TestStep): string => {
+  if (step.step === 'sshHop') return t('connections.test.steps.sshHop', { n: (step.hop ?? 0) + 1 });
+  return t(`connections.test.steps.${props.file && step.step === 'tcp' ? 'file' : step.step}`);
+};
 const failure = computed(() => props.result?.steps.find((s) => s.status === 'error')?.error ?? null);
 const cloud = computed(() => cloudGuidance(failure.value));
 const hint = computed(() => {
@@ -45,16 +57,20 @@ const hint = computed(() => {
 <template>
   <ErrorBlock v-if="error" :error="error" data-testid="connections.test.error" />
   <section v-else-if="result" class="grid gap-2" data-testid="connections.test.result">
-    <CommonStatusLine :tone="result.ok ? 'success' : 'danger'" class="text-text font-medium">
-      {{
-        result.ok
-          ? t('connections.test.ok', { version: result.serverVersion ?? '' })
-          : t('connections.test.failed')
-      }}
-    </CommonStatusLine>
+    <CommonStatusLine
+      :tone="newFile ? 'neutral' : result.ok ? 'success' : 'danger'"
+      class="text-text font-medium"
+      >{{
+        newFile
+          ? t('connections.test.newFile')
+          : result.ok
+            ? t('connections.test.ok', { version: result.serverVersion ?? '' })
+            : t('connections.test.failed')
+      }}</CommonStatusLine
+    >
     <ol class="grid gap-1 text-sm">
       <li
-        v-for="(step, index) in result.steps"
+        v-for="(step, index) in steps"
         :key="index"
         class="grid grid-cols-[auto_1fr_auto] items-start gap-2"
         :data-status="step.status"

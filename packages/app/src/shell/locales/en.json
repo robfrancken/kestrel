@@ -16,6 +16,8 @@
     "command": {
       "commandPalette": "Show command palette",
       "newWindow": "New window",
+      "closeWindow": "Close window",
+      "closeEmptyWindow": "Close window when there’s nothing else to close",
       "closeTab": "Close tab",
       "reopenClosedTab": "Reopen closed tab",
       "nextTab": "Next tab",
@@ -47,6 +49,14 @@
       "moveTabToNextPane": "Move tab to next pane",
       "moveTabToPreviousPane": "Move tab to previous pane",
       "closePane": "Close pane (its tabs move to the pane beside it)"
+    },
+    "menuItem": {
+      "toggleRightPanel": "Toggle right panel",
+      "toggleBottomPanel": "Toggle bottom panel",
+      "toggleTheme": "Toggle light and dark theme",
+      "splitRight": "Split right",
+      "splitDown": "Split down",
+      "closePane": "Close pane"
     },
     "whyNot": {
       "noTab": "No tab is open",
@@ -320,9 +330,9 @@
         "project": {
           "title": "Open a project folder",
           "finds": {
-            "databases": "Finds databases",
-            "site": "site",
-            "servers": "servers"
+            "databases": "Databases",
+            "site": "Sites",
+            "servers": "Servers"
           }
         },
         "connect": {

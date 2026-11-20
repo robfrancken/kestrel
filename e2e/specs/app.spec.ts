@@ -1,10 +1,13 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
+import type { Page } from '@playwright/test';
+
 import { expect, reloadApp, test } from '../fixtures/app';
 import { reconnectingCoreClient } from '../fixtures/core-client';
 import { pagesFor } from '../pages';
 import { databaseEndpoint, draft, saveConnection, sqliteConnection } from '../seed/connections';
+import { querySql } from '../seed/fixtures';
 import {
   closeApp,
   launchWith,
@@ -53,6 +56,91 @@ test(
     await expect(pagesFor(second).explorer.connectionName).toHaveText('elsewhere', { timeout: 15_000 });
   },
 );
+
+/** The window's id, as main knows it. */
+const windowIdOf = (page: Page): Promise<string> =>
+  page.evaluate(() => (window as unknown as { suite: { windowId: string } }).suite.windowId);
+
+// Hunt 5 F11: closing a window loses its tabs for good, so it asks about everything they hold first, each tab
+// brought forward with its own question; Cancel keeps the window. A second window is closed so that the close never
+// ends the session (Windows, Linux), which would make it a quit.
+test(
+  'closing a window asks about pending table edits and unsaved query text first',
+  { tag: ['@APP-2', '@DATA-6'] },
+  async ({ page, app, core, pick, mainHook }) => {
+    const connection = await openSqlite(page, core, pick);
+    const second = await openNewWindow(app);
+    await openSaved(second, 'shop');
+    const { explorer, grid } = pagesFor(second);
+    await explorer.open('suite_customers');
+    await grid.waitForRows();
+    await grid.edit(0, 'name', 'Kept');
+    const editor = await newQuery(second);
+    await editor.type('SELECT 1 AS unsaved');
+    const windowId = await windowIdOf(second);
+
+    await mainHook('closeWindow', windowId);
+    await expect(second.getByTestId('tableBrowser.pending')).toBeVisible();
+    await second.getByTestId('tableBrowser.pending.cancel').click();
+    expect(await mainHook('windowIds')).toContain(windowId);
+
+    await mainHook('closeWindow', windowId);
+    await second.getByTestId('tableBrowser.pending.discard').click();
+    // Don't save is the window's last question, so the window closes at once and the dialog's page goes with it:
+    // answer it with a plain click (shell.answerSaveChanges would check the dialog hides on a page that's gone) and
+    // wait for the window instead.
+    const saveChanges = second.getByTestId('query.file.saveChanges');
+    await expect(saveChanges).toBeVisible();
+    await saveChanges.getByTestId('query.file.saveChanges.discard').click();
+    await expect.poll(() => mainHook('windowIds')).not.toContain(windowId);
+    expect(await mainHook('deletedWorkspaces')).toContain(windowId);
+    expect(await querySql(core, connection.id, 'SELECT name FROM suite_customers WHERE id = 1')).not.toEqual([
+      ['Kept'],
+    ]);
+  },
+);
+
+// Hunt 5 F12: pending table edits live only in memory, so quitting asks about them, in every window, before anything
+// closes; Cancel keeps the app running. Query text comes back on the next start (E11), so it isn't asked about.
+test('quitting asks about pending table edits first', { tag: ['@APP-2', '@DATA-6'] }, async ({ dataDir }) => {
+  const appDir = path.join(dataDir, 'app');
+  let running = await launchWith(appDir);
+  try {
+    const core = reconnectingCoreClient(running.page);
+    await openSqlite(running.page, core, pathPicker(running.app, running.page));
+    const { explorer, grid } = pagesFor(running.page);
+    const editor = await newQuery(running.page);
+    await editor.type('SELECT 2 AS kept_draft');
+    await explorer.open('suite_customers');
+    await grid.waitForRows();
+    await grid.edit(0, 'name', 'Never saved');
+    core.close();
+
+    const quit = () => running.app.evaluate(({ app }) => app.quit());
+    await quit();
+    await expect(running.page.getByTestId('tableBrowser.pending')).toBeVisible();
+    await running.page.getByTestId('tableBrowser.pending.cancel').click();
+    await expect(running.page.getByTestId('tableBrowser.pending')).toBeHidden();
+    expect(running.app.process().exitCode).toBeNull();
+
+    const exited = new Promise((resolve) => running.app.process().once('exit', resolve));
+    await quit();
+    await running.page.getByTestId('tableBrowser.pending.discard').click();
+    await exited;
+  } finally {
+    await closeApp(running.app);
+  }
+
+  running = await launchWith(appDir, { welcome: false });
+  try {
+    await pagesFor(running.page).home.leave();
+    const { shell } = pagesFor(running.page);
+    await shell.tabs().first().click();
+    await expect.poll(() => shell.queryEditor().text()).toContain('kept_draft');
+  } finally {
+    await closeApp(running.app);
+  }
+});
 
 test('tabs can be reordered and closed in bulk', { tag: ['@APP-2'] }, async ({ page, core, pick }) => {
   await openSqlite(page, core, pick);

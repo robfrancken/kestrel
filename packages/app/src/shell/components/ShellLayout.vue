@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { CommonResizableHandle, CommonResizablePanel, CommonResizablePanelGroup } from '@suite/ui-kit';
-import { computed, nextTick, useTemplateRef } from 'vue';
+import { useElementSize } from '@vueuse/core';
+import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue';
 
+import { fitSides, RIGHT_MIN, SIDEBAR_MAX, SIDEBAR_MIN, sideMax } from '../side-fit';
 import { useShellInternal } from '../use-shell';
 import PanelHost from './PanelHost.vue';
 import SidebarHost from './SidebarHost.vue';
@@ -21,42 +23,70 @@ const store = (apply: (size: number) => void) => (size: number) => {
 // UI hunt 4 (#5): when a side panel comes or goes, the group lays itself out again from each panel's size at mount,
 // so opening the right panel snapped a dragged sidebar back (and the reverse), and that size was saved. A side
 // panel's width is saved only while the user resizes it, by dragging a handle or with its arrow keys; any other change
-// puts the saved width back.
+// puts the saved width back: the width that fits (side-fit.ts, hunt 5 F10), which is the saved one unless the window is
+// too narrow to keep the centre usable beside it.
 type Resizable = { resize(size: number): void };
 const sidebarPanel = useTemplateRef<Resizable>('sidebarPanel');
 const rightPanel = useTemplateRef<Resizable>('rightPanel');
 let byUser = false;
+const held = shallowRef(false);
 const dragging = (on: boolean): void => {
   byUser = on;
+  held.value = on;
 };
 /** A handle's arrow keys resize in the same keydown, so the flag lasts that event only. */
 const keyed = (): void => {
   byUser = true;
   queueMicrotask(() => (byUser = false));
 };
+const workspace = useTemplateRef<HTMLElement>('workspace');
+const { width } = useElementSize(workspace);
+const fitted = computed(() =>
+  fitSides(
+    width.value,
+    { open: layout.value.sidebarWidth > 0, saved: layout.value.sidebarWidth, min: SIDEBAR_MIN },
+    { open: layout.value.rightPanel.open, saved: layout.value.rightPanel.width, min: RIGHT_MIN },
+  ),
+);
+// The widest each side panel can be dragged. Fixed while a handle is held: a changed limit makes the splitter lay itself
+// out again, which drops the drag.
+const maxes = computed<{ sidebar?: number; right?: number }>((before) =>
+  held.value && before
+    ? before
+    : {
+        sidebar: sideMax(width.value, fitted.value.right, SIDEBAR_MIN, SIDEBAR_MAX),
+        right: sideMax(width.value, fitted.value.sidebar, RIGHT_MIN),
+      },
+);
 const side =
-  (saved: () => number, save: (size: number) => void, panel: () => Resizable | null) =>
+  (target: () => number, save: (size: number) => void, panel: () => Resizable | null) =>
   (size: number): void => {
     if (size <= 0) return;
     const shown = Math.round(size);
     if (byUser) save(shown);
-    else if (Math.abs(shown - saved()) > 1) void nextTick(() => panel()?.resize(saved()));
+    else if (Math.abs(shown - target()) > 1) void nextTick(() => panel()?.resize(target()));
   };
 const sidebarResized = side(
-  () => layout.value.sidebarWidth,
+  () => fitted.value.sidebar,
   (size) => (layout.value.sidebarWidth = size),
   () => sidebarPanel.value,
 );
 const rightResized = side(
-  () => layout.value.rightPanel.width,
+  () => fitted.value.right,
   (size) => (layout.value.rightPanel.width = size),
   () => rightPanel.value,
 );
+// The window narrowed or widened: the side panels take the widths that fit, except while the user drags one.
+watch(fitted, (next, before) => {
+  if (byUser) return;
+  if (next.sidebar > 0 && next.sidebar !== before.sidebar) sidebarPanel.value?.resize(next.sidebar);
+  if (next.right > 0 && next.right !== before.right) rightPanel.value?.resize(next.right);
+});
 </script>
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col" data-testid="shell.workspace">
-    <div class="flex min-h-0 flex-1">
+    <div ref="workspace" class="flex min-h-0 flex-1">
       <CommonResizablePanelGroup direction="horizontal" class="min-h-0 flex-1">
         <template v-if="layout.sidebarWidth > 0">
           <CommonResizablePanel
@@ -65,8 +95,8 @@ const rightResized = side(
             :order="1"
             size-unit="px"
             :default-size="layout.sidebarWidth"
-            :min-size="180"
-            :max-size="480"
+            :min-size="SIDEBAR_MIN"
+            :max-size="maxes.sidebar"
             @resize="sidebarResized"
           >
             <SidebarHost />
@@ -117,7 +147,8 @@ const rightResized = side(
             :order="3"
             size-unit="px"
             :default-size="layout.rightPanel.width"
-            :min-size="200"
+            :min-size="RIGHT_MIN"
+            :max-size="maxes.right"
             class="border-line-faint border-s"
             data-testid="shell.inset.right"
             @resize="rightResized"

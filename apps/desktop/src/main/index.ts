@@ -23,6 +23,7 @@ import {
 } from 'electron';
 
 import {
+  CLOSE_WINDOW_COMMAND,
   CONNECT_CORE_CHANNEL,
   CORE_RESTARTED_CHANNEL,
   IPC,
@@ -36,6 +37,7 @@ import * as check from '../shared/validate';
 import { appIcon } from './app-icon';
 import { commandLineTool } from './cli';
 import { cliDirs } from './cli-install';
+import { createCloseGuard } from './close-guard';
 import { createCommandConfirmer, type ConfirmerDeps } from './confirm-command';
 import { createPluginConfirmer } from './confirm-plugin';
 import { createProgramConfirmer } from './confirm-program';
@@ -340,6 +342,19 @@ function main(): void {
   const deletedWorkspaces: string[] = [];
   const deliveries: { windowId: string; request: OpenRequest }[] = [];
   let lastFocused: string | null = null;
+  // Hunt 5 F11, F12: a window's page is asked before the window closes or the app quits, so unsaved work is never
+  // thrown away behind its back. The question goes to the front.
+  const closeGuard = createCloseGuard({
+    ids: () => windows.ids(),
+    ask(windowId, reason, insist) {
+      const window = windows.byId(windowId);
+      if (!window) return;
+      raiseWindow(window, windowMode);
+      window.webContents.send(IPC.menuCommand, CLOSE_WINDOW_COMMAND, { reason, insist });
+    },
+    close: (windowId) => windows.byId(windowId)?.close(),
+    quit: () => app.quit(),
+  });
 
   const windows = createWindowManager({
     stateFile: path.join(dataDir, 'windows.json'),
@@ -362,6 +377,7 @@ function main(): void {
         await window.loadFile(path.join(__dirname, '../renderer/index.html'), { query });
       }
     },
+    mayClose: (windowId, reason) => closeGuard.mayClose(windowId, reason),
     onCreated(window, windowId) {
       window.setTitle(brand.name);
       menus.windowCreated(windowId, window);
@@ -372,10 +388,18 @@ function main(): void {
       window.on('closed', () => {
         menus.windowClosed(windowId);
         openRequests.closed(windowId);
+        closeGuard.forget(windowId);
         if (lastFocused === windowId) lastFocused = null;
       });
+      // A page that loads again, crashes or hangs isn't listening for the close guard's question until it says so: a
+      // hung page never answers, and must not keep its window, or the app, from closing.
+      window.webContents.on('did-start-navigation', (details) => {
+        if (details.isMainFrame && !details.isSameDocument) closeGuard.setReady(windowId, false);
+      });
+      window.on('unresponsive', () => closeGuard.setReady(windowId, false));
       // A crashed renderer is reloaded; its workspace comes back from the app store (spec 01 §9).
       window.webContents.on('render-process-gone', (_event, details) => {
+        closeGuard.setReady(windowId, false);
         log.error('Renderer gone', { windowId, reason: details.reason });
         if (details.reason !== 'clean-exit' && !window.isDestroyed()) window.webContents.reload();
       });
@@ -419,6 +443,8 @@ function main(): void {
     setBackground: (color) => windows.setBackground(color),
     isTestBuild: testBuild,
     crashCore: () => supervisor.crash(),
+    closeAnswered: (windowId) => closeGuard.answered(windowId),
+    commandsReady: (windowId) => closeGuard.setReady(windowId, true),
   });
   registerDialogIpc({ ...fromWindows, grant: (access, paths) => fileGrants.grant(access, paths) });
   onMessage(fromWindows, IPC.setMenuModel, ({ id, window }, model) =>
@@ -512,9 +538,14 @@ function main(): void {
     });
   }
 
-  // Quit: keep every window for restore, then let the core close its connections (at most 3 s).
+  // Quit: first every window's page agrees (close-guard.ts); then keep every window for restore, and let the core
+  // close its connections (at most 3 s).
   let coreStopped = false;
   app.on('before-quit', (event) => {
+    if (!closeGuard.mayQuit()) {
+      event.preventDefault();
+      return;
+    }
     windows.beginQuit();
     if (coreStopped) return;
     event.preventDefault();

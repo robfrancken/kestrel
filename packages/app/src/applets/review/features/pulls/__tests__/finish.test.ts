@@ -7,6 +7,7 @@ import {
   mountReview,
   openPull,
   startSession,
+  type,
   until,
   waitFor,
   type TestApp,
@@ -51,7 +52,9 @@ describe('the finish dialog', () => {
     expect(disabled('review.finish.verdict.approve')).toBe(false);
     // UI design pass (board AirFinish): how the steps went, three verdicts in plain words, a note for the author.
     expect(byTestId('review.finish.tally')?.textContent).toBe('Of 7 steps, 7 passed.');
-    expect(byTestId('review.finish.dialog')?.textContent).toContain('It works');
+    // Hunt 6 F9: each verdict has one name, the one what is posted uses, on its card and after posting alike.
+    for (const name of ['Approve', 'Request changes', 'Comment'])
+      expect(byTestId('review.finish.dialog')?.textContent).toContain(name);
     expect(byTestId('review.finish.dialog')?.textContent).toContain('A note for ana-dev');
     // What is posted folds away.
     expect(byTestId('review.finish.text.review')).toBeNull();
@@ -62,6 +65,8 @@ describe('the finish dialog', () => {
     // UI clarity audit items 50–51: Post names the host, the line above it the account and who sees it, and each
     // verdict says what it posts.
     expect(byTestId('review.finish.post')?.textContent?.trim()).toBe('Post to GitHub');
+    // Hunt 6, design call 14: it posts in place, so no external-link icon (which means "opens your browser").
+    expect(byTestId('review.finish.post')?.querySelector('.lucide-external-link')).toBeNull();
     expect(byTestId('review.finish.verdict.approve.hint')?.textContent).toContain('passing check');
     expect(byTestId('review.finish.verdict.requestChanges.hint')?.textContent).toContain('failing check');
     expect(byTestId('review.finish.verdict.comment.hint')?.textContent).toContain('no approval and no check');
@@ -77,7 +82,7 @@ describe('the finish dialog', () => {
     await until(() => useSessionStore().session?.state === 'submitted');
   });
 
-  it("explains why Approve isn't offered with steps left, and starts on Comment only", async () => {
+  it("explains why Approve isn't offered with steps left, and starts on Comment", async () => {
     app = await mountReview();
     await startSession(128);
     await openFinish();
@@ -88,7 +93,7 @@ describe('the finish dialog', () => {
     expect(await waitFor('review.finish.warning.stepsUnanswered')).not.toBeNull();
   });
 
-  it('offers only Comment only on your own pull request', async () => {
+  it('offers only Comment on your own pull request, and calls it Comment', async () => {
     app = await mountReview();
     await startSession(134);
     await passEverything();
@@ -97,7 +102,39 @@ describe('the finish dialog', () => {
     expect(disabled('review.finish.verdict.requestChanges')).toBe(true);
     expect(byTestId('review.finish.verdict.requestChanges.why')?.textContent).toContain('You opened');
     expect(disabled('review.finish.verdict.comment')).toBe(false);
-    expect(await waitFor('review.finish.warning.ownPullRequest')).not.toBeNull();
+    expect((await waitFor('review.finish.warning.ownPullRequest')).textContent).toBe(
+      'You opened this pull request, so only Comment is offered.',
+    );
+    await until(() => !disabled('review.finish.post'));
+    await click('review.finish.post');
+    expect((await waitFor('review.finish.result')).textContent).toContain('Posted: Comment.');
+  });
+
+  it('keeps the verdict and the note through Keep testing, until they are posted', async () => {
+    app = await mountReview();
+    await startSession(128);
+    await passEverything();
+    await openFinish();
+    await click('review.finish.verdict.comment');
+    type(await waitFor('review.finish.summary'), 'Checked on a phone too');
+    await click('review.finish.close');
+    await until(() => byTestId('review.finish.dialog') === null);
+
+    await openFinish();
+    expect(byTestId('review.finish.verdict.comment')?.getAttribute('aria-checked')).toBe('true');
+    expect((byTestId('review.finish.summary') as HTMLTextAreaElement | null)?.value).toBe(
+      'Checked on a phone too',
+    );
+    await until(() => !disabled('review.finish.post'));
+    await click('review.finish.post');
+    await waitFor('review.finish.result');
+    await click('review.finish.close');
+    await until(() => byTestId('review.finish.dialog') === null);
+
+    // Posted: the next sign-off starts afresh.
+    await openFinish();
+    expect((byTestId('review.finish.summary') as HTMLTextAreaElement | null)?.value).toBe('');
+    expect(byTestId('review.finish.verdict.approve')?.getAttribute('aria-checked')).toBe('true');
   });
 
   it('posts for a moved head only when acknowledged, then retries the part that failed', async () => {

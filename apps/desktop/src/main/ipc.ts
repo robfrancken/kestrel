@@ -13,6 +13,10 @@ export interface IpcDeps {
   setBackground(color: string): void;
   isTestBuild: boolean;
   crashCore(): void;
+  /** The page called `window.close()`: its answer to the close guard (close-guard.ts), never a close by itself. */
+  closeAnswered(windowId: string): void;
+  /** The page listens for commands, so the close guard asks it before the window closes. */
+  commandsReady(windowId: string): void;
 }
 
 type Sender = { id: string; window: BrowserWindow };
@@ -55,7 +59,8 @@ export function registerWindowIpc(deps: IpcDeps): void {
   // Theming design §10: every window takes the theme's background, and windows.json keeps it for new windows.
   onMessage(deps, IPC.setBackground, (_sender, color) => deps.setBackground(check.background(color)));
   onMessage(deps, IPC.newWindow, (_sender, options) => deps.newWindow(check.newWindowOptions(options)));
-  onMessage(deps, IPC.closeWindow, ({ window }) => window.close());
+  onMessage(deps, IPC.closeWindow, ({ id }) => deps.closeAnswered(id));
+  onMessage(deps, IPC.commandsReady, ({ id }) => deps.commandsReady(id));
 
   if (deps.isTestBuild) {
     onInvoke(deps, IPC.testCrashCore, () => deps.crashCore());

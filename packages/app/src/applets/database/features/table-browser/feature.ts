@@ -74,6 +74,12 @@ export default defineFeature({
       titleIsName: (tab: TabOf<TablePayload>) => tab.payload.ref?.name !== undefined,
       canClose: (tab: TabOf<TablePayload>) =>
         useTableBrowserStore().controller(tab.id)?.settlePending() ?? true,
+      // Hunt 5 F11, F12: staged changes live only in memory, so closing the window or quitting asks as closing the tab
+      // does.
+      closing: (tab: TabOf<TablePayload>) => {
+        const controller = useTableBrowserStore().controller(tab.id);
+        return controller && controller.edits.pending.value > 0 ? () => controller.settlePending() : null;
+      },
       onClose: (tab: TabOf<TablePayload>) => useTableBrowserStore().dispose(tab.id),
       status: (tab: TabOf<TablePayload>) => {
         const count = useTableBrowserStore().controller(tab.id)?.edits.pending.value ?? 0;

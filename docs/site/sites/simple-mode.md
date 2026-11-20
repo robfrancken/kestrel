@@ -19,7 +19,7 @@ Each step asks as it does outside simple mode, and a step you decline, or one th
 
 ## Idle sites
 
-**Suspend idle sites after (minutes)**, in [Settings](../guide/settings.md#sites), stops a site no one has visited for that long, and starts it again on the next visit. It's 0 out of the box: never.
+**Pause idle sites**, in [Settings](../guide/settings.md#sites), stops a site no one has visited for that long, and starts it again on the next visit. It's 0 out of the box: never.
 
 - **What counts as a visit:** a request through the site's {brand} address, such as `http://shop.localhost:8180`. A visit to its direct `127.0.0.1` address neither counts nor wakes it.
 - **What stops:** every process of the site, its queue workers and scheduler too. The header says **Suspended while idle: the next visit to its address starts it again.**

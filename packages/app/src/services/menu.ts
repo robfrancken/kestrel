@@ -1,7 +1,7 @@
 import type { MenuId, MenuModel, MenuModelItem } from '@suite/contracts';
 
 import type { Registry } from '../shell/registry';
-import type { ContextKeys, MenuContext, MenuContribution } from '../shell/types';
+import { APPLET_MENU, type ContextKeys, type MenuContext, type MenuContribution } from '../shell/types';
 import { commandTitle, type CommandRegistry, type Translate } from './commands';
 import { toAccelerator, type Keymap, type Platform } from './keybindings';
 
@@ -23,15 +23,21 @@ const ROLES: Partial<Record<MenuId, string[]>> = {
   'app.window': ['minimize', 'zoom'],
 };
 
-/** Roles after a menu's commands. On macOS, Quit and About live in the app menu the main process adds. */
-const TRAILING_ROLES: Partial<Record<MenuId, string[]>> = {
-  'app.file': ['-', 'quit'],
-  'app.help': ['-', 'about'],
+/** View ends with Actual Size, Zoom In, Zoom Out and full screen (hunt 5, F6). */
+const VIEW_ROLES = ['-', 'resetZoom', 'zoomIn', 'zoomOut', '-', 'togglefullscreen'];
+
+/**
+ * Roles after a menu's commands. On macOS the Window menu ends with Bring All to Front, and the system lists the open
+ * windows after it (hunt 5, F4); Quit and About live in the app menu the main process adds.
+ */
+const TRAILING_ROLES: Record<'darwin' | 'other', Partial<Record<MenuId, string[]>>> = {
+  darwin: { 'app.view': VIEW_ROLES, 'app.window': ['-', 'front'] },
+  other: { 'app.file': ['-', 'quit'], 'app.view': VIEW_ROLES, 'app.help': ['-', 'about'] },
 };
 
 /**
  * The contributions to `menu` that show in `context`: their command is registered and active in the applet on screen,
- * and their `when` agrees. Sorted by group, then order.
+ * their `when` agrees, and no other one that shows `replaces` it. Sorted by group, then order.
  */
 export function menuContributions(
   menus: readonly MenuContribution[],
@@ -39,14 +45,16 @@ export function menuContributions(
   menu: MenuId,
   context: MenuContext,
 ): MenuContribution[] {
-  return menus
-    .filter(
-      (m) =>
-        m.menu === menu &&
-        commands.exists(m.command) &&
-        commands.inScope(m.command) &&
-        (m.when?.(context) ?? true),
-    )
+  const shown = menus.filter(
+    (m) =>
+      m.menu === menu &&
+      commands.exists(m.command) &&
+      commands.inScope(m.command) &&
+      (m.when?.(context) ?? true),
+  );
+  const replaced = new Set(shown.flatMap((m) => (m.replaces ? [m.replaces] : [])));
+  return shown
+    .filter((m) => !replaced.has(m.command))
     .sort((a, b) => (a.group ?? '').localeCompare(b.group ?? '') || (a.order ?? 0) - (b.order ?? 0));
 }
 
@@ -62,6 +70,12 @@ export function buildMenuModel(deps: {
   t: Translate;
 }): MenuModel {
   const { registry, commands, keymap, context, platform, t } = deps;
+  /** A menu's title; the applet's own menu takes the title of the applet on screen, when it gives one. */
+  const title = (menu: MenuId): string => {
+    const applet =
+      menu === APPLET_MENU ? registry.applets.find((a) => a.id === context['applet.id']) : undefined;
+    return t(applet?.menuTitle ?? `shell.menu.${menu.slice(4)}`);
+  };
   return {
     menus: APP_MENUS.flatMap((menu) => {
       const roles = roleItems(ROLES[menu] ?? []);
@@ -72,23 +86,23 @@ export function buildMenuModel(deps: {
         if (items.length > 0 && entry.group !== group) items.push({ type: 'separator' });
         group = entry.group;
         const command = commands.get(entry.command);
-        // An editor-owned key (`editorKey`) shows no accelerator: Electron would take the key from the editor.
-        const chord = command?.editorKey ? null : keymap.chordFor(entry.command);
+        const chord = keymap.chordFor(entry.command);
+        const accelerator = chord ? toAccelerator(chord, platform) : null;
         const args = entry.args?.(context);
         items.push({
           type: 'command',
           commandId: entry.command,
           label: entry.title ? t(entry.title) : command ? commandTitle(command, t) : t(entry.command),
-          accelerator: chord ? toAccelerator(chord, platform) : null,
+          accelerator,
           enabled: commands.enabled(entry.command),
+          // An editor-owned key (`editorKey`) shows in the menu, which leaves the key to the editor (hunt 5, F9).
+          ...(command?.editorKey && accelerator ? { registerAccelerator: false } : {}),
           ...(args === undefined ? {} : { args }),
         });
       }
-      if (platform !== 'darwin') {
-        const trailing = roleItems(TRAILING_ROLES[menu] ?? []);
-        items.push(...(items.length === 0 ? trailing.slice(1) : trailing));
-      }
-      return items.length === 0 ? [] : [{ id: menu, label: t(`shell.menu.${menu.slice(4)}`), items }];
+      const trailing = roleItems(TRAILING_ROLES[platform === 'darwin' ? 'darwin' : 'other'][menu] ?? []);
+      items.push(...(items.length === 0 ? trailing.slice(1) : trailing));
+      return items.length === 0 ? [] : [{ id: menu, label: title(menu), items }];
     }),
   };
 }

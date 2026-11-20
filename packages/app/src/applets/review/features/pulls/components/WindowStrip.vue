@@ -27,10 +27,14 @@ import OverlayControls from './OverlayControls.vue';
 // goes to (the focused one, else the first unanswered), Screenshot (also ⇧⌘S in the review window), File a finding as
 // the main action, and Close. Under it, in amber while there are any, the hosts the page tried to reach, each with
 // Allow for this window and Always allow for the repository (a port that looks like a database or a service warned
-// about), and Open in browser for a refused https popup. Everything the page sent is shown as text. Phase 3 plan
-// §3.2.2 (PR 11): in design mode, the mock-up overlay's panel. §3.6 (WP 14.16): with more than one window, which one the
-// strip drives (Site, a persona's, Base and branch); the persona it is signed in as; and, side by side, Match base and
-// Match branch, which load one view's page in the other.
+// about), and Open in browser for a refused https popup. A typed address the window may not reach says so with Allow
+// for this window, which then opens it, while the field shows the page still on screen (hunt 6 F4, F5). Everything the
+// page sent is shown as text. Phase 3 plan §3.2.2 (PR 11): in design mode, the mock-up overlay's panel. §3.6 (WP
+// 14.16): with more than one window, which one the strip drives (Site, a persona's, Base and branch); the persona it is
+// signed in as; and, side by side, Match base and Match branch, which load one view's page in the other. Hunt 6, design
+// call 9: the address keeps room for a whole local address (`http://127.0.0.1:47991/orders`), and the badges and
+// actions after it stay one group, so File a finding never wraps on its own: where they don't fit beside the address,
+// the group takes the next line.
 const { t } = useI18n();
 const ht = useHostText();
 const review = useReviewStore();
@@ -62,6 +66,21 @@ watch(
 function go(): void {
   const typed = address.value.trim();
   if (typed !== '') void windows.navigate({ url: typed });
+}
+
+/** The field shows the page on screen: after an address is refused, and on Back, Forward and Reload (hunt 6 F5). */
+function showPage(): void {
+  address.value = browser.value?.url ?? '';
+}
+watch(
+  () => windows.notCovered,
+  (refused) => {
+    if (refused) showPage();
+  },
+);
+function move(to: 'back' | 'forward' | 'reload'): void {
+  showPage();
+  void windows.navigate(to);
 }
 
 function onKeydown(event: KeyboardEvent): void {
@@ -125,7 +144,7 @@ function fileFinding(): void {
           :aria-label="t('review.window.back')"
           :title="t('review.window.back')"
           data-testid="review.window.back"
-          @click="windows.navigate('back')"
+          @click="move('back')"
         >
           <ArrowLeft class="size-4" aria-hidden="true" />
         </CommonButton>
@@ -136,7 +155,7 @@ function fileFinding(): void {
           :aria-label="t('review.window.forward')"
           :title="t('review.window.forward')"
           data-testid="review.window.forward"
-          @click="windows.navigate('forward')"
+          @click="move('forward')"
         >
           <ArrowRight class="size-4" aria-hidden="true" />
         </CommonButton>
@@ -147,12 +166,12 @@ function fileFinding(): void {
           :aria-label="t('review.window.reload')"
           :title="t('review.window.reload')"
           data-testid="review.window.reload"
-          @click="windows.navigate('reload')"
+          @click="move('reload')"
         >
           <RotateCw class="size-4" aria-hidden="true" />
         </CommonButton>
         <div
-          class="bg-surface-2 focus-within:ring-ring flex h-9 min-w-48 flex-1 items-center gap-2 rounded-[10px] px-3 shadow-[0_0_0_1px_var(--border)] focus-within:ring-2"
+          class="bg-surface-2 focus-within:ring-ring flex h-9 min-w-[min(100%,22rem)] flex-1 items-center gap-2 rounded-[10px] px-3 shadow-[0_0_0_1px_var(--border)] focus-within:ring-2"
         >
           <Lock
             v-if="secure"
@@ -179,50 +198,56 @@ function fileFinding(): void {
             >{{ t('review.window.go') }}</CommonButton
           >
         </div>
-        <CommonBadge
-          v-if="sessions.session && stepNumber !== null"
-          tone="info"
-          :dot="false"
-          data-testid="review.window.step"
-          >{{
-            t('review.window.step', {
-              number: ht('review.pull.number', { n: sessions.session.number }),
-              step: stepNumber,
-            })
-          }}</CommonBadge
-        >
-        <CommonBadge v-if="browser.persona" tone="neutral" :dot="false" data-testid="review.window.persona">{{
-          t('review.window.signedInAs', { persona: browser.persona.label })
-        }}</CommonBadge>
-        <CommonButton
-          variant="outline"
-          size="sm"
-          data-testid="review.window.capture"
-          @click="windows.capture()"
-        >
-          <Camera class="size-3.5" aria-hidden="true" />
-          {{ t('review.window.capture') }}
-        </CommonButton>
-        <CommonButton
-          v-if="stepId !== null"
-          size="sm"
-          data-testid="review.window.finding"
-          @click="fileFinding"
-        >
-          <Flag class="size-3.5" aria-hidden="true" />
-          {{ t('review.window.finding') }}
-        </CommonButton>
-        <CommonButton
-          variant="ghost"
-          size="icon-sm"
-          class="text-text-2"
-          :aria-label="t('review.window.close')"
-          :title="t('review.window.close')"
-          data-testid="review.window.close"
-          @click="windows.close()"
-        >
-          <X class="size-4" aria-hidden="true" />
-        </CommonButton>
+        <div class="ml-auto flex shrink-0 items-center gap-1.5" data-testid="review.window.actions">
+          <CommonBadge
+            v-if="sessions.session && stepNumber !== null"
+            tone="info"
+            :dot="false"
+            data-testid="review.window.step"
+            >{{
+              t('review.window.step', {
+                number: ht('review.pull.number', { n: sessions.session.number }),
+                step: stepNumber,
+              })
+            }}</CommonBadge
+          >
+          <CommonBadge
+            v-if="browser.persona"
+            tone="neutral"
+            :dot="false"
+            data-testid="review.window.persona"
+            >{{ t('review.window.signedInAs', { persona: browser.persona.label }) }}</CommonBadge
+          >
+          <CommonButton
+            variant="outline"
+            size="sm"
+            data-testid="review.window.capture"
+            @click="windows.capture()"
+          >
+            <Camera class="size-3.5" aria-hidden="true" />
+            {{ t('review.window.capture') }}
+          </CommonButton>
+          <CommonButton
+            v-if="stepId !== null"
+            size="sm"
+            data-testid="review.window.finding"
+            @click="fileFinding"
+          >
+            <Flag class="size-3.5" aria-hidden="true" />
+            {{ t('review.window.finding') }}
+          </CommonButton>
+          <CommonButton
+            variant="ghost"
+            size="icon-sm"
+            class="text-text-2"
+            :aria-label="t('review.window.close')"
+            :title="t('review.window.close')"
+            data-testid="review.window.close"
+            @click="windows.close()"
+          >
+            <X class="size-4" aria-hidden="true" />
+          </CommonButton>
+        </div>
       </div>
       <div
         v-if="browser.base"
@@ -249,15 +274,28 @@ function fileFinding(): void {
           browser.base.url
         }}</span>
       </div>
-      <p
+      <div
         v-if="windows.notCovered"
         id="review-window-not-covered"
-        class="text-danger px-2 pt-2 text-xs"
+        class="text-danger flex flex-wrap items-center gap-2 px-2 pt-2 text-xs"
         role="alert"
         data-testid="review.window.notCovered"
       >
-        {{ t('review.window.notCovered', { host: windows.notCovered }) }}
-      </p>
+        <span>{{ t('review.window.notCovered', { host: windows.notCovered.name }) }}</span>
+        <span
+          v-if="windows.notCovered.host && service(windows.notCovered.host)"
+          data-testid="review.window.notCovered.service"
+          >{{ t('review.window.service') }}</span
+        >
+        <CommonButton
+          v-if="windows.notCovered.host"
+          variant="outline"
+          size="xs"
+          data-testid="review.window.notCovered.allow"
+          @click="windows.allowRefused()"
+          >{{ t('review.window.allow') }}</CommonButton
+        >
+      </div>
     </CommonCard>
     <OverlayControls v-if="design" />
     <div

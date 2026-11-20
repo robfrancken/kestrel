@@ -12,7 +12,7 @@ The server keeps the number of releases the recipe's **Releases kept on the serv
 
 ## Roll back
 
-Click **Prepare rollback to this release** beside an earlier release that was live once. It only prepares the plan: nothing changes until you approve it, and then every server in the environment rolls back. Migrations stay as they are. **Rollback…** in the toolbar, and **Show releases to roll back to** in the command palette, open this tab. A rollback works like a deploy, with its own plan: **Ready to roll Production back to** the release, and **Roll back** the environment to approve it, with the same [confirmation](./deploying.md#approve-and-go-live) as a deploy.
+Click **Roll back to this** beside an earlier release that was live once. It only prepares the plan: nothing changes until you approve it, and then every server in the environment rolls back. Migrations stay as they are. **Roll back…** in the toolbar's **···** menu, and **Show releases to roll back to** in the command palette, open this tab. A rollback works like a deploy, with its own plan: **Roll Production back to** the release, marked **Ready to switch back**, and **Roll back Production** to approve it, with the same [confirmation](./deploying.md#approve-and-go-live) as a deploy.
 
 A rollback runs, on the server:
 

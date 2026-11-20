@@ -1,7 +1,7 @@
 import { PROJECT_IDS } from '@suite/mock-core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { whyNot } from '#app/shell/__tests__/harness';
+import { openMenu, whyNot } from '#app/shell/__tests__/harness';
 import { useReviewStore } from '../stores/review';
 import { useSessionStore } from '../stores/session';
 import {
@@ -34,6 +34,16 @@ const items = (): string[] =>
   );
 
 describe('the pull request list', () => {
+  // Hunt 6, design question 4: the tiles are the repository's, whatever Show says, so Waiting for you stays true.
+  it('counts the stat tiles over the repository, whatever the Show filter', async () => {
+    app = await mountReview();
+    await waitFor('review.pulls.item.128');
+    useReviewStore().setFilter('mine');
+    await until(() => items().length === 1);
+    await until(() => byTestId('review.pulls.stat.waiting')?.textContent?.includes('2') ?? false);
+    expect(byTestId('review.pulls.stat.waiting')?.textContent).toContain('1 asks you');
+  });
+
   it("lists the Project's repository's open pull requests, grouped and filtered", async () => {
     app = await mountReview();
     await waitFor('review.pulls.item.128');
@@ -112,7 +122,11 @@ describe('the pull request list', () => {
     await waitFor('review.pulls.item.128');
     const store = useReviewStore();
     await store.chooseRepository({ host: 'github.com', owner: 'acme', name: 'legacy' });
-    expect(await waitFor('review.empty.notInstalled')).not.toBeNull();
+    expect((await waitFor('review.empty.notFound')).textContent).toContain(
+      'Couldn’t find acme/legacy: it isn’t on GitHub, or the GitHub App isn’t installed on it.',
+    );
+    expect(byTestId('review.empty.action')?.textContent?.trim()).toBe('Choose another repository…');
+    expect(byTestId('review.empty.secondary')?.textContent?.trim()).toBe('Install on GitHub');
     await store.chooseRepository({ host: 'github.com', owner: 'acme', name: 'limits' });
     expect(await waitFor('review.empty.rateLimited')).not.toBeNull();
     await store.chooseRepository({ host: 'github.com', owner: 'acme', name: 'blog' });
@@ -127,6 +141,43 @@ describe('the pull request list', () => {
     );
     await click('review.empty.action');
     await until(() => store.filter === 'all');
+  });
+
+  // Hunt 6 F1 and F2: a repository that isn't there (or the account can't see) says so, offers another one, and
+  // leaves Recent, since it would only lead back here.
+  it('says a repository it can’t find may not exist, offers another, and drops it from Recent', async () => {
+    app = await mountReview({ project: false });
+    await waitFor('review.empty.noRepository');
+    // Hunt 6, design question 2: the header's picker offers "another" repository only while one is in use.
+    const picker = (): string => byTestId('review.repo.picker')?.textContent?.trim() ?? '';
+    expect(picker()).toBe('Choose a repository…');
+    const store = useReviewStore();
+    await store.chooseRepository({ host: 'github.com', owner: 'acme', name: 'blog' });
+    await waitFor('review.empty.noPulls');
+    expect(picker()).toBe('Another repository');
+    await store.chooseRepository({ host: 'github.com', owner: 'acme', name: 'nope' });
+    expect((await waitFor('review.empty.notFound')).textContent).toContain(
+      'Couldn’t find acme/nope: it isn’t on GitHub, or the GitHub App isn’t installed on it.',
+    );
+    expect(picker()).toBe('Choose a repository…');
+    // No install link for a repository the mock doesn't know: only another repository.
+    expect(byTestId('review.empty.secondary')).toBeNull();
+    await until(() => !store.recent.some((r) => r.name === 'nope'));
+    expect(store.recent.map((r) => r.name)).toEqual(['blog']);
+    await click('review.empty.action');
+    await until(() => store.chooseOpen);
+  });
+
+  it('asks a token account to check the token’s access for a repository it can’t find', async () => {
+    app = await mountReview({ scenario: 'sites', project: false });
+    const store = useReviewStore();
+    await until(() => store.account?.auth === 'token');
+    await store.chooseRepository({ host: 'github.com', owner: 'acme', name: 'nope' });
+    expect((await waitFor('review.empty.notFound')).textContent).toContain(
+      'Couldn’t find acme/nope: it isn’t on GitHub, or your token can’t see it.',
+    );
+    expect(byTestId('review.empty.action')?.textContent?.trim()).toBe('Choose another repository…');
+    expect(byTestId('review.empty.secondary')?.textContent?.trim()).toBe('Check the token’s access');
   });
 
   // UI design pass principle 9 (UI-19): a Project is a workspace, so the list is its repository's; another
@@ -145,6 +196,37 @@ describe('the pull request list', () => {
     await app.shell.commands.execute('projects.switch', { projectId: PROJECT_IDS.shop });
     await waitFor('review.pulls.item.128');
     expect(store.repository).toEqual(expect.objectContaining({ owner: 'acme', name: 'shop' }));
+  });
+
+  // Hunt 6, design question 19: acme/shop on GitHub and on GitLab would read the same.
+  it('names each recent repository’s host while more than one host is signed in', async () => {
+    app = await mountReview();
+    await waitFor('review.pulls.item.128');
+    const store = useReviewStore();
+    await store.chooseRepository({ host: 'github.com', owner: 'acme', name: 'blog' });
+    await until(() => store.repository?.name === 'blog');
+    expect(new Set(store.accounts.map((account) => account.host)).size).toBe(2);
+    await openMenu('review.repo.picker');
+    expect((await waitFor('review.repo.item.acme/blog')).textContent).toContain('github.com');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    const gitlab = store.accounts.find((account) => account.host === 'gitlab.com');
+    await app.shell.core.client.accounts.remove({ accountId: gitlab?.id ?? '' });
+    await store.refresh();
+    await openMenu('review.repo.picker');
+    expect((await waitFor('review.repo.item.acme/blog')).textContent).not.toContain('github.com');
+  });
+
+  // Hunt 6, design question 3.
+  it('opens the pull request whose link was pasted, not just its repository', async () => {
+    app = await mountReview();
+    await waitFor('review.pulls.item.128');
+    useReviewStore().chooseOpen = true;
+    const input = (await waitFor('review.choose.input')) as HTMLInputElement;
+    input.value = 'https://github.com/acme/shop/pull/131';
+    input.dispatchEvent(new Event('input'));
+    await settle();
+    await click('review.choose.submit');
+    await until(() => byTestId('review.session.title')?.textContent?.includes('#131') ?? false);
   });
 
   it('chooses a repository typed as owner/name, and remembers it as recent', async () => {
@@ -226,6 +308,34 @@ describe('a session', () => {
     expect(byTestId('review.step.refunds.word')?.textContent).toBe('Blocked');
   });
 
+  // Hunt 6, design call 5: the details fold is named for what it holds, before and after Start testing.
+  it('names the details fold for what it holds', async () => {
+    app = await mountReview();
+    await openPull(128);
+    const label = async () => (await waitFor('review.session.more.toggle')).textContent?.trim();
+    expect(await label()).toBe('More: the pull request’s details');
+    await click('review.session.start');
+    await until(() => useSessionStore().session !== null);
+    await settle();
+    expect(await label()).toBe('More: the pull request’s details, mode and browser');
+  });
+
+  // Hunt 6, design call 10: a marked step can go back to not done.
+  it('clears a step’s result from its ··· menu, which offers Clear only once there is a result', async () => {
+    app = await mountReview();
+    await startSession(128);
+    const sessions = useSessionStore();
+    await click('review.step.refunds.more');
+    expect(byTestId('review.step.refunds.clear')).toBeNull();
+    await click('review.step.refunds.blocked');
+    await until(() => sessions.session?.steps[1]?.result === 'blocked');
+    await click('review.step.refunds.more');
+    expect((await waitFor('review.step.refunds.clear')).textContent?.trim()).toBe('Clear the result');
+    await click('review.step.refunds.clear');
+    await until(() => sessions.session?.steps[1]?.result === null);
+    expect(byTestId('review.step.refunds')?.dataset['result']).toBe('none');
+  });
+
   it('saves a note after typing stops', async () => {
     app = await mountReview();
     await startSession(128);
@@ -266,6 +376,15 @@ describe('a session', () => {
     await click('review.target.save');
     expect((await waitFor('review.target.value')).textContent).toBe('https://staging.acme.com/');
     expect(byTestId('review.target.open')).not.toBeNull();
+
+    // Hunt 6, design call 8: a bare host is read as https, as a browser's address bar does.
+    await click('review.target.change');
+    const bare = (await waitFor('review.target.urlInput')) as HTMLInputElement;
+    bare.value = 'staging.acme.example';
+    bare.dispatchEvent(new Event('input'));
+    await settle();
+    await click('review.target.save');
+    expect((await waitFor('review.target.value')).textContent).toBe('https://staging.acme.example');
 
     await click('review.target.change');
     const again = (await waitFor('review.target.urlInput')) as HTMLInputElement;
@@ -373,5 +492,7 @@ describe('the banners', () => {
     const banner = await waitFor('review.banner.invalidChecklist');
     expect(banner.textContent).toContain('release/1.x');
     expect(byTestId('review.checklist.picker')?.textContent).toContain('(built-in)');
+    // Hunt 6, design call 15: the core's plain words, read as text rather than code.
+    expect(byTestId('review.banner.invalidChecklist.problem')?.className).not.toContain('font-mono');
   });
 });

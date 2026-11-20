@@ -12,7 +12,8 @@ import ModePicker from './ModePicker.vue';
 // What the session page folds away (UI design pass, board AirSession: details under "More"): the pull request's
 // author, branches, head commit, commit and file counts, the session's mode (another one starts it over, Phase 3 plan
 // §3.2.3) and browser (remembered; posted with the results), the OS, and the pull request's description.
-// `plain` (product mode) shows no commit.
+// `plain` (product mode) shows no commit. Its name says what it holds (hunt 6, design call 5): the pull request's details,
+// and once a session has started, its mode (not an exploratory one's) and browser.
 const props = defineProps<{ pull: PullDetail; session: ReviewSession | null; plain?: boolean }>();
 const { t } = useI18n();
 const shell = useShell();
@@ -22,6 +23,15 @@ const sessions = useSessionStore();
 const BROWSERS = ['Chrome', 'Safari', 'Firefox', 'Edge', 'Arc', 'Brave', 'Opera'];
 
 const readOnly = computed(() => props.session?.state === 'superseded');
+const label = computed(() =>
+  t(
+    props.session === null
+      ? 'review.session.moreDetails'
+      : props.session.explore
+        ? 'review.session.moreExplore'
+        : 'review.session.more',
+  ),
+);
 const browsers = computed(() => {
   const current = props.session?.environment.browser ?? null;
   return current === null || BROWSERS.includes(current) ? BROWSERS : [current, ...BROWSERS];
@@ -43,7 +53,7 @@ async function switchMode(mode: ReviewRole): Promise<void> {
 </script>
 
 <template>
-  <CommonMoreFold :label="t('review.session.more')" data-testid="review.session.more">
+  <CommonMoreFold :label="label" data-testid="review.session.more">
     <div class="grid gap-4 pt-2 text-sm">
       <ul
         class="text-text-2 flex flex-wrap items-center gap-x-1.5 [&>li+li]:before:mr-1.5 [&>li+li]:before:content-['·']"

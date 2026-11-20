@@ -1,4 +1,4 @@
-import { defineFeature } from '#app/shell/types';
+import { APPLET_MENU, defineFeature } from '#app/shell/types';
 import { scratchpadCommands } from './composables/commands';
 import { attachWorkbench } from './composables/context';
 import { historyCommands } from './composables/history';
@@ -17,6 +17,21 @@ export default defineFeature({
   id: 'workbench',
   welcomeView: () => import('./components/CodeWorkbench.vue'),
   commands: [...scratchpadCommands(), ...runCommands(), ...explainCommands(), ...historyCommands()],
+  // The native menu while {applet.code} is on screen (hunt 5, design question 3): New scratchpad and Save to the
+  // Project folder in File, with Close scratchpad tab in Close tab's place; running, the target and the scratchpad
+  // itself in its own menu, Scratchpad; the run log in View.
+  menus: [
+    { menu: 'app.file', command: 'code.newScratchpad', group: '1-new' },
+    { menu: 'app.file', command: 'code.saveToRepository', group: '3-save' },
+    { menu: 'app.file', command: 'code.closeTab', group: '9-tabs', replaces: 'app.closeTab' },
+    { menu: APPLET_MENU, command: 'code.run', group: '1-run', order: 1 },
+    { menu: APPLET_MENU, command: 'code.cancel', group: '1-run', order: 2 },
+    { menu: APPLET_MENU, command: 'code.pickFolder', group: '2-target', order: 1 },
+    { menu: APPLET_MENU, command: 'code.configureTarget', group: '2-target', order: 2 },
+    { menu: APPLET_MENU, command: 'code.renameScratchpad', group: '9-scratchpad', order: 1 },
+    { menu: APPLET_MENU, command: 'code.deleteScratchpad', group: '9-scratchpad', order: 2 },
+    { menu: 'app.view', command: 'code.showRunLog', group: '3-panels' },
+  ],
   // Run-code design §5 and §10: the timeout and the PHP binary; query-lens design §7: the slow-query threshold and the
   // run history's two settings. All rendered from the settings schema.
   settingsSections: [

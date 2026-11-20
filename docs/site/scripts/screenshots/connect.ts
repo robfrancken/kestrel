@@ -108,12 +108,13 @@ export const SCENES: Scene[] = [
     settings: { 'labs.projects': true },
     async run(page) {
       await page.getByTestId('connections.welcome').waitFor();
+      // A Project is a workspace (UI-19): the page lists shop's databases. Under No project, which lists only those
+      // linked to no Project, local SQLite isn't there to open.
+      await chooseShop(page);
       await page.getByTestId(`connections.tree.name.${LOCAL_SQLITE}`).click();
       await page.getByTestId('explorer.header.name').waitFor();
       await runCommand(page, 'close connection');
       await page.getByTestId('connections.welcome').waitFor();
-      await chooseShop(page);
-      // A Project is a workspace (UI-19): the page lists shop's databases.
       await page.getByTestId(`connections.tree.row.${LOCAL_SQLITE}`).waitFor();
       await blur(page);
       await page.mouse.move(640, 790);
@@ -124,7 +125,7 @@ export const SCENES: Scene[] = [
     lightOnly: true,
     scenario: 'empty',
     async run(page) {
-      await page.getByTestId('connections.firstRun.title').waitFor();
+      await page.getByTestId('connections.firstRun.add').waitFor();
     },
   },
   {

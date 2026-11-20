@@ -101,8 +101,14 @@ async function edit(): Promise<void> {
   (input.value?.$el as HTMLInputElement | undefined)?.focus();
 }
 
+/** A bare host (`staging.acme.example`) is read as https, as a browser's address bar does (hunt 6, design call 8). */
+const withScheme = (text: string): string => {
+  const typed = text.trim();
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(typed) ? typed : `https://${typed}`;
+};
+
 async function saveUrl(): Promise<void> {
-  const parsed = TargetUrlSchema.safeParse(draft.value);
+  const parsed = TargetUrlSchema.safeParse(withScheme(draft.value));
   invalid.value = !parsed.success;
   if (!parsed.success) return;
   await sessions.setTarget({ kind: 'url', url: parsed.data });

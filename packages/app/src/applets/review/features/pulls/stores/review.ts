@@ -20,7 +20,7 @@ import { errorText } from '#app/shared/error-text';
 import { useSettingsStore } from '#app/shell/stores/settings';
 import { DEFAULT_LAYOUT, plain, useWorkspaceStore } from '#app/shell/stores/workspace';
 import type { FeatureContext, HandoffArgs } from '#app/shell/types';
-import { repoKey, sameRepo, withRecent } from '../composables/model';
+import { repoKey, repositoryUnreachable, sameRepo, withRecent } from '../composables/model';
 import { NOTHING_SAVED, parseSaved, type Saved } from '../composables/saved';
 import { useSessionStore } from './session';
 
@@ -138,6 +138,11 @@ export const useReviewStore = defineStore('review.pulls', () => {
   const rememberBrowser = (name: string | null): void => save({ browser: name });
 
   const pulls = shallowRef<PullSummary[]>([]);
+  /**
+   * The repository's open pull requests whatever the filter, for the stat tiles (hunt 6, design question 4): the list
+   * itself when it shows them all, else a second request that, should it fail, leaves the tiles counting the list.
+   */
+  const allPulls = shallowRef<PullSummary[]>([]);
   const pullsError = shallowRef<SuiteError | null>(null);
   const loadingPulls = shallowRef(false);
   let pullsRequest = 0;
@@ -147,19 +152,32 @@ export const useReviewStore = defineStore('review.pulls', () => {
     const repo = repository.value;
     if (repo === null || !signedIn.value) {
       pulls.value = [];
+      allPulls.value = [];
       pullsError.value = null;
       return;
     }
     loadingPulls.value = true;
     try {
-      const list = await context().core.review.pulls.list({ repository: repo, filter: filter.value });
+      const core = context().core;
+      const shown = filter.value;
+      const [list, all] = await Promise.all([
+        core.review.pulls.list({ repository: repo, filter: shown }),
+        shown === 'all'
+          ? null
+          : core.review.pulls.list({ repository: repo, filter: 'all' }).catch(() => null),
+      ]);
       if (mine !== pullsRequest) return;
       pulls.value = list;
+      allPulls.value = all ?? list;
       pullsError.value = null;
     } catch (error) {
       if (mine !== pullsRequest) return;
       pulls.value = [];
+      allPulls.value = [];
       pullsError.value = toSuiteError(error);
+      // A repository that isn't there, or that the account can't see, leaves Recent: it would only lead back here.
+      if (repositoryUnreachable(pullsError.value) && saved.value.recent.some((r) => sameRepo(r, repo)))
+        save({ recent: saved.value.recent.filter((r) => !sameRepo(r, repo)) });
     } finally {
       if (mine === pullsRequest) loadingPulls.value = false;
     }
@@ -247,9 +265,14 @@ export const useReviewStore = defineStore('review.pulls', () => {
         : (await c.core.review.repositories.resolve({ projectId: args.projectId })).repository);
     if (repo === null) throw suiteError('INVALID_INPUT', c.i18n.t('review.error.noRepository'));
     await c.commands.execute('app.switchApplet', { appletId: APPLET });
+    await openPullRequest(repo, parsed.number);
+  }
+
+  /** Shows `repo`'s pull requests with pull request `number` open: its panel, no session and no run. */
+  async function openPullRequest(repo: RepoRef, number: number): Promise<void> {
     await chooseRepository(repo);
     await loadPulls();
-    await sessions().open(parsed.number);
+    await sessions().open(number);
   }
 
   /**
@@ -335,11 +358,13 @@ export const useReviewStore = defineStore('review.pulls', () => {
     select,
     rememberBrowser,
     pulls,
+    allPulls,
     pullsError,
     loadingPulls,
     chooseOpen,
     loadPulls,
     chooseRepository,
+    openPullRequest,
     setFilter,
     refresh,
     testPullRequest,

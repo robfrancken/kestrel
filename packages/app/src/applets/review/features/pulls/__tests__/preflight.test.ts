@@ -74,6 +74,30 @@ describe('preflight', () => {
     expect(byTestId('review.preflight.rules')).toBeNull();
   });
 
+  // Hunt 6 F3: the hero never says the sign-off counts while a warning below says it's a record only, no tick says the
+  // approval counts where it can't, and a draft says it's a draft.
+  it('says a sign-off is a record only where the check isn’t required, without claiming the approval counts', async () => {
+    app = await mountReview();
+    await openPull(128);
+    await waitFor('review.preflight.advisoryOnly');
+    expect(text('review.preflight.hero')).toContain('Your sign-off will be a record only');
+    expect(text('review.preflight.hero')).not.toContain('will count');
+    expect(byTestId('review.preflight.ok.canPush')).toBeNull();
+    expect(byTestId('review.preflight.ok.notMine')).not.toBeNull();
+    expect(byTestId('review.session.draft')).toBeNull();
+  });
+
+  it('says a sign-off on your own pull request is a record only, and that a draft is a draft', async () => {
+    app = await mountReview();
+    await openPull(134);
+    await waitFor('review.preflight.ownPullRequest');
+    expect(text('review.preflight.hero')).toContain('Your sign-off will be a record only');
+    expect(byTestId('review.preflight.ok.canPush')).toBeNull();
+
+    await openPull(132);
+    expect(text('review.session.draft')).toBe('Draft');
+  });
+
   it('shows no branch rules to someone who isn’t an admin', async () => {
     app = await mountReview({ project: false });
     await useReviewStore().chooseRepository({ host: 'github.com', owner: 'acme', name: 'docs' });
@@ -221,7 +245,7 @@ describe('Deploy this…', () => {
     expect(byTestId('review.finish.dialog')).toBeNull();
   });
 
-  it('is not offered before posting, or after Comment only', async () => {
+  it('is not offered before posting, or after Comment', async () => {
     app = await mountReview();
     await startSession(128);
     await app.shell.commands.execute('review.finish');

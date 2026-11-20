@@ -245,7 +245,11 @@ onBeforeUnmount(() => {
       >
         {{ t('query.result.streaming') }}
       </span>
-      <span class="text-text-2 tabular-nums" :data-testid="`query.result.${resultId}.count`">
+      <!-- One line: a narrow pane had it break into "3 / rows" (hunt 5, design question 7). -->
+      <span
+        class="text-text-2 shrink-0 whitespace-nowrap tabular-nums"
+        :data-testid="`query.result.${resultId}.count`"
+      >
         {{ t('query.result.rows', { n: formatCount(rowCount) }, rowCount) }}
       </span>
       <span v-if="truncated" class="text-text-2" :data-testid="`query.result.${resultId}.truncated`">

@@ -21,7 +21,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useHostText } from '../composables/nouns';
-import { groupPulls, pullRow, repoKey, sameRepo, type EmptyState } from '../composables/model';
+import { pullStats, repoKey, sameRepo, type EmptyState } from '../composables/model';
 import { useReviewStore } from '../stores/review';
 import EmptyView from './EmptyView.vue';
 import PullList from './PullList.vue';
@@ -36,26 +36,22 @@ const ht = useHostText();
 const store = useReviewStore();
 
 const others = computed(() => store.recent.filter((repo) => !sameRepo(repo, store.projectRepo)));
+/** Several hosts signed in: a recent repository names its host, as acme/shop can be on GitHub and GitLab (hunt 6, 19). */
+const manyHosts = computed(() => new Set(store.accounts.map((account) => account.host)).size > 1);
 // Why Refresh is off (UI clarity, pass 2), the first reason that holds: its tooltip says so.
 const refreshWhy = computed(() => {
   if (store.repository === null) return t('review.why.noRepository');
   return store.loadingPulls ? t('review.why.loadingPulls') : undefined;
 });
 const listed = computed(() => props.state === 'noSelection' || props.state === 'noPulls');
+/** "Another repository" only while one is in use: with none yet, or on an error page, the picker chooses one. */
+const inUse = computed(() => listed.value && store.repository !== null);
 const loading = computed(() => props.state === 'noPulls' && store.loadingPulls);
 
 /** Whether the header shows the repository's facts. */
 const counted = computed(() => listed.value && !loading.value && store.repository !== null);
-/** The stat tiles' counts, from the list's rows. */
-const stats = computed(() => {
-  const rows = store.pulls.map(pullRow);
-  return {
-    waiting: groupPulls(store.pulls).waiting.length,
-    asks: rows.filter((row) => row.reason === 'requested').length,
-    testing: rows.filter((row) => row.reason === 'testing').length,
-    retest: rows.filter((row) => row.reason === 'newCommits').length,
-  };
-});
+/** The stat tiles' counts, over the repository's open pull requests whatever the filter (hunt 6, 4). */
+const stats = computed(() => pullStats(store.allPulls));
 </script>
 
 <template>
@@ -84,7 +80,7 @@ const stats = computed(() => {
           <CommonDropdownMenuTrigger as-child>
             <CommonButton variant="outline" data-testid="review.repo.picker">
               <Folder aria-hidden="true" />
-              {{ store.repository ? t('review.repo.another') : t('review.repo.none') }}
+              {{ inUse ? t('review.repo.another') : t('review.repo.none') }}
               <ChevronDown class="text-text-3 size-3.5 shrink-0" aria-hidden="true" />
             </CommonButton>
           </CommonDropdownMenuTrigger>
@@ -108,8 +104,12 @@ const stats = computed(() => {
                 :key="repoKey(repo)"
                 :data-testid="`review.repo.item.${repoSlug(repo)}`"
                 @select="void store.chooseRepository(repo)"
-                >{{ repoSlug(repo) }}</CommonDropdownMenuItem
               >
+                <span class="min-w-0 flex-1 truncate">{{ repoSlug(repo) }}</span>
+                <span v-if="manyHosts" class="text-text-3 shrink-0 text-xs" translate="no">{{
+                  repo.host
+                }}</span>
+              </CommonDropdownMenuItem>
             </template>
             <CommonDropdownMenuSeparator v-if="store.projectRepo || others.length > 0" />
             <CommonDropdownMenuItem

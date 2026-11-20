@@ -20,7 +20,8 @@ import { useEvidenceStore } from '../stores/evidence';
 
 // The screenshot viewer (review Phase 2 plan §3.4, "UI"): the image, "2 of 3 · Refund two orders at once · from
 // 3f2a1c0 · 1440 × 900 · 412 KB", ← and → round the step's screenshots, Copy image, and Delete (with a confirmation;
-// not on a session that was started over). Esc closes it.
+// not on a session that was started over). Esc closes it. Mounted only while a screenshot is shown, so it opens above
+// a finding's dialog too: a dialog's portal takes its place in the page when it mounts (hunt 6 F6).
 const props = defineProps<{ session: ReviewSession }>();
 const { t, locale } = useI18n();
 const evidence = useEvidenceStore();
@@ -65,7 +66,7 @@ function onKeydown(event: KeyboardEvent): void {
 </script>
 
 <template>
-  <CommonDialog v-model:open="open">
+  <CommonDialog v-if="shown" v-model:open="open">
     <CommonDialogContent
       :show-close-button="false"
       class="flex max-h-[90vh] flex-col sm:max-w-4xl"

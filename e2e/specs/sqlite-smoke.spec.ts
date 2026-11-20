@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 import { expect, test } from '../fixtures/app';
@@ -20,11 +21,13 @@ test('launch, create a SQLite connection in the form, connect and see its tables
   const file = path.join(userFolder(), 'smoke.sqlite');
   await stubFileDialogs(app, { save: file });
   await form.chooseFile('field.file', file, 'new');
-  // New… names a file that isn't there yet: the driver creates it.
+  // New… names a file that isn't there yet: Test leaves it alone, and Save makes it (hunt 5, design call 9).
   await form.showAdvanced();
   await expect(form.field('options.create')).toHaveAttribute('aria-checked', 'true');
-  await expect(await form.test()).toContainText('Ready');
+  await form.testNewFile();
+  expect(existsSync(file)).toBe(false);
   await form.save();
+  expect(existsSync(file)).toBe(true);
 
   const { connections } = await core.connections.list();
   const smoke = connections.find((connection) => connection.name === 'smoke');

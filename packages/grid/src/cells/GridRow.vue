@@ -23,6 +23,8 @@ const props = defineProps<{
   cells: readonly CellValue[] | undefined;
   overlay: RowOverlay;
   columns: readonly PlacedColumn[];
+  /** The column the viewport's right edge cuts: its cells pad the hidden part (`--grid-cut`) to keep values in view. */
+  cutKey?: string | null;
   /** The row-number gutter's width in this part, or 0 for none. */
   gutterWidth: number;
   /** Whether the grid shows a gutter at all: without one, a selected row's bar goes on its first column. */
@@ -109,6 +111,7 @@ const SlotCall: FunctionalComponent<{ render: Slot; scope: Record<string, unknow
         :data-active="isActive(column.pos) ? '' : undefined"
         :data-row-bar="column.pos === 0 && !showGutter && rowSelected ? '' : undefined"
         :data-dirty="overlay.dirty?.has(column.key) ? '' : undefined"
+        :data-cut="column.key === cutKey ? '' : undefined"
         :style="{ left: px(column.left), width: px(column.width) }"
       >
         <SlotCall
@@ -200,6 +203,11 @@ const SlotCall: FunctionalComponent<{ render: Slot; scope: Record<string, unknow
   padding: 0 8px;
   overflow: hidden;
   white-space: nowrap;
+}
+
+/* The column the right edge cuts: the part past the edge is padding, so its values stay in view. */
+.grid-cell[data-cut] {
+  padding-right: calc(8px + var(--grid-cut, 0px));
 }
 
 .grid-cell[aria-selected='true'] {

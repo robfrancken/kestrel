@@ -136,16 +136,14 @@ describe('keymap editor', () => {
     expect(row('app.toggleTheme', 'binding')?.textContent).toContain('Not bound');
   });
 
-  it('names the applet each Switch applet row goes to, so the nine rows differ', async () => {
+  it('names the applet each Switch applet row goes to, one row per applet', async () => {
     app = await mountSettingsApp();
     await openKeymap(app);
-    const titles = Array.from({ length: 9 }, (_, i) =>
-      row(`app.switchApplet${i + 1}`, 'title')?.textContent?.trim(),
-    );
-    expect(new Set(titles).size).toBe(9);
-    const first = app.shell.registry.applets[0]!.id as BrandAppletId;
-    expect(titles[0]).toBe(`Switch to ${appletName(first)}`);
-    expect(titles[8]).toBe('Switch to applet 9');
+    const applets = app.shell.registry.applets.map((applet) => applet.id as BrandAppletId);
+    const titles = applets.map((_, i) => row(`app.switchApplet${i + 1}`, 'title')?.textContent?.trim());
+    expect(titles).toEqual(applets.map((id) => `Switch to ${appletName(id)}`));
+    // No row for a number with no applet (hunt 5, design question 6).
+    expect(row(`app.switchApplet${applets.length + 1}`)).toBeNull();
   });
 
   it('draws a binding as a keycap', async () => {
