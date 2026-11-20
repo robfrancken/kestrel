@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 import { expect, reloadApp, test } from '../fixtures/app';
@@ -27,8 +28,11 @@ test('welcome, the connection form and the confirmation dialog: create, then del
   await form.chooseFile('field.file', file, 'new');
   await form.showAdvanced();
   await expect(form.field('options.create')).toHaveAttribute('aria-checked', 'true');
-  await expect(await form.test()).toContainText('Ready');
+  // #962: Test leaves a new file alone, and Save makes it.
+  await form.testNewFile();
+  expect(existsSync(file)).toBe(false);
   await form.save();
+  expect(existsSync(file)).toBe(true);
   await expect(welcome.connection('shop')).toBeVisible();
 
   await welcome.deleteConnection('shop');

@@ -56,7 +56,7 @@ async function newDatabase(page: Page, app: ElectronApplication, name: string): 
   // New… names a file that isn't there yet: Test leaves it alone, and Save makes it (hunt 5, design call 9).
   await form.showAdvanced();
   await expect(form.field('options.create')).toHaveAttribute('aria-checked', 'true');
-  await expect(await form.test()).toContainText("The file doesn't exist yet. Save creates it.");
+  await form.testNewFile();
   expect(existsSync(file)).toBe(false);
   await form.save();
   expect(existsSync(file)).toBe(true);
