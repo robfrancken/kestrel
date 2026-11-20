@@ -44,6 +44,8 @@ const refreshWhy = computed(() => {
   return store.loadingPulls ? t('review.why.loadingPulls') : undefined;
 });
 const listed = computed(() => props.state === 'noSelection' || props.state === 'noPulls');
+/** "Another repository" only while one is in use: with none yet, or on an error page, the picker chooses one. */
+const inUse = computed(() => listed.value && store.repository !== null);
 const loading = computed(() => props.state === 'noPulls' && store.loadingPulls);
 
 /** Whether the header shows the repository's facts. */
@@ -78,7 +80,7 @@ const stats = computed(() => pullStats(store.allPulls));
           <CommonDropdownMenuTrigger as-child>
             <CommonButton variant="outline" data-testid="review.repo.picker">
               <Folder aria-hidden="true" />
-              {{ store.repository ? t('review.repo.another') : t('review.repo.none') }}
+              {{ inUse ? t('review.repo.another') : t('review.repo.none') }}
               <ChevronDown class="text-text-3 size-3.5 shrink-0" aria-hidden="true" />
             </CommonButton>
           </CommonDropdownMenuTrigger>

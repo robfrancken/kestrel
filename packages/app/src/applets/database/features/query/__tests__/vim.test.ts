@@ -1,4 +1,4 @@
-import { PanelBottom } from '@lucide/vue';
+import { PanelBottom, PanelLeft } from '@lucide/vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { byTestId, type TestApp } from '#app/shell/__tests__/harness';
@@ -22,9 +22,18 @@ const content = (): HTMLElement => {
 };
 
 /** A bottom panel, so the connection workspace has one and app.toggleBottomPanel is enabled (#563). */
-const bottomPanel = defineFeature({
+// A sidebar and a bottom panel, as the database applet has (the explorer, the console log): their toggles are on only
+// where there is a panel to show (hunt 5, F8), and only then take their chords from Vim.
+const workspacePanels = defineFeature({
   id: 'vim-test',
   panels: [
+    {
+      id: 'vim-test.sidebar',
+      location: 'sidebar',
+      title: 'vim-test.sidebar',
+      icon: PanelLeft,
+      component: () => Promise.resolve({ render: () => null }),
+    },
     {
       id: 'vim-test.bottom',
       location: 'bottom',
@@ -90,7 +99,7 @@ describe('Vim mode in query tabs', () => {
   });
 
   it('reserves the chords of enabled app commands, not the editor keys, and follows the overrides', async () => {
-    app = await mountQuery({ features: [bottomPanel] });
+    app = await mountQuery({ features: [workspacePanels] });
     await newTab(app);
     const keys = reservedKeys(app.shell);
     expect(keys.value).toEqual(
