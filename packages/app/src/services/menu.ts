@@ -72,7 +72,8 @@ export function buildMenuModel(deps: {
   const { registry, commands, keymap, context, platform, t } = deps;
   /** A menu's title; the applet's own menu takes the title of the applet on screen, when it gives one. */
   const title = (menu: MenuId): string => {
-    const applet = menu === APPLET_MENU ? registry.applets.find((a) => a.id === context['applet.id']) : undefined;
+    const applet =
+      menu === APPLET_MENU ? registry.applets.find((a) => a.id === context['applet.id']) : undefined;
     return t(applet?.menuTitle ?? `shell.menu.${menu.slice(4)}`);
   };
   return {

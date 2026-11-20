@@ -5,7 +5,7 @@ import { createMemoryPair, type OriginPort, type RpcTransport } from '@suite/rpc
 import { flushPromises } from '@vue/test-utils';
 import { defineComponent, getCurrentInstance, h, render, type Component } from 'vue';
 
-import { buildMenuModel } from '../../services/menu';
+import { buildMenuModel } from '#app/services/menu';
 import { mountApp, type MountedApp } from '../mount';
 import type { FeatureEntry } from '../registry';
 import type { AppletDefinition, CommandReason, FeatureDefinition } from '../types';

@@ -300,14 +300,12 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
       { menu: 'app.help', command: 'app.reportIssue', group: '5-report', order: 1 },
       { menu: 'app.window', command: 'shell.home', group: '1-home' },
       // Then each applet with its ⌥⌘ number (hunt 5, design question 3).
-      ...deps.applets.slice(0, 9).map(
-        (_, i): MenuContribution => ({
-          menu: 'app.window',
-          command: `app.switchApplet${i + 1}`,
-          group: '1-home',
-          order: i + 1,
-        }),
-      ),
+      ...deps.applets.slice(0, 9).map((_, i): MenuContribution => ({
+        menu: 'app.window',
+        command: `app.switchApplet${i + 1}`,
+        group: '1-home',
+        order: i + 1,
+      })),
       { menu: 'app.window', command: 'app.nextTab', group: '5-tabs' },
       { menu: 'app.window', command: 'app.previousTab', group: '5-tabs', order: 1 },
       { menu: 'app.window', command: 'app.togglePinTab', group: '6-tabs', order: 1 },

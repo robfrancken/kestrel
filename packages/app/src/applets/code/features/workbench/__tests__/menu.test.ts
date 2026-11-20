@@ -13,7 +13,8 @@ afterEach(() => {
   app = null;
 });
 
-const enabled = (menu: Map<string, { enabled: boolean }>, id: string): boolean | undefined => menu.get(id)?.enabled;
+const enabled = (menu: Map<string, { enabled: boolean }>, id: string): boolean | undefined =>
+  menu.get(id)?.enabled;
 
 describe('the native menu while {applet.code} is on screen', () => {
   it('has a Scratchpad menu, File and View items, and Close scratchpad tab in Close tab’s place', async () => {

@@ -87,7 +87,11 @@ export function exportCommands(
           .filter((entry) => entry.command === command.id)
           .map((entry) => {
             const own = menuTitle(entry.menu, applet);
-            return { menu: entry.menu, title: entry.title ? text(entry.title) : null, ...(own ? { menuTitle: own } : {}) };
+            return {
+              menu: entry.menu,
+              title: entry.title ? text(entry.title) : null,
+              ...(own ? { menuTitle: own } : {}),
+            };
           }),
       };
     }),

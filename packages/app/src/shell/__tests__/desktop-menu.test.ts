@@ -148,8 +148,8 @@ describe('menu labels and applet shortcuts', () => {
       'shell.home',
       ...applets,
     ]);
-    expect(window.find((entry) => entry.type === 'command' && entry.commandId === 'app.switchApplet1')).toMatchObject(
-      { accelerator: 'CmdOrCtrl+Alt+1' },
-    );
+    expect(
+      window.find((entry) => entry.type === 'command' && entry.commandId === 'app.switchApplet1'),
+    ).toMatchObject({ accelerator: 'CmdOrCtrl+Alt+1' });
   });
 });
