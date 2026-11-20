@@ -1,4 +1,4 @@
-import { defineFeature } from '#app/shell/types';
+import { APPLET_MENU, defineFeature } from '#app/shell/types';
 import { managerCommands } from './composables/commands';
 import { attachManager } from './composables/context';
 import { registerHomeTool } from './composables/home';
@@ -25,6 +25,20 @@ export default defineFeature({
   id: 'manager',
   welcomeView: () => import('./components/SitesManager.vue'),
   commands: managerCommands(),
+  // The native menu while {applet.sites} is on screen (hunt 5, design question 3): Add a site… in File; the shown
+  // site's verbs in its own menu, Site; its logs in View.
+  menus: [
+    { menu: 'app.file', command: 'sites.add', group: '1-new' },
+    { menu: APPLET_MENU, command: 'sites.toggle', group: '1-run', order: 1 },
+    { menu: APPLET_MENU, command: 'sites.restart', group: '1-run', order: 2 },
+    { menu: APPLET_MENU, command: 'sites.openInBrowser', group: '2-open', order: 1 },
+    { menu: APPLET_MENU, command: 'sites.openInEditor', group: '2-open', order: 2 },
+    { menu: APPLET_MENU, command: 'sites.openDatabase', group: '3-go', order: 1 },
+    { menu: APPLET_MENU, command: 'sites.tinker', group: '3-go', order: 2 },
+    { menu: APPLET_MENU, command: 'sites.showBranchRuns', group: '3-go', order: 3 },
+    { menu: APPLET_MENU, command: 'sites.removeBranch', group: '9-remove' },
+    { menu: 'app.view', command: 'sites.showLogs', group: '3-panels' },
+  ],
   // Local sites design §4.2 "Settings" and §11.3: where preferred ports start, and what quitting and crashes do; Phase
   // 2's router port, branch checkouts' folder and container runtime (2.28.0); Phase 3's .test DNS and HTTPS ports
   // (2.32.0). Then the request inspector's retention and caps (capture and snapshot design §5.2–§5.3, 2.34.0).

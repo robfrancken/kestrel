@@ -34,7 +34,9 @@ for (const command of data.commands) {
 }
 
 const others = (keys) => (keys.win === keys.linux ? keys.win : `${keys.win ?? '—'} (Windows), ${keys.linux ?? '—'} (Linux)`);
-const where = (command) => command.menus.map((m) => MENUS[m.menu] ?? m.menu).join(', ');
+// An applet's own menu (Scratchpad, Site…) has the Query menu's place; the data carries its title.
+const where = (command) =>
+  command.menus.map((m) => (m.menuTitle ? `${m.menuTitle} menu` : (MENUS[m.menu] ?? m.menu))).join(', ');
 </script>
 
 # Keyboard shortcuts

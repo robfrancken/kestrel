@@ -1,4 +1,4 @@
-import { defineFeature } from '#app/shell/types';
+import { APPLET_MENU, defineFeature } from '#app/shell/types';
 import { pullsCommands } from './composables/commands';
 import { useFindingsStore } from './stores/findings';
 import { useSuggestStore } from './stores/suggest';
@@ -15,6 +15,16 @@ export default defineFeature({
   id: 'pulls',
   welcomeView: () => import('./components/ReviewView.vue'),
   commands: pullsCommands(),
+  // The native menu while {applet.review} is on screen (hunt 5, design question 3): Choose a repository… and Export
+  // evidence… in File; the session's verbs in its own menu, Pull request.
+  menus: [
+    { menu: 'app.file', command: 'review.chooseRepository', group: '2-file' },
+    { menu: 'app.file', command: 'review.exportEvidence', group: '6-export' },
+    { menu: APPLET_MENU, command: 'review.refresh', group: '1-refresh' },
+    { menu: APPLET_MENU, command: 'review.finish', group: '2-session', order: 1 },
+    { menu: APPLET_MENU, command: 'review.startOver', group: '2-session', order: 2 },
+    { menu: APPLET_MENU, command: 'review.openOnGitHub', group: '9-github' },
+  ],
   // Review design §3.6: how often the lists refresh while the applet is on screen, and (Phase 2 plan §3.4) how long a
   // closed pull request's screenshots are kept, rendered from the settings schema.
   settingsSections: [

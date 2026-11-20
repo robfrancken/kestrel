@@ -6,7 +6,13 @@ import { brandAppletName } from '#app/shared/applet-name';
 import { paneCommands, paneMenus, type PaneCommandDeps } from './split/commands';
 import { gate } from './gate';
 import type { ShellTabs } from './tabs/service';
-import type { AppletDefinition, CloseReason, CommandDefinition, FeatureDefinition } from './types';
+import type {
+  AppletDefinition,
+  CloseReason,
+  CommandDefinition,
+  FeatureDefinition,
+  MenuContribution,
+} from './types';
 
 // The shell's own commands (spec 03 §7.1–7.2), registered like any feature's under the `app` id.
 
@@ -293,6 +299,13 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
       { menu: 'app.help', command: 'app.showShortcuts', group: '1-docs', order: 2 },
       { menu: 'app.help', command: 'app.reportIssue', group: '5-report', order: 1 },
       { menu: 'app.window', command: 'shell.home', group: '1-home' },
+      // Then each applet with its ⌥⌘ number (hunt 5, design question 3).
+      ...deps.applets.slice(0, 9).map((_, i): MenuContribution => ({
+        menu: 'app.window',
+        command: `app.switchApplet${i + 1}`,
+        group: '1-home',
+        order: i + 1,
+      })),
       { menu: 'app.window', command: 'app.nextTab', group: '5-tabs' },
       { menu: 'app.window', command: 'app.previousTab', group: '5-tabs', order: 1 },
       { menu: 'app.window', command: 'app.togglePinTab', group: '6-tabs', order: 1 },

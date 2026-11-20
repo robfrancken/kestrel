@@ -345,7 +345,12 @@
         "win": "Ctrl+Alt+1",
         "linux": "Ctrl+Alt+1"
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.window",
+          "title": null
+        }
+      ]
     },
     {
       "id": "app.switchApplet2",
@@ -357,7 +362,12 @@
         "win": "Ctrl+Alt+2",
         "linux": "Ctrl+Alt+2"
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.window",
+          "title": null
+        }
+      ]
     },
     {
       "id": "app.switchApplet3",
@@ -369,7 +379,12 @@
         "win": "Ctrl+Alt+3",
         "linux": "Ctrl+Alt+3"
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.window",
+          "title": null
+        }
+      ]
     },
     {
       "id": "app.switchApplet4",
@@ -381,7 +396,12 @@
         "win": "Ctrl+Alt+4",
         "linux": "Ctrl+Alt+4"
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.window",
+          "title": null
+        }
+      ]
     },
     {
       "id": "app.switchApplet5",
@@ -393,7 +413,12 @@
         "win": "Ctrl+Alt+5",
         "linux": "Ctrl+Alt+5"
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.window",
+          "title": null
+        }
+      ]
     },
     {
       "id": "app.goToApplet.database",
@@ -622,7 +647,12 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.file",
+          "title": null
+        }
+      ]
     },
     {
       "id": "code.openScratchpad",
@@ -646,7 +676,13 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Scratchpad"
+        }
+      ]
     },
     {
       "id": "code.deleteScratchpad",
@@ -658,7 +694,13 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Scratchpad"
+        }
+      ]
     },
     {
       "id": "code.saveToRepository",
@@ -670,7 +712,12 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.file",
+          "title": null
+        }
+      ]
     },
     {
       "id": "code.closeTab",
@@ -682,7 +729,12 @@
         "win": "Ctrl+W",
         "linux": "Ctrl+W"
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.file",
+          "title": null
+        }
+      ]
     },
     {
       "id": "code.run",
@@ -694,7 +746,13 @@
         "win": "Ctrl+Enter",
         "linux": "Ctrl+Enter"
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Scratchpad"
+        }
+      ]
     },
     {
       "id": "code.cancel",
@@ -706,7 +764,13 @@
         "win": "Ctrl+.",
         "linux": "Ctrl+."
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Scratchpad"
+        }
+      ]
     },
     {
       "id": "code.pickFolder",
@@ -718,7 +782,13 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Scratchpad"
+        }
+      ]
     },
     {
       "id": "code.configureTarget",
@@ -730,7 +800,13 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Scratchpad"
+        }
+      ]
     },
     {
       "id": "code.explainInDatabase",
@@ -790,7 +866,12 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.view",
+          "title": null
+        }
+      ]
     },
     {
       "id": "ai.ask",
@@ -3062,7 +3143,13 @@
         "win": "Ctrl+Shift+D",
         "linux": "Ctrl+Shift+D"
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Deploy"
+        }
+      ]
     },
     {
       "id": "deploy.cancel",
@@ -3074,7 +3161,13 @@
         "win": "Ctrl+.",
         "linux": "Ctrl+."
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Deploy"
+        }
+      ]
     },
     {
       "id": "deploy.discardPlan",
@@ -3086,7 +3179,13 @@
         "win": "Ctrl+.",
         "linux": "Ctrl+."
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Deploy"
+        }
+      ]
     },
     {
       "id": "deploy.rollback",
@@ -3098,7 +3197,13 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Deploy"
+        }
+      ]
     },
     {
       "id": "deploy.openTarget",
@@ -3122,7 +3227,13 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Deploy"
+        }
+      ]
     },
     {
       "id": "deploy.openDeploy",
@@ -3242,7 +3353,13 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Pull request"
+        }
+      ]
     },
     {
       "id": "review.chooseRepository",
@@ -3254,7 +3371,12 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.file",
+          "title": null
+        }
+      ]
     },
     {
       "id": "review.finish",
@@ -3266,7 +3388,13 @@
         "win": "Ctrl+Enter",
         "linux": "Ctrl+Enter"
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Pull request"
+        }
+      ]
     },
     {
       "id": "review.openOnGitHub",
@@ -3278,7 +3406,13 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Pull request"
+        }
+      ]
     },
     {
       "id": "review.startOver",
@@ -3290,7 +3424,13 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Pull request"
+        }
+      ]
     },
     {
       "id": "review.exportEvidence",
@@ -3302,7 +3442,12 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.file",
+          "title": null
+        }
+      ]
     },
     {
       "id": "sites.add",
@@ -3314,7 +3459,12 @@
         "win": "Ctrl+N",
         "linux": "Ctrl+N"
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.file",
+          "title": null
+        }
+      ]
     },
     {
       "id": "sites.toggle",
@@ -3326,7 +3476,13 @@
         "win": "Ctrl+Enter",
         "linux": "Ctrl+Enter"
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Site"
+        }
+      ]
     },
     {
       "id": "sites.restart",
@@ -3338,7 +3494,13 @@
         "win": "Ctrl+R",
         "linux": "Ctrl+R"
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Site"
+        }
+      ]
     },
     {
       "id": "sites.openInBrowser",
@@ -3350,7 +3512,13 @@
         "win": "Ctrl+O",
         "linux": "Ctrl+O"
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Site"
+        }
+      ]
     },
     {
       "id": "sites.showLogs",
@@ -3362,7 +3530,12 @@
         "win": "Ctrl+Shift+L",
         "linux": "Ctrl+Shift+L"
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.view",
+          "title": null
+        }
+      ]
     },
     {
       "id": "sites.openInEditor",
@@ -3374,7 +3547,13 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Site"
+        }
+      ]
     },
     {
       "id": "sites.openSite",
@@ -3494,7 +3673,13 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Site"
+        }
+      ]
     },
     {
       "id": "sites.tinker",
@@ -3506,7 +3691,13 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Site"
+        }
+      ]
     },
     {
       "id": "sites.showBranchRuns",
@@ -3518,7 +3709,13 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Site"
+        }
+      ]
     },
     {
       "id": "sites.removeBranch",
@@ -3530,7 +3727,13 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null,
+          "menuTitle": "Site"
+        }
+      ]
     },
     {
       "id": "sites.resetBranchDatabase",

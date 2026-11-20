@@ -8,6 +8,8 @@ import { defineApplet } from '#app/shell/types';
 export default defineApplet({
   id: 'deploy',
   title: 'deploy.title',
+  // Its own menu while it is on screen (hunt 5, design question 3).
+  menuTitle: 'deploy.menuTitle',
   icon: Rocket,
   order: 5,
 });

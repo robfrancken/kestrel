@@ -11,10 +11,15 @@ function command(partial: Partial<CommandDefinition<unknown>> & { id: string }):
   return { title: `t.${partial.id}`, run: () => undefined, ...partial };
 }
 
-function registry(commands: CommandDefinition<unknown>[], menus: Registry['menus'] = []): Registry {
+function registry(
+  commands: CommandDefinition<unknown>[],
+  menus: Registry['menus'] = [],
+  applets: Registry['applets'] = [],
+): Registry {
   return {
     commands: new Map(commands.map((c) => [c.id, c])),
     menus,
+    applets,
     appletOf: { command: new Map(commands.map((c) => [c.id, c.id.startsWith('app.') ? null : 'database'])) },
   } as unknown as Registry;
 }
@@ -25,6 +30,7 @@ const titles: Record<string, string> = {
   't.app.goToApplet.database': '{applet.database.title}',
   't.app.about': 'About {brand} {applet.database}',
   't.app.switchApplet1': 'Switch to {applet}',
+  't.menuTitle': 'Tables',
   'cat.app': 'App',
   'shell.menu.file': 'File',
 };
@@ -76,6 +82,25 @@ describe('exportCommands', () => {
     expect(out.commands[0]?.menus).toEqual([
       { menu: 'app.file', title: null },
       { menu: 'tabContext', title: 'Refresh {brand} data' },
+    ]);
+  });
+
+  // Hunt 5, design question 3: an applet's own menu has the Query menu's place, titled by the applet.
+  it('gives an entry in the applet’s own menu that applet’s menu title', () => {
+    const out = exportCommands(
+      registry(
+        [command({ id: 'grid.refresh' }), command({ id: 'app.palette' })],
+        [
+          { menu: 'app.query', command: 'grid.refresh' },
+          { menu: 'app.query', command: 'app.palette' },
+        ],
+        [{ id: 'database', title: 't.title', icon: {}, order: 1, menuTitle: 't.menuTitle' }],
+      ),
+      t,
+    );
+    expect(out.commands.map((c) => c.menus)).toEqual([
+      [{ menu: 'app.query', title: null, menuTitle: 'Tables' }],
+      [{ menu: 'app.query', title: null }],
     ]);
   });
 

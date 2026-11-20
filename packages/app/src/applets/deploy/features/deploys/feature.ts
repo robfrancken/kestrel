@@ -1,6 +1,6 @@
 import { watch } from 'vue';
 
-import { defineFeature } from '#app/shell/types';
+import { APPLET_MENU, defineFeature } from '#app/shell/types';
 import { deploysCommands } from './composables/commands';
 import { attachDeploys } from './composables/context';
 import { registerHomeTool } from './composables/home';
@@ -18,6 +18,14 @@ export default defineFeature({
   id: 'deploys',
   welcomeView: () => import('./components/DeployWorkbench.vue'),
   commands: deploysCommands(),
+  // The native menu while {applet.deploy} is on screen (hunt 5, design question 3): its verbs in its own menu, Deploy.
+  menus: [
+    { menu: APPLET_MENU, command: 'deploy.deploy', group: '1-deploy', order: 1 },
+    { menu: APPLET_MENU, command: 'deploy.cancel', group: '1-deploy', order: 2 },
+    { menu: APPLET_MENU, command: 'deploy.discardPlan', group: '1-deploy', order: 3 },
+    { menu: APPLET_MENU, command: 'deploy.rollback', group: '1-deploy', order: 4 },
+    { menu: APPLET_MENU, command: 'deploy.runChecks', group: '2-server' },
+  ],
   // §3.9: how many runs this machine keeps per Project.
   settingsSections: [
     // Settings v2 (board SetOrbit): one Deploys card, its row with its tile and unit.
