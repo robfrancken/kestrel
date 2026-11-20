@@ -320,9 +320,13 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
 /**
  * ⌘W / Ctrl+W with nothing else to close closes the window (hunt 5, F3), asking about its unsaved work first. A key runs
  * the first enabled command bound to it, in registration order, so the shell registers this after every other feature:
- * a tab, a scratchpad tab or anything else ⌘W closes comes first.
+ * a tab, a scratchpad tab or anything else ⌘W closes comes first. A tab Home or a page hides is something to close all
+ * the same: ⌘W leaves it and the window alone (Review Focus 3; the dev run of 2026-11-20), and ⇧⌘W still closes it.
  */
-export function closeEmptyWindowFeature(execute: AppFeatureDeps['execute']): FeatureDefinition {
+export function closeEmptyWindowFeature(
+  execute: AppFeatureDeps['execute'],
+  tabHidden: () => boolean,
+): FeatureDefinition {
   return {
     id: 'close-empty-window',
     commands: [
@@ -332,6 +336,7 @@ export function closeEmptyWindowFeature(execute: AppFeatureDeps['execute']): Fea
         category: 'shell.category.app',
         palette: false,
         keybinding: { key: 'Mod+W' },
+        when: () => !tabHidden(),
         run: () => execute('app.closeWindow'),
       },
     ],
