@@ -47,13 +47,10 @@ describe('commandTitle', () => {
 });
 
 describe('the Switch applet commands', () => {
-  it('name their applet in rail order, and a number with no applet keeps its number', () => {
+  // One per applet, up to nine (hunt 5, design question 6): no shortcut for an applet that isn't there.
+  it('name their applet in rail order, one per applet', () => {
     const titles = switchCommands([applet('database'), applet('code')]).map((c) => commandTitle(c, label));
-    expect(titles).toEqual([
-      `Switch to ${appletName('database')}`,
-      `Switch to ${appletName('code')}`,
-      ...[3, 4, 5, 6, 7, 8, 9].map((n) => `Switch to applet ${n}`),
-    ]);
+    expect(titles).toEqual([`Switch to ${appletName('database')}`, `Switch to ${appletName('code')}`]);
   });
 
   it('number an applet the brand does not name', () => {
@@ -62,6 +59,7 @@ describe('the Switch applet commands', () => {
 
   it('are distinct palette entries', () => {
     const ranked = rankCommands(switchCommands([applet('database'), applet('code')]), '', label);
-    expect(new Set(ranked.map((r) => r.title)).size).toBe(9);
+    expect(ranked).toHaveLength(2);
+    expect(new Set(ranked.map((r) => r.title)).size).toBe(2);
   });
 });
