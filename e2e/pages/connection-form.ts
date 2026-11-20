@@ -137,6 +137,14 @@ export class ConnectionForm {
     return this.testResult;
   }
 
+  /**
+   * Runs "Test" on a file New… named that nothing has made yet: the test opens nothing, which would make it, and says
+   * Save makes it (#962, hunt 5 design call 9).
+   */
+  async testNewFile(): Promise<void> {
+    await expect(await this.test()).toContainText("The file doesn't exist yet. Save creates it.");
+  }
+
   async save(): Promise<void> {
     await this.page.getByTestId('connections.form.save').click();
     await expect(this.dialog).toBeHidden();
