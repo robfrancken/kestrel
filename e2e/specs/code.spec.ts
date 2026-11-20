@@ -214,6 +214,7 @@ test('runs code on a Project environment, asks and dry-runs in production, cance
   await page.getByTestId(`code.sidebar.item.${pad?.id ?? ''}.saveToRepository`).click();
   const file = path.join(root, `.${brand.executableName}`, 'code', 'scratchpad-1.php');
   await expect.poll(() => existsSync(file)).toBe(true);
+  expect(readFileSync(file, 'utf8')).toMatch(/^<\?php\n/);
   expect(readFileSync(file, 'utf8')).toContain('return User::count();');
   await expect(code.sharedItem('scratchpad-1.php')).toBeVisible();
 });

@@ -75,12 +75,12 @@
     },
     "welcome": {
       "title": "Write PHP and run it.",
-      "description": "The scratchpad you open shows here, with what its code returns. It runs as plain PHP until you choose a Project environment, a folder or a site in Runs in.",
-      "descriptionProject": "The scratchpad you open shows here, with what its code returns. It runs in the Project environment chosen in the sidebar, until you choose a folder or a site in Runs in.",
+      "description": "The scratchpad you open shows here, with what its code returns. It runs as plain PHP until you choose a Project environment or a folder in Runs in.",
+      "descriptionProject": "The scratchpad you open shows here, with what its code returns. It runs in the Project environment chosen in the sidebar, until you choose a folder in Runs in.",
       "recent": "Recent",
       "none": "No scratchpads yet",
-      "noneHelp": "A scratchpad is PHP you write and run here. It runs as plain PHP until you choose a Project environment, a folder or a site in Runs in.",
-      "noneHelpProject": "A scratchpad is PHP you write and run here. It runs in the Project environment chosen in the sidebar, until you choose a folder or a site in Runs in."
+      "noneHelp": "A scratchpad is PHP you write and run here. It runs as plain PHP until you choose a Project environment or a folder in Runs in.",
+      "noneHelpProject": "A scratchpad is PHP you write and run here. It runs in the Project environment chosen in the sidebar, until you choose a folder in Runs in."
     },
     "rename": {
       "title": "Rename scratchpad",

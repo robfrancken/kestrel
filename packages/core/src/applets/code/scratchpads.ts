@@ -13,7 +13,7 @@ import { existingFolder, sameLink, type ProjectsService } from '#core/projects/s
 import type { CoreServices } from '#core/services';
 import type { CodeHistory } from './history';
 import { projectRecord } from './project';
-import { listShared, sharedExists, sharedFilePath, writeSharedFile } from './shared-files';
+import { asPhpFile, listShared, sharedExists, sharedFilePath, writeSharedFile } from './shared-files';
 
 // code.scratchpads.* (run-code design §4, §10). A Project scratchpad is also a code/scratchpad link, under its
 // environment or else the Project's first; every change to that link tells the Projects involved.
@@ -135,7 +135,7 @@ export function createScratchpadService(deps: {
       const fileName = scratchpadFileName(pad.name);
       if (!overwrite && (await sharedExists(rootPath, fileName)))
         return { status: 'exists', path: sharedFilePath(rootPath, fileName) };
-      const written = await writeSharedFile(pad.projectId, rootPath, fileName, pad.code);
+      const written = await writeSharedFile(pad.projectId, rootPath, fileName, asPhpFile(pad.code));
       return { status: 'written', path: written.path };
     },
 

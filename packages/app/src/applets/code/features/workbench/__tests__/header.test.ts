@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useRunsStore } from '../stores/runs';
+import { useScratchpadsStore } from '../stores/scratchpads';
 import { useWorkbenchTabsStore } from '../stores/tabs';
 import {
   byTestId,
@@ -148,7 +149,8 @@ describe('the run’s output', () => {
     expect(byTestId('code.status.outcome')?.textContent).toBe('Finished');
     expect(byTestId('code.status.outcome')?.getAttribute('data-outcome')).toBe('ok');
     expect(byTestId('code.status.duration')?.textContent?.trim()).toMatch(/ms$/);
-    expect(byTestId('code.status.kept')?.textContent?.trim()).toBe('Changes kept');
+    // users only reads: its Write run kept no change.
+    expect(byTestId('code.status.unchanged')?.textContent?.trim()).toBe('Nothing changed');
     expect(summary.getAttribute('role')).toBe('status');
     expect(byTestId('code.output.tab.queries')?.textContent?.trim()).toMatch(/^Queries \d+$/);
 
@@ -158,6 +160,40 @@ describe('the run’s output', () => {
     await until(() => useRunsStore().current(shownTab()?.id ?? '')?.runId !== before && finished());
     await until(() => (byTestId('code.status.summary')?.textContent ?? '').endsWith('Nothing changed'));
     expect(byTestId('code.status.unchanged')).not.toBeNull();
+  });
+
+  // The hunt of 2026-11-20, C2: "Changes kept" only for a run that wrote, as Past runs says it.
+  it('says Changes kept only for a run that wrote, and Past runs agrees', async () => {
+    app = await mountCode();
+    await openScratchpad(app, 'users');
+    const runs: Record<string, string> = {};
+    const run = async (name: string, code: string): Promise<void> => {
+      const tab = shownTab();
+      if (tab) useScratchpadsStore().editCode(tab.ref, code);
+      const before = useRunsStore().current(tab?.id ?? '')?.runId;
+      await click('code.toolbar.run');
+      await until(() => useRunsStore().current(tab?.id ?? '')?.runId !== before && finished());
+      runs[name] = useRunsStore().current(tab?.id ?? '')?.runId ?? '';
+      await waitFor('code.status.summary');
+    };
+    const ending = (): string[] =>
+      ['kept', 'unchanged'].filter((each) => byTestId(`code.status.${each}`) !== null);
+
+    await run('wrote', "User::where('email', 'linus@example.test')->delete();");
+    expect(ending()).toEqual(['kept']);
+    await run('threw', "throw new RuntimeException('Boom');");
+    expect(byTestId('code.status.outcome')?.getAttribute('data-outcome')).toBe('exception');
+    expect(ending()).toEqual([]);
+    await chooseTarget('code.target.none');
+    await run('plain', 'return 1;');
+    expect(ending()).toEqual(['unchanged']);
+
+    await click('code.sidebar.runLog');
+    const row = async (name: string): Promise<string> =>
+      (await waitFor(`code.pastRuns.run.${runs[name] ?? ''}`)).textContent ?? '';
+    expect(await row('wrote')).toContain('Changed 1');
+    expect(await row('threw')).toContain('Error');
+    expect(await row('plain')).toContain('Nothing changed');
   });
 });
 

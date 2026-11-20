@@ -96,6 +96,10 @@ export function sharedFileExists(mock: MockState, rootPath: string, fileName: st
   return mock.codeSharedFiles.get(rootPath)?.has(fileName) ?? false;
 }
 
+/** A scratchpad's code as a file of its own, opening with `<?php` unless it has its own (core `asPhpFile`). */
+export const asPhpFile = (code: string): string =>
+  /^\s*<\?php(?=\s|$)/i.test(code) ? code : `<?php\n\n${code}`;
+
 /** Writes a shared file and persists it. */
 export function writeSharedFile(
   mock: MockState,

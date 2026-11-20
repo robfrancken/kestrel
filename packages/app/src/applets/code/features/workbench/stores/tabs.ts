@@ -248,10 +248,13 @@ export const useWorkbenchTabsStore = defineStore('code.tabs', () => {
     };
   }
 
-  /** Restores the window's tabs (unless startup.restoreTabs is off), then saves them as they change. */
+  /**
+   * Restores the window's tabs (unless startup.restoreTabs is off), then saves them as they change. The saved data is
+   * read from a plain copy: the workspace's own objects are reactive proxies, which a request can't carry over the port.
+   */
   function listen(): () => void {
     const restored = useSettingsStore().get('startup.restoreTabs')
-      ? parseSaved(workspace.applets['code']?.data)
+      ? parseSaved(plain(workspace.applets['code']?.data ?? null))
       : { tabs: [], activeId: null };
     tabs.value = restored.tabs;
     activeId.value = restored.activeId;

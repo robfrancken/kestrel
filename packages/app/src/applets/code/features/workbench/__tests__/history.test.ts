@@ -2,6 +2,7 @@ import { undo } from '@codemirror/commands';
 import { suiteError } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { memoryStorage } from '#app/shell/__tests__/harness';
 import { useHistoryStore } from '../stores/history';
 import { useRunsStore } from '../stores/runs';
 import { useScratchpadsStore } from '../stores/scratchpads';
@@ -152,6 +153,22 @@ describe('the History panel', () => {
     await expect(app.mock.createClient().code.history.get({ runId: OLDER })).rejects.toMatchObject({
       code: 'NOT_FOUND',
     });
+  });
+
+  // The hunt of 2026-11-20, C1: a tab restored after a relaunch lists its runs. Its saved ref came back as the
+  // workspace's reactive proxy, which can't be sent over the port.
+  it("lists a restored tab's runs after a reload", async () => {
+    const storage = memoryStorage();
+    app = await mountCode({ storage });
+    await openScratchpad(app, 'users');
+    await settle(650);
+    app.unmount();
+    app = await mountCode({ storage });
+    await waitFor('code.toolbar');
+    await click('code.output.history');
+    await until(() => listed().length > 0 || byTestId('code.history.failed') !== null);
+    expect(byTestId('code.history.failed')).toBeNull();
+    expect(listed()).toEqual([NEWER, OLDER]);
   });
 
   it("says when the history couldn't be loaded, and Retry loads it", async () => {
