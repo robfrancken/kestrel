@@ -296,6 +296,11 @@ export const useRunsStore = defineStore('code.runs', () => {
     }
   }
 
+  /** A stored run a tab shows until it runs (a restored tab's last kept run); never over a run it already has. */
+  function showStored(key: string, record: RunRecord): void {
+    if (!currents.has(key) && !pending.has(key)) currents.set(key, record);
+  }
+
   /** The tab closed: it no longer shows a run (one still going finishes in the core, into its history). */
   function forget(key: string): void {
     currents.delete(key);
@@ -336,6 +341,7 @@ export const useRunsStore = defineStore('code.runs', () => {
     run,
     apply,
     cancel,
+    showStored,
     forget,
     listen,
   };

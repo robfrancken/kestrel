@@ -7,7 +7,8 @@ import { useSettingsStore } from '#app/shell/stores/settings';
 import { DEFAULT_LAYOUT, plain, useWorkspaceStore } from '#app/shell/stores/workspace';
 import { workbench } from '../composables/context';
 import { targetKey, targetOf } from '../composables/target';
-import { useRunsStore } from './runs';
+import { useHistoryStore } from './history';
+import { storedRun, useRunsStore } from './runs';
 import { refKey, useScratchpadsStore } from './scratchpads';
 import type { TargetChoice } from './targets';
 
@@ -249,6 +250,22 @@ export const useWorkbenchTabsStore = defineStore('code.tabs', () => {
   }
 
   /**
+   * A restored tab shows its scratchpad's newest run as before the relaunch, when its values were kept (hunt 7, call 5).
+   * With no history to read, the tab keeps its prompt.
+   */
+  async function showLastRun(tab: WorkbenchTab): Promise<void> {
+    const history = useHistoryStore();
+    try {
+      await history.refresh(tab.ref);
+      const last = history.page(tab.ref).runs[0];
+      if (!last?.valuesKept) return;
+      useRunsStore().showStored(tab.id, storedRun(await history.get(last.runId), refKey(tab.ref)));
+    } catch {
+      // Nothing to show: the History panel says why when opened.
+    }
+  }
+
+  /**
    * Restores the window's tabs (unless startup.restoreTabs is off), then saves them as they change. The saved data is
    * read from a plain copy: the workspace's own objects are reactive proxies, which a request can't carry over the port.
    */
@@ -258,6 +275,7 @@ export const useWorkbenchTabsStore = defineStore('code.tabs', () => {
       : { tabs: [], activeId: null };
     tabs.value = restored.tabs;
     activeId.value = restored.activeId;
+    for (const tab of restored.tabs) void showLastRun(tab);
     const offs = [
       watch([tabs, active], save),
       // A level choice holds for the target it was made for: once the tab runs elsewhere, it is forgotten, so coming

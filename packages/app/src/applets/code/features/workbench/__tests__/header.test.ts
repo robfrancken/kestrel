@@ -10,6 +10,9 @@ import {
   click,
   mountCode,
   openScratchpad,
+  plainPhpProject,
+  settle,
+  showCode,
   shownLevel,
   targetText,
   until,
@@ -49,6 +52,19 @@ describe('the scratchpad header', () => {
     expect(byTestId('code.target.trigger')?.getAttribute('aria-label')).toBe('Change where users runs');
     await click('code.target.trigger');
     await waitFor('code.target.dialog');
+  });
+
+  // Hunt 7, call 8: the local environment's sentence reads naturally ("…, in Local for blog." read oddly).
+  it('says where a local environment runs in a natural sentence', async () => {
+    app = await mountCode();
+    const blog = await plainPhpProject(app);
+    app.shell.workspace.setActiveProject({ projectId: blog, environmentKey: 'local' });
+    await settle(50);
+    await showCode(app);
+    await app.shell.commands.execute('code.newScratchpad');
+    // The Project's name arrives after the target: wait for it.
+    await until(() => targetText().includes('for blog'));
+    expect(targetText()).toContain('Runs on this computer for blog, in its Local environment.');
   });
 
   it('labels the level "Changes to data", with the three answers', async () => {

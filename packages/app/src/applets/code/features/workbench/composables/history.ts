@@ -22,6 +22,17 @@ export const runTimeLabel = (startedAt: string): string =>
     new Date(startedAt),
   );
 
+/** The run's time of day, in runTimeLabel's clock, where the day is shown apart (Past runs' day cards). */
+export const runClockLabel = (startedAt: string): string =>
+  new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' }).format(new Date(startedAt));
+
+/**
+ * Where a run ran, as History and Past runs name it: its environment, else, for a run in no Project (labelled 'local' by
+ * the core's targets.ts), Plain PHP as the Runs in pill says, else the core's target label.
+ */
+export const runPlace = (run: CodeRunSummary, t: (key: string) => string): string =>
+  run.environment?.name ?? (run.target === 'local' ? t('code.target.pill.plain') : run.target);
+
 /** Puts the run's code back in the scratchpad's editor, as one edit ⌘Z undoes. */
 export async function restoreCode(ref: CodeScratchpadRef, runId: string): Promise<void> {
   const record = await attempt('code.history.error.load', () => useHistoryStore().get(runId));

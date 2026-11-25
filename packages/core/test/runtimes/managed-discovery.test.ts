@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import type { PhpRuntime } from '@suite/contracts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   managedBinaries,
@@ -149,6 +149,42 @@ describe('code’s PHP', () => {
       '/usr/bin/php',
       '/data/runtimes/php/8.4.23/php',
     ]);
+  });
+
+  // Hunt 7, coordinator call 1: {brand} downloaded and checked its own PHP, so naming it in code.phpBinary needs no
+  // "Run a program?" question; any other path still asks.
+  it('runs the managed PHP the setting names without asking', async () => {
+    const approve = vi.fn(() => Promise.reject(new Error('never asked')));
+    const found = await findPhp('/data/runtimes/php/8.4.23/php', approve, {
+      search: search('linux', files),
+      run: () => Promise.resolve('8.4.23'),
+    });
+    expect(found).toEqual({ binary: '/data/runtimes/php/8.4.23/php', version: '8.4.23' });
+    expect(approve).not.toHaveBeenCalled();
+  });
+
+  it('still asks for any PHP the runtimes did not install: beside it, unfinished, elsewhere or another data folder', async () => {
+    const others = {
+      ...files,
+      '/data/runtimes/php/8.4.23/php-cgi': null,
+      '/data/runtimes/php/8.5.8/php': null,
+      '/opt/homebrew/bin/php': null,
+      '/old/runtimes/php/8.4.23/.installed': marker('php'),
+      '/old/runtimes/php/8.4.23/php': null,
+    };
+    for (const setting of [
+      '/data/runtimes/php/8.4.23/php-cgi',
+      '/data/runtimes/php/8.5.8/php',
+      '/opt/homebrew/bin/php',
+      '/old/runtimes/php/8.4.23/php',
+    ]) {
+      const approve = vi.fn(() => Promise.resolve());
+      await findPhp(setting, approve, {
+        search: search('linux', others),
+        run: () => Promise.resolve('8.4.23'),
+      });
+      expect(approve, setting).toHaveBeenCalledWith({ use: 'php', name: '', program: setting, args: [] });
+    }
   });
 
   it('finds the managed PHP on a machine with none', async () => {

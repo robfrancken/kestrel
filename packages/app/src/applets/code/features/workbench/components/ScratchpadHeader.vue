@@ -87,8 +87,15 @@ const shared = computed(() => (props.tab.ref.source === 'shared' ? props.tab.ref
 const edited = computed(() => shared.value !== null && scratchpads.dirty(shared.value));
 const dangers = computed(() => props.findings.some((finding) => finding.severity === 'danger'));
 const problem = computed(() => (props.info?.problem ? t(`code.target.problem.${props.info.problem}`) : null));
-/** Run's name says what happens to data, for screen readers and its tooltip (UI clarity audit item 58). */
-const runName = computed(() => t(`code.toolbar.runAt.${props.level}`));
+/**
+ * Run's name says what happens to data, for screen readers and its tooltip (UI clarity audit item 58). Without Laravel's
+ * database layer (plain PHP, a folder that isn't a Laravel app) nothing is committed, so a Write is just Run (hunt 7).
+ */
+const runName = computed(() =>
+  props.level === 'write' && props.laravel === false
+    ? t('code.toolbar.runAt.plain')
+    : t(`code.toolbar.runAt.${props.level}`),
+);
 /** The PHP version the latest run used, for the language chip. */
 const php = computed(() => runs.current(props.tab.id)?.finished?.php?.version ?? null);
 /** A personal scratchpad's id, for its ··· menu; a shared file has none. */
