@@ -9,6 +9,7 @@ import {
   openMenu,
   showSites,
   showTab,
+  SITE_IDS,
   textOf,
   until,
   waitFor,
@@ -41,6 +42,46 @@ describe('the site page', () => {
     expect(textOf('sites.process.web.state')).toBe('Running');
     await waitFor('sites.overview.uses');
     expect(textOf('sites.overview.uses')).toContain('Its database');
+  });
+
+  // Hunt 7: "What's running" heads the processes only while something runs; a stopped site's cards stand alone.
+  it('heads the processes with What’s running only while the site runs', async () => {
+    app = await mountSites({ project: null });
+    await showSites(app);
+    await click(`sites.sidebar.site.${SITE_IDS.blog}`);
+    await until(() => textOf('sites.header.state') === 'Stopped');
+    await waitFor('sites.process.web');
+    expect(byTestId('sites.overview.processes.title')).toBeNull();
+    await click('sites.header.start');
+    await until(() => textOf('sites.header.state') === 'Running');
+    expect(textOf('sites.overview.processes.title')).toBe('What’s running');
+  });
+
+  // Hunt 7: the Name hint gives the address as every other place shows it, with the router's port (none on 80).
+  it('says the address the name sets with the router’s port', async () => {
+    app = await mountSites();
+    await showSites(app);
+    await showTab('settings');
+    expect((await waitFor('sites.settings.name.hint')).textContent?.trim()).toBe(
+      'Also sets the site’s address, now shop.localhost:8180.',
+    );
+    app.unmount();
+    app = await mountSites({ settings: { 'sites.routerPort': 80 } });
+    await showSites(app);
+    await showTab('settings');
+    expect((await waitFor('sites.settings.name.hint')).textContent?.trim()).toBe(
+      'Also sets the site’s address, now shop.localhost.',
+    );
+  });
+
+  // Hunt 7, one chip per fact: a plain PHP site's PHP chip already says PHP; a Laravel site keeps its kind's chip.
+  it('shows a plain PHP site’s PHP in one chip, with no kind chip beside it', async () => {
+    app = await mountSites({ project: null });
+    await showSites(app);
+    await click(`sites.sidebar.site.${SITE_IDS.blog}`);
+    await until(() => textOf('sites.header.name') === 'blog');
+    expect(textOf('sites.header.php')).toMatch(/^PHP 8\.4\.23 \(/);
+    expect(byTestId('sites.header.kind')).toBeNull();
   });
 
   // Board OutSite v2: a process is a card with its name, its command and port in brief, and its state as a badge; the
@@ -96,7 +137,7 @@ describe('the site page', () => {
     expect(
       byTestId('sites.overview.numbers.perMinute')?.querySelector('[data-slot="sparkline"]'),
     ).not.toBeNull();
-    expect(textOf('sites.overview.numbers.errors')).toContain('Errors today');
+    expect(textOf('sites.overview.numbers.errors')).toContain('Errors today (status 400 and up)');
     expect(textOf('sites.overview.numbers.slowest')).toMatch(/\d+ ms/);
     expect(textOf('sites.tabs.requests.count')).toMatch(/^\d+\+?$/);
   });

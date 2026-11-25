@@ -210,11 +210,21 @@ function choose<R extends Runtime>(
 }
 
 /**
+ * The PHPs {brand} downloaded and verified (`managed`) first, then the rest, each in its order (hunt 7): the pickers
+ * list them so, and a tie between versions goes to them.
+ */
+export const managedFirst = <R extends { source: string }>(runtimes: readonly R[]): R[] => [
+  ...runtimes.filter((runtime) => runtime.source === 'managed'),
+  ...runtimes.filter((runtime) => runtime.source !== 'managed'),
+];
+
+/**
  * The PHP for a constraint (`require.php`, or null). None satisfies → `phpMismatch` with the closest offered; no usable
- * PHP → `phpNotFound`, or `phpWrapper` when the machine only has wrappers (Lerd, Sail, a container).
+ * PHP → `phpNotFound`, or `phpWrapper` when the machine only has wrappers (Lerd, Sail, a container). A tie goes to a
+ * managed PHP.
  */
 export function pickPhp(runtimes: readonly PhpRuntime[], constraint: string | null): RuntimePick<PhpRuntime> {
-  const { match, closest } = choose(runtimes, composerConstraint(constraint), phpSpan);
+  const { match, closest } = choose(managedFirst(runtimes), composerConstraint(constraint), phpSpan);
   if (match !== null) return { runtime: match, problem: null, closest: null };
   if (closest !== null) return { runtime: null, problem: 'phpMismatch', closest };
   const problem = runtimes.some((runtime) => runtime.wrapper !== null) ? 'phpWrapper' : 'phpNotFound';

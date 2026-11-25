@@ -4,13 +4,23 @@ import type { CommonStatusTone } from '@suite/ui-kit';
 import { analyse, summaryParts, type Lens } from '#app/shared/lens';
 
 // The request inspector (capture and snapshot design §8.4): what its views work out from a captured request. Copy as
-// cURL leaves out every redacted header and field, so a pasted command never carries `[redacted]` as a value; the
-// queries read through the shared query lens, as a code run's do.
+// cURL leaves out every redacted header and field, so a pasted command never carries `[redacted]` as a value, and the
+// headers the router adds itself, so a replay is a fresh request (hunt 7); the queries read through the shared query
+// lens, as a code run's do.
 
 /** A word the shell reads as one argument, whatever it holds. */
 const quote = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`;
 
-/** The request as a curl command against `origin` (the site's URL), without any redacted header or field. */
+/** The headers the router adds to a request it forwards (egress router/proxy.ts), in lowercase. */
+const routerHeader = (name: string): boolean => {
+  const lower = name.toLowerCase();
+  return lower.startsWith('x-forwarded-') || lower === 'x-request-id' || lower === 'x-suite-via';
+};
+
+/**
+ * The request as a curl command against `origin` (the site's URL), without any redacted header or field, or any header
+ * the router added.
+ */
 export function curlOf(request: CapturedRequest, origin: string): string {
   const pairs = request.query.filter(({ value }) => value !== CAPTURE_REDACTED);
   const query =
@@ -19,10 +29,19 @@ export function curlOf(request: CapturedRequest, origin: string): string {
       : `?${new URLSearchParams(pairs.map(({ key, value }) => [key, value])).toString()}`;
   const parts = ['curl', '-X', request.method, quote(`${origin}${request.path}${query}`)];
   for (const [name, value] of request.request.headers)
-    if (value !== CAPTURE_REDACTED) parts.push('-H', quote(`${name}: ${value}`));
+    if (value !== CAPTURE_REDACTED && !routerHeader(name)) parts.push('-H', quote(`${name}: ${value}`));
   const body = request.request.body?.text ?? null;
   if (body !== null && body !== '') parts.push('--data-raw', quote(body));
   return parts.join(' ');
+}
+
+const CLOCK = new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' });
+const DAY_CLOCK = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'medium' });
+
+/** When a request started, for its row (hunt 7): the time to the second, with the date when it wasn't today. */
+export function requestTime(startedAt: string, now: Date): string {
+  const at = new Date(startedAt);
+  return (at.toDateString() === now.toDateString() ? CLOCK : DAY_CLOCK).format(at);
 }
 
 /** A query origin or exception frame's file, for the editor: relative ones are the site's root's. */

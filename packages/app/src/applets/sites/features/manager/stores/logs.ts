@@ -9,12 +9,15 @@ import { appendLines, EMPTY_LOG, fromPage, prependPage, type LogView } from '../
 // The Logs tab's one followed process (local sites design §5.2, §11.1). The window follows it in the core while the tab
 // shows it, reads the newest page, and appends what sites.log brings; lines that arrive while a page is being read wait
 // and are appended after it, past its end. A rotation or a clear (`reset`) reads the end again. The core releases a
-// window's follows when the window closes.
+// window's follows when the window closes. Wrap lines (hunt 7) is the user's, kept in uiState like other view toggles.
 
 interface Target {
   siteId: string;
   process: string;
 }
+
+/** Where Wrap lines is kept for the user. */
+const WRAP_KEY = 'sites.logs.wrap';
 
 const same = (a: Target | null, b: Target | null): boolean =>
   a !== null && b !== null && a.siteId === b.siteId && a.process === b.process;
@@ -28,6 +31,23 @@ export const useSiteLogsStore = defineStore('sites.manager.logs', () => {
   /** sites.log events that arrived while a page was being read. */
   let waiting: { lines: SiteLogLine[]; end: number }[] = [];
   let reading = false;
+  /** Long lines wrap instead of scrolling sideways. */
+  const wrap = shallowRef(false);
+
+  /** Reads the user's Wrap lines (as the Logs tab opens: another window may have changed it). */
+  async function loadWrap(): Promise<void> {
+    const saved = await manager()
+      .core.uiState.get({ key: WRAP_KEY })
+      .catch(() => null);
+    if (typeof saved?.value === 'boolean') wrap.value = saved.value;
+  }
+
+  async function setWrap(on: boolean): Promise<void> {
+    wrap.value = on;
+    await manager()
+      .core.uiState.set({ key: WRAP_KEY, value: on })
+      .catch(() => undefined);
+  }
 
   /** Reads the newest page, then appends what arrived meanwhile. */
   async function readEnd(of: Target): Promise<void> {
@@ -99,5 +119,5 @@ export const useSiteLogsStore = defineStore('sites.manager.logs', () => {
     };
   }
 
-  return { target, view, ready, loadingOlder, show, hide, loadOlder, clear, listen };
+  return { target, view, ready, loadingOlder, wrap, show, hide, loadOlder, clear, loadWrap, setWrap, listen };
 });

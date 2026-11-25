@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { APP_LOG, TASK_PROCESS_PREFIX, type Site, type SiteLogLine } from '@suite/contracts';
-import { Copy, FolderOpen, Pause, Search, Trash2, TriangleAlert } from '@lucide/vue';
+import { Copy, FolderOpen, Pause, Search, Trash2, TriangleAlert, WrapText } from '@lucide/vue';
 import {
   CommonButton,
   CommonCard,
   CommonInput,
+  CommonToggle,
   CommonToggleGroup,
   CommonToggleGroupItem,
 } from '@suite/ui-kit';
@@ -23,8 +24,9 @@ import { useManagerUiStore } from '../stores/ui';
 // switch (a Laravel site also has its Laravel log, a
 // fix's task its own log, and a branch site its run log, §9.1), the followed log in a virtualised monospace view,
 // Follow (on by default, paused once the user scrolls up, back on at the end), Copy, Delete log… (asks first; not for
-// the Laravel log, the app's own file and read-only) and Reveal file. Scrolling to the top reads earlier lines. Log
-// text is the app's own output: it renders as text, never HTML.
+// the Laravel log, the app's own file and read-only) and Reveal file. Scrolling to the top reads earlier lines. Wrap
+// lines (hunt 7, the user's, kept by the store) wraps long lines instead of scrolling sideways; each row is then
+// measured. Log text is the app's own output: it renders as text, never HTML.
 const ROW_PX = 18;
 const props = defineProps<{ site: Site }>();
 const i18n = useI18n();
@@ -64,6 +66,7 @@ watch(
   { immediate: true },
 );
 onBeforeUnmount(() => void logs.hide());
+void logs.loadWrap();
 
 const follow = shallowRef(true);
 const scroller = useTemplateRef<HTMLElement>('scroller');
@@ -91,6 +94,11 @@ const virtualizer = useVirtualizer<HTMLElement, HTMLElement>(
     overscan: 20,
     initialRect: { width: 800, height: 600 },
   })),
+);
+// Rows measured at one width are stale at another.
+watch(
+  () => logs.wrap,
+  () => void nextTick(() => virtualizer.value.measure()),
 );
 
 function toEnd(): void {
@@ -181,6 +189,16 @@ function pick(value: unknown): void {
             data-testid="sites.logs.filter"
           />
         </span>
+        <CommonToggle
+          variant="outline"
+          :model-value="logs.wrap"
+          class="h-8 px-3 text-xs"
+          data-testid="sites.logs.wrap"
+          @update:model-value="(on: boolean) => logs.setWrap(on)"
+        >
+          <WrapText class="size-3.5" aria-hidden="true" />
+          {{ t('sites.logs.wrap') }}
+        </CommonToggle>
         <CommonButton
           size="sm"
           variant="outline"
@@ -235,6 +253,7 @@ function pick(value: unknown): void {
         tabindex="0"
         class="focus-visible:ring-ring min-h-0 flex-1 overflow-auto py-2 font-mono text-[12.5px] outline-none focus-visible:ring-2"
         :aria-label="t('sites.logs.view', { key: process === null ? '' : label(process) })"
+        :data-wrap="logs.wrap"
         data-testid="sites.logs.view"
         @scroll.passive="onScroll"
       >
@@ -248,15 +267,22 @@ function pick(value: unknown): void {
         <div
           v-else
           class="relative min-w-full"
-          :style="{ height: `${virtualizer.getTotalSize()}px`, width: 'max-content' }"
+          :style="{ height: `${virtualizer.getTotalSize()}px`, width: logs.wrap ? '100%' : 'max-content' }"
         >
           <div
             v-for="item in virtualizer.getVirtualItems()"
             :key="String(item.key)"
-            class="absolute top-0 left-0 flex min-w-full items-center gap-2 px-4 whitespace-pre"
-            :class="isErrorLine(shown[item.index]?.text ?? '') ? 'bg-danger-soft text-danger' : 'text-text'"
+            :ref="(el) => virtualizer.measureElement(el as HTMLElement | null)"
+            :data-index="item.index"
+            class="absolute top-0 left-0 flex min-w-full gap-2 px-4"
+            :class="[
+              isErrorLine(shown[item.index]?.text ?? '') ? 'bg-danger-soft text-danger' : 'text-text',
+              logs.wrap
+                ? 'w-full items-start whitespace-pre-wrap [overflow-wrap:anywhere]'
+                : 'items-center whitespace-pre',
+            ]"
             :style="{
-              height: `${ROW_PX}px`,
+              minHeight: `${ROW_PX}px`,
               lineHeight: `${ROW_PX}px`,
               transform: `translateY(${item.start}px)`,
             }"
@@ -264,7 +290,7 @@ function pick(value: unknown): void {
           >
             <TriangleAlert
               v-if="isErrorLine(shown[item.index]?.text ?? '')"
-              class="size-3.5 shrink-0"
+              class="mt-0.5 size-3.5 shrink-0"
               :aria-label="t('sites.logs.errorLine')"
             /><span v-text="shown[item.index]?.text ?? ''" />
           </div>

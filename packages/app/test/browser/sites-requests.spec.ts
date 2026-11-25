@@ -29,7 +29,7 @@ async function openRequests(page: Page, settings: Record<string, unknown> = {}):
   await page.getByTestId(`sites.sidebar.site.${SHOP}`).click();
   await siteTab(page, 'requests');
   await expect(page.getByTestId('sites.requests.list')).toBeVisible();
-  await expect(row(page, '/orders')).toBeVisible();
+  await expect(row(page, '/orders?page=2')).toBeVisible();
 }
 
 const serious = async (page: Page): Promise<string[]> => {
@@ -49,7 +49,7 @@ test('hides assets until asked, filters by status, and shows an HTML answer as i
   await page.getByTestId('sites.requests.filter.assets').click();
   await page.getByTestId('sites.requests.filter.status').selectOption('error');
   await expect(row(page, '/refunds')).toBeVisible();
-  await expect(row(page, '/orders')).toHaveCount(0);
+  await expect(row(page, '/orders?page=2')).toHaveCount(0);
   await page.getByTestId('sites.requests.filter.status').selectOption('all');
 
   await row(page, '/').click();
@@ -91,12 +91,12 @@ test('records the app side only after the press, then shows queries, the excepti
 
 test('works from the keyboard alone', async ({ page }) => {
   await openRequests(page);
-  await row(page, '/orders').focus();
+  await row(page, '/orders?page=2').focus();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('sites.requests.detail')).toBeVisible();
   await page.getByTestId('sites.requests.filter.text').focus();
   await page.keyboard.type('refunds');
-  await expect(row(page, '/orders')).toHaveCount(0);
+  await expect(row(page, '/orders?page=2')).toHaveCount(0);
   await expect(row(page, '/refunds')).toBeVisible();
   await page.getByTestId('sites.requests.recordApp').focus();
   await page.keyboard.press('Enter');
@@ -115,7 +115,7 @@ for (const [theme, kind] of [
     await page.emulateMedia({ colorScheme: kind, reducedMotion: 'reduce' });
     const pick = kind === 'dark' ? 'appearance.darkTheme' : 'appearance.lightTheme';
     await openRequests(page, { 'appearance.theme': kind, [pick]: theme });
-    await row(page, '/orders').click();
+    await row(page, '/orders?page=2').click();
     await expect(page.getByTestId('sites.requests.detail')).toBeVisible();
     expect(await serious(page)).toEqual([]);
     await page.screenshot({ path: testInfo.outputPath(`sites-requests-${theme}.png`) });

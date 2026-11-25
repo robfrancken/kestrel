@@ -12,6 +12,7 @@ import { X } from '@lucide/vue';
 import { computed, onMounted, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { useSettingsStore } from '#app/shell/stores/settings';
 import { useShell } from '#app/shell/use-shell';
 import { pickPhpBinary } from '../composables/pick';
 import { argvText, parseArgv, personalRun } from '../composables/recipe-form';
@@ -80,6 +81,12 @@ watch(
 );
 
 const environments = computed(() => props.project?.environments.filter((env) => hostsSites(env.tag)) ?? []);
+const settings = useSettingsStore();
+/** The `.localhost` address the name sets, with the router's port as every other place shows it (hunt 7); none on 80. */
+const address = computed(() => {
+  const port = settings.settings['sites.routerPort'];
+  return port === 80 ? `${props.site.slug}.localhost` : `${props.site.slug}.localhost:${port}`;
+});
 onMounted(() => {
   if (store.runtimes === null) void store.loadRuntimes();
 });
@@ -162,7 +169,7 @@ async function remove(): Promise<void> {
         @keydown.enter.prevent="saveName"
       />
       <p id="sites-settings-name-hint" class="text-text-3 text-xs" data-testid="sites.settings.name.hint">
-        {{ t('sites.siteSettings.nameHint', { slug: site.slug }) }}
+        {{ t('sites.siteSettings.nameHint', { address }) }}
       </p>
     </div>
     <div v-if="site.projectId !== null && environments.length > 0" class="grid gap-1">

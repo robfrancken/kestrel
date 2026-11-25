@@ -69,7 +69,8 @@ describe('the site view', () => {
     expect(textOf('sites.header.name')).toBe('shop');
     // The router's name for it (local sites design §7.2, 2.28.0).
     expect(textOf('sites.header.url')).toBe('http://shop.localhost:8180');
-    expect(textOf('sites.header.php')).toContain('8.4.3');
+    // Automatic: the managed PHP 8.4.23 ties with Homebrew's 8.4.3 on the mock's line, and a tie goes to it (hunt 7).
+    expect(textOf('sites.header.php')).toContain('8.4.23');
     const open = vi.spyOn(app.shell.platform, 'openExternal').mockResolvedValue();
     await click('sites.header.open');
     expect(open).toHaveBeenCalledWith('http://shop.localhost:8180');
@@ -111,7 +112,7 @@ describe('the site view', () => {
     // UI-6: the ladder shows under the footer's "N checks pass".
     await click('sites.overview.checks');
     await waitFor('sites.health.php');
-    expect(textOf('sites.health.php')).toContain('8.4.3');
+    expect(textOf('sites.health.php')).toContain('8.4.23');
     expect(textOf('sites.health.appUrl')).toContain('https://shop.test');
     expect(byTestId('sites.health.port.web')).not.toBeNull();
   });
@@ -264,9 +265,12 @@ describe('the Settings tab', () => {
     await showSites(app);
     await showTab('settings');
     const select = (await waitFor('sites.settings.php')) as HTMLSelectElement;
-    // The host's three, the managed PHP 8.4 the runtimes panel installed (sites Phase 3 plan §3.1.3), and Automatic.
+    // Automatic, the managed PHP 8.4 the runtimes panel installed (sites Phase 3 plan §3.1.3), listed first (hunt 7),
+    // and the host's three.
     await until(() => select.options.length === 5);
-    expect([...select.options].some((option) => option.value.startsWith('/mock/runtimes/php/'))).toBe(true);
+    expect(select.options[0]?.textContent).toBe('Automatic (PHP 8.4.23)');
+    expect(select.options[1]?.value).toBe('/mock/runtimes/php/8.4.23/bin/php');
+    expect(select.options[2]?.value).toBe('/opt/homebrew/bin/php');
     const lerd = [...select.options].find((option) => option.value.includes('lerd'));
     expect(lerd?.disabled).toBe(true);
     expect(lerd?.textContent).toContain('can’t serve here');
@@ -275,6 +279,25 @@ describe('the Settings tab', () => {
 });
 
 describe('the Logs tab', () => {
+  // Hunt 7: Wrap lines is the user's choice, kept in uiState like other view toggles, so the next Logs tab, in any
+  // window, opens with it.
+  it('remembers Wrap lines for the user', async () => {
+    app = await mountSites();
+    await otherWindow(app).uiState.set({ key: 'sites.logs.wrap', value: true });
+    await showSites(app);
+    await showTab('logs');
+    const wrap = await waitFor('sites.logs.wrap');
+    expect(wrap.textContent?.trim()).toBe('Wrap lines');
+    await until(() => wrap.getAttribute('aria-pressed') === 'true');
+    expect(byTestId('sites.logs.view')?.dataset['wrap']).toBe('true');
+
+    const sent = watchParams(app, 'uiState.set');
+    await click('sites.logs.wrap');
+    await until(() => wrap.getAttribute('aria-pressed') === 'false');
+    expect(sent).toEqual([{ key: 'sites.logs.wrap', value: false }]);
+    expect((await otherWindow(app).uiState.get({ key: 'sites.logs.wrap' })).value).toBe(false);
+  });
+
   // happy-dom has no layout, so the virtualised rows don't render here; the browser spec checks them on screen.
   it("follows the web process's requests, and Clear empties it", async () => {
     app = await mountSites();

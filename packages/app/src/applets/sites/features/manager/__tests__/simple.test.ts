@@ -138,3 +138,43 @@ describe('a suspended site’s header', () => {
     expect((await waitFor('sites.header.suspended')).textContent).toContain('next visit');
   });
 });
+
+// Hunt 7: simple mode is off on a fresh data folder (local sites design §4.2, `sites.simpleMode` false), so a site
+// shows its tabs. On, the site shows one Start, its address and one sentence; its tabs, the Recipe tab among them,
+// wait behind Details (Phase 3 plan §3.6).
+describe('simple mode', () => {
+  let app: TestApp;
+  afterEach(() => app.unmount());
+
+  const tabs = (): string[] =>
+    [...document.querySelectorAll<HTMLElement>('[data-testid^="sites.tabs."]')]
+      .map((tab) => tab.dataset['testid'] ?? '')
+      .filter((id) => id.split('.').length === 3);
+
+  it('is off out of the box: the site shows its tabs', async () => {
+    app = await mountSites();
+    await showSites(app);
+    await waitFor('sites.header');
+    expect(app.shell.settings.settings['sites.simpleMode']).toBe(false);
+    expect(byTestId('sites.simple')).toBeNull();
+    expect(tabs()).toContain('sites.tabs.recipe');
+  });
+
+  it('on, shows no tabs until Details, which shows them all, Recipe too', async () => {
+    app = await mountSites({ settings: { 'sites.simpleMode': true } });
+    await showSites(app);
+    await waitFor('sites.simple');
+    expect(tabs()).toEqual([]);
+    byTestId('sites.simple.details')!.click();
+    await waitFor('sites.tabs.overview');
+    expect(byTestId('sites.simple')).toBeNull();
+    expect(tabs()).toEqual(
+      expect.arrayContaining([
+        'sites.tabs.overview',
+        'sites.tabs.logs',
+        'sites.tabs.settings',
+        'sites.tabs.recipe',
+      ]),
+    );
+  });
+});

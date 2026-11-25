@@ -226,7 +226,7 @@ async function submit(andStart: boolean): Promise<void> {
                 id="sites-add-folder"
                 :model-value="rootPath"
                 readonly
-                class="pl-9 font-mono"
+                class="pl-9 font-mono placeholder:font-sans"
                 :placeholder="t('sites.add.noFolder')"
                 data-testid="sites.add.folder"
               />

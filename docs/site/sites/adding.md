@@ -67,9 +67,9 @@ Sites are kept on your computer, not in the [project file](../guide/projects.md#
 
 The **Settings** tab of a site changes it. Each change applies as you make it.
 
-<DocsScreenshot name="sites-settings" alt="shop’s Settings tab: Name, Environment, PHP with Automatic (PHP 8.4.3), its processes with their switches and preferred ports, and Remove site…" caption="A site’s Settings tab" light-only />
+<DocsScreenshot name="sites-settings" alt="shop’s Settings tab: Name, Environment, PHP with Automatic (PHP 8.4.23), its processes with their switches and preferred ports, and Remove site…" caption="A site’s Settings tab" light-only />
 
-- **Name**. It also sets the site's address, such as `shop.localhost`.
+- **Name**. It also sets the site's address, such as `shop.localhost:8180`.
 - **Environment**, for a site in a Project: one of its local, development or testing environments.
 - **PHP**, for a Laravel or PHP site: **Automatic**, one {brand} found, or **Choose a PHP binary…**. See [Choose a PHP binary](./php-and-node.md#choose-a-php-binary). **Get PHP…** opens [Runtimes](./php-and-node.md#managed-runtimes).
 - **Processes**: for each, **Start** _process_ **with the site**, and its **Preferred port**, a whole number from 1024 to 65,535. Switching a running process off doesn't stop it; it just won't start next time. **Add a process** adds [one of your own](./recipe.md#your-own-processes).
