@@ -40,6 +40,18 @@ describe('the code scenario', () => {
 });
 
 describe('recording', () => {
+  // 2.83.0 (hunt 7, call 3): the exit status, on the finished event and in the stored run.
+  it('ends with the exit status the code gave, and keeps it with the run', async () => {
+    const { core, close } = setup({ scenario: 'code' });
+    const scratchpadId = CODE_SCRATCHPAD_IDS.users;
+    const exited = await runToEnd(core, inShop('local', "echo 'bye';\nexit(3);", { scratchpadId }));
+    expect(exited.finished).toMatchObject({ outcome: 'ok', exitCode: 3 });
+    expect(await core.code.history.get({ runId: exited.runId })).toMatchObject({ exitCode: 3 });
+    const normal = await runToEnd(core, inShop('local', 'return 1;', { scratchpadId }));
+    expect(normal.finished).toMatchObject({ outcome: 'ok', exitCode: 0 });
+    close();
+  });
+
   it('keeps no values of a production run with the default keepOutput, though the window got them', async () => {
     const { core, close } = setup({ scenario: 'code' });
     answerPrompts(core);

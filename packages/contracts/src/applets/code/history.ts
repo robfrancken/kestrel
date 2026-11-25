@@ -47,6 +47,8 @@ export interface CodeRunSummary {
   applyOf: string | null;
   valuesKept: boolean; // whether this copy holds results, dumps, output, bindings and exception messages
   codeSha256: string; // lowercase hex
+  /** The PHP process's exit status, as code.run.finished gave it (2.83.0); absent from an older core. */
+  exitCode?: number | null;
 }
 
 /** A stored run: its summary, code and redacted events. */
@@ -101,6 +103,7 @@ export const CodeRunSummarySchema = z.object({
   applyOf: z.string().nullable(),
   valuesKept: z.boolean(),
   codeSha256: sha256,
+  exitCode: z.number().int().nullable().optional(),
 });
 
 export const CodeRunRecordSchema = CodeRunSummarySchema.extend({

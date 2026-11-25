@@ -55,6 +55,8 @@ export interface RunRecord {
   finishedAt: number | null;
   durationMs: number | null;
   outcome: CodeRunOutcome | null;
+  /** The process's exit status, once finished (2.83.0). */
+  exitCode?: number | null;
   php: string | null;
   writes: CodeWrite[] | null;
   /** Every event the window got, in order. */

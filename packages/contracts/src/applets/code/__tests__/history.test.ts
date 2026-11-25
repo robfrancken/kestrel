@@ -66,6 +66,15 @@ describe('CodeRunSummarySchema', () => {
     expect(CodeRunSummarySchema.parse(apply)).toEqual(apply);
   });
 
+  it("keeps a stored run's exit status (2.83.0), and a summary without one from an older core", () => {
+    expect(CodeRunSummarySchema.parse({ ...summary, exitCode: 3 })).toEqual({ ...summary, exitCode: 3 });
+    expect(CodeRunSummarySchema.parse({ ...summary, exitCode: null })).toEqual({
+      ...summary,
+      exitCode: null,
+    });
+    expect(CodeRunSummarySchema.safeParse({ ...summary, exitCode: 1.5 }).success).toBe(false);
+  });
+
   it('rejects a hash that is not 64 hex characters, an unknown level and a negative duration', () => {
     for (const bad of [
       { codeSha256: 'a'.repeat(63) },

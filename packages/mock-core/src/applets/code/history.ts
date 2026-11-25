@@ -176,6 +176,7 @@ export function storedRecord(mock: MockState, run: RunRecord): CodeRunRecord {
     applyOf: run.applyOf,
     valuesKept,
     codeSha256: run.codeSha256,
+    ...(run.exitCode === undefined ? {} : { exitCode: run.exitCode }),
     code: run.params.code,
     events: valuesKept ? events : withoutValues(events),
     snapshotTruncated: false,
