@@ -23,7 +23,7 @@ import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import { useShell } from '#app/shell/use-shell';
 import { pickSiteFolder } from '../composables/pick';
 import { useProject } from '../composables/project';
-import { commandLine, hostsSites, validName } from '../composables/view';
+import { commandLine, hostsSites, validName, withPhp } from '../composables/view';
 import { useSitesStore, type CreateSiteParams } from '../stores/sites';
 import { useManagerUiStore } from '../stores/ui';
 import PhpPicker from './PhpPicker.vue';
@@ -63,12 +63,33 @@ const inProject = computed(
     trimmed(project.value.rootPath) === trimmed(rootPath.value),
 );
 const usesPhp = computed(() => detection.value?.kind === 'laravel' || detection.value?.kind === 'php');
-const valid = computed(() => detection.value !== null && validName(name.value) && !saving.value);
+/** A process's command line as the site will run it: with the PHP picked, not Automatic's (hunt 7 S2). */
+const preview = (argv: readonly string[]): string =>
+  commandLine(
+    withPhp(
+      argv,
+      phpSetting.value,
+      (store.runtimes?.php ?? []).map((runtime) => runtime.binary),
+    ),
+    null,
+  );
+/** The site that serves the chosen folder already, among the window's: a folder has one site (hunt 7 S8). */
+const existing = computed(() =>
+  rootPath.value === ''
+    ? null
+    : (store.sites.find(
+        (site) => site.branch === null && trimmed(site.rootPath) === trimmed(rootPath.value),
+      ) ?? null),
+);
+const valid = computed(
+  () => detection.value !== null && existing.value === null && validName(name.value) && !saving.value,
+);
 // Why Add site and Add and start are off (UI clarity, pass 2), the first reason that holds: their tooltip says so.
 const why = computed(() => {
   let submit: string | undefined;
   if (detection.value === null)
     submit = detecting.value ? t('sites.add.why.detecting') : t('sites.add.noFolder');
+  else if (existing.value !== null) submit = t('sites.add.why.exists', { name: existing.value.name });
   else if (!validName(name.value)) submit = t('sites.add.why.noName');
   else if (saving.value) submit = t('sites.add.why.saving');
   const none = detection.value?.processes.length === 0 ? t('sites.add.why.noProcesses') : undefined;
@@ -167,6 +188,13 @@ async function chooseFolder(): Promise<void> {
   if (picked) await detect(picked);
 }
 
+/** Shows the site that already serves the folder, in place of adding a second one. */
+function openExisting(): void {
+  if (existing.value === null) return;
+  ui.select(existing.value.id);
+  close();
+}
+
 function close(): void {
   ui.addDialog = null;
 }
@@ -244,6 +272,24 @@ async function submit(andStart: boolean): Promise<void> {
           <p v-if="problem" class="text-danger text-xs" role="alert" data-testid="sites.add.problem">
             {{ problem }}
           </p>
+          <div
+            v-else-if="existing"
+            class="flex flex-wrap items-center gap-2 text-xs"
+            role="alert"
+            data-testid="sites.add.existing"
+          >
+            <span class="text-text-2 min-w-0 flex-1">{{
+              t('sites.add.existing', { name: existing.name })
+            }}</span>
+            <CommonButton
+              type="button"
+              size="xs"
+              variant="outline"
+              data-testid="sites.add.existing.open"
+              @click="openExisting"
+              >{{ t('sites.add.openExisting', { name: existing.name }) }}</CommonButton
+            >
+          </div>
         </div>
         <p v-if="detecting" class="text-text-3 flex items-center gap-2 text-xs" role="status">
           <CommonSpinner class="size-3.5" aria-hidden="true" />
@@ -306,8 +352,9 @@ async function submit(andStart: boolean): Promise<void> {
                 }}</CommonLabel>
                 <code
                   class="text-text-3 min-w-0 flex-1 truncate font-mono text-xs"
-                  :title="commandLine(process.argv, null)"
-                  >{{ commandLine(process.argv, null) }}</code
+                  :title="preview(process.argv)"
+                  :data-testid="`sites.add.process.${process.key}.command`"
+                  >{{ preview(process.argv) }}</code
                 >
                 <CommonSwitch
                   :id="`sites-add-process-${process.key}`"

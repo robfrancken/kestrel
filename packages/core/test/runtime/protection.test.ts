@@ -295,6 +295,22 @@ describe('requireApproval: the prompt (I2 expectations through the ladder)', () 
     ]);
   });
 
+  // Hunt 7 S4: a share is rated as a deploy, and its prompt read "Confirm: Deploy" with a Deploy button.
+  it('titles a prompt by the action it names, without the risk class, which still sets the rung', async () => {
+    const { protection, requests } = setup();
+    const share = request({
+      riskClass: 'deploy',
+      context: { tag: 'local', name: 'Local' },
+      atLeast: 'confirm',
+    });
+    await protection.requireApproval(share, windowA, undefined, { action: 'Share shop' });
+    await protection.requireApproval(share, windowA);
+    expect(requests).toHaveLength(2);
+    expect(requests[0]).toMatchObject({ action: 'Share shop', rung: 'confirm', rungSource: 'default' });
+    expect(requests[0]).not.toHaveProperty('riskClass');
+    expect(requests[1]).toMatchObject({ riskClass: 'deploy', rung: 'confirm', rungSource: 'default' });
+  });
+
   it('rejects PROMPT_CANCELLED when declined', async () => {
     const { protection } = setup(() => ({ kind: 'confirm', confirmed: false }));
     expect(await rejection(protection.requireApproval(request(), windowA))).toMatchObject({

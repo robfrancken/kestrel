@@ -400,8 +400,11 @@
         "detecting": "Wait while {brand} looks at the folder.",
         "noName": "Give the site a name of 1 to 200 characters.",
         "saving": "Wait while the site is added.",
-        "noProcesses": "Nothing to start: no process was found for this folder. Add the site, then add its processes."
+        "noProcesses": "Nothing to start: no process was found for this folder. Add the site, then add its processes.",
+        "exists": "{name} serves this folder already."
       },
+      "existing": "{name} serves this folder already. A folder has one site.",
+      "openExisting": "Open {name}",
       "foundTitle": "What {applet.sites} found",
       "phpFound": "PHP",
       "viteFound": "Vite"

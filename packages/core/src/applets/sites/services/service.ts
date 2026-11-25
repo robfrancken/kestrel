@@ -147,8 +147,17 @@ export interface SitesServices {
   close(): void;
 }
 
-/** A ready runtime is asked again after this long; one that isn't ready is asked every time, so a start shows. */
+/**
+ * How long a probe's answer stands: 30 s, doubled each time the probe answers the same, at most 2 min (hunt 7 S1: no
+ * `docker info` every 5 s). A user's action, or a Compose command that fails, asks again at once.
+ */
 const RUNTIME_TTL_MS = 30_000;
+const RUNTIME_TTL_MAX_MS = 120_000;
+/** What a site without a compose file reports before anything was probed: it never asks Docker or Podman itself. */
+const NOT_PROBED: ContainerRuntime = { tool: null, state: 'notInstalled', version: null, binary: null };
+
+const sameRuntime = (a: ContainerRuntime, b: ContainerRuntime): boolean =>
+  a.tool === b.tool && a.state === b.state && a.version === b.version && a.binary === b.binary;
 const TIMEOUT_MS = { inspect: 15_000, up: 10 * 60_000, stop: 60_000, logs: 15_000 };
 /** `--tail` lines of up to 8 KB each, with their timestamps. */
 const LOGS_BUFFER = 20 * 1024 * 1024;
@@ -249,16 +258,28 @@ function withDependencies(all: readonly ComposeService[], names: readonly string
 
 export function sitesServices(deps: ServicesDeps): SitesServices {
   const started = new Map<string, Started>();
-  let cached: { setting: string; runtime: ContainerRuntime; at: number } | null = null;
+  let cached: { setting: string; runtime: ContainerRuntime; at: number; ttl: number } | null = null;
   const configFlags = new Map<string, Promise<string[]>>();
 
-  async function runtimeNow(): Promise<ContainerRuntime> {
+  /** The container runtime: the last probe's answer while it stands, else (or `fresh`, for a user's action) a probe. */
+  async function runtimeNow(fresh = false): Promise<ContainerRuntime> {
     const setting = deps.settings()['sites.containerRuntime'];
-    if (cached?.setting === setting && deps.now() - cached.at < RUNTIME_TTL_MS) return cached.runtime;
+    const last = cached?.setting === setting ? cached : null;
+    if (!fresh && last !== null && deps.now() - last.at < last.ttl) return last.runtime;
     const runtime = await containerTool(setting, (tool) => deps.locate(tool), deps.run);
-    cached = runtime.state === 'ready' ? { setting, runtime, at: deps.now() } : null;
+    const same = last !== null && sameRuntime(last.runtime, runtime);
+    cached = {
+      setting,
+      runtime,
+      at: deps.now(),
+      ttl: same ? Math.min(last.ttl * 2, RUNTIME_TTL_MAX_MS) : RUNTIME_TTL_MS,
+    };
     return runtime;
   }
+
+  /** The last probe's answer, whatever its age, without probing: what a site without a compose file reports. */
+  const runtimeKnown = (): ContainerRuntime =>
+    cached?.setting === deps.settings()['sites.containerRuntime'] ? cached.runtime : NOT_PROBED;
 
   const composeDir = (main: SiteRecord) => path.join(deps.dataDir, 'sites', main.id, 'compose');
   const envOf = (binary: string) => containerEnv(binary, deps.platform);
@@ -272,7 +293,11 @@ export function sitesServices(deps: ServicesDeps): SitesServices {
     output: { code: number | null; stderr: string },
     root: string,
     binary: string,
-  ) => failure(verb, output, root, envOf(binary));
+  ) => {
+    // The runtime may have changed under Compose (its engine stopped): the next answer probes again.
+    cached = null;
+    return failure(verb, output, root, envOf(binary));
+  };
 
   /** `--no-env-resolution` where this Compose has it; [] where it doesn't (then a file naming env_file is refused). */
   function noEnvResolution(binary: string): Promise<string[]> {
@@ -313,13 +338,13 @@ export function sitesServices(deps: ServicesDeps): SitesServices {
     return containers;
   }
 
-  async function inspect(siteId: string): Promise<Inspection> {
+  /** The site's services as Compose sees them. `fresh` probes the runtime (a user's action) rather than reuse it. */
+  async function inspect(siteId: string, fresh = false): Promise<Inspection> {
     const { site, main } = deps.sites(siteId);
     const section = await deps.section(main);
-    const [runtime, source] = await Promise.all([
-      runtimeNow(),
-      composeFileOf(main.rootPath, section, composeDir(main)),
-    ]);
+    const source = await composeFileOf(main.rootPath, section, composeDir(main));
+    // A site without a compose file needs no container runtime, so it never asks one (hunt 7 S1).
+    const runtime = source === null ? runtimeKnown() : await runtimeNow(fresh);
     const base = source === null ? [] : composeBase(projectName(main), main.rootPath, [source.file]);
     const empty = { services: [], all: [], containers: [], plan: loopbackPlan([], runtime.version) };
     if (source === null || runtime.state !== 'ready' || runtime.binary === null)
@@ -433,9 +458,9 @@ export function sitesServices(deps: ServicesDeps): SitesServices {
     };
   };
 
-  /** The runtime ready, a compose file there, and every name one of its services (INVALID_INPUT otherwise). */
+  /** A compose file there, the runtime ready, and every name one of its services (INVALID_INPUT otherwise). */
   function checked(inspection: Inspection, names: readonly string[] | undefined) {
-    const binary = requireReady(inspection.runtime);
+    // Without a compose file the runtime was never asked: that is what to say, whatever it is.
     if (inspection.source === null)
       throw sitesError(
         'INVALID_INPUT',
@@ -443,6 +468,7 @@ export function sitesServices(deps: ServicesDeps): SitesServices {
         'noComposeFile',
         'Add a compose file to the site folder, or add services.',
       );
+    const binary = requireReady(inspection.runtime);
     for (const name of names ?? [])
       if (!inspection.services.some((service) => service.name === name))
         throw sitesError('INVALID_INPUT', `The compose file has no service ${name}`, 'unknownService');
@@ -492,7 +518,7 @@ export function sitesServices(deps: ServicesDeps): SitesServices {
     },
 
     async start(siteId, names, allowLan, origin, signal) {
-      let inspection = await inspect(siteId);
+      let inspection = await inspect(siteId, true);
       if (
         inspection.source?.kind === 'generated' &&
         (await moveUisBehindRouter(inspection.main, inspection.source.file))
@@ -563,7 +589,7 @@ export function sitesServices(deps: ServicesDeps): SitesServices {
     },
 
     async stop(siteId, names) {
-      const inspection = await inspect(siteId);
+      const inspection = await inspect(siteId, true);
       const binary = checked(inspection, names);
       const chosen = names ?? inspection.services.map((service) => service.name);
       if (chosen.length === 0) return view(inspection);
@@ -602,8 +628,9 @@ export function sitesServices(deps: ServicesDeps): SitesServices {
 
     add(siteId, kinds, origin, signal) {
       return queued(async () => {
+        // Adding needs the runtime, so it asks it now, when the user acts: a site without a compose file never had.
+        requireReady(await runtimeNow(true));
         const inspection = await inspect(siteId);
-        requireReady(inspection.runtime);
         const { site, main, source } = inspection;
         if (source !== null && source.kind !== 'generated')
           throw suiteError('INVALID_INPUT', `${main.name} has its own compose file, ${source.shown}`, {

@@ -1,4 +1,4 @@
-import { closeSync, lstatSync, openSync, readSync } from 'node:fs';
+import { closeSync, lstatSync, openSync, readSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 
 import type { RuntimeWrapper } from '@suite/contracts';
@@ -14,6 +14,11 @@ export interface RuntimeFileSystem extends ToolFileSystem {
   head: (file: string, bytes: number) => Buffer | null;
   /** Whether `dir` is a folder itself, by lstat: false for a link to one, or nothing there. */
   isRealFolder: (dir: string) => boolean;
+  /**
+   * The file `file` leads to through its links, or null when it can't be read; absent, paths compare as written. Two
+   * paths to one program (Homebrew's bin link and its keg) are listed once (hunt 7 S9).
+   */
+  realPath?: (file: string) => string | null;
 }
 
 export const realRuntimeFileSystem: RuntimeFileSystem = {
@@ -37,7 +42,17 @@ export const realRuntimeFileSystem: RuntimeFileSystem = {
       return false;
     }
   },
+  realPath: (file) => {
+    try {
+      return realpathSync(file);
+    } catch {
+      return null;
+    }
+  },
 };
+
+/** The program `binary` is, for telling two paths to one program apart from two programs. */
+export const programFile = (binary: string, fs: RuntimeFileSystem): string => fs.realPath?.(binary) ?? binary;
 
 /** How much of a candidate is read to classify it. */
 export const SCRIPT_HEAD_BYTES = 4096;

@@ -240,15 +240,16 @@ async function copy(): Promise<void> {
         >
           {{ blocked(kind) }}
         </p>
+        <!-- Cloudflare's alone: no other kind needs cloudflared (hunt 7 S5). -->
         <p
-          v-if="cloudflared && blocked('cloudflare')"
+          v-if="kind === 'cloudflare' && cloudflared && blocked('cloudflare')"
           class="bg-warning-soft text-warning flex items-center gap-2 rounded-[10px] px-3 py-2 text-xs"
           data-testid="sites.share.cloudflaredNote"
         >
           <Download class="size-3.5 shrink-0" aria-hidden="true" />
           <span class="min-w-0 flex-1">{{ blocked('cloudflare') }}</span>
         </p>
-        <div v-if="cloudflared" class="grid justify-items-start gap-1">
+        <div v-if="kind === 'cloudflare' && cloudflared" class="grid justify-items-start gap-1">
           <p
             v-if="cloudflaredInstall"
             class="text-text-2 text-xs"

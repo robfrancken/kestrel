@@ -63,7 +63,7 @@ async function clear(): Promise<void> {
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col" data-testid="sites.requests">
+  <div class="@container flex min-h-0 flex-1 flex-col" data-testid="sites.requests">
     <div class="border-line flex flex-wrap items-center gap-3 border-b px-8 py-2 text-xs">
       <template v-if="mode">
         <div class="flex items-center gap-2">
@@ -184,8 +184,12 @@ async function clear(): Promise<void> {
       {{ t('sites.requests.dropped', { n: store.dropped }, store.dropped) }}
     </p>
     <SiteNumbers :site="site" class="shrink-0 px-8 pt-3" />
-    <div class="flex min-h-0 flex-1 gap-3 px-8 py-4">
-      <CommonCard class="min-h-0 w-[26rem] shrink-0 gap-0 overflow-auto p-1.5">
+    <!-- Side by side only where the detail keeps its width; else the detail goes under the list (hunt 7 S3). -->
+    <div class="flex min-h-0 flex-1 flex-col gap-3 px-8 py-4 @5xl:flex-row">
+      <CommonCard
+        class="min-h-0 gap-0 overflow-auto p-1.5 @5xl:max-h-none @5xl:w-[26rem] @5xl:flex-none"
+        :class="store.detail ? 'max-h-56 shrink-0' : 'flex-1'"
+      >
         <ul data-testid="sites.requests.list">
           <li
             v-if="store.loaded && store.items.length === 0 && filtered"
@@ -248,7 +252,7 @@ async function clear(): Promise<void> {
           </li>
         </ul>
       </CommonCard>
-      <CommonCard v-if="store.detail" class="flex min-h-0 min-w-0 flex-1 flex-col gap-0 p-0">
+      <CommonCard v-if="store.detail" class="flex min-h-96 min-w-0 flex-1 flex-col gap-0 p-0 @5xl:min-h-0">
         <RequestDetail :key="store.detail.requestId" :request="store.detail" :site="site" />
       </CommonCard>
       <p v-else class="text-text-3 p-4 text-xs">{{ t('sites.requests.pick') }}</p>

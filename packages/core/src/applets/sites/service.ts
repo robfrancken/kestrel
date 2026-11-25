@@ -499,7 +499,8 @@ export function sitesService(core: CoreServices): SitesService {
     }),
     launch: launchTunnel(logs, platform),
     gate,
-    approve: (request, origin, signal) => internals.protection.requireApproval(request, origin, signal),
+    approve: (request, origin, signal, prompt) =>
+      internals.protection.requireApproval(request, origin, signal, prompt),
     identity: (pid) => processIdentity(pid, platform),
     kill: (pid) => killPidTree(pid),
     addresses: () => lanAddresses(networkInterfaces()),
@@ -842,9 +843,15 @@ export function sitesService(core: CoreServices): SitesService {
       const root = await chosenRoot(params.rootPath);
       if (!(await isFolder(root)))
         throw sitesError('IO_ERROR', `There is no folder at ${root}`, 'folderMissing');
-      const taken = () =>
-        store.sites.list().some((record) => record.branch === null && record.rootPath === root);
-      if (taken()) throw suiteError('INVALID_INPUT', `A site already serves ${root}`);
+      // A folder has one site: the refusal names it, with what to do (hunt 7 S8), not INVALID_INPUT's generic step.
+      const taken = () => {
+        const site = store.sites.list().find((record) => record.branch === null && record.rootPath === root);
+        if (site)
+          throw suiteError('INVALID_INPUT', `${site.name} serves ${root} already`, {
+            hint: `Open ${site.name} in the sidebar: a folder has one site.`,
+          });
+      };
+      taken();
       const projectId = params.projectId ?? null;
       const environmentKey =
         projectId === null ? null : await environmentOf(projectId, params.environmentKey);
@@ -858,7 +865,7 @@ export function sitesService(core: CoreServices): SitesService {
         patched,
         (await contextOf({ ...draftRecord(root, phpSetting), processes: patched })).templates,
       );
-      if (taken()) throw suiteError('INVALID_INPUT', `A site already serves ${root}`);
+      taken();
       const record = store.sites.insert({
         name,
         slug: uniqueSlug(name, store.sites.list()),

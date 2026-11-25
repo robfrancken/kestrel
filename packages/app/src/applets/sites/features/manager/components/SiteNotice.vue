@@ -23,8 +23,9 @@ const health = useHealthStore();
 const managed = useManagedStore();
 const system = useSystemStore();
 
+// A folder found gone (or back) reads the ladder again, so its folder rung says so (hunt 7 S7).
 watch(
-  () => [props.site.id, servingOf(props.site.runtime), props.site.url] as const,
+  () => [props.site.id, servingOf(props.site.runtime), props.site.url, props.site.missing] as const,
   ([siteId]) => void health.load(siteId),
   { immediate: true },
 );

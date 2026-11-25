@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { FeatureContext } from '#app/shell/types';
+import { manager } from '../composables/context';
 import { useSiteLogsStore } from '../stores/logs';
+import { useSitesStore } from '../stores/sites';
 import { useManagerUiStore } from '../stores/ui';
 import {
   byTestId,
@@ -9,6 +12,7 @@ import {
   openMenu,
   otherWindow,
   PROJECT_IDS,
+  reasonOf,
   settle,
   showSites,
   showTab,
@@ -89,6 +93,45 @@ describe('the site view', () => {
     expect(textOf('sites.header.url')).toBe('http://blog.localhost:8180');
     await click('sites.header.stop');
     await until(() => textOf('sites.header.state') === 'Stopped');
+  });
+
+  // Hunt 7 S7: a start refused for a deleted folder left "5 checks pass · Folder found" until another site was shown.
+  it('shows a folder deleted since, once a start says so: the notice, and the ladder read again', async () => {
+    app = await mountSites({ project: null });
+    await showSites(app);
+    byTestId(`sites.sidebar.site.${SITE_IDS.blog}`)!.click();
+    await until(() => textOf('sites.header.name') === 'blog');
+    await until(() => /^\d+ checks pass$/.test(textOf('sites.overview.checks')));
+    // The mock's folders are fixtures: this one is gone as the core would say it is, behind the manager's own client.
+    const ctx = manager() as { core: FeatureContext['core'] };
+    const real = ctx.core;
+    const site = await real.sites.get({ siteId: SITE_IDS.blog });
+    const checks = await real.sites.checks({ siteId: SITE_IDS.blog });
+    const gone = Object.assign(new Error('The folder of blog is gone'), {
+      code: 'IO_ERROR',
+      data: { reason: 'folderMissing' },
+    });
+    const stubs: Record<string, unknown> = {
+      start: () => Promise.reject(gone),
+      get: () => Promise.resolve({ ...site, missing: true }),
+      checks: () =>
+        Promise.resolve(
+          checks.map((check) =>
+            check.id === 'folder' ? { ...check, state: 'problem', problem: 'folderMissing' } : check,
+          ),
+        ),
+    };
+    const sites = new Proxy(real.sites, {
+      get: (target, key): unknown =>
+        typeof key === 'string' && key in stubs ? stubs[key] : (Reflect.get(target, key) as unknown),
+    });
+    ctx.core = new Proxy(real, {
+      get: (target, key): unknown => (key === 'sites' ? sites : (Reflect.get(target, key) as unknown)),
+    });
+
+    await useSitesStore().start(SITE_IDS.blog);
+    await waitFor('sites.header.missing');
+    await until(() => / of \d+ checks pass$/.test(textOf('sites.overview.checks')));
   });
 
   it("shows a crashed process's last lines with Restart", async () => {
@@ -248,6 +291,35 @@ describe('hand-offs', () => {
     expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Site not found' }));
     expect(useManagerUiStore().tab).toBe('overview');
     expect(textOf('sites.header.name')).not.toBe('blog');
+  });
+
+  // Hunt 7 S2: the command line under "Starts with the site" ran Automatic's PHP whichever PHP was picked.
+  it('shows the PHP picked in the command each process runs', async () => {
+    app = await mountSites({ project: null });
+    await app.shell.core.client.sites.remove({ siteId: SITE_IDS.blog });
+    await app.shell.commands.execute('sites.openProject', { payload: { rootPath: '/Users/dev/Code/blog' } });
+    await until(() => textOf('sites.add.process.web.command').startsWith('/opt/homebrew/bin/php -S'));
+    const php = byTestId('sites.add.php') as HTMLSelectElement;
+    php.value = '/opt/local/bin/php83';
+    php.dispatchEvent(new Event('change'));
+    await until(() => textOf('sites.add.process.web.command').startsWith('/opt/local/bin/php83 -S'));
+    php.value = '';
+    php.dispatchEvent(new Event('change'));
+    await until(() => textOf('sites.add.process.web.command').startsWith('/opt/homebrew/bin/php -S'));
+  });
+
+  // Hunt 7 S8: a folder that's already a site was refused only after Add site, with "Check the values you entered".
+  it('says at once that a site serves the folder already, offers to open it, and adds nothing', async () => {
+    app = await mountSites({ project: null });
+    await showSites(app);
+    await app.shell.commands.execute('sites.openProject', { payload: { rootPath: '/Users/dev/Code/blog/' } });
+    expect((await waitFor('sites.add.existing')).textContent).toContain(
+      'blog serves this folder already. A folder has one site.',
+    );
+    await until(() => reasonOf('sites.add.submit') === 'blog serves this folder already.');
+    await click('sites.add.existing.open');
+    await until(() => byTestId('sites.add.dialog') === null);
+    await until(() => textOf('sites.header.name') === 'blog');
   });
 
   it('sites.openProject opens Add site with the folder', async () => {

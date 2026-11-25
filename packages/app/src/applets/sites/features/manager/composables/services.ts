@@ -35,7 +35,13 @@ export function exposedPorts(
 export const needsLanConfirm = (services: SiteServices, names?: readonly string[]): boolean =>
   services.loopbackOnly === 'unsupported' && exposedPorts(services, names).length > 0;
 
-/** {brand} writes its own compose file only for a site whose project has none (or has {brand}'s already). */
+/**
+ * {brand} writes its own compose file only for a site whose project has none (or has {brand}'s already). A site with
+ * none never asks the container runtime (hunt 7 S1), so Add services is offered and checks it when the user adds.
+ */
 export const canAddServices = (services: SiteServices): boolean =>
-  services.runtime.state === 'ready' &&
-  (services.source.kind === 'none' || services.source.kind === 'generated');
+  services.source.kind === 'none' ||
+  (services.source.kind === 'generated' && services.runtime.state === 'ready');
+
+/** The services' runtime was asked: only for a site with a compose file (hunt 7 S1). */
+export const runtimeAsked = (services: SiteServices): boolean => services.source.kind !== 'none';

@@ -17,7 +17,7 @@ import { computed, onBeforeUnmount, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { nativeTone, siteNativeName } from '../composables/native';
-import { canAddServices, isUp, serviceTone, startable } from '../composables/services';
+import { canAddServices, isUp, runtimeAsked, serviceTone, startable } from '../composables/services';
 import { useNativeStore } from '../stores/native';
 import { useServicesStore } from '../stores/services';
 import AddServicesDialog from './AddServicesDialog.vue';
@@ -42,6 +42,8 @@ onBeforeUnmount(() => store.hide());
 
 const listed = computed(() => (store.siteId === props.site.id ? store.services : null));
 const ready = computed(() => listed.value?.runtime.state === 'ready');
+/** Without a compose file nothing asked Docker or Podman (hunt 7 S1): no runtime line, only where services come from. */
+const asked = computed(() => (listed.value ? runtimeAsked(listed.value) : false));
 const toStart = computed(() => (listed.value ? startable(listed.value) : []));
 const adding = shallowRef(false);
 // Why the buttons are off (UI clarity, pass 2): their tooltip says so.
@@ -76,11 +78,11 @@ const portText = (port: SiteServicePort): string =>
     <p v-if="listed === null" class="text-text-3 text-xs" role="status">{{ t('sites.services.loading') }}</p>
     <template v-else>
       <div class="grid gap-1 text-xs">
-        <p class="text-text-2 flex items-start gap-2" data-testid="sites.services.runtime">
+        <p v-if="asked" class="text-text-2 flex items-start gap-2" data-testid="sites.services.runtime">
           <Container class="mt-px size-3.5 shrink-0" aria-hidden="true" />
           <span class="min-w-0 break-words">{{ runtimeText }}</span>
         </p>
-        <template v-if="ready">
+        <template v-if="ready || !asked">
           <p class="text-text-2" data-testid="sites.services.source">
             {{ sourceText }}
             <span v-if="listed.source.sail"> {{ t('sites.services.sail') }}</span>

@@ -48,6 +48,15 @@ const counter = computed(() =>
 );
 /** The tile's tone: red in production, amber in any other protected environment. */
 const tone = computed(() => (props.request.environment.tag === 'production' ? 'danger' : 'warning'));
+/**
+ * The confirming button: the soft destructive one, but neutral for an action the core named in words (no risk class,
+ * as a share's prompt is: hunt 7 S4) outside production.
+ */
+const runVariant = computed(() =>
+  props.request.riskClass === undefined && props.request.environment.tag !== 'production'
+    ? 'default'
+    : 'destructive',
+);
 const canRun = computed(
   () => props.request.typed === undefined || typed.value.trim() === props.request.typed.expected,
 );
@@ -140,7 +149,7 @@ function run(): void {
           >{{ t('projects.confirm.cancel') }}</CommonButton
         >
         <CommonButton
-          variant="destructive"
+          :variant="runVariant"
           :disabled="!canRun"
           data-testid="projects.confirm.run"
           @click="run()"

@@ -87,8 +87,16 @@ test('a LAN share names the interface, starts only on Share and confirmation, an
   await page.getByTestId('sites.share.kind.lan').click();
   await expect(page.getByTestId('sites.share.address')).toContainText('192.168.1.20 (en0)');
   await expect(page.getByTestId('sites.header.sharedPill')).toHaveCount(0);
+  // Hunt 7 S5: nothing about cloudflared while LAN is chosen.
+  await expect(page.getByTestId('sites.share.cloudflaredNote')).toHaveCount(0);
 
   await page.getByTestId('sites.share.start').click();
+  // Hunt 7 S4: it asks about sharing, with a neutral button, never "Confirm: Deploy".
+  const confirm = page.getByTestId('projects.confirm');
+  await expect(confirm).toContainText('Confirm: Share shop');
+  await expect(confirm).not.toContainText('Deploy');
+  await expect(page.getByTestId('projects.confirm.run')).toHaveText('Share shop');
+  await expect(page.getByTestId('projects.confirm.run')).not.toHaveAttribute('data-variant', 'destructive');
   await page.getByTestId('projects.confirm.run').click();
 
   const url = page.getByTestId('sites.share.url');
