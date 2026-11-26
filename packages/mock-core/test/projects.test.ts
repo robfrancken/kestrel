@@ -19,6 +19,9 @@ describe('projects.*', () => {
     expect((await core.projects.detect({ rootPath: SHOP })).fileState).toBe('ok');
     expect((await core.projects.detect({ rootPath: BLOG })).fileState).toBe('absent');
     expect((await core.projects.detect({ rootPath: BROKEN })).fileState).toBe('invalid');
+    // 2.83.0: whether the folder holds a PHP app; blog is plain PHP, site is Node.
+    expect((await core.projects.detect({ rootPath: BLOG })).php).toBe(true);
+    expect((await core.projects.detect({ rootPath: '/Users/dev/Code/site' })).php).toBe(false);
     expect(await core.projects.list()).toEqual([]);
     await expect(core.projects.detect({ rootPath: '/nowhere' })).rejects.toMatchObject({
       code: 'PROJECT_FOLDER_MISSING',

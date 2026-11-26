@@ -35,6 +35,7 @@ export const NO_FACTS: ProjectFacts = {
   gitRemote: null,
   defaultBranch: null,
   envDatabase: null,
+  php: false,
 };
 
 const SHOP_ENVIRONMENTS: ProjectEnvironment[] = [
@@ -53,6 +54,7 @@ export const FAKE_FOLDERS: readonly FakeFolder[] = [
       gitRemote: 'git@github.com:example/shop.git',
       defaultBranch: 'main',
       envDatabase: { driver: 'mysql', host: '127.0.0.1', port: 3306, database: 'shop', username: 'shop' },
+      php: true,
     },
     file: {
       state: 'ok',
@@ -141,12 +143,13 @@ export const FAKE_FOLDERS: readonly FakeFolder[] = [
       phpConstraint: '>=8.1',
       gitRemote: 'git@github.com:example/blog.git',
       defaultBranch: 'main',
+      php: true,
     },
     file: { state: 'absent' },
   },
   {
     rootPath: '/Users/dev/Code/broken',
-    facts: { ...NO_FACTS, laravel: true, phpConstraint: '^8.2', defaultBranch: 'develop' },
+    facts: { ...NO_FACTS, laravel: true, phpConstraint: '^8.2', defaultBranch: 'develop', php: true },
     file: { state: 'invalid', message: "Expected ',' or '}' after property value in JSON", line: 4 },
   },
   {

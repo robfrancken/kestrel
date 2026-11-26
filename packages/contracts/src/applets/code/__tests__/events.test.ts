@@ -204,4 +204,15 @@ describe('CODE_EVENTS', () => {
     expect(finished.safeParse({ ...ok, outcome: 'crashed' }).success).toBe(false);
     expect(finished.safeParse({ ...ok, durationMs: -1 }).success).toBe(false);
   });
+
+  // 2.83.0 (hunt 7, call 3): the PHP process's exit status, optional for a core before 2.83.0.
+  it("parses a finished run's exit status, null when it can't be told, and none from an older core", () => {
+    const finished = CODE_EVENTS['code.run.finished'].payload;
+    const ok = { runId: 'r1', durationMs: 120, php: { version: '8.3.12' }, outcome: 'ok' };
+    expect(finished.parse({ ...ok, exitCode: 3 })).toEqual({ ...ok, exitCode: 3 });
+    expect(finished.parse({ ...ok, exitCode: null })).toEqual({ ...ok, exitCode: null });
+    expect(finished.parse(ok)).toEqual(ok);
+    for (const bad of [1.5, '3'])
+      expect(finished.safeParse({ ...ok, exitCode: bad }).success, String(bad)).toBe(false);
+  });
 });
