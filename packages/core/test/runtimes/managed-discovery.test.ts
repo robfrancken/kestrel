@@ -12,14 +12,14 @@ import {
   type RuntimeSearch,
 } from '#core/runtimes/candidates';
 import { pickPhp } from '#core/runtimes/constraints';
-import { findPhp, phpCandidates } from '#core/runtimes/php';
+import { findPhp, phpCandidates, phpRuntimes } from '#core/runtimes/php';
 import { realRuntimeFileSystem } from '#core/runtimes/wrappers';
 import { fakeFs } from './fake-fs';
 
 // WP 13.15b (sites Phase 3 plan §3.1.3, "Discovery"): runtimes installed from the manifest live under
 // <dataDir>/runtimes/<kind>/<version>/ and count once their `.installed` marker names a binary inside the folder.
-// Detection lists them after every install of the host's own, so `code` finds a PHP on a machine with none, and where
-// versions tie the host's install wins.
+// Detection finds them after every install of the host's own, so `code` finds a PHP on a machine with none. Hunt 7:
+// sites list a managed PHP first, and where versions tie it wins.
 
 const marker = (bin: string): string =>
   JSON.stringify({ sha256: 'a'.repeat(64), size: 1, bin, installedAt: '2026-10-27T10:00:00.000Z' });
@@ -128,13 +128,35 @@ describe('discovery', () => {
     expect(candidates).toEqual([{ binary: '/data/runtimes/node/22.23.4/bin/node', source: 'managed' }]);
   });
 
-  it('gives a tie to the host’s install', () => {
+  // Hunt 7: a tie goes to the PHP {brand} downloaded and verified, over Homebrew's or MacPorts'.
+  it('gives a PHP tie to the managed one, wherever it is listed', () => {
     const homebrew = runtime('/opt/homebrew/bin/php', '8.4.23', 'homebrew');
+    const macports = runtime('/opt/local/bin/php84', '8.4.23', 'macports');
     const managed = runtime('/data/runtimes/php/8.4.23/php', '8.4.23', 'managed');
-    expect(pickPhp([homebrew, managed], '^8.4').runtime).toBe(homebrew);
-    // A newer managed patch is still the newer PHP.
-    const newer = runtime('/data/runtimes/php/8.4.24/php', '8.4.24', 'managed');
-    expect(pickPhp([homebrew, newer], '^8.4').runtime).toBe(newer);
+    expect(pickPhp([homebrew, macports, managed], '^8.4').runtime).toBe(managed);
+    expect(pickPhp([homebrew, managed], null).runtime).toBe(managed);
+    // A newer host PHP is still the newer PHP.
+    const newer = runtime('/opt/homebrew/bin/php', '8.4.24', 'homebrew');
+    expect(pickPhp([newer, managed], '^8.4').runtime).toBe(newer);
+    // None satisfies: the closest offered is the managed one too.
+    expect(pickPhp([homebrew, managed], '^8.5').closest).toBe(managed);
+  });
+
+  it('lists a managed PHP first, before the host’s', async () => {
+    const found = await phpRuntimes(
+      search('darwin', {
+        '/opt/homebrew/bin/php': null,
+        '/opt/local/bin/php': null,
+        '/data/runtimes/php/8.4.23/.installed': marker('php'),
+        '/data/runtimes/php/8.4.23/php': null,
+      }),
+      () => Promise.resolve('8.4.23'),
+    );
+    expect(found.map(({ binary, source }) => [binary, source])).toEqual([
+      ['/data/runtimes/php/8.4.23/php', 'managed'],
+      ['/opt/homebrew/bin/php', 'homebrew'],
+      ['/opt/local/bin/php', 'macports'],
+    ]);
   });
 });
 

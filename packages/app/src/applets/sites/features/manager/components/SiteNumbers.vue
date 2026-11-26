@@ -9,9 +9,9 @@ import { useNow } from '#app/shell/components/home/age';
 import { errorsToday, perMinute, slowest } from '../composables/request-stats';
 import { useRequestStatsStore } from '../stores/request-stats';
 
-// The Overview's request numbers (board OutSite v2): requests a minute with a trend, server errors today with the
-// most common one as a badge, and the slowest request with its slow queries, from the newest recorded requests. Nothing
-// shows until the site has recorded some.
+// The Overview's request numbers (board OutSite v2): requests a minute with a trend, errors today (status 400 and up,
+// as the Requests filter counts them) with the most common one as a badge, and the slowest request with its slow
+// queries, from the newest recorded requests. Nothing shows until the site has recorded some.
 const props = defineProps<{ site: Site }>();
 const { t } = useI18n();
 const stats = useRequestStatsStore();

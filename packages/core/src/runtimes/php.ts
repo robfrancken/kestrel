@@ -13,6 +13,7 @@ import {
   versionOutput,
   type RuntimeSearch,
 } from './candidates';
+import { managedFirst } from './constraints';
 import { classifyScript, type RuntimeFileSystem } from './wrappers';
 
 // Run-code design §3.3: the local php binary. The code.phpBinary setting wins; '' detects: PATH, then Herd, Homebrew
@@ -70,12 +71,15 @@ export async function phpVersion(binary: string, timeoutMs?: number): Promise<st
   return version !== null && /^\d+\.\d+/.test(version) ? version : null;
 }
 
-/** Every PHP on this machine (local sites design §3.2): each candidate with its version, source and wrapper. */
-export function phpRuntimes(
+/**
+ * Every PHP on this machine (local sites design §3.2): each candidate with its version, source and wrapper, a managed
+ * PHP first (hunt 7).
+ */
+export async function phpRuntimes(
   search: RuntimeSearch = defaultRuntimeSearch(),
   run: typeof phpVersion = phpVersion,
 ): Promise<PhpRuntime[]> {
-  return runtimesOf(phpRuntimeCandidates(search), search, run);
+  return managedFirst(await runtimesOf(phpRuntimeCandidates(search), search, run));
 }
 
 const phpNotFound = (message: string) =>

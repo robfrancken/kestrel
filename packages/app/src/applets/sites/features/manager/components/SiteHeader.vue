@@ -37,7 +37,7 @@ import SiteNotice from './SiteNotice.vue';
 
 // The shown site's header (local sites design §11.1; UI design pass, board OutSite v2): a sites tile, the name, then its
 // state as a badge, its address (copied on click) with the shared pill while a share is on, and its facts as chips:
-// PHP and Node, the kind, and its environment's badge. On the right, Stop or Start beside exactly one primary button
+// PHP and Node, the kind (but for a plain PHP site, whose PHP chip says it), and its environment's badge. On the right, Stop or Start beside exactly one primary button
 // (Start site when nothing serves, Open in browser once it does), and a ··· menu with Restart, Share… (while it serves,
 // Phase 3 plan §3.4), Compare with the server… (§3.5), Run a branch… (a Project's main site, Phase 2), Tinker in the
 // code applet (§4.6, while its command exists) and Open the folder. A site suspended while idle says so under its
@@ -131,7 +131,10 @@ const fromEnv = computed(() =>
           <CommonChip v-if="node" data-testid="sites.overview.node">{{
             t('sites.overview.node', { version: node.version })
           }}</CommonChip>
-          <CommonChip data-testid="sites.header.kind">{{ t(`sites.kind.${site.kind}`) }}</CommonChip>
+          <!-- One chip per fact (hunt 7): a plain PHP site's kind is its PHP chip's "PHP". -->
+          <CommonChip v-if="site.kind !== 'php'" data-testid="sites.header.kind">{{
+            t(`sites.kind.${site.kind}`)
+          }}</CommonChip>
           <EnvironmentBadge
             v-if="environment"
             :environment="environment.tag"

@@ -78,6 +78,18 @@ test('the empty states say what belongs here, with one action and its keycap', a
   await expect(page.getByTestId('sites.empty.none')).toContainText('No sites yet');
   await expect(page.getByTestId('sites.empty.add')).toBeVisible();
   await expect(page.getByTestId('shared.shortcut.sites.add')).toBeVisible();
+  // Hunt 7: Add a site's empty folder field says so in the interface's font; a chosen path is monospace.
+  await page.getByTestId('sites.empty.add').click();
+  const folder = page.getByTestId('sites.add.folder');
+  const fonts = await folder.evaluate((el) => ({
+    placeholder: getComputedStyle(el, '::placeholder').fontFamily,
+    value: getComputedStyle(el).fontFamily,
+    body: getComputedStyle(document.body).fontFamily,
+  }));
+  expect(fonts.placeholder).toBe(fonts.body);
+  expect(fonts.value).not.toBe(fonts.body);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('sites.add.dialog')).toBeHidden();
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${PROJECTS.broken}`).click();
   await expect(page.getByTestId('sites.empty.project')).toContainText('broken has no site yet.');
@@ -212,6 +224,64 @@ test('the Logs tab follows the web process, pauses when scrolled up and follows 
   await expect(view).toContainText('— started');
 });
 
+// Hunt 7: a running process's card has no empty strip under its command: Details, Restart and Stop show over its
+// corner on hover, as they do while it's focused.
+test('a running process card ends under its command, and shows its actions on hover', async ({ page }) => {
+  await openSites(page, { project: PROJECTS.shop });
+  await expect(page.getByTestId('sites.process.web.state')).toHaveText('Running');
+  const card = page.getByTestId('sites.process.web');
+  const gap = await card.evaluate((el) => {
+    const box = el.querySelector('[data-slot="card"]')!.getBoundingClientRect();
+    const summary = el.querySelector('[data-testid="sites.process.web.summary"]')!.getBoundingClientRect();
+    return box.bottom - summary.bottom;
+  });
+  expect(gap).toBeLessThanOrEqual(16);
+  // Opacity isn't inherited: what shows is the product of the element's and its ancestors'.
+  const shown = (testId: string) =>
+    page.getByTestId(testId).evaluate((el) => {
+      let opacity = 1;
+      for (let node: Element | null = el; node; node = node.parentElement)
+        opacity *= Number(getComputedStyle(node).opacity);
+      return opacity;
+    });
+  expect(await shown('sites.process.web.restart')).toBe(0);
+  await card.hover();
+  await expect.poll(() => shown('sites.process.web.restart')).toBe(1);
+  expect(await shown('sites.process.web.details.toggle')).toBe(1);
+  await page.getByTestId('sites.process.web.details.toggle').click();
+  await expect(page.getByTestId('sites.process.web.details')).toContainText('artisan');
+  expect(await serious(page)).toEqual([]);
+});
+
+// Hunt 7: Wrap lines wraps a long line inside the panel instead of clipping it at the edge.
+test('Wrap lines wraps long log lines inside the panel', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  await openSites(page, { project: PROJECTS.shop });
+  await siteTab(page, 'logs');
+  const view = page.getByTestId('sites.logs.view');
+  await expect(view).toContainText('GET /');
+  const sideways = () => view.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+  const tallest = () =>
+    view.evaluate((el) =>
+      Math.max(...[...el.querySelectorAll<HTMLElement>('[data-log-line]')].map((row) => row.offsetHeight)),
+    );
+  await expect.poll(sideways).toBe(true);
+  expect(await tallest()).toBe(18);
+  const wrap = page.getByTestId('sites.logs.wrap');
+  await wrap.click();
+  await expect(wrap).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(sideways).toBe(false);
+  await expect.poll(tallest).toBeGreaterThan(18);
+  // The rows don't overlap: each starts below the one before.
+  const overlaps = await view.evaluate((el) => {
+    const rows = [...el.querySelectorAll<HTMLElement>('[data-log-line]')]
+      .map((row) => row.getBoundingClientRect())
+      .sort((a, b) => a.top - b.top);
+    return rows.some((row, n) => n > 0 && row.top < rows[n - 1]!.bottom - 1);
+  });
+  expect(overlaps).toBe(false);
+});
+
 test('a crash-looping site shows its last lines, and Restart says to install its packages first', async ({
   page,
 }) => {
@@ -235,9 +305,11 @@ test('the Settings tab lists the detected PHPs, with Lerd’s wrapper disabled',
   await openSites(page, { project: PROJECTS.shop });
   await siteTab(page, 'settings');
   const php = page.getByTestId('sites.settings.php');
-  // Automatic, the host's three, and the managed PHP 8.4 the runtimes panel installed (sites Phase 3 plan §3.1.3).
+  // Automatic, the managed PHP 8.4 the runtimes panel installed (sites Phase 3 plan §3.1.3), listed first, and the
+  // host's three. Automatic picks the managed one: it ties with Homebrew's 8.4 (hunt 7).
   await expect(php.locator('option')).toHaveCount(5);
-  await expect(php.locator('option').first()).toHaveText('Automatic (PHP 8.4.3)');
+  await expect(php.locator('option').first()).toHaveText('Automatic (PHP 8.4.23)');
+  await expect(php.locator('option').nth(1)).toHaveAttribute('value', '/mock/runtimes/php/8.4.23/bin/php');
   const lerd = php.locator('option', { hasText: 'lerd' });
   await expect(lerd).toBeDisabled();
   await expect(lerd).toContainText('can’t serve here');

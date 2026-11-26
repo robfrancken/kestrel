@@ -59,7 +59,7 @@
       "today": "requests today | request today | requests today",
       "crashed": "{process} crashed",
       "seeWhy": "See why",
-      "stoppedAgo": "Stopped {age}",
+      "lastRan": "Last ran {age}",
       "idle": "Idle sites sleep after {n} min and wake on the next request.",
       "all": "All sites"
     },
@@ -194,7 +194,7 @@
       "checksSome": "{ok} of {total} checks pass",
       "numbers": {
         "perMinute": "Requests a minute",
-        "errorsToday": "Errors today",
+        "errorsToday": "Errors today (status 400 and up)",
         "errorOn": "{status} on {path}",
         "slowest": "Slowest request",
         "ms": "{n} ms",
@@ -346,6 +346,7 @@
       },
       "filter": "Filter",
       "pause": "Pause",
+      "wrap": "Wrap lines",
       "following": "Following live",
       "paused": "Paused: scroll to the end, or press Pause again, to follow",
       "errorLine": "Error",
@@ -353,7 +354,7 @@
     },
     "siteSettings": {
       "name": "Name",
-      "nameHint": "Also sets the site’s address, now {slug}.localhost.",
+      "nameHint": "Also sets the site’s address, now {address}.",
       "environment": "Environment",
       "php": "PHP",
       "automatic": "Automatic",
@@ -746,7 +747,7 @@
     },
     "runtimes": {
       "title": "Runtimes",
-      "description": "PHP, Node, the native services and cloudflared, which {brand} can download for this computer. Each comes from the host shown, and {brand} checks it against the size and SHA-256 it ships with before anything is unpacked.",
+      "description": "PHP, Node, the native services and cloudflared, which {brand} can download for this computer. Each comes from the host shown.",
       "loading": "Reading the runtimes…",
       "name": "{kind} {version}",
       "kind": {
@@ -804,7 +805,9 @@
       },
       "onDisk": "{size} on disk",
       "inUseBadge": "In use",
-      "checked": "Each download is checked against its SHA-256 before it runs."
+      "usedBy": "Used by {names}",
+      "usedByCode": "Used by {applet.code}",
+      "checked": "{brand} checks each download against the size and SHA-256 it ships with before anything is unpacked."
     },
     "system": {
       "title": "System integration",

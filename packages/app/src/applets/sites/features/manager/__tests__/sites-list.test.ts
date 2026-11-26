@@ -43,6 +43,20 @@ describe('the list of sites', () => {
     expect(textOf(`sites.list.site.${SITE_IDS.blog}.action`)).toBe('Start site');
   });
 
+  // Hunt 7, one fact once: the badge says Running or Stopped; the footer says when it last ran, or nothing.
+  it('says a card’s state once, in its badge', async () => {
+    app = await mountSites({ project: null });
+    await showSites(app);
+    const card = `sites.list.site.${SITE_IDS.blog}`;
+    const times = (word: string): number => textOf(card).split(word).length - 1;
+    await until(() => textOf(`${card}.state`) === 'Stopped');
+    expect(times('Stopped')).toBe(1);
+    await click(`${card}.action`);
+    await until(() => textOf(`${card}.state`) === 'Running');
+    expect(times('Running')).toBe(1);
+    expect(textOf(`${card}.action`)).toBe('Open in browser');
+  });
+
   it('opens a site from its card, and comes back from the sidebar', async () => {
     app = await mountSites({ project: null });
     await showSites(app);

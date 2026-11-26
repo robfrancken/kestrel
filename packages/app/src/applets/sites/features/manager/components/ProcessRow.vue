@@ -33,7 +33,8 @@ import { useSitesStore } from '../stores/sites';
 // on hover or focus. A problem says why under it. The command as it runs, port, uptime, restarts and a crashed
 // process's last lines (read once when it crashes) fold under the card's Details, whose toggle shows on hover or focus,
 // and stays in view while it is open or the process has crashed. It shows or hides at once, with no fade: half faded,
-// its text misses 4.5:1 (axe caught it fading in as a crashed state arrived).
+// its text misses 4.5:1 (axe caught it fading in as a crashed state arrived). A running detected process whose row
+// would show nothing until hovered has no row under its command (hunt 7): the row floats over the card's corner.
 const LAST_LINES = 50;
 const props = defineProps<{ site: Site; process: SiteProcess }>();
 const { t } = useI18n();
@@ -73,6 +74,10 @@ const name = computed(() => {
 /** Start or Restart of a process that isn't running stays in view; a running one's show on hover or focus. */
 const quiet = computed(() => state.value === 'running');
 const open = shallowRef(false);
+/** Nothing in the row shows until hover or focus: it floats over the card's corner instead of taking a line. */
+const floating = computed(
+  () => quiet.value && props.process.origin === 'detected' && !open.value && !runtime.value?.problem,
+);
 
 const lastLines = shallowRef<string[]>([]);
 watch(
@@ -99,7 +104,7 @@ const ACTION = {
 
 <template>
   <li class="group min-w-0 flex-[1_1_220px]" :data-testid="id">
-    <CommonCard class="gap-0 px-[14px] py-3">
+    <CommonCard class="relative gap-0 px-[14px] py-3">
       <CommonCollapsible v-model:open="open" class="grid gap-2">
         <div class="flex min-w-0 items-center gap-2.5">
           <span class="min-w-0 flex-1" :data-testid="`${id}.summary`">
@@ -125,7 +130,14 @@ const ACTION = {
         >
           {{ t(`sites.problem.${runtime.problem}`) }}
         </p>
-        <div class="flex min-h-7 min-w-0 items-center gap-2">
+        <div
+          class="flex min-h-7 min-w-0 items-center gap-2"
+          :class="
+            floating
+              ? 'bg-card absolute right-[14px] bottom-2 pl-2 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100'
+              : ''
+          "
+        >
           <span
             v-if="process.origin !== 'detected'"
             class="text-text-3 shrink-0 text-xs"

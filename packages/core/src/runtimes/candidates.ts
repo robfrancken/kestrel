@@ -13,8 +13,9 @@ import { classifyScript, programFile, realRuntimeFileSystem, type RuntimeFileSys
 // Local sites design §3.2: where each OS keeps PHP and Node. PATH comes first, in its own order, then the install
 // folders of the table; each file is listed once, only when it exists, with the install it belongs to. Discovery reads
 // folders and a script's first 4 KB, and runs a candidate only with its version flag, through execFile. Sites Phase 3
-// plan §3.1.3: the runtimes installed from the manifest come last, after every install of the host's own, so a tie goes
-// to the user's setup and `code` finds a PHP on a machine with none.
+// plan §3.1.3: the runtimes installed from the manifest come last, after every install of the host's own, so `code`
+// finds a PHP on a machine with none and a Node tie goes to the user's setup. Hunt 7: sites list a managed PHP first,
+// and a PHP tie goes to it (constraints.ts, managedFirst).
 
 export interface RuntimeSearch {
   pathEnv: string | undefined;

@@ -25,7 +25,8 @@ export function phpRuntimes(mock: MockState): PhpRuntime[] {
     mock.scenario.name === 'errors' || mock.scenario.sitesPhp === 'none'
       ? []
       : [...(mock.scenario.sites ? SITES_PHP : DEFAULT_PHP)];
-  // The managed PHPs installed through the runtimes panel, after the host's own (sites Phase 3 plan §3.1.3).
+  // The managed PHPs installed through the runtimes panel, before the host's own, as the core lists them (hunt 7): the
+  // pick's version sort keeps that order, so a tie goes to the managed one.
   const managed: PhpRuntime[] = [...phase3Of(mock).installed.values()]
     .filter((runtime) => runtime.kind === 'php')
     .map((runtime) => ({
@@ -35,7 +36,7 @@ export function phpRuntimes(mock: MockState): PhpRuntime[] {
       wrapper: null,
       usable: true,
     }));
-  return structuredClone([...host, ...managed]);
+  return structuredClone([...managed, ...host]);
 }
 
 export const nodeRuntimes = (): NodeRuntime[] => structuredClone([...FAKE_NODE]);

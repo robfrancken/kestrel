@@ -16,7 +16,8 @@ import { useManagerUiStore } from '../stores/ui';
 
 // One site in the list of sites (board OutSites v2): its name and address, and its state as a badge,
 // which open the site; its runtime and kind as chips; its requests today with a trend; and one footer line: the crashed
-// process with See why (its log), or when it stopped with Start, or Open while it serves.
+// process with See why (its log), or when it last ran with Start, or Open while it serves. The state shows once, in
+// the badge (hunt 7).
 const props = defineProps<{ site: Site; requests: SiteToday | null }>();
 const { t } = useI18n();
 const store = useSitesStore();
@@ -112,8 +113,8 @@ const stoppedAge = computed(() =>
           >
         </template>
         <template v-else-if="state === 'stopped'">
-          <span class="text-text-3 min-w-0 flex-1 truncate">{{
-            stoppedAge ? t('sites.list.stoppedAgo', { age: stoppedAge }) : t('sites.state.stopped')
+          <span class="text-text-3 min-w-0 flex-1 truncate" :data-testid="`${id}.lastRan`">{{
+            stoppedAge ? t('sites.list.lastRan', { age: stoppedAge }) : ''
           }}</span>
           <CommonButton
             variant="outline"
@@ -126,7 +127,7 @@ const stoppedAge = computed(() =>
           </CommonButton>
         </template>
         <template v-else>
-          <span class="text-text-3 min-w-0 flex-1 truncate">{{ t(`sites.state.${state}`) }}</span>
+          <span class="min-w-0 flex-1" />
           <CommonButton
             v-if="site.url && (state === 'running' || state === 'partial')"
             variant="outline"
