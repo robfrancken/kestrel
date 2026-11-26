@@ -171,6 +171,26 @@ describe('the History panel', () => {
     expect(listed()).toEqual([NEWER, OLDER]);
   });
 
+  // Hunt 7, call 5: after a relaunch a restored tab shows its last kept run (users' newest is NEWER), and the header
+  // names the PHP it used.
+  it('shows a restored tab’s last kept run after a reload, with its PHP in the header', async () => {
+    const storage = memoryStorage();
+    app = await mountCode({ storage });
+    await openScratchpad(app, 'users');
+    await settle(650);
+    app.unmount();
+
+    app = await mountCode({ storage });
+    await waitFor('code.toolbar');
+    const restored = useWorkbenchTabsStore().activeId ?? '';
+    await until(() => useRunsStore().current(restored)?.runId === NEWER);
+    expect((await waitFor('code.status.outcome')).textContent).toBe('Finished');
+    expect(byTestId('code.result.none')).toBeNull();
+    const php = useRunsStore().current(restored)?.finished?.php?.version ?? '';
+    expect(php).not.toBe('');
+    expect(byTestId('code.header.language')?.textContent?.trim()).toBe(`PHP ${php}`);
+  });
+
   it("says when the history couldn't be loaded, and Retry loads it", async () => {
     app = await mountCode();
     vi.spyOn(useHistoryStore(), 'refresh').mockRejectedValueOnce(suiteError('INTERNAL', 'The disk is full.'));
@@ -399,6 +419,37 @@ describe('Past runs', () => {
     await click(`code.tab.${tabId}`);
     await until(() => byTestId('code.pastRuns') === null);
     expect(byTestId(`code.tab.${tabId}`)?.getAttribute('aria-selected')).toBe('true');
+  });
+
+  // Hunt 7, call 6: a stored run's tab isn't titled like its scratchpad's own tab.
+  it('titles a stored run’s tab with its scratchpad and its time', async () => {
+    app = await mountCode();
+    await openScratchpad(app, 'users');
+    await click('code.sidebar.runLog');
+    const time = (await waitFor(`code.pastRuns.run.${NEWER}.time`)).textContent?.trim() ?? '';
+    await click(`code.pastRuns.run.${NEWER}`);
+    await until(() => useWorkbenchTabsStore().activeRun !== null);
+    expect(useWorkbenchTabsStore().activeRun?.title).toBe(`users · ${time}`);
+  });
+
+  // Hunt 7, call 4: History and Past runs name a run's place and its time the same way.
+  it('names a run’s place and time as History does', async () => {
+    app = await mountCode({ project: null });
+    await openScratchpad(app, 'scratch');
+    await click('code.toolbar.run');
+    const tabId = useWorkbenchTabsStore().activeId ?? '';
+    await until(() => useRunsStore().current(tabId)?.finished != null);
+    const runId = useRunsStore().current(tabId)?.runId ?? '';
+    await click('code.output.history');
+    const history = (await waitFor(`code.history.run.${runId}`)).textContent ?? '';
+    expect(history).toContain('Plain PHP');
+    expect(history).not.toMatch(/\blocal\b/);
+
+    await click('code.sidebar.runLog');
+    const time = (await waitFor(`code.pastRuns.run.${runId}.time`)).textContent?.trim() ?? '';
+    expect(time).not.toBe('');
+    expect(history).toContain(time);
+    expect(byTestId(`code.pastRuns.run.${runId}.place`)?.textContent?.trim()).toBe('Plain PHP');
   });
 
   // UI bug hunt, finding 8: the title bar read only the applet's name while a scratchpad was open.

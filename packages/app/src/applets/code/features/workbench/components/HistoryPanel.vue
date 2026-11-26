@@ -19,6 +19,7 @@ import {
   copyMarkdown,
   deleteRun,
   restoreCode,
+  runPlace,
   runTimeLabel,
   saveMarkdown,
 } from '../composables/history';
@@ -61,10 +62,6 @@ watch(
 
 function level(run: CodeRunSummary): string {
   return t(`code.level.${run.level}`);
-}
-
-function where(run: CodeRunSummary): string {
-  return run.environment?.name ?? run.target;
 }
 </script>
 
@@ -138,7 +135,7 @@ function where(run: CodeRunSummary): string {
             </span>
             <span class="text-text-3 truncate tabular-nums">{{
               [
-                where(run),
+                runPlace(run, t),
                 level(run),
                 formatDuration(run.durationMs),
                 t('code.lens.summary.queries', { n: run.queries.count }, run.queries.count),

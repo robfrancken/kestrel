@@ -60,6 +60,8 @@ const counts = computed<Record<Tab, number | null>>(() => ({
   queries: output.value?.queries.length ?? 0,
   writes: output.value?.writes?.length ?? 0,
 }));
+/** Whether the run printed anything: Output gets a dot, as Dumps gets its count (hunt 7, call 7). */
+const printed = computed(() => (output.value?.output ?? []).some((chunk) => chunk.text !== ''));
 watch(tabs, (shown) => {
   if (!shown.includes(selected.value)) selected.value = 'result';
 });
@@ -126,6 +128,13 @@ const COUNT_CLASS = {
               class="rounded-full px-1.5 text-[11px] leading-[18px] tabular-nums"
               :class="COUNT_CLASS[selected === tab ? 'chosen' : 'idle']"
               >{{ counts[tab] }}</span
+            >
+            <span
+              v-if="tab === 'output' && printed"
+              class="size-1.5 rounded-full"
+              :class="selected === tab ? 'bg-text' : 'bg-text-2'"
+              data-testid="code.output.tab.output.printed"
+              ><span class="sr-only">{{ t('code.output.printed') }}</span></span
             >
           </CommonTabsTrigger>
         </CommonTabsList>

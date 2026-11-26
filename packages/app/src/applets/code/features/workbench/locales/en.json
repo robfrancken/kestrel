@@ -115,7 +115,8 @@
       "runAt": {
         "readOnly": "Run read-only",
         "dryRun": "Dry run",
-        "write": "Run and commit"
+        "write": "Run and commit",
+        "plain": "Run"
       },
       "cancel": "Cancel",
       "save": "Save shared file",
@@ -135,7 +136,7 @@
       "folderConfirm": "Choose",
       "noServer": "an unlinked Server",
       "sentence": {
-        "local": "Runs on this computer, in {environment} for {project}.",
+        "local": "Runs on this computer for {project}, in its {environment} environment.",
         "docker": "Runs in Docker ({service}), in {environment} for {project}.",
         "server": "Runs on {server} over SSH, in {environment} for {project}.",
         "sites": "Runs in the local site, in {environment} for {project}.",
@@ -337,6 +338,7 @@
         "writes": "Writes"
       },
       "empty": "Nothing was echoed.",
+      "printed": "has text",
       "stderr": "Written to stderr"
     },
     "dumps": {
@@ -624,6 +626,7 @@
     },
     "runView": {
       "tabTitle": "Run {time}",
+      "tabTitleNamed": "{name} · {time}",
       "unknownTitle": "unknown",
       "banner": "A stored run from {time}, read-only.",
       "missing": "This run isn’t in the history any more: it was deleted, or its scratchpad’s history was cleared.",

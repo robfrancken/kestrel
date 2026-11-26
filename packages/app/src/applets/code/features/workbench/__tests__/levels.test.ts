@@ -170,6 +170,18 @@ describe('the level control', () => {
     expect(reason?.classList.contains('sr-only')).toBe(false);
   });
 
+  // Hunt 7, call 2: without Laravel's database layer nothing is committed, so Run's name doesn't say so.
+  it('names Run "Run and commit" only where a database layer commits: plain PHP is just "Run"', async () => {
+    app = await mountCode();
+    await openScratchpad(app, 'users');
+    await until(() => shownLevel() === 'write');
+    const runLabel = (): string => byTestId('code.toolbar.run')?.getAttribute('aria-label') ?? '';
+    expect(runLabel()).toBe('Run and commit');
+    await chooseTarget('code.target.none');
+    await until(() => runLabel() === 'Run');
+    expect(shownLevel()).toBe('write');
+  });
+
   it("offers every level on a server environment even when the Project folder isn't the Laravel app", async () => {
     app = await mountCode();
     const other = otherWindow(app);

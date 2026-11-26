@@ -11,6 +11,7 @@ import ValueTree from '../components/ValueTree.vue';
 import { tableFromNode } from '../composables/rows';
 import { TREE_PAGE } from '../composables/values';
 import { useRunsStore } from '../stores/runs';
+import { useScratchpadsStore } from '../stores/scratchpads';
 import { useWorkbenchTabsStore } from '../stores/tabs';
 import {
   byTestId,
@@ -229,6 +230,27 @@ describe('the value tree', () => {
 });
 
 describe('the output tabs', () => {
+  // Hunt 7, call 7: the Output tab is marked when the run printed something, as Dumps shows its count.
+  it('marks the Output tab when the run printed something, and not when it printed nothing', async () => {
+    app = await mountCode();
+    await openScratchpad(app, 'users');
+    const tabId = useWorkbenchTabsStore().activeId ?? '';
+    const runCode = async (code: string): Promise<void> => {
+      const tab = useWorkbenchTabsStore().active;
+      if (tab) useScratchpadsStore().editCode(tab.ref, code);
+      const before = useRunsStore().current(tabId)?.runId;
+      await click('code.toolbar.run');
+      await until(() => useRunsStore().current(tabId)?.runId !== before);
+      await until(() => useRunsStore().current(tabId)?.finished != null);
+      await settle();
+    };
+    await runCode("echo 'Loaded 1 user';");
+    expect(byTestId('code.output.tab.output.printed')).not.toBeNull();
+    expect(byTestId('code.output.tab.output')?.textContent).toContain('has text');
+    await runCode('return 1;');
+    expect(byTestId('code.output.tab.output.printed')).toBeNull();
+  });
+
   it('shows the result tree, the dumps, the output and the queries with their counts', async () => {
     app = await mountCode();
     await openScratchpad(app, 'users');

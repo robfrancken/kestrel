@@ -4,7 +4,7 @@ A run sends the whole scratchpad to PHP where its [target](./targets.md) says, a
 
 ## Run and cancel
 
-Click **Run**, or press <kbd>⌘↩</kbd> on macOS or <kbd>Ctrl+Enter</kbd> on Windows and Linux, wherever the focus is in the scratchpad. **Changes to data** beside it sets the [run level](./query-lens.md#run-levels), and Run's tooltip names it: **Run read-only**, **Dry run** or **Run and commit**. The output appears on the right of the editor; drag the divider between them to resize them.
+Click **Run**, or press <kbd>⌘↩</kbd> on macOS or <kbd>Ctrl+Enter</kbd> on Windows and Linux, wherever the focus is in the scratchpad. **Changes to data** beside it sets the [run level](./query-lens.md#run-levels), and Run's tooltip names it: **Run read-only**, **Dry run** or **Run and commit**; where nothing is committed, such as plain PHP or a folder that isn't a Laravel app, it says just **Run**. The output appears on the right of the editor; drag the divider between them to resize them.
 
 <DocsScreenshot name="code-run" alt="A run of the users scratchpad on the Local environment at Write: the code on the left, with 3 queries marked on line 1, the returned User #42 model on the Result tab with its attributes and its three posts, and the status line saying Finished in 301 ms · 3 queries · 2.94 ms · changes to data were kept" caption="A run, on the Result tab" />
 
@@ -28,7 +28,7 @@ The result card starts with how the last run went: a tile in green, red or amber
 
 Point at it to see the PHP version the run used; the header's language chip shows it too. Where it ran is the **Runs in** pill under the scratchpad's name.
 
-When a run finishes, the output tab with something to show comes to the front: **Result** for a value, an exception or a failure, else **Dumps**, **Output** or **Queries**, in that order. The tabs show how many dumps and queries the run made, when it made any, and a run that wrote adds a [Writes](./query-lens.md#dry-run-and-the-writes-tab) tab.
+When a run finishes, the output tab with something to show comes to the front: **Result** for a value, an exception or a failure, else **Dumps**, **Output** or **Queries**, in that order. The tabs show how many dumps and queries the run made, when it made any, a dot on **Output** when it printed something, and a run that wrote adds a [Writes](./query-lens.md#dry-run-and-the-writes-tab) tab.
 
 ## Result
 
@@ -105,9 +105,9 @@ The levels cover the database only. Mail, jobs, HTTP calls, files and the cache 
 
 **History**, on the right of the output tabs, opens the History panel beside the output. It lists the scratchpad's stored runs, newest first: when each one started and how it ended, then where it ran, its [run level](./query-lens.md#run-levels), how long it took and how many queries it made. **values not kept** marks a run stored without its values (see [What a stored run keeps](#what-a-stored-run-keeps)). **Show older runs** loads more.
 
-Runs are stored on your computer, for each scratchpad, so they're still there after you quit. The panel reads them again when it opens and after each run.
+Runs are stored on your computer, for each scratchpad, so they're still there after you quit. The panel reads them again when it opens and after each run. A scratchpad's tab that comes back when {brand} reopens shows its last run again, when its values were kept.
 
-**Past runs**, under **History** in the scratchpads list, shows the runs this computer keeps of the scratchpads you see: runs today with the last week as a line, errors and rolled-back runs, then **All**, **Errors** or **Changed data**, a card per day. Each run shows its scratchpad, where it ran, its queries or that it failed, what became of the data (**Nothing changed**, **Read only**, **Rolled back**, **Changed**, **Error**) and the time; click one to open it read-only. In a Project, **Project timeline** at the top opens the Project's [timeline](../guide/projects.md#the-project-timeline) with only {applet.code}'s entries: its runs in protected environments, and its Dry runs and Applies.
+**Past runs**, under **History** in the scratchpads list, shows the runs this computer keeps of the scratchpads you see: runs today with the last week as a line, errors and rolled-back runs, then **All**, **Errors** or **Changed data**, a card per day. Each run shows its scratchpad, where it ran, its queries or that it failed, what became of the data (**Nothing changed**, **Read only**, **Rolled back**, **Changed**, **Error**) and the time; click one to open it read-only, in a tab named after its scratchpad and its time, such as "users · 09:41:00". In a Project, **Project timeline** at the top opens the Project's [timeline](../guide/projects.md#the-project-timeline) with only {applet.code}'s entries: its runs in protected environments, and its Dry runs and Applies.
 
 <DocsScreenshot name="code-history-panel" alt="The History panel beside the output of the users scratchpad: Clear history… at the top, then five runs, newest first, each with its date and time, its outcome, Local, Write, its duration and its query count, and the newest run's menu open with View, Compare…, Replace the scratchpad’s code with this run’s, Copy as Markdown, Save as Markdown… and Delete…" caption="The History panel, with a run's menu" light-only />
 
