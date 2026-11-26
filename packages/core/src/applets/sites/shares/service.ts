@@ -17,6 +17,7 @@ import type { z } from 'zod';
 
 import type { AppStore, SiteRecord } from '#core/store/types';
 import { sameProcess, type ProcessIdentity } from '#core/jobs/identity';
+import type { ApprovalPrompt } from '#core/runtime/protection';
 import { approvalContext } from '../records';
 import type { TunnelTokens } from './tokens';
 import { TUNNELS, tunnelEnv, type TunnelKind } from './tools';
@@ -72,7 +73,12 @@ export interface SharesDeps {
   tokens: Pick<TunnelTokens, 'has' | 'read'> & Partial<Pick<TunnelTokens, 'set'>>;
   launch: TunnelLauncher;
   gate: Pick<EgressGate, 'allow' | 'noteUse'>;
-  approve(request: ApprovalRequest, origin: OriginPort, signal?: AbortSignal): Promise<unknown>;
+  approve(
+    request: ApprovalRequest,
+    origin: OriginPort,
+    signal?: AbortSignal,
+    prompt?: ApprovalPrompt,
+  ): Promise<unknown>;
   identity(pid: number): Promise<ProcessIdentity | null>;
   /** Kills a tool's process group. */
   kill(pid: number): void;
@@ -392,6 +398,8 @@ export function sharesService(deps: SharesDeps): SharesService {
         },
         origin,
         signal,
+        // It asks about sharing, not deploying (hunt 7 S4).
+        { action: `Share ${record.name}` },
       );
       // What runs is what was approved: the site's port now, and no second share.
       const target = deps.servedPort(record.id);

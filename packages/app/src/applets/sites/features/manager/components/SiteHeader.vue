@@ -26,6 +26,7 @@ import {
 import { connectionFromEnvHandoff } from '../composables/handoffs';
 import { shareActive } from '../composables/shares';
 import { isActive, primaryAction, stateTone } from '../composables/view';
+import { useHealthStore } from '../stores/health';
 import { useParityStore } from '../stores/parity';
 import { useSharesStore } from '../stores/shares';
 import { useImageRunStore } from '../stores/image-run';
@@ -44,6 +45,7 @@ import SiteNotice from './SiteNotice.vue';
 const props = defineProps<{ site: Site; project: Project | null }>();
 const { t } = useI18n();
 const ctx = useShell();
+const health = useHealthStore();
 const store = useSitesStore();
 const shares = useSharesStore();
 const parity = useParityStore();
@@ -77,8 +79,14 @@ const canRunBranch = computed(
 );
 const runAgain = (): void => useImageRunStore().runAgain(props.site);
 const tinker = computed(() => available(tinkerOf(props.site), (id) => ctx.commands.exists(id)));
+/** The site's `.env` is there, as its ladder (SiteNotice reads it on every tab) says: the hand-off reads it (hunt 7 S6). */
+const hasEnv = computed(
+  () =>
+    health.siteId === props.site.id &&
+    health.checks.some((check) => check.id === 'env' && check.state === 'ok'),
+);
 const fromEnv = computed(() =>
-  props.site.missing
+  props.site.missing || !hasEnv.value
     ? null
     : available(connectionFromEnvHandoff(props.site), (id) => ctx.commands.exists(id)),
 );

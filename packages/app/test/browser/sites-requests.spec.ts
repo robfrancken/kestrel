@@ -89,6 +89,29 @@ test('records the app side only after the press, then shows queries, the excepti
   await expect(page.getByTestId('sites.requests.mode')).toHaveText('Recording requests');
 });
 
+// Hunt 7 S3: at the size the app opens in, the detail was squeezed beside the list into 215 px, its header values
+// wrapping every few letters and its last tabs out of sight.
+test('gives a request’s detail the width of the tab at the default window size', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await openRequests(page);
+  await row(page, '/orders').click();
+  const detail = page.getByTestId('sites.requests.detail');
+  await expect(detail).toBeVisible();
+  const list = await page.getByTestId('sites.requests.list').boundingBox();
+  const box = await detail.boundingBox();
+  expect(box!.width).toBeGreaterThanOrEqual(560);
+  expect(box!.width).toBeGreaterThanOrEqual(list!.width - 16);
+  for (const tab of ['request', 'response', 'jobs']) {
+    const shown = await page.getByTestId(`sites.requests.detail.tab.${tab}`).boundingBox();
+    expect(shown!.x + shown!.width).toBeLessThanOrEqual(box!.x + box!.width);
+  }
+  // Wide enough, the list and the detail sit side by side again.
+  await page.setViewportSize({ width: 1700, height: 900 });
+  await expect
+    .poll(async () => (await detail.boundingBox())!.x)
+    .toBeGreaterThan((await page.getByTestId('sites.requests.list').boundingBox())!.x + 300);
+});
+
 test('works from the keyboard alone', async ({ page }) => {
   await openRequests(page);
   await row(page, '/orders').focus();

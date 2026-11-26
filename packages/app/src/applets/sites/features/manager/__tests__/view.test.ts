@@ -19,6 +19,7 @@ import {
   uptime,
   validName,
   validPort,
+  withPhp,
 } from '../composables/view';
 import { useSitesStore } from '../stores/sites';
 
@@ -160,6 +161,24 @@ describe('a process line', () => {
     expect(commandLine(['/Users/dev/My PHP/php', '-S', '127.0.0.1:{port}'], 8200)).toBe(
       '"/Users/dev/My PHP/php" -S 127.0.0.1:8200',
     );
+  });
+
+  // Hunt 7 S2: Add a site's preview ran Automatic's PHP whichever PHP was picked.
+  it('runs the PHP picked in place of the one the core filled in, and leaves any other program', () => {
+    const phps = ['/opt/homebrew/bin/php', '/opt/local/bin/php83'];
+    const web = ['/opt/homebrew/bin/php', '-S', '127.0.0.1:{port}', '-t', '.'];
+    expect(withPhp(web, '/data/runtimes/php/8.4.23/php', phps)).toEqual([
+      '/data/runtimes/php/8.4.23/php',
+      '-S',
+      '127.0.0.1:{port}',
+      '-t',
+      '.',
+    ]);
+    expect(withPhp(['php', 'artisan', 'queue:listen'], '/opt/local/bin/php83', phps)[0]).toBe(
+      '/opt/local/bin/php83',
+    );
+    expect(withPhp(web, '', phps)).toEqual(web);
+    expect(withPhp(['npm', 'run', 'dev'], '/opt/local/bin/php83', phps)).toEqual(['npm', 'run', 'dev']);
   });
 
   it('counts uptime in seconds, minutes, hours and days', () => {

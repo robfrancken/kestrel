@@ -206,8 +206,8 @@ describe('sites.services.list', () => {
     expect(docker.calls[3]?.args).toEqual([...base, 'config', '--format', 'json', '--no-env-resolution']);
   });
 
-  it('answers a runtime that isn’t ready with no services, and asks again next time', async () => {
-    const { docker, services } = setup({ answers: { info: { code: 1, stderr: 'Cannot connect' } } });
+  it('answers a runtime that isn’t ready with no services, and asks again only once that answer is due', async () => {
+    const { docker, services, tick } = setup({ answers: { info: { code: 1, stderr: 'Cannot connect' } } });
     expect(await services.list('site-1')).toEqual({
       runtime: { tool: 'docker', state: 'daemonDown', version: '2.29.7' },
       source: { kind: 'project', file: 'docker-compose.yml', sail: true },
@@ -216,13 +216,59 @@ describe('sites.services.list', () => {
       native: [],
       exposedUis: [],
     });
+    // Hunt 7 S1: the Overview lists every 5 s; the engine isn't asked again until the answer is due.
+    for (let i = 0; i < 5; i++) {
+      tick(5000);
+      await services.list('site-1');
+    }
+    expect(docker.commands()).toEqual(['compose version --short', 'info --format {{.ServerVersion}}']);
+    tick(5000);
     await services.list('site-1');
-    expect(docker.commands()).toEqual([
-      'compose version --short',
-      'info --format {{.ServerVersion}}',
-      'compose version --short',
-      'info --format {{.ServerVersion}}',
-    ]);
+    expect(docker.commands().filter((command) => command.startsWith('info'))).toHaveLength(2);
+  });
+
+  // Hunt 7 S1: no `docker info` every 5 s while nothing changes.
+  it('asks again less often while the answer stays the same, and at once when it changes, or a user acts', async () => {
+    let engine = false;
+    const { docker, services, tick } = setup({
+      answers: { info: () => (engine ? { stdout: '27.3.1\n' } : { code: 1, stderr: 'Cannot connect' }) },
+    });
+    const probes = () => docker.commands().filter((command) => command.startsWith('info')).length;
+    await services.list('site-1');
+    // The same answer stands 30 s, then 60 s, then 2 min at most.
+    for (const due of [30_000, 60_000, 120_000, 120_000]) {
+      const before = probes();
+      tick(due - 1000);
+      await services.list('site-1');
+      expect(probes()).toBe(before);
+      tick(1000);
+      await services.list('site-1');
+      expect(probes()).toBe(before + 1);
+    }
+    // Starting is the user acting: it asks at once, and the engine now answers.
+    engine = true;
+    await services.start('site-1', ['mysql'], false, origin, signal);
+    expect((await services.list('site-1')).runtime.state).toBe('ready');
+    const ready = probes();
+    tick(29_000);
+    await services.list('site-1');
+    expect(probes()).toBe(ready);
+  });
+
+  it('asks again after a Compose command fails, since the engine may have stopped', async () => {
+    let engine = true;
+    const down = { code: 1, stderr: 'Cannot connect to the Docker daemon' };
+    const { docker, services } = setup({
+      answers: {
+        info: () => (engine ? { stdout: '27.3.1\n' } : down),
+        'compose ps': () => (engine ? { stdout: psLines([]) } : down),
+      },
+    });
+    await services.list('site-1');
+    engine = false;
+    await expect(services.list('site-1')).rejects.toMatchObject({ code: 'IO_ERROR' });
+    expect((await services.list('site-1')).runtime.state).toBe('daemonDown');
+    expect(docker.commands().filter((command) => command.startsWith('info'))).toHaveLength(2);
   });
 
   it('keeps a ready runtime for 30 s', async () => {
@@ -236,17 +282,24 @@ describe('sites.services.list', () => {
     expect(docker.commands().filter((command) => command.startsWith('info'))).toHaveLength(2);
   });
 
-  it('lists no services for a folder without a compose file', async () => {
-    const { docker, services } = setup({ compose: false });
-    expect(await services.list('site-1')).toEqual({
-      runtime: { tool: 'docker', state: 'ready', version: '2.29.7' },
-      source: { kind: 'none', file: null, sail: false },
-      services: [],
-      loopbackOnly: 'notNeeded',
-      native: [],
-      exposedUis: [],
+  // Hunt 7 S1: a plain PHP site's Overview spawned `docker compose version` and `docker info` every 5 s.
+  it('lists no services for a folder without a compose file, and never runs docker for it', async () => {
+    const { docker, services, tick } = setup({ compose: false });
+    for (let i = 0; i < 3; i++) {
+      expect(await services.list('site-1')).toEqual({
+        runtime: { tool: null, state: 'notInstalled', version: null },
+        source: { kind: 'none', file: null, sail: false },
+        services: [],
+        loopbackOnly: 'notNeeded',
+        native: [],
+        exposedUis: [],
+      });
+      tick(60_000);
+    }
+    await expect(services.start('site-1', undefined, false, origin, signal)).rejects.toMatchObject({
+      data: { reason: 'noComposeFile' },
     });
-    expect(docker.commands()).toEqual(['compose version --short', 'info --format {{.ServerVersion}}']);
+    expect(docker.calls).toEqual([]);
   });
 });
 

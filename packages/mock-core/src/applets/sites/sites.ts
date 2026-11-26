@@ -139,8 +139,11 @@ export function createSite(mock: MockState, params: CreateParams): Site {
   const rootPath = params.rootPath.replace(/[\\/]+$/, '');
   if (!folderExists(rootPath))
     throw sitesError('IO_ERROR', `There is no folder at ${rootPath}`, 'folderMissing');
-  if ([...store.records.values()].some((r) => r.branch === null && r.rootPath === rootPath))
-    throw suiteError('INVALID_INPUT', `A site already serves ${rootPath}`);
+  const taken = [...store.records.values()].find((r) => r.branch === null && r.rootPath === rootPath);
+  if (taken)
+    throw suiteError('INVALID_INPUT', `${taken.name} serves ${rootPath} already`, {
+      hint: `Open ${taken.name} in the sidebar: a folder has one site.`,
+    });
   const projectId = params.projectId ?? null;
   const environmentKey = projectId === null ? null : environmentFor(mock, projectId, params.environmentKey);
   const phpSetting = params.phpSetting ?? '';

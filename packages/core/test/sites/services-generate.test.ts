@@ -413,7 +413,16 @@ describe('sites.services.add', () => {
       code: 'IO_ERROR',
       data: { reason: 'containerRuntimeDown' },
     });
-    for (const { approve, file } of [own, down]) {
+    // Hunt 7 S1: listing a site without a compose file never asks Docker, so adding asks it, and says plainly.
+    const none = setup({ answers: { 'compose version --short': { code: 127 } } });
+    expect((await none.services.list('site-1')).source.kind).toBe('none');
+    expect(none.docker.calls).toEqual([]);
+    await expect(none.services.add('site-1', ['mysql'], origin, signal)).rejects.toMatchObject({
+      code: 'TOOL_NOT_FOUND',
+      message: 'No Docker or Podman with Compose was found',
+      data: { reason: 'containerRuntimeNotFound' },
+    });
+    for (const { approve, file } of [own, down, none]) {
       expect(approve).not.toHaveBeenCalled();
       expect(existsSync(file)).toBe(false);
     }

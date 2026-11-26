@@ -54,6 +54,27 @@ describe('phpRuntimeCandidates', () => {
     ]);
   });
 
+  // Hunt 7 S9: Homebrew's bin link and the current keg are one program, so the pickers listed one PHP twice.
+  it('lists a program once when two paths lead to it, under the first path found', () => {
+    const cellar = '/opt/homebrew/Cellar/php/8.5.11_1/bin/php';
+    const files = [
+      '/opt/homebrew/bin/php',
+      '/opt/homebrew/opt/php@8.5/bin/php',
+      '/opt/homebrew/opt/php@8.3/bin/php',
+      cellar,
+    ];
+    const links: Record<string, string> = {
+      '/opt/homebrew/bin/php': cellar,
+      '/opt/homebrew/opt/php@8.5/bin/php': cellar,
+    };
+    const found = search('darwin', files, '/opt/homebrew/bin:/bin');
+    found.fs = { ...found.fs, realPath: (file) => links[file] ?? file };
+    expect(phpRuntimeCandidates(found)).toEqual([
+      { binary: '/opt/homebrew/bin/php', source: 'homebrew' },
+      { binary: '/opt/homebrew/opt/php@8.3/bin/php', source: 'homebrew' },
+    ]);
+  });
+
   it('lists only files that exist', () => {
     expect(phpRuntimeCandidates(search('darwin', [], '/usr/bin:/bin'))).toEqual([]);
     expect(phpRuntimeCandidates(search('linux', [], ''))).toEqual([]);

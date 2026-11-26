@@ -126,6 +126,21 @@ contract('sites', ({ test }) => {
     await expect(core.sites.get({ siteId: site.id })).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
+  // Hunt 7 S8: a second site for a folder was refused with INVALID_INPUT's generic "Check the values you entered".
+  test('refuses a second site for a folder, naming the site that has it and what to do', async ({
+    core,
+    target,
+  }) => {
+    const rootPath = await plainFolder(core, target);
+    await core.sites.create({ rootPath, name: 'Plain' });
+    await expect(core.sites.create({ rootPath, name: 'Again' })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringMatching(/^Plain serves .+ already$/) as string,
+      hint: 'Open Plain in the sidebar: a folder has one site.',
+    });
+    expect((await core.sites.list({})).map((site) => site.name)).toEqual(['Plain']);
+  });
+
   test('links a Project site to its local environment', async ({ core }) => {
     const project = await core.projects.create({ rootPath: await chosenFolder(core, folder()) });
     const site = await core.sites.create({ rootPath: project.rootPath, projectId: project.id });

@@ -64,17 +64,26 @@ describe('Start all', () => {
 });
 
 describe('Add services', () => {
-  it('applies with a ready runtime to a site with no compose file of its own', () => {
+  it('applies to a site with no compose file, and to {brand}’s own with a ready runtime', () => {
     expect(canAddServices(services({ source: { kind: 'none', file: null, sail: false } }))).toBe(true);
     expect(
       canAddServices(services({ source: { kind: 'generated', file: 'compose.yaml', sail: false } })),
     ).toBe(true);
     expect(canAddServices(services())).toBe(false);
+    // Hunt 7 S1: a site without a compose file never asks the runtime, so adding is offered and checks it then.
     expect(
       canAddServices(
         services({
           source: { kind: 'none', file: null, sail: false },
           runtime: { tool: null, state: 'notInstalled', version: null },
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      canAddServices(
+        services({
+          source: { kind: 'generated', file: 'compose.yaml', sail: false },
+          runtime: { tool: 'docker', state: 'daemonDown', version: '2.29.7' },
         }),
       ),
     ).toBe(false);

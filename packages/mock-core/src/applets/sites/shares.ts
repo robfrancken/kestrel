@@ -127,7 +127,7 @@ export async function startShare(
       },
       origin,
       signal,
-      { atLeast: 'confirm' },
+      { atLeast: 'confirm', action: `Share ${site.name}` },
     );
   endShare(mock, record.id);
   store.shares.set(record.id, share);
