@@ -64,7 +64,10 @@ for the current connection. Without args, `query.openSaved` and `query.openHisto
   aliases edit their column; `EditableInfo.keyColumns` (result names) become table names the same way. The header
   bar shows the edit bar (add row, delete, pending badge, review & commit, discard) or a lock with the reason
   (`NotEditableHint`, "editable when complete" while streaming, "read-only connection" once `safety.level` is
-  `readOnly`). Review and commit are `shared/edits`' (`edits.preview` → `edits.commit` with the preview's token,
+  `readOnly`, "transaction open" while the tab's own transaction is). `edits.commit` runs on the connection's
+  `browse` session, so a save during the tab's transaction would land outside it, or wait on its lock on SQLite
+  (hunt 8 D1): editing is off until the transaction ends, and edits staged before it opened are kept, but not
+  saved, until then. Review and commit are `shared/edits`' (`edits.preview` → `edits.commit` with the preview's token,
   `executionConfirm` first when the name must be typed). After a commit the returned rows are laid over the result
   (`editing/patched-source.ts`: updated rows replaced, deleted rows hidden, inserted rows appended), since the core's
   stored result never changes; sort and filter are locked while edits are pending or committed rows are shown. The

@@ -27,6 +27,7 @@ import { useShellInternal } from '#app/shell/use-shell';
 import { formatCount } from '../composables/display';
 import { useEngineName } from '../composables/engine-name';
 import type { ResultEntry } from '../composables/run-events';
+import { inTransaction } from '../composables/session';
 import type { QueryTab } from '../composables/tab-controller';
 import EditBar from '../editing/EditBar.vue';
 import NotEditableHint from '../editing/NotEditableHint.vue';
@@ -43,7 +44,9 @@ const shell = useShellInternal();
 const view = props.tab.flow.viewOf(props.entry);
 const settings = props.tab.deps.settings;
 const resultId = props.entry.info.resultId;
-const editing = useResultEditing(props.tab.deps.ctx, props.tab.id, view);
+const editing = useResultEditing(props.tab.deps.ctx, props.tab.id, view, () =>
+  inTransaction(props.tab.session.value),
+);
 // The engine's name, for a hint that names it (WP 5.5: asyncMutations).
 const engineName = useEngineName(
   props.tab.deps.ctx,
