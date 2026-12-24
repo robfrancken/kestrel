@@ -93,6 +93,61 @@ describe('session and transactions', () => {
     expect(byTestId('query.closeTransaction')).toBeNull();
   });
 
+  // Hunt 8 F1: the transaction lives only in its session, which quitting ends (the tab's text comes back on the next
+  // start, the transaction doesn't), so quitting asks how to end it, as closing the tab does.
+  const quitAsk = async (a: TestApp, tab: QueryTab) => {
+    const state = a.shell.workspace.tabs.find((t) => t.id === tab.id);
+    if (!state) throw new Error(`No tab ${tab.id}`);
+    return (await a.shell.registry.tabTypes.get('query')?.closing?.(state, 'quit')) ?? null;
+  };
+
+  it.each(['commit', 'rollback'] as const)(
+    'asks before quitting mid-transaction and ends the transaction with %s before the app quits',
+    async (choice) => {
+      app = await mountQuery();
+      const tab = await newTab(app);
+      await runAll(app, tab, 'BEGIN;');
+      await until(() => tab.session.value?.transaction === 'active');
+      const close = vi.spyOn(tab.sessionHandle, 'close');
+      const ask = await quitAsk(app, tab);
+      expect(ask).not.toBeNull();
+      const quitting = ask!();
+      const dialog = await waitFor('query.closeTransaction');
+      expect(dialog.textContent).toContain('Quit with an open transaction?');
+      expect(byTestId(`query.closeTransaction.${choice}`)?.textContent).toContain('quit');
+      (await waitFor(`query.closeTransaction.${choice}`)).click();
+      expect(await quitting).toBe(true);
+      expect(close).toHaveBeenCalledWith(choice);
+      expect((await sessionState(app, tab)).transaction).toBe('idle');
+      // The tab itself stays, for the next start.
+      expect(app.shell.tabs.find((t) => t.id === tab.id)).not.toBeNull();
+    },
+  );
+
+  it('keeps the app and the transaction when quitting is cancelled', async () => {
+    app = await mountQuery();
+    const tab = await newTab(app);
+    await runAll(app, tab, 'BEGIN;');
+    await until(() => tab.session.value?.transaction === 'active');
+    const close = vi.spyOn(tab.sessionHandle, 'close');
+    const quitting = (await quitAsk(app, tab))!();
+    (await waitFor('query.closeTransaction.cancel')).click();
+    expect(await quitting).toBe(false);
+    expect(close).not.toHaveBeenCalled();
+    expect((await sessionState(app, tab)).transaction).toBe('active');
+  });
+
+  it('asks nothing on quit without a transaction, or with query.confirmCloseWithTransaction off', async () => {
+    app = await mountQuery();
+    const tab = await newTab(app);
+    await runAll(app, tab, 'SELECT 1 AS a;');
+    expect(await quitAsk(app, tab)).toBeNull();
+    await runAll(app, tab, 'BEGIN;');
+    await until(() => tab.session.value?.transaction === 'active');
+    await app.shell.settings.set('query.confirmCloseWithTransaction', false);
+    expect(await quitAsk(app, tab)).toBeNull();
+  });
+
   it('closes its session and results when the tab closes', async () => {
     app = await mountQuery();
     const tab = await newTab(app);

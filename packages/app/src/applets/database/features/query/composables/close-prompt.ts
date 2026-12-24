@@ -48,8 +48,13 @@ export interface ChoicePrompt<C extends string> {
   answer(choice: C): void;
 }
 
-export type ClosePromptRequest = ChoicePromptRequest<CloseChoice>;
-export type ClosePrompt = ChoicePrompt<CloseChoice>;
+/** Closing a tab mid-transaction: the tab's title, and whether the app is quitting, which ends the transaction too. */
+export interface CloseQuestion {
+  tabTitle: string;
+  quitting: boolean;
+}
+export type ClosePromptRequest = QueuedRequest<CloseQuestion, CloseChoice>;
+export type ClosePrompt = QueuedPrompt<CloseQuestion, CloseChoice>;
 
 export function createChoicePrompt<C extends string>(onAsk?: () => void): ChoicePrompt<C> {
   const queue = createQueuedPrompt<{ tabTitle: string }, C>(onAsk);
@@ -60,4 +65,5 @@ export function createChoicePrompt<C extends string>(onAsk?: () => void): Choice
   };
 }
 
-export const createClosePrompt = (onAsk?: () => void): ClosePrompt => createChoicePrompt<CloseChoice>(onAsk);
+export const createClosePrompt = (onAsk?: () => void): ClosePrompt =>
+  createQueuedPrompt<CloseQuestion, CloseChoice>(onAsk);

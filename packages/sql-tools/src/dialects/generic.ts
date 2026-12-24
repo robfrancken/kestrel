@@ -56,6 +56,8 @@ export const rules: DialectRules = {
   selectInto: 'createsTable',
   extraQueryStarts: new Set(),
   replaceTableDrops: false,
+  // SQLite's and MySQL's REPLACE: an engine without one refuses the statement, so reading it this way costs nothing.
+  replaceDeletes: true,
   extraWrites: new Set(),
   extraDdl: new Map(),
   unknownStarts: new Set(),

@@ -378,3 +378,9 @@ SELECT u&"\0064blink_exec"('host=evil','DELETE FROM t')
 SELECT U&"!0070g_read_file" UESCAPE '!' ('/etc/passwd')
 -- @case: Unicode-escaped string
 SELECT U&'\0041' AS a
+-- @case: a trigger that runs a function
+CREATE TRIGGER tr AFTER INSERT ON t FOR EACH ROW EXECUTE FUNCTION f()
+-- @case: a trigger with WHEN that runs a function
+CREATE TRIGGER tr AFTER UPDATE ON t FOR EACH ROW WHEN (OLD.a IS DISTINCT FROM NEW.a) EXECUTE FUNCTION f()
+-- @case: a WHERE of 2 > 1 OR a column
+UPDATE t SET a = 1 WHERE id = 4 OR 2 > 1

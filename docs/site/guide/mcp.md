@@ -89,7 +89,7 @@ Writes are off for every connection until you turn on **Let agents change data**
 With **Let agents change data** on, `run_write` runs one statement at a time:
 
 - Only `INSERT`, `UPDATE`, `DELETE`, `MERGE` or `REPLACE`, or a `WITH` around one. Never DDL (`CREATE`, `ALTER`, `DROP`), `COPY`, `LOAD`, `INTO OUTFILE`, a transaction statement or a grant.
-- Never a destructive one, such as `DELETE` or `UPDATE` without a `WHERE`, even when the connection's safe mode is off.
+- Never a destructive one, such as `DELETE` or `UPDATE` without a `WHERE`, or a `REPLACE` on SQLite, MySQL or MariaDB (it deletes the rows it conflicts with), even when the connection's safe mode is off.
 - Never one {brand} would ask you to confirm: an agent can't confirm, so such a statement is refused.
 - Turning **Let agents change data** off stops a write that's running.
 

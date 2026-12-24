@@ -801,7 +801,8 @@
   "a trigger body": {
     "classify": [
       {
-        "kind": "ddl"
+        "kind": "ddl",
+        "reasons": ["missingWhere", "deleteAll"]
       }
     ]
   },
@@ -1387,6 +1388,28 @@
         "kind": "ddl",
         "reasons": ["drop"],
         "returnsRows": true
+      }
+    ]
+  },
+  "a trigger that runs as its owner": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["missingWhere"]
+      }
+    ]
+  },
+  "a trigger body that selects": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "altering a trigger body": {
+    "classify": [
+      {
+        "kind": "ddl"
       }
     ]
   }

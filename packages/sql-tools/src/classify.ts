@@ -279,6 +279,8 @@ const MAX_NESTING = 32;
 
 /** How many `analyzeList` calls are under way: classifying is synchronous, so one counter serves every call. */
 let nesting = 0;
+/** How many statements `analyzeList` has refused as nested too deep, so a trigger can tell its body was one. */
+let tooDeep = 0;
 
 /** Index of the `)` or `]` that closes the `(` or `[` at `open`, or -1. */
 function closing(list: Tok[], open: number): number {
@@ -426,9 +428,109 @@ function readOnlySettingOff(list: Tok[], rules: DialectRules): boolean {
   );
 }
 
+/** Words a condition of literals alone may hold beside its literals, operators and parentheses: `NULL IS NULL`. */
+const CONSTANT_WORDS = new Set(['TRUE', 'FALSE', 'NULL', 'NOT', 'IS', 'AND', 'OR', 'BETWEEN', 'IN', 'LIKE']);
+/** The comparisons `truth` works out between two numbers, as the lexer spells them: `==` and `<=>` are two tokens. */
+const COMPARISONS = new Map<string, (a: number, b: number) => boolean>([
+  ['=', (a, b) => a === b],
+  ['==', (a, b) => a === b],
+  ['<=>', (a, b) => a === b],
+  ['IS', (a, b) => a === b],
+  ['<>', (a, b) => a !== b],
+  ['!=', (a, b) => a !== b],
+  ['IS NOT', (a, b) => a !== b],
+  ['<', (a, b) => a < b],
+  ['<=', (a, b) => a <= b],
+  ['>', (a, b) => a > b],
+  ['>=', (a, b) => a >= b],
+]);
+/** The comparisons that hold between a value and itself, wherever it isn't null: `id = id`, `id IS id`. */
+const REFLEXIVE = new Set(['=', '==', '<=>', 'IS', '<=', '>=']);
+
+/** A token a condition of literals alone may hold: a literal, an operator, a bracket, a comma or a constant word. */
+const constant = (tok: Tok): boolean =>
+  tok.type === 'number' ||
+  tok.type === 'string' ||
+  tok.type === 'operator' ||
+  tok.word === '(' ||
+  tok.word === ')' ||
+  tok.word === ',' ||
+  (isWord(tok) && CONSTANT_WORDS.has(tok.word));
+
+/** The value at `i`, a number after any signs (`-1`) or one other token: its number (NaN for none) and its end. */
+function operand(list: Tok[], i: number): { tok: Tok; value: number; end: number } | null {
+  let sign = 1;
+  let j = i;
+  for (; at(list, j) === '-' || at(list, j) === '+'; j++) if (at(list, j) === '-') sign = -sign;
+  const tok = list[j];
+  if (tok === undefined || (j > i && tok.type !== 'number')) return null;
+  return { tok, value: tok.type === 'number' ? sign * Number(tok.word) : NaN, end: j + 1 };
+}
+
+/** The comparison at `i`, by its COMPARISONS name, and where it ends; null for none. */
+function comparison(list: Tok[], i: number): { name: string; end: number } | null {
+  if (at(list, i) === 'IS')
+    return at(list, i + 1) === 'NOT' ? { name: 'IS NOT', end: i + 2 } : { name: 'IS', end: i + 1 };
+  if (list[i]?.type !== 'operator') return null;
+  const two = list[i + 1]?.type === 'operator' ? at(list, i) + at(list, i + 1) : '';
+  if (COMPARISONS.has(two)) return { name: two, end: i + 2 };
+  return COMPARISONS.has(at(list, i)) ? { name: at(list, i), end: i + 1 } : null;
+}
+
+/** A literal's truth, or that of a comparison between two numbers; null for anything else. */
+function compared(list: Tok[]): boolean | null {
+  const left = operand(list, 0);
+  if (left === null) return null;
+  if (left.end === list.length) {
+    if (left.tok.type === 'number') return Number.isNaN(left.value) ? null : left.value !== 0;
+    return left.tok.word === 'TRUE' ? true : left.tok.word === 'FALSE' ? false : null;
+  }
+  const op = comparison(list, left.end);
+  const right = op === null ? null : operand(list, op.end);
+  const compare = op === null ? undefined : COMPARISONS.get(op.name);
+  if (right === null || right.end !== list.length || compare === undefined) return null;
+  if (Number.isNaN(left.value) || Number.isNaN(right.value)) return null;
+  return compare(left.value, right.value);
+}
+
 /**
- * True when a WHERE condition is trivially true: `TRUE`, `1`, `1 = 1`, `id = id`, `NOT FALSE`, or an OR with one. A
- * condition in more than MAX_NESTING parentheses counts as one, so a hostile one can't take quadratic time.
+ * What a condition of literals alone is, through its NOTs and parentheses: true, false, or null when the classifier
+ * can't tell, as past MAX_NESTING of them.
+ */
+function truth(condition: Tok[]): boolean | null {
+  let list = condition;
+  let negated = false;
+  for (let layers = 0; ; layers++) {
+    if (layers > MAX_NESTING) return null;
+    if (at(list, 0) === 'NOT') {
+      negated = !negated;
+      list = list.slice(1);
+    } else if (list[0]?.word === '(' && closing(list, 0) === list.length - 1) list = list.slice(1, -1);
+    else break;
+  }
+  const value = compared(list);
+  return value === null ? null : value !== negated;
+}
+
+/** `id = id`, `id IS id` and the like: one token compared with itself. */
+function reflexive(list: Tok[]): boolean {
+  const op = comparison(list, 1);
+  const [first, last] = [list[0], list.at(-1)];
+  return (
+    op !== null &&
+    op.end === list.length - 1 &&
+    REFLEXIVE.has(op.name) &&
+    first?.type === last?.type &&
+    first?.word === last?.word
+  );
+}
+
+/**
+ * True when a WHERE condition is trivially true (hunt 8 F7): one of literals alone that isn't plainly false (`TRUE`,
+ * `-1`, `2 > 1`, `1 IS 1`, `'a' = 'a'`, `NOT 0`, `NULL IS NULL`), one token compared with itself (`id = id`, `id IS
+ * id`), or an OR with one. A condition of literals alone matches every row or none, so only one the classifier can tell
+ * is false (`0`, `1 = 0`, `NOT TRUE`) isn't. A condition in more than MAX_NESTING parentheses counts as one, so a
+ * hostile one can't take quadratic time.
  */
 function triviallyTrue(condition: Tok[], layers = 0): boolean {
   if (layers > MAX_NESTING) return true;
@@ -441,15 +543,11 @@ function triviallyTrue(condition: Tok[], layers = 0): boolean {
     return parts;
   };
   const atom = (list: Tok[]): boolean => {
-    const [first, second, third] = list;
-    if (first?.word === '(' && closing(list, 0) === list.length - 1)
+    if (list[0]?.word === '(' && closing(list, 0) === list.length - 1)
       return triviallyTrue(rebase(list.slice(1, -1)), layers + 1);
-    if (list.length === 1)
-      return TRUE_VALUES.has(valueOf(first)) || (first?.type === 'number' && Number(first.word) !== 0);
-    if (list.length === 2) return first?.word === 'NOT' && (second?.word === 'FALSE' || second?.word === '0');
-    return (
-      list.length === 3 && second?.word === '=' && first?.type === third?.type && first?.word === third?.word
-    );
+    if (list.length === 1 && TRUE_VALUES.has(valueOf(list[0]))) return true;
+    if (list.length > 0 && list.every(constant)) return truth(list) !== false;
+    return reflexive(list);
   };
   return split(condition, 'OR').some((branch) => split(branch, 'AND').every(atom));
 }
@@ -676,7 +774,11 @@ function pragma(list: Tok[]): Analysis {
   const value = operator === '=' || operator === '(' ? list[index + 2] : undefined;
   if (PRAGMA_QUERIES.has(name)) return result('read', [], true);
   if (PRAGMA_WRITES.has(name)) return result('write');
-  if (PRAGMA_PERSISTENT.has(name)) return value ? result('write') : result('read', [], true);
+  if (PRAGMA_PERSISTENT.has(name)) {
+    if (!value) return result('read', [], true);
+    // writable_schema lets UPDATE sqlite_master rewrite the schema, which can corrupt the file (hunt 8 D3).
+    return result('write', name === 'WRITABLE_SCHEMA' && !isOff(valueOf(value)) ? ['dataLoss'] : []);
+  }
   if (!PRAGMA_SETTINGS.has(name)) return unknown();
   if (!value) return result('read', [], true);
   return result('session', name === 'QUERY_ONLY' && isOff(valueOf(value)) ? ['disablesReadOnly'] : []);
@@ -703,6 +805,31 @@ const replacesTable = (list: Tok[]): boolean => {
   return at(list, i) === 'TABLE';
 };
 
+/**
+ * Where the body of a `CREATE TRIGGER` (or T-SQL's `ALTER TRIGGER`) starts, after the table it is on: after `BEGIN`
+ * (SQLite, a MySQL block), after T-SQL's `AS` (not `WITH EXECUTE AS`), or MySQL's one statement after `FOR EACH ROW
+ * [FOLLOWS | PRECEDES name]`. -1 for any other statement. Postgres's `EXECUTE FUNCTION f()` is read as a body too, and
+ * calls a function whose statements are elsewhere.
+ */
+function triggerBody(list: Tok[]): number {
+  if (at(list, 0) !== 'CREATE' && at(list, 0) !== 'ALTER') return -1;
+  const trigger = top(list, 'TRIGGER');
+  const on = trigger === -1 ? -1 : top(list, 'ON', trigger);
+  if (on === -1) return -1;
+  for (let i = at(list, on + 2) === '.' ? on + 4 : on + 2; i < list.length; i++) {
+    const word = list[i]!.depth === 0 && isWord(list[i]) ? at(list, i) : '';
+    const before = at(list, i - 1);
+    if (word === 'BEGIN' || (word === 'AS' && before !== 'EXECUTE' && before !== 'EXEC')) return i + 1;
+    if ((word === 'ROW' || word === 'STATEMENT') && before === 'EACH') {
+      // SQLite's `WHEN …` and a block's BEGIN come before the body: the loop goes on to them.
+      const next = at(list, i + 1) === 'FOLLOWS' || at(list, i + 1) === 'PRECEDES' ? i + 3 : i + 1;
+      if (at(list, next) !== 'WHEN' && at(list, next) !== 'BEGIN') return next;
+      i = next - 1;
+    }
+  }
+  return -1;
+}
+
 /** Values every server reads the same way, separated by commas. */
 const plainPath = (values: Tok[]): boolean =>
   values.length % 2 === 1 && values.every((tok, i) => (i % 2 === 0 ? plainPathValue(tok) : tok.word === ','));
@@ -719,16 +846,28 @@ function searchPath(list: Tok[]): Tok[] | null {
 /**
  * One statement; `alone` when it is all its text holds (T-SQL's bare `BEGIN` then starts a transaction). With what it
  * holds that runs too: CockroachDB's statement sources (a plain EXPLAIN runs none: `explain` looks inside the statement
- * it explains), and a name spelled with Unicode escapes.
+ * it explains), a name spelled with Unicode escapes, and a trigger's body, which runs whenever the trigger fires: the
+ * trigger takes the body's reasons, never its kind (hunt 8 D2).
  */
 function analyzeList(list: Tok[], rules: DialectRules, alone = false): Analysis {
-  if (nesting > MAX_NESTING) return unknown();
+  if (nesting > MAX_NESTING) {
+    tooDeep++;
+    return unknown();
+  }
   nesting++;
   try {
     const analysis = analyzeOne(list, rules, alone);
     const parts = [analysis];
     if (rules.statementSources && at(list, 0) !== 'EXPLAIN') parts.push(...statementSources(list, rules));
     if (rules.unicodeEscapes && unicodeEscaped(list)) parts.push(unknown());
+    const body = triggerBody(list);
+    if (body !== -1) {
+      const refused = tooDeep;
+      const fired = analyzeStatements(rebase(list.slice(body)), rules).reasons;
+      const reasons = fired.filter((reason) => reason !== 'unknownStatement');
+      // A body nested too deep to read fails closed, as any statement nested that deep does.
+      parts.push(tooDeep > refused ? unknown() : result(analysis.kind, reasons));
+    }
     return parts.length === 1 ? analysis : combine(parts, analysis.rows);
   } finally {
     nesting--;
@@ -808,10 +947,12 @@ function analyzeOne(list: Tok[], rules: DialectRules, alone: boolean): Analysis 
     const ddl = result('ddl', reasons);
     return word === 'ALTER' && rules.alterMutations ? withMutations(list, ddl, rules) : ddl;
   }
-  if (word === 'UPDATE') return result('write', whereReasons(list, false, rules), returning);
+  const replacing: SafetyReason[] = replacesRows(list, rules) ? ['dataLoss'] : [];
+  if (word === 'UPDATE')
+    return result('write', [...whereReasons(list, false, rules), ...replacing], returning);
   if (word === 'DELETE') return result('write', whereReasons(list, true, rules), returning);
   if (word === 'INSERT' || word === 'MERGE' || word === 'REPLACE' || rules.extraWrites.has(word))
-    return result('write', [], returning);
+    return result('write', replacing, returning);
   if (word === 'COPY' && rules.copy) {
     const to = top(list, 'TO');
     // COPY (<statement>) TO runs the statement: Postgres and CockroachDB take a data-modifying one with RETURNING.
@@ -834,6 +975,13 @@ function analyzeOne(list: Tok[], rules: DialectRules, alone: boolean): Analysis 
     return result('unknown', ['unknownStatement', 'dataLoss']);
   return unknown();
 }
+
+/**
+ * `REPLACE …`, `INSERT OR REPLACE …` or `UPDATE OR REPLACE …` where it deletes the rows a new one conflicts with, and
+ * what cascades from them (`replaceDeletes`, hunt 8 F6).
+ */
+const replacesRows = (list: Tok[], rules: DialectRules): boolean =>
+  rules.replaceDeletes && (at(list, 0) === 'REPLACE' || (at(list, 1) === 'OR' && at(list, 2) === 'REPLACE'));
 
 /** Whether an ALTER has an action of `alterDrops` at its top level (`MODIFY TTL`, `REPLACE PARTITION`). */
 const removesRows = (list: Tok[], rules: DialectRules): boolean =>

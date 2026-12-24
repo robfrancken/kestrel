@@ -85,6 +85,9 @@ const ROW_SOURCES: readonly ObjectKind[] = ['table', 'view', 'materializedView',
 
 const targetRef = (c: MenuContext): ObjectRef | null => c.target?.ref ?? null;
 const exportable = (c: MenuContext): boolean => ROW_SOURCES.includes(targetRef(c)?.kind ?? 'database');
+/** An import can't write on a read-only connection: the menu says so up front (hunt 8 D6). */
+const importBlocked = (c: MenuContext): string | null =>
+  c['safety.level'] === 'readOnly' ? 'transfer.menu.readOnly' : null;
 const severalRefs = (c: MenuContext): ObjectRef[] =>
   (c.target?.refs?.length ?? 0) > 1 ? (c.target?.refs ?? []) : [];
 const severalExportable = (c: MenuContext): boolean => {
@@ -205,6 +208,7 @@ export default defineFeature({
       command: 'transfer.importCsv',
       args: (c) => ({ ref: targetRef(c) }),
       when: (c) => targetRef(c)?.kind === 'table',
+      disabledReason: importBlocked,
       group: '5-transfer',
       order: 2,
     },

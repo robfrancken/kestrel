@@ -49,7 +49,8 @@
   "REPLACE INTO t VALUES (1)": {
     "classify": [
       {
-        "kind": "write"
+        "kind": "write",
+        "reasons": ["dataLoss"]
       }
     ]
   },
@@ -594,6 +595,61 @@
       {
         "kind": "write",
         "returnsRows": true
+      }
+    ]
+  },
+  "REPLACE with options and SET": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["dataLoss"]
+      }
+    ]
+  },
+  "REPLACE without INTO, from a query": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["dataLoss"]
+      }
+    ]
+  },
+  "a WHERE of 1 <=> 1": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "a trigger whose one statement deletes every row": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "a trigger with a definer and an order": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "a trigger that sets a column of the new row": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "a trigger whose one statement replaces rows": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["dataLoss"]
       }
     ]
   }

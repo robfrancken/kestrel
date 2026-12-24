@@ -82,4 +82,33 @@ describe('classifying hostile nesting in linear time (security review of #438)',
     expect(classify(where(32), 'postgres').reasons).toEqual([]);
     expect(classify(where(33), 'postgres').reasons).toEqual(['missingWhere', 'deleteAll']);
   });
+
+  // Hunt 8 D2: a trigger's body is read for its reasons, a nested one too. No engine takes a trigger inside a trigger's
+  // body, but a body nested too deep to read fails closed all the same.
+  it('finds a destructive trigger body 30 triggers down, and calls one 40 down unknown', () => {
+    const triggers = (n: number) =>
+      `${'CREATE TRIGGER t AFTER INSERT ON x BEGIN '.repeat(n)}DELETE FROM y${'; END'.repeat(n)}`;
+    expect(classify(triggers(30), 'sqlite')).toMatchObject({
+      kind: 'ddl',
+      reasons: ['missingWhere', 'deleteAll'],
+    });
+    expect(classify(triggers(40), 'sqlite')).toMatchObject({
+      kind: 'unknown',
+      reasons: ['unknownStatement'],
+    });
+  });
+
+  // Hunt 8 F7: a condition of literals alone is read through its NOTs and parentheses; past 32 of them it can't be
+  // told false, so it counts as trivially true, in time proportional to its length.
+  it('reads a condition of literals behind thousands of NOTs in linear time, as trivially true', () => {
+    const where = (n: number) => `DELETE FROM t WHERE ${'NOT ('.repeat(n)}0${')'.repeat(n)}`;
+    expect(classify(where(2), 'postgres').reasons).toEqual([]);
+    expect(classify(where(1), 'postgres').reasons).toEqual(['missingWhere', 'deleteAll']);
+    expect(classify(where(16_000), 'postgres').reasons).toEqual(['missingWhere', 'deleteAll']);
+    cpuMs(where(1_000), 'postgres'); // warm up
+    const small = cpuMs(where(4_000), 'postgres');
+    const large = cpuMs(where(16_000), 'postgres');
+    expect(large).toBeLessThan(Math.max(small, 5) * 12);
+    expect(large).toBeLessThan(2000);
+  });
 });

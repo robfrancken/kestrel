@@ -80,6 +80,16 @@ describe('objectContext', () => {
     for (const kind of ['view', 'schema', 'function'] as const)
       expect(shown(m, context({ target: { ref: ref(kind) } })), kind).toBe(false);
   });
+
+  // Hunt 8 D6: on a read-only connection the import can't write, so the menu says so up front.
+  it('disables Import CSV… on a read-only connection, saying why', () => {
+    const m = entry('objectContext', 'transfer.importCsv');
+    const table = { target: { ref: ref('table') } };
+    expect(m.disabledReason?.(context({ ...table, 'safety.level': 'readOnly' }))).toBe(
+      'transfer.menu.readOnly',
+    );
+    expect(m.disabledReason?.(context(table))).toBeNull();
+  });
 });
 
 // Back up… and Restore… where people look for them: the explorer's database node, and the schema node on Postgres,

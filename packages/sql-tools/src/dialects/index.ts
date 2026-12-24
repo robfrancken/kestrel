@@ -195,6 +195,11 @@ export interface DialectRules {
   readonly extraQueryStarts: ReadonlySet<string>;
   /** `CREATE OR REPLACE TABLE` replaces the table's rows, so it counts as a drop. */
   readonly replaceTableDrops: boolean;
+  /**
+   * `REPLACE …`, `INSERT OR REPLACE …` and `UPDATE OR REPLACE …` delete the row a new one conflicts with, and what
+   * cascades from it, before writing (SQLite, MySQL): `dataLoss`.
+   */
+  readonly replaceDeletes: boolean;
   /** First words, beyond INSERT, MERGE and REPLACE, of statements that write rows (CockroachDB's UPSERT). */
   readonly extraWrites: ReadonlySet<string>;
   /**
