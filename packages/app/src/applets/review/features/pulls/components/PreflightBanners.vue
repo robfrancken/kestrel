@@ -96,8 +96,9 @@ function actionOf(warning: PreflightWarning): { label: string; testid: string; u
       >
     </template>
     <template v-if="rulesShown">
-      {{ ' ' }}<span>{{ t('review.preflight.rulesHint') }}</span>
-      <CommonButton
+      {{ ' ' }}<span>{{ t('review.preflight.rulesHint') }}</span
+      >{{ ' '
+      }}<CommonButton
         variant="link"
         size="xs"
         class="text-text-2 h-auto p-0 text-xs underline"

@@ -62,6 +62,16 @@ describe('preflight', () => {
     expect(open).toHaveBeenCalledWith('https://github.com/acme/shop/settings/rules');
   });
 
+  // Polish pass (2026-12-24): the footer ran "…admin of this repository.Recommended branch rules…" together.
+  it("puts a space before the footer's branch rules link", async () => {
+    app = await mountReview();
+    await startSession(128);
+    await waitFor('review.preflight.rules');
+    expect(text('review.session.footer')).toContain(
+      'You’re an admin of this repository. Recommended branch rules…',
+    );
+  });
+
   it('says when you opened the pull request yourself', async () => {
     app = await mountReview();
     await openPull(134);
