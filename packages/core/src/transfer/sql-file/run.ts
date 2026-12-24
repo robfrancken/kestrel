@@ -7,10 +7,17 @@ import { classify, opensFiles } from '@suite/sql-tools';
 import { opensFilesError } from '#core/runtime/safety/rules';
 import type { CoreServices, InternalSessionKey, OriginPort } from '#core/services';
 import { closeSessionOnAbort, ensureOpen, jobSession, plural, throwIfCancelled } from '../common';
-import { fileStatements, moreStatementsNotShown, summarizeSqlFile, type SqlFileSummary } from './summary';
+import {
+  checkFileText,
+  fileStatements,
+  moreStatementsNotShown,
+  summarizeSqlFile,
+  type SqlFileSummary,
+} from './summary';
 
 // transfer.runSqlFile (WP 2.5 item 4): the confirmation covers the first 1,000 statements and its token is bound to the
-// file's path, size and modification time; then every statement runs in order on the job session.
+// file's path, size and modification time; then every statement runs in order on the job session. A file that isn't
+// valid UTF-8 runs nothing: the summary reads the first statements, and the job reads the rest before the first runs.
 
 /** Errors listed in the job summary. */
 export const LISTED_ERRORS = 20;
@@ -55,13 +62,17 @@ export async function startRunSqlFile(
   });
   if ('status' in gate) return gate;
   // The job keeps numbers only: the summary's statements can be large.
-  const { size } = summary;
+  const { size, complete } = summary;
   const summarized = summary.statements.length;
 
   const info = services.jobs.start(
     'runSqlFile',
     { connectionId, title: `Run ${path.basename(filePath)}`, origin },
     async (job) => {
+      if (!complete) {
+        job.progress({ processed: 0, total: size, unit: 'bytes', message: 'Checking the file is UTF-8' });
+        await checkFileText(filePath, job.signal);
+      }
       // At readOnly the gate saw the first statements only, so every later one must read too.
       const session = await jobSession(services, connectionId, job, params.database);
       const release = closeSessionOnAbort(services, connectionId, job);
