@@ -144,12 +144,14 @@ watch(
         class="border-line grid grid-cols-[5.5rem_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-0.5 rounded-md border px-3 py-1.5 text-xs"
         :data-testid="`deploy.smoke.check.${row.id}`"
       >
+        <!-- The pill keeps its own width in its column, not the column's. -->
         <StatusPill
           v-if="row.result"
+          class="justify-self-start"
           :tone="smokeTone(row.result.status)"
           :label="t(`deploy.smoke.status.${row.result.status}`)"
         />
-        <StatusPill v-else tone="neutral" :label="t('deploy.smoke.notRun')" />
+        <StatusPill v-else class="justify-self-start" tone="neutral" :label="t('deploy.smoke.notRun')" />
         <span class="grid min-w-0 gap-0.5">
           <span class="text-text font-medium break-words">{{ row.name }}</span>
           <span class="text-text-3">{{
