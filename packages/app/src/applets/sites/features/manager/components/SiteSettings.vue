@@ -222,7 +222,8 @@ async function remove(): Promise<void> {
         {{ t('sites.siteSettings.processes') }}
       </legend>
       <div v-for="process in site.processes" :key="process.key" class="grid gap-1">
-        <div class="flex items-center gap-3">
+        <!-- Every row as tall as one with a port field, so the rows keep one rhythm (UI polish 2026-12-24). -->
+        <div class="flex min-h-8 items-center gap-3">
           <CommonSwitch
             :id="`sites-settings-enabled-${process.key}`"
             :model-value="process.enabled"
@@ -231,7 +232,7 @@ async function remove(): Promise<void> {
               (enabled: boolean) => store.update(site.id, { processes: { [process.key]: { enabled } } })
             "
           />
-          <CommonLabel :for="`sites-settings-enabled-${process.key}`" class="w-48 font-normal">{{
+          <CommonLabel :for="`sites-settings-enabled-${process.key}`" class="w-56 font-normal">{{
             t('sites.siteSettings.enabled', { key: process.key })
           }}</CommonLabel>
           <template v-if="process.preferredPort !== null">

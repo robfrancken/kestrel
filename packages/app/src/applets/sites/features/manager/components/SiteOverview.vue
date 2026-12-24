@@ -66,7 +66,8 @@ const LINK =
       >
         {{ t('sites.overview.processes') }}
       </h2>
-      <ul role="list" class="m-0 flex list-none flex-wrap gap-3 p-0">
+      <!-- Cards of one width, in columns (board OutSite v2): a wrapping row stretched a last card across the panel. -->
+      <ul role="list" class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-3 p-0">
         <ProcessRow v-for="process in site.processes" :key="process.key" :site="site" :process="process" />
       </ul>
     </section>
