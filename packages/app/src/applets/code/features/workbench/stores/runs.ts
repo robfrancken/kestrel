@@ -138,6 +138,7 @@ export function storedRun(stored: CodeRunRecord, scratchpad = ''): RunRecord {
       durationMs: stored.durationMs,
       php: stored.php === null ? null : { version: stored.php },
       outcome: stored.outcome,
+      exitCode: stored.exitCode ?? null,
     },
     finishedAt: startedAt + stored.durationMs,
     target:

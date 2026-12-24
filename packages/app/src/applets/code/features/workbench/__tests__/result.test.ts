@@ -1,4 +1,4 @@
-import type { CodeValueNode } from '@suite/contracts';
+import type { CodeRunRecord, CodeValueNode } from '@suite/contracts';
 import { mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { markRaw } from 'vue';
@@ -10,7 +10,7 @@ import StatusLine from '../components/StatusLine.vue';
 import ValueTree from '../components/ValueTree.vue';
 import { tableFromNode } from '../composables/rows';
 import { TREE_PAGE } from '../composables/values';
-import { useRunsStore } from '../stores/runs';
+import { storedRun, useRunsStore } from '../stores/runs';
 import { useScratchpadsStore } from '../stores/scratchpads';
 import { useWorkbenchTabsStore } from '../stores/tabs';
 import {
@@ -306,6 +306,64 @@ describe('the output tabs', () => {
 });
 
 describe('the status line', () => {
+  // Hunt 7, call 3: a run that ended with a non-zero exit status says so beside Finished, and in History.
+  it('shows a non-zero exit status beside Finished and in History, and none for a normal end', async () => {
+    app = await mountCode();
+    await openScratchpad(app, 'users');
+    const tabId = useWorkbenchTabsStore().activeId ?? '';
+    const runCode = async (code: string): Promise<string> => {
+      const tab = useWorkbenchTabsStore().active;
+      if (tab) useScratchpadsStore().editCode(tab.ref, code);
+      const before = useRunsStore().current(tabId)?.runId;
+      await click('code.toolbar.run');
+      await until(() => useRunsStore().current(tabId)?.runId !== before);
+      await until(() => useRunsStore().current(tabId)?.finished != null);
+      await settle();
+      return useRunsStore().current(tabId)?.runId ?? '';
+    };
+    const exited = await runCode("echo 'bye';\nexit(3);");
+    expect(byTestId('code.status.outcome')?.textContent).toBe('Finished');
+    expect(byTestId('code.status.exitCode')?.textContent?.trim()).toBe('exit status 3');
+    await click('code.output.history');
+    expect((await waitFor(`code.history.run.${exited}.exitCode`)).textContent?.trim()).toBe('exit status 3');
+    await click('code.history.close');
+    const normal = await runCode('return 1;');
+    expect(byTestId('code.status.exitCode')).toBeNull();
+    await click('code.output.history');
+    await waitFor(`code.history.run.${normal}`);
+    expect(byTestId(`code.history.run.${normal}.exitCode`)).toBeNull();
+  });
+
+  it('shows a stored run’s exit status, as a restored tab shows its last run', () => {
+    const stored: CodeRunRecord = {
+      runId: 'r1',
+      startedAt: new Date().toISOString(),
+      durationMs: 12,
+      outcome: 'ok',
+      level: 'write',
+      php: '8.4.23',
+      projectId: null,
+      environment: null,
+      target: 'local',
+      queries: { count: 0, totalMs: 0, truncated: false },
+      writes: null,
+      applyOf: null,
+      valuesKept: true,
+      codeSha256: 'a'.repeat(64),
+      exitCode: 3,
+      code: 'exit(3);',
+      events: [{ type: 'status', code: 'complete' }],
+      snapshotTruncated: false,
+    };
+    const wrapper = mount(StatusLine, {
+      props: { record: storedRun(stored), starting: false },
+      global: { plugins: [i18n], provide: {} },
+      attachTo: document.body,
+    });
+    expect(wrapper.find('[data-testid="code.status.exitCode"]').text()).toBe('exit status 3');
+    wrapper.unmount();
+  });
+
   it('keeps the ticking elapsed time out of the live region', () => {
     const record = {
       runId: 'r1',
