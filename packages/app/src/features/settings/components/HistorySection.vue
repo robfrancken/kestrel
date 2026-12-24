@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { ICONS } from '#app/shared/icons';
-import { CommonButton } from '@suite/ui-kit';
+import { CommonButton, CommonCard } from '@suite/ui-kit';
 import { useI18n } from 'vue-i18n';
 
 import { useCore, useShell } from '#app/shell/use-shell';
 import SettingRow from './controls/SettingRow.vue';
 
-// History (WP 2.7 item 3): retention and size limits, and "Clear all history" after a confirmation.
+// History (WP 2.7 item 3): retention and size limits, and "Clear all history" after a confirmation. A card, as every
+// other group of settings is (board SetNebula).
 const shell = useShell();
 const core = useCore();
 const { t } = useI18n();
@@ -34,16 +35,16 @@ async function clearAll(): Promise<void> {
 </script>
 
 <template>
-  <div class="flex flex-col" data-testid="settings.history">
+  <CommonCard class="gap-0 px-4 py-1" data-testid="settings.history">
     <SettingRow setting-key="history.retentionDays" />
     <SettingRow setting-key="history.maxEntries" />
     <CommonButton
       variant="destructive"
-      class="mt-3 self-start"
+      class="my-3 self-start"
       data-testid="settings.history.clear"
       @click="clearAll().catch(() => undefined)"
     >
       <component :is="ICONS.clear" />{{ t('settings.history.clear') }}
     </CommonButton>
-  </div>
+  </CommonCard>
 </template>
