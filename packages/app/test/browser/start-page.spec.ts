@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 import { leaveHome, type MockApp, openApp, runFromPalette, test } from './_harness';
 
@@ -68,10 +68,14 @@ test("a group heading's count lines up with its cards, and its hover controls co
   const card = page.getByTestId(`connections.tree.row.${STAGING_SHOP}`);
   const countBox = await count.boundingBox();
   const cardBox = await card.boundingBox();
-  const padding = await card.evaluate((el) => parseFloat(getComputedStyle(el).paddingRight));
+  const paddingEnd = (locator: Locator) =>
+    locator.evaluate((el) => parseFloat(getComputedStyle(el).paddingRight));
   const cardEnd = (cardBox?.x ?? 0) + (cardBox?.width ?? 0);
   const countEnd = (countBox?.x ?? 0) + (countBox?.width ?? 0);
-  expect(Math.abs(countEnd - (cardEnd - padding))).toBeLessThan(1);
+  // Both boxes hold their padding: compare where their content ends.
+  expect(Math.abs(countEnd - (await paddingEnd(count)) - (cardEnd - (await paddingEnd(card))))).toBeLessThan(
+    1,
+  );
 
   await heading.hover();
   await expect(count).toBeHidden();
