@@ -9,6 +9,7 @@ import { tableColumns, tableFromNode } from '../composables/rows';
 import {
   childrenOf,
   hiddenCount,
+  keyColumnCh,
   summarize,
   TREE_PAGE as PAGE,
   type ValueChild,
@@ -23,6 +24,8 @@ const props = defineProps<{
   /** The key or property name; null for the root. */
   label: string | null;
   note?: ValueChild['note'];
+  /** The key column's width in `ch`, the same for every child of one parent. */
+  keyCh?: number;
   /** Dot-joined keys from the root, for test ids. */
   path: string;
   depth: number;
@@ -36,6 +39,8 @@ const children = computed(() => childrenOf(props.node));
 const hasChildren = computed(() => (children.value?.length ?? 0) > 0 || hiddenCount(props.node) > 0);
 const shown = computed(() => children.value?.slice(0, limit.value) ?? []);
 const more = computed(() => Math.max(0, (children.value?.length ?? 0) - limit.value));
+// From every child, not the page shown, so the column keeps its width as Show more adds rows.
+const childKeyCh = computed(() => keyColumnCh(children.value ?? []));
 const hidden = computed(() => hiddenCount(props.node));
 const summary = computed(() => summarize(props.node, t));
 /** Whether View as table is offered; the rows are built only once it is chosen. */
@@ -88,7 +93,14 @@ function toggleTable(): void {
         />
       </button>
       <span v-else class="w-5 shrink-0" aria-hidden="true" />
-      <span v-if="label !== null" class="text-text-3 w-20 shrink-0 truncate" :title="label">{{ label }}</span>
+      <span
+        v-if="label !== null"
+        class="text-text-3 shrink-0 truncate"
+        :style="{ width: `${keyCh ?? label.length + 1}ch` }"
+        :title="label"
+        :data-testid="`code.value.${path}.key`"
+        >{{ label }}</span
+      >
       <span
         v-if="node.type === 'redacted'"
         class="bg-surface-2 text-text-3 shrink-0 rounded-full px-1.5 text-xs"
@@ -136,6 +148,7 @@ function toggleTable(): void {
           :node="child.node"
           :label="child.key"
           :note="child.note"
+          :key-ch="childKeyCh"
           :path="`${path}.${child.key}`"
           :depth="depth + 1"
         />

@@ -24,15 +24,23 @@ export function runLens(record: RunRecord, slowMs: number): Lens {
   return record.output && analyse(record.events, { slowMs });
 }
 
+function partText({ key, params }: ReturnType<typeof summaryParts>[number], t: Translate): string {
+  if ('ms' in params) return t(key, { ...params, ms: formatMs(Number(params['ms'])) });
+  // '1000+' reads in the plural.
+  return t(key, params, typeof params['n'] === 'number' ? params['n'] : 2);
+}
+
 /** `4 queries · 2 duplicates (N+1 on posts) · 2 ms`, from the lens's summary parts. */
 export function summaryText(lens: Lens, t: Translate): string {
   return summaryParts(lens)
-    .map(({ key, params }) => {
-      if ('ms' in params) return t(key, { ...params, ms: formatMs(Number(params['ms'])) });
-      // '1000+' reads in the plural.
-      return t(key, params, typeof params['n'] === 'number' ? params['n'] : 2);
-    })
+    .map((part) => partText(part, t))
     .join(` ${t('code.status.separator')} `);
+}
+
+/** `4 queries`: the summary's first part alone, for the status line (board "ComRun"); the rest is the Queries tab's. */
+export function countText(lens: Lens, t: Translate): string {
+  const [count] = summaryParts(lens);
+  return count ? partText(count, t) : '';
 }
 
 /** One line of SQL, cut for a tooltip. */

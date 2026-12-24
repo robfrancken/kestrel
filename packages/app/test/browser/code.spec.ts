@@ -148,16 +148,23 @@ test('at 640 px the header keeps its actions on one line, beside the title', asy
   await page.screenshot({ path: testInfo.outputPath('code-640.png') });
 });
 
-// UI bug hunt, finding 1: the resizable panels clip each pane's outer card ring, which left only its corner arcs.
-test('the editor and output panes draw no ring their panels would clip', async ({ page }) => {
+// UI bug hunt, finding 1: the resizable panels clip each pane's outer card ring, which left only its corner arcs. The
+// polish pass (2026-12-24): the card's edge is a border inside it instead, so the pane still reads as a card.
+test('the editor and output panes draw their edge as a border, not a ring their panels would clip', async ({
+  page,
+}) => {
   await openCode(page);
   await openScratchpad(page, USERS);
   for (const pane of ['code.scratchpad.editor', 'code.output.panel']) {
-    const shadow = await page.getByTestId(pane).evaluate((el) => getComputedStyle(el).boxShadow);
+    const { shadow, border } = await page.getByTestId(pane).evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { shadow: style.boxShadow, border: style.borderTopWidth };
+    });
     // Tailwind writes shadow-none as transparent layers.
     expect(shadow.match(/rgba?\([^)]*\)/g)?.filter((colour) => !/,\s*0\)$/.test(colour)) ?? [], pane).toEqual(
       [],
     );
+    expect(border, pane).toBe('1px');
   }
 });
 
@@ -275,9 +282,7 @@ test('the lens sums up the N+1 run, folds its group and marks line 1', async ({ 
   const marker = page.getByTestId('code.editor.lens.1');
   await expect(marker).toHaveText('▲4');
   await expect(marker).toHaveAttribute('data-warn', 'true');
-  await expect(page.getByTestId('code.status.lens')).toHaveText(
-    '4 queries · 2 duplicates (N+1 on posts) · 2 ms',
-  );
+  await expect(page.getByTestId('code.status.lens')).toHaveText('4 queries');
   expect(await serious(page)).toEqual([]);
 });
 

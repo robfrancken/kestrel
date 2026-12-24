@@ -30,6 +30,7 @@ import { sameTarget, useTargetsStore } from '../stores/targets';
 import { PhpEditor, type LensMark } from './PhpEditor';
 import HistoryPanel from './HistoryPanel.vue';
 import OutputPanel from './OutputPanel.vue';
+import { PANE_CARD } from './pane-card';
 import RunDiffView from './RunDiffView.vue';
 import ScratchpadHeader from './ScratchpadHeader.vue';
 
@@ -203,7 +204,8 @@ function close(): void {
       >
         <CommonResizablePanel :default-size="tab.split ?? DEFAULT_SPLIT" :min-size="SPLIT_RANGE.min">
           <CommonCard
-            class="h-full min-h-0 gap-0 overflow-hidden py-2 shadow-none dark:shadow-none"
+            class="h-full min-h-0 gap-0 overflow-hidden py-2"
+            :class="PANE_CARD"
             data-testid="code.scratchpad.editor"
           >
             <PhpEditor
