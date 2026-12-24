@@ -38,7 +38,9 @@ describe('Also served by', () => {
     app = await mountSites({ project: null });
     await showSites(app);
     byTestId(`sites.sidebar.site.${SITE_IDS.blog}`)!.click();
-    await waitFor('sites.header.kind');
+    // blog is a plain PHP site, which shows no kind chip: wait for its name.
+    await until(() => textOf('sites.header.name') === 'blog');
+    await waitFor('sites.overview');
     await settle(100);
     expect(byTestId('sites.header.servedBy')).toBeNull();
   });

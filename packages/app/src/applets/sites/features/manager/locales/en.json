@@ -588,7 +588,13 @@
         "empty": "No tables at all: you set it up yourself.",
         "copy": "Real-looking data."
       },
-      "moreModes": "More: from migrations only, or empty",
+      "moreModes": "More: {modes}",
+      "moreMode": {
+        "seed": "from migrations and seeds",
+        "migrate": "from migrations only",
+        "empty": "empty",
+        "copy": "a copy of the main database"
+      },
       "opensAt": "It will open at {url} in about a minute.",
       "bestForTesting": "Best for testing"
     },
@@ -608,7 +614,6 @@
     },
     "recipe": {
       "state": {
-        "ok": "The recipe in {file}, shared with everyone who works on this project.",
         "absent": "No recipe yet. This one is suggested from the folder’s files; nothing is written until you save it.",
         "invalid": "The sites section of {file} isn’t valid at {path} ({message}). Until it is fixed in the file, the site runs its detected processes and your own.",
         "noProject": "This site isn’t part of a Project, so it has no recipe to share. Add your own processes in Settings."

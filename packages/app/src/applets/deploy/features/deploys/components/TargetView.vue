@@ -205,7 +205,8 @@ const invalidText = computed(() => {
             <LiveNowCard :releases="releases.data.value" :subject="liveSubject" />
             <ChecksCard :target="target" />
           </div>
-          <div class="grid items-start gap-4 sm:grid-cols-2">
+          <!-- The two list cards end level (board OrbEnv), whichever is longer. -->
+          <div class="grid gap-4 sm:grid-cols-2">
             <PendingCommits :target="target" />
             <ActivityTab
               :target="target"

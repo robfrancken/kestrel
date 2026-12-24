@@ -178,6 +178,9 @@ describe('the sites.runBranch hand-off', () => {
       ...document.querySelectorAll<HTMLElement>('[role="radio"][data-testid^="sites.branch.database."]'),
     ].map((radio) => radio.dataset['testid']?.slice('sites.branch.database.'.length));
     expect(modes).toEqual(['seed', 'migrate', 'empty']);
+    // The fold names only what it holds: "from migrations only" is a card above it (UI polish 2026-12-24).
+    expect(textOf('sites.branch.database.more.toggle')).toContain('More: empty');
+    expect(textOf('sites.branch.database.more.toggle')).not.toContain('migrations');
     await type('sites.branch.branch', 'origin/feature-y');
     await settle(PLAN_DELAY_MS + 50);
     await until(() => plans.length === 2);

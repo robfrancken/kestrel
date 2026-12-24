@@ -36,7 +36,7 @@ import BranchProgress from './BranchProgress.vue';
 // suggested), the database as two cards with the rest under More, where it will open, the plan the core built, and
 // Run, the one primary button, which applies that plan by its id. Opening it runs nothing. Once Run is pressed the
 // dialog follows the run; closing it leaves the run going.
-const { t } = useI18n();
+const { t, locale } = useI18n();
 /** Opened from a menu (the site's ···), it returns focus to the menu's trigger (the keyboard hunt of 2026-11-18). */
 const menuFocus = useMenuDialogFocus();
 const branch = useBranchStore();
@@ -106,8 +106,16 @@ const pullRequest = computed(() => {
 const cards = computed(() => databaseCards(modes.value));
 /** The hint's placeholders, passed in: written in the message, vue-i18n reads their angle brackets as HTML. */
 const REF_PLACEHOLDERS = { branch: '<branch>', number: '<n>' };
-// The other modes fold under More, open while one of them is picked.
+// The other modes fold under More, open while one of them is picked. The fold names only what it holds ("More: empty"
+// when no copy is offered and the fresh-from-migrations mode is a card).
 const moreOpen = shallowRef(false);
+const moreLabel = computed(() =>
+  t('sites.branch.moreModes', {
+    modes: new Intl.ListFormat(locale.value, { type: 'disjunction' }).format(
+      cards.value.more.map((mode) => t(`sites.branch.moreMode.${mode}`)),
+    ),
+  }),
+);
 watch(
   () => form.value?.database,
   (mode) => {
@@ -147,7 +155,7 @@ function showSite(): void {
     <!-- One column the dialog's width: a long branch name in Run's label truncates instead of widening it. -->
     <CommonDialogContent
       v-if="branch.open"
-      class="grid-cols-1 sm:max-w-[540px]"
+      class="grid-cols-1 sm:max-w-[540px] xl:max-w-[600px]"
       data-testid="sites.branch.dialog"
       @open-auto-focus="menuFocus.onOpen()"
       @close-auto-focus="menuFocus.onClose"
@@ -214,9 +222,11 @@ function showSite(): void {
             <p id="sites-branch-database" class="text-text-3 text-xs font-medium tracking-wide uppercase">
               {{ t('sites.branch.database') }}
             </p>
+            <!-- Side by side where two fit, as board OutBranch draws them; the fold takes the whole row. -->
             <CommonRadioCardGroup
               :model-value="form.database"
               aria-labelledby="sites-branch-database"
+              class="xl:grid-cols-2"
               data-testid="sites.branch.database"
               @update:model-value="(mode) => onDatabase(String(mode))"
             >
@@ -224,10 +234,11 @@ function showSite(): void {
               <CommonMoreFold
                 v-if="cards.more.length > 0"
                 v-model:open="moreOpen"
-                :label="t('sites.branch.moreModes')"
+                :label="moreLabel"
+                class="xl:col-span-2"
                 data-testid="sites.branch.database.more"
               >
-                <div class="grid gap-2">
+                <div class="grid gap-2 xl:grid-cols-2">
                   <BranchDatabaseCard v-for="mode in cards.more" :key="mode" :mode="mode" />
                 </div>
               </CommonMoreFold>

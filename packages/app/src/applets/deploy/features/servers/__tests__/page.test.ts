@@ -108,6 +108,11 @@ describe('the Server page as drawn (UI design pass v2, board OrbServer)', () => 
     await waitFor('deploy.server.backupsPage');
     expect(textOf('deploy.server.backupsPage.back')).toBe('Staging');
     await waitFor('deploy.server.backupsPage.stat.kept');
+    // The last backup in the short form, so it fits its tile on one line; the full date is its title (UI polish).
+    const last = byTestId('deploy.server.backupsPage.stat.last');
+    const year = String(new Date().getFullYear());
+    expect(last?.getAttribute('title')).toMatch(/\d{4}/);
+    expect(last?.querySelector('[data-slot="stat-tile-value"]')?.textContent).not.toContain(year);
     expect(byTestId('deploy.server.backups')).not.toBeNull();
     expect(byTestId('deploy.server.heartbeats')).not.toBeNull();
     expect(byTestId('deploy.server.tabs.overview')).toBeNull();
