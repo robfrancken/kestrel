@@ -60,6 +60,18 @@ const sameKey = (row: CellValue[], at: number[], key: CellValue[]): boolean =>
     return want === null ? have === null : have !== null && compareCells(have, want) === 0;
   });
 
+/** As the core refuses an update or a delete whose key matched no row (hunt 8 F2); `index` is the change's. */
+const rowGone = (index: number) =>
+  suiteError(
+    'NOT_FOUND',
+    'A row you changed is no longer in the table: it was deleted, or its key changed, since it was loaded. ' +
+      'Nothing was saved.',
+    {
+      hint: 'Reload the rows to see them as they are now. Your changes are still there to save again.',
+      data: { index },
+    },
+  );
+
 /** Applies changes to a copy of the rows, so a failure leaves the table as it was (one transaction). */
 export function applyChanges(
   structure: TableStructure,
@@ -114,6 +126,7 @@ export function applyChanges(
       case 'update': {
         const id = key.map((c) => change.key[c] ?? null);
         const hits = next.filter((r) => sameKey(r, keyAt, id));
+        if (hits.length === 0) throw rowGone(index);
         for (const row of hits)
           for (const [name, value] of Object.entries(change.set))
             row[indexOf(name)] = resolve(value, indexOf(name));
@@ -123,6 +136,7 @@ export function applyChanges(
         const id = key.map((c) => change.key[c] ?? null);
         const before = next.length;
         for (let r = next.length - 1; r >= 0; r--) if (sameKey(next[r] ?? [], keyAt, id)) next.splice(r, 1);
+        if (next.length === before) throw rowGone(index);
         return { index, rowsAffected: before - next.length, row: null };
       }
     }

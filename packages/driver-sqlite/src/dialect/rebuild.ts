@@ -7,7 +7,8 @@ const FK_CHECK = quoteIdentifier('suite_foreign_key_check');
 
 // The table rebuild of sqlite.org/lang_altertable.html#otheralter (WP 1.3 item 8), for every change ALTER TABLE
 // can't make. The statements manage their own transaction, and PRAGMA foreign_keys can't change inside one, so a
-// rebuild is never wrapped in another (`transactional: false`).
+// rebuild is never wrapped in another (`transactional: false`). When a step fails, the core's runScript rolls the
+// transaction back and still runs the statements after its COMMIT, which turn foreign keys back on (hunt 8 F3).
 
 /** A column of the new table, and the old column its data comes from (null for a new column). */
 interface RebuildColumn extends ModelColumn {
@@ -142,7 +143,7 @@ export function applyChange(model: RebuildModel, change: TableChange): void {
 /**
  * The 12 steps, for `current` with `changes` applied. `legacyAlterTable: false` (libSQL servers, which refuse that
  * pragma; WP 5.7) leaves out PRAGMA legacy_alter_table: the rename back then fails while a view, or a trigger on
- * another table, names the table, and the transaction is left for ROLLBACK.
+ * another table, names the table, and the transaction is rolled back.
  */
 export function rebuildStatements(
   current: TableStructure,
@@ -191,11 +192,10 @@ export function rebuildStatements(
 export const renameCheckWarning = (table: string): string =>
   `Renaming the copy back to ${table} checks the whole schema: if a view or a trigger on another table uses ` +
   `${table}, or any view or trigger in the database that no longer works exists, the server refuses that step. ` +
-  'Drop it first, then create it again. Until you run ROLLBACK after a failed step, the rows are in ' +
-  `new_${table}, not ${table}.`;
+  'Drop it first, then create it again.';
 
 export const rebuildWarning = (table: string): string =>
   `Rebuilds ${table}: SQLite's ALTER TABLE can't make this change, so the table is copied into a new one and ` +
   'its indexes and triggers are recreated (the 12-step procedure). It runs in its own transaction and stops ' +
-  'before COMMIT if a foreign key would break. If a step fails, run ROLLBACK and reconnect: foreign key ' +
-  'enforcement stays off on that session until then.';
+  'before COMMIT if a foreign key would break. If a step fails, the transaction is rolled back and foreign key ' +
+  'enforcement is turned back on, so the table stays as it was.';

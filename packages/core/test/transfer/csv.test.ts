@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import type { CsvImportOptions, TableDefinition } from '@suite/contracts';
@@ -103,6 +103,17 @@ describe('inferColumnType', () => {
     ['leading zeros', ['007', '12'], { postgres: 'text', mysql: 'text', sqlite: 'TEXT' }],
     ['nothing but NULLs', [null, null], { postgres: 'text', mysql: 'text', sqlite: 'TEXT' }],
     ['invalid dates', ['2026-02-31'], { postgres: 'text', mysql: 'text', sqlite: 'TEXT' }],
+    // Hunt 8 F4: SQLite's NUMERIC stores these as a REAL, which rounds them.
+    [
+      'integers beyond 64 bits',
+      ['12345678901234567890', '9007199254740993'],
+      { postgres: 'numeric', mysql: 'decimal(20,0)', sqlite: 'TEXT' },
+    ],
+    [
+      'decimals beyond 15 digits',
+      ['1.5', '0.1234567890123456'],
+      { postgres: 'numeric', mysql: 'decimal(17,16)', sqlite: 'TEXT' },
+    ],
   ];
   for (const [name, values, expected] of cases)
     for (const engine of ['postgres', 'mysql', 'sqlite'] as const)
@@ -112,6 +123,24 @@ describe('inferColumnType', () => {
 
   it('treats mariadb like mysql', () => {
     expect(inferColumnType(['1'], 'mariadb')).toBe('int');
+  });
+
+  // Hunt 8 F4: a decimal type that can't hold every digit rounds the value, or clamps it, without an error.
+  it('infers text for decimals beyond what MySQL holds: 65 digits, 30 after the point', () => {
+    expect(inferColumnType(['1'.repeat(66)], 'mysql')).toBe('text');
+    expect(inferColumnType([`0.${'1'.repeat(31)}`], 'mariadb')).toBe('text');
+    expect(inferColumnType(['1'.repeat(65)], 'mysql')).toBe('decimal(65,0)');
+  });
+
+  it("gives other engines' decimals a precision, as a bare DECIMAL rounds them, and text beyond 38 digits", () => {
+    expect(inferColumnType(['1.5', '-20.25', '3'], 'duckdb')).toBe('DECIMAL(4,2)');
+    expect(inferColumnType(['12345678901234567890'], 'sqlserver')).toBe('DECIMAL(20,0)');
+    expect(inferColumnType(['1'.repeat(39)], 'duckdb')).toBe('TEXT');
+  });
+
+  it('infers SQLite types for libSQL decimals', () => {
+    expect(inferColumnType(['1.5'], 'libsql')).toBe('NUMERIC');
+    expect(inferColumnType(['12345678901234567890'], 'libsql')).toBe('TEXT');
   });
 });
 
@@ -163,6 +192,44 @@ describe('csvPreview', () => {
     await expect(csvPreview(path.join(dir, 'missing.csv'), {}, 'postgres')).rejects.toMatchObject({
       code: 'IO_ERROR',
     });
+  });
+
+  // Hunt 8 F5: text that isn't valid in the file's encoding is never replaced with U+FFFD.
+  it('names the first line that is not valid in the encoding the user chose', async () => {
+    const { dir } = setupTransfer();
+    const file = path.join(dir, 'plain.csv');
+    writeFileSync(file, Buffer.from('id|name\n1|caf\xe9\n', 'latin1'));
+    await expect(csvPreview(file, { encoding: 'utf8' }, 'sqlite')).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: "Line 2 isn't valid UTF-8. Choose the file's encoding, Latin-1 for example, and try again.",
+    });
+  });
+
+  it('reads the file as Latin-1 when a row past the detection sample is not UTF-8', async () => {
+    const { dir } = setupTransfer();
+    const file = path.join(dir, 'late.csv');
+    const rows = ['id,name'];
+    for (let i = 1; i <= 800; i++) rows.push(`${i},${'x'.repeat(90)}`);
+    writeFileSync(
+      file,
+      Buffer.concat([Buffer.from(`${rows.join('\n')}\n`), Buffer.from('801,Zo\xeb\n802,end\n', 'latin1')]),
+    );
+    expect(statSync(file).size).toBeGreaterThan(64 * 1024);
+    const preview = await csvPreview(file, {}, 'sqlite');
+    expect(preview.encoding).toBe('latin1');
+  });
+
+  it('reads multi-byte UTF-8 cut across the read chunks unchanged', async () => {
+    const { dir } = setupTransfer();
+    const file = path.join(dir, 'wide.csv');
+    const rows = ['id,name'];
+    for (let i = 1; i <= 150; i++) rows.push(`${i},${'Zoë ✓ 😀 '.repeat(100)}`);
+    writeFileSync(file, `${rows.join('\n')}\n`);
+    expect(statSync(file).size).toBeGreaterThan(2 * 64 * 1024);
+    const preview = await csvPreview(file, {}, 'sqlite');
+    expect(preview.encoding).toBe('utf8');
+    expect(preview.sample).toHaveLength(100);
+    expect(preview.sample.every((row) => row[1] === 'Zoë ✓ 😀 '.repeat(100))).toBe(true);
   });
 });
 
@@ -485,6 +552,183 @@ describe('startImportCsv', () => {
     expect(errors[0]).toBe('line,error,id,name');
     expect(errors[1]).toMatch(/^3,.*NOT NULL.*,2,\\N$/);
     expect(errors[2]).toMatch(/^5,.*2 columns.*,4$/);
+  });
+
+  // Hunt 8 F8: without a transaction the rows before a stop stay, and the error says how many and where it stopped.
+  describe("onError 'abort' without a transaction", () => {
+    const importPeople = (t: ReturnType<typeof setupTransfer>, file: string, batchRows = 500) =>
+      startImportCsv(
+        t.core.services,
+        {
+          filePath: file,
+          target: { kind: 'existing', ref: peopleRef },
+          mapping: [
+            { source: 0, target: 'id' },
+            { source: 1, target: 'name' },
+          ],
+          options: { ...OPTIONS, nullText: '\\N', useTransaction: false, batchRows },
+        },
+        t.origin,
+      );
+
+    it('names the line of the bad row in a batch and how many rows before it stay', async () => {
+      const t = setupTransfer({ init: PEOPLE_TABLE });
+      const file = path.join(t.dir, 'in.csv');
+      writeFileSync(file, 'id,name\n1,ok\n2,fine\n3,\\N\n4,later\n');
+      const started = await importPeople(t, file);
+      if (!('jobId' in started)) throw new Error('expected a job');
+      const done = await t.finished(started.jobId);
+      expect(done).toMatchObject({ status: 'error', error: { code: 'QUERY_ERROR' } });
+      expect(done.error?.message).toMatch(
+        /^Line 4: .*NOT NULL.*\. The first 2 rows were already imported into people and stay there\.$/,
+      );
+      expect(rowsOf(t.dbFile, 'SELECT id FROM people ORDER BY id')).toEqual([{ id: 1 }, { id: 2 }]);
+    });
+
+    it('says no rows were imported when the first row stops it', async () => {
+      const t = setupTransfer({ init: PEOPLE_TABLE });
+      const file = path.join(t.dir, 'in.csv');
+      writeFileSync(file, 'id,name\n1,\\N\n2,ok\n');
+      const started = await importPeople(t, file);
+      if (!('jobId' in started)) throw new Error('expected a job');
+      const done = await t.finished(started.jobId);
+      expect(done.error?.message).toMatch(/^Line 2: .*NOT NULL.*\. No rows were imported\.$/);
+      expect(rowsOf(t.dbFile, 'SELECT id FROM people')).toEqual([]);
+    });
+
+    it('counts the rows already imported when a row has the wrong number of columns', async () => {
+      const t = setupTransfer({ init: PEOPLE_TABLE });
+      const file = path.join(t.dir, 'in.csv');
+      writeFileSync(file, 'id,name\n1,ok\n2\n3,later\n');
+      const started = await importPeople(t, file, 1);
+      if (!('jobId' in started)) throw new Error('expected a job');
+      const done = await t.finished(started.jobId);
+      expect(done.error).toMatchObject({
+        code: 'INVALID_INPUT',
+        message:
+          'Line 3: Expected 2 columns, found 1. The first row was already imported into people and stays there.',
+      });
+      expect(rowsOf(t.dbFile, 'SELECT id FROM people')).toEqual([{ id: 1 }]);
+    });
+  });
+
+  it('says how many rows stay, not which, when it skipped bad rows before stopping', async () => {
+    const t = setupTransfer({ init: PEOPLE_TABLE });
+    const file = path.join(t.dir, 'in.csv');
+    const rows = ['id,name', '1,ok', '2,\\N'];
+    for (let i = 3; i <= 20_000; i++) rows.push(`${i},row ${i}`);
+    writeFileSync(
+      file,
+      Buffer.concat([Buffer.from(`${rows.join('\n')}\n`), Buffer.from('20001,Zo\xeb\n', 'latin1')]),
+    );
+    const started = await startImportCsv(
+      t.core.services,
+      {
+        filePath: file,
+        target: { kind: 'existing', ref: peopleRef },
+        mapping: [
+          { source: 0, target: 'id' },
+          { source: 1, target: 'name' },
+        ],
+        options: { ...OPTIONS, nullText: '\\N', useTransaction: false, onError: 'skip', batchRows: 100 },
+      },
+      t.origin,
+    );
+    if (!('jobId' in started)) throw new Error('expected a job');
+    const done = await t.finished(started.jobId);
+    const stayed =
+      /^Line 20002 isn't valid UTF-8\. .* ([\d,]+) rows were already imported into people and stay there\.$/.exec(
+        done.error?.message ?? '',
+      );
+    expect(stayed).not.toBeNull();
+    expect(rowsOf(t.dbFile, 'SELECT count(*) AS n FROM people')).toEqual([
+      { n: Number(stayed?.[1]?.replaceAll(',', '')) },
+    ]);
+    expect(rowsOf(t.dbFile, 'SELECT id FROM people WHERE id <= 3')).toEqual([{ id: 1 }, { id: 3 }]);
+  });
+
+  // Hunt 8 F5: a byte that isn't UTF-8 past the detection sample stops the import at its line; nothing is replaced.
+  it('stops at the first line that is not UTF-8, however far into the file', async () => {
+    const t = setupTransfer({ init: PEOPLE_TABLE });
+    const file = path.join(t.dir, 'late.csv');
+    let text = 'id,name\n';
+    let id = 0;
+    while (Buffer.byteLength(text) < 65_000) text += `${++id},row ${id}\n`;
+    // A ✓ that the first 64 KiB read cuts after its first byte, so the failing read starts inside a character.
+    const start = `${++id},`;
+    text += `${start}${'x'.repeat(65_535 - Buffer.byteLength(text) - start.length)}✓\n`;
+    while (Buffer.byteLength(text) < 110_000) text += `${++id},Zoë ✓ ${id}\n`;
+    const bytes = Buffer.concat([Buffer.from(text), Buffer.from(`${++id},Zo\xeb late\n`, 'latin1')]);
+    expect(bytes.subarray(65_535, 65_538)).toEqual(Buffer.from('✓'));
+    writeFileSync(file, Buffer.concat([bytes, Buffer.from(`${id + 1},after\n`)]));
+    const started = await startImportCsv(
+      t.core.services,
+      {
+        filePath: file,
+        target: { kind: 'existing', ref: peopleRef },
+        mapping: [
+          { source: 0, target: 'id' },
+          { source: 1, target: 'name' },
+        ],
+        options: OPTIONS,
+      },
+      t.origin,
+    );
+    if (!('jobId' in started)) throw new Error('expected a job');
+    const done = await t.finished(started.jobId);
+    const line = text.split('\n').length;
+    expect(done.error).toMatchObject({
+      code: 'INVALID_INPUT',
+      message: `Line ${line} isn't valid UTF-8. Choose the file's encoding, Latin-1 for example, and try again.`,
+    });
+    expect(rowsOf(t.dbFile, 'SELECT count(*) AS n FROM people')).toEqual([{ n: 0 }]);
+  });
+
+  // Hunt 8 F4: an integer beyond 64 bits in a SQLite NUMERIC column would come back as a rounded REAL.
+  it('keeps every value exact in a new table of the inferred types', async () => {
+    const t = setupTransfer();
+    await t.core.services.connections.open('conn-1', t.origin);
+    const file = path.join(t.dir, 'types.csv');
+    writeFileSync(file, 'id,big,amount\n1,12345678901234567890,1.5\n2,9007199254740993,0.1234567890123456\n');
+    const preview = await csvPreview(file, {}, 'sqlite');
+    expect(preview.inferred.map((c) => c.dataType)).toEqual(['INTEGER', 'TEXT', 'TEXT']);
+    const table: TableDefinition = {
+      database: null,
+      schema: null,
+      name: 'imported',
+      columns: preview.inferred.map(({ name, dataType }) => ({
+        name,
+        dataType,
+        nullable: true,
+        default: { kind: 'none' },
+        autoIncrement: false,
+        comment: null,
+        collation: null,
+      })),
+      primaryKey: null,
+      indexes: [],
+      foreignKeys: [],
+      checks: [],
+      uniques: [],
+      comment: null,
+      options: {},
+    };
+    const started = await startImportCsv(
+      t.core.services,
+      {
+        filePath: file,
+        target: { kind: 'new', table },
+        mapping: preview.columns.map((target, source) => ({ source, target })),
+        options: OPTIONS,
+      },
+      t.origin,
+    );
+    if (!('jobId' in started)) throw new Error('expected a job');
+    expect((await t.finished(started.jobId)).status).toBe('ok');
+    expect(rowsOf(t.dbFile, 'SELECT * FROM imported ORDER BY id')).toEqual([
+      { id: 1, big: '12345678901234567890', amount: '1.5' },
+      { id: 2, big: '9007199254740993', amount: '0.1234567890123456' },
+    ]);
   });
 
   it('stops within 2 s on cancel, rolling the transaction back and leaving no files', async () => {

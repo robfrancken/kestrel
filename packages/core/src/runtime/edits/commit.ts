@@ -1,4 +1,5 @@
 import {
+  suiteError,
   SuiteErrorException,
   toSuiteError,
   type CellValue,
@@ -55,6 +56,18 @@ function keyAfter(
   return null;
 }
 
+/**
+ * An update or a delete whose key matched no row (hunt 8 F2): another client deleted the row, or changed its key,
+ * since it was loaded. Counting that as saved would drop the user's edit without a word.
+ */
+const rowGone = () =>
+  suiteError(
+    'NOT_FOUND',
+    'A row you changed is no longer in the table: it was deleted, or its key changed, since it was loaded. ' +
+      'Nothing was saved.',
+    { hint: 'Reload the rows to see them as they are now. Your changes are still there to save again.' },
+  );
+
 const keyFilter = (key: Record<string, CellValue>): FilterGroup => ({
   type: 'group',
   id: 'key',
@@ -106,7 +119,8 @@ async function reselect(
 /**
  * edits.commit (spec 01 §4.4, 02 §5.13): regenerates the statements, refuses them unless they are the previewed ones
  * (the gate's token, or the remembered preview when the level issues none), then runs them in one transaction on
- * `browse`. Rows come from RETURNING, or from a re-select by key. Any failure rolls everything back.
+ * `browse`. Rows come from RETURNING, or from a re-select by key. An update or a delete that matched no row fails the
+ * commit. Any failure rolls everything back.
  */
 export async function commit(
   deps: EditsDeps,
@@ -137,6 +151,9 @@ export async function commit(
         index = i;
         const change = changes[i] as RowChange;
         const { result, columns, rows } = await runCollecting(session, sql, 'grid');
+        // A row-returning statement (MariaDB's INSERT … RETURNING) may report no count: it affected what it returned.
+        const affected = result.rowsAffected ?? (result.returnedRows ? rows.length : null);
+        if (affected === 0 && change.op !== 'insert') throw rowGone();
         let row: Record<string, CellValue> | null = null;
         const [returned] = rows;
         if (result.returnedRows && columns && returned) row = toRecord(columns, returned);
@@ -144,9 +161,7 @@ export async function commit(
           const key = keyAfter(change, generated, result.lastInsertId);
           if (key) row = await reselect(deps, session, ref, key);
         }
-        // A row-returning statement (MariaDB's INSERT … RETURNING) may report no count: it affected what it returned.
-        const rowsAffected = result.rowsAffected ?? (result.returnedRows ? rows.length : 0);
-        results.push({ index: i, rowsAffected, row });
+        results.push({ index: i, rowsAffected: affected ?? 0, row });
       }
       index = generated.statements.length;
       await runCollecting(session, 'COMMIT', 'grid');

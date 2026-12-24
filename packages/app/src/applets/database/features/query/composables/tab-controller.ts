@@ -32,7 +32,7 @@ import { createResultViews, type ResultViews } from './result-views';
 import { createRunFlow, currentStatement, type RunFlow, type RunOptions, type RunOutcome } from './run';
 import { createRunTracker, type RunState, type StatementMessage } from './run-events';
 import type { SchemaCache } from './schema-provider';
-import { createTabSession, type TabSession } from './session';
+import { createTabSession, inTransaction, type TabSession } from './session';
 
 // One query tab's state (WP 2.3 item 1). It outlives the tab's component, which mounts only while the tab is on
 // screen, so text, runs and results carry on in the background; it is disposed when the tab closes.
@@ -310,13 +310,8 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
   }
 
   /** Closing mid-transaction asks to commit or roll back, unless the setting says not to. */
-  const transactionAsks = (): boolean => {
-    const transaction = session.state.value?.transaction;
-    return (
-      (transaction === 'active' || transaction === 'failed') &&
-      deps.settings.get('query.confirmCloseWithTransaction')
-    );
-  };
+  const transactionAsks = (): boolean =>
+    inTransaction(session.state.value) && deps.settings.get('query.confirmCloseWithTransaction');
 
   const file = createFileBacking({
     ctx,

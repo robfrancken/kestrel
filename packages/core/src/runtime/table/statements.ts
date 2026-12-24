@@ -13,7 +13,7 @@ import { classify } from '@suite/sql-tools';
 
 import type { ConsoleEntryText, InternalSessionKey, SafetyGate } from '#core/services';
 import type { RuntimeConnectionManager } from '../connection-manager';
-import type { RuntimeSession } from '../managed-session';
+import { inTransaction, type RuntimeSession } from '../managed-session';
 
 // Shared by table browsing, edits and structure changes: generated statements are summarized one by one (each is a
 // whole statement, so it is classified as is rather than split), and run on the `browse` session.
@@ -114,10 +114,19 @@ export interface ScriptStatement {
   shown?: ConsoleEntryText;
 }
 
+/** Where a script that manages its own transaction commits it: the index of its last COMMIT, or -1. */
+const ownCommit = (statements: readonly ScriptStatement[]): number =>
+  statements.findLastIndex((statement) => /^\s*COMMIT\b/i.test(statement.sql));
+
 /**
  * Runs a script on `session` (structure.apply, WP 5.11's users.apply): in one transaction when `transactional`,
  * otherwise one statement at a time. On a failure an open transaction is rolled back, and the call rejects with
  * `data.executedStatements`: none in a transaction, otherwise those that ran. Resolves with the statements run.
+ *
+ * A script run one at a time may manage its own transaction: a SQLite rebuild changes a setting before its BEGIN
+ * (PRAGMA foreign_keys = OFF) and restores it after its COMMIT (hunt 8 F3). When it fails before that COMMIT, the
+ * statements after the COMMIT still run, so the session is left as the script would have left it, and none of the
+ * script stays applied.
  */
 export async function runScript(
   session: RuntimeSession,
@@ -125,6 +134,7 @@ export async function runScript(
   opts: { transactional: boolean; origin: SafetyOrigin; signal?: AbortSignal },
 ): Promise<number> {
   const { transactional, origin, signal } = opts;
+  const commitAt = transactional ? -1 : ownCommit(statements);
   let executed = 0;
   try {
     if (transactional) await runCollecting(session, 'BEGIN', origin);
@@ -135,8 +145,14 @@ export async function runScript(
     if (transactional) await runCollecting(session, 'COMMIT', origin);
     return statements.length;
   } catch (error) {
-    if (transactional) {
-      await rollbackQuietly(session, origin);
+    if (transactional || inTransaction(session.state().transaction)) await rollbackQuietly(session, origin);
+    if (transactional) executed = 0;
+    else if (executed < commitAt) {
+      // The trailing statements only undo the script's own setup: each is tried, whatever the others do.
+      for (const statement of statements.slice(commitAt + 1))
+        await runCollecting(session, statement.sql, origin, undefined, statement.shown).catch(
+          () => undefined,
+        );
       executed = 0;
     }
     const failure = toSuiteError(error);

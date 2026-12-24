@@ -20,13 +20,17 @@ vi.mock('electron', () => ({
   shell: {},
 }));
 
+// The shape Node's ESM loader really gives this CommonJS module: `autoUpdater` is a getter its export scan can't see,
+// so only `default` (module.exports) holds it. A named `autoUpdater` here once hid an updater that never started.
 vi.mock('electron-updater', () => {
   state.updaterLoaded = true;
   return {
-    autoUpdater: {
-      on: (event: string) => state.listeners.push(event),
-      checkForUpdates: () => Promise.resolve(),
-      logger: null,
+    default: {
+      autoUpdater: {
+        on: (event: string) => state.listeners.push(event),
+        checkForUpdates: () => Promise.resolve(),
+        logger: null,
+      },
     },
   };
 });

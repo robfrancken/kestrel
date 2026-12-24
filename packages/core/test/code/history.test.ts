@@ -236,6 +236,7 @@ describe('code run history', () => {
       applyOf: null,
       valuesKept: false,
       codeSha256: expect.stringMatching(/^[0-9a-f]{64}$/) as string,
+      exitCode: null,
     });
 
     // Within the hour: this session's copy, redacted, with its values.
@@ -338,6 +339,16 @@ describe('code run history', () => {
     expect(store.codeRuns.list(ref, { limit: 20 }).runs).toEqual([]);
     // Still this session's within the hour.
     expect((await history.get(done.runId)).runId).toBe(done.runId);
+  });
+
+  // 2.83.0 (hunt 7, call 3): the exit status is kept with the stored run, for History and a restored tab.
+  it('keeps the exit status with the stored run', async () => {
+    const ref = personal();
+    const done = await run({ scratchpad: ref, exitCode: 3 });
+    expect(store.codeRuns.get(done.runId)?.summary.exitCode).toBe(3);
+    expect((await history.list(ref, undefined, 1)).runs[0]?.exitCode).toBe(3);
+    afterTheHour();
+    expect((await history.get(done.runId)).exitCode).toBe(3);
   });
 
   it('keeps a run without a scratchpad in memory only', async () => {

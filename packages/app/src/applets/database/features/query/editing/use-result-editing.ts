@@ -4,6 +4,7 @@ import type {
   ResultInfo,
   RowRange,
   SafeModeLevel,
+  SuiteError,
   TableStructure,
 } from '@suite/contracts';
 import type { GridMenuItem, GridTarget } from '@suite/grid';
@@ -37,16 +38,24 @@ import { createPatchedSource, type PatchedSource } from './patched-source';
 // with its key (`ResultInfo.editable`); here an editable, complete result's grid events go into the staged-edit
 // store (shared/edits, as in the table browser), review shows edits.preview's SQL and commit sends it with the
 // preview's token. Result columns map to table columns through `source.column`, so aliases still edit their column.
+// Edits commit on the connection's `browse` session, never the tab's: while the tab's own transaction is open they
+// would land outside it (or, on SQLite, wait on its lock), so editing is off until it ends (hunt 8 D1).
 // After a commit the rows the database returned are laid over the result (patched-source.ts). Database 1.x §4.1: two
 // or more selected rows publish `ActiveRow.bulk` for row detail, and "Paste as new rows" opens the shared mapping
 // preview (both through shared/edits, as in the table browser).
 
 /** Why a result can't be edited right now, or null when it can. */
-export type EditHint = NonNullable<ResultInfo['notEditableReason']> | 'streaming';
+export type EditHint = NonNullable<ResultInfo['notEditableReason']> | 'streaming' | 'transaction';
 
-export function editHint(info: ResultInfo, complete: boolean, level: SafeModeLevel | null): EditHint | null {
+export function editHint(
+  info: ResultInfo,
+  complete: boolean,
+  level: SafeModeLevel | null,
+  transactionOpen: boolean,
+): EditHint | null {
   if (level === 'readOnly') return 'readOnly';
   if (!info.editable) return info.notEditableReason ?? 'unknownSource';
+  if (transactionOpen) return 'transaction';
   if (!complete) return 'streaming';
   return null;
 }
@@ -132,18 +141,28 @@ export function disposeAllResultEditing(): void {
   for (const controller of [...controllers.values()]) controller.dispose();
 }
 
-/** The result's controller, created on first use. */
-export function useResultEditing(ctx: FeatureContext, tabId: string, view: ResultView): ResultEditing {
+/** The result's controller, created on first use. `transactionOpen` reads whether the tab's transaction is open. */
+export function useResultEditing(
+  ctx: FeatureContext,
+  tabId: string,
+  view: ResultView,
+  transactionOpen: () => boolean,
+): ResultEditing {
   const resultId = view.entry.info.resultId;
   let editing = controllers.get(resultId);
   if (!editing) {
-    editing = createResultEditing(ctx, tabId, view);
+    editing = createResultEditing(ctx, tabId, view, transactionOpen);
     controllers.set(resultId, editing);
   }
   return editing;
 }
 
-function createResultEditing(ctx: FeatureContext, tabId: string, view: ResultView): ResultEditing {
+function createResultEditing(
+  ctx: FeatureContext,
+  tabId: string,
+  view: ResultView,
+  transactionOpen: () => boolean,
+): ResultEditing {
   const entry = view.entry;
   const resultId = entry.info.resultId;
   const info = (): ResultInfo => entry.info;
@@ -162,7 +181,9 @@ function createResultEditing(ctx: FeatureContext, tabId: string, view: ResultVie
     return current.patched;
   });
 
-  const hint = computed(() => editHint(info(), view.complete.value, ctx.context.get('safety.level')));
+  const hint = computed(() =>
+    editHint(info(), view.complete.value, ctx.context.get('safety.level'), transactionOpen()),
+  );
   const canEdit = computed(() => hint.value === null);
 
   const columns = computed<EditColumn[]>(() => {
@@ -352,6 +373,17 @@ function createResultEditing(ctx: FeatureContext, tabId: string, view: ResultVie
       if (canEdit.value) after(stagePaste(edits, plan));
     },
     async commit() {
+      // Edits staged before the transaction opened stay staged until it ends.
+      if (hint.value === 'transaction') {
+        const error: SuiteError = {
+          code: 'NOT_EDITABLE',
+          message: ctx.i18n.t('query.edits.transactionOpen'),
+          hint: ctx.i18n.t('query.edits.transactionOpenHint'),
+          retryable: false,
+        };
+        review.error.value = error;
+        return { status: 'failed', error };
+      }
       // The rows as they were, before the store forgets them.
       const before = edits.snapshot().originals;
       const outcome = await review.commit();

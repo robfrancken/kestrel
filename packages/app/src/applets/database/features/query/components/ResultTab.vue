@@ -27,6 +27,7 @@ import { useShellInternal } from '#app/shell/use-shell';
 import { formatCount } from '../composables/display';
 import { useEngineName } from '../composables/engine-name';
 import type { ResultEntry } from '../composables/run-events';
+import { inTransaction } from '../composables/session';
 import type { QueryTab } from '../composables/tab-controller';
 import EditBar from '../editing/EditBar.vue';
 import NotEditableHint from '../editing/NotEditableHint.vue';
@@ -43,7 +44,9 @@ const shell = useShellInternal();
 const view = props.tab.flow.viewOf(props.entry);
 const settings = props.tab.deps.settings;
 const resultId = props.entry.info.resultId;
-const editing = useResultEditing(props.tab.deps.ctx, props.tab.id, view);
+const editing = useResultEditing(props.tab.deps.ctx, props.tab.id, view, () =>
+  inTransaction(props.tab.session.value),
+);
 // The engine's name, for a hint that names it (WP 5.5: asyncMutations).
 const engineName = useEngineName(
   props.tab.deps.ctx,
@@ -69,11 +72,13 @@ const truncated = computed(() => view.info.value.truncated || props.entry.info.t
 
 /** `resultToolbar` contributions, given the tab and this result. */
 const actions = computed(() => {
-  // Commits are laid over the stored result, which a contribution such as Export… reads: it says what it leaves out.
+  // The target names the result the grid shows, the sorted or filtered view when there is one, so Export… writes
+  // the rows in front of the user (hunt 8 F9). Commits are laid over the stored result, which a contribution such as
+  // Export… reads: it says what it leaves out.
   const target = {
     tabId: props.tab.id,
     connectionId: props.tab.connectionId,
-    resultId,
+    resultId: view.info.value.resultId,
     committed: source.value.patched.value,
   };
   const context = new Proxy(shell.context.view, {

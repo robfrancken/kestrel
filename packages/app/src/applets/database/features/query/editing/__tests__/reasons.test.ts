@@ -28,7 +28,7 @@ const info = (over: Partial<ResultInfo> = {}): ResultInfo => ({
 
 describe('editHint', () => {
   it('is null for an editable, complete result', () => {
-    expect(editHint(info(), true, 'off')).toBeNull();
+    expect(editHint(info(), true, 'off', false)).toBeNull();
   });
 
   it.each([
@@ -39,19 +39,30 @@ describe('editHint', () => {
     'readOnly',
     'asyncMutations',
   ] as const)('passes the core’s reason %s through', (reason) => {
-    expect(editHint(info({ editable: null, notEditableReason: reason }), true, 'off')).toBe(reason);
+    expect(editHint(info({ editable: null, notEditableReason: reason }), true, 'off', false)).toBe(reason);
   });
 
   it('waits for a streaming result to complete', () => {
-    expect(editHint(info({ complete: false }), false, 'off')).toBe('streaming');
+    expect(editHint(info({ complete: false }), false, 'off', false)).toBe('streaming');
   });
 
   it('is readOnly once the connection’s level became readOnly', () => {
-    expect(editHint(info(), true, 'readOnly')).toBe('readOnly');
+    expect(editHint(info(), true, 'readOnly', false)).toBe('readOnly');
   });
 
   it('reports a result without editable info or reason as unknownSource', () => {
-    expect(editHint(info({ editable: null }), true, 'off')).toBe('unknownSource');
+    expect(editHint(info({ editable: null }), true, 'off', false)).toBe('unknownSource');
+  });
+
+  // Hunt 8 D1: result edits save on the connection's own session, outside the tab's transaction, so they are off
+  // until it ends. A reason that never goes away still comes first.
+  it('is transaction while the tab’s transaction is open', () => {
+    expect(editHint(info(), true, 'off', true)).toBe('transaction');
+    expect(editHint(info({ complete: false }), false, 'off', true)).toBe('transaction');
+    expect(editHint(info({ editable: null, notEditableReason: 'multipleTables' }), true, 'off', true)).toBe(
+      'multipleTables',
+    );
+    expect(editHint(info(), true, 'readOnly', true)).toBe('readOnly');
   });
 });
 
@@ -67,6 +78,7 @@ describe('NotEditableHint', () => {
     ['unknownSource', 'source unknown'],
     ['readOnly', 'read-only connection'],
     ['streaming', 'editable when complete'],
+    ['transaction', 'transaction open'],
   ])('says why for %s', (reason, text) => {
     expect(sentence(reason).toLowerCase()).toContain(text);
   });
@@ -82,5 +94,13 @@ describe('NotEditableHint', () => {
     expect(hint.attributes('title')).toBe(
       'Editing is off for ClickHouse: it runs updates and deletes later, as background mutations, so the grid can’t show what an edit did. Change rows with ALTER TABLE … UPDATE or DELETE in a query.',
     );
+  });
+
+  it('says to end the transaction first for transaction, in its tooltip', () => {
+    const hint = mount(NotEditableHint, {
+      props: { reason: 'transaction', resultId: 'r1' },
+      global: { plugins: [i18n] },
+    }).get('[data-testid="query.result.r1.notEditable"]');
+    expect(hint.attributes('title')).toMatch(/commit or roll back/i);
   });
 });

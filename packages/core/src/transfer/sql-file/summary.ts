@@ -5,6 +5,7 @@ import type { StatementSummary } from '@suite/contracts';
 import type { SqlDialect } from '@suite/driver-api';
 import { classify, createStatementStream, type StatementRange } from '@suite/sql-tools';
 
+import { newlines } from '../common';
 import { ioError } from '../io';
 
 // Reading SQL files statement by statement (WP 2.5 item 4): the file streams through createStatementStream, so memory
@@ -34,12 +35,6 @@ export interface FileStatement {
   /** Bytes of the file read when the statement was found. */
   bytes: number;
 }
-
-const newlines = (text: string): number => {
-  let n = 0;
-  for (let i = text.indexOf('\n'); i !== -1; i = text.indexOf('\n', i + 1)) n++;
-  return n;
-};
 
 /** The statements of `filePath`, in order. */
 export async function* fileStatements(filePath: string, dialect: SqlDialect): AsyncGenerator<FileStatement> {

@@ -2,6 +2,7 @@ import type { CellValue } from '@suite/contracts';
 import type { ExecuteOptions } from '@suite/driver-api';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { LOCKED_HINT } from '../src/errors';
 import { connectSqlite, type SqliteSession } from '../src/session';
 import { params, seedFile, signal } from './support';
 
@@ -66,7 +67,7 @@ describe('two sessions on one file', () => {
     await rows(holder, 'INSERT INTO t VALUES (1)');
     const started = performance.now();
     const error: unknown = await rows(waiter, 'INSERT INTO t VALUES (2)').catch((e: unknown) => e);
-    expect(error).toMatchObject({ code: 'QUERY_ERROR', hint: 'database is locked by another process' });
+    expect(error).toMatchObject({ code: 'QUERY_ERROR', hint: LOCKED_HINT });
     expect((error as { engineCode?: string }).engineCode).toMatch(/^SQLITE_BUSY/);
     expect(performance.now() - started).toBeGreaterThanOrEqual(250);
     await rows(holder, 'COMMIT');

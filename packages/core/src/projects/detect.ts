@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 import type { ProjectFacts } from '@suite/contracts';
@@ -20,6 +20,24 @@ export async function readSmall(file: string, maxBytes = MAX_FILE_BYTES): Promis
     return await readFile(file, 'utf8');
   } catch {
     return null;
+  }
+}
+
+/** Whether `file` is a regular file (a link is followed). */
+export async function isFile(file: string): Promise<boolean> {
+  try {
+    return (await stat(file)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/** The names in a folder, or none when it is missing or can't be read. */
+export async function entriesOf(root: string): Promise<string[]> {
+  try {
+    return await readdir(root);
+  } catch {
+    return [];
   }
 }
 
@@ -96,6 +114,22 @@ export async function envDatabase(
   };
 }
 
+/** A Laravel app as {applet.sites} detects one (local sites design §3.1): an `artisan` file and laravel/framework. */
+export const laravelApp = (names: ReadonlySet<string>, composer: unknown): boolean =>
+  names.has('artisan') && field(composer, 'require', 'laravel/framework') !== undefined;
+
+/**
+ * Plain PHP as {applet.sites} detects it (§3.1): no `artisan` file, and a composer.json, PHP files at the folder's root,
+ * or an index.php in public/ or web/ (`frontController`).
+ */
+export const plainPhpApp = (
+  names: ReadonlySet<string>,
+  composer: unknown,
+  frontController: boolean,
+): boolean =>
+  !names.has('artisan') &&
+  (composer !== null || [...names].some((name) => name.endsWith('.php')) || frontController);
+
 /** The git directory: `.git/`, or the one a `.git` file (a worktree or submodule) points at. */
 async function gitDir(root: string): Promise<string | null> {
   const dotGit = path.join(root, '.git');
@@ -137,12 +171,17 @@ async function gitFacts(root: string): Promise<{ gitRemote: string | null; defau
 }
 
 export async function detectProject(rootPath: string): Promise<ProjectFacts> {
-  const [composer, pkg, git, database] = await Promise.all([
-    readJsonObject(path.join(rootPath, 'composer.json')),
-    readJsonObject(path.join(rootPath, 'package.json')),
+  const at = (...parts: string[]) => path.join(rootPath, ...parts);
+  const [composer, pkg, git, database, entries, publicIndex, webIndex] = await Promise.all([
+    readJsonObject(at('composer.json')),
+    readJsonObject(at('package.json')),
     gitFacts(rootPath),
     envDatabase(rootPath),
+    entriesOf(rootPath),
+    isFile(at('public', 'index.php')),
+    isFile(at('web', 'index.php')),
   ]);
+  const names = new Set(entries);
   return {
     laravel: field(composer, 'require', 'laravel/framework') !== undefined,
     phpConstraint: stringOrNull(field(composer, 'require', 'php')),
@@ -150,5 +189,7 @@ export async function detectProject(rootPath: string): Promise<ProjectFacts> {
     gitRemote: git.gitRemote,
     defaultBranch: git.defaultBranch,
     envDatabase: database,
+    // Spec 02 §5.ch: a PHP app by the rule {applet.sites} uses, so Open a project folder recognises a plain PHP folder.
+    php: laravelApp(names, composer) || plainPhpApp(names, composer, publicIndex || webIndex),
   };
 }

@@ -16,7 +16,10 @@ export function openError(error: WorkerError, file: string): SuiteErrorException
   return suiteError('IO_ERROR', `Could not open ${file}: ${error.message}`, extras);
 }
 
-export const LOCKED_HINT = 'database is locked by another process';
+/** The lock is as often the app's own open transaction, in a query tab, as another program's (hunt 8 F10). */
+export const LOCKED_HINT =
+  'Another connection to the database holds a lock: a query tab with an open transaction, or another program. ' +
+  'Commit or roll back that transaction, then try again.';
 
 /** A libSQL file opened as SQLite (WP 5.7 plan §2.2): its vector index and vector functions don't exist here. */
 const LIBSQL_ONLY = /^(?:unknown function: libsql_vector_idx\(\)|no such function: vector)/;

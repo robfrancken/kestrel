@@ -6,7 +6,8 @@ This file lays out the plan for the suite and for each applet, and says where ea
 
 | Status           | Meaning                                                                                                                  |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| **Done**         | Built and merged into the development branch. Nothing has been released yet: each applet waits for a release of its own. |
+| **Done**         | Built and merged into the development branch. Nothing is in a stable release yet.                                        |
+| **Beta**         | Out as a public beta, on the [releases page](https://github.com/robfrancken/kestrel/releases).                           |
 | **In progress**  | Being built now.                                                                                                         |
 | **Planned**      | Designed and on the plan, not built yet.                                                                                 |
 | **Needs a spec** | Agreed in principle. The design comes first.                                                                             |
@@ -228,13 +229,17 @@ Servers and deploys in the spirit of Laravel Forge, from the desktop and over SS
 
 ## Release and distribution
 
+**Beta**
+
+- **The macOS public beta,** `v1.0.0-beta.1`, for Apple silicon and Intel Macs. It isn't notarised by Apple yet, so macOS asks you to allow it the first time you open it, and it doesn't update itself. [Install guide](docs/site/install.md#macos)
+
 **What 1.0 still needs** (Planned)
 
 - **Code signing and notarisation** for macOS and Windows. The build signs when its certificates are set; they aren't yet. [How releases work](docs/release.md#secrets-and-variables)
 - **Full runs on Windows and Linux.** The checks have run on macOS so far.
 - **Hosting for the documentation site.** It builds and deploys to GitHub Pages from `main` once Pages is turned on.
 - **Sign-in to GitHub with a code** needs Kestrel's own registered app. A token works today.
-- **A public beta** before the 1.0 release. [How releases work](docs/release.md#beta)
+- **Windows and Linux installers** on the releases page, after the macOS beta. [Install guide](docs/site/install.md)
 
 **After 1.0**
 

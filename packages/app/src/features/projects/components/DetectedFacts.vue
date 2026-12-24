@@ -4,12 +4,15 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 // What detection found in the folder (suite integration §3.1), under the Project page's "More" fold, which names it.
-// Read-only; the .env suggestion is the page's notice.
+// Read-only; the .env suggestion is the page's notice. A PHP folder that isn't Laravel is plain PHP (spec 02 §5.ch).
 const props = defineProps<{ facts: ProjectFacts }>();
 const { t } = useI18n();
+const framework = computed(() =>
+  props.facts.laravel ? t('projects.facts.laravel') : props.facts.php ? t('projects.facts.plainPhp') : null,
+);
 const rows = computed(() =>
   [
-    props.facts.laravel ? { key: 'framework', value: t('projects.facts.laravel') } : null,
+    framework.value ? { key: 'framework', value: framework.value } : null,
     props.facts.phpConstraint ? { key: 'php', value: props.facts.phpConstraint } : null,
     props.facts.nodeEngines ? { key: 'node', value: props.facts.nodeEngines } : null,
     props.facts.gitRemote ? { key: 'gitRemote', value: props.facts.gitRemote } : null,

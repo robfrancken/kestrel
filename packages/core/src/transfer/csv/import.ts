@@ -5,11 +5,13 @@ import { isDeepStrictEqual } from 'node:util';
 import {
   suiteError,
   isSuiteError,
+  toPlainSuiteError,
   type ConfirmationRequired,
   type CsvImportOptions,
   type ImportTarget,
   type ObjectRef,
   type StatementSummary,
+  type SuiteError,
   type TableDefinition,
 } from '@suite/contracts';
 import type { Dialect } from '@suite/driver-api';
@@ -26,7 +28,8 @@ import { readLayout } from './preview';
 
 // transfer.importCsv (WP 2.5 item 3): into an existing table through a column mapping, or a new table created first
 // through `structure`; gated with origin `import`; batched multi-row INSERTs capped by statement size, optionally in
-// one transaction; `onError: 'abort'` rolls back, `'skip'` writes the bad rows to `<file>.errors.csv`.
+// one transaction; `onError: 'abort'` rolls back, `'skip'` writes the bad rows to `<file>.errors.csv`. Without a
+// transaction, a stop names the bad row's line and how many rows before it stay in the table (hunt 8 F8).
 
 /** The largest INSERT the import sends, in characters (well under every engine's packet and statement limits). */
 export const MAX_STATEMENT_CHARS = 1024 * 1024;
@@ -313,23 +316,18 @@ async function importRows(
     batch = [];
     batchChars = 0;
     throwIfCancelled(job.signal);
-    const sql = `${prefix} ${rows.map((r) => r.tuple).join(', ')}`;
-    if (!skip) {
-      await exec(sql);
-      imported += rows.length;
-    } else {
-      const failed = await attempt(sql);
-      if (failed === null) imported += rows.length;
-      else if (!isSuiteError(failed) || failed.code === 'CANCELLED') throw failed;
-      else
-        // Find the bad rows one by one.
-        for (const row of rows) {
-          throwIfCancelled(job.signal);
-          const error = await attempt(`${prefix} ${row.tuple}`);
-          if (error === null) imported++;
-          else bad.add({ line: row.row.line, error: message(error), raw: row.row.raw });
-        }
-    }
+    const failed = await attempt(`${prefix} ${rows.map((r) => r.tuple).join(', ')}`);
+    if (failed === null) imported += rows.length;
+    else if (!isSuiteError(failed) || failed.code === 'CANCELLED' || (!skip && transaction)) throw failed;
+    else
+      // Find the bad rows one by one: each one skipped, or the first one stopping an import without a transaction.
+      for (const row of rows) {
+        throwIfCancelled(job.signal);
+        const error = await attempt(`${prefix} ${row.tuple}`);
+        if (error === null) imported++;
+        else if (skip) bad.add({ line: row.row.line, error: message(error), raw: row.row.raw });
+        else throw atLine(row.row.line, error);
+      }
     await bad.drain();
     job.progress({ processed: read, unit: 'rows' });
   }
@@ -364,7 +362,8 @@ async function importRows(
   } catch (error) {
     reader.close();
     await bad.abort();
-    if (transaction) await exec('ROLLBACK').catch(() => undefined);
+    if (!transaction) throw stoppedAfter(error, imported, plan.ref.name, !skip);
+    await exec('ROLLBACK').catch(() => undefined);
     throw error;
   }
   job.progress({ processed: read, total: read, unit: 'rows' });
@@ -374,6 +373,36 @@ async function importRows(
   return {
     summary: `${plural(imported, 'row')} imported into ${plan.ref.name}, ${skipped} skipped (see ${path.basename(errorsFile)})`,
   };
+}
+
+/** `error` with the file line it happened on; a cancel or an error from outside the core as it is. */
+function atLine(line: number, error: Error): Error {
+  if (!isSuiteError(error) || error.code === 'CANCELLED') return error;
+  return withMessage(error, `Line ${line}: ${error.message}`);
+}
+
+/**
+ * `error` saying how many rows went in before it: without a transaction they stay in `table`. They are the first rows
+ * of the file unless bad rows were skipped among them.
+ */
+function stoppedAfter(error: unknown, imported: number, table: string, first: boolean): unknown {
+  if (!isSuiteError(error) || error.code === 'CANCELLED') return error;
+  const rows = first
+    ? `The first ${imported === 1 ? 'row' : plural(imported, 'row')}`
+    : plural(imported, 'row');
+  const kept =
+    imported === 0
+      ? 'No rows were imported.'
+      : imported === 1
+        ? `${rows} was already imported into ${table} and stays there.`
+        : `${rows} were already imported into ${table} and stay there.`;
+  const sentence = /[.!?]$/.test(error.message) ? error.message : `${error.message}.`;
+  return withMessage(error, `${sentence} ${kept}`);
+}
+
+function withMessage(error: SuiteError, message: string): Error {
+  const { code, ...extras } = toPlainSuiteError(error);
+  return suiteError(code, message, extras);
 }
 
 async function columnNames(filePath: string, options: CsvImportOptions): Promise<string[]> {
