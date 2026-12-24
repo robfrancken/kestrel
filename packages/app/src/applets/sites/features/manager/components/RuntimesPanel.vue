@@ -83,10 +83,8 @@ function update(runtime: ManagedRuntime): void {
       <CommonDialogHeader class="flex-row items-start gap-3 text-left">
         <div class="grid min-w-0 gap-1">
           <CommonDialogTitle>{{ t('sites.runtimes.title') }}</CommonDialogTitle>
-          <!-- One statement of the check, the same here and in the footer (hunt 7). -->
-          <CommonDialogDescription
-            >{{ t('sites.runtimes.description') }} {{ t('sites.runtimes.checked') }}</CommonDialogDescription
-          >
+          <!-- The SHA-256 check is said once, in the footer (hunt 7; UI polish 2026-12-24). -->
+          <CommonDialogDescription>{{ t('sites.runtimes.description') }}</CommonDialogDescription>
         </div>
       </CommonDialogHeader>
       <p v-if="!store.loaded" class="text-text-3 text-sm">{{ t('sites.runtimes.loading') }}</p>

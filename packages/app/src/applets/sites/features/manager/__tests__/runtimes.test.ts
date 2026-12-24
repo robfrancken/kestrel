@@ -155,8 +155,8 @@ describe('the runtimes panel', () => {
     expect(textOf('sites.runtimes.row.postgres-18.6.1.usedBy')).toBe('Used by PostgreSQL 18');
   });
 
-  // Hunt 7: the check is said once, the same at the top and in the footer.
-  it('says when the SHA-256 is checked in one statement, at the top and in the footer', async () => {
+  // Hunt 7: the check is said in one statement; UI polish 2026-12-24: once, in the footer.
+  it('says when the SHA-256 is checked once, in the footer', async () => {
     app = await mountSites();
     await showSites(app);
     await openMenu('sites.sidebar.more');
@@ -167,6 +167,6 @@ describe('the runtimes panel', () => {
     const top = document.querySelector(
       '[data-testid="sites.runtimes.panel"] [data-slot="dialog-description"]',
     );
-    expect(top?.textContent?.trim().endsWith(statement)).toBe(true);
+    expect(top?.textContent).not.toContain('SHA-256');
   });
 });

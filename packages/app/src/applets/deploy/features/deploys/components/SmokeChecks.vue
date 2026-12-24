@@ -186,7 +186,8 @@ watch(
         {{ t('deploy.smoke.rollback') }}
       </CommonButton>
     </div>
-    <div v-if="history" class="grid gap-1.5">
+    <!-- As far below the checks as the tab's sections are apart. -->
+    <div v-if="history" class="mt-6 grid gap-1.5">
       <h4 class="text-text-2 text-xs font-medium">{{ t('deploy.smoke.history') }}</h4>
       <p v-if="smoke.runs.value.length === 0" class="text-text-3 text-sm" data-testid="deploy.smoke.none">
         {{ t('deploy.smoke.none', { environment: envName }) }}

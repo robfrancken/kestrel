@@ -23,8 +23,8 @@ import { useServicesStore } from '../stores/services';
 import AddServicesDialog from './AddServicesDialog.vue';
 
 // The Services tab (local sites design §8, §11.1, SITES-12; UI design pass v2, board OutServices): the container
-// runtime and where the services come from, Start all, then a grid of cards: each service with its state badge,
-// image and port chips, and its logs and Start or Stop in a footer; the native instances its .env points at (Phase 3
+// runtime and where the services come from, Start all (the tab's one main button), then a grid of cards: each service
+// with its state badge, image and port chips, and its logs and a quieter Start or Stop in a footer; the native instances its .env points at (Phase 3
 // plan §3.3); and Add services as a dashed card for a site whose project has no compose file. Container output is untrusted
 // text: it renders as text, never HTML. #886's follow-up (2.80.0): a generated web UI the user's edits left outside the
 // router gets a warning that says what that means, and how to fix it.
@@ -142,7 +142,8 @@ const portText = (port: SiteServicePort): string =>
           :data-testid="`sites.services.${service.name}`"
         >
           <div class="flex items-center gap-3">
-            <span class="text-text min-w-0 flex-1 truncate font-mono font-semibold">{{ service.name }}</span>
+            <!-- A name in the body font, as a native service's is; mono is for its image and ports. -->
+            <span class="text-text min-w-0 flex-1 truncate font-semibold">{{ service.name }}</span>
             <CommonBadge :tone="serviceTone(service)">{{
               t(`sites.services.state.${service.health === 'unhealthy' ? 'unhealthy' : service.state}`)
             }}</CommonBadge>
@@ -170,7 +171,7 @@ const portText = (port: SiteServicePort): string =>
             </CommonButton>
             <CommonButton
               size="sm"
-              :variant="isUp(service) ? 'outline' : 'default'"
+              :variant="isUp(service) ? 'outline' : 'secondary'"
               :disabled-reason="why"
               :aria-label="
                 t(isUp(service) ? 'sites.services.stopOne' : 'sites.services.startOne', {

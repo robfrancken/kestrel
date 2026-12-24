@@ -114,7 +114,13 @@ watch(
 <template>
   <div class="grid gap-8">
     <section class="grid gap-4" data-testid="deploy.checks">
-      <CommonCard class="flex-row items-center gap-4 px-4 py-3.5">
+      <!-- Before any check ran, what they do is one plain muted line beside Run checks; once they ran, a card with the
+           ring and "N of M pass" (UI polish 2026-12-24). -->
+      <component
+        :is="checks ? CommonCard : 'div'"
+        class="flex flex-row items-center gap-4"
+        :class="checks ? 'px-4 py-3.5' : ''"
+      >
         <CommonProgressRing
           v-if="checks"
           :value="passing.length"
@@ -131,7 +137,7 @@ watch(
         />
         <span class="grid min-w-0 flex-1 gap-0.5">
           <span
-            class="text-text font-semibold"
+            :class="checks ? 'text-text font-semibold' : 'text-text-3 text-sm'"
             :data-testid="checks === null && !running ? 'deploy.checks.none' : 'deploy.checks.summary'"
             >{{ summary }}</span
           >
@@ -149,7 +155,7 @@ watch(
           <RotateCw v-if="checks" class="size-3.5" aria-hidden="true" />
           {{ t(checks === null ? 'deploy.checks.run' : 'deploy.checks.again') }}
         </CommonButton>
-      </CommonCard>
+      </component>
       <p v-if="runOff" class="text-text-3 text-xs" data-testid="deploy.checks.run.disabledReason">
         {{ runOff }}
       </p>

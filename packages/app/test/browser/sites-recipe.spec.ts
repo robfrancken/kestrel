@@ -68,7 +68,9 @@ const savedToast = (page: Page) => page.locator('[data-sonner-toast]', { hasText
 test('shop’s recipe: the file’s processes, and the approval the next start needs', async ({ page }) => {
   await openSites(page, { project: PROJECTS.shop });
   await siteTab(page, 'recipe');
-  await expect(page.getByTestId('sites.recipe.state')).toContainText('project.json');
+  // Read from the file: the blue strip says so, and no second line repeats it (UI polish 2026-12-24).
+  await expect(page.getByTestId('sites.recipe.intro')).toContainText('Saved in the project file');
+  await expect(page.getByTestId('sites.recipe.state')).toHaveCount(0);
   await expect(page.getByTestId('sites.recipe.approval')).toContainText('asks before it runs');
   await expect(page.getByTestId('sites.recipe.approval')).toContainText('horizon: {php} artisan horizon');
   await expect(page.getByTestId('sites.recipe.process.horizon.run')).toHaveValue('{php} artisan horizon');
@@ -152,7 +154,7 @@ test('with no recipe, the suggestion and its sources show; with no project file,
   await expect(page.getByTestId('shell.dialog.confirm')).toBeVisible();
   await page.getByTestId('shell.dialog.confirm').click();
   await expect(savedToast(page).filter({ hasText: 'Saved to' })).toBeVisible();
-  await expect(page.getByTestId('sites.recipe.state')).toContainText('project.json');
+  await expect(page.getByTestId('sites.recipe.state')).toHaveCount(0);
   await expect(page.getByTestId('sites.recipe.suggestion.source.detected')).toHaveCount(0);
   // Its process is now the recipe's, and running it asks main's box first.
   await expect(page.getByTestId('sites.recipe.approval')).toContainText('dev: {pm} run dev');
