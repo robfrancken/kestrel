@@ -1,7 +1,7 @@
 import type { ObjectRef } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { defineFeature, type MenuContext } from '#app/shell/types';
+import { defineFeature, type MenuContext, type MenuContribution } from '#app/shell/types';
 import { objectNames } from '../composables/clipboard';
 import { objectMenu } from '../composables/menu';
 import {
@@ -116,8 +116,35 @@ describe('objectMenu', () => {
       title: (id) => id,
     });
     expect(entries).toEqual([
-      { command: 'test.exportMany', label: 'test.exportMany', args: { refs }, group: '5-transfer' },
+      {
+        command: 'test.exportMany',
+        label: 'test.exportMany',
+        args: { refs },
+        group: '5-transfer',
+        disabledReason: null,
+      },
     ]);
+  });
+
+  // Hunt 8 D6: an entry that can't be chosen now (a read-only connection) shows, disabled, with why.
+  it('passes on why an entry is disabled now, or null', () => {
+    const menus: MenuContribution[] = [
+      {
+        menu: 'objectContext',
+        command: 'test.open',
+        disabledReason: (ctx) => (ctx['safety.level'] === 'readOnly' ? 'fixture.blocked' : null),
+      },
+      { menu: 'objectContext', command: 'test.export' },
+    ];
+    const reasons = (level: string): (string | null)[] =>
+      objectMenu(menus, {
+        exists: () => true,
+        inScope: () => true,
+        context: { 'safety.level': level, target: { ref: ordersRef } } as unknown as MenuContext,
+        title: (id) => id,
+      }).map((e) => (e === 'separator' ? '-' : e.disabledReason));
+    expect(reasons('readOnly')).toEqual(['fixture.blocked', null]);
+    expect(reasons('confirmWrites')).toEqual([null, null]);
   });
 });
 
@@ -165,6 +192,37 @@ describe('the object context menu', () => {
     await click('explorer.menu.item.test.open');
     expect(ran).toEqual([{ id: 'test.open', args: { ref: ordersRef } }]);
     expect(byTestId('explorer.menu')).toBeNull();
+  });
+
+  it('shows an entry that can’t be chosen now disabled, with why as its tooltip, and never runs it', async () => {
+    ran.length = 0;
+    const guarded = defineFeature({
+      id: 'guarded',
+      commands: [record('test.guarded')],
+      menus: [
+        {
+          menu: 'objectContext',
+          command: 'test.guarded',
+          group: '7-change',
+          disabledReason: (ctx) => (ctx['safety.level'] === 'readOnly' ? 'fixture.blocked' : null),
+        },
+      ],
+    });
+    app = await mountExplorer({ features: [{ feature: guarded, applet: 'database' }] });
+    await openInExplorer(app, CONNECTION_IDS.prodEu);
+    const level = app.shell.context.get('safety.level');
+    app.shell.context.set('safety.level', 'readOnly');
+    await openMenuOn('explorer.node.table.public.orders');
+    const item = byTestId('explorer.menu.item.test.guarded') as HTMLElement;
+    expect(item.hasAttribute('data-disabled')).toBe(true);
+    expect(item.getAttribute('title')).toBe('Blocked by a reason');
+    item.click();
+    await settle();
+    expect(ran).toEqual([]);
+
+    app.shell.context.set('safety.level', level);
+    await eventually(() => expect(item.hasAttribute('data-disabled')).toBe(false));
+    expect(item.getAttribute('title')).toBeNull();
   });
 
   it('copies the name, the qualified name and the quoted name', async () => {

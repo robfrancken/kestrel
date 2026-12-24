@@ -41,6 +41,9 @@ const REFUSED: [string, SqlDialect, string][] = [
   // Destructive, even at safe mode off.
   ['DELETE FROM mcp_canary', 'postgres', 'kindNotAllowed'],
   ['UPDATE mcp_canary SET note = 1', 'postgres', 'kindNotAllowed'],
+  ['DELETE FROM mcp_canary WHERE 2 > 1', 'postgres', 'kindNotAllowed'],
+  // Hunt 8 F6: it deletes the row it conflicts with, and what cascades from it.
+  ["REPLACE INTO mcp_canary (id, note) VALUES (1, 'x')", 'mysql', 'kindNotAllowed'],
   // Not DML.
   ['SELECT 1', 'postgres', 'kindNotAllowed'],
   ['BEGIN', 'postgres', 'kindNotAllowed'],
@@ -138,7 +141,6 @@ const ALLOWED: [string, SqlDialect][] = [
     'MERGE INTO mcp_canary c USING src s ON c.id = s.id WHEN MATCHED THEN UPDATE SET note = s.note',
     'postgres',
   ],
-  ["REPLACE INTO mcp_canary (id, note) VALUES (1, 'x')", 'mysql'],
   ["INSERT INTO mcp_canary (note) VALUES ('C:\\temp')", 'postgres'],
 ];
 

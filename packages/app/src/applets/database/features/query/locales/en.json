@@ -153,7 +153,11 @@
       "message": "“{tab}” has a transaction that is still open. Commit it, roll it back, or keep the tab open.",
       "commit": "Commit and close",
       "rollback": "Roll back and close",
-      "cancel": "Keep open"
+      "cancel": "Keep open",
+      "quitTitle": "Quit with an open transaction?",
+      "quitMessage": "“{tab}” has a transaction that is still open, and quitting ends it. Commit it, roll it back, or keep {brand} open.",
+      "quitCommit": "Commit and quit",
+      "quitRollback": "Roll back and quit"
     },
     "menu": {
       "newQuery": "New query",

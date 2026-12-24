@@ -268,7 +268,8 @@
     "menu": {
       "drop": "Drop…",
       "truncate": "Truncate…",
-      "rename": "Rename…"
+      "rename": "Rename…",
+      "readOnly": "This connection is read-only. Change its safe mode to make changes."
     },
     "pick": {
       "title": {

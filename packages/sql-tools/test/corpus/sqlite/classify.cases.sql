@@ -81,3 +81,67 @@ PRAGMA user_version
 PRAGMA
 -- @case: BEGIN EXCLUSIVE TRANSACTION
 BEGIN EXCLUSIVE TRANSACTION
+-- @case: REPLACE INTO deletes the row it conflicts with
+REPLACE INTO p (id, email) VALUES (1, 'a-new')
+-- @case: INSERT OR REPLACE with a column list
+INSERT OR REPLACE INTO customers (id, email, name) VALUES (2, 'grace@x.com', 'Replaced')
+-- @case: UPDATE OR REPLACE with a WHERE
+UPDATE OR REPLACE t SET email = 'x' WHERE id = 1
+-- @case: UPDATE OR REPLACE without a WHERE
+UPDATE OR REPLACE t SET a = 1
+-- @case: INSERT OR IGNORE deletes nothing
+INSERT OR IGNORE INTO t VALUES (1)
+-- @case: REPLACE after a CTE
+WITH x AS (SELECT 1) REPLACE INTO t SELECT * FROM x
+-- @case: a WHERE of two numbers compared
+DELETE FROM big WHERE 2>1
+-- @case: a WHERE of 1 IS 1
+DELETE FROM big WHERE 1 IS 1
+-- @case: a WHERE of a negative number
+DELETE FROM big WHERE -1
+-- @case: a WHERE of NULL IS NULL
+DELETE FROM t WHERE NULL IS NULL
+-- @case: a WHERE of 1 == 1
+UPDATE t SET a = 1 WHERE 1 == 1
+-- @case: a WHERE of two strings that differ
+DELETE FROM t WHERE 'a' <> 'b'
+-- @case: a WHERE of literals in a BETWEEN
+DELETE FROM t WHERE 2 BETWEEN 1 AND 3
+-- @case: a WHERE of a literal in a list
+DELETE FROM t WHERE 1 IN (1, 2)
+-- @case: a WHERE of NOT and a false comparison
+DELETE FROM t WHERE NOT 1 = 0
+-- @case: a WHERE of id IS id
+DELETE FROM t WHERE id IS id
+-- @case: a WHERE of a false comparison
+DELETE FROM t WHERE 1 = 0
+-- @case: a WHERE of zero
+DELETE FROM t WHERE 0
+-- @case: a WHERE of NOT TRUE
+DELETE FROM t WHERE NOT TRUE
+-- @case: a WHERE comparing a column with a negative number
+DELETE FROM t WHERE id > -1
+-- @case: a WHERE of a column in a BETWEEN
+DELETE FROM t WHERE id BETWEEN 1 AND 3
+-- @case: a WHERE of a column and an always-true comparison
+DELETE FROM t WHERE id = 3 AND 2 > 1
+-- @case: PRAGMA writable_schema = 1
+PRAGMA writable_schema = 1
+-- @case: PRAGMA writable_schema = RESET
+PRAGMA writable_schema = RESET
+-- @case: PRAGMA main.writable_schema(1)
+PRAGMA main.writable_schema(1)
+-- @case: PRAGMA writable_schema = OFF
+PRAGMA writable_schema = OFF
+-- @case: PRAGMA writable_schema = 0
+PRAGMA writable_schema = 0
+-- @case: PRAGMA writable_schema
+PRAGMA writable_schema
+-- @case: a trigger with WHEN, on a qualified table
+CREATE TEMP TRIGGER IF NOT EXISTS tr AFTER UPDATE OF a ON main.t FOR EACH ROW WHEN new.a > 0 BEGIN DELETE FROM x; END
+-- @case: a trigger whose body replaces rows
+CREATE TRIGGER tr BEFORE DELETE ON a BEGIN INSERT OR REPLACE INTO log VALUES (old.id); END
+-- @case: a trigger whose body updates one row
+CREATE TRIGGER tr AFTER INSERT ON a BEGIN UPDATE b SET n = n + 1 WHERE id = new.id; END
+-- @case: a trigger whose second statement deletes every row
+CREATE TRIGGER tr AFTER INSERT ON a BEGIN SELECT 1; DELETE FROM x; END

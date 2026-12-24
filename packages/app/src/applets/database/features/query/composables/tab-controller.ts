@@ -136,8 +136,13 @@ export interface QueryTab {
   canClose(title: string): Promise<boolean>;
   /** Whether canClose would ask anything now. */
   closeAsks(): boolean;
-  /** With pending result edits: asks to commit, discard or cancel; true when the caller may go on (hunt 5 F12). */
-  settleEdits(): Promise<boolean>;
+  /** Whether settleForQuit would ask anything now: pending result edits, or an open transaction. */
+  quitAsks(): boolean;
+  /**
+   * Before the app quits, which ends the session: asks about pending result edits (hunt 5 F12), then how to end an open
+   * transaction, and ends it as chosen (hunt 8 F1); true when the caller may go on.
+   */
+  settleForQuit(title: string): Promise<boolean>;
   /** Shows a statement's error (or the statement) in the editor. */
   jumpToMessage(message: StatementMessage): void;
   /** An editor `run` event. */
@@ -400,14 +405,23 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
         return false;
       if (!(await settlePendingEdits(ctx, id, showResult))) return false;
       if (!transactionAsks()) return true;
-      const choice = await deps.closePrompt.ask(title);
+      const choice = await deps.closePrompt.ask({ tabTitle: title, quitting: false });
       if (choice === 'cancel') return false;
       closeTransaction = choice;
       return true;
     },
     closeAsks: () =>
       (file.current() !== null && file.modified.value) || pendingResults(id).length > 0 || transactionAsks(),
-    settleEdits: () => settlePendingEdits(ctx, id, showResult),
+    quitAsks: () => pendingResults(id).length > 0 || transactionAsks(),
+    async settleForQuit(title) {
+      if (!(await settlePendingEdits(ctx, id, showResult))) return false;
+      if (!transactionAsks()) return true;
+      const choice = await deps.closePrompt.ask({ tabTitle: title, quitting: true });
+      if (choice === 'cancel') return false;
+      // The tab comes back on the next start; its session doesn't. Closing it ends the transaction as chosen.
+      await session.close(choice);
+      return true;
+    },
     jumpToMessage(message) {
       const marker = markersFromMessages([message], text.value)[0];
       if (marker) editor.value?.revealRange(marker.from, marker.to);

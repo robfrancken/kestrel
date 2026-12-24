@@ -157,3 +157,17 @@ ANALYZE DELETE FROM t
 SET GLOBAL read_only = "OFF"
 -- @case: /*!99999 DELETE FROM t WHERE id IN */ (SELECT 1)
 /*!99999 DELETE FROM t WHERE id IN */ (SELECT 1)
+-- @case: REPLACE with options and SET
+REPLACE LOW_PRIORITY INTO t SET a = 1
+-- @case: REPLACE without INTO, from a query
+REPLACE t SELECT * FROM s
+-- @case: a WHERE of 1 <=> 1
+DELETE FROM t WHERE 1 <=> 1
+-- @case: a trigger whose one statement deletes every row
+CREATE TRIGGER tr BEFORE INSERT ON t FOR EACH ROW DELETE FROM x
+-- @case: a trigger with a definer and an order
+CREATE DEFINER = CURRENT_USER TRIGGER tr AFTER INSERT ON t FOR EACH ROW FOLLOWS other DELETE FROM x WHERE 1
+-- @case: a trigger that sets a column of the new row
+CREATE TRIGGER tr BEFORE UPDATE ON t FOR EACH ROW SET NEW.a = 1
+-- @case: a trigger whose one statement replaces rows
+CREATE TRIGGER tr AFTER INSERT ON t FOR EACH ROW REPLACE INTO log VALUES (NEW.id)

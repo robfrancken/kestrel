@@ -264,7 +264,7 @@
         "confirmCloseWithTransaction": {
           "label": "Confirm closing a tab with an open transaction",
           "description": "While its transaction is open",
-          "details": "Off closes the tab without asking, and the server rolls the transaction back."
+          "details": "Quitting asks too. Off closes the tab, or quits, without asking, and the server rolls the transaction back."
         }
       },
       "history": {

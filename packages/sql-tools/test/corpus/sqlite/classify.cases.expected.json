@@ -70,7 +70,8 @@
   "PRAGMA writable_schema = ON": {
     "classify": [
       {
-        "kind": "write"
+        "kind": "write",
+        "reasons": ["dataLoss"]
       }
     ]
   },
@@ -193,7 +194,8 @@
   "INSERT OR REPLACE INTO t VALUES (1)": {
     "classify": [
       {
-        "kind": "write"
+        "kind": "write",
+        "reasons": ["dataLoss"]
       }
     ]
   },
@@ -217,7 +219,8 @@
   "CREATE TRIGGER tr AFTER INSERT ON a BEGIN DELETE FROM x; END": {
     "classify": [
       {
-        "kind": "ddl"
+        "kind": "ddl",
+        "reasons": ["missingWhere", "deleteAll"]
       }
     ]
   },
@@ -303,6 +306,252 @@
     "classify": [
       {
         "kind": "transaction"
+      }
+    ]
+  },
+  "REPLACE INTO deletes the row it conflicts with": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["dataLoss"]
+      }
+    ]
+  },
+  "INSERT OR REPLACE with a column list": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["dataLoss"]
+      }
+    ]
+  },
+  "UPDATE OR REPLACE with a WHERE": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["dataLoss"]
+      }
+    ]
+  },
+  "UPDATE OR REPLACE without a WHERE": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "dataLoss"]
+      }
+    ]
+  },
+  "INSERT OR IGNORE deletes nothing": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "REPLACE after a CTE": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["dataLoss"]
+      }
+    ]
+  },
+  "a WHERE of two numbers compared": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "a WHERE of 1 IS 1": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "a WHERE of a negative number": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "a WHERE of NULL IS NULL": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "a WHERE of 1 == 1": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere"]
+      }
+    ]
+  },
+  "a WHERE of two strings that differ": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "a WHERE of literals in a BETWEEN": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "a WHERE of a literal in a list": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "a WHERE of NOT and a false comparison": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "a WHERE of id IS id": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "a WHERE of a false comparison": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "a WHERE of zero": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "a WHERE of NOT TRUE": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "a WHERE comparing a column with a negative number": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "a WHERE of a column in a BETWEEN": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "a WHERE of a column and an always-true comparison": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "PRAGMA writable_schema = 1": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["dataLoss"]
+      }
+    ]
+  },
+  "PRAGMA writable_schema = RESET": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["dataLoss"]
+      }
+    ]
+  },
+  "PRAGMA main.writable_schema(1)": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["dataLoss"]
+      }
+    ]
+  },
+  "PRAGMA writable_schema = OFF": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "PRAGMA writable_schema = 0": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "PRAGMA writable_schema": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "a trigger with WHEN, on a qualified table": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "a trigger whose body replaces rows": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["dataLoss"]
+      }
+    ]
+  },
+  "a trigger whose body updates one row": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "a trigger whose second statement deletes every row": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["missingWhere", "deleteAll"]
       }
     ]
   }

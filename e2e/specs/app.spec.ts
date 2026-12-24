@@ -142,6 +142,53 @@ test('quitting asks about pending table edits first', { tag: ['@APP-2', '@DATA-6
   }
 });
 
+// Hunt 8 F1: an open transaction lives only in its session, which quitting ends, so quitting asks how to end it, as
+// closing its tab does. Keep open keeps the app running and the transaction open; Commit and quit commits before the
+// app exits.
+test('quitting asks about an open transaction first', { tag: ['@APP-2', '@SQL-11'] }, async ({ dataDir }) => {
+  const appDir = path.join(dataDir, 'app');
+  let running = await launchWith(appDir);
+  let connectionId: string | undefined;
+  try {
+    const core = reconnectingCoreClient(running.page);
+    connectionId = (await openSqlite(running.page, core, pathPicker(running.app, running.page))).id;
+    const { shell } = pagesFor(running.page);
+    const editor = await newQuery(running.page);
+    await editor.type("BEGIN; UPDATE suite_customers SET name = 'Quit commit' WHERE id = 1;");
+    await editor.runAll();
+    await expect(shell.queryToolbar('transaction')).toHaveText(/Transaction open/);
+    core.close();
+
+    const quit = () => running.app.evaluate(({ app }) => app.quit());
+    await quit();
+    const dialog = running.page.getByTestId('query.closeTransaction');
+    await expect(dialog).toContainText('Quit with an open transaction?');
+    await running.page.getByTestId('query.closeTransaction.cancel').click();
+    await expect(dialog).toBeHidden();
+    expect(running.app.process().exitCode).toBeNull();
+    await expect(shell.queryToolbar('transaction')).toHaveText(/Transaction open/);
+
+    const exited = new Promise((resolve) => running.app.process().once('exit', resolve));
+    await quit();
+    await running.page.getByTestId('query.closeTransaction.commit').click();
+    await exited;
+  } finally {
+    await closeApp(running.app);
+  }
+
+  if (connectionId === undefined) throw new Error('The first run opened no connection');
+  running = await launchWith(appDir, { welcome: false });
+  try {
+    const core = reconnectingCoreClient(running.page);
+    expect(await querySql(core, connectionId, 'SELECT name FROM suite_customers WHERE id = 1')).toEqual([
+      ['Quit commit'],
+    ]);
+    core.close();
+  } finally {
+    await closeApp(running.app);
+  }
+});
+
 test('tabs can be reordered and closed in bulk', { tag: ['@APP-2'] }, async ({ page, core, pick }) => {
   await openSqlite(page, core, pick);
   const { shell, explorer } = pagesFor(page);
