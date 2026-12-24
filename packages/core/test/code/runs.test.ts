@@ -114,6 +114,26 @@ describe('code runs', () => {
     expect((await t.finished(runId)).outcome).toBe(outcome);
   });
 
+  // 2.83.0 (hunt 7, call 3): the process's exit status goes with finished, so `exit(3);` shows beside "Finished".
+  it('sends the exit status with finished: 3 after exit(3), 0 for a normal end, null when cancelled', async () => {
+    const ended = async (code: number): Promise<unknown> => {
+      const t = setup();
+      const { runId } = await t.runs.start(params, W1, signal);
+      const process = await t.nextProcess();
+      await process.emit({ type: 'status', code: 'started', detail: '8.3.0' });
+      await process.emit({ type: 'status', code: 'complete' });
+      process.exit(code);
+      return t.finished(runId);
+    };
+    expect(await ended(3)).toMatchObject({ outcome: 'ok', exitCode: 3 });
+    expect(await ended(0)).toMatchObject({ outcome: 'ok', exitCode: 0 });
+    const t = setup();
+    const { runId } = await t.runs.start(params, W1, signal);
+    await t.nextProcess();
+    await t.runs.cancel(runId, W1);
+    expect(await t.finished(runId)).toMatchObject({ outcome: 'cancelled', exitCode: null });
+  });
+
   it('reports phpNotFound when a remote shell exits 127 before PHP started', async () => {
     const t = setup({
       plan: localPlan({ target: { kind: 'server', serverId: 's1', path: '/app' }, php: null }),

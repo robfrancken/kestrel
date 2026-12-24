@@ -26,7 +26,8 @@ import {
 import { useHistoryStore } from '../stores/history';
 
 // The History panel (query-lens design §6.1), beside the output: the scratchpad's stored runs, newest first, a page at
-// a time, each with its time, environment, level, outcome, duration, query count and whether its values were kept.
+// a time, each with its time, environment, level, outcome and a non-zero exit status, duration, query count and whether
+// its values were kept.
 // Each run offers View, Compare…, Restore code, Copy and Save as Markdown, and Delete; Clear history… empties it. It
 // reads the core's history when it opens and after each run of this scratchpad in this tab.
 const props = defineProps<{
@@ -132,6 +133,12 @@ function level(run: CodeRunSummary): string {
               <span :class="run.outcome === 'ok' ? 'text-text-2' : 'text-danger'">{{
                 t(`code.outcome.${run.outcome}`)
               }}</span>
+              <span
+                v-if="run.exitCode"
+                class="text-warning shrink-0 font-mono"
+                :data-testid="`code.history.run.${run.runId}.exitCode`"
+                >{{ t('code.status.exitCode', { code: run.exitCode }) }}</span
+              >
             </span>
             <span class="text-text-3 truncate tabular-nums">{{
               [

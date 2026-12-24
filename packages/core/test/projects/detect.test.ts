@@ -1,10 +1,11 @@
-import { cpSync, existsSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { detectSite } from '#core/applets/sites/detect';
 import { detectProject } from '#core/projects/detect';
 
 // Suite integration design §3.1: facts detected from a folder, reading files only.
@@ -32,12 +33,14 @@ const NOTHING = {
   gitRemote: null,
   defaultBranch: null,
   envDatabase: null,
+  php: false,
 };
 
 describe('detectProject', () => {
   it('detects a Laravel app with git and a .env database', async () => {
     await expect(detectProject(fixture('laravel'))).resolves.toEqual({
       laravel: true,
+      php: true,
       phpConstraint: '^8.2',
       nodeEngines: null,
       gitRemote: 'git@github.com:acme/shop.git',
@@ -61,6 +64,7 @@ describe('detectProject', () => {
     await expect(detectProject(fixture('plain-php'))).resolves.toEqual({
       ...NOTHING,
       phpConstraint: '>=7.4',
+      php: true,
     });
   });
 
@@ -87,5 +91,35 @@ describe('detectProject', () => {
       ...NOTHING,
       envDatabase: { driver: 'pgsql', host: null, port: null, database: null, username: null },
     });
+  });
+
+  // Spec 02 §5.ch (hunt 7, call 9): a folder {applet.sites} serves as a PHP site is a PHP folder here too.
+  it('detects PHP as the sites applet does: PHP files at the root, or an index.php in public/ or web/', async () => {
+    const folder = (files: Record<string, string>): string => {
+      const dir = fixture('empty');
+      for (const [file, text] of Object.entries(files)) {
+        mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+        writeFileSync(path.join(dir, file), text);
+      }
+      return dir;
+    };
+    const layouts: [Record<string, string>, boolean][] = [
+      [{ 'index.php': '<?php echo 1;' }, true],
+      [{ 'public/index.php': '<?php echo 1;' }, true],
+      [{ 'web/index.php': '<?php echo 1;' }, true],
+      [{ 'composer.json': '{}' }, true],
+      [{ artisan: '', 'composer.json': '{"require":{"laravel/framework":"^11.0"}}' }, true],
+      // An artisan file without Laravel, and a public/ folder with no index.php, are not PHP apps.
+      [{ artisan: '', 'composer.json': '{}' }, false],
+      [{ 'public/app.js': '' }, false],
+    ];
+    for (const [files, php] of layouts) {
+      const dir = folder(files);
+      const facts = await detectProject(dir);
+      expect(facts.php, Object.keys(files).join(', ')).toBe(php);
+      expect(['laravel', 'php'].includes((await detectSite(dir)).kind), 'as the sites applet sees it').toBe(
+        php,
+      );
+    }
   });
 });

@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { lstat, readdir, stat } from 'node:fs/promises';
+import { lstat } from 'node:fs/promises';
 import path from 'node:path';
 
 import type { SiteDetection, SiteProcess } from '@suite/contracts';
@@ -7,7 +7,17 @@ import { isLoopback } from '@suite/egress';
 
 import type { CaptureHook } from '#core/capture/php/hook';
 import { readTextNoFollow } from '#core/files/read';
-import { envDatabase, field, parseEnv, readJsonObject, stringOrNull } from '#core/projects/detect';
+import {
+  entriesOf,
+  envDatabase,
+  field,
+  isFile,
+  laravelApp,
+  parseEnv,
+  plainPhpApp,
+  readJsonObject,
+  stringOrNull,
+} from '#core/projects/detect';
 import { isFolder } from '#core/projects/service';
 import { packageManagerOf } from '#core/runtimes';
 import type { LaunchPlan } from './supervisor';
@@ -57,22 +67,6 @@ export async function exists(file: string): Promise<boolean> {
   }
 }
 
-async function isFile(file: string): Promise<boolean> {
-  try {
-    return (await stat(file)).isFile();
-  } catch {
-    return false;
-  }
-}
-
-async function entriesOf(root: string): Promise<string[]> {
-  try {
-    return await readdir(root);
-  } catch {
-    return [];
-  }
-}
-
 /** The first line of a version file (`.nvmrc`, `.node-version`), or null. */
 async function versionFile(file: string): Promise<string | null> {
   return stringOrNull((await readTextNoFollow(file, 1024))?.split(/\r?\n/)[0]?.trim());
@@ -107,7 +101,7 @@ export function appFacts(
   pkg: unknown,
 ): Pick<SiteFacts, 'laravel' | 'packageManager' | 'vite'> {
   return {
-    laravel: names.has('artisan') && field(composer, 'require', 'laravel/framework') !== undefined,
+    laravel: laravelApp(names, composer),
     packageManager: pkg === null ? null : packageManagerOf([...names]),
     vite: stringOrNull(field(pkg, 'scripts', 'dev')) !== null && dependsOn(pkg, 'vite'),
   };
@@ -135,9 +129,7 @@ export async function detectSite(rootPath: string): Promise<SiteFacts> {
     isFolder(at('public')),
     isFolder(at('web')),
   ]);
-  const plainPhp =
-    !names.has('artisan') &&
-    (composer !== null || entries.some((name) => name.endsWith('.php')) || publicIndex || webIndex);
+  const plainPhp = plainPhpApp(names, composer, publicIndex || webIndex);
   const node = !laravel && !plainPhp && composer === null && (scripts.dev ?? scripts.start) !== null;
   const kind = laravel ? 'laravel' : plainPhp ? 'php' : node ? 'node' : 'unknown';
   const script = node ? (scripts.dev !== null ? 'dev' : 'start') : null;
