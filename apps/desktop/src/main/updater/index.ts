@@ -9,7 +9,13 @@ import type { MainLogger } from '../logging';
 import { openExternalUrl } from '../open-external';
 import { t } from '../strings';
 import { startUpdater, type UpdaterLike, type UpdateSettings } from './controller';
-import { checksForUpdates, detectInstallKind, releasePageUrl, type InstallKind } from './install-kind';
+import {
+  checksForUpdates,
+  detectInstallKind,
+  MAC_AD_HOC_MARKER,
+  releasePageUrl,
+  type InstallKind,
+} from './install-kind';
 import { createLastRunStore, readWhatsNew } from './whats-new';
 
 // The auto-update hook (WP 1.8 item 12, implemented by WP 3.4): electron-updater against GitHub Releases, wired to
@@ -40,9 +46,11 @@ export function currentInstallKind(): InstallKind {
   return detectInstallKind({
     platform: process.platform,
     env: process.env,
-    // Contents/_CodeSignature/CodeResources exists only once electron-builder signed the bundle.
+    // Contents/_CodeSignature/CodeResources exists only once electron-builder signed the bundle; an ad-hoc signature
+    // has it too, so the build marks that case.
     macBundleSigned: () =>
-      existsSync(path.join(process.resourcesPath, '..', '_CodeSignature', 'CodeResources')),
+      existsSync(path.join(process.resourcesPath, '..', '_CodeSignature', 'CodeResources')) &&
+      !existsSync(path.join(process.resourcesPath, MAC_AD_HOC_MARKER)),
     isFile(file) {
       try {
         return statSync(file).isFile();
@@ -125,7 +133,9 @@ export async function initUpdater(deps: InitUpdaterDeps): Promise<void> {
  * (PERF-2, #62).
  */
 async function loadUpdater(log: MainLogger): Promise<UpdaterLike> {
-  const { autoUpdater } = await import('electron-updater');
+  // From `default`, not a named import: electron-updater is CommonJS and defines `autoUpdater` as a getter, which
+  // Node's ESM loader doesn't list as a named export, so a named `autoUpdater` is undefined in the packaged app.
+  const { autoUpdater } = (await import('electron-updater')).default;
   // electron-updater's own log lines, as messages only (spec 01 §7: no secrets in logs).
   autoUpdater.logger = {
     info: (message?: unknown) => log.debug('Updater', { message: String(message) }),

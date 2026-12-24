@@ -8,6 +8,7 @@ import brandFile from '@suite/brand/brand.json' with { type: 'json' };
 import config, { builderConfig, resolveRepository } from '../electron-builder.config.mjs';
 import viteConfig from '../electron.vite.config';
 import { ICON_RESOURCE, ICON_SOURCE } from '../src/main/app-icon';
+import { MAC_AD_HOC_MARKER } from '../src/main/updater/install-kind';
 
 const brand = { name: 'Acme Tools', appId: 'dev.acme.tools', executableName: 'acme-tools' };
 const githubBrand = { ...brand, website: 'https://github.com/acme/tools' };
@@ -55,7 +56,7 @@ describe('electron-builder config', () => {
   });
 
   it('builds DMG and ZIP for both Mac architectures with the hardened runtime and entitlements', () => {
-    const { mac } = builderConfig(brand, {});
+    const { mac } = builderConfig(brand, MAC_SIGNING);
     expect(targetsOf(mac)).toEqual({ dmg: ['arm64', 'x64'], zip: ['arm64', 'x64'] });
     expect(mac).toMatchObject({
       hardenedRuntime: true,
@@ -149,12 +150,24 @@ describe('electron-builder config', () => {
   });
 
   describe('with no signing secrets', () => {
-    it('builds unsigned without throwing: no Mac identity, no notarization, no Windows signing', () => {
+    it('builds without throwing: an ad-hoc Mac signature, no notarization, no Windows signing', () => {
       const built = builderConfig(brand, {});
-      expect(built.mac.identity).toBeNull();
+      // Ad hoc, not unsigned: an unsigned bundle's broken seal makes a downloaded copy "damaged" on Apple silicon.
+      expect(built.mac.identity).toBe('-');
+      expect(built.mac.hardenedRuntime).toBe(false);
       expect(built.mac.notarize).toBe(false);
       expect(built.win.azureSignOptions).toBeUndefined();
       expect(built.win.signtoolOptions).toBeUndefined();
+    });
+
+    it('marks the ad-hoc Mac build, so its updater only tells people a new version is out', () => {
+      const marker = builderConfig(brand, {}).mac.extraResources.find(
+        (entry) => entry.to === MAC_AD_HOC_MARKER,
+      );
+      expect(marker).toBeDefined();
+      expect(statSync(new URL(`../${marker.from}`, import.meta.url)).isFile()).toBe(true);
+      const signed = builderConfig(brand, MAC_SIGNING).mac.extraResources;
+      expect(signed.some((entry) => entry.to === MAC_AD_HOC_MARKER)).toBe(false);
     });
 
     it('never turns update signature verification off', () => {
@@ -167,6 +180,7 @@ describe('electron-builder config', () => {
     it('signs with the CSC certificate and notarizes when the App Store Connect API key is present', () => {
       const { mac } = builderConfig(brand, MAC_SIGNING);
       expect(mac).not.toHaveProperty('identity');
+      expect(mac.hardenedRuntime).toBe(true);
       expect(mac.notarize).toBe(true);
     });
 
