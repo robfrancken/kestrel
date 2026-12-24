@@ -8,7 +8,7 @@
 
 Kestrel starts with **Nebula**, a fast, safe desktop app for PostgreSQL, CockroachDB, MySQL, MariaDB, SQLite, libSQL / Turso, DuckDB and ClickHouse, with Amazon Redshift in preview: the first of a suite of free developer tools.
 
-> **Status:** early development. Nothing is released yet, and the product name isn't final.
+> **Status:** early development. A public beta for macOS is on the [releases page](https://github.com/robfrancken/kestrel/releases), and the product name isn't final.
 
 <p align="center">
   <img src="docs/site/public/screenshots/explorer-light.png" alt="A production connection open, with its tables in the object tree" width="49%">
@@ -49,7 +49,7 @@ The [roadmap](ROADMAP.md) says what's done, in progress and planned for the suit
 
 ## Install
 
-Kestrel has no release yet. When it does, it will be on the [releases page](https://github.com/robfrancken/kestrel/releases) and in Homebrew, winget, Scoop, and as AppImage, deb and rpm packages. The [install guide](https://robfrancken.github.io/kestrel/install) has the details.
+A public beta for macOS is on the [releases page](https://github.com/robfrancken/kestrel/releases), for Apple silicon and Intel Macs. Windows (an installer) and Linux (AppImage, deb and rpm) follow, then Homebrew, winget and Scoop. The [install guide](https://robfrancken.github.io/kestrel/install) has the details, including how to open the beta the first time.
 
 ## Documentation
 
