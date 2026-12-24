@@ -26,4 +26,21 @@ describe("the database applet's settings page", () => {
     expect(history.querySelector('[data-slot="icon-tile"]')).toBeNull();
     expect(history.querySelector('[data-slot="number-unit"]')?.textContent).toBe('days');
   });
+
+  it('gives every number field one width and room for a unit, so they end on one edge', async () => {
+    app = await mountSettingsApp();
+    await openSettings(app, 'grid');
+    await waitFor('settings.setting.history.maxEntries');
+    const keys = ['grid.pageSize', 'query.maxResultRows', 'history.retentionDays', 'history.maxEntries'];
+    for (const key of keys) {
+      const control = row(key)?.querySelector('input[type="number"]');
+      expect(control?.classList.contains('w-24'), key).toBe(true);
+      const unit = control?.parentElement?.querySelector('[data-slot="number-unit"]');
+      expect(unit?.classList.contains('min-w-14'), key).toBe(true);
+    }
+    // Without a unit the room stays, empty and out of the accessibility tree.
+    const none = row('history.maxEntries')?.querySelector('[data-slot="number-unit"]');
+    expect(none?.textContent).toBe('');
+    expect(none?.getAttribute('aria-hidden')).toBe('true');
+  });
 });
