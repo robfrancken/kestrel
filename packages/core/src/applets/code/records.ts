@@ -31,6 +31,8 @@ export interface RunRecord {
   finishedAt: number | null;
   durationMs: number | null;
   outcome: CodeRunOutcome | null;
+  /** The process's exit status once the run finished (2.83.0): null when it was stopped or never ran. */
+  exitCode?: number | null;
   php: string | null;
   writes: CodeWrite[] | null;
   /** The loader reported rolledBack: the run's transactions were rolled back. */

@@ -186,6 +186,7 @@ export function createCodeHistory(deps: {
         applyOf: record.applyOf,
         valuesKept: true,
         codeSha256: sha256Hex(code),
+        exitCode: record.exitCode ?? null,
         code,
         events: snapshot.events,
         snapshotTruncated: snapshot.truncated,
