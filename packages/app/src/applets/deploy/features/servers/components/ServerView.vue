@@ -217,7 +217,7 @@ function refresh(): void {
              each tab keeps its own height and width (the dev run of 2026-11-18): the kit's tab is a share of the list's
              height and grows to fill its row, so a second row ran under the panel, which took its clicks. -->
         <CommonTabsList
-          class="mx-6 mt-2 max-w-[calc(100%-3rem)] flex-wrap self-start sm:mx-10 sm:max-w-[calc(100%-5rem)]"
+          class="mx-6 mt-2 max-w-[calc(100%-3rem)] flex-wrap justify-start self-start sm:mx-10 sm:max-w-[calc(100%-5rem)]"
           data-testid="deploy.server.tabs"
         >
           <CommonTabsTrigger
