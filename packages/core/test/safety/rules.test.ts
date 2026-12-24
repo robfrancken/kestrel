@@ -294,7 +294,6 @@ describe('decide for origin mcp with mcpWrites: DML only (review of #421)', () =
     ['postgres', 'UPDATE t SET a = 1 WHERE id = 1'],
     ['postgres', 'DELETE FROM t WHERE id = 1'],
     ['postgres', 'MERGE INTO t USING s ON t.id = s.id WHEN MATCHED THEN UPDATE SET a = 1'],
-    ['mysql', 'REPLACE INTO t VALUES (1)'],
     ['mysql', "UPDATE t SET note = 'copy load outfile' WHERE id = 1"],
   ] as [SqlDialect, string][])('%s: %s runs at off', (dialect, sql) => {
     expect(decideMcp(sql, dialect)).toBe('allow');
@@ -316,6 +315,8 @@ describe('decide for origin mcp with mcpWrites: DML only (review of #421)', () =
 
   it('a DELETE without WHERE is refused, and without mcpWrites a write is writesOff', () => {
     expect(reasonOf(decideMcp('DELETE FROM t', 'postgres'))).toBe('needsConfirmation');
+    // Hunt 8 F6: REPLACE deletes the row it conflicts with, and what cascades from it, so it is destructive too.
+    expect(reasonOf(decideMcp('REPLACE INTO t VALUES (1)', 'mysql'))).toBe('needsConfirmation');
     expect(
       reasonOf(
         decide({

@@ -120,7 +120,8 @@ describe('Save to the Project folder as a file', () => {
     await store.saveToRepository(users?.id ?? '');
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(confirm.mock.calls[0]?.[0]).toMatchObject({ destructive: true });
-    await until(() => useScratchpadsStore().list.shared.some((pad) => pad.code === 'return 3;'));
+    // The file opens with `<?php` (hunt 7 C3), so the shared copy reads back with it.
+    await until(() => useScratchpadsStore().list.shared.some((pad) => pad.code === '<?php\n\nreturn 3;'));
   });
 
   it('leaves the file alone when overwriting is declined, without an error', async () => {
@@ -135,7 +136,7 @@ describe('Save to the Project folder as a file', () => {
     await store.saveToRepository(users?.id ?? '');
     await store.refresh();
     expect(store.list.shared.find((pad) => pad.fileName === 'users.php')?.code).toBe(
-      'User::latest()->first();',
+      '<?php\n\nUser::latest()->first();',
     );
     expect(toasts.filter((toast) => toast.kind === 'error')).toEqual([]);
   });
