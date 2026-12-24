@@ -248,7 +248,7 @@ function drop(index: number): void {
               <CommonTableCell>
                 <CommonInput
                   v-model="column.name"
-                  class="h-7 min-w-28 font-mono text-xs"
+                  class="h-7 min-w-40 font-mono text-xs"
                   :disabled="column.dropped || locked(column, 'name') !== undefined"
                   :title="locked(column, 'name')"
                   :aria-label="t('structure.columns.name')"

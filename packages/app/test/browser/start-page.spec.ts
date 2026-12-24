@@ -58,6 +58,28 @@ test("a group's cards fill the group's width at 1440 px", async ({ page }) => {
   expect(last?.y).toBe(first?.y);
 });
 
+// The polish pass (2026-12-24): a heading's count ends where its cards' content does, not short of it, and the
+// heading's + and ··· sit over its right end on hover instead of holding a gap open.
+test("a group heading's count lines up with its cards, and its hover controls cover it", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openApp(page, app);
+  const heading = page.getByTestId(`connections.tree.row.${SHOP}`);
+  const count = heading.getByTestId('connections.tree.count');
+  const card = page.getByTestId(`connections.tree.row.${STAGING_SHOP}`);
+  const countBox = await count.boundingBox();
+  const cardBox = await card.boundingBox();
+  const padding = await card.evaluate((el) => parseFloat(getComputedStyle(el).paddingRight));
+  const cardEnd = (cardBox?.x ?? 0) + (cardBox?.width ?? 0);
+  const countEnd = (countBox?.x ?? 0) + (countBox?.width ?? 0);
+  expect(Math.abs(countEnd - (cardEnd - padding))).toBeLessThan(1);
+
+  await heading.hover();
+  await expect(count).toBeHidden();
+  const addBox = await page.getByTestId(`connections.tree.add.${SHOP}`).boundingBox();
+  expect((addBox?.x ?? 0) + (addBox?.width ?? 0)).toBeLessThanOrEqual(cardEnd);
+  expect(addBox?.x ?? 0).toBeLessThan(countEnd);
+});
+
 test("with a slow core, a card's engine line waits for the engine's name, never showing its id", async ({
   page,
 }) => {

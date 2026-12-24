@@ -35,7 +35,7 @@ const value = computed({
 <template>
   <CommonNativeSelect
     v-model="value"
-    class="h-7 min-w-32 py-0 font-mono text-xs"
+    class="h-7 min-w-40 py-0 font-mono text-xs"
     :disabled="disabled"
     :aria-label="label"
     :data-testid="testId"
