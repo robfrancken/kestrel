@@ -108,6 +108,33 @@ test('export an existing query result', { tag: ['@XFER-1'] }, async ({ page, app
   ]);
 });
 
+// Hunt 8 F9: "The current result" is what the grid shows, with its local sort and quick filter.
+test(
+  'export a sorted, filtered query result as the grid shows it',
+  { tag: ['@XFER-1', '@SQL-14'] },
+  async ({ page, app, core, pick }) => {
+    await openSqlite(page, core, pick);
+    const { transfer, shell } = pagesFor(page);
+    const editor = await newQuery(page);
+    await editor.type('SELECT id, name FROM suite_customers');
+    await editor.run();
+    const results = shell.resultGrid();
+    await results.waitForRows();
+    await results.sortBy('name');
+    await results.sortBy('name');
+    await expect.poll(() => results.cellText(0, 'name')).toBe('Linus');
+    await shell.resultFilter().fill('a');
+    await expect.poll(() => results.cellText(0, 'name')).toBe('Grace');
+    await results.select(0, 'id');
+    await shell.resultAction('transfer.export').click();
+    const file = path.join(userFolder(), 'sorted.csv');
+    await stubFileDialogs(app, { save: file });
+    await transfer.exportTo('csv', file);
+    expect(await lastJobStatus(core)).toBe('ok');
+    expect(readFileSync(file, 'utf8').trim().split(/\r?\n/)).toEqual(['id,name', '2,Grace', '1,Ada']);
+  },
+);
+
 test(
   'export a filtered table from the table browser',
   {
