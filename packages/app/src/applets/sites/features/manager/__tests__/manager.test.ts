@@ -299,14 +299,16 @@ describe('hand-offs', () => {
     app = await mountSites({ project: null });
     await app.shell.core.client.sites.remove({ siteId: SITE_IDS.blog });
     await app.shell.commands.execute('sites.openProject', { payload: { rootPath: '/Users/dev/Code/blog' } });
-    await until(() => textOf('sites.add.process.web.command').startsWith('/opt/homebrew/bin/php -S'));
+    // Automatic is the managed PHP 8.4.23, which ties with Homebrew's 8.4.3 and wins the tie (hunt 7), as above.
+    const automatic = '/mock/runtimes/php/8.4.23/bin/php -S';
+    await until(() => textOf('sites.add.process.web.command').startsWith(automatic));
     const php = byTestId('sites.add.php') as HTMLSelectElement;
     php.value = '/opt/local/bin/php83';
     php.dispatchEvent(new Event('change'));
     await until(() => textOf('sites.add.process.web.command').startsWith('/opt/local/bin/php83 -S'));
     php.value = '';
     php.dispatchEvent(new Event('change'));
-    await until(() => textOf('sites.add.process.web.command').startsWith('/opt/homebrew/bin/php -S'));
+    await until(() => textOf('sites.add.process.web.command').startsWith(automatic));
   });
 
   // Hunt 7 S8: a folder that's already a site was refused only after Add site, with "Check the values you entered".
