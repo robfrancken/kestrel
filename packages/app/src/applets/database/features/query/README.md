@@ -55,7 +55,8 @@ for the current connection. Without args, `query.openSaved` and `query.openHisto
   results (`results.close`) except pinned ones; closing the tab closes all of them and the session. Sort and the quick
   filter call `results.view` once the result is complete and are disabled while it streams. Copy goes through
   `results.copy`; the selected row goes to the `activeRow` service. `resultToolbar` contributions get
-  `{ ...args, resultId }`, and their target says `committed` once commits are laid over the result.
+  `{ ...args, resultId }` (the query's result), and their target says `committed` once commits are laid over the
+  result. The target's `resultId` is the result the grid shows: the sorted or filtered view when there is one.
 - **Editing results (WP 3.1).** The core marks a result editable when every column comes from one table, that
   table's key is among the columns and the connection isn't read-only (`ResultInfo.editable`), and otherwise says
   why (`notEditableReason`). `editing/use-result-editing.ts` keeps one controller per result: once the result is

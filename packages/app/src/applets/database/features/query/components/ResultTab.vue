@@ -72,11 +72,13 @@ const truncated = computed(() => view.info.value.truncated || props.entry.info.t
 
 /** `resultToolbar` contributions, given the tab and this result. */
 const actions = computed(() => {
-  // Commits are laid over the stored result, which a contribution such as Export… reads: it says what it leaves out.
+  // The target names the result the grid shows, the sorted or filtered view when there is one, so Export… writes
+  // the rows in front of the user (hunt 8 F9). Commits are laid over the stored result, which a contribution such as
+  // Export… reads: it says what it leaves out.
   const target = {
     tabId: props.tab.id,
     connectionId: props.tab.connectionId,
-    resultId,
+    resultId: view.info.value.resultId,
     committed: source.value.patched.value,
   };
   const context = new Proxy(shell.context.view, {
