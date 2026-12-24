@@ -53,7 +53,7 @@ watch(
           </CommonButton>
         </template>
       </CommonPageHeader>
-      <ul role="list" class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4 p-0">
+      <ul role="list" class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-4 p-0">
         <SiteCard
           v-for="site in store.shown"
           :key="site.id"
