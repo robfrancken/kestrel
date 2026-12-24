@@ -133,6 +133,12 @@ export interface ImportWizard {
 }
 
 const HEADER: Record<PreviewChoices['header'], boolean | 'auto'> = { auto: 'auto', yes: true, no: false };
+/** The encodings the core reads a CSV file in. */
+export const CSV_ENCODINGS: readonly Exclude<CsvImportOptions['encoding'], 'auto'>[] = [
+  'utf8',
+  'utf16le',
+  'latin1',
+];
 
 export function createImportWizard(ctx: FeatureContext, target: WizardTarget): ImportWizard {
   const step = shallowRef<ImportStep>('file');
@@ -280,7 +286,11 @@ export function createImportWizard(ctx: FeatureContext, target: WizardTarget): I
     const p = preview.value;
     const c = choices.value;
     return {
-      encoding: previewChoices.value.encoding,
+      // What the preview read the file as: it reads one that isn't UTF-8 past its sample as Latin-1 (hunt 8 F5).
+      encoding:
+        previewChoices.value.encoding === 'auto'
+          ? (CSV_ENCODINGS.find((e) => e === p?.encoding) ?? 'auto')
+          : previewChoices.value.encoding,
       delimiter:
         previewChoices.value.delimiter === 'auto' ? (p?.delimiter ?? 'auto') : previewChoices.value.delimiter,
       quote: '"',

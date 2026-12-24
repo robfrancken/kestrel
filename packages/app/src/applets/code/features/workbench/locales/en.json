@@ -236,6 +236,7 @@
         "cancelled": "Cancelled",
         "timeout": "Timed out"
       },
+      "exitCode": "exit status {code}",
       "unchanged": "Nothing changed",
       "kept": "Changes kept",
       "rolledBack": "Rolled back",

@@ -55,7 +55,8 @@ for the current connection. Without args, `query.openSaved` and `query.openHisto
   results (`results.close`) except pinned ones; closing the tab closes all of them and the session. Sort and the quick
   filter call `results.view` once the result is complete and are disabled while it streams. Copy goes through
   `results.copy`; the selected row goes to the `activeRow` service. `resultToolbar` contributions get
-  `{ ...args, resultId }`, and their target says `committed` once commits are laid over the result.
+  `{ ...args, resultId }` (the query's result), and their target says `committed` once commits are laid over the
+  result. The target's `resultId` is the result the grid shows: the sorted or filtered view when there is one.
 - **Editing results (WP 3.1).** The core marks a result editable when every column comes from one table, that
   table's key is among the columns and the connection isn't read-only (`ResultInfo.editable`), and otherwise says
   why (`notEditableReason`). `editing/use-result-editing.ts` keeps one controller per result: once the result is
@@ -64,7 +65,10 @@ for the current connection. Without args, `query.openSaved` and `query.openHisto
   aliases edit their column; `EditableInfo.keyColumns` (result names) become table names the same way. The header
   bar shows the edit bar (add row, delete, pending badge, review & commit, discard) or a lock with the reason
   (`NotEditableHint`, "editable when complete" while streaming, "read-only connection" once `safety.level` is
-  `readOnly`). Review and commit are `shared/edits`' (`edits.preview` → `edits.commit` with the preview's token,
+  `readOnly`, "transaction open" while the tab's own transaction is). `edits.commit` runs on the connection's
+  `browse` session, so a save during the tab's transaction would land outside it, or wait on its lock on SQLite
+  (hunt 8 D1): editing is off until the transaction ends, and edits staged before it opened are kept, but not
+  saved, until then. Review and commit are `shared/edits`' (`edits.preview` → `edits.commit` with the preview's token,
   `executionConfirm` first when the name must be typed). After a commit the returned rows are laid over the result
   (`editing/patched-source.ts`: updated rows replaced, deleted rows hidden, inserted rows appended), since the core's
   stored result never changes; sort and filter are locked while edits are pending or committed rows are shown. The

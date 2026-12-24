@@ -122,7 +122,8 @@ const reportingIntrospector = (introspector: Introspector, opts: IntrospectOptio
   estimateCount: (ref) => introspector.estimateCount(ref, opts),
 });
 
-const inTransaction = (state: Transaction): boolean => state === 'active' || state === 'failed';
+/** Inside a transaction, an aborted one included. */
+export const inTransaction = (state: Transaction): boolean => state === 'active' || state === 'failed';
 
 /** What an error the driver didn't map says instead of its own text. */
 const DRIVER_FAILED = 'The database driver failed unexpectedly';

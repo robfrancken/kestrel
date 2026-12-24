@@ -210,6 +210,35 @@ describe('edits.commit', () => {
     expect(browse.state().transaction).toBe('idle');
   });
 
+  // Hunt 8 F2: a row deleted, or given another key, since the page loaded. The UPDATE or DELETE by its key matches
+  // nothing, so the save must fail and leave the edits to the user.
+  it.each(['full', 'none'] as const)(
+    'refuses an update or a delete that matched no row, and rolls everything back (returning: %s)',
+    async (returning) => {
+      const setup = await seeded({ descriptor: withReturning(returning) });
+      // Another client deletes Grace.
+      await setup.internals.edits.commit(people, [{ op: 'delete', key: { id: 2 } }]);
+      const before = rowsOf(setup);
+      for (const gone of [
+        { op: 'update', key: { id: 2 }, set: { name: 'Grace H.' } },
+        { op: 'delete', key: { id: 2 } },
+      ] satisfies RowChange[]) {
+        await expect(
+          setup.internals.edits.commit(people, [
+            { op: 'update', key: { id: 1 }, set: { name: 'changed' } },
+            gone,
+          ]),
+        ).rejects.toMatchObject({
+          code: 'NOT_FOUND',
+          message: expect.stringMatching(/no longer/) as unknown,
+          data: { index: 1 },
+        });
+        expect(rowsOf(setup)).toEqual(before);
+        expect(setup.consoleEntries({ sessionKey: 'browse' }).at(-1)?.sql).toBe('ROLLBACK');
+      }
+    },
+  );
+
   it('returns the confirmation when the level asks for one and no token is given', async () => {
     const setup = await seeded();
     setLevel(setup, 'confirmWrites');

@@ -2,14 +2,16 @@ import { createReadStream } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { Transform } from 'node:stream';
 
-import { suiteError, type CsvImportOptions } from '@suite/contracts';
+import { isSuiteError, suiteError, type CsvImportOptions } from '@suite/contracts';
 import { parse, type Parser } from 'csv-parse';
 
+import { newlines } from '../common';
 import { ioError } from '../io';
 import { detectDelimiter, detectEncoding, type CsvEncoding } from './detect';
 
 // Streaming CSV reading for preview and import: decoding, then csv-parse. Each field keeps whether it was quoted, so
-// the NULL text and empty-as-NULL rules apply only to unquoted fields (a quoted "" stays an empty string).
+// the NULL text and empty-as-NULL rules apply only to unquoted fields (a quoted "" stays an empty string). Text that
+// isn't valid in the encoding stops the read at its line: it is never replaced with U+FFFD (hunt 8 F5).
 
 /** Bytes read up front to detect the encoding and delimiter. */
 export const SAMPLE_BYTES = 64 * 1024;
@@ -80,14 +82,32 @@ export function resolveFormat(
   return { encoding, bom, delimiter, quote };
 }
 
-/** Decodes chunks of `encoding` to text, counting the bytes that passed. */
+const ENCODING_NAMES: Record<CsvEncoding, string> = { utf8: 'UTF-8', utf16le: 'UTF-16LE', latin1: 'Latin-1' };
+
+/** Marks the error a read stops with when the file isn't valid in its encoding. */
+const INVALID_ENCODING = 'invalidEncoding';
+
+/** Whether `error` is the one a read stops with when the file isn't valid in its encoding. */
+export const isInvalidEncoding = (error: unknown): boolean =>
+  isSuiteError(error) && error.data?.[INVALID_ENCODING] === true;
+
+/** Decodes chunks of `encoding` to text, counting the bytes that passed; a byte that isn't valid stops it. */
 class Decode extends Transform {
+  private readonly encoding: CsvEncoding;
+  private readonly label: string;
   private readonly decoder: TextDecoder;
+  /** The bytes of a character the last chunk cut off, which the decoder holds for the next one. */
+  private held: Buffer = Buffer.alloc(0);
+  /** Line feeds decoded so far. */
+  private lines = 0;
   bytes = 0;
 
   constructor(encoding: CsvEncoding) {
     super({ decodeStrings: true, readableObjectMode: false });
-    this.decoder = new TextDecoder(encoding === 'utf8' ? 'utf-8' : encoding);
+    this.encoding = encoding;
+    this.label = encoding === 'utf8' ? 'utf-8' : encoding;
+    // The file is read past its byte-order mark, so one the decoder sees is data.
+    this.decoder = new TextDecoder(this.label, { fatal: true, ignoreBOM: true });
   }
 
   override _transform(
@@ -96,11 +116,46 @@ class Decode extends Transform {
     done: (error?: Error | null, data?: string) => void,
   ): void {
     this.bytes += chunk.length;
-    done(null, this.decoder.decode(chunk, { stream: true }));
+    let text: string;
+    try {
+      text = this.decoder.decode(chunk, { stream: true });
+    } catch {
+      done(this.invalid(chunk));
+      return;
+    }
+    this.lines += newlines(text);
+    // Valid text encodes back to the bytes it came from: the rest is a character still to be completed.
+    const held = this.held.length + chunk.length - Buffer.byteLength(text, this.encoding);
+    this.held =
+      held <= chunk.length
+        ? Buffer.from(chunk.subarray(chunk.length - held))
+        : Buffer.concat([this.held, chunk]).subarray(-held);
+    done(null, text);
   }
 
   override _flush(done: (error?: Error | null, data?: string) => void): void {
-    done(null, this.decoder.decode());
+    try {
+      done(null, this.decoder.decode());
+    } catch {
+      done(this.invalid(Buffer.alloc(0)));
+    }
+  }
+
+  /** The error for `chunk`, naming the line of its first byte that isn't valid. */
+  private invalid(chunk: Buffer): Error {
+    const bytes = Buffer.concat([this.held, chunk]);
+    // A lenient decoder replaces the bad bytes, so its text encodes back to the input only up to them.
+    const lenient = (input: Buffer, stream: boolean) =>
+      new TextDecoder(this.label, { ignoreBOM: true }).decode(input, { stream });
+    const again = Buffer.from(lenient(bytes, true), this.encoding);
+    let bad = 0;
+    while (bad < bytes.length && bytes[bad] === again[bad]) bad++;
+    const line = this.lines + newlines(lenient(bytes.subarray(0, bad), false)) + 1;
+    return suiteError(
+      'INVALID_INPUT',
+      `Line ${line} isn't valid ${ENCODING_NAMES[this.encoding]}. Choose the file's encoding, Latin-1 for example, and try again.`,
+      { data: { [INVALID_ENCODING]: true } },
+    );
   }
 }
 
@@ -129,6 +184,9 @@ export function readCsv(
     cast: (value, context) => [value, context.quoting] as const,
   });
   file.on('error', (error) => parser.destroy(ioError(error, `Reading ${filePath}`)));
+  decode.on('error', (error) => parser.destroy(error));
+  // The file is read from now on: an error before `records` is iterated waits for it there, not crashing the process.
+  parser.on('error', () => undefined);
   file.pipe(decode).pipe(parser);
   const toValue = ([text, quoted]: readonly [string, boolean]): string | null => {
     if (!quoted && rules.nullText !== null && text === rules.nullText) return null;

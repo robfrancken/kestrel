@@ -76,6 +76,7 @@
       "none": "Nothing detected in this folder.",
       "framework": "Framework",
       "laravel": "Laravel",
+      "plainPhp": "Plain PHP",
       "php": "PHP",
       "node": "Node.js",
       "gitRemote": "Git remote",

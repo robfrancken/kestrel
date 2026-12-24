@@ -210,6 +210,41 @@ describe('editing a query result', () => {
     expect(editing.edits.pending.value).toBe(1);
   });
 
+  // Hunt 8 D1 and F10: a result edit saves on the connection's own session, outside the tab's transaction (a SQLite
+  // save then waits on the tab's own lock). While the transaction is open, editing is off, with the reason shown.
+  it('turns editing off, with the reason, while the tab’s transaction is open', async () => {
+    app = await mountQuery();
+    const { resultId, editing } = await runResult(app, 'BEGIN; SELECT * FROM countries');
+    expect(editing.hint.value).toBe('transaction');
+    expect(editing.canEdit.value).toBe(false);
+    expect(text(`query.result.${resultId}.notEditable`)).toContain('transaction open');
+    expect(byTestId(`query.result.${resultId}.edits.bar`)).toBeNull();
+    editing.onEdit({ row: 0, column: 'name', value: 'inside' });
+    expect(editing.edits.pending.value).toBe(0);
+  });
+
+  it('refuses to save edits staged before the transaction opened, keeping them, until it ends', async () => {
+    app = await mountQuery();
+    const { tab, editing } = await runResult(app, 'SELECT * FROM countries');
+    editing.onEdit({ row: 0, column: 'name', value: 'staged' });
+    const state = tab.session.value;
+    if (!state) throw new Error('no session state');
+    tab.session.value = { ...state, transaction: 'active' };
+    await editing.review.start();
+    // Refused before it reaches the core, which would save it on its own session.
+    await expect(editing.commit()).resolves.toMatchObject({
+      status: 'failed',
+      error: { code: 'NOT_EDITABLE' },
+    });
+    expect(editing.review.error.value?.hint).toMatch(/commit or roll back/i);
+    expect(editing.edits.pending.value).toBe(1);
+    tab.session.value = { ...state, transaction: 'idle' };
+    expect(editing.hint.value).toBeNull();
+    await editing.review.start();
+    await expect(editing.commit()).resolves.toMatchObject({ status: 'applied' });
+    expect(editing.source.value.getRow(0)?.[1]).toBe('staged');
+  });
+
   it('discards staged edits', async () => {
     app = await mountQuery();
     const { resultId, editing } = await runResult(app, 'SELECT * FROM countries');

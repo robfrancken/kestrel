@@ -390,6 +390,28 @@ describe('import wizard: options, confirmation and job', () => {
     expect(useJobsStore().jobs.some((j) => j.kind === 'importCsv')).toBe(true);
   });
 
+  // Hunt 8 F5: the preview reads a file as Latin-1 when a row past its sample isn't UTF-8; the import must too.
+  it('imports with the encoding the preview detected, as it does the delimiter and header', async () => {
+    const a = await toOptions(CONNECTION_IDS.localSqlite, (app) => {
+      const real = app.shell.featureContext.core.transfer;
+      overrideCore(app, {
+        'transfer.csvPreview': async (params) => ({
+          ...(await real.csvPreview(params as Parameters<typeof real.csvPreview>[0])),
+          encoding: 'latin1',
+        }),
+      });
+    });
+    const calls = watchRequests(a);
+    await click('transfer.import.start');
+    await click('edits.review.commit');
+    await settle(30);
+    expect((paramsOf(calls, 'transfer.importCsv')[0] as { options: unknown }).options).toMatchObject({
+      encoding: 'latin1',
+      delimiter: ',',
+      header: true,
+    });
+  });
+
   it('starts nothing when the confirmation is declined', async () => {
     const a = await toOptions(CONNECTION_IDS.prodEu);
     answerConfirm(a, false);

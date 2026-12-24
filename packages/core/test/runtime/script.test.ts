@@ -62,6 +62,62 @@ describe('runScript', () => {
     expect(t.entries().some((entry) => entry.sql === 'BEGIN')).toBe(false);
   });
 
+  // Hunt 8 F3: a SQLite rebuild runs `PRAGMA foreign_keys = OFF; BEGIN; …; COMMIT; PRAGMA foreign_keys = ON` itself.
+  // The fake's SET TIME ZONE stands in for the setting it changes before BEGIN and restores after COMMIT.
+  const ownTransaction = (failing: string) => [
+    { sql: "SET TIME ZONE 'UTC'" },
+    { sql: 'BEGIN' },
+    { sql: create('a') },
+    { sql: failing },
+    { sql: 'COMMIT' },
+    { sql: "SET TIME ZONE 'Europe/Amsterdam'" },
+  ];
+
+  it('rolls back the transaction a script opened itself, and still runs what follows its COMMIT', async () => {
+    const t = await setup();
+    const error: unknown = await runScript(t.session, ownTransaction(create('postgres')), {
+      transactional: false,
+      origin: 'structure',
+    }).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ code: 'QUERY_ERROR', data: { executedStatements: 0 } });
+    expect(t.entries().map((entry) => entry.sql.split('\n')[0])).toEqual([
+      "SET TIME ZONE 'UTC'",
+      'BEGIN',
+      'CREATE ROLE "a" WITH NOLOGIN',
+      'CREATE ROLE "postgres" WITH NOLOGIN',
+      'ROLLBACK',
+      "SET TIME ZONE 'Europe/Amsterdam'",
+    ]);
+    expect(t.session.state().transaction).toBe('idle');
+  });
+
+  it('still runs what follows its COMMIT when a statement before its BEGIN fails', async () => {
+    const t = await setup();
+    t.fake.server.failures.execute = (sql) =>
+      sql === "SET TIME ZONE 'UTC'" ? suiteError('QUERY_ERROR', 'refused') : null;
+    const error: unknown = await runScript(t.session, ownTransaction(create('b')), {
+      transactional: false,
+      origin: 'structure',
+    }).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ code: 'QUERY_ERROR', data: { executedStatements: 0 } });
+    expect(t.entries().map((entry) => entry.sql.split('\n')[0])).toEqual([
+      "SET TIME ZONE 'UTC'",
+      "SET TIME ZONE 'Europe/Amsterdam'",
+    ]);
+  });
+
+  it('counts the statements that ran when one after its COMMIT fails', async () => {
+    const t = await setup();
+    t.fake.server.failures.execute = (sql) =>
+      sql === "SET TIME ZONE 'Europe/Amsterdam'" ? suiteError('QUERY_ERROR', 'refused') : null;
+    const error: unknown = await runScript(t.session, ownTransaction(create('b')), {
+      transactional: false,
+      origin: 'structure',
+    }).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ data: { executedStatements: 5 } });
+    expect(t.entries().some((entry) => entry.sql === 'ROLLBACK')).toBe(false);
+  });
+
   it('shows each statement as its caller says, with the error as the caller redacts it', async () => {
     const t = await setup();
     t.fake.server.failures.execute = (sql) =>

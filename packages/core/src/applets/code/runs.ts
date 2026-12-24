@@ -212,13 +212,15 @@ export function createCodeRuns(deps: CodeRunsDeps): CodeRuns {
       send(event);
     };
 
-    const finish = (outcome: CodeRunOutcome): void => {
+    /** Ends the run: `exitCode` is the process's own exit status, null for a run that was stopped or never ran. */
+    const finish = (outcome: CodeRunOutcome, exitCode: number | null = null): void => {
       flush();
       run.done = true;
       runs.delete(run.id);
       record.finishedAt = Date.now();
       record.durationMs = record.finishedAt - started;
       record.outcome = outcome;
+      record.exitCode = exitCode;
       record.php = php?.version ?? null;
       record.previewHash = registerPreview(run);
       if (!run.silent)
@@ -227,6 +229,7 @@ export function createCodeRuns(deps: CodeRunsDeps): CodeRuns {
           durationMs: record.durationMs,
           php,
           outcome,
+          exitCode,
         });
       services.logger.info('Code run finished', {
         runId: run.id,
@@ -306,7 +309,7 @@ export function createCodeRuns(deps: CodeRunsDeps): CodeRuns {
       status(early.status, early.detail);
       failed = true;
     }
-    finish(failed ? 'failed' : exception ? 'exception' : complete ? 'ok' : 'failed');
+    finish(failed ? 'failed' : exception ? 'exception' : complete ? 'ok' : 'failed', exited.code);
   }
 
   /** Asks the safety ladder for a run in a Project environment (a rejection creates no run), then starts it. */

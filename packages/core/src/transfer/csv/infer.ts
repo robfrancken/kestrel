@@ -1,7 +1,8 @@
 import type { EngineId } from '@suite/contracts';
 
 // Column type inference for CSV imports (WP 2.5 item 3): integer, bigint, decimal, boolean, date, timestamp, JSON,
-// else text, written in the target engine's type names. NULLs don't vote.
+// else text, written in the target engine's type names. NULLs don't vote. A decimal type that can't hold every digit
+// would round the values on the way in, so those columns are text (hunt 8 F4).
 
 type Kind =
   'integer' | 'bigint' | 'decimal' | 'boolean' | 'date' | 'timestamp' | 'timestamptz' | 'json' | 'text';
@@ -95,20 +96,35 @@ export function inferColumnType(values: readonly (string | null)[], engine: Engi
     fraction = Math.max(fraction, facts.fraction ?? 0);
     if (kind === 'text') break;
   }
-  return typeName(kind ?? 'text', engine, { digits, scale, fraction });
+  if (kind === 'decimal') return decimalType(engine, digits, scale) ?? typeName('text', engine, fraction);
+  return typeName(kind ?? 'text', engine, fraction);
 }
 
-function typeName(
-  kind: Kind,
-  engine: EngineId,
-  n: { digits: number; scale: number; fraction: number },
-): string {
+/** An exact decimal type for `digits` before the point and `scale` after it, or null when `engine` has none. */
+function decimalType(engine: EngineId, digits: number, scale: number): string | null {
+  const precision = Math.max(digits + scale, 1);
+  switch (engine) {
+    case 'postgres':
+      return 'numeric';
+    case 'mysql':
+    case 'mariadb':
+      return precision <= 65 && scale <= 30 ? `decimal(${precision},${scale})` : null;
+    case 'sqlite':
+    case 'libsql':
+      // NUMERIC keeps an integer within 64 bits and stores anything else as a REAL, exact to 15 digits.
+      return precision <= 15 ? 'NUMERIC' : null;
+    default:
+      // A bare DECIMAL rounds: it is DECIMAL(18,0) on SQL Server and Redshift, and DECIMAL(18,3) on DuckDB.
+      return precision <= 38 ? `DECIMAL(${precision},${scale})` : null;
+  }
+}
+
+function typeName(kind: Exclude<Kind, 'decimal'>, engine: EngineId, fraction: number): string {
   switch (engine) {
     case 'postgres':
       return {
         integer: 'integer',
         bigint: 'bigint',
-        decimal: 'numeric',
         boolean: 'boolean',
         date: 'date',
         timestamp: 'timestamp',
@@ -117,26 +133,21 @@ function typeName(
         text: 'text',
       }[kind];
     case 'mysql':
-    case 'mariadb': {
-      const scale = Math.min(n.scale, 30);
-      const precision = Math.min(Math.max(n.digits + scale, 1), 65);
+    case 'mariadb':
       return {
         integer: 'int',
         bigint: 'bigint',
-        decimal: `decimal(${precision},${scale})`,
         boolean: 'tinyint(1)',
         date: 'date',
-        timestamp: n.fraction > 0 ? `datetime(${n.fraction})` : 'datetime',
-        timestamptz: n.fraction > 0 ? `datetime(${n.fraction})` : 'datetime',
+        timestamp: fraction > 0 ? `datetime(${fraction})` : 'datetime',
+        timestamptz: fraction > 0 ? `datetime(${fraction})` : 'datetime',
         json: 'json',
         text: 'text',
       }[kind];
-    }
     case 'sqlite':
       return {
         integer: 'INTEGER',
         bigint: 'INTEGER',
-        decimal: 'NUMERIC',
         boolean: 'BOOLEAN',
         date: 'DATE',
         timestamp: 'DATETIME',
@@ -148,7 +159,6 @@ function typeName(
       return {
         integer: 'INTEGER',
         bigint: 'BIGINT',
-        decimal: 'DECIMAL',
         boolean: 'BOOLEAN',
         date: 'DATE',
         timestamp: 'TIMESTAMP',

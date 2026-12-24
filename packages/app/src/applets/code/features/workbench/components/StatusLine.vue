@@ -12,8 +12,8 @@ import type { RunRecord } from '../stores/runs';
 
 // How the run went (run-code design §6, query-lens design §8; UI design pass v2, board "ComRun"), at the head of the
 // result card: while it runs, a spinner and the time so far; then a tile in the outcome's tone and the outcome in one
-// word, then badges: how long it took, the lens summary when it queried, and what became of the data ("Finished ·
-// 301 ms · 3 queries · Nothing changed"). The PHP version the run used is the line's tooltip.
+// word, then badges: a non-zero exit status, how long it took, the lens summary when it queried, and what became of
+// the data ("Finished · 301 ms · 3 queries · Nothing changed"). The PHP version the run used is the line's tooltip.
 const props = defineProps<{ record: RunRecord | null; starting: boolean }>();
 const { t } = useI18n();
 
@@ -119,6 +119,15 @@ const ending = computed(() => {
         :data-outcome="record.finished.outcome"
         data-testid="code.status.outcome"
         >{{ t(`code.status.outcome.${record.finished.outcome}`) }}</span
+      >
+      <!-- A non-zero exit status, such as 3 after exit(3); (spec 02 §5.ch): 0, or none at all, is a normal end. -->
+      <CommonBadge
+        v-if="record.finished.exitCode"
+        tone="warning"
+        :dot="false"
+        class="font-mono"
+        data-testid="code.status.exitCode"
+        >{{ t('code.status.exitCode', { code: record.finished.exitCode }) }}</CommonBadge
       >
       <CommonBadge
         :tone="record.finished.outcome === 'ok' ? 'success' : 'neutral'"

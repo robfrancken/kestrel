@@ -193,11 +193,15 @@
         "unknownSource": "Not editable: source unknown",
         "readOnly": "Not editable: read-only connection",
         "streaming": "Rows still loading: editable when complete",
+        "transaction": "Editing is off while this tab’s transaction is open: a save would run outside it. Commit or roll back first.",
         "asyncMutations": "Editing is off for {engine}: it runs updates and deletes later, as background mutations, so the grid can’t show what an edit did. Change rows with ALTER TABLE … UPDATE or DELETE in a query."
       },
       "hintShort": {
-        "asyncMutations": "Not editable: {engine} changes rows later"
+        "asyncMutations": "Not editable: {engine} changes rows later",
+        "transaction": "Not editable: transaction open"
       },
+      "transactionOpen": "These changes can’t be saved while this tab’s transaction is open: they would be saved outside it.",
+      "transactionOpenHint": "Commit or roll back the transaction, then save again. Your changes stay as they are.",
       "reviewDialog": {
         "title": "Save {count} change to {table}? | Save {count} changes to {table}?",
         "description": "In {database}, on {environment}. They take effect as soon as you save.",

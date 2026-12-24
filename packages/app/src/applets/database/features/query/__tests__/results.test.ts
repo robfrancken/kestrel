@@ -363,6 +363,52 @@ describe('results area', () => {
     expect(run.mock.calls[0]?.[0]).toEqual({ tabId: tab.id, resultId });
   });
 
+  // Hunt 8 F9: Export… on a sorted or filtered result exports what the grid shows, not the stored order.
+  it('names the result the grid shows in the target of resultToolbar contributions', async () => {
+    const run = vi.fn();
+    const exporter = defineFeature({
+      id: 'exporter',
+      commands: [{ id: 'exporter.export', title: 'query.category', run }],
+      menus: [
+        {
+          menu: 'resultToolbar',
+          command: 'exporter.export',
+          args: (ctx) => ({ shown: ctx.target?.resultId }),
+        },
+      ],
+    });
+    app = await mountTestApp({
+      features: [
+        { feature, applet: 'database' },
+        { feature: exporter, applet: 'database' },
+      ],
+      catalogs: [catalog],
+    });
+    await openAccepting(app, CONNECTION_IDS.localSqlite);
+    const tab = await newTab(app, { sql: '-- mock:rows=5\nSELECT * FROM generated;' });
+    await runAll(app, tab);
+    const resultId = tab.run.value?.results[0]?.info.resultId ?? '';
+    const action = `query.result.${resultId}.action.exporter.export`;
+    (await waitFor(action)).click();
+    await settle();
+    expect(run.mock.calls[0]?.[0]).toEqual({ shown: resultId, resultId });
+
+    const view = tab.views.get(resultId);
+    view?.setSort([{ column: 'id', direction: 'desc' }]);
+    await until(() => view?.info.value.resultId !== resultId);
+    const sortedId = view?.info.value.resultId ?? '';
+    (await waitFor(action)).click();
+    await settle();
+    expect(run.mock.calls[1]?.[0]).toEqual({ shown: sortedId, resultId });
+
+    view?.setFilter('row 1');
+    await until(() => view?.info.value.resultId !== sortedId);
+    (await waitFor(action)).click();
+    await settle();
+    expect(run.mock.calls[2]?.[0]).toEqual({ shown: view?.info.value.resultId, resultId });
+    expect(view?.info.value.rowCount).toBe(1);
+  });
+
   // ROB-123: a result's commits are laid over its stored result, which Export exports: the toolbar says so.
   it('tells resultToolbar contributions when commits are laid over the result', async () => {
     const run = vi.fn();
