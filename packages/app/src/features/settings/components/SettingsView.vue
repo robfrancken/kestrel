@@ -96,14 +96,19 @@ watch(
   { immediate: true },
 );
 
-// Opening at a section of a shared page scrolls to it and highlights it for a moment; a page starts at its top.
+// Opening at a section of a shared page scrolls to it and highlights it for a moment; a page starts at its top, also
+// when its first section shares its id ({applet.sites}' and {applet.review}'s), so picking it in the index never
+// scrolls past its title.
 const highlighted = shallowRef<string | null>(null);
 let fade: ReturnType<typeof setTimeout> | undefined;
 watch(
   [() => ui.section.value, active],
   async ([target, page]) => {
     await nextTick();
-    const section = page && page.sections.length > 1 ? page.sections.find((s) => s.id === target) : undefined;
+    const section =
+      page && page.sections.length > 1 && target !== page.id
+        ? page.sections.find((s) => s.id === target)
+        : undefined;
     if (!section) {
       content.value?.scrollTo?.({ top: 0 });
       return;
@@ -124,7 +129,11 @@ function jump(id: string): void {
 
 <template>
   <div class="bg-surface-1 flex min-h-0 flex-1" data-testid="settings.view">
-    <aside class="border-line-faint flex w-64 shrink-0 flex-col gap-4 overflow-y-auto border-r px-4 py-7">
+    <!-- 256 px at the default 14 px text, growing with it, so a picked page's name in medium weight stays on one line
+         ("Protected environments"; 16rem is only 224 px, since a rem is the text size). -->
+    <aside
+      class="border-line-faint flex w-[calc(var(--suite-ui-font-size)*256/14)] shrink-0 flex-col gap-4 overflow-y-auto border-r px-4 py-7"
+    >
       <h1 class="text-text px-2.5 text-xl font-semibold tracking-tight">{{ t('settings.title') }}</h1>
       <CommonInput
         ref="search"

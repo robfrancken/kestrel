@@ -48,7 +48,8 @@ import ServerTestOutcome from './ServerTestOutcome.vue';
 // A new Server created from an environment is linked to it. Test connects with the saved settings. Moving a saved
 // Server to a looser protection level says so, and Save asks first. Settings v2 (board SetServerForm): Sign in
 // with as segmented choices, small labels over the sign-in and the jump hosts, and Cancel as
-// the secondary button.
+// the secondary button. Environment and Secrets share a row and keep to their content's height, so Environment's hint
+// never stretches Secrets' label and select out of line (the UI polish pass of 2026-12-24).
 const props = defineProps<{
   serverId: string | null;
   linkTo: { projectId: string; environmentKey: string } | null;
@@ -245,7 +246,7 @@ const addJumpBlocked = computed((): string | null =>
               @update:model-value="(v) => set('keyPath', v?.trim() || null)"
             />
           </div>
-          <div class="grid gap-1">
+          <div class="grid content-start gap-1">
             <CommonLabel for="projects-server-environment">{{
               t('projects.servers.form.environment')
             }}</CommonLabel>
@@ -267,7 +268,7 @@ const addJumpBlocked = computed((): string | null =>
               {{ t('projects.looser.warning') }}
             </p>
           </div>
-          <div class="grid gap-1">
+          <div class="grid content-start gap-1">
             <CommonLabel for="projects-server-policy">{{
               t('projects.servers.form.secretPolicy')
             }}</CommonLabel>

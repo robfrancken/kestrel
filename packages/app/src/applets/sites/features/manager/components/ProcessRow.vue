@@ -103,8 +103,8 @@ const ACTION = {
 </script>
 
 <template>
-  <li class="group min-w-0 flex-[1_1_220px]" :data-testid="id">
-    <CommonCard class="relative gap-0 px-[14px] py-3">
+  <li class="group flex min-w-0" :data-testid="id">
+    <CommonCard class="relative min-w-0 flex-1 gap-0 px-[14px] py-3">
       <CommonCollapsible v-model:open="open" class="grid gap-2">
         <div class="flex min-w-0 items-center gap-2.5">
           <span class="min-w-0 flex-1" :data-testid="`${id}.summary`">
@@ -114,9 +114,11 @@ const ACTION = {
               :title="process.key"
               >{{ name }}</span
             >
-            <span class="text-text-3 block truncate font-mono text-[calc(var(--suite-ui-font-size)*12/14)]">{{
-              brief
-            }}</span>
+            <span
+              class="text-text-3 block truncate font-mono text-[calc(var(--suite-ui-font-size)*12/14)]"
+              :title="brief"
+              >{{ brief }}</span
+            >
           </span>
           <CommonBadge :tone="stateTone(state)" :data-testid="`${id}.state`">{{
             t(`sites.state.${state}`)

@@ -172,8 +172,9 @@ const invalidText = computed(() => {
         class="flex min-h-0 flex-1 flex-col gap-6"
         @update:model-value="onTab"
       >
-        <!-- A narrow window scrolls the tabs sideways rather than cutting the last off (the hunt of 2026-11-18). -->
-        <CommonTabsList variant="segmented" class="max-w-full self-stretch overflow-x-auto">
+        <!-- A narrow window scrolls the tabs sideways rather than cutting the last off (the hunt of 2026-11-18). A
+             scroll box gives up its height to a tall tab beneath it, so it keeps its own (UI polish 2026-12-24). -->
+        <CommonTabsList variant="segmented" class="max-w-full shrink-0 self-stretch overflow-x-auto">
           <CommonTabsTrigger
             v-for="tab in PAGE_TABS"
             :key="tab"

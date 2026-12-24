@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import type { CodeRunRecord, CodeRunSummary, CodeWrite } from '@suite/contracts';
 import { X } from '@lucide/vue';
-import { CommonButton, CommonLabel, CommonNativeSelect, CommonNativeSelectOption } from '@suite/ui-kit';
+import {
+  CommonButton,
+  CommonCard,
+  CommonLabel,
+  CommonNativeSelect,
+  CommonNativeSelectOption,
+} from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -13,6 +19,7 @@ import { diffQueries, diffValues, diffWrites } from '../diff';
 import { useHistoryStore } from '../stores/history';
 import { foldEvents } from '../stores/runs';
 import LineDiff from './LineDiff.vue';
+import { PANE_CARD } from './pane-card';
 import TreeDiffNode from './TreeDiffNode.vue';
 
 // Comparing two stored runs of a scratchpad (query-lens design §6.2): the run picked against the one before it, either
@@ -101,46 +108,51 @@ const HEADING = 'text-text-2 text-xs font-medium';
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col" data-testid="code.diff">
-    <div class="border-line bg-surface-1 flex shrink-0 flex-wrap items-end gap-3 border-b px-3 py-2 text-xs">
-      <h2 class="text-text self-center text-sm font-medium">{{ t('code.diff.title') }}</h2>
-      <div class="grid gap-0.5">
-        <CommonLabel for="code-diff-before" class="text-xs">{{ t('code.diff.before') }}</CommonLabel>
-        <CommonNativeSelect
-          id="code-diff-before"
-          :model-value="beforeId"
-          data-testid="code.diff.before"
-          @change="beforeId = ($event.target as HTMLSelectElement).value"
+  <CommonCard class="h-full min-h-0 gap-0 overflow-hidden py-0" :class="PANE_CARD" data-testid="code.diff">
+    <!-- The title and Close on one line, the two runs under them: side by side, they'd wrap one under the title. -->
+    <div class="border-line bg-surface-1 grid shrink-0 gap-2 border-b px-3 py-2 text-xs">
+      <div class="flex items-center gap-2">
+        <h2 class="text-text flex-1 text-sm font-medium">{{ t('code.diff.title') }}</h2>
+        <CommonButton
+          variant="ghost"
+          size="icon-xs"
+          class="text-text-2"
+          :aria-label="t('code.diff.close')"
+          :title="t('code.diff.close')"
+          data-testid="code.diff.close"
+          @click="emit('close')"
         >
-          <CommonNativeSelectOption v-for="run in runs" :key="run.runId" :value="run.runId">{{
-            option(run)
-          }}</CommonNativeSelectOption>
-        </CommonNativeSelect>
+          <X class="size-3.5" aria-hidden="true" />
+        </CommonButton>
       </div>
-      <div class="grid gap-0.5">
-        <CommonLabel for="code-diff-after" class="text-xs">{{ t('code.diff.after') }}</CommonLabel>
-        <CommonNativeSelect
-          id="code-diff-after"
-          :model-value="afterId"
-          data-testid="code.diff.after"
-          @change="afterId = ($event.target as HTMLSelectElement).value"
-        >
-          <CommonNativeSelectOption v-for="run in runs" :key="run.runId" :value="run.runId">{{
-            option(run)
-          }}</CommonNativeSelectOption>
-        </CommonNativeSelect>
+      <div class="flex flex-wrap items-end gap-3">
+        <div class="grid gap-0.5">
+          <CommonLabel for="code-diff-before" class="text-xs">{{ t('code.diff.before') }}</CommonLabel>
+          <CommonNativeSelect
+            id="code-diff-before"
+            :model-value="beforeId"
+            data-testid="code.diff.before"
+            @change="beforeId = ($event.target as HTMLSelectElement).value"
+          >
+            <CommonNativeSelectOption v-for="run in runs" :key="run.runId" :value="run.runId">{{
+              option(run)
+            }}</CommonNativeSelectOption>
+          </CommonNativeSelect>
+        </div>
+        <div class="grid gap-0.5">
+          <CommonLabel for="code-diff-after" class="text-xs">{{ t('code.diff.after') }}</CommonLabel>
+          <CommonNativeSelect
+            id="code-diff-after"
+            :model-value="afterId"
+            data-testid="code.diff.after"
+            @change="afterId = ($event.target as HTMLSelectElement).value"
+          >
+            <CommonNativeSelectOption v-for="run in runs" :key="run.runId" :value="run.runId">{{
+              option(run)
+            }}</CommonNativeSelectOption>
+          </CommonNativeSelect>
+        </div>
       </div>
-      <CommonButton
-        variant="ghost"
-        size="icon-xs"
-        class="text-text-2 ml-auto self-center"
-        :aria-label="t('code.diff.close')"
-        :title="t('code.diff.close')"
-        data-testid="code.diff.close"
-        @click="emit('close')"
-      >
-        <X class="size-3.5" aria-hidden="true" />
-      </CommonButton>
     </div>
     <!-- Focusable, so the keyboard can scroll a comparison taller than the pane. -->
     <div
@@ -251,5 +263,5 @@ const HEADING = 'text-text-2 text-xs font-medium';
         <LineDiff :before="ready.b.code" :after="ready.a.code" test-id="code.diff.code.lines" />
       </section>
     </div>
-  </div>
+  </CommonCard>
 </template>

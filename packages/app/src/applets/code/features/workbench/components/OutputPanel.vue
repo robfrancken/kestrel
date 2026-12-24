@@ -8,6 +8,7 @@ import type { RunRecord } from '../stores/runs';
 import DumpsView from './DumpsView.vue';
 import ExceptionView from './ExceptionView.vue';
 import OutputView from './OutputView.vue';
+import { PANE_CARD } from './pane-card';
 import QueriesView from './QueriesView.vue';
 import RunHints from './RunHints.vue';
 import StatusLine from './StatusLine.vue';
@@ -93,52 +94,52 @@ const COUNT_CLASS = {
 </script>
 
 <template>
-  <CommonCard
-    class="h-full min-h-0 gap-0 px-1.5 py-2 shadow-none dark:shadow-none"
-    data-testid="code.output.panel"
-  >
+  <CommonCard class="h-full min-h-0 gap-0 px-1.5 py-2" :class="PANE_CARD" data-testid="code.output.panel">
     <!-- A short card scrolls as a whole, so the result keeps 6rem under the status and the tabs. -->
     <CommonTabs
       :model-value="selected"
       class="flex min-h-0 flex-1 flex-col gap-0 overflow-y-auto"
       @update:model-value="(value) => (selected = value as Tab)"
     >
-      <!-- The status keeps a line's room: in a narrow pane the tabs go under it rather than squeeze it into a column. -->
+      <!-- The status keeps a line's room: in a narrow pane the tabs, with the actions beside them, go under it rather
+           than squeeze it into a column. -->
       <div class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 px-2 pt-1.5 pb-2.5">
-        <div class="min-w-0 flex-[1_1_12rem]">
+        <div class="min-w-0 flex-auto">
           <StatusLine :record="record" :starting="starting ?? false" />
         </div>
-        <CommonTabsList
-          variant="segmented"
-          class="max-w-full overflow-x-auto"
-          :aria-label="t('code.output.label')"
-        >
-          <CommonTabsTrigger
-            v-for="tab in tabs"
-            :key="tab"
-            :value="tab"
-            class="gap-1.5"
-            :data-tab="tab"
-            :data-testid="`code.output.tab.${tab}`"
-            @click="selected = tab"
+        <div class="flex max-w-full min-w-0 items-center gap-3">
+          <CommonTabsList
+            variant="segmented"
+            class="max-w-full min-w-0 overflow-x-auto"
+            :aria-label="t('code.output.label')"
           >
-            {{ t(`code.output.tabs.${tab}`) }}
-            <span
-              v-if="counts[tab]"
-              class="rounded-full px-1.5 text-[11px] leading-[18px] tabular-nums"
-              :class="COUNT_CLASS[selected === tab ? 'chosen' : 'idle']"
-              >{{ counts[tab] }}</span
+            <CommonTabsTrigger
+              v-for="tab in tabs"
+              :key="tab"
+              :value="tab"
+              class="gap-1.5"
+              :data-tab="tab"
+              :data-testid="`code.output.tab.${tab}`"
+              @click="selected = tab"
             >
-            <span
-              v-if="tab === 'output' && printed"
-              class="size-1.5 rounded-full"
-              :class="selected === tab ? 'bg-text' : 'bg-text-2'"
-              data-testid="code.output.tab.output.printed"
-              ><span class="sr-only">{{ t('code.output.printed') }}</span></span
-            >
-          </CommonTabsTrigger>
-        </CommonTabsList>
-        <slot name="actions" />
+              {{ t(`code.output.tabs.${tab}`) }}
+              <span
+                v-if="counts[tab]"
+                class="rounded-full px-1.5 text-[11px] leading-[18px] tabular-nums"
+                :class="COUNT_CLASS[selected === tab ? 'chosen' : 'idle']"
+                >{{ counts[tab] }}</span
+              >
+              <span
+                v-if="tab === 'output' && printed"
+                class="size-1.5 rounded-full"
+                :class="selected === tab ? 'bg-text' : 'bg-text-2'"
+                data-testid="code.output.tab.output.printed"
+                ><span class="sr-only">{{ t('code.output.printed') }}</span></span
+              >
+            </CommonTabsTrigger>
+          </CommonTabsList>
+          <slot name="actions" />
+        </div>
       </div>
       <CommonTabsContent :value="selected" class="min-h-24 flex-1 overflow-auto px-2 pb-1">
         <template v-if="!record || !output">

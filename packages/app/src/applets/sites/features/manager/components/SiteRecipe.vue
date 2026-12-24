@@ -172,7 +172,8 @@ async function save(): Promise<void> {
           </CommonButton>
         </template>
         <p class="text-text-3 px-3 pb-1 text-xs">{{ t('sites.recipe.processesHint') }}</p>
-        <ul class="divide-line-faint grid divide-y px-3">
+        <!-- One column no wider than the card, so a long command truncates instead of running past its edge. -->
+        <ul class="divide-line-faint grid grid-cols-1 divide-y px-3">
           <RecipeProcessRow
             v-for="(row, index) in form.processes"
             :key="row.key"

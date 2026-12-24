@@ -23,7 +23,12 @@ const quiet = (step: DeployStep): boolean =>
 </script>
 
 <template>
-  <ol class="grid content-start gap-0.5" :aria-label="t('deploy.run.steps')" data-testid="deploy.run.steps">
+  <!-- One column no wider than the list, so a long command truncates instead of pushing its time out of the card. -->
+  <ol
+    class="grid grid-cols-1 content-start gap-0.5"
+    :aria-label="t('deploy.run.steps')"
+    data-testid="deploy.run.steps"
+  >
     <li
       v-for="step in steps"
       :key="step.id"

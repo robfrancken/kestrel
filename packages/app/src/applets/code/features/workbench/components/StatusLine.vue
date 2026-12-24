@@ -7,12 +7,12 @@ import { useI18n } from 'vue-i18n';
 
 import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
 import { formatDuration } from '../composables/format';
-import { runLens, summaryText, useSlowMs } from '../composables/lens';
+import { countText, runLens, useSlowMs } from '../composables/lens';
 import type { RunRecord } from '../stores/runs';
 
 // How the run went (run-code design §6, query-lens design §8; UI design pass v2, board "ComRun"), at the head of the
 // result card: while it runs, a spinner and the time so far; then a tile in the outcome's tone and the outcome in one
-// word, then badges: a non-zero exit status, how long it took, the lens summary when it queried, and what became of
+// word, then badges: a non-zero exit status, how long it took, the query count when it queried, and what became of
 // the data ("Finished · 301 ms · 3 queries · Nothing changed"). The PHP version the run used is the line's tooltip.
 const props = defineProps<{ record: RunRecord | null; starting: boolean }>();
 const { t } = useI18n();
@@ -58,7 +58,7 @@ const slowMs = useSlowMs();
 const summary = computed(() => {
   const record = props.record;
   if (!record || record.output.queries.length === 0) return null;
-  return summaryText(runLens(record, slowMs.value), t);
+  return countText(runLens(record, slowMs.value), t);
 });
 /**
  * What became of the data, by the run's level: Read-only changed none, a Dry run's were rolled back, Write kept the

@@ -2,6 +2,7 @@ import { brand } from '@suite/brand';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { CONNECTION_IDS, openConnection, type TestApp } from '#app/shell/__tests__/harness';
+import { defineFeature } from '#app/shell/types';
 import {
   byTestId,
   key,
@@ -157,6 +158,24 @@ describe('settings view', () => {
     expect(byTestId('settings.section.connections')?.dataset['highlighted']).toBeUndefined();
     expect(byTestId('settings.page.anchors')?.textContent).toContain('On this page:');
     expect(byTestId('settings.anchor.history')?.getAttribute('href')).toBe('#settings-section-history');
+  });
+
+  // The UI polish pass (2026-12-24): {applet.sites}' and {applet.review}'s first sections share their page's id, so
+  // picking the page in the index scrolled past its title and flashed that section.
+  it("opens an applet's page from the index at its top, even when its first section has the page's id", async () => {
+    const pageNamed = defineFeature({
+      id: 'page-named',
+      settingsSections: [
+        { id: 'database', title: 'others.title', order: 1, applet: 'database', keys: ['grid.nullText'] },
+      ],
+    });
+    app = await mountSettingsApp({ features: [pageNamed] });
+    await openSettings(app, 'general');
+    byTestId('settings.sections.database')?.click();
+    await waitFor('settings.section.database');
+    await settle();
+    expect(byTestId('settings.sections.database')?.getAttribute('aria-current')).toBe('page');
+    expect(byTestId('settings.section.database')?.dataset['highlighted']).toBeUndefined();
   });
 
   it('folds the rarely changed settings under a "More" line that names them', async () => {

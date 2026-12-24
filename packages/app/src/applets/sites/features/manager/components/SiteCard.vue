@@ -55,6 +55,9 @@ const since = computed(() =>
     .sort()
     .at(-1),
 );
+const canOpen = computed(
+  () => props.site.url !== null && (state.value === 'running' || state.value === 'partial'),
+);
 const stoppedAge = computed(() =>
   since.value
     ? homeAge(since.value, now.value, 'long', {
@@ -98,7 +101,12 @@ const stoppedAge = computed(() =>
         </span>
         <CommonSparkline :values="counted.trend" :width="96" :height="24" />
       </div>
-      <div class="border-line-faint flex min-h-8 items-center gap-2 border-t pt-3 text-xs">
+      <!-- A site that is starting or stopping has nothing for the footer: no empty, ruled line under it. -->
+      <div
+        v-if="crashed !== null || state === 'stopped' || canOpen"
+        class="border-line-faint flex min-h-8 items-center gap-2 border-t pt-3 text-xs"
+        :data-testid="`${id}.footer`"
+      >
         <template v-if="crashed !== null">
           <CircleAlert class="text-danger size-4 shrink-0" aria-hidden="true" />
           <span class="text-danger min-w-0 flex-1 truncate font-medium">{{
@@ -129,7 +137,6 @@ const stoppedAge = computed(() =>
         <template v-else>
           <span class="min-w-0 flex-1" />
           <CommonButton
-            v-if="site.url && (state === 'running' || state === 'partial')"
             variant="outline"
             size="sm"
             :data-testid="`${id}.action`"

@@ -67,7 +67,8 @@ async function clear(): Promise<void> {
 
 <template>
   <div class="@container flex min-h-0 flex-1 flex-col" data-testid="sites.requests">
-    <div class="border-line flex flex-wrap items-center gap-3 border-b px-8 py-2 text-xs">
+    <!-- The toolbars sit on the page's whitespace, as the Logs tab's does: no rules across the panel (UI polish). -->
+    <div class="flex flex-wrap items-center gap-3 px-8 py-2 text-xs">
       <template v-if="mode">
         <div class="flex items-center gap-2">
           <CommonCheckbox
@@ -138,7 +139,7 @@ async function clear(): Promise<void> {
         </CommonDropdownMenuContent>
       </CommonDropdownMenu>
     </div>
-    <div class="border-line flex flex-wrap items-center gap-3 border-b px-8 py-2 text-xs">
+    <div class="flex flex-wrap items-center gap-3 px-8 py-2 text-xs">
       <CommonInput
         :model-value="filter.text"
         class="h-8 w-56"
