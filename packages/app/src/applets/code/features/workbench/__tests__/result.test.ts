@@ -9,7 +9,7 @@ import RunHints from '../components/RunHints.vue';
 import StatusLine from '../components/StatusLine.vue';
 import ValueTree from '../components/ValueTree.vue';
 import { tableFromNode } from '../composables/rows';
-import { TREE_PAGE } from '../composables/values';
+import { KEY_COLUMN_MAX, TREE_PAGE } from '../composables/values';
 import { storedRun, useRunsStore } from '../stores/runs';
 import { useScratchpadsStore } from '../stores/scratchpads';
 import { useWorkbenchTabsStore } from '../stores/tabs';
@@ -154,6 +154,23 @@ describe('the value tree', () => {
     expect(summary('closure')).toBe('Closure');
     expect(summary('truncated')).toContain('App\\Models\\Post');
     wrapper.unmount();
+  });
+
+  // Polish pass (2026-12-24): a fixed 80px column cut "created_at" to "created…" in the showcase result.
+  it('sizes the key column to the longest key beside it, and truncates only a key past the cap, with its tooltip', () => {
+    const width = (wrapper: ReturnType<typeof mountTree>, key: string): string | undefined =>
+      (wrapper.find(`[data-testid="code.value.root.${key}.key"]`).element as HTMLElement).style.width;
+    const short = mountTree(assoc({ id: int(1), created_at: str('2026-09-30') }));
+    expect(width(short, 'id')).toBe(`${'created_at'.length + 1}ch`);
+    expect(width(short, 'created_at')).toBe(`${'created_at'.length + 1}ch`);
+    short.unmount();
+    const long = 'x'.repeat(KEY_COLUMN_MAX + 10);
+    const capped = mountTree(assoc({ id: int(1), [long]: int(2) }));
+    expect(width(capped, 'id')).toBe(`${KEY_COLUMN_MAX + 1}ch`);
+    const key = capped.find(`[data-testid="code.value.root.${long}.key"]`);
+    expect(key.classes()).toContain('truncate');
+    expect(key.attributes('title')).toBe(long);
+    capped.unmount();
   });
 
   it('says why a list was cut short', () => {

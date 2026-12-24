@@ -16,6 +16,16 @@ export interface ValueChild {
   note: 'relation' | 'hidden' | 'protected' | 'private' | null;
 }
 
+/** The longest key, in characters, the tree's key column grows to; a longer one truncates, with its tooltip. */
+export const KEY_COLUMN_MAX = 24;
+
+/** The key column's width for a node's children, in `ch` of the tree's mono font: the longest key and a space. */
+export function keyColumnCh(children: readonly ValueChild[]): number {
+  let longest = 0;
+  for (const child of children) longest = Math.max(longest, child.key.length);
+  return Math.min(longest, KEY_COLUMN_MAX) + 1;
+}
+
 /** The class name without its namespace. */
 export const shortClass = (name: string): string => name.slice(name.lastIndexOf('\\') + 1);
 
