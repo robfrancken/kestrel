@@ -4,7 +4,7 @@ import * as family from '../src/family';
 import { bindValues } from '../src/bind';
 import { columnMetas, kindOfDeclared } from '../src/columns';
 import { createSqliteDialect } from '../src/dialect';
-import { positionOf } from '../src/errors';
+import { LOCKED_HINT, positionOf } from '../src/errors';
 import { commandOf } from '../src/execute';
 import { explainSqlite } from '../src/explain';
 import { databaseInfo } from '../src/introspect/info';
@@ -16,6 +16,7 @@ import { cellValue } from '../src/values';
 describe('@suite/driver-sqlite/family', () => {
   it('exports exactly the engine-agnostic modules, as the driver itself uses them', () => {
     expect(Object.keys(family).sort()).toEqual([
+      'LOCKED_HINT',
       'SqliteIntrospector',
       'bindValues',
       'cellValue',
@@ -35,6 +36,7 @@ describe('@suite/driver-sqlite/family', () => {
     expect(family.cellValue).toBe(cellValue);
     expect(family.bindValues).toBe(bindValues);
     expect(family.positionOf).toBe(positionOf);
+    expect(family.LOCKED_HINT).toBe(LOCKED_HINT);
   });
 
   it('introspects a database that has no file (a libSQL server)', async () => {

@@ -3,7 +3,7 @@
 export { bindValues } from './bind';
 export { columnMetas, kindOfDeclared, type RawColumn } from './columns';
 export { createSqliteDialect, type SqliteDialectOptions } from './dialect';
-export { positionOf } from './errors';
+export { LOCKED_HINT, positionOf } from './errors';
 export { commandOf } from './execute';
 export { explainSqlite } from './explain';
 export type { Run } from './introspect/run';

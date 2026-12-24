@@ -1,6 +1,6 @@
 import { ClosedError, HttpServerError, ResponseError } from '@libsql/hrana-client';
 import { isSuiteError, suiteError, SuiteErrorException, type SuiteErrorCode } from '@suite/contracts';
-import { positionOf } from '@suite/driver-sqlite/family';
+import { LOCKED_HINT, positionOf } from '@suite/driver-sqlite/family';
 
 import { onlyReads } from './reads';
 
@@ -17,7 +17,6 @@ export interface ErrorContext {
 
 const MAY_FINISH =
   'The server may still finish the statement; an open transaction ends when the server drops the session.';
-const LOCKED_HINT = 'database is locked by another process';
 
 const NETWORK: Readonly<Record<string, SuiteErrorCode>> = {
   ECONNREFUSED: 'CONNECTION_REFUSED',
