@@ -1,12 +1,12 @@
+import type { FileEncoding } from '../decode';
+
 // CSV format detection (WP 2.5 item 3): encoding (BOM, UTF-8 validity, then latin1), delimiter among , ; tab |, and
 // whether the first row is a header.
-
-export type CsvEncoding = 'utf8' | 'utf16le' | 'latin1';
 
 export const DELIMITERS = [',', ';', '\t', '|'] as const;
 
 /** The encoding of a file from its first bytes, and the length of its byte-order mark. */
-export function detectEncoding(sample: Uint8Array): { encoding: CsvEncoding; bom: number } {
+export function detectEncoding(sample: Uint8Array): { encoding: FileEncoding; bom: number } {
   if (sample[0] === 0xef && sample[1] === 0xbb && sample[2] === 0xbf) return { encoding: 'utf8', bom: 3 };
   if (sample[0] === 0xff && sample[1] === 0xfe) return { encoding: 'utf16le', bom: 2 };
   try {

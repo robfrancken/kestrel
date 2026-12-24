@@ -54,7 +54,7 @@ Choose **Import CSV…** from a table's right-click menu to import into that tab
 
 ## Run a SQL file
 
-Choose **File → Run SQL file…** to run a script of any size. {brand} reads it as it goes, so a multi-gigabyte dump is fine. Tick **Stop at the first error** to halt on a failure; otherwise the file runs to the end and the job's log lists the errors.
+Choose **File → Run SQL file…** to run a script of any size. {brand} reads it as it goes, so a multi-gigabyte dump is fine. Tick **Stop at the first error** to halt on a failure; otherwise the file runs to the end and the job's log lists the errors. The file must be UTF-8: if it holds a byte that isn't, nothing runs, and the error names the line to fix (or save the file as UTF-8 and run it again).
 
 When safe mode asks you to confirm, nothing runs until you do: the confirmation lists the statements, and the dialog sums them up by kind (`READ`, `WRITE`, `DDL` and so on) and says how many are destructive. To edit a smaller file instead, open it in a query tab: see [SQL files](./sql-files.md).
 

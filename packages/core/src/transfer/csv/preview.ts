@@ -1,15 +1,9 @@
 import type { CsvImportOptions, CsvPreview, EngineId } from '@suite/contracts';
 
+import { isInvalidEncoding } from '../decode';
 import { detectHeader } from './detect';
 import { inferColumnType } from './infer';
-import {
-  isInvalidEncoding,
-  readCsv,
-  readSample,
-  resolveFormat,
-  type CsvFormat,
-  type CsvRecord,
-} from './parse';
+import { readCsv, readSample, resolveFormat, type CsvFormat, type CsvRecord } from './parse';
 
 // transfer.csvPreview (WP 2.5 item 3): the detected format, the first 100 rows, inferred types for the target engine
 // and a row estimate from the file size.
