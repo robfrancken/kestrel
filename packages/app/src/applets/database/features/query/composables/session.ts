@@ -21,6 +21,10 @@ export interface TabSession {
   dispose(): void;
 }
 
+/** Whether the session is inside a transaction (an aborted one included). */
+export const inTransaction = (state: SessionState | null): boolean =>
+  state?.transaction === 'active' || state?.transaction === 'failed';
+
 export function createTabSession(core: CoreClient, connectionId: string, tabId: string): TabSession {
   const key: SessionKey = `tab:${tabId}`;
   const state = shallowRef<SessionState | null>(null);

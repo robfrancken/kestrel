@@ -376,6 +376,9 @@ describe('structure', () => {
     );
     expect(transactional).toBe(false);
     expect(warnings).toEqual([expect.stringMatching(/rebuild/i)]);
+    // Hunt 8 F3: a failed step is rolled back and foreign keys turned back on by the app, not by the user.
+    expect(warnings[0]).toMatch(/rolled back/);
+    expect(warnings[0]).not.toMatch(/reconnect|run ROLLBACK/);
     expect(statements[0]).toBe('PRAGMA foreign_keys = OFF');
     expect(statements[1]).toBe('BEGIN');
     expect(statements[2]).toMatch(/^CREATE TABLE "new_people" \(/);
