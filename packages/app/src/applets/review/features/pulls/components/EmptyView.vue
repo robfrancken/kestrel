@@ -11,7 +11,8 @@ import { useReviewStore } from '../stores/review';
 
 // The page of pull requests' empty states (review design §4.2): one sentence and at most one primary action each. A
 // repository the host can't find, or the account can't see, offers another repository, then a way to let the account
-// see it: the App's install page, or the token's access (hunt 6 F1).
+// see it: the App's install page, or the token's access (hunt 6 F1). It sits under the page's title, so it drops the
+// empty state's side padding to line up with it.
 const props = defineProps<{ state: Exclude<State, 'noSelection'> }>();
 const { t } = useI18n();
 const ht = useHostText();
@@ -105,11 +106,12 @@ const secondary = computed((): { label: string; run(): void } | null => {
   <div class="flex flex-col" :data-testid="`review.empty.${state}`">
     <EmptyState
       v-if="state === 'error' && store.pullsError"
+      class="px-0"
       :title="t('review.error.pulls')"
       :error="store.pullsError"
       :retry="() => store.runCommand('review.refresh')"
     />
-    <EmptyState v-else :title="sentence">
+    <EmptyState v-else class="px-0" :title="sentence">
       <div v-if="action" class="flex flex-wrap justify-center gap-2">
         <CommonButton data-testid="review.empty.action" @click="action.run()">{{
           action.label
