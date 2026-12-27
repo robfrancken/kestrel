@@ -58,6 +58,7 @@ watch(
       <CommonLabel for="transfer-import-batch">{{ t('transfer.import.batchRows') }}</CommonLabel>
       <CommonInput
         id="transfer-import-batch"
+        size="form"
         type="number"
         min="1"
         :model-value="choices.batchRows"
@@ -70,6 +71,7 @@ watch(
       <CommonNativeSelect
         id="transfer-import-on-error"
         v-model="onError"
+        size="form"
         class="w-full"
         data-testid="transfer.import.onError"
       >
@@ -85,6 +87,7 @@ watch(
       <CommonLabel for="transfer-import-null">{{ t('transfer.import.nullText') }}</CommonLabel>
       <CommonInput
         id="transfer-import-null"
+        size="form"
         :model-value="choices.nullText"
         :placeholder="t('transfer.import.nullPlaceholder')"
         data-testid="transfer.import.nullText"

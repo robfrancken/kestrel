@@ -26,6 +26,7 @@ function setRows(value: string | number): void {
       <CommonLabel for="transfer-export-rows">{{ t('transfer.export.sql.rowsPerInsert') }}</CommonLabel>
       <CommonInput
         id="transfer-export-rows"
+        size="form"
         type="number"
         min="1"
         :model-value="model.rowsPerInsert"
@@ -37,6 +38,7 @@ function setRows(value: string | number): void {
       <CommonLabel for="transfer-export-table-name">{{ t('transfer.export.sql.tableName') }}</CommonLabel>
       <CommonInput
         id="transfer-export-table-name"
+        size="form"
         :model-value="model.tableName"
         data-testid="transfer.export.sql.tableName"
         @update:model-value="(v) => set('tableName', String(v))"

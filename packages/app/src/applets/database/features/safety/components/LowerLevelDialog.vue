@@ -97,6 +97,7 @@ function focusCancel(event: Event): void {
         <CommonInput
           id="safety-lower-typed"
           v-model="typed"
+          size="form"
           autocomplete="off"
           spellcheck="false"
           :placeholder="request.typedText"
@@ -105,8 +106,9 @@ function focusCancel(event: Event): void {
         />
       </div>
       <CommonAlertDialogFooter>
+        <!-- Only once something is typed: before, the line above the field already says what to type. -->
         <p
-          v-if="confirmBlocked"
+          v-if="confirmBlocked && typed !== ''"
           class="text-text-2 self-center text-xs sm:mr-auto"
           data-testid="safety.lower.disabledReason"
         >

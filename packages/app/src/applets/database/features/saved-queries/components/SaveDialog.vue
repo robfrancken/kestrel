@@ -110,6 +110,7 @@ function onOpenChange(open: boolean): void {
           <CommonInput
             id="saved-queries-save-name"
             v-model="name"
+            size="form"
             autofocus
             data-testid="saved-queries.save.name"
           />
@@ -119,6 +120,7 @@ function onOpenChange(open: boolean): void {
           <CommonNativeSelect
             id="saved-queries-save-folder"
             v-model="folderId"
+            size="form"
             class="w-full"
             data-testid="saved-queries.save.folder"
           >
@@ -135,6 +137,7 @@ function onOpenChange(open: boolean): void {
           <CommonNativeSelect
             id="saved-queries-save-scope"
             v-model="scope"
+            size="form"
             class="w-full"
             data-testid="saved-queries.save.scope"
           >

@@ -43,6 +43,7 @@ const lineEnding = computed({
       <CommonNativeSelect
         id="transfer-export-delimiter"
         v-model="delimiter"
+        size="form"
         class="w-full"
         data-testid="transfer.export.csv.delimiter"
       >
@@ -56,6 +57,7 @@ const lineEnding = computed({
       <CommonNativeSelect
         id="transfer-export-line-ending"
         v-model="lineEnding"
+        size="form"
         class="w-full"
         data-testid="transfer.export.csv.lineEnding"
       >
@@ -67,6 +69,7 @@ const lineEnding = computed({
       <CommonLabel for="transfer-export-quote">{{ t('transfer.export.csv.quote') }}</CommonLabel>
       <CommonInput
         id="transfer-export-quote"
+        size="form"
         maxlength="1"
         :model-value="model.quote"
         data-testid="transfer.export.csv.quote"
@@ -77,6 +80,7 @@ const lineEnding = computed({
       <CommonLabel for="transfer-export-escape">{{ t('transfer.export.csv.escape') }}</CommonLabel>
       <CommonInput
         id="transfer-export-escape"
+        size="form"
         maxlength="1"
         :model-value="model.escape"
         data-testid="transfer.export.csv.escape"
@@ -87,6 +91,7 @@ const lineEnding = computed({
       <CommonLabel for="transfer-export-null">{{ t('transfer.export.csv.nullText') }}</CommonLabel>
       <CommonInput
         id="transfer-export-null"
+        size="form"
         :model-value="model.nullText"
         :placeholder="t('transfer.export.csv.nullPlaceholder')"
         data-testid="transfer.export.csv.nullText"

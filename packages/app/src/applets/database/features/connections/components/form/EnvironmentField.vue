@@ -40,7 +40,6 @@ const levelIn = (env: EnvironmentTag) =>
         :key="option"
         :value="option"
         variant="outline"
-        :indicator="false"
         :data-testid="`connections.form.environment.${option}`"
       >
         <template #title>

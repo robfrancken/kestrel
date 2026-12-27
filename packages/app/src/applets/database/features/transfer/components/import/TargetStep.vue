@@ -71,6 +71,7 @@ function setColumn(index: number, patch: Partial<NewColumn>): void {
       <CommonNativeSelect
         id="transfer-import-table"
         v-model="existingName"
+        size="form"
         class="w-full"
         data-testid="transfer.import.target.table"
       >
@@ -82,7 +83,12 @@ function setColumn(index: number, patch: Partial<NewColumn>): void {
     <template v-else>
       <div class="grid gap-1">
         <CommonLabel for="transfer-import-new-name">{{ t('transfer.import.newName') }}</CommonLabel>
-        <CommonInput id="transfer-import-new-name" v-model="newName" data-testid="transfer.import.new.name" />
+        <CommonInput
+          id="transfer-import-new-name"
+          v-model="newName"
+          size="form"
+          data-testid="transfer.import.new.name"
+        />
       </div>
       <div
         class="grid max-h-64 gap-1.5 overflow-auto"
@@ -101,12 +107,14 @@ function setColumn(index: number, patch: Partial<NewColumn>): void {
           role="row"
         >
           <CommonInput
+            size="form"
             :model-value="column.name"
             :aria-label="t('transfer.import.columnName')"
             :data-testid="`transfer.import.new.column.${i}.name`"
             @update:model-value="(v) => setColumn(i, { name: String(v) })"
           />
           <CommonInput
+            size="form"
             class="font-mono"
             :model-value="column.dataType"
             :aria-label="t('transfer.import.columnType')"

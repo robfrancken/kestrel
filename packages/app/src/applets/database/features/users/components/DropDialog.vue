@@ -68,6 +68,7 @@ function drop(): void {
           <CommonNativeSelect
             :id="`${prefix}-reassign`"
             v-model="reassignTo"
+            size="form"
             data-testid="users.drop.reassignTo"
           >
             <CommonNativeSelectOption value="">{{ t('users.drop.noReassign') }}</CommonNativeSelectOption>

@@ -169,21 +169,29 @@ async function apply(): Promise<void> {
           <ArrowRight class="text-text-3 col-start-2 row-start-1 size-4" />
         </div>
 
-        <form class="flex items-end gap-2" @submit.prevent="makePlan">
-          <div class="grid flex-1 gap-1">
-            <CommonLabel for="clone-database">{{
-              t('clone.database', { connection: nameOf(request.into.connectionId) })
-            }}</CommonLabel>
+        <!-- The field and Preview in one row, Preview as tall as the form-size field. -->
+        <form class="grid gap-1" @submit.prevent="makePlan">
+          <CommonLabel for="clone-database">{{
+            t('clone.database', { connection: nameOf(request.into.connectionId) })
+          }}</CommonLabel>
+          <div class="flex gap-2">
             <CommonInput
               id="clone-database"
               v-model="database"
-              class="font-mono"
+              size="form"
+              class="min-w-0 flex-1 font-mono"
               data-testid="clone.database"
             />
+            <CommonButton
+              type="submit"
+              variant="outline"
+              class="h-auto"
+              :disabled="busy"
+              data-testid="clone.plan"
+            >
+              {{ t('clone.plan') }}
+            </CommonButton>
           </div>
-          <CommonButton type="submit" variant="outline" :disabled="busy" data-testid="clone.plan">
-            {{ t('clone.plan') }}
-          </CommonButton>
         </form>
         <p v-if="stale" id="clone-stale" class="text-muted-foreground text-xs" data-testid="clone.stale">
           {{ t('clone.stale') }}
@@ -197,7 +205,7 @@ async function apply(): Promise<void> {
 
         <template v-if="plan">
           <section class="grid gap-1.5">
-            <h3 class="text-text-3 text-xs font-medium m-0">
+            <h3 class="text-text m-0 text-sm font-medium">
               {{ t('clone.masking.title') }}
             </h3>
             <!-- The hand-off always masks by the project file: an empty list means nothing needed it. -->
