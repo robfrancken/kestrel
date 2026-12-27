@@ -20,7 +20,8 @@ import type { TreeRow } from '../composables/library';
 
 // The saved-query tree as a flat, virtualized list of rows (role tree). Rows are draggable: drop a query or folder on
 // a folder to move it inside, on a query to put it just before that query. From the keyboard: Enter opens, F2
-// renames, Delete deletes, and "Move to folder" shows a folder select.
+// renames, Delete deletes, and "Move to folder" shows a folder select. A row's actions show on hover or focus, over its
+// right end, so names keep the row's width; while a row shows its folder select, they sit in line after it.
 const props = defineProps<{
   rows: TreeRow[];
   folders: { id: string; label: string }[];
@@ -45,6 +46,8 @@ const { t } = useI18n();
 
 const rowHeight = useSidebarRowHeight();
 const ROOT = '__root__';
+const STATIC_ACTIONS = 'flex shrink-0 items-center gap-1.5';
+const ACTIONS = `${STATIC_ACTIONS} bg-accent absolute inset-y-0 right-1 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100`;
 const { list, containerProps, wrapperProps } = useVirtualList(toRef(props, 'rows'), {
   itemHeight: () => rowHeight.value,
   overscan: 20,
@@ -157,7 +160,7 @@ const moveLabel = computed(() => (row: TreeRow) => t('saved-queries.query.moveTo
         :aria-level="row.depth + 1"
         :aria-expanded="row.node.kind === 'folder' ? row.expanded : undefined"
         :draggable="true"
-        class="group hover:bg-accent focus-visible:ring-ring text-text-2 flex items-center gap-1.5 pr-1 text-xs outline-none focus-visible:ring-2"
+        class="group hover:bg-accent focus-within:bg-accent focus-visible:ring-ring text-text-2 relative flex items-center gap-1.5 pr-1 text-xs outline-none focus-visible:ring-2"
         :class="{ 'bg-accent': over === row.node.id }"
         :style="{ height: `${rowHeight}px`, paddingLeft: `${4 + row.depth * 14}px` }"
         :data-testid="`saved-queries.${row.node.kind}.${row.node.id}`"
@@ -209,39 +212,41 @@ const moveLabel = computed(() => (row: TreeRow) => t('saved-queries.query.moveTo
               {{ option.label }}
             </CommonNativeSelectOption>
           </CommonNativeSelect>
-          <CommonButton
-            size="icon"
-            variant="ghost"
-            class="size-6"
-            :aria-label="t('saved-queries.folder.move')"
-            :title="t('saved-queries.folder.move')"
-            :data-testid="`saved-queries.folder.${row.node.id}.move`"
-            @click="toggleMove(row)"
-          >
-            <FolderInput class="size-3.5" />
-          </CommonButton>
-          <CommonButton
-            size="icon"
-            variant="ghost"
-            class="size-6"
-            :aria-label="t('saved-queries.folder.rename')"
-            :title="t('saved-queries.folder.rename')"
-            :data-testid="`saved-queries.folder.${row.node.id}.rename`"
-            @click="emit('renameFolder', row.node.id)"
-          >
-            <Pencil class="size-3.5" />
-          </CommonButton>
-          <CommonButton
-            size="icon"
-            variant="ghost"
-            class="size-6"
-            :aria-label="t('saved-queries.folder.delete')"
-            :title="t('saved-queries.folder.delete')"
-            :data-testid="`saved-queries.folder.${row.node.id}.delete`"
-            @click="emit('deleteFolder', row.node.id)"
-          >
-            <Trash2 class="size-3.5" />
-          </CommonButton>
+          <span :class="moving === row.node.id ? STATIC_ACTIONS : ACTIONS">
+            <CommonButton
+              size="icon"
+              variant="ghost"
+              class="size-6"
+              :aria-label="t('saved-queries.folder.move')"
+              :title="t('saved-queries.folder.move')"
+              :data-testid="`saved-queries.folder.${row.node.id}.move`"
+              @click="toggleMove(row)"
+            >
+              <FolderInput class="size-3.5" />
+            </CommonButton>
+            <CommonButton
+              size="icon"
+              variant="ghost"
+              class="size-6"
+              :aria-label="t('saved-queries.folder.rename')"
+              :title="t('saved-queries.folder.rename')"
+              :data-testid="`saved-queries.folder.${row.node.id}.rename`"
+              @click="emit('renameFolder', row.node.id)"
+            >
+              <Pencil class="size-3.5" />
+            </CommonButton>
+            <CommonButton
+              size="icon"
+              variant="ghost"
+              class="size-6"
+              :aria-label="t('saved-queries.folder.delete')"
+              :title="t('saved-queries.folder.delete')"
+              :data-testid="`saved-queries.folder.${row.node.id}.delete`"
+              @click="emit('deleteFolder', row.node.id)"
+            >
+              <Trash2 class="size-3.5" />
+            </CommonButton>
+          </span>
         </template>
         <template v-else>
           <FileCode class="text-text-3 ml-5 size-[13px] shrink-0" />
@@ -273,51 +278,53 @@ const moveLabel = computed(() => (row: TreeRow) => t('saved-queries.query.moveTo
           >
             {{ scopeLabel(row.node.query.connectionId) }}
           </span>
-          <CommonButton
-            v-if="canOpen"
-            size="icon"
-            variant="ghost"
-            class="size-6"
-            :aria-label="t('saved-queries.query.open')"
-            :title="t('saved-queries.query.open')"
-            :data-testid="`saved-queries.query.${row.node.id}.open`"
-            @click="emit('open', row.node.id)"
-          >
-            <component :is="ICONS.openInQueryTab" class="size-3.5" />
-          </CommonButton>
-          <CommonButton
-            size="icon"
-            variant="ghost"
-            class="size-6"
-            :aria-label="t('saved-queries.query.move')"
-            :title="t('saved-queries.query.move')"
-            :data-testid="`saved-queries.query.${row.node.id}.move`"
-            @click="toggleMove(row)"
-          >
-            <FolderInput class="size-3.5" />
-          </CommonButton>
-          <CommonButton
-            size="icon"
-            variant="ghost"
-            class="size-6"
-            :aria-label="t('saved-queries.query.rename')"
-            :title="t('saved-queries.query.rename')"
-            :data-testid="`saved-queries.query.${row.node.id}.rename`"
-            @click="emit('renameQuery', row.node.id)"
-          >
-            <Pencil class="size-3.5" />
-          </CommonButton>
-          <CommonButton
-            size="icon"
-            variant="ghost"
-            class="size-6"
-            :aria-label="t('saved-queries.query.delete')"
-            :title="t('saved-queries.query.delete')"
-            :data-testid="`saved-queries.query.${row.node.id}.delete`"
-            @click="emit('deleteQuery', row.node.id)"
-          >
-            <Trash2 class="size-3.5" />
-          </CommonButton>
+          <span :class="moving === row.node.id ? STATIC_ACTIONS : ACTIONS">
+            <CommonButton
+              v-if="canOpen"
+              size="icon"
+              variant="ghost"
+              class="size-6"
+              :aria-label="t('saved-queries.query.open')"
+              :title="t('saved-queries.query.open')"
+              :data-testid="`saved-queries.query.${row.node.id}.open`"
+              @click="emit('open', row.node.id)"
+            >
+              <component :is="ICONS.openInQueryTab" class="size-3.5" />
+            </CommonButton>
+            <CommonButton
+              size="icon"
+              variant="ghost"
+              class="size-6"
+              :aria-label="t('saved-queries.query.move')"
+              :title="t('saved-queries.query.move')"
+              :data-testid="`saved-queries.query.${row.node.id}.move`"
+              @click="toggleMove(row)"
+            >
+              <FolderInput class="size-3.5" />
+            </CommonButton>
+            <CommonButton
+              size="icon"
+              variant="ghost"
+              class="size-6"
+              :aria-label="t('saved-queries.query.rename')"
+              :title="t('saved-queries.query.rename')"
+              :data-testid="`saved-queries.query.${row.node.id}.rename`"
+              @click="emit('renameQuery', row.node.id)"
+            >
+              <Pencil class="size-3.5" />
+            </CommonButton>
+            <CommonButton
+              size="icon"
+              variant="ghost"
+              class="size-6"
+              :aria-label="t('saved-queries.query.delete')"
+              :title="t('saved-queries.query.delete')"
+              :data-testid="`saved-queries.query.${row.node.id}.delete`"
+              @click="emit('deleteQuery', row.node.id)"
+            >
+              <Trash2 class="size-3.5" />
+            </CommonButton>
+          </span>
         </template>
       </div>
     </div>
