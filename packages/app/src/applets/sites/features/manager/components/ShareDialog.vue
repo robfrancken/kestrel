@@ -122,6 +122,11 @@ function blocked(each: ShareKind): string | null {
   if (found === null || found.binary === null) return t(`sites.share.toolMissing.${each}`);
   return found.tokenNeeded && !found.hasToken ? t('sites.share.tokenNeeded') : null;
 }
+/** The warning under the ways: why this way can't share, unless it's a missing token, which the token field says. */
+const notice = computed(() => {
+  const reason = kind.value === 'cloudflare' ? null : blocked(kind.value);
+  return reason === t('sites.share.tokenNeeded') ? null : reason;
+});
 const ready = computed(
   () =>
     store.tools !== null &&
@@ -224,6 +229,7 @@ async function copy(): Promise<void> {
             v-for="each in SHARE_KINDS"
             :id="`sites-share-kind-${each}`"
             :key="each"
+            variant="outline"
             :value="each"
             :data-testid="`sites.share.kind.${each}`"
           >
@@ -234,10 +240,11 @@ async function copy(): Promise<void> {
           </CommonRadioCard>
         </CommonRadioCardGroup>
         <p
-          v-if="kind !== 'cloudflare' && blocked(kind)"
+          v-if="notice"
           class="bg-warning-soft text-warning rounded-[10px] px-3 py-2 text-xs"
+          data-testid="sites.share.blocked"
         >
-          {{ blocked(kind) }}
+          {{ notice }}
         </p>
         <!-- Cloudflare's alone: no other kind needs cloudflared (hunt 7 S5). -->
         <p
@@ -279,6 +286,7 @@ async function copy(): Promise<void> {
           <CommonNativeSelect
             id="sites-share-address"
             v-model="address"
+            size="form"
             class="w-full"
             data-testid="sites.share.address"
           >

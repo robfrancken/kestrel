@@ -244,7 +244,7 @@ const portText = (port: SiteServicePort): string =>
         :aria-label="t('sites.services.logsOf', { name: store.log.service })"
       >
         <div class="flex items-center gap-2">
-          <h3 class="text-text-3 text-caption font-medium tracking-wide uppercase">
+          <h3 class="text-text-3 text-xs font-medium">
             {{ t('sites.services.logsOf', { name: store.log.service }) }}
           </h3>
           <span v-if="store.log.truncated" class="text-text-3 text-xs">{{

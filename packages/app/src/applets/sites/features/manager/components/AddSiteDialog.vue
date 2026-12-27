@@ -112,11 +112,12 @@ const foundCards = computed(() => {
       detail: d.docroot ? t('sites.add.docroot', { docroot: d.docroot }) : d.packageManager,
     },
   ];
+  // "PHP ^8.3 · from composer.json", as board OutAdd draws it: a plain PHP folder's kind is "PHP" too.
   if (d.phpConstraint)
     cards.push({
       id: 'php',
-      title: t('sites.add.phpFound'),
-      detail: d.phpConstraint,
+      title: t('sites.add.phpFound', { constraint: d.phpConstraint }),
+      detail: t('sites.add.phpFrom'),
     });
   if (d.vite)
     cards.push({
@@ -298,11 +299,11 @@ async function submit(andStart: boolean): Promise<void> {
         </p>
         <template v-if="detection">
           <section class="grid gap-2" aria-labelledby="sites-add-found">
-            <h3 id="sites-add-found" class="text-text-3 text-xs font-medium tracking-wide uppercase">
+            <h3 id="sites-add-found" class="text-sm font-medium">
               {{ t('sites.add.foundTitle') }}
             </h3>
             <ul class="grid gap-2 sm:grid-cols-3" data-testid="sites.add.kind">
-              <li v-for="card in foundCards" :key="card.id">
+              <li v-for="card in foundCards" :key="card.id" :data-testid="`sites.add.found.${card.id}`">
                 <CommonCard class="flex-row items-center gap-3 px-3.5 py-3">
                   <span class="grid min-w-0 flex-1">
                     <span class="text-text truncate text-sm font-medium">{{ card.title }}</span>

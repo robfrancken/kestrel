@@ -195,6 +195,15 @@ describe('empty states and Add site', () => {
     await until(() => (byTestId('sites.add.name') as HTMLInputElement | null)?.value === 'site');
   });
 
+  it('names the PHP composer.json asks for in its own card, apart from the kind', async () => {
+    app = await mountSites();
+    await app.shell.commands.execute('sites.openProject', { payload: { rootPath: '/Users/dev/Code/blog' } });
+    await waitFor('sites.add.found.php');
+    expect(textOf('sites.add.found.kind')).toContain('PHP');
+    expect(textOf('sites.add.found.php')).toContain('PHP >=8.1');
+    expect(textOf('sites.add.found.php')).toContain('from composer.json');
+  });
+
   it("joins a Project's first environment that can hold a site when the window's can't", async () => {
     app = await mountSites();
     const other = otherWindow(app);

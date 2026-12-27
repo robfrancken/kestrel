@@ -53,6 +53,7 @@ const remove = (): Promise<void> => whileSaving(() => store.deleteToken(props.ki
       <CommonInput
         :id="id"
         v-model="value"
+        size="form"
         type="password"
         autocomplete="off"
         spellcheck="false"
@@ -65,6 +66,7 @@ const remove = (): Promise<void> => whileSaving(() => store.deleteToken(props.ki
         type="submit"
         size="sm"
         variant="outline"
+        class="h-auto self-stretch"
         :disabled-reason="why.save"
         :data-testid="`sites.share.token.${kind}.save`"
         >{{ t('sites.share.token.save') }}</CommonButton

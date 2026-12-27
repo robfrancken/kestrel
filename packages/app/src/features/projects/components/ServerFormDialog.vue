@@ -65,8 +65,8 @@ const POLICIES: SecretPolicy[] = ['store', 'ask'];
 const authOptions = computed(() =>
   AUTH.map((method) => ({ value: method, label: t(`projects.servers.authMethods.${method}`) })),
 );
-/** A small section label over a group of fields ("SIGN IN WITH", "JUMP HOSTS"). */
-const SECTION = 'text-text-3 text-xs font-medium tracking-wide uppercase';
+/** A section label over a group of fields ("Sign in with", "Jump hosts"): sentence case, as the fields' own labels are. */
+const SECTION = 'text-sm font-medium';
 const TAGS = EnvironmentTagSchema.options;
 
 const existing = props.serverId === null ? undefined : servers.servers.find((s) => s.id === props.serverId);

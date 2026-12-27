@@ -19,7 +19,7 @@ const props = defineProps<{ plan: BranchPlan }>();
 const { t } = useI18n();
 const branch = useBranchStore();
 
-const SECTION = 'text-text-3 text-caption font-medium tracking-wide uppercase';
+const SECTION = 'text-text-3 text-xs font-medium';
 const open = shallowRef(false);
 
 const head = computed(() =>
@@ -176,6 +176,7 @@ const envRows = computed(() => {
       <CommonInput
         id="sites-branch-typed"
         v-model="branch.typed"
+        size="form"
         autocomplete="off"
         spellcheck="false"
         class="font-mono"

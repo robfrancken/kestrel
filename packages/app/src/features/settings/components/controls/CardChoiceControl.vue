@@ -42,6 +42,7 @@ const choices = computed(() =>
     <CommonRadioCard
       v-for="choice in choices"
       :key="choice.value"
+      variant="outline"
       :value="choice.value"
       :data-testid="`${testid}.${choice.value}`"
     >

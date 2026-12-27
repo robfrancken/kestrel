@@ -186,7 +186,7 @@ function toggle(field: 'siteOn' | 'tls' | 'schedule', on: boolean): void {
           <CommonNativeSelect
             :id="`deploy-recipe-overrides-${key}-health`"
             v-model="form.overrides.health"
-            class="h-8 text-xs"
+            size="form"
             :data-testid="`deploy.recipe.overrides.${key}.health`"
           >
             <CommonNativeSelectOption

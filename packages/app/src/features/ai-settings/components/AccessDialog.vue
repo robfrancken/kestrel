@@ -67,6 +67,7 @@ function confirm(): void {
         <CommonInput
           id="ai-access-typed"
           v-model="typed"
+          size="form"
           autocomplete="off"
           spellcheck="false"
           :placeholder="name"

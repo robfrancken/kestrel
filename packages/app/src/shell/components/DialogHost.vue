@@ -163,6 +163,7 @@ function dismissed(): void {
           <CommonInput
             :id="PROMPT_INPUT"
             v-model="text"
+            size="form"
             class="flex-1"
             :type="current.secret ? 'password' : 'text'"
             data-testid="shell.dialog.input"

@@ -123,6 +123,7 @@ const ROW = 'grid gap-1.5 sm:grid-cols-[9rem_minmax(0,24rem)] sm:items-start sm:
         <CommonInput
           :id="id('slug')"
           v-model="draft.slug"
+          size="form"
           class="w-full font-mono"
           autocomplete="off"
           spellcheck="false"
@@ -157,6 +158,7 @@ const ROW = 'grid gap-1.5 sm:grid-cols-[9rem_minmax(0,24rem)] sm:items-start sm:
         <CommonInput
           :id="id('url')"
           v-model="draft.url"
+          size="form"
           type="password"
           class="w-full font-mono"
           autocomplete="off"
@@ -212,6 +214,7 @@ const ROW = 'grid gap-1.5 sm:grid-cols-[9rem_minmax(0,24rem)] sm:items-start sm:
         <CommonNativeSelect
           :id="id('every')"
           v-model="draft.every"
+          size="form"
           class="w-full"
           :aria-invalid="problem('every') ? true : undefined"
           :aria-describedby="errorId('every') ?? 'deploy-heartbeat-every-hint'"
@@ -249,6 +252,7 @@ const ROW = 'grid gap-1.5 sm:grid-cols-[9rem_minmax(0,24rem)] sm:items-start sm:
         <CommonNativeSelect
           id="deploy-heartbeat-after"
           v-model="draft.after"
+          size="form"
           class="w-full"
           aria-describedby="deploy-heartbeat-after-hint"
           data-testid="deploy.server.heartbeats.form.after"
