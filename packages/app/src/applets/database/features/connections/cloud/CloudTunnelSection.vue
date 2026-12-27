@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { Cloud, Layers, X } from '@lucide/vue';
+import { CommonRadioCard, CommonRadioCardGroup } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { SECTION_LABEL } from '../components/form/cards';
-import PickCards from '../components/form/PickCards.vue';
 import { useConnectionDraftStore } from '../stores/draft';
 import FieldError from './FieldError.vue';
 import KubernetesFields from './KubernetesFields.vue';
@@ -39,28 +38,36 @@ function choose(next: string): void {
   <fieldset v-if="store.draft" class="grid gap-3">
     <legend class="sr-only">{{ t('connections.cloud.tunnel.title') }}</legend>
     <div class="grid gap-2">
-      <span id="connections-cloud-tunnel-kind" :class="SECTION_LABEL">{{
+      <span id="connections-cloud-tunnel-kind" class="text-text text-sm font-medium">{{
         t('connections.cloud.tunnel.kind')
       }}</span>
-      <PickCards
+      <CommonRadioCardGroup
         :model-value="kind"
-        :options="OPTIONS"
         :disabled="sshSet"
-        test-id="connections.cloud.tunnel.kind"
-        labelledby="connections-cloud-tunnel-kind"
-        class="grid grid-cols-1 gap-2 sm:grid-cols-3"
-        @update:model-value="choose"
+        aria-labelledby="connections-cloud-tunnel-kind"
+        class="grid-cols-1 sm:grid-cols-3"
+        data-testid="connections.cloud.tunnel.kind"
+        @update:model-value="(value) => choose(String(value))"
       >
-        <template #title="{ option }">
-          <component :is="ICON[option]" class="text-text-2 size-4 shrink-0" aria-hidden="true" />
-          {{
-            option === 'none'
-              ? t('connections.cloud.tunnel.none')
-              : t(`connections.cloud.tunnel.kinds.${option}`)
-          }}
-        </template>
-        <template #default="{ option }">{{ t(`connections.cloud.tunnel.help.${option}`) }}</template>
-      </PickCards>
+        <CommonRadioCard
+          v-for="option in OPTIONS"
+          :key="option"
+          :value="option"
+          variant="outline"
+          :indicator="false"
+          :data-testid="`connections.cloud.tunnel.kind.${option}`"
+        >
+          <template #title>
+            <component :is="ICON[option]" class="text-text-2 size-4 shrink-0" aria-hidden="true" />
+            {{
+              option === 'none'
+                ? t('connections.cloud.tunnel.none')
+                : t(`connections.cloud.tunnel.kinds.${option}`)
+            }}
+          </template>
+          {{ t(`connections.cloud.tunnel.help.${option}`) }}
+        </CommonRadioCard>
+      </CommonRadioCardGroup>
       <p v-if="sshSet" class="text-muted-foreground text-xs" data-testid="connections.cloud.tunnel.conflict">
         {{ t('connections.cloud.tunnel.sshSet') }}
       </p>

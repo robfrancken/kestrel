@@ -44,6 +44,7 @@ function setName(value: string | number): void {
       }}</CommonLabel>
       <CommonNativeSelect
         id="connections-cloud-redshift-target"
+        size="form"
         class="w-full"
         :model-value="auth.target.kind"
         data-testid="connections.cloud.redshift.target"
@@ -63,6 +64,7 @@ function setName(value: string | number): void {
       }}</CommonLabel>
       <CommonInput
         id="connections-cloud-redshift-name"
+        size="form"
         :model-value="name"
         :aria-invalid="errors[field] !== undefined || undefined"
         :data-testid="

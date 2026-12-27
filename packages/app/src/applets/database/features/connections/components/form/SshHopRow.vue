@@ -81,6 +81,7 @@ const downBlocked = computed(() => (props.index === props.count - 1 ? t('connect
         <CommonLabel :for="id('alias')">{{ t('connections.ssh.alias') }}</CommonLabel>
         <CommonInput
           :id="id('alias')"
+          size="form"
           list="connections-ssh-aliases"
           :model-value="hop.alias ?? ''"
           :data-testid="`${base}.alias`"
@@ -91,6 +92,7 @@ const downBlocked = computed(() => (props.index === props.count - 1 ? t('connect
         <CommonLabel :for="id('host')">{{ t('connections.ssh.host') }}</CommonLabel>
         <CommonInput
           :id="id('host')"
+          size="form"
           :model-value="hop.host ?? ''"
           :placeholder="config?.hostName ?? ''"
           :aria-invalid="errors[`ssh.${index}.host`] !== undefined || undefined"
@@ -109,6 +111,7 @@ const downBlocked = computed(() => (props.index === props.count - 1 ? t('connect
         <CommonLabel :for="id('port')">{{ t('connections.ssh.port') }}</CommonLabel>
         <CommonInput
           :id="id('port')"
+          size="form"
           type="number"
           :model-value="hop.port === null || Number.isNaN(hop.port) ? '' : String(hop.port)"
           :placeholder="String(config?.port ?? 22)"
@@ -127,6 +130,7 @@ const downBlocked = computed(() => (props.index === props.count - 1 ? t('connect
         <CommonLabel :for="id('user')">{{ t('connections.ssh.user') }}</CommonLabel>
         <CommonInput
           :id="id('user')"
+          size="form"
           :model-value="hop.user ?? ''"
           :placeholder="config?.user ?? ''"
           :data-testid="`${base}.user`"
@@ -137,6 +141,7 @@ const downBlocked = computed(() => (props.index === props.count - 1 ? t('connect
         <CommonLabel :for="id('auth')">{{ t('connections.ssh.auth') }}</CommonLabel>
         <CommonNativeSelect
           :id="id('auth')"
+          size="form"
           :model-value="hop.auth"
           class="w-full"
           :data-testid="`${base}.auth`"
@@ -151,6 +156,7 @@ const downBlocked = computed(() => (props.index === props.count - 1 ? t('connect
         <CommonLabel :for="id('keyFile')">{{ t('connections.ssh.keyFile') }}</CommonLabel>
         <FileInput
           :id="id('keyFile')"
+          size="form"
           :test-id="`${base}.keyFile`"
           grant="key"
           :model-value="hop.keyFile"

@@ -1,12 +1,17 @@
 <script setup lang="ts">
 import type { SslConfig } from '@suite/contracts';
-import { CommonInput, CommonLabel, CommonNativeSelect, CommonNativeSelectOption } from '@suite/ui-kit';
+import {
+  CommonInput,
+  CommonLabel,
+  CommonNativeSelect,
+  CommonNativeSelectOption,
+  CommonRadioCard,
+  CommonRadioCardGroup,
+} from '@suite/ui-kit';
 import { Cloud, KeyRound } from '@lucide/vue';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { SECTION_LABEL } from '../components/form/cards';
-import PickCards from '../components/form/PickCards.vue';
 import SecretField from '../components/form/SecretField.vue';
 import { useConnectionDraftStore } from '../stores/draft';
 import AwsCredentialFields from './AwsCredentialFields.vue';
@@ -76,27 +81,35 @@ function setEntra(field: 'tenantId' | 'clientId', value: string | number): void 
   <fieldset v-if="store.draft && kinds.length > 0" class="grid gap-3">
     <legend class="sr-only">{{ t('connections.cloud.signIn.title') }}</legend>
     <div class="grid gap-2">
-      <span id="connections-cloud-signIn-kind" :class="SECTION_LABEL">{{
+      <span id="connections-cloud-signIn-kind" class="text-text text-sm font-medium">{{
         t('connections.cloud.signIn.kind')
       }}</span>
-      <PickCards
+      <CommonRadioCardGroup
         :model-value="kind"
-        :options="options"
-        test-id="connections.cloud.signIn.kind"
-        labelledby="connections-cloud-signIn-kind"
-        class="grid grid-cols-1 gap-2 sm:grid-cols-2"
-        @update:model-value="choose"
+        aria-labelledby="connections-cloud-signIn-kind"
+        class="grid-cols-1 sm:grid-cols-2"
+        data-testid="connections.cloud.signIn.kind"
+        @update:model-value="(value) => choose(String(value))"
       >
-        <template #title="{ option }">
-          <component
-            :is="option === 'password' ? KeyRound : Cloud"
-            class="text-text-2 size-4 shrink-0"
-            aria-hidden="true"
-          />
-          {{ t(`connections.cloud.signIn.kinds.${option}`) }}
-        </template>
-        <template #default="{ option }">{{ t(`connections.cloud.signIn.help.${option}`) }}</template>
-      </PickCards>
+        <CommonRadioCard
+          v-for="option in options"
+          :key="option"
+          :value="option"
+          variant="outline"
+          :indicator="false"
+          :data-testid="`connections.cloud.signIn.kind.${option}`"
+        >
+          <template #title>
+            <component
+              :is="option === 'password' ? KeyRound : Cloud"
+              class="text-text-2 size-4 shrink-0"
+              aria-hidden="true"
+            />
+            {{ t(`connections.cloud.signIn.kinds.${option}`) }}
+          </template>
+          {{ t(`connections.cloud.signIn.help.${option}`) }}
+        </CommonRadioCard>
+      </CommonRadioCardGroup>
       <FieldError :errors="errors" field="auth" />
     </div>
     <p v-if="moved" class="text-muted-foreground text-xs" data-testid="connections.cloud.signIn.tlsNote">
@@ -126,6 +139,7 @@ function setEntra(field: 'tenantId' | 'clientId', value: string | number): void 
         }}</CommonLabel>
         <CommonNativeSelect
           id="connections-cloud-entra-method"
+          size="form"
           class="w-full"
           :model-value="entra.method"
           data-testid="connections.cloud.entra.method"
@@ -151,6 +165,7 @@ function setEntra(field: 'tenantId' | 'clientId', value: string | number): void 
             }}</CommonLabel>
             <CommonInput
               id="connections-cloud-entra-tenantId"
+              size="form"
               :model-value="entra.tenantId ?? ''"
               :aria-invalid="errors['auth.tenantId'] !== undefined || undefined"
               data-testid="connections.cloud.entra.tenantId"
@@ -164,6 +179,7 @@ function setEntra(field: 'tenantId' | 'clientId', value: string | number): void 
             }}</CommonLabel>
             <CommonInput
               id="connections-cloud-entra-clientId"
+              size="form"
               :model-value="entra.clientId ?? ''"
               :aria-invalid="errors['auth.clientId'] !== undefined || undefined"
               data-testid="connections.cloud.entra.clientId"

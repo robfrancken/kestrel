@@ -4,25 +4,29 @@
 // The UI polish pass (2026-12-24): the classes that size or place the field as a box (its width, and how it sits in a
 // flex or grid parent) land on a box around shadcn's wrapper, which is w-fit and so ignored `w-full`; the rest stay on
 // the <select>. When the picked option's text is cut off by the width, the select's tooltip shows it in full, measured
-// as the pointer comes over the field. A consumer's own `title` wins.
+// as the pointer comes over the field. A consumer's own `title` wins. `size` "form" draws the boards' field for a real
+// form (FORM_FIELD), and never reaches the <select>, whose own size attribute is a number of rows.
 import type { AcceptableValue } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
+import { reactiveOmit } from '@vueuse/core';
 import { clsx } from 'clsx';
 import { useForwardPropsEmits } from 'reka-ui';
 import { computed, shallowRef, useAttrs, useTemplateRef } from 'vue';
 
 import { cn } from '#ui-kit/lib/utils';
+import { FORM_FIELD } from '#ui-kit/lib/variants';
 import Inner from '#ui-kit/ui/native-select/NativeSelect.vue';
 
 defineOptions({ name: 'CommonNativeSelect', inheritAttrs: false });
 const props = defineProps<{
   modelValue?: AcceptableValue | AcceptableValue[];
   class?: HTMLAttributes['class'];
+  size?: 'default' | 'form';
 }>();
 const emits = defineEmits<{
   'update:modelValue': AcceptableValue;
 }>();
-const forwarded = useForwardPropsEmits(props, emits);
+const forwarded = useForwardPropsEmits(reactiveOmit(props, 'size'), emits);
 const attrs = useAttrs();
 
 /** A class that sizes or places the field as a box, after any variants (`sm:w-40`). */
@@ -53,6 +57,8 @@ const bound = computed(() => ({
   ...forwarded.value,
   class: cn(
     'h-8 py-0 border-line-strong bg-surface-1 dark:bg-surface-1',
+    // FORM_FIELD's padding would take the chevron's room back.
+    props.size === 'form' && [FORM_FIELD, 'pr-9'],
     classes.value.filter((name) => !BOX.test(name)),
   ),
   title: (attrs['title'] as string | undefined) ?? cut.value,

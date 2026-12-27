@@ -124,6 +124,7 @@ const inputId = (field: ConnectionFieldSpec): string => `connections-form-${fiel
         <FileInput
           v-if="field.kind === 'file'"
           :id="inputId(field)"
+          size="form"
           :test-id="`connections.form.field.${field.key}`"
           :model-value="value(field) === null ? null : String(value(field))"
           :placeholder="example(field)"
@@ -137,6 +138,7 @@ const inputId = (field: ConnectionFieldSpec): string => `connections-form-${fiel
         <CommonNativeSelect
           v-else-if="field.kind === 'select'"
           :id="inputId(field)"
+          size="form"
           :model-value="value(field) ?? ''"
           :data-testid="`connections.form.field.${field.key}`"
           @change="(e: Event) => set(field, (e.target as HTMLSelectElement).value || null)"
@@ -152,6 +154,7 @@ const inputId = (field: ConnectionFieldSpec): string => `connections-form-${fiel
         <CommonInput
           v-else
           :id="inputId(field)"
+          size="form"
           :type="field.kind === 'number' ? 'number' : 'text'"
           :model-value="value(field) === null || Number.isNaN(value(field)) ? '' : String(value(field))"
           :placeholder="example(field)"

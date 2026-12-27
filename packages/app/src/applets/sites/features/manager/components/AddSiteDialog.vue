@@ -252,6 +252,7 @@ async function submit(andStart: boolean): Promise<void> {
               />
               <CommonInput
                 id="sites-add-folder"
+                size="form"
                 :model-value="rootPath"
                 readonly
                 class="pl-9 font-mono placeholder:font-sans"
@@ -263,7 +264,7 @@ async function submit(andStart: boolean): Promise<void> {
               type="button"
               size="sm"
               variant="outline"
-              class="shrink-0"
+              class="h-auto shrink-0 self-stretch"
               data-testid="sites.add.chooseFolder"
               @click="chooseFolder"
               >{{ t('sites.add.chooseFolder') }}</CommonButton
@@ -317,6 +318,7 @@ async function submit(andStart: boolean): Promise<void> {
             <CommonInput
               id="sites-add-name"
               v-model="name"
+              size="form"
               maxlength="200"
               :aria-invalid="!validName(name) || undefined"
               data-testid="sites.add.name"

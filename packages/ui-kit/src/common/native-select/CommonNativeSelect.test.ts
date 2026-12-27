@@ -73,4 +73,16 @@ describe('CommonNativeSelect', () => {
     expect(wrapper.get('select').attributes('title')).toBe('Where passwords go');
     wrapper.unmount();
   });
+
+  it('draws the form field at size="form", and never passes size on to the select', () => {
+    const wrapper = select({ size: 'form' });
+    const control = wrapper.get('select');
+    expect(control.classes()).toEqual(
+      expect.arrayContaining(['rounded-[9px]', 'bg-background', 'dark:bg-card']),
+    );
+    expect(control.classes()).not.toContain('h-8');
+    expect(control.classes()).toContain('pr-9');
+    expect(control.attributes('size')).toBeUndefined();
+    wrapper.unmount();
+  });
 });

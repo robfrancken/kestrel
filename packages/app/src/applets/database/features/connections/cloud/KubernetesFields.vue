@@ -196,6 +196,7 @@ const guidance = computed(() => cloudGuidance(failure.value));
       }}</CommonLabel>
       <FileInput
         id="connections-cloud-kube-kubeconfig"
+        size="form"
         test-id="connections.cloud.kube.kubeconfig"
         grant="key"
         :model-value="tunnel.kubeconfig"
@@ -211,6 +212,7 @@ const guidance = computed(() => cloudGuidance(failure.value));
       }}</CommonLabel>
       <CommonNativeSelect
         id="connections-cloud-kube-context"
+        size="form"
         class="w-full"
         :model-value="tunnel.context ?? ''"
         :disabled="contexts === null"
@@ -249,6 +251,7 @@ const guidance = computed(() => cloudGuidance(failure.value));
         <CommonNativeSelect
           v-if="namespaces !== null && listable"
           id="connections-cloud-kube-namespace"
+          size="form"
           class="w-full"
           :model-value="tunnel.namespace"
           data-testid="connections.cloud.kube.namespace"
@@ -261,6 +264,7 @@ const guidance = computed(() => cloudGuidance(failure.value));
         <CommonInput
           v-else
           id="connections-cloud-kube-namespace"
+          size="form"
           :model-value="tunnel.namespace"
           :aria-invalid="errors['tunnel.namespace'] !== undefined || undefined"
           data-testid="connections.cloud.kube.namespace"
@@ -278,6 +282,7 @@ const guidance = computed(() => cloudGuidance(failure.value));
         <CommonNativeSelect
           v-if="targets !== null"
           id="connections-cloud-kube-target"
+          size="form"
           class="w-full"
           :model-value="target"
           data-testid="connections.cloud.kube.target"
@@ -292,6 +297,7 @@ const guidance = computed(() => cloudGuidance(failure.value));
         </CommonNativeSelect>
         <div v-else class="flex gap-1.5">
           <CommonNativeSelect
+            size="form"
             :model-value="tunnel.resource.kind"
             :aria-label="t('connections.cloud.kube.targetKind')"
             data-testid="connections.cloud.kube.targetKind"
@@ -309,6 +315,7 @@ const guidance = computed(() => cloudGuidance(failure.value));
           </CommonNativeSelect>
           <CommonInput
             id="connections-cloud-kube-target"
+            size="form"
             class="flex-1"
             :model-value="tunnel.resource.name"
             :aria-invalid="errors['tunnel.resource.name'] !== undefined || undefined"
@@ -325,6 +332,7 @@ const guidance = computed(() => cloudGuidance(failure.value));
       }}</CommonLabel>
       <CommonInput
         id="connections-cloud-kube-remotePort"
+        size="form"
         type="number"
         class="w-32"
         list="connections-cloud-kube-ports"

@@ -77,6 +77,7 @@ const addVariableBlocked = computed(() =>
         <div class="flex gap-1.5">
           <CommonInput
             id="connections-preconnect-command"
+            size="form"
             class="flex-1 font-mono"
             :model-value="command.command"
             :maxlength="PRE_CONNECT_LIMITS.command"
@@ -137,6 +138,7 @@ const addVariableBlocked = computed(() =>
           <div class="flex items-center gap-1.5">
             <CommonInput
               id="connections-preconnect-timeout"
+              size="form"
               type="number"
               class="w-20"
               :min="PRE_CONNECT_LIMITS.timeoutMin"
@@ -156,6 +158,7 @@ const addVariableBlocked = computed(() =>
           <div class="flex gap-1.5">
             <CommonInput
               id="connections-preconnect-cwd"
+              size="form"
               class="flex-1"
               :model-value="command.cwd ?? ''"
               :maxlength="PRE_CONNECT_LIMITS.cwd"
@@ -194,6 +197,7 @@ const addVariableBlocked = computed(() =>
         <div v-for="(row, index) in store.envRows" :key="index" class="grid gap-1">
           <div class="flex gap-1.5">
             <CommonInput
+              size="form"
               class="flex-1 font-mono"
               :model-value="row.name"
               :aria-label="t('connections.preConnect.variableName', { n: index + 1 })"
@@ -202,6 +206,7 @@ const addVariableBlocked = computed(() =>
               @update:model-value="(v) => store.setEnv(index, { name: String(v) })"
             />
             <CommonInput
+              size="form"
               class="flex-1 font-mono"
               :model-value="row.value"
               :maxlength="PRE_CONNECT_LIMITS.envValue"
