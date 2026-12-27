@@ -305,7 +305,7 @@ export class ReviewApplet {
     await button.click();
     const confirm = this.page.getByTestId('shell.dialog.confirm');
     if (await confirm.isVisible()) await confirm.click();
-    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await expect(button).toHaveAttribute('aria-checked', 'true');
   }
 
   /** Exploratory session… from the start card's checklist picker, then Start testing. */
