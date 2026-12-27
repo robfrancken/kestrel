@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AiProvider } from '@suite/contracts';
-import { ShieldCheck, Sparkles } from '@lucide/vue';
+import { ShieldCheck } from '@lucide/vue';
 import { CommonCard, CommonChip, CommonIconTile, CommonLabel, CommonSwitch } from '@suite/ui-kit';
 import { onMounted, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -77,7 +77,6 @@ const editing = shallowRef<{ provider: AiProvider } | { preset: PresetId } | nul
 
     <template v-if="ai.status.value">
       <CommonCard class="flex-row items-center gap-3 p-4" data-testid="ai-settings.switch">
-        <CommonIconTile :size="30"><Sparkles aria-hidden="true" /></CommonIconTile>
         <div class="flex min-w-0 flex-1 flex-col gap-0.5">
           <CommonLabel for="ai-settings-enabled">{{ t('ai-settings.switch.label') }}</CommonLabel>
           <p class="text-text-2 m-0 text-xs">{{ t('ai-settings.switch.description') }}</p>
@@ -107,8 +106,9 @@ const editing = shallowRef<{ provider: AiProvider } | { preset: PresetId } | nul
 
     <AiConnections :groups="ai.groups.value" :set-access="ai.setAccess" @failed="failed" />
 
-    <CommonCard class="gap-4 p-4" data-testid="ai-settings.limits">
-      <h4 class="text-text m-0 text-sm font-semibold">
+    <!-- Spaced as Settings' cards of rows are, so these rows match theirs (the polish pass). -->
+    <CommonCard class="gap-0 px-4 py-1" data-testid="ai-settings.limits">
+      <h4 class="text-text m-0 pt-3 pb-1 text-sm font-semibold">
         {{ t('ai-settings.limits.heading') }}
       </h4>
       <SettingNumberField

@@ -8,7 +8,9 @@ import { useSettingsStore } from '#app/shell/stores/settings';
 
 // A whole-number setting inside a custom settings section (Settings → Agents' and Settings → AI's limits), as a
 // settings row (UI design pass §2): applies on change (Enter or leaving the field); a value the core rejects stays in the field with
-// `invalidText` beside it. `testid` names the input; its error is `<testid>.error`.
+// `invalidText` beside it. `testid` names the input; its error is `<testid>.error`. Its field is laid out as Settings'
+// own number rows are (one width, room for a unit, then the Reset button's room), so it ends on their edge (the polish
+// pass, 2026-12-24).
 const props = defineProps<{
   settingKey: SettingKey;
   testid: string;
@@ -51,20 +53,26 @@ const id = `setting-number-${useId()}`;
     :data-setting-key="settingKey"
   >
     <template #default="{ describedBy }">
-      <CommonInput
-        :id="id"
-        :model-value="text"
-        type="number"
-        inputmode="numeric"
-        :min="min"
-        :max="max"
-        class="w-36"
-        :aria-describedby="describedBy"
-        :aria-invalid="invalid ? 'true' : undefined"
-        :data-testid="testid"
-        @update:model-value="(value: string | number) => (text = String(value))"
-        @change="apply"
-      />
+      <span class="flex items-start gap-1">
+        <span class="inline-flex items-center gap-2">
+          <CommonInput
+            :id="id"
+            :model-value="text"
+            type="number"
+            inputmode="numeric"
+            :min="min"
+            :max="max"
+            class="w-24"
+            :aria-describedby="describedBy"
+            :aria-invalid="invalid ? 'true' : undefined"
+            :data-testid="testid"
+            @update:model-value="(value: string | number) => (text = String(value))"
+            @change="apply"
+          />
+          <span class="min-w-14" aria-hidden="true" />
+        </span>
+        <span class="size-8 shrink-0" aria-hidden="true" />
+      </span>
     </template>
     <template v-if="invalid" #message>
       <p class="text-destructive text-sm" role="alert" :data-testid="`${testid}.error`">

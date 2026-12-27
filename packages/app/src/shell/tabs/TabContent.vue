@@ -56,6 +56,12 @@ const type = computed(() => (tab.value ? (shell.registry.tabTypes.get(tab.value.
       :title="t('shell.tabs.unavailable')"
       data-testid="shell.tabContent.unavailable"
     />
-    <LazyFeatureComponent v-else :key="tab.id" :loader="type.component" :component-props="{ tab }" />
+    <LazyFeatureComponent
+      v-else
+      :key="tab.id"
+      :loader="type.component"
+      :component-props="{ tab }"
+      placeholder
+    />
   </div>
 </template>
