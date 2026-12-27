@@ -4,10 +4,11 @@ import { h } from 'vue';
 
 import { CommonStatTile } from '.';
 
-// UI design pass §1b: a card with an icon tile, a big number, a short label and an optional badge or sparkline.
+// UI design pass §1b, and board OutSite (the UI polish pass, 2026-12-24): a card with a short label above a big number,
+// an optional badge or sparkline to the number's right, and an icon tile only when the caller passes one (a status).
 
 describe('CommonStatTile', () => {
-  it('shows the number, the label and what goes under them, with the icon in its tile', () => {
+  it('shows the label above the number, what goes with it to its right, and the icon in its tile', () => {
     const tile = mount(CommonStatTile, {
       props: { value: 3, label: 'Databases' },
       attrs: { 'data-testid': 'home.stat.database' },
@@ -21,6 +22,20 @@ describe('CommonStatTile', () => {
     const iconTile = tile.get('[data-slot="icon-tile"]');
     expect(iconTile.attributes('data-tone')).toBe('neutral');
     expect(iconTile.find('svg.probe').exists()).toBe(true);
+    const parts = tile.findAll('[data-slot]').map((part) => part.attributes('data-slot'));
+    expect(parts).toEqual([
+      'stat-tile',
+      'stat-tile-label',
+      'icon-tile',
+      'stat-tile-value',
+      'stat-tile-extra',
+    ]);
+    expect(tile.get('[data-slot="stat-tile-label"]').attributes('title')).toBe('Databases');
+  });
+
+  it('has no icon tile unless the caller passes an icon', () => {
+    const tile = mount(CommonStatTile, { props: { value: 42, label: 'Requests a minute', tone: 'success' } });
+    expect(tile.find('[data-slot="icon-tile"]').exists()).toBe(false);
   });
 
   it('leaves out the extra line when there is nothing for it', () => {

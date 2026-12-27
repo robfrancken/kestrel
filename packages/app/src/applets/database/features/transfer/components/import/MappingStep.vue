@@ -7,7 +7,7 @@ import {
   CommonNativeSelectOption,
   CommonStatTile,
 } from '@suite/ui-kit';
-import { ArrowRight, Check, Columns3, FileText, MinusCircle } from '@lucide/vue';
+import { ArrowRight, Check, FileText, MinusCircle } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -64,9 +64,7 @@ function set(index: number, value: string): void {
         :value="t('transfer.import.page.mapping.matchedValue', { file: columns.length, table: mapped })"
         :label="t('transfer.import.page.mapping.matched')"
         data-testid="transfer.import.stat.matched"
-      >
-        <template #icon><Columns3 aria-hidden="true" /></template>
-      </CommonStatTile>
+      />
       <CommonStatTile
         :value="columns.length - mapped"
         :label="t('transfer.import.page.mapping.leftOutColumns')"

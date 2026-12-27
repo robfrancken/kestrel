@@ -143,7 +143,6 @@ function act(shown: { applet: string; notice: HomeNotice }): void {
         :data-testid="`home.stat.${tool.id}`"
         @click="open(tool.id)"
       >
-        <template #icon><component :is="tool.icon" aria-hidden="true" /></template>
         <CommonBadge v-if="tool.stat.badge" :tone="tool.stat.badge.tone ?? 'neutral'">{{
           tool.stat.badge.text
         }}</CommonBadge>

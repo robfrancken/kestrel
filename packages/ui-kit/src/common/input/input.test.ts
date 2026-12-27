@@ -12,7 +12,7 @@ describe('input wrappers', () => {
   it('CommonInput applies its defaults from DEFAULTS.md', () => {
     expectWrapperDefaults(CommonInput, InnerInput, {
       props: {},
-      class: 'h-8 border-line-strong bg-surface-1 dark:bg-surface-1',
+      class: 'h-8 border-line-strong bg-surface-1 dark:bg-surface-1 [&::-webkit-search-cancel-button]:hidden',
     });
   });
 });

@@ -8,7 +8,6 @@ import {
   Database,
   ExternalLink,
   FileText,
-  GitBranch,
   RotateCcw,
   Rocket,
   ShieldCheck,
@@ -322,9 +321,7 @@ const review = computed(() =>
       </CommonCard>
     </template>
     <div v-else class="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="deploy.plan.stats">
-      <CommonStatTile :value="commitCount" :label="t('deploy.plan.stat.commits', commitCount)">
-        <template #icon><GitBranch aria-hidden="true" /></template>
-      </CommonStatTile>
+      <CommonStatTile :value="commitCount" :label="t('deploy.plan.stat.commits', commitCount)" />
       <CommonStatTile
         :value="plan.migrations.pending.length"
         :label="t('deploy.plan.stat.migrations', plan.migrations.pending.length)"
@@ -337,9 +334,7 @@ const review = computed(() =>
         <template #icon><Clock aria-hidden="true" /></template>
         <CommonBadge v-if="build.passed" tone="success">{{ t('deploy.plan.stat.passed') }}</CommonBadge>
       </CommonStatTile>
-      <CommonStatTile :value="keepReleases ?? '—'" :label="t('deploy.plan.stat.releases')" tone="neutral">
-        <template #icon><RotateCcw aria-hidden="true" /></template>
-      </CommonStatTile>
+      <CommonStatTile :value="keepReleases ?? '—'" :label="t('deploy.plan.stat.releases')" />
     </div>
 
     <RunServers v-if="run.servers.length > 0" :run="run" />
