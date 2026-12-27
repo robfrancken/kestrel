@@ -37,9 +37,12 @@ export const MONITOR_TOOLS: McpTool[] = [
   'monitor_list_error_groups',
   'monitor_search_logs',
 ];
+/** 2.84.0: listed whenever the bridge is on; it saves nothing. */
+export const PROPOSE_TOOLS: McpTool[] = ['propose_connection'];
 /** Every tool this server has. */
 export const ALL_TOOLS: McpTool[] = [
   ...DATABASE_TOOLS,
+  ...PROPOSE_TOOLS,
   ...FINDINGS_TOOLS,
   ...REQUESTS_TOOLS,
   ...DEPLOYS_TOOLS,

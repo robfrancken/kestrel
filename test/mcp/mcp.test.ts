@@ -11,6 +11,8 @@ import { envelope, ordersOnDisk, SHOP_NOTES, textOf, toolNames, useMcpHarness } 
 // them, through `suite-mcp` and the bridge's real socket. Each case says which requirement it covers.
 
 const READS = ['describe_table', 'explain_query', 'list_connections', 'list_schemas', 'run_query'];
+/** Listed whenever the bridge is on: the reads, and (2.84.0) propose_connection, which saves nothing. */
+const ALWAYS = [...READS, 'propose_connection'].sort();
 
 describe('the suite MCP server, end to end', () => {
   const h = useMcpHarness();
@@ -18,7 +20,7 @@ describe('the suite MCP server, end to end', () => {
   // Acceptance 2; MCP-2.
   it('lists only the opted-in connections of the agent’s Project, with no host, file or user', async () => {
     const agent = await h.agent();
-    expect(await toolNames(agent)).toEqual(READS);
+    expect(await toolNames(agent)).toEqual(ALWAYS);
     const listed = envelope(textOf(await agent.callTool({ name: 'list_connections', arguments: {} })));
     const connections = listed.payload as McpConnection[];
     expect(connections.map((c) => c.name).sort()).toEqual(['shop-live', 'shop-local']);
@@ -189,6 +191,35 @@ describe('the suite MCP server, end to end', () => {
     );
     // An agent in no Project never gets them.
     expect(await toolNames(await h.agent({ root: h.outside }))).not.toContain('list_findings');
+  });
+
+  // 2.84.0: an agent suggests a connection; the user decides.
+  it('propose_connection holds a connection for the user to review, saves nothing and never repeats the password', async () => {
+    const agent = await h.agent();
+    const before = (await h.app.connections.list()).connections.length;
+    const password = 'pr0posed-S3cret';
+    const text = textOf(
+      await agent.callTool({
+        name: 'propose_connection',
+        arguments: { url: `mysql://root:${password}@127.0.0.1:3306/migrationexplorer` },
+      }),
+    );
+    expect(text).toMatch(/^Sent to .+: the user reviews it in .+\. Nothing is added until they save it\.$/);
+    const [proposal, ...rest] = await h.app.connections.proposals.list();
+    expect(rest).toEqual([]);
+    expect(proposal).toMatchObject({
+      client: 'harness-agent',
+      hasPassword: true,
+      link: { projectId: h.projectId, environmentKey: 'local', tag: 'local' },
+      draft: { engine: 'mysql', host: '127.0.0.1', port: 3306, database: 'migrationexplorer', user: 'root' },
+    });
+    expect((await h.app.connections.list()).connections).toHaveLength(before);
+    const seen = JSON.stringify([
+      proposal,
+      await h.app.mcp.activity.list({}),
+      await h.app.notifications.list(),
+    ]);
+    expect(seen).not.toContain(password);
   });
 
   // MCP-1.

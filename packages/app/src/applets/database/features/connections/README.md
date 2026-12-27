@@ -28,6 +28,10 @@ prompt dialogs the core relies on while connecting (WP 1.11).
     feature's `importConnections.detect` command found connections in, and "Bring them in"
     (`connections.importExternal`, at the app when there is one). Once used it stays quiet until another app turns up
     (`uiState` `connections.importNotice.asked`).
+  - **Connections agents proposed** (2.84.0; `components/start/ProposalNotices.vue`, also above the first run): a
+    quiet card for each connection a coding agent proposed over MCP (`connections.proposals.list`, kept current by
+    `connections.proposals.changed`), newest first, naming the agent and where the database is, with Review and
+    Dismiss.
   - **First run** (no connections and no groups): one tile per driver from `drivers.list`, opening the form with that
     engine; "Or paste a connection URL" (`connections.parseUrl` fills the form; a password in the URL is set to "Ask
     every time", so it is stored only if the user chooses); the import list; the New connection and command palette
@@ -101,6 +105,12 @@ site's `.env`, from the site's ··· menu or its Project environment's Site row
 instead), and Test and Save send `passwordFrom`, never a password. A notice says where the form came from, names each
 field left blank and why, and, once the core says `.env` changed since (`envChanged`), offers to fill it again. Saved, the
 connection joins the site's Project environment. Nothing is saved until Save.
+
+Review on a proposed connection (2.84.0; `composables/proposals.ts`) opens the form filled from it the same way: the
+core holds the agent's password, the password field says "Password from <agent>" (or a password can be typed instead),
+and Test and Save send `passwordFrom: { kind: 'proposal' }`. A notice says who suggested it; once the core says the
+proposal is gone (`proposalGone`), it says so and the field takes a typed password. Saved, the connection joins the
+agent's Project environment and the proposal ends. Nothing is saved until Save.
 
 Menus: `app.file` (new, quick connect), `app.connection` (close, known hosts), `welcomeActions` (known hosts),
 `connectionContext` (connect, open in new window, close when it is this window's connection, edit).
