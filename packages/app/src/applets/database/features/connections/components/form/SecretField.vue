@@ -14,14 +14,17 @@ import { useI18n } from 'vue-i18n';
 
 import { useSecretBag } from '#app/applets/database/features/connections/composables/secrets';
 import { useConnectionDraftStore } from '#app/applets/database/features/connections/stores/draft';
+import { useConnectionsUiStore } from '#app/applets/database/features/connections/stores/ui';
 
 // A write-only secret (WP 1.11 scope item 2, Review Focus 1). A stored value shows only as a "saved" placeholder:
 // typing replaces it, the clear button deletes it, and leaving it alone keeps it. What the user types goes to the
 // form's secret bag, never into reactive state; the input is uncontrolled. While the pre-connect command's output is
 // the password, the database password is disabled and a stored one is kept, unused (database 1.x §7.1). B7: while it
-// comes from the site's `.env`, it shows "From .env" and the core reads it there; the user can type one instead.
+// comes from the site's `.env`, it shows "From .env" and the core reads it there; the user can type one instead. 2.84.0:
+// likewise "Password from claude-code" for the password an agent proposed, which the core holds.
 const props = defineProps<{ secretKey: SecretKey; label: string }>();
 const store = useConnectionDraftStore();
+const ui = useConnectionsUiStore();
 const bag = useSecretBag();
 const { t } = useI18n();
 
@@ -39,7 +42,9 @@ const stored = computed(() => store.isStored(props.secretKey));
 const askDeletes = computed(() => policy.value === 'ask' && stored.value && !provided.value);
 const placeholder = computed(() =>
   fromEnv.value && !store.passwordFromCommand
-    ? t('connections.env.password')
+    ? store.passwordFromEnv?.kind === 'proposal'
+      ? t('connections.proposal.password', { client: ui.form?.fromProposal?.client ?? '' })
+      : t('connections.env.password')
     : provided.value
       ? t('connections.preConnect.provided')
       : policy.value === 'ask'

@@ -1,6 +1,7 @@
 import type {
   ConnectionDraft,
   ConnectionFromEnv,
+  ConnectionLink,
   ConnectionState,
   SuiteError,
   SecretKey,
@@ -29,6 +30,11 @@ export interface FormRequest {
    * blank, the environment it joins, and where its password is, which stays in the core.
    */
   fromEnv?: { source: EnvSource; siteName: string; form: Omit<ConnectionFromEnv, 'draft'> };
+  /**
+   * 2.84.0: filled from a connection an agent proposed over MCP (composables/proposals.ts): who proposed it, whether
+   * the core holds a password for it, and the Project environment the new connection joins once saved.
+   */
+  fromProposal?: { proposalId: string; client: string; hasPassword: boolean; link: ConnectionLink | null };
 }
 
 /** A connection being opened in this window, or the error that stopped it. */

@@ -5,6 +5,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { ToolListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
 import type { Page } from '@playwright/test';
+import type { McpLauncher } from '@suite/contracts';
 
 import { expect, reloadApp, test } from '../fixtures/app';
 import { pagesFor } from '../pages';
@@ -23,6 +24,20 @@ const READS = ['describe_table', 'explain_query', 'list_connections', 'list_sche
 
 const textOf = (result: Record<string, unknown>): string =>
   ((result.content ?? []) as { type: string; text?: string }[]).map((part) => part.text ?? '').join('\n');
+
+/** As a client's config would start it: the launcher's command, arguments and environment, and the Project. */
+async function connectAgent(launcher: McpLauncher, root: string): Promise<Client> {
+  const agent = new Client({ name: AGENT, version: '1.0.0' });
+  await agent.connect(
+    new StdioClientTransport({
+      command: launcher.command,
+      args: [...launcher.args, '--project', root],
+      env: launcher.env,
+      stderr: 'pipe',
+    }),
+  );
+  return agent;
+}
 
 async function openAgents(page: Page): Promise<void> {
   const { settings } = pagesFor(page);
@@ -63,16 +78,7 @@ test.describe('on SQLite', () => {
       const { launcher } = await core.mcp.status();
       test.skip(launcher === null, 'This build has no MCP launcher: run pnpm build first.');
 
-      // As a client's config would start it: the launcher's command, arguments and environment, and the Project.
-      const agent = new Client({ name: AGENT, version: '1.0.0' });
-      await agent.connect(
-        new StdioClientTransport({
-          command: launcher!.command,
-          args: [...launcher!.args, '--project', root],
-          env: launcher!.env,
-          stderr: 'pipe',
-        }),
-      );
+      const agent = await connectAgent(launcher!, root);
       try {
         const tools = (await agent.listTools()).tools.map((tool) => tool.name);
         expect(tools).toEqual(expect.arrayContaining(READS));
@@ -140,3 +146,62 @@ test.describe('on SQLite', () => {
     },
   );
 });
+
+// 2.84.0: an agent suggests a connection over MCP, and nothing is added until the user saves it. The suggestion shows
+// at the top of the list of databases; Review fills the form with "Password from <agent>", and Save adds it to the
+// agent's Project and ends the suggestion.
+test(
+  'an agent suggests a connection, and the user reviews and saves it',
+  { tag: ['@MCP-1'] },
+  async ({ page, core, pick }) => {
+    const root = path.join(userFolder(), 'migrationexplorer');
+    mkdirSync(root, { recursive: true });
+    await pick('project', [root]);
+    const project = await core.projects.create({ rootPath: root });
+    await core.projects.update({
+      projectId: project.id,
+      patch: { environments: [{ key: 'local', name: 'Local', tag: 'local' }] },
+    });
+    await core.mcp.setEnabled({ enabled: true });
+    const { launcher } = await core.mcp.status();
+    test.skip(launcher === null, 'This build has no MCP launcher: run pnpm build first.');
+
+    const agent = await connectAgent(launcher!, root);
+    try {
+      expect((await agent.listTools()).tools.map((tool) => tool.name)).toContain('propose_connection');
+      const sent = await agent.callTool({
+        name: 'propose_connection',
+        arguments: { url: 'mysql://root:pr0posed@127.0.0.1:3306/migrationexplorer' },
+      });
+      expect(textOf(sent)).toMatch(/^Sent to .+ Nothing is added until they save it\.$/);
+      expect(textOf(sent)).not.toContain('pr0posed');
+      expect((await core.connections.list()).connections).toEqual([]);
+
+      await reloadApp(page);
+      const [proposal] = await core.connections.proposals.list();
+      const notice = page.getByTestId(`connections.proposal.${proposal!.id}`);
+      await expect(notice).toContainText(
+        `${AGENT} suggested a database: mysql · root@127.0.0.1:3306/migrationexplorer`,
+      );
+      await page.getByTestId(`connections.proposal.${proposal!.id}.review`).click();
+      await expect(page.getByTestId('connections.form.secret.dbPassword')).toHaveAttribute(
+        'placeholder',
+        `Password from ${AGENT}`,
+      );
+      await page.getByTestId('connections.form.save').click();
+      await expect(notice).toHaveCount(0);
+
+      const [saved] = (await core.connections.list()).connections;
+      expect(saved).toMatchObject({
+        name: 'migrationexplorer',
+        host: '127.0.0.1',
+        storedSecrets: ['dbPassword'],
+      });
+      const local = await core.projects.resolve({ projectId: project.id, environmentKey: 'local' });
+      expect(local.links.map((link) => link.targetId)).toContain(saved!.id);
+      expect(await core.connections.proposals.list()).toEqual([]);
+    } finally {
+      await agent.close();
+    }
+  },
+);

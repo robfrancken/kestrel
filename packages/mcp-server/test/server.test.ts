@@ -7,6 +7,7 @@ import {
   ListRootsRequestSchema,
   ToolListChangedNotificationSchema,
 } from '@modelcontextprotocol/sdk/types.js';
+import { withBrand } from '@suite/brand';
 import {
   MCP_TOOLS,
   suiteError,
@@ -33,6 +34,7 @@ import {
   fakeBridge,
   FINDINGS_TOOLS,
   MONITOR_TOOLS,
+  PROPOSE_TOOLS,
   READ_TOOLS,
   REQUESTS_TOOLS,
   type FakeBridgeOptions,
@@ -226,6 +228,7 @@ const HANDLERS: FakeBridgeOptions['handlers'] = {
   'bridge.monitor.alerts': () => [ALERT],
   'bridge.monitor.errorGroups': () => [ERROR_GROUP],
   'bridge.monitor.logs': () => ({ entries: [LOG_LINE], nextCursor: null, truncated: false }),
+  'bridge.proposeConnection': () => ({ proposalId: 'prop_1' }),
 };
 
 const VALID_ARGS: Record<string, Record<string, unknown>> = {
@@ -244,6 +247,7 @@ const VALID_ARGS: Record<string, Record<string, unknown>> = {
   monitor_list_alerts: {},
   monitor_list_error_groups: {},
   monitor_search_logs: { server: 's1' },
+  propose_connection: { url: 'mysql://root:pr0posed@127.0.0.1:3306/app' },
 };
 
 const closers: (() => Promise<void>)[] = [];
@@ -1010,5 +1014,76 @@ describe('server monitoring', () => {
       expect(result.isError, JSON.stringify(args)).toBe(true);
     }
     expect(seen).toHaveLength(3);
+  });
+});
+
+describe('propose_connection (2.84.0)', () => {
+  const withPropose = (handlers: FakeBridgeOptions['handlers'] = {}) =>
+    connect({ tools: [...READ_TOOLS, ...PROPOSE_TOOLS], handlers: { ...HANDLERS, ...handlers } });
+
+  it('is listed only when the bridge offers it, and never called otherwise', async () => {
+    const off = await connect({ tools: READ_TOOLS });
+    expect(await toolNames(off.client)).not.toContain('propose_connection');
+    const result = await off.client.callTool({
+      name: 'propose_connection',
+      arguments: VALID_ARGS.propose_connection,
+    });
+    expect(result.isError).toBe(true);
+    expect(off.fake.state.calls).not.toContain('bridge.proposeConnection');
+    expect(await toolNames((await withPropose()).client)).toContain('propose_connection');
+  });
+
+  it('says it proposes and the user decides, and that the password is never shown back', async () => {
+    const { tools } = await (await withPropose()).client.listTools();
+    const description = tools.find((tool) => tool.name === 'propose_connection')?.description ?? '';
+    expect(description).toMatch(/saves and connects nothing/);
+    expect(description).toMatch(/the user reviews/);
+    expect(description).toMatch(/never shown back/);
+  });
+
+  it('passes the URL and fields to the bridge under its own names, and answers in a fixed line without them', async () => {
+    const seen: unknown[] = [];
+    const { client } = await withPropose({
+      'bridge.proposeConnection': (params) => (seen.push(params), { proposalId: 'prop_1' }),
+    });
+    const args = {
+      url: 'mysql://root:pr0posed@127.0.0.1:3306/app',
+      engine: 'mysql',
+      host: 'db',
+      port: 3307,
+      database: 'shop',
+      username: 'dev',
+      password: 'also-secret',
+      name: 'Shop',
+    };
+    const result = await client.callTool({ name: 'propose_connection', arguments: args });
+    expect(seen).toEqual([args]);
+    expect(result.isError ?? false).toBe(false);
+    expect(textOf(result)).toBe(
+      withBrand(
+        'Sent to {brand}: the user reviews it in {applet.database} and saves it, or dismisses it. Nothing is added until they save it.',
+      ),
+    );
+    expect(textOf(result)).not.toMatch(/pr0posed|also-secret/);
+  });
+
+  it('refuses before the bridge: no URL and no engine, a folder, control characters, text past the caps', async () => {
+    const seen: unknown[] = [];
+    const { client } = await withPropose({
+      'bridge.proposeConnection': (params) => (seen.push(params), { proposalId: 'prop_1' }),
+    });
+    for (const args of [
+      {},
+      { host: 'db' },
+      { engine: 'mysql', projectFolder: '/Users/dev/shop' },
+      { engine: 'mysql', host: 'db\nx' },
+      { engine: 'mysql', host: 'h'.repeat(256) },
+      { engine: 'mysql', port: 70000 },
+      { url: `mysql://db/${'a'.repeat(2048)}` },
+    ]) {
+      const result = await client.callTool({ name: 'propose_connection', arguments: args });
+      expect(result.isError, JSON.stringify(args)).toBe(true);
+    }
+    expect(seen).toEqual([]);
   });
 });

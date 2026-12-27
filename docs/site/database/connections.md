@@ -54,6 +54,15 @@ Fields marked with an asterisk are required, and {brand} checks them as you type
 
 Paste a URL into the **Host** field, or click **Fill in from a URL**, paste it and click **Fill in**. {brand} understands `postgres://`, `postgresql://`, `cockroachdb://`, `redshift://`, `mysql://`, `mariadb://`, `sqlite://`, `libsql://`, `clickhouse://`, `ch://` and `duckdb://` URLs, and plain file paths for SQLite and DuckDB: a file's extension says which. Query options such as `sslmode` fill in the matching fields.
 
+### Suggested by a coding agent
+
+A [coding agent](../guide/mcp.md#suggested-connections) can suggest a database for you to add, such as the one in its project's `.env`, so you don't type it. A suggestion adds nothing by itself:
+
+- A notice at the top of the list names the agent and the database, such as **claude-code suggested a database: mysql · root@127.0.0.1:3306/migrationexplorer**, with **Review** and **Dismiss**. There is one notice for each suggestion, newest first, and a notification when one arrives.
+- **Review** opens the connection form filled in. In place of the password field it says **Password from claude-code**: the agent's password stays in {brand}, and no window shows it. Type a password to use your own instead.
+- Nothing is saved until you press **Save**. The connection then belongs to the agent's Project, in its Local environment.
+- A suggestion is gone after 30 minutes, when you dismiss it, or once you save it.
+
 ## Passwords and other secrets
 
 Passwords, SSH passwords and key passphrases are encrypted with your operating system's secret storage: the Keychain on macOS, the Data Protection API on Windows, and the keyring (such as GNOME Keyring or KWallet) on Linux. {brand} never stores them in plain text and never shows a saved one again:

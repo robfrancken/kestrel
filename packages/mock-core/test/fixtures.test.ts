@@ -74,6 +74,8 @@ describe('fixture connections and drivers', () => {
       'monitor-empty',
       'monitor-first-check',
       'monitor-sign-in',
+      // 2.84.0.
+      'agent-proposal',
     ]);
     expect(Object.keys(SCENARIOS).sort()).toEqual([...SCENARIO_NAMES].sort());
   });

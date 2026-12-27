@@ -15,6 +15,7 @@ import {
 } from '@suite/contracts';
 
 import { readTextNoFollow } from '#core/files/read';
+import { proposalPassword } from '#core/mcp-bridge/database/propose';
 import { parseEnv } from '#core/projects/detect';
 import { isInsideDir } from '#core/runtimes/in-use';
 import type { CoreServices } from '#core/services';
@@ -323,9 +324,12 @@ export async function withEnvPassword(
   passwordFrom: EnvPasswordSource | undefined,
 ): Promise<ConnectionDraft> {
   if (passwordFrom === undefined) return draft;
-  // 2.84.0: an agent's proposal is UNSUPPORTED until its build lands.
+  // 2.84.0: the password an agent proposed, held in the core (mcp-bridge/database/propose.ts).
   if (passwordFrom.kind === 'proposal')
-    throw suiteError('UNSUPPORTED', `A password from ${passwordFrom.kind} is not implemented yet`);
+    return {
+      ...draft,
+      secrets: { ...draft.secrets, dbPassword: proposalPassword(services, passwordFrom.proposalId) },
+    };
   const changed = () =>
     refuse('envChanged', 'The .env file changed since the form was filled: fill it again from .env');
   let owner: Owner;

@@ -1,5 +1,11 @@
 import { withBrand } from '@suite/brand';
-import { MCP_ROWS_MAX, MCP_SQL_MAX, type McpRows } from '@suite/contracts';
+import {
+  CONNECTION_PROPOSAL_TEXT_MAX,
+  CONNECTION_PROPOSAL_URL_MAX,
+  MCP_ROWS_MAX,
+  MCP_SQL_MAX,
+  type McpRows,
+} from '@suite/contracts';
 import { z } from 'zod';
 
 import { plainLabel, untrusted } from '../untrusted';
@@ -159,5 +165,51 @@ export const runWrite = defineTool({
     return rowsAffected === null
       ? `The statement ran (${ms} ms).`
       : `${count(rowsAffected, 'row')} changed (${ms} ms).`;
+  },
+});
+
+/** One line of what the agent proposes, at most `max` characters. */
+const line = (max: number) =>
+  z
+    .string()
+    .min(1)
+    .max(max)
+    // eslint-disable-next-line no-control-regex -- control characters are what it refuses
+    .regex(/^[^\u0000-\u001f\u007f]*$/, 'One line, no control characters');
+
+// 2.84.0: the user decides. The bridge holds the proposal, its password with it, and the user reviews the filled form
+// in the database applet; the result is a fixed line that repeats nothing the agent sent.
+export const proposeConnection = defineTool({
+  name: 'propose_connection',
+  title: 'Propose a connection',
+  description: withBrand(
+    "Suggests a database connection for the user to add in {brand}: a URL (such as the project's DATABASE_URL), fields, or both, where the fields win. It saves and connects nothing: the user reviews the filled-in form in {applet.database} and saves it, or dismisses it. The password stays in {brand} and is never shown back. Server databases only: for a database file, ask the user to open it in {brand}.",
+  ),
+  input: z
+    .strictObject({
+      url: line(CONNECTION_PROPOSAL_URL_MAX)
+        .optional()
+        .describe('A connection URL, such as mysql://user:password@127.0.0.1:3306/app.'),
+      engine: z
+        .string()
+        .regex(/^[a-z][a-z0-9-]{1,63}$/)
+        .optional()
+        .describe('The engine, such as mysql, mariadb or postgres; needed when there is no URL.'),
+      host: line(CONNECTION_PROPOSAL_TEXT_MAX).optional(),
+      port: z.number().int().min(1).max(65535).optional(),
+      database: line(CONNECTION_PROPOSAL_TEXT_MAX).optional(),
+      username: line(CONNECTION_PROPOSAL_TEXT_MAX).optional(),
+      password: line(CONNECTION_PROPOSAL_TEXT_MAX).optional(),
+      name: line(CONNECTION_PROPOSAL_TEXT_MAX)
+        .optional()
+        .describe('What the connection is called in the list; the database name when none.'),
+    })
+    .refine(({ url, engine }) => url !== undefined || engine !== undefined, 'A URL, or an engine'),
+  readOnly: true,
+  async run(bridge, input) {
+    await bridge.use((client) => client.bridge.proposeConnection(input));
+    return withBrand(
+      'Sent to {brand}: the user reviews it in {applet.database} and saves it, or dismisses it. Nothing is added until they save it.',
+    );
   },
 });

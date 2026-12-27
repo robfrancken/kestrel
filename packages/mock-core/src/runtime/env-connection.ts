@@ -9,6 +9,7 @@ import {
   type EnvironmentTag,
 } from '@suite/contracts';
 
+import { proposalPassword } from './proposals';
 import type { MockState } from './state';
 
 // B7 (2.72.0; WP 13.23) in the mock: a connection form filled from a seeded site's `.env`. The mock reads no file: the
@@ -153,13 +154,14 @@ function formOf(
  * INVALID_INPUT `envChanged` when the check isn't the one the form was filled with.
  */
 export function envSecrets(
+  mock: MockState,
   draft: ConnectionDraft,
   passwordFrom: EnvPasswordSource | undefined,
 ): ConnectionDraft['secrets'] {
   if (passwordFrom === undefined) return draft.secrets;
-  // 2.84.0: an agent's proposal is UNSUPPORTED until its build gives the mock fixtures.
+  // 2.84.0: an agent's proposal (runtime/proposals.ts).
   if (passwordFrom.kind === 'proposal')
-    throw suiteError('UNSUPPORTED', `A password from ${passwordFrom.kind} is not in this mock yet`);
+    return { ...draft.secrets, dbPassword: proposalPassword(mock, passwordFrom.proposalId) };
   const expected =
     passwordFrom.kind === 'env' ? envCheck(passwordFrom.siteId) : projectEnvCheck(passwordFrom.projectId);
   if (passwordFrom.check !== expected)

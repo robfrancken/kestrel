@@ -33,6 +33,7 @@ export const SCENARIO_NAMES = [
   'monitor-empty',
   'monitor-first-check',
   'monitor-sign-in',
+  'agent-proposal',
 ] as const;
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];
 
@@ -97,6 +98,8 @@ export interface Scenario {
    * first check under way; `signIn` is the world with web-1 waiting for the user to sign in. All need `projects`.
    */
   monitor?: 'world' | 'empty' | 'firstCheck' | 'signIn';
+  /** 2.84.0: start with a connection claude-code proposed over MCP for shop's Local environment; needs `projects`. */
+  proposals?: boolean;
   /** Delay before every method answers. */
   latency(rng: Rng): number;
   /** Delay between connection-state steps while opening. */
@@ -664,6 +667,26 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     connectFailures: {},
     queryFailure: null,
     monitor: 'signIn',
+  },
+  'agent-proposal': {
+    name: 'agent-proposal',
+    fixtures: true,
+    huge: false,
+    projects: true,
+    code: false,
+    deploy: false,
+    customThemes: false,
+    files: false,
+    sites: false,
+    accounts: false,
+    bigPlan: false,
+    erDiagram: false,
+    ai: false,
+    latency: none,
+    stepMs: 20,
+    connectFailures: {},
+    queryFailure: null,
+    proposals: true,
   },
 };
 

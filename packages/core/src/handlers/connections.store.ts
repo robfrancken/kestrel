@@ -17,6 +17,7 @@ import { pathGrantsOf } from '../files';
 import { uniqueName } from '../importers/common';
 import { readSourceFile } from '../importers/source-file';
 import { withEnvPassword } from '../importers/site-env';
+import { endProposal } from '../mcp-bridge/database/propose';
 import { removeTargetLinks } from '../projects/service';
 import { createsFile, engineUsesFile } from '../runtime/connection-files';
 import { endpointChanged } from '../runtime/endpoint';
@@ -303,7 +304,10 @@ export default defineHandlers({
     // Hunt 5, design call 9: the file New… named is made here, never by Test; one that can't be made saves nothing.
     if (createsFile(full.options) && engineUsesFile(services.drivers, full.engine))
       await runtimeInternals(services).connections.createFile(full, origin, signal);
-    return saveDraft(services, full);
+    const saved = await saveDraft(services, full);
+    // 2.84.0: saved with an agent's proposed password, the proposal is done.
+    if (passwordFrom?.kind === 'proposal') endProposal(services, passwordFrom.proposalId);
+    return saved;
   },
   'connections.delete': ({ id }, ctx) => deleteConnection(ctx, id),
   'connections.duplicate': ({ id }, { services }) => duplicate(services.store, id),
