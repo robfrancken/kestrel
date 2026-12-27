@@ -62,7 +62,7 @@ describe('the health ladder', () => {
     await until(() => fixes.length === 1);
     expect(fixes[0]).toEqual({ siteId: SITE_IDS.api, action: 'composerInstall' });
     await waitFor('sites.logs.view');
-    await until(() => byTestId('sites.logs.process.task-vendor')?.getAttribute('data-state') === 'on');
+    await until(() => byTestId('sites.logs.process.task-vendor')?.getAttribute('data-state') === 'checked');
     expect(useSiteLogsStore().target).toEqual({ siteId: SITE_IDS.api, process: 'task-vendor' });
     await until(() => logText().includes('Installing dependencies from lock file'));
   });

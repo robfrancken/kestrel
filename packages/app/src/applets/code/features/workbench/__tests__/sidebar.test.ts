@@ -197,9 +197,9 @@ describe('the workbench with nothing open', () => {
     await settle();
     const empty = (await waitFor('code.welcome')).textContent ?? '';
     expect(empty).toContain('No scratchpads yet');
-    expect(empty).toContain(
-      'A scratchpad is PHP you write and run here. It runs as plain PHP until you choose',
-    );
+    // The applet's first screen (board PatEmpty): its name over the heading, and no sentence.
+    expect(byTestId('code.welcome')?.querySelector('[data-slot="empty-state-eyebrow"]')).not.toBeNull();
+    expect(byTestId('code.welcome')?.querySelector('[data-slot="empty-state-description"]')).toBeNull();
     expect(empty).not.toContain('SQL');
   });
 

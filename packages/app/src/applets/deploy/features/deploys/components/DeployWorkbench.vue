@@ -96,8 +96,8 @@ const showOverview = (): void =>
           <DeployEmpty
             v-else-if="store.projectId === null"
             state="noProject"
+            size="page"
             :title="t('deploy.empty.noProject')"
-            :description="t(hasProjects ? 'deploy.empty.chooseProjectHelp' : 'deploy.empty.noProjectHelp')"
             :action="t(hasProjects ? 'deploy.empty.chooseProject' : 'deploy.empty.openProject')"
             :command-id="noProjectCommand"
             @action="openProject"
@@ -114,6 +114,7 @@ const showOverview = (): void =>
           <DeployEmpty
             v-else-if="store.loaded"
             state="noEnvironments"
+            size="page"
             :title="t('deploy.empty.noEnvironments', { project: store.project?.name ?? '' })"
             :action="t('deploy.empty.showOverview')"
             command-id="projects.showOverview"
