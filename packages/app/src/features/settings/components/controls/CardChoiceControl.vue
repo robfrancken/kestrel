@@ -7,7 +7,8 @@ import type { ControlDescriptor } from '#app/features/settings/composables/schem
 
 // An enum as a row of cards, each with its name and a short line (Settings v2: the review applet's "Sessions start in" QA, Design
 // and Product). A choice reads `settings.setting.<key>.choices.<value>.label` and `.hint`, which the feature that owns
-// the setting declares; without them, `settings.option.<value>` or the value itself, and no line.
+// the setting declares; without them, `settings.option.<value>` or the value itself, and no line. The kit's outline
+// cards, as every pick card (the UI polish pass): white, the chosen one ringed in the theme's accent.
 const props = defineProps<{
   id: string;
   testid: string;
@@ -43,6 +44,7 @@ const choices = computed(() =>
       v-for="choice in choices"
       :key="choice.value"
       :value="choice.value"
+      variant="outline"
       :data-testid="`${testid}.${choice.value}`"
     >
       <template #title>{{ choice.label }}</template>

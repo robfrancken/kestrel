@@ -168,6 +168,8 @@ function useCustom(): void {
           <CommonLabel for="review-explore-minutes">{{ t('review.explore.minutesLabel') }}</CommonLabel>
           <CommonNativeSelect
             id="review-explore-minutes"
+            size="form"
+            class="w-full"
             :model-value="String(minutes)"
             data-testid="review.explore.minutes"
             @change="onMinutes"
@@ -200,6 +202,7 @@ function useCustom(): void {
           <CommonInput
             id="review-custom-name"
             v-model="name"
+            size="form"
             :maxlength="REVIEW_LIMITS.checklistName"
             data-testid="review.checklist.customName"
           />

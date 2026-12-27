@@ -140,7 +140,8 @@ describe('the place dialog', () => {
     await click('code.target.trigger');
     const sentence = await waitFor('code.target.folder.help');
     expect(sentence.textContent).toContain('Pick a folder');
-    expect([...sentence.classList]).not.toContain('break-all');
+    // The kit's radio card holds the line; the text's own span decides where it breaks.
+    expect(sentence.querySelector('.break-all')).toBeNull();
     await click('code.target.cancel');
     await until(() => byTestId('code.target.dialog') === null);
 
@@ -149,7 +150,7 @@ describe('the place dialog', () => {
     await click('code.target.trigger');
     const path = await waitFor('code.target.folder.help');
     expect(path.textContent).toBe('/Users/dev/Code/blog');
-    expect([...path.classList]).toContain('break-all');
+    expect(path.querySelector('.break-all')?.textContent).toBe('/Users/dev/Code/blog');
   });
 });
 
