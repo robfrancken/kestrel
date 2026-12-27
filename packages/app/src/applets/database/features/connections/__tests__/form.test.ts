@@ -47,20 +47,22 @@ describe('engine and fields', () => {
   it('offers the engines from drivers.list and renders their fields', async () => {
     app = await mountConnections();
     await openNew();
-    // The four common engines, then More… for the rest.
-    for (const engine of ['postgres', 'mysql', 'mariadb', 'sqlite'])
-      expect(byTestId(`connections.form.engine.${engine}`)).not.toBeNull();
+    // The four common engines in the board's order (NebAdd), then More… for the rest.
+    const engines = (): string[] =>
+      [
+        ...document.querySelectorAll<HTMLElement>('[data-testid^="connections.form.engine."][role="radio"]'),
+      ].map((card) => card.dataset['testid']?.replace('connections.form.engine.', '') ?? '');
+    expect(engines()).toEqual(['postgres', 'mysql', 'mariadb', 'sqlite']);
     expect(byTestId('connections.form.engine.libsql')).toBeNull();
     await allEngines();
     expect(byTestId('connections.form.engine.libsql')).not.toBeNull();
     expect(byTestId('connections.form.engine.more')).toBeNull();
     expect(byTestId('connections.form.engine.postgres')?.getAttribute('aria-checked')).toBe('true');
     expect(byTestId('connections.form.field.database')).not.toBeNull();
-    // The port and the advanced fields fold under More.
-    expect(byTestId('connections.form.field.port')).toBeNull();
+    // Board NebAdd: the port sits beside the host; the advanced fields fold under More.
+    expect(input('connections.form.field.port').value).toBe('5432');
     expect(byTestId('connections.form.field.options.search_path')).toBeNull();
     await openMore();
-    expect(input('connections.form.field.port').value).toBe('5432');
     expect(byTestId('connections.form.field.options.search_path')).not.toBeNull();
 
     await click('connections.form.engine.mysql');
@@ -346,22 +348,36 @@ describe('the page', () => {
     expect(byTestId('connections.form.title')?.textContent).toBe('staging-shop');
   });
 
-  it("says what the environment's protection does, in one line", async () => {
+  it("gives each environment's card its protection in a few words, and no line repeating the chosen one", async () => {
     app = await mountConnections();
     await openNew();
-    const hint = (): string => byTestId('connections.form.environmentHint')?.textContent?.trim() ?? '';
-    await click('connections.form.environment.production');
-    expect(hint()).toMatch(/^Production /);
+    const line = (env: string): string =>
+      byTestId(`connections.form.environment.${env}.help`)?.textContent?.trim() ?? '';
     await click('connections.form.environment.staging');
-    expect(hint()).toBe('Staging asks before changing data.');
-    // UI-27 (board NebAdd): each environment is a pick card with its protection in a few words.
+    // Board NebAdd: each environment is a pick card with its protection in a few words.
     expect(byTestId('connections.form.environment.staging')?.getAttribute('aria-checked')).toBe('true');
-    expect(byTestId('connections.form.environment.staging.help')?.textContent?.trim()).toBe(
-      'Asks before changes',
-    );
+    expect(byTestId('connections.form.environment.production')?.getAttribute('aria-checked')).toBe('false');
+    expect(line('staging')).toBe('Asks before changes');
+    expect(byTestId('connections.form.environmentHint')).toBeNull();
+    // The connection's own safe mode is what each card says it would run at.
     await openMore();
     await type(input('connections.form.safeMode'), 'readOnly');
-    expect(hint()).toBe('This connection is read-only until you allow writes.');
+    expect(line('staging')).toBe('Read-only');
+    expect(line('local')).toBe('Read-only');
+  });
+
+  it('moves the environment with the arrow keys, as a radio group does', async () => {
+    app = await mountConnections();
+    await openNew();
+    const staging = byTestId('connections.form.environment.staging') as HTMLButtonElement;
+    await click('connections.form.environment.staging');
+    staging.focus();
+    staging.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    await settle();
+    expect(byTestId('connections.form.environment.production')?.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(byTestId('connections.form.environment.production'));
+    expect(byTestId('connections.form.environment.production')?.getAttribute('tabindex')).toBe('0');
+    expect(staging.getAttribute('tabindex')).toBe('-1');
   });
 
   it('names what is under More, and keeps it open while a field in it has an error', async () => {
@@ -369,14 +385,30 @@ describe('the page', () => {
     await openNew();
     const expanded = (): string | null | undefined =>
       byTestId('connections.form.more.toggle')?.getAttribute('aria-expanded');
-    expect(byTestId('connections.form.more.toggle')?.textContent).toContain('More: port, TLS');
+    // Board NebAdd: "More", then a chip for each thing in it.
+    const chips = [
+      ...(byTestId('connections.form.more.toggle')?.querySelectorAll('[data-slot="chip"]') ?? []),
+    ].map((chip) => chip.textContent?.trim());
+    expect(chips).toEqual([
+      'TLS',
+      'Options',
+      'Sign in',
+      'Cloud tunnel',
+      'Safe mode',
+      'Group',
+      'Colour',
+      'SQL on connect',
+      'Command first',
+    ]);
     await openMore();
-    await type(input('connections.form.field.port'), '70000');
+    await click('connections.form.startup.toggle');
+    await click('connections.form.preConnect.enabled');
+    await type(input('connections.form.preConnect.cwd'), 'work');
     await click('connections.form.more.toggle');
     expect(expanded()).toBe('true');
-    expect(byTestId('connections.form.error.port')).not.toBeNull();
+    expect(byTestId('connections.form.error.preConnect.cwd')).not.toBeNull();
     // Fixed, it closes as it was asked to.
-    await type(input('connections.form.field.port'), '5433');
+    await type(input('connections.form.preConnect.cwd'), '/Users/me/work');
     expect(expanded()).toBe('false');
   });
 

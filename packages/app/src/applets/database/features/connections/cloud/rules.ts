@@ -64,6 +64,20 @@ export const signInKinds = (engine: string): SignInKind[] =>
     SIGN_IN_ENGINES[kind].has(engine),
   );
 
+/** Engines that are a cloud's own, whose sign-in is the cloud's: Amazon Redshift. */
+const CLOUD_ENGINES: ReadonlySet<string> = new Set(SIGN_IN_ENGINES.awsRedshiftIam);
+/** Hosts that plainly belong to a cloud a sign-in serves: AWS (RDS, Aurora, Redshift), Azure and Google Cloud SQL. */
+const CLOUD_HOST = /\.(amazonaws\.com|database\.azure\.com|database\.windows\.net|sql\.goog)$/i;
+
+/**
+ * Whether the form shows "Sign in with" with the fields instead of under "More" (board NebAdd, adjusted): when the
+ * connection came with a sign-in other than the password (`chosen`), the engine is a cloud's own, or the host is plainly
+ * a cloud's. Otherwise the password is the obvious way in and the choice stays folded.
+ */
+export const signInUpFront = (engine: string, host: string | null, chosen: boolean): boolean =>
+  signInKinds(engine).length > 0 &&
+  (chosen || CLOUD_ENGINES.has(engine) || CLOUD_HOST.test(host?.trim() ?? ''));
+
 /** The cloud tools the draft's tunnel and sign-in run, in CLOUD_TOOLS order. */
 export function toolsFor(draft: Pick<FormDraft, 'tunnel' | 'auth'>): CloudTool[] {
   const needed = new Set<CloudTool>();

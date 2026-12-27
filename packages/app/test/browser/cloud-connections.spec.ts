@@ -32,6 +32,8 @@ async function newPostgres(page: Page, name: string): Promise<void> {
   await typeInto(page, 'connections.form.name', name);
   await typeInto(page, 'connections.form.field.host', 'db.internal');
   await typeInto(page, 'connections.form.field.user', 'app');
+  // Sign-in and the cloud tunnel fold under "More" for a plain host (board NebAdd).
+  await page.getByTestId('connections.form.more.toggle').click();
 }
 
 test('fills, tests and saves a connection through an AWS SSM tunnel with AWS IAM sign-in', async ({
@@ -53,7 +55,6 @@ test('fills, tests and saves a connection through an AWS SSM tunnel with AWS IAM
 
   await page.getByTestId('connections.cloud.signIn.kind.awsRdsIam').click();
   await expect(page.getByTestId('connections.form.secret.dbPassword')).toHaveCount(0);
-  await page.getByTestId('connections.form.more.toggle').click();
   await expect(page.getByTestId('connections.form.tls.mode')).toHaveValue('require');
   await expect(page.getByTestId('connections.cloud.signIn.shared')).toBeVisible();
   await page.getByTestId('connections.cloud.signIn.shared').scrollIntoViewIfNeeded();
