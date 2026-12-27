@@ -209,8 +209,9 @@ function focusCancel(event: Event): void {
         />
       </div>
       <CommonAlertDialogFooter>
+        <!-- Only once something is typed: before, the line above the field already says what to type. -->
         <p
-          v-if="confirmBlocked"
+          v-if="confirmBlocked && typed !== ''"
           class="text-text-2 self-center text-xs sm:mr-auto"
           data-testid="safety.confirm.disabledReason"
         >

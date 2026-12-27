@@ -61,6 +61,7 @@ function onOpenChange(open: boolean): void {
           <CommonNativeSelect
             id="snippets-import-scope"
             v-model="scope"
+            size="form"
             class="w-full"
             data-testid="snippets.import.scope"
           >

@@ -54,7 +54,6 @@ function choose(next: string): void {
           :key="option"
           :value="option"
           variant="outline"
-          :indicator="false"
           :data-testid="`connections.cloud.tunnel.kind.${option}`"
         >
           <template #title>

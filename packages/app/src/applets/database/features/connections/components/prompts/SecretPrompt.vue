@@ -39,6 +39,7 @@ function submit(): void {
       <form class="grid gap-3" @submit.prevent="submit">
         <CommonInput
           :id="inputId"
+          size="form"
           type="password"
           autocomplete="off"
           :aria-label="request.label"

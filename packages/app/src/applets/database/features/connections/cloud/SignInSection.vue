@@ -96,7 +96,6 @@ function setEntra(field: 'tenantId' | 'clientId', value: string | number): void 
           :key="option"
           :value="option"
           variant="outline"
-          :indicator="false"
           :data-testid="`connections.cloud.signIn.kind.${option}`"
         >
           <template #title>

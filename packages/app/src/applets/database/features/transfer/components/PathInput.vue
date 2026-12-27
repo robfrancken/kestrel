@@ -6,7 +6,8 @@ import { useShell } from '#app/shell/use-shell';
 
 // A path field with a Browse button: the platform's open, save or directory dialog. The core reads or writes only what
 // the user picked there (`grant`, ROB-99), so in the desktop app the field shows the pick and takes no typing. In
-// browser mode the dialogs return nothing, so the path is typed.
+// browser mode the dialogs return nothing, so the path is typed. Every use is a real form's field (export, backup,
+// restore, Run SQL file, the import's file): the form size, with Browse… as tall.
 const props = withDefaults(
   defineProps<{
     id: string;
@@ -49,13 +50,19 @@ async function browse(): Promise<void> {
     <CommonInput
       :id="props.id"
       v-model="model"
-      class="min-w-0 flex-1 font-mono text-xs"
+      size="form"
+      class="min-w-0 flex-1 font-mono"
       :readonly="ctx.platform.isElectron"
       :placeholder="t('transfer.path.placeholder')"
       :data-testid="testId"
     />
-    <CommonButton type="button" variant="outline" :data-testid="`${testId}.browse`" @click="browse">{{
-      t('transfer.path.browse')
-    }}</CommonButton>
+    <CommonButton
+      type="button"
+      variant="outline"
+      class="h-auto"
+      :data-testid="`${testId}.browse`"
+      @click="browse"
+      >{{ t('transfer.path.browse') }}</CommonButton
+    >
   </div>
 </template>
