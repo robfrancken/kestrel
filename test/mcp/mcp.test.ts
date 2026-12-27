@@ -11,6 +11,8 @@ import { envelope, ordersOnDisk, SHOP_NOTES, textOf, toolNames, useMcpHarness } 
 // them, through `suite-mcp` and the bridge's real socket. Each case says which requirement it covers.
 
 const READS = ['describe_table', 'explain_query', 'list_connections', 'list_schemas', 'run_query'];
+/** Listed whenever the bridge is on: the reads, and (2.84.0) propose_connection, which saves nothing. */
+const ALWAYS = [...READS, 'propose_connection'].sort();
 
 describe('the suite MCP server, end to end', () => {
   const h = useMcpHarness();
@@ -18,7 +20,7 @@ describe('the suite MCP server, end to end', () => {
   // Acceptance 2; MCP-2.
   it('lists only the opted-in connections of the agent’s Project, with no host, file or user', async () => {
     const agent = await h.agent();
-    expect(await toolNames(agent)).toEqual(READS);
+    expect(await toolNames(agent)).toEqual(ALWAYS);
     const listed = envelope(textOf(await agent.callTool({ name: 'list_connections', arguments: {} })));
     const connections = listed.payload as McpConnection[];
     expect(connections.map((c) => c.name).sort()).toEqual(['shop-live', 'shop-local']);

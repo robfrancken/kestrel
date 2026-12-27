@@ -91,6 +91,7 @@ describe('the bridge’s lifecycle', () => {
       'describe_table',
       'run_query',
       'explain_query',
+      'propose_connection',
     ]);
     const { clients } = await f.app.mcp.status();
     expect(clients).toEqual([

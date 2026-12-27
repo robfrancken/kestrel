@@ -650,6 +650,12 @@
       "foundIn": "in {apps}",
       "action": "Bring them in"
     },
+    "proposal": {
+      "label": "Databases coding agents suggested",
+      "suggested": "{client} suggested a database:",
+      "review": "Review",
+      "dismiss": "Dismiss"
+    },
     "env": {
       "failed": "Couldn't fill the form from .env",
       "filled": "Filled from {site}'s .env. Nothing is saved until you press Save.",
