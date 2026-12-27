@@ -126,11 +126,7 @@ function onKeydown(event: KeyboardEvent): void {
 
 <template>
   <CommonCard class="flex-row flex-wrap items-center gap-2 px-4 py-4" data-testid="review.target">
-    <h3
-      v-if="choosing"
-      class="text-text-3 w-full pb-1 text-xs font-medium tracking-[0.04em] uppercase"
-      data-testid="review.target.choose"
-    >
+    <h3 v-if="choosing" class="text-sm font-medium w-full pb-1" data-testid="review.target.choose">
       {{ t('review.target.none') }}
     </h3>
     <h3 v-else-if="session.target.kind !== 'site' || editing" class="text-text w-full pb-1 font-semibold">
