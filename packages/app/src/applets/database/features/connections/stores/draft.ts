@@ -222,7 +222,10 @@ export const useConnectionDraftStore = defineStore('connections.draft', () => {
   const envRows = ref<EnvRow[]>([]);
   /** The command's output signs in, so the password field has nothing to do (§7.1). */
   const passwordFromCommand = computed(() => (draft.value?.preConnect?.output ?? 'none') !== 'none');
-  /** B7: the password is the site's `.env`'s, which the core reads on Test and Save; null once the user types one. */
+  /**
+   * B7: the password is the site's `.env`'s, which the core reads on Test and Save; 2.84.0: or the one an agent
+   * proposed, which the core holds. Null once the user types one.
+   */
   const passwordFromEnv = shallowRef<EnvPasswordSource | null>(null);
   /** The name a new connection took from its file (nameAfterFile); null once there is none. */
   const fileName = shallowRef<string | null>(null);
@@ -231,7 +234,10 @@ export const useConnectionDraftStore = defineStore('connections.draft', () => {
     draft.value = null;
     original.value = null;
     fileName.value = null;
-    passwordFromEnv.value = request.fromEnv?.form.passwordFrom ?? null;
+    const proposal = request.fromProposal;
+    passwordFromEnv.value =
+      request.fromEnv?.form.passwordFrom ??
+      (proposal?.hasPassword ? { kind: 'proposal', proposalId: proposal.proposalId } : null);
     // Listed each time the form opens: a driver installed or removed since (WP 5.2) shows as it is now.
     const [list, info, hosts, saved] = await Promise.all([
       core.drivers.list(),

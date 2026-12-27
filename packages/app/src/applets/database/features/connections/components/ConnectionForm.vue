@@ -260,12 +260,19 @@ function outgoing(): ConnectionDraft {
 /** B7: the password the core reads from the site's `.env`, while the form takes it from there. */
 const envPassword = () => (store.passwordFromEnv ? { passwordFrom: store.passwordFromEnv } : {});
 const fromEnv = computed(() => ui.form?.fromEnv ?? null);
-/** The core says `.env` changed since the form was filled: it can be filled again. */
-const envChanged = computed(() =>
+const refusedFor = (reason: string): boolean =>
   [saveError.value, testError.value].some(
-    (error) => (error?.data as { reason?: unknown } | undefined)?.reason === 'envChanged',
-  ),
-);
+    (error) => (error?.data as { reason?: unknown } | undefined)?.reason === reason,
+  );
+/** The core says `.env` changed since the form was filled: it can be filled again. */
+const envChanged = computed(() => refusedFor('envChanged'));
+/** 2.84.0: filled from a connection an agent proposed (composables/proposals.ts). */
+const fromProposal = computed(() => ui.form?.fromProposal ?? null);
+/** The proposal expired or was dismissed since, and its password with it: the field takes a typed one. */
+const proposalGone = computed(() => refusedFor('proposalGone'));
+watch(proposalGone, (gone) => {
+  if (gone && store.passwordFromEnv?.kind === 'proposal') store.passwordFromEnv = null;
+});
 const refill = (): void => {
   if (fromEnv.value) void fillFromEnv(ctx, fromEnv.value.siteId);
 };
@@ -330,10 +337,14 @@ async function save(restore = true): Promise<string | null> {
     const config = await core.connections.save({ draft, ...envPassword() });
     bag.reset();
     connections.upsert(config);
-    // B7: one made from a site's `.env` joins the site's Project environment; else the window's Project, if any.
-    const link = fromEnv.value?.form.link;
+    // B7: one made from a site's `.env` joins the site's Project environment; 2.84.0: one an agent proposed, the
+    // agent's. Else the window's Project, if any.
+    const link = fromEnv.value?.form.link ?? fromProposal.value?.link;
     if (created && link) await linkConnection(core, config, link);
     else if (created) await linkToWindowProject(core, config);
+    // Saved with its password, the core ended the proposal; saved with a typed one, it is done too.
+    if (fromProposal.value)
+      await core.connections.proposals.dismiss({ id: fromProposal.value.proposalId }).catch(() => undefined);
     ctx.toasts.show({ kind: 'success', title: t('connections.form.saved', { name: config.name }) });
     ui.closeForm(restore);
     return config.id;
@@ -429,6 +440,16 @@ async function save(restore = true): Promise<string | null> {
         :changed="envChanged"
         @refill="refill"
       />
+      <CommonNotice
+        v-if="fromProposal"
+        :tone="proposalGone ? 'needsYou' : 'info'"
+        data-testid="connections.form.fromProposal"
+        >{{
+          proposalGone
+            ? t('connections.proposal.gone')
+            : t('connections.proposal.filled', { client: fromProposal.client })
+        }}</CommonNotice
+      >
       <CommonNotice v-if="warnings.length > 0" data-testid="connections.form.warnings">
         <ul class="m-0 list-none p-0">
           <li v-for="warning in warnings" :key="warning">{{ warning }}</li>
