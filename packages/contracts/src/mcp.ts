@@ -33,6 +33,9 @@ export const MCP_TOOLS = [
   'monitor_list_alerts',
   'monitor_list_error_groups',
   'monitor_search_logs',
+  // 2.84.0: a connection the agent proposes. It is held in memory, and nothing is saved until the user reviews the
+  // filled form and presses Save.
+  'propose_connection',
 ] as const;
 export type McpTool = (typeof MCP_TOOLS)[number];
 
@@ -57,6 +60,9 @@ export const MCP_REASONS = [
   'nameMismatch',
   // #448 (2.42.0): the write changed more than `mcp.writeRowsMax` rows, so it was rolled back.
   'tooManyRows',
+  // 2.84.0: the agent already has CONNECTION_PROPOSALS_PER_CLIENT_MAX proposals waiting, or every agent together has
+  // CONNECTION_PROPOSALS_MAX.
+  'tooManyProposals',
 ] as const;
 export type McpReason = (typeof MCP_REASONS)[number];
 

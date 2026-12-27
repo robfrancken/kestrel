@@ -182,6 +182,7 @@ describe('typed helpers', () => {
         | 'plugins.changed'
         | 'plugins.progress'
         | 'connections.changed'
+        | 'connections.proposals.changed'
         | 'savedQueries.changed'
         | 'monitor.server.changed'
         | 'monitor.health.sample'

@@ -38,7 +38,13 @@ import {
   TestResultSchema,
 } from './connections';
 import { DriverInfoSchema, EngineIdSchema, ObjectKindSchema } from './drivers';
-import { ConnectionFromEnvSchema, EnvPasswordSourceSchema } from './env-connection';
+import {
+  CONNECTION_PROPOSALS_MAX,
+  ConnectionFromEnvSchema,
+  ConnectionProposalIdSchema,
+  ConnectionProposalSchema,
+  EnvPasswordSourceSchema,
+} from './env-connection';
 import {
   DiffIdSchema,
   DiffOptionsSchema,
@@ -133,12 +139,15 @@ import { DraftSchema, WorkspaceStateSchema } from './workspace';
 // database 1.x work packages 10.x, and the suite principles and shell work packages 11.x (F1 = 11.1 … F4 = 11.4).
 
 const byId = z.object({ id: z.string() });
-/** A draft to save or test; B7 (2.72.0): its password from a site's `.env` instead, never both. */
+/**
+ * A draft to save or test; B7 (2.72.0): its password from a site's `.env` instead, never both. 2.84.0: or from a
+ * Project's root `.env`, or from an agent's proposal.
+ */
 const withEnvPassword = z
   .object({ draft: ConnectionDraftSchema, passwordFrom: EnvPasswordSourceSchema.optional() })
   .refine(
     ({ draft, passwordFrom }) => passwordFrom === undefined || draft.secrets?.dbPassword === undefined,
-    'A password from .env, or one typed: never both',
+    'A password from .env or a proposal, or one typed: never both',
   );
 const connection = { connectionId: z.string() };
 const project = { projectId: z.string() };
@@ -211,7 +220,8 @@ export const CORE_METHODS = {
   ),
   'connections.get': method(byId, ConnectionConfigSchema, '1.7'),
   // B7 (2.72.0): `passwordFrom` takes the password from the site's `.env` the form was filled from, in the core, never
-  // with one in `draft.secrets` too. INVALID_INPUT `envChanged` when `.env` no longer holds it.
+  // with one in `draft.secrets` too. INVALID_INPUT `envChanged` when `.env` no longer holds it. 2.84.0: a Project's
+  // `.env` likewise; a proposal's password, `proposalGone` once the proposal is, and a save ends the proposal.
   'connections.save': method(withEnvPassword, ConnectionConfigSchema, '1.7'),
   'connections.delete': method(byId, VoidResult, '1.7'),
   'connections.duplicate': method(byId, ConnectionConfigSchema, '1.7'),
@@ -242,10 +252,27 @@ export const CORE_METHODS = {
   'connections.test': method(withEnvPassword, TestResultSchema, '1.6'),
   // B7 (2.72.0; WP 13.23): the connection form filled from a site's `.env`, read in the core; nothing is saved.
   // INVALID_INPUT with an ENV_CONNECTION_REASONS reason when it can't be.
+  // 2.84.0: or a Project's root `.env`, its link the Project's Local environment (or its first non-production one).
   'connections.fromEnv': method(
-    z.strictObject({ siteId: z.string().min(1).max(64) }),
+    z.union([
+      z.strictObject({ siteId: z.string().min(1).max(64) }),
+      z.strictObject({ projectId: z.string().min(1).max(64) }),
+    ]),
     ConnectionFromEnvSchema,
     '13.23',
+  ),
+  // 2.84.0: the connections agents proposed over MCP (bridge.proposeConnection) that wait for the user, newest first.
+  // The core holds them in memory only, each gone CONNECTION_PROPOSAL_TTL_MS after it was made, on dismiss, or once
+  // saved with its password. A dismiss of one that's gone already does nothing.
+  'connections.proposals.list': method(
+    NoParams,
+    z.array(ConnectionProposalSchema).max(CONNECTION_PROPOSALS_MAX),
+    '5.18',
+  ),
+  'connections.proposals.dismiss': method(
+    z.strictObject({ id: ConnectionProposalIdSchema }),
+    VoidResult,
+    '5.18',
   ),
   // WP 5.19 (2.45.0, 02 §5.av): the connection form's cloud pickers, from the user's own cloud tools. `kubeconfig` is a
   // path the user chose (granted for 'key'), or null for the default.

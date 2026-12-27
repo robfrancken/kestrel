@@ -69,6 +69,7 @@ const TOOL_OF: Record<BridgeCallMethod, McpTool> = {
   'bridge.monitor.alerts': 'monitor_list_alerts',
   'bridge.monitor.errorGroups': 'monitor_list_error_groups',
   'bridge.monitor.logs': 'monitor_search_logs',
+  'bridge.proposeConnection': 'propose_connection',
 };
 
 /** A bridge refusal: INVALID_INPUT with its reason, and what to do instead when there is something. */

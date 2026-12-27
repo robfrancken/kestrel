@@ -109,4 +109,11 @@ export const MCP_TOOL_CLASSES: { readonly [T in McpTool]: ToolClass } = {
     changes: 'no',
     sends: false,
   },
+  // 2.84.0: the result is the proposal's id alone. Nothing is saved or connected until the user reviews it and saves.
+  propose_connection: {
+    privateData: "none: only the proposal's id",
+    untrusted: 'none',
+    changes: 'no',
+    sends: false,
+  },
 };
