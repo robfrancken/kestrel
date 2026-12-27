@@ -30,8 +30,15 @@
     "format": {
       "csv": "CSV",
       "tsv": "TSV",
-      "json": "JSON (array)",
-      "ndjson": "NDJSON (one object per line)",
+      "json": "JSON",
+      "ndjson": "NDJSON",
+      "sql": "SQL"
+    },
+    "formatHelp": {
+      "csv": "Comma-separated values",
+      "tsv": "Tab-separated values",
+      "json": "One JSON array of objects",
+      "ndjson": "One JSON object per line",
       "sql": "SQL INSERT statements"
     },
     "delimiter": {
