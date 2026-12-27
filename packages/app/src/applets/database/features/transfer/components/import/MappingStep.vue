@@ -100,6 +100,7 @@ function set(index: number, value: string): void {
           <ArrowRight class="text-text-3 size-3.5" aria-hidden="true" />
           <CommonNativeSelect
             :id="`transfer-import-mapping-${i}`"
+            size="form"
             class="w-full font-mono"
             :model-value="mapping[i] ?? ''"
             :data-testid="`transfer.import.mapping.${i}`"

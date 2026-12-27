@@ -120,7 +120,13 @@ function stage(): void {
       <form class="grid gap-3" @submit.prevent="stage">
         <div class="grid gap-1">
           <CommonLabel :for="`${prefix}-template`">{{ t('users.template.template') }}</CommonLabel>
-          <CommonNativeSelect :id="`${prefix}-template`" v-model="chosen" data-testid="users.template.list">
+          <CommonNativeSelect
+            :id="`${prefix}-template`"
+            v-model="chosen"
+            size="form"
+            class="w-full"
+            data-testid="users.template.list"
+          >
             <CommonNativeSelectOption v-for="spec in templates" :key="spec.id" :value="spec.id">{{
               nameOf(spec)
             }}</CommonNativeSelectOption>
@@ -147,6 +153,8 @@ function stage(): void {
           <CommonLabel :for="`${prefix}-database`">{{ t('users.matrix.database') }}</CommonLabel>
           <CommonNativeSelect
             :id="`${prefix}-database`"
+            size="form"
+            class="w-full"
             :model-value="database ?? ''"
             data-testid="users.template.scope"
             @change="(event: Event) => emit('database', (event.target as HTMLSelectElement).value)"
@@ -160,6 +168,8 @@ function stage(): void {
           <CommonLabel :for="`${prefix}-schema`">{{ t('users.matrix.schema') }}</CommonLabel>
           <CommonNativeSelect
             :id="`${prefix}-schema`"
+            size="form"
+            class="w-full"
             :model-value="schema ?? ''"
             data-testid="users.template.schema"
             @change="(event: Event) => emit('schema', (event.target as HTMLSelectElement).value)"
@@ -191,10 +201,14 @@ function stage(): void {
           test-id-prefix="users.template"
         />
         <p class="text-text-2 text-xs">{{ t('users.staged') }}</p>
-        <p v-if="stageBlocked" class="text-text-2 text-xs" data-testid="users.template.disabledReason">
-          {{ stageBlocked }}
-        </p>
         <CommonDialogFooter>
+          <p
+            v-if="stageBlocked"
+            class="text-muted-foreground self-center text-xs sm:mr-auto"
+            data-testid="users.template.disabledReason"
+          >
+            {{ stageBlocked }}
+          </p>
           <CommonButton
             type="button"
             variant="secondary"

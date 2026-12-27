@@ -157,9 +157,10 @@ function focusFirst(event: Event): void {
             <CommonInput
               v-else
               :id="elementId('value', field.key)"
+              size="form"
               :model-value="draftOf(field.key).text"
               :disabled="draftOf(field.key).isNull"
-              class="font-mono text-xs"
+              class="font-mono"
               autocomplete="off"
               spellcheck="false"
               :aria-invalid="errors[field.key] !== undefined"
@@ -179,6 +180,7 @@ function focusFirst(event: Event): void {
             </p>
           </div>
           <CommonNativeSelect
+            size="form"
             :model-value="draftOf(field.key).type"
             :aria-label="t('query.params.type', { name: field.labels[0] })"
             :data-testid="`query.params.type.${field.key}`"

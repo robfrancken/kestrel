@@ -71,6 +71,7 @@ const rows = computed(() => preview.value?.sample.slice(0, SHOWN_ROWS) ?? []);
         <CommonNativeSelect
           id="transfer-import-encoding"
           v-model="encoding"
+          size="form"
           class="w-full"
           data-testid="transfer.import.encoding"
         >
@@ -84,6 +85,7 @@ const rows = computed(() => preview.value?.sample.slice(0, SHOWN_ROWS) ?? []);
         <CommonNativeSelect
           id="transfer-import-delimiter"
           v-model="delimiter"
+          size="form"
           class="w-full"
           data-testid="transfer.import.delimiter"
         >
@@ -97,6 +99,7 @@ const rows = computed(() => preview.value?.sample.slice(0, SHOWN_ROWS) ?? []);
         <CommonNativeSelect
           id="transfer-import-header"
           v-model="header"
+          size="form"
           class="w-full"
           data-testid="transfer.import.header"
         >

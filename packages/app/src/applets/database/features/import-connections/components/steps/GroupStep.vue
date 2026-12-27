@@ -39,6 +39,7 @@ const value = computed({
     <CommonNativeSelect
       id="import-group"
       v-model="value"
+      size="form"
       class="w-full"
       data-testid="import-connections.group.select"
     >

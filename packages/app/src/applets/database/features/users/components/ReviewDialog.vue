@@ -180,10 +180,14 @@ async function apply(): Promise<void> {
           </p>
         </div>
       </template>
-      <p v-if="applyBlocked" class="text-text-2 text-xs" data-testid="users.review.disabledReason">
-        {{ applyBlocked }}
-      </p>
       <CommonDialogFooter>
+        <p
+          v-if="applyBlocked"
+          class="text-muted-foreground self-center text-xs sm:mr-auto"
+          data-testid="users.review.disabledReason"
+        >
+          {{ applyBlocked }}
+        </p>
         <CommonButton variant="outline" :disabled="!preview" data-testid="users.review.copy" @click="copy">{{
           t('users.review.copy')
         }}</CommonButton>
