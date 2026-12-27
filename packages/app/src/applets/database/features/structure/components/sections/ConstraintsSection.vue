@@ -58,7 +58,7 @@ function removeUnique(unique: UniqueDraft): void {
 <template>
   <div class="flex flex-col gap-4" data-testid="structure.constraints">
     <section>
-      <h3 class="mb-1 px-2 text-text-3 text-caption font-semibold tracking-[0.06em] uppercase">
+      <h3 class="text-text text-sm font-medium mb-1 px-2">
         {{ t('structure.constraints.checks') }}
       </h3>
       <template v-if="!editor">
@@ -150,7 +150,7 @@ function removeUnique(unique: UniqueDraft): void {
     </section>
 
     <section>
-      <h3 class="mb-1 px-2 text-text-3 text-caption font-semibold tracking-[0.06em] uppercase">
+      <h3 class="text-text text-sm font-medium mb-1 px-2">
         {{ t('structure.constraints.uniques') }}
       </h3>
       <template v-if="!editor">

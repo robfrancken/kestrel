@@ -114,11 +114,9 @@ function onKeydown(event: KeyboardEvent): void {
     </div>
     <template v-if="state">
       <div class="grid gap-1.5">
-        <label
-          for="review-overlay-opacity"
-          class="text-text-3 text-xs font-medium tracking-[0.04em] uppercase"
-          >{{ t('review.overlay.opacity') }}</label
-        >
+        <label for="review-overlay-opacity" class="text-text text-sm font-medium">{{
+          t('review.overlay.opacity')
+        }}</label>
         <div class="flex items-center gap-3">
           <input
             id="review-overlay-opacity"

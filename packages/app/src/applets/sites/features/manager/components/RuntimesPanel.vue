@@ -90,7 +90,7 @@ function update(runtime: ManagedRuntime): void {
       <p v-if="!store.loaded" class="text-text-3 text-sm">{{ t('sites.runtimes.loading') }}</p>
       <div v-else class="-mx-1 max-h-[60vh] min-h-0 overflow-auto px-1">
         <section v-for="group in groups" :key="group.kind" class="pb-3">
-          <h3 class="text-text-3 pb-1 text-xs font-medium tracking-wide uppercase">
+          <h3 class="text-text text-sm font-medium pb-1">
             {{ t(`sites.runtimes.kind.${group.kind}`) }}
           </h3>
           <ul class="grid gap-0.5">

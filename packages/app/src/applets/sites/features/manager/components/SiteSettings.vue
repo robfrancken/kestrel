@@ -218,7 +218,7 @@ async function remove(): Promise<void> {
       </div>
     </div>
     <fieldset class="grid gap-2">
-      <legend class="text-text-3 text-caption mb-1 font-medium tracking-wide uppercase">
+      <legend class="text-text text-sm font-medium mb-1">
         {{ t('sites.siteSettings.processes') }}
       </legend>
       <div v-for="process in site.processes" :key="process.key" class="grid gap-1">

@@ -169,11 +169,9 @@ function showSite(): void {
       <div class="-mx-1 grid max-h-[60vh] min-w-0 gap-5 overflow-auto px-1">
         <form v-if="form && branch.run === null" class="grid gap-5" @submit.prevent>
           <div class="grid gap-2">
-            <CommonLabel
-              for="sites-branch-branch"
-              class="text-text-3 text-xs font-medium tracking-wide uppercase"
-              >{{ t('sites.branch.branch') }}</CommonLabel
-            >
+            <CommonLabel for="sites-branch-branch" class="text-text text-sm font-medium">{{
+              t('sites.branch.branch')
+            }}</CommonLabel>
             <CommonInput
               id="sites-branch-branch"
               :model-value="form.text"
@@ -219,7 +217,7 @@ function showSite(): void {
             </p>
           </div>
           <div v-if="kind !== 'update'" class="grid gap-2">
-            <p id="sites-branch-database" class="text-text-3 text-xs font-medium tracking-wide uppercase">
+            <p id="sites-branch-database" class="text-text text-sm font-medium">
               {{ t('sites.branch.database') }}
             </p>
             <!-- Side by side where two fit, as board OutBranch draws them; the fold takes the whole row. -->

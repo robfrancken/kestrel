@@ -298,7 +298,7 @@ async function submit(andStart: boolean): Promise<void> {
         </p>
         <template v-if="detection">
           <section class="grid gap-2" aria-labelledby="sites-add-found">
-            <h3 id="sites-add-found" class="text-text-3 text-xs font-medium tracking-wide uppercase">
+            <h3 id="sites-add-found" class="text-text text-sm font-medium">
               {{ t('sites.add.foundTitle') }}
             </h3>
             <ul class="grid gap-2 sm:grid-cols-3" data-testid="sites.add.kind">

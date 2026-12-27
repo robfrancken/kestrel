@@ -42,7 +42,7 @@ function removeEnv(index: number): void {
 
 <template>
   <section class="grid gap-3" :aria-label="t('sites.recipe.branch.title')">
-    <h3 class="text-text-3 text-caption font-medium tracking-wide uppercase">
+    <h3 class="text-text text-sm font-medium">
       {{ t('sites.recipe.branch.title') }}
     </h3>
     <div class="grid content-start gap-1 sm:max-w-xs">

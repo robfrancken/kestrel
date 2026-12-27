@@ -93,7 +93,7 @@ const why = computed(() => {
           })
         }}
       </p>
-      <p class="text-text-3 text-xs font-medium tracking-wide uppercase">
+      <p class="text-text text-sm font-medium">
         {{ t('sites.snapshots.dialog.whatRuns') }}
       </p>
       <ol
