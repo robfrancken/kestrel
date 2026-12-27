@@ -9,6 +9,6 @@ defineProps<{ page: PageDefinition; params: unknown }>();
 
 <template>
   <div class="bg-background absolute inset-0 flex min-h-0 flex-col overflow-auto" data-testid="shell.page">
-    <LazyFeatureComponent :key="page.id" :loader="page.component" :component-props="{ params }" />
+    <LazyFeatureComponent :key="page.id" :loader="page.component" :component-props="{ params }" placeholder />
   </div>
 </template>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { appletDescriptor, type BrandAppletId } from '@suite/brand';
+import { Search } from '@lucide/vue';
 import { CommonInput } from '@suite/ui-kit';
 import { useEventListener } from '@vueuse/core';
 import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
@@ -135,14 +136,22 @@ function jump(id: string): void {
       class="border-line-faint flex w-[calc(var(--suite-ui-font-size)*256/14)] shrink-0 flex-col gap-4 overflow-y-auto border-r px-4 py-7"
     >
       <h1 class="text-text px-2.5 text-xl font-semibold tracking-tight">{{ t('settings.title') }}</h1>
-      <CommonInput
-        ref="search"
-        v-model="ui.query.value"
-        type="search"
-        :placeholder="t('settings.search.placeholder')"
-        :aria-label="t('settings.search.label')"
-        data-testid="settings.search"
-      />
+      <!-- The soft field of board SetGeneral: 32 px at the default text size, a search icon inside it. -->
+      <div class="relative">
+        <Search
+          class="text-text-3 pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+          aria-hidden="true"
+        />
+        <CommonInput
+          ref="search"
+          v-model="ui.query.value"
+          type="search"
+          class="bg-background h-[calc(var(--suite-ui-font-size)*32/14)] rounded-[9px] pl-9 text-xs"
+          :placeholder="t('settings.search.placeholder')"
+          :aria-label="t('settings.search.label')"
+          data-testid="settings.search"
+        />
+      </div>
       <PageList
         :pages="pages"
         :active="searching ? null : (active?.id ?? null)"
