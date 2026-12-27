@@ -78,7 +78,7 @@ describe('the cloud tunnel section', () => {
     await newPostgres();
     const help = await waitFor('connections.cloud.tunnel.kind.kubernetes.help');
     expect(help.textContent?.trim()).toBe('Through kubectl to a service or pod');
-    expect(help.closest('[data-slot="radio-card"]')?.textContent?.split('port-forward')).toHaveLength(2);
+    expect(help.closest('[role="radio"]')?.textContent?.split('port-forward')).toHaveLength(2);
   });
 
   it('keeps the remote host and port in step with Host and Port until they are edited', async () => {

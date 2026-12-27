@@ -172,11 +172,11 @@ export function withEngine(draft: FormDraft, from: DriverInfo | null, to: Driver
 }
 
 /**
- * Hunt 5, design call 10: whether a draft holds what folds under "More" yet differs from a new connection's, a port
- * other than the engine's default or another TLS mode, so a form a URL filled opens More to show it.
+ * Hunt 5, design call 10: whether a draft holds what folds under "More" yet differs from a new connection's, another
+ * TLS mode, so a form a URL filled opens More to show it. The port is beside the host since board NebAdd.
  */
 export const fillsMore = (draft: FormDraft, driver: DriverInfo): boolean =>
-  (draft.port !== null && draft.port !== driver.defaultPort) || draft.ssl.mode !== defaultTlsMode(driver);
+  draft.ssl.mode !== defaultTlsMode(driver);
 
 /** A file's name without its last extension: `shop.db` is "shop" (a leading dot names no extension). */
 export function fileStem(path: string): string {

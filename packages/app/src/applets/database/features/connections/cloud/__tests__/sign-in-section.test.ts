@@ -7,6 +7,7 @@ import {
   settle,
   type,
   type TestApp,
+  waitFor,
 } from '#app/applets/database/features/connections/__tests__/helpers';
 import { chooseTunnel, input, newPostgres, offered, savedNamed } from './helpers';
 import { off } from '#app/shell/__tests__/tooltip';
@@ -31,6 +32,22 @@ async function chooseSignIn(
 }
 
 describe('the sign-in section', () => {
+  // Board NebAdd, adjusted: the password is the obvious way in, so the choice folds under More, unless the host or the
+  // engine is plainly a cloud's.
+  it('folds under More for a plain host, and comes up beside the fields for a cloud host', async () => {
+    app = await mountConnections();
+    await click('connections.welcome.new');
+    await waitFor('connections.form.body');
+    const more = (): string | null | undefined =>
+      byTestId('connections.form.more.toggle')?.getAttribute('aria-expanded');
+    await type(input('connections.form.field.host'), 'db.internal');
+    expect(more()).toBe('false');
+    expect(byTestId('connections.cloud.signIn.kind')).toBeNull();
+    await type(input('connections.form.field.host'), 'shop.abc123.eu-west-1.rds.amazonaws.com');
+    expect(more()).toBe('false');
+    expect(byTestId('connections.cloud.signIn.kind')).not.toBeNull();
+  });
+
   it('AWS IAM hides the password field and moves TLS from prefer to require, saying so', async () => {
     app = await mountConnections();
     await newPostgres('iam-db');
