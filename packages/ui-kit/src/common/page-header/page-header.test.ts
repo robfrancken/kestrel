@@ -65,6 +65,21 @@ describe('CommonPageHeader', () => {
     expect(wrapper.get('[data-slot="page-header-actions"]').text()).toBe('Deploy');
   });
 
+  // The UI polish pass (2026-12-24): boards ComRun, ComResults and OutSite draw ··· just before the main button, after
+  // any other action ("Stop ··· Open"), in the reading order too.
+  it('puts the ··· menu just before the last action, the main one', () => {
+    const order = (actions: () => unknown) =>
+      header({ actions, menu: () => h(CommonDropdownMenuItem, null, () => 'Rename project') })
+        .get('[data-slot="page-header-actions"]')
+        .findAll('button')
+        .map((button) => button.attributes('aria-label') ?? button.text());
+    expect(order(() => h(CommonButton, null, () => 'Open'))).toEqual(['More actions', 'Open']);
+    expect(
+      order(() => [h(CommonButton, null, () => 'Stop'), null, h(CommonButton, null, () => 'Open')]),
+    ).toEqual(['Stop', 'More actions', 'Open']);
+    expect(order(() => [])).toEqual(['More actions']);
+  });
+
   it('opens a ··· menu of the secondary actions, named for screen readers', async () => {
     const wrapper = header(
       { menu: () => h(CommonDropdownMenuItem, null, () => 'Rename project') },

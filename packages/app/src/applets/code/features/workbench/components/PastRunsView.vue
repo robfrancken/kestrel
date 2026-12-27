@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { CodeRunSummary, CodeScratchpadRef } from '@suite/contracts';
-import { RotateCcw, ScrollText, SquareTerminal, X } from '@lucide/vue';
+import { ScrollText, X } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
@@ -191,8 +191,7 @@ function timeline(): void {
         :label="t('code.pastRuns.stat.today')"
         data-testid="code.pastRuns.stat.today"
       >
-        <template #icon><SquareTerminal aria-hidden="true" /></template>
-        <CommonSparkline :values="stats.week" :width="96" :height="24" class="mt-3" />
+        <CommonSparkline :values="stats.week" :width="96" :height="24" />
       </CommonStatTile>
       <CommonStatTile
         :value="stats.errors"
@@ -205,11 +204,8 @@ function timeline(): void {
       <CommonStatTile
         :value="stats.rolledBack"
         :label="t('code.pastRuns.stat.rolledBack')"
-        tone="info"
         data-testid="code.pastRuns.stat.rolledBack"
-      >
-        <template #icon><RotateCcw aria-hidden="true" /></template>
-      </CommonStatTile>
+      />
     </div>
 
     <CommonTabs v-model="filter">

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Site } from '@suite/contracts';
-import { CircleAlert, Gauge, Timer } from '@lucide/vue';
+import { CircleAlert } from '@lucide/vue';
 import { CommonBadge, CommonChip, CommonSparkline, CommonStatTile } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -31,7 +31,6 @@ const slow = computed(() => slowest(items.value));
       :label="t('sites.overview.numbers.perMinute')"
       data-testid="sites.overview.numbers.perMinute"
     >
-      <template #icon><Gauge aria-hidden="true" /></template>
       <CommonSparkline :values="minute.trend" :width="96" />
     </CommonStatTile>
     <CommonStatTile
@@ -53,7 +52,6 @@ const slow = computed(() => slowest(items.value));
       :label="t('sites.overview.numbers.slowest')"
       data-testid="sites.overview.numbers.slowest"
     >
-      <template #icon><Timer aria-hidden="true" /></template>
       <CommonBadge v-if="slow.slowQueries > 0" tone="warning">{{
         t('sites.overview.numbers.slowQueries', { n: slow.slowQueries }, slow.slowQueries)
       }}</CommonBadge>

@@ -142,6 +142,7 @@ describe('structure tab', () => {
     expect(overview.querySelector('input, select, textarea, button[data-testid*="drop"]')).toBeNull();
     expect(byTestId('structure.toolbar.review')).toBeNull();
     expect(byTestId('structure.header.view')).toBeNull();
+    expect(byTestId('structure.header.indexes')).toBeNull();
     await click('structure.overview.more.toggle');
     await waitFor('structure.ddl');
     await waitFor('structure.info');
@@ -153,9 +154,10 @@ describe('structure tab', () => {
     const structure = await app.shell.featureContext.core.schema.table({ ref });
     await openStructure(app, ref, { overview: true });
     expect(text('structure.header.title')).toBe('orders');
-    expect(text('structure.header.status')).toBe(
-      `${structure.columns.length} columns · ${structure.indexes.length} indexes`,
-    );
+    // Board NebStructure: the header as the Data view's, its facts as chips beside the connection's.
+    expect(text('structure.header.database')).toBe('prod-eu');
+    expect(text('structure.header.columns')).toBe(`${structure.columns.length} columns`);
+    expect(text('structure.header.indexes')).toBe(`${structure.indexes.length} indexes`);
     expect(byTestId('structure.header.view.structure')?.getAttribute('data-state')).toBe('active');
     const key = structure.columns.find((c) => c.isPrimaryKey);
     // UI-27 (board NebStructure): the key as a badge beside the type, a link as a chip.

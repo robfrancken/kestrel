@@ -15,7 +15,7 @@ const forwarded = useForwardProps(props);
 const bound = computed(() => ({
   ...forwarded.value,
   class: cn(
-    'border border-line-strong bg-transparent font-mono text-caption text-text-2 [.bg-primary_&]:border-primary-foreground/30 [.bg-primary_&]:text-primary-foreground',
+    'border border-line-strong bg-transparent font-mono text-caption text-text-2 [.bg-primary_&]:border-primary-foreground/30 [.bg-primary_&]:text-primary-foreground dark:border-text-3/70 dark:[.bg-primary_&]:border-primary-foreground/50',
     props.class,
   ),
 }));

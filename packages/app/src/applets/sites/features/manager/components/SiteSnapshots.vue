@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Site, Snapshot } from '@suite/contracts';
-import { Camera, Layers, RotateCcw, Square, Trash2 } from '@lucide/vue';
+import { RotateCcw, Square, Trash2 } from '@lucide/vue';
 import { CommonButton, CommonChip, CommonListCard, CommonListRow, CommonStatTile } from '@suite/ui-kit';
 import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -66,12 +66,8 @@ const id = (snapshot: Snapshot, part?: string): string =>
     </p>
     <template v-else>
       <div class="grid grid-cols-2 gap-3">
-        <CommonStatTile :value="store.snapshots.length" :label="t('sites.snapshots.count')">
-          <template #icon><Camera aria-hidden="true" /></template>
-        </CommonStatTile>
-        <CommonStatTile :value="onDisk" :label="t('sites.snapshots.onDisk')" tone="neutral">
-          <template #icon><Layers aria-hidden="true" /></template>
-        </CommonStatTile>
+        <CommonStatTile :value="store.snapshots.length" :label="t('sites.snapshots.count')" />
+        <CommonStatTile :value="onDisk" :label="t('sites.snapshots.onDisk')" />
       </div>
       <CommonListCard
         :title="t('sites.snapshots.list', { database: target.database })"
