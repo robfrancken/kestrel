@@ -30,9 +30,9 @@ describe('modes', () => {
     await app.shell.settings.set('review.mode', 'design');
     await openPull(128);
     await waitFor('review.session.startCard');
-    expect(byTestId('review.session.mode.design')?.getAttribute('aria-pressed')).toBe('true');
+    expect(byTestId('review.session.mode.design')?.getAttribute('aria-checked')).toBe('true');
     await click('review.session.mode.product');
-    expect(byTestId('review.session.mode.product')?.getAttribute('aria-pressed')).toBe('true');
+    expect(byTestId('review.session.mode.product')?.getAttribute('aria-checked')).toBe('true');
     await click('review.session.start');
     await until(() => useSessionStore().session?.mode === 'product');
   });
@@ -46,6 +46,8 @@ describe('modes', () => {
     await click('shell.dialog.cancel');
     await settle();
     expect(useSessionStore().session?.id).toBe(first);
+    // The segmented control shows the parent's mode, so a cancelled switch leaves QA chosen.
+    expect(byTestId('review.session.mode.qa')?.getAttribute('aria-checked')).toBe('true');
     await click('review.session.mode.product');
     await click('shell.dialog.confirm');
     await until(() => useSessionStore().session?.mode === 'product');

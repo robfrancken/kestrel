@@ -222,7 +222,7 @@ const links = computed(() => {
 <template>
   <CommonDialog v-model:open="open">
     <CommonDialogContent
-      class="bg-surface-2 flex max-h-[90vh] flex-col gap-4 sm:max-w-[820px]"
+      class="bg-background flex max-h-[90vh] flex-col gap-4 sm:max-w-[820px]"
       data-testid="review.finish.dialog"
     >
       <CommonDialogHeader class="flex-row items-center gap-3.5 text-left">

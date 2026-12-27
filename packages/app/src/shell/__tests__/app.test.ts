@@ -412,7 +412,7 @@ describe('content panel and tabs', () => {
     const panel = (): HTMLElement | null | undefined =>
       byTestId('shell.switcher')?.nextElementSibling as HTMLElement;
     expect(panel()?.tagName).toBe('MAIN');
-    expect(panel()?.className).toContain('bg-surface-2');
+    expect(panel()?.className).toContain('bg-background');
     expect(panel()?.className).toContain('rounded-[calc(var(--suite-radius-panel)+4px)]');
     expect(panel()?.querySelector('[data-testid="shell.home"]')).not.toBeNull();
     await app.shell.commands.execute('app.switchApplet', { appletId: 'database' });

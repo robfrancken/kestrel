@@ -144,6 +144,13 @@
   /* Depth (§2.4): surfaces carry no shadow; overlays (menus, dialogs, toasts, the palette) get this one. */
   --suite-shadow-overlay: 0 24px 64px -16px var(--shadow);
 
+  /*
+   * The inset surface, bg-surface-2 (UI polish 2026-12-24): a field, a code block, a hover, one step off the card it
+   * sits on in every theme. A card is the page background in light mode and --card in dark (lib/variants.ts CARD_V2),
+   * so the step is taken from each; #fafafa on white in Graphite Light. The page itself is bg-background.
+   */
+  --suite-surface-inset: color-mix(in srgb, var(--background), var(--foreground) 2%);
+
   /* Motion (§2.4): ease-out, nothing looping but progress indicators; instant under reduced motion (@layer base). */
   --suite-motion-fast: 120ms; /* hover, menus */
   --suite-motion-medium: 160ms; /* panels, tabs */
@@ -287,6 +294,8 @@
   --editor-function: #a9c9f5;
   --editor-current-statement: #1e1e21;
   --editor-error: #fca5a5;
+
+  --suite-surface-inset: color-mix(in srgb, var(--card), var(--foreground) 5%);
 }
 
 /*
@@ -356,12 +365,13 @@
   --color-shadow: var(--shadow);
   /*
    * The ladder's rungs (design-language design §2.2) that live on a shadcn token (THEME_LADDER), so bg-frame,
-   * bg-surface-2, border-line, text-text-2 … work everywhere. The spec's `accent` rung is `accent-strong`
-   * (text-accent-strong); bg-accent stays shadcn's hover surface.
+   * border-line, text-text-2 … work everywhere. The spec's `accent` rung is `accent-strong` (text-accent-strong);
+   * bg-accent stays shadcn's hover surface. The surface-2 rung, the page background, is bg-background: bg-surface-2
+   * is the inset surface one step off a card (--suite-surface-inset), which every use of it meant.
    */
   --color-frame: var(--sidebar);
   --color-surface-1: var(--card);
-  --color-surface-2: var(--background);
+  --color-surface-2: var(--suite-surface-inset);
   --color-surface-3: var(--accent);
   --color-line: var(--border);
   --color-line-strong: var(--input);

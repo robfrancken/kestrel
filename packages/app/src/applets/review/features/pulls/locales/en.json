@@ -634,11 +634,6 @@
       "qa": "QA",
       "design": "Design",
       "product": "Product",
-      "hint": {
-        "qa": "Every step, in testers’ words",
-        "design": "Design steps first, with the mock-up overlay",
-        "product": "Plain words, details open, no commits"
-      },
       "switchTitle": "Start over in {mode} mode?",
       "switchMessage": "A session keeps the steps for its mode, so another mode starts it over at the head. What you recorded stays with the old session.",
       "switchConfirm": "Start over"

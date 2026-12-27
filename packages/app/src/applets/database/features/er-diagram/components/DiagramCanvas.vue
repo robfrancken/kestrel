@@ -468,7 +468,7 @@ async function copyName(): Promise<void> {
               :cx="line.circle.cx"
               :cy="line.circle.cy"
               :r="line.circle.r"
-              class="fill-surface-2"
+              class="fill-background"
               :class="line.lit ? 'stroke-accent-strong' : 'stroke-line-strong'"
             />
           </g>
