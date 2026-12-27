@@ -193,6 +193,35 @@ describe('the suite MCP server, end to end', () => {
     expect(await toolNames(await h.agent({ root: h.outside }))).not.toContain('list_findings');
   });
 
+  // 2.84.0: an agent suggests a connection; the user decides.
+  it('propose_connection holds a connection for the user to review, saves nothing and never repeats the password', async () => {
+    const agent = await h.agent();
+    const before = (await h.app.connections.list()).connections.length;
+    const password = 'pr0posed-S3cret';
+    const text = textOf(
+      await agent.callTool({
+        name: 'propose_connection',
+        arguments: { url: `mysql://root:${password}@127.0.0.1:3306/migrationexplorer` },
+      }),
+    );
+    expect(text).toMatch(/^Sent to .+: the user reviews it in .+\. Nothing is added until they save it\.$/);
+    const [proposal, ...rest] = await h.app.connections.proposals.list();
+    expect(rest).toEqual([]);
+    expect(proposal).toMatchObject({
+      client: 'harness-agent',
+      hasPassword: true,
+      link: { projectId: h.projectId, environmentKey: 'local', tag: 'local' },
+      draft: { engine: 'mysql', host: '127.0.0.1', port: 3306, database: 'migrationexplorer', user: 'root' },
+    });
+    expect((await h.app.connections.list()).connections).toHaveLength(before);
+    const seen = JSON.stringify([
+      proposal,
+      await h.app.mcp.activity.list({}),
+      await h.app.notifications.list(),
+    ]);
+    expect(seen).not.toContain(password);
+  });
+
   // MCP-1.
   it('turning the bridge off ends every agent’s access and removes the token file', async () => {
     const agent = await h.agent();
