@@ -68,7 +68,7 @@ const showWorkspace = computed(
            and inert, so nothing it holds is lost and its panels keep their sizes (home design §2). A screen switch by
            keyboard focuses it when the new screen has no element of its own to go back to (UI hunt 3, #12). -->
         <main
-          class="bg-surface-2 border-line-faint relative me-2 mb-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[calc(var(--suite-radius-panel)+4px)] border outline-none"
+          class="bg-background border-line-faint relative me-2 mb-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[calc(var(--suite-radius-panel)+4px)] border outline-none"
           tabindex="-1"
           :aria-label="mainLabel"
           :data-testid="`shell.applet.${shell.workspace.activeApplet}`"

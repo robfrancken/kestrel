@@ -11,7 +11,7 @@ import { valueTree } from '../markdown/build';
 import ValueTree from './ValueTree.vue';
 
 // The run's dump() calls (run-code design §3.2 "Captures"; UI design pass v2, board "ComResults"), one under another,
-// each a soft grey card (the board's #fafafa: the card colour in light, a step up from it in dark) with its number and
+// each a soft grey card (the inset surface, the board's #fafafa) with its number and
 // Copy (the value as indented text, as the run's export writes it). A number or a boolean shows big; an object,
 // model, collection or array shows its class or kind in bold ink and its first fields as chips, "+N more", and Show
 // all for the whole tree; anything else is the tree.
@@ -44,7 +44,7 @@ function copy(index: number): void {
     <li
       v-for="(dump, index) in dumps"
       :key="index"
-      class="bg-surface-1 dark:bg-muted grid content-start gap-2.5 rounded-[12px] px-3.5 py-3"
+      class="bg-surface-2 grid content-start gap-2.5 rounded-[12px] px-3.5 py-3"
       :data-testid="`code.dumps.${index}`"
     >
       <div class="flex items-center gap-2">

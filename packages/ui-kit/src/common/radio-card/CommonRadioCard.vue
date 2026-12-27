@@ -26,7 +26,7 @@ const helpId = computed(() => `${radioId.value}-help`);
   <label
     :for="radioId"
     data-slot="radio-card"
-    class="bg-surface-3/60 has-[[role=radio][aria-checked=true]]:bg-surface-2 has-[[role=radio][aria-checked=true]]:ring-text flex cursor-pointer items-center gap-3 rounded-[10px] px-3.5 py-3 has-disabled:cursor-default has-disabled:opacity-60 has-[[role=radio][aria-checked=true]]:ring-[1.5px]"
+    class="bg-surface-3/60 has-[[role=radio][aria-checked=true]]:bg-background has-[[role=radio][aria-checked=true]]:ring-text flex cursor-pointer items-center gap-3 rounded-[10px] px-3.5 py-3 has-disabled:cursor-default has-disabled:opacity-60 has-[[role=radio][aria-checked=true]]:ring-[1.5px]"
   >
     <CommonRadioGroupItem
       v-bind="attrs"

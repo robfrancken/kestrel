@@ -45,7 +45,7 @@ provide(PALETTE_POINTER, pointerMoved);
 <template>
   <CommonDialog v-model:open="open">
     <CommonDialogContent
-      class="bg-background dark:bg-surface-2 top-[80px] max-h-[calc(100%-110px)] translate-y-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden rounded-[14px] border-0 p-2 shadow-[0_0_0_1px_var(--border),0_16px_40px_var(--shadow)] duration-[var(--suite-motion-slow)] sm:max-w-[600px]"
+      class="bg-background top-[80px] max-h-[calc(100%-110px)] translate-y-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden rounded-[14px] border-0 p-2 shadow-[0_0_0_1px_var(--border),0_16px_40px_var(--shadow)] duration-[var(--suite-motion-slow)] sm:max-w-[600px]"
       :show-close-button="false"
       :data-testid="testid"
     >

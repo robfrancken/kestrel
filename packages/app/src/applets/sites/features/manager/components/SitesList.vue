@@ -32,7 +32,7 @@ watch(
 </script>
 
 <template>
-  <div class="bg-surface-1 dark:bg-surface-2 min-h-0 flex-1 overflow-auto" data-testid="sites.list">
+  <div class="bg-surface-1 dark:bg-background min-h-0 flex-1 overflow-auto" data-testid="sites.list">
     <div class="page-panel flex flex-col gap-5 pt-7 pb-10">
       <CommonPageHeader
         :title="t('sites.list.title')"
