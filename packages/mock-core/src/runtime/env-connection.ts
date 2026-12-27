@@ -94,6 +94,9 @@ export function envSecrets(
   passwordFrom: EnvPasswordSource | undefined,
 ): ConnectionDraft['secrets'] {
   if (passwordFrom === undefined) return draft.secrets;
+  // 2.84.0: a Project's `.env` and an agent's proposal are UNSUPPORTED until their builds give the mock fixtures.
+  if (passwordFrom.kind !== 'env')
+    throw suiteError('UNSUPPORTED', `A password from ${passwordFrom.kind} is not in this mock yet`);
   if (passwordFrom.check !== envCheck(passwordFrom.siteId))
     throw refuse('envChanged', 'The .env file changed since the form was filled: fill it again');
   return { ...draft.secrets, dbPassword: 'from-env' };

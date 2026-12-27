@@ -100,7 +100,7 @@ async function openAsQuery(): Promise<void> {
       {{ t('sqlReview.noConnection') }}
     </CommonNotice>
 
-    <EmptyState v-if="statements.length === 0" :title="t('sqlReview.empty')" />
+    <EmptyState v-if="statements.length === 0" align="start" :title="t('sqlReview.empty')" />
 
     <template v-else>
       <div class="grid grid-cols-2 gap-3">

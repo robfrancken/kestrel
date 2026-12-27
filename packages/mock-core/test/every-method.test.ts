@@ -1391,6 +1391,13 @@ describe('every RPC method', () => {
       }
     }
 
+    // connections.proposals.* (2.84.0): no agent proposes in the mock yet, so the list is empty, and a dismiss of an id
+    // that's gone does nothing.
+    expect(await call('connections.proposals.list', () => core.connections.proposals.list())).toEqual([]);
+    await call('connections.proposals.dismiss', () =>
+      core.connections.proposals.dismiss({ id: 'prop_gone' }),
+    );
+
     expect([...called].sort()).toEqual((Object.keys(CORE_METHODS) as CoreMethodName[]).sort());
     // Every method, through five scenarios: about 20 s on a loaded machine (2026-11-14), so three times that.
   }, 60_000);

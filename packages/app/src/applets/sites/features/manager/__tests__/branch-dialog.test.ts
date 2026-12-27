@@ -261,7 +261,7 @@ describe('running a branch', () => {
     const logs = useSiteLogsStore();
     expect(logs.target).toEqual({ siteId, process: RUN_LOG });
     await until(() => logs.view.lines.some((line) => line.text.includes('Migrate failed: exit code 1')));
-    expect(byTestId(`sites.logs.process.${RUN_LOG}`)?.getAttribute('data-state')).toBe('on');
+    expect(byTestId(`sites.logs.process.${RUN_LOG}`)?.getAttribute('data-state')).toBe('checked');
     // The branch line says where the run stopped.
     expect(textOf('sites.branch.line.run')).toBe('The run failed at Migrate');
   });

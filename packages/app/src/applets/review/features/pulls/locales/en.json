@@ -138,8 +138,8 @@
       }
     },
     "empty": {
-      "signedOut": "Sign in to GitHub to see the pull requests you can test.",
-      "signedOutExpired": "Your GitHub sign-in has expired. Sign in again to see the pull requests you can test.",
+      "signedOut": "Sign in to GitHub to see the pull requests you can test",
+      "signedOutExpired": "Your GitHub sign-in has expired. Sign in again to see the pull requests you can test",
       "noRepository": "Choose a repository to see its open pull requests.",
       "notFound": {
         "app": "Couldn’t find {repository}: it isn’t on GitHub, or the GitHub App isn’t installed on it.",
@@ -745,8 +745,8 @@
         "openOnGitHub": "Open on GitLab"
       },
       "empty": {
-        "signedOut": "Sign in to GitLab to see the merge requests you can test.",
-        "signedOutExpired": "Your GitLab sign-in has expired. Sign in again to see the merge requests you can test.",
+        "signedOut": "Sign in to GitLab to see the merge requests you can test",
+        "signedOutExpired": "Your GitLab sign-in has expired. Sign in again to see the merge requests you can test",
         "rateLimited": "GitLab’s limit is used up until {time}. Lists refresh after that.",
         "notFound": {
           "app": "Couldn’t find {repository}: it isn’t on GitLab, or your account can’t see it.",

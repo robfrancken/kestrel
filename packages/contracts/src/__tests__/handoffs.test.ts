@@ -128,6 +128,8 @@ describe('the hand-off catalogue (§5.3)', () => {
       'database.openSqlReview',
       // Review Phase 2 plan §6.6: review's contract finalises it, with a commit or a branch.
       'review.approvalFor',
+      // 2.84.0: a Project's `.env` fills {applet.database}'s connection form, from the envelope's Project.
+      'database.createConnectionFromEnv',
     ])
       expect(handoffSpec(id)?.provisional, id).toBe(false);
     // Capture and snapshot design §16.4 (2.34.0): masking has its design, so the clone is final; and 14.14a's contract

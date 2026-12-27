@@ -25,6 +25,11 @@ import { event, method, NoParams, type ParamsOf, type ResultOf } from './catalog
 import { EnvironmentTagSchema } from './connections';
 import { EngineIdSchema } from './drivers';
 import {
+  CONNECTION_PROPOSAL_TEXT_MAX,
+  CONNECTION_PROPOSAL_URL_MAX,
+  ConnectionProposalIdSchema,
+} from './env-connection';
+import {
   MCP_TOOLS,
   McpAgentNameSchema,
   McpConnectionIdSchema,
@@ -35,6 +40,7 @@ import {
 import { LocalAbsolutePathSchema } from './paths';
 import { EnvironmentKeySchema } from './projects';
 import { RowsDiffSchema } from './snapshots';
+import { hasControl } from './text';
 
 // WP 5.18 (2.39.0, 02 §5.ap; plan §3.1–§3.5 and §5.2): the bridge between the core and `suite-mcp`, over a local
 // socket or named pipe. A catalog of its own, outside CORE_METHODS: no window can call it, and a bridge client can call
@@ -309,6 +315,14 @@ export type McpMonitorLogPage = z.infer<typeof McpMonitorLogPageSchema>;
 
 const pageLimit = (max: number) => z.number().int().min(1).max(max).optional();
 
+/** Text an agent proposes for a connection: one line, at most `max` characters. */
+const proposed = (max: number) =>
+  z
+    .string()
+    .min(1)
+    .max(max)
+    .refine((text) => !hasControl(text), 'No control characters');
+
 export const MCP_BRIDGE_METHODS = {
   // Plan §3.1.2: each side proves it holds the token, and the token never crosses the socket. The client sends a nonce;
   // the server answers with its own and HMAC(token, "server" ‖ Nc ‖ Ns); the client checks it before sending anything
@@ -428,6 +442,30 @@ export const MCP_BRIDGE_METHODS = {
     }),
     McpMonitorLogPageSchema,
     '16.25',
+  ),
+  // 2.84.0: a connection the agent proposes, from a URL, fields, or both (the fields win). The core checks the engine
+  // against its drivers, parses the URL with that engine's own parser, and holds the proposal in memory, its password
+  // with it, linked to the agent's own Project environment (the folder it proved). It saves and connects nothing: the
+  // user reviews the filled form in {applet.database}. `tooManyProposals` past the caps.
+  'bridge.proposeConnection': method(
+    z
+      .strictObject({
+        url: proposed(CONNECTION_PROPOSAL_URL_MAX).optional(),
+        // An engine id's shape; the core checks it is one of its drivers.
+        engine: z
+          .string()
+          .regex(/^[a-z][a-z0-9-]{1,63}$/)
+          .optional(),
+        host: proposed(CONNECTION_PROPOSAL_TEXT_MAX).optional(),
+        port: z.number().int().min(1).max(65535).optional(),
+        database: proposed(CONNECTION_PROPOSAL_TEXT_MAX).optional(),
+        username: proposed(CONNECTION_PROPOSAL_TEXT_MAX).optional(),
+        password: proposed(CONNECTION_PROPOSAL_TEXT_MAX).optional(),
+        name: proposed(CONNECTION_PROPOSAL_TEXT_MAX).optional(),
+      })
+      .refine(({ url, engine }) => url !== undefined || engine !== undefined, 'A URL, or an engine'),
+    z.strictObject({ proposalId: ConnectionProposalIdSchema }),
+    '5.18',
   ),
 } as const;
 

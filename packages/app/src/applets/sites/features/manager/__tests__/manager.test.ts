@@ -224,7 +224,10 @@ describe('empty states and Add site', () => {
     app = await mountSites({ project: null, scenario: 'projects' });
     await showSites(app);
     await waitFor('sites.empty.add');
-    expect(textOf('sites.empty.none')).toContain('runs it at a .localhost address.');
+    expect(textOf('sites.empty.none')).toContain('No sites yet');
+    // The applet's first screen (board PatEmpty): its name over the heading, and no sentence.
+    expect(byTestId('sites.empty.none')?.querySelector('[data-slot="empty-state-eyebrow"]')).not.toBeNull();
+    expect(byTestId('sites.empty.none')?.querySelector('[data-slot="empty-state-description"]')).toBeNull();
     // Without a Project there's no "This project" group, so the sidebar doesn't speak of other sites.
     expect(textOf('sites.sidebar.section.other')).toBe('No sites yet');
     // The hunt of 2026-11-18: the empty state's button and the side panel's say the same, the panel's outlined.
