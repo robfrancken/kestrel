@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Globe, Layers, Play, X } from '@lucide/vue';
+import { Play, X } from '@lucide/vue';
 import {
   CommonButton,
   CommonDialog,
@@ -62,12 +62,8 @@ const logOf = computed(() => {
           <CommonStatTile :value="running" :label="t('sites.native.running')" tone="success">
             <template #icon><Play aria-hidden="true" /></template>
           </CommonStatTile>
-          <CommonStatTile :value="onDisk" :label="t('sites.native.onDisk')" tone="neutral">
-            <template #icon><Layers aria-hidden="true" /></template>
-          </CommonStatTile>
-          <CommonStatTile :value="siteCount" :label="t('sites.native.sites')">
-            <template #icon><Globe aria-hidden="true" /></template>
-          </CommonStatTile>
+          <CommonStatTile :value="onDisk" :label="t('sites.native.onDisk')" />
+          <CommonStatTile :value="siteCount" :label="t('sites.native.sites')" />
         </div>
         <ul class="grid gap-2">
           <NativeServiceRow v-for="service in store.services" :key="service.id" :service="service" />

@@ -120,11 +120,8 @@ async function exportLedger(): Promise<void> {
         class="min-w-[200px] flex-1"
         :value="thisWeek"
         :label="t('network.stat.hostsThisWeek')"
-        tone="info"
         data-testid="network.stat.hosts"
-      >
-        <template #icon><Globe aria-hidden="true" /></template>
-      </CommonStatTile>
+      />
       <CommonStatTile
         class="min-w-[200px] flex-1"
         :value="blocked.length"

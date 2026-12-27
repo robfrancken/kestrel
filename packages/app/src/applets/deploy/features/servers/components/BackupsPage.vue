@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Archive, ArrowLeft, CalendarClock, DatabaseBackup, HardDrive } from '@lucide/vue';
+import { ArrowLeft, CalendarClock, DatabaseBackup } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
@@ -64,15 +64,13 @@ const stats = computed(() => {
     },
     {
       id: 'size',
-      icon: HardDrive,
-      tone: 'info' as const,
+      icon: null,
       value: size === null ? '—' : unitText(size.value, size.unit),
       label: t('deploy.server.backupsPage.size'),
     },
     {
       id: 'kept',
-      icon: Archive,
-      tone: 'neutral' as const,
+      icon: null,
       value: t('deploy.server.backupsPage.keptOf', { n: backup.dumps.length, keep: backup.keep }),
       label: t('deploy.server.backupsPage.kept'),
     },
@@ -140,7 +138,7 @@ const backUpNow = (): void => {
           :title="stat.title"
           :data-testid="`deploy.server.backupsPage.stat.${stat.id}`"
         >
-          <template #icon><component :is="stat.icon" aria-hidden="true" /></template>
+          <template v-if="stat.icon" #icon><component :is="stat.icon" aria-hidden="true" /></template>
         </CommonStatTile>
       </div>
       <section class="grid gap-2" aria-labelledby="deploy-backups-page-backups">

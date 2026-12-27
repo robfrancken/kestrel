@@ -3,10 +3,12 @@
 // tile), then where you are (the `breadcrumb` slot, when nested), the title (the `title` prop or slot) and one line of
 // status in words (the `status` slot, usually a CommonStatusLine). On the right, the actions (the `actions` slot: one main CommonButton, whose default
 // variant takes the theme's primary) and a ··· menu of the secondary ones (the `menu` slot: CommonDropdownMenuItems).
+// The ··· sits just before the last action, the main one, after any other ("Stop ··· Open"; boards ComRun, ComResults
+// and OutSite), in the reading order too.
 // At narrow widths the actions wrap under the title. `menuLabel` names the ··· button for screen readers: ui-kit has
 // no locale files, so every consumer passes its own localized text.
 import { MoreHorizontal } from '@lucide/vue';
-import { useAttrs } from 'vue';
+import { Comment, Fragment, useAttrs, useSlots, type VNode } from 'vue';
 
 import { CommonButton } from '../button';
 import { childTestId } from '../child-test-id';
@@ -15,6 +17,22 @@ import { CommonDropdownMenu, CommonDropdownMenuContent, CommonDropdownMenuTrigge
 defineOptions({ inheritAttrs: false });
 const { title, menuLabel } = defineProps<{ title?: string; menuLabel: string }>();
 const attrs = useAttrs();
+const slots = useSlots();
+
+/** Where the ··· menu goes among the actions. */
+const MENU = Symbol('menu');
+/** The slot's nodes, flat (a v-for renders a fragment) and without the comments a false v-if leaves. */
+const flat = (nodes: VNode[]): VNode[] =>
+  nodes.flatMap((node) =>
+    node.type === Fragment ? flat(node.children as VNode[]) : node.type === Comment ? [] : [node],
+  );
+/** The actions in order, with the menu just before the last one; called while rendering, so it follows the slot. */
+function parts(): (VNode | typeof MENU)[] {
+  const actions = flat(slots['actions']?.() ?? []);
+  if (!slots['menu']) return actions;
+  const at = Math.max(actions.length - 1, 0);
+  return [...actions.slice(0, at), MENU, ...actions.slice(at)];
+}
 </script>
 
 <template>
@@ -38,20 +56,22 @@ const attrs = useAttrs();
       </div>
     </div>
     <div v-if="$slots.actions || $slots.menu" data-slot="page-header-actions" class="flex items-center gap-2">
-      <slot name="actions" />
-      <CommonDropdownMenu v-if="$slots.menu">
-        <CommonDropdownMenuTrigger as-child>
-          <CommonButton
-            variant="ghost"
-            size="icon-sm"
-            :aria-label="menuLabel"
-            :data-testid="childTestId(attrs, 'more')"
-          >
-            <MoreHorizontal aria-hidden="true" />
-          </CommonButton>
-        </CommonDropdownMenuTrigger>
-        <CommonDropdownMenuContent align="end"><slot name="menu" /></CommonDropdownMenuContent>
-      </CommonDropdownMenu>
+      <template v-for="(part, index) in parts()" :key="index">
+        <CommonDropdownMenu v-if="part === MENU">
+          <CommonDropdownMenuTrigger as-child>
+            <CommonButton
+              variant="ghost"
+              size="icon-sm"
+              :aria-label="menuLabel"
+              :data-testid="childTestId(attrs, 'more')"
+            >
+              <MoreHorizontal aria-hidden="true" />
+            </CommonButton>
+          </CommonDropdownMenuTrigger>
+          <CommonDropdownMenuContent align="end"><slot name="menu" /></CommonDropdownMenuContent>
+        </CommonDropdownMenu>
+        <component :is="part" v-else />
+      </template>
     </div>
   </header>
 </template>

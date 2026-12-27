@@ -8,7 +8,7 @@ import {
   CommonSpinner,
   CommonStatTile,
 } from '@suite/ui-kit';
-import { Lock, Minus, Pencil, Plus, Table2 } from '@lucide/vue';
+import { Lock, Minus, Pencil, Plus } from '@lucide/vue';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -99,9 +99,7 @@ const STATS = [
           :value="tables.length"
           :label="t('snapshotDiff.stat.tables')"
           data-testid="snapshotDiff.stat.tables"
-        >
-          <template #icon><Table2 aria-hidden="true" /></template>
-        </CommonStatTile>
+        />
         <CommonStatTile
           v-for="stat in STATS"
           :key="stat.id"
