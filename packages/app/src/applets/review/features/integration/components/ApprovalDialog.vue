@@ -248,7 +248,7 @@ async function testPull(): Promise<void> {
             {{ rangeReason }}
           </p>
           <section v-if="range" class="grid gap-1" data-testid="review.approval.range">
-            <p class="text-text-3 text-xs font-medium tracking-[0.04em] uppercase">
+            <p class="text-text-3 text-xs font-medium">
               {{
                 t(
                   'review.approval.range.title',

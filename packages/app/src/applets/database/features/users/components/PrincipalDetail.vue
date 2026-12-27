@@ -253,7 +253,7 @@ async function rename(account: DbPrincipal): Promise<void> {
           :aria-label="t('users.can.title')"
           data-testid="users.can"
         >
-          <h3 class="text-text-3 mb-2 text-xs font-medium tracking-wide uppercase">
+          <h3 class="text-text-3 text-xs font-medium mb-2">
             {{ t('users.can.title') }}
           </h3>
           <ul v-if="can.length > 0 || cannot.length > 0" class="m-0 flex list-none flex-col gap-2.5 p-0">
