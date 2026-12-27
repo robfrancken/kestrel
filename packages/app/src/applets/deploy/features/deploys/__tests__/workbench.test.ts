@@ -174,8 +174,14 @@ describe('the empty states', () => {
     app = await mountDeploy({ project: null });
     app.mock.state.projectRecords.clear();
     await showDeploy(app, 'deploy.empty.noProject');
-    expect(textOf('deploy.empty.noProject')).toContain('Deploys belong to a Project.');
-    expect(textOf('deploy.empty.noProject')).toContain('each of its environments appears here');
+    expect(textOf('deploy.empty.noProject')).toContain('Deploys belong to a Project');
+    // The applet's first screen (board PatEmpty): its name over the heading, and no sentence.
+    expect(
+      byTestId('deploy.empty.noProject')?.querySelector('[data-slot="empty-state-eyebrow"]'),
+    ).not.toBeNull();
+    expect(
+      byTestId('deploy.empty.noProject')?.querySelector('[data-slot="empty-state-description"]'),
+    ).toBeNull();
     expect(byTestId('deploy.empty.noProject.action')?.textContent).toContain('Open a project folder…');
     // The hunt of 2026-11-18: the empty list of environments says so, as the other applets' side panels do.
     expect(textOf('deploy.sidebar.empty')).toBe('No environments yet');
@@ -191,7 +197,6 @@ describe('the empty states', () => {
     await until(
       () => byTestId('deploy.empty.noProject.action')?.textContent?.includes('Choose a Project…') === true,
     );
-    expect(textOf('deploy.empty.noProject')).toContain('Pick which Project this window works on');
     await click('deploy.empty.noProject.action');
     await waitFor('projects.picker.menu');
   });

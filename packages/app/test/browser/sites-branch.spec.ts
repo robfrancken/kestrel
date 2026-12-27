@@ -135,7 +135,7 @@ test('a run that fails names its step and the core’s reason, with the run log 
   await expect(page.getByTestId('sites.branch.progress.start')).toHaveAttribute('data-state', 'pending');
   await page.getByTestId('sites.branch.log').click();
   await expect(page.getByTestId('sites.branch.dialog')).toBeHidden();
-  await expect(page.getByTestId('sites.logs.process.branch-run')).toHaveAttribute('data-state', 'on');
+  await expect(page.getByTestId('sites.logs.process.branch-run')).toHaveAttribute('data-state', 'checked');
   await expect(page.getByTestId('sites.logs.view')).toContainText('Seed failed: exit code 1');
   await expect(page.getByTestId('sites.branch.line.run')).toHaveText('The run failed at Seed');
 });

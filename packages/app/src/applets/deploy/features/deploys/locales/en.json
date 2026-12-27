@@ -120,13 +120,11 @@
       "days": "{n}d"
     },
     "empty": {
-      "noProject": "Deploys belong to a Project.",
-      "noProjectHelp": "Open a codebase’s folder as a Project: each of its environments appears here, with its deploys.",
-      "noEnvironments": "{project} has no environment to deploy to yet.",
+      "noProject": "Deploys belong to a Project",
+      "noEnvironments": "{project} has no environment to deploy to yet",
       "loadFailed": "The deploy targets couldn’t be loaded.",
       "openProject": "Open a project folder…",
       "chooseProject": "Choose a Project…",
-      "chooseProjectHelp": "Pick which Project this window works on: each of its environments appears here, with its deploys.",
       "folderMissing": "The folder of {project} is gone, so there is nothing to deploy.",
       "noRecipe": "{project} has no deploy recipe yet.",
       "createRecipe": "Create recipe",

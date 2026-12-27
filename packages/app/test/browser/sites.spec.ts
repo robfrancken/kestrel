@@ -92,7 +92,7 @@ test('the empty states say what belongs here, with one action and its keycap', a
   await expect(page.getByTestId('sites.add.dialog')).toBeHidden();
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${PROJECTS.broken}`).click();
-  await expect(page.getByTestId('sites.empty.project')).toContainText('broken has no site yet.');
+  await expect(page.getByTestId('sites.empty.project')).toContainText('broken has no site yet');
   await expect(page.getByTestId('sites.empty.addProject')).toHaveText('Add broken as a site');
   expect(await serious(page)).toEqual([]);
 });

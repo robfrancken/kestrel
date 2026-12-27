@@ -16,9 +16,11 @@ import ShortcutHint from './ShortcutHint.vue';
 // (`error`: one notice that says what failed and why, with Retry as its action; board "Errors"). An applet's landing
 // page passes `size` "page" for the board's larger heading; panels and tabs keep the smaller one. One inline in a page's
 // flow, under its title, passes `align` "start" to keep to the title's edge (the kit's empty state centres otherwise).
+// An applet's first screen leads with its tile (the `icon` slot) and its name (`eyebrow`), as board PatEmpty draws it.
 const props = defineProps<{
   size?: 'page' | 'panel';
   align?: 'center' | 'start';
+  eyebrow?: string;
   title: string;
   description?: string;
   action?: { label: string; commandId: string };
@@ -52,8 +54,10 @@ function run(commandId: string): void {
     :title="title"
     :size="size ?? 'panel'"
     :align="align ?? 'center'"
+    :eyebrow="eyebrow"
     data-testid="shared.emptyState"
   >
+    <template v-if="$slots.icon" #icon><slot name="icon" /></template>
     <template v-if="description" #default>{{ description }}</template>
     <template v-if="action || clear || $slots.default" #actions>
       <template v-if="action">

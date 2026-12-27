@@ -21,8 +21,7 @@ import {
   CommonNativeSelectOption,
   CommonRadioCard,
   CommonRadioCardGroup,
-  CommonToggleGroup,
-  CommonToggleGroupItem,
+  CommonSegmented,
 } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -297,27 +296,15 @@ async function copy(): Promise<void> {
 
         <div class="flex flex-wrap items-center gap-3">
           <span id="sites-share-minutes" class="text-text-2 text-sm">{{ t('sites.share.minutes') }}</span>
-          <CommonToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
-            :spacing="0"
-            :model-value="minutes"
+          <!-- The segmented look the app's other choices of a few have (board OutShare). -->
+          <CommonSegmented
+            v-model="minutes"
+            :options="
+              SHARE_MINUTES.map((each) => ({ value: String(each), label: t(`sites.share.duration.${each}`) }))
+            "
             aria-labelledby="sites-share-minutes"
             data-testid="sites.share.minutes"
-            @update:model-value="
-              (value: unknown) => typeof value === 'string' && value !== '' && (minutes = value)
-            "
-          >
-            <CommonToggleGroupItem
-              v-for="each in SHARE_MINUTES"
-              :key="each"
-              :value="String(each)"
-              class="px-3 text-xs"
-              :data-testid="`sites.share.minutes.${each}`"
-              >{{ t(`sites.share.duration.${each}`) }}</CommonToggleGroupItem
-            >
-          </CommonToggleGroup>
+          />
         </div>
 
         <div class="grid gap-1">
