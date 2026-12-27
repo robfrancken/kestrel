@@ -163,14 +163,14 @@ function drop(target: TreeRow, position: DropPosition): void {
           {{ t('connections.welcome.noMatches') }}
           <CommonButton
             variant="ghost"
-            :class="LINK"
+            :class="[LINK, 'ms-2']"
             data-testid="connections.tree.noMatches.clear"
             @click="clearFilters"
             >{{ t('connections.welcome.clearFilters') }}</CommonButton
           >
           <CommonButton
             variant="ghost"
-            :class="LINK"
+            :class="[LINK, 'ms-2']"
             data-testid="connections.tree.noMatches.new"
             @click="create()"
             >{{ t('connections.welcome.new') }}</CommonButton

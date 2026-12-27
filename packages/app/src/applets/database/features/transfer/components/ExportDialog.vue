@@ -162,7 +162,7 @@ async function start(): Promise<void> {
             variant="outline"
             :aria-checked="formatChoice === f"
             :tabindex="formatChoice === f ? 0 : -1"
-            class="bg-background h-auto flex-col gap-1.5 rounded-[12px] py-3 text-xs font-semibold aria-checked:bg-accent-soft aria-checked:ring-2 aria-checked:ring-accent-ring"
+            class="bg-background h-auto min-w-0 flex-col gap-1.5 rounded-[12px] px-2 py-3 text-center text-xs leading-tight font-semibold whitespace-normal aria-checked:bg-accent-soft aria-checked:ring-2 aria-checked:ring-accent-ring"
             :data-testid="`transfer.export.format.${f}`"
             @click="formatChoice = f"
             @keydown="onFormatKey($event, index)"

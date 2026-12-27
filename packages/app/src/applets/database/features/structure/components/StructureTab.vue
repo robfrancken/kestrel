@@ -266,7 +266,8 @@ watch(
           :tone="changes.length > 0 ? 'warning' : 'neutral'"
           data-testid="structure.header.status"
         >
-          {{ status }}<template v-if="changes.length > 0">{{ ' ' + t('structure.header.staged') }}</template>
+          {{ status
+          }}<template v-if="changes.length > 0">{{ ' · ' + t('structure.header.staged') }}</template>
         </CommonStatusLine>
       </template>
       <template #actions>

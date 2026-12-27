@@ -47,6 +47,7 @@ async function copySql(): Promise<void> {
     <span class="shrink-0 whitespace-nowrap tabular-nums" data-testid="tableBrowser.status.range">{{
       range
     }}</span>
+    <span v-if="count" class="text-text-3" aria-hidden="true">{{ t('tableBrowser.status.separator') }}</span>
     <span class="shrink-0 whitespace-nowrap tabular-nums" data-testid="tableBrowser.status.count">{{
       count
     }}</span>

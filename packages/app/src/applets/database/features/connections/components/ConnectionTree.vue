@@ -291,7 +291,7 @@ const setMenu = (id: string, open: boolean): void => {
         :class="[
           row.kind === 'connection'
             ? 'relative items-stretch gap-0 p-4 hover:shadow-[0_0_0_1px_var(--input),0_1px_3px_var(--line-faint)]'
-            : 'border-line-faint hover:bg-surface-3 col-span-full h-10 gap-2 border-b px-1',
+            : 'border-line-faint hover:bg-surface-3 relative col-span-full h-10 gap-2 border-b px-1',
           {
             'border-t-primary border-t-2':
               row.kind !== 'connection' && dropTarget?.id === row.id && dropTarget.position === 'before',
@@ -338,13 +338,35 @@ const setMenu = (id: string, open: boolean): void => {
           </span>
           <span :id="partId(index, 'summary')" class="sr-only">{{ summary(row) }}</span>
           <span class="flex-1" />
+          <!-- The count ends the heading, in line with the cards' badges; its hover controls cover it. -->
           <span
-            class="text-text-3 text-xs tabular-nums"
+            class="text-text-3 pe-3 text-xs tabular-nums group-focus-within/row:invisible group-hover/row:invisible"
+            :class="{ invisible: menuFor === row.id }"
             aria-hidden="true"
             data-testid="connections.tree.count"
             >{{ row.count }}</span
           >
+        </template>
+        <ConnectionCells
+          v-else
+          :connection="row.connection"
+          :engine-name="engineNames ? (engineNames.get(row.connection.engine) ?? row.connection.engine) : ''"
+          :now="now"
+          :ids="cardIds(index)"
+          @open="emit('open', row.id)"
+        />
+        <!-- On a card, the ··· button sits at the right of the footer line; on a heading, + and ··· sit over its right
+             end. -->
+        <span
+          v-if="hasMenu(row) || isHeader(row)"
+          :class="
+            row.kind === 'connection'
+              ? 'absolute right-3 bottom-2'
+              : 'absolute inset-y-0 right-1 flex items-center'
+          "
+        >
           <CommonButton
+            v-if="isHeader(row)"
             variant="ghost"
             size="icon-xs"
             tabindex="-1"
@@ -356,21 +378,8 @@ const setMenu = (id: string, open: boolean): void => {
           >
             <Plus class="size-3.5" />
           </CommonButton>
-        </template>
-        <ConnectionCells
-          v-else
-          :connection="row.connection"
-          :engine-name="engineNames ? (engineNames.get(row.connection.engine) ?? row.connection.engine) : ''"
-          :now="now"
-          :ids="cardIds(index)"
-          @open="emit('open', row.id)"
-        />
-        <!-- On a card, the ··· button sits at the right of the footer line. -->
-        <span
-          v-if="hasMenu(row)"
-          :class="row.kind === 'connection' ? 'absolute right-3 bottom-2' : 'contents'"
-        >
           <TreeRowMenu
+            v-if="hasMenu(row)"
             :open="menuFor === row.id"
             :row="row"
             :name="rowName(row)"

@@ -285,8 +285,11 @@ test('rejects writes on a read-only connection with an explanation', async ({ pa
   expect(errors).toEqual([]);
 });
 
-// UI bug hunt, finding 1: the resizable panels clip each pane's outer card ring, which left only its corner arcs.
-test('the editor and results panes draw no ring their panels would clip', async ({ page }) => {
+// UI bug hunt, finding 1: the resizable panels clip each pane's outer card ring, which left only its corner arcs. The
+// polish pass (2026-12-24): without the ring a pane had no edge at all, so a border draws it inside the card.
+test('the editor and results panes draw their edge as a border, not a ring their panels would clip', async ({
+  page,
+}) => {
   const errors: string[] = [];
   await openTestApp(page, errors);
   await openConnection(page, IDS.localSqlite);
@@ -297,6 +300,12 @@ test('the editor and results panes draw no ring their panels would clip', async 
     expect(shadow.match(/rgba?\([^)]*\)/g)?.filter((colour) => !/,\s*0\)$/.test(colour)) ?? [], pane).toEqual(
       [],
     );
+    const edge = await page.getByTestId(pane).evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { width: style.borderTopWidth, colour: style.borderTopColor };
+    });
+    expect(edge.width, pane).toBe('1px');
+    expect(edge.colour, pane).not.toMatch(/transparent|,\s*0\)$/);
   }
   expect(errors).toEqual([]);
 });

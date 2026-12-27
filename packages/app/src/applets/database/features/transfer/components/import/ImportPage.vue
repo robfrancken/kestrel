@@ -160,7 +160,7 @@ async function commit(): Promise<void> {
       </template>
     </CommonPageHeader>
 
-    <form class="flex max-w-[52rem] flex-col gap-5 px-6 pb-6" @submit.prevent="primary">
+    <form class="flex flex-col gap-5 px-6 pb-6" @submit.prevent="primary">
       <CommonCard class="px-5 py-4">
         <ol
           class="m-0 flex list-none flex-wrap items-center gap-3 p-0"
