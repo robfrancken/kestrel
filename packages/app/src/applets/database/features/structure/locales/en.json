@@ -358,8 +358,8 @@
     },
     "header": {
       "menu": "More for {name}",
-      "status": "{columns} columns · {indexes} indexes",
-      "statusView": "{columns} columns",
+      "columns": "{count} column | {count} columns",
+      "indexes": "{count} index | {count} indexes",
       "staged": "You've changed the structure; nothing runs until you review it.",
       "change": "Change the structure…",
       "done": "Done",
