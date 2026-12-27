@@ -85,8 +85,9 @@ const rotate = (): Promise<void> =>
       </p>
     </CommonCard>
 
-    <CommonCard class="gap-4 p-4" data-testid="mcp.limits">
-      <h4 class="text-text m-0 text-sm font-semibold">
+    <!-- Spaced as Settings' cards of rows are, so these rows match theirs (the polish pass). -->
+    <CommonCard class="gap-0 px-4 py-1" data-testid="mcp.limits">
+      <h4 class="text-text m-0 pt-3 pb-1 text-sm font-semibold">
         {{ t('mcp.limits.heading') }}
       </h4>
       <SettingNumberField

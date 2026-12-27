@@ -122,6 +122,8 @@ describe('Settings → AI: the switch', () => {
     expect(intro?.querySelectorAll('[data-slot="chip"]')).toHaveLength(4);
     expect(intro?.getAttribute('title')).toContain('Bring your own key');
     expect(byTestId('ai-settings.switch')?.getAttribute('data-slot')).toBe('card');
+    // The polish pass (2026-12-24): no icon tile on a settings row, the master switch's included.
+    expect(byTestId('ai-settings.switch')?.querySelector('[data-slot="icon-tile"]')).toBeNull();
   });
 
   it('shows the data policy before turning AI on, which says SQL, errors and plans can carry values', async () => {

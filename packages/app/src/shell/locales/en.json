@@ -240,6 +240,10 @@
       "clearFilters": "Clear filters",
       "retry": "Retry"
     },
+    "loading": {
+      "label": "Loading",
+      "waiting": "Still opening this view…"
+    },
     "errorNotice": {
       "details": "Show the details"
     },

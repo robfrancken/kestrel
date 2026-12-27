@@ -69,7 +69,6 @@ describe('Settings → Servers', () => {
     await openServers();
     await click('projects.servers.new');
     await waitFor('projects.servers.form');
-    expect(inert('projects.servers.form.save')).toBe(true);
     await type('projects.servers.form.name', 'staging-box');
     await type('projects.servers.form.host', 'staging.example.com');
     await type('projects.servers.form.user', 'deploy');
@@ -223,11 +222,33 @@ describe('Settings → Servers', () => {
     expect(byTestId('projects.servers.empty')).not.toBeNull();
   });
 
+  // The polish pass (2026-12-24): a new Server's empty fields aren't marked on open; a field shows its error once it is
+  // left, and every field does after a Save that found one, which saves nothing.
+  it("shows a field's error once it is left, or every error after Save, never on open", async () => {
+    await openServers();
+    await click('projects.servers.new');
+    await waitFor('projects.servers.form');
+    const invalid = (field: string) =>
+      byTestId(`projects.servers.form.${field}`)?.getAttribute('aria-invalid');
+    expect(invalid('name')).toBeNull();
+    expect(invalid('host')).toBeNull();
+    expect(byTestId('projects.servers.form.saveBlocked')).toBeNull();
+    byTestId('projects.servers.form.name')?.dispatchEvent(new FocusEvent('blur'));
+    await settle();
+    expect(invalid('name')).toBe('true');
+    expect(invalid('host')).toBeNull();
+    await click('projects.servers.form.save');
+    expect(invalid('host')).toBe('true');
+    expect(byTestId('projects.servers.form')).not.toBeNull();
+    expect(useServersStore().servers.some((server) => server.name === '')).toBe(false);
+  });
+
   // UI clarity, pass 2: Save and Add jump host say why they're off, and Remove asks once when pressed twice.
   it('says why Save and Add jump host are off, and the reason goes once it no longer applies', async () => {
     await openServers();
     await click('projects.servers.new');
     await waitFor('projects.servers.form');
+    await click('projects.servers.form.save');
     expect(byTestId('projects.servers.form.saveBlocked')?.textContent).toContain('Check this field');
     await type('projects.servers.form.name', 'staging-box');
     await type('projects.servers.form.host', 'staging.example.com');

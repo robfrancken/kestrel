@@ -51,70 +51,59 @@ describe('column layout', () => {
     ]);
   });
 
-  describe('filling the width', () => {
-    /** c0 and c2 have the owner's width (100); c1 and c3 have none and start at the default (150). */
+  // UI consistency, 2026-12-27: a column with no width of its own takes its content's, and the spare width stays
+  // empty after the last column instead of being shared out (an `id` stretched to half the grid).
+  describe('content widths', () => {
+    /** c0 and c2 have the owner's width (100); c1 and c3 have none. */
     const columns = () => {
       const all = makeColumns(4);
       all[1] = { ...all[1]!, width: undefined };
       all[3] = { ...all[3]!, width: undefined };
       return all;
     };
+    const measured = new Map([
+      ['c1', 64],
+      ['c3', 300],
+    ]);
 
-    it('shares the spare width evenly among the columns with no width of their own', () => {
-      const layout = layoutColumns(columns(), { defaultWidth: 150, fillWidth: 1000 });
+    it('gives the columns with no width their content width, and leaves the rest of the viewport empty', () => {
+      const layout = layoutColumns(columns(), { defaultWidth: 150, contentWidths: measured });
       expect(layout.scrolling.map((c) => [c.key, c.width])).toEqual([
         ['c0', 100],
-        ['c1', 400],
+        ['c1', 64],
         ['c2', 100],
-        ['c3', 400],
+        ['c3', 300],
       ]);
-      expect(layout.scrollingWidth).toBe(1000);
+      expect(layout.scrollingWidth).toBe(564);
     });
 
-    it('ends the last column exactly at the edge when the spare width does not divide evenly', () => {
-      const layout = layoutColumns(columns(), { defaultWidth: 150, fillWidth: 1001 });
-      expect(layout.scrolling.map((c) => c.width)).toEqual([100, 401, 100, 400]);
-      expect(layout.scrollingWidth).toBe(1001);
-    });
-
-    it('keeps the widths the user chose and stretches the others', () => {
+    it('keeps the widths the user chose over the content widths', () => {
       const layout = layoutColumns(columns(), {
         defaultWidth: 150,
-        fillWidth: 1000,
+        contentWidths: measured,
         state: { widths: { c1: 220 } },
       });
-      expect(layout.scrolling.map((c) => [c.key, c.width])).toEqual([
-        ['c0', 100],
-        ['c1', 220],
-        ['c2', 100],
-        ['c3', 580],
+      expect(layout.scrolling.map((c) => c.width)).toEqual([100, 220, 100, 300]);
+    });
+
+    it('uses the default width until a column is measured, and never goes under the minimum', () => {
+      expect(layoutColumns(columns(), { defaultWidth: 150 }).scrolling.map((c) => c.width)).toEqual([
+        100, 150, 100, 150,
       ]);
+      const tiny = layoutColumns(columns(), { defaultWidth: 150, contentWidths: new Map([['c1', 10]]) });
+      expect(tiny.scrolling[1]!.width).toBe(40);
     });
 
-    it('changes nothing when the columns already fill or overflow the width', () => {
-      for (const fillWidth of [500, 300, 0]) {
-        const layout = layoutColumns(columns(), { defaultWidth: 150, fillWidth });
-        expect(layout.scrolling.map((c) => c.width)).toEqual([100, 150, 100, 150]);
-        expect(layout.scrollingWidth).toBe(500);
-      }
-    });
-
-    it('never stretches a pinned column', () => {
+    it('sizes a pinned column to its content too', () => {
       const all = columns();
       all[1] = { ...all[1]!, pinned: true };
-      const layout = layoutColumns(all, { defaultWidth: 150, fillWidth: 1000 });
-      expect(layout.pinned.map((c) => [c.key, c.width])).toEqual([['c1', 150]]);
-      expect(layout.pinnedWidth).toBe(150);
-      expect(layout.scrolling.map((c) => [c.key, c.width])).toEqual([
-        ['c0', 100],
-        ['c2', 100],
-        ['c3', 650],
-      ]);
+      const layout = layoutColumns(all, { defaultWidth: 150, contentWidths: measured });
+      expect(layout.pinned.map((c) => [c.key, c.width])).toEqual([['c1', 64]]);
     });
   });
 });
 
-describe('<DataGrid> filling its width', () => {
+describe('<DataGrid> sizing columns to their content', () => {
   const unsized = (count: number) => makeColumns(count).map((column) => ({ ...column, width: undefined }));
   const canvasWidth = (wrapper: VueWrapper) =>
     (wrapper.get('.grid-canvas').element as HTMLElement).style.width;
@@ -122,52 +111,48 @@ describe('<DataGrid> filling its width', () => {
     wrapper
       .findAll('[data-testid="grid.header.cell"]')
       .map((cell) => (cell.element as HTMLElement).style.width);
+  // Without a canvas, text measures 7 px a character. A header "cN" is 2 × 7 + 56 px of buttons; a cell, its text;
+  // each width adds 24 px of padding.
+  const SHORT = 94;
+  const LONG = 60 * 7 + 24;
 
-  it('stretches columns with no width so the last one ends at the viewport edge, without emitting a width', async () => {
-    const { source, load } = makeSource(10, unsized(2));
+  it('fits each column to its header and first rows, leaves the spare width empty, and emits no width', async () => {
+    const { source, load } = makeSource(10, unsized(2), (column, row) =>
+      column.key === 'c1' ? 'x'.repeat(60) : String(row),
+    );
     load(0, 10);
     const wrapper = await render(source);
-    expect(canvasWidth(wrapper)).toBe(`${VIEWPORT.width}px`);
-    expect(headerWidths(wrapper)).toEqual(['400px', '400px']);
+    expect(headerWidths(wrapper)).toEqual([`${SHORT}px`, `${LONG}px`]);
+    expect(canvasWidth(wrapper)).toBe(`${SHORT + LONG}px`);
+    expect(SHORT + LONG).toBeLessThan(VIEWPORT.width);
     expect(wrapper.emitted('column-resize')).toBeUndefined();
   });
 
-  it('leaves the row-number gutter out of the shared width', async () => {
-    const { source, load } = makeSource(10, unsized(2));
-    load(0, 10);
-    const wrapper = await render(source, { rowNumbers: true });
-    const gutter = (wrapper.get('.grid-gutter-head').element as HTMLElement).style.width;
-    expect(gutter).toBe('40px');
-    expect(canvasWidth(wrapper)).toBe(`${VIEWPORT.width}px`);
-    expect(headerWidths(wrapper)).toEqual(['380px', '380px']);
+  it('measures again once the first rows arrive, then keeps the widths while more rows load', async () => {
+    const { source, load } = makeSource(100, unsized(2), (column, row) =>
+      column.key === 'c1' ? 'x'.repeat(row < 50 ? 60 : 80) : String(row),
+    );
+    const wrapper = await render(source);
+    expect(headerWidths(wrapper)).toEqual([`${SHORT}px`, `${SHORT}px`]);
+    load(0, 50);
+    await nextTick();
+    await nextTick();
+    expect(headerWidths(wrapper)).toEqual([`${SHORT}px`, `${LONG}px`]);
+    load(50, 100);
+    await nextTick();
+    await nextTick();
+    expect(headerWidths(wrapper)).toEqual([`${SHORT}px`, `${LONG}px`]);
   });
 
-  it('follows the viewport when it is resized', async () => {
-    const observers: { cb: ResizeObserverCallback; el?: Element }[] = [];
-    vi.stubGlobal(
-      'ResizeObserver',
-      class {
-        private entry: { cb: ResizeObserverCallback; el?: Element };
-        constructor(cb: ResizeObserverCallback) {
-          this.entry = { cb };
-          observers.push(this.entry);
-        }
-        observe(el: Element) {
-          this.entry.el = el;
-        }
-        unobserve() {}
-        disconnect() {}
-      },
-    );
-    const { source, load } = makeSource(10, unsized(2));
+  it("keeps the owner's width, and leaves the row-number gutter as it was", async () => {
+    const columns = unsized(2);
+    columns[0] = { ...columns[0]!, width: 200 };
+    const { source, load } = makeSource(10, columns);
     load(0, 10);
-    const wrapper = await render(source);
-    const viewport = wrapper.get('[data-testid="grid.viewport"]').element;
-    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1000);
-    for (const { cb, el } of observers) if (el === viewport) cb([], {} as ResizeObserver);
-    await nextTick();
-    expect(canvasWidth(wrapper)).toBe('1000px');
-    expect(headerWidths(wrapper)).toEqual(['500px', '500px']);
+    const wrapper = await render(source, { rowNumbers: true });
+    expect((wrapper.get('.grid-gutter-head').element as HTMLElement).style.width).toBe('40px');
+    expect(headerWidths(wrapper)).toEqual(['200px', `${SHORT}px`]);
+    expect(canvasWidth(wrapper)).toBe(`${40 + 200 + SHORT}px`);
   });
 });
 
