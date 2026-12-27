@@ -193,7 +193,15 @@ export default defineMockHandlers({
   'connections.test': ({ draft, passwordFrom }, { mock, origin, signal }) =>
     testConnection(mock, { ...draft, secrets: envSecrets(draft, passwordFrom) }, origin, signal),
   // B7 (2.72.0): the connection form filled from a seeded site's `.env` fixture (runtime/env-connection.ts).
-  'connections.fromEnv': ({ siteId }, { mock }) => connectionFromEnv(mock, siteId),
+  // 2.84.0: a Project's root `.env` is UNSUPPORTED until its build gives the mock fixtures for it.
+  'connections.fromEnv': (params, { mock }) => {
+    if (!('siteId' in params))
+      throw suiteError('UNSUPPORTED', "A connection from a Project's .env is not in this mock yet");
+    return connectionFromEnv(mock, params.siteId);
+  },
+  // 2.84.0: no agent proposes in the mock yet, so there is none to list, and a dismiss of one that's gone does nothing.
+  'connections.proposals.list': () => [],
+  'connections.proposals.dismiss': () => {},
   'connections.open': ({ id }, { mock, origin, signal }) => openConnection(mock, id, origin, signal),
   'connections.close': ({ id }, { mock, origin }) => closeConnection(mock, id, origin),
   'connections.state': ({ id }, { mock }) => {

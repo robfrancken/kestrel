@@ -157,6 +157,9 @@ export const CORE_EVENTS = {
   // WP 5.2 (2.48.0): installed drivers changed, and an install's progress.
   ...PLUGINS_EVENTS,
   'connections.changed': event(z.strictObject({}), 'broadcast'),
+  // 2.84.0: the connections agents proposed changed (one arrived, was dismissed, saved or expired); each window reads
+  // connections.proposals.list again. Nothing about a proposal travels in the event.
+  'connections.proposals.changed': event(z.strictObject({}), 'broadcast'),
   'savedQueries.changed': event(z.strictObject({}), 'broadcast'),
 } as const;
 

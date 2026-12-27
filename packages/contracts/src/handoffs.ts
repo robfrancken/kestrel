@@ -146,11 +146,12 @@ const ENTRIES: readonly HandoffSpec[] = [
     link: false,
     payload: z.strictObject({ rootPath: z.string().min(1) }),
   }),
-  // Reads the Project's detected `.env`.
+  // 2.84.0: {applet.database}'s connection form, filled from the root `.env` of the envelope's Project
+  // (connections.fromEnv { projectId }), from the Project page's `.env` notice. Nothing runs or saves on arrival, and it
+  // isn't a link: it reads a local file. Without the envelope's projectId it does nothing.
   handoff('database.createConnectionFromEnv', {
     workflows: [5],
     link: false,
-    provisional: true,
     payload: z.strictObject({}),
   }),
   handoff('sites.openRequest', {

@@ -253,6 +253,9 @@ export async function withEnvPassword(
   passwordFrom: EnvPasswordSource | undefined,
 ): Promise<ConnectionDraft> {
   if (passwordFrom === undefined) return draft;
+  // 2.84.0: a Project's `.env` and an agent's proposal are UNSUPPORTED until their builds land.
+  if (passwordFrom.kind !== 'env')
+    throw suiteError('UNSUPPORTED', `A password from ${passwordFrom.kind} is not implemented yet`);
   const changed = () =>
     refuse('envChanged', 'The .env file changed since the form was filled: fill it again from .env');
   let password: string | null;

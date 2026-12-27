@@ -133,7 +133,8 @@
       "readOnlyUnavailable": "No read-only session",
       "busy": "Too many calls at once",
       "nameMismatch": "Name doesn't match",
-      "tooManyRows": "Too many rows changed"
+      "tooManyRows": "Too many rows changed",
+      "tooManyProposals": "Too many suggestions waiting"
     }
   },
   "settings": {
