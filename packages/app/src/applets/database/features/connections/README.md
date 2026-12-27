@@ -102,6 +102,11 @@ instead), and Test and Save send `passwordFrom`, never a password. A notice says
 field left blank and why, and, once the core says `.env` changed since (`envChanged`), offers to fill it again. Saved, the
 connection joins the site's Project environment. Nothing is saved until Save.
 
+The hand-off `database.createConnectionFromEnv` (contract 2.84.0, workflow 5) does the same from the root `.env` of the
+envelope's Project (`connections.fromEnv { projectId }`), from the Project page's `.env` notice ("Add as a connection").
+The form is named after the Project; saved, the connection joins the Project's Local environment (else its first that
+isn't production). Without a Project it does nothing.
+
 Menus: `app.file` (new, quick connect), `app.connection` (close, known hosts), `welcomeActions` (known hosts),
 `connectionContext` (connect, open in new window, close when it is this window's connection, edit).
 

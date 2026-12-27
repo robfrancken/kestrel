@@ -5,7 +5,7 @@ import path from 'node:path';
 import { ConnectionFromEnvSchema } from '@suite/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { connectionFromEnv, withEnvPassword } from '#core/importers/site-env';
+import { connectionFromEnv, connectionFromProjectEnv, withEnvPassword } from '#core/importers/site-env';
 import { createDriverRegistry, loadBuiltinDrivers } from '#core/server/drivers';
 import type { CoreServices } from '#core/services';
 import type { SiteRecord } from '#core/store/types';
@@ -20,15 +20,11 @@ const PASSWORD = 's3cr3t-Pa$$word';
 
 let dir = '';
 let sites: Map<string, SiteRecord>;
-const project = {
-  id: 'p1',
-  data: {
-    environments: [
-      { key: 'local', name: 'Local', tag: 'local' },
-      { key: 'staging', name: 'Staging', tag: 'staging' },
-    ],
-  },
-};
+const LOCAL_AND_STAGING = [
+  { key: 'local', name: 'Local', tag: 'local' },
+  { key: 'staging', name: 'Staging', tag: 'staging' },
+];
+let project = { id: 'p1', rootPath: '', data: { name: 'Shop', environments: LOCAL_AND_STAGING } };
 const services = () =>
   ({
     drivers,
@@ -204,5 +200,106 @@ describe('a connection form from a site’s .env', () => {
       connectionFromEnv(services(), site('mssql', 'DB_CONNECTION=sqlsrv\n')),
     ).rejects.toMatchObject(refused('envUnsupported'));
     await expect(connectionFromEnv(services(), 'nowhere')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+});
+
+// 2.84.0: the same form from a Project's root `.env`, from the Project page's notice. It is named after the Project and
+// linked to its Local environment (else its first that isn't production); its password stays in the core the same way,
+// with a check of its own that a site's can't stand in for.
+describe('a connection form from a Project’s .env', () => {
+  beforeEach(() => {
+    dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'suite-project-env-')));
+    sites = new Map();
+    project = {
+      id: 'p1',
+      rootPath: path.join(dir, 'shop'),
+      data: { name: 'Shop', environments: LOCAL_AND_STAGING },
+    };
+    mkdirSync(project.rootPath, { recursive: true });
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  const env = (text: string) => writeFileSync(path.join(project.rootPath, '.env'), text);
+
+  it('fills the form from the Project root’s .env, linked to its Local environment, the password left in the core', async () => {
+    env(LARAVEL);
+    const form = await connectionFromProjectEnv(services(), 'p1');
+    expect(ConnectionFromEnvSchema.parse(form)).toEqual(form);
+    expect(form.draft).toMatchObject({
+      name: 'Shop',
+      engine: 'mysql',
+      host: '127.0.0.1',
+      port: 3306,
+      database: 'shop',
+      user: 'shop',
+      environment: 'local',
+    });
+    expect(form).toMatchObject({
+      from: 'laravel',
+      notes: [],
+      link: { projectId: 'p1', environmentKey: 'local', tag: 'local' },
+    });
+    expect(form.passwordFrom).toMatchObject({ kind: 'projectEnv', projectId: 'p1' });
+    expect(JSON.stringify(form)).not.toContain(PASSWORD);
+    expect(await withEnvPassword(services(), form.draft, form.passwordFrom!)).toMatchObject({
+      secrets: { dbPassword: PASSWORD },
+    });
+  });
+
+  it('links to the first environment that isn’t production when there is no Local one, and to none without one', async () => {
+    env(LARAVEL);
+    project.data.environments = [
+      { key: 'prod', name: 'Production', tag: 'production' },
+      { key: 'stage', name: 'Staging', tag: 'staging' },
+    ];
+    expect((await connectionFromProjectEnv(services(), 'p1')).link).toEqual({
+      projectId: 'p1',
+      environmentKey: 'stage',
+      tag: 'staging',
+    });
+    project.data.environments = [{ key: 'prod', name: 'Production', tag: 'production' }];
+    const form = await connectionFromProjectEnv(services(), 'p1');
+    expect(form.link).toBeNull();
+    expect(form.draft.environment).toBe('local');
+  });
+
+  it('is envChanged once the password changes, and a site’s check never stands in for the Project’s', async () => {
+    env(LARAVEL);
+    const form = await connectionFromProjectEnv(services(), 'p1');
+    const changed = { code: 'INVALID_INPUT', data: { reason: 'envChanged' } };
+    const check = form.passwordFrom!.check;
+    // A site in the same folder has its own check: neither stands in for the other.
+    site('shop', LARAVEL);
+    const siteForm = await connectionFromEnv(services(), 'shop');
+    expect(siteForm.passwordFrom!.check).not.toBe(check);
+    await expect(
+      withEnvPassword(services(), form.draft, {
+        kind: 'projectEnv',
+        projectId: 'p1',
+        check: siteForm.passwordFrom!.check,
+      }),
+    ).rejects.toMatchObject(changed);
+    env(LARAVEL.replace(PASSWORD, 'another'));
+    await expect(withEnvPassword(services(), form.draft, form.passwordFrom!)).rejects.toMatchObject(changed);
+  });
+
+  it('takes an SQLite file only inside the Project’s folder, and refuses no .env or an unknown Project', async () => {
+    env('DB_CONNECTION=sqlite\n');
+    expect((await connectionFromProjectEnv(services(), 'p1')).draft.file).toBe(
+      path.join(project.rootPath, 'database', 'database.sqlite'),
+    );
+    env('DB_CONNECTION=sqlite\nDB_DATABASE=../elsewhere.sqlite\n');
+    await expect(connectionFromProjectEnv(services(), 'p1')).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'envOutsideFolder' },
+    });
+    rmSync(path.join(project.rootPath, '.env'));
+    await expect(connectionFromProjectEnv(services(), 'p1')).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'envMissing' },
+    });
+    await expect(connectionFromProjectEnv(services(), 'nowhere')).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
   });
 });

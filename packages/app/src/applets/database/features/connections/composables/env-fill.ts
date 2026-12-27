@@ -4,17 +4,20 @@ import { errorText } from '#app/shared/error-text';
 import type { FeatureContext } from '#app/shell/types';
 import { useConnectionsUiStore } from '../stores/ui';
 
-// B7: the connection form filled from a site's `.env`. The core reads the file (connections.fromEnv) and keeps the
-// password; the form shows "From .env" in its place and never saves by itself. A refusal (no `.env`, no database, a
-// driver it can't connect to, an SQLite file outside the folder) says why in a toast.
+// B7: the connection form filled from a site's `.env`, or (2.84.0) a Project's root `.env`. The core reads the file
+// (connections.fromEnv) and keeps the password; the form shows "From .env" in its place and never saves by itself. A
+// refusal (no `.env`, no database, a driver it can't connect to, an SQLite file outside the folder) says why in a toast.
+
+/** Whose `.env` fills the form: a site's, or a Project's root. */
+export type EnvSource = { siteId: string } | { projectId: string };
 
 export async function fillFromEnv(
   ctx: Pick<FeatureContext, 'core' | 'toasts' | 'i18n'>,
-  siteId: string,
+  source: EnvSource,
 ): Promise<void> {
   let filled: Awaited<ReturnType<FeatureContext['core']['connections']['fromEnv']>>;
   try {
-    filled = await ctx.core.connections.fromEnv({ siteId });
+    filled = await ctx.core.connections.fromEnv(source);
   } catch (error) {
     ctx.toasts.show({
       kind: 'error',
@@ -28,6 +31,6 @@ export async function fillFromEnv(
     connectionId: null,
     groupId: null,
     initial: draft,
-    fromEnv: { siteId, siteName: draft.name, form },
+    fromEnv: { source, siteName: draft.name, form },
   });
 }

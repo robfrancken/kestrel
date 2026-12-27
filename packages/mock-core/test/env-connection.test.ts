@@ -46,3 +46,39 @@ describe('a connection from a site’s .env', () => {
     }
   });
 });
+
+// 2.84.0: the same form from a Project's root `.env`, as the mock knows it: the Project's detected `.env` database.
+describe('a connection from a Project’s .env', () => {
+  it('fills the form from shop’s detected .env database, linked to its Local environment', async () => {
+    const { core, close } = setup({ scenario: 'projects' });
+    try {
+      const form = await core.connections.fromEnv({ projectId: PROJECT_IDS.shop });
+      expect(form.draft).toMatchObject({
+        name: 'shop',
+        engine: 'mysql',
+        host: '127.0.0.1',
+        port: 3306,
+        database: 'shop',
+        user: 'shop',
+        environment: 'local',
+      });
+      expect(form.draft.secrets).toBeUndefined();
+      expect(form.passwordFrom).toMatchObject({ kind: 'projectEnv', projectId: PROJECT_IDS.shop });
+      expect(form.link).toEqual({ projectId: PROJECT_IDS.shop, environmentKey: 'local', tag: 'local' });
+
+      const saved = await core.connections.save({ draft: form.draft, passwordFrom: form.passwordFrom! });
+      expect(saved.storedSecrets).toEqual(['dbPassword']);
+      await expect(
+        core.connections.test({
+          draft: form.draft,
+          passwordFrom: { ...form.passwordFrom!, check: 'x'.repeat(43) },
+        }),
+      ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'envChanged' } });
+      await expect(core.connections.fromEnv({ projectId: 'no-such-project' })).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      });
+    } finally {
+      close();
+    }
+  });
+});

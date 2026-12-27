@@ -99,6 +99,7 @@
       "missingBody": "The Project's folder was moved or deleted.",
       "locate": "Locate…",
       "locateTitle": "Locate the Project's folder",
+      "addConnection": "Add as a connection",
       "copySuggestion": "Copy the database details",
       "noLinks": "Nothing is linked to this environment yet.",
       "open": "Open",
