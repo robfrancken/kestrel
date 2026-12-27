@@ -26,8 +26,8 @@ import {
   CommonLabel,
   CommonMoreFold,
   CommonProgressRing,
+  CommonRadioCard,
   CommonRadioCardGroup,
-  CommonRadioGroupItem,
   CommonSpinner,
   CommonStatusLine,
   CommonTabs,
@@ -299,56 +299,35 @@ const links = computed(() => {
         </CommonCard>
 
         <div class="grid gap-2">
-          <span
-            id="review-verdict-label"
-            class="text-text-3 text-xs font-medium tracking-[0.04em] uppercase"
-            >{{ t('review.finish.verdictLabel') }}</span
-          >
+          <!-- A section label as the reference form's (#1003): sentence case, the text's own colour. -->
+          <span id="review-verdict-label" class="text-text text-sm font-medium">{{
+            t('review.finish.verdictLabel')
+          }}</span>
+          <!-- The kit's outline cards (the UI polish pass, board AirFinish): white, the radio on the left, the chosen one
+               ringed in the theme's accent, a blocked one faded with its reason under the hint. -->
           <CommonRadioCardGroup
             :model-value="verdict"
             aria-labelledby="review-verdict-label"
             class="grid gap-3 sm:grid-cols-3"
             @update:model-value="choose"
           >
-            <label
+            <CommonRadioCard
               v-for="value in VERDICTS"
+              :id="`review-verdict-${value}`"
               :key="value"
-              :for="`review-verdict-${value}`"
-              class="bg-background flex cursor-pointer items-start gap-3 rounded-[12px] p-3.5 shadow-[0_0_0_1px_var(--border)] has-disabled:cursor-default has-disabled:opacity-60 dark:bg-card"
-              :class="
-                value === 'requestChanges'
-                  ? 'has-[[role=radio][aria-checked=true]]:bg-danger-soft has-[[role=radio][aria-checked=true]]:shadow-[0_0_0_1.5px_var(--danger)]'
-                  : 'has-[[role=radio][aria-checked=true]]:shadow-[0_0_0_1.5px_var(--text)]'
-              "
+              :value="value"
+              variant="outline"
+              :disabled="blocks[value] !== null"
+              :data-testid="`review.finish.verdict.${value}`"
             >
-              <span class="grid min-w-0 flex-1 gap-0.5">
-                <span class="text-text text-sm font-medium">{{ t(`review.verdict.${value}`) }}</span>
-                <span
-                  :id="`review-verdict-${value}-hint`"
-                  class="text-text-3 text-xs"
-                  :data-testid="`review.finish.verdict.${value}.hint`"
-                  >{{ ht(`review.finish.verdictHint.${value}`) }}</span
-                >
-                <span
-                  v-if="blocks[value]"
-                  class="text-text-3 text-xs"
-                  :data-testid="`review.finish.verdict.${value}.why`"
-                  >{{ ht(`review.finish.block.${blocks[value]}`) }}</span
-                >
-              </span>
-              <CommonRadioGroupItem
-                :id="`review-verdict-${value}`"
-                :value="value"
-                :disabled="blocks[value] !== null"
-                :aria-describedby="`review-verdict-${value}-hint`"
-                :class="
-                  value === 'requestChanges'
-                    ? 'data-[state=checked]:border-danger data-[state=checked]:text-danger'
-                    : ''
-                "
-                :data-testid="`review.finish.verdict.${value}`"
-              />
-            </label>
+              <template #title>{{ t(`review.verdict.${value}`) }}</template>
+              <span class="block" :data-testid="`review.finish.verdict.${value}.hint`">{{
+                ht(`review.finish.verdictHint.${value}`)
+              }}</span>
+              <span v-if="blocks[value]" class="block" :data-testid="`review.finish.verdict.${value}.why`">{{
+                ht(`review.finish.block.${blocks[value]}`)
+              }}</span>
+            </CommonRadioCard>
           </CommonRadioCardGroup>
         </div>
 
@@ -359,7 +338,7 @@ const links = computed(() => {
                 initials(store.account?.login ?? '')
               }}</CommonAvatarFallback>
             </CommonAvatar>
-            <CommonLabel for="review-finish-summary" class="font-semibold">{{
+            <CommonLabel for="review-finish-summary">{{
               t('review.finish.summaryLabel', { author: session.author })
             }}</CommonLabel>
           </div>

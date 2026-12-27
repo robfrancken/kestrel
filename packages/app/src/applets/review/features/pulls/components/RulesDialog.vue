@@ -49,7 +49,11 @@ function copy(): void {
         :aria-label="t('review.rules.textLabel')"
         data-testid="review.rules.text"
         >{{ preflight.recommendedRuleset }}</pre>
+      <!-- Close first, as every dialog's dismissal; Copy, what the dialog is for, last (the dialogs sweep). -->
       <CommonDialogFooter class="gap-2">
+        <CommonButton variant="secondary" data-testid="review.rules.close" @click="open = false">{{
+          t('review.rules.close')
+        }}</CommonButton>
         <CommonButton
           v-if="preflight.branch.rulesUrl"
           variant="outline"
@@ -59,13 +63,10 @@ function copy(): void {
           <ExternalLink class="size-3.5" aria-hidden="true" />
           {{ t('review.rules.open') }}
         </CommonButton>
-        <CommonButton variant="outline" data-testid="review.rules.copy" @click="copy">
+        <CommonButton data-testid="review.rules.copy" @click="copy">
           <ClipboardCopy class="size-3.5" aria-hidden="true" />
           {{ t('review.rules.copy') }}
         </CommonButton>
-        <CommonButton data-testid="review.rules.close" @click="open = false">{{
-          t('review.rules.close')
-        }}</CommonButton>
       </CommonDialogFooter>
     </CommonDialogContent>
   </CommonDialog>
