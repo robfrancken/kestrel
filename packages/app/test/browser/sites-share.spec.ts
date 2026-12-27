@@ -134,6 +134,9 @@ test('a tunnel token is saved, never shown again, and cleared', async ({ page })
   await openSites(page);
   await openDialog(page);
   await page.getByTestId('sites.share.kind.ngrok').click();
+  // A missing token is said once, under its field.
+  await expect(page.getByTestId('sites.share.token.ngrok.state')).toContainText('No token saved');
+  await expect(page.getByTestId('sites.share.blocked')).toHaveCount(0);
   const field = page.getByTestId('sites.share.token.ngrok');
   await field.fill('2abcDEFtoken-DISTINCT');
   await page.getByTestId('sites.share.token.ngrok.save').click();

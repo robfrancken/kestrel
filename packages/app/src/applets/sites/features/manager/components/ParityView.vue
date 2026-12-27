@@ -83,11 +83,13 @@ const sideText = (value: string | null): string =>
         <CommonDialogDescription>{{ t('sites.parity.description') }}</CommonDialogDescription>
       </CommonDialogHeader>
 
-      <div class="flex flex-wrap items-end gap-3">
-        <div class="grid gap-1.5">
-          <CommonLabel for="sites-parity-environment">{{ t('sites.parity.environment') }}</CommonLabel>
+      <!-- The label over the row, so Compare stands as tall as the field beside it. -->
+      <div class="grid gap-1.5">
+        <CommonLabel for="sites-parity-environment">{{ t('sites.parity.environment') }}</CommonLabel>
+        <div class="flex flex-wrap gap-3">
           <CommonNativeSelect
             id="sites-parity-environment"
+            size="form"
             :model-value="store.query.environmentKey"
             class="w-48"
             data-testid="sites.parity.environment"
@@ -97,15 +99,16 @@ const sideText = (value: string | null): string =>
               env.name
             }}</CommonNativeSelectOption>
           </CommonNativeSelect>
+          <CommonButton
+            class="h-auto"
+            :disabled-reason="store.comparing ? t('sites.parity.why.comparing') : undefined"
+            data-testid="sites.parity.refresh"
+            @click="store.compare()"
+          >
+            <CommonSpinner v-if="store.comparing" class="size-3.5" aria-hidden="true" />
+            {{ t(result ? 'sites.parity.compareAgain' : 'sites.parity.compare') }}
+          </CommonButton>
         </div>
-        <CommonButton
-          :disabled-reason="store.comparing ? t('sites.parity.why.comparing') : undefined"
-          data-testid="sites.parity.refresh"
-          @click="store.compare()"
-        >
-          <CommonSpinner v-if="store.comparing" class="size-3.5" aria-hidden="true" />
-          {{ t(result ? 'sites.parity.compareAgain' : 'sites.parity.compare') }}
-        </CommonButton>
       </div>
       <p v-if="!result" class="text-text-2 text-xs">{{ t('sites.parity.connects') }}</p>
 

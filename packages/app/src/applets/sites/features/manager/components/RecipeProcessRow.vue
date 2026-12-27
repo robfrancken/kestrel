@@ -42,9 +42,10 @@ const { t } = useI18n();
       <CommonInput
         :id="`sites-recipe-run-${processKey}`"
         v-model="run"
+        size="form"
         autocomplete="off"
         spellcheck="false"
-        class="min-w-48 flex-1 font-mono text-xs"
+        class="min-w-48 flex-1 font-mono"
         :aria-invalid="error ? true : undefined"
         :aria-describedby="error ? `sites-recipe-run-${processKey}-error` : undefined"
         :data-testid="`sites.recipe.process.${processKey}.run`"

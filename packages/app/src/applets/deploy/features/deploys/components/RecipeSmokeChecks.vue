@@ -5,8 +5,7 @@ import {
   CommonLabel,
   CommonNativeSelect,
   CommonNativeSelectOption,
-  CommonToggleGroup,
-  CommonToggleGroupItem,
+  CommonSegmented,
 } from '@suite/ui-kit';
 import { computed, nextTick } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -48,6 +47,10 @@ function remove(index: number): void {
 }
 
 /** A changed kind keeps the expectation when it fits, else takes the kind's first. */
+/** SQL or code, as segmented choices like the recipe's other switches. */
+const kindOptions = computed(() =>
+  (['sql', 'code'] as const).map((value) => ({ value, label: t(`deploy.smoke.kind.${value}`) })),
+);
 function onKind(check: SmokeCheckForm, value: unknown): void {
   if (value !== 'sql' && value !== 'code') return;
   check.kind = value;
@@ -104,26 +107,14 @@ const expectLabel = (expect: SmokeExpectForm): string =>
         <CommonLabel :id="`deploy-recipe-smoke-${index}-kind`" class="text-text-2 text-xs font-medium">{{
           t('deploy.recipe.smokeKind')
         }}</CommonLabel>
-        <CommonToggleGroup
-          type="single"
-          variant="outline"
-          size="sm"
-          :spacing="0"
+        <CommonSegmented
           :model-value="check.kind"
+          :options="kindOptions"
           :aria-labelledby="`deploy-recipe-smoke-${index}-kind`"
           class="justify-self-start"
           :data-testid="`deploy.recipe.smoke.${index}.kind`"
           @update:model-value="onKind(check, $event)"
-        >
-          <CommonToggleGroupItem
-            v-for="kind in ['sql', 'code'] as const"
-            :key="kind"
-            :value="kind"
-            class="px-3 text-xs"
-            :data-testid="`deploy.recipe.smoke.${index}.kind.${kind}`"
-            >{{ t(`deploy.smoke.kind.${kind}`) }}</CommonToggleGroupItem
-          >
-        </CommonToggleGroup>
+        />
       </div>
       <RecipeField
         v-model="check.text"
@@ -142,7 +133,7 @@ const expectLabel = (expect: SmokeExpectForm): string =>
             :id="`deploy-recipe-smoke-${index}-expect`"
             :key="check.kind"
             v-model="check.expect"
-            class="h-8 text-xs"
+            size="form"
             :data-testid="`deploy.recipe.smoke.${index}.expect`"
           >
             <CommonNativeSelectOption v-for="expect in EXPECTS[check.kind]" :key="expect" :value="expect">{{
@@ -158,7 +149,7 @@ const expectLabel = (expect: SmokeExpectForm): string =>
             <CommonNativeSelect
               :id="`deploy-recipe-smoke-${index}-op`"
               v-model="check.op"
-              class="h-8 text-xs"
+              size="form"
               :data-testid="`deploy.recipe.smoke.${index}.op`"
             >
               <CommonNativeSelectOption v-for="op in SMOKE_SCALAR_OPS" :key="op" :value="op">{{

@@ -140,11 +140,11 @@ const preview = computed(() => {
         }}</CommonAlertDialogDescription>
       </CommonAlertDialogHeader>
       <div v-if="preview !== null" class="grid gap-1">
-        <p class="text-text text-sm font-medium" data-testid="handoffs.sheet.previewCaption">
+        <p class="text-text-3 text-xs font-medium" data-testid="handoffs.sheet.previewCaption">
           {{ t('handoffs.sheet.carries') }}
         </p>
         <pre
-          class="bg-surface-2 text-text max-h-64 overflow-auto rounded-[10px] p-3 font-mono text-xs whitespace-pre-wrap"
+          class="bg-surface-2 text-text max-h-64 overflow-auto rounded-[10px] p-3 font-mono text-xs whitespace-pre-wrap wrap-anywhere"
           data-testid="handoffs.sheet.preview"
           >{{ preview }}</pre>
       </div>

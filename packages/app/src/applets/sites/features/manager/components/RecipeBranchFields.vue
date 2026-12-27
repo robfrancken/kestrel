@@ -42,7 +42,7 @@ function removeEnv(index: number): void {
 
 <template>
   <section class="grid gap-3" :aria-label="t('sites.recipe.branch.title')">
-    <h3 class="text-text text-sm font-medium">
+    <h3 class="text-text-3 text-xs font-medium">
       {{ t('sites.recipe.branch.title') }}
     </h3>
     <div class="grid content-start gap-1 sm:max-w-xs">
@@ -52,7 +52,8 @@ function removeEnv(index: number): void {
       <CommonNativeSelect
         id="sites-recipe-branch-database"
         v-model="database"
-        class="w-full text-xs"
+        size="form"
+        class="w-full"
         data-testid="sites.recipe.branch.database"
         @change="emit('edited')"
       >
@@ -96,9 +97,10 @@ function removeEnv(index: number): void {
           <CommonInput
             :id="`sites-recipe-env-${row.key}`"
             v-model="row.value"
+            size="form"
             autocomplete="off"
             spellcheck="false"
-            class="flex-1 font-mono text-xs"
+            class="flex-1 font-mono"
             :aria-invalid="error(`branch.env.${row.key}`) ? true : undefined"
             :data-testid="`sites.recipe.branch.env.${row.key}`"
           />
@@ -127,11 +129,12 @@ function removeEnv(index: number): void {
         <CommonInput
           id="sites-recipe-env-new"
           v-model="newEnvKey"
+          size="form"
           autocomplete="off"
           spellcheck="false"
           maxlength="128"
           :placeholder="t('sites.recipe.branch.envKey')"
-          class="w-48 font-mono text-xs"
+          class="w-48 font-mono"
           data-testid="sites.recipe.branch.env.new"
           @keydown.enter.prevent="addEnv"
         />

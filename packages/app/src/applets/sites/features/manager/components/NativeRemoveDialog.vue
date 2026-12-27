@@ -75,6 +75,7 @@ function submit(): void {
           <CommonInput
             id="sites-native-remove-typed"
             v-model="typed"
+            size="form"
             autocomplete="off"
             spellcheck="false"
             maxlength="64"

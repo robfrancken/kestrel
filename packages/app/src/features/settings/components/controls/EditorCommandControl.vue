@@ -54,6 +54,7 @@ function pick(value: string | undefined): void {
       <CommonRadioCard
         v-for="preset in EDITOR_PRESETS"
         :key="preset.id"
+        variant="outline"
         :value="preset.id"
         :data-testid="`${testid}.editor.${preset.id}`"
       >
@@ -62,7 +63,7 @@ function pick(value: string | undefined): void {
           <span translate="no">{{ preset.name }}</span>
         </template>
       </CommonRadioCard>
-      <CommonRadioCard :value="OTHER" :data-testid="`${testid}.editor.other`">
+      <CommonRadioCard variant="outline" :value="OTHER" :data-testid="`${testid}.editor.other`">
         <template #title>
           <CommonIconTile :size="30"><Ellipsis aria-hidden="true" /></CommonIconTile>
           <span>{{ t('settings.editorCommand.other') }}</span>

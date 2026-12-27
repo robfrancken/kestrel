@@ -405,7 +405,8 @@
       "existing": "{name} serves this folder already. A folder has one site.",
       "openExisting": "Open {name}",
       "foundTitle": "What {applet.sites} found",
-      "phpFound": "PHP",
+      "phpFound": "PHP {constraint}",
+      "phpFrom": "from composer.json",
       "viteFound": "Vite"
     },
     "error": {

@@ -133,6 +133,9 @@ function showSite(): void {
       </section>
 
       <CommonDialogFooter>
+        <CommonButton variant="secondary" data-testid="sites.image.close" @click="image.close">
+          {{ t('sites.image.close') }}
+        </CommonButton>
         <CommonButton
           v-if="!image.run"
           :disabled-reason="runWhy"
@@ -155,9 +158,6 @@ function showSite(): void {
           @click="showSite"
           >{{ t('sites.image.showSite') }}</CommonButton
         >
-        <CommonButton variant="outline" data-testid="sites.image.close" @click="image.close">
-          {{ t('sites.image.close') }}
-        </CommonButton>
       </CommonDialogFooter>
     </CommonDialogContent>
   </CommonDialog>

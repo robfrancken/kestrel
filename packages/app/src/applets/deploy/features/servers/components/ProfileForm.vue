@@ -100,6 +100,7 @@ const SWITCHES = ['redis', 'unattendedUpgrades', 'fail2ban'] as const;
       <CommonNativeSelect
         id="deploy-provision-cliDefault"
         v-model="draft.cliDefault"
+        size="form"
         class="w-full"
         :disabled="draft.php.length === 0"
         :aria-invalid="invalid('cliDefault')"
@@ -122,6 +123,7 @@ const SWITCHES = ['redis', 'unattendedUpgrades', 'fail2ban'] as const;
       <CommonNativeSelect
         id="deploy-provision-database"
         v-model="draft.database"
+        size="form"
         class="w-full"
         data-testid="deploy.provision.profile.database"
       >
@@ -135,6 +137,7 @@ const SWITCHES = ['redis', 'unattendedUpgrades', 'fail2ban'] as const;
       <CommonNativeSelect
         id="deploy-provision-node"
         v-model="draft.node"
+        size="form"
         class="w-full"
         data-testid="deploy.provision.profile.node"
       >
@@ -150,6 +153,7 @@ const SWITCHES = ['redis', 'unattendedUpgrades', 'fail2ban'] as const;
       <CommonInput
         id="deploy-provision-deployUser"
         v-model="draft.deployUser"
+        size="form"
         class="w-full font-mono"
         autocomplete="off"
         spellcheck="false"
@@ -167,6 +171,7 @@ const SWITCHES = ['redis', 'unattendedUpgrades', 'fail2ban'] as const;
         <CommonNativeSelect
           id="deploy-provision-rootLogin"
           v-model="draft.rootLogin"
+          size="form"
           class="w-full"
           :aria-describedby="rootIsLogin ? 'deploy-provision-rootLogin-hint' : undefined"
           data-testid="deploy.provision.profile.rootLogin"
@@ -190,6 +195,7 @@ const SWITCHES = ['redis', 'unattendedUpgrades', 'fail2ban'] as const;
         <CommonInput
           id="deploy-provision-swapMiB"
           v-model="draft.swapMiB"
+          size="form"
           class="w-full"
           inputmode="numeric"
           autocomplete="off"
@@ -206,6 +212,7 @@ const SWITCHES = ['redis', 'unattendedUpgrades', 'fail2ban'] as const;
         <CommonInput
           id="deploy-provision-timezone"
           v-model="draft.timezone"
+          size="form"
           class="w-full font-mono"
           autocomplete="off"
           spellcheck="false"
@@ -240,6 +247,7 @@ const SWITCHES = ['redis', 'unattendedUpgrades', 'fail2ban'] as const;
       <CommonNativeSelect
         id="deploy-provision-context"
         v-model="chosen"
+        size="form"
         class="w-full"
         aria-describedby="deploy-provision-context-hint"
         data-testid="deploy.provision.context"

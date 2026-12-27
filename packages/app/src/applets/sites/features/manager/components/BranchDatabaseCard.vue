@@ -10,7 +10,7 @@ const { t } = useI18n();
 </script>
 
 <template>
-  <CommonRadioCard :value="mode" :data-testid="`sites.branch.database.${mode}`">
+  <CommonRadioCard variant="outline" :value="mode" :data-testid="`sites.branch.database.${mode}`">
     <template #title>
       {{ t(`sites.branch.mode.${mode}`) }}
       <CommonBadge v-if="mode === 'copy'" tone="success" :dot="false">{{
