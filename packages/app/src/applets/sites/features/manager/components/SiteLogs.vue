@@ -1,14 +1,7 @@
 <script setup lang="ts">
 import { APP_LOG, TASK_PROCESS_PREFIX, type Site, type SiteLogLine } from '@suite/contracts';
 import { Copy, FolderOpen, Pause, Search, Trash2, TriangleAlert, WrapText } from '@lucide/vue';
-import {
-  CommonButton,
-  CommonCard,
-  CommonInput,
-  CommonToggle,
-  CommonToggleGroup,
-  CommonToggleGroupItem,
-} from '@suite/ui-kit';
+import { CommonButton, CommonCard, CommonInput, CommonSegmented, CommonToggle } from '@suite/ui-kit';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 import { computed, nextTick, onBeforeUnmount, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -155,25 +148,15 @@ function pick(value: unknown): void {
   <!-- The log keeps room for a few lines: a window too short for them scrolls the tab instead. -->
   <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-8 py-3" data-testid="sites.logs">
     <div class="flex shrink-0 flex-wrap items-center gap-2">
-      <CommonToggleGroup
-        type="single"
-        variant="outline"
-        size="sm"
-        :spacing="0"
+      <!-- The site tabs' segmented look (board OutLogs), one row that scrolls sideways when a site has many processes. -->
+      <CommonSegmented
         :model-value="process ?? ''"
+        :options="keys.map((key) => ({ value: key, label: label(key) }))"
+        class="max-w-full overflow-x-auto"
         :aria-label="t('sites.logs.process')"
         data-testid="sites.logs.process"
         @update:model-value="pick"
-      >
-        <CommonToggleGroupItem
-          v-for="key in keys"
-          :key="key"
-          :value="key"
-          class="px-3 text-xs"
-          :data-testid="`sites.logs.process.${key}`"
-          >{{ label(key) }}</CommonToggleGroupItem
-        >
-      </CommonToggleGroup>
+      />
       <span class="ml-auto flex items-center gap-1.5">
         <span class="relative">
           <Search

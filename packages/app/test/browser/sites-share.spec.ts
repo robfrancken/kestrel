@@ -65,7 +65,7 @@ test('defaults to 60 minutes with the key on, warns when it is off, and about Vi
 }) => {
   await openSites(page);
   await openDialog(page);
-  await expect(page.getByTestId('sites.share.minutes.60')).toHaveAttribute('data-state', 'on');
+  await expect(page.getByTestId('sites.share.minutes.60')).toHaveAttribute('data-state', 'checked');
   await expect(page.getByTestId('sites.share.requireKey')).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByTestId('sites.share.recordVisitors')).toHaveAttribute('aria-checked', 'false');
   await expect(page.getByTestId('sites.share.viteWarning')).toBeVisible();

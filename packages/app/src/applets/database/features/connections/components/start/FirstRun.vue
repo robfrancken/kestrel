@@ -31,7 +31,11 @@ function bringThemIn(): void {
 <template>
   <div class="page-panel flex flex-col gap-5 self-start pt-16 pb-8" data-testid="connections.firstRun">
     <ProposalNotices />
-    <CommonEmptyState :title="t('connections.firstRun.title')" :eyebrow="appletName('database')">
+    <CommonEmptyState
+      :title="t('connections.firstRun.title')"
+      :eyebrow="appletName('database')"
+      align="start"
+    >
       <template #icon><Database aria-hidden="true" /></template>
       <template #actions>
         <CommonButton data-testid="connections.firstRun.add" @click="ui.openForm({ connectionId: null })">

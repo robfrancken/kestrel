@@ -130,7 +130,7 @@ describe('an image site after its run', () => {
     app = await mountSites();
     const siteId = await run('ghcr.io/acme/shop');
     useManagerUiStore().showLog(siteId, 'image-run');
-    await until(() => byTestId('sites.logs.process.image-run')?.getAttribute('data-state') === 'on');
+    await until(() => byTestId('sites.logs.process.image-run')?.getAttribute('data-state') === 'checked');
     expect(textOf('sites.logs.process.image-run')).toBe('Image run');
   });
 });

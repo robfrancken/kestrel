@@ -75,7 +75,7 @@ test("the ladder marks the first failing rung with its one action; composer inst
   await page.getByTestId('sites.health.vendor.action').click();
 
   await expect(page.getByTestId('sites.tabs.logs')).toHaveAttribute('data-state', 'active');
-  await expect(page.getByTestId('sites.logs.process.task-vendor')).toHaveAttribute('data-state', 'on');
+  await expect(page.getByTestId('sites.logs.process.task-vendor')).toHaveAttribute('data-state', 'checked');
   await expect(page.getByTestId('sites.logs.view')).toContainText('Generating optimized autoload files');
   // Once the task is done, vendor/ is there and the next rung (APP_KEY) is first, with its command to copy.
   await siteTab(page, 'overview');
