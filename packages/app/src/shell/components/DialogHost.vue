@@ -189,7 +189,7 @@ function dismissed(): void {
         <CommonAlertDialogAction
           :class="
             (current.kind === 'confirm' && current.destructive) || execution?.danger
-              ? commonButtonVariants({ variant: 'destructive' })
+              ? commonButtonVariants({ variant: 'destructive', size: 'sm' })
               : ''
           "
           :disabled="!typedNameOk"

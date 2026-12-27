@@ -7,7 +7,8 @@ import type { FeatureContext } from '#app/shell/types';
 const SWITCH = 'projects.switch';
 
 /**
- * Makes `projectId` the window's Project (null: No project) before `what` (its name, for the toast) is shown. Without
+ * Makes `projectId` the window's Project (null: No project) before `what` is shown: its name, or a hand-off's title,
+ * after a colon in the toast ("Switched to shop: Show the sign-off for a commit"), so either reads right. Without
  * the projects feature there are no Projects to switch, so nothing happens. A Project that isn't there (removed, or an
  * id nobody has) is no reason to leave this one: the window stays, says nothing, and what opens says what it can't find.
  */

@@ -145,6 +145,7 @@ function focusFirst(event: Event): void {
             <CommonTextarea
               v-if="draftOf(field.key).type === 'json'"
               :id="elementId('value', field.key)"
+              size="form"
               :model-value="draftOf(field.key).text"
               :disabled="draftOf(field.key).isNull"
               :rows="3"

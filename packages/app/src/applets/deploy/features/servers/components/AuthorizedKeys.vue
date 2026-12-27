@@ -58,6 +58,7 @@ const invalid = computed(() => provision.invalid === 'authorizedKeys');
       <CommonTextarea
         id="deploy-provision-key-paste"
         v-model="provision.paste"
+        size="form"
         class="min-h-14 flex-1 font-mono text-xs"
         rows="2"
         autocomplete="off"

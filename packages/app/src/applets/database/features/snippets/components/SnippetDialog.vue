@@ -243,6 +243,7 @@ const describedBy = (field: Field, hint?: string): string | undefined =>
           <CommonTextarea
             id="snippets-dialog-body"
             v-model="draft.body"
+            size="form"
             class="min-h-32 font-mono text-xs"
             rows="6"
             spellcheck="false"
