@@ -107,7 +107,7 @@
     "form": {
       "newTitle": "Add a database",
       "editTitle": "Edit connection",
-      "description": "Fill in what you have, or paste a connection URL into Host.",
+      "description": "Or paste a connection URL into Host.",
       "descriptionFile": "Choose the file the database is in.",
       "engine": "Database engine",
       "engineUnavailableLabel": "{name}: {reason}.",
@@ -153,17 +153,19 @@
       "backTo": "← {name}",
       "more": "More actions",
       "moreEngines": "+{count} more",
-      "moreFold": "More: port, TLS, safe mode, group, colour and startup",
-      "moreFoldFile": "More: options, safe mode, group, colour and startup",
-      "passwordNote": "The password is kept in your system's secret storage.",
-      "protection": {
-        "thisConnection": "This connection",
-        "off": "{subject} runs everything without asking.",
-        "confirmDestructive": "{subject} asks before deleting or dropping anything.",
-        "confirmWrites": "{subject} asks before changing data.",
-        "confirmAll": "{subject} asks before running anything.",
-        "readOnly": "{subject} is read-only until you allow writes."
+      "moreLabel": "More",
+      "moreChips": {
+        "tls": "TLS",
+        "options": "Options",
+        "signIn": "Sign in",
+        "tunnel": "Cloud tunnel",
+        "safeMode": "Safe mode",
+        "group": "Group",
+        "colour": "Colour",
+        "startupSql": "SQL on connect",
+        "preConnect": "Command first"
       },
+      "passwordNote": "The password is kept in your system's secret storage.",
       "protectionShort": {
         "off": "Runs freely",
         "confirmDestructive": "Asks before deletes",

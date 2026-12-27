@@ -89,18 +89,18 @@ describe('pasting a URL', () => {
     expect(byTestId('connections.form.warnings')?.textContent).toContain('Ignored the "foo" parameter.');
   });
 
-  // Hunt 5, design call 10: a URL's port and TLS mode land under "More", which opens to show what was filled.
-  it('opens More for a URL with another port, and leaves it shut for one with the default', async () => {
+  // Hunt 5, design call 10: a URL's TLS mode lands under "More", which opens to show what was filled. Board NebAdd puts
+  // the port beside the host, so a URL's port shows there and leaves More shut.
+  it('fills the port beside the host, and leaves More shut for it', async () => {
     app = await mountConnections();
     await openNew();
-    await click('connections.form.importUrl');
-    await type(input('connections.form.importUrl.input'), 'postgresql://ada@db.example.com/shop');
-    await click('connections.form.importUrl.apply');
-    expect(byTestId('connections.form.field.port')).toBeNull();
+    const expanded = (): string | null | undefined =>
+      byTestId('connections.form.more.toggle')?.getAttribute('aria-expanded');
     await click('connections.form.importUrl');
     await type(input('connections.form.importUrl.input'), 'postgresql://ada@db.example.com:5433/shop');
     await click('connections.form.importUrl.apply');
     expect(input('connections.form.field.port').value).toBe('5433');
+    expect(expanded()).toBe('false');
   });
 
   it("opens a quick-connect URL's form with More open for its TLS mode", async () => {

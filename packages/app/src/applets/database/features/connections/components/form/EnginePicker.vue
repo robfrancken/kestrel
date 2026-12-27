@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import { CommonButton } from '@suite/ui-kit';
+import { CommonButton, CommonIconTile } from '@suite/ui-kit';
+import { Database, FileBox } from '@lucide/vue';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useConnectionDraftStore } from '#app/applets/database/features/connections/stores/draft';
 import { useShell } from '#app/shell/use-shell';
+import { PICK_CARD } from './cards';
 
-// The kind of database, from drivers.list (WP 1.11 scope item 2): a row of engine cards (UI-27, board NebAdd: the
-// name, the chosen one ringed), the four common engines first and "+N more" for the rest, which shows every engine once picked or once the chosen one is
-// another. A radio group: arrows move between the engines shown. An external driver that can't be connected (WP 5.1)
+// The kind of database, from drivers.list (WP 1.11 scope item 2): one row of equal engine cards (UI-27, board NebAdd:
+// a neutral tile with the engine's icon over its name, the chosen one with the accent ring; no colour per engine), the
+// four common engines first and "+N more", a quiet card of the same shape, for the rest, which shows every engine once
+// picked or once the chosen one is another. A database in a file gets the file's icon. A radio group: arrows move between the engines shown. An external driver that can't be connected (WP 5.1)
 // stays listed but disabled, with its reason and the core's message as plain text. "Get more drivers…" goes to
 // Settings → Drivers (WP 5.2).
 const store = useConnectionDraftStore();
@@ -19,7 +22,10 @@ const { t } = useI18n();
 const COMMON: readonly string[] = ['postgres', 'mysql', 'mariadb', 'sqlite'];
 const more = shallowRef(false);
 const showAll = computed(() => more.value || (store.draft !== null && !COMMON.includes(store.draft.engine)));
-const common = computed(() => store.drivers.filter((driver) => COMMON.includes(driver.engine)));
+// The common four in the board's order (PostgreSQL first), whatever order drivers.list gives.
+const common = computed(() =>
+  COMMON.flatMap((engine) => store.drivers.filter((driver) => driver.engine === engine)),
+);
 // "+N more" appends the rest after the common four, which stay where they were.
 const shown = computed(() =>
   showAll.value
@@ -69,7 +75,7 @@ function onKey(event: KeyboardEvent, index: number): void {
     <div
       role="radiogroup"
       :aria-label="t('connections.form.engine')"
-      class="grid grid-cols-[repeat(auto-fit,minmax(120px,1fr))] gap-2"
+      class="grid grid-cols-[repeat(auto-fit,minmax(112px,1fr))] gap-2.5"
     >
       <CommonButton
         v-for="(driver, index) in shown"
@@ -78,21 +84,28 @@ function onKey(event: KeyboardEvent, index: number): void {
         role="radio"
         :aria-checked="store.draft?.engine === driver.engine"
         :tabindex="store.draft?.engine === driver.engine ? 0 : -1"
-        variant="outline"
-        class="bg-background h-auto flex-col gap-2 rounded-[12px] py-4 font-medium aria-checked:ring-2 aria-checked:ring-accent-ring"
+        variant="ghost"
+        :class="PICK_CARD"
+        class="h-auto flex-col gap-2 px-2 py-3.5 text-[13px] font-medium hover:bg-background dark:hover:bg-card"
         :disabled="driver.unavailable !== undefined"
         :aria-describedby="driver.unavailable ? `connections-engine-unavailable-${driver.engine}` : undefined"
         :data-testid="`connections.form.engine.${driver.engine}`"
         @click="choose(driver.engine)"
         @keydown="onKey($event, index)"
       >
-        <span class="max-w-full truncate" translate="no">{{ driver.displayName }}</span>
+        <CommonIconTile :size="36"
+          ><component :is="driver.defaultPort === null ? FileBox : Database" aria-hidden="true"
+        /></CommonIconTile>
+        <span class="max-w-full truncate" translate="no" :title="driver.displayName">{{
+          driver.displayName
+        }}</span>
       </CommonButton>
       <CommonButton
         v-if="!showAll"
         type="button"
         variant="ghost"
-        class="bg-neutral-soft text-text-2 h-auto rounded-[12px] py-4"
+        :class="PICK_CARD"
+        class="text-text-2 hover:text-text h-auto px-2 py-3.5 text-[13px] font-normal hover:bg-background dark:hover:bg-card"
         data-testid="connections.form.engine.more"
         @click="more = true"
         >{{ t('connections.form.moreEngines', { count: hidden }) }}</CommonButton

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { defineFeature } from '#app/shell/types';
 import { useConnectionsUiStore } from '../stores/ui';
-import { byTestId, click, mountConnections, settle, type, waitFor, type TestApp } from './helpers';
+import { byTestId, click, mountConnections, openMore, settle, type, waitFor, type TestApp } from './helpers';
 
 // 2.55.0, board NebAdd: "Connect through an SSH server" picks a saved Server to tunnel through, the connection's own
 // hops, or "Add a server…", which opens the projects feature's Server form through `projects.newServer`.
@@ -158,6 +158,8 @@ describe('Connect through an SSH server', () => {
     app = await mountConnections({ scenario: 'projects' });
     await newPostgres();
     await click('connections.form.ssh.enabled');
+    // The cloud tunnel folds under More (board NebAdd).
+    await openMore();
     expect(byTestId('connections.cloud.tunnel.conflict')).not.toBeNull();
   });
 });

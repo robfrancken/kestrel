@@ -75,20 +75,21 @@ function setPolicy(event: Event): void {
 </script>
 
 <template>
-  <div class="grid gap-1">
-    <div class="flex items-center gap-2">
+  <div class="grid content-start gap-1.5">
+    <!-- The badge sits in the label's line without making it taller, so the field lines up with its neighbours. -->
+    <div class="flex h-3.5 items-center gap-2">
       <CommonLabel :for="id">{{ label }}</CommonLabel>
       <CommonBadge v-if="saved" variant="secondary" :data-testid="`${testId}.saved`">{{
         t('connections.secret.savedBadge')
       }}</CommonBadge>
     </div>
-    <div class="flex gap-1.5">
+    <div class="flex items-center gap-1.5">
       <CommonInput
         :id="id"
         :key="bag.generation.value"
         type="password"
         autocomplete="new-password"
-        class="flex-1"
+        class="min-w-0 flex-1"
         :disabled="policy === 'ask' || provided"
         :placeholder="placeholder"
         :data-testid="testId"
@@ -108,6 +109,7 @@ function setPolicy(event: Event): void {
       </CommonButton>
       <CommonNativeSelect
         :model-value="policy"
+        class="w-28 shrink-0"
         :disabled="provided"
         :aria-label="t('connections.secret.policy')"
         :data-testid="`${testId}.policy`"

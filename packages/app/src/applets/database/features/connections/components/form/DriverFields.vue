@@ -21,9 +21,10 @@ import catalog from '#app/applets/database/features/connections/locales/en.json'
 import FileInput from '#app/shared/components/FileInput.vue';
 import SecretField from './SecretField.vue';
 
-// The engine's own fields, rendered from DriverInfo.fields (WP 1.11 scope item 2), in the parent's grid (UI-4a, board
-// NebAdd): `main` is what the board shows (host, database, user, password, a file), `more` what folds under the form's
-// "More" (the port and the driver's advanced fields). The password field is a secret (SecretField). WP 5.19: cloud
+// The engine's own fields, rendered from DriverInfo.fields (WP 1.11 scope item 2), in the parent's 12-column grid
+// (board NebAdd): `main` is what the board shows, in the board's rows after the form's Name (Host wide and Port narrow,
+// then Database, User and Password a third each; a file takes the rest of Name's row), `more` what folds under the
+// form's "More" (the driver's advanced fields). The password field is a secret (SecretField). WP 5.19: cloud
 // sign-in replaces the password with a token, so while one is chosen the field gives way to a note (a stored password
 // is kept, unused). B10: the fields a sign-in fills itself (Cloud SQL's host and port, Redshift's user) are hidden.
 const props = defineProps<{ errors: Record<string, string>; part: 'main' | 'more' }>();
@@ -41,20 +42,23 @@ const store = useConnectionDraftStore();
 const { t } = useI18n();
 const signIn = computed(() => store.draft?.auth?.kind ?? null);
 
-/** Main fields that fold under "More" all the same: the port is rarely changed from the engine's default. */
-const FOLDED = new Set(['port']);
 const bySignIn = computed(() => fieldsBySignIn(store.draft?.auth));
 const fields = computed(() => (store.driver?.fields ?? []).filter((f) => !bySignIn.value.has(f.key)));
 const shown = computed(() =>
-  fields.value.filter((f) =>
-    props.part === 'main'
-      ? f.group === 'main' && !FOLDED.has(f.key)
-      : f.group !== 'main' || FOLDED.has(f.key),
-  ),
+  fields.value.filter((f) => (props.part === 'main' ? f.group === 'main' : f.group !== 'main')),
 );
-/** Fields that take the grid's full width: a file path, a checkbox, a note. */
-const wide = (field: ConnectionFieldSpec): boolean =>
-  field.kind === 'file' || field.kind === 'boolean' || (field.kind === 'password' && signIn.value !== null);
+/** A port with help of its own (ClickHouse's) takes more of the host's room, so its help doesn't run down a sliver. */
+const portHelp = computed(() => shown.value.some((f) => f.key === 'port' && f.help));
+/** A field's share of the 12-column grid: the board's rows on wide screens, one field a row on narrow ones. */
+function span(field: ConnectionFieldSpec): string {
+  if (field.kind === 'boolean' || (field.kind === 'password' && signIn.value !== null))
+    return 'sm:col-span-12';
+  if (props.part === 'more') return 'sm:col-span-6';
+  if (field.kind === 'file') return 'sm:col-span-8';
+  if (field.key === 'host') return portHelp.value ? 'sm:col-span-5' : 'sm:col-span-6';
+  if (field.key === 'port') return portHelp.value ? 'sm:col-span-3' : 'sm:col-span-2';
+  return 'sm:col-span-4';
+}
 
 // A known key is translated while the driver keeps its standard English label; a driver that names the field itself
 // (libSQL's "Auth token" on `password`) shows its own label (DriverInfo.fields).
@@ -84,8 +88,8 @@ const inputId = (field: ConnectionFieldSpec): string => `connections-form-${fiel
     <div
       v-for="field in shown"
       :key="field.key"
-      class="grid content-start gap-1.5"
-      :class="wide(field) ? 'sm:col-span-2' : ''"
+      class="col-span-12 grid content-start gap-1.5"
+      :class="span(field)"
     >
       <template v-if="field.kind === 'password'">
         <p
