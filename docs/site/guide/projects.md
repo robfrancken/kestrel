@@ -49,7 +49,7 @@ A Project's page shows, from the top:
 
 - **Its name and folder**, and where its environments come from: **Shared in the project file**, or **Only on this computer**. See [The project file](#the-project-file).
 - **Edit environments**, the main button. The **···** menu beside it has **Timeline**, **Write project file** (when the Project has no project file yet) and **Delete Project…**.
-- **At most one notice:** the folder was moved or deleted (with **Locate…**), the project file can't be read (with the line and the problem), or the database the project's `.env` names: its driver, host, port, database and user (never the password), with **Copy the database details**. {brand} never creates a connection from it on its own; use the details in **New connection**.
+- **At most one notice:** the folder was moved or deleted (with **Locate…**), the project file can't be read (with the line and the problem), or the database the project's `.env` names: its driver, host, port, database and user (never the password), with **Add as a connection** and **Copy the database details**. **Add as a connection** opens the connection form filled from the `.env`, its password kept in {brand} (see [From a Project's `.env`](../database/connections.md#from-a-project-s-env)); nothing is saved until you press **Save**.
 - **One section per environment:** its name with its colour, then what its protection does, in words (for example **Changes and deploys ask you to confirm. Deletions need you to type the name.**), from [the safety ladder](./safety.md) and any [team floor](./safety.md#team-floors).
 - **More: what was found in the folder**, folded: what {brand} detected there.
 
