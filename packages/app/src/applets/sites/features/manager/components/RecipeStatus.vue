@@ -70,7 +70,7 @@ const sourceLabel = (source: RecipeSource): string =>
     class="grid gap-1"
     data-testid="sites.recipe.suggestion"
   >
-    <h3 class="text-text-3 text-caption font-medium tracking-wide uppercase">
+    <h3 class="text-text-3 text-xs font-medium">
       {{ t('sites.recipe.suggestionTitle') }}
     </h3>
     <ul class="grid gap-1 text-xs">

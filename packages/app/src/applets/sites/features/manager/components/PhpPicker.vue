@@ -35,6 +35,7 @@ const picked = computed(() =>
 <template>
   <CommonNativeSelect
     :id="id"
+    size="form"
     :model-value="modelValue"
     class="w-full"
     :disabled="disabled"

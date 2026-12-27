@@ -43,9 +43,10 @@ const control = computed(() => ({
     <CommonInput
       v-else
       v-model="value"
+      size="form"
       v-bind="control"
       :inputmode="kind === 'number' ? 'numeric' : undefined"
-      class="font-mono text-xs"
+      class="font-mono"
       :class="kind === 'number' ? 'w-24 tabular-nums' : ''"
     />
     <p v-if="hint" :id="`${id}-hint`" class="text-text-3 text-xs">{{ hint }}</p>

@@ -71,7 +71,7 @@ const logOf = computed(() => {
       </div>
       <section v-if="store.log" class="grid gap-1" :aria-label="t('sites.native.logsOf', { name: logOf })">
         <div class="flex items-center gap-2">
-          <h3 class="text-text-3 text-caption font-medium tracking-wide uppercase">
+          <h3 class="text-text-3 text-xs font-medium">
             {{ t('sites.native.logsOf', { name: logOf }) }}
           </h3>
           <span v-if="store.log.truncated" class="text-text-3 text-xs">{{

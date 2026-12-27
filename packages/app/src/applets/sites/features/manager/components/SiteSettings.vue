@@ -161,6 +161,7 @@ async function remove(): Promise<void> {
       <CommonInput
         id="sites-settings-name"
         v-model="name"
+        size="form"
         maxlength="200"
         :aria-invalid="!validName(name) || undefined"
         aria-describedby="sites-settings-name-hint"
@@ -176,6 +177,7 @@ async function remove(): Promise<void> {
       <CommonLabel for="sites-settings-environment">{{ t('sites.siteSettings.environment') }}</CommonLabel>
       <CommonNativeSelect
         id="sites-settings-environment"
+        size="form"
         :model-value="site.environmentKey ?? ''"
         class="w-full"
         data-testid="sites.settings.environment"
@@ -201,7 +203,7 @@ async function remove(): Promise<void> {
           type="button"
           size="sm"
           variant="outline"
-          class="shrink-0"
+          class="h-auto shrink-0 self-stretch"
           data-testid="sites.settings.choosePhp"
           @click="choosePhp"
           >{{ t('sites.siteSettings.choosePhp') }}</CommonButton
@@ -218,7 +220,7 @@ async function remove(): Promise<void> {
       </div>
     </div>
     <fieldset class="grid gap-2">
-      <legend class="text-text-3 text-caption mb-1 font-medium tracking-wide uppercase">
+      <legend class="mb-1 text-sm font-medium">
         {{ t('sites.siteSettings.processes') }}
       </legend>
       <div v-for="process in site.processes" :key="process.key" class="grid gap-1">
@@ -242,6 +244,7 @@ async function remove(): Promise<void> {
             <CommonInput
               :id="`sites-settings-port-${process.key}`"
               v-model="ports[process.key]"
+              size="form"
               inputmode="numeric"
               class="w-24 font-mono tabular-nums"
               :aria-invalid="validPort(ports[process.key] ?? '') === null || undefined"
@@ -259,9 +262,10 @@ async function remove(): Promise<void> {
             <CommonInput
               :id="`sites-settings-run-${process.key}`"
               v-model="runs[process.key]"
+              size="form"
               autocomplete="off"
               spellcheck="false"
-              class="font-mono text-xs"
+              class="font-mono"
               :aria-invalid="runErrors[process.key] ? true : undefined"
               :data-testid="`sites.settings.process.${process.key}.run`"
               @change="saveRun(process.key)"

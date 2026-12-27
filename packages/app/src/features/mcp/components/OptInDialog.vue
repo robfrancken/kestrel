@@ -68,6 +68,7 @@ function confirm(): void {
         <CommonInput
           id="mcp-opt-in-typed"
           v-model="typed"
+          size="form"
           autocomplete="off"
           spellcheck="false"
           :placeholder="name"

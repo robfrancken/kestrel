@@ -72,12 +72,16 @@ const source = computed(() => {
   return null;
 });
 
-// A preview is at most 15 minutes old: whole minutes are enough.
-const previewAge = computed(() => {
-  const preview = props.request.preview;
+// A preview is at most 15 minutes old: whole minutes are enough. When it previewed what the summary block already
+// shows, the line gives only its age, so the sentence isn't shown twice.
+const previewLine = computed(() => {
+  const { preview, summary } = props.request;
   if (!preview) return null;
   const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(preview.registeredAt)) / 60_000));
-  return t('projects.confirm.previewAge', { count: minutes }, minutes);
+  const age = t('projects.confirm.previewAge', { count: minutes }, minutes);
+  return preview.summary === summary
+    ? t('projects.confirm.previewSame', { age })
+    : t('projects.confirm.preview', { age, summary: preview.summary });
 });
 
 function run(): void {
@@ -107,8 +111,8 @@ function run(): void {
         class="bg-surface-1 border-line max-h-48 overflow-auto rounded-xl border p-2 text-xs whitespace-pre-wrap"
         data-testid="projects.confirm.summary"
         >{{ request.summary }}</pre>
-      <p v-if="request.preview" class="text-sm" data-testid="projects.confirm.preview">
-        {{ t('projects.confirm.preview', { age: previewAge, summary: request.preview.summary }) }}
+      <p v-if="previewLine" class="text-sm" data-testid="projects.confirm.preview">
+        {{ previewLine }}
       </p>
       <p v-if="source" class="text-text-2 text-xs" data-testid="projects.confirm.source">
         {{ source }}
@@ -124,6 +128,7 @@ function run(): void {
           <CommonInput
             id="projects-confirm-typed"
             v-model="typed"
+            size="form"
             autocomplete="off"
             spellcheck="false"
             class="pr-14 font-mono"

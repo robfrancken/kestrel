@@ -135,6 +135,7 @@
         "gate": "A required release gate isn’t met, so this asks for more"
       },
       "preview": "Previewed {age}: {summary}",
+      "previewSame": "Previewed {age}.",
       "previewAge": "just now | {count} minute ago | {count} minutes ago",
       "typedExplanation": "Type {expected} to confirm.",
       "typedLabel": "Name to type"
@@ -176,7 +177,7 @@
         "keyboardInteractive": "Keyboard-interactive"
       },
       "policy": {
-        "store": "Store secrets in your system's secret storage",
+        "store": "Save them",
         "ask": "Ask every time"
       },
       "form": {

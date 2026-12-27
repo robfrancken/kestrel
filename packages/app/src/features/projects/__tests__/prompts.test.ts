@@ -179,6 +179,15 @@ describe('confirm prompt: the safety ladder (F3)', () => {
     expect(preview).toContain('3 minutes ago');
   });
 
+  it('preview: gives only its age when it previewed what the summary shows', async () => {
+    const app = await mount();
+    const registeredAt = new Date().toISOString();
+    void ask(app, { ...ladderRequest, preview: { summary: ladderRequest.summary ?? '', registeredAt } });
+    await waitFor('projects.confirm');
+    expect(byTestId('projects.confirm.summary')?.textContent).toBe(ladderRequest.summary);
+    expect(byTestId('projects.confirm.preview')?.textContent?.trim()).toBe('Previewed just now.');
+  });
+
   it('shows the summary as plain text', async () => {
     const app = await mount();
     void ask(app, { ...ladderRequest, summary: '<script>window.hacked = true</script>\nsecond <b>line</b>' });

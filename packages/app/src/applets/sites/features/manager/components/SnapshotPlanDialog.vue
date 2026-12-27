@@ -93,7 +93,7 @@ const why = computed(() => {
           })
         }}
       </p>
-      <p class="text-text-3 text-xs font-medium tracking-wide uppercase">
+      <p class="text-text-3 text-xs font-medium">
         {{ t('sites.snapshots.dialog.whatRuns') }}
       </p>
       <ol
@@ -125,6 +125,7 @@ const why = computed(() => {
         <CommonInput
           id="sites-snapshots-typed"
           v-model="typed"
+          size="form"
           autocomplete="off"
           class="font-mono"
           :aria-invalid="typed !== '' && !typedOk ? true : undefined"

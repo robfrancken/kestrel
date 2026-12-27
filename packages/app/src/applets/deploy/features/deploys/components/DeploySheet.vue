@@ -75,7 +75,8 @@ async function start(): Promise<void> {
         <CommonInput
           id="deploy-sheet-ref"
           v-model="ref"
-          class="font-mono text-xs"
+          size="form"
+          class="font-mono"
           autocomplete="off"
           :placeholder="target?.settings?.branch ?? ''"
           :aria-invalid="valid ? undefined : true"
