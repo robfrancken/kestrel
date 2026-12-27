@@ -22,16 +22,16 @@ Choose **Export…** from:
 - a query result's bar: the current result;
 - **Query → Export results…** in a query tab: the selection, or the statement at the cursor, run straight into the file, so the result is never loaded into the tab.
 
-**Export data** names what it exports, such as "Table public.orders, Sorted by ordered_at DESC". Choose a **Format** and its options, where to **Save to** (type a path, or **Browse…**), then click **Export**.
+**Export data** names what it exports, such as "Table public.orders, Sorted by ordered_at DESC". Choose a **Format** (hover one for what it writes) and its options, where to **Save to** (type a path, or **Browse…**), then click **Export**.
 
 <DocsScreenshot name="export" alt="Export data for the table public.orders sorted by ordered_at DESC: Format CSV, Delimiter, Line endings, Quote, Escape, NULL as, Header row, Byte order mark (for Excel), Save to with Browse…, Cancel and Export" caption="Export data" light-only />
 
-| Format                       | Options                                                                                                                                               |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| CSV and TSV                  | **Delimiter**, **Quote** and **Escape** characters, **Header row**, **NULL as**, **Line endings** (LF or CRLF), and a **Byte order mark (for Excel)** |
-| JSON (array)                 | One array of objects; **Pretty-print** spreads it over several lines                                                                                  |
-| NDJSON (one object per line) | One JSON object per line, with no options                                                                                                             |
-| SQL INSERT statements        | **Rows per INSERT**, the **Table name** to use, and **Include CREATE TABLE**                                                                          |
+| Format      | Options                                                                                                                                               |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CSV and TSV | **Delimiter**, **Quote** and **Escape** characters, **Header row**, **NULL as**, **Line endings** (LF or CRLF), and a **Byte order mark (for Excel)** |
+| JSON        | One array of objects; **Pretty-print** spreads it over several lines                                                                                  |
+| NDJSON      | One JSON object per line, with no options                                                                                                             |
+| SQL         | SQL INSERT statements: **Rows per INSERT**, the **Table name** to use, and **Include CREATE TABLE**                                                   |
 
 Exports stream straight to the file, so even millions of rows don't fill up memory.
 

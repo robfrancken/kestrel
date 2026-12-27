@@ -127,7 +127,7 @@ function save(): void {
           <CommonButton
             type="button"
             size="sm"
-            variant="ghost"
+            variant="outline"
             :disabled-reason="copyBlocked"
             data-testid="users.password.copy"
             @click="copy"
