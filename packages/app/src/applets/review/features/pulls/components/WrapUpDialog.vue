@@ -81,6 +81,7 @@ const postWhy = computed(() => {
           <CommonTextarea
             id="review-explore-summary"
             v-model="summary"
+            size="form"
             rows="4"
             :maxlength="SUMMARY_MAX"
             class="text-sm"

@@ -34,13 +34,14 @@ test checks them (`expectWrapperDefaults`). Pass the prop, or a class, to overri
 
 The customized `CommonInput` and `CommonNativeSelect` take `size="form"`, the boards' field for a real form (36 px at the
 default text size, white, the card's ground in dark, a visible edge and a 9 px radius: `FORM_FIELD` in
-`src/lib/variants.ts`); their compact default above stays for toolbars, filters and grids. The customized `CommonButton` and `CommonBadge` (marked `// customized`) draw their variants on the ladder: outline,
+`src/lib/variants.ts`); their compact default above stays for toolbars, filters and grids. The customized
+`CommonTextarea` takes it too, as `FORM_TEXTAREA`: the same look, about four lines tall before it grows. The customized `CommonButton` and `CommonBadge` (marked `// customized`) draw their variants on the ladder: outline,
 secondary and ghost on `surface-3` and `line-strong`, and destructive as a soft danger fill (`src/lib/variants.ts`),
 never white on red. The customized `CommonCard` draws the v2 card of the UI design pass (§1b: the shape's card radius, a
 hairline ring and a soft shadow; `CARD_V2` in `src/lib/variants.ts`), and `CommonTabsList` takes `variant="segmented"`
 (a grey track with the current tab raised), which its `CommonTabsTrigger`s follow; without it, tabs keep the defaults
 above. The customized `CommonAlertDialogCancel` is the secondary soft-grey button at the small size, the look every
-dialog's Cancel has (UI-12 item 1), not shadcn's outline one. Colours shadcn-vue hard-codes inside `src/ui` (the dialog, alert-dialog, sheet and drawer scrims,
+dialog's Cancel has (UI-12 item 1), not shadcn's outline one. The customized `CommonAlertDialogAction` is the main button at that small size too, so the pair stand the same height. Colours shadcn-vue hard-codes inside `src/ui` (the dialog, alert-dialog, sheet and drawer scrims,
 the slider thumb) and @unovis's chart greys are mapped onto tokens in `styles.css`; `test/raw-colors.e2e.ts` checks
 that nothing else draws a colour outside the theme.
 

@@ -29,8 +29,10 @@ export const SEGMENTED_ITEM =
 // A field in a real form (the UI polish pass, 2026-12-24; boards NebAdd and SetServerForm): 36px at the default 14px
 // text, white (the card's ground in dark), a visible edge and the boards' 9px radius. CommonInput and
 // CommonNativeSelect draw it at `size="form"`; their compact default stays for toolbars, filters and grids.
-export const FORM_FIELD =
-  'h-[calc(var(--suite-ui-font-size)*36/14)] rounded-[9px] border-line-strong bg-background px-3 text-sm dark:bg-card';
+const FORM_LOOK = 'rounded-[9px] border-line-strong bg-background px-3 text-sm dark:bg-card';
+export const FORM_FIELD = `h-[calc(var(--suite-ui-font-size)*36/14)] ${FORM_LOOK}`;
+// CommonTextarea's `size="form"`: the same field, about four lines tall before it grows with its text.
+export const FORM_TEXTAREA = `min-h-[calc(var(--suite-ui-font-size)*88/14)] ${FORM_LOOK}`;
 
 // A card to pick (the UI polish pass; boards NebAdd, ComTarget, AirFinish): white (the card's ground in dark) with a
 // hairline edge, the chosen one with the accent ring in place of its edge. CommonRadioCard draws it at

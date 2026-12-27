@@ -157,6 +157,7 @@ function useCustom(): void {
           <CommonTextarea
             id="review-explore-charter"
             v-model="charter"
+            size="form"
             rows="3"
             :maxlength="CHARTER_MAX"
             class="text-sm"
@@ -212,6 +213,7 @@ function useCustom(): void {
           <CommonTextarea
             id="review-custom-steps"
             v-model="stepsText"
+            size="form"
             rows="6"
             class="text-sm"
             data-testid="review.checklist.customSteps"
