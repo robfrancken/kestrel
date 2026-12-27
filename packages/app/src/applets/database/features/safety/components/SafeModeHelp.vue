@@ -24,7 +24,7 @@ const { t } = useI18n();
       </CommonButton>
     </CommonPopoverTrigger>
     <CommonPopoverContent class="w-80 text-xs" side="top" align="end" data-testid="safety.help">
-      <p class="text-text text-sm font-medium mb-2">
+      <p class="text-text-3 text-xs font-medium mb-2">
         {{ t('safety.help.title') }}
       </p>
       <dl class="grid gap-1.5">

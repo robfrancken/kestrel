@@ -197,7 +197,7 @@ async function apply(): Promise<void> {
 
         <template v-if="plan">
           <section class="grid gap-1.5">
-            <h3 class="text-text text-sm font-medium m-0">
+            <h3 class="text-text-3 text-xs font-medium m-0">
               {{ t('clone.masking.title') }}
             </h3>
             <!-- The hand-off always masks by the project file: an empty list means nothing needed it. -->

@@ -59,7 +59,7 @@ const actor = computed(() =>
 
 <template>
   <li class="grid" :data-testid="`projects.timeline.entry.${event.id}`">
-    <p v-if="day" class="text-text text-sm font-medium pt-3 pb-2">{{ day }}</p>
+    <p v-if="day" class="text-text-3 text-xs font-medium pt-3 pb-2">{{ day }}</p>
     <div class="grid grid-cols-[3rem_auto_minmax(0,1fr)_auto] gap-x-3">
       <time :datetime="event.at" :title="when" class="text-text-3 pt-1.5 text-right text-xs tabular-nums">{{
         time
