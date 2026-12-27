@@ -212,6 +212,7 @@ async function openDefinitions(): Promise<void> {
     </div>
     <EmptyState
       v-else-if="!state.diff && !state.error"
+      align="start"
       :title="t('schemaDiff.empty')"
       :action="{ label: t('schemaDiff.toolbar.compare'), commandId: 'schemaDiff.compare' }"
     />
