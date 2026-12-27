@@ -75,6 +75,16 @@ async function copySuggestion(): Promise<void> {
   if (envSuggestion.value) await ctx.platform.clipboard.writeText(envSuggestion.value);
 }
 
+// 2.84.0 (workflow 5): {applet.database}'s new-connection form, filled from this Project's `.env` by the core, through
+// the hand-off (features never import each other); there while that applet is.
+const ADD_FROM_ENV = 'database.createConnectionFromEnv';
+const canAddFromEnv = computed(() => ctx.commands.exists(ADD_FROM_ENV));
+function addFromEnv(): void {
+  void ctx.commands
+    .execute(ADD_FROM_ENV, { projectId: props.project.id, payload: {} })
+    .catch(() => undefined);
+}
+
 const fileError = computed(() => {
   const error = props.project.fileError;
   if (!error) return '';
@@ -254,13 +264,23 @@ function showTimeline(): void {
       {{ t('projects.page.envDatabase') }}
       <code class="break-all" translate="no">{{ envSuggestion }}</code>
       <template #action>
-        <CommonButton
-          size="sm"
-          variant="outline"
-          data-testid="projects.overview.copySuggestion"
-          @click="copySuggestion"
-          >{{ t('projects.overview.copySuggestion') }}</CommonButton
-        >
+        <span class="flex flex-wrap items-center gap-2">
+          <CommonButton
+            v-if="canAddFromEnv"
+            size="sm"
+            variant="outline"
+            data-testid="projects.overview.addConnection"
+            @click="addFromEnv"
+            >{{ t('projects.overview.addConnection') }}</CommonButton
+          >
+          <CommonButton
+            size="sm"
+            variant="outline"
+            data-testid="projects.overview.copySuggestion"
+            @click="copySuggestion"
+            >{{ t('projects.overview.copySuggestion') }}</CommonButton
+          >
+        </span>
       </template>
     </CommonNotice>
 

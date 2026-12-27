@@ -18,7 +18,8 @@
       "importFile": "Import a {brand} connections file…",
       "openEnvironmentConnection": "Connect",
       "openConnection": "Open connection",
-      "fromEnv": "New connection from .env"
+      "fromEnv": "New connection from .env",
+      "fromProjectEnv": "New connection from the Project's .env"
     },
     "whyNot": {
       "noConnection": "No connection is open",
@@ -475,7 +476,8 @@
       "new": "a new connection's form, empty",
       "open": "the connection",
       "openDatabase": "the connection, on the {database} database",
-      "fromEnv": "a new connection's form, filled from the site's .env"
+      "fromEnv": "a new connection's form, filled from the site's .env",
+      "fromProjectEnv": "a new connection's form, filled from the Project's .env"
     },
     "cloud": {
       "httpPort": "Through a tunnel, {engine} uses plain HTTP: enter the server's HTTP port ({port}).",

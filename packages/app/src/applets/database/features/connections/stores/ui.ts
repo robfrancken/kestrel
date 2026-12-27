@@ -11,6 +11,7 @@ import { shallowRef } from 'vue';
 
 import { useConnectionsStore } from '#app/shell/stores/connections';
 import { useWorkspaceStore } from '#app/shell/stores/workspace';
+import type { EnvSource } from '../composables/env-fill';
 
 // The connection form, a page of the start page (UI-4a, board NebAdd), and what the feature's overlay shows
 // (components/ConnectionsOverlay.vue): the known-hosts manager. Prompts have their own store (composables/prompts.ts).
@@ -25,10 +26,10 @@ export interface FormRequest {
   fromUrl?: boolean;
   warnings?: string[];
   /**
-   * B7: filled from a site's `.env` (connections.fromEnv): the notes on fields left blank, the environment it joins,
-   * and where its password is, which stays in the core.
+   * B7: filled from a site's `.env` (connections.fromEnv), or a Project's root `.env` (2.84.0): the notes on fields left
+   * blank, the environment it joins, and where its password is, which stays in the core.
    */
-  fromEnv?: { siteId: string; siteName: string; form: Omit<ConnectionFromEnv, 'draft'> };
+  fromEnv?: { source: EnvSource; siteName: string; form: Omit<ConnectionFromEnv, 'draft'> };
   /**
    * 2.84.0: filled from a connection an agent proposed over MCP (composables/proposals.ts): who proposed it, whether
    * the core holds a password for it, and the Project environment the new connection joins once saved.

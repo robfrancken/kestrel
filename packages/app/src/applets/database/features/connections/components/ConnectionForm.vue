@@ -274,7 +274,7 @@ watch(proposalGone, (gone) => {
   if (gone && store.passwordFromEnv?.kind === 'proposal') store.passwordFromEnv = null;
 });
 const refill = (): void => {
-  if (fromEnv.value) void fillFromEnv(ctx, fromEnv.value.siteId);
+  if (fromEnv.value) void fillFromEnv(ctx, fromEnv.value.source);
 };
 
 /** Tries the form as it is, with the secrets typed so far (WP 1.11 scope item 3). Nothing is saved. */

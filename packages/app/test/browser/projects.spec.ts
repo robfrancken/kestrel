@@ -167,3 +167,32 @@ test('palette verbs act on the Project and environment (suite principles §5.4)'
     'staging',
   );
 });
+
+// 2.84.0 (workflow 5): the Project page's `.env` notice hands the Project to {applet.database}'s new-connection form,
+// filled from the Project's `.env` by the core, its password left there; nothing is saved until Save.
+test('Add as a connection on the .env notice opens the form filled from the Project’s .env', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await withProjects(page);
+  await page.getByTestId('projects.picker.trigger').click();
+  await page.getByTestId('projects.picker.project.0191f0a0-0000-7000-8000-00000000b001').click();
+  await runFromPalette(page, 'Show Project overview');
+  await expect(page.getByTestId('projects.overview.envSuggestion')).toBeVisible();
+  await page.getByTestId('projects.overview.addConnection').click();
+
+  await expect(page.getByTestId('connections.form.fromEnv')).toContainText("Filled from shop's .env.");
+  await expect(page.getByTestId('connections.form.name')).toHaveValue('shop');
+  await expect(page.getByTestId('connections.form.field.host')).toHaveValue('127.0.0.1');
+  await expect(page.getByTestId('connections.form.field.database')).toHaveValue('shop');
+  await expect(page.getByTestId('connections.form.secret.dbPassword')).toHaveAttribute(
+    'placeholder',
+    'From .env',
+  );
+  await expect(page.getByTestId('connections.form.environment.local')).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  expect(errors).toEqual([]);
+});
