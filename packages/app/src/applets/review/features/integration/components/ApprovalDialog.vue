@@ -303,28 +303,29 @@ async function testPull(): Promise<void> {
           </section>
         </template>
       </div>
+      <!-- Close first, as every dialog's dismissal; testing the pull request, the one thing to do here, last (the dialogs
+           sweep). -->
       <CommonDialogFooter class="items-center">
-        <CommonButton
-          v-if="status?.pull && status.repository"
-          variant="outline"
-          data-testid="review.approval.test"
-          @click="testPull"
-        >
-          <Play class="size-3.5" aria-hidden="true" />
-          {{ t('review.approval.test', { number: status.pull.number }) }}
-        </CommonButton>
+        <CommonButton variant="secondary" data-testid="review.approval.close" @click="open = false">{{
+          t('review.approval.close')
+        }}</CommonButton>
         <CommonButton
           v-if="links.pull"
-          variant="ghost"
+          variant="outline"
           data-testid="review.approval.open.pull"
           @click="openLink(links.pull)"
         >
           <ExternalLink class="size-3.5" aria-hidden="true" />
           {{ t('review.approval.open.pull') }}
         </CommonButton>
-        <CommonButton data-testid="review.approval.close" @click="open = false">{{
-          t('review.approval.close')
-        }}</CommonButton>
+        <CommonButton
+          v-if="status?.pull && status.repository"
+          data-testid="review.approval.test"
+          @click="testPull"
+        >
+          <Play class="size-3.5" aria-hidden="true" />
+          {{ t('review.approval.test', { number: status.pull.number }) }}
+        </CommonButton>
       </CommonDialogFooter>
     </CommonDialogContent>
   </CommonDialog>

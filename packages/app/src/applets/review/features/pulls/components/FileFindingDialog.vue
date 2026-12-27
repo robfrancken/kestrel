@@ -125,6 +125,7 @@ async function file(): Promise<void> {
           <CommonInput
             id="review-finding-title"
             v-model="title"
+            size="form"
             autocomplete="off"
             :maxlength="FINDING_TITLE_MAX"
             data-testid="review.finding.file.titleInput"

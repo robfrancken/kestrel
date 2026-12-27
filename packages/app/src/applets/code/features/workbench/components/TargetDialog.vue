@@ -12,6 +12,7 @@ import {
   CommonLabel,
   CommonNativeSelect,
   CommonNativeSelectOption,
+  CommonNotice,
 } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -149,33 +150,30 @@ async function save(): Promise<void> {
         }}</CommonDialogTitle>
         <CommonDialogDescription>{{ t('code.targetDialog.description') }}</CommonDialogDescription>
       </CommonDialogHeader>
-      <div
-        v-if="project && !hasFile"
-        class="bg-surface-1 border-line grid gap-2 rounded-[var(--suite-radius-card)] border p-3 text-sm"
-        data-testid="code.targetDialog.noFile"
-      >
-        <p>
-          {{
-            project.fileState === 'invalid'
-              ? t('code.targetDialog.invalidFile', { project: project.name })
-              : t('code.targetDialog.noFile', { project: project.name })
-          }}
-        </p>
-        <CommonButton
-          v-if="project.fileState === 'absent'"
-          variant="outline"
-          size="sm"
-          class="justify-self-start"
-          data-testid="code.targetDialog.writeFile"
-          @click="writeFile"
-          >{{ t('code.targetDialog.writeFile') }}</CommonButton
-        >
-      </div>
-      <form class="grid gap-3" :aria-disabled="!hasFile || undefined" @submit.prevent="save">
-        <div class="grid gap-1">
+      <!-- The kit's one notice at the top of a page, as the reference form's (#1003): amber, it needs you first. -->
+      <CommonNotice v-if="project && !hasFile" tone="needsYou" data-testid="code.targetDialog.noFile">
+        {{
+          project.fileState === 'invalid'
+            ? t('code.targetDialog.invalidFile', { project: project.name })
+            : t('code.targetDialog.noFile', { project: project.name })
+        }}
+        <template v-if="project.fileState === 'absent'" #action>
+          <CommonButton
+            variant="outline"
+            size="sm"
+            data-testid="code.targetDialog.writeFile"
+            @click="writeFile"
+            >{{ t('code.targetDialog.writeFile') }}</CommonButton
+          >
+        </template>
+      </CommonNotice>
+      <form class="grid gap-4" :aria-disabled="!hasFile || undefined" @submit.prevent="save">
+        <div class="grid gap-1.5">
           <CommonLabel for="code-target-kind">{{ t('code.targetDialog.kind') }}</CommonLabel>
           <CommonNativeSelect
             id="code-target-kind"
+            size="form"
+            class="w-full"
             :model-value="kind"
             :disabled="!hasFile"
             data-testid="code.targetDialog.kind"
@@ -197,11 +195,13 @@ async function save(): Promise<void> {
             {{ t('code.targetDialog.localHint') }}
           </p>
         </div>
-        <div v-if="kind === 'docker'" class="grid gap-1">
+        <div v-if="kind === 'docker'" class="grid gap-1.5">
           <CommonLabel for="code-target-service">{{ t('code.targetDialog.service') }}</CommonLabel>
           <CommonNativeSelect
             v-if="services.length > 0"
             id="code-target-service"
+            size="form"
+            class="w-full"
             :model-value="service"
             :disabled="!hasFile"
             data-testid="code.targetDialog.service"
@@ -218,26 +218,29 @@ async function save(): Promise<void> {
             v-else
             id="code-target-service"
             v-model="service"
+            size="form"
             :disabled="!hasFile"
             data-testid="code.targetDialog.service"
           />
         </div>
-        <div v-if="kind === 'server' || kind === 'docker'" class="grid gap-1">
+        <div v-if="kind === 'server' || kind === 'docker'" class="grid gap-1.5">
           <CommonLabel for="code-target-path">{{ t(`code.targetDialog.path.${kind}`) }}</CommonLabel>
           <CommonInput
             id="code-target-path"
             v-model="path"
+            size="form"
             :disabled="!hasFile"
             :placeholder="t('code.targetDialog.pathExample')"
             :aria-invalid="(path !== '' && !absolute(path)) || undefined"
             data-testid="code.targetDialog.path"
           />
         </div>
-        <div v-if="kind === 'docker'" class="grid gap-1">
+        <div v-if="kind === 'docker'" class="grid gap-1.5">
           <CommonLabel for="code-target-compose">{{ t('code.targetDialog.composeFile') }}</CommonLabel>
           <CommonInput
             id="code-target-compose"
             v-model="composeFile"
+            size="form"
             :disabled="!hasFile"
             :placeholder="t('code.targetDialog.composeExample')"
             data-testid="code.targetDialog.composeFile"

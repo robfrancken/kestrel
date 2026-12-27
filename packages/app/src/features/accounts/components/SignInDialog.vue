@@ -182,6 +182,7 @@ function switchMode(next: 'code' | 'token'): void {
             <CommonInput
               id="accounts-sign-in-host"
               v-model="hostText"
+              size="form"
               :placeholder="kt('hostPlaceholder')"
               autocomplete="off"
               spellcheck="false"
@@ -205,6 +206,7 @@ function switchMode(next: 'code' | 'token'): void {
           <CommonInput
             id="accounts-sign-in-client-id"
             v-model="clientId"
+            size="form"
             :placeholder="kt('clientIdPlaceholder')"
             autocomplete="off"
             spellcheck="false"
@@ -236,6 +238,7 @@ function switchMode(next: 'code' | 'token'): void {
           <CommonInput
             id="accounts-sign-in-token"
             v-model="token"
+            size="form"
             type="password"
             autocomplete="off"
             spellcheck="false"
