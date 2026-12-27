@@ -13,7 +13,7 @@ afterEach(() => {
   for (const wrapper of mounted.splice(0)) wrapper.unmount();
 });
 
-async function group(initial: string, disabled: string | null = null) {
+async function group(initial: string, disabled: string | null = null, card: Record<string, unknown> = {}) {
   const value = shallowRef(initial);
   const wrapper = mount(
     defineComponent({
@@ -29,7 +29,7 @@ async function group(initial: string, disabled: string | null = null) {
             ['local', 'staging', 'production'].map((id) =>
               h(
                 CommonRadioCard,
-                { key: id, value: id, disabled: id === disabled, 'data-testid': `demo.${id}` },
+                { key: id, value: id, disabled: id === disabled, 'data-testid': `demo.${id}`, ...card },
                 { title: () => `Title ${id}`, default: () => `Sentence ${id}` },
               ),
             ),
@@ -101,5 +101,27 @@ describe('CommonRadioCardGroup', () => {
     expect(root.attributes('role')).toBe('radiogroup');
     expect(root.attributes('aria-label')).toBe('Database');
     expect(root.text()).toContain('More…');
+  });
+
+  // The UI polish pass (2026-12-24; boards NebAdd, ComTarget, AirFinish): white cards with a hairline edge, the chosen
+  // one with the accent ring; NebAdd's cards show no radio circle, so the card itself shows the focus.
+  it('draws the outline variant, and can leave the radio circle out while keeping the radio', async () => {
+    await group('staging', null, { variant: 'outline', indicator: false });
+    const card = radio('staging').closest('label')!;
+    expect(card.getAttribute('data-variant')).toBe('outline');
+    expect(card.className).toContain('bg-background');
+    expect(card.className).toContain('has-[[role=radio][aria-checked=true]]:ring-accent-strong');
+    expect(card.className).toContain('has-[[role=radio]:focus-visible]:ring-3');
+    expect(radio('staging').getAttribute('aria-checked')).toBe('true');
+    expect(radio('staging').className).toEqual(expect.stringContaining('opacity-0'));
+    expect(radio('staging').className).toContain('inset-0');
+  });
+
+  it('keeps the soft grey cards and the radio circle by default', async () => {
+    await group('local');
+    const card = radio('local').closest('label')!;
+    expect(card.getAttribute('data-variant')).toBe('soft');
+    expect(card.className).toContain('bg-surface-3/60');
+    expect(radio('local').className).not.toContain('inset-0');
   });
 });

@@ -35,6 +35,7 @@ const groups = computed(() => [...connections.groups].sort((a, b) => a.name.loca
       <CommonNativeSelect
         id="connections-form-group"
         v-model="groupId"
+        size="form"
         class="w-full"
         data-testid="connections.form.group"
       >
@@ -49,6 +50,7 @@ const groups = computed(() => [...connections.groups].sort((a, b) => a.name.loca
       <CommonNativeSelect
         id="connections-form-safe-mode"
         v-model="store.draft.safeMode"
+        size="form"
         class="w-full"
         data-testid="connections.form.safeMode"
       >

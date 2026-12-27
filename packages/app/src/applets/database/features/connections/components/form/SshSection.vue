@@ -103,6 +103,7 @@ const addBlocked = computed(() =>
         }}</CommonLabel>
         <CommonNativeSelect
           id="connections-ssh-route"
+          size="form"
           class="w-60"
           :model-value="serverId ?? OWN_HOPS"
           data-testid="connections.form.ssh.route"

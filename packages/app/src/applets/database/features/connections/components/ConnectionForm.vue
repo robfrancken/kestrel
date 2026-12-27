@@ -12,6 +12,7 @@ import {
   CommonIconTile,
   CommonInput,
   CommonLabel,
+  CommonMoreFold,
   CommonNotice,
   CommonPageHeader,
 } from '@suite/ui-kit';
@@ -38,7 +39,6 @@ import { useCloudFormStore } from '../cloud/store';
 import ToolStatus from '../cloud/ToolStatus.vue';
 import { signInKinds, signInUpFront, tunnelAllowed } from '../cloud/rules';
 import { CLOUD_ERRORS_SHOWN_AT_ONCE, cloudFieldKeyOf } from '../cloud/validation';
-import ChipFold from './form/ChipFold.vue';
 import DriverFields from './form/DriverFields.vue';
 import EnginePicker from './form/EnginePicker.vue';
 import EnvFillNotice from './form/EnvFillNotice.vue';
@@ -413,6 +413,7 @@ async function save(restore = true): Promise<string | null> {
         <div class="flex gap-1.5">
           <CommonInput
             v-model="urlText"
+            size="form"
             class="flex-1"
             :placeholder="t('connections.form.urlPlaceholder')"
             :aria-label="t('connections.form.importUrl')"
@@ -421,6 +422,7 @@ async function save(restore = true): Promise<string | null> {
           />
           <CommonButton
             type="button"
+            class="h-auto"
             data-testid="connections.form.importUrl.apply"
             @click="applyUrl(urlText)"
             >{{ t('connections.form.importUrlApply') }}</CommonButton
@@ -466,6 +468,7 @@ async function save(restore = true): Promise<string | null> {
             <CommonInput
               id="connections-form-name"
               v-model="store.draft.name"
+              size="form"
               :aria-invalid="shownErrors['name'] !== undefined || undefined"
               data-testid="connections.form.name"
             />
@@ -484,11 +487,11 @@ async function save(restore = true): Promise<string | null> {
         <CloudTunnelSection v-if="tunnelOffered && tunnelShown" :errors="shownErrors" />
         <ToolStatus :tools="cloud.tools.value" />
         <EnvironmentField />
-        <ChipFold
+        <CommonMoreFold
           v-model:open="moreShown"
           :label="t('connections.form.moreLabel')"
           :chips="moreChips"
-          test-id="connections.form.more"
+          data-testid="connections.form.more"
         >
           <div class="grid gap-6 pt-3">
             <div v-if="hasAdvanced" class="grid grid-cols-12 gap-x-3 gap-y-4">
@@ -500,7 +503,7 @@ async function save(restore = true): Promise<string | null> {
             <IdentitySection />
             <StartupSection :errors="shownErrors" />
           </div>
-        </ChipFold>
+        </CommonMoreFold>
       </CommonCard>
       <ErrorBlock v-if="saveError" :error="saveError" data-testid="connections.form.saveError" />
       <!-- Board NebAdd's footer: the test's outcome and where the password goes on the left, the buttons on the right. -->

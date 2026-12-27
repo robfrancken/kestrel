@@ -160,6 +160,7 @@ const describedBy = (field: Field, hint?: string): string | undefined =>
           <CommonInput
             id="snippets-dialog-name"
             v-model="draft.name"
+            size="form"
             autofocus
             :aria-invalid="invalid('name')"
             :aria-describedby="describedBy('name')"
@@ -180,6 +181,7 @@ const describedBy = (field: Field, hint?: string): string | undefined =>
             <CommonInput
               id="snippets-dialog-prefix"
               v-model="draft.prefix"
+              size="form"
               class="font-mono"
               autocomplete="off"
               spellcheck="false"
@@ -193,6 +195,7 @@ const describedBy = (field: Field, hint?: string): string | undefined =>
             <CommonNativeSelect
               id="snippets-dialog-scope"
               v-model="scope"
+              size="form"
               class="w-full"
               data-testid="snippets.dialog.scope"
             >
@@ -221,6 +224,7 @@ const describedBy = (field: Field, hint?: string): string | undefined =>
           <CommonInput
             id="snippets-dialog-description"
             v-model="draft.description"
+            size="form"
             :aria-invalid="invalid('description')"
             :aria-describedby="describedBy('description')"
             data-testid="snippets.dialog.description"

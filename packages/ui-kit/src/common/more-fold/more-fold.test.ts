@@ -56,4 +56,15 @@ describe('CommonMoreFold', () => {
     expect(wrapper.get('button').attributes('data-testid')).toBe('settings.nebula.more.toggle');
     wrapper.unmount();
   });
+
+  // The UI polish pass (2026-12-24; board NebAdd): "More  TLS  Port  SQL on connect", the button naming what's inside
+  // as chips after the word.
+  it('names what is inside as chips on its button, when given', () => {
+    const wrapper = fold({ label: 'More', chips: ['TLS', 'Port'] });
+    const button = wrapper.get('button');
+    expect(button.findAll('[data-slot="chip"]').map((chip) => chip.text())).toEqual(['TLS', 'Port']);
+    expect(button.text()).toBe('MoreTLSPort');
+    expect(fold().get('button').find('[data-slot="chip"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
 });

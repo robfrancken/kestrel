@@ -6,7 +6,6 @@ import { useI18n } from 'vue-i18n';
 
 import { useConnectionDraftStore } from '#app/applets/database/features/connections/stores/draft';
 import { useShell } from '#app/shell/use-shell';
-import { PICK_CARD } from './cards';
 
 // The kind of database, from drivers.list (WP 1.11 scope item 2): one row of equal engine cards (UI-27, board NebAdd:
 // a neutral tile with the engine's icon over its name, the chosen one with the accent ring; no colour per engine), the
@@ -68,6 +67,14 @@ function onKey(event: KeyboardEvent, index: number): void {
   store.setEngine(next.engine);
   document.querySelector<HTMLElement>(`[data-testid="connections.form.engine.${next.engine}"]`)?.focus();
 }
+
+// The engine cards, drawn as the kit's outline radio cards are (CommonRadioCard variant="outline": white, a hairline
+// edge, the chosen one with the accent ring), here as buttons, since an engine's card is its icon over its name and the
+// row ends in "+N more", which picks nothing.
+const PICK_CARD =
+  'bg-background border-line hover:border-line-strong rounded-[12px] border outline-none transition-colors ' +
+  'focus-visible:ring-ring/50 focus-visible:ring-3 aria-checked:border-transparent aria-checked:ring-2 ' +
+  'aria-checked:ring-accent-strong disabled:cursor-default disabled:opacity-60 dark:bg-card';
 </script>
 
 <template>

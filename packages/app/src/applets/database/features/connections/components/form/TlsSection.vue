@@ -21,6 +21,7 @@ const FILES = ['caFile', 'certFile', 'keyFile'] as const;
       <CommonNativeSelect
         id="connections-form-tls-mode"
         v-model="store.draft.ssl.mode"
+        size="form"
         class="w-full"
         data-testid="connections.form.tls.mode"
       >
@@ -33,6 +34,7 @@ const FILES = ['caFile', 'certFile', 'keyFile'] as const;
       <CommonLabel :for="`connections-form-tls-${file}`">{{ t(`connections.tls.${file}`) }}</CommonLabel>
       <FileInput
         :id="`connections-form-tls-${file}`"
+        size="form"
         :test-id="`connections.form.tls.${file}`"
         grant="key"
         :model-value="store.draft.ssl[file]"

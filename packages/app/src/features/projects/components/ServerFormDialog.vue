@@ -205,6 +205,7 @@ const addJumpBlocked = computed((): string | null =>
             <CommonLabel for="projects-server-name">{{ t('projects.servers.form.name') }}</CommonLabel>
             <CommonInput
               id="projects-server-name"
+              size="form"
               :model-value="draft.name"
               :aria-invalid="shows('name') || undefined"
               data-testid="projects.servers.form.name"
@@ -216,6 +217,7 @@ const addJumpBlocked = computed((): string | null =>
             <CommonLabel for="projects-server-host">{{ t('projects.servers.form.host') }}</CommonLabel>
             <CommonInput
               id="projects-server-host"
+              size="form"
               :model-value="draft.host"
               :aria-invalid="shows('host') || undefined"
               data-testid="projects.servers.form.host"
@@ -227,6 +229,7 @@ const addJumpBlocked = computed((): string | null =>
             <CommonLabel for="projects-server-port">{{ t('projects.servers.form.port') }}</CommonLabel>
             <CommonInput
               id="projects-server-port"
+              size="form"
               type="number"
               :model-value="String(draft.port)"
               :aria-invalid="shows('port') || undefined"
@@ -239,6 +242,7 @@ const addJumpBlocked = computed((): string | null =>
             <CommonLabel for="projects-server-user">{{ t('projects.servers.form.user') }}</CommonLabel>
             <CommonInput
               id="projects-server-user"
+              size="form"
               :model-value="draft.user"
               data-testid="projects.servers.form.user"
               @update:model-value="(v) => set('user', text(v).trim())"
@@ -262,6 +266,7 @@ const addJumpBlocked = computed((): string | null =>
             <CommonLabel for="projects-server-key">{{ t('projects.servers.form.keyPath') }}</CommonLabel>
             <FileInput
               id="projects-server-key"
+              size="form"
               test-id="projects.servers.form.keyPath"
               grant="key"
               :model-value="draft.keyPath"
@@ -274,6 +279,7 @@ const addJumpBlocked = computed((): string | null =>
             }}</CommonLabel>
             <CommonNativeSelect
               id="projects-server-environment"
+              size="form"
               :model-value="draft.environment"
               class="w-full"
               data-testid="projects.servers.form.environment"
@@ -296,6 +302,7 @@ const addJumpBlocked = computed((): string | null =>
             }}</CommonLabel>
             <CommonNativeSelect
               id="projects-server-policy"
+              size="form"
               :model-value="draft.secretPolicy"
               class="w-full"
               data-testid="projects.servers.form.secretPolicy"

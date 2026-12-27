@@ -92,6 +92,7 @@ function setPolicy(event: Event): void {
       <CommonInput
         :id="id"
         :key="bag.generation.value"
+        size="form"
         type="password"
         autocomplete="new-password"
         class="min-w-0 flex-1"
@@ -113,6 +114,7 @@ function setPolicy(event: Event): void {
         <X class="size-3.5" />
       </CommonButton>
       <CommonNativeSelect
+        size="form"
         :model-value="policy"
         class="w-28 shrink-0"
         :disabled="provided"
