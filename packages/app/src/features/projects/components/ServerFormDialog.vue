@@ -72,6 +72,20 @@ const TAGS = EnvironmentTagSchema.options;
 const existing = props.serverId === null ? undefined : servers.servers.find((s) => s.id === props.serverId);
 const draft = shallowRef<ServerDraft>(existing ? draftOf(existing) : emptyServer());
 const errors = computed(() => serverErrors(draft.value));
+// The polish pass (2026-12-24): a field shows its error once it has been left, or every field after a Save that found
+// one; never on open. A jump host counts as left once edited.
+const touched = shallowRef<ReadonlySet<string>>(new Set());
+const attempted = shallowRef(false);
+const touch = (field: string): void => {
+  if (!touched.value.has(field)) touched.value = new Set([...touched.value, field]);
+};
+/** The field an error belongs to: `jumpHosts.0.host` is jump host 0's. */
+const fieldOf = (key: string): string =>
+  key.startsWith('jumpHosts.') ? key.split('.').slice(0, 2).join('.') : key;
+const shown = computed(() =>
+  Object.keys(errors.value).filter((key) => attempted.value || touched.value.has(fieldOf(key))),
+);
+const shows = (field: string): boolean => shown.value.some((key) => fieldOf(key) === field);
 const error = shallowRef<SuiteError | null>(null);
 /** What runs now; Save and Test wait for it. */
 const busy = shallowRef<'saving' | 'testing' | null>(null);
@@ -89,6 +103,7 @@ const set = <K extends keyof ServerDraft>(key: K, value: ServerDraft[K]): void =
 const text = (value: string | number): string => String(value);
 
 function setHop(index: number, hop: SshHop): void {
+  touch(`jumpHosts.${index}`);
   set(
     'jumpHosts',
     draft.value.jumpHosts.map((h, i) => (i === index ? hop : h)),
@@ -112,7 +127,11 @@ const close = (): void => {
 };
 
 async function save(): Promise<void> {
-  if (busy.value !== null || Object.keys(errors.value).length > 0) return;
+  if (busy.value !== null) return;
+  if (Object.keys(errors.value).length > 0) {
+    attempted.value = true;
+    return;
+  }
   // Busy before the confirm, so a double press asks, and saves, once.
   busy.value = 'saving';
   error.value = null;
@@ -158,9 +177,9 @@ async function test(): Promise<void> {
 // UI clarity, pass 2: why a button is off, the first reason that applies; null while it's on.
 const busyReason = (): string | null =>
   busy.value === null ? null : t(`projects.servers.form.${busy.value}`);
+/** Why Save does nothing yet: busy, or a field with its error showing. */
 const saveBlocked = computed(
-  (): string | null =>
-    busyReason() ?? (Object.keys(errors.value).length > 0 ? t('projects.servers.form.fixFields') : null),
+  (): string | null => busyReason() ?? (shown.value.length > 0 ? t('projects.servers.form.fixFields') : null),
 );
 const addJumpBlocked = computed((): string | null =>
   draft.value.jumpHosts.length >= MAX_JUMP_HOSTS
@@ -187,8 +206,9 @@ const addJumpBlocked = computed((): string | null =>
             <CommonInput
               id="projects-server-name"
               :model-value="draft.name"
-              :aria-invalid="errors['name'] !== undefined || undefined"
+              :aria-invalid="shows('name') || undefined"
               data-testid="projects.servers.form.name"
+              @blur="touch('name')"
               @update:model-value="(v) => set('name', text(v))"
             />
           </div>
@@ -197,8 +217,9 @@ const addJumpBlocked = computed((): string | null =>
             <CommonInput
               id="projects-server-host"
               :model-value="draft.host"
-              :aria-invalid="errors['host'] !== undefined || undefined"
+              :aria-invalid="shows('host') || undefined"
               data-testid="projects.servers.form.host"
+              @blur="touch('host')"
               @update:model-value="(v) => set('host', text(v).trim())"
             />
           </div>
@@ -208,8 +229,9 @@ const addJumpBlocked = computed((): string | null =>
               id="projects-server-port"
               type="number"
               :model-value="String(draft.port)"
-              :aria-invalid="errors['port'] !== undefined || undefined"
+              :aria-invalid="shows('port') || undefined"
               data-testid="projects.servers.form.port"
+              @blur="touch('port')"
               @update:model-value="(v) => set('port', Number(v))"
             />
           </div>
@@ -296,7 +318,7 @@ const addJumpBlocked = computed((): string | null =>
           :hop="hop"
           :index="index"
           :count="draft.jumpHosts.length"
-          :invalid="Object.keys(errors).some((key) => key.startsWith(`jumpHosts.${index}.`))"
+          :invalid="shows(`jumpHosts.${index}`)"
           @update="(next) => setHop(index, next)"
           @move="(delta) => moveHop(index, delta)"
           @remove="
@@ -347,9 +369,12 @@ const addJumpBlocked = computed((): string | null =>
         <CommonButton variant="secondary" data-testid="projects.servers.form.cancel" @click="close">{{
           t('projects.action.cancel')
         }}</CommonButton>
-        <CommonButton :disabled-reason="saveBlocked" data-testid="projects.servers.form.save" @click="save">{{
-          t('projects.action.save')
-        }}</CommonButton>
+        <CommonButton
+          :disabled-reason="busyReason()"
+          data-testid="projects.servers.form.save"
+          @click="save"
+          >{{ t('projects.action.save') }}</CommonButton
+        >
       </CommonDialogFooter>
     </CommonDialogContent>
   </CommonDialog>

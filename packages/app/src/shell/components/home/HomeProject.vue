@@ -132,11 +132,11 @@ function act(shown: { applet: string; notice: HomeNotice }): void {
       </template>
     </CommonNotice>
 
-    <div v-if="stats.length > 0" class="flex flex-wrap gap-3" data-testid="home.stats">
+    <!-- Four to a row, as board Home draws them, so one alone is one tile wide, not the whole row. -->
+    <div v-if="stats.length > 0" class="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="home.stats">
       <CommonStatTile
         v-for="tool in stats"
         :key="tool.id"
-        class="min-w-[150px] flex-1"
         :value="tool.stat.value"
         :label="tool.stat.label"
         interactive

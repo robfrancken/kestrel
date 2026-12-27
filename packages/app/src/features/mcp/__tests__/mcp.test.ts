@@ -158,7 +158,8 @@ describe('Settings → Agents', () => {
     await openAgents();
     const bridge = byTestId('mcp.bridge');
     expect(bridge?.getAttribute('data-slot')).toBe('card');
-    expect(bridge?.querySelector('[data-slot="icon-tile"]')).not.toBeNull();
+    // The polish pass (2026-12-24): no icon tile on a settings row, the master switch's included.
+    expect(bridge?.querySelector('[data-slot="icon-tile"]')).toBeNull();
     for (const id of ['mcp.connections', 'mcp.token', 'mcp.limits'])
       expect(byTestId(id)?.getAttribute('data-slot'), id).toBe('card');
   });

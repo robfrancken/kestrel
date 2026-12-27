@@ -57,7 +57,7 @@ test("Home's review row says how many pull requests wait for you to test, and op
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${SHOP}`).click();
   const state = page.getByTestId('home.tool.review.state');
-  await expect(state).toHaveText(/^\d+ pull requests are waiting for you to test$/);
+  await expect(state).toHaveText(/^\d+ waiting for you$/);
   await shoot(page, testInfo.outputPath('home-to-test-dark.png'), 'dark');
   await shoot(page, testInfo.outputPath('home-to-test-light.png'), 'light');
 

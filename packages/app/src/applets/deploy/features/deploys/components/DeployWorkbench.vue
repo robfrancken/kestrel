@@ -91,6 +91,7 @@ const showOverview = (): void =>
             :key="serverTab.payload.serverId"
             :loader="serverPage.component"
             :component-props="{ tab: serverTab }"
+            placeholder
           />
           <!-- Under No project (UI-19) the sidebar lists the Servers in no Project; deploys need a Project. -->
           <DeployEmpty

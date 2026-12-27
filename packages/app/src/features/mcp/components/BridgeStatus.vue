@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { Bot } from '@lucide/vue';
 import type { McpStatus } from '@suite/contracts';
-import { CommonLabel, CommonSwitch, CommonCard, CommonIconTile } from '@suite/ui-kit';
+import { CommonLabel, CommonSwitch, CommonCard } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -27,7 +26,6 @@ const pill = computed(() => {
   <CommonCard class="gap-3 p-4" data-testid="mcp.bridge">
     <h4 class="sr-only">{{ t('mcp.bridge.heading') }}</h4>
     <div class="flex items-center gap-3.5">
-      <CommonIconTile :size="40"><Bot aria-hidden="true" /></CommonIconTile>
       <div class="flex min-w-0 flex-1 flex-col gap-1">
         <div class="flex flex-wrap items-center gap-2">
           <CommonLabel for="mcp-bridge-switch" class="font-semibold">{{ t('mcp.bridge.label') }}</CommonLabel>

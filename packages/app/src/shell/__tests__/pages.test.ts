@@ -26,10 +26,20 @@ const page: PageDefinition = {
   title: 'pagesTest.title',
   component: () => Promise.resolve(PageView),
 };
+/** A page whose code arrives only when `arrive` is called. */
+let arrive: () => void = () => undefined;
+const slowPage: PageDefinition = {
+  id: 'slow',
+  title: 'pagesTest.title',
+  component: () =>
+    new Promise((resolve) => {
+      arrive = () => resolve(PageView);
+    }),
+};
 let ctx: FeatureContext | null = null;
 const pagesFeature = defineFeature({
   id: 'pages-test',
-  pages: [page],
+  pages: [page, slowPage],
   setup: (context) => {
     ctx = context;
   },
@@ -134,5 +144,19 @@ describe('pages', () => {
     expect(() => pages().open('nowhere')).toThrow(/nowhere/);
     pages().open('somewhere');
     expect(Object.keys(app.shell.workspace.snapshot())).not.toContain('page');
+  });
+});
+
+// The polish pass (2026-12-24): a page whose code is still loading shows its rows' shape (board PatLoading), not a blank
+// panel, and then the page.
+describe('a page while its code loads', () => {
+  it('shows the loading rows, then the page', async () => {
+    app = await mount();
+    pages().open('slow');
+    await waitFor('shell.loading');
+    expect(byTestId('shell.page')?.querySelector('[data-slot="loading-rows"]')).not.toBeNull();
+    arrive();
+    await waitFor('test.page');
+    expect(byTestId('shell.loading')).toBeNull();
   });
 });
