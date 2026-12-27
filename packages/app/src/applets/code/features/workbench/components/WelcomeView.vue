@@ -44,10 +44,12 @@ function open(ref: CodeScratchpadRef): void {
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col overflow-y-auto" data-testid="code.welcome">
-    <!-- One block, centred while it fits, so Recent stays under the empty state rather than at the pane's foot. -->
+    <!-- One block, centred while it fits, so Recent stays under the empty state rather than at the pane's foot; with
+         Recent under it, the empty state keeps to the list's left edge. -->
     <div class="my-auto">
       <EmptyState
         size="page"
+        :align="offered.length > 0 ? 'start' : 'center'"
         :title="t(offered.length > 0 ? 'code.welcome.title' : 'code.welcome.none')"
         :description="t(description)"
         :action="{ label: t('code.command.newScratchpad'), commandId: 'code.newScratchpad' }"

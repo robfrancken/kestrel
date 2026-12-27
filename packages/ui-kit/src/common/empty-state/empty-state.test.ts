@@ -46,10 +46,32 @@ describe('CommonEmptyState', () => {
   it('is a page’s by default, and a panel’s smaller when asked', () => {
     const page = mount(CommonEmptyState, { props: { title: 'No sites yet' } });
     expect(page.attributes('data-size')).toBe('page');
-    expect(page.get('h3').classes()).toContain('font-semibold');
+    expect(page.get('h3').classes()).toEqual(
+      expect.arrayContaining(['text-[calc(var(--suite-ui-font-size)*15/14)]', 'font-semibold']),
+    );
     const panel = mount(CommonEmptyState, { props: { title: 'No snippets yet', size: 'panel' } });
     expect(panel.attributes('data-size')).toBe('panel');
-    expect(panel.get('h3').classes()).toContain('text-title');
+    expect(panel.get('h3').classes()).toEqual(expect.arrayContaining(['text-sm', 'font-semibold']));
+  });
+
+  // The UI polish pass (2026-12-24): board PatEmpty centres the tile, the name, the heading and the action.
+  it('centres what it holds in its box', () => {
+    const empty = mount(CommonEmptyState, { props: { title: 'No sites yet' } });
+    expect(empty.classes()).toEqual(
+      expect.arrayContaining(['items-center', 'justify-center', 'text-center']),
+    );
+  });
+
+  // An empty state inline in a page's flow, under the page's title, keeps to the title's left edge.
+  it("keeps to its box's start edge when it sits inline in a page", () => {
+    const empty = mount(CommonEmptyState, {
+      props: { title: 'Sign in to see the pull requests you can test', align: 'start' },
+      slots: { actions: () => h(CommonButton, () => 'Sign in') },
+    });
+    expect(empty.attributes('data-align')).toBe('start');
+    expect(empty.classes()).toContain('items-start');
+    expect(empty.classes()).not.toContain('text-center');
+    expect(empty.get('[data-slot="empty-state-actions"]').classes()).not.toContain('justify-center');
   });
 
   // Board PatEmpty v2: a 52px grey tile and the applet's name lead it (no colour per applet, principle 8).

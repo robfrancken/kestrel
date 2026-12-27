@@ -111,7 +111,7 @@ const secondary = computed((): { label: string; run(): void } | null => {
       :error="store.pullsError"
       :retry="() => store.runCommand('review.refresh')"
     />
-    <EmptyState v-else class="px-0" :title="sentence">
+    <EmptyState v-else class="px-0" align="start" :title="sentence">
       <div v-if="action" class="flex flex-wrap justify-center gap-2">
         <CommonButton data-testid="review.empty.action" @click="action.run()">{{
           action.label

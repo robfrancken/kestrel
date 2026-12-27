@@ -111,7 +111,7 @@ const STATS = [
           <template #icon><component :is="stat.icon" aria-hidden="true" /></template>
         </CommonStatTile>
       </div>
-      <EmptyState v-if="tables.length === 0" :title="t('snapshotDiff.empty')" />
+      <EmptyState v-if="tables.length === 0" align="start" :title="t('snapshotDiff.empty')" />
       <CommonCard
         v-for="table in tables"
         :key="table.name"
