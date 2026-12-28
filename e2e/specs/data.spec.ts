@@ -582,12 +582,14 @@ test(
     await runSql(
       core,
       connection.id,
-      `CREATE TABLE suite_values (id INTEGER PRIMARY KEY, t TEXT, big INTEGER, blob BLOB, at TEXT);
+      // The huge text goes last: its column takes the widest width a column may have, and columns past the
+      // viewport's edge aren't rendered.
+      `CREATE TABLE suite_values (id INTEGER PRIMARY KEY, big INTEGER, blob BLOB, at TEXT, t TEXT);
        INSERT INTO suite_values VALUES
-         (1, NULL, 9223372036854775807, x'00ff10', '2026-03-29 02:30:00'),
-         (2, '', -9007199254740993, NULL, '2026-03-29T02:30:00+05:00'),
-         (3, 'NULL', 0, NULL, NULL),
-         (4, printf('%.*c', 2000000, 'x'), 1, NULL, NULL)`,
+         (1, 9223372036854775807, x'00ff10', '2026-03-29 02:30:00', NULL),
+         (2, -9007199254740993, NULL, '2026-03-29T02:30:00+05:00', ''),
+         (3, 0, NULL, NULL, 'NULL'),
+         (4, 1, NULL, NULL, printf('%.*c', 2000000, 'x'))`,
     );
     await reloadApp(page);
     await openSaved(page, 'values');

@@ -213,7 +213,9 @@ export function createCommands(
       resolve(
         before.then(() => {
           const owner = command.handoff ? handoffApplet(command) : ownerOf(id);
-          if (owner !== null && owner !== context['applet.id'] && (command.handoff || !inScope(id)))
+          // A hand-off brings its applet on screen even when it is the active one, so a page or Home over it gives way
+          // (a Project page's "Add as a connection" over Databases).
+          if (owner !== null && (command.handoff ? true : owner !== context['applet.id'] && !inScope(id)))
             switchApplet(owner);
           return command.run(args, { context, source });
         }),

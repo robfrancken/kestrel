@@ -262,7 +262,7 @@ function showTimeline(): void {
     </CommonNotice>
     <CommonNotice v-else-if="envSuggestion" data-testid="projects.overview.envSuggestion">
       {{ t('projects.page.envDatabase') }}
-      <code class="break-all" translate="no">{{ envSuggestion }}</code>
+      <code class="break-words" translate="no">{{ envSuggestion }}</code>
       <template #action>
         <span class="flex flex-wrap items-center gap-2">
           <CommonButton
