@@ -373,8 +373,10 @@ describe('the page', () => {
     await click('connections.form.environment.staging');
     staging.focus();
     staging.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-    await settle();
-    expect(byTestId('connections.form.environment.production')?.getAttribute('aria-checked')).toBe('true');
+    // The radio group checks the item its focus moved to a tick later, so a busy machine waits for it.
+    await vi.waitFor(() =>
+      expect(byTestId('connections.form.environment.production')?.getAttribute('aria-checked')).toBe('true'),
+    );
     expect(document.activeElement).toBe(byTestId('connections.form.environment.production'));
     expect(byTestId('connections.form.environment.production')?.getAttribute('tabindex')).toBe('0');
     expect(staging.getAttribute('tabindex')).toBe('-1');
