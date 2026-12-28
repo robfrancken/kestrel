@@ -104,7 +104,8 @@ describe('column layout', () => {
 });
 
 describe('<DataGrid> sizing columns to their content', () => {
-  const unsized = (count: number) => makeColumns(count).map((column) => ({ ...column, width: undefined }));
+  const unsized = (count: number) =>
+    makeColumns(count).map((column) => ({ ...column, width: undefined as number | undefined }));
   const canvasWidth = (wrapper: VueWrapper) =>
     (wrapper.get('.grid-canvas').element as HTMLElement).style.width;
   const headerWidths = (wrapper: VueWrapper) =>

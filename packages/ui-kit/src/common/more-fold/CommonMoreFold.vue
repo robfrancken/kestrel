@@ -29,7 +29,7 @@ const attrs = useAttrs();
           class="size-3.5 shrink-0 transition-transform motion-reduce:transition-none"
           :class="{ 'rotate-90': open }"
         />
-        <span :class="chips?.length && 'me-1'">{{ label }}</span>
+        <span :class="chips?.length ? 'me-1' : undefined">{{ label }}</span>
         <CommonChip v-for="chip in chips" :key="chip">{{ chip }}</CommonChip>
       </button>
     </CommonCollapsibleTrigger>
