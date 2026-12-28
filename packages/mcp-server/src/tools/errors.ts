@@ -48,6 +48,8 @@ const REFUSALS: Record<McpReason, string> = {
   nameMismatch: "The connection's name didn't match.",
   tooManyRows:
     'The write changed more rows than one agent write may (Settings → Agents in {brand}), so it was rolled back. Change fewer rows in each call.',
+  tooManyProposals:
+    "Too many suggested connections are waiting for the user. Ask them to review the ones waiting in {brand}'s Databases first.",
 };
 
 const NO_CONNECTION = "{brand} couldn't connect to the database.";

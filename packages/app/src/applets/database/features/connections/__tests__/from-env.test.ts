@@ -95,6 +95,7 @@ describe('database.connectionFromEnv, a hand-off', () => {
     await fill(app, 'shop');
     await waitFor('connections.form.fromEnv', LOAD_MS);
     const filled = useConnectionDraftStore().passwordFromEnv!;
+    if (filled.kind === 'proposal') throw new Error('Expected a password from .env');
     // As if `.env` changed after the form was filled: the core no longer matches its check.
     useConnectionDraftStore().passwordFromEnv = { ...filled, check: 'x'.repeat(43) };
     await click('connections.form.save');
