@@ -94,7 +94,7 @@ test('records the app side only after the press, then shows queries, the excepti
 test('gives a request’s detail the width of the tab at the default window size', async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 800 });
   await openRequests(page);
-  await row(page, '/orders').click();
+  await row(page, '/orders?page=2').click();
   const detail = page.getByTestId('sites.requests.detail');
   await expect(detail).toBeVisible();
   const list = await page.getByTestId('sites.requests.list').boundingBox();

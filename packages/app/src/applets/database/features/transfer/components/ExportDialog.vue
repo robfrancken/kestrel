@@ -47,6 +47,11 @@ const state = shallowRef<ExportState>(defaultState('export'));
 const path = shallowRef('');
 const busy = shallowRef(false);
 const error = shallowRef<SuiteError | null>(null);
+/**
+ * The dialog opens with the chosen card focused, and from the keyboard that focus would show its tooltip, so Escape
+ * would close the tooltip rather than the dialog. The tooltips wait until the user moves in the group.
+ */
+const quietTooltips = shallowRef(true);
 
 watch(
   () => [source.value, ui.opened] as const,
@@ -58,6 +63,7 @@ watch(
     path.value = '';
     busy.value = false;
     error.value = null;
+    quietTooltips.value = true;
   },
   { immediate: true },
 );
@@ -162,9 +168,16 @@ async function start(): Promise<void> {
             :aria-label="t('transfer.export.format')"
             class="grid grid-cols-5 gap-2"
             data-testid="transfer.export.format"
+            @keydown.capture="quietTooltips = false"
+            @pointermove="quietTooltips = false"
           >
-            <!-- On hover and keyboard focus only: not when the dialog opens with the chosen card focused. -->
-            <CommonTooltip v-for="(f, index) in FORMATS" :key="f" ignore-non-keyboard-focus>
+            <!-- On hover and keyboard focus only: not when the dialog opens with the chosen card focused (quietTooltips). -->
+            <CommonTooltip
+              v-for="(f, index) in FORMATS"
+              :key="f"
+              ignore-non-keyboard-focus
+              :disabled="quietTooltips"
+            >
               <CommonTooltipTrigger as-child>
                 <CommonButton
                   type="button"
