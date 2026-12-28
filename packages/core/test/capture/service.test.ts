@@ -256,7 +256,9 @@ describe('the capture service', () => {
     const old = Date.now() - 25 * 3_600_000;
     captured!({ records: [record(shop.id, 1, { startedAt: old }), record(shop.id, 2)], dropped: {} });
     await service.drain();
-    service.sweep();
+    // The drain brings a record older than retention to the window's edge, as of its write; a sweep in the same
+    // millisecond keeps it, so this one runs a millisecond on.
+    service.sweep(Date.now() + 1);
     expect((await service.list({ siteId: shop.id })).items.map((item) => item.path)).toEqual(['/p/2']);
 
     await service.clear(shop.id);
