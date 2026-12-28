@@ -142,7 +142,11 @@ test(
     }
     await site.getByTestId('hostile-popup').click();
     await expect(results).toContainText('hostile-popup: denied');
-    for (const button of ['hostile-camera', 'hostile-clipboard']) {
+    // The camera is left out on macOS: getUserMedia waits on the OS camera prompt before Electron asks the app, as in
+    // apps/desktop/test/security.smoke.e2e.ts.
+    const asks =
+      process.platform === 'darwin' ? ['hostile-clipboard'] : ['hostile-camera', 'hostile-clipboard'];
+    for (const button of asks) {
       await site.getByTestId(button).click();
       await expect(results).toContainText(new RegExp(`${button}: (denied|unavailable)`));
     }
