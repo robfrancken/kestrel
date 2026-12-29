@@ -210,7 +210,9 @@ describe('results area', () => {
     expect(inert('query.toolbar.cancel')).toBe(false);
     await until(() => tab.run.value?.finished === true, 5000);
     await until(() => !(byTestId(`query.result.${resultId}.filter`) as HTMLInputElement).disabled);
-    expect(text(`query.result.${resultId}.count`)).toContain('200,000 rows');
+    // Finished, one result: the header says how many, and the toolbar doesn't say it again (calm-UI pass).
+    await until(() => text('query.results.summary').includes('200,000 rows'));
+    expect(byTestId(`query.result.${resultId}.count`)).toBeNull();
   });
 
   it('sorts and filters a complete result locally through results.view', async () => {

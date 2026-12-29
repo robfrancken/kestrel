@@ -38,7 +38,12 @@ import { sourceTableName, useResultEditing } from '../editing/use-result-editing
 // `resultToolbar` menu slot. WP 3.1: an editable result's grid stages edits, with its edit bar and review dialog.
 // Database 1.x §4.1: its menu has Edit N rows… and Paste as new rows…, with the paste preview; focusing the grid
 // reports `focus: 'grid'` and `grid.editable` (spec 02 §9.2), which query.pasteAsNewRows needs.
-const props = defineProps<{ tab: QueryTab; entry: ResultEntry }>();
+const props = defineProps<{
+  tab: QueryTab;
+  entry: ResultEntry;
+  /** The results' header says how many rows already ("500 rows in 11 ms"): the toolbar leaves its count out. */
+  countedAbove?: boolean;
+}>();
 const { t } = useI18n();
 const shell = useShellInternal();
 const view = props.tab.flow.viewOf(props.entry);
@@ -252,6 +257,7 @@ onBeforeUnmount(() => {
       </span>
       <!-- One line: a narrow pane had it break into "3 / rows" (hunt 5, design question 7). -->
       <span
+        v-if="!countedAbove"
         class="text-text-2 shrink-0 whitespace-nowrap tabular-nums"
         :data-testid="`query.result.${resultId}.count`"
       >
