@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { ArrowLeft, CalendarClock, DatabaseBackup } from '@lucide/vue';
+import { ArrowLeft, CalendarClock } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
   CommonCard,
   CommonChip,
-  CommonIconTile,
   CommonPageHeader,
   CommonStatTile,
 } from '@suite/ui-kit';
@@ -108,9 +107,6 @@ const backUpNow = (): void => {
             <!-- The Project's own name for the environment: data. -->
             <span translate="no">{{ from.name }}</span>
           </CommonButton>
-        </template>
-        <template #lead>
-          <CommonIconTile :size="44"><DatabaseBackup aria-hidden="true" /></CommonIconTile>
         </template>
         <template #status>
           <div class="mt-0.5 flex flex-wrap items-center gap-1.5">

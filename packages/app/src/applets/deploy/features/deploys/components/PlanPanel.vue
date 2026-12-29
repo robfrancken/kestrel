@@ -25,7 +25,6 @@ import {
   CommonLabel,
   CommonMoreFold,
   CommonNotice,
-  CommonIconTile,
   CommonListCard,
   CommonListRow,
   CommonPageHeader,
@@ -202,12 +201,6 @@ const review = computed(() =>
     data-testid="deploy.plan"
   >
     <CommonPageHeader :menu-label="t('deploy.plan.title', { ref: plan.ref, environment })">
-      <template #lead>
-        <CommonIconTile :size="44">
-          <RotateCcw v-if="rollback" aria-hidden="true" />
-          <Rocket v-else aria-hidden="true" />
-        </CommonIconTile>
-      </template>
       <template #breadcrumb>
         <CommonButton
           variant="link"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowLeft, FileText, RotateCcw, RotateCw, Rocket, X } from '@lucide/vue';
+import { ArrowLeft, FileText, RotateCcw, RotateCw, X } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
@@ -151,9 +151,6 @@ const revision = computed(() => {
     <div v-else class="min-h-0 flex-1 overflow-auto">
       <div class="page-panel grid gap-4 pt-8 pb-12">
         <CommonPageHeader :title="title" :menu-label="title">
-          <template #lead>
-            <CommonIconTile :size="44"><Rocket aria-hidden="true" /></CommonIconTile>
-          </template>
           <template #breadcrumb>
             <CommonButton
               variant="link"

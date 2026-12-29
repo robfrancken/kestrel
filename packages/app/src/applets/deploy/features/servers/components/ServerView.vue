@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { Check, RotateCw, Server as ServerIcon } from '@lucide/vue';
+import { Check, RotateCw } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
   CommonChip,
   CommonDropdownMenuItem,
-  CommonIconTile,
   CommonPageHeader,
   CommonTabs,
   CommonTabsContent,
@@ -153,9 +152,6 @@ function refresh(): void {
         >
           <template #title>
             <span data-testid="deploy.server.name">{{ server?.name ?? '' }}</span>
-          </template>
-          <template #lead>
-            <CommonIconTile :size="44"><ServerIcon aria-hidden="true" /></CommonIconTile>
           </template>
           <template #status>
             <div class="mt-0.5 flex flex-wrap items-center gap-1.5">

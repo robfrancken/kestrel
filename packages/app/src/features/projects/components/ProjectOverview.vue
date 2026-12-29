@@ -6,7 +6,6 @@ import {
   CommonChip,
   CommonButton,
   CommonDropdownMenuItem,
-  CommonIconTile,
   CommonMoreFold,
   CommonNotice,
   CommonPageHeader,
@@ -178,9 +177,6 @@ function showTimeline(): void {
           @click="showAllProjects(ctx.pages)"
           >{{ t('projects.page.allProjects') }}</CommonButton
         >
-      </template>
-      <template #lead>
-        <CommonIconTile :size="44"><Folder aria-hidden="true" /></CommonIconTile>
       </template>
       <template #title>
         <span

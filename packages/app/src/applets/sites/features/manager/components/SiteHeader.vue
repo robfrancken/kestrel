@@ -1,18 +1,16 @@
 <script setup lang="ts">
 import type { Project, Site } from '@suite/contracts';
-import { Copy, Globe } from '@lucide/vue';
+import { Copy } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
-  CommonChip,
   CommonDropdownMenuItem,
-  CommonIconTile,
+  CommonMetaLine,
   CommonPageHeader,
 } from '@suite/ui-kit';
 import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
 import { useShell } from '#app/shell/use-shell';
 import {
@@ -34,10 +32,10 @@ import { useImageRunStore } from '../stores/image-run';
 import { servingOf, useSitesStore } from '../stores/sites';
 import SharePill from './SharePill.vue';
 
-// The shown site's header (local sites design §11.1; UI design pass, board OutSite v2): a sites tile, the name, then its
-// state as a badge, its address (copied on click) with the shared pill while a share is on, and its facts as chips:
-// PHP and Node, the kind (but for a plain PHP site, whose PHP chip says it), and its environment's badge. On the right, Stop or Start beside exactly one primary button
-// (Start site when nothing serves, Open in browser once it does), and a ··· menu with Restart, Share… (while it serves,
+// The shown site's header (local sites design §11.1; UI design pass, board OutSite v2; calm-UI pass): the name, then
+// its state as a badge and one quiet line: its address (copied on click), PHP and Node, the kind (but for a plain PHP
+// site, whose PHP says it); the shared pill while a share is on. The environment is in the sidebar's picker. On the
+// right, Stop or Start beside exactly one primary button (Start site when nothing serves, Open in browser once it does), and a ··· menu with Restart, Share… (while it serves,
 // Phase 3 plan §3.4), Compare with the server… (§3.5), Run a branch… (a Project's main site, Phase 2), Tinker in the
 // code applet (§4.6, while its command exists) and Open the folder. A site suspended while idle says so under its
 // state. The other tools serving the folder, and the page's one notice, open the Overview (UI polish 2026-12-24).
@@ -77,9 +75,6 @@ const state = computed(() => props.site.runtime.state);
 const php = computed(() => props.site.php.runtime);
 const usesPhp = computed(() => props.site.kind === 'laravel' || props.site.kind === 'php');
 const node = computed(() => props.site.node?.runtime ?? null);
-const environment = computed(
-  () => props.project?.environments.find((env) => env.key === props.site.environmentKey) ?? null,
-);
 const primary = computed(() => primaryAction(props.site));
 /** An image site (the review of #880) runs its container: Run again plans it anew, as the first run did. */
 const image = computed(() => props.site.image);
@@ -108,9 +103,6 @@ const fromEnv = computed(() =>
   <!-- One column the page's width (the hunt of 2026-11-19): a long name truncates instead of pushing the actions out. -->
   <div class="grid grid-cols-1 gap-4">
     <CommonPageHeader :menu-label="t('sites.header.more', { name: site.name })" data-testid="sites.header">
-      <template #lead>
-        <CommonIconTile :size="44"><Globe aria-hidden="true" /></CommonIconTile>
-      </template>
       <template #title>
         <span
           class="block truncate text-[calc(var(--suite-ui-font-size)*22/14)]"
@@ -120,39 +112,36 @@ const fromEnv = computed(() =>
         >
       </template>
       <template #status>
-        <div class="mt-1 flex min-w-0 flex-wrap items-center gap-2">
+        <!-- Calm-UI pass: the state as its one pill, then the site's facts in words; the environment is in the
+             sidebar's picker. One fact each (hunt 7): a plain PHP site's kind is its PHP line's "PHP". -->
+        <div class="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <CommonBadge :tone="stateTone(state)" data-testid="sites.header.state">{{
             t(`sites.state.${state}`)
           }}</CommonBadge>
-          <button
-            v-if="site.url"
-            type="button"
-            class="focus-visible:ring-ring text-text decoration-text/25 hover:decoration-text inline-flex items-center gap-1 rounded-sm text-xs underline underline-offset-3 outline-none focus-visible:ring-2"
-            :title="t('sites.header.copyUrl', { url: site.url })"
-            data-testid="sites.header.url"
-            @click="copyUrl(site.url)"
-          >
-            {{ site.url }}<Copy class="text-text-3 size-3" aria-hidden="true" />
-          </button>
+          <CommonMetaLine>
+            <button
+              v-if="site.url"
+              type="button"
+              class="focus-visible:ring-ring text-text decoration-text/25 hover:decoration-text inline-flex items-center gap-1 rounded-sm underline underline-offset-3 outline-none focus-visible:ring-2"
+              :title="t('sites.header.copyUrl', { url: site.url })"
+              data-testid="sites.header.url"
+              @click="copyUrl(site.url)"
+            >
+              {{ site.url }}<Copy class="text-text-3 size-3" aria-hidden="true" />
+            </button>
+            <span v-if="usesPhp" data-testid="sites.header.php">{{
+              php
+                ? t('sites.header.php', { version: php.version, source: t(`sites.source.${php.source}`) })
+                : t('sites.header.noPhp')
+            }}</span>
+            <span v-if="node" data-testid="sites.overview.node">{{
+              t('sites.overview.node', { version: node.version })
+            }}</span>
+            <span v-if="site.kind !== 'php'" data-testid="sites.header.kind">{{
+              t(`sites.kind.${site.kind}`)
+            }}</span>
+          </CommonMetaLine>
           <SharePill v-if="live" :site="site" :share="live" />
-          <CommonChip v-if="usesPhp" data-testid="sites.header.php">{{
-            php
-              ? t('sites.header.php', { version: php.version, source: t(`sites.source.${php.source}`) })
-              : t('sites.header.noPhp')
-          }}</CommonChip>
-          <CommonChip v-if="node" data-testid="sites.overview.node">{{
-            t('sites.overview.node', { version: node.version })
-          }}</CommonChip>
-          <!-- One chip per fact (hunt 7): a plain PHP site's kind is its PHP chip's "PHP". -->
-          <CommonChip v-if="site.kind !== 'php'" data-testid="sites.header.kind">{{
-            t(`sites.kind.${site.kind}`)
-          }}</CommonChip>
-          <EnvironmentBadge
-            v-if="environment"
-            :environment="environment.tag"
-            :label="environment.name"
-            data-testid="sites.header.environment"
-          />
         </div>
         <p
           v-if="site.runtime.suspended"

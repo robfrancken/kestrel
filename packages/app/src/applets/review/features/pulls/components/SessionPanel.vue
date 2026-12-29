@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { BUILT_IN_CHECKLIST, type ChecklistChoice } from '@suite/contracts';
-import { ArrowLeft, Check, GitPullRequest, Search } from '@lucide/vue';
+import { ArrowLeft, Check } from '@lucide/vue';
 import {
   CommonAvatar,
   CommonAvatarFallback,
@@ -9,7 +9,6 @@ import {
   CommonCard,
   CommonChip,
   CommonDropdownMenuItem,
-  CommonIconTile,
   CommonLabel,
   CommonNotice,
   CommonPageHeader,
@@ -218,12 +217,6 @@ const finish = (): void => store.runCommand('review.finish');
         class="items-center"
         data-testid="review.session.header"
       >
-        <template #lead>
-          <CommonIconTile :size="44">
-            <Search v-if="session?.explore" aria-hidden="true" />
-            <GitPullRequest v-else aria-hidden="true" />
-          </CommonIconTile>
-        </template>
         <template #breadcrumb>
           <CommonButton
             variant="link"

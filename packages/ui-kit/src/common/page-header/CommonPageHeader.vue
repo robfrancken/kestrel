@@ -58,7 +58,7 @@ function parts(): (VNode | typeof MENU)[] {
           :class="
             size === 'tab'
               ? 'text-[calc(var(--suite-ui-font-size)*18/14)]'
-              : 'text-[calc(var(--suite-ui-font-size)*26/14)]'
+              : 'text-[calc(var(--suite-ui-font-size)*22/14)]'
           "
         >
           <slot name="title">{{ title }}</slot>
