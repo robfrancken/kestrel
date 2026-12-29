@@ -228,7 +228,8 @@ test('runs a statement, a selection and everything, with result and message tabs
 });
 
 // Hunt 5, design question 7: at the default 1200 × 800, with History open in the right panel, a result's row count
-// keeps one line ("3 rows" broke over two beside Add row and Delete selected rows).
+// keeps one line ("3 rows" broke over two beside Add row and Delete selected rows). One finished result counts its rows
+// in the results' header only (calm-UI pass).
 test('at 1200 × 800 with History open, a result’s row count keeps one line', async ({ page }) => {
   const errors: string[] = [];
   await page.setViewportSize({ width: 1200, height: 800 });
@@ -239,9 +240,10 @@ test('at 1200 × 800 with History open, a result’s row count keeps one line', 
   await expect(page.getByTestId('history.panel')).toBeVisible();
   await focusEditorAt(page, 'start');
   await page.keyboard.press('ControlOrMeta+Enter');
-  const count = page.locator('[data-testid^="query.result."][data-testid$=".count"]').first();
+  const count = page.getByTestId('query.results.summary');
   await expect(count).toContainText('rows');
   expect(await lineCount(count)).toBe(1);
+  await expect(page.locator('[data-testid^="query.result."][data-testid$=".count"]')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

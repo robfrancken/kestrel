@@ -257,7 +257,13 @@ function onKey(event: KeyboardEvent): void {
       <ErrorBlock :error="tab.failure.value" />
     </div>
     <div v-else class="min-h-0 flex-1" :role="onlyMessages ? undefined : 'tabpanel'">
-      <ResultTab v-if="activeEntry" :key="activeEntry.info.resultId" :tab="tab" :entry="activeEntry" />
+      <ResultTab
+        v-if="activeEntry"
+        :key="activeEntry.info.resultId"
+        :tab="tab"
+        :entry="activeEntry"
+        :counted-above="summary.rows !== ''"
+      />
       <!-- A view's component loads when its sub-tab first shows (spec 03 §12). -->
       <LazyFeatureComponent
         v-else-if="activeView"
