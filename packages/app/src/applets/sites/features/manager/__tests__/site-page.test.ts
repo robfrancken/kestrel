@@ -34,10 +34,9 @@ describe('the site page', () => {
     await until(() => textOf('sites.header.state') === 'Running');
     expect(byTestId('sites.header.state')?.getAttribute('data-tone')).toBe('success');
     expect(textOf('sites.header.url')).toBe('http://shop.localhost:8180');
-    expect(byTestId('sites.header.kind')?.getAttribute('data-slot')).toBe('chip');
-    expect(
-      byTestId('sites.header')?.querySelector('[data-slot="icon-tile"]')?.getAttribute('data-tone'),
-    ).toBe('neutral');
+    // Calm-UI pass: the facts are one quiet line of words, and the header has no tile.
+    expect(byTestId('sites.header.kind')?.closest('[data-slot="meta-line"]')).not.toBeNull();
+    expect(byTestId('sites.header')?.querySelector('[data-slot="icon-tile"]')).toBeNull();
     expect(textOf('sites.process.web')).toContain('The web server');
     expect(textOf('sites.process.web.state')).toBe('Running');
     await waitFor('sites.overview.uses');

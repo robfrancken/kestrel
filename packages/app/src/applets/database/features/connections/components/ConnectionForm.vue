@@ -9,14 +9,13 @@ import {
 import {
   CommonButton,
   CommonCard,
-  CommonIconTile,
   CommonInput,
   CommonLabel,
   CommonMoreFold,
   CommonNotice,
   CommonPageHeader,
 } from '@suite/ui-kit';
-import { Check, Lock, Plus, Zap } from '@lucide/vue';
+import { Check, Lock, Zap } from '@lucide/vue';
 import { computed, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -367,9 +366,6 @@ async function save(restore = true): Promise<string | null> {
     @keydown.esc="(event: KeyboardEvent) => !event.defaultPrevented && ui.closeForm()"
   >
     <CommonPageHeader :menu-label="t('connections.form.more')">
-      <template #lead>
-        <CommonIconTile :size="44"><Plus aria-hidden="true" /></CommonIconTile>
-      </template>
       <template #breadcrumb>
         <CommonButton
           type="button"

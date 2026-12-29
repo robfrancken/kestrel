@@ -76,7 +76,8 @@ describe('the Projects page', () => {
     expect(folder?.textContent).toContain('/Users/dev/Code/shop');
     expect(folder?.textContent).toContain('3 environments');
     expect(byTestId('projects.overview.where')?.textContent?.trim()).toBe('Shared in the project file');
-    expect(byTestId('projects.page.header')?.querySelector('[data-slot="icon-tile"]')).not.toBeNull();
+    // Calm-UI pass: a page header carries no icon tile; the sidebar already says where you are.
+    expect(byTestId('projects.page.header')?.querySelector('[data-slot="icon-tile"]')).toBeNull();
     const header = byTestId('projects.page.header');
     expect(
       [...(header?.querySelectorAll(PRIMARY_BUTTON) ?? [])].map((b) => b.getAttribute('data-testid')),

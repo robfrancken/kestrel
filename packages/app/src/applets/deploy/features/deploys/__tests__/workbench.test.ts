@@ -89,11 +89,18 @@ describe('a Server page and the window’s Project', () => {
 
 describe('the environment page', () => {
   // The hunt of 2026-11-19: under the environment's name, the badge says its kind, not the name again.
-  it('badges the environment with its kind, under its own name', async () => {
+  it("says the environment's kind under its own name, and only when the name doesn't say it", async () => {
     app = await mountDeploy({ environment: 'fleet' });
     await showDeploy(app, 'deploy.target.fleet');
-    expect(textOf('shared.environmentBadge.staging')).toBe('Staging');
+    expect(textOf('deploy.toolbar.kind')).toBe('Staging');
     expect(textOf('deploy.toolbar')).toContain('Fleet');
+  });
+
+  it('leaves the kind out when the name already says it', async () => {
+    app = await mountDeploy({ environment: 'staging' });
+    await showDeploy(app, 'deploy.target.staging');
+    expect(textOf('deploy.toolbar')).toContain('Staging');
+    expect(byTestId('deploy.toolbar.kind')).toBeNull();
   });
 
   it('says the last deploy failed, with See what happened, under its tabs, Overview first', async () => {
