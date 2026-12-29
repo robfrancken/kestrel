@@ -459,7 +459,9 @@
   --text-title: calc(var(--suite-ui-font-size) * 15 / 13); /* palette results */
   --text-palette: calc(var(--suite-ui-font-size) * 17 / 13); /* palette input */
   --text-screen: calc(var(--suite-ui-font-size) * 20 / 13); /* screen titles */
-  /* Weights 400 / 500 / 600 only: the heavier names render 600. */
+  /* Two weights, 400 and 600 (calm-UI pass, 2026-12-29): medium renders regular, so emphasis is semibold or none, and
+     bold reads as bold. The heavier names render 600. */
+  --font-weight-medium: 400;
   --font-weight-bold: 600;
   --font-weight-extrabold: 600;
   --font-weight-black: 600;

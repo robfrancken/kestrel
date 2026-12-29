@@ -1,12 +1,6 @@
 <script setup lang="ts">
 import { Ban, Check, Pin, PinOff, X } from '@lucide/vue';
-import {
-  CommonBadge,
-  CommonButton,
-  CommonIconTile,
-  CommonSpinner,
-  type CommonStatusTone,
-} from '@suite/ui-kit';
+import { CommonButton, CommonSpinner, type CommonStatusTone } from '@suite/ui-kit';
 import { computed, defineAsyncComponent, onBeforeUnmount, shallowRef, watch } from 'vue';
 import { I18nT, useI18n } from 'vue-i18n';
 
@@ -99,6 +93,13 @@ const TAB_CLASS = {
 /** The finished run's dot: success, danger for errors, warning when cancelled. */
 const TONE: Record<string, CommonStatusTone> = { ok: 'success', error: 'danger', cancelled: 'warning' };
 const ICON = { ok: Check, error: X, cancelled: Ban } as const;
+const ICON_COLOUR: Record<CommonStatusTone, string> = {
+  success: 'text-success',
+  danger: 'text-danger',
+  warning: 'text-warning',
+  neutral: 'text-text-3',
+  info: 'text-info',
+};
 
 /** The finished run in words (UI-4b, board NebQuery): "3 rows in 34 ms" for one result, else how it ended. */
 const summary = computed(() => {
@@ -152,21 +153,23 @@ function onKey(event: KeyboardEvent): void {
           }}
         </span>
         <span v-if="readProgress" data-testid="query.run.progress">{{ readProgress }}</span>
-        <span class="font-mono" data-testid="query.results.elapsed">{{ elapsed }}</span>
+        <span data-testid="query.results.elapsed">{{ elapsed }}</span>
       </div>
-      <div v-else-if="run?.finished" class="flex items-center gap-2.5 tabular-nums">
-        <CommonIconTile :size="32" :tone="TONE[run.status] ?? 'neutral'">
-          <component :is="ICON[run.status as keyof typeof ICON] ?? Check" aria-hidden="true" />
-        </CommonIconTile>
+      <!-- Calm-UI pass: an icon in the outcome's colour and one plain sentence, not a tile and a badge. -->
+      <div v-else-if="run?.finished" class="text-text-2 flex items-center gap-2 tabular-nums">
+        <component
+          :is="ICON[run.status as keyof typeof ICON] ?? Check"
+          class="size-4 shrink-0"
+          :class="ICON_COLOUR[TONE[run.status] ?? 'neutral']"
+          :data-tone="TONE[run.status] ?? 'neutral'"
+          aria-hidden="true"
+          data-testid="query.results.icon"
+        />
         <I18nT :keypath="summary.key" tag="span" scope="global" data-testid="query.results.summary">
           <template #rows
-            ><b class="text-text font-semibold">{{ summary.rows }}</b></template
+            ><span class="text-text">{{ summary.rows }}</span></template
           >
-          <template #duration>
-            <CommonBadge :tone="TONE[run.status] ?? 'neutral'" :dot="false" class="font-mono">{{
-              formatDuration(run.durationMs ?? 0, t)
-            }}</CommonBadge>
-          </template>
+          <template #duration>{{ formatDuration(run.durationMs ?? 0, t) }}</template>
         </I18nT>
       </div>
       <div

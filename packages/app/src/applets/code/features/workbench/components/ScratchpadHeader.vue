@@ -6,13 +6,12 @@ import type {
   Project,
   ProjectEnvironment,
 } from '@suite/contracts';
-import { CopyPlus, Play, Save, SquareTerminal, TriangleAlert } from '@lucide/vue';
+import { CopyPlus, Play, Save, TriangleAlert } from '@lucide/vue';
 import {
   CommonButton,
-  CommonChip,
   CommonDropdownMenuItem,
   CommonDropdownMenuSeparator,
-  CommonIconTile,
+  CommonMetaLine,
   CommonNotice,
   CommonPageHeader,
   CommonPopover,
@@ -124,29 +123,25 @@ async function saveCopy(): Promise<void> {
 
 <template>
   <div class="grid grid-cols-[minmax(0,1fr)] gap-5">
-    <CommonPageHeader :menu-label="t('code.toolbar.more')" class="items-center" data-testid="code.header">
-      <template #lead>
-        <CommonIconTile :size="40">
-          <SquareTerminal aria-hidden="true" />
-        </CommonIconTile>
-      </template>
+    <CommonPageHeader
+      size="tab"
+      :menu-label="t('code.toolbar.more')"
+      class="items-center"
+      data-testid="code.header"
+    >
       <template #title>
-        <span
-          class="block truncate text-[calc(var(--suite-ui-font-size)*22/14)]"
-          :title="tab.title"
-          data-testid="code.header.name"
-          >{{ tab.title }}</span
-        >
+        <span class="block truncate" :title="tab.title" data-testid="code.header.name">{{ tab.title }}</span>
       </template>
       <template #status>
-        <div class="mt-1 flex flex-wrap items-center gap-2">
-          <CommonChip data-testid="code.header.language">{{
+        <!-- Calm-UI pass: its facts in words, not chips. -->
+        <CommonMetaLine>
+          <span data-testid="code.header.language">{{
             php ? t('code.header.php', { version: php }) : t('code.header.phpPlain')
-          }}</CommonChip>
-          <CommonChip data-testid="code.header.owner">{{
+          }}</span>
+          <span data-testid="code.header.owner">{{
             t(shared ? 'code.header.shared' : 'code.header.mine')
-          }}</CommonChip>
-        </div>
+          }}</span>
+        </CommonMetaLine>
         <div v-if="shared" class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
           <p class="text-text-3 text-sm" role="status" data-testid="code.scratchpad.readOnly">
             {{ t('code.scratchpad.sharedBanner') }}
