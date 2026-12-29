@@ -4,7 +4,6 @@ import {
   CommonAlert,
   CommonAlertDescription,
   CommonButton,
-  CommonChip,
   CommonDialog,
   CommonDialogContent,
   CommonDialogDescription,
@@ -12,6 +11,7 @@ import {
   CommonDialogHeader,
   CommonDialogTitle,
   CommonLabel,
+  CommonMetaLine,
   CommonTooltip,
   CommonTooltipContent,
   CommonTooltipProvider,
@@ -150,14 +150,17 @@ async function start(): Promise<void> {
       <CommonDialogHeader>
         <div class="flex min-w-0 flex-col gap-1.5">
           <CommonDialogTitle>{{ t('transfer.export.title') }}</CommonDialogTitle>
-          <CommonDialogDescription
-            as="div"
-            class="flex flex-wrap gap-1.5"
-            data-testid="transfer.export.source"
-          >
-            <CommonChip v-for="(line, i) in summary" :key="i" :mono="i > 0" class="max-w-full truncate">{{
-              line
-            }}</CommonChip>
+          <!-- What it exports, in words; its SQL, when it has some, in mono (calm-UI pass: no chips in a header). -->
+          <CommonDialogDescription as="div" data-testid="transfer.export.source">
+            <CommonMetaLine>
+              <span
+                v-for="(line, i) in summary"
+                :key="i"
+                class="max-w-full truncate"
+                :class="{ 'font-mono text-xs': i > 0 }"
+                >{{ line }}</span
+              >
+            </CommonMetaLine>
           </CommonDialogDescription>
         </div>
       </CommonDialogHeader>
