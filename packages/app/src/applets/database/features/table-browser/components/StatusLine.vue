@@ -66,7 +66,7 @@ async function copySql(): Promise<void> {
     <span v-if="elapsed" class="text-text-3" aria-hidden="true">{{
       t('tableBrowser.status.separator')
     }}</span>
-    <span class="font-mono whitespace-nowrap tabular-nums" data-testid="tableBrowser.status.elapsed">{{
+    <span class="whitespace-nowrap tabular-nums" data-testid="tableBrowser.status.elapsed">{{
       elapsed
     }}</span>
     <CommonButton

@@ -12,6 +12,7 @@ export * from './common/page-header';
 export * from './common/radio-card';
 export * from './common/setting-row';
 export * from './common/status-line';
+export * from './common/meta-line';
 // Written by hand: the parts of the UI design pass's v2 language (§1b).
 export * from './common/action-pill';
 export * from './common/chip';

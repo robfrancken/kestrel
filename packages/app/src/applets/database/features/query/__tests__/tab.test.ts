@@ -106,7 +106,8 @@ describe('query tab', () => {
     expect(text('query.header.title')).toMatch(/^Query \d+$/);
     expect(text('query.header.database')).toBe('local.sqlite');
     expect(byTestId('query.header.database')?.getAttribute('title')).toBe('Runs on local.sqlite.');
-    expect(byTestId('shared.environmentBadge.local')).not.toBeNull();
+    // The environment shows in the title bar and the status bar, not again in the header (calm-UI pass).
+    expect(byTestId('query.header')?.querySelector('[data-testid^="shared.environmentBadge."]')).toBeNull();
     const transaction = await waitFor('query.toolbar.transaction');
     await until(() => transaction.textContent?.includes('No transaction') ?? false);
     expect(byTestId('query.toolbar.cancel')).toBeNull();

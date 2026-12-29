@@ -66,7 +66,7 @@ function details(m: StatementMessage): string[] {
           />
           <span class="text-xs font-medium">{{ t(`query.messages.status.${m.status}`) }}</span>
           <code class="min-w-0 flex-1 truncate font-mono text-xs">{{ snippet(m.sql) }}</code>
-          <span class="text-text-2 shrink-0 font-mono text-xs tabular-nums">{{
+          <span class="text-text-2 shrink-0 text-xs tabular-nums">{{
             details(m).join(' · ')
           }}</span>
         </div>

@@ -36,7 +36,8 @@ describe('table header and toolbar', () => {
     expect(text('tableBrowser.header.title')).toBe('countries');
     await eventually(() => expect(text('tableBrowser.header.rows')).toMatch(/^(About )?[\d,]+ rows$/));
     expect(text('tableBrowser.header.connection')).toBe('local.sqlite');
-    expect(byTestId('shared.environmentBadge.local')).not.toBeNull();
+    // The title bar and the status bar show the environment; the header doesn't again (calm-UI pass).
+    expect(header.querySelector('[data-testid^="shared.environmentBadge."]')).toBeNull();
     expect(primaries(header)).toEqual([]);
     expect(byTestId('tableBrowser.changes')).toBeNull();
     const toolbar = await waitFor('tableBrowser.toolbar');

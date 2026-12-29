@@ -61,17 +61,13 @@ describe('sidebar panel and connection header', () => {
     );
   });
 
-  it('shows the way back, the connection name, its environment in words with a dot, and the server version', async () => {
+  it('shows the way back, the connection name and the server version, and leaves the environment to the bars', async () => {
     app = await mountExplorer();
     await openInExplorer(app, CONNECTION_IDS.prodEu);
     const header = await waitFor('explorer.header');
     expect(byTestId('explorer.header.name')?.textContent).toContain('prod-eu');
-    // Plain text, as the database list says it: the title bar and the status bar carry the loud cue (UI design pass).
-    const environment = byTestId('explorer.header.environment');
-    expect(environment?.textContent?.trim()).toBe('Production');
-    expect(
-      environment?.querySelector('[data-testid="shared.connectionColorDot"]')?.getAttribute('style'),
-    ).toContain('var(--env-production)');
+    // The title bar and the status bar show the environment, so the header doesn't (calm-UI pass, 2026-12-29).
+    expect(byTestId('explorer.header.environment')).toBeNull();
     expect(header.querySelector('[data-testid^="shared.environmentBadge."]')).toBeNull();
     expect(header.querySelector('[data-testid="explorer.back"]')).not.toBeNull();
     expect(byTestId('explorer.header.version')?.textContent).toContain('PostgreSQL 17.2');
