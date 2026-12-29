@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { Site } from '@suite/contracts';
-import { CircleAlert } from '@lucide/vue';
-import { CommonBadge, CommonChip, CommonSparkline, CommonStatTile } from '@suite/ui-kit';
+import { CommonBadge, CommonSparkline, CommonStatTile } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -11,7 +10,8 @@ import { useRequestStatsStore } from '../stores/request-stats';
 
 // The Overview's request numbers (board OutSite v2): requests a minute with a trend, errors today (status 400 and up,
 // as the Requests filter counts them) with the most common one as a badge, and the slowest request with its slow
-// queries, from the newest recorded requests. Nothing shows until the site has recorded some.
+// queries, else its path in quiet mono, from the newest recorded requests. The badge is the errors' one signal: no icon
+// tile beside it (calm-UI pass). Nothing shows until the site has recorded some.
 const props = defineProps<{ site: Site }>();
 const { t } = useI18n();
 const stats = useRequestStatsStore();
@@ -40,7 +40,6 @@ const slow = computed(() => slowest(items.value));
       :tone="errors.count > 0 ? 'danger' : undefined"
       data-testid="sites.overview.numbers.errors"
     >
-      <template #icon><CircleAlert aria-hidden="true" /></template>
       <CommonBadge v-if="errors.top" tone="danger" class="max-w-full" translate="no">
         <span class="truncate">{{ t('sites.overview.numbers.errorOn', errors.top) }}</span>
       </CommonBadge>
@@ -55,9 +54,9 @@ const slow = computed(() => slowest(items.value));
       <CommonBadge v-if="slow.slowQueries > 0" tone="warning">{{
         t('sites.overview.numbers.slowQueries', { n: slow.slowQueries }, slow.slowQueries)
       }}</CommonBadge>
-      <CommonChip v-else mono class="max-w-full" translate="no"
-        ><span class="truncate">{{ slow.path }}</span></CommonChip
-      >
+      <span v-else class="text-text-2 max-w-full truncate font-mono text-xs" translate="no">{{
+        slow.path
+      }}</span>
     </CommonStatTile>
   </div>
 </template>
