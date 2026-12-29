@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { CommonButton, CommonCard, CommonIconTile } from '@suite/ui-kit';
-import { Layers } from '@lucide/vue';
+import { CommonButton, CommonCard } from '@suite/ui-kit';
 import { computed, onMounted, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -51,9 +50,8 @@ function bringIn(): void {
     role="status"
     data-testid="connections.importNotice"
   >
-    <CommonIconTile :size="32"><Layers aria-hidden="true" /></CommonIconTile>
     <p class="m-0 min-w-0 flex-1">
-      <b class="font-medium">{{ counted }}</b>
+      <b class="font-semibold">{{ counted }}</b>
       {{ ' ' }}
       <span class="text-text-2">{{ t('connections.importNotice.foundIn', { apps: found.names }) }}</span>
     </p>

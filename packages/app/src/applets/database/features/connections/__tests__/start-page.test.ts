@@ -232,10 +232,11 @@ describe('a row', () => {
       },
     });
     await until(() => text(`connections.tree.about.${prodEu}`) === 'PostgreSQL');
+    // Words on one quiet line after the engine, no chips (calm-UI pass).
     const chips = (id: string): string[] =>
-      [...(byTestId(`connections.tree.chips.${id}`)?.querySelectorAll('[data-slot="chip"]') ?? [])].map(
-        (chip) => chip.textContent?.trim() ?? '',
-      );
+      [...(byTestId(`connections.tree.chips.${id}`)?.children ?? [])]
+        .slice(1)
+        .map((fact) => fact.textContent?.trim() ?? '');
     expect(chips(prodEu)).toEqual(['through bastion-eu', 'SSH', 'read-only']);
     expect(text(`connections.tree.about.${devMaria}`)).toBe('MariaDB');
     expect(chips(devMaria)).toEqual(['root@localhost:3306']);
@@ -244,8 +245,9 @@ describe('a row', () => {
     expect(
       row?.querySelector('[data-testid="shared.environmentBadge.production"]')?.textContent?.trim(),
     ).toBe('Production');
-    // The card is its words: no icon tile (UI design pass "Icon tiles").
+    // The card is its words: no icon tile (UI design pass "Icon tiles") and no chips (calm-UI pass).
     expect(row?.querySelector('[data-slot="icon-tile"]')).toBeNull();
+    expect(row?.querySelector('[data-slot="chip"]')).toBeNull();
     expect(row?.querySelector('[data-testid="connections.tree.target"]')?.textContent).toBe(
       'shop_ro@db-eu-private.internal:5432 via bastion-eu',
     );

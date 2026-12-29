@@ -19,7 +19,8 @@ import OptInDialog from './OptInDialog.vue';
 // Each connection's access (plan §3.8 item 3), grouped by Project, then No Project. Read opens the opt-in dialog;
 // turning it off needs nothing. Writes is never offered on staging or production, and needs Read; turning it on asks
 // first (UI clarity audit item 24). A row that became protected after it was opted in shows Confirm again in place of
-// its switches.
+// its switches. A group's rows share their columns, so the badges and switches line up down the list (calm-UI pass,
+// 2026-12-30).
 const props = defineProps<{ groups: ConnectionGroup[]; setAccess: Agents['setAccess'] }>();
 const shell = useShell();
 const failed = useFailedToast();
@@ -132,19 +133,19 @@ const groupId = (group: ConnectionGroup): string => group.project?.id ?? 'none';
       <h5 class="text-text-2 text-xs font-medium" :translate="group.project ? 'no' : undefined">
         {{ group.project ? visibleControls(group.project.name) : t('mcp.connections.noProject') }}
       </h5>
-      <ul class="border-line divide-line divide-y rounded-lg border">
+      <ul
+        class="border-line divide-line grid grid-cols-[minmax(0,1fr)_auto_auto_auto_auto] divide-y rounded-lg border"
+      >
         <li
           v-for="row in group.rows"
           :key="row.id"
-          class="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 text-sm"
+          class="col-span-5 grid grid-cols-subgrid items-center gap-x-5 px-3 py-2 text-sm"
           :data-testid="`mcp.connection.${row.id}`"
         >
-          <span class="min-w-0 flex-1 truncate font-medium" translate="no">{{
-            visibleControls(row.name)
-          }}</span>
+          <span class="min-w-0 truncate" translate="no">{{ visibleControls(row.name) }}</span>
           <EnvironmentBadge :environment="row.environment" />
           <template v-if="row.access?.needsConfirm">
-            <span class="text-text-2 text-xs" data-testid="mcp.connection.becameProtected">{{
+            <span class="text-text-2 col-span-2 text-xs" data-testid="mcp.connection.becameProtected">{{
               t('mcp.connections.becameProtected')
             }}</span>
             <CommonButton
@@ -178,9 +179,8 @@ const groupId = (group: ConnectionGroup): string => group.project?.id ?? 'none';
               <span aria-hidden="true">{{ t('mcp.connections.writes') }}</span>
             </label>
             <span
-              v-if="writesBlocked(row)"
-              class="text-text-2 text-xs"
-              :data-testid="`mcp.connection.${row.id}.writesReason`"
+              class="text-text-3 text-xs"
+              :data-testid="writesBlocked(row) ? `mcp.connection.${row.id}.writesReason` : undefined"
               >{{ writesBlocked(row) }}</span
             >
           </template>

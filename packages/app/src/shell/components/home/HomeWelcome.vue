@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonBadge, CommonCard, CommonChip, CommonIconTile, CommonSkeleton } from '@suite/ui-kit';
+import { CommonCard, CommonMetaLine, CommonSkeleton } from '@suite/ui-kit';
 import { Laptop, UserRoundX } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -7,12 +7,12 @@ import { useI18n } from 'vue-i18n';
 import { foundApps, useDetection } from '#app/shared/composables/detected-apps';
 import { useShellInternal } from '#app/shell/use-shell';
 
-// Home with no Project yet (UI design pass §3, board FirstRun v2): the five applets' tiles, the welcome and one line,
-// then up to three start cards, each while its command can run: open a project folder (what it finds as chips), add a
-// database (engines as chips), and bring in other apps' connections, only when the import feature found some (how
-// many, and the apps as chips). Under them, two quiet promises: it stays on this computer, and needs no account. While
-// the apps are still being checked, a quiet placeholder holds the third card's place, so the row doesn't reflow when the
-// card arrives (the hunt of 2026-11-17).
+// Home with no Project yet (UI design pass §3, board FirstRun v2): the welcome and one line, then up to three start
+// cards, each while its command can run: open a project folder (what it finds), add a database (its engines), and
+// bring in other apps' connections, only when the import feature found some (how many, and the apps). Each card's
+// facts are one quiet line of words (calm-UI pass, 2026-12-30: no tiles over the welcome, no chips). Under them, two
+// quiet promises: it stays on this computer, and needs no account. While the apps are still being checked, a quiet
+// placeholder holds the third card's place, so the row doesn't reflow when the card arrives (the hunt of 2026-11-17).
 const shell = useShellInternal();
 const { t, locale } = useI18n();
 const { apps, pending } = useDetection(shell.featureContext);
@@ -21,28 +21,23 @@ const found = computed(() => foundApps(apps.value, locale.value));
 
 interface Choice {
   key: 'project' | 'connect' | 'import';
-  /** What it finds or takes, as chips (data: engine and app names aren't translated). */
-  chips: { text: string; data?: boolean }[];
-  /** The import card's count, as an info badge. */
-  badge?: string;
+  /** What it finds or takes, one word each (data: engine and app names aren't translated). */
+  facts: { text: string; data?: boolean }[];
   run(): void;
 }
 
-/** The engines the Add a database card names; the chip after them says there are more. */
+/** The engines the Add a database card names; the word after them says there are more. */
 const ENGINES = ['PostgreSQL', 'MySQL', 'SQLite'];
 
 function run(commandId: string, args?: unknown): void {
   void shell.commands.execute(commandId, args).catch(() => undefined);
 }
 
-/** The applets' tiles over the welcome, in sidebar order. */
-const applets = computed(() => shell.registry.applets);
-
 const choices = computed(() => {
   const all: (Choice & { shown: boolean })[] = [
     {
       key: 'project',
-      chips: [
+      facts: [
         { text: t('shell.home.welcome.project.finds.databases') },
         { text: t('shell.home.welcome.project.finds.site') },
         { text: t('shell.home.welcome.project.finds.servers') },
@@ -52,7 +47,7 @@ const choices = computed(() => {
     },
     {
       key: 'connect',
-      chips: [
+      facts: [
         ...ENGINES.map((text) => ({ text, data: true })),
         { text: t('shell.home.welcome.connect.more') },
       ],
@@ -62,12 +57,16 @@ const choices = computed(() => {
     },
     {
       key: 'import',
-      badge: t(
-        'shell.home.welcome.import.found',
-        { count: found.value.count.toLocaleString() },
-        found.value.count,
-      ),
-      chips: found.value.apps.map((text) => ({ text, data: true })),
+      facts: [
+        {
+          text: t(
+            'shell.home.welcome.import.found',
+            { count: found.value.count.toLocaleString() },
+            found.value.count,
+          ),
+        },
+        ...found.value.apps.map((text) => ({ text, data: true })),
+      ],
       shown: found.value.sources.length > 0 && shell.commands.exists('connections.importExternal'),
       run: () => run('connections.importExternal', found.value.importArgs),
     },
@@ -79,16 +78,11 @@ const holdImport = computed(() => pending.value && shell.commands.exists('connec
 </script>
 
 <template>
-  <div class="flex min-w-0 flex-1 justify-center px-8 pt-[88px] pb-12" data-testid="home.empty">
+  <div class="flex min-w-0 flex-1 justify-center px-8 pt-[128px] pb-12" data-testid="home.empty">
     <div class="flex w-full max-w-[980px] flex-col gap-5">
       <div class="flex flex-col items-center text-center">
-        <div class="flex gap-2.5" aria-hidden="true">
-          <CommonIconTile v-for="applet in applets" :key="applet.id" :size="44">
-            <component :is="applet.icon" />
-          </CommonIconTile>
-        </div>
         <h1
-          class="text-text mt-5 mb-0 text-[calc(var(--suite-ui-font-size)*30/14)] leading-tight font-semibold tracking-[-0.02em]"
+          class="text-text m-0 text-[calc(var(--suite-ui-font-size)*30/14)] leading-tight font-semibold tracking-[-0.02em]"
           data-testid="home.empty.title"
         >
           {{ t('shell.home.welcome.title') }}
@@ -116,15 +110,11 @@ const holdImport = computed(() => pending.value && shell.commands.exists('connec
                 {{ t(`shell.home.welcome.${choice.key}.title`) }}
               </button>
             </h2>
-            <div class="mt-2.5 flex flex-wrap gap-1.5">
-              <CommonBadge v-if="choice.badge" tone="info">{{ choice.badge }}</CommonBadge>
-              <CommonChip
-                v-for="chip in choice.chips"
-                :key="chip.text"
-                :translate="chip.data ? 'no' : undefined"
-                >{{ chip.text }}</CommonChip
-              >
-            </div>
+            <CommonMetaLine class="mt-1.5" :data-testid="`home.empty.facts.${choice.key}`">
+              <span v-for="fact in choice.facts" :key="fact.text" :translate="fact.data ? 'no' : undefined">{{
+                fact.text
+              }}</span>
+            </CommonMetaLine>
           </CommonCard>
         </li>
         <li
@@ -134,12 +124,12 @@ const holdImport = computed(() => pending.value && shell.commands.exists('connec
           data-testid="home.empty.placeholder"
         >
           <CommonCard class="flex-1 gap-0 p-[22px]">
-            <!-- A title's line (the title's own size, so its height matches), then a row of chips. -->
+            <!-- A title's line (the title's own size, so its height matches), then a line of facts. -->
             <div class="flex h-[1lh] items-center text-[calc(var(--suite-ui-font-size)*16/14)]">
               <CommonSkeleton class="h-[1em] w-44" />
             </div>
-            <div class="mt-2.5 flex gap-1.5">
-              <CommonSkeleton v-for="chip in 3" :key="chip" class="h-[22px] w-16" />
+            <div class="mt-1.5 flex h-[1lh] items-center">
+              <CommonSkeleton class="h-[1em] w-48" />
             </div>
           </CommonCard>
         </li>

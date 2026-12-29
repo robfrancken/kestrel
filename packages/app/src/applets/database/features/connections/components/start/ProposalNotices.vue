@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { ConnectionProposal } from '@suite/contracts';
-import { CommonButton, CommonCard, CommonIconTile } from '@suite/ui-kit';
-import { Bot } from '@lucide/vue';
+import { CommonButton, CommonCard } from '@suite/ui-kit';
 import { useI18n } from 'vue-i18n';
 
 import { useCore } from '#app/shell/use-shell';
@@ -36,9 +35,8 @@ const dismiss = (proposal: ConnectionProposal): void =>
       role="status"
       :data-testid="`connections.proposal.${proposal.id}`"
     >
-      <CommonIconTile :size="32"><Bot aria-hidden="true" /></CommonIconTile>
       <p class="m-0 min-w-0 flex-1 truncate">
-        <b class="font-medium">{{ t('connections.proposal.suggested', { client: proposal.client }) }}</b>
+        <b class="font-semibold">{{ t('connections.proposal.suggested', { client: proposal.client }) }}</b>
         {{ ' ' }}
         <span class="text-text-2">{{ describeProposal(proposal) }}</span>
       </p>
