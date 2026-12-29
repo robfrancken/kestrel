@@ -213,18 +213,19 @@ function refresh(): void {
         class="flex min-h-0 flex-1 flex-col gap-0"
         @update:model-value="onTab"
       >
-        <!-- Twelve tabs don't fit a short window's panel: they wrap inside it instead of running past its edge. Wrapped,
-             each tab keeps its own height and width (the dev run of 2026-11-18): the kit's tab is a share of the list's
-             height and grows to fill its row, so a second row ran under the panel, which took its clicks. -->
+        <!-- The environment page's segmented strip (board OrbServer keeps OrbEnv's look, UI polish 2026-12-24): twelve
+             tabs don't fit a short window's panel, so the strip scrolls sideways from its start, one row, each tab its
+             own width, and keeps its height under a tall tab. -->
         <CommonTabsList
-          class="mx-6 mt-2 max-w-[calc(100%-3rem)] flex-wrap self-start sm:mx-10 sm:max-w-[calc(100%-5rem)]"
+          variant="segmented"
+          class="mx-6 mt-2 max-w-[calc(100%-3rem)] shrink-0 justify-start self-stretch overflow-x-auto sm:mx-10 sm:max-w-[calc(100%-5rem)]"
           data-testid="deploy.server.tabs"
         >
           <CommonTabsTrigger
             v-for="name in SERVER_TABS"
             :key="name"
             :value="name"
-            class="h-auto flex-none"
+            class="flex-none"
             :data-testid="`deploy.server.tabs.${name}`"
             >{{ t(`deploy.server.tabs.${name}`) }}</CommonTabsTrigger
           >

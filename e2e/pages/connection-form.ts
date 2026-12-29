@@ -4,8 +4,9 @@ import type { EngineId } from '@suite/contracts';
 import { Editor } from './editor';
 
 // The connection form (WP 1.11), a page of the start page since UI-4a (board NebAdd): engine, identity, driver fields,
-// secrets, SSH hops, startup, test and save. The port, TLS, safe mode, group and colour, the driver's advanced fields
-// and startup fold under "More", and all but four engines under "More…": the helpers here open them when needed.
+// secrets, SSH hops, startup, test and save. The driver's advanced fields, TLS, safe mode, group, colour and startup
+// fold under "More", with cloud sign-in and the cloud tunnel until they are opened beside the fields; the port sits
+// beside the host since #1003. All but four engines fold under "+N more". The helpers here open them when needed.
 
 export interface HopFields {
   alias?: string;

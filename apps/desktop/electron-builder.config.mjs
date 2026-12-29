@@ -1,6 +1,6 @@
 // Release packaging (WP 3.4): installers for every target, env-driven signing, file associations and the GitHub
 // Releases publish settings electron-updater reads. Builds with no signing secrets (local builds, forks) come out
-// unsigned instead of failing. The product's names come from packages/brand/brand.json (suite foundation design
+// signed ad hoc on macOS and unsigned elsewhere instead of failing. The product's names come from packages/brand/brand.json (suite foundation design
 // §3.1); the GitHub owner and repo come from the env, the root package.json `repository` field or the brand website.
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -17,6 +17,9 @@ const RUNTIME_ICON = { from: 'build/icons/512x512.png', to: 'icon.png' };
 // RunAsNode fuse, which stays on (nothing here sets electronFuses). Turning it off later costs only a `--mcp-stdio`
 // entry point: the launcher becomes `<binary> --mcp-stdio` (src/main/mcp-launcher.ts), and runStdio doesn't change.
 const MCP = { from: 'out/mcp', to: 'mcp' };
+// Marks an ad-hoc macOS build, whose updates Squirrel.Mac won't install (it needs the same Developer ID), so the
+// updater only says a new version is out (src/main/updater/install-kind.ts, MAC_AD_HOC_MARKER).
+const MAC_AD_HOC = { from: 'build/mac-ad-hoc', to: 'mac-ad-hoc' };
 // The OFL-1.1 text travels with the bundled Geist fonts (design language DL5; the fonts are in the renderer's assets).
 const require = createRequire(import.meta.url);
 const FONT_LICENSES = [
@@ -48,12 +51,18 @@ function releaseRepository(brand, env, repository) {
   return resolveRepository(repository) ?? resolveRepository(brand.website);
 }
 
+/** True when a Developer ID certificate is there to sign the macOS app with. */
+const macSigned = (env) => hasAll(env, ['CSC_LINK']);
+
 /** macOS: Developer ID from CSC_LINK, notarized with an App Store Connect API key (spec WP 3.4 item 3). */
 function macSigning(env) {
-  const signed = hasAll(env, ['CSC_LINK']);
+  const signed = macSigned(env);
   const notarize = signed && hasAll(env, ['APPLE_API_KEY', 'APPLE_API_KEY_ID', 'APPLE_API_ISSUER']);
-  // `identity: null` skips signing entirely; leaving it out lets electron-builder use the CSC_LINK certificate.
-  return signed ? { notarize } : { identity: null, notarize: false };
+  // Leaving `identity` out lets electron-builder use the CSC_LINK certificate. Without one, `-` signs ad hoc: an
+  // unsigned bundle's seal is broken once packaged, so a downloaded copy is "damaged" on Apple silicon, while an ad-hoc
+  // one gets Gatekeeper's Open Anyway. The hardened runtime is for notarization only, and its library validation
+  // would refuse ad-hoc-signed native modules.
+  return signed ? { notarize } : { identity: '-', hardenedRuntime: false, notarize: false };
 }
 
 /** Windows: Azure Trusted Signing when its account settings and Entra ID credentials are all present. */
@@ -137,7 +146,10 @@ export function builderConfig(brand, env = {}, repository = undefined) {
       entitlements: ENTITLEMENTS,
       entitlementsInherit: ENTITLEMENTS,
       // "Install Command-Line Tool…" links it onto the PATH (src/main/cli-install.ts).
-      extraResources: [{ from: `${CLI}/launcher.sh`, to: `bin/${brand.executableName}` }],
+      extraResources: [
+        { from: `${CLI}/launcher.sh`, to: `bin/${brand.executableName}` },
+        ...(macSigned(env) ? [] : [MAC_AD_HOC]),
+      ],
       ...macSigning(env),
     },
     dmg: { sign: false, background: 'build/background.png' },

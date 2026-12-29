@@ -113,7 +113,17 @@ describe('capture records', () => {
     expect(times).toEqual([...times].sort().reverse());
     const [first] = all.items;
     const whole = await core.capture.requests.get({ requestId: first!.requestId });
-    expect(whole).toMatchObject(first!);
+    expect(whole).toMatchObject({ ...first!, path: whole.path });
+  });
+
+  // Hunt 7: the list's path keeps its query, as the core lists it; the record keeps them apart.
+  it('lists a path with its query', async () => {
+    const { core } = sites();
+    const all = await core.capture.requests.list({ siteId: SITE_IDS.shop, filter: { hideAssets: false } });
+    const orders = all.items.find((item) => item.path.startsWith('/orders'));
+    expect(orders?.path).toBe('/orders?page=2');
+    const whole = await core.capture.requests.get({ requestId: orders!.requestId });
+    expect(whole).toMatchObject({ path: '/orders', query: [{ key: 'page', value: '2' }] });
   });
 
   it('filters by text, status and errors', async () => {

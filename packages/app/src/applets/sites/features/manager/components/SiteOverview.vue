@@ -5,23 +5,29 @@ import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { copyUrl } from '../composables/commands';
+import { isActive } from '../composables/view';
 import { checksPassing, shownChecks } from '../composables/health';
 import { useHealthStore } from '../stores/health';
 import { useManagerUiStore } from '../stores/ui';
 import ProcessRow from './ProcessRow.vue';
+import AlsoServedBy from './AlsoServedBy.vue';
 import SiteHealth from './SiteHealth.vue';
+import SiteNotice from './SiteNotice.vue';
 import SiteNumbers from './SiteNumbers.vue';
 import SiteUses from './SiteUses.vue';
 
-// The site's Overview (local sites design §11.1, SITES-6, SITES-13; board OutSite v2): its request numbers, its
+// The site's Overview (local sites design §11.1, SITES-6, SITES-13; board OutSite v2): the other tools serving the
+// folder and the page's one notice, its request numbers, its
 // processes as a grid of cards, then what it uses as a row of pills, then one quiet line: the direct loopback address (click to copy, §7.2) and
 // "N checks pass", which shows the health ladder. A folder {brand} can't serve yet, with no process of the user's own
-// either, says so instead of listing processes, and offers Add a process (§11.2).
+// either, says so instead of listing processes, and offers Add a process (§11.2). "What's running" heads the processes
+// only while something runs (hunt 7).
 const props = defineProps<{ site: Site }>();
 const { t } = useI18n();
 const ui = useManagerUiStore();
 const health = useHealthStore();
 const showChecks = shallowRef(false);
+const running = computed(() => isActive(props.site.runtime.state));
 
 const direct = computed(() =>
   props.site.directUrl !== null && props.site.directUrl !== props.site.url ? props.site.directUrl : null,
@@ -43,6 +49,9 @@ const LINK =
 
 <template>
   <div class="grid content-start gap-5" data-testid="sites.overview">
+    <!-- The page's problems show once, here under the tabs (board OutSite v2), not over every tab. -->
+    <AlsoServedBy :site="site" />
+    <SiteNotice :site="site" />
     <SiteNumbers :site="site" />
     <div
       v-if="site.kind === 'unknown' && site.processes.length === 0"
@@ -54,11 +63,17 @@ const LINK =
         t('sites.process.addTitle')
       }}</CommonButton>
     </div>
-    <section v-else aria-labelledby="sites-running" class="grid gap-2.5">
-      <h2 id="sites-running" class="text-text m-0 text-sm font-semibold">
+    <section v-else :aria-labelledby="running ? 'sites-running' : undefined" class="grid gap-2.5">
+      <h2
+        v-if="running"
+        id="sites-running"
+        class="text-text m-0 text-sm font-semibold"
+        data-testid="sites.overview.processes.title"
+      >
         {{ t('sites.overview.processes') }}
       </h2>
-      <ul role="list" class="m-0 flex list-none flex-wrap gap-3 p-0">
+      <!-- Cards of one width, in columns (board OutSite v2): a wrapping row stretched a last card across the panel. -->
+      <ul role="list" class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-3 p-0">
         <ProcessRow v-for="process in site.processes" :key="process.key" :site="site" :process="process" />
       </ul>
     </section>

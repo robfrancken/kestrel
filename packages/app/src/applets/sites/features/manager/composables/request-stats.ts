@@ -1,8 +1,8 @@
 import type { CapturedRequestSummary } from '@suite/contracts';
 
-// The site's request numbers on its Overview (board OutSite v2): requests a minute with a trend, the server errors since
-// midnight with the most common one, and the slowest request, from the newest page of recorded requests. Pure, so the
-// Overview and its tests share them.
+// The site's request numbers on its Overview (board OutSite v2): requests a minute with a trend, the errors (status 400
+// and up, as the Requests tab's filter counts them; hunt 7) since midnight with the most common one, and the slowest
+// request, from the newest page of recorded requests. Pure, so the Overview and its tests share them.
 
 const MINUTE = 60_000;
 /** The trend's length: one point a minute. */
@@ -41,7 +41,7 @@ export function today(
   return { count, trend };
 }
 
-/** The server errors (5xx) since local midnight, and the most common one as "500 on /checkout"'s parts. */
+/** The errors (status 400 and up) since local midnight, and the most common one as "500 on /checkout"'s parts. */
 export function errorsToday(
   items: readonly CapturedRequestSummary[],
   now: Date,
@@ -50,10 +50,12 @@ export function errorsToday(
   const tally = new Map<string, { status: number; path: string; n: number }>();
   let count = 0;
   for (const item of items) {
-    if (item.status === null || item.status < 500 || Date.parse(item.startedAt) < midnight) continue;
+    if (item.status === null || item.status < 400 || Date.parse(item.startedAt) < midnight) continue;
     count++;
-    const key = `${item.status} ${item.path}`;
-    const seen = tally.get(key) ?? { status: item.status, path: item.path, n: 0 };
+    // The list's path keeps its query (hunt 7): the most common error is named by the path alone.
+    const path = item.path.split('?')[0] ?? item.path;
+    const key = `${item.status} ${path}`;
+    const seen = tally.get(key) ?? { status: item.status, path, n: 0 };
     seen.n++;
     tally.set(key, seen);
   }

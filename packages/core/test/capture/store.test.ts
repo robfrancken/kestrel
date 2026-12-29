@@ -2,7 +2,12 @@ import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { CapturedRequestSchema } from '@suite/contracts';
+import {
+  CAPTURE_PATH_MAX,
+  CAPTURE_REDACTED,
+  CapturedRequestSchema,
+  CapturedRequestSummarySchema,
+} from '@suite/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { fitParts, joinRequest } from '#core/capture/join';
@@ -111,6 +116,24 @@ describe('the capture store', () => {
       '/page/1',
     ]);
     expect(store.list({ cursor: 'not a cursor' }, 200).items).toEqual([]);
+  });
+
+  // Hunt 7: the list shows a request's path as it was asked for, `/?q=1`, each value as kept (a secret one redacted),
+  // cut to the path's cap; the request itself keeps its path and its query apart.
+  it('lists a path with its query, and keeps them apart in the request', () => {
+    const query = [
+      { key: 'q', value: '1' },
+      { key: 'token', value: CAPTURE_REDACTED },
+    ];
+    store.write([
+      { requestId: id(1), http: http(1, { path: '/', query }) },
+      { requestId: id(2), http: http(2, { query: [{ key: 'long', value: 'x'.repeat(CAPTURE_PATH_MAX) }] }) },
+    ]);
+    const [long, first] = store.list({}, 200).items;
+    expect(first?.path).toBe(`/?q=1&token=${CAPTURE_REDACTED}`);
+    expect(long?.path).toHaveLength(CAPTURE_PATH_MAX);
+    expect(CapturedRequestSummarySchema.safeParse(long).success).toBe(true);
+    expect(store.get(id(1), 200)).toMatchObject({ path: '/', query });
   });
 
   it('deletes what is too old, then the oldest past the record cap, then past the byte cap', () => {

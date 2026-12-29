@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 import { leaveHome, type MockApp, openApp, test } from './_harness';
 import { openSqlite } from './a11y/screens';
@@ -173,24 +173,23 @@ test('keyboard-only walkthrough, the database switch survives a reload, light an
   expect(errors).toEqual([]);
 });
 
-test("the Objects heading sits as far below the panel's top as Scratchpads does in the code applet", async ({
+test("the connection's header starts as far below the panel's top as Scratchpads does in the code applet", async ({
   page,
 }) => {
-  /** How far a panel's heading text starts below the panel's top edge. */
-  const offset = async (panel: string, heading: string): Promise<number> => {
-    const text = await page
-      .getByTestId(heading)
-      .locator('h2')
-      .evaluate((el) => el.getBoundingClientRect().top + parseFloat(getComputedStyle(el).paddingTop));
-    return text - ((await page.getByTestId(panel).boundingBox())?.y ?? 0);
+  /** How far an element's content starts below a panel's top edge. */
+  const offset = async (panel: string, content: Locator): Promise<number> => {
+    const top = await content.evaluate(
+      (el) => el.getBoundingClientRect().top + parseFloat(getComputedStyle(el).paddingTop),
+    );
+    return top - ((await page.getByTestId(panel).boundingBox())?.y ?? 0);
   };
   await openApp(page, app, { scenario: 'code' });
   await page.getByTestId('shell.switcher.code').click();
   await expect(page.getByTestId('code.sidebar').locator('h2')).toBeVisible();
-  const code = await offset('code.sidebar', 'code.sidebar');
+  const code = await offset('code.sidebar', page.getByTestId('code.sidebar').locator('h2'));
   await page.getByTestId('shell.switcher.database').click();
   await openSqlite(page);
-  const objects = await offset('shell.sidebar', 'shell.sidebar.explorer.tree');
+  const objects = await offset('shell.sidebar', page.getByTestId('explorer.header'));
   expect(code).toBeGreaterThan(15);
   expect(Math.abs(objects - code)).toBeLessThanOrEqual(1);
 });

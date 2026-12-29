@@ -74,6 +74,22 @@ describe('hand-offs', () => {
     // A suite-wide feature's hand-off: the applet its id starts with comes on screen.
     expect(app.shell.workspace.activeApplet).toBe('labs');
   });
+
+  it('brings its applet out from under Home even when it is the active one', async () => {
+    received.length = 0;
+    app = await mountWithLabs();
+    app.shell.workspace.setActiveApplet('labs');
+    app.shell.workspace.home = true;
+    await app.shell.featureContext.commands.execute('labs.openThing', {
+      projectId: 'p1',
+      environmentKey: 'production',
+      targetId: 't1',
+      payload: {},
+    });
+    expect(received).toHaveLength(1);
+    expect(app.shell.workspace.activeApplet).toBe('labs');
+    expect(app.shell.workspace.home).toBe(false);
+  });
 });
 
 const timelineRuns: unknown[] = [];

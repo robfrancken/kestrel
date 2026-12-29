@@ -5,10 +5,13 @@ import type { StatementSummary } from '@suite/contracts';
 import type { SqlDialect } from '@suite/driver-api';
 import { classify, createStatementStream, type StatementRange } from '@suite/sql-tools';
 
+import { newlines, throwIfCancelled } from '../common';
+import { StrictDecoder } from '../decode';
 import { ioError } from '../io';
 
 // Reading SQL files statement by statement (WP 2.5 item 4): the file streams through createStatementStream, so memory
-// stays bounded by the longest statement, whatever the file size.
+// stays bounded by the longest statement, whatever the file size. The file is UTF-8, and a byte that isn't valid stops
+// the read at its line (hunt 8 F5): text the core runs is never replaced with U+FFFD.
 
 /** Statements the confirmation summarizes. */
 export const SUMMARY_STATEMENTS = 1000;
@@ -35,23 +38,66 @@ export interface FileStatement {
   bytes: number;
 }
 
-const newlines = (text: string): number => {
-  let n = 0;
-  for (let i = text.indexOf('\n'); i !== -1; i = text.indexOf('\n', i + 1)) n++;
-  return n;
-};
+export interface ReadOptions {
+  /**
+   * Reads a byte that isn't valid UTF-8 as U+FFFD instead of stopping: only for the summary of a file the core
+   * doesn't run itself (a restore tool runs the file's bytes, in the encoding the dump names).
+   */
+  replaceInvalid?: boolean;
+}
+
+/** What the error tells the user: Run SQL file has no encoding to choose. */
+const UTF8_ONLY = 'SQL files must be UTF-8: save the file as UTF-8 and try again.';
+
+/** Like StrictDecoder, but a byte that isn't valid reads as U+FFFD. */
+function replacingDecoder(): Pick<StrictDecoder, 'decode' | 'end'> {
+  const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
+  return { decode: (chunk) => decoder.decode(chunk, { stream: true }), end: () => decoder.decode() };
+}
+
+/** The text of `filePath` chunk by chunk, past a byte-order mark, with the bytes of the file read so far. */
+async function* fileText(
+  filePath: string,
+  options: ReadOptions,
+): AsyncGenerator<{ text: string; bytes: number }> {
+  const decoder = options.replaceInvalid ? replacingDecoder() : new StrictDecoder('utf8', UTF8_ONLY);
+  const file = createReadStream(filePath);
+  let bytes = 0;
+  let first = true;
+  try {
+    for await (const chunk of file as AsyncIterable<Buffer>) {
+      bytes += chunk.length;
+      let text = decoder.decode(chunk);
+      if (first && text.startsWith('\uFEFF')) text = text.slice(1);
+      first = false;
+      yield { text, bytes };
+    }
+    yield { text: decoder.end(), bytes };
+  } catch (error) {
+    throw ioError(error, `Reading ${filePath}`);
+  } finally {
+    file.destroy();
+  }
+}
+
+/** Reads `filePath` to its end, so a byte that isn't valid UTF-8 anywhere in it stops a run before it starts. */
+export async function checkFileText(filePath: string, signal: AbortSignal): Promise<void> {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- only the reading matters
+  for await (const _chunk of fileText(filePath, {})) throwIfCancelled(signal);
+}
 
 /** The statements of `filePath`, in order. */
-export async function* fileStatements(filePath: string, dialect: SqlDialect): AsyncGenerator<FileStatement> {
+export async function* fileStatements(
+  filePath: string,
+  dialect: SqlDialect,
+  options: ReadOptions = {},
+): AsyncGenerator<FileStatement> {
   const stream = createStatementStream(dialect);
-  const decoder = new TextDecoder('utf-8');
-  const file = createReadStream(filePath);
   // Text after the last statement found, for line numbers.
   let pending = '';
   let pendingStart = 0;
   let pendingLine = 1;
   let bytes = 0;
-  let first = true;
   const located = (ranges: StatementRange[]): FileStatement[] =>
     ranges.map((range) => {
       const line = pendingLine + newlines(pending.slice(0, range.start - pendingStart));
@@ -60,23 +106,12 @@ export async function* fileStatements(filePath: string, dialect: SqlDialect): As
       pendingStart = range.end;
       return { range, line, bytes };
     });
-  try {
-    for await (const chunk of file as AsyncIterable<Buffer>) {
-      bytes += chunk.length;
-      let text = decoder.decode(chunk, { stream: true });
-      if (first && text.startsWith('﻿')) text = text.slice(1);
-      first = false;
-      pending += text;
-      yield* located(stream.push(text));
-    }
-    const rest = decoder.decode();
-    pending += rest;
-    yield* located([...stream.push(rest), ...stream.end()]);
-  } catch (error) {
-    throw ioError(error, `Reading ${filePath}`);
-  } finally {
-    file.destroy();
+  for await (const chunk of fileText(filePath, options)) {
+    bytes = chunk.bytes;
+    pending += chunk.text;
+    yield* located(stream.push(chunk.text));
   }
+  yield* located(stream.end());
 }
 
 export interface SqlFileSummary {
@@ -88,14 +123,18 @@ export interface SqlFileSummary {
   mtimeMs: number;
 }
 
-export async function summarizeSqlFile(filePath: string, dialect: SqlDialect): Promise<SqlFileSummary> {
+export async function summarizeSqlFile(
+  filePath: string,
+  dialect: SqlDialect,
+  options: ReadOptions = {},
+): Promise<SqlFileSummary> {
   const info = await stat(filePath).catch((error: unknown) => {
     throw ioError(error, `Opening ${filePath}`);
   });
   if (!info.isFile()) throw ioError(null, `Opening ${filePath}`);
   const statements: StatementSummary[] = [];
   let complete = true;
-  for await (const { range } of fileStatements(filePath, dialect)) {
+  for await (const { range } of fileStatements(filePath, dialect, options)) {
     if (statements.length === SUMMARY_STATEMENTS) {
       complete = false;
       break;

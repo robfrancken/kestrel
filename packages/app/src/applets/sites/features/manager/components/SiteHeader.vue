@@ -9,7 +9,7 @@ import {
   CommonIconTile,
   CommonPageHeader,
 } from '@suite/ui-kit';
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
@@ -26,24 +26,38 @@ import {
 import { connectionFromEnvHandoff } from '../composables/handoffs';
 import { shareActive } from '../composables/shares';
 import { isActive, primaryAction, stateTone } from '../composables/view';
+import { useHealthStore } from '../stores/health';
+import { useManagedStore } from '../stores/managed';
 import { useParityStore } from '../stores/parity';
 import { useSharesStore } from '../stores/shares';
 import { useImageRunStore } from '../stores/image-run';
-import { useSitesStore } from '../stores/sites';
-import AlsoServedBy from './AlsoServedBy.vue';
+import { servingOf, useSitesStore } from '../stores/sites';
 import SharePill from './SharePill.vue';
-import SiteNotice from './SiteNotice.vue';
 
 // The shown site's header (local sites design §11.1; UI design pass, board OutSite v2): a sites tile, the name, then its
 // state as a badge, its address (copied on click) with the shared pill while a share is on, and its facts as chips:
-// PHP and Node, the kind, and its environment's badge. On the right, Stop or Start beside exactly one primary button
+// PHP and Node, the kind (but for a plain PHP site, whose PHP chip says it), and its environment's badge. On the right, Stop or Start beside exactly one primary button
 // (Start site when nothing serves, Open in browser once it does), and a ··· menu with Restart, Share… (while it serves,
 // Phase 3 plan §3.4), Compare with the server… (§3.5), Run a branch… (a Project's main site, Phase 2), Tinker in the
 // code applet (§4.6, while its command exists) and Open the folder. A site suspended while idle says so under its
-// state. Under the header, the other tools serving the folder, and the page's one notice.
+// state. The other tools serving the folder, and the page's one notice, open the Overview (UI polish 2026-12-24).
+// The header reads the site's health ladder, again as any process moves or a fix's task ends, on every tab: the
+// notice, "N checks pass" and the hand-off below draw from it.
 const props = defineProps<{ site: Site; project: Project | null }>();
 const { t } = useI18n();
 const ctx = useShell();
+const health = useHealthStore();
+const managed = useManagedStore();
+// A folder found gone (or back) reads the ladder again, so its folder rung says so (hunt 7 S7).
+watch(
+  () => [props.site.id, servingOf(props.site.runtime), props.site.url, props.site.missing] as const,
+  ([siteId]) => void health.load(siteId),
+  { immediate: true },
+);
+watch(
+  () => managed.finished,
+  () => void health.load(props.site.id),
+);
 const store = useSitesStore();
 const shares = useSharesStore();
 const parity = useParityStore();
@@ -77,8 +91,14 @@ const canRunBranch = computed(
 );
 const runAgain = (): void => useImageRunStore().runAgain(props.site);
 const tinker = computed(() => available(tinkerOf(props.site), (id) => ctx.commands.exists(id)));
+/** The site's `.env` is there, as its ladder (read above, on every tab) says: the hand-off reads it (hunt 7 S6). */
+const hasEnv = computed(
+  () =>
+    health.siteId === props.site.id &&
+    health.checks.some((check) => check.id === 'env' && check.state === 'ok'),
+);
 const fromEnv = computed(() =>
-  props.site.missing
+  props.site.missing || !hasEnv.value
     ? null
     : available(connectionFromEnvHandoff(props.site), (id) => ctx.commands.exists(id)),
 );
@@ -123,7 +143,10 @@ const fromEnv = computed(() =>
           <CommonChip v-if="node" data-testid="sites.overview.node">{{
             t('sites.overview.node', { version: node.version })
           }}</CommonChip>
-          <CommonChip data-testid="sites.header.kind">{{ t(`sites.kind.${site.kind}`) }}</CommonChip>
+          <!-- One chip per fact (hunt 7): a plain PHP site's kind is its PHP chip's "PHP". -->
+          <CommonChip v-if="site.kind !== 'php'" data-testid="sites.header.kind">{{
+            t(`sites.kind.${site.kind}`)
+          }}</CommonChip>
           <EnvironmentBadge
             v-if="environment"
             :environment="environment.tag"
@@ -220,7 +243,5 @@ const fromEnv = computed(() =>
         >
       </template>
     </CommonPageHeader>
-    <AlsoServedBy :site="site" />
-    <SiteNotice :site="site" />
   </div>
 </template>

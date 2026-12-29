@@ -137,6 +137,9 @@ describe('export dialog: options per format', () => {
   it('offers the formats as picks in a radio group, CSV first (UI-27, board NebExport)', async () => {
     await openExport(tableSource);
     expect(byTestId('transfer.export.format')?.getAttribute('role')).toBe('radiogroup');
+    // Short names, as Add a database's engine cards; the longer description is each card's tooltip.
+    expect(byTestId('transfer.export.format.ndjson')?.textContent?.trim()).toBe('NDJSON');
+    expect(byTestId('transfer.export.format.sql')?.textContent?.trim()).toBe('SQL');
     expect(checked('transfer.export.format.csv')).toBe('true');
     await click('transfer.export.format.json');
     expect(checked('transfer.export.format.json')).toBe('true');

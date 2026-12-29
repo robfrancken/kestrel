@@ -64,11 +64,12 @@ const control = (field: 'key' | 'run', error: string | null) => ({
         }}</CommonLabel>
         <CommonInput
           v-model="key"
+          size="form"
           v-bind="control('key', keyError)"
           maxlength="32"
           autocomplete="off"
           spellcheck="false"
-          class="font-mono text-xs"
+          class="font-mono"
           @keydown.enter.prevent="add"
         />
         <p
@@ -86,11 +87,12 @@ const control = (field: 'key' | 'run', error: string | null) => ({
         }}</CommonLabel>
         <CommonInput
           v-model="run"
+          size="form"
           v-bind="control('run', runError)"
           autocomplete="off"
           spellcheck="false"
           :placeholder="t('sites.process.runPlaceholder')"
-          class="font-mono text-xs"
+          class="font-mono"
           @keydown.enter.prevent="add"
         />
         <p

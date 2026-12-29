@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { openError, positionOf, queryError } from '../src/errors';
+import { LOCKED_HINT, openError, positionOf, queryError } from '../src/errors';
 
 // SQLite errors → SuiteError (WP 1.3 item 6).
 
@@ -39,10 +39,16 @@ describe('queryError', () => {
       ).toMatchObject({
         code: 'QUERY_ERROR',
         engineCode: sqliteCode,
-        hint: 'database is locked by another process',
+        hint: LOCKED_HINT,
       });
     },
   );
+
+  // Hunt 8 F10: a query tab's open transaction locks the file as surely as another program does.
+  it('names an open transaction in a query tab as a cause of the lock, not only another process', () => {
+    expect(LOCKED_HINT).toMatch(/query tab with an open transaction/);
+    expect(LOCKED_HINT).not.toMatch(/another process/);
+  });
 
   it.each(['SQLITE_READONLY', 'SQLITE_READONLY_DBMOVED'])('maps %s to READ_ONLY_VIOLATION', (sqliteCode) => {
     expect(

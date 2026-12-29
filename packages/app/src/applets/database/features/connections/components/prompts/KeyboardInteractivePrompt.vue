@@ -47,6 +47,7 @@ function submit(): void {
           <CommonLabel :for="idOf(index)">{{ item.prompt }}</CommonLabel>
           <CommonInput
             :id="idOf(index)"
+            size="form"
             :type="item.echo ? 'text' : 'password'"
             autocomplete="off"
             :data-testid="`connections.prompt.keyboardInteractive.answer.${index}`"

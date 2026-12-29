@@ -82,6 +82,7 @@ const TEXT = ['slug', 'database', 'keep'] as const;
       <CommonNativeSelect
         :id="id('engine')"
         v-model="draft.engine"
+        size="form"
         class="w-full"
         data-testid="deploy.server.backups.form.engine"
       >
@@ -96,6 +97,7 @@ const TEXT = ['slug', 'database', 'keep'] as const;
         <CommonInput
           :id="id('path')"
           v-model="draft.path"
+          size="form"
           class="w-full font-mono"
           autocomplete="off"
           spellcheck="false"
@@ -126,6 +128,7 @@ const TEXT = ['slug', 'database', 'keep'] as const;
         <CommonInput
           :id="id(field)"
           v-model="draft[field]"
+          size="form"
           class="w-full"
           :class="field === 'keep' ? '' : 'font-mono'"
           :inputmode="field === 'keep' ? 'numeric' : undefined"
@@ -162,6 +165,7 @@ const TEXT = ['slug', 'database', 'keep'] as const;
         <div class="flex gap-2">
           <CommonNativeSelect
             v-model="draft.schedule"
+            size="form"
             class="min-w-0 flex-1"
             :aria-label="t('deploy.server.backups.field.schedule')"
             data-testid="deploy.server.backups.form.schedule"
@@ -174,6 +178,7 @@ const TEXT = ['slug', 'database', 'keep'] as const;
             v-if="draft.schedule === 'dailyAt'"
             :id="id('time')"
             v-model="draft.time"
+            size="form"
             class="w-24 font-mono"
             inputmode="numeric"
             autocomplete="off"

@@ -22,6 +22,22 @@ function count(dbFile: string, table: string): number {
   }
 }
 
+/** The one value of column `s` in table `t`. */
+function valueOf(dbFile: string): unknown {
+  const db = new Database(dbFile, { readonly: true });
+  try {
+    return (db.prepare('SELECT s FROM t').get() as { s: unknown }).s;
+  } finally {
+    db.close();
+  }
+}
+
+/** The error a read stops with at a byte that isn't UTF-8 (hunt 8 F5). */
+const notUtf8 = (line: number) => ({
+  code: 'INVALID_INPUT',
+  message: `Line ${line} isn't valid UTF-8. SQL files must be UTF-8: save the file as UTF-8 and try again.`,
+});
+
 const params = (filePath: string, extra: { stopOnError?: boolean; confirmationToken?: string } = {}) => ({
   connectionId: 'conn-1',
   database: null,
@@ -85,6 +101,22 @@ describe('summarizeSqlFile', () => {
     expect(summary.statements).toHaveLength(300);
     // 300 shortened texts are ~600 KB; holding the 30 MB of statements behind them would show.
     expect(retained).toBeLessThan(5 * 1024 * 1024);
+  });
+
+  // Hunt 8 F5: text that isn't valid UTF-8 is never replaced with U+FFFD in a file that runs.
+  it('stops at a byte that is not UTF-8, naming its line and never the file text', async () => {
+    const { dir } = setupTransfer();
+    const file = path.join(dir, 'latin1.sql');
+    writeFileSync(file, Buffer.from("SELECT 1;\nINSERT INTO t VALUES ('caf\xe9');\n", 'latin1'));
+    await expect(summarizeSqlFile(file, 'sqlite')).rejects.toMatchObject(notUtf8(2));
+  });
+
+  it('with replaceInvalid, shows a byte that is not UTF-8 as U+FFFD, for a restore tool that runs the bytes', async () => {
+    const { dir } = setupTransfer();
+    const file = path.join(dir, 'latin1.sql');
+    writeFileSync(file, Buffer.from("INSERT INTO t VALUES ('caf\xe9');", 'latin1'));
+    const summary = await summarizeSqlFile(file, 'sqlite', { replaceInvalid: true });
+    expect(summary.statements.map((s) => s.sql)).toEqual(["INSERT INTO t VALUES ('caf\ufffd')"]);
   });
 
   it('reads a small file whole', async () => {
@@ -282,6 +314,52 @@ describe('startRunSqlFile', () => {
     expect((await t.finished(started.jobId)).status).toBe('cancelled');
     expect(Date.now() - at).toBeLessThan(2000);
     expect(count(t.dbFile, 't')).toBeLessThan(200_000);
+  });
+
+  it('stops before running anything at a byte that is not UTF-8 in the summarized statements', async () => {
+    const t = setupTransfer({ init: 'CREATE TABLE t (s text);' });
+    const file = path.join(t.dir, 'latin1.sql');
+    writeFileSync(
+      file,
+      Buffer.from("INSERT INTO t VALUES ('ok');\nINSERT INTO t VALUES ('caf\xe9');\n", 'latin1'),
+    );
+    await expect(startRunSqlFile(t.core.services, params(file), t.origin)).rejects.toMatchObject(notUtf8(2));
+    expect(count(t.dbFile, 't')).toBe(0);
+  });
+
+  it('stops before running anything at a byte that is not UTF-8 past the summarized statements', async () => {
+    const t = setupTransfer({ init: 'CREATE TABLE t (s text);', config: { safeMode: 'off' } });
+    const file = path.join(t.dir, 'late.sql');
+    // Past the 64 KiB reads the summary needs for its 1,000 statements.
+    writeFileSync(
+      file,
+      Buffer.concat([
+        Buffer.from("INSERT INTO t VALUES ('ok');\n".repeat(6000)),
+        Buffer.from("INSERT INTO t VALUES ('caf\xe9');\nINSERT INTO t VALUES ('after');\n", 'latin1'),
+      ]),
+    );
+    const started = await startRunSqlFile(t.core.services, params(file, { stopOnError: false }), t.origin);
+    if (!('jobId' in started)) throw new Error('expected a job');
+    expect(await t.finished(started.jobId)).toMatchObject({ status: 'error', error: notUtf8(6001) });
+    expect(count(t.dbFile, 't')).toBe(0);
+  });
+
+  it('runs a file with a UTF-8 byte-order mark and multi-byte characters cut across the read chunks unchanged', async () => {
+    const t = setupTransfer({ init: 'CREATE TABLE t (s text);' });
+    const file = path.join(t.dir, 'wide.sql');
+    const bom = Buffer.from([0xef, 0xbb, 0xbf]);
+    const start = "INSERT INTO t VALUES ('";
+    // A ✓ that the first 64 KiB read cuts after its first byte, then more characters of 2, 3 and 4 bytes.
+    const value = `${'x'.repeat(65_535 - bom.length - start.length)}✓${'Zoë ✓ 😀 '.repeat(20_000)}`;
+    const bytes = Buffer.concat([bom, Buffer.from(`${start}${value}');\n`)]);
+    expect(bytes.subarray(65_535, 65_538)).toEqual(Buffer.from('✓'));
+    writeFileSync(file, bytes);
+    const summary = await summarizeSqlFile(file, 'sqlite');
+    expect(summary.statements[0]).toMatchObject({ start: 0, end: start.length + value.length + 2 });
+    const started = await startRunSqlFile(t.core.services, params(file), t.origin);
+    if (!('jobId' in started)) throw new Error('expected a job');
+    expect((await t.finished(started.jobId)).status).toBe('ok');
+    expect(valueOf(t.dbFile)).toBe(value);
   });
 
   it('fails with IO_ERROR for a missing file', async () => {

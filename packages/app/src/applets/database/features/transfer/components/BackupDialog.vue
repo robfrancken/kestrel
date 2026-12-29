@@ -174,6 +174,7 @@ const toolAlert = computed(() => {
           <CommonNativeSelect
             id="transfer-backup-format"
             v-model="format"
+            size="form"
             class="w-full"
             data-testid="transfer.backup.format"
           >
@@ -224,6 +225,7 @@ const toolAlert = computed(() => {
             <CommonInput
               id="transfer-backup-include"
               v-model="include"
+              size="form"
               :placeholder="t('transfer.backup.tablesPlaceholder')"
               data-testid="transfer.backup.include"
             />
@@ -233,6 +235,7 @@ const toolAlert = computed(() => {
             <CommonInput
               id="transfer-backup-exclude"
               v-model="exclude"
+              size="form"
               :placeholder="t('transfer.backup.tablesPlaceholder')"
               data-testid="transfer.backup.exclude"
             />

@@ -197,11 +197,7 @@ function focusKeep(event: Event): void {
         >
           {{ labels.discard }}
         </CommonButton>
-        <CommonButton
-          :variant="inWords ? 'outline' : 'secondary'"
-          data-testid="edits.review.cancel"
-          @click="emit('cancel')"
-        >
+        <CommonButton variant="secondary" data-testid="edits.review.cancel" @click="emit('cancel')">
           {{ labels.cancel }}
         </CommonButton>
         <CommonButton

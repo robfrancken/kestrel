@@ -38,7 +38,7 @@ function toggle(name: string, on: boolean): void {
       </CommonButton>
     </CommonPopoverTrigger>
     <CommonPopoverContent class="w-56 p-2" align="end" data-testid="explorer.schemaFilter">
-      <p class="text-text-3 text-caption px-1 pb-1 font-semibold tracking-[0.06em] uppercase">
+      <p class="text-text-3 text-xs font-medium px-1 pb-1">
         {{ t('explorer.schemaFilter.title') }}
       </p>
       <div class="flex max-h-72 flex-col gap-1 overflow-y-auto">

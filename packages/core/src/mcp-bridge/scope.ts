@@ -122,6 +122,8 @@ const ALWAYS: McpTool[] = [
   'describe_table',
   'run_query',
   'explain_query',
+  // 2.84.0: it saves nothing; the user reviews what it proposes.
+  'propose_connection',
 ];
 const SOURCE_TOOLS: Record<McpSource, McpTool[]> = {
   findings: ['list_findings', 'get_finding'],

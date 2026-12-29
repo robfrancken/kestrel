@@ -189,7 +189,7 @@ describe('the pull request list', () => {
     const show = vi.spyOn(app.shell.toasts, 'show');
     await store.chooseRepository({ host: 'github.com', owner: 'acme', name: 'blog' });
     await until(() => app?.shell.workspace.activeProject === null);
-    expect(show).toHaveBeenCalledWith({ kind: 'info', title: 'Switched to No Project to show acme/blog.' });
+    expect(show).toHaveBeenCalledWith({ kind: 'info', title: 'Switched to No Project: acme/blog' });
     expect((await waitFor('review.empty.noPulls')).textContent).toContain(
       'acme/blog has no open pull requests',
     );

@@ -8,7 +8,7 @@ import {
   CommonPageHeader,
   CommonStatTile,
 } from '@suite/ui-kit';
-import { ClipboardCopy, List, SquareTerminal, TriangleAlert } from '@lucide/vue';
+import { ClipboardCopy, SquareTerminal, TriangleAlert } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -100,7 +100,7 @@ async function openAsQuery(): Promise<void> {
       {{ t('sqlReview.noConnection') }}
     </CommonNotice>
 
-    <EmptyState v-if="statements.length === 0" :title="t('sqlReview.empty')" />
+    <EmptyState v-if="statements.length === 0" align="start" :title="t('sqlReview.empty')" />
 
     <template v-else>
       <div class="grid grid-cols-2 gap-3">
@@ -108,9 +108,7 @@ async function openAsQuery(): Promise<void> {
           :value="statements.length"
           :label="t('sqlReview.stat.statements')"
           data-testid="sqlReview.stat.statements"
-        >
-          <template #icon><List aria-hidden="true" /></template>
-        </CommonStatTile>
+        />
         <CommonStatTile
           :value="flagged"
           :label="t('sqlReview.stat.flagged')"

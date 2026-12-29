@@ -86,6 +86,7 @@ const ROW = 'grid gap-1.5 sm:grid-cols-[9rem_minmax(0,20rem)] sm:items-start sm:
         <CommonNativeSelect
           id="deploy-restore-app"
           v-model="chosen"
+          size="form"
           class="w-full"
           aria-describedby="deploy-restore-app-hint"
           data-testid="deploy.server.backups.restore.app"

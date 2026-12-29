@@ -39,6 +39,18 @@ describe('classify', () => {
       c('unknown', ['missingWhere', 'deleteAll', 'unknownStatement']),
       'mariadb',
     ],
+    // Hunt 8 D2: a trigger's body runs whenever the trigger fires, so a destructive statement in it makes the trigger
+    // destructive. Without DELIMITER the splitter ends a MySQL block at its first `;`, so the corpus can't hold it.
+    [
+      'CREATE TRIGGER tr AFTER INSERT ON t FOR EACH ROW BEGIN DELETE FROM x; END',
+      c('ddl', ['missingWhere', 'deleteAll']),
+      'mysql',
+    ],
+    [
+      'CREATE TRIGGER tr AFTER INSERT ON t FOR EACH ROW BEGIN UPDATE x SET a = 1 WHERE id = NEW.id; END',
+      c('ddl'),
+      'mariadb',
+    ],
   ])('%s', (statement, expected, dialect = 'postgres') => {
     expect(classify(statement, dialect)).toEqual(expected);
   });

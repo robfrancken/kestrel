@@ -135,7 +135,8 @@ export async function startRestore(
       classification: classify(create, dialect.sqlToolsDialect),
     });
   if (!custom) {
-    const summary = await summarizeSqlFile(filePath, dialect.sqlToolsDialect);
+    // The tool reads the file's bytes in the encoding the dump names, so the summary only shows them.
+    const summary = await summarizeSqlFile(filePath, dialect.sqlToolsDialect, { replaceInvalid: true });
     statements.push(...summary.statements.slice(0, SHOWN_STATEMENTS));
     // The tools run the whole file: what isn't shown counts as possibly destructive.
     if (!summary.complete || summary.statements.length > SHOWN_STATEMENTS)

@@ -63,7 +63,7 @@ function apply(): void {
 }
 
 const COLUMNS = 'grid-cols-[1.5rem_6.5rem_5rem_5rem_5.5rem_minmax(8rem,1fr)_minmax(6rem,1fr)_2rem]';
-const FIELD = 'h-8 w-full text-xs';
+const FIELD = 'w-full';
 </script>
 
 <template>
@@ -89,6 +89,7 @@ const FIELD = 'h-8 w-full text-xs';
         <span class="text-text-3 text-xs tabular-nums">{{ n + 1 }}</span>
         <CommonNativeSelect
           v-model="draft.action"
+          size="form"
           :class="FIELD"
           :aria-label="t('deploy.server.firewall.label.action', { n: n + 1 })"
           :data-testid="`deploy.server.firewall.rule.${n}.action`"
@@ -101,6 +102,7 @@ const FIELD = 'h-8 w-full text-xs';
           v-for="field in ['port', 'toPort'] as const"
           :key="field"
           v-model="draft[field]"
+          size="form"
           inputmode="numeric"
           autocomplete="off"
           :class="FIELD"
@@ -110,6 +112,7 @@ const FIELD = 'h-8 w-full text-xs';
         />
         <CommonNativeSelect
           v-model="draft.proto"
+          size="form"
           :class="FIELD"
           :aria-label="t('deploy.server.firewall.label.proto', { n: n + 1 })"
           :aria-invalid="problem(n) === 'proto' ? true : undefined"
@@ -123,6 +126,7 @@ const FIELD = 'h-8 w-full text-xs';
           v-for="field in ['from', 'comment'] as const"
           :key="field"
           v-model="draft[field]"
+          size="form"
           autocomplete="off"
           spellcheck="false"
           :class="[FIELD, 'font-mono']"

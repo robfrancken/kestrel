@@ -10,7 +10,9 @@ import type {
 import { isSuiteError } from '@suite/contracts';
 import {
   CommonButton,
+  CommonChip,
   CommonDropdownMenuItem,
+  CommonIconTile,
   CommonNotice,
   CommonPageHeader,
   CommonSpinner,
@@ -20,9 +22,10 @@ import {
   CommonTabsList,
   CommonTabsTrigger,
 } from '@suite/ui-kit';
-import { Undo2 } from '@lucide/vue';
+import { Table2, Undo2 } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue';
 
+import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import TableViewSwitch from '#app/shared/components/TableViewSwitch.vue';
 import { useConnectionsStore } from '#app/shell/stores/connections';
@@ -43,9 +46,10 @@ import IndexesSection from './sections/IndexesSection.vue';
 import InfoSection from './sections/InfoSection.vue';
 import TriggersSection from './sections/TriggersSection.vue';
 
-// The structure tab (WP 2.4 items 1–2; UI-15, board NebStructure): the page header (the database, the table, its
-// columns and indexes in words, the Data / Structure switch, "Change the structure…" and a ··· menu with Copy CREATE
-// TABLE and Show in the ER diagram), then the structure read in words. "Change the structure…" opens the editor: one
+// The structure tab (WP 2.4 items 1–2; UI-15, board NebStructure): the page header as the table's Data view draws it
+// (a table tile, its name over chips for the connection, its columns and indexes, and the environment badge;
+// "Change the structure…" and a ··· menu with Copy CREATE TABLE and Show in the ER diagram), the Data / Structure
+// switch under it, then the structure read in words. "Change the structure…" opens the editor: one
 // sub-tab per section of schema.table, plus the DDL and Info. Edits are staged, listed with an undo each, and
 // reviewed as SQL before anything runs; while any are staged the editor stays open and the header's main button is
 // "Review N changes". Views and materialized views are read-only. The tab reloads when schema.invalidated names its
@@ -99,17 +103,8 @@ const editing = shallowRef(false);
 const showEditor = computed(
   () => editor.value !== null && (editing.value || changes.value.length > 0 || stale.value),
 );
-const database = computed(() =>
-  ref.value ? (connections.byId(ref.value.connectionId)?.name ?? ref.value.database ?? '') : '',
-);
-const status = computed(() => {
-  const value = structure.value;
-  if (!value) return '';
-  const columns = value.columns.length;
-  return editable.value
-    ? t('structure.header.status', { columns, indexes: value.indexes.length })
-    : t('structure.header.statusView', { columns });
-});
+const connection = computed(() => (ref.value ? connections.byId(ref.value.connectionId) : undefined));
+const database = computed(() => connection.value?.name ?? ref.value?.database ?? '');
 const canShowEr = computed(() => editable.value && feature.commands.exists('erDiagram.open'));
 
 async function copyDdl(): Promise<void> {
@@ -252,30 +247,39 @@ watch(
     <CommonPageHeader
       v-if="ref"
       :menu-label="t('structure.header.menu', { name: ref.name })"
-      class="px-6 pt-5 pb-3"
+      class="px-8 pt-7 pb-4"
       data-testid="structure.header"
     >
-      <template #breadcrumb>
-        <span translate="no" data-testid="structure.header.database">{{ database }}</span>
+      <template #lead>
+        <CommonIconTile :size="44"><Table2 aria-hidden="true" /></CommonIconTile>
       </template>
       <template #title>
         <span translate="no" data-testid="structure.header.title">{{ ref.name }}</span>
       </template>
-      <template v-if="structure" #status>
-        <CommonStatusLine
-          :tone="changes.length > 0 ? 'warning' : 'neutral'"
-          data-testid="structure.header.status"
-        >
-          {{ status }}<template v-if="changes.length > 0">{{ ' ' + t('structure.header.staged') }}</template>
-        </CommonStatusLine>
+      <template #status>
+        <div class="flex flex-col gap-2" data-testid="structure.header.status">
+          <div class="flex flex-wrap items-center gap-2">
+            <CommonChip translate="no" data-testid="structure.header.database">{{ database }}</CommonChip>
+            <template v-if="structure">
+              <CommonChip data-testid="structure.header.columns">{{
+                t('structure.header.columns', { count: structure.columns.length }, structure.columns.length)
+              }}</CommonChip>
+              <CommonChip v-if="editable" data-testid="structure.header.indexes">{{
+                t('structure.header.indexes', { count: structure.indexes.length }, structure.indexes.length)
+              }}</CommonChip>
+            </template>
+            <EnvironmentBadge
+              v-if="connection"
+              :environment="connection.environment"
+              :color="connection.color"
+            />
+          </div>
+          <CommonStatusLine v-if="changes.length > 0" tone="warning" data-testid="structure.header.staged">
+            {{ t('structure.header.staged') }}
+          </CommonStatusLine>
+        </div>
       </template>
       <template #actions>
-        <TableViewSwitch
-          v-if="editable"
-          current="structure"
-          :table-ref="ref"
-          test-id-prefix="structure.header"
-        />
         <template v-if="showEditor">
           <CommonButton
             v-if="changes.length === 0 && !stale"
@@ -325,23 +329,26 @@ watch(
         </CommonDropdownMenuItem>
       </template>
     </CommonPageHeader>
-    <div v-if="error" class="px-6 py-2">
+    <div v-if="ref && editable" class="px-8 pb-3">
+      <TableViewSwitch current="structure" :table-ref="ref" test-id-prefix="structure.header" />
+    </div>
+    <div v-if="error" class="px-8 py-2">
       <p class="mb-2 text-sm">{{ t('structure.tab.loadFailed', { name: ref?.name ?? '' }) }}</p>
       <ErrorBlock :error="error" />
     </div>
-    <div v-else-if="!structure" class="text-text-2 flex items-center gap-2 px-6 py-2 text-sm">
+    <div v-else-if="!structure" class="text-text-2 flex items-center gap-2 px-8 py-2 text-sm">
       <CommonSpinner /> {{ t('structure.tab.loading') }}
     </div>
     <template v-else>
       <span class="hidden" data-testid="structure.loaded" :data-ref="structure.ref.name" />
-      <div v-if="!showEditor" class="min-h-0 flex-1 overflow-auto px-6 pt-2 pb-6">
+      <div v-if="!showEditor" class="min-h-0 flex-1 overflow-auto px-8 pt-1 pb-6">
         <StructureOverview :structure="structure" :ddl="ddl" :relation="editable" />
       </div>
       <CommonTabs v-else v-model="section" class="flex min-h-0 flex-1 flex-col">
-        <CommonNotice v-if="stale" tone="needsYou" class="mx-6 mb-2" data-testid="structure.stale">
+        <CommonNotice v-if="stale" tone="needsYou" class="mx-8 mb-2" data-testid="structure.stale">
           {{ t('structure.tab.stale') }}
         </CommonNotice>
-        <CommonTabsList class="mx-6 self-start" data-testid="structure.toolbar">
+        <CommonTabsList class="mx-8 self-start" data-testid="structure.toolbar">
           <CommonTabsTrigger
             v-for="id in sections"
             :key="id"
@@ -351,7 +358,7 @@ watch(
             {{ t(`structure.section.${id}`) }}
           </CommonTabsTrigger>
         </CommonTabsList>
-        <div class="min-h-0 flex-1 overflow-auto px-4 py-2">
+        <div class="min-h-0 flex-1 overflow-auto px-6 py-2">
           <CommonTabsContent value="columns">
             <ColumnsSection :structure="structure" :editor="editor" :types="types" :limits="limits" />
           </CommonTabsContent>

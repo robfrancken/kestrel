@@ -186,7 +186,10 @@ describe('safety executionConfirm', () => {
     const a = await mountSafety();
     void confirmService(a).confirm(destructiveOnProduction());
     await waitFor('safety.confirm.typedName');
-    expect(text('safety.confirm.disabledReason')).toBe('Type prod-eu above first');
+    // The line above the field says what to type, so the footer says nothing more until something is typed; the
+    // disabled button keeps its reason.
+    expect(byTestId('safety.confirm.disabledReason')).toBeNull();
+    expect(off('safety.confirm.confirm')).toBe(true);
     await type('safety.confirm.typedName', 'prod-e');
     expect(text('safety.confirm.disabledReason')).toBe("What you typed doesn't match prod-eu");
     await type('safety.confirm.typedName', 'prod-eu');

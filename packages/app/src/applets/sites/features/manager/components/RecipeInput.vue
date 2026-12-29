@@ -42,8 +42,8 @@ const attrs = computed(() => ({
 <template>
   <CommonField class="gap-1">
     <CommonFieldLabel :for="id" class="text-text-2 text-xs font-medium">{{ label }}</CommonFieldLabel>
-    <CommonTextarea v-if="lines" v-model="value" v-bind="attrs" class="min-h-16 font-mono text-xs" />
-    <CommonInput v-else v-model="value" v-bind="attrs" class="font-mono text-xs" />
+    <CommonTextarea v-if="lines" v-model="value" size="form" v-bind="attrs" class="font-mono text-xs" />
+    <CommonInput v-else v-model="value" size="form" v-bind="attrs" class="font-mono" />
     <CommonFieldDescription v-if="notes.hint" :id="notes.hint" class="text-text-3 text-xs">{{
       hint
     }}</CommonFieldDescription>

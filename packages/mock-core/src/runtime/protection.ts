@@ -248,13 +248,14 @@ export const stalePreview = (riskClass: RiskClass, target: string, reason: Previ
 /**
  * The twin of the core's requireApproval: the same rungs, prompts, errors and timeline entries. `atLeast` raises the
  * rung (a deploy whose migration preview failed is typed at least, deploy applet design §3.5); the source stays.
+ * `action` titles the prompt in place of the risk class, sent without it, as the core's ApprovalPrompt (hunt 7 S4).
  */
 export async function requireApproval(
   mock: MockState,
   input: ApprovalRequest,
   origin: OriginPort,
   signal?: AbortSignal,
-  options: { atLeast?: Rung } = {},
+  options: { atLeast?: Rung; action?: string } = {},
 ): Promise<{ approvalId: string }> {
   const parsed = ApprovalRequestSchema.safeParse(input);
   if (!parsed.success) throw invalidInput('the approval request', parsed.error);
@@ -292,10 +293,10 @@ export async function requireApproval(
       {
         kind: 'confirm',
         applet: request.applet,
-        action: request.summary.split('\n')[0] ?? request.summary,
+        action: options.action ?? request.summary.split('\n')[0] ?? request.summary,
         target: request.target,
         environment,
-        riskClass: request.riskClass,
+        ...(options.action === undefined ? { riskClass: request.riskClass } : {}),
         rung: rung === 'typed' ? 'typed' : 'confirm',
         rungSource: source,
         ...(source === 'team' && policy.team ? { team: policy.team } : {}),

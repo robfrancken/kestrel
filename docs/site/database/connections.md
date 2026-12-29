@@ -43,16 +43,34 @@ With no connections yet, the start page helps you make the first one.
 From top to bottom:
 
 - **The kind of database:** PostgreSQL, MySQL, MariaDB and SQLite, then **More…** for ClickHouse, CockroachDB, DuckDB, libSQL / Turso, Amazon Redshift (a preview) and the drivers you've added. The fields below change with the engine: a host, database and user for a server, a **Database file** for SQLite, a **Database or data file** for DuckDB (see [DuckDB and data files](#duckdb-and-data-files)), a host and an **Auth token** for libSQL (see [libSQL and Turso](#libsql-and-turso)), and ClickHouse **Settings** (see [ClickHouse](#clickhouse)). CockroachDB and Amazon Redshift take PostgreSQL's fields (see [CockroachDB and Amazon Redshift](#cockroachdb-and-amazon-redshift)).
-- **Name**, then where the database is and the password.
+- **Name**, then where the database is (with its port beside the host) and the password.
 - **Connect through an SSH server:** turn it on to add the [SSH tunnel](#ssh-tunnels).
-- **Environment:** local, development, testing, staging or production, with one line saying what its protection does (for example **Staging asks before changing data.**). It sets the default safe mode and the colour of the environment badge.
-- **More** holds what you rarely change: the port, the engine's less common options, [TLS](#tls), **Safe mode** (**Use environment default**, or a level of your own; see [Safe mode](./safety.md)), **Group**, **Colour** (it colours the dot on the environment badge for local, development and testing, and the line along the top of the window for staging; production is always red) and [Startup](#startup-sql). It stays open while a field in it needs fixing.
+- **Environment:** local, development, testing, staging or production, each saying in a few words what its protection does (for example **Asks before changes** for staging). It sets the default safe mode and the colour of the environment badge.
+- **More** holds what you rarely change, and names it: the engine's less common options, [TLS](#tls), **Sign in with** and the cloud tunnel (shown with the fields instead when the host or engine is a cloud's), **Safe mode** (**Use environment default**, or a level of your own; see [Safe mode](./safety.md)), **Group**, **Colour** (it colours the dot on the environment badge for local, development and testing, and the line along the top of the window for staging; production is always red) and [Startup](#startup-sql). It stays open while a field in it needs fixing.
 
 Fields marked with an asterisk are required, and {brand} checks them as you type, for example that a port is between 1 and 65535. **Test** tries the connection first (see [Test a connection](#test-a-connection)), **Save** saves it and goes back to the list, and **Save and open** saves it and opens it.
 
 ### Paste a connection URL
 
 Paste a URL into the **Host** field, or click **Fill in from a URL**, paste it and click **Fill in**. {brand} understands `postgres://`, `postgresql://`, `cockroachdb://`, `redshift://`, `mysql://`, `mariadb://`, `sqlite://`, `libsql://`, `clickhouse://`, `ch://` and `duckdb://` URLs, and plain file paths for SQLite and DuckDB: a file's extension says which. Query options such as `sslmode` fill in the matching fields.
+
+### From a Project's `.env`
+
+When a [Project](../guide/projects.md)'s folder has a `.env` that names a database, the Project page says so, with **Add as a connection** beside **Copy the database details**:
+
+- **Add as a connection** opens the connection form filled from the `.env`: Laravel's `DB_*` keys, or `DATABASE_URL`. The form is named after the Project, and a notice says where it came from.
+- The password stays in {brand}: the password field says **From .env**, and no window shows it. **Test** and **Save** read the `.env` again, and use the password only while it's the one the form was filled from; if it changed, the form offers **Fill again from .env**. Type a password to use your own instead.
+- A value set from another variable, such as `DB_PASSWORD=${SECRET}`, is left blank, with a note saying so.
+- Nothing is saved until you press **Save**. The connection then belongs to the Project, in its Local environment (or its first environment that isn't production).
+
+### Suggested by a coding agent
+
+A [coding agent](../guide/mcp.md#suggested-connections) can suggest a database for you to add, such as the one in its project's `.env`, so you don't type it. A suggestion adds nothing by itself:
+
+- A notice at the top of the list names the agent and the database, such as **claude-code suggested a database: mysql · root@127.0.0.1:3306/migrationexplorer**, with **Review** and **Dismiss**. There is one notice for each suggestion, newest first, and a notification when one arrives.
+- **Review** opens the connection form filled in. In place of the password field it says **Password from claude-code**: the agent's password stays in {brand}, and no window shows it. Type a password to use your own instead.
+- Nothing is saved until you press **Save**. The connection then belongs to the agent's Project, in its Local environment.
+- A suggestion is gone after 30 minutes, when you dismiss it, or once you save it.
 
 ## Passwords and other secrets
 

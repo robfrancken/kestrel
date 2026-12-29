@@ -6,9 +6,8 @@ import {
   CommonCard,
   CommonLabel,
   CommonMoreFold,
+  CommonSegmented,
   CommonSwitch,
-  CommonToggleGroup,
-  CommonToggleGroupItem,
 } from '@suite/ui-kit';
 import { computed, onMounted, reactive, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -101,6 +100,17 @@ watch(
 );
 const detectedRemote = computed(() => store.project?.detected.gitRemote ?? '');
 
+/** Strategy and where the code comes from, as segmented choices like every other switch between a few values. */
+const strategyOptions = computed(() =>
+  (['releases', 'script'] as const).map((value) => ({
+    value,
+    label: t(`deploy.recipe.strategyName.${value}`),
+  })),
+);
+const sourceOptions = computed(() =>
+  (['fetch', 'upload'] as const).map((value) => ({ value, label: t(`deploy.recipe.sourceName.${value}`) })),
+);
+
 function onStrategy(value: unknown): void {
   if (value !== 'releases' && value !== 'script') return;
   form.strategy = value;
@@ -118,7 +128,12 @@ function onSource(value: unknown): void {
 }
 
 /** The migration previews (2.66.0): Laravel's pretend mode, Doctrine's dry run, Prisma's own files, Rails' recorded SQL (2.81.0), or none. */
-const PREVIEWS = DeployMigratePreviewSchema.options;
+const previewOptions = computed(() =>
+  DeployMigratePreviewSchema.options.map((value) => ({
+    value,
+    label: t(`deploy.recipe.previewName.${value}`),
+  })),
+);
 
 function onPreview(value: unknown): void {
   const parsed = DeployMigratePreviewSchema.safeParse(value);
@@ -157,26 +172,14 @@ async function save(): Promise<void> {
         <CommonLabel id="deploy-recipe-strategy" class="text-text text-sm font-medium">{{
           t('deploy.recipe.strategy')
         }}</CommonLabel>
-        <CommonToggleGroup
-          type="single"
-          variant="outline"
-          size="sm"
-          :spacing="0"
+        <CommonSegmented
           :model-value="form.strategy"
+          :options="strategyOptions"
           aria-labelledby="deploy-recipe-strategy"
           class="justify-self-start"
           data-testid="deploy.recipe.strategy"
           @update:model-value="onStrategy"
-        >
-          <CommonToggleGroupItem
-            v-for="strategy in ['releases', 'script']"
-            :key="strategy"
-            :value="strategy"
-            class="px-3 text-xs"
-            :data-testid="`deploy.recipe.strategy.${strategy}`"
-            >{{ t(`deploy.recipe.strategyName.${strategy}`) }}</CommonToggleGroupItem
-          >
-        </CommonToggleGroup>
+        />
         <p class="text-text-3 text-xs">{{ t(`deploy.recipe.strategyHint.${form.strategy}`) }}</p>
       </div>
       <template v-if="releases">
@@ -184,26 +187,14 @@ async function save(): Promise<void> {
           <CommonLabel id="deploy-recipe-source" class="text-text text-sm font-medium">{{
             t('deploy.recipe.source')
           }}</CommonLabel>
-          <CommonToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
-            :spacing="0"
+          <CommonSegmented
             :model-value="form.source"
+            :options="sourceOptions"
             aria-labelledby="deploy-recipe-source"
             class="justify-self-start"
             data-testid="deploy.recipe.source"
             @update:model-value="onSource"
-          >
-            <CommonToggleGroupItem
-              v-for="source in ['fetch', 'upload']"
-              :key="source"
-              :value="source"
-              class="px-3 text-xs"
-              :data-testid="`deploy.recipe.source.${source}`"
-              >{{ t(`deploy.recipe.sourceName.${source}`) }}</CommonToggleGroupItem
-            >
-          </CommonToggleGroup>
+          />
           <p class="text-text-3 text-xs">{{ t(`deploy.recipe.sourceHint.${form.source}`) }}</p>
           <p v-if="shownError('source')" class="text-danger text-xs" data-testid="deploy.recipe.source.error">
             {{ t(shownError('source') ?? '') }}
@@ -291,26 +282,14 @@ async function save(): Promise<void> {
               <CommonLabel id="deploy-recipe-migrate-preview" class="text-text text-xs font-medium">{{
                 t('deploy.recipe.migratePreview')
               }}</CommonLabel>
-              <CommonToggleGroup
-                type="single"
-                variant="outline"
-                size="sm"
-                :spacing="0"
+              <CommonSegmented
                 :model-value="form.migratePreview"
+                :options="previewOptions"
                 aria-labelledby="deploy-recipe-migrate-preview"
-                class="justify-self-start"
+                class="max-w-full justify-self-start"
                 data-testid="deploy.recipe.migratePreview"
                 @update:model-value="onPreview"
-              >
-                <CommonToggleGroupItem
-                  v-for="preview in PREVIEWS"
-                  :key="preview"
-                  :value="preview"
-                  class="px-3 text-xs"
-                  :data-testid="`deploy.recipe.migratePreview.${preview}`"
-                  >{{ t(`deploy.recipe.previewName.${preview}`) }}</CommonToggleGroupItem
-                >
-              </CommonToggleGroup>
+              />
               <p class="text-text-3 text-xs" data-testid="deploy.recipe.migratePreview.hint">
                 {{ t(`deploy.recipe.previewHint.${form.migratePreview}`) }}
               </p>

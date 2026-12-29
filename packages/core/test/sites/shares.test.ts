@@ -9,6 +9,7 @@ import {
   type ShareStartParams,
   type TunnelLaunch,
 } from '#core/applets/sites/shares/service';
+import type { ApprovalPrompt } from '#core/runtime/protection';
 import { createMemoryStore } from '#core/store/memory';
 import type { SiteRecordDraft } from '#core/store/types';
 
@@ -55,6 +56,7 @@ function world(
   const shareRefusals = new Map<string, string>();
   let listenerPort = 41000;
   const approvals: ApprovalRequest[] = [];
+  const prompts: (ApprovalPrompt | undefined)[] = [];
   const launched: Launched[] = [];
   const allowed: AllowRule[] = [];
   const used: string[] = [];
@@ -128,8 +130,9 @@ function world(
       },
       noteUse: (target) => void used.push(`${target.host}:${target.port}`),
     },
-    approve(request) {
+    approve(request, _origin, _signal, prompt) {
       approvals.push(request);
+      prompts.push(prompt);
       return Promise.resolve();
     },
     identity: () => Promise.resolve(null),
@@ -156,6 +159,7 @@ function world(
     served,
     routes,
     approvals,
+    prompts,
     launched,
     allowed,
     used,
@@ -231,7 +235,7 @@ describe('starting a share', () => {
   });
 
   it('asks the deploy rung, confirm at least, naming the site, the kind, the expiry and the key', async () => {
-    const { shares, site, approvals } = world({ lines: [CLOUDFLARE_URL] });
+    const { shares, site, approvals, prompts } = world({ lines: [CLOUDFLARE_URL] });
 
     await started(shares.start(tunnel(site.id), ORIGIN));
 
@@ -239,6 +243,8 @@ describe('starting a share', () => {
       expect.objectContaining({ applet: 'sites', riskClass: 'deploy', target: 'shop', atLeast: 'confirm' }),
     ]);
     expect(approvals[0]?.summary).toMatch(/shop.*Cloudflare.*60 minutes.*key/i);
+    // Hunt 7 S4: the prompt asks about sharing, never "Confirm: Deploy".
+    expect(prompts).toEqual([{ action: 'Share shop' }]);
   });
 
   it('LAN: listens on the picked address, and only start and link give the key', async () => {

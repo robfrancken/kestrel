@@ -209,6 +209,7 @@ const id = `ai-provider-${useId()}`;
           <CommonInput
             :id="`${id}-name`"
             v-model="name"
+            size="form"
             maxlength="64"
             autocomplete="off"
             data-testid="ai-settings.provider.name"
@@ -219,6 +220,7 @@ const id = `ai-provider-${useId()}`;
           <CommonInput
             :id="`${id}-base`"
             v-model="baseUrl"
+            size="form"
             type="url"
             autocomplete="off"
             spellcheck="false"
@@ -233,6 +235,7 @@ const id = `ai-provider-${useId()}`;
           <CommonInput
             :id="`${id}-model`"
             v-model="model"
+            size="form"
             :list="`${id}-models`"
             maxlength="200"
             autocomplete="off"
@@ -251,6 +254,7 @@ const id = `ai-provider-${useId()}`;
             <CommonInput
               :id="`${id}-key`"
               v-model="key"
+              size="form"
               type="password"
               autocomplete="off"
               spellcheck="false"
@@ -297,15 +301,6 @@ const id = `ai-provider-${useId()}`;
           </p>
         </div>
         <div class="flex flex-col items-start gap-1.5">
-          <CommonButton
-            variant="outline"
-            type="button"
-            :disabled-reason="testBlocked"
-            :aria-describedby="`${id}-test-hint`"
-            data-testid="ai-settings.provider.test"
-            @click="test()"
-            >{{ t('ai-settings.dialog.test') }}</CommonButton
-          >
           <p :id="`${id}-test-hint`" class="text-text-2 text-xs" data-testid="ai-settings.provider.test.hint">
             {{ t('ai-settings.dialog.testHint') }}
           </p>
@@ -345,6 +340,15 @@ const id = `ai-provider-${useId()}`;
           >
             {{ saveBlocked }}
           </p>
+          <CommonButton
+            variant="outline"
+            type="button"
+            :disabled-reason="testBlocked"
+            :aria-describedby="`${id}-test-hint`"
+            data-testid="ai-settings.provider.test"
+            @click="test()"
+            >{{ t('ai-settings.dialog.test') }}</CommonButton
+          >
           <CommonButton
             variant="secondary"
             type="button"

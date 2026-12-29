@@ -271,6 +271,7 @@ const toolAlert = computed(() => {
             <CommonNativeSelect
               id="transfer-restore-method"
               v-model="methodChoice"
+              size="form"
               class="w-full"
               data-testid="transfer.restore.method"
             >

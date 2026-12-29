@@ -26,7 +26,7 @@ import { useCloudFormStore } from './store';
 // password field (DriverFields says why) and needs TLS: choosing one moves TLS mode `disable` or `prefer` to `require`,
 // or anything below `verify-full` to that for Azure Entra ID, and says so. With an SSM tunnel too, AWS IAM uses the
 // tunnel's profile, region and access key (one `cloudSecret` per connection). UI-27 (board NebCloud): the choices are
-// pick cards with a small icon and one line each. B10 (2.75.0): Redshift IAM is AWS IAM's for Redshift, and Google
+// pick cards with a small icon and one line each, drawn as the form's other cards (board NebAdd). B10 (2.75.0): Redshift IAM is AWS IAM's for Redshift, and Google
 // Cloud SQL IAM runs the Cloud SQL Auth Proxy, which encrypts the way to the instance, so choosing it moves TLS mode
 // to `disable` for the plain loopback hop instead.
 defineProps<{ errors: Record<string, string> }>();
@@ -35,6 +35,7 @@ const cloud = useCloudFormStore();
 const { t } = useI18n();
 
 const kinds = computed(() => signInKinds(store.draft?.engine ?? ''));
+const options = computed<(SignInKind | 'password')[]>(() => ['password', ...kinds.value]);
 const auth = computed(() => store.draft?.auth ?? null);
 const kind = computed<SignInKind | 'password'>(() => auth.value?.kind ?? 'password');
 const entra = computed(() => (auth.value?.kind === 'azureEntra' ? auth.value : null));
@@ -80,22 +81,21 @@ function setEntra(field: 'tenantId' | 'clientId', value: string | number): void 
   <fieldset v-if="store.draft && kinds.length > 0" class="grid gap-3">
     <legend class="sr-only">{{ t('connections.cloud.signIn.title') }}</legend>
     <div class="grid gap-2">
-      <span
-        id="connections-cloud-signIn-kind"
-        class="text-text-3 text-xs font-medium tracking-wide uppercase"
-        >{{ t('connections.cloud.signIn.kind') }}</span
-      >
+      <span id="connections-cloud-signIn-kind" class="text-text text-sm font-medium">{{
+        t('connections.cloud.signIn.kind')
+      }}</span>
       <CommonRadioCardGroup
         :model-value="kind"
-        class="grid grid-cols-1 gap-2 sm:grid-cols-2"
         aria-labelledby="connections-cloud-signIn-kind"
+        class="grid-cols-1 sm:grid-cols-2"
         data-testid="connections.cloud.signIn.kind"
         @update:model-value="(value) => choose(String(value))"
       >
         <CommonRadioCard
-          v-for="option in ['password', ...kinds]"
+          v-for="option in options"
           :key="option"
           :value="option"
+          variant="outline"
           :data-testid="`connections.cloud.signIn.kind.${option}`"
         >
           <template #title>
@@ -138,6 +138,7 @@ function setEntra(field: 'tenantId' | 'clientId', value: string | number): void 
         }}</CommonLabel>
         <CommonNativeSelect
           id="connections-cloud-entra-method"
+          size="form"
           class="w-full"
           :model-value="entra.method"
           data-testid="connections.cloud.entra.method"
@@ -163,6 +164,7 @@ function setEntra(field: 'tenantId' | 'clientId', value: string | number): void 
             }}</CommonLabel>
             <CommonInput
               id="connections-cloud-entra-tenantId"
+              size="form"
               :model-value="entra.tenantId ?? ''"
               :aria-invalid="errors['auth.tenantId'] !== undefined || undefined"
               data-testid="connections.cloud.entra.tenantId"
@@ -176,6 +178,7 @@ function setEntra(field: 'tenantId' | 'clientId', value: string | number): void 
             }}</CommonLabel>
             <CommonInput
               id="connections-cloud-entra-clientId"
+              size="form"
               :model-value="entra.clientId ?? ''"
               :aria-invalid="errors['auth.clientId'] !== undefined || undefined"
               data-testid="connections.cloud.entra.clientId"

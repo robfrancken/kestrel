@@ -46,17 +46,26 @@ describe('perMinute', () => {
 });
 
 describe('errorsToday', () => {
-  it('counts the server errors since midnight and names the most common one', () => {
+  // Hunt 7: the tile counts what the Requests tab's "Errors (400+)" filter shows, a 404 among them.
+  it('counts the errors (400 and up) since midnight and names the most common one', () => {
     const items = [
       request({ status: 500, path: '/checkout' }),
       request({ status: 500, path: '/checkout' }),
       request({ status: 503, path: '/orders' }),
       request({ status: 404, path: '/missing' }),
+      request({ status: 399, path: '/moved' }),
       request({ status: 500, path: '/checkout', agoMs: 16 * 3_600_000 }), // yesterday
       request({ status: null }),
     ];
-    expect(errorsToday(items, NOW)).toEqual({ count: 3, top: { status: 500, path: '/checkout' } });
+    expect(errorsToday(items, NOW)).toEqual({ count: 4, top: { status: 500, path: '/checkout' } });
     expect(errorsToday([request()], NOW)).toEqual({ count: 0, top: null });
+    // The list's path keeps its query (hunt 7); the most common error is named by the path alone.
+    const asked = [
+      request({ status: 404, path: '/orders?page=2' }),
+      request({ status: 404, path: '/orders?page=3' }),
+      request({ status: 500, path: '/checkout' }),
+    ];
+    expect(errorsToday(asked, NOW)).toEqual({ count: 3, top: { status: 404, path: '/orders' } });
   });
 });
 

@@ -16,7 +16,14 @@ import { createPinia, setActivePinia } from 'pinia';
 import { CONNECTION_IDS } from '#app/shell/__tests__/harness';
 import type { FeatureContext } from '#app/shell/types';
 import { attachManager } from '../composables/context';
-import { curlOf, editorPath, methodTone, multipartParts, statusTone } from '../composables/requests';
+import {
+  curlOf,
+  editorPath,
+  methodTone,
+  multipartParts,
+  requestTime,
+  statusTone,
+} from '../composables/requests';
 import { useRequestsStore } from '../stores/requests';
 import {
   byTestId,
@@ -88,11 +95,47 @@ describe('curlOf', () => {
     ).toBe("curl -X POST 'http://a/it'\\''s'");
   });
 
+  // Hunt 7: a replay is a fresh request, so the headers the router adds itself stay out, in any spelling.
+  it('leaves out the headers the router adds: X-Forwarded-*, X-Request-Id and X-Suite-Via', () => {
+    const curl = curlOf(
+      request({
+        query: [],
+        request: {
+          headers: [
+            ['Accept', 'text/html'],
+            ['X-Forwarded-For', '127.0.0.1'],
+            ['x-forwarded-proto', 'http'],
+            ['X-Forwarded-Host', 'shop.localhost:8180'],
+            ['X-Forwarded-Port', '8180'],
+            ['X-Request-Id', 'r_0192f3a47b2c7d4e8f901a2b3c4d5e6f'],
+            ['X-Suite-Via', 'share'],
+          ],
+          body: null,
+        },
+      }),
+      'http://a',
+    );
+    expect(curl).toBe("curl -X POST 'http://a/refunds' -H 'Accept: text/html'");
+  });
+
   it('opens an origin relative to the site’s root, and leaves an absolute one as it is', () => {
     expect(editorPath('/Users/ada/shop', 'app/Http/Controllers/Refunds.php')).toBe(
       '/Users/ada/shop/app/Http/Controllers/Refunds.php',
     );
     expect(editorPath('/Users/ada/shop', '/opt/vendor/x.php')).toBe('/opt/vendor/x.php');
+  });
+});
+
+// Hunt 7: each row says when its request started, to the second; a request from another day says the day too.
+describe('requestTime', () => {
+  it('gives today’s time to the second, and the date as well for another day', () => {
+    const now = new Date(2026, 10, 20, 15, 30, 0);
+    const today = requestTime(new Date(2026, 10, 20, 15, 4, 40).toISOString(), now);
+    const yesterday = requestTime(new Date(2026, 10, 19, 23, 59, 1).toISOString(), now);
+    expect(today).toMatch(/04:40/);
+    expect(today).not.toMatch(/19|20/);
+    expect(yesterday).toMatch(/59:01/);
+    expect(yesterday).toMatch(/19/);
   });
 });
 
@@ -241,6 +284,12 @@ describe('the Requests tab', () => {
     await openRequests();
     expect(rows().some((text) => text?.includes('/orders'))).toBe(true);
     expect(rows().some((text) => text?.includes('/favicon.ico'))).toBe(false);
+    // Hunt 7: a row keeps its path's query, whole in its tooltip, and says when the request started.
+    const orders = document.querySelector<HTMLElement>(
+      '[data-testid^="sites.requests.row."][data-path="/orders?page=2"]',
+    )!;
+    expect(orders.querySelector('[title="/orders?page=2"]')?.textContent).toBe('/orders?page=2');
+    expect(orders.querySelector('time')?.textContent).toMatch(/\d:\d\d:\d\d/);
 
     document.querySelector<HTMLElement>('[data-testid^="sites.requests.row."][data-path="/"]')!.click();
     (await waitFor('sites.requests.detail.tab.response')).dispatchEvent(

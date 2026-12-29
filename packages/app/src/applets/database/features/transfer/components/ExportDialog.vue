@@ -12,6 +12,10 @@ import {
   CommonDialogHeader,
   CommonDialogTitle,
   CommonLabel,
+  CommonTooltip,
+  CommonTooltipContent,
+  CommonTooltipProvider,
+  CommonTooltipTrigger,
 } from '@suite/ui-kit';
 import { Braces, Database, Download, List, Sheet } from '@lucide/vue';
 import { computed, nextTick, shallowRef, watch } from 'vue';
@@ -43,6 +47,11 @@ const state = shallowRef<ExportState>(defaultState('export'));
 const path = shallowRef('');
 const busy = shallowRef(false);
 const error = shallowRef<SuiteError | null>(null);
+/**
+ * The dialog opens with the chosen card focused, and from the keyboard that focus would show its tooltip, so Escape
+ * would close the tooltip rather than the dialog. The tooltips wait until the user moves in the group.
+ */
+const quietTooltips = shallowRef(true);
 
 watch(
   () => [source.value, ui.opened] as const,
@@ -54,12 +63,17 @@ watch(
     path.value = '';
     busy.value = false;
     error.value = null;
+    quietTooltips.value = true;
   },
   { immediate: true },
 );
 
 const several = computed(() => source.value?.kind === 'tables');
-/** Each format's pick (UI-27, board NebExport): an icon over its name, in a radio group the arrows move through. */
+/**
+ * Each format's pick (UI-27, board NebExport): an icon over its short name, in a radio group the arrows move through,
+ * drawn as Add a database's engine cards are (white, a hairline edge, the chosen one with the accent ring); the longer
+ * description is the card's tooltip.
+ */
 const FORMAT_ICONS = { csv: Sheet, tsv: Sheet, json: Braces, ndjson: List, sql: Database } as const;
 function onFormatKey(event: KeyboardEvent, index: number): void {
   const step =
@@ -148,29 +162,44 @@ async function start(): Promise<void> {
         </div>
       </CommonDialogHeader>
       <form class="grid gap-4" @submit.prevent="start">
-        <div
-          role="radiogroup"
-          :aria-label="t('transfer.export.format')"
-          class="grid grid-cols-5 gap-2"
-          data-testid="transfer.export.format"
-        >
-          <CommonButton
-            v-for="(f, index) in FORMATS"
-            :key="f"
-            type="button"
-            role="radio"
-            variant="outline"
-            :aria-checked="formatChoice === f"
-            :tabindex="formatChoice === f ? 0 : -1"
-            class="bg-background h-auto flex-col gap-1.5 rounded-[12px] py-3 text-xs font-semibold aria-checked:bg-accent-soft aria-checked:ring-2 aria-checked:ring-accent-ring"
-            :data-testid="`transfer.export.format.${f}`"
-            @click="formatChoice = f"
-            @keydown="onFormatKey($event, index)"
+        <CommonTooltipProvider :delay-duration="400">
+          <div
+            role="radiogroup"
+            :aria-label="t('transfer.export.format')"
+            class="grid grid-cols-5 gap-2"
+            data-testid="transfer.export.format"
+            @keydown.capture="quietTooltips = false"
+            @pointermove="quietTooltips = false"
           >
-            <component :is="FORMAT_ICONS[f]" class="text-text-2 size-4" aria-hidden="true" />
-            {{ t(`transfer.format.${f}`) }}
-          </CommonButton>
-        </div>
+            <!-- On hover and keyboard focus only: not when the dialog opens with the chosen card focused (quietTooltips). -->
+            <CommonTooltip
+              v-for="(f, index) in FORMATS"
+              :key="f"
+              ignore-non-keyboard-focus
+              :disabled="quietTooltips"
+            >
+              <CommonTooltipTrigger as-child>
+                <CommonButton
+                  type="button"
+                  role="radio"
+                  variant="ghost"
+                  :aria-checked="formatChoice === f"
+                  :tabindex="formatChoice === f ? 0 : -1"
+                  class="bg-background border-line hover:border-line-strong focus-visible:ring-ring/50 aria-checked:ring-accent-strong dark:bg-card h-auto min-w-0 flex-col gap-1.5 rounded-[12px] border px-2 py-3 text-[13px] font-medium transition-colors outline-none hover:bg-background focus-visible:ring-3 aria-checked:border-transparent aria-checked:ring-2 dark:hover:bg-card"
+                  :data-testid="`transfer.export.format.${f}`"
+                  @click="formatChoice = f"
+                  @keydown="onFormatKey($event, index)"
+                >
+                  <component :is="FORMAT_ICONS[f]" class="text-text-2 size-4" aria-hidden="true" />
+                  {{ t(`transfer.format.${f}`) }}
+                </CommonButton>
+              </CommonTooltipTrigger>
+              <CommonTooltipContent :data-testid="`transfer.export.format.${f}.help`">{{
+                t(`transfer.formatHelp.${f}`)
+              }}</CommonTooltipContent>
+            </CommonTooltip>
+          </div>
+        </CommonTooltipProvider>
         <DelimitedOptions
           v-if="format === 'csv' || format === 'tsv'"
           :model-value="state.delimited"

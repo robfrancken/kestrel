@@ -83,6 +83,7 @@ function save(): void {
           <CommonInput
             :id="`${prefix}-value`"
             v-model="value"
+            size="form"
             :type="reveal ? 'text' : 'password'"
             autocomplete="new-password"
             spellcheck="false"
@@ -94,6 +95,7 @@ function save(): void {
           <CommonInput
             :id="`${prefix}-confirm`"
             v-model="confirm"
+            size="form"
             :type="reveal ? 'text' : 'password'"
             autocomplete="new-password"
             spellcheck="false"
@@ -125,17 +127,21 @@ function save(): void {
           <CommonButton
             type="button"
             size="sm"
-            variant="ghost"
+            variant="outline"
             :disabled-reason="copyBlocked"
             data-testid="users.password.copy"
             @click="copy"
             >{{ t('users.password.copy') }}</CommonButton
           >
         </div>
-        <p v-if="saveBlocked" class="text-text-2 text-xs" data-testid="users.password.disabledReason">
-          {{ saveBlocked }}
-        </p>
         <CommonDialogFooter>
+          <p
+            v-if="saveBlocked"
+            class="text-muted-foreground self-center text-xs sm:mr-auto"
+            data-testid="users.password.disabledReason"
+          >
+            {{ saveBlocked }}
+          </p>
           <CommonButton
             type="button"
             variant="secondary"

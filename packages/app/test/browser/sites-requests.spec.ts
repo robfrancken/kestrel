@@ -29,7 +29,7 @@ async function openRequests(page: Page, settings: Record<string, unknown> = {}):
   await page.getByTestId(`sites.sidebar.site.${SHOP}`).click();
   await siteTab(page, 'requests');
   await expect(page.getByTestId('sites.requests.list')).toBeVisible();
-  await expect(row(page, '/orders')).toBeVisible();
+  await expect(row(page, '/orders?page=2')).toBeVisible();
 }
 
 const serious = async (page: Page): Promise<string[]> => {
@@ -49,7 +49,7 @@ test('hides assets until asked, filters by status, and shows an HTML answer as i
   await page.getByTestId('sites.requests.filter.assets').click();
   await page.getByTestId('sites.requests.filter.status').selectOption('error');
   await expect(row(page, '/refunds')).toBeVisible();
-  await expect(row(page, '/orders')).toHaveCount(0);
+  await expect(row(page, '/orders?page=2')).toHaveCount(0);
   await page.getByTestId('sites.requests.filter.status').selectOption('all');
 
   await row(page, '/').click();
@@ -89,14 +89,37 @@ test('records the app side only after the press, then shows queries, the excepti
   await expect(page.getByTestId('sites.requests.mode')).toHaveText('Recording requests');
 });
 
+// Hunt 7 S3: at the size the app opens in, the detail was squeezed beside the list into 215 px, its header values
+// wrapping every few letters and its last tabs out of sight.
+test('gives a request’s detail the width of the tab at the default window size', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await openRequests(page);
+  await row(page, '/orders?page=2').click();
+  const detail = page.getByTestId('sites.requests.detail');
+  await expect(detail).toBeVisible();
+  const list = await page.getByTestId('sites.requests.list').boundingBox();
+  const box = await detail.boundingBox();
+  expect(box!.width).toBeGreaterThanOrEqual(560);
+  expect(box!.width).toBeGreaterThanOrEqual(list!.width - 16);
+  for (const tab of ['request', 'response', 'jobs']) {
+    const shown = await page.getByTestId(`sites.requests.detail.tab.${tab}`).boundingBox();
+    expect(shown!.x + shown!.width).toBeLessThanOrEqual(box!.x + box!.width);
+  }
+  // Wide enough, the list and the detail sit side by side again.
+  await page.setViewportSize({ width: 1700, height: 900 });
+  await expect
+    .poll(async () => (await detail.boundingBox())!.x)
+    .toBeGreaterThan((await page.getByTestId('sites.requests.list').boundingBox())!.x + 300);
+});
+
 test('works from the keyboard alone', async ({ page }) => {
   await openRequests(page);
-  await row(page, '/orders').focus();
+  await row(page, '/orders?page=2').focus();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('sites.requests.detail')).toBeVisible();
   await page.getByTestId('sites.requests.filter.text').focus();
   await page.keyboard.type('refunds');
-  await expect(row(page, '/orders')).toHaveCount(0);
+  await expect(row(page, '/orders?page=2')).toHaveCount(0);
   await expect(row(page, '/refunds')).toBeVisible();
   await page.getByTestId('sites.requests.recordApp').focus();
   await page.keyboard.press('Enter');
@@ -115,7 +138,7 @@ for (const [theme, kind] of [
     await page.emulateMedia({ colorScheme: kind, reducedMotion: 'reduce' });
     const pick = kind === 'dark' ? 'appearance.darkTheme' : 'appearance.lightTheme';
     await openRequests(page, { 'appearance.theme': kind, [pick]: theme });
-    await row(page, '/orders').click();
+    await row(page, '/orders?page=2').click();
     await expect(page.getByTestId('sites.requests.detail')).toBeVisible();
     expect(await serious(page)).toEqual([]);
     await page.screenshot({ path: testInfo.outputPath(`sites-requests-${theme}.png`) });

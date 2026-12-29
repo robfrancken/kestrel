@@ -49,6 +49,16 @@ export function waitsForPhp(site: Pick<Site, 'kind' | 'php'>, argv: readonly str
   return !(site.php.runtime?.usable ?? false) && argv[0] === phpBinary(site);
 }
 
+/**
+ * A detected process's argv with `php`, the PHP picked in Add a site, as its program where the core filled in another:
+ * the Automatic PHP (one of `phps`, which it picks from) or `php` while there is none (hunt 7 S2). '' is Automatic.
+ */
+export function withPhp(argv: readonly string[], php: string, phps: readonly string[]): readonly string[] {
+  const [program, ...rest] = argv;
+  if (php === '' || program === undefined || (program !== 'php' && !phps.includes(program))) return argv;
+  return [php, ...rest];
+}
+
 /** A path into the site's Composer packages: Laravel's `artisan`, which loads `vendor/autoload.php`, or `vendor/bin/…`. */
 function packagePath(word: string | undefined): boolean {
   const path = (word ?? '').replaceAll('\\', '/').replace(/^\.\//, '');

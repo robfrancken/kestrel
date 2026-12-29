@@ -37,7 +37,7 @@ const line = computed(() =>
 <template>
   <header
     v-if="store.config && store.info"
-    class="flex flex-col gap-1.5 px-3 pt-3 pb-2"
+    class="flex flex-col gap-1.5 px-3 pb-2"
     data-testid="explorer.header"
   >
     <CommonButton

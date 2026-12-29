@@ -65,7 +65,7 @@ test('defaults to 60 minutes with the key on, warns when it is off, and about Vi
 }) => {
   await openSites(page);
   await openDialog(page);
-  await expect(page.getByTestId('sites.share.minutes.60')).toHaveAttribute('data-state', 'on');
+  await expect(page.getByTestId('sites.share.minutes.60')).toHaveAttribute('data-state', 'checked');
   await expect(page.getByTestId('sites.share.requireKey')).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByTestId('sites.share.recordVisitors')).toHaveAttribute('aria-checked', 'false');
   await expect(page.getByTestId('sites.share.viteWarning')).toBeVisible();
@@ -87,8 +87,16 @@ test('a LAN share names the interface, starts only on Share and confirmation, an
   await page.getByTestId('sites.share.kind.lan').click();
   await expect(page.getByTestId('sites.share.address')).toContainText('192.168.1.20 (en0)');
   await expect(page.getByTestId('sites.header.sharedPill')).toHaveCount(0);
+  // Hunt 7 S5: nothing about cloudflared while LAN is chosen.
+  await expect(page.getByTestId('sites.share.cloudflaredNote')).toHaveCount(0);
 
   await page.getByTestId('sites.share.start').click();
+  // Hunt 7 S4: it asks about sharing, with a neutral button, never "Confirm: Deploy".
+  const confirm = page.getByTestId('projects.confirm');
+  await expect(confirm).toContainText('Confirm: Share shop');
+  await expect(confirm).not.toContainText('Deploy');
+  await expect(page.getByTestId('projects.confirm.run')).toHaveText('Share shop');
+  await expect(page.getByTestId('projects.confirm.run')).not.toHaveAttribute('data-variant', 'destructive');
   await page.getByTestId('projects.confirm.run').click();
 
   const url = page.getByTestId('sites.share.url');
@@ -126,6 +134,9 @@ test('a tunnel token is saved, never shown again, and cleared', async ({ page })
   await openSites(page);
   await openDialog(page);
   await page.getByTestId('sites.share.kind.ngrok').click();
+  // A missing token is said once, under its field.
+  await expect(page.getByTestId('sites.share.token.ngrok.state')).toContainText('No token saved');
+  await expect(page.getByTestId('sites.share.blocked')).toHaveCount(0);
   const field = page.getByTestId('sites.share.token.ngrok');
   await field.fill('2abcDEFtoken-DISTINCT');
   await page.getByTestId('sites.share.token.ngrok.save').click();

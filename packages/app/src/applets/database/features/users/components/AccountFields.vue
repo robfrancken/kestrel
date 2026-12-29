@@ -20,11 +20,23 @@ const mismatch = computed(() => confirm.value !== password.value);
 <template>
   <div class="grid gap-1">
     <CommonLabel :for="`${prefix}-name`">{{ t('users.new.name') }}</CommonLabel>
-    <CommonInput :id="`${prefix}-name`" v-model="name" spellcheck="false" :data-testid="`${testIdPrefix}.name`" />
+    <CommonInput
+      :id="`${prefix}-name`"
+      v-model="name"
+      size="form"
+      spellcheck="false"
+      :data-testid="`${testIdPrefix}.name`"
+    />
   </div>
   <div v-if="hosts" class="grid gap-1">
     <CommonLabel :for="`${prefix}-host`">{{ t('users.new.host') }}</CommonLabel>
-    <CommonInput :id="`${prefix}-host`" v-model="host" spellcheck="false" :data-testid="`${testIdPrefix}.host`" />
+    <CommonInput
+      :id="`${prefix}-host`"
+      v-model="host"
+      size="form"
+      spellcheck="false"
+      :data-testid="`${testIdPrefix}.host`"
+    />
   </div>
   <template v-if="withPassword">
     <div class="grid gap-1">
@@ -32,6 +44,7 @@ const mismatch = computed(() => confirm.value !== password.value);
       <CommonInput
         :id="`${prefix}-password`"
         v-model="password"
+        size="form"
         type="password"
         autocomplete="new-password"
         :data-testid="`${testIdPrefix}.password`"
@@ -42,6 +55,7 @@ const mismatch = computed(() => confirm.value !== password.value);
       <CommonInput
         :id="`${prefix}-confirm`"
         v-model="confirm"
+        size="form"
         type="password"
         autocomplete="new-password"
         :aria-invalid="mismatch"

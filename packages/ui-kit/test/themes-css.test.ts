@@ -42,12 +42,13 @@ describe('styles.css matches the Graphite Light and Graphite themes', () => {
 
 // Design-language D2 (Review Focus 2): every ladder rung is a Tailwind colour. A rung that is a token of its own is
 // mapped above; the others alias the shadcn token that holds them (THEME_LADDER). The spec's `accent` rung is
-// `accent-strong`, so `bg-accent` stays shadcn's hover surface.
+// `accent-strong`, so `bg-accent` stays shadcn's hover surface. The surface-2 rung is the page background, so it is
+// bg-background; bg-surface-2 is the inset surface one step off a card (UI polish 2026-12-24).
 describe('the ladder in Tailwind', () => {
   const ALIASES = {
     '--color-frame': 'var(--sidebar)',
     '--color-surface-1': 'var(--card)',
-    '--color-surface-2': 'var(--background)',
+    '--color-surface-2': 'var(--suite-surface-inset)',
     '--color-surface-3': 'var(--accent)',
     '--color-line': 'var(--border)',
     '--color-line-strong': 'var(--input)',
@@ -60,8 +61,20 @@ describe('the ladder in Tailwind', () => {
   });
 
   it.each(Object.entries(THEME_LADDER))('the %s rung is a colour on its token, %s', (rung, token) => {
-    const name = rung === 'accent' ? '--color-accent-strong' : `--color-${rung}`;
+    const name =
+      rung === 'accent'
+        ? '--color-accent-strong'
+        : rung === 'surface-2'
+          ? '--color-background'
+          : `--color-${rung}`;
     expect(themeInline.get(name)).toBe(`var(--${token})`);
+  });
+
+  it('takes the inset surface one step off the card: the page background in light, --card in dark', () => {
+    expect(root.get('--suite-surface-inset')).toBe(
+      'color-mix(in srgb, var(--background), var(--foreground) 2%)',
+    );
+    expect(dark.get('--suite-surface-inset')).toBe('color-mix(in srgb, var(--card), var(--foreground) 5%)');
   });
 
   it("leaves --color-accent on shadcn's accent", () => {

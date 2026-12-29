@@ -21,7 +21,7 @@ describe("Home's review row", () => {
     await waitFor(STATE);
     await until(() => useToTestStore().items.length > 0);
     const count = useToTestStore().items.length;
-    await until(() => state() === `${count} pull requests are waiting for you to test`);
+    await until(() => state() === `${count} waiting for you`);
     expect(app.shell.home.tools.get('review')?.stat?.()).toEqual({
       value: count,
       label: 'Pull requests',
@@ -34,16 +34,14 @@ describe("Home's review row", () => {
     await until(() => useToTestStore().items.length > 0);
     useToTestStore().items = [];
     await settle();
-    expect(state()).toBe('Nothing waiting for you to test');
+    expect(state()).toBe('Nothing waiting for you');
     expect(app.shell.home.tools.get('review')?.stat?.()).toEqual({ value: 0, label: 'Pull requests' });
   });
 
   it('asks for an account when there is none', async () => {
     app = await mountIntegration({ scenario: 'review-empty' });
     await settle(300);
-    expect(app.shell.home.tools.get('review')?.state()?.text).toBe(
-      'Add a GitHub account in Settings to see what waits for you',
-    );
+    expect(app.shell.home.tools.get('review')?.state()?.text).toBe('No account yet');
     expect(app.shell.home.tools.get('review')?.stat?.()).toBeNull();
   });
 

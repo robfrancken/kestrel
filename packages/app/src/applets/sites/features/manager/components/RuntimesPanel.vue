@@ -12,7 +12,7 @@ import {
   CommonDialogTitle,
   CommonProgress,
 } from '@suite/ui-kit';
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import {
@@ -24,18 +24,30 @@ import {
   runtimeKey,
   runtimeName,
   runtimeRowId,
+  runtimeUse,
 } from '../composables/runtimes';
 import { useManagedStore } from '../stores/managed';
+import { useNativeStore } from '../stores/native';
+import { useSitesStore } from '../stores/sites';
 
 // The runtimes panel (local sites Phase 3 plan §3.1; UI design pass v2, board OutRuntimes; each runtime's
 // size as a chip, Installed or In use as a badge): what {brand} can download for this computer, and what it has,
 // grouped by kind. An available build shows its exact size, its host and its licence before anything downloads; an
 // install shows its progress and can be cancelled; an installed runtime shows its disk use, an update when the
 // manifest has a newer build of its line, and Delete download…, which asks first and waits while a site or a native
-// service uses it.
+// service uses it. Under In use, what uses it by name (hunt 7): the native services are read as the panel opens.
 const { t, locale } = useI18n();
 const store = useManagedStore();
+const sites = useSitesStore();
+const native = useNativeStore();
 const groups = computed(() => runtimeGroups(store.runtimes));
+watch(
+  () => store.open,
+  (open) => void (open && native.load()),
+  { immediate: true },
+);
+const usedBy = (runtime: ManagedRuntime): string | null =>
+  runtimeUse(t, runtime, sites.sites, native.services, locale.value);
 
 const id = (runtime: ManagedRuntime, part?: string): string =>
   `sites.runtimes.row.${runtimeRowId(runtime)}${part === undefined ? '' : `.${part}`}`;
@@ -71,13 +83,14 @@ function update(runtime: ManagedRuntime): void {
       <CommonDialogHeader class="flex-row items-start gap-3 text-left">
         <div class="grid min-w-0 gap-1">
           <CommonDialogTitle>{{ t('sites.runtimes.title') }}</CommonDialogTitle>
+          <!-- The SHA-256 check is said once, in the footer (hunt 7; UI polish 2026-12-24). -->
           <CommonDialogDescription>{{ t('sites.runtimes.description') }}</CommonDialogDescription>
         </div>
       </CommonDialogHeader>
       <p v-if="!store.loaded" class="text-text-3 text-sm">{{ t('sites.runtimes.loading') }}</p>
       <div v-else class="-mx-1 max-h-[60vh] min-h-0 overflow-auto px-1">
         <section v-for="group in groups" :key="group.kind" class="pb-3">
-          <h3 class="text-text-3 pb-1 text-xs font-medium tracking-wide uppercase">
+          <h3 class="text-text-3 pb-1 text-xs font-medium">
             {{ t(`sites.runtimes.kind.${group.kind}`) }}
           </h3>
           <ul class="grid gap-0.5">
@@ -91,6 +104,13 @@ function update(runtime: ManagedRuntime): void {
                 <div class="grid min-w-0 flex-1 justify-items-start gap-1">
                   <p class="text-text text-sm font-medium">{{ runtimeName(t, runtime) }}</p>
                   <CommonChip class="max-w-full">{{ details(runtime) }}</CommonChip>
+                  <p
+                    v-if="runtime.state === 'installed' && usedBy(runtime)"
+                    class="text-text-2 text-xs"
+                    :data-testid="id(runtime, 'usedBy')"
+                  >
+                    {{ usedBy(runtime) }}
+                  </p>
                 </div>
                 <CommonBadge
                   v-if="runtime.state === 'installed'"
@@ -162,7 +182,7 @@ function update(runtime: ManagedRuntime): void {
           </ul>
         </section>
       </div>
-      <p class="text-text-3 flex items-center gap-2 text-xs">
+      <p class="text-text-3 flex items-center gap-2 text-xs" data-testid="sites.runtimes.checked">
         <ShieldCheck class="size-3.5 shrink-0" aria-hidden="true" />
         {{ t('sites.runtimes.checked') }}
       </p>

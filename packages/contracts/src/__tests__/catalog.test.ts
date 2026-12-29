@@ -28,6 +28,9 @@ const SPEC_METHODS = [
   'connections.get',
   'connections.save',
   'connections.fromEnv',
+  // 2.84.0.
+  'connections.proposals.list',
+  'connections.proposals.dismiss',
   'connections.delete',
   'connections.duplicate',
   'connections.move',
@@ -545,6 +548,8 @@ const BROADCAST = [
   'sync.changed',
   'connections.changed',
   'savedQueries.changed',
+  // 2.84.0.
+  'connections.proposals.changed',
   // WP 5.2 (2.48.0).
   'plugins.changed',
   'plugins.progress',
@@ -583,7 +588,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(455);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(457);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
@@ -942,6 +947,7 @@ describe('derived catalog types', () => {
       | 'sync.changed'
       | 'connections.changed'
       | 'savedQueries.changed'
+      | 'connections.proposals.changed'
       | 'plugins.changed'
       | 'plugins.progress'
     >();

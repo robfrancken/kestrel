@@ -1,37 +1,24 @@
 <script setup lang="ts">
 import type { Site } from '@suite/contracts';
 import { CommonButton, CommonNotice } from '@suite/ui-kit';
-import { computed, watch } from 'vue';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { checkTestId, checkText, firstIssue, rungAction, siteNotice } from '../composables/health';
 import { actOnRung } from '../composables/rung';
 import { hostsMissing } from '../composables/system';
 import { useHealthStore } from '../stores/health';
-import { useManagedStore } from '../stores/managed';
-import { servingOf } from '../stores/sites';
 import { useSystemStore } from '../stores/system';
 
 // The site page's one notice (UI design pass, principle 5; board "OutSite"), the first that holds (siteNotice): the
 // folder is gone; the health ladder's first issue (local sites design §10.4) with its one action, the core's fix or
 // the command to copy; or the hosts file lacks the name (Phase 3 plan §3.2.2: Update hosts file opens that change's
-// preview, it never asks by itself). It reads the ladder for the site, again as any process moves or a fix's task
-// ends, so the ladder under "N checks pass" shows the same rungs.
+// preview, it never asks by itself). It shows at the top of the Overview; the site's header reads the ladder it
+// draws from, on every tab.
 const props = defineProps<{ site: Site }>();
 const { t } = useI18n();
 const health = useHealthStore();
-const managed = useManagedStore();
 const system = useSystemStore();
-
-watch(
-  () => [props.site.id, servingOf(props.site.runtime), props.site.url] as const,
-  ([siteId]) => void health.load(siteId),
-  { immediate: true },
-);
-watch(
-  () => managed.finished,
-  () => void health.load(props.site.id),
-);
 
 const issue = computed(() => (health.siteId === props.site.id ? firstIssue(health.checks) : null));
 const missingName = computed(() =>

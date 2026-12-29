@@ -1,7 +1,7 @@
 # Install {brand}
 
-::: info No release yet
-{brand} is in early development and has no release yet. The installers and package managers below are planned. Until the first release, you can [build it from source](./contributing/setup.md).
+::: info macOS beta
+The first public beta of {brand} is out for macOS, on the [releases page](https://github.com/robfrancken/kestrel/releases). Windows and Linux follow later. On any system, you can also [build it from source](./contributing/setup.md).
 :::
 
 {brand} is one app for macOS, Windows and Linux, with every feature on every platform. It's free, and there's no account to create.
@@ -20,10 +20,23 @@
 
 | How                                        | Status      |
 | ------------------------------------------ | ----------- |
-| Disk image (`.dmg`) from the releases page | Coming soon |
+| Disk image (`.dmg`) from the releases page | Beta        |
 | Homebrew cask                              | Coming soon |
 
-With the disk image, open it and drag {brand} to your **Applications** folder. Releases will be signed and notarised by Apple, so macOS opens them without a warning.
+Download the disk image for your Mac: the file ending in `-mac-arm64.dmg` for Apple silicon, or the one ending in `-mac-x64.dmg` for Intel. Open it and drag {brand} to your **Applications** folder.
+
+### Opening the beta the first time
+
+The beta isn't notarised by Apple yet, so the first time you open it, macOS says it can't verify that {brand} is free of malware. To open it anyway:
+
+1. Click **Done**.
+2. Open **System Settings → Privacy & Security**.
+3. Scroll down to **Security**, where macOS says it blocked {brand}, and click **Open Anyway**.
+4. Confirm with your password when macOS asks.
+
+You do this once for each beta you download. After that, {brand} opens like any other app.
+
+The beta doesn't update itself on macOS: see [Updates](#updates).
 
 ## Windows
 
@@ -94,7 +107,7 @@ ln -s ~/Applications/<command>.AppImage ~/.local/bin/<command>
 
 ## Updates
 
-{brand} checks GitHub for a new version when it starts, and installs it when you agree. Downloads are checked against their signature before they install. Updates install themselves from the macOS disk image, the Windows installer and the Linux AppImage. If you installed with a package manager, update with it instead.
+{brand} checks GitHub for a new version when it starts, and installs it when you agree. Downloads are checked against their signature before they install. Updates install themselves from the Windows installer and the Linux AppImage. If you installed with a package manager, update with it instead.
 
 In **Settings → General**:
 
@@ -102,6 +115,12 @@ In **Settings → General**:
 - **Update channel** picks **Stable** or **Beta**. Beta gets new features earlier, with more risk of bugs.
 
 A Flatpak or an AUR install (both planned) is updated by Flatpak or pacman, so {brand} never checks GitHub at all. Update it with your package manager. **Check for updates** and **Update channel** have no effect there.
+
+### The macOS beta
+
+The beta can't update itself on macOS: only an app signed with an Apple Developer ID can, and the beta isn't signed that way yet. Instead, {brand} tells you when a newer beta is out, as long as **Update channel** is set to **Beta**. On **Stable**, the default, it waits for the first stable release.
+
+Click the notification to open the new beta's release page, and download its disk image. Quit {brand}, then drag the new copy to your **Applications** folder to replace the old one. Your connections, Projects and settings stay, because they're in {brand}'s data folder, not in the app. Open the new copy the [same way as the first time](#opening-the-beta-the-first-time).
 
 ## Uninstall
 

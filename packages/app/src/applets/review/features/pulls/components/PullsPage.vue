@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { PULL_FILTERS, repoSlug, type PullFilter } from '@suite/contracts';
-import { ChevronDown, ClipboardCheck, Clock, Folder, GitBranch, RotateCw } from '@lucide/vue';
+import { ChevronDown, ClipboardCheck, Folder, GitBranch, RotateCw } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
@@ -196,7 +196,6 @@ const stats = computed(() => pullStats(store.allPulls));
           :label="t('review.pulls.stat.waiting')"
           data-testid="review.pulls.stat.waiting"
         >
-          <template #icon><Clock aria-hidden="true" /></template>
           <CommonBadge v-if="stats.asks > 0" tone="warning">{{
             t('review.pulls.stat.asks', { n: stats.asks }, stats.asks)
           }}</CommonBadge>

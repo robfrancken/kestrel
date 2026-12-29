@@ -87,6 +87,10 @@ The [safety ladder](./guide/safety.md) blocks that kind of action in that enviro
 
 ## The app
 
+### macOS says {brand} can't be opened
+
+The macOS beta isn't notarised by Apple yet, so the first time you open it, macOS says it can't verify that {brand} is free of malware. Click **Done**, then allow {brand} in **System Settings → Privacy & Security**, as described in [Opening the beta the first time](./install.md#opening-the-beta-the-first-time).
+
 ### The app closes at once on Ubuntu 24.04 or later
 
 Ubuntu 24.04 restricts the sandbox that Electron apps use, so the AppImage may exit straight away. Install the `.deb` package instead, or allow unprivileged user namespaces:

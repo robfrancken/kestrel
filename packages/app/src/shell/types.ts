@@ -268,6 +268,11 @@ export interface MenuContribution {
    * the entry acts on one object and hides while several are selected.
    */
   multiple?: boolean;
+  /**
+   * `objectContext` only (hunt 8 D6): while the entry shows, the i18n key of why it can't be chosen now (a read-only
+   * connection), or null when it can. The menu shows it disabled, with the reason as its tooltip.
+   */
+  disabledReason?(ctx: MenuContext): string | null;
 }
 
 export interface PanelDefinition {

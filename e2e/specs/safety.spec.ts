@@ -98,7 +98,7 @@ test(
     const id = await sqliteWith(core, pick, 'locked', { environment: 'local', safeMode: 'readOnly' });
     await reloadApp(page);
     await openSaved(page, 'locked');
-    const { shell, explorer, grid, tableBrowser, structure } = pagesFor(page);
+    const { shell, explorer, grid, tableBrowser } = pagesFor(page);
 
     // The editor.
     const editor = await newQuery(page);
@@ -117,12 +117,25 @@ test(
       }),
     ).rejects.toThrow(/READ_ONLY|read-only/i);
 
-    // Structure changes.
-    await explorer.menu('suite_customers', 'structure.drop');
-    // The core refuses to prepare it: the review shows why, and there is nothing to apply.
-    await expect(structure.review).toContainText(/read-only/i);
-    await expect(structure.applyButton()).toBeDisabled();
-    await structure.cancel();
+    // Structure changes: the menu offers Drop disabled, with the reason (hunt 8 D6), and the core refuses it anyway.
+    await explorer.openMenu('suite_customers');
+    await expect(explorer.menuItem('structure.drop')).toBeDisabled();
+    await expect(explorer.menuItem('structure.drop')).toHaveAttribute('title', /read-only/i);
+    await page.keyboard.press('Escape');
+    const customers = {
+      connectionId: id,
+      database: null,
+      schema: null,
+      name: 'suite_customers',
+      kind: 'table',
+    } as const;
+    await expect(
+      core.structure.preview({
+        connectionId: id,
+        database: null,
+        op: { kind: 'dropObject', ref: customers, cascade: false },
+      }),
+    ).rejects.toThrow(/READ_ONLY|read-only/i);
 
     // CSV import, a SQL file and a restore, straight at the core, on files the user picked (ROB-99).
     const folder = userFolder();

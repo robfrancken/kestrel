@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { CodeRunSummary, CodeScratchpadRef } from '@suite/contracts';
-import { RotateCcw, ScrollText, SquareTerminal, X } from '@lucide/vue';
+import { ScrollText, X } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
@@ -19,6 +19,7 @@ import { useI18n } from 'vue-i18n';
 
 import { useSettingsStore } from '#app/shell/stores/settings';
 import { useShell } from '#app/shell/use-shell';
+import { runClockLabel, runPlace } from '../composables/history';
 import { refKey, useScratchpadsStore } from '../stores/scratchpads';
 import { useWorkbenchTabsStore } from '../stores/tabs';
 
@@ -139,15 +140,13 @@ function result(run: Run): { tone: 'success' | 'danger' | 'neutral' | 'info' | '
   if (writes > 0) return { tone: 'warning', text: t('code.pastRuns.result.kept', { n: writes }) };
   return { tone: 'success', text: t('code.pastRuns.result.unchanged') };
 }
-const time = (iso: string): string => d(new Date(iso), { hour: '2-digit', minute: '2-digit' });
-// Where it ran: its environment, else the core's target label. A global scratchpad's run is labelled 'local'
-// (core targets.ts), which the Runs in pill calls plain PHP.
-const place = (run: Run): string =>
-  run.summary.environment?.name ??
-  (run.summary.target === 'local' ? t('code.target.pill.plain') : run.summary.target);
 
 function open(run: Run): void {
-  void tabs.openRun(run.summary.runId, run.name);
+  // Its scratchpad and its time, so the tab isn't taken for the scratchpad's own (hunt 7, call 6).
+  void tabs.openRun(
+    run.summary.runId,
+    t('code.runView.tabTitleNamed', { name: run.name, time: runClockLabel(run.summary.startedAt) }),
+  );
 }
 const hasTimeline = computed(
   () => scratchpads.projectId !== null && shell.commands.exists('shell.openTimeline'),
@@ -192,8 +191,7 @@ function timeline(): void {
         :label="t('code.pastRuns.stat.today')"
         data-testid="code.pastRuns.stat.today"
       >
-        <template #icon><SquareTerminal aria-hidden="true" /></template>
-        <CommonSparkline :values="stats.week" :width="96" :height="24" class="mt-3" />
+        <CommonSparkline :values="stats.week" :width="96" :height="24" />
       </CommonStatTile>
       <CommonStatTile
         :value="stats.errors"
@@ -206,11 +204,8 @@ function timeline(): void {
       <CommonStatTile
         :value="stats.rolledBack"
         :label="t('code.pastRuns.stat.rolledBack')"
-        tone="info"
         data-testid="code.pastRuns.stat.rolledBack"
-      >
-        <template #icon><RotateCcw aria-hidden="true" /></template>
-      </CommonStatTile>
+      />
     </div>
 
     <CommonTabs v-model="filter">
@@ -246,7 +241,7 @@ function timeline(): void {
             <template #title>{{ run.name }}</template>
             <template #meta>
               <CommonChip translate="no" :data-testid="`code.pastRuns.run.${run.summary.runId}.place`">{{
-                place(run)
+                runPlace(run.summary, t)
               }}</CommonChip>
               <span v-if="failed(run)" class="text-danger font-mono text-xs">{{
                 t(`code.status.outcome.${run.summary.outcome}`)
@@ -260,7 +255,7 @@ function timeline(): void {
               <span
                 class="text-text-3 min-w-12 text-right text-xs whitespace-nowrap tabular-nums"
                 :data-testid="`code.pastRuns.run.${run.summary.runId}.time`"
-                >{{ time(run.summary.startedAt) }}</span
+                >{{ runClockLabel(run.summary.startedAt) }}</span
               >
             </template>
           </CommonListRow>

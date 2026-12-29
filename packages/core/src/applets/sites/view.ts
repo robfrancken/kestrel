@@ -29,7 +29,7 @@ import {
 } from '#core/runtimes';
 import type { SiteRecord } from '#core/store/types';
 import { composerMissing, findComposer } from '#core/runtimes/composer';
-import { realRuntimeFileSystem } from '#core/runtimes/wrappers';
+import { programFile, realRuntimeFileSystem } from '#core/runtimes/wrappers';
 import { GUI_EXTRA_DIRS, realFileSystem, which } from '#core/util/which';
 import { fillArgv } from './argv';
 import { detectSite, processTemplates, type SiteFacts } from './detect';
@@ -94,7 +94,12 @@ async function phpOf(
     const pick = pickPhp(runtimes.php, constraint);
     return { setting, runtime: pick.runtime ?? pick.closest, problem: pick.problem };
   }
-  const runtime = runtimes.php.find((php) => php.binary === setting) ?? (await picked(setting));
+  // A path the list shows under another (Homebrew's keg, listed as its bin link: hunt 7 S9) is that same PHP.
+  const program = programFile(setting, realRuntimeFileSystem);
+  const runtime =
+    runtimes.php.find((php) => php.binary === setting) ??
+    runtimes.php.find((php) => programFile(php.binary, realRuntimeFileSystem) === program) ??
+    (await picked(setting));
   if (runtime === null) return { setting, runtime: null, problem: 'phpNotFound' };
   const problem: SiteProblem | null = !runtime.usable
     ? 'phpWrapper'

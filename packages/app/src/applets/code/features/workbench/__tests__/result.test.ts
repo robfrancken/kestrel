@@ -1,4 +1,4 @@
-import type { CodeValueNode } from '@suite/contracts';
+import type { CodeRunRecord, CodeValueNode } from '@suite/contracts';
 import { mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { markRaw } from 'vue';
@@ -9,8 +9,9 @@ import RunHints from '../components/RunHints.vue';
 import StatusLine from '../components/StatusLine.vue';
 import ValueTree from '../components/ValueTree.vue';
 import { tableFromNode } from '../composables/rows';
-import { TREE_PAGE } from '../composables/values';
-import { useRunsStore } from '../stores/runs';
+import { KEY_COLUMN_MAX, TREE_PAGE } from '../composables/values';
+import { storedRun, useRunsStore } from '../stores/runs';
+import { useScratchpadsStore } from '../stores/scratchpads';
 import { useWorkbenchTabsStore } from '../stores/tabs';
 import {
   byTestId,
@@ -155,6 +156,23 @@ describe('the value tree', () => {
     wrapper.unmount();
   });
 
+  // Polish pass (2026-12-24): a fixed 80px column cut "created_at" to "created…" in the showcase result.
+  it('sizes the key column to the longest key beside it, and truncates only a key past the cap, with its tooltip', () => {
+    const width = (wrapper: ReturnType<typeof mountTree>, key: string): string | undefined =>
+      (wrapper.find(`[data-testid="code.value.root.${key}.key"]`).element as HTMLElement).style.width;
+    const short = mountTree(assoc({ id: int(1), created_at: str('2026-09-30') }));
+    expect(width(short, 'id')).toBe(`${'created_at'.length + 1}ch`);
+    expect(width(short, 'created_at')).toBe(`${'created_at'.length + 1}ch`);
+    short.unmount();
+    const long = 'x'.repeat(KEY_COLUMN_MAX + 10);
+    const capped = mountTree(assoc({ id: int(1), [long]: int(2) }));
+    expect(width(capped, 'id')).toBe(`${KEY_COLUMN_MAX + 1}ch`);
+    const key = capped.find(`[data-testid="code.value.root.${long}.key"]`);
+    expect(key.classes()).toContain('truncate');
+    expect(key.attributes('title')).toBe(long);
+    capped.unmount();
+  });
+
   it('says why a list was cut short', () => {
     const wrapper = mountTree({ ...collection([int(1)]), count: 900, truncated: true });
     expect(wrapper.find('[data-testid="code.value.root.truncated"]').text()).toContain('899');
@@ -229,6 +247,27 @@ describe('the value tree', () => {
 });
 
 describe('the output tabs', () => {
+  // Hunt 7, call 7: the Output tab is marked when the run printed something, as Dumps shows its count.
+  it('marks the Output tab when the run printed something, and not when it printed nothing', async () => {
+    app = await mountCode();
+    await openScratchpad(app, 'users');
+    const tabId = useWorkbenchTabsStore().activeId ?? '';
+    const runCode = async (code: string): Promise<void> => {
+      const tab = useWorkbenchTabsStore().active;
+      if (tab) useScratchpadsStore().editCode(tab.ref, code);
+      const before = useRunsStore().current(tabId)?.runId;
+      await click('code.toolbar.run');
+      await until(() => useRunsStore().current(tabId)?.runId !== before);
+      await until(() => useRunsStore().current(tabId)?.finished != null);
+      await settle();
+    };
+    await runCode("echo 'Loaded 1 user';");
+    expect(byTestId('code.output.tab.output.printed')).not.toBeNull();
+    expect(byTestId('code.output.tab.output')?.textContent).toContain('has text');
+    await runCode('return 1;');
+    expect(byTestId('code.output.tab.output.printed')).toBeNull();
+  });
+
   it('shows the result tree, the dumps, the output and the queries with their counts', async () => {
     app = await mountCode();
     await openScratchpad(app, 'users');
@@ -284,6 +323,64 @@ describe('the output tabs', () => {
 });
 
 describe('the status line', () => {
+  // Hunt 7, call 3: a run that ended with a non-zero exit status says so beside Finished, and in History.
+  it('shows a non-zero exit status beside Finished and in History, and none for a normal end', async () => {
+    app = await mountCode();
+    await openScratchpad(app, 'users');
+    const tabId = useWorkbenchTabsStore().activeId ?? '';
+    const runCode = async (code: string): Promise<string> => {
+      const tab = useWorkbenchTabsStore().active;
+      if (tab) useScratchpadsStore().editCode(tab.ref, code);
+      const before = useRunsStore().current(tabId)?.runId;
+      await click('code.toolbar.run');
+      await until(() => useRunsStore().current(tabId)?.runId !== before);
+      await until(() => useRunsStore().current(tabId)?.finished != null);
+      await settle();
+      return useRunsStore().current(tabId)?.runId ?? '';
+    };
+    const exited = await runCode("echo 'bye';\nexit(3);");
+    expect(byTestId('code.status.outcome')?.textContent).toBe('Finished');
+    expect(byTestId('code.status.exitCode')?.textContent?.trim()).toBe('exit status 3');
+    await click('code.output.history');
+    expect((await waitFor(`code.history.run.${exited}.exitCode`)).textContent?.trim()).toBe('exit status 3');
+    await click('code.history.close');
+    const normal = await runCode('return 1;');
+    expect(byTestId('code.status.exitCode')).toBeNull();
+    await click('code.output.history');
+    await waitFor(`code.history.run.${normal}`);
+    expect(byTestId(`code.history.run.${normal}.exitCode`)).toBeNull();
+  });
+
+  it('shows a stored run’s exit status, as a restored tab shows its last run', () => {
+    const stored: CodeRunRecord = {
+      runId: 'r1',
+      startedAt: new Date().toISOString(),
+      durationMs: 12,
+      outcome: 'ok',
+      level: 'write',
+      php: '8.4.23',
+      projectId: null,
+      environment: null,
+      target: 'local',
+      queries: { count: 0, totalMs: 0, truncated: false },
+      writes: null,
+      applyOf: null,
+      valuesKept: true,
+      codeSha256: 'a'.repeat(64),
+      exitCode: 3,
+      code: 'exit(3);',
+      events: [{ type: 'status', code: 'complete' }],
+      snapshotTruncated: false,
+    };
+    const wrapper = mount(StatusLine, {
+      props: { record: storedRun(stored), starting: false },
+      global: { plugins: [i18n], provide: {} },
+      attachTo: document.body,
+    });
+    expect(wrapper.find('[data-testid="code.status.exitCode"]').text()).toBe('exit status 3');
+    wrapper.unmount();
+  });
+
   it('keeps the ticking elapsed time out of the live region', () => {
     const record = {
       runId: 'r1',

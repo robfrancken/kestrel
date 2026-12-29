@@ -27,6 +27,7 @@ const auth = computed(() => (store.draft?.auth?.kind === 'gcpCloudSqlIam' ? stor
         }}</CommonLabel>
         <CommonInput
           id="connections-cloud-cloudSql-instance"
+          size="form"
           :model-value="auth.instance"
           :placeholder="t('connections.cloud.cloudSql.instancePlaceholder')"
           :aria-invalid="errors['auth.instance'] !== undefined || undefined"
@@ -41,6 +42,7 @@ const auth = computed(() => (store.draft?.auth?.kind === 'gcpCloudSqlIam' ? stor
         }}</CommonLabel>
         <CommonNativeSelect
           id="connections-cloud-cloudSql-ipType"
+          size="form"
           class="w-full"
           :model-value="auth.ipType"
           data-testid="connections.cloud.cloudSql.ipType"

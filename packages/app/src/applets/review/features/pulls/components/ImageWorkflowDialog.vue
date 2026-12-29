@@ -40,15 +40,16 @@ const text = computed(() => imageWorkflow(store.hostKind));
         class="bg-surface-2 text-text max-h-80 overflow-auto rounded-md px-3 py-2 font-mono text-xs whitespace-pre"
         data-testid="review.image.workflow.text"
         >{{ text }}</pre>
+      <!-- Close first, Copy (the main action) last, as every dialog's footer (the dialogs sweep). -->
       <CommonDialogFooter>
+        <CommonButton variant="secondary" data-testid="review.image.workflow.close" @click="open = false">
+          {{ t('review.image.workflow.close') }}
+        </CommonButton>
         <CommonButton
           data-testid="review.image.workflow.copy"
           @click="store.copy(text, 'review.image.workflow.copied', 'review.error.copyWorkflow')"
         >
           <Copy class="size-3.5" aria-hidden="true" />{{ t('review.image.workflow.copy') }}
-        </CommonButton>
-        <CommonButton variant="outline" data-testid="review.image.workflow.close" @click="open = false">
-          {{ t('review.image.workflow.close') }}
         </CommonButton>
       </CommonDialogFooter>
     </CommonDialogContent>

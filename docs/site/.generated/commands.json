@@ -1107,6 +1107,18 @@
       "menus": []
     },
     {
+      "id": "database.createConnectionFromEnv",
+      "title": "New connection from the Project's .env",
+      "category": "Connections",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
       "id": "connections.edit",
       "title": "Edit connection…",
       "category": "Connections",

@@ -23,6 +23,7 @@ import PendingEditsDialog from '../editing/PendingEditsDialog.vue';
 import FileBanner from '../files/components/FileBanner.vue';
 import FileBar from '../files/components/FileBar.vue';
 import HandoffBanner from './HandoffBanner.vue';
+import { PANE_CARD } from './pane-card';
 import QueryHeader from './QueryHeader.vue';
 import ResultsArea from './ResultsArea.vue';
 import Toolbar from './Toolbar.vue';
@@ -132,7 +133,7 @@ function onLayout(sizes: number[]): void {
     >
       <CommonResizablePanel :default-size="payload?.split ?? 50" :min-size="10">
         <CommonCard
-          class="h-full min-h-0 gap-0 overflow-hidden py-2 shadow-none dark:shadow-none"
+          :class="['h-full min-h-0 gap-0 overflow-hidden py-2', PANE_CARD]"
           data-testid="query.editor"
           @focusin="shell.context.set('focus', 'editor')"
           @keydown.capture="onEditorKey"
@@ -170,7 +171,7 @@ function onLayout(sizes: number[]): void {
       />
       <CommonResizablePanel :min-size="10">
         <CommonCard
-          class="h-full min-h-0 gap-0 overflow-hidden py-0 shadow-none dark:shadow-none"
+          :class="['h-full min-h-0 gap-0 overflow-hidden py-0', PANE_CARD]"
           data-testid="query.results"
         >
           <ResultsArea :tab="controller" :views="resultViews" />

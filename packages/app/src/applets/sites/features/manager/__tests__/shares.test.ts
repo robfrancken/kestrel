@@ -9,9 +9,11 @@ import catalog from '../locales/en.json';
 import { useSharesStore } from '../stores/shares';
 import {
   byTestId,
+  click,
   menuItem,
   mountSites,
   otherWindow,
+  settle,
   showSites,
   SITE_IDS,
   textOf,
@@ -184,7 +186,7 @@ describe('the Share dialog', () => {
     await menuItem('sites.header.share');
     await waitFor('sites.share.dialog');
 
-    expect(byTestId('sites.share.minutes.60')?.getAttribute('data-state')).toBe('on');
+    expect(byTestId('sites.share.minutes.60')?.getAttribute('data-state')).toBe('checked');
     expect(byTestId('sites.share.requireKey')!.getAttribute('aria-checked')).toBe('true');
     expect(byTestId('sites.share.recordVisitors')!.getAttribute('aria-checked')).toBe('false');
     expect(byTestId('sites.share.viteWarning')).not.toBeNull();
@@ -205,6 +207,12 @@ describe('the Share dialog', () => {
     await menuItem('sites.header.share');
     await waitFor('sites.share.dialog');
 
+    // Hunt 7 S5: the note and its download are Cloudflare's: nothing about them while LAN is chosen.
+    await waitFor('sites.share.kind.lan');
+    await settle(50);
+    expect(byTestId('sites.share.cloudflaredNote')).toBeNull();
+    expect(byTestId('sites.share.cloudflaredDownload')).toBeNull();
+    await click('sites.share.kind.cloudflare');
     await waitFor('sites.share.cloudflaredDownload');
     expect(textOf('sites.share.cloudflaredNote')).toContain('github.com');
     expect(textOf('sites.share.cloudflaredNote')).toContain('download');

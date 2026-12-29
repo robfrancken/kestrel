@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Archive, ArrowLeft, CalendarClock, DatabaseBackup, HardDrive } from '@lucide/vue';
+import { ArrowLeft, CalendarClock, DatabaseBackup } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
@@ -13,6 +13,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { formatDateTime } from '#app/shared/dates';
+import { homeAge, useNow } from '#app/shell/components/home/age';
 import { useChangesOff } from '../composables/changes-off';
 import { servers } from '../composables/context';
 import { bytesOf } from '../composables/backups';
@@ -33,6 +34,7 @@ const page = useServerPageStore();
 const store = useBackupsStore();
 const changes = useChangesStore();
 const changesOff = useChangesOff();
+const now = useNow();
 
 const first = computed(() => store.backups?.[0] ?? null);
 const stats = computed(() => {
@@ -45,7 +47,15 @@ const stats = computed(() => {
       id: 'last',
       icon: CalendarClock,
       tone: backup.lastRun === null || backup.lastRun.ok ? ('success' as const) : ('danger' as const),
-      value: backup.lastRun ? formatDateTime(backup.lastRun.at) : t('deploy.server.backupsPage.never'),
+      // The short form Home uses ("3h", "Yesterday", "Dec 2"), so it fits the tile on one line; the full date and
+      // time are its title (UI polish 2026-12-24).
+      value: backup.lastRun
+        ? homeAge(backup.lastRun.at, now.value, 'short', {
+            now: t('shell.home.age.now'),
+            yesterday: t('shell.home.age.yesterday'),
+          })
+        : t('deploy.server.backupsPage.never'),
+      title: backup.lastRun ? formatDateTime(backup.lastRun.at) : undefined,
       label: t(
         backup.lastRun === null || backup.lastRun.ok
           ? 'deploy.server.backupsPage.last'
@@ -54,15 +64,13 @@ const stats = computed(() => {
     },
     {
       id: 'size',
-      icon: HardDrive,
-      tone: 'info' as const,
+      icon: null,
       value: size === null ? '—' : unitText(size.value, size.unit),
       label: t('deploy.server.backupsPage.size'),
     },
     {
       id: 'kept',
-      icon: Archive,
-      tone: 'neutral' as const,
+      icon: null,
       value: t('deploy.server.backupsPage.keptOf', { n: backup.dumps.length, keep: backup.keep }),
       label: t('deploy.server.backupsPage.kept'),
     },
@@ -127,9 +135,10 @@ const backUpNow = (): void => {
           :value="stat.value"
           :label="stat.label"
           :tone="stat.tone"
+          :title="stat.title"
           :data-testid="`deploy.server.backupsPage.stat.${stat.id}`"
         >
-          <template #icon><component :is="stat.icon" aria-hidden="true" /></template>
+          <template v-if="stat.icon" #icon><component :is="stat.icon" aria-hidden="true" /></template>
         </CommonStatTile>
       </div>
       <section class="grid gap-2" aria-labelledby="deploy-backups-page-backups">

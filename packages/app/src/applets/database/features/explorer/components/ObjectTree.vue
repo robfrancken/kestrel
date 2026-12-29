@@ -370,9 +370,13 @@ function runEntry(command: string, args: unknown): void {
     <CommonContextMenuContent class="min-w-48" data-testid="explorer.menu">
       <template v-for="(entry, i) in menuEntries" :key="i">
         <CommonContextMenuSeparator v-if="entry === 'separator'" data-testid="explorer.menu.separator" />
+        <!-- A disabled entry takes the pointer, so its reason shows as its tooltip; reka never selects it. -->
         <CommonContextMenuItem
           v-else
           :data-testid="`explorer.menu.item.${entry.command}`"
+          :disabled="entry.disabledReason !== null"
+          :title="entry.disabledReason === null ? undefined : t(entry.disabledReason)"
+          class="data-[disabled]:pointer-events-auto"
           @select="runEntry(entry.command, entry.args)"
         >
           {{ entry.label }}

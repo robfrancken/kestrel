@@ -49,6 +49,10 @@ describe('extension points (criterion 1)', () => {
     await openConnection(app, CONNECTION_IDS.localSqlite);
     await settle();
     expect(byTestId('shell.sidebar.fixture.tree')?.textContent).toContain('Fixture tree');
+    // Board NebTable: the panel leads with its own title, so its heading names the section for assistive tech only.
+    expect(byTestId('shell.sidebar.fixture.tree')?.querySelector('h2')?.classList.contains('sr-only')).toBe(
+      true,
+    );
     await waitFor('fixture.status.body');
     const id = app.shell.tabs.open({
       type: 'fixture.note',
@@ -412,7 +416,7 @@ describe('content panel and tabs', () => {
     const panel = (): HTMLElement | null | undefined =>
       byTestId('shell.switcher')?.nextElementSibling as HTMLElement;
     expect(panel()?.tagName).toBe('MAIN');
-    expect(panel()?.className).toContain('bg-surface-2');
+    expect(panel()?.className).toContain('bg-background');
     expect(panel()?.className).toContain('rounded-[calc(var(--suite-radius-panel)+4px)]');
     expect(panel()?.querySelector('[data-testid="shell.home"]')).not.toBeNull();
     await app.shell.commands.execute('app.switchApplet', { appletId: 'database' });

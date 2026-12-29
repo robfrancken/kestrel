@@ -1,6 +1,14 @@
 import type { McpTool } from '@suite/contracts';
 
-import { describeTable, explainQuery, listConnections, listSchemas, runQuery, runWrite } from './database';
+import {
+  describeTable,
+  explainQuery,
+  listConnections,
+  listSchemas,
+  proposeConnection,
+  runQuery,
+  runWrite,
+} from './database';
 import { listDeploys } from './deploy';
 import { listMonitorAlerts, listMonitorErrorGroups, listMonitorServers, searchMonitorLogs } from './monitor';
 import { getFinding, listFindings } from './review';
@@ -15,6 +23,7 @@ export const SUITE_TOOLS: readonly SuiteTool[] = [
   runQuery,
   explainQuery,
   runWrite,
+  proposeConnection,
   listFindings,
   getFinding,
   listRequests,

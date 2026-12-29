@@ -37,7 +37,7 @@ import { useCloudForm } from '../cloud/form';
 import SignInSection from '../cloud/SignInSection.vue';
 import { useCloudFormStore } from '../cloud/store';
 import ToolStatus from '../cloud/ToolStatus.vue';
-import { tunnelAllowed } from '../cloud/rules';
+import { signInKinds, signInUpFront, tunnelAllowed } from '../cloud/rules';
 import { CLOUD_ERRORS_SHOWN_AT_ONCE, cloudFieldKeyOf } from '../cloud/validation';
 import DriverFields from './form/DriverFields.vue';
 import EnginePicker from './form/EnginePicker.vue';
@@ -49,11 +49,13 @@ import StartupSection from './form/StartupSection.vue';
 import TlsSection from './form/TlsSection.vue';
 import TestSteps from './TestSteps.vue';
 
-// The connection form, for creating and editing (WP 1.11 scope item 2), as a page of the start page (UI-4a, board
-// NebAdd): "← Databases", the title, the kind of database, the fields people fill in, SSH, the environment, and the
-// rest under "More"; then the test's outcome and Test, Save and the main action, Save and open. Save goes through
-// connections.save and the result goes into the shell's connections store. UI-27 (board NebAdd): a 760px column, a
-// tile in the header, the engines as cards, the fields in one card, and the footer's buttons with their icons.
+// The connection form, for creating and editing (WP 1.11 scope item 2), as a page of the start page (board NebAdd):
+// "← Databases", the title and one line about pasting a URL; the kind of database as a row of cards; one card with the
+// fields in the board's rows (Name, Host, Port; Database, User, Password), the SSH switch, the environment's cards and
+// "More", whose chips name what's in it. Sign-in and the cloud tunnel fold under More too, unless the connection came
+// with one or the engine or host makes a cloud sign-in the obvious choice. The footer: the test's outcome and where the
+// password goes on the left, Test, Save and the main action, Save and open, on the right. Save goes through
+// connections.save and the result goes into the shell's connections store.
 const ui = useConnectionsUiStore();
 const store = useConnectionDraftStore();
 const connections = useConnectionsStore();
@@ -76,6 +78,8 @@ const loadError = shallowRef<SuiteError | null>(null);
 const warnings = shallowRef<string[]>([]);
 const urlOpen = shallowRef(false);
 const moreOpen = shallowRef(false);
+/** Whether the connection came with a cloud sign-in or tunnel: those stay up front, where the user found them. */
+const opened = shallowRef({ signIn: false, tunnel: false });
 const urlText = shallowRef('');
 const urlError = shallowRef<string | null>(null);
 const saveError = shallowRef<SuiteError | null>(null);
@@ -108,6 +112,7 @@ watch(
       await store.start(ctx.core, request);
       if (request.fromUrl) showFilled();
       cloud.start();
+      opened.value = { signIn: Boolean(store.draft?.auth), tunnel: Boolean(store.draft?.tunnel) };
       // Quick connect hands over a password; it goes to the bag, never a store.
       for (const [key, value] of Object.entries(ui.takeSecrets() ?? {}) as [SecretKey, string][])
         bag.set(key, value);
@@ -153,11 +158,43 @@ const usesTls = computed(() => store.driver?.defaultPort !== null && store.drive
  */
 const fileBased = computed(() => store.driver?.fields.some((field) => field.key === 'file') ?? false);
 
-/** The validation keys of the fields under "More": the port, the driver's advanced fields, startup and pre-connect. */
+/** Sign-in and the cloud tunnel beside the fields, or folded under "More" (cloud/rules.ts). */
+const signInShown = computed(() =>
+  store.draft ? signInUpFront(store.draft.engine, store.draft.host, opened.value.signIn) : false,
+);
+const tunnelShown = computed(() => opened.value.tunnel);
+const tunnelOffered = computed(
+  () => usesTls.value && store.draft !== null && tunnelAllowed(store.draft, store.driver),
+);
+const hasAdvanced = computed(() => store.driver?.fields.some((f) => f.group !== 'main') ?? false);
+/** What "More" holds, as its chips name it. */
+const moreChips = computed(() => {
+  const chip = (key: string): string => t(`connections.form.moreChips.${key}`);
+  return [
+    ...(usesTls.value ? [chip('tls')] : []),
+    ...(hasAdvanced.value ? [chip('options')] : []),
+    ...(!signInShown.value && store.draft && signInKinds(store.draft.engine).length > 0
+      ? [chip('signIn')]
+      : []),
+    ...(tunnelOffered.value && !tunnelShown.value ? [chip('tunnel')] : []),
+    chip('safeMode'),
+    chip('group'),
+    chip('colour'),
+    chip('startupSql'),
+    chip('preConnect'),
+  ];
+});
+
+/**
+ * The validation keys of the fields under "More": the driver's advanced fields, TLS, startup and pre-connect, and
+ * sign-in and the tunnel while they fold there.
+ */
 function folded(key: string): boolean {
-  if (key === 'startupSql' || key.startsWith('preConnect.')) return true;
+  if (key === 'startupSql' || key.startsWith('preConnect.') || key.startsWith('ssl.')) return true;
+  if (key === 'auth' || key.startsWith('auth.')) return !signInShown.value;
+  if (key === 'tunnel' || key.startsWith('tunnel.')) return !tunnelShown.value;
   const field = store.driver?.fields.find((f) => f.key === key);
-  return field !== undefined && (field.group !== 'main' || field.key === 'port');
+  return field !== undefined && field.group !== 'main';
 }
 // "More" stays open while a field in it shows an error, so the reason Save is disabled is never out of sight.
 const moreShown = computed({
@@ -223,14 +260,21 @@ function outgoing(): ConnectionDraft {
 /** B7: the password the core reads from the site's `.env`, while the form takes it from there. */
 const envPassword = () => (store.passwordFromEnv ? { passwordFrom: store.passwordFromEnv } : {});
 const fromEnv = computed(() => ui.form?.fromEnv ?? null);
-/** The core says `.env` changed since the form was filled: it can be filled again. */
-const envChanged = computed(() =>
+const refusedFor = (reason: string): boolean =>
   [saveError.value, testError.value].some(
-    (error) => (error?.data as { reason?: unknown } | undefined)?.reason === 'envChanged',
-  ),
-);
+    (error) => (error?.data as { reason?: unknown } | undefined)?.reason === reason,
+  );
+/** The core says `.env` changed since the form was filled: it can be filled again. */
+const envChanged = computed(() => refusedFor('envChanged'));
+/** 2.84.0: filled from a connection an agent proposed (composables/proposals.ts). */
+const fromProposal = computed(() => ui.form?.fromProposal ?? null);
+/** The proposal expired or was dismissed since, and its password with it: the field takes a typed one. */
+const proposalGone = computed(() => refusedFor('proposalGone'));
+watch(proposalGone, (gone) => {
+  if (gone && store.passwordFromEnv?.kind === 'proposal') store.passwordFromEnv = null;
+});
 const refill = (): void => {
-  if (fromEnv.value) void fillFromEnv(ctx, fromEnv.value.siteId);
+  if (fromEnv.value) void fillFromEnv(ctx, fromEnv.value.source);
 };
 
 /** Tries the form as it is, with the secrets typed so far (WP 1.11 scope item 3). Nothing is saved. */
@@ -293,10 +337,14 @@ async function save(restore = true): Promise<string | null> {
     const config = await core.connections.save({ draft, ...envPassword() });
     bag.reset();
     connections.upsert(config);
-    // B7: one made from a site's `.env` joins the site's Project environment; else the window's Project, if any.
-    const link = fromEnv.value?.form.link;
+    // B7: one made from a site's `.env` joins the site's Project environment; 2.84.0: one an agent proposed, the
+    // agent's. Else the window's Project, if any.
+    const link = fromEnv.value?.form.link ?? fromProposal.value?.link;
     if (created && link) await linkConnection(core, config, link);
     else if (created) await linkToWindowProject(core, config);
+    // Saved with its password, the core ended the proposal; saved with a typed one, it is done too.
+    if (fromProposal.value)
+      await core.connections.proposals.dismiss({ id: fromProposal.value.proposalId }).catch(() => undefined);
     ctx.toasts.show({ kind: 'success', title: t('connections.form.saved', { name: config.name }) });
     ui.closeForm(restore);
     return config.id;
@@ -365,6 +413,7 @@ async function save(restore = true): Promise<string | null> {
         <div class="flex gap-1.5">
           <CommonInput
             v-model="urlText"
+            size="form"
             class="flex-1"
             :placeholder="t('connections.form.urlPlaceholder')"
             :aria-label="t('connections.form.importUrl')"
@@ -373,6 +422,7 @@ async function save(restore = true): Promise<string | null> {
           />
           <CommonButton
             type="button"
+            class="h-auto"
             data-testid="connections.form.importUrl.apply"
             @click="applyUrl(urlText)"
             >{{ t('connections.form.importUrlApply') }}</CommonButton
@@ -392,6 +442,16 @@ async function save(restore = true): Promise<string | null> {
         :changed="envChanged"
         @refill="refill"
       />
+      <CommonNotice
+        v-if="fromProposal"
+        :tone="proposalGone ? 'needsYou' : 'info'"
+        data-testid="connections.form.fromProposal"
+        >{{
+          proposalGone
+            ? t('connections.proposal.gone')
+            : t('connections.proposal.filled', { client: fromProposal.client })
+        }}</CommonNotice
+      >
       <CommonNotice v-if="warnings.length > 0" data-testid="connections.form.warnings">
         <ul class="m-0 list-none p-0">
           <li v-for="warning in warnings" :key="warning">{{ warning }}</li>
@@ -399,8 +459,8 @@ async function save(restore = true): Promise<string | null> {
       </CommonNotice>
       <EnginePicker />
       <CommonCard class="gap-5 px-5 py-5">
-        <div class="grid gap-4 sm:grid-cols-2">
-          <div class="grid gap-1.5 sm:col-span-2">
+        <div class="grid grid-cols-12 gap-x-3 gap-y-4">
+          <div class="col-span-12 grid content-start gap-1.5 sm:col-span-4">
             <CommonLabel for="connections-form-name"
               >{{ t('connections.form.name')
               }}<span aria-hidden="true"> {{ t('connections.form.requiredMark') }}</span></CommonLabel
@@ -408,6 +468,7 @@ async function save(restore = true): Promise<string | null> {
             <CommonInput
               id="connections-form-name"
               v-model="store.draft.name"
+              size="form"
               :aria-invalid="shownErrors['name'] !== undefined || undefined"
               data-testid="connections.form.name"
             />
@@ -421,76 +482,81 @@ async function save(restore = true): Promise<string | null> {
           </div>
           <DriverFields part="main" :errors="shownErrors" @import-url="applyUrl" />
         </div>
-        <SignInSection :errors="shownErrors" />
-        <template v-if="usesTls">
-          <SshSection :errors="shownErrors" />
-          <CloudTunnelSection v-if="tunnelAllowed(store.draft, store.driver)" :errors="shownErrors" />
-        </template>
+        <SignInSection v-if="signInShown" :errors="shownErrors" />
+        <SshSection v-if="usesTls" :errors="shownErrors" />
+        <CloudTunnelSection v-if="tunnelOffered && tunnelShown" :errors="shownErrors" />
         <ToolStatus :tools="cloud.tools.value" />
         <EnvironmentField />
         <CommonMoreFold
           v-model:open="moreShown"
-          :label="usesTls ? t('connections.form.moreFold') : t('connections.form.moreFoldFile')"
+          :label="t('connections.form.moreLabel')"
+          :chips="moreChips"
           data-testid="connections.form.more"
         >
           <div class="grid gap-6 pt-3">
-            <div class="grid gap-4 sm:grid-cols-2">
+            <div v-if="hasAdvanced" class="grid grid-cols-12 gap-x-3 gap-y-4">
               <DriverFields part="more" :errors="shownErrors" />
             </div>
+            <SignInSection v-if="!signInShown" :errors="shownErrors" />
+            <CloudTunnelSection v-if="tunnelOffered && !tunnelShown" :errors="shownErrors" />
             <TlsSection v-if="usesTls" />
             <IdentitySection />
             <StartupSection :errors="shownErrors" />
           </div>
         </CommonMoreFold>
       </CommonCard>
-      <TestSteps :result="testResult" :error="testError" :file="fileBased" />
       <ErrorBlock v-if="saveError" :error="saveError" data-testid="connections.form.saveError" />
-      <div class="grid gap-2">
-        <div class="flex flex-wrap items-center gap-2.5">
+      <!-- Board NebAdd's footer: the test's outcome and where the password goes on the left, the buttons on the right. -->
+      <div class="flex flex-wrap items-start gap-x-6 gap-y-3">
+        <div class="grid min-w-0 flex-1 basis-80 gap-2">
+          <TestSteps :result="testResult" :error="testError" :file="fileBased" />
           <p
             v-if="!fileBased"
-            class="text-text-3 m-0 flex flex-1 items-center gap-1.5 text-xs"
+            class="text-text-3 m-0 flex items-center gap-1.5 text-xs"
             data-testid="connections.form.passwordNote"
           >
             <Lock class="size-3.5 shrink-0" aria-hidden="true" />{{ t('connections.form.passwordNote') }}
           </p>
-          <span v-else class="flex-1" />
-          <CommonButton
-            type="button"
-            variant="outline"
-            :disabled="!valid || testing"
-            :disabled-reason="formBlocked"
-            data-testid="connections.form.test"
-            @click="test"
-            ><Zap aria-hidden="true" />{{
-              testing ? t('connections.form.testing') : t('connections.form.test')
-            }}</CommonButton
-          >
-          <CommonButton
-            type="button"
-            variant="outline"
-            :disabled="!valid || saving"
-            :disabled-reason="formBlocked"
-            data-testid="connections.form.save"
-            @click="save()"
-            >{{ t('connections.form.save') }}</CommonButton
-          >
-          <CommonButton
-            type="button"
-            :disabled="!valid || saving"
-            :disabled-reason="formBlocked"
-            data-testid="connections.form.saveAndConnect"
-            @click="saveAndConnect"
-            ><Check aria-hidden="true" />{{ t('connections.form.saveAndConnect') }}</CommonButton
-          >
         </div>
-        <p
-          v-if="formBlocked"
-          class="text-text-2 m-0 text-right text-xs"
-          data-testid="connections.form.disabledReason"
-        >
-          {{ formBlocked }}
-        </p>
+        <div class="ms-auto grid justify-items-end gap-2">
+          <div class="flex flex-wrap items-center justify-end gap-2.5">
+            <CommonButton
+              type="button"
+              variant="outline"
+              :disabled="!valid || testing"
+              :disabled-reason="formBlocked"
+              data-testid="connections.form.test"
+              @click="test"
+              ><Zap aria-hidden="true" />{{
+                testing ? t('connections.form.testing') : t('connections.form.test')
+              }}</CommonButton
+            >
+            <CommonButton
+              type="button"
+              variant="outline"
+              :disabled="!valid || saving"
+              :disabled-reason="formBlocked"
+              data-testid="connections.form.save"
+              @click="save()"
+              >{{ t('connections.form.save') }}</CommonButton
+            >
+            <CommonButton
+              type="button"
+              :disabled="!valid || saving"
+              :disabled-reason="formBlocked"
+              data-testid="connections.form.saveAndConnect"
+              @click="saveAndConnect"
+              ><Check aria-hidden="true" />{{ t('connections.form.saveAndConnect') }}</CommonButton
+            >
+          </div>
+          <p
+            v-if="formBlocked"
+            class="text-text-2 m-0 text-right text-xs"
+            data-testid="connections.form.disabledReason"
+          >
+            {{ formBlocked }}
+          </p>
+        </div>
       </div>
     </form>
   </div>

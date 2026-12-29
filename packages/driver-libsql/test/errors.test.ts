@@ -1,5 +1,6 @@
 import { suiteError } from '@suite/contracts';
 import { ClosedError, HttpServerError, ResponseError } from '@libsql/hrana-client';
+import { LOCKED_HINT } from '@suite/driver-sqlite/family';
 import { describe, expect, it } from 'vitest';
 
 import { libsqlError } from '../src/errors';
@@ -59,10 +60,14 @@ describe('libsqlError', () => {
     expect(libsqlError(hrana('Response is too large', 'RESPONSE_TOO_LARGE'), ctx).hint).toMatch(/LIMIT/);
   });
 
-  it('marks a locked database retryable', () => {
-    expect(libsqlError(hrana('SQLite error: database is locked', 'SQLITE_BUSY'), ctx)).toMatchObject({
+  // Hunt 8 F10: a query tab's open transaction holds the lock as surely as another program; SQLite's hint says so.
+  it.each(['SQLITE_BUSY', 'SQLITE_LOCKED'])('marks %s retryable, with SQLite’s locked hint', (code) => {
+    expect(libsqlError(hrana('SQLite error: database is locked', code), ctx)).toMatchObject({
+      code: 'QUERY_ERROR',
       retryable: true,
+      hint: LOCKED_HINT,
     });
+    expect(LOCKED_HINT).toMatch(/query tab with an open transaction/);
   });
 
   it('places a syntax error, from SQLite’s message or from the server’s own parser', () => {

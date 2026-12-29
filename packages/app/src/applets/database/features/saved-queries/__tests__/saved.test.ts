@@ -267,6 +267,20 @@ describe('saved-queries panel', () => {
     expect(byTestId(`saved-queries.query.${ORDERS}`)?.textContent).toContain('Orders this month');
   });
 
+  it("keeps a row's actions over its right end, shown on hover or focus, and in line while it moves", async () => {
+    await openPanel();
+    // The polish pass (2026-12-24): names get the row's width; the actions don't hold a gap open beside them.
+    const actions = () => byTestId(`saved-queries.query.${TOP}.rename`)?.parentElement;
+    expect(actions()?.classList.contains('absolute')).toBe(true);
+    expect(actions()?.classList.contains('opacity-0')).toBe(true);
+    expect(actions()?.classList.contains('group-hover:opacity-100')).toBe(true);
+    expect(actions()?.classList.contains('group-focus-within:opacity-100')).toBe(true);
+    await click(`saved-queries.query.${TOP}.move`);
+    await waitFor(`saved-queries.query.${TOP}.moveTo`);
+    expect(actions()?.classList.contains('absolute')).toBe(false);
+    expect(actions()?.classList.contains('opacity-0')).toBe(false);
+  });
+
   it('searches', async () => {
     await openPanel();
     await type('saved-queries.search', 'top');

@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { appletName } from '@suite/brand';
 import { repoSlug, type RateLimitedData, type RemoteForbiddenData } from '@suite/contracts';
+import { ClipboardCheck } from '@lucide/vue';
 import { CommonButton } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -11,8 +13,10 @@ import { useReviewStore } from '../stores/review';
 
 // The page of pull requests' empty states (review design §4.2): one sentence and at most one primary action each. A
 // repository the host can't find, or the account can't see, offers another repository, then a way to let the account
-// see it: the App's install page, or the token's access (hunt 6 F1).
-const props = defineProps<{ state: Exclude<State, 'noSelection'> }>();
+// see it: the App's install page, or the token's access (hunt 6 F1). It sits under the page's title, so it drops the
+// empty state's side padding to line up with it; `page` shows it as the whole screen instead, led by the applet's tile
+// and name as every applet's first screen is (signed out: there is nothing to list yet; board PatEmpty).
+const props = defineProps<{ state: Exclude<State, 'noSelection'>; page?: boolean }>();
 const { t } = useI18n();
 const ht = useHostText();
 const store = useReviewStore();
@@ -102,15 +106,27 @@ const secondary = computed((): { label: string; run(): void } | null => {
 </script>
 
 <template>
-  <div class="flex flex-col" :data-testid="`review.empty.${state}`">
+  <div
+    :class="page ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-col'"
+    :data-testid="`review.empty.${state}`"
+  >
     <EmptyState
       v-if="state === 'error' && store.pullsError"
+      class="px-0"
       :title="t('review.error.pulls')"
       :error="store.pullsError"
       :retry="() => store.runCommand('review.refresh')"
     />
-    <EmptyState v-else :title="sentence">
-      <div v-if="action" class="flex flex-wrap justify-center gap-2">
+    <EmptyState
+      v-else
+      :size="page ? 'page' : 'panel'"
+      :align="page ? 'center' : 'start'"
+      :class="page ? '' : 'px-0'"
+      :eyebrow="page ? appletName('review') : undefined"
+      :title="sentence"
+    >
+      <template v-if="page" #icon><ClipboardCheck aria-hidden="true" /></template>
+      <div v-if="action" class="flex flex-wrap items-center gap-2">
         <CommonButton data-testid="review.empty.action" @click="action.run()">{{
           action.label
         }}</CommonButton>

@@ -8,13 +8,14 @@ import { isAbsoluteProgram } from '#core/util/which';
 import { compareVersions } from './constraints';
 import { childEnv } from './env';
 import { MARKER, parseMarker } from './managed/layout';
-import { classifyScript, realRuntimeFileSystem, type RuntimeFileSystem } from './wrappers';
+import { classifyScript, programFile, realRuntimeFileSystem, type RuntimeFileSystem } from './wrappers';
 
 // Local sites design §3.2: where each OS keeps PHP and Node. PATH comes first, in its own order, then the install
 // folders of the table; each file is listed once, only when it exists, with the install it belongs to. Discovery reads
 // folders and a script's first 4 KB, and runs a candidate only with its version flag, through execFile. Sites Phase 3
-// plan §3.1.3: the runtimes installed from the manifest come last, after every install of the host's own, so a tie goes
-// to the user's setup and `code` finds a PHP on a machine with none.
+// plan §3.1.3: the runtimes installed from the manifest come last, after every install of the host's own, so `code`
+// finds a PHP on a machine with none and a Node tie goes to the user's setup. Hunt 7: sites list a managed PHP first,
+// and a PHP tie goes to it (constraints.ts, managedFirst).
 
 export interface RuntimeSearch {
   pathEnv: string | undefined;
@@ -108,9 +109,10 @@ export function managedBinaries(
 }
 
 /**
- * Each PATH folder's `names`, then the `known` installs, in order. A file is listed once (Windows ignores case) and
- * only when it exists; a PATH file that is a known install keeps that install's source. PATH's relative folders are
- * skipped: they would find programs in whatever folder the core runs in.
+ * Each PATH folder's `names`, then the `known` installs, in order. A file is listed once (Windows ignores case), under
+ * the first path that leads to it (hunt 7 S9: Homebrew's bin link and its keg are one PHP), and only when it exists; a
+ * PATH file that is a known install keeps that install's source. PATH's relative folders are skipped: they would find
+ * programs in whatever folder the core runs in.
  */
 function listed<S extends string>(
   search: RuntimeSearch,
@@ -130,8 +132,10 @@ function listed<S extends string>(
   const seen = new Set<string>();
   const candidates: Array<Candidate<S | 'path'>> = [];
   for (const binary of [...onPath, ...known.flatMap(([, files]) => files)]) {
-    if (seen.has(key(binary)) || !search.fs.isFile(binary)) continue;
+    const program = key(programFile(binary, search.fs));
+    if (seen.has(key(binary)) || seen.has(program) || !search.fs.isFile(binary)) continue;
     seen.add(key(binary));
+    seen.add(program);
     candidates.push({ binary, source: sources.get(key(binary)) ?? 'path' });
   }
   return candidates;

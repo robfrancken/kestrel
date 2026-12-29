@@ -13,9 +13,10 @@ import {
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import type {
-  ImportWizard,
-  PreviewChoices,
+import {
+  CSV_ENCODINGS,
+  type ImportWizard,
+  type PreviewChoices,
 } from '#app/applets/database/features/transfer/composables/import-wizard';
 
 // Step 2: what the core detected (encoding, delimiter, header), each one overridable, and the first rows.
@@ -24,7 +25,7 @@ const { preview, previewChoices } = props.wizard;
 const { t, locale } = useI18n();
 const n = (value: number): string => new Intl.NumberFormat(locale.value).format(value);
 
-const ENCODINGS: PreviewChoices['encoding'][] = ['auto', 'utf8', 'utf16le', 'latin1'];
+const ENCODINGS: PreviewChoices['encoding'][] = ['auto', ...CSV_ENCODINGS];
 const DELIMITERS = [
   { value: 'auto', key: 'auto' },
   { value: ',', key: 'comma' },
@@ -70,6 +71,7 @@ const rows = computed(() => preview.value?.sample.slice(0, SHOWN_ROWS) ?? []);
         <CommonNativeSelect
           id="transfer-import-encoding"
           v-model="encoding"
+          size="form"
           class="w-full"
           data-testid="transfer.import.encoding"
         >
@@ -83,6 +85,7 @@ const rows = computed(() => preview.value?.sample.slice(0, SHOWN_ROWS) ?? []);
         <CommonNativeSelect
           id="transfer-import-delimiter"
           v-model="delimiter"
+          size="form"
           class="w-full"
           data-testid="transfer.import.delimiter"
         >
@@ -96,6 +99,7 @@ const rows = computed(() => preview.value?.sample.slice(0, SHOWN_ROWS) ?? []);
         <CommonNativeSelect
           id="transfer-import-header"
           v-model="header"
+          size="form"
           class="w-full"
           data-testid="transfer.import.header"
         >

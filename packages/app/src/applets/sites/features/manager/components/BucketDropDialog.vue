@@ -58,6 +58,7 @@ function submit(): void {
         <CommonInput
           id="sites-native-bucket-typed"
           v-model="typed"
+          size="form"
           autocomplete="off"
           spellcheck="false"
           maxlength="63"

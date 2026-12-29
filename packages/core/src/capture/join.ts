@@ -1,4 +1,4 @@
-import type { CapturedRequest, CapturedRequestSummary } from '@suite/contracts';
+import { CAPTURE_PATH_MAX, type CapturedRequest, type CapturedRequestSummary } from '@suite/contracts';
 
 import type { AppPart, HttpPart } from './redact';
 
@@ -62,9 +62,15 @@ export function joinRequest(
   };
 }
 
+/**
+ * The request in the list: its path as it was asked for (hunt 7), `/search?q=1`, each value as kept (a secret one
+ * redacted), cut to the path's cap. The request itself keeps its path and its query apart.
+ */
 export function summaryOf(request: CapturedRequest): CapturedRequestSummary {
-  const { requestId, siteId, via, method, path, status, startedAt, ms, asset, app, counts } = request;
-  return { requestId, siteId, via, method, path, status, startedAt, ms, asset, app, counts };
+  const { requestId, siteId, via, method, path, query, status, startedAt, ms, asset, app, counts } = request;
+  const search = query.map(({ key, value }) => `${key}=${value}`).join('&');
+  const asked = search === '' ? path : `${path}?${search}`.slice(0, CAPTURE_PATH_MAX);
+  return { requestId, siteId, via, method, path: asked, status, startedAt, ms, asset, app, counts };
 }
 
 const bytesOf = (value: unknown): number => Buffer.byteLength(JSON.stringify(value) ?? '');

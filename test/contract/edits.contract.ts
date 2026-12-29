@@ -55,6 +55,27 @@ contract('edits', ({ test }) => {
     });
   });
 
+  // Hunt 8 F2: a row deleted since the grid loaded it. Its UPDATE or DELETE matches nothing: never "saved".
+  test('rejects NOT_FOUND for an update or a delete that matched no row, applying nothing', async ({
+    core,
+    target,
+  }) => {
+    const { ref } = await withItems(core, target, 2);
+    await core.edits.commit({ ref, changes: [{ op: 'delete', key: { id: 2 } }] });
+    for (const gone of [
+      { op: 'update' as const, key: { id: 2 }, set: { label: 'gone' } },
+      { op: 'delete' as const, key: { id: 2 } },
+    ]) {
+      const changes = [{ op: 'update' as const, key: { id: 1 }, set: { label: 'changed' } }, gone];
+      await expect(core.edits.commit({ ref, changes })).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+        data: { index: 1 },
+      });
+    }
+    const page = await core.table.page({ ref, filters: null, sort: [], offset: 0, limit: 10 });
+    expect(page.rows).toEqual([[1, 'item 1']]);
+  });
+
   test('rejects READ_ONLY_VIOLATION on a read-only connection', async ({ core, target }) => {
     const { connectionId, ref } = await withItems(core, target, 1);
     await setSafeMode(core, connectionId, 'readOnly');

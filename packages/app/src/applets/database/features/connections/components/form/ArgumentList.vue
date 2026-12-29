@@ -55,6 +55,7 @@ async function paste(): Promise<void> {
   <div class="grid gap-1.5">
     <div v-for="(arg, index) in args" :key="index" class="flex gap-1.5">
       <CommonInput
+        size="form"
         class="flex-1 font-mono"
         :model-value="arg"
         :maxlength="PRE_CONNECT_LIMITS.arg"

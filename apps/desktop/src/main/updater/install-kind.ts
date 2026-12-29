@@ -2,11 +2,15 @@ import path from 'node:path';
 
 // How this install gets updates (WP 3.4 item 4, WP 5.21). Windows (NSIS), an AppImage and a signed macOS app update
 // themselves. A deb or rpm install belongs to the system package manager, and Squirrel.Mac refuses to install
-// into an unsigned macOS app, so those are only told that a new version exists, with a link to the release. A Flatpak
+// into a macOS app without a Developer ID (unsigned or signed ad hoc), so those are only told that a new version
+// exists, with a link to the release. A Flatpak
 // and an AUR install are updated by Flatpak and pacman, so the app never checks for them (principle 2: no traffic it
 // doesn't need).
 
 export type InstallKind = 'self-update' | 'notify-only' | 'flatpak' | 'pacman';
+
+/** The resource electron-builder.config.mjs adds to a macOS build it signed ad hoc, for want of a Developer ID. */
+export const MAC_AD_HOC_MARKER = 'mac-ad-hoc';
 
 /** False for the installs a package manager updates: the app never checks, and never loads electron-updater. */
 export const checksForUpdates = (kind: InstallKind): boolean =>
@@ -15,7 +19,7 @@ export const checksForUpdates = (kind: InstallKind): boolean =>
 export function detectInstallKind(options: {
   platform: NodeJS.Platform;
   env: Record<string, string | undefined>;
-  /** True when the running .app bundle carries a code signature with sealed resources. */
+  /** True when the running .app bundle carries a Developer ID signature with sealed resources (not ad hoc). */
   macBundleSigned(): boolean;
   /** True when `file` exists and is a regular file. */
   isFile(file: string): boolean;

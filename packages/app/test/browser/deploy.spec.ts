@@ -81,7 +81,7 @@ const serious = async (page: Page): Promise<string[]> => {
 
 test('the empty states say what belongs here, with one action', async ({ page }) => {
   await openDeploy(page, { environment: null });
-  await expect(page.getByTestId('deploy.empty.noProject')).toContainText('Deploys belong to a Project.');
+  await expect(page.getByTestId('deploy.empty.noProject')).toContainText('Deploys belong to a Project');
   await expect(page.getByTestId('deploy.empty.noProject.action')).toHaveText('Choose a Project…');
   expect(await serious(page)).toEqual([]);
   await page.getByTestId('projects.picker.trigger').click();

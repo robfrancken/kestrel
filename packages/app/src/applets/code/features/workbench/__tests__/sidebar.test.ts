@@ -160,6 +160,23 @@ describe('the workbench with nothing open', () => {
     expect((await waitFor('code.welcome')).textContent).toContain('It runs as plain PHP until you choose');
   });
 
+  // The hunt of 2026-11-20, C4: Runs in offers plain PHP, the Project's environments and a folder (a site card comes
+  // only from a branch site's Tinker here), so the text promises no site.
+  it('promises only what Runs in offers, never a site', async () => {
+    app = await ready();
+    expect((await waitFor('code.welcome')).textContent).not.toContain('site');
+    app.unmount();
+
+    app = await ready({ project: null });
+    expect((await waitFor('code.welcome')).textContent).not.toContain('site');
+    const store = useScratchpadsStore();
+    for (const pad of [...store.listed]) await store.remove(pad.id);
+    await settle();
+    const empty = (await waitFor('code.welcome')).textContent ?? '';
+    expect(empty).toContain('No scratchpads yet');
+    expect(empty).not.toContain('site');
+  });
+
   // UI bug hunt 2, findings 10 and 11: the empty state says a scratchpad is PHP, and a Project with only shared
   // scratchpads offers them rather than say there are none.
   it('offers the shared scratchpads when you have none of your own, and says PHP only when there are none', async () => {
@@ -180,9 +197,9 @@ describe('the workbench with nothing open', () => {
     await settle();
     const empty = (await waitFor('code.welcome')).textContent ?? '';
     expect(empty).toContain('No scratchpads yet');
-    expect(empty).toContain(
-      'A scratchpad is PHP you write and run here. It runs as plain PHP until you choose',
-    );
+    // The applet's first screen (board PatEmpty): its name over the heading, and no sentence.
+    expect(byTestId('code.welcome')?.querySelector('[data-slot="empty-state-eyebrow"]')).not.toBeNull();
+    expect(byTestId('code.welcome')?.querySelector('[data-slot="empty-state-description"]')).toBeNull();
     expect(empty).not.toContain('SQL');
   });
 

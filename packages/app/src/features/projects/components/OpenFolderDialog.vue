@@ -144,7 +144,12 @@ async function create(): Promise<void> {
       <form class="grid gap-4" @submit.prevent="createBlocked === null && create()">
         <div class="grid gap-1.5">
           <CommonLabel for="projects-open-folder-name">{{ t('projects.openFolder.name') }}</CommonLabel>
-          <CommonInput id="projects-open-folder-name" v-model="name" data-testid="projects.openFolder.name" />
+          <CommonInput
+            id="projects-open-folder-name"
+            v-model="name"
+            size="form"
+            data-testid="projects.openFolder.name"
+          />
         </div>
         <DetectedFacts v-if="facts" :facts="facts" />
         <div v-if="!checking" class="grid gap-1.5">

@@ -99,3 +99,56 @@ test('a Project: environments, links, the accent, the project file and a missing
   await expect(page.getByTestId('projects.environment.trigger')).toHaveCount(0);
   await expect.poll(() => accent(page)).toBe('');
 });
+
+// 2.84.0 (workflow 5), against the real core: the Project page's `.env` notice offers Add as a connection, which opens
+// {applet.database}'s form filled from the Project root's `.env`. The password stays in the core ("From .env"); Save
+// stores it and links the connection to the Project's Local environment.
+test('Add as a connection fills the form from the Project’s .env, and Save links it to Local', async ({
+  app,
+  page,
+  core,
+}) => {
+  const { shell } = pagesFor(page);
+  const root = path.join(userFolder(), 'migrationexplorer');
+  mkdirSync(root);
+  writeFileSync(
+    path.join(root, '.env'),
+    [
+      'APP_NAME=MigrationExplorer',
+      'DB_CONNECTION=mysql',
+      'DB_HOST=127.0.0.1',
+      'DB_PORT=3306',
+      'DB_DATABASE=migrationexplorer',
+      'DB_USERNAME=root',
+      'DB_PASSWORD=e2e-not-shown',
+    ].join('\n'),
+  );
+  await core.settings.set({ key: 'labs.projects', value: true });
+  await expect(page.getByTestId('projects.picker.trigger')).toBeVisible();
+  await stubFileDialogs(app, { directory: root });
+  await page.getByTestId('projects.picker.trigger').click();
+  await page.getByTestId('projects.picker.openFolder').click();
+  await expect(page.getByTestId('projects.openFolder.name')).toHaveValue('migrationexplorer');
+  await page.getByTestId('projects.openFolder.create').click();
+
+  await shell.runCommand('Show Project overview', 'projects.showOverview');
+  await expect(page.getByTestId('projects.overview.envSuggestion')).toContainText('migrationexplorer');
+  await page.getByTestId('projects.overview.addConnection').click();
+  await expect(page.getByTestId('connections.form.fromEnv')).toBeVisible();
+  await expect(page.getByTestId('connections.form.name')).toHaveValue('migrationexplorer');
+  await expect(page.getByTestId('connections.form.field.host')).toHaveValue('127.0.0.1');
+  await expect(page.getByTestId('connections.form.field.database')).toHaveValue('migrationexplorer');
+  await expect(page.getByTestId('connections.form.field.user')).toHaveValue('root');
+  await expect(page.getByTestId('connections.form.secret.dbPassword')).toHaveAttribute(
+    'placeholder',
+    'From .env',
+  );
+  await expect(page.getByTestId('connections.form.body')).not.toContainText('e2e-not-shown');
+
+  await page.getByTestId('connections.form.save').click();
+  await expect(page.getByTestId('connections.form')).toBeHidden();
+  const saved = (await core.connections.list()).connections.find((c) => c.name === 'migrationexplorer');
+  expect(saved?.storedSecrets).toEqual(['dbPassword']);
+  await shell.runCommand('Show Project overview', 'projects.showOverview');
+  await expect(page.getByTestId(`projects.overview.link.database.connection.${saved!.id}`)).toBeVisible();
+});

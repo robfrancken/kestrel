@@ -23,7 +23,7 @@ defineOptions({ inheritAttrs: false });
       <CommonButton
         v-else
         variant="outline"
-        class="bg-surface-2 border-line text-text hover:bg-surface-2 dark:bg-surface-2 dark:hover:bg-surface-3 min-w-0 rounded-[8px] font-normal"
+        class="bg-background border-line text-text hover:bg-background dark:bg-background dark:hover:bg-surface-3 min-w-0 rounded-[8px] font-normal"
         :class="collapsed ? 'size-[38px] self-center p-0' : 'h-[40px] w-full justify-start gap-2 px-2.5'"
         v-bind="$attrs"
       >

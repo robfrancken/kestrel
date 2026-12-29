@@ -63,12 +63,23 @@ export interface ConnectionFloor {
   from: (TeamOrigin & { rungs: SafetyFloor })[];
 }
 
+/**
+ * An action the ladder rates by a risk class whose name doesn't say what it is (a share is a `deploy`): its prompt is
+ * titled and confirmed by `action` instead, sent without the class, which the window shows with a neutral button
+ * (hunt 7 S4). The rung, the record and every check are still the class's.
+ */
+export interface ApprovalPrompt {
+  /** The prompt's title and button: "Share shop". */
+  action: string;
+}
+
 export interface Protection {
   /** Resolves when the action may go ahead; rejects PREVIEW_REQUIRED, PROMPT_CANCELLED or READ_ONLY_VIOLATION. */
   requireApproval(
     request: ApprovalRequest,
     origin: OriginPort,
     signal?: AbortSignal,
+    prompt?: ApprovalPrompt,
   ): Promise<{ approvalId: string }>;
   registerPreview(preview: PreviewRegistration): { previewId: string };
   /** safety.effectivePolicy's body; a Project context reads the file fresh first. */
@@ -199,7 +210,7 @@ export function createProtection(deps: {
   };
 
   return {
-    async requireApproval(input, origin, signal) {
+    async requireApproval(input, origin, signal, prompt) {
       const parsed = ApprovalRequestSchema.safeParse(input);
       if (!parsed.success) throw invalidInput('the approval request', parsed.error);
       const request = parsed.data;
@@ -255,10 +266,10 @@ export function createProtection(deps: {
           {
             kind: 'confirm',
             applet: request.applet,
-            action: request.summary.split('\n')[0] ?? request.summary,
+            action: prompt?.action ?? request.summary.split('\n')[0] ?? request.summary,
             target: request.target,
             environment,
-            riskClass: request.riskClass,
+            ...(prompt === undefined ? { riskClass: request.riskClass } : {}),
             rung: rung === 'typed' ? 'typed' : 'confirm',
             rungSource: source,
             ...team,

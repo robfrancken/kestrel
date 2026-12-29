@@ -95,6 +95,7 @@ describe('database.connectionFromEnv, a hand-off', () => {
     await fill(app, 'shop');
     await waitFor('connections.form.fromEnv', LOAD_MS);
     const filled = useConnectionDraftStore().passwordFromEnv!;
+    if (filled.kind === 'proposal') throw new Error('Expected a password from .env');
     // As if `.env` changed after the form was filled: the core no longer matches its check.
     useConnectionDraftStore().passwordFromEnv = { ...filled, check: 'x'.repeat(43) };
     await click('connections.form.save');
@@ -112,6 +113,58 @@ describe('database.connectionFromEnv, a hand-off', () => {
     expect(toast).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'error', title: "Couldn't fill the form from .env" }),
     );
+    expect(useConnectionsUiStore().form).toBeNull();
+  });
+});
+
+// 2.84.0 (workflow 5): database.createConnectionFromEnv, a hand-off from the Project page's `.env` notice. The core reads
+// the Project root's `.env`; the form is named after the Project and, once saved, linked to its Local environment.
+describe('database.createConnectionFromEnv, a hand-off', () => {
+  const fillFromProject = async (running: TestApp, projectId?: string): Promise<void> => {
+    await running.shell.commands.execute('database.createConnectionFromEnv', {
+      ...(projectId === undefined ? {} : { projectId }),
+      payload: {},
+    });
+    await settle();
+  };
+
+  it('fills the form from the Project’s .env, saves only on Save, and links it to the Project’s Local environment', async () => {
+    app = await mountConnections({ scenario: 'projects' });
+    const requests = watchRequests(app);
+    await fillFromProject(app, PROJECT_IDS.shop);
+    await waitFor('connections.form.fromEnv', LOAD_MS);
+    expect(text('connections.form.fromEnv')).toContain("Filled from shop's .env.");
+    expect(value('connections.form.name')).toBe('shop');
+    expect(value('connections.form.field.host')).toBe('127.0.0.1');
+    expect((byTestId('connections.form.secret.dbPassword') as HTMLInputElement).placeholder).toBe(
+      'From .env',
+    );
+    expect(requests.find((r) => r.method === 'connections.fromEnv')?.params).toEqual({
+      projectId: PROJECT_IDS.shop,
+    });
+    expect(requests.map((r) => r.method)).not.toContain('connections.save');
+
+    await click('connections.form.save');
+    await settle();
+    const save = requests.find((r) => r.method === 'connections.save')!.params as {
+      draft: { secrets?: unknown };
+      passwordFrom: unknown;
+    };
+    expect(save.passwordFrom).toMatchObject({ kind: 'projectEnv', projectId: PROJECT_IDS.shop });
+    expect(save.draft.secrets).toBeUndefined();
+    expect(requests.find((r) => r.method === 'projects.link')?.params).toMatchObject({
+      projectId: PROJECT_IDS.shop,
+      environmentKey: 'local',
+      applet: 'database',
+      kind: 'connection',
+    });
+  });
+
+  it('does nothing without a Project', async () => {
+    app = await mountConnections({ scenario: 'projects' });
+    const requests = watchRequests(app);
+    await fillFromProject(app);
+    expect(requests.map((r) => r.method)).not.toContain('connections.fromEnv');
     expect(useConnectionsUiStore().form).toBeNull();
   });
 });

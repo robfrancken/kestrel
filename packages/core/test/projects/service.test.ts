@@ -186,6 +186,7 @@ describe('projects.create and projects.detect', () => {
         gitRemote: null,
         defaultBranch: null,
         envDatabase: null,
+        php: false,
       },
       missing: false,
       fileState: 'absent',

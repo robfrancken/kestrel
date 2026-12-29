@@ -52,11 +52,14 @@ Lowering the level of a production connection asks you first. Turning safe mode 
 
 {brand} reads each statement and sorts it into a kind: **READ**, **WRITE**, **DDL** (structure), **TRANSACTION**, **SESSION** or **UNKNOWN**. A statement is destructive when:
 
-- an `UPDATE` or `DELETE` has no `WHERE` clause, so it affects every row;
+- an `UPDATE` or `DELETE` has no `WHERE` clause, or one that is always true (`WHERE 1 = 1`, `WHERE 2 > 1`, `WHERE -1`), so it affects every row;
 - it deletes every row in a table;
 - it drops an object, and everything in it;
 - it truncates a table;
 - it removes a column or constraint, and its data;
+- it replaces rows: on SQLite, MySQL and MariaDB, `REPLACE`, `INSERT OR REPLACE` and `UPDATE OR REPLACE` delete the rows a new row conflicts with, and what cascades from them;
+- it creates a trigger whose body does any of these, which then runs on every write the trigger fires on;
+- it turns on SQLite's `writable_schema`, which lets a statement corrupt the database file;
 - it turns off read-only mode for the session.
 
 A statement {brand} doesn't recognise is treated as a write, to be safe.
@@ -88,7 +91,7 @@ With **Read-only**, {brand} refuses anything that isn't a read before it reaches
 - MySQL and MariaDB: every transaction is read-only. These engines still allow some structure changes in a read-only transaction, so {brand}'s own check is what stops them.
 - SQLite: the file is opened read-only.
 
-Editing in the data grid is turned off, the status bar reads **Read-only**, and the window title ends in "(read-only)".
+Editing in the data grid is turned off, and so are **Rename…**, **Truncate…**, **Drop…** and **Import CSV…** in the object tree's menu. The status bar reads **Read-only**, and the window title ends in "(read-only)".
 
 ## Statements that are never run
 

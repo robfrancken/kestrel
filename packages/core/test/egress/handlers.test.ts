@@ -52,7 +52,8 @@ const updateRow: LedgerEntry = {
 
 function setup(main: 'answers' | 'unsupported' | 'hangs' = 'answers') {
   const store = createMemoryStore();
-  store.connections.save(connectionConfig({ id: 'conn-1', name: 'shop-prod', user: 'ada' }));
+  // Not hex, so a random id in the export can't spell it by chance (an 'ada' once matched a server's UUID).
+  store.connections.save(connectionConfig({ id: 'conn-1', name: 'shop-prod', user: 'lovelace' }));
   store.secrets.set('conn-1', 'dbPassword', { ciphertext: 'enc:hunter2', backend: 'keychain' });
   const server = store.servers.insert({
     name: 'web-1',
@@ -271,7 +272,8 @@ describe('egress.export', () => {
     const filePath = await chosen(ctx, path.join(dir, 'ledger.json'));
     await call('egress.export', { filePath }, ctx);
     const text = readFileSync(filePath, 'utf8');
-    for (const secret of ['ada', 'hunter2', 'password', '"user"', 'enc:']) expect(text).not.toContain(secret);
+    for (const secret of ['lovelace', 'hunter2', 'password', '"user"', 'enc:'])
+      expect(text).not.toContain(secret);
   });
 
   it('reports a folder it cannot write to as IO_ERROR', async () => {

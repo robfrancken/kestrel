@@ -43,6 +43,32 @@ describe('the list of sites', () => {
     expect(textOf(`sites.list.site.${SITE_IDS.blog}.action`)).toBe('Start site');
   });
 
+  // Hunt 7, one fact once: the badge says Running or Stopped; the footer says when it last ran, or nothing.
+  it('says a card’s state once, in its badge', async () => {
+    app = await mountSites({ project: null });
+    await showSites(app);
+    const card = `sites.list.site.${SITE_IDS.blog}`;
+    const times = (word: string): number => textOf(card).split(word).length - 1;
+    await until(() => textOf(`${card}.state`) === 'Stopped');
+    expect(times('Stopped')).toBe(1);
+    await click(`${card}.action`);
+    await until(() => textOf(`${card}.state`) === 'Running');
+    expect(times('Running')).toBe(1);
+    expect(textOf(`${card}.action`)).toBe('Open in browser');
+  });
+
+  // UI polish 2026-12-24: a site that is restarting has nothing for the footer, so the card draws no empty ruled line.
+  it('leaves the footer off a card with nothing to say', async () => {
+    app = await mountSites({ project: null });
+    await showSites(app);
+    const card = `sites.list.site.${SITE_IDS.api}`;
+    await until(() => textOf(`${card}.state`) === 'Restarting');
+    expect(byTestId(`${card}.footer`)).toBeNull();
+    await until(() => textOf(`${card}.state`) === 'Crashed', 15_000);
+    expect(byTestId(`${card}.footer`)).not.toBeNull();
+    expect(byTestId(`sites.list.site.${SITE_IDS.blog}.footer`)).not.toBeNull();
+  });
+
   it('opens a site from its card, and comes back from the sidebar', async () => {
     app = await mountSites({ project: null });
     await showSites(app);

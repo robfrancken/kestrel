@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Site } from '@suite/contracts';
-import { CircleAlert, Gauge, Timer } from '@lucide/vue';
+import { CircleAlert } from '@lucide/vue';
 import { CommonBadge, CommonChip, CommonSparkline, CommonStatTile } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -9,9 +9,9 @@ import { useNow } from '#app/shell/components/home/age';
 import { errorsToday, perMinute, slowest } from '../composables/request-stats';
 import { useRequestStatsStore } from '../stores/request-stats';
 
-// The Overview's request numbers (board OutSite v2): requests a minute with a trend, server errors today with the
-// most common one as a badge, and the slowest request with its slow queries, from the newest recorded requests. Nothing
-// shows until the site has recorded some.
+// The Overview's request numbers (board OutSite v2): requests a minute with a trend, errors today (status 400 and up,
+// as the Requests filter counts them) with the most common one as a badge, and the slowest request with its slow
+// queries, from the newest recorded requests. Nothing shows until the site has recorded some.
 const props = defineProps<{ site: Site }>();
 const { t } = useI18n();
 const stats = useRequestStatsStore();
@@ -31,7 +31,6 @@ const slow = computed(() => slowest(items.value));
       :label="t('sites.overview.numbers.perMinute')"
       data-testid="sites.overview.numbers.perMinute"
     >
-      <template #icon><Gauge aria-hidden="true" /></template>
       <CommonSparkline :values="minute.trend" :width="96" />
     </CommonStatTile>
     <CommonStatTile
@@ -53,7 +52,6 @@ const slow = computed(() => slowest(items.value));
       :label="t('sites.overview.numbers.slowest')"
       data-testid="sites.overview.numbers.slowest"
     >
-      <template #icon><Timer aria-hidden="true" /></template>
       <CommonBadge v-if="slow.slowQueries > 0" tone="warning">{{
         t('sites.overview.numbers.slowQueries', { n: slow.slowQueries }, slow.slowQueries)
       }}</CommonBadge>

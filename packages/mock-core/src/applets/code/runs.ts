@@ -225,6 +225,16 @@ function scratchpadOf(
   return { ref: null, name: 'scratchpad' };
 }
 
+/** `exit(3);` or `die(3);` in the code: the status the canned process ends with. */
+const EXIT_STATUS = /\b(?:exit|die)\s*\(\s*(\d{1,3})\s*\)/;
+
+/**
+ * The process's exit status (2.83.0): the code's own `exit(n)`, else 0, for a run that ended on its own; null for one
+ * that was stopped or never started.
+ */
+const exitCodeOf = (code: string, outcome: CodeRunOutcome): number | null =>
+  outcome === 'ok' || outcome === 'exception' ? Number(EXIT_STATUS.exec(code)?.[1] ?? 0) : null;
+
 /** Sends code.run.finished, then keeps the run for Apply, its preview, its history and its timeline entry. */
 function finish(mock: MockState, runs: Map<string, CodeRun>, run: CodeRun, outcome: CodeRunOutcome): void {
   stop(runs, run);
@@ -232,11 +242,13 @@ function finish(mock: MockState, runs: Map<string, CodeRun>, run: CodeRun, outco
   record.finishedAt = mock.now().getTime();
   record.durationMs = Math.max(0, record.finishedAt - record.startedAt);
   record.outcome = outcome;
+  record.exitCode = exitCodeOf(record.params.code, outcome);
   mock.events.toOrigin(run.origin, 'code.run.finished', {
     runId: record.runId,
     durationMs: record.durationMs,
     php: record.php === null ? null : { version: record.php },
     outcome,
+    exitCode: record.exitCode,
   });
   rememberRun(mock, record);
   if (

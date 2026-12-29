@@ -49,7 +49,9 @@ test('keeps each Recent deploys row’s badge off its commit, and titles the row
   }
 });
 
-test('fits every tab of the server page inside the panel, and gives the no-services line its whole row', async ({
+// UI polish 2026-12-24: the server page's tabs are the environment page's segmented strip, one row that scrolls
+// sideways inside the panel; each tab scrolls into the strip's view.
+test('keeps the server page’s tabs in one scrolling row inside the panel, and gives the no-services line its whole row', async ({
   page,
 }) => {
   await openStaging(page);
@@ -57,11 +59,19 @@ test('fits every tab of the server page inside the panel, and gives the no-servi
   const tabs = page.getByTestId('deploy.server.tabs');
   await expect(tabs).toBeVisible();
   const panel = await tabs.evaluate((list) => list.parentElement?.getBoundingClientRect().right ?? 0);
+  const strip = await tabs.boundingBox();
+  if (!strip) throw new Error('No tab strip');
+  expect(strip.x + strip.width).toBeLessThanOrEqual(panel);
+  const tops = new Set<number>();
   for (const tab of await page.locator('[data-testid^="deploy.server.tabs."]').all()) {
+    await tab.scrollIntoViewIfNeeded();
     await expect(tab).toBeVisible();
     const box = await tab.boundingBox();
-    expect((box?.x ?? 0) + (box?.width ?? 0), await tab.innerText()).toBeLessThanOrEqual(panel);
+    if (!box) throw new Error(`${await tab.innerText()} has no box`);
+    tops.add(Math.round(box.y));
+    expect(box.x + box.width, await tab.innerText()).toBeLessThanOrEqual(strip.x + strip.width + 1);
   }
+  expect(tops.size, 'the tabs keep to one row').toBe(1);
   const none = page.getByTestId('deploy.server.overview.services.none');
   await expect(none).toBeVisible();
   const grid = await none.evaluate((line) => line.closest('.grid')?.getBoundingClientRect().width ?? 0);

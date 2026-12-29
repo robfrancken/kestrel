@@ -2,7 +2,7 @@
 
 A site runs as one or more processes on your computer, each a development server or worker the project already has (see [Processes](./adding.md#processes)). {applet.sites} starts them, gives them ports, keeps their logs, and restarts them when they crash.
 
-The sidebar lists your sites, with a dot for each one's state: green for running, red for crashed, grey for stopped, amber in between. Click a site to show its page. Its header shows its name, its state, such as **Running**, and its address, with its PHP and Node.js, its kind and its environment. Its tabs are right under the header: **Overview**, with at most one notice when something needs you, **What's running** (its processes) and **What it uses** (its database and services); **Logs**; **Requests** (see [The request inspector](./requests.md)); **Services** (see [Services](./services.md)); **Recipe** (see [The recipe](./recipe.md)); and **Settings**. A branch site has **Snapshots** too. The line at the foot of the Overview gives its direct address and how many of its checks pass. <kbd>⌘B</kbd> / <kbd>Ctrl+B</kbd> hides and shows the sidebar.
+The sidebar lists your sites, with a dot for each one's state: green for running, red for crashed, grey for stopped, amber in between. Click a site to show its page. Its header shows its name, its state, such as **Running**, and its address, with its PHP and Node.js, its kind, such as **Laravel**, and its environment. Its tabs are right under the header: **Overview**, with at most one notice when something needs you, **What's running** (its processes) and **What it uses** (its database and services); **Logs**; **Requests** (see [The request inspector](./requests.md)); **Services** (see [Services](./services.md)); **Recipe** (see [The recipe](./recipe.md)); and **Settings**. A branch site has **Snapshots** too. The line at the foot of the Overview gives its direct address and how many of its checks pass. <kbd>⌘B</kbd> / <kbd>Ctrl+B</kbd> hides and shows the sidebar.
 
 <DocsScreenshot name="sites-running" alt="The page of shop: Running at http://shop.localhost:8180, with Stop and Open in browser, a notice about its APP_URL, what's running and what it uses" caption="A site’s page" light-only />
 
@@ -84,6 +84,7 @@ The **Logs** tab shows what each process writes, its output and its errors toget
 <DocsScreenshot name="sites-logs" alt="shop’s Logs tab on its web process: the started line and six GET requests, with Follow, Copy, Delete log… and Reveal file" caption="A site’s Logs tab" light-only />
 
 - **Follow** keeps the newest lines in view. Scroll up to read, and older lines load as you go; scroll back to the end and it follows again.
+- **Wrap lines** wraps long lines inside the panel instead of scrolling sideways. {brand} remembers your choice.
 - **Copy** copies the lines shown.
 - **Delete log…** empties the process's log file on this computer and deletes its rotated copy, after asking. This can't be undone.
 - **Reveal file** shows the log file in your file manager.

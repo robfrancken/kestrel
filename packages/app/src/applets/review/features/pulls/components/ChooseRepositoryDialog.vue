@@ -113,6 +113,7 @@ async function submit(): Promise<void> {
         <CommonInput
           id="review-choose-text"
           v-model="text"
+          size="form"
           class="font-mono text-sm"
           spellcheck="false"
           :placeholder="t('review.choose.placeholder')"

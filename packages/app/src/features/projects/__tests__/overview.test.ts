@@ -157,6 +157,19 @@ describe('the Projects page', () => {
     expect(write).toHaveBeenCalledWith('mysql · shop@127.0.0.1:3306 · shop');
   });
 
+  // 2.84.0 (workflow 5): Add as a connection beside Copy hands the Project to {applet.database}'s form, filled from
+  // the Project's .env by the core; nothing is saved here.
+  it("offers Add as a connection, which hands the Project to the database applet's form", async () => {
+    await overviewOf(PROJECT_IDS.shop);
+    await waitFor('projects.overview.envSuggestion');
+    const execute = vi.spyOn(app!.shell.commands, 'execute');
+    await click('projects.overview.addConnection');
+    expect(execute).toHaveBeenCalledWith('database.createConnectionFromEnv', {
+      projectId: PROJECT_IDS.shop,
+      payload: {},
+    });
+  });
+
   // UI clarity audit 2, item 18: Manage Projects… with none opens the list's empty state, whose button is the one way
   // in, rather than a folder picker out of nowhere.
   it('opens on its empty state when there are no Projects, which offers Open a project folder…', async () => {

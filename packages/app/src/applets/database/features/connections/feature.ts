@@ -174,7 +174,22 @@ export default defineFeature({
       },
       run: async (args) => {
         const { targetId } = args as HandoffArgs;
-        if (targetId !== undefined) await fillFromEnv(feature(), targetId);
+        if (targetId !== undefined) await fillFromEnv(feature(), { siteId: targetId });
+      },
+    },
+    {
+      // 2.84.0 (workflow 5): the form filled from the root `.env` of the envelope's Project, from the Project page's
+      // `.env` notice. The core reads the file and keeps the password; nothing is saved until the user presses Save,
+      // which links the connection to the Project's Local environment. Without a Project it does nothing.
+      id: 'database.createConnectionFromEnv',
+      title: 'connections.command.fromProjectEnv',
+      category: 'connections.category',
+      icon: FileCode,
+      palette: false,
+      handoff: { kinds: [], describe: (_payload, t) => t('connections.handoff.fromProjectEnv') },
+      run: async (args) => {
+        const { projectId } = (args ?? {}) as Partial<HandoffArgs>;
+        if (projectId !== undefined) await fillFromEnv(feature(), { projectId });
       },
     },
     {

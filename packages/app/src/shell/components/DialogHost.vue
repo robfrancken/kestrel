@@ -163,6 +163,7 @@ function dismissed(): void {
           <CommonInput
             :id="PROMPT_INPUT"
             v-model="text"
+            size="form"
             class="flex-1"
             :type="current.secret ? 'password' : 'text'"
             data-testid="shell.dialog.input"
@@ -188,7 +189,7 @@ function dismissed(): void {
         <CommonAlertDialogAction
           :class="
             (current.kind === 'confirm' && current.destructive) || execution?.danger
-              ? commonButtonVariants({ variant: 'destructive' })
+              ? commonButtonVariants({ variant: 'destructive', size: 'sm' })
               : ''
           "
           :disabled="!typedNameOk"

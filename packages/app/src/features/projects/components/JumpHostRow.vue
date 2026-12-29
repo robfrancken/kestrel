@@ -105,6 +105,7 @@ const actions = computed((): HopAction[] => {
         <CommonLabel :for="id('alias')">{{ t('projects.servers.form.alias') }}</CommonLabel>
         <CommonInput
           :id="id('alias')"
+          size="form"
           :model-value="hop.alias ?? ''"
           :data-testid="`${base}.alias`"
           @update:model-value="(v) => set('alias', text(v))"
@@ -114,6 +115,7 @@ const actions = computed((): HopAction[] => {
         <CommonLabel :for="id('host')">{{ t('projects.servers.form.host') }}</CommonLabel>
         <CommonInput
           :id="id('host')"
+          size="form"
           :model-value="hop.host ?? ''"
           :data-testid="`${base}.host`"
           @update:model-value="(v) => set('host', text(v))"
@@ -123,6 +125,7 @@ const actions = computed((): HopAction[] => {
         <CommonLabel :for="id('port')">{{ t('projects.servers.form.port') }}</CommonLabel>
         <CommonInput
           :id="id('port')"
+          size="form"
           type="number"
           placeholder="22"
           :model-value="hop.port === null ? '' : String(hop.port)"
@@ -135,6 +138,7 @@ const actions = computed((): HopAction[] => {
         <CommonLabel :for="id('user')">{{ t('projects.servers.form.user') }}</CommonLabel>
         <CommonInput
           :id="id('user')"
+          size="form"
           :model-value="hop.user ?? ''"
           :data-testid="`${base}.user`"
           @update:model-value="(v) => set('user', text(v))"
@@ -144,6 +148,7 @@ const actions = computed((): HopAction[] => {
         <CommonLabel :for="id('auth')">{{ t('projects.servers.form.auth') }}</CommonLabel>
         <CommonNativeSelect
           :id="id('auth')"
+          size="form"
           :model-value="hop.auth"
           class="w-full"
           :data-testid="`${base}.auth`"
@@ -158,6 +163,7 @@ const actions = computed((): HopAction[] => {
         <CommonLabel :for="id('keyFile')">{{ t('projects.servers.form.keyPath') }}</CommonLabel>
         <FileInput
           :id="id('keyFile')"
+          size="form"
           :test-id="`${base}.keyFile`"
           grant="key"
           :model-value="hop.keyFile"

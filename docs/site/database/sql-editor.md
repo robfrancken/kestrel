@@ -102,7 +102,7 @@ Each query tab has its own session with the database, so a setting or transactio
 - Use the **Database** and **Schema** pickers in the toolbar to choose where the tab's queries run.
 - The toolbar shows the connection's safe-mode level, such as **Safe mode: Confirm writes**, and the session's transaction state: **No transaction**, **Transaction open** or **Transaction failed**.
 - On a read-only connection, a banner above the editor says "Read-only connection: writes will be rejected".
-- If you close a tab while a transaction is open, {brand} asks whether to **Commit and close**, **Roll back and close**, or **Keep open**.
+- If you close a tab while a transaction is open, {brand} asks whether to **Commit and close**, **Roll back and close**, or **Keep open**. Quitting asks too, with **Commit and quit** and **Roll back and quit**: the tab's text comes back on the next start, but the transaction doesn't.
 
 ## History, saved queries and the console
 

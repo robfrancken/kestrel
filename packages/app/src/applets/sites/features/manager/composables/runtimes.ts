@@ -3,7 +3,13 @@ import {
   type ManagedProgress,
   type ManagedRuntime,
   type ManagedRuntimeKind,
+  type NativeService,
+  type Site,
 } from '@suite/contracts';
+
+import { nativeName, nativeUp } from './native';
+import { shareActive } from './shares';
+import { isActive } from './view';
 
 // The runtimes panel's words and order (local sites Phase 3 plan §3.1): one row per manifest build or installed
 // runtime, grouped by kind in the contract's order, newest first within a kind, and a download's progress in words.
@@ -44,6 +50,44 @@ export function runtimeGroups(
     const rows = runtimes.filter((r) => r.kind === kind).sort((a, b) => newerFirst(a.version, b.version));
     return rows.length === 0 ? [] : [{ kind, rows }];
   });
+}
+
+/** Whether a running site runs on the managed runtime: its PHP or Node of that version, or a Cloudflare share's tunnel. */
+function siteUses(site: Site, runtime: Pick<ManagedRuntime, 'kind' | 'version'>): boolean {
+  if (!isActive(site.runtime.state)) return false;
+  const managed = (used: { source: string; version: string } | null | undefined): boolean =>
+    used?.source === 'managed' && used.version === runtime.version;
+  if (runtime.kind === 'php') return managed(site.php.runtime);
+  if (runtime.kind === 'node') return managed(site.node?.runtime);
+  return runtime.kind === 'cloudflared' && shareActive(site.share) && site.share.kind === 'cloudflare';
+}
+
+/**
+ * What uses an installed runtime, in words (hunt 7): "Used by shop and blog", the sites running on it, the native
+ * service built from it, or the site a Cloudflare share runs for. A PHP in use that no running site uses runs code
+ * ("Used by {applet.code}"). Null when it isn't in use, or nothing here says by what.
+ */
+export function runtimeUse(
+  t: T,
+  runtime: ManagedRuntime,
+  sites: readonly Site[],
+  services: readonly NativeService[],
+  locale: string,
+): string | null {
+  if (!runtime.inUse) return null;
+  const names = [
+    ...sites.filter((site) => siteUses(site, runtime)).map((site) => site.name),
+    ...services
+      .filter(
+        (each) => each.kind === runtime.kind && each.version === runtime.version && nativeUp(each.state),
+      )
+      .map((each) => nativeName(t, each)),
+  ];
+  if (names.length > 0)
+    return t('sites.runtimes.usedBy', {
+      names: new Intl.ListFormat(locale, { type: 'conjunction' }).format(names),
+    });
+  return runtime.kind === 'php' ? t('sites.runtimes.usedByCode') : null;
 }
 
 /** How far an install is, 0–100: the download is most of it; checking, unpacking and trying it out the rest. */

@@ -91,17 +91,33 @@ export const useSitesStore = defineStore('sites.manager', () => {
   }
 
   /** Whether it started (false when declined or refused). */
+  /**
+   * A start refused because the site's folder is gone: the site is read again, so the page says the folder is missing
+   * (and its ladder reads again) instead of what it found before (hunt 7 S7). The toast still says why.
+   */
+  const folderGone =
+    (siteId: string) =>
+    (error: SuiteError): boolean => {
+      if ((error.data as { reason?: unknown } | undefined)?.reason === 'folderMissing')
+        void refreshSite(siteId);
+      return false;
+    };
+
   async function start(siteId: string, process?: string): Promise<boolean> {
-    const runtime = await tryCore('sites.error.start', () =>
-      manager().core.sites.start(process === undefined ? { siteId } : { siteId, process }),
+    const runtime = await tryCore(
+      'sites.error.start',
+      () => manager().core.sites.start(process === undefined ? { siteId } : { siteId, process }),
+      folderGone(siteId),
     );
     if (runtime) setRuntime(siteId, runtime);
     return runtime !== undefined;
   }
 
   async function restart(siteId: string, process?: string): Promise<void> {
-    const runtime = await tryCore('sites.error.restart', () =>
-      manager().core.sites.restart(process === undefined ? { siteId } : { siteId, process }),
+    const runtime = await tryCore(
+      'sites.error.restart',
+      () => manager().core.sites.restart(process === undefined ? { siteId } : { siteId, process }),
+      folderGone(siteId),
     );
     if (runtime) setRuntime(siteId, runtime);
   }

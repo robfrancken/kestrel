@@ -144,12 +144,14 @@ watch(
         class="border-line grid grid-cols-[5.5rem_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-0.5 rounded-md border px-3 py-1.5 text-xs"
         :data-testid="`deploy.smoke.check.${row.id}`"
       >
+        <!-- The pill keeps its own width in its column, not the column's. -->
         <StatusPill
           v-if="row.result"
+          class="justify-self-start"
           :tone="smokeTone(row.result.status)"
           :label="t(`deploy.smoke.status.${row.result.status}`)"
         />
-        <StatusPill v-else tone="neutral" :label="t('deploy.smoke.notRun')" />
+        <StatusPill v-else class="justify-self-start" tone="neutral" :label="t('deploy.smoke.notRun')" />
         <span class="grid min-w-0 gap-0.5">
           <span class="text-text font-medium break-words">{{ row.name }}</span>
           <span class="text-text-3">{{
@@ -184,7 +186,8 @@ watch(
         {{ t('deploy.smoke.rollback') }}
       </CommonButton>
     </div>
-    <div v-if="history" class="grid gap-1.5">
+    <!-- As far below the checks as the tab's sections are apart. -->
+    <div v-if="history" class="mt-6 grid gap-1.5">
       <h4 class="text-text-2 text-xs font-medium">{{ t('deploy.smoke.history') }}</h4>
       <p v-if="smoke.runs.value.length === 0" class="text-text-3 text-sm" data-testid="deploy.smoke.none">
         {{ t('deploy.smoke.none', { environment: envName }) }}

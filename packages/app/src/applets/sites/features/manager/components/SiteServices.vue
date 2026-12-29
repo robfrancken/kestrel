@@ -17,14 +17,14 @@ import { computed, onBeforeUnmount, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { nativeTone, siteNativeName } from '../composables/native';
-import { canAddServices, isUp, serviceTone, startable } from '../composables/services';
+import { canAddServices, isUp, runtimeAsked, serviceTone, startable } from '../composables/services';
 import { useNativeStore } from '../stores/native';
 import { useServicesStore } from '../stores/services';
 import AddServicesDialog from './AddServicesDialog.vue';
 
 // The Services tab (local sites design §8, §11.1, SITES-12; UI design pass v2, board OutServices): the container
-// runtime and where the services come from, Start all, then a grid of cards: each service with its state badge,
-// image and port chips, and its logs and Start or Stop in a footer; the native instances its .env points at (Phase 3
+// runtime and where the services come from, Start all (the tab's one main button), then a grid of cards: each service
+// with its state badge, image and port chips, and its logs and a quieter Start or Stop in a footer; the native instances its .env points at (Phase 3
 // plan §3.3); and Add services as a dashed card for a site whose project has no compose file. Container output is untrusted
 // text: it renders as text, never HTML. #886's follow-up (2.80.0): a generated web UI the user's edits left outside the
 // router gets a warning that says what that means, and how to fix it.
@@ -42,6 +42,8 @@ onBeforeUnmount(() => store.hide());
 
 const listed = computed(() => (store.siteId === props.site.id ? store.services : null));
 const ready = computed(() => listed.value?.runtime.state === 'ready');
+/** Without a compose file nothing asked Docker or Podman (hunt 7 S1): no runtime line, only where services come from. */
+const asked = computed(() => (listed.value ? runtimeAsked(listed.value) : false));
 const toStart = computed(() => (listed.value ? startable(listed.value) : []));
 const adding = shallowRef(false);
 // Why the buttons are off (UI clarity, pass 2): their tooltip says so.
@@ -76,11 +78,11 @@ const portText = (port: SiteServicePort): string =>
     <p v-if="listed === null" class="text-text-3 text-xs" role="status">{{ t('sites.services.loading') }}</p>
     <template v-else>
       <div class="grid gap-1 text-xs">
-        <p class="text-text-2 flex items-start gap-2" data-testid="sites.services.runtime">
+        <p v-if="asked" class="text-text-2 flex items-start gap-2" data-testid="sites.services.runtime">
           <Container class="mt-px size-3.5 shrink-0" aria-hidden="true" />
           <span class="min-w-0 break-words">{{ runtimeText }}</span>
         </p>
-        <template v-if="ready">
+        <template v-if="ready || !asked">
           <p class="text-text-2" data-testid="sites.services.source">
             {{ sourceText }}
             <span v-if="listed.source.sail"> {{ t('sites.services.sail') }}</span>
@@ -140,7 +142,8 @@ const portText = (port: SiteServicePort): string =>
           :data-testid="`sites.services.${service.name}`"
         >
           <div class="flex items-center gap-3">
-            <span class="text-text min-w-0 flex-1 truncate font-mono font-semibold">{{ service.name }}</span>
+            <!-- A name in the body font, as a native service's is; mono is for its image and ports. -->
+            <span class="text-text min-w-0 flex-1 truncate font-semibold">{{ service.name }}</span>
             <CommonBadge :tone="serviceTone(service)">{{
               t(`sites.services.state.${service.health === 'unhealthy' ? 'unhealthy' : service.state}`)
             }}</CommonBadge>
@@ -168,7 +171,7 @@ const portText = (port: SiteServicePort): string =>
             </CommonButton>
             <CommonButton
               size="sm"
-              :variant="isUp(service) ? 'outline' : 'default'"
+              :variant="isUp(service) ? 'outline' : 'secondary'"
               :disabled-reason="why"
               :aria-label="
                 t(isUp(service) ? 'sites.services.stopOne' : 'sites.services.startOne', {
@@ -241,7 +244,7 @@ const portText = (port: SiteServicePort): string =>
         :aria-label="t('sites.services.logsOf', { name: store.log.service })"
       >
         <div class="flex items-center gap-2">
-          <h3 class="text-text-3 text-caption font-medium tracking-wide uppercase">
+          <h3 class="text-text-3 text-xs font-medium">
             {{ t('sites.services.logsOf', { name: store.log.service }) }}
           </h3>
           <span v-if="store.log.truncated" class="text-text-3 text-xs">{{

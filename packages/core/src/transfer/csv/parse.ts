@@ -5,17 +5,19 @@ import { Transform } from 'node:stream';
 import { suiteError, type CsvImportOptions } from '@suite/contracts';
 import { parse, type Parser } from 'csv-parse';
 
+import { StrictDecoder, type FileEncoding } from '../decode';
 import { ioError } from '../io';
-import { detectDelimiter, detectEncoding, type CsvEncoding } from './detect';
+import { detectDelimiter, detectEncoding } from './detect';
 
 // Streaming CSV reading for preview and import: decoding, then csv-parse. Each field keeps whether it was quoted, so
-// the NULL text and empty-as-NULL rules apply only to unquoted fields (a quoted "" stays an empty string).
+// the NULL text and empty-as-NULL rules apply only to unquoted fields (a quoted "" stays an empty string). Text that
+// isn't valid in the encoding stops the read at its line: it is never replaced with U+FFFD (hunt 8 F5).
 
 /** Bytes read up front to detect the encoding and delimiter. */
 export const SAMPLE_BYTES = 64 * 1024;
 
 export interface CsvFormat {
-  encoding: CsvEncoding;
+  encoding: FileEncoding;
   /** Byte-order mark length to skip. */
   bom: number;
   delimiter: string;
@@ -80,14 +82,17 @@ export function resolveFormat(
   return { encoding, bom, delimiter, quote };
 }
 
-/** Decodes chunks of `encoding` to text, counting the bytes that passed. */
+/** Decodes chunks of `encoding` to text, counting the bytes that passed; a byte that isn't valid stops it. */
 class Decode extends Transform {
-  private readonly decoder: TextDecoder;
+  private readonly decoder: StrictDecoder;
   bytes = 0;
 
-  constructor(encoding: CsvEncoding) {
+  constructor(encoding: FileEncoding) {
     super({ decodeStrings: true, readableObjectMode: false });
-    this.decoder = new TextDecoder(encoding === 'utf8' ? 'utf-8' : encoding);
+    this.decoder = new StrictDecoder(
+      encoding,
+      "Choose the file's encoding, Latin-1 for example, and try again.",
+    );
   }
 
   override _transform(
@@ -96,11 +101,22 @@ class Decode extends Transform {
     done: (error?: Error | null, data?: string) => void,
   ): void {
     this.bytes += chunk.length;
-    done(null, this.decoder.decode(chunk, { stream: true }));
+    let text: string;
+    try {
+      text = this.decoder.decode(chunk);
+    } catch (error) {
+      done(error as Error);
+      return;
+    }
+    done(null, text);
   }
 
   override _flush(done: (error?: Error | null, data?: string) => void): void {
-    done(null, this.decoder.decode());
+    try {
+      done(null, this.decoder.end());
+    } catch (error) {
+      done(error as Error);
+    }
   }
 }
 
@@ -129,6 +145,9 @@ export function readCsv(
     cast: (value, context) => [value, context.quoting] as const,
   });
   file.on('error', (error) => parser.destroy(ioError(error, `Reading ${filePath}`)));
+  decode.on('error', (error) => parser.destroy(error));
+  // The file is read from now on: an error before `records` is iterated waits for it there, not crashing the process.
+  parser.on('error', () => undefined);
   file.pipe(decode).pipe(parser);
   const toValue = ([text, quoted]: readonly [string, boolean]): string | null => {
     if (!quoted && rules.nullText !== null && text === rules.nullText) return null;

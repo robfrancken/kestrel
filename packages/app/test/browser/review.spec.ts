@@ -183,6 +183,32 @@ test('truncates a long address under Testing on and keeps its column in the wind
   expect(overflowing).toEqual([]);
 });
 
+// Polish pass (2026-12-24): on a page taller than the window the progress bar shrank to nothing, and the empty state
+// sat inside the page title's edge.
+test('keeps the progress bar on a long page, and lines the empty state up with the title', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openReview(page);
+  await openPull(page, 131);
+  // h-1 (3.5px at the 14px base); it was 0 before.
+  expect((await page.getByTestId('review.checklist.bar').boundingBox())?.height).toBeGreaterThan(3);
+
+  await openReview(page, { project: false });
+  const left = async (selector: string): Promise<number> =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return Math.round(range.getBoundingClientRect().left);
+      });
+  expect(await left('[data-testid="review.empty.noRepository"] h3')).toBe(
+    await left('[data-testid="review.pulls.header"] h1'),
+  );
+});
+
 test('walks the checklist from the keyboard', async ({ page }) => {
   await openReview(page);
   await startSession(page, 128);

@@ -13,10 +13,11 @@ export function useFeature(): FeatureContext {
   return inject(STRUCTURE_CONTEXT, null) ?? useShell();
 }
 
-export type Translate = (key: string, params?: Record<string, unknown>) => string;
+/** `plural` picks a message's plural form, as the shell's `i18n.t` does ("{count} column | {count} columns"). */
+export type Translate = (key: string, params?: Record<string, unknown>, plural?: number) => string;
 
 /** The feature's translate function, safe to destructure. */
 export function useT(): Translate {
   const feature = useFeature();
-  return (key, params) => feature.i18n.t(key, params);
+  return (key, params, plural) => feature.i18n.t(key, params, plural);
 }

@@ -9,14 +9,15 @@ import { PROJECT_FILE } from '../stores/recipe';
 
 // The top of the Recipe tab (local sites design §4.3, §10.1, §10.2): where the recipe comes from (the file, a
 // suggestion, an invalid section, or no Project), the command lines main's box will ask about before the next start,
-// and, for a suggestion, the files it was read from with what each filled and what it skipped. All of it is text.
+// and, for a suggestion, the files it was read from with what each filled and what it skipped. All of it is text. A
+// recipe read from the file says nothing here: the tab's blue strip already says it's saved in the project file.
 const props = defineProps<{ state: SitesRecipeState | null; suggestion: SitesRecipeSuggestion | null }>();
 const i18n = useI18n();
 const { t } = i18n;
 
 const stateText = computed(() => {
   const read = props.state;
-  if (read === null) return '';
+  if (read === null || read.state === 'ok') return '';
   if (read.state === 'invalid')
     return t('sites.recipe.state.invalid', {
       file: PROJECT_FILE,
@@ -42,7 +43,9 @@ const sourceLabel = (source: RecipeSource): string =>
 </script>
 
 <template>
-  <p class="text-text-2 text-sm" aria-live="polite" data-testid="sites.recipe.state">{{ stateText }}</p>
+  <p v-if="stateText" class="text-text-2 text-sm" aria-live="polite" data-testid="sites.recipe.state">
+    {{ stateText }}
+  </p>
 
   <CommonAlert v-if="state?.approval === 'needed'" data-testid="sites.recipe.approval">
     <ShieldAlert aria-hidden="true" />
@@ -67,7 +70,7 @@ const sourceLabel = (source: RecipeSource): string =>
     class="grid gap-1"
     data-testid="sites.recipe.suggestion"
   >
-    <h3 class="text-text-3 text-caption font-medium tracking-wide uppercase">
+    <h3 class="text-text-3 text-xs font-medium">
       {{ t('sites.recipe.suggestionTitle') }}
     </h3>
     <ul class="grid gap-1 text-xs">

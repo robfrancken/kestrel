@@ -15,12 +15,14 @@ import ConnectionTree from './ConnectionTree.vue';
 import ConnectionsOverlay from './ConnectionsOverlay.vue';
 import FirstRun from './start/FirstRun.vue';
 import ImportNotice from './start/ImportNotice.vue';
+import ProposalNotices from './start/ProposalNotices.vue';
 import StartHeader from './start/StartHeader.vue';
 import { LINK } from './start/styles';
 
 // The database applet's start page (WP 1.11 scope item 1, spec 03 §4; UI design pass UI-4a and UI-21, board NebList):
 // the window's Project's databases (UI-19) as cards, under a page header with "Find a database", with a quiet card when other apps
-// have connections to bring in. With no connections and no groups it is the first run instead. While the connection
+// have connections to bring in, and one at the top for each connection a coding agent proposed (2.84.0). With no
+// connections and no groups it is the first run instead. While the connection
 // form is open, the form is the page (board NebAdd). It also hosts the feature's dialogs while no connection is open.
 const ConnectionForm = defineAsyncComponent(() => import('./ConnectionForm.vue'));
 
@@ -143,6 +145,7 @@ function drop(target: TreeRow, position: DropPosition): void {
     <FirstRun v-else-if="isEmpty" />
     <div v-else class="page-panel flex flex-col gap-5 self-start pt-7 pb-14">
       <StartHeader :summary="summary" />
+      <ProposalNotices />
       <ConnectionTree
         :rows="rows"
         :groups="groupChoices"
@@ -163,14 +166,14 @@ function drop(target: TreeRow, position: DropPosition): void {
           {{ t('connections.welcome.noMatches') }}
           <CommonButton
             variant="ghost"
-            :class="LINK"
+            :class="[LINK, 'ms-2']"
             data-testid="connections.tree.noMatches.clear"
             @click="clearFilters"
             >{{ t('connections.welcome.clearFilters') }}</CommonButton
           >
           <CommonButton
             variant="ghost"
-            :class="LINK"
+            :class="[LINK, 'ms-2']"
             data-testid="connections.tree.noMatches.new"
             @click="create()"
             >{{ t('connections.welcome.new') }}</CommonButton

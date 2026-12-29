@@ -48,6 +48,7 @@ const httpPort = computed(() => httpPortThroughTunnel(store.draft?.engine ?? '')
       <CommonLabel for="connections-cloud-ssm-target">{{ t('connections.cloud.ssm.target') }}</CommonLabel>
       <CommonInput
         id="connections-cloud-ssm-target"
+        size="form"
         :model-value="tunnel.target"
         :placeholder="t('connections.cloud.ssm.targetPlaceholder')"
         :aria-invalid="errors['tunnel.target'] !== undefined || undefined"
@@ -63,6 +64,7 @@ const httpPort = computed(() => httpPortThroughTunnel(store.draft?.engine ?? '')
         }}</CommonLabel>
         <CommonInput
           id="connections-cloud-ssm-remoteHost"
+          size="form"
           :model-value="tunnel.remoteHost"
           :aria-invalid="errors['tunnel.remoteHost'] !== undefined || undefined"
           data-testid="connections.cloud.ssm.remoteHost"
@@ -76,6 +78,7 @@ const httpPort = computed(() => httpPortThroughTunnel(store.draft?.engine ?? '')
         }}</CommonLabel>
         <CommonInput
           id="connections-cloud-ssm-remotePort"
+          size="form"
           type="number"
           :model-value="Number.isNaN(tunnel.remotePort) ? '' : String(tunnel.remotePort)"
           :aria-invalid="errors['tunnel.remotePort'] !== undefined || undefined"

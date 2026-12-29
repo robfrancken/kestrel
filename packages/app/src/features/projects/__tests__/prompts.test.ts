@@ -179,6 +179,15 @@ describe('confirm prompt: the safety ladder (F3)', () => {
     expect(preview).toContain('3 minutes ago');
   });
 
+  it('preview: gives only its age when it previewed what the summary shows', async () => {
+    const app = await mount();
+    const registeredAt = new Date().toISOString();
+    void ask(app, { ...ladderRequest, preview: { summary: ladderRequest.summary ?? '', registeredAt } });
+    await waitFor('projects.confirm');
+    expect(byTestId('projects.confirm.summary')?.textContent).toBe(ladderRequest.summary);
+    expect(byTestId('projects.confirm.preview')?.textContent?.trim()).toBe('Previewed just now.');
+  });
+
   it('shows the summary as plain text', async () => {
     const app = await mount();
     void ask(app, { ...ladderRequest, summary: '<script>window.hacked = true</script>\nsecond <b>line</b>' });
@@ -228,6 +237,29 @@ describe('prompt dialogs: one confirming button (D4)', () => {
     const dialog = await waitFor('projects.confirm');
     expect(byTestId('projects.confirm.run')?.getAttribute('data-variant')).toBe('destructive');
     expect(dialog.querySelectorAll(PRIMARY_BUTTON)).toHaveLength(0);
+    await click('projects.confirm.cancel');
+  });
+
+  // Hunt 7 S4: sharing a site asked "Confirm: Deploy" with a red Deploy button. A prompt the core names by its action
+  // (no risk class) asks about that action, with a neutral button outside production.
+  it('a prompt named by its action asks about it, with a neutral button outside production', async () => {
+    const app = await mount();
+    void ask(app, {
+      ...confirmRequest,
+      applet: 'sites',
+      action: 'Share plain',
+      target: 'plain',
+      environment: { name: 'Local', tag: 'local' },
+      rung: 'confirm',
+      rungSource: 'default',
+      summary: 'Share plain through the local network on 192.168.0.140 for 15 minutes, with a share key.',
+    });
+    const dialog = await waitFor('projects.confirm');
+    expect(dialog.textContent).toContain('Confirm: Share plain');
+    expect(dialog.textContent).not.toContain('Deploy');
+    expect(byTestId('projects.confirm.run')?.textContent?.trim()).toBe('Share plain');
+    expect(byTestId('projects.confirm.run')?.matches(PRIMARY_BUTTON)).toBe(true);
+    expect(dialog.querySelectorAll('[data-variant="destructive"]')).toHaveLength(0);
     await click('projects.confirm.cancel');
   });
 

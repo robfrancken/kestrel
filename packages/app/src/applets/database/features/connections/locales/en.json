@@ -18,7 +18,8 @@
       "importFile": "Import a {brand} connections file…",
       "openEnvironmentConnection": "Connect",
       "openConnection": "Open connection",
-      "fromEnv": "New connection from .env"
+      "fromEnv": "New connection from .env",
+      "fromProjectEnv": "New connection from the Project's .env"
     },
     "whyNot": {
       "noConnection": "No connection is open",
@@ -107,7 +108,7 @@
     "form": {
       "newTitle": "Add a database",
       "editTitle": "Edit connection",
-      "description": "Fill in what you have, or paste a connection URL into Host.",
+      "description": "Or paste a connection URL into Host.",
       "descriptionFile": "Choose the file the database is in.",
       "engine": "Database engine",
       "engineUnavailableLabel": "{name}: {reason}.",
@@ -153,17 +154,19 @@
       "backTo": "← {name}",
       "more": "More actions",
       "moreEngines": "+{count} more",
-      "moreFold": "More: port, TLS, safe mode, group, colour and startup",
-      "moreFoldFile": "More: options, safe mode, group, colour and startup",
-      "passwordNote": "The password is kept in your system's secret storage.",
-      "protection": {
-        "thisConnection": "This connection",
-        "off": "{subject} runs everything without asking.",
-        "confirmDestructive": "{subject} asks before deleting or dropping anything.",
-        "confirmWrites": "{subject} asks before changing data.",
-        "confirmAll": "{subject} asks before running anything.",
-        "readOnly": "{subject} is read-only until you allow writes."
+      "moreLabel": "More",
+      "moreChips": {
+        "tls": "TLS",
+        "options": "Options",
+        "signIn": "Sign in",
+        "tunnel": "Cloud tunnel",
+        "safeMode": "Safe mode",
+        "group": "Group",
+        "colour": "Colour",
+        "startupSql": "SQL on connect",
+        "preConnect": "Command first"
       },
+      "passwordNote": "The password is kept in your system's secret storage.",
       "protectionShort": {
         "off": "Runs freely",
         "confirmDestructive": "Asks before deletes",
@@ -473,7 +476,8 @@
       "new": "a new connection's form, empty",
       "open": "the connection",
       "openDatabase": "the connection, on the {database} database",
-      "fromEnv": "a new connection's form, filled from the site's .env"
+      "fromEnv": "a new connection's form, filled from the site's .env",
+      "fromProjectEnv": "a new connection's form, filled from the Project's .env"
     },
     "cloud": {
       "httpPort": "Through a tunnel, {engine} uses plain HTTP: enter the server's HTTP port ({port}).",
@@ -649,6 +653,15 @@
       "found": "{connections} found",
       "foundIn": "in {apps}",
       "action": "Bring them in"
+    },
+    "proposal": {
+      "label": "Databases coding agents suggested",
+      "suggested": "{client} suggested a database:",
+      "review": "Review",
+      "dismiss": "Dismiss",
+      "filled": "Suggested by {client}. Nothing is saved until you press Save.",
+      "password": "Password from {client}",
+      "gone": "This suggestion is gone, and its password with it: type the password."
     },
     "env": {
       "failed": "Couldn't fill the form from .env",

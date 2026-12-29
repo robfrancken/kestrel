@@ -29,6 +29,8 @@ export const rules: DialectRules = {
   // DuckDB refuses SELECT … INTO ("SELECT INTO not supported!"); UNPIVOT … INTO NAME k VALUE v is a read.
   selectInto: 'none',
   replaceTableDrops: true,
+  // INSERT OR REPLACE updates the row it conflicts with (ON CONFLICT DO UPDATE): it deletes nothing.
+  replaceDeletes: false,
   // Functions that change the session or the instance, which a query may call. Table functions too: their effect
   // reaches every connection on the instance (`enable_peg_parser()` switches the parser).
   sideEffectFunctions: new Set([

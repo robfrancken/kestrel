@@ -36,9 +36,13 @@ const ADD_SERVER = ':add';
 const hops = computed(() => store.draft?.ssh?.hops ?? []);
 const serverId = computed(() => store.draft?.sshServerId ?? null);
 const server = computed(() => store.servers.find((s) => s.id === serverId.value) ?? null);
-const route = computed(() =>
-  (server.value ? serverHops(server.value) : hops.value).map((h) => h.alias ?? h.host ?? '?').join(' → '),
-);
+/** "bastion-eu → jump-2.eu.internal", once a hop has a name to show ("via ?" said nothing). */
+const route = computed(() => {
+  const path = server.value ? serverHops(server.value) : hops.value;
+  return path.some((h) => Boolean(h.alias) || Boolean(h.host))
+    ? path.map((h) => h.alias ?? h.host ?? '?').join(' → ')
+    : '';
+});
 const cloudTunnel = computed(() => Boolean(store.draft?.tunnel));
 // Features cooperate through command ids: without the projects feature there's no Server form to open.
 const canAddServer = ctx.commands.exists('projects.newServer');
@@ -78,11 +82,9 @@ const addBlocked = computed(() =>
 <template>
   <fieldset v-if="store.draft" class="grid gap-3">
     <legend class="sr-only">{{ t('connections.ssh.title') }}</legend>
-    <!-- UI-27 (board NebAdd): one soft row, the switch and its label, then the server picker on the right once on. -->
-    <div
-      class="bg-neutral-soft/60 flex flex-wrap items-center gap-3 rounded-[12px] px-3 py-2.5"
-      data-testid="connections.form.ssh.row"
-    >
+    <!-- Board NebAdd: one toggle row in the form, the switch and its label, then the server picker at its right once on.
+         No fill of its own: it is a row of the form card, as the fields are. -->
+    <div class="flex min-h-8 flex-wrap items-center gap-3" data-testid="connections.form.ssh.row">
       <CommonSwitch
         id="connections-ssh-enabled"
         :model-value="store.sshOn"
@@ -101,7 +103,8 @@ const addBlocked = computed(() =>
         }}</CommonLabel>
         <CommonNativeSelect
           id="connections-ssh-route"
-          class="bg-background w-60 rounded-full"
+          size="form"
+          class="w-60"
           :model-value="serverId ?? OWN_HOPS"
           data-testid="connections.form.ssh.route"
           @change="choose"

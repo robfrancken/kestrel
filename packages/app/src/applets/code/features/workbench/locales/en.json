@@ -75,12 +75,10 @@
     },
     "welcome": {
       "title": "Write PHP and run it.",
-      "description": "The scratchpad you open shows here, with what its code returns. It runs as plain PHP until you choose a Project environment, a folder or a site in Runs in.",
-      "descriptionProject": "The scratchpad you open shows here, with what its code returns. It runs in the Project environment chosen in the sidebar, until you choose a folder or a site in Runs in.",
+      "description": "The scratchpad you open shows here, with what its code returns. It runs as plain PHP until you choose a Project environment or a folder in Runs in.",
+      "descriptionProject": "The scratchpad you open shows here, with what its code returns. It runs in the Project environment chosen in the sidebar, until you choose a folder in Runs in.",
       "recent": "Recent",
-      "none": "No scratchpads yet",
-      "noneHelp": "A scratchpad is PHP you write and run here. It runs as plain PHP until you choose a Project environment, a folder or a site in Runs in.",
-      "noneHelpProject": "A scratchpad is PHP you write and run here. It runs in the Project environment chosen in the sidebar, until you choose a folder or a site in Runs in."
+      "none": "No scratchpads yet"
     },
     "rename": {
       "title": "Rename scratchpad",
@@ -115,7 +113,8 @@
       "runAt": {
         "readOnly": "Run read-only",
         "dryRun": "Dry run",
-        "write": "Run and commit"
+        "write": "Run and commit",
+        "plain": "Run"
       },
       "cancel": "Cancel",
       "save": "Save shared file",
@@ -135,7 +134,7 @@
       "folderConfirm": "Choose",
       "noServer": "an unlinked Server",
       "sentence": {
-        "local": "Runs on this computer, in {environment} for {project}.",
+        "local": "Runs on this computer for {project}, in its {environment} environment.",
         "docker": "Runs in Docker ({service}), in {environment} for {project}.",
         "server": "Runs on {server} over SSH, in {environment} for {project}.",
         "sites": "Runs in the local site, in {environment} for {project}.",
@@ -235,6 +234,7 @@
         "cancelled": "Cancelled",
         "timeout": "Timed out"
       },
+      "exitCode": "exit status {code}",
       "unchanged": "Nothing changed",
       "kept": "Changes kept",
       "rolledBack": "Rolled back",
@@ -337,6 +337,7 @@
         "writes": "Writes"
       },
       "empty": "Nothing was echoed.",
+      "printed": "has text",
       "stderr": "Written to stderr"
     },
     "dumps": {
@@ -624,6 +625,7 @@
     },
     "runView": {
       "tabTitle": "Run {time}",
+      "tabTitleNamed": "{name} · {time}",
       "unknownTitle": "unknown",
       "banner": "A stored run from {time}, read-only.",
       "missing": "This run isn’t in the history any more: it was deleted, or its scratchpad’s history was cleared.",

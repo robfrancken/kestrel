@@ -10,10 +10,11 @@ import { childrenOf, summarize } from '../composables/values';
 import { valueTree } from '../markdown/build';
 import ValueTree from './ValueTree.vue';
 
-// The run's dump() calls (run-code design §3.2 "Captures"; UI design pass v2, board "ComResults"), side by side, each a
-// grey card with its number and Copy (the value as indented text, as the run's export writes it). A number or a
-// boolean shows big; an object, model, collection or array shows its class or kind in bold ink and its first
-// fields as chips, "+N more", and Show all for the whole tree; anything else is the tree.
+// The run's dump() calls (run-code design §3.2 "Captures"; UI design pass v2, board "ComResults"), one under another,
+// each a soft grey card (the inset surface, the board's #fafafa) with its number and
+// Copy (the value as indented text, as the run's export writes it). A number or a boolean shows big; an object,
+// model, collection or array shows its class or kind in bold ink and its first fields as chips, "+N more", and Show
+// all for the whole tree; anything else is the tree.
 const props = defineProps<{ dumps: readonly CodeValueNode[] }>();
 const { t } = useI18n();
 const shell = useShell();
@@ -39,7 +40,7 @@ function copy(index: number): void {
   <p v-if="dumps.length === 0" class="text-text-3 p-3 text-xs" data-testid="code.dumps.empty">
     {{ t('code.dumps.empty') }}
   </p>
-  <ol v-else class="grid gap-3 py-1 sm:grid-cols-2">
+  <ol v-else class="grid gap-3 py-1">
     <li
       v-for="(dump, index) in dumps"
       :key="index"

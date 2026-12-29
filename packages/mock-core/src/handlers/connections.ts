@@ -21,7 +21,8 @@ import {
   testConnection,
 } from '../runtime/connections';
 import { defineMockHandlers } from '../runtime/define';
-import { connectionFromEnv, envSecrets } from '../runtime/env-connection';
+import { connectionFromEnv, connectionFromProjectEnv, envSecrets } from '../runtime/env-connection';
+import { endProposal, listProposals } from '../runtime/proposals';
 import type { MockState } from '../runtime/state';
 import { omit } from '../runtime/omit';
 import { removeLinks } from '../runtime/projects';
@@ -93,8 +94,12 @@ export default defineMockHandlers({
     groups: [...mock.groups.values()].sort((a, b) => a.order - b.order).map((g) => structuredClone(g)),
   }),
   'connections.get': ({ id }, { mock }) => structuredClone(mock.connection(id)),
-  'connections.save': ({ draft, passwordFrom }, { mock }) =>
-    saveDraft(mock, { ...draft, secrets: envSecrets(draft, passwordFrom) }),
+  'connections.save': ({ draft, passwordFrom }, { mock }) => {
+    const saved = saveDraft(mock, { ...draft, secrets: envSecrets(mock, draft, passwordFrom) });
+    // 2.84.0: saved with an agent's proposed password, the proposal is done.
+    if (passwordFrom?.kind === 'proposal') endProposal(mock, passwordFrom.proposalId);
+    return saved;
+  },
   'connections.delete': ({ id }, { mock, origin }) => {
     mock.connection(id);
     closeConnection(mock, id, origin);
@@ -191,9 +196,16 @@ export default defineMockHandlers({
     return { imported, skipped };
   },
   'connections.test': ({ draft, passwordFrom }, { mock, origin, signal }) =>
-    testConnection(mock, { ...draft, secrets: envSecrets(draft, passwordFrom) }, origin, signal),
+    testConnection(mock, { ...draft, secrets: envSecrets(mock, draft, passwordFrom) }, origin, signal),
   // B7 (2.72.0): the connection form filled from a seeded site's `.env` fixture (runtime/env-connection.ts).
-  'connections.fromEnv': ({ siteId }, { mock }) => connectionFromEnv(mock, siteId),
+  // 2.84.0: or from a Project's root `.env`, its detected `.env` database.
+  'connections.fromEnv': (params, { mock }) =>
+    'siteId' in params
+      ? connectionFromEnv(mock, params.siteId)
+      : connectionFromProjectEnv(mock, params.projectId),
+  // 2.84.0: connections agents proposed; the `agent-proposal` scenario starts with one (runtime/proposals.ts).
+  'connections.proposals.list': (_params, { mock }) => listProposals(mock),
+  'connections.proposals.dismiss': ({ id }, { mock }) => endProposal(mock, id),
   'connections.open': ({ id }, { mock, origin, signal }) => openConnection(mock, id, origin, signal),
   'connections.close': ({ id }, { mock, origin }) => closeConnection(mock, id, origin),
   'connections.state': ({ id }, { mock }) => {

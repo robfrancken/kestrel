@@ -4,6 +4,7 @@ import { defineMockHandlers } from '#mock-core/runtime/define';
 import { existingFolder, projectRecord } from '#mock-core/runtime/projects';
 import type { MockState } from '#mock-core/runtime/state';
 import {
+  asPhpFile,
   CODE_SLICE,
   scratchpad,
   scratchpadEnvironment,
@@ -84,7 +85,7 @@ export default defineMockHandlers({
     const fileName = scratchpadFileName(pad.name);
     const path = sharedPath(record.rootPath, fileName);
     if (!overwrite && sharedFileExists(mock, record.rootPath, fileName)) return { status: 'exists', path };
-    writeSharedFile(mock, record, fileName, pad.code);
+    writeSharedFile(mock, record, fileName, asPhpFile(pad.code));
     return { status: 'written', path };
   },
   'code.scratchpads.writeShared': ({ projectId, fileName, code }, { mock }) => {

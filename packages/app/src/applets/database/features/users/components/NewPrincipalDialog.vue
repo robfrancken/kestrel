@@ -79,10 +79,14 @@ function create(): void {
           test-id-prefix="users.new"
         />
         <p class="text-text-2 text-xs" data-testid="users.new.staged">{{ t('users.staged') }}</p>
-        <p v-if="createBlocked" class="text-text-2 text-xs" data-testid="users.new.disabledReason">
-          {{ createBlocked }}
-        </p>
         <CommonDialogFooter>
+          <p
+            v-if="createBlocked"
+            class="text-muted-foreground self-center text-xs sm:mr-auto"
+            data-testid="users.new.disabledReason"
+          >
+            {{ createBlocked }}
+          </p>
           <CommonButton
             type="button"
             variant="secondary"

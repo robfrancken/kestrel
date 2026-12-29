@@ -7,13 +7,13 @@ import { useI18n } from 'vue-i18n';
 
 import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
 import { formatDuration } from '../composables/format';
-import { runLens, summaryText, useSlowMs } from '../composables/lens';
+import { countText, runLens, useSlowMs } from '../composables/lens';
 import type { RunRecord } from '../stores/runs';
 
 // How the run went (run-code design §6, query-lens design §8; UI design pass v2, board "ComRun"), at the head of the
 // result card: while it runs, a spinner and the time so far; then a tile in the outcome's tone and the outcome in one
-// word, then badges: how long it took, the lens summary when it queried, and what became of the data ("Finished ·
-// 301 ms · 3 queries · Nothing changed"). The PHP version the run used is the line's tooltip.
+// word, then badges: a non-zero exit status, how long it took, the query count when it queried, and what became of
+// the data ("Finished · 301 ms · 3 queries · Nothing changed"). The PHP version the run used is the line's tooltip.
 const props = defineProps<{ record: RunRecord | null; starting: boolean }>();
 const { t } = useI18n();
 
@@ -58,11 +58,13 @@ const slowMs = useSlowMs();
 const summary = computed(() => {
   const record = props.record;
   if (!record || record.output.queries.length === 0) return null;
-  return summaryText(runLens(record, slowMs.value), t);
+  return countText(runLens(record, slowMs.value), t);
 });
 /**
- * What became of the data, by the run's level: Read-only changed none, a Dry run's were rolled back, Write kept them,
- * and an Apply committed the dry run's (or didn't). A run that failed to start says nothing about data.
+ * What became of the data, by the run's level: Read-only changed none, a Dry run's were rolled back, Write kept the
+ * writes its summary lists, and an Apply committed the dry run's (or didn't). A Write that wrote nothing changed
+ * nothing, as Past runs says; one that threw before writing says nothing about data, nor does a run that failed to
+ * start. Plain PHP has no writes summary, so it counts as no writes, as in Past runs.
  */
 const ending = computed(() => {
   const record = props.record;
@@ -75,7 +77,8 @@ const ending = computed(() => {
     case 'readOnly':
       return 'unchanged';
     default:
-      return 'kept';
+      if ((record.output.writes?.length ?? 0) > 0) return 'kept';
+      return record.finished.outcome === 'exception' ? null : 'unchanged';
   }
 });
 </script>
@@ -116,6 +119,15 @@ const ending = computed(() => {
         :data-outcome="record.finished.outcome"
         data-testid="code.status.outcome"
         >{{ t(`code.status.outcome.${record.finished.outcome}`) }}</span
+      >
+      <!-- A non-zero exit status, such as 3 after exit(3); (spec 02 §5.ch): 0, or none at all, is a normal end. -->
+      <CommonBadge
+        v-if="record.finished.exitCode"
+        tone="warning"
+        :dot="false"
+        class="font-mono"
+        data-testid="code.status.exitCode"
+        >{{ t('code.status.exitCode', { code: record.finished.exitCode }) }}</CommonBadge
       >
       <CommonBadge
         :tone="record.finished.outcome === 'ok' ? 'success' : 'neutral'"

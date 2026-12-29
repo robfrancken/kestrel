@@ -138,8 +138,8 @@
       }
     },
     "empty": {
-      "signedOut": "Sign in to GitHub to see the pull requests you can test.",
-      "signedOutExpired": "Your GitHub sign-in has expired. Sign in again to see the pull requests you can test.",
+      "signedOut": "Sign in to GitHub to see the pull requests you can test",
+      "signedOutExpired": "Your GitHub sign-in has expired. Sign in again to see the pull requests you can test",
       "noRepository": "Choose a repository to see its open pull requests.",
       "notFound": {
         "app": "Couldn’t find {repository}: it isn’t on GitHub, or the GitHub App isn’t installed on it.",
@@ -634,11 +634,6 @@
       "qa": "QA",
       "design": "Design",
       "product": "Product",
-      "hint": {
-        "qa": "Every step, in testers’ words",
-        "design": "Design steps first, with the mock-up overlay",
-        "product": "Plain words, details open, no commits"
-      },
       "switchTitle": "Start over in {mode} mode?",
       "switchMessage": "A session keeps the steps for its mode, so another mode starts it over at the head. What you recorded stays with the old session.",
       "switchConfirm": "Start over"
@@ -750,8 +745,8 @@
         "openOnGitHub": "Open on GitLab"
       },
       "empty": {
-        "signedOut": "Sign in to GitLab to see the merge requests you can test.",
-        "signedOutExpired": "Your GitLab sign-in has expired. Sign in again to see the merge requests you can test.",
+        "signedOut": "Sign in to GitLab to see the merge requests you can test",
+        "signedOutExpired": "Your GitLab sign-in has expired. Sign in again to see the merge requests you can test",
         "rateLimited": "GitLab’s limit is used up until {time}. Lists refresh after that.",
         "notFound": {
           "app": "Couldn’t find {repository}: it isn’t on GitLab, or your account can’t see it.",

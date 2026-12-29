@@ -50,14 +50,15 @@ Scope keeps an honest agent working in one repository out of another repository'
 
 ### Connections
 
-| Tool               | What it does                                                                                                |
-| ------------------ | ----------------------------------------------------------------------------------------------------------- |
-| `list_connections` | The opted-in connections: name, engine, environment and Project. Never a host, user, port, file or password |
-| `list_schemas`     | Databases, schemas and tables                                                                               |
-| `describe_table`   | A table's columns, keys, indexes and comments                                                               |
-| `run_query`        | One read statement, with its rows                                                                           |
-| `explain_query`    | A query plan, never `EXPLAIN ANALYZE`                                                                       |
-| `run_write`        | One write statement, on connections where you allow writes (see [Writes](#writes))                          |
+| Tool                 | What it does                                                                                                                   |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `list_connections`   | The opted-in connections: name, engine, environment and Project. Never a host, user, port, file or password                    |
+| `list_schemas`       | Databases, schemas and tables                                                                                                  |
+| `describe_table`     | A table's columns, keys, indexes and comments                                                                                  |
+| `run_query`          | One read statement, with its rows                                                                                              |
+| `explain_query`      | A query plan, never `EXPLAIN ANALYZE`                                                                                          |
+| `run_write`          | One write statement, on connections where you allow writes (see [Writes](#writes))                                             |
+| `propose_connection` | Suggests a connection for you to add. Nothing is added until you save it (see [Suggested connections](#suggested-connections)) |
 
 There is also a schema summary for each connection, as an MCP resource.
 
@@ -89,13 +90,24 @@ Writes are off for every connection until you turn on **Let agents change data**
 With **Let agents change data** on, `run_write` runs one statement at a time:
 
 - Only `INSERT`, `UPDATE`, `DELETE`, `MERGE` or `REPLACE`, or a `WITH` around one. Never DDL (`CREATE`, `ALTER`, `DROP`), `COPY`, `LOAD`, `INTO OUTFILE`, a transaction statement or a grant.
-- Never a destructive one, such as `DELETE` or `UPDATE` without a `WHERE`, even when the connection's safe mode is off.
+- Never a destructive one, such as `DELETE` or `UPDATE` without a `WHERE`, or a `REPLACE` on SQLite, MySQL or MariaDB (it deletes the rows it conflicts with), even when the connection's safe mode is off.
 - Never one {brand} would ask you to confirm: an agent can't confirm, so such a statement is refused.
 - Turning **Let agents change data** off stops a write that's running.
 
 A write still runs whatever the database itself does with it: triggers, functions it calls, and foreign tables (postgres_fdw, FEDERATED).
 
 A write an agent tries on a protected connection is refused and shows on the Project's timeline, under the agent's name.
+
+### Suggested connections
+
+Instead of you typing a database's details, an agent can suggest them, for example from its project's `.env` or a local tool such as Lerd. `propose_connection` takes a URL, fields (engine, host, port, database, user, password and a name), or both; the fields win. It is there whenever **Let coding agents connect** is on.
+
+**Nothing is added until you save it.** The agent hears only that {brand} got the suggestion. {applet.database} shows a notice at the top of its list, with **Review** and **Dismiss**: **Review** opens the new-connection form filled in, and you save it or not. See [Suggested by a coding agent](../database/connections.md#suggested-by-a-coding-agent).
+
+- **The password stays in {brand}.** The form says **Password from** the agent in place of the password field, and the password never reaches a window, a log, the activity list or the agent again. It is kept in memory only, and saved only if you save the connection.
+- **It links to the agent's Project:** the connection you save joins the Project's Local environment (or its first development or testing one). An agent in no Project suggests a connection in no Project.
+- **Only what a connection needs:** the engine, host, port, database, user and password. From a URL, {brand} takes only those, never its options. A suggestion never carries a command to run before connecting, startup SQL or an SSH tunnel, and it can't be a database file.
+- **Limits:** each agent can have 5 suggestions waiting, and all agents together 20. A suggestion is gone after 30 minutes, when you dismiss it, or once you save it.
 
 ### Review findings, captured requests and deploy history
 

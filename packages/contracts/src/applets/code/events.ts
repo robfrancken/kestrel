@@ -166,6 +166,9 @@ export const CODE_EVENTS = {
       durationMs: z.number().nonnegative(),
       php: z.object({ version: z.string() }).nullable(),
       outcome: CodeRunOutcomeSchema,
+      // 2.83.0 (hunt 7, call 3): the PHP process's exit status when it ended on its own, such as 3 after `exit(3);`;
+      // null when it was stopped or the target can't tell. A core before 2.83.0 leaves it out.
+      exitCode: z.number().int().nullable().optional(),
     }),
     'origin',
   ),

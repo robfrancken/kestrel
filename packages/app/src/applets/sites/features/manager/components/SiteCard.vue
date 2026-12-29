@@ -16,7 +16,8 @@ import { useManagerUiStore } from '../stores/ui';
 
 // One site in the list of sites (board OutSites v2): its name and address, and its state as a badge,
 // which open the site; its runtime and kind as chips; its requests today with a trend; and one footer line: the crashed
-// process with See why (its log), or when it stopped with Start, or Open while it serves.
+// process with See why (its log), or when it last ran with Start, or Open while it serves. The state shows once, in
+// the badge (hunt 7).
 const props = defineProps<{ site: Site; requests: SiteToday | null }>();
 const { t } = useI18n();
 const store = useSitesStore();
@@ -53,6 +54,9 @@ const since = computed(() =>
     .filter((at): at is string => at !== null)
     .sort()
     .at(-1),
+);
+const canOpen = computed(
+  () => props.site.url !== null && (state.value === 'running' || state.value === 'partial'),
 );
 const stoppedAge = computed(() =>
   since.value
@@ -97,7 +101,12 @@ const stoppedAge = computed(() =>
         </span>
         <CommonSparkline :values="counted.trend" :width="96" :height="24" />
       </div>
-      <div class="border-line-faint flex min-h-8 items-center gap-2 border-t pt-3 text-xs">
+      <!-- A site that is starting or stopping has nothing for the footer: no empty, ruled line under it. -->
+      <div
+        v-if="crashed !== null || state === 'stopped' || canOpen"
+        class="border-line-faint flex min-h-8 items-center gap-2 border-t pt-3 text-xs"
+        :data-testid="`${id}.footer`"
+      >
         <template v-if="crashed !== null">
           <CircleAlert class="text-danger size-4 shrink-0" aria-hidden="true" />
           <span class="text-danger min-w-0 flex-1 truncate font-medium">{{
@@ -112,8 +121,8 @@ const stoppedAge = computed(() =>
           >
         </template>
         <template v-else-if="state === 'stopped'">
-          <span class="text-text-3 min-w-0 flex-1 truncate">{{
-            stoppedAge ? t('sites.list.stoppedAgo', { age: stoppedAge }) : t('sites.state.stopped')
+          <span class="text-text-3 min-w-0 flex-1 truncate" :data-testid="`${id}.lastRan`">{{
+            stoppedAge ? t('sites.list.lastRan', { age: stoppedAge }) : ''
           }}</span>
           <CommonButton
             variant="outline"
@@ -126,9 +135,8 @@ const stoppedAge = computed(() =>
           </CommonButton>
         </template>
         <template v-else>
-          <span class="text-text-3 min-w-0 flex-1 truncate">{{ t(`sites.state.${state}`) }}</span>
+          <span class="min-w-0 flex-1" />
           <CommonButton
-            v-if="site.url && (state === 'running' || state === 'partial')"
             variant="outline"
             size="sm"
             :data-testid="`${id}.action`"

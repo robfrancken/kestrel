@@ -49,6 +49,7 @@ onMounted(() => void cloud.needProfiles(ctx.core));
         <CommonLabel :for="id('profile')">{{ t('connections.cloud.aws.profile') }}</CommonLabel>
         <CommonInput
           :id="id('profile')"
+          size="form"
           :list="id('profiles')"
           :model-value="aws.profile ?? ''"
           :placeholder="t('connections.cloud.aws.profilePlaceholder')"
@@ -65,6 +66,7 @@ onMounted(() => void cloud.needProfiles(ctx.core));
         <CommonLabel :for="id('region')">{{ t('connections.cloud.aws.region') }}</CommonLabel>
         <CommonInput
           :id="id('region')"
+          size="form"
           :model-value="aws.region ?? ''"
           :placeholder="t('connections.cloud.aws.regionPlaceholder')"
           :aria-invalid="errors[`${owner}.region`] !== undefined || undefined"
@@ -88,6 +90,7 @@ onMounted(() => void cloud.needProfiles(ctx.core));
         <CommonLabel :for="id('accessKeyId')">{{ t('connections.cloud.aws.accessKeyId') }}</CommonLabel>
         <CommonInput
           :id="id('accessKeyId')"
+          size="form"
           :model-value="aws.accessKeyId ?? ''"
           autocomplete="off"
           :aria-invalid="errors[`${owner}.accessKeyId`] !== undefined || undefined"

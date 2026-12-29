@@ -90,7 +90,13 @@ export function appEnv(dataDir: string): Record<string, string> {
  * leave a core process behind.
  */
 export async function closeApp(app: ElectronApplication, graceMs = 20_000): Promise<void> {
-  const child = app.process();
+  let child: ReturnType<ElectronApplication['process']>;
+  try {
+    child = app.process();
+  } catch {
+    // Playwright drops an app soon after it exits (a test that quit it), and then process() throws: it's closed already.
+    return;
+  }
   let timer: NodeJS.Timeout | undefined;
   const timedOut = new Promise<'timeout'>((resolve) => {
     timer = setTimeout(() => resolve('timeout'), graceMs);

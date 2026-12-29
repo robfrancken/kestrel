@@ -12,6 +12,7 @@ import { X } from '@lucide/vue';
 import { computed, onMounted, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { useSettingsStore } from '#app/shell/stores/settings';
 import { useShell } from '#app/shell/use-shell';
 import { pickPhpBinary } from '../composables/pick';
 import { argvText, parseArgv, personalRun } from '../composables/recipe-form';
@@ -80,6 +81,12 @@ watch(
 );
 
 const environments = computed(() => props.project?.environments.filter((env) => hostsSites(env.tag)) ?? []);
+const settings = useSettingsStore();
+/** The `.localhost` address the name sets, with the router's port as every other place shows it (hunt 7); none on 80. */
+const address = computed(() => {
+  const port = settings.settings['sites.routerPort'];
+  return port === 80 ? `${props.site.slug}.localhost` : `${props.site.slug}.localhost:${port}`;
+});
 onMounted(() => {
   if (store.runtimes === null) void store.loadRuntimes();
 });
@@ -154,6 +161,7 @@ async function remove(): Promise<void> {
       <CommonInput
         id="sites-settings-name"
         v-model="name"
+        size="form"
         maxlength="200"
         :aria-invalid="!validName(name) || undefined"
         aria-describedby="sites-settings-name-hint"
@@ -162,13 +170,14 @@ async function remove(): Promise<void> {
         @keydown.enter.prevent="saveName"
       />
       <p id="sites-settings-name-hint" class="text-text-3 text-xs" data-testid="sites.settings.name.hint">
-        {{ t('sites.siteSettings.nameHint', { slug: site.slug }) }}
+        {{ t('sites.siteSettings.nameHint', { address }) }}
       </p>
     </div>
     <div v-if="site.projectId !== null && environments.length > 0" class="grid gap-1">
       <CommonLabel for="sites-settings-environment">{{ t('sites.siteSettings.environment') }}</CommonLabel>
       <CommonNativeSelect
         id="sites-settings-environment"
+        size="form"
         :model-value="site.environmentKey ?? ''"
         class="w-full"
         data-testid="sites.settings.environment"
@@ -194,7 +203,7 @@ async function remove(): Promise<void> {
           type="button"
           size="sm"
           variant="outline"
-          class="shrink-0"
+          class="h-auto shrink-0 self-stretch"
           data-testid="sites.settings.choosePhp"
           @click="choosePhp"
           >{{ t('sites.siteSettings.choosePhp') }}</CommonButton
@@ -211,11 +220,12 @@ async function remove(): Promise<void> {
       </div>
     </div>
     <fieldset class="grid gap-2">
-      <legend class="text-text-3 text-caption mb-1 font-medium tracking-wide uppercase">
+      <legend class="mb-1 text-sm font-medium">
         {{ t('sites.siteSettings.processes') }}
       </legend>
       <div v-for="process in site.processes" :key="process.key" class="grid gap-1">
-        <div class="flex items-center gap-3">
+        <!-- Every row as tall as one with a port field, so the rows keep one rhythm (UI polish 2026-12-24). -->
+        <div class="flex min-h-8 items-center gap-3">
           <CommonSwitch
             :id="`sites-settings-enabled-${process.key}`"
             :model-value="process.enabled"
@@ -224,7 +234,7 @@ async function remove(): Promise<void> {
               (enabled: boolean) => store.update(site.id, { processes: { [process.key]: { enabled } } })
             "
           />
-          <CommonLabel :for="`sites-settings-enabled-${process.key}`" class="w-48 font-normal">{{
+          <CommonLabel :for="`sites-settings-enabled-${process.key}`" class="w-56 font-normal">{{
             t('sites.siteSettings.enabled', { key: process.key })
           }}</CommonLabel>
           <template v-if="process.preferredPort !== null">
@@ -234,6 +244,7 @@ async function remove(): Promise<void> {
             <CommonInput
               :id="`sites-settings-port-${process.key}`"
               v-model="ports[process.key]"
+              size="form"
               inputmode="numeric"
               class="w-24 font-mono tabular-nums"
               :aria-invalid="validPort(ports[process.key] ?? '') === null || undefined"
@@ -251,9 +262,10 @@ async function remove(): Promise<void> {
             <CommonInput
               :id="`sites-settings-run-${process.key}`"
               v-model="runs[process.key]"
+              size="form"
               autocomplete="off"
               spellcheck="false"
-              class="font-mono text-xs"
+              class="font-mono"
               :aria-invalid="runErrors[process.key] ? true : undefined"
               :data-testid="`sites.settings.process.${process.key}.run`"
               @change="saveRun(process.key)"

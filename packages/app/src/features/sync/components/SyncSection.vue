@@ -235,16 +235,16 @@ const sentence = computed(() => {
           }}</CommonButton>
         </div>
       </template>
+      <!-- Off: where it could go, in the card, as Sync now and Turn off are once it's on (the polish pass). -->
+      <section v-else class="flex flex-wrap gap-2" data-testid="sync.choose">
+        <CommonButton variant="outline" data-testid="sync.chooseFolder" @click="choose('folder')">
+          <FolderOpen />{{ t('sync.choose.folder') }}
+        </CommonButton>
+        <CommonButton variant="outline" data-testid="sync.chooseRepo" @click="choose('git')">
+          <GitBranch />{{ t('sync.choose.repo') }}
+        </CommonButton>
+      </section>
     </CommonCard>
-
-    <section v-if="!on" class="flex flex-wrap gap-2" data-testid="sync.choose">
-      <CommonButton variant="outline" data-testid="sync.chooseFolder" @click="choose('folder')">
-        <FolderOpen />{{ t('sync.choose.folder') }}
-      </CommonButton>
-      <CommonButton variant="outline" data-testid="sync.chooseRepo" @click="choose('git')">
-        <GitBranch />{{ t('sync.choose.repo') }}
-      </CommonButton>
-    </section>
 
     <template v-if="on && status?.target">
       <CommonCard class="gap-1 p-4" data-testid="sync.target">

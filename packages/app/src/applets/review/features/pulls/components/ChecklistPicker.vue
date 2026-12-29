@@ -157,6 +157,7 @@ function useCustom(): void {
           <CommonTextarea
             id="review-explore-charter"
             v-model="charter"
+            size="form"
             rows="3"
             :maxlength="CHARTER_MAX"
             class="text-sm"
@@ -168,6 +169,8 @@ function useCustom(): void {
           <CommonLabel for="review-explore-minutes">{{ t('review.explore.minutesLabel') }}</CommonLabel>
           <CommonNativeSelect
             id="review-explore-minutes"
+            size="form"
+            class="w-full"
             :model-value="String(minutes)"
             data-testid="review.explore.minutes"
             @change="onMinutes"
@@ -200,6 +203,7 @@ function useCustom(): void {
           <CommonInput
             id="review-custom-name"
             v-model="name"
+            size="form"
             :maxlength="REVIEW_LIMITS.checklistName"
             data-testid="review.checklist.customName"
           />
@@ -209,6 +213,7 @@ function useCustom(): void {
           <CommonTextarea
             id="review-custom-steps"
             v-model="stepsText"
+            size="form"
             rows="6"
             class="text-sm"
             data-testid="review.checklist.customSteps"

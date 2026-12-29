@@ -34,6 +34,10 @@ const RENAMEABLE: ReadonlySet<ObjectKind> = new Set([
 ]);
 const TRUNCATABLE: ReadonlySet<ObjectKind> = new Set(['table', 'partition']);
 
+/** Rename, Truncate and Drop can't run on a read-only connection: the menu says so up front (hunt 8 D6). */
+const readOnlyReason = (ctx: MenuContext): string | null =>
+  ctx['safety.level'] === 'readOnly' ? 'structure.menu.readOnly' : null;
+
 /** Where a command without arguments acts: the active connection's current database and schema. */
 function activeLocation(): { connectionId: string; database: string | null; schema: string | null } | null {
   const info = useConnectionsStore().activeInfo;
@@ -388,6 +392,7 @@ export default defineFeature({
       command: 'structure.rename',
       title: 'structure.menu.rename',
       group: '7-change',
+      disabledReason: readOnlyReason,
       order: 1,
       args: refArgs,
       when: (ctx) => RENAMEABLE.has(targetKind(ctx) ?? 'database'),
@@ -397,6 +402,7 @@ export default defineFeature({
       command: 'structure.truncate',
       title: 'structure.menu.truncate',
       group: '7-change',
+      disabledReason: readOnlyReason,
       order: 2,
       args: refArgs,
       when: (ctx) => TRUNCATABLE.has(targetKind(ctx) ?? 'database'),
@@ -406,6 +412,7 @@ export default defineFeature({
       command: 'structure.drop',
       title: 'structure.menu.drop',
       group: '7-change',
+      disabledReason: readOnlyReason,
       order: 3,
       args: refArgs,
       when: (ctx) => targetRef(ctx) !== undefined,

@@ -3,7 +3,8 @@ import { CommonInput } from '@suite/ui-kit';
 import { shallowRef, watch } from 'vue';
 
 // number → number input with its range (WP 2.7 item 2), and its unit after it when it has one (Settings v2). Applies on change (Enter or leaving the field); a rejected
-// value stays in the field so it can be corrected.
+// value stays in the field so it can be corrected. Every number field is one width, with room for a unit after it
+// whether or not it has one, so the fields of a page end on one edge (the polish pass, 2026-12-24).
 const props = defineProps<{
   id: string;
   testid: string;
@@ -42,10 +43,15 @@ watch(
       :max="max ?? undefined"
       :aria-invalid="invalid ? 'true' : undefined"
       :data-testid="testid"
-      :class="unit ? 'w-24' : 'w-36'"
+      class="w-24"
       @update:model-value="onInput"
       @change="onChange"
     />
-    <span v-if="unit" class="text-text-3 text-xs" data-slot="number-unit">{{ unit }}</span>
+    <span
+      class="text-text-3 min-w-14 text-xs"
+      :aria-hidden="unit ? undefined : 'true'"
+      data-slot="number-unit"
+      >{{ unit }}</span
+    >
   </span>
 </template>

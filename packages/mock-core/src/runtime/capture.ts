@@ -1,4 +1,5 @@
 import {
+  CAPTURE_PATH_MAX,
   suiteError,
   type CaptureMode,
   type CaptureModeState,
@@ -117,12 +118,19 @@ export function setCaptureMode(mock: MockState, siteId: string, mode: CaptureMod
   mock.events.broadcast('capture.requests.added', { siteId, count: added.length, dropped: capture.dropped });
 }
 
+/** The list's path is the path as it was asked for, `/orders?page=2`, as the core lists it (hunt 7). */
+const askedPath = (path: string, query: CapturedRequest['query']): string => {
+  const search = query.map(({ key, value }) => `${key}=${value}`).join('&');
+  return search === '' ? path : `${path}?${search}`.slice(0, CAPTURE_PATH_MAX);
+};
+
 const summaryOf = ({
   requestId,
   siteId,
   via,
   method,
   path,
+  query,
   status,
   startedAt,
   ms,
@@ -134,7 +142,7 @@ const summaryOf = ({
   siteId,
   via,
   method,
-  path,
+  path: askedPath(path, query),
   status,
   startedAt,
   ms,

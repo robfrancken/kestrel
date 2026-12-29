@@ -79,7 +79,7 @@ function onTab(value: string | number): void {
   <SimpleSiteView v-if="simple" :site="site" @details="showAll = true" />
   <div
     v-else
-    class="bg-surface-1 dark:bg-surface-2 flex min-h-0 flex-1 flex-col"
+    class="bg-surface-1 dark:bg-background flex min-h-0 flex-1 flex-col"
     :data-testid="`sites.site.${site.id}`"
   >
     <BranchLine v-if="site.branch" :site="site" :branch="site.branch" />

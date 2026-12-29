@@ -125,6 +125,7 @@ async function file(): Promise<void> {
           <CommonInput
             id="review-finding-title"
             v-model="title"
+            size="form"
             autocomplete="off"
             :maxlength="FINDING_TITLE_MAX"
             data-testid="review.finding.file.titleInput"
@@ -137,6 +138,7 @@ async function file(): Promise<void> {
           <CommonTextarea
             id="review-finding-description"
             v-model="description"
+            size="form"
             rows="4"
             :maxlength="FINDING_DESCRIPTION_MAX"
             data-testid="review.finding.file.description"

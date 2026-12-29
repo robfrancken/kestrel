@@ -56,7 +56,8 @@ describe('the query lens', () => {
     expect(byTestId('code.queries.summary')?.textContent).toBe(
       '4 queries · 2 duplicates (N+1 on posts) · 2 ms',
     );
-    expect(byTestId('code.status.lens')?.textContent).toBe('4 queries · 2 duplicates (N+1 on posts) · 2 ms');
+    // The status line's badge is the count alone; the duplicates and the time are the Queries tab's (board ComRun).
+    expect(byTestId('code.status.lens')?.textContent).toBe('4 queries');
     expect(byTestId('code.queries.0.sql')).not.toBeNull();
     expect(byTestId('code.queries.1')).toBeNull();
     expect(byTestId('code.queries.group.0.label')?.textContent).toBe('posts · ×3 · 1.5 ms');

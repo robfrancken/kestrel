@@ -62,7 +62,7 @@ describe('the health ladder', () => {
     await until(() => fixes.length === 1);
     expect(fixes[0]).toEqual({ siteId: SITE_IDS.api, action: 'composerInstall' });
     await waitFor('sites.logs.view');
-    await until(() => byTestId('sites.logs.process.task-vendor')?.getAttribute('data-state') === 'on');
+    await until(() => byTestId('sites.logs.process.task-vendor')?.getAttribute('data-state') === 'checked');
     expect(useSiteLogsStore().target).toEqual({ siteId: SITE_IDS.api, process: 'task-vendor' });
     await until(() => logText().includes('Installing dependencies from lock file'));
   });
@@ -111,6 +111,29 @@ describe('the Services tab', () => {
     expect(byTestId('sites.services.startAll')).toBeNull();
     expect(byTestId('sites.services.add')).toBeNull();
     expect(toast).not.toHaveBeenCalled();
+  });
+
+  // Hunt 7 S1: a site without a compose file never asks Docker or Podman; Add services asks when the user adds.
+  it('offers Add services without Docker, and says plainly when adding finds none', async () => {
+    app = await mountSites({ scenario: 'sites-nodocker', project: null });
+    const toast = vi.spyOn(app.shell.toasts, 'show');
+    await showSites(app);
+    await showSite(SITE_IDS.blog, 'blog');
+    await showTab('services');
+    await until(() => textOf('sites.services.source').includes('No compose file'));
+    expect(byTestId('sites.services.runtime')).toBeNull();
+    await click('sites.services.add');
+    await click('sites.services.add.kind.mysql');
+    await click('sites.services.add.submit');
+    await until(() => toast.mock.calls.length > 0);
+    expect(toast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'error',
+        title: 'The services couldn’t be added',
+        reason: expect.stringContaining('No Docker or Podman with Compose was found') as string,
+      }),
+    );
+    expect(byTestId('sites.services.add.submit')).not.toBeNull();
   });
 
   it('adds generated services to a site without a compose file and shows the .env lines with Copy', async () => {

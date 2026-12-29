@@ -32,6 +32,11 @@ export interface ProjectFacts {
     database: string | null;
     username: string | null;
   } | null;
+  /**
+   * The folder holds a PHP app as {applet.sites} detects one: a Laravel app, or plain PHP (PHP files at its root, a
+   * composer.json, or an index.php in public/ or web/). 2.83.0 (hunt 7, call 9); a core before it leaves it out.
+   */
+  php?: boolean;
 }
 
 export type ProjectFileState = 'absent' | 'ok' | 'invalid';
@@ -196,6 +201,7 @@ export const ProjectFactsSchema = z.object({
       username: z.string().nullable(),
     })
     .nullable(),
+  php: z.boolean().optional(),
 });
 
 export const ProjectFileStateSchema = z.enum(['absent', 'ok', 'invalid']);

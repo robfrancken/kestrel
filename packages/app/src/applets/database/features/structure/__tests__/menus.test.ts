@@ -108,6 +108,34 @@ describe('menus', () => {
     expect(inMenu).toEqual(expect.arrayContaining(['structure.createDatabase', 'structure.createSchema']));
   });
 
+  // Hunt 8 D6: on a read-only connection Rename…, Truncate… and Drop… show disabled up front, saying why, instead of
+  // opening a dialog that only then says the connection is read-only.
+  it('disables Rename, Truncate and Drop on a read-only connection, saying why', async () => {
+    app = await mountStructure(CONNECTION_IDS.prodEu, [queryFeature]);
+    const opened = app;
+    const reasons = (level: 'readOnly' | 'confirmWrites') => {
+      opened.shell.context.set('safety.level', level);
+      const context: MenuContext = {
+        ...opened.shell.context.view,
+        target: { ref: target('table'), connectionId: CONNECTION_IDS.prodEu },
+      };
+      return Object.fromEntries(
+        opened.shell.registry.menus
+          .filter((m) => m.menu === 'objectContext' && m.command.startsWith('structure.'))
+          .filter((m) => m.when?.(context) ?? true)
+          .map((m) => [m.command, m.disabledReason?.(context) ?? null]),
+      );
+    };
+    expect(reasons('readOnly')).toEqual({
+      'structure.open': null,
+      'structure.rename': 'structure.menu.readOnly',
+      'structure.truncate': 'structure.menu.readOnly',
+      'structure.drop': 'structure.menu.readOnly',
+    });
+    expect(opened.shell.featureContext.i18n.t('structure.menu.readOnly')).toContain('read-only');
+    expect(Object.values(reasons('confirmWrites'))).toEqual([null, null, null, null]);
+  });
+
   it('adds "Structure" to the table toolbar', async () => {
     app = await mountStructure(CONNECTION_IDS.prodEu);
     const toolbar = items(app, 'tableToolbar', target('table'));

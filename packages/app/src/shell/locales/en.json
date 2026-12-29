@@ -240,6 +240,10 @@
       "clearFilters": "Clear filters",
       "retry": "Retry"
     },
+    "loading": {
+      "label": "Loading",
+      "waiting": "Still opening this view…"
+    },
     "errorNotice": {
       "details": "Show the details"
     },
@@ -271,8 +275,8 @@
       "production": "Production"
     },
     "projectSwitch": {
-      "to": "Switched to {project} to show {what}.",
-      "none": "Switched to No Project to show {what}."
+      "to": "Switched to {project}: {what}",
+      "none": "Switched to No Project: {what}"
     },
     "envCue": {
       "tooltip": "{label}: this window has a connection open in that environment."

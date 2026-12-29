@@ -201,9 +201,8 @@ const gutterWidth = computed(() =>
 );
 
 const viewport = ref<HTMLElement | null>(null);
-// Columns narrower than the viewport stretch to its edge (columns.ts), so the layout follows the viewport's
-// inner width: read on mount, then on every resize (window, panels, a scrollbar coming or going). The columns
-// never grow past it, so filling never brings in a scrollbar that would resize it again.
+// The viewport's inner width, for which columns the window renders: read on mount, then on every resize (window,
+// panels, a scrollbar coming or going).
 const viewportWidth = ref(0);
 let viewportObserver: ResizeObserver | null = null;
 onMounted(() => {
@@ -213,10 +212,69 @@ onMounted(() => {
   viewportObserver.observe(viewport.value);
 });
 
+/**
+ * The width a column with no width of its own takes (UI consistency, 2026-12-27): its content's, the header and the
+ * first rows, measured as double-clicking its edge measures and within the same bounds; the spare width stays empty
+ * after the last column (columns.ts). A column is measured again until its first rows are in, then keeps that width
+ * while the grid scrolls and loads; new columns (a new result) or a new font are measured afresh. Layout only: never
+ * emitted, so the owner saves only the widths the user chose.
+ */
+const contentWidths = shallowRef<ReadonlyMap<string, number>>(new Map());
+let measuredFor: { columns: readonly GridColumn[]; font: string } | null = null;
+const measuredWithRows = new Set<string>();
+/** The first rows read for a column's width; a wide result reads fewer, so sizing stays within its budget. */
+const SIZE_SAMPLE_ROWS = 50;
+const SIZE_SAMPLE_CELLS = 5_000;
+
+function sizeColumnsToContent(): void {
+  const columns = props.source.columns.value;
+  const font = cellFont();
+  const next = new Map(contentWidths.value);
+  if (measuredFor?.columns !== columns || measuredFor.font !== font) {
+    measuredFor = { columns, font };
+    measuredWithRows.clear();
+    next.clear();
+  }
+  const pending = columns.flatMap((column, index) =>
+    column.width === undefined && !measuredWithRows.has(column.key) ? [{ column, index }] : [],
+  );
+  if (pending.length === 0) return;
+  const count = Math.min(
+    props.source.rowCount.value,
+    SIZE_SAMPLE_ROWS,
+    Math.max(1, Math.floor(SIZE_SAMPLE_CELLS / pending.length)),
+  );
+  const rows: (readonly CellValue[])[] = [];
+  for (let index = 0; index < count; index++) {
+    const row = props.source.getRow(index);
+    if (row) rows.push(row);
+  }
+  // Measured for good once rows are in, or once the source is known to have none.
+  const settled = rows.length > 0 || (props.source.complete.value && props.source.rowCount.value === 0);
+  for (const { column, index } of pending) {
+    const samples = rows.map((row) => formatCell(row[index], column, { nullText: props.nullText }).text);
+    next.set(column.key, fitWidth(column, samples));
+    if (settled) measuredWithRows.add(column.key);
+  }
+  contentWidths.value = next;
+}
+onMounted(() => {
+  sizeColumnsToContent();
+  watch(
+    () => [
+      props.source.columns.value,
+      props.source.version.value,
+      props.source.rowCount.value,
+      documentFontSize.value,
+    ],
+    sizeColumnsToContent,
+  );
+});
+
 const layout = computed(() =>
   layoutColumns(props.source.columns.value, {
     state: { ...columnState.value, hidden: hiddenKeys.value, pinned: pinnedKeys.value },
-    fillWidth: viewportWidth.value - gutterWidth.value,
+    contentWidths: contentWidths.value,
   }),
 );
 const frozenWidth = computed(() => gutterWidth.value + layout.value.pinnedWidth);
@@ -383,22 +441,33 @@ let measure: { font: string; width: (text: string) => number } | null = null;
 const HEADER_CHROME = 56;
 /** The type name's line is set at 10/12 of the font size (WP 1.9 §3). */
 const TYPE_SCALE = 10 / 12;
-function onAutosize(laid: LaidColumn): void {
-  const family = getComputedStyle(viewport.value ?? document.body).fontFamily || 'monospace';
-  const font = `${documentFontSize.value}px ${family}`;
+/** Past this many characters a value is wider than any column may be: the rest isn't measured. */
+const MEASURED_CHARS = 200;
+function cellFont(): string {
+  const family =
+    (typeof document !== 'undefined' && getComputedStyle(viewport.value ?? document.body).fontFamily) ||
+    'monospace';
+  return `${documentFontSize.value}px ${family}`;
+}
+/** The width that fits a column's header and `samples` (its cells' text), within the autosize bounds. */
+function fitWidth(column: GridColumn, samples: readonly string[]): number {
+  const font = cellFont();
   if (measure?.font !== font) measure = { font, width: canvasMeasure(font) };
   const width = measure.width;
+  // The header has two lines: the name with its actions, and the smaller type name below; the wider one counts.
+  const header = column.name;
+  const headerWidth = Math.max(width(header) + HEADER_CHROME, width(column.typeName) * TYPE_SCALE);
+  return autosizeWidth(
+    header,
+    samples.map((text) => (text.length > MEASURED_CHARS ? text.slice(0, MEASURED_CHARS) : text)),
+    (text) => (text === header ? headerWidth : width(text)),
+  );
+}
+function onAutosize(laid: LaidColumn): void {
   const samples = rows.value.flatMap((row) =>
     row.cells ? [formatCell(shown(row, laid), laid.column, { nullText: props.nullText }).text] : [],
   );
-  // The header has two lines: the name with its actions, and the smaller type name below; the wider one counts.
-  const header = laid.column.name;
-  const headerWidth = Math.max(width(header) + HEADER_CHROME, width(laid.column.typeName) * TYPE_SCALE);
-  onResize(
-    laid.key,
-    autosizeWidth(header, samples, (text) => (text === header ? headerWidth : width(text))),
-    true,
-  );
+  onResize(laid.key, fitWidth(laid.column, samples), true);
 }
 
 let dragging: string | null = null;

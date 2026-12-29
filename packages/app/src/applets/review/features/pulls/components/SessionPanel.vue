@@ -490,7 +490,7 @@ const finish = (): void => store.runCommand('review.finish');
             @update:model-value="(value: boolean) => (sessions.pullSteps = value)"
           />
         </CommonCard>
-        <CommonCard class="justify-items-start gap-4 px-4 py-4" data-testid="review.session.startCard">
+        <CommonCard class="items-start gap-4 px-4 py-4" data-testid="review.session.startCard">
           <p class="text-text text-sm">
             {{ t('review.session.startIntro', { sha: sha7(sessions.detail.headSha) }) }}
           </p>

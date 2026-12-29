@@ -1,14 +1,7 @@
 <script setup lang="ts">
 import { DEPLOY_LOG_FOLLOWS_MAX, type DeployLogSource, type DeployTarget } from '@suite/contracts';
 import { ArrowDownToLine, ChevronsUp, Lock, RefreshCw } from '@lucide/vue';
-import {
-  CommonButton,
-  CommonCheckbox,
-  CommonLabel,
-  CommonSpinner,
-  CommonToggleGroup,
-  CommonToggleGroupItem,
-} from '@suite/ui-kit';
+import { CommonButton, CommonCheckbox, CommonLabel, CommonSegmented, CommonSpinner } from '@suite/ui-kit';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -154,26 +147,15 @@ function onScroll(): void {
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col gap-3" data-testid="deploy.logs">
-    <CommonToggleGroup
-      type="single"
-      variant="outline"
-      size="sm"
-      :spacing="0"
+    <!-- The environment tabs' segmented look (board OrbLogs). -->
+    <CommonSegmented
       :model-value="segment"
+      :options="SEGMENTS.map((each) => ({ value: each, label: t(`deploy.logs.segments.${each}`) }))"
+      class="max-w-full shrink-0 self-start overflow-x-auto"
       :aria-label="t('deploy.logs.views')"
-      class="shrink-0 self-start"
       data-testid="deploy.logs.segment"
       @update:model-value="onSegment"
-    >
-      <CommonToggleGroupItem
-        v-for="each in SEGMENTS"
-        :key="each"
-        :value="each"
-        class="px-3 text-xs"
-        :data-testid="`deploy.logs.segment.${each}`"
-        >{{ t(`deploy.logs.segments.${each}`) }}</CommonToggleGroupItem
-      >
-    </CommonToggleGroup>
+    />
     <LogsDeploys v-if="segment === 'deploys'" :target="target" />
     <div v-show="segment !== 'deploys'" class="flex min-h-0 flex-1 flex-col gap-2">
       <div class="flex shrink-0 flex-wrap items-center gap-2">

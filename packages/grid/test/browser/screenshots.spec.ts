@@ -99,16 +99,22 @@ test('header: click sorts, the handle resizes, a drag reorders, the menu hides (
   expect(await lastEvent(page)).toBe('sort-change {"sort":[{"column":"name","direction":"asc"}]}');
   await expect(headerCell(page, 'name').locator('[data-sort="asc"]')).toBeVisible();
 
+  // The column starts at its content's width; the drag adds 60 px to it.
+  const start = Math.round((await headerCell(page, 'name').boundingBox())!.width);
   const handle = headerCell(page, 'name').getByTestId('grid.header.resize');
   const box = (await handle.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2, { steps: 5 });
   await page.mouse.up();
-  expect(await lastEvent(page)).toBe('column-resize {"column":"name","width":220}');
-  expect((await headerCell(page, 'name').boundingBox())!.width).toBe(220);
+  expect(await lastEvent(page)).toBe(`column-resize {"column":"name","width":${start + 60}}`);
+  expect((await headerCell(page, 'name').boundingBox())!.width).toBe(start + 60);
 
-  await headerCell(page, 'name').dragTo(headerCell(page, 'active'), { targetPosition: { x: 150, y: 10 } });
+  // Dropped on the right half of `active`, which is as wide as its content.
+  const active = (await headerCell(page, 'active').boundingBox())!;
+  await headerCell(page, 'name').dragTo(headerCell(page, 'active'), {
+    targetPosition: { x: active.width - 4, y: 10 },
+  });
   expect(await lastEvent(page)).toMatch(/^column-reorder \{"order":\["id","email","active","name",/);
 
   await headerCell(page, 'email').hover();
@@ -126,7 +132,9 @@ test('header: click sorts, the handle resizes, a drag reorders, the menu hides (
   expect(errors).toEqual([]);
 });
 
-test('columns narrower than the grid fill its width and keep filling it as it resizes', async ({ page }) => {
+test('columns narrower than the grid keep their widths, and the spare width stays empty as it resizes', async ({
+  page,
+}) => {
   const errors = await open(page, '?latency=0&rows=1000&columns=4&rowNumbers=1');
   const viewport = page.getByTestId('grid.viewport');
   // The space between the last column's right edge and the viewport's inner right edge, and any sideways scroll.
@@ -137,17 +145,33 @@ test('columns narrower than the grid fill its width and keep filling it as it re
       const edge = el.getBoundingClientRect().left + el.clientLeft + el.clientWidth;
       return { gap: Math.round(edge - right), overflow: el.scrollWidth - el.clientWidth };
     });
-  const filled = { gap: 0, overflow: 0 };
+  const widths = () =>
+    viewport.evaluate((el): Record<string, number> =>
+      Object.fromEntries(
+        [...el.querySelectorAll<HTMLElement>('[data-testid="grid.header.cell"]')].map(
+          (cell): [string, number] => [
+            cell.dataset['column'] ?? '',
+            Math.round(cell.getBoundingClientRect().width),
+          ],
+        ),
+      ),
+    );
+  const spare = async () => {
+    const { gap, overflow } = await fit();
+    return gap > 0 && overflow === 0;
+  };
 
-  await expect.poll(fit).toEqual(filled);
+  await expect.poll(spare).toBe(true);
+  const sized = await widths();
   for (const width of [900, 1600, 1280]) {
     await page.setViewportSize({ width, height: 720 });
-    await expect.poll(fit).toEqual(filled);
+    await expect.poll(spare).toBe(true);
+    expect(await widths()).toEqual(sized);
   }
-  // Fill widths are never emitted as widths the owner would save.
+  // Content widths are never emitted as widths the owner would save.
   expect(await lastEvent(page)).toBe('');
 
-  // A user resize sets that column's width; the other columns give up or take the difference.
+  // A user resize sets that column's width; the other columns keep theirs.
   const before = Math.round((await headerCell(page, 'name').boundingBox())!.width);
   const handle = headerCell(page, 'name').getByTestId('grid.header.resize');
   const box = (await handle.boundingBox())!;
@@ -156,15 +180,16 @@ test('columns narrower than the grid fill its width and keep filling it as it re
   await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2, { steps: 5 });
   await page.mouse.up();
   expect(await lastEvent(page)).toBe(`column-resize {"column":"name","width":${before + 60}}`);
-  expect((await headerCell(page, 'name').boundingBox())!.width).toBe(before + 60);
-  await expect.poll(fit).toEqual(filled);
+  expect(await widths()).toEqual({ ...sized, name: before + 60 });
+  await expect.poll(spare).toBe(true);
 
-  // Hiding a column hands its width to the others.
+  // Hiding a column leaves the others as they are.
   await headerCell(page, 'email').hover();
   await headerCell(page, 'email').getByTestId('grid.header.menu').click();
   await page.getByTestId('grid.columnMenu.hide').click();
   await expect(headerCell(page, 'email')).toHaveCount(0);
-  await expect.poll(fit).toEqual(filled);
-  expect((await headerCell(page, 'name').boundingBox())!.width).toBe(before + 60);
+  const shown: Record<string, number> = { ...sized, name: before + 60 };
+  delete shown['email'];
+  expect(await widths()).toEqual(shown);
   expect(errors).toEqual([]);
 });

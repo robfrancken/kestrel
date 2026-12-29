@@ -21,7 +21,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="bg-surface-1 dark:bg-surface-2 absolute inset-0 flex min-h-0 flex-col">
+  <div class="bg-surface-1 dark:bg-background absolute inset-0 flex min-h-0 flex-col">
     <div class="flex min-h-0 flex-1 overflow-auto" data-testid="shell.home">
       <HomeProject
         v-if="project && shell.home.projectDefinition"

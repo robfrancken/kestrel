@@ -76,6 +76,7 @@
       "none": "Nothing detected in this folder.",
       "framework": "Framework",
       "laravel": "Laravel",
+      "plainPhp": "Plain PHP",
       "php": "PHP",
       "node": "Node.js",
       "gitRemote": "Git remote",
@@ -98,6 +99,7 @@
       "missingBody": "The Project's folder was moved or deleted.",
       "locate": "Locate…",
       "locateTitle": "Locate the Project's folder",
+      "addConnection": "Add as a connection",
       "copySuggestion": "Copy the database details",
       "noLinks": "Nothing is linked to this environment yet.",
       "open": "Open",
@@ -133,6 +135,7 @@
         "gate": "A required release gate isn’t met, so this asks for more"
       },
       "preview": "Previewed {age}: {summary}",
+      "previewSame": "Previewed {age}.",
       "previewAge": "just now | {count} minute ago | {count} minutes ago",
       "typedExplanation": "Type {expected} to confirm.",
       "typedLabel": "Name to type"
@@ -174,7 +177,7 @@
         "keyboardInteractive": "Keyboard-interactive"
       },
       "policy": {
-        "store": "Store secrets in your system's secret storage",
+        "store": "Save them",
         "ask": "Ask every time"
       },
       "form": {

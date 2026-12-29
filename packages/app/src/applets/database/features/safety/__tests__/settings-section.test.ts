@@ -1,3 +1,4 @@
+import { CommonCard } from '@suite/ui-kit';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Component } from 'vue';
@@ -71,6 +72,13 @@ describe('Safety settings section', () => {
         env === 'staging' || env === 'production' ? 'confirmWrites' : 'confirmDestructive',
       );
     }
+  });
+
+  it('holds its rows in a card, as every other group of settings is (board SetNebula)', async () => {
+    const { section } = await mountSection();
+    const card = section.findComponent(CommonCard);
+    expect(card.find('[data-testid="safety.settings.level.local"]').exists()).toBe(true);
+    expect(card.find('[data-testid="safety.settings.typedConfirmation"]').exists()).toBe(true);
   });
 
   it('saves a changed default and connections on "default" pick it up', async () => {

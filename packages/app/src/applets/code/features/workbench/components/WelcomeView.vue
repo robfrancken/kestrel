@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { appletName } from '@suite/brand';
 import type { CodeScratchpadRef } from '@suite/contracts';
+import { SquareTerminal } from '@lucide/vue';
 import { CommonButton } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -10,7 +12,7 @@ import { personalRef, useScratchpadsStore } from '../stores/scratchpads';
 
 // What the workbench shows with nothing open (run-code design §6): one sentence, New scratchpad, and the scratchpads
 // changed last. With none of your own, the Project's shared ones are offered in their place; with none at all, it is
-// the board's empty state (UI-14, "Empty states": No scratchpads yet).
+// the applet's first screen as board PatEmpty draws every applet's: its tile and name, the heading, New scratchpad.
 const RECENT = 5;
 const { t } = useI18n();
 const shell = useShell();
@@ -31,11 +33,9 @@ const offered = computed((): { ref: CodeScratchpadRef; name: string; testId: str
       })),
 );
 // With a Project chosen, a scratchpad runs in its environment rather than as plain PHP.
-const description = computed(() => {
-  const inProject = scratchpads.projectId !== null;
-  if (offered.value.length === 0) return inProject ? 'code.welcome.noneHelpProject' : 'code.welcome.noneHelp';
-  return inProject ? 'code.welcome.descriptionProject' : 'code.welcome.description';
-});
+const description = computed(() =>
+  scratchpads.projectId !== null ? 'code.welcome.descriptionProject' : 'code.welcome.description',
+);
 
 function open(ref: CodeScratchpadRef): void {
   void shell.commands.execute('code.openScratchpad', { ref }).catch(() => undefined);
@@ -44,14 +44,19 @@ function open(ref: CodeScratchpadRef): void {
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col overflow-y-auto" data-testid="code.welcome">
-    <!-- One block, centred while it fits, so Recent stays under the empty state rather than at the pane's foot. -->
+    <!-- One block, centred while it fits, so Recent stays under the empty state rather than at the pane's foot; with
+         Recent under it, the empty state keeps to the list's left edge. -->
     <div class="my-auto">
       <EmptyState
         size="page"
+        :align="offered.length > 0 ? 'start' : 'center'"
         :title="t(offered.length > 0 ? 'code.welcome.title' : 'code.welcome.none')"
-        :description="t(description)"
+        :description="offered.length > 0 ? t(description) : undefined"
+        :eyebrow="offered.length > 0 ? undefined : appletName('code')"
         :action="{ label: t('code.command.newScratchpad'), commandId: 'code.newScratchpad' }"
-      />
+      >
+        <template v-if="offered.length === 0" #icon><SquareTerminal aria-hidden="true" /></template>
+      </EmptyState>
       <section
         v-if="offered.length > 0"
         class="grid w-full max-w-xs gap-1 px-5"

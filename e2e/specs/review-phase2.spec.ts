@@ -425,7 +425,8 @@ test(
     const projectId = await seedProject(core, pick);
     await home.show();
     await home.useProject(projectId);
-    await expect(home.toolState('review')).toHaveText(/\d+ pull requests? (is|are) waiting for you to test/);
+    // The row's chip is short since the shell polish pass (#1004): "1 waiting for you", "3 waiting for you".
+    await expect(home.toolState('review')).toHaveText(/^\d+ waiting for you$/);
     await home.tool('review').click();
     await expect(home.root).toHaveCount(0);
     await expect(review.view).toBeVisible();

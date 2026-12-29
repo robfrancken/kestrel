@@ -2,8 +2,9 @@ import type { MenuContext, MenuContribution } from '#app/shell/types';
 
 // The object context menu (WP 2.1 item 5, spec NAV-3): every feature's `objectContext` contributions, the
 // explorer's own among them. Entries whose command isn't registered (its feature isn't built yet), isn't active in
-// this applet, or whose `when` says no are left out. Sorted by group, then order; groups are separated. While several
-// objects are selected (`target.refs`), only the entries marked `multiple` show, and only then.
+// this applet, or whose `when` says no are left out; one whose `disabledReason` gives a reason shows disabled (hunt 8
+// D6). Sorted by group, then order; groups are separated. While several objects are selected (`target.refs`), only the
+// entries marked `multiple` show, and only then.
 
 export interface MenuEntry {
   command: string;
@@ -11,6 +12,8 @@ export interface MenuEntry {
   label: string;
   args: unknown;
   group: string;
+  /** The i18n key of why the entry can't be chosen now, or null when it can. */
+  disabledReason: string | null;
 }
 
 export function objectMenu(
@@ -44,6 +47,7 @@ export function objectMenu(
       label: deps.title(m.command, m.title),
       args: m.args?.(deps.context),
       group,
+      disabledReason: m.disabledReason?.(deps.context) ?? null,
     });
   }
   return result;

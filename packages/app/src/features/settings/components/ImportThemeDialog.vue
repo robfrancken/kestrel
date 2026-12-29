@@ -108,6 +108,7 @@ async function save(overwrite: boolean): Promise<void> {
             }}</CommonLabel>
             <CommonNativeSelect
               id="settings-theme-import-pick"
+              size="form"
               :model-value="String(result.picked)"
               :disabled="busy !== null"
               data-testid="settings.themes.importDialog.pick"
@@ -128,6 +129,7 @@ async function save(overwrite: boolean): Promise<void> {
             <CommonInput
               id="settings-theme-import-name"
               v-model="name"
+              size="form"
               maxlength="64"
               data-testid="settings.themes.importDialog.name"
             />
@@ -139,6 +141,7 @@ async function save(overwrite: boolean): Promise<void> {
             <CommonInput
               id="settings-theme-import-file"
               v-model="fileName"
+              size="form"
               maxlength="64"
               data-testid="settings.themes.importDialog.fileName"
             />

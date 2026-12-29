@@ -26,6 +26,7 @@ import {
   STRUCTURE_CHANGE_KINDS,
   STRUCTURE_OPERATION_KINDS,
   StructureOperationSchema,
+  ProjectDetectionSchema,
   ProjectSchema,
   PromptResponseSchema,
   RESERVED_ENGINE_IDS,
@@ -159,8 +160,8 @@ describe('schemas parse what the spec allows and reject the rest', () => {
     );
   });
 
-  it('the contract version is 2.82.0', () => {
-    expect(CONTRACT_VERSION).toBe('2.82.0');
+  it('the contract version is 2.84.0', () => {
+    expect(CONTRACT_VERSION).toBe('2.84.0');
     expect(contractMajor('2.3.4')).toBe(2);
     expect(contractMajor('banana')).toBeNull();
   });
@@ -348,6 +349,22 @@ describe('team floors on confirmations and Project.fileName (suite principles §
     expect(ProjectSchema.parse(project)).toEqual(project);
     expect(ProjectSchema.parse({ ...project, fileName: null })).toEqual({ ...project, fileName: null });
     expect(ProjectSchema.parse({ ...project, fileName: 'shop' })).toEqual({ ...project, fileName: 'shop' });
+  });
+
+  // 2.83.0 (hunt 7, call 9): whether the folder holds a PHP app as {applet.sites} detects one; optional, as a core
+  // before 2.83.0 leaves it out.
+  it('parses the PHP fact of a Project folder, and a core that leaves it out', () => {
+    const facts = {
+      laravel: false,
+      phpConstraint: null,
+      nodeEngines: null,
+      gitRemote: null,
+      defaultBranch: null,
+      envDatabase: null,
+    };
+    expect(ProjectDetectionSchema.parse({ ...facts, php: true })).toEqual({ ...facts, php: true });
+    expect(ProjectDetectionSchema.parse(facts)).toEqual(facts);
+    expect(ProjectDetectionSchema.safeParse({ ...facts, php: 'yes' }).success).toBe(false);
   });
 });
 

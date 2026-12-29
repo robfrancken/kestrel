@@ -52,7 +52,7 @@ describe('Search’s scratchpads', () => {
     other.click();
     await until(() => useWorkbenchTabsStore().active?.title === 'scratch');
     expect(app.shell.workspace.activeProject).toBeNull();
-    expect(toasts.some((toast) => toast.title === 'Switched to No Project to show scratch.')).toBe(true);
+    expect(toasts.some((toast) => toast.title === 'Switched to No Project: scratch')).toBe(true);
   });
 
   it('keeps everything under Go to with the Projects lab off', async () => {

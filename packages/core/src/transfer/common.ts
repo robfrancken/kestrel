@@ -78,5 +78,12 @@ export function classifyFor(services: CoreServices, connectionId: string, sql: s
   return summarize(sql, services.connections.dialect(connectionId).sqlToolsDialect);
 }
 
+/** How many line feeds `text` holds. */
+export const newlines = (text: string): number => {
+  let n = 0;
+  for (let i = text.indexOf('\n'); i !== -1; i = text.indexOf('\n', i + 1)) n++;
+  return n;
+};
+
 export const plural = (n: number, one: string, many = `${one}s`): string =>
   `${n.toLocaleString('en')} ${n === 1 ? one : many}`;

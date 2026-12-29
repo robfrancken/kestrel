@@ -1475,5 +1475,27 @@
         "returnsRows": true
       }
     ]
+  },
+  "a trigger that runs a function": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "a trigger with WHEN that runs a function": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "a WHERE of 2 > 1 OR a column": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere"]
+      }
+    ]
   }
 }

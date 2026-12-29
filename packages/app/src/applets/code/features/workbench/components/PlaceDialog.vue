@@ -9,8 +9,8 @@ import {
   CommonDialogFooter,
   CommonDialogHeader,
   CommonDialogTitle,
+  CommonRadioCard,
   CommonRadioCardGroup,
-  CommonRadioGroupItem,
 } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -24,7 +24,8 @@ import type { TargetChoice } from '../stores/targets';
 // Where a scratchpad runs (UI design pass v2, board "ComTarget"; run-code design §6 "Toolbar"): pick cards, two by two,
 // each in words (no tile: the icon rule), for plain PHP, each environment of the Project (how it runs there, an "Asks before
 // changes" badge where changes to data ask first, and what keeps it from running), a folder on this computer, and the
-// local site a tinker hand-off chose; the chosen card is tinted in the theme's accent. Nothing changes until Choose; the
+// local site a tinker hand-off chose. They are the kit's outline cards (the UI polish pass): white, the radio on the left,
+// the chosen one ringed in the theme's accent. Nothing changes until Choose; the
 // folder card then asks for the folder. "Set up where … runs" opens Configure target… for the current environment.
 const open = defineModel<boolean>('open', { required: true });
 const props = defineProps<{
@@ -77,10 +78,6 @@ function environmentHelp(key: string): string {
     .filter((sentence) => sentence !== null)
     .join(' ');
 }
-// A pick card: the words, the radio on the right; the chosen one tinted and ringed in the theme's accent.
-const PICK =
-  'bg-background flex cursor-pointer items-start gap-3 rounded-[12px] p-3.5 shadow-[0_0_0_1px_var(--border)] has-disabled:cursor-default has-disabled:opacity-60 has-[[role=radio][aria-checked=true]]:bg-accent-soft has-[[role=radio][aria-checked=true]]:shadow-[0_0_0_1.5px_var(--accent-ring)] dark:bg-card';
-
 const folder = computed(() => (props.target.kind === 'folder' ? props.target.path : null));
 const current = computed(() => (props.target.kind === 'environment' ? props.target.environmentKey : null));
 const currentName = computed(
@@ -129,60 +126,37 @@ function configure(): void {
         data-testid="code.target.choices"
         @update:model-value="(value) => (selected = String(value))"
       >
-        <label for="code-target-none" :class="PICK">
-          <span class="grid min-w-0 flex-1 gap-0.5">
-            <span class="text-text text-sm font-medium">{{ t('code.target.dialog.none.title') }}</span>
-            <span
-              id="code-target-none-help"
-              data-testid="code.target.none.help"
-              class="text-text-3 text-xs"
-              >{{ t('code.target.dialog.none.help') }}</span
-            >
-          </span>
-          <CommonRadioGroupItem
-            id="code-target-none"
-            value="none"
-            aria-describedby="code-target-none-help"
-            data-testid="code.target.none"
-          />
-        </label>
-        <label v-if="target.kind === 'site'" for="code-target-site" :class="PICK">
-          <span class="grid min-w-0 flex-1 gap-0.5">
-            <span class="text-text truncate text-sm font-medium">{{
+        <CommonRadioCard value="none" variant="outline" data-testid="code.target.none">
+          <template #title>{{ t('code.target.dialog.none.title') }}</template>
+          {{ t('code.target.dialog.none.help') }}
+        </CommonRadioCard>
+        <CommonRadioCard
+          v-if="target.kind === 'site'"
+          value="site"
+          variant="outline"
+          data-testid="code.target.siteCard"
+        >
+          <template #title
+            ><span class="truncate">{{
               t('code.target.dialog.site.title', { name: tab.title })
-            }}</span>
-            <span
-              id="code-target-site-help"
-              data-testid="code.target.siteCard.help"
-              class="text-text-3 text-xs"
-              >{{ t('code.target.dialog.site.help') }}</span
-            >
-          </span>
-          <CommonRadioGroupItem
-            id="code-target-site"
-            value="site"
-            aria-describedby="code-target-site-help"
-            data-testid="code.target.siteCard"
-          />
-        </label>
+            }}</span></template
+          >
+          {{ t('code.target.dialog.site.help') }}
+        </CommonRadioCard>
         <template v-if="project">
-          <label
+          <CommonRadioCard
             v-for="env in project.environments"
             :key="env.key"
-            :for="`code-target-env-${env.key}`"
-            :class="PICK"
+            :value="`${ENVIRONMENT}${env.key}`"
+            variant="outline"
+            :data-testid="`code.target.environment.${env.key}`"
           >
-            <span class="grid min-w-0 flex-1 justify-items-start gap-1">
-              <span class="text-text flex min-w-0 items-center gap-1.5 text-sm font-medium">
-                <span class="truncate">{{ project.name }}</span>
-                <EnvironmentBadge :environment="env.tag" :label="env.name" />
-              </span>
-              <span
-                :id="`code-target-env-${env.key}-help`"
-                :data-testid="`code.target.environment.${env.key}.help`"
-                class="text-text-3 text-xs"
-                >{{ environmentHelp(env.key) }}</span
-              >
+            <template #title>
+              <span class="truncate">{{ project.name }}</span>
+              <EnvironmentBadge :environment="env.tag" :label="env.name" />
+            </template>
+            <span class="grid justify-items-start gap-1">
+              <span>{{ environmentHelp(env.key) }}</span>
               <CommonBadge
                 v-if="asksFirst.has(env.key)"
                 tone="warning"
@@ -190,34 +164,16 @@ function configure(): void {
                 >{{ t('code.target.dialog.asksFirstBadge') }}</CommonBadge
               >
             </span>
-            <CommonRadioGroupItem
-              :id="`code-target-env-${env.key}`"
-              :value="`${ENVIRONMENT}${env.key}`"
-              :aria-describedby="`code-target-env-${env.key}-help`"
-              :data-testid="`code.target.environment.${env.key}`"
-            />
-          </label>
+          </CommonRadioCard>
         </template>
-        <label for="code-target-folder" :class="PICK">
-          <span class="grid min-w-0 flex-1 gap-0.5">
-            <span class="text-text truncate text-sm font-medium">{{
+        <CommonRadioCard value="folder" variant="outline" data-testid="code.target.folder">
+          <template #title
+            ><span class="truncate">{{
               folder ? folderName(folder) : t('code.target.dialog.folder.title')
-            }}</span>
-            <span
-              id="code-target-folder-help"
-              data-testid="code.target.folder.help"
-              class="text-text-3 text-xs"
-              :class="folder && 'break-all'"
-              >{{ folder ?? t('code.target.dialog.folder.help') }}</span
-            >
-          </span>
-          <CommonRadioGroupItem
-            id="code-target-folder"
-            value="folder"
-            aria-describedby="code-target-folder-help"
-            data-testid="code.target.folder"
-          />
-        </label>
+            }}</span></template
+          >
+          <span :class="folder && 'break-all'">{{ folder ?? t('code.target.dialog.folder.help') }}</span>
+        </CommonRadioCard>
       </CommonRadioCardGroup>
       <CommonDialogFooter class="items-center">
         <CommonButton

@@ -380,3 +380,9 @@ sp_helpındex 't'
 SELECT [a]]'] FROM t; DROP TABLE t; SELECT 'x'
 -- @case: a doubled ] inside a bracket name hides no comment
 SELECT [a]]--] FROM t; DROP TABLE t
+-- @case: a trigger that runs as its owner
+CREATE TRIGGER tr ON t WITH EXECUTE AS OWNER AFTER DELETE AS UPDATE u SET a = 1
+-- @case: a trigger body that selects
+CREATE OR ALTER TRIGGER tr ON t AFTER INSERT AS SELECT 1
+-- @case: altering a trigger body
+ALTER TRIGGER tr ON t AFTER INSERT AS SET NOCOUNT ON; DELETE FROM u WHERE id = 1

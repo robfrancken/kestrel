@@ -25,14 +25,14 @@ The tab says why the app side isn't offered for a site that isn't Laravel, an ol
 
 ## Reading a request
 
-The list filters by path or route, by status (**OK** or **Errors (400+)**), and to requests **With errors**. Assets (scripts, styles, images) are hidden until you tick **Show assets**. **Load more** shows older requests.
+Each row shows the method, the path as it was asked for, with its query (`/search?q=shoes`), the status, how long it took and when it started. The list filters by path or route, by status (**OK** or **Errors (400+)**), and to requests **With errors**. **Errors today (status 400 and up)**, above the list and on the site's Overview, counts the same requests as **Errors (400+)**. Assets (scripts, styles, images) are hidden until you tick **Show assets**. **Load more** shows older requests.
 
 A request opens on its **Request** tab. **Response**, **Queries**, **Logs**, **Exceptions**, **Mail** and **Jobs** each show their count:
 
 - **Bodies** show as text only, the start of each up to 64 KiB. HTML shows as its source, never rendered. A binary or compressed body is named with its type and size.
 - **Queries** show through the same query lens as {applet.code}'s runs: the summary line, then each query with its badges (**Duplicate**, **N+1**, **Slow**), its time, its values, and its origin. Click the origin to open the file at that line in [your editor](../guide/settings.md#opening-files-in-your-editor).
 - **Copy SQL** copies a query. When a value was cut or redacted, the query says so, as it won't run as recorded.
-- **Copy as cURL** copies the request as a `curl` command, without its redacted headers.
+- **Copy as cURL** copies the request as a `curl` command, without its redacted headers, and without the headers {brand}'s router added (`X-Forwarded-*`, `X-Request-Id`), so running it makes a fresh request.
 
 ## Explain a captured query {#explain}
 

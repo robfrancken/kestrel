@@ -49,9 +49,9 @@ When no PHP or Node.js on your computer suits a project, {brand} can download on
 - It then tries the program once, as it does a PHP it finds. One that doesn't run on this computer is removed again, and the row says why, such as **It needs a library this computer doesn't have**.
 - A runtime goes in {brand}'s own data folder, never in a system folder, and changes nothing else on your computer.
 - **Update to** _version_ appears when a newer {brand} brings a newer build of the same line, such as 8.4.23 to 8.4.24. Sites on **Automatic** take it at their next start.
-- **Delete download…** deletes it from this computer, after asking: sites set to that build can't start until you install it again. It's refused while a running site, service or code run uses it (**In use**).
+- **Delete download…** deletes it from this computer, after asking: sites set to that build can't start until you install it again. It's refused while a running site, service or code run uses it: the runtime says **In use**, and by what, such as **Used by shop**.
 
-A downloaded PHP or Node.js is listed after the ones you installed, as from **{brand}**, such as **PHP 8.4.23 ({brand})**. A site on **Automatic** picks it the same way: when one you installed has the same version, yours wins. {applet.code} can run scratchpads with a downloaded PHP too.
+A downloaded PHP is listed first, as from **{brand}**, such as **PHP 8.4.23 ({brand})**, and a site on **Automatic** picks it the same way: when one you installed has the same version, the downloaded one wins, as {brand} checked it. A downloaded Node.js is listed after the ones you installed, and when one of yours has the same version, yours wins. {applet.code} can run scratchpads with a downloaded PHP too.
 
 **From a site's checks.** When the site's PHP is **Automatic** and nothing on the computer suits `composer.json`, the PHP check offers **Get PHP** with the version it would install, such as **Get PHP 8.4.23**. The Node.js check does the same, **Get Node**. Each opens the same confirmation, for exactly that build.
 

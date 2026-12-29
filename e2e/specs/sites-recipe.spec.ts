@@ -83,7 +83,8 @@ test(
       await page.getByTestId('sites.recipe.save').click();
       // The Project has no project file yet: the renderer asks before writing one.
       await page.getByTestId('shell.dialog.confirm').click();
-      await expect(page.getByTestId('sites.recipe.state')).toContainText(PROJECT_FILE.replaceAll('\\', '/'));
+      // Saved: the recipe reads from the file, which the blue strip says; the "No recipe yet" line goes.
+      await expect(page.getByTestId('sites.recipe.state')).toHaveCount(0);
       expect(sitesSection(root).processes?.['worker']?.run[0]).toBe('{php}');
       await expect(page.getByTestId('sites.recipe.approval')).toContainText('worker: ');
 
