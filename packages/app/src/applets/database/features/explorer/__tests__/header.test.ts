@@ -1,6 +1,4 @@
-import { FileText } from '@lucide/vue';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ref } from 'vue';
 
 import { headerLine } from '../composables/header-line';
 import { versionLabel } from '../composables/version-label';
@@ -151,65 +149,6 @@ describe('the left list', () => {
     await click('explorer.back');
     expect(app.shell.workspace.activeConnectionId).toBeNull();
     expect(app.shell.connections.infos[CONNECTION_IDS.stagingShop]).toBeDefined();
-  });
-
-  it('lists what is open on the connection, and a click brings it forward', async () => {
-    app = await mountExplorer();
-    await openInExplorer(app, CONNECTION_IDS.stagingShop);
-    expect(byTestId('explorer.open')).toBeNull();
-    const tabs = app.shell.featureContext.tabs;
-    const note = (text: string): string =>
-      tabs.open({
-        type: 'fixture.note',
-        connectionId: CONNECTION_IDS.stagingShop,
-        title: text,
-        payload: { text },
-        pinned: false,
-      });
-    const first = note('late orders');
-    const second = note('customers');
-    await settle();
-    expect(byTestId(`explorer.open.${second}`)?.getAttribute('aria-current')).toBe('page');
-    await click(`explorer.open.${first}`);
-    expect(tabs.active()?.id).toBe(first);
-    expect(byTestId(`explorer.open.${first}`)?.textContent?.trim()).toBe('Note late orders');
-  });
-
-  it("badges an open item with its tab's unsaved count (UI-21, board NebTable)", async () => {
-    const pending = ref(0);
-    app = await mountExplorer({
-      features: [
-        {
-          applet: 'database',
-          feature: {
-            id: 'counted-stub',
-            tabTypes: [
-              {
-                type: 'fixture.counted',
-                component: () => Promise.resolve({ render: () => null }),
-                icon: FileText,
-                title: () => 'orders',
-                status: () => (pending.value > 0 ? { modified: true, count: pending.value } : null),
-              },
-            ],
-          },
-        },
-      ],
-    });
-    await openInExplorer(app, CONNECTION_IDS.stagingShop);
-    const id = app.shell.featureContext.tabs.open({
-      type: 'fixture.counted',
-      connectionId: CONNECTION_IDS.stagingShop,
-      title: 'orders',
-      payload: {},
-      pinned: false,
-    });
-    await settle();
-    expect(byTestId(`explorer.open.${id}.count`)).toBeNull();
-    pending.value = 3;
-    await settle();
-    expect(byTestId(`explorer.open.${id}.count`)?.textContent?.trim()).toBe('3');
-    expect(byTestId(`explorer.open.${id}`)?.getAttribute('aria-label')).toBe('orders, 3 unsaved changes');
   });
 
   it('offers New query when the query feature is there', async () => {

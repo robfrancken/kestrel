@@ -72,9 +72,11 @@ describe('theme (acceptance criterion 6)', () => {
     });
     // Line backgrounds and the selection sit under or over the text: an opaque token (an imported theme's, or the
     // high-contrast themes' line-faint) is capped so the glyphs always show through.
-    expect(spec['.cm-activeLine']).toEqual({ backgroundColor: capped('line-faint') });
-    expect(spec['.cm-activeLineGutter']).toMatchObject({
-      backgroundColor: 'transparent',
+    // The current line shows only while the editor has the focus, and its number shares the band (calm-UI pass).
+    expect(spec['.cm-activeLine']).toEqual({ backgroundColor: 'transparent' });
+    expect(spec['&.cm-focused .cm-activeLine']).toEqual({ backgroundColor: capped('line-faint') });
+    expect(spec['&.cm-focused .cm-activeLineGutter']).toEqual({
+      backgroundColor: capped('line-faint'),
       color: 'var(--foreground)',
     });
     const selection =

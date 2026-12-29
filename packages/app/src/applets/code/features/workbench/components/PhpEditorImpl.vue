@@ -107,8 +107,9 @@ onMounted(() => {
       doc: props.modelValue,
       extensions: [
         baseExtensions(),
-        lensGutter(),
         settingsCompartment.of(settingsExtensions(props.settings, classes)),
+        // After the line numbers, beside the code: the count is the line's, not part of its number.
+        lensGutter(),
         readOnlyCompartment.of(readOnlyExtensions(props.readOnly)),
         labelCompartment.of(ariaLabel(props.label)),
         EditorView.updateListener.of((update) => {
