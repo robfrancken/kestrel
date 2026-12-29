@@ -188,7 +188,7 @@ test('columns narrower than the grid keep their widths, and the spare width stay
   await headerCell(page, 'email').getByTestId('grid.header.menu').click();
   await page.getByTestId('grid.columnMenu.hide').click();
   await expect(headerCell(page, 'email')).toHaveCount(0);
-  const shown = { ...sized, name: before + 60 };
+  const shown: Record<string, number> = { ...sized, name: before + 60 };
   delete shown['email'];
   expect(await widths()).toEqual(shown);
   expect(errors).toEqual([]);
