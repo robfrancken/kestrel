@@ -58,13 +58,18 @@ describe('CommonMoreFold', () => {
   });
 
   // The UI polish pass (2026-12-24; board NebAdd): "More  TLS  Port  SQL on connect", the button naming what's inside
-  // as chips after the word.
-  it('names what is inside as chips on its button, when given', () => {
+  // as quiet words after it (calm-UI pass: no chips).
+  it('names what is inside in words on its button, when given', () => {
     const wrapper = fold({ label: 'More', chips: ['TLS', 'Port'] });
     const button = wrapper.get('button');
-    expect(button.findAll('[data-slot="chip"]').map((chip) => chip.text())).toEqual(['TLS', 'Port']);
-    expect(button.text()).toBe('MoreTLSPort');
-    expect(fold().get('button').find('[data-slot="chip"]').exists()).toBe(false);
+    expect(button.findAll('[data-slot="more-fold-name"]').map((name) => name.text())).toEqual([
+      'TLS',
+      'Port',
+    ]);
+    expect(button.get('[data-slot="more-fold-names"]').text()).toBe('TLS, Port');
+    expect(button.find('[data-slot="chip"]').exists()).toBe(false);
+    expect(button.text()).toBe('MoreTLS, Port');
+    expect(fold().get('button').find('[data-slot="more-fold-names"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });

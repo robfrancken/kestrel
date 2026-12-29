@@ -387,10 +387,10 @@ describe('the page', () => {
     await openNew();
     const expanded = (): string | null | undefined =>
       byTestId('connections.form.more.toggle')?.getAttribute('aria-expanded');
-    // Board NebAdd: "More", then a chip for each thing in it.
+    // Board NebAdd: "More", then the name of each thing in it, in words (calm-UI pass).
     const chips = [
-      ...(byTestId('connections.form.more.toggle')?.querySelectorAll('[data-slot="chip"]') ?? []),
-    ].map((chip) => chip.textContent?.trim());
+      ...(byTestId('connections.form.more.toggle')?.querySelectorAll('[data-slot="more-fold-name"]') ?? []),
+    ].map((name) => name.textContent?.trim());
     expect(chips).toEqual([
       'TLS',
       'Options',

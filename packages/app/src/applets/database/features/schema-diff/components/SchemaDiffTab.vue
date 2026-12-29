@@ -10,7 +10,7 @@ import {
   CommonSpinner,
   CommonStatTile,
   CommonBadge,
-  CommonChip,
+  CommonMetaLine,
   CommonListCard,
   CommonListRow,
   CommonTabs,
@@ -275,10 +275,10 @@ async function openDefinitions(): Promise<void> {
                     ><span class="font-mono" translate="no">{{ qualified(item) }}</span></template
                   >
                   <template #meta>
-                    <span class="flex flex-wrap gap-1">
-                      <CommonChip>{{ t(`schemaDiff.kindWord.${item.kind}`) }}</CommonChip>
-                      <CommonChip>{{ t(`schemaDiff.changes.${item.change}`) }}</CommonChip>
-                    </span>
+                    <CommonMetaLine>
+                      <span>{{ t(`schemaDiff.kindWord.${item.kind}`) }}</span>
+                      <span>{{ t(`schemaDiff.changes.${item.change}`) }}</span>
+                    </CommonMetaLine>
                   </template>
                   <template #trailing>
                     <CommonBadge v-if="item.destructive" tone="danger">{{

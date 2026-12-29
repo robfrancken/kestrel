@@ -2,11 +2,11 @@
 // Written by hand (UI design pass, UI-1b): the quiet disclosure rarely used settings fold under. Its button names
 // what's inside ("More: SSH keep-alive, sessions per connection"); it is a real button, so Enter and Space work, and
 // reka-ui's collapsible gives it aria-expanded and aria-controls. `open` is a v-model, closed by default. `chips` (the
-// UI polish pass, 2026-12-24; board NebAdd) name what's inside as chips after the label ("More  TLS  Port").
+// UI polish pass, 2026-12-24; board NebAdd) name what's inside after the label, as quiet words ("More  TLS, Port"): the
+// calm-UI pass (2026-12-30) took them out of chips, as Settings names its folds in words.
 import { ChevronRight } from '@lucide/vue';
 import { useAttrs } from 'vue';
 
-import { CommonChip } from '../chip';
 import { childTestId } from '../child-test-id';
 import { CommonCollapsible, CommonCollapsibleContent, CommonCollapsibleTrigger } from '../collapsible';
 
@@ -29,8 +29,12 @@ const attrs = useAttrs();
           class="size-3.5 shrink-0 transition-transform motion-reduce:transition-none"
           :class="{ 'rotate-90': open }"
         />
-        <span :class="chips?.length ? 'me-1' : undefined">{{ label }}</span>
-        <CommonChip v-for="chip in chips" :key="chip">{{ chip }}</CommonChip>
+        <span>{{ label }}</span>
+        <span v-if="chips?.length" data-slot="more-fold-names" class="text-text-3"
+          ><template v-for="(name, index) in chips" :key="name"
+            >{{ index > 0 ? ', ' : '' }}<span data-slot="more-fold-name">{{ name }}</span></template
+          ></span
+        >
       </button>
     </CommonCollapsibleTrigger>
     <CommonCollapsibleContent data-slot="more-fold-content" class="pt-2">

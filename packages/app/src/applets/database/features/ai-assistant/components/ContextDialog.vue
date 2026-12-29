@@ -8,7 +8,7 @@ import {
   CommonDialogFooter,
   CommonDialogHeader,
   CommonDialogTitle,
-  CommonChip,
+  CommonMetaLine,
   CommonMoreFold,
 } from '@suite/ui-kit';
 import { ExternalLink, ShieldCheck } from '@lucide/vue';
@@ -83,11 +83,12 @@ function openPolicy(): void {
           <CommonDialogDescription class="sr-only" data-testid="aiAssistant.context.where">{{
             where
           }}</CommonDialogDescription>
-          <div v-if="preview.provider" class="flex flex-wrap gap-1.5" aria-hidden="true">
-            <CommonChip translate="no">{{ visibleControls(preview.provider.name) }}</CommonChip>
-            <CommonChip mono translate="no">{{ visibleControls(preview.provider.host) }}</CommonChip>
-            <CommonChip v-if="preview.model" translate="no">{{ visibleControls(preview.model) }}</CommonChip>
-          </div>
+          <!-- Who it goes to, in words (calm-UI pass: no chips in a header). -->
+          <CommonMetaLine v-if="preview.provider" class="text-sm" aria-hidden="true">
+            <span translate="no">{{ visibleControls(preview.provider.name) }}</span>
+            <span translate="no">{{ visibleControls(preview.provider.host) }}</span>
+            <span v-if="preview.model" translate="no">{{ visibleControls(preview.model) }}</span>
+          </CommonMetaLine>
         </div>
       </CommonDialogHeader>
       <div class="grid min-h-0 gap-3 overflow-auto text-sm">
