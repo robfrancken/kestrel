@@ -151,8 +151,11 @@ function editorTheme(settings: PhpEditorSettings): Extension {
       { backgroundColor: 'var(--accent-soft)' },
     '.cm-selectionLayer': { zIndex: '1 !important', pointerEvents: 'none' },
     '.cm-gutters': { backgroundColor: 'var(--background)', color: 'var(--text-3)', border: 'none' },
-    '.cm-activeLineGutter': { backgroundColor: 'transparent', color: 'var(--foreground)' },
-    '.cm-activeLine': { backgroundColor: 'var(--line-faint)' },
+    // The current line shows only while the editor has the focus, and the band takes its number too (calm-UI pass).
+    '.cm-activeLineGutter': { backgroundColor: 'transparent' },
+    '.cm-activeLine': { backgroundColor: 'transparent' },
+    '&.cm-focused .cm-activeLineGutter': { backgroundColor: 'var(--line-faint)', color: 'var(--foreground)' },
+    '&.cm-focused .cm-activeLine': { backgroundColor: 'var(--line-faint)' },
     '.cm-matchingBracket, &.cm-focused .cm-matchingBracket': {
       backgroundColor: 'transparent',
       outline: '1px solid var(--accent-ring)',

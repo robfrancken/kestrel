@@ -10,7 +10,6 @@ import { useShell } from '#app/shell/use-shell';
 import { useExplorerStore } from '../stores/explorer';
 import ConnectionHeader from './ConnectionHeader.vue';
 import ObjectTree from './ObjectTree.vue';
-import OpenItems from './OpenItems.vue';
 
 // The explorer's sidebar panel (WP 2.1 item 1), the connected database's narrow left list (UI-4a, board NebTable):
 // the connection header, "Find a table", what is open, the objects (tables, then the other kinds in one line), and New
@@ -41,7 +40,6 @@ const newQuery = (): void => void shell.commands.execute('query.newTab').catch((
             @update:model-value="(value) => store.setFilter(String(value))"
           />
         </div>
-        <OpenItems />
         <ObjectTree />
         <div v-if="shell.commands.exists('query.newTab')" class="p-3">
           <CommonButton variant="outline" class="w-full" data-testid="explorer.newQuery" @click="newQuery">
