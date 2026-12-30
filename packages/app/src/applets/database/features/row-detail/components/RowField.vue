@@ -274,17 +274,23 @@ async function save(): Promise<void> {
     @focusin="onFocusIn"
     @focusout="onFocusOut"
   >
+    <!-- The name comes first and keeps its width (a label is a flex box, so it cut "full_name" to "full_nai" with no
+         ellipsis); the type takes what is left and gives way first. -->
     <div class="flex items-center gap-2">
       <CommonLabel
-        class="text-text-3 min-w-0 flex-1 truncate text-xs font-normal"
+        class="text-text-3 block max-w-[65%] shrink-0 truncate text-xs font-normal"
         :for="`${testId}-value`"
         translate="no"
         :title="column.name"
         >{{ column.name }}</CommonLabel
       >
-      <span class="text-text-3 font-mono text-xs" translate="no" :data-testid="`${testId}.type`">{{
-        column.typeName
-      }}</span>
+      <span
+        class="text-text-3 min-w-0 flex-1 truncate font-mono text-xs"
+        translate="no"
+        :title="column.typeName"
+        :data-testid="`${testId}.type`"
+        >{{ column.typeName }}</span
+      >
       <FkPickButton
         v-if="lookup"
         :row="row"
