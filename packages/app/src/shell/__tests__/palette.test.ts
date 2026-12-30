@@ -66,11 +66,12 @@ describe('command palette', () => {
     expect(rest).toEqual([...rest].sort((a, b) => a.localeCompare(b)));
     for (const group of groups) expect(group.textContent).toContain(group.getAttribute('aria-label'));
     const actions = groups[at]?.querySelectorAll('[role="option"]') ?? [];
-    // One accent for the whole app (principle 8): every tile is grey, its icon in the text colour.
+    // One accent for the whole app (principle 8): every icon is grey, bare, with no tile (calm-UI pass 20).
     for (const option of actions) {
-      const tile = option.querySelector<HTMLElement>('[data-testid="shared.palette.icon"]');
-      expect(tile?.classList.contains('text-text')).toBe(true);
-      expect(tile?.style.color).toBe('');
+      const icon = option.querySelector<HTMLElement>('[data-testid="shared.palette.icon"]');
+      expect(icon?.classList.contains('text-text-2')).toBe(true);
+      expect(icon?.className).not.toContain('bg-');
+      expect(icon?.style.color).toBe('');
     }
   });
 
@@ -89,7 +90,7 @@ describe('command palette', () => {
     expect(byTestId('shell.palette.empty')).toBeNull();
   });
 
-  it('draws an icon in every tile, a generic one for a command without its own', async () => {
+  it('draws an icon on every row, a generic one for a command without its own', async () => {
     app = await mountTestApp();
     await open(app);
     const tiles = options().map((option) => option.querySelector('[data-testid="shared.palette.icon"]'));
