@@ -35,6 +35,9 @@ const panels = computed(() =>
 const card = computed(() => props.location === 'right');
 // The segmented look of the v2 parts (ui-kit's, which CommonTabsList variant="segmented" draws too); the ghost
 // button's hover fill is turned off, so only the chosen tab is raised.
+// The card's tabs fit its width (a track that scrolled cut "Saved queries" at the card's edge and hid Snippets past
+// it): the chosen tab shows its icon and name, the others their icon alone, with the name in the tooltip and for
+// screen readers.
 const SEGMENT = [
   'h-8 shrink-0 text-[calc(var(--suite-ui-font-size)*13/14)] font-medium shadow-none hover:bg-transparent dark:hover:bg-transparent',
   COMMON_SEGMENTED_ITEM,
@@ -65,7 +68,7 @@ const active = computed(
         <!-- Only tabs in the tab list; Close sits beside it (WP 3.6, A11Y-2). -->
         <div
           class="flex min-w-0 items-stretch"
-          :class="card ? ['max-w-full overflow-x-auto', COMMON_SEGMENTED_TRACK] : 'h-full flex-1 gap-1'"
+          :class="card ? ['min-w-0', COMMON_SEGMENTED_TRACK] : 'h-full flex-1 gap-1'"
           role="tablist"
           :aria-label="t('shell.panel.tabs')"
         >
@@ -76,7 +79,7 @@ const active = computed(
             variant="ghost"
             :class="
               card
-                ? SEGMENT
+                ? [SEGMENT, panel.id === active?.id ? '' : 'px-2.5']
                 : [
                     'relative h-full rounded-none px-2.5 hover:bg-transparent dark:hover:bg-transparent',
                     panel.id === active?.id ? 'text-text' : 'text-text-2 hover:text-text font-normal',
@@ -84,16 +87,20 @@ const active = computed(
             "
             role="tab"
             :aria-selected="panel.id === active?.id"
+            :title="card ? t(panel.title) : undefined"
             :data-testid="`shell.panel.${location}.tab.${panel.id}`"
             @click="shell.panels.open(panel.id)"
           >
             <component
               :is="panel.icon"
-              v-if="!card"
+              v-if="!card || panel.id !== active?.id"
               class="size-3.5"
-              :class="{ 'text-accent-strong': panel.id === active?.id }"
+              :class="{ 'text-accent-strong': !card && panel.id === active?.id }"
+              aria-hidden="true"
             />
-            {{ t(panel.title) }}
+            <span :class="card && panel.id !== active?.id ? 'sr-only' : 'truncate'">{{
+              t(panel.title)
+            }}</span>
             <span
               v-if="!card && panel.id === active?.id"
               class="bg-selection-bar absolute inset-x-[8px] bottom-[-1px] h-[2px] rounded-[2px]"
