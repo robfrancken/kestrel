@@ -217,7 +217,7 @@ function clear(): void {
           :data-status="entry.status"
           data-testid="console-log.entry"
         >
-          <span class="text-muted-foreground shrink-0 tabular-nums">{{
+          <span class="text-muted-foreground shrink-0 font-sans tabular-nums">{{
             time.format(new Date(entry.startedAt))
           }}</span>
           <span
@@ -238,7 +238,7 @@ function clear(): void {
             role="img"
             :aria-label="t(`console-log.status.${entry.status}`)"
           />
-          <span class="text-muted-foreground w-14 shrink-0 text-right tabular-nums">
+          <span class="text-muted-foreground w-14 shrink-0 text-right font-sans tabular-nums">
             {{ duration(entry.durationMs) }}
           </span>
           <span class="text-muted-foreground w-24 shrink-0 truncate font-sans tabular-nums">{{
