@@ -188,10 +188,7 @@
       "noHistory": "No deploys recorded on the server yet.",
       "historyMeta": "{by} · {at}",
       "rollbackHint": "A rollback rolls back every server in {environment} once you approve its plan. Migrations stay as they are.",
-      "intro": "{server} keeps the last {n} releases. Rolling back switches the site and doesn’t undo migrations.",
-      "kept": "Releases kept",
-      "onServer": "on {server}",
-      "liveFor": "Live for"
+      "intro": "{server} keeps the last {n} releases. Rolling back switches the site and doesn’t undo migrations."
     },
     "recipe": {
       "suggested": "Suggested from what {brand} detected in the Project. Nothing is written until you save.",
@@ -520,7 +517,7 @@
       "commit": "{ref} {'@'} {sha} “{subject}”",
       "since": "{n} commit since {sha} | {n} commits since {sha}",
       "moreCommits": "and {n} more | and {n} more",
-      "destructive": "· {n} destructive | · {n} destructive",
+      "destructive": "{n} destructive | {n} destructive",
       "migrationsFailed": "The migration preview failed:",
       "migrations": {
         "none": "No migrations to run.",
@@ -577,13 +574,6 @@
       },
       "readyBadge": "Built · ready",
       "readyBadgeRollback": "Ready to switch back",
-      "stat": {
-        "commits": "Commit | Commits",
-        "migrations": "Migration | Migrations",
-        "build": "Build",
-        "passed": "Passed",
-        "releases": "Releases to roll back to"
-      },
       "fallsBack": "Falls back to",
       "commitsTitle": "Commits",
       "buildLog": "Build log",

@@ -266,9 +266,10 @@ describe('a deploy', () => {
     await waitFor('deploy.run.step.fetch');
     await until(() => byTestId('deploy.plan') !== null);
     // UI design pass v2 (board OrbPlan): what happens, as a timeline of numbered steps; the steps so far and the log
-    // open from the Commits card's Build log.
+    // open from the Commits card's Build log. No stat tiles: the steps and the Commits card say their counts (calm-UI
+    // pass 11).
     expect(textOf('deploy.plan.steps')).toContain('Switch the site to the new release');
-    expect(byTestId('deploy.plan.stats')).not.toBeNull();
+    expect(byTestId('deploy.plan.stats')).toBeNull();
     expect(byTestId('deploy.run.step.fetch')).toBeNull();
     await click('deploy.plan.buildLog');
     expect(textOf('deploy.run.step.build:1')).toContain('composer install');

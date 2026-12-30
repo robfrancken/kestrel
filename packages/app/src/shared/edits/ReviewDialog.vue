@@ -91,7 +91,7 @@ function focusKeep(event: Event): void {
           <span class="truncate" translate="no" data-testid="edits.review.database">{{
             labels.place.database
           }}</span>
-          <span v-if="labels.place.environment && isLoud(labels.place.environment)" class="inline-flex"
+          <span v-if="labels.place.environment && isLoud(labels.place.environment)"
             ><EnvironmentBadge :environment="labels.place.environment"
           /></span>
         </CommonMetaLine>

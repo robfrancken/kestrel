@@ -1,30 +1,27 @@
 <script setup lang="ts">
 import type { DeployRelease, DeployTarget } from '@suite/contracts';
-import { Clock, RefreshCw, RotateCcw, TriangleAlert } from '@lucide/vue';
+import { RefreshCw, RotateCcw, TriangleAlert } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
-  CommonChip,
   CommonListCard,
   CommonListRow,
   CommonMoreFold,
   CommonSpinner,
-  CommonStatTile,
 } from '@suite/ui-kit';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { formatDateTime } from '#app/shared/dates';
 import type { Releases } from '../composables/releases';
-import { liveRelease } from '../composables/releases';
-import { age, shortSha } from '../composables/view';
+import { shortSha } from '../composables/view';
 import { useTargetsStore } from '../stores/targets';
 import { useDeployUiStore } from '../stores/ui';
 import PersonAvatar from './PersonAvatar.vue';
 
-// Releases (deploy applet design §4.1, §3.7; UI design pass v2, board OrbReleases): how many releases are kept and how
-// long the live one has been live, as stat tiles; each kept release from every machine as a row (its branch,
-// commit, who and when) with Live or Roll back to this (its own run and approval); one amber strip saying rolling
+// Releases (deploy applet design §4.1, §3.7; UI design pass v2, board OrbReleases): each kept release from every
+// machine as a row (its branch and commit as the title, who and when under it; calm-UI pass 11: no stat tiles, whose
+// count and live time the list and the Overview already say, and no SHA chip repeating the title) with Live or Roll back to this (its own run and approval); one amber strip saying rolling
 // back doesn't undo migrations (UI clarity audit 36). The server's
 // history folds under "More". A release's branch, commit and author are the Server's own text: text nodes.
 const props = defineProps<{ target: DeployTarget; releases: Releases }>();
@@ -65,11 +62,6 @@ const startingOff = computed(() =>
 /** The first of the two, said once under the intro. */
 const off = computed(() => loadingOff.value ?? startingOff.value);
 
-const live = computed(() => liveRelease(props.releases.data.value));
-const liveFor = computed(() => {
-  const found = age(live.value?.activatedAt ?? null, Date.now());
-  return found ? t(`deploy.age.${found.unit}`, { n: found.n }) : '—';
-});
 const count = computed(() => props.releases.data.value?.releases.items.length ?? 0);
 
 async function rollBack(release: DeployRelease): Promise<void> {
@@ -92,16 +84,6 @@ async function rollBack(release: DeployRelease): Promise<void> {
       {{ releases.failure.value }}
     </p>
     <template v-else-if="releases.data.value">
-      <div class="grid grid-cols-2 gap-3" data-testid="deploy.releases.stats">
-        <CommonStatTile :value="kept ?? count" :label="t('deploy.releases.kept')">
-          <CommonChip v-if="target.server">{{
-            t('deploy.releases.onServer', { server: target.server.name })
-          }}</CommonChip>
-        </CommonStatTile>
-        <CommonStatTile :value="liveFor" :label="t('deploy.releases.liveFor')" tone="success">
-          <template #icon><Clock aria-hidden="true" /></template>
-        </CommonStatTile>
-      </div>
       <CommonListCard :title="t('deploy.releases.title')" :count="count">
         <template #action>
           <span class="flex items-center gap-1">
@@ -130,7 +112,6 @@ async function rollBack(release: DeployRelease): Promise<void> {
           >
             <CommonListRow :title="title(release)">
               <template #meta>
-                <CommonChip v-if="release.sha" mono>{{ shortSha(release.sha) }}</CommonChip>
                 <PersonAvatar v-if="release.by" :name="release.by" />
                 <span class="text-text-3 text-xs">{{ meta(release) }}</span>
               </template>
@@ -180,7 +161,7 @@ async function rollBack(release: DeployRelease): Promise<void> {
                 t(`deploy.state.${entry.outcome}`)
               }}</CommonBadge>
               <span>{{ t(`deploy.kind.${entry.kind}`) }}</span>
-              <CommonChip mono>{{ shortSha(entry.sha) }}</CommonChip>
+              <span class="font-mono" translate="no">{{ shortSha(entry.sha) }}</span>
               <span class="text-text-3">{{
                 t('deploy.releases.historyMeta', { by: entry.by, at: formatDateTime(entry.finishedAt) })
               }}</span>

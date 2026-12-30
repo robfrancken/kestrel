@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { DeployRunSummary } from '@suite/contracts';
-import { CommonBadge, CommonChip, CommonListRow, type CommonStatusTone } from '@suite/ui-kit';
+import { CommonBadge, CommonListRow, type CommonStatusTone } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -8,7 +8,7 @@ import { formatDateTime } from '#app/shared/dates';
 import { runTone, shortSha, stepName } from '../composables/view';
 
 // One run in Recent deploys (deploy applet design §4.1 Activity; UI design pass v2, board OrbEnv): its
-// commit's subject (or the rollback's release), its SHA as a chip, a badge (Failed with its step, Live for the run
+// commit's subject (or the rollback's release), its SHA in grey, a badge (Failed with its step, Live for the run
 // whose release is live, Replaced for an older one that went out, else its state) and when it started. It opens the
 // run.
 const props = defineProps<{ run: DeployRunSummary; liveReleaseId: string | null }>();
@@ -56,7 +56,9 @@ const subject = computed(() =>
         <span :title="subject" :data-testid="`deploy.activity.row.${run.deployId}.title`">{{ subject }}</span>
       </template>
       <template #meta>
-        <CommonChip mono class="max-w-full overflow-hidden">{{ shortSha(run.sha) || '—' }}</CommonChip>
+        <span class="text-text-3 max-w-full truncate font-mono text-xs" translate="no">{{
+          shortSha(run.sha) || '—'
+        }}</span>
       </template>
       <template #trailing>
         <span class="flex flex-col items-end gap-1">

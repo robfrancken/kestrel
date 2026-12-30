@@ -4,9 +4,9 @@ import { Plus } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
-  CommonChip,
   CommonListCard,
   CommonListRow,
+  CommonMetaLine,
   CommonMoreFold,
 } from '@suite/ui-kit';
 import { computed } from 'vue';
@@ -17,10 +17,10 @@ import { useTargetsStore } from '../stores/targets';
 import { useDeployUiStore } from '../stores/ui';
 
 // The saved recipe, read-only (UI design pass v2, board OrbRecipe): Getting the code, Building and Going live as list
-// cards, one row per setting or step with its value as a chip (commands, paths and versions in mono), "Destructive
-// ones flagged" on migrations whose SQL the plan shows and "Rolls back if not" on the health check, then More with
-// the shared paths, the commands around the switch and each environment's overrides. Add a step and the tab's Edit
-// recipe open the form.
+// cards, one row per setting or step with its value as plain text (commands, paths and versions in mono; calm-UI pass
+// 11: no chips), "Destructive ones flagged" on migrations whose SQL the plan shows and "Rolls back if not" on the health
+// check, then More with the shared paths, the commands around the switch and each environment's overrides. Add a step
+// and the tab's Edit recipe open the form.
 const props = defineProps<{ section: DeployProjectSection }>();
 const emit = defineEmits<{ edit: [] }>();
 const { t, locale } = useI18n();
@@ -67,13 +67,14 @@ const BADGES = {
         <li v-for="row in group.rows" :key="row.id" :data-testid="`deploy.recipe.summary.${row.id}`">
           <CommonListRow :title="row.label">
             <template #trailing>
-              <CommonChip
+              <span
                 v-for="value in row.values"
                 :key="value.text"
-                :mono="value.mono"
-                class="max-w-[22rem] truncate"
+                class="text-text-2 max-w-[22rem] truncate"
+                :class="value.mono ? 'font-mono text-xs' : 'text-sm'"
+                :translate="value.mono ? 'no' : undefined"
                 :title="value.text"
-                >{{ value.text }}</CommonChip
+                >{{ value.text }}</span
               >
               <CommonBadge v-if="row.badge" :tone="BADGES[row.badge].tone" dot>{{
                 t(BADGES[row.badge].key)
@@ -93,11 +94,15 @@ const BADGES = {
           :data-testid="`deploy.recipe.summary.${row.id}`"
         >
           <p class="text-text-2 text-xs font-medium">{{ row.label }}</p>
-          <div class="flex flex-wrap gap-1.5">
-            <CommonChip v-for="value in row.values" :key="value.text" :mono="value.mono">{{
-              value.text
-            }}</CommonChip>
-          </div>
+          <CommonMetaLine class="text-sm">
+            <span
+              v-for="value in row.values"
+              :key="value.text"
+              :class="value.mono && 'font-mono text-xs'"
+              :translate="value.mono ? 'no' : undefined"
+              >{{ value.text }}</span
+            >
+          </CommonMetaLine>
         </li>
       </ul>
     </CommonMoreFold>

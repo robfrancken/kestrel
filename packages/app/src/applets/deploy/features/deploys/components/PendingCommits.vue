@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { DeployTarget } from '@suite/contracts';
-import { CommonBadge, CommonChip, CommonListCard, CommonListRow } from '@suite/ui-kit';
+import { CommonBadge, CommonListCard, CommonListRow } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -10,7 +10,7 @@ import { useTargetsStore } from '../stores/targets';
 import PersonAvatar from './PersonAvatar.vue';
 
 // "Waiting to go out" (UI design pass v2, board OrbEnv; deploy.pending): a list card of the commits not live yet, each
-// with its author's avatar, its SHA as a chip and a red "Deletes data" badge on a commit whose migration can (the
+// with its author's avatar, its SHA in grey and a red "Deletes data" badge on a commit whose migration can (the
 // migration named in its tooltip), "N more" past the list's bound, and one quiet line saying the list comes from this
 // machine's copy of the branch. Without a list, one quiet line says why and
 // what to do about it.
@@ -49,7 +49,7 @@ const commits = computed(() =>
           <CommonListRow :title="commit.subject">
             <template #lead><PersonAvatar :name="commit.author" /></template>
             <template #meta>
-              <CommonChip mono>{{ shortSha(commit.sha) }}</CommonChip>
+              <span class="text-text-3 font-mono text-xs" translate="no">{{ shortSha(commit.sha) }}</span>
               <CommonBadge
                 v-if="destructive"
                 tone="danger"
