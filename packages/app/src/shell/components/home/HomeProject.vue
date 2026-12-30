@@ -3,15 +3,14 @@ import {
   CommonBadge,
   CommonButton,
   CommonCard,
-  CommonChip,
-  CommonIconTile,
   CommonListCard,
   CommonListRow,
+  CommonMetaLine,
   CommonNotice,
   CommonPageHeader,
   CommonStatTile,
 } from '@suite/ui-kit';
-import { Folder, Settings } from '@lucide/vue';
+import { Settings } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -23,7 +22,9 @@ import LazyFeatureComponent from '../LazyFeatureComponent.vue';
 // Home for the window's Project (UI design pass §3, board Home v2): the Project's name, its folder and how many
 // environments it has, with the Project button; at most one notice, for the most important thing that needs you; a
 // stat tile for each applet that counts something, each opening its applet; one card per environment; then "Jump back
-// in", one row per applet with its state, the whole row opening the applet, beside the Project's recent work. A project
+// in", one row per applet with its state, the whole row opening the applet, beside the Project's recent work. Facts are
+// words: a meta line under the name, an applet's icon bare beside it, its state as plain text unless it has a tone
+// (calm-UI pass, 2026-12-30: no tiles or chips). A project
 // file that can't be read is that notice, before any applet's, with the Project page as its fix; a state too long for its
 // row truncates, whole in its tooltip (the hunt of 2026-11-17).
 const props = defineProps<{
@@ -85,15 +86,12 @@ function act(shown: { applet: string; notice: HomeNotice }): void {
         }}</span>
       </template>
       <template #status>
-        <div class="text-text-2 mt-1 flex flex-wrap items-center gap-2 text-xs">
-          <Folder class="text-text-3 size-3.5 shrink-0" aria-hidden="true" />
-          <span class="font-mono" translate="no" data-testid="home.folder">{{ props.folder }}</span>
-          <CommonBadge tone="neutral" :dot="false" data-testid="home.summary">
-            {{
-              t('shell.home.environments', { count: props.environments.length }, props.environments.length)
-            }}
-          </CommonBadge>
-        </div>
+        <CommonMetaLine class="mt-1 text-sm">
+          <span class="break-all" translate="no" data-testid="home.folder">{{ props.folder }}</span>
+          <span data-testid="home.summary">{{
+            t('shell.home.environments', { count: props.environments.length }, props.environments.length)
+          }}</span>
+        </CommonMetaLine>
       </template>
       <template #actions>
         <CommonButton
@@ -146,7 +144,9 @@ function act(shown: { applet: string; notice: HomeNotice }): void {
         <CommonBadge v-if="tool.stat.badge" :tone="tool.stat.badge.tone ?? 'neutral'">{{
           tool.stat.badge.text
         }}</CommonBadge>
-        <CommonChip v-else-if="tool.stat.fact" mono translate="no">{{ tool.stat.fact }}</CommonChip>
+        <span v-else-if="tool.stat.fact" class="text-text-2 max-w-full truncate text-xs" translate="no">{{
+          tool.stat.fact
+        }}</span>
       </CommonStatTile>
     </div>
 
@@ -178,7 +178,7 @@ function act(shown: { applet: string; notice: HomeNotice }): void {
           <li v-for="tool in tools" :key="tool.id">
             <CommonListRow interactive :data-testid="`home.tool.${tool.id}`" @click="open(tool.id)">
               <template #lead>
-                <CommonIconTile><component :is="tool.icon" aria-hidden="true" /></CommonIconTile>
+                <component :is="tool.icon" class="text-text-2 size-4 shrink-0" aria-hidden="true" />
               </template>
               <template #title>
                 <span :translate="tool.label.isName ? 'no' : undefined">{{ tool.label.name }}</span>
@@ -192,8 +192,12 @@ function act(shown: { applet: string; notice: HomeNotice }): void {
                   :data-testid="`home.tool.${tool.id}.state`"
                   ><span class="min-w-0 truncate">{{ tool.state.text }}</span></CommonBadge
                 >
-                <CommonChip v-else :title="tool.state.text" :data-testid="`home.tool.${tool.id}.state`"
-                  ><span class="min-w-0 truncate">{{ tool.state.text }}</span></CommonChip
+                <span
+                  v-else
+                  class="text-text-2 flex min-w-0 text-xs"
+                  :title="tool.state.text"
+                  :data-testid="`home.tool.${tool.id}.state`"
+                  ><span class="min-w-0 truncate">{{ tool.state.text }}</span></span
                 >
               </template>
             </CommonListRow>
