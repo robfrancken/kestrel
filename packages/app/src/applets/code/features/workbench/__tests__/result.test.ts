@@ -282,9 +282,11 @@ describe('the output tabs', () => {
     await click('code.output.tab.output');
     expect((await waitFor('code.output.text')).textContent).toContain('Loaded 1 user');
     await click('code.output.tab.dumps');
-    // UI design pass v2, board ComResults: a dump is a card; a list shows its first fields as chips, then Show all.
+    // UI design pass v2, board ComResults: a dump is a card; a list shows its first fields in one line, then Show all
+    // (calm-UI pass 14: no chips).
     const dump = await waitFor('code.dumps.0');
-    expect(dump.querySelectorAll('[data-slot="chip"]').length).toBeGreaterThan(1);
+    expect(dump.querySelectorAll('[data-slot="meta-line"] > span').length).toBeGreaterThan(1);
+    expect(dump.querySelector('[data-slot="chip"]')).toBeNull();
     expect(dump.querySelector('[data-testid="code.result.tree"]')).toBeNull();
     await click('code.dumps.0.showAll');
     expect(dump.querySelector('[data-testid="code.result.tree"]')).not.toBeNull();
