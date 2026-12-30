@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { Ban, Download, ExternalLink, Globe, RefreshCw } from '@lucide/vue';
+import { Ban, Download, ExternalLink, RefreshCw } from '@lucide/vue';
 import type { LedgerEntry } from '@suite/contracts';
 import {
   CommonBadge,
   CommonButton,
   CommonChip,
-  CommonIconTile,
   CommonListCard,
   CommonListRow,
   CommonStatTile,
@@ -49,8 +48,6 @@ const age = (iso: string): string =>
     now: t('shell.home.age.now'),
     yesterday: t('shell.home.age.yesterday'),
   });
-/** The applet's own tile for an applet's group; the suite's is grey. */
-const appletOf = (groupId: string) => registry.applets.find((applet) => applet.id === groupId) ?? null;
 
 const reasonLabel = (reason: string): string =>
   i18n.te(`network.reason.${reason}`) ? t(`network.reason.${reason}`) : reason;
@@ -160,11 +157,6 @@ async function exportLedger(): Promise<void> {
       <ul role="list" class="m-0 flex list-none flex-col p-0">
         <li v-for="row in group.rows" :key="rowKey(row)">
           <CommonListRow :class="row.blocked > 0 ? 'bg-warning-soft' : undefined" data-testid="network.row">
-            <template #lead>
-              <CommonIconTile>
-                <component :is="appletOf(group.id)?.icon ?? Globe" aria-hidden="true" />
-              </CommonIconTile>
-            </template>
             <template #title>
               <span class="font-mono" translate="no" data-testid="network.row.host">{{ hostPort(row) }}</span>
             </template>

@@ -115,11 +115,13 @@ const accessOf = async (id: string): Promise<AiAccess | undefined> =>
   (await app!.mock.createClient().ai.access.list()).find((a) => a.connectionId === id);
 
 describe('Settings → AI: the switch', () => {
-  it('says what AI sees in a blue card of chips, the full sentence its tooltip (Settings v2, board SetAI)', async () => {
+  it('says what AI sees in a blue card, in words, the full sentence its tooltip (Settings v2, board SetAI)', async () => {
     await openAi('default');
     const intro = byTestId('ai-settings.intro');
     expect(intro?.textContent).toContain('AI sees only what you send');
-    expect(intro?.querySelectorAll('[data-slot="chip"]')).toHaveLength(4);
+    // Calm-UI pass: one quiet line of what it covers, no chips or icon tile.
+    expect(byTestId('ai-settings.sees')?.children).toHaveLength(4);
+    expect(intro?.querySelector('[data-slot="chip"], [data-slot="icon-tile"]')).toBeNull();
     expect(intro?.getAttribute('title')).toContain('Bring your own key');
     expect(byTestId('ai-settings.switch')?.getAttribute('data-slot')).toBe('card');
     // The polish pass (2026-12-24): no icon tile on a settings row, the master switch's included.
