@@ -155,7 +155,8 @@ test(
     await expect(page.getByTestId('query.results.summary')).toContainText(' rows in ', { timeout: 60_000 });
     const streamMs = Date.now() - started;
     const counts = new Set(await page.evaluate(() => (window as unknown as TestWindow).__liveCounts ?? []));
-    await expect(page.locator('[data-testid$=".count"]').first()).toContainText('1,000,000 rows');
+    // One finished result counts its rows once, in the results' header (calm-UI pass, #1027).
+    await expect(page.getByTestId('query.results.summary')).toContainText('1,000,000 rows');
     expect(counts.size).toBeGreaterThan(2);
     // The grid shows rows while and after streaming.
     await expect(page.getByTestId('grid.cell').first()).toBeVisible();
