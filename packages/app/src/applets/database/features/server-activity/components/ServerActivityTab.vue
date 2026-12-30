@@ -255,11 +255,13 @@ onMounted(() => {
         class="flex-row items-center gap-3 px-4 py-4"
         data-testid="serverActivity.stat.connections"
       >
+        <!-- The ring draws no words: "5 of 100" is said once, beside it (calm-UI pass 18). -->
         <CommonProgressRing
           :value="pool.current"
           :max="pool.max"
           :size="44"
-          :label="t('serverActivity.stat.connectionsOf', { current: pool.current, max: pool.max })"
+          label=""
+          :aria-label="t('serverActivity.stat.connectionsOf', { current: pool.current, max: pool.max })"
         />
         <span class="grid min-w-0">
           <span class="text-text truncate text-sm font-semibold">{{
@@ -291,13 +293,14 @@ onMounted(() => {
         >
       </CommonNativeSelect>
       <template v-if="payload.view === 'sessions'">
-        <!-- UI-27 (board NebActivity): the filters are pills, ticked while on. -->
+        <!-- UI-27 (board NebActivity): the filters are pills, ticked while on; on is a soft grey with a tick, not
+             solid black (calm-UI pass 18: two black pills outshouted the page). -->
         <CommonToggle
           v-for="filter in FILTERS"
           :key="filter"
           variant="outline"
           :model-value="payload[filter]"
-          class="h-7 rounded-full px-3 text-xs data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+          class="data-[state=on]:bg-neutral-soft data-[state=on]:text-text h-7 rounded-full px-3 text-xs"
           :data-testid="`serverActivity.toolbar.${filter}`"
           @update:model-value="(value: boolean) => setFilter(filter, value)"
         >

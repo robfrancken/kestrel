@@ -140,9 +140,7 @@ const firstLine = computed(
               <span v-if="step.state === 'skipped'" class="text-text-3 text-xs">{{
                 t('deploy.run.skipped')
               }}</span>
-              <span v-else class="text-text-3 font-mono text-xs tabular-nums">{{
-                clock(step.startedAt)
-              }}</span>
+              <span v-else class="text-text-3 text-xs tabular-nums">{{ clock(step.startedAt) }}</span>
               <span v-if="took(step)" class="text-text-3 text-xs tabular-nums">{{ took(step) }}</span>
             </span>
             <span
