@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { CommonChip } from '@suite/ui-kit';
+import {} from '@suite/ui-kit';
 import { ArrowRight } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 
 import type { UpdateLine } from '../composables/model';
 import DiffCell from './DiffCell.vue';
 
-// A table's updated rows (UI-27, board NebSnapshot): one changed column a line, with the row's key as a mono chip, the
+// A table's updated rows (UI-27, board NebSnapshot): one changed column a line, with the row's key in grey mono, the
 // column, the value before on red and the value after on green.
 defineProps<{ lines: UpdateLine[] }>();
 const { t } = useI18n();
@@ -24,7 +24,7 @@ const { t } = useI18n();
       class="bg-neutral-soft/60 flex min-w-0 flex-wrap items-center gap-3 rounded-[10px] px-3 py-2"
       data-testid="snapshotDiff.update"
     >
-      <CommonChip mono translate="no">{{ line.key }}</CommonChip>
+      <span class="text-text-3 font-mono text-xs" translate="no">{{ line.key }}</span>
       <span class="text-text-2 font-mono text-xs" translate="no">{{ line.column }}</span>
       <span class="ml-auto flex min-w-0 items-center gap-1.5">
         <del class="bg-danger-soft text-danger rounded-[6px] px-1.5"><DiffCell :cell="line.from" /></del>

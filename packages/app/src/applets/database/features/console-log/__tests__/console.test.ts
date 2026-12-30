@@ -218,7 +218,8 @@ describe('console panel', () => {
     expect(shown[1]?.querySelector('[data-testid="console-log.entry.dot"]')?.className).toContain(
       'bg-text-3',
     );
-    expect(byTestId('console-log.count')?.getAttribute('data-slot')).toBe('chip');
+    // The count is plain text, not a chip (calm-UI pass 17).
+    expect(byTestId('console-log.count')?.getAttribute('data-slot')).toBeNull();
   });
 
   it('shows statements the editor runs', async () => {

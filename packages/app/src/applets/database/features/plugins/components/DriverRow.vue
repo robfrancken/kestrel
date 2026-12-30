@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonButton, CommonCard, CommonChip } from '@suite/ui-kit';
+import { CommonButton, CommonCard } from '@suite/ui-kit';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -10,7 +10,7 @@ import DriverDetails from './DriverDetails.vue';
 
 // One driver on the Drivers page (WP 5.2 plan §3.9): name, version, engines and publisher; chips for an update, a
 // revoked or unavailable driver (with the core's message as text) and conformance; then what can be done with it.
-// Settings v2 (board SetDrivers): a card with the driver's name, the version as a mono chip, and the conformance badge.
+// Settings v2 (board SetDrivers): a card with the driver's name, the version in grey mono, and the conformance badge.
 const props = defineProps<{ row: DriverRow; actions: DriverActions }>();
 const { t } = useI18n();
 const open = shallowRef(false);
@@ -49,9 +49,9 @@ const notInstallable = computed(() => {
             <span class="text-text font-semibold" translate="no" :data-testid="`${base}.name`">{{
               row.name
             }}</span>
-            <CommonChip mono :data-testid="`${base}.version`">{{
+            <span class="text-text-3 font-mono text-xs" :data-testid="`${base}.version`">{{
               t('plugins.row.version', { version })
-            }}</CommonChip>
+            }}</span>
           </span>
           <span v-if="engines" class="text-text-2 text-xs" translate="no">{{
             t('plugins.row.engines', { engines })

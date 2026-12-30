@@ -3,7 +3,6 @@ import { toSuiteError, type SnapshotPlan, type SuiteError } from '@suite/contrac
 import {
   CommonBadge,
   CommonButton,
-  CommonChip,
   CommonCollapsible,
   CommonCollapsibleContent,
   CommonCollapsibleTrigger,
@@ -15,6 +14,7 @@ import {
   CommonDialogTitle,
   CommonInput,
   CommonLabel,
+  CommonMetaLine,
   CommonNotice,
   CommonSpinner,
 } from '@suite/ui-kit';
@@ -142,11 +142,9 @@ async function apply(): Promise<void> {
               })
             }}
           </CommonDialogDescription>
-          <div class="flex flex-wrap items-center gap-1" :aria-label="t('clone.tables')">
-            <CommonChip v-for="table in request.tables" :key="table" mono translate="no">{{
-              table
-            }}</CommonChip>
-          </div>
+          <CommonMetaLine class="font-mono text-xs" translate="no" :aria-label="t('clone.tables')">
+            <span v-for="table in request.tables" :key="table">{{ table }}</span>
+          </CommonMetaLine>
         </div>
       </CommonDialogHeader>
 

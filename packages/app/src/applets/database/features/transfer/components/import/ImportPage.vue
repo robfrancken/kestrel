@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonButton, CommonCard, CommonChip, CommonPageHeader } from '@suite/ui-kit';
+import { CommonButton, CommonCard, CommonMetaLine, CommonPageHeader } from '@suite/ui-kit';
 import { ArrowRight, Check } from '@lucide/vue';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -152,11 +152,13 @@ async function commit(): Promise<void> {
         }}</span>
       </template>
       <template #status>
-        <div class="flex flex-wrap items-center gap-2" data-testid="transfer.import.status">
-          <CommonChip v-if="config" translate="no">{{ config.name }}</CommonChip>
-          <EnvironmentBadge v-if="config" :environment="config.environment" :color="config.color" />
-          <span class="text-text-2 text-xs">{{ t('transfer.import.page.status') }}</span>
-        </div>
+        <CommonMetaLine class="text-xs" data-testid="transfer.import.status">
+          <span v-if="config" translate="no">{{ config.name }}</span>
+          <span v-if="config"
+            ><EnvironmentBadge :environment="config.environment" :color="config.color"
+          /></span>
+          <span>{{ t('transfer.import.page.status') }}</span>
+        </CommonMetaLine>
       </template>
     </CommonPageHeader>
 
