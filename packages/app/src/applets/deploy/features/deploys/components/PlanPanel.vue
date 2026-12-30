@@ -4,8 +4,6 @@ import {
   ArrowLeft,
   ArrowRight,
   ChevronDown,
-  Clock,
-  Database,
   ExternalLink,
   FileText,
   RotateCcw,
@@ -17,7 +15,6 @@ import {
   CommonBadge,
   CommonButton,
   CommonCard,
-  CommonChip,
   CommonCollapsible,
   CommonCollapsibleContent,
   CommonCollapsibleTrigger,
@@ -28,12 +25,10 @@ import {
   CommonListCard,
   CommonListRow,
   CommonPageHeader,
-  CommonStatTile,
 } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
 import { useShell } from '#app/shell/use-shell';
 import {
@@ -43,8 +38,7 @@ import {
   runHandoff,
   sqlReviewHandoff,
 } from '../composables/handoffs';
-import { formatDuration, orderedStatements, planThen, planWarnings, shortSha } from '../composables/view';
-import { useTargetsStore } from '../stores/targets';
+import { orderedStatements, planThen, planWarnings, shortSha } from '../composables/view';
 import { useDeployUiStore } from '../stores/ui';
 import PersonAvatar from './PersonAvatar.vue';
 import RunLog from './RunLog.vue';
@@ -56,7 +50,9 @@ import StepList from './StepList.vue';
 // buttons, then "What happens when you deploy" as numbered plain steps, the migrations' step carrying the destructive
 // warning and their SQL (the destructive statements first), the warnings and release gates, and the hosts the server
 // will reach, and each Server's leg on a deploy to several. The commits since the live release, the steps so far and
-// the build log fold away; the footer line says the rung and how many releases can be rolled back to. Deploy to …
+// the build log fold away; the footer line says the rung. Calm-UI pass 11: under the title only "Ready", which the
+// title's ref and environment don't already say (no stat tiles, whose counts the steps and the Commits card repeat,
+// no environment badge, no chips). Deploy to …
 // approves exactly this plan (its hash); past its expiry, or once the core says it changed, Refresh plan takes its
 // place. SQL and the preview's error are the server's own text: shown as text, never logged. Open in {applet.database}
 // (deploy Phase 2 plan §3.8, workflow 8) shows the migrations' SQL in database's read-only review, on the environment's
@@ -75,7 +71,6 @@ const emit = defineEmits<{ approve: [overrideReason: string | undefined]; discar
 const { t } = useI18n();
 const ctx = useShell();
 const ui = useDeployUiStore();
-const targets = useTargetsStore();
 
 const plan = computed(() => props.run.plan);
 const rollback = computed(() => plan.value.kind === 'rollback');
@@ -123,7 +118,6 @@ const happens = computed(() => {
     };
   });
 });
-const keepReleases = computed(() => targets.recipe?.section?.recipe.keepReleases ?? null);
 const expired = computed(() => props.now > Date.parse(plan.value.expiresAt));
 const needsRefresh = computed(() => expired.value || props.stale);
 const blocked = computed(() => plan.value.rung.rung === 'block');
@@ -161,17 +155,6 @@ const off = computed(() => {
   return canApprove.value ? null : t('deploy.off.plan.reason');
 });
 const commitCount = computed(() => plan.value.commits.length + plan.value.moreCommits);
-const envTag = computed(() => targets.environment(props.run.environmentKey)?.tag ?? null);
-/** The build: how long the prepare stage's steps took, and whether they all passed. */
-const build = computed(() => {
-  const steps = props.run.steps.filter((step) => step.stage === 'prepare');
-  const ms = steps.reduce((sum, step) => sum + (step.durationMs ?? 0), 0);
-  const took = steps.length === 0 ? null : formatDuration(ms);
-  return {
-    took: took ? t('deploy.duration', took) : '—',
-    passed: steps.length > 0 && steps.every((s) => s.state === 'ok'),
-  };
-});
 const showLog = shallowRef(false);
 
 const SQL_REVIEW = 'database.openSqlReview';
@@ -221,14 +204,12 @@ const review = computed(() =>
         }}</span>
       </template>
       <template #status>
-        <div class="mt-0.5 flex flex-wrap items-center gap-1.5">
-          <EnvironmentBadge v-if="envTag" :environment="envTag" :label="environment" />
+        <div class="mt-0.5 flex">
           <CommonBadge
             tone="success"
             :title="t(rollback ? 'deploy.plan.readyRollback' : 'deploy.plan.ready')"
             >{{ t(rollback ? 'deploy.plan.readyBadgeRollback' : 'deploy.plan.readyBadge') }}</CommonBadge
           >
-          <CommonChip mono>{{ plan.ref }}</CommonChip>
         </div>
         <p v-if="off" class="text-text-3 mt-1 text-xs" data-testid="deploy.plan.disabledReason">{{ off }}</p>
       </template>
@@ -275,7 +256,9 @@ const review = computed(() =>
             <span class="text-text min-w-0 truncate font-semibold">{{
               plan.previous?.releaseId ?? t('deploy.toolbar.nothingLive')
             }}</span>
-            <CommonChip v-if="plan.previous?.sha" mono>{{ shortSha(plan.previous.sha) }}</CommonChip>
+            <span v-if="plan.previous?.sha" class="text-text-3 font-mono text-xs" translate="no">{{
+              shortSha(plan.previous.sha)
+            }}</span>
           </span>
         </CommonCard>
         <span
@@ -289,7 +272,9 @@ const review = computed(() =>
             <span class="text-text min-w-0 truncate font-semibold">{{
               plan.commit?.subject ?? plan.releaseId ?? plan.ref
             }}</span>
-            <CommonChip v-if="plan.commit" mono>{{ shortSha(plan.commit.sha) }}</CommonChip>
+            <span v-if="plan.commit" class="text-text-3 font-mono text-xs" translate="no">{{
+              shortSha(plan.commit.sha)
+            }}</span>
           </span>
         </CommonCard>
       </div>
@@ -313,22 +298,6 @@ const review = computed(() =>
         </ol>
       </CommonCard>
     </template>
-    <div v-else class="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="deploy.plan.stats">
-      <CommonStatTile :value="commitCount" :label="t('deploy.plan.stat.commits', commitCount)" />
-      <CommonStatTile
-        :value="plan.migrations.pending.length"
-        :label="t('deploy.plan.stat.migrations', plan.migrations.pending.length)"
-        :tone="destructive > 0 ? 'danger' : 'neutral'"
-      >
-        <template #icon><Database aria-hidden="true" /></template>
-        <CommonBadge v-if="destructive > 0" tone="danger">{{ t('deploy.pending.deletesData') }}</CommonBadge>
-      </CommonStatTile>
-      <CommonStatTile :value="build.took" :label="t('deploy.plan.stat.build')" tone="success">
-        <template #icon><Clock aria-hidden="true" /></template>
-        <CommonBadge v-if="build.passed" tone="success">{{ t('deploy.plan.stat.passed') }}</CommonBadge>
-      </CommonStatTile>
-      <CommonStatTile :value="keepReleases ?? '—'" :label="t('deploy.plan.stat.releases')" />
-    </div>
 
     <RunServers v-if="run.servers.length > 0" :run="run" />
 
@@ -421,10 +390,11 @@ const review = computed(() =>
               >
                 <RotateCcw class="size-3" aria-hidden="true" />
                 {{ t('deploy.plan.fallsBack') }}
-                <CommonChip
-                  mono
+                <span
+                  class="font-mono"
+                  translate="no"
                   :title="t('deploy.plan.do.healthBack', { release: plan.previous.releaseId })"
-                  >{{ shortSha(plan.previous.sha) || plan.previous.releaseId }}</CommonChip
+                  >{{ shortSha(plan.previous.sha) || plan.previous.releaseId }}</span
                 >
               </span>
             </div>
@@ -458,7 +428,9 @@ const review = computed(() =>
             <CommonListRow :title="commit.subject">
               <template #lead><PersonAvatar :name="commit.author" /></template>
               <template #meta
-                ><CommonChip mono>{{ shortSha(commit.sha) }}</CommonChip></template
+                ><span class="text-text-3 font-mono text-xs" translate="no">{{
+                  shortSha(commit.sha)
+                }}</span></template
               >
             </CommonListRow>
           </li>

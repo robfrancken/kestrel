@@ -57,7 +57,7 @@ const why = computed(() => {
       <CommonDialogHeader class="gap-1.5 text-left">
         <CommonDialogTitle>{{ t(`sites.snapshots.dialog.${shown.action}`, { name }) }}</CommonDialogTitle>
         <CommonMetaLine v-if="shown.plan.target" class="text-sm" data-testid="sites.snapshots.dialog.target">
-          <span v-if="shown.plan.target.replaced" class="inline-flex"
+          <span v-if="shown.plan.target.replaced"
             ><CommonBadge tone="danger" :dot="false">{{
               t('sites.snapshots.dialog.replacesBadge')
             }}</CommonBadge></span

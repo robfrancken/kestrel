@@ -34,18 +34,14 @@ const count = computed(() => props.statements.length);
 <template>
   <slot />
   <CommonMetaLine class="text-xs" :data-testid="`${testIdPrefix}.badges`">
-    <span class="inline-flex" :data-testid="`${testIdPrefix}.environment`"
-      ><EnvironmentBadge :environment="environment"
-    /></span>
+    <span :data-testid="`${testIdPrefix}.environment`"><EnvironmentBadge :environment="environment" /></span>
     <span :data-testid="`${testIdPrefix}.count`">{{
       count === 1 ? t('shell.dialog.execution.countOne') : t('shell.dialog.execution.count', { count })
     }}</span>
-    <CommonBadge
-      v-if="danger.destructive"
-      tone="danger"
-      :dot="false"
-      :data-testid="`${testIdPrefix}.destructiveBadge`"
-      >{{ t('shell.dialog.execution.destructive') }}</CommonBadge
+    <span v-if="danger.destructive"
+      ><CommonBadge tone="danger" :dot="false" :data-testid="`${testIdPrefix}.destructiveBadge`">{{
+        t('shell.dialog.execution.destructive')
+      }}</CommonBadge></span
     >
   </CommonMetaLine>
 </template>

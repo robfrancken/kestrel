@@ -115,7 +115,7 @@ const preview = computed(() => {
             data-testid="handoffs.sheet.chip.project"
             >{{ visibleControls(sheet.view.project.name) }}</span
           >
-          <span v-if="sheet.view.environment" class="inline-flex"
+          <span v-if="sheet.view.environment"
             ><EnvironmentBadge
               :environment="sheet.view.environment.tag"
               :label="visibleControls(sheet.view.environment.name)"
