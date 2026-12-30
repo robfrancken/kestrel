@@ -100,18 +100,23 @@ function run(command: string): void {
       </div>
       <h3 class="text-text-2 px-3 pt-3 text-xs font-medium">{{ t('erDiagram.details.columns') }}</h3>
       <ul class="px-3 py-1" data-testid="erDiagram.details.columns">
+        <!-- The name over its type, so a narrow pane cuts neither: a type on the name's line pushed the name out. -->
         <li
           v-for="column in table.columns"
           :key="column.name"
-          class="flex gap-2 py-0.5 font-mono text-[12px]"
+          class="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-2 py-1 text-[12px]"
         >
-          <span class="text-text-3 w-6 shrink-0">{{
+          <span class="text-text-3 font-mono">{{
             markerOf(column) ? t(`erDiagram.marker.${markerOf(column)}`) : ''
           }}</span>
-          <span class="truncate" translate="no">{{ shown(column.name) }}</span>
-          <span class="text-text-3 ml-auto shrink-0 truncate">
-            <span translate="no">{{ shown(column.dataType) }}</span
-            >{{ column.nullable ? `, ${t('erDiagram.details.nullable')}` : '' }}
+          <span class="min-w-0">
+            <span class="block truncate font-mono" translate="no" :title="shown(column.name)">{{
+              shown(column.name)
+            }}</span>
+            <span class="text-text-3 block truncate">
+              <span class="font-mono" translate="no">{{ shown(column.dataType) }}</span
+              >{{ column.nullable ? `, ${t('erDiagram.details.nullable')}` : '' }}
+            </span>
           </span>
         </li>
       </ul>
