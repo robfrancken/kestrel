@@ -131,32 +131,39 @@ function onKeydown(event: KeyboardEvent): void {
           class="text-text-2 size-4 shrink-0"
           aria-hidden="true"
         />
+        <!-- The name has the row's whole width (a badge beside it cut "shop_app" to "shop_…" in the narrow list):
+             the access and "Changed" sit on the line under it, after the account's words. -->
         <span class="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
-          <span class="flex min-w-0 items-center gap-1.5 text-sm" dir="ltr" style="unicode-bidi: isolate">
-            <span class="truncate font-mono font-medium" translate="no">{{
-              accountLabel(principals[item.index]!)
+          <span
+            class="truncate font-mono text-sm font-medium"
+            dir="ltr"
+            style="unicode-bidi: isolate"
+            translate="no"
+            :title="accountLabel(principals[item.index]!)"
+            >{{ accountLabel(principals[item.index]!) }}</span
+          >
+          <span class="flex min-w-0 items-center gap-1.5 text-xs">
+            <span class="text-text-3 min-w-0 truncate" data-testid="users.list.words">{{
+              principalWords(principals[item.index]!, t)
             }}</span>
+            <CommonBadge
+              v-if="access.get(keyOf(principals[item.index]!))"
+              :tone="ACCESS_TONE[access.get(keyOf(principals[item.index]!))!]"
+              :dot="false"
+              class="shrink-0"
+              data-testid="users.list.access"
+              >{{ t(`users.access.${access.get(keyOf(principals[item.index]!))}`) }}</CommonBadge
+            >
             <span
               v-if="changed.has(keyOf(principals[item.index]!))"
-              class="text-warning flex shrink-0 items-center gap-1 text-xs"
+              class="text-warning flex shrink-0 items-center gap-1"
               data-testid="users.list.changed"
               ><span class="bg-warning size-1.5 rounded-full" aria-hidden="true" />{{
                 t('users.list.changed')
               }}</span
             >
           </span>
-          <span class="text-text-3 truncate text-xs" data-testid="users.list.words">{{
-            principalWords(principals[item.index]!, t)
-          }}</span>
         </span>
-        <CommonBadge
-          v-if="access.get(keyOf(principals[item.index]!))"
-          :tone="ACCESS_TONE[access.get(keyOf(principals[item.index]!))!]"
-          :dot="false"
-          class="shrink-0"
-          data-testid="users.list.access"
-          >{{ t(`users.access.${access.get(keyOf(principals[item.index]!))}`) }}</CommonBadge
-        >
       </div>
     </div>
   </div>
