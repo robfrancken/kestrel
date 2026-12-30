@@ -3,16 +3,15 @@ import { RotateCcw, Trash2 } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
-  CommonChip,
   CommonDialog,
   CommonDialogContent,
   CommonDialogDescription,
   CommonDialogFooter,
   CommonDialogHeader,
   CommonDialogTitle,
-  CommonIconTile,
   CommonInput,
   CommonLabel,
+  CommonMetaLine,
 } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -21,8 +20,8 @@ import { argvText } from '../composables/recipe-form';
 import { useSiteSnapshotsStore } from '../stores/snapshots';
 
 // The core's plan for restoring or removing one of a branch site's snapshots (capture and snapshot design §12, WP
-// 13.19d; UI design pass v2, board OutSnapshotRestore): a danger tile when it replaces or removes data, "Replaces the whole database" and the database as a
-// chip, then "What runs" as numbered steps: every statement and tool run as text (never HTML), the database it replaces, and the gate's answer, whose
+// 13.19d; UI design pass v2, board OutSnapshotRestore): the title over one quiet line, "Replaces the whole database" as a red badge and the database by
+// name (calm-UI pass 10: no tile or chip; the red button says it removes data), then "What runs" as numbered steps: every statement and tool run as text (never HTML), the database it replaces, and the gate's answer, whose
 // connection name is typed first when the gate says so. Confirm applies this plan and nothing else; the ladder asks
 // after.
 const { t } = useI18n();
@@ -55,22 +54,17 @@ const why = computed(() => {
 <template>
   <CommonDialog :open="shown !== null" @update:open="(open: boolean) => !open && store.close()">
     <CommonDialogContent v-if="shown" class="sm:max-w-2xl" data-testid="sites.snapshots.dialog">
-      <CommonDialogHeader class="flex-row items-start gap-3 text-left">
-        <!-- A tile only when the step replaces or removes data: a warning, not decoration. -->
-        <CommonIconTile v-if="danger" :size="40" tone="danger">
-          <Trash2 v-if="shown.action === 'remove'" aria-hidden="true" />
-          <RotateCcw v-else aria-hidden="true" />
-        </CommonIconTile>
-        <div class="grid min-w-0 gap-1.5">
-          <CommonDialogTitle>{{ t(`sites.snapshots.dialog.${shown.action}`, { name }) }}</CommonDialogTitle>
-          <div v-if="shown.plan.target" class="flex flex-wrap items-center gap-1.5">
-            <CommonBadge v-if="shown.plan.target.replaced" tone="danger">{{
+      <CommonDialogHeader class="gap-1.5 text-left">
+        <CommonDialogTitle>{{ t(`sites.snapshots.dialog.${shown.action}`, { name }) }}</CommonDialogTitle>
+        <CommonMetaLine v-if="shown.plan.target" class="text-sm" data-testid="sites.snapshots.dialog.target">
+          <span v-if="shown.plan.target.replaced" class="inline-flex"
+            ><CommonBadge tone="danger" :dot="false">{{
               t('sites.snapshots.dialog.replacesBadge')
-            }}</CommonBadge>
-            <CommonChip mono>{{ shown.plan.target.database }}</CommonChip>
-          </div>
-          <CommonDialogDescription>{{ t('sites.snapshots.dialog.description') }}</CommonDialogDescription>
-        </div>
+            }}</CommonBadge></span
+          >
+          <span class="truncate" translate="no">{{ shown.plan.target.database }}</span>
+        </CommonMetaLine>
+        <CommonDialogDescription>{{ t('sites.snapshots.dialog.description') }}</CommonDialogDescription>
       </CommonDialogHeader>
       <p
         v-if="shown.changed"

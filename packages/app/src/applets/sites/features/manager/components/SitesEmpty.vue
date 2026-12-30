@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { appletName } from '@suite/brand';
 import { Globe } from '@lucide/vue';
 import { CommonButton } from '@suite/ui-kit';
 import { computed } from 'vue';
@@ -13,7 +12,7 @@ import { useManagerUiStore } from '../stores/ui';
 
 // What the manager shows with no site to show (local sites design §11.2): the active Project's own empty state when
 // that Project has no site yet, else the one for no sites at all. The applet's first screen, as board PatEmpty draws
-// every applet's: its tile and name, the heading, one primary action and its keycap.
+// every applet's: its icon, the heading, one primary action and its keycap.
 const { t } = useI18n();
 const store = useSitesStore();
 const ui = useManagerUiStore();
@@ -27,7 +26,6 @@ const projectName = computed(() => project.value?.name ?? '');
       v-if="store.projectId !== null"
       size="page"
       :title="t('sites.empty.project', { name: projectName })"
-      :eyebrow="appletName('sites')"
       data-testid="sites.empty.project"
     >
       <template #icon><Globe aria-hidden="true" /></template>
@@ -41,13 +39,7 @@ const projectName = computed(() => project.value?.name ?? '');
         <ShortcutHint command-id="sites.add" />
       </div>
     </EmptyState>
-    <EmptyState
-      v-else
-      size="page"
-      :title="t('sites.empty.none')"
-      :eyebrow="appletName('sites')"
-      data-testid="sites.empty.none"
-    >
+    <EmptyState v-else size="page" :title="t('sites.empty.none')" data-testid="sites.empty.none">
       <template #icon><Globe aria-hidden="true" /></template>
       <div class="flex items-center gap-2.5">
         <CommonButton data-testid="sites.empty.add" @click="ui.openAdd()">{{

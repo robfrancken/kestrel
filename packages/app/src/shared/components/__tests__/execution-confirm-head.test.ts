@@ -9,7 +9,8 @@ import { executionDanger } from '#app/shared/execution-danger';
 import ExecutionConfirmHead from '../ExecutionConfirmHead.vue';
 
 // The head of every dialog that asks before SQL runs (UI-33, board PatDialogs: Production): one rule for how loudly it
-// warns, a shield tile, the question, and the environment, the statement count and "Destructive" as badges.
+// warns, the question, then the environment, the statement count and "Destructive" in one quiet line (no tile: calm-UI
+// pass 10).
 
 const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
 const statement = (destructive: boolean) => ({ classification: { destructive } });
@@ -42,13 +43,12 @@ function head(props: { environment: EnvironmentTag; statements: readonly ReturnT
 }
 
 describe('ExecutionConfirmHead', () => {
-  it('draws a red shield, the question, and the three badges for a destructive statement on production', () => {
+  it('draws the question, then the environment, the count and Destructive for a destructive statement on production', () => {
     const wrapper = head({
       environment: 'production',
       statements: [statement(true), statement(false), statement(false)],
     });
-    const tile = wrapper.get('[data-testid="probe.tile"]');
-    expect(tile.attributes('data-tone')).toBe('danger');
+    expect(wrapper.find('[data-slot="icon-tile"]').exists()).toBe(false);
     expect(wrapper.get('[data-testid="probe.title"]').text()).toBe('Run 3 statements?');
     expect(
       wrapper
@@ -57,15 +57,15 @@ describe('ExecutionConfirmHead', () => {
     ).toBe(true);
     expect(wrapper.get('[data-testid="probe.count"]').text()).toBe('3 statements');
     expect(wrapper.get('[data-testid="probe.destructiveBadge"]').text()).toBe('Destructive');
-    // The question sits between the tile and the badges.
+    // The question comes first, then its facts; the count is words, not a chip.
     const order = wrapper.findAll('[data-testid^="probe."]').map((el) => el.attributes('data-testid'));
-    expect(order.indexOf('probe.tile')).toBeLessThan(order.indexOf('probe.title'));
     expect(order.indexOf('probe.title')).toBeLessThan(order.indexOf('probe.badges'));
+    expect(wrapper.get('[data-testid="probe.badges"]').attributes('data-slot')).toBe('meta-line');
+    expect(wrapper.get('[data-testid="probe.count"]').attributes('data-slot')).toBeUndefined();
   });
 
-  it('is quiet otherwise: no Destructive badge, and the tile blue (no colour per applet, principle 8)', () => {
+  it('is quiet otherwise: no Destructive badge', () => {
     const quiet = head({ environment: 'staging', statements: [statement(false)] });
-    expect(quiet.get('[data-testid="probe.tile"]').attributes('data-tone')).toBe('info');
     expect(quiet.get('[data-testid="probe.count"]').text()).toBe('1 statement');
     expect(quiet.find('[data-testid="probe.destructiveBadge"]').exists()).toBe(false);
   });

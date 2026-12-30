@@ -10,7 +10,6 @@ import {
   CommonAlertDialogHeader,
   CommonAlertDialogTitle,
   CommonButton,
-  CommonIconTile,
   CommonInput,
   CommonLabel,
   CommonTypeToConfirm,
@@ -26,10 +25,9 @@ import { useShellInternal } from '../use-shell';
 
 // Shows the DialogService's requests one at a time (spec 02 §9.3), including the default execution confirmation. A
 // confirm (UI design pass v2, board PatDialogs) has its question, Cancel and a button that names the action; a
-// destructive one also has a red bin tile, the one tile that says something here, and a red button. The execution
-// confirm (board PatDialogs, Production, as the database's own ConfirmDialog draws it) has a shield tile, red on
-// production or for a destructive statement, the environment, the statement count and "Destructive" as badges, and
-// the name typed into CommonTypeToConfirm; Run stays pale until it matches. A prompt opens with its text field focused and
+// destructive one's button is red, with a bin (no tile: calm-UI pass 10). The execution confirm (board PatDialogs,
+// Production, as the database's own ConfirmDialog draws it) has the environment, the statement count and "Destructive"
+// in one line under its question, and the name typed into CommonTypeToConfirm; Run stays pale until it matches. A prompt opens with its text field focused and
 // its text selected, so typing starts at once (hunt 5, F7: the alert dialog focused Cancel). A prompt with a `pick` has
 // a button beside its field (Quick connect's Browse…, hunt 5 design call 14).
 const shell = useShellInternal();
@@ -143,15 +141,6 @@ function dismissed(): void {
         />
       </template>
       <CommonAlertDialogHeader v-else class="text-left">
-        <CommonIconTile
-          v-if="current.kind === 'confirm' && current.destructive"
-          :size="40"
-          tone="danger"
-          class="mb-1 self-start"
-          data-testid="shell.dialog.tile"
-        >
-          <Trash2 aria-hidden="true" />
-        </CommonIconTile>
         <CommonAlertDialogTitle>{{ current.title }}</CommonAlertDialogTitle>
         <CommonAlertDialogDescription v-if="current.kind !== 'prompt'">{{
           current.message

@@ -269,9 +269,12 @@ describe('ReviewDialog', () => {
       { attachTo: document.body, global: { plugins: [i18n] } },
     );
     await nextTick();
-    // UI-21: the table tile and title over chips for the database and its environment, then three counts.
+    // UI-21: the title over one line for the database and its environment, then the three counts in words (calm-UI
+    // pass 10: no tile, chips or count boxes).
     expect(document.querySelector('[data-testid="edits.review.database"]')?.textContent).toBe('staging-shop');
     expect(document.querySelector('[data-testid="shared.environmentBadge.staging"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="edits.review"] [data-slot="icon-tile"]')).toBeNull();
+    expect(document.querySelector('[data-testid="edits.review"] [data-slot="chip"]')).toBeNull();
     const count = (id: string): string =>
       document
         .querySelector(`[data-testid="edits.review.count.${id}"]`)

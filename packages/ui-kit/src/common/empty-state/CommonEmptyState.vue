@@ -5,19 +5,13 @@
 // illustration and no list of features. It fills its box and sits in its middle. `size` "page" is a landing page's,
 // "panel" fits a side panel or a tab's empty pane. `align` "start" is for one inline in a page's flow, under the page's
 // title: it keeps to the title's left edge instead (the pull requests page).
-// v2 (board PatEmpty; the UI polish pass of 2026-12-24): centred, a grey tile (the `icon` slot, 52 px on a page) and
-// the applet's name small (`eyebrow`) lead it; the heading is one line at 15 px and the board has no sentence, so the
-// default slot is for the rare exception.
-import { CommonIconTile } from '../icon-tile';
-
-const {
-  size = 'page',
-  eyebrow,
-  align = 'center',
-} = defineProps<{
+// v2 (board PatEmpty; the UI polish pass of 2026-12-24): centred, led by the `icon` slot; the heading is one line at
+// 15 px and the board has no sentence, so the default slot is for the rare exception. Calm-UI pass 10 (2026-12-30):
+// the icon is bare and grey, not in a tile, and the applet's name isn't repeated over the heading (the title bar names
+// it).
+const { size = 'page', align = 'center' } = defineProps<{
   title: string;
   size?: 'page' | 'panel';
-  eyebrow?: string;
   align?: 'center' | 'start';
 }>();
 </script>
@@ -33,20 +27,19 @@ const {
       align === 'center' ? 'items-center text-center' : 'items-start',
     ]"
   >
-    <CommonIconTile v-if="$slots.icon" :size="size === 'page' ? 52 : 40"><slot name="icon" /></CommonIconTile>
-    <p
-      v-if="eyebrow"
-      data-slot="empty-state-eyebrow"
-      class="text-text-3 m-0 text-xs font-medium"
-      :class="$slots.icon && 'mt-3'"
-    >
-      {{ eyebrow }}
-    </p>
+    <span
+      v-if="$slots.icon"
+      data-slot="empty-state-icon"
+      class="text-text-3 inline-flex"
+      :class="size === 'page' ? '[&_svg]:size-6' : '[&_svg]:size-5'"
+      aria-hidden="true"
+      ><slot name="icon"
+    /></span>
     <h3
       class="text-text leading-tight font-semibold"
       :class="[
         size === 'page' ? 'text-[calc(var(--suite-ui-font-size)*15/14)]' : 'text-sm',
-        eyebrow ? 'mt-0.5' : $slots.icon && 'mt-3',
+        $slots.icon && 'mt-3',
       ]"
     >
       {{ title }}

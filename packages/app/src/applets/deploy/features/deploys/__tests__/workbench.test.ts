@@ -182,9 +182,10 @@ describe('the empty states', () => {
     app.mock.state.projectRecords.clear();
     await showDeploy(app, 'deploy.empty.noProject');
     expect(textOf('deploy.empty.noProject')).toContain('Deploys belong to a Project');
-    // The applet's first screen (board PatEmpty): its name over the heading, and no sentence.
+    // The applet's first screen (board PatEmpty): its icon over the heading, and no sentence. The title bar names the
+    // applet, so the empty state doesn't (calm-UI pass 10).
     expect(
-      byTestId('deploy.empty.noProject')?.querySelector('[data-slot="empty-state-eyebrow"]'),
+      byTestId('deploy.empty.noProject')?.querySelector('[data-slot="empty-state-icon"]'),
     ).not.toBeNull();
     expect(
       byTestId('deploy.empty.noProject')?.querySelector('[data-slot="empty-state-description"]'),
