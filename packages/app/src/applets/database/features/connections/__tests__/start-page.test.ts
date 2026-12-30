@@ -373,13 +373,16 @@ describe("other apps' connections", () => {
 });
 
 describe('the first run', () => {
-  // UI-12 item 3, board PatEmpty v2: the applet's tile and name, "No databases yet", and one main action.
+  // UI-12 item 3, board PatEmpty v2: the applet's icon, "No databases yet", and one main action.
   it('says No databases yet with one main action, Add a database, which opens a blank form', async () => {
     app = await mountConnections({ scenario: 'empty' });
     const empty = await waitFor('connections.firstRun');
     expect(empty.querySelector('h3')?.textContent?.trim()).toBe('No databases yet');
-    // One accent for the whole app (principle 8): the applet's tile is the grey one.
-    expect(empty.querySelector('[data-slot="icon-tile"]')?.getAttribute('data-tone')).toBe('neutral');
+    // One accent for the whole app (principle 8): the applet's icon is bare and grey, not in a tile (calm-UI pass 10).
+    expect(empty.querySelector('[data-slot="empty-state-icon"]')?.classList.contains('text-text-3')).toBe(
+      true,
+    );
+    expect(empty.querySelector('[data-slot="icon-tile"]')).toBeNull();
     expect(primaryButtons(byTestId('connections.welcome')).map((b) => b.getAttribute('data-testid'))).toEqual(
       ['connections.firstRun.add'],
     );
