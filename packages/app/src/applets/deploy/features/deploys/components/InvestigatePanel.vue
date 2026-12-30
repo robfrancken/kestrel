@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DeployEnvChangedSince, DeployRun } from '@suite/contracts';
 import { Database, SquareTerminal } from '@lucide/vue';
-import { CommonButton, CommonIconTile, CommonListCard, CommonListRow } from '@suite/ui-kit';
+import { CommonButton, CommonListCard, CommonListRow } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -55,7 +55,7 @@ const lists = computed(() => {
   <CommonListCard :title="t('deploy.run.investigate.title')" data-testid="deploy.run.investigate">
     <CommonListRow v-if="database" :title="t('deploy.run.investigate.databaseRow')">
       <template #lead>
-        <CommonIconTile :size="32"><Database aria-hidden="true" /></CommonIconTile>
+        <Database class="text-text-3 size-4" aria-hidden="true" />
       </template>
       <template #trailing>
         <CommonButton
@@ -69,7 +69,7 @@ const lists = computed(() => {
     </CommonListRow>
     <CommonListRow v-if="scratchpad" :title="t('deploy.run.investigate.scratchpadRow')">
       <template #lead>
-        <CommonIconTile :size="32"><SquareTerminal aria-hidden="true" /></CommonIconTile>
+        <SquareTerminal class="text-text-3 size-4" aria-hidden="true" />
       </template>
       <template #trailing>
         <CommonButton

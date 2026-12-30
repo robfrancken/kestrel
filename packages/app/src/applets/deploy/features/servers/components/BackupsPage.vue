@@ -1,13 +1,6 @@
 <script setup lang="ts">
 import { ArrowLeft, CalendarClock } from '@lucide/vue';
-import {
-  CommonBadge,
-  CommonButton,
-  CommonCard,
-  CommonChip,
-  CommonPageHeader,
-  CommonStatTile,
-} from '@suite/ui-kit';
+import { CommonButton, CommonCard, CommonMetaLine, CommonPageHeader, CommonStatTile } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -24,7 +17,7 @@ import BackupsTab from './BackupsTab.vue';
 import HeartbeatsTab from './HeartbeatsTab.vue';
 
 // An environment's Backups and heartbeats page (deploy Phase 4 plan §3.4, §3.5; UI design pass v2, board OrbBackups),
-// opened from its ··· menu: "← <environment>", the backups tile, the title with the environment and the Server, Back
+// opened from its ··· menu: "← <environment>", the title, the environment and the Server in one quiet line, Back
 // up now (Run now on its first backup, through Review changes like every change), the last backup as stat tiles, then
 // the Server's backups and heartbeats as their sections show them. The figures are the listing's: no dump is read.
 const props = defineProps<{ from: { environmentKey: string; name: string } | null }>();
@@ -109,10 +102,10 @@ const backUpNow = (): void => {
           </CommonButton>
         </template>
         <template #status>
-          <div class="mt-0.5 flex flex-wrap items-center gap-1.5">
-            <CommonBadge v-if="from" tone="neutral" translate="no">{{ from.name }}</CommonBadge>
-            <CommonChip>{{ page.server?.name ?? '' }}</CommonChip>
-          </div>
+          <CommonMetaLine class="mt-0.5 text-sm">
+            <span v-if="from" translate="no">{{ from.name }}</span>
+            <span translate="no">{{ page.server?.name ?? '' }}</span>
+          </CommonMetaLine>
         </template>
         <template #actions>
           <CommonButton

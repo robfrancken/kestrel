@@ -4,8 +4,6 @@ import { Check, RotateCw, X } from '@lucide/vue';
 import {
   CommonButton,
   CommonCard,
-  CommonChip,
-  CommonIconTile,
   CommonListCard,
   CommonListRow,
   CommonMoreFold,
@@ -168,9 +166,11 @@ watch(
                 check.status === 'fail' ? 'bg-danger-soft ring-danger/30' : 'bg-warning-soft ring-warning/30'
               "
             >
-              <CommonIconTile :size="36" :tone="check.status === 'fail' ? 'danger' : 'warning'"
-                ><X aria-hidden="true"
-              /></CommonIconTile>
+              <X
+                class="mt-0.5 size-4 shrink-0"
+                :class="check.status === 'fail' ? 'text-danger' : 'text-warning'"
+                aria-hidden="true"
+              />
               <span class="grid min-w-0 flex-1 gap-1">
                 <span class="text-text font-semibold">
                   {{ t(`deploy.checks.id.${check.id}`) }}
@@ -220,10 +220,12 @@ watch(
             >
               <CommonListRow :title="t(`deploy.checks.id.${check.id}`)">
                 <template #lead>
-                  <CommonIconTile :size="30" tone="success"><Check aria-hidden="true" /></CommonIconTile>
+                  <Check class="text-success size-4" aria-hidden="true" />
                 </template>
                 <template v-if="check.detail" #meta>
-                  <CommonChip mono class="max-w-full">{{ check.detail }}</CommonChip>
+                  <span class="text-text-3 max-w-full truncate font-mono text-xs" translate="no">{{
+                    check.detail
+                  }}</span>
                 </template>
               </CommonListRow>
             </li>
@@ -242,10 +244,12 @@ watch(
               >
                 <CommonListRow :title="t(`deploy.checks.id.${check.id}`)">
                   <template #lead>
-                    <CommonIconTile :size="30" tone="success"><Check aria-hidden="true" /></CommonIconTile>
+                    <Check class="text-success size-4" aria-hidden="true" />
                   </template>
                   <template v-if="check.detail" #meta>
-                    <CommonChip mono class="max-w-full">{{ check.detail }}</CommonChip>
+                    <span class="text-text-3 max-w-full truncate font-mono text-xs" translate="no">{{
+                      check.detail
+                    }}</span>
                   </template>
                 </CommonListRow>
               </li>

@@ -1,14 +1,7 @@
 <script setup lang="ts">
 import type { BrowserHost, ReviewBrowser } from '@suite/contracts';
 import { ArrowLeft, ArrowRight, Camera, ExternalLink, Flag, Lock, RotateCw, Shield, X } from '@lucide/vue';
-import {
-  CommonBadge,
-  CommonButton,
-  CommonCard,
-  CommonChip,
-  CommonInput,
-  CommonSegmented,
-} from '@suite/ui-kit';
+import { CommonBadge, CommonButton, CommonCard, CommonInput, CommonSegmented } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -330,9 +323,13 @@ function fileFinding(): void {
         >
           {{ t('review.window.blocked', { n: browser.blocked.length }, browser.blocked.length) }}
         </button>
-        <CommonChip v-for="host in browser.blocked.slice(0, 3)" :key="hostKey(host)" mono translate="no">{{
-          hostKey(host)
-        }}</CommonChip>
+        <span
+          v-for="host in browser.blocked.slice(0, 3)"
+          :key="hostKey(host)"
+          class="text-text-3 font-mono text-xs"
+          translate="no"
+          >{{ hostKey(host) }}</span
+        >
         <span class="flex-1" />
         <CommonButton
           variant="outline"

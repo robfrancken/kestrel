@@ -16,7 +16,6 @@ import {
   CommonAvatarFallback,
   CommonButton,
   CommonCard,
-  CommonChip,
   CommonDialog,
   CommonDialogContent,
   CommonDialogDescription,
@@ -24,6 +23,7 @@ import {
   CommonDialogHeader,
   CommonDialogTitle,
   CommonLabel,
+  CommonMetaLine,
   CommonMoreFold,
   CommonProgressRing,
   CommonRadioCard,
@@ -230,17 +230,10 @@ const links = computed(() => {
           <CommonDialogTitle v-if="session" class="text-[calc(var(--suite-ui-font-size)*22/14)]">{{
             t('review.finish.title', { number: ht('review.pull.number', { n: session.number }) })
           }}</CommonDialogTitle>
-          <div v-if="session" class="text-text-2 flex flex-wrap items-center gap-2 text-xs">
-            <span class="flex items-center gap-1.5">
-              <CommonAvatar class="size-[18px] shrink-0" aria-hidden="true">
-                <CommonAvatarFallback class="bg-info text-background text-[8px] font-semibold">{{
-                  initials(session.author)
-                }}</CommonAvatarFallback>
-              </CommonAvatar>
-              <span class="font-mono" translate="no">{{ session.author }}</span>
-            </span>
-            <CommonChip v-if="sessions.detail" mono translate="no">{{ sessions.detail.headRef }}</CommonChip>
-          </div>
+          <CommonMetaLine v-if="session" class="text-xs">
+            <span translate="no">{{ session.author }}</span>
+            <span v-if="sessions.detail" class="font-mono" translate="no">{{ sessions.detail.headRef }}</span>
+          </CommonMetaLine>
           <CommonDialogDescription v-if="session" class="sr-only" data-testid="review.finish.tally">{{
             tally
           }}</CommonDialogDescription>

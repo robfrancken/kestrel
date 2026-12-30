@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ChevronRight } from '@lucide/vue';
 import type { ProvisionModulePlan } from '@suite/contracts';
-import { CommonBadge, CommonButton, CommonCard, CommonChip } from '@suite/ui-kit';
+import { CommonBadge, CommonButton, CommonCard } from '@suite/ui-kit';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -88,7 +88,9 @@ const TONES: Readonly<Record<ProvisionModulePlan['state'], Tone>> = {
               data-testid="deploy.provision.module.firewall.lockout"
               >{{ t('deploy.provision.lockout') }}</CommonBadge
             >
-            <CommonChip v-if="module.found !== ''" class="max-w-full">{{ module.found }}</CommonChip>
+            <span v-if="module.found !== ''" class="text-text-3 max-w-full truncate text-xs">{{
+              module.found
+            }}</span>
             <CommonButton
               v-if="module.changeSets.length > 0"
               size="sm"

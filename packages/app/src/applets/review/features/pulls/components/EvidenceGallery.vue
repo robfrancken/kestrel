@@ -4,7 +4,7 @@ import { ArrowLeft, Camera, Download, Lock, Play } from '@lucide/vue';
 import {
   CommonButton,
   CommonCard,
-  CommonChip,
+  CommonMetaLine,
   CommonPageHeader,
   CommonTabs,
   CommonTabsList,
@@ -124,18 +124,17 @@ function open(card: Card): void {
         }}</span>
       </template>
       <template #status>
-        <div class="mt-1 flex flex-wrap items-center gap-2">
-          <CommonChip translate="no"
-            >{{ ht('review.pull.number', { n: session.number }) }}
-            {{ sessions.detail?.title ?? '' }}</CommonChip
+        <CommonMetaLine class="mt-1 text-sm">
+          <span class="min-w-0 truncate" translate="no"
+            >{{ ht('review.pull.number', { n: session.number }) }} {{ sessions.detail?.title ?? '' }}</span
           >
-          <CommonChip data-testid="review.evidence.page.count">{{
+          <span data-testid="review.evidence.page.count">{{
             t('review.evidence.page.items', { n: counts.all }, counts.all)
-          }}</CommonChip>
-          <CommonChip>{{
+          }}</span>
+          <span>{{
             t('review.evidence.page.kept', { n: settings.settings['review.evidence.retentionDays'] })
-          }}</CommonChip>
-        </div>
+          }}</span>
+        </CommonMetaLine>
       </template>
       <template #actions>
         <CommonButton
@@ -197,8 +196,8 @@ function open(card: Card): void {
             <span class="text-text truncate text-sm font-medium" :title="stepName(card.stepId)">{{
               stepName(card.stepId)
             }}</span>
-            <span class="flex flex-wrap items-center gap-1.5">
-              <CommonChip>{{
+            <CommonMetaLine class="text-xs">
+              <span>{{
                 card.kind === 'screenshot'
                   ? t('review.evidence.page.kind.screenshot')
                   : t(
@@ -206,9 +205,9 @@ function open(card: Card): void {
                       { n: card.item.counts.requests },
                       card.item.counts.requests,
                     )
-              }}</CommonChip>
-              <span class="text-text-3 text-xs">{{ time(card.at) }}</span>
-            </span>
+              }}</span>
+              <span>{{ time(card.at) }}</span>
+            </CommonMetaLine>
           </div>
         </CommonCard>
       </li>
