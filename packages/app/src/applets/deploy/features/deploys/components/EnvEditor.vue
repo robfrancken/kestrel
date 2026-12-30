@@ -1,14 +1,7 @@
 <script setup lang="ts">
 import type { DeployEnvChange, DeployEnvKeys, DeployTarget } from '@suite/contracts';
 import { Plus, Trash2, Undo2 } from '@lucide/vue';
-import {
-  CommonActionPill,
-  CommonBadge,
-  CommonButton,
-  CommonCard,
-  CommonChip,
-  CommonInput,
-} from '@suite/ui-kit';
+import { CommonActionPill, CommonBadge, CommonButton, CommonCard, CommonInput } from '@suite/ui-kit';
 import { computed, reactive, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -165,9 +158,12 @@ async function save(): Promise<void> {
 <template>
   <section class="grid gap-3" data-testid="deploy.env">
     <div class="flex flex-wrap items-center gap-2">
-      <CommonChip v-if="keys" mono class="min-w-0" data-testid="deploy.env.file">{{
-        keys.exists ? keys.file : t('deploy.env.noFile', { file: keys.file })
-      }}</CommonChip>
+      <span
+        v-if="keys"
+        class="text-text-2 min-w-0 truncate font-mono text-xs"
+        data-testid="deploy.env.file"
+        >{{ keys.exists ? keys.file : t('deploy.env.noFile', { file: keys.file }) }}</span
+      >
       <CommonButton
         v-if="!added"
         size="sm"

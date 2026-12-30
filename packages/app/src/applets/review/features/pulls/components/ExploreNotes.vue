@@ -1,14 +1,7 @@
 <script setup lang="ts">
 import { NOTE_KINDS, NOTE_TEXT_MAX, NoteTextSchema, type NoteKind, type ReviewNote } from '@suite/contracts';
 import { Pencil, Plus, Trash2 } from '@lucide/vue';
-import {
-  CommonBadge,
-  CommonButton,
-  CommonCard,
-  CommonChip,
-  CommonInput,
-  CommonSegmented,
-} from '@suite/ui-kit';
+import { CommonBadge, CommonButton, CommonCard, CommonInput, CommonSegmented } from '@suite/ui-kit';
 import { computed, nextTick, shallowRef, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -18,7 +11,7 @@ import { useExploreStore } from '../stores/explore';
 
 // An exploratory session's notes (review Phase 3 plan §3.2.1, PR 11; UI design pass v2, board AirExplore): one line to
 // add a note (its text, its kind as a segmented control, Add; ↵ or ⌘↵ adds it, N in the panel comes here, 1–4 pick the
-// kind), then the notes as a timeline: each with its time on the session's timer as a mono chip, its kind as a badge
+// kind), then the notes as a timeline: each with its time on the session's timer in grey mono, its kind as a badge
 // (a finding red, a question blue, an idea amber, a note grey), its text, and Delete. 1–4 on a note's row change its
 // kind. What the tester typed is shown as text only.
 defineProps<{ readOnly: boolean }>();
@@ -150,7 +143,7 @@ defineExpose({ compose });
           @keydown="(event: KeyboardEvent) => onNoteKeydown(event, note)"
         >
           <div class="flex flex-col items-center">
-            <CommonChip mono class="mt-1">{{ at(note) }}</CommonChip>
+            <span class="text-text-3 mt-1 font-mono text-xs tabular-nums">{{ at(note) }}</span>
             <span
               v-if="index < explore.notes.length - 1"
               class="bg-line my-1 w-px flex-1"

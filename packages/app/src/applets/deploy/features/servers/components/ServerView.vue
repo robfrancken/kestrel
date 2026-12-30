@@ -3,8 +3,8 @@ import { Check, RotateCw } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
-  CommonChip,
   CommonDropdownMenuItem,
+  CommonMetaLine,
   CommonPageHeader,
   CommonTabs,
   CommonTabsContent,
@@ -45,7 +45,7 @@ import SitesTab from './SitesTab.vue';
 import WorkersTab from './WorkersTab.vue';
 
 // The Server page (tab type `deploy.server`; design §4.1, plan PR 14; UI design pass v2, board OrbServer): the header
-// has the server tile, the Server's name, whether it answered as a badge, its login and system as chips, and Run checks (the probe and
+// has the Server's name, then one quiet line: whether it answered as a badge, its login, system and environment, when it was read (calm-UI pass 15: no tile or chips), and Run checks (the probe and
 // the managed state again) as the main action, with Edit in Settings in its ··· menu. Then Overview, Provision (deploy
 // Phase 3), Sites, PHP, Services, Workers, Cron, Firewall, Backups, Heartbeats and Audit (deploy Phase 4), and
 // Activity. The deploys workbench mounts it once per Server; a payload with a job opens Activity at that job, and one
@@ -154,15 +154,21 @@ function refresh(): void {
             <span data-testid="deploy.server.name">{{ server?.name ?? '' }}</span>
           </template>
           <template #status>
-            <div class="mt-0.5 flex flex-wrap items-center gap-1.5">
-              <CommonBadge :tone="reach.tone" data-testid="deploy.server.reach">{{ reach.text }}</CommonBadge>
-              <CommonChip mono data-testid="deploy.server.address">{{ address }}</CommonChip>
-              <CommonChip v-if="page.probe?.os">{{ page.probe.os.pretty }}</CommonChip>
-              <EnvironmentBadge v-if="server" :environment="server.environment" :color="server.color" />
-              <span v-if="page.probe" class="text-text-3 text-xs" data-testid="deploy.server.probedAt">{{
+            <CommonMetaLine class="mt-0.5 text-xs">
+              <span
+                ><CommonBadge :tone="reach.tone" data-testid="deploy.server.reach">{{
+                  reach.text
+                }}</CommonBadge></span
+              >
+              <span class="font-mono" translate="no" data-testid="deploy.server.address">{{ address }}</span>
+              <span v-if="page.probe?.os">{{ page.probe.os.pretty }}</span>
+              <span v-if="server"
+                ><EnvironmentBadge :environment="server.environment" :color="server.color"
+              /></span>
+              <span v-if="page.probe" data-testid="deploy.server.probedAt">{{
                 t('deploy.server.probedAt', { time: formatDateTime(page.probe.probedAt) })
               }}</span>
-            </div>
+            </CommonMetaLine>
             <p
               v-if="probeOff"
               class="text-text-3 mt-1 text-xs"

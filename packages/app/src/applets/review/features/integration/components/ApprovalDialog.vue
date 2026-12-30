@@ -5,7 +5,6 @@ import {
   CommonAvatarFallback,
   CommonBadge,
   CommonButton,
-  CommonChip,
   CommonDialog,
   CommonDialogContent,
   CommonDialogDescription,
@@ -144,7 +143,7 @@ async function testPull(): Promise<void> {
           }}</CommonDialogTitle>
           <CommonDialogDescription class="sr-only">{{ asked.description }}</CommonDialogDescription>
           <div class="flex flex-wrap items-center gap-2">
-            <CommonChip v-if="branch" mono translate="no">{{ branch }}</CommonChip>
+            <span v-if="branch" class="text-text-2 font-mono text-xs" translate="no">{{ branch }}</span>
             <span v-if="status" data-testid="review.approval.state" :data-state="status.state"
               ><CommonBadge :tone="STATE_TONES[status.state]">{{
                 t(`review.approval.state.${status.state}`)
@@ -194,12 +193,12 @@ async function testPull(): Promise<void> {
                 }}</span>
               </p>
               <div class="flex flex-wrap items-center gap-1.5">
-                <CommonChip mono translate="no">{{
+                <span class="text-text-3 font-mono text-xs" translate="no">{{
                   t('review.approval.branches', {
                     base: status.pull.baseRef,
                     head: sha7(status.pull.headSha),
                   })
-                }}</CommonChip>
+                }}</span>
                 <span v-if="status.record" data-testid="review.approval.record"
                   ><CommonBadge :tone="CONCLUSION_TONE[status.record.conclusion]" :title="recordWhen">{{
                     t('review.approval.record', {
