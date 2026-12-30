@@ -422,7 +422,8 @@ test('the side panels give way so the editor keeps a usable width down to 800×5
 });
 
 // UI hunt 4 (#2): tables opened past the strip's end, or ⌘T's new query, stayed out of sight; the strip scrolls just
-// enough to show the front tab whole whenever one opens or comes forward.
+// enough to show the front tab whole whenever one opens or comes forward. Calm-UI pass: the end tabs are scrolled past
+// fades out, and neither does while every tab shows.
 test('the tab strip shows the front tab whole as tabs open and come forward', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await openApp(page, app);
@@ -443,12 +444,16 @@ test('the tab strip shows the front tab whole as tabs open and come forward', as
     'order_items',
     'product_images',
   ];
+  const fade = (): Promise<string> => tablist.evaluate((list) => getComputedStyle(list).maskImage);
   for (const [index, table] of [...tables, 'addresses', 'categories'].entries()) {
     await openTable(page, table);
     await expect(tabs).toHaveCount(index + 1);
     await expect.poll(frontInView).toBe(true);
+    if (index === 0) expect(await fade()).toBe('none');
   }
   expect(await tablist.evaluate((list) => list.scrollWidth > list.clientWidth)).toBe(true);
+  // Scrolled to the last tab: the start fades, the end doesn't.
+  await expect.poll(fade).toMatch(/^linear-gradient\(to right, (rgba\(0, 0, 0, 0\)|transparent)/);
 
   await page.keyboard.press('ControlOrMeta+T');
   await expect(tabs).toHaveCount(8);
@@ -459,6 +464,12 @@ test('the tab strip shows the front tab whole as tabs open and come forward', as
   await page.keyboard.press('ArrowRight');
   await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
   await expect.poll(frontInView).toBe(true);
+  // Back at the start: the end fades instead.
+  await expect
+    .poll(fade)
+    .toMatch(
+      /^linear-gradient\(to right, (?!transparent|rgba\(0, 0, 0, 0\)).*(rgba\(0, 0, 0, 0\)|transparent)\)$/,
+    );
 });
 
 test("the active tab's underline is 2 px and the tab strip doesn't scroll", async ({ page }) => {

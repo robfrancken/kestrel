@@ -18,7 +18,8 @@ import {
   CommonTooltipTrigger,
 } from '@suite/ui-kit';
 import { ChevronDown, Pin, X } from '@lucide/vue';
-import { computed, onMounted, useTemplateRef, watch } from 'vue';
+import { useResizeObserver } from '@vueuse/core';
+import { computed, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { errorText } from '#app/shared/error-text';
@@ -111,6 +112,30 @@ function revealFront(): void {
 }
 watch(frontId, revealFront, { flush: 'post' });
 onMounted(revealFront);
+// Calm-UI pass (2026-12-30): an end of the strip with tabs scrolled past it fades out, so a tab cut by the edge reads as
+// "more this way", not as clipped. Tabs keep their names whole (shrinking them left "or…" and squeezed icons).
+const scrolledPast = shallowRef({ start: false, end: false, rtl: false });
+function measureEnds(): void {
+  const list = tablist.value;
+  if (!list) return;
+  // Right to left, scrollLeft runs from 0 down to negative numbers: the distance from the start is its size.
+  const rtl = getComputedStyle(list).direction === 'rtl';
+  const offset = Math.abs(list.scrollLeft);
+  const next = { start: offset > 1, end: list.scrollWidth - list.clientWidth - offset > 1, rtl };
+  const now = scrolledPast.value;
+  if (next.start !== now.start || next.end !== now.end || next.rtl !== now.rtl) scrolledPast.value = next;
+}
+useResizeObserver(tablist, measureEnds);
+watch(() => tabs.value.length, measureEnds, { flush: 'post' });
+/** A mask that fades each end tabs are scrolled past; none while every tab shows. */
+const fadeMask = computed(() => {
+  const { start, end, rtl } = scrolledPast.value;
+  if (!start && !end) return undefined;
+  // A mask reads only alpha: any opaque token shows the tabs, transparent hides them.
+  const from = start ? 'transparent, var(--foreground) 48px' : 'var(--foreground)';
+  const to = end ? 'var(--foreground) calc(100% - 48px), transparent' : 'var(--foreground)';
+  return { maskImage: `linear-gradient(to ${rtl ? 'left' : 'right'}, ${from}, ${to})` };
+});
 /** Work started from the strip can throw (canClose, onClose, a menu command): show it as a toast instead. */
 function reporting(work: Promise<unknown>, title: string): void {
   void work.catch((error: unknown) =>
@@ -243,6 +268,9 @@ function onKeydown(event: KeyboardEvent, index: number): void {
       role="tablist"
       :aria-label="count > 1 ? t('shell.split.tabsIn', { n: number }) : t('shell.tabs.label')"
       class="flex min-w-0 flex-1 items-end overflow-x-auto"
+      :style="fadeMask"
+      :data-scrolled-past="scrolledPast.start || scrolledPast.end ? '' : undefined"
+      @scroll.passive="measureEnds"
     >
       <CommonContextMenu v-for="(tab, index) in tabs" :key="tab.id">
         <CommonContextMenuTrigger as-child>
