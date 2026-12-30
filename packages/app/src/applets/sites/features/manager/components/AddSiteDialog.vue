@@ -350,7 +350,7 @@ async function submit(andStart: boolean): Promise<void> {
                 :key="process.key"
                 class="flex min-w-0 items-center gap-3 py-2"
               >
-                <CommonLabel :for="`sites-add-process-${process.key}`" class="w-24 shrink-0 truncate">{{
+                <CommonLabel :for="`sites-add-process-${process.key}`" class="block w-24 shrink-0 truncate">{{
                   process.key
                 }}</CommonLabel>
                 <code
