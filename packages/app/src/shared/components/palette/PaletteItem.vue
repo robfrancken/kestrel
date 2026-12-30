@@ -4,10 +4,10 @@ import { inject, type Component } from 'vue';
 
 import { PALETTE_POINTER } from './types';
 
-// A palette option (design-language design §3 item 6; UI design pass v2, board ShellPalette): a 26 px grey tile with
-// its icon in the text colour (no colour per applet, principle 8), the title (default slot) with an optional subtitle, and an
-// optional trailing slot (the applet's name, a badge or a keycap). The highlighted one sits on a soft grey fill. An item
-// without an icon of its own gets a generic one, so no tile is blank.
+// A palette option (design-language design §3 item 6; UI design pass v2, board ShellPalette): its icon bare in grey in a
+// 26 px column (no colour per applet, principle 8; calm-UI pass 20: no tile), the title (default slot) with an optional
+// subtitle, and an optional trailing slot (the applet's name, a badge or a keycap). The highlighted one sits on a soft
+// grey fill. An item without an icon of its own gets a generic one, so the column is never blank.
 defineProps<{
   id: string;
   selected: boolean;
@@ -33,11 +33,11 @@ function onMousemove(event: MouseEvent): void {
     @click="emit('choose')"
   >
     <span
-      class="text-text grid size-[26px] shrink-0 place-items-center rounded-[7px] bg-[color-mix(in_srgb,var(--muted-foreground)_8%,transparent)] dark:bg-[color-mix(in_srgb,var(--muted-foreground)_14%,transparent)]"
+      class="text-text-2 grid size-[26px] shrink-0 place-items-center"
       aria-hidden="true"
       data-testid="shared.palette.icon"
     >
-      <component :is="icon ?? ChevronRight" class="size-[13px]" />
+      <component :is="icon ?? ChevronRight" class="size-4" />
     </span>
     <span class="flex min-w-0 flex-1 flex-col">
       <span class="text-text truncate font-medium"><slot /></span>
