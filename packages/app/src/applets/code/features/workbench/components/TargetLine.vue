@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { CodeEnvironmentInfo, Project, ProjectEnvironment } from '@suite/contracts';
-import { ChevronRight, Layers } from '@lucide/vue';
+import { ChevronRight } from '@lucide/vue';
 import { computed, useId } from 'vue';
 import { I18nT, useI18n } from 'vue-i18n';
 
@@ -9,9 +9,9 @@ import type { WorkbenchTab } from '../stores/tabs';
 import type { TargetChoice } from '../stores/targets';
 
 // Where the scratchpad runs (UI design pass v2, board "ComRun"; run-code design §6): "Runs in", then a pill with the
-// target's tile, its name (the Project, the folder, the local site, or plain PHP) and in grey the environment, the
-// framework and how it runs (on this computer, in Docker, on a Server over SSH, in the local site). The pill opens the
-// place dialog. The whole sentence ("Runs in Docker (laravel.test), in Local for shop.") describes it for screen
+// target's name (the Project, the folder, the local site, or plain PHP) and in grey the environment, the framework and
+// how it runs (on this computer, in Docker, on a Server over SSH, in the local site); no tile (calm-UI pass). The pill
+// opens the place dialog. The whole sentence ("Runs in Docker (laravel.test), in Local for shop.") describes it for screen
 // readers and is its tooltip.
 const props = defineProps<{
   tab: WorkbenchTab;
@@ -76,12 +76,6 @@ const detail = computed(() => {
       @click="$emit('change')"
     >
       <span data-testid="code.target" class="flex min-w-0 items-center gap-2">
-        <span
-          class="bg-info-soft text-info grid size-[22px] shrink-0 place-items-center rounded-[6px]"
-          aria-hidden="true"
-        >
-          <Layers class="size-3" />
-        </span>
         <span class="text-text shrink-0 font-medium" aria-hidden="true" data-testid="code.target.name">{{
           name
         }}</span>
