@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -103,18 +103,20 @@ test('the packaged app runs the Vue renderer and loads better-sqlite3 in the cor
     await expectCoreReachable(page);
     // WP 1.3: a SQLite session runs in a worker thread inside the core's utility process, loaded from the asar. The core
     // opens a SQLite file only where the user chose it in main's dialog, never in the app's own folders, which include
-    // any <tmp>/suite-* folder (ROB-89, ROB-121): the file goes in a folder of its own, and main's save dialog is
+    // any <tmp>/suite-* folder (ROB-89, ROB-121), and a test of a file that isn't there yet answers without opening it:
+    // so the file (empty, which SQLite reads as a new database) goes in a folder of its own, main's open dialog is
     // answered with it and the page picks it, as the user would.
     const file = path.join(fileDir, 'packaged.sqlite');
+    writeFileSync(file, '');
     await app.evaluate(({ dialog }, filePath) => {
-      dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath });
+      dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [filePath] });
     }, file);
     const picked = await page.evaluate(() =>
       (
-        window as unknown as { suite: { dialogs: { saveFile(opts: unknown): Promise<string | null> } } }
-      ).suite.dialogs.saveFile({ grant: 'database' }),
+        window as unknown as { suite: { dialogs: { openFile(opts: unknown): Promise<string[] | null> } } }
+      ).suite.dialogs.openFile({ grant: 'database' }),
     );
-    expect(picked).toBe(file);
+    expect(picked).toEqual([file]);
     const result = await page.evaluate(
       async ({ draft, contractVersion }) => {
         const suite = (
