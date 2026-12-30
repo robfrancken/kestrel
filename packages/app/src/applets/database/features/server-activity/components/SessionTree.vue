@@ -3,7 +3,6 @@ import { ChevronRight } from '@lucide/vue';
 import type { ServerProcess } from '@suite/contracts';
 import {
   CommonBadge,
-  CommonChip,
   CommonContextMenu,
   CommonContextMenuContent,
   CommonContextMenuItem,
@@ -311,7 +310,7 @@ function blockedNote(row: SessionRow): string {
                 aria-hidden="true"
                 @click.stop="emit('toggle', row.process.id)"
               />
-              <CommonChip mono class="max-w-full truncate">{{ shown(row.process.id) }}</CommonChip>
+              <span class="text-text-2 max-w-full truncate font-mono">{{ shown(row.process.id) }}</span>
               <span
                 v-if="row.process.own"
                 class="border-line-strong text-text-3 shrink-0 rounded border px-1 font-sans text-[10px]"

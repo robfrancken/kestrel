@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Activity, Check, Clock, RefreshCw, TriangleAlert } from '@lucide/vue';
+import { Check, RefreshCw } from '@lucide/vue';
 import type { ObjectRef, ServerProcess } from '@suite/contracts';
 import {
   CommonButton,
@@ -91,12 +91,8 @@ const status = computed(() => {
   );
   return { tone: waiting > 0 ? ('warning' as const) : ('neutral' as const), text: parts.join(' · ') };
 });
-/** The sessions by state, as stat tiles (UI-27, board NebActivity). */
-const STATS = [
-  { state: 'active', tone: 'success', icon: Activity },
-  { state: 'waiting', tone: 'warning', icon: Clock },
-  { state: 'idleInTransaction', tone: 'neutral', icon: TriangleAlert },
-] as const;
+/** The sessions by state, as stat tiles (UI-27, board NebActivity): a number and its word, no icon tile (calm-UI pass). */
+const STATS = [{ state: 'active' }, { state: 'waiting' }, { state: 'idleInTransaction' }] as const;
 const stats = computed(() => {
   const items = activity.sessions.value?.items;
   return items
@@ -252,11 +248,8 @@ onMounted(() => {
         :key="stat.state"
         :value="stat.count"
         :label="t(`serverActivity.stat.${stat.state}`)"
-        :tone="stat.tone"
         :data-testid="`serverActivity.stat.${stat.state}`"
-      >
-        <template #icon><component :is="stat.icon" aria-hidden="true" /></template>
-      </CommonStatTile>
+      />
       <CommonCard
         v-if="pool && pool.max !== null"
         class="flex-row items-center gap-3 px-4 py-4"
