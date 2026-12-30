@@ -100,10 +100,10 @@
         "mine": "{n} of yours open"
       },
       "stat": {
-        "waiting": "Waiting for you",
+        "waiting": "{n} waiting for you | {n} waiting for you",
         "asks": "{n} asks you | {n} ask you",
-        "testing": "Testing now",
-        "retest": "New commits to test"
+        "testing": "{n} testing now | {n} testing now",
+        "retest": "{n} with new commits to test | {n} with new commits to test"
       }
     },
     "pull": {

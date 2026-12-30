@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { PULL_FILTERS, repoSlug, type PullFilter } from '@suite/contracts';
-import { ChevronDown, ClipboardCheck, Folder, GitBranch, RotateCw } from '@lucide/vue';
+import { ChevronDown, Folder } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
-  CommonChip,
   CommonDropdownMenu,
   CommonDropdownMenuContent,
   CommonDropdownMenuItem,
@@ -15,7 +14,7 @@ import {
   CommonDropdownMenuTrigger,
   CommonPageHeader,
   CommonLoadingRows,
-  CommonStatTile,
+  CommonMetaLine,
 } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -26,10 +25,11 @@ import { useReviewStore } from '../stores/review';
 import EmptyView from './EmptyView.vue';
 import PullList from './PullList.vue';
 
-// The page of pull requests (UI design pass v2, board AirList; review design §4.1): its header has the title, the
-// repository and its host as chips and how many are open, with Another repository (This project, recent, Choose
-// repository…) and a ··· menu for Refresh, the filter and the account. Under it, three stat tiles (waiting for you, how
-// many of those ask you; testing now; new commits to test again), then the list, or §4.2's empty state in its place.
+// The page of pull requests (UI design pass v2, board AirList; review design §4.1): its header has the title, then
+// one quiet line of the repository, its host and how many are open (calm-UI pass 13: no chips), with Another repository (This project, recent, Choose
+// repository…) and a ··· menu for Refresh, the filter and the account. Under it, the repository's counts in one line, whatever
+// Show says (waiting for you, how many of those ask you; testing now; new commits to test again; no stat tiles), then
+// the list, or §4.2's empty state in its place.
 const props = defineProps<{ state: EmptyState }>();
 const { t } = useI18n();
 const ht = useHostText();
@@ -65,15 +65,11 @@ const stats = computed(() => pullStats(store.allPulls));
         <span class="text-[calc(var(--suite-ui-font-size)*22/14)]">{{ ht('review.pulls.title') }}</span>
       </template>
       <template v-if="counted && store.repository" #status>
-        <div
-          class="text-text-2 mt-1 flex flex-wrap items-center gap-2 text-sm"
-          data-testid="review.pulls.status"
-        >
-          <GitBranch class="text-text-3 size-3.5 shrink-0" aria-hidden="true" />
-          <CommonChip mono translate="no">{{ repoSlug(store.repository) }}</CommonChip>
-          <CommonChip>{{ ht('review.pulls.host') }}</CommonChip>
+        <CommonMetaLine class="mt-1 text-sm" data-testid="review.pulls.status">
+          <span translate="no">{{ repoSlug(store.repository) }}</span>
+          <span>{{ ht('review.pulls.host') }}</span>
           <span>{{ ht(`review.pulls.count.${store.filter}`, { n: store.pulls.length }) }}</span>
-        </div>
+        </CommonMetaLine>
       </template>
       <template #actions>
         <CommonDropdownMenu>
@@ -190,33 +186,22 @@ const stats = computed(() => pullStats(store.allPulls));
       data-testid="review.pulls.loading"
     />
     <template v-else-if="state === 'noSelection'">
-      <div class="grid gap-4 sm:grid-cols-3" data-testid="review.pulls.stats">
-        <CommonStatTile
-          :value="stats.waiting"
-          :label="t('review.pulls.stat.waiting')"
-          data-testid="review.pulls.stat.waiting"
+      <CommonMetaLine class="text-sm" data-testid="review.pulls.stats">
+        <span class="tabular-nums" data-testid="review.pulls.stat.waiting"
+          >{{ t('review.pulls.stat.waiting', { n: stats.waiting }, stats.waiting) }}
+          <span v-if="stats.asks > 0"
+            ><CommonBadge tone="warning">{{
+              t('review.pulls.stat.asks', { n: stats.asks }, stats.asks)
+            }}</CommonBadge></span
+          ></span
         >
-          <CommonBadge v-if="stats.asks > 0" tone="warning">{{
-            t('review.pulls.stat.asks', { n: stats.asks }, stats.asks)
-          }}</CommonBadge>
-        </CommonStatTile>
-        <CommonStatTile
-          :value="stats.testing"
-          :label="t('review.pulls.stat.testing')"
-          tone="success"
-          data-testid="review.pulls.stat.testing"
-        >
-          <template #icon><ClipboardCheck aria-hidden="true" /></template>
-        </CommonStatTile>
-        <CommonStatTile
-          :value="stats.retest"
-          :label="t('review.pulls.stat.retest')"
-          tone="warning"
-          data-testid="review.pulls.stat.retest"
-        >
-          <template #icon><RotateCw aria-hidden="true" /></template>
-        </CommonStatTile>
-      </div>
+        <span class="tabular-nums" data-testid="review.pulls.stat.testing">{{
+          t('review.pulls.stat.testing', { n: stats.testing }, stats.testing)
+        }}</span>
+        <span class="tabular-nums" data-testid="review.pulls.stat.retest">{{
+          t('review.pulls.stat.retest', { n: stats.retest }, stats.retest)
+        }}</span>
+      </CommonMetaLine>
       <PullList />
     </template>
     <EmptyView v-else :state="state" />

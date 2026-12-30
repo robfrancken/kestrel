@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ReviewSession } from '@suite/contracts';
 import { Check, Copy, Database, DatabaseBackup, ExternalLink, RefreshCw, RotateCcw } from '@lucide/vue';
-import { CommonBadge, CommonButton, CommonChip, CommonIconTile, CommonSpinner } from '@suite/ui-kit';
+import { CommonBadge, CommonButton, CommonSpinner } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -16,7 +16,7 @@ import { useBranchSiteStore } from '../stores/site';
 // user presses Run in sites' dialog, a line saying so; while sites sets the branch up, "Setting up <branch>" with a bar
 // (done green, the step being run blue) and a dot per step (a tick done, a ring for the one running, grey to come), the
 // step in words for screen readers; a failed step's name with
-// Open in {applet.sites}, where its log is; once it serves, the URL with Open site. When the site serves another
+// Open in {applet.sites}, where its log is; once it serves, its branch, Serving and the URL with Open site (calm-UI pass 13: no tick tile, no chip). When the site serves another
 // commit than the tested one, Start over at the pull request's head (it asks first; the site goes on serving its
 // commit, which the helper says when that isn't the head), or (Phase 2 plan §3.4 item 4) Update the branch site to the
 // tested one.
@@ -135,7 +135,6 @@ const stepLabel = (step: string): string => {
       }}</span>
     </span>
     <div v-else-if="url !== null" class="flex w-full min-w-0 flex-wrap items-center gap-3">
-      <CommonIconTile tone="success" :size="36"><Check aria-hidden="true" /></CommonIconTile>
       <div class="grid min-w-0 flex-1 gap-1">
         <span class="flex min-w-0 items-center gap-2">
           <span class="text-text truncate text-sm font-semibold" translate="no">{{ branch }}</span>
@@ -143,8 +142,12 @@ const stepLabel = (step: string): string => {
             t('review.target.serving')
           }}</CommonBadge>
         </span>
-        <CommonChip mono class="justify-self-start" :title="url" data-testid="review.target.value"
-          ><span class="truncate">{{ url }}</span></CommonChip
+        <span
+          class="text-text-2 min-w-0 truncate font-mono text-xs"
+          translate="no"
+          :title="url"
+          data-testid="review.target.value"
+          >{{ url }}</span
         >
       </div>
       <CommonButton

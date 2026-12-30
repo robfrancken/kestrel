@@ -1,15 +1,7 @@
 <script setup lang="ts">
 import type { PullSummary } from '@suite/contracts';
 import { ChevronRight, Play, RotateCw, X } from '@lucide/vue';
-import {
-  CommonAvatar,
-  CommonAvatarFallback,
-  CommonBadge,
-  CommonButton,
-  CommonCard,
-  CommonChip,
-  CommonListRow,
-} from '@suite/ui-kit';
+import { CommonBadge, CommonButton, CommonCard, CommonListRow, CommonMetaLine } from '@suite/ui-kit';
 import { computed, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -109,8 +101,6 @@ const REASON_TONE = {
 } as const;
 /** Each action's icon on its button; Continue is the main one, so it has none. */
 const ACTION_ICON = { start: Play, testAgain: RotateCw, continue: null, open: null } as const;
-/** The author's initials, for the avatar: the login is the name the host gives. */
-const initials = (login: string): string => login.slice(0, 2).toUpperCase();
 </script>
 
 <template>
@@ -180,25 +170,24 @@ const initials = (login: string): string => login.slice(0, 2).toUpperCase();
             >
           </template>
           <template #meta>
-            <span class="text-text-2 flex items-center gap-1.5 text-xs">
-              <CommonAvatar class="size-[18px] shrink-0" aria-hidden="true">
-                <CommonAvatarFallback class="bg-info text-background text-[8px] font-semibold">{{
-                  initials(pull.author.login)
-                }}</CommonAvatarFallback>
-              </CommonAvatar>
-              <span class="font-mono" translate="no">{{ pull.author.login }}</span>
-            </span>
-            <CommonChip mono translate="no" :title="pull.fork ? t('review.pull.fromFork') : pull.headRef">{{
-              pull.fork ? t('review.pull.forkBranch', { branch: pull.headRef }) : pull.headRef
-            }}</CommonChip>
-            <span class="text-text-3 text-xs">{{ age(pull.updatedAt) }}</span>
-            <CommonBadge
-              v-if="pullRow(pull).reason"
-              :tone="REASON_TONE[pullRow(pull).reason ?? 'mine']"
-              :title="t(`review.pull.reason.${pullRow(pull).reason}`)"
-              :data-testid="`review.pulls.item.${pull.number}.reason`"
-              >{{ t(`review.pull.badge.${pullRow(pull).reason}`) }}</CommonBadge
-            >
+            <CommonMetaLine class="text-xs">
+              <span translate="no">{{ pull.author.login }}</span>
+              <span
+                class="font-mono"
+                translate="no"
+                :title="pull.fork ? t('review.pull.fromFork') : pull.headRef"
+                >{{ pull.fork ? t('review.pull.forkBranch', { branch: pull.headRef }) : pull.headRef }}</span
+              >
+              <span>{{ age(pull.updatedAt) }}</span>
+              <span v-if="pullRow(pull).reason"
+                ><CommonBadge
+                  :tone="REASON_TONE[pullRow(pull).reason ?? 'mine']"
+                  :title="t(`review.pull.reason.${pullRow(pull).reason}`)"
+                  :data-testid="`review.pulls.item.${pull.number}.reason`"
+                  >{{ t(`review.pull.badge.${pullRow(pull).reason}`) }}</CommonBadge
+                ></span
+              >
+            </CommonMetaLine>
           </template>
           <template #trailing>
             <span

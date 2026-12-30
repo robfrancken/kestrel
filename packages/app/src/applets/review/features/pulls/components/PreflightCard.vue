@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { repoSlug, type PreflightWarning, type PullDetail, type PullPreflight } from '@suite/contracts';
 import { Check, ExternalLink, ShieldAlert, ShieldCheck, TriangleAlert } from '@lucide/vue';
-import { CommonBadge, CommonButton, CommonCard, CommonChip, CommonIconTile } from '@suite/ui-kit';
+import { CommonButton, CommonCard, CommonMetaLine } from '@suite/ui-kit';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -14,7 +14,8 @@ import RulesDialog from './RulesDialog.vue';
 // never blocking: a hero saying whether the sign-off will count (green, with where it's recorded, the base branch and
 // Branch rules; amber when a warning says it won't, with the recommended rules for an admin, or that it will be a record
 // only, so the hero never contradicts the warnings under it: hunt 6 F3), then "Before you start":
-// each fact with a tick, and each warning with its tile, its sentence and its one fix (Install on GitHub, the host's
+// each fact with a tick, and each warning with its sign, its sentence and its one fix (calm-UI pass 13: bare icons in
+// their colour, no tiles or chips) (Install on GitHub, the host's
 // settings). The warning that most needs the tester comes first. Names come from the repository and its rules and are
 // shown as text.
 const props = defineProps<{ pull: PullDetail; preflight: PullPreflight }>();
@@ -100,18 +101,16 @@ function actionOf(warning: PreflightWarning): { label: string; testid: string; u
       "
       data-testid="review.preflight.hero"
     >
-      <CommonIconTile :size="44" :tone="counts ? 'success' : 'warning'">
-        <ShieldCheck v-if="counts" aria-hidden="true" />
-        <ShieldAlert v-else aria-hidden="true" />
-      </CommonIconTile>
-      <div class="grid min-w-0 flex-1 gap-1.5">
-        <span class="text-text font-semibold">{{ t(`review.preflight.hero.${hero}`) }}</span>
-        <span class="flex flex-wrap items-center gap-2">
-          <CommonBadge :tone="counts ? 'success' : 'warning'">{{
-            ht('review.preflight.hero.recorded')
-          }}</CommonBadge>
-          <CommonChip mono translate="no">{{ preflight.branch.name }}</CommonChip>
+      <div class="grid min-w-0 flex-1 gap-1">
+        <span class="text-text flex items-center gap-2 font-semibold">
+          <ShieldCheck v-if="counts" class="text-success size-4 shrink-0" aria-hidden="true" />
+          <ShieldAlert v-else class="text-warning size-4 shrink-0" aria-hidden="true" />
+          {{ t(`review.preflight.hero.${hero}`) }}
         </span>
+        <CommonMetaLine class="text-xs">
+          <span>{{ ht('review.preflight.hero.recorded') }}</span>
+          <span class="font-mono" translate="no">{{ preflight.branch.name }}</span>
+        </CommonMetaLine>
       </div>
       <CommonButton
         v-if="rulesShown"
@@ -142,31 +141,23 @@ function actionOf(warning: PreflightWarning): { label: string; testid: string; u
         <li
           v-for="fact in facts"
           :key="fact.key"
-          class="flex items-start gap-3 rounded-[10px] px-2.5 py-2"
+          class="flex items-start gap-2.5 rounded-[10px] px-2.5 py-2"
           :data-testid="`review.preflight.ok.${fact.key}`"
         >
-          <CommonIconTile :size="30" tone="success"><Check aria-hidden="true" /></CommonIconTile>
-          <span class="grid min-w-0 gap-1 pt-1">
-            <span class="text-text text-sm font-medium">{{
-              ht(`review.preflight.ok.${fact.key}`, params)
-            }}</span>
-            <CommonChip v-if="fact.chip" mono class="justify-self-start" translate="no">{{
-              fact.chip
-            }}</CommonChip>
+          <Check class="text-success mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <span class="grid min-w-0 gap-0.5">
+            <span class="text-text text-sm">{{ ht(`review.preflight.ok.${fact.key}`, params) }}</span>
+            <span v-if="fact.chip" class="text-text-3 font-mono text-xs" translate="no">{{ fact.chip }}</span>
           </span>
         </li>
         <li
           v-for="warning in warnings"
           :key="warning"
-          class="flex items-start gap-3 rounded-[10px] px-2.5 py-2"
+          class="flex items-start gap-2.5 rounded-[10px] px-2.5 py-2"
         >
-          <CommonIconTile :size="30" tone="warning"><TriangleAlert aria-hidden="true" /></CommonIconTile>
-          <span
-            class="grid min-w-0 justify-items-start gap-1.5 pt-1"
-            :data-testid="`review.preflight.${warning}`"
-            ><span class="text-text text-sm font-medium">{{
-              ht(`review.preflight.warning.${warning}`, params)
-            }}</span>
+          <TriangleAlert class="text-warning mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <span class="grid min-w-0 justify-items-start gap-1.5" :data-testid="`review.preflight.${warning}`"
+            ><span class="text-text text-sm">{{ ht(`review.preflight.warning.${warning}`, params) }}</span>
             <CommonButton
               v-if="actionOf(warning)"
               variant="outline"
