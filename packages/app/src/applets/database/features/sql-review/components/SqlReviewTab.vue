@@ -3,7 +3,7 @@ import {
   CommonBadge,
   CommonButton,
   CommonCard,
-  CommonChip,
+  CommonMetaLine,
   CommonNotice,
   CommonPageHeader,
   CommonStatTile,
@@ -23,9 +23,9 @@ import type { SqlReviewPayload } from '../types';
 
 // The SQL review tab (deploy Phase 2 plan §3.8): the banner that says where this SQL runs, each statement read-only
 // with its flags, and Copy and Open as a query. There is no Run. The SQL is text in a read-only editor, never HTML.
-// UI-27 (board NebSqlReview): a page header (where it comes from as a chip, the environment), the blue
-// "runs on deploy" strip, stat tiles for the statements and the flagged ones, and a numbered card per statement, a
-// flagged one ringed red with its flags as badges.
+// UI-27 (board NebSqlReview): a page header (where it comes from and the environment in one line), the blue
+// "runs on deploy" strip, stat tiles for the statements and the flagged ones, and a numbered card per statement (its number in
+// grey, not a chip: calm-UI pass 14), a flagged one ringed red with its flags as badges.
 const props = defineProps<{ tab: { id: string; payload: SqlReviewPayload } }>();
 const { t } = useI18n();
 const shell = useShell();
@@ -65,19 +65,21 @@ async function openAsQuery(): Promise<void> {
     <CommonPageHeader :menu-label="t('sqlReview.tab.title')">
       <template #title>{{ t('sqlReview.tab.title') }}</template>
       <template #status>
-        <div class="flex flex-wrap items-center gap-2">
-          <CommonChip v-if="payload.context" mono translate="no" data-testid="sqlReview.context">{{
-            payload.context
-          }}</CommonChip>
-          <EnvironmentBadge
-            v-if="connection"
-            :environment="connection.environment"
-            :color="connection.color"
-          />
-          <span class="sr-only" data-testid="sqlReview.summary">{{
-            t('sqlReview.summary', { count: statements.length, flagged }, statements.length)
-          }}</span>
-        </div>
+        <CommonMetaLine class="text-sm">
+          <span
+            v-if="payload.context"
+            class="font-mono text-xs"
+            translate="no"
+            data-testid="sqlReview.context"
+            >{{ payload.context }}</span
+          >
+          <span v-if="connection"
+            ><EnvironmentBadge :environment="connection.environment" :color="connection.color"
+          /></span>
+        </CommonMetaLine>
+        <span class="sr-only" data-testid="sqlReview.summary">{{
+          t('sqlReview.summary', { count: statements.length, flagged }, statements.length)
+        }}</span>
       </template>
       <template #actions>
         <CommonButton variant="outline" data-testid="sqlReview.copy" @click="copy">
@@ -130,9 +132,11 @@ async function openAsQuery(): Promise<void> {
             :class="statement.reasons.length > 0 ? 'shadow-[0_0_0_1.5px_var(--danger)]' : ''"
           >
             <div class="flex flex-wrap items-center gap-2">
-              <CommonChip mono :aria-label="t('sqlReview.statement', { n: statement.index + 1 })">{{
-                statement.index + 1
-              }}</CommonChip>
+              <span
+                class="text-text-3 font-mono text-xs tabular-nums"
+                :aria-label="t('sqlReview.statement', { n: statement.index + 1 })"
+                >{{ statement.index + 1 }}</span
+              >
               <span class="flex-1" />
               <CommonBadge
                 v-for="reason in statement.reasons"

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { CodeValueNode } from '@suite/contracts';
 import { Copy } from '@lucide/vue';
-import { CommonButton, CommonChip } from '@suite/ui-kit';
+import { CommonButton, CommonMetaLine } from '@suite/ui-kit';
 import { shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -13,8 +13,8 @@ import ValueTree from './ValueTree.vue';
 // The run's dump() calls (run-code design §3.2 "Captures"; UI design pass v2, board "ComResults"), one under another,
 // each a soft grey card (the inset surface, the board's #fafafa) with its number and
 // Copy (the value as indented text, as the run's export writes it). A number or a boolean shows big; an object,
-// model, collection or array shows its class or kind in bold ink and its first fields as chips, "+N more", and Show
-// all for the whole tree; anything else is the tree.
+// model, collection or array shows its class or kind in bold ink and its first fields in one quiet line, "+N more"
+// (calm-UI pass 14: no chips), and Show all for the whole tree; anything else is the tree.
 const props = defineProps<{ dumps: readonly CodeValueNode[] }>();
 const { t } = useI18n();
 const shell = useShell();
@@ -48,7 +48,7 @@ function copy(index: number): void {
       :data-testid="`code.dumps.${index}`"
     >
       <div class="flex items-center gap-2">
-        <CommonChip mono>{{ t('code.dumps.item', { n: index + 1 }) }}</CommonChip>
+        <span class="text-text-3 font-mono text-xs">{{ t('code.dumps.item', { n: index + 1 }) }}</span>
         <span class="flex-1" />
         <CommonButton
           variant="ghost"
@@ -71,16 +71,14 @@ function copy(index: number): void {
       </p>
       <template v-else-if="COMPOSITE.has(dump.type) && !shownAll.has(index)">
         <p class="text-text font-mono text-sm font-semibold break-all">{{ summarize(dump, t) }}</p>
-        <div class="flex flex-wrap items-center gap-1.5">
-          <CommonChip v-for="field in fields(dump).slice(0, CHIPS)" :key="field.key" mono class="max-w-full"
-            ><span class="truncate">{{
-              t('code.dumps.field', { key: field.key, value: field.text })
-            }}</span></CommonChip
-          >
-          <CommonChip v-if="fields(dump).length > CHIPS" mono>{{
+        <CommonMetaLine class="font-mono text-xs">
+          <span v-for="field in fields(dump).slice(0, CHIPS)" :key="field.key" class="min-w-0 truncate">{{
+            t('code.dumps.field', { key: field.key, value: field.text })
+          }}</span>
+          <span v-if="fields(dump).length > CHIPS">{{
             t('code.dumps.more', { n: fields(dump).length - CHIPS })
-          }}</CommonChip>
-        </div>
+          }}</span>
+        </CommonMetaLine>
         <CommonButton
           v-if="fields(dump).length > 0"
           variant="ghost"

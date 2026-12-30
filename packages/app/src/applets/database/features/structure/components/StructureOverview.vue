@@ -3,9 +3,9 @@ import type { TableStructure } from '@suite/contracts';
 import {
   CommonBadge,
   CommonCard,
-  CommonChip,
   CommonListCard,
   CommonListRow,
+  CommonMetaLine,
   CommonMoreFold,
 } from '@suite/ui-kit';
 import { Check, KeyRound, Link2, Minus } from '@lucide/vue';
@@ -19,9 +19,9 @@ import InfoSection from './sections/InfoSection.vue';
 import TriggersSection from './sections/TriggersSection.vue';
 
 // A table's structure (UI-15; UI-27, board NebStructure): a Columns card as a table (a small key or link icon on key columns,
-// the type in grey mono, a "Primary key" badge or a chip for what a foreign key points at, a tick where
-// empty is allowed, the default as a mono chip), then two list cards: Indexes (their columns as chips, Unique as a
-// badge) and the tables pointing here. Checks, triggers, the CREATE statement and the engine's details fold under
+// the type in grey mono, a "Primary key" badge or what a foreign key points at in grey mono, a tick where
+// empty is allowed, the default in grey mono), then two list cards: Indexes (their columns in one line, Unique as a
+// badge; calm-UI pass 14: no chips) and the tables pointing here. Checks, triggers, the CREATE statement and the engine's details fold under
 // "More". Views show their columns, with the definition and details in the fold. Changing anything is "Change the
 // structure…" in the header.
 const props = defineProps<{ structure: TableStructure; ddl: string; relation: boolean }>();
@@ -94,9 +94,9 @@ const columns = computed(() =>
               <CommonBadge v-if="column.isPrimaryKey" tone="warning" :dot="false">{{
                 t('structure.overview.primaryKey')
               }}</CommonBadge>
-              <CommonChip v-else-if="reference" mono translate="no">{{
+              <span v-else-if="reference" class="text-text-2 font-mono text-xs" translate="no">{{
                 t('structure.overview.pointsAt', { target: reference })
-              }}</CommonChip>
+              }}</span>
             </td>
             <td class="px-3 py-2">
               <Check v-if="column.nullable" class="text-success size-4" aria-hidden="true" />
@@ -106,13 +106,12 @@ const columns = computed(() =>
               }}</span>
             </td>
             <td class="min-w-0 px-3 py-2">
-              <CommonChip
+              <span
                 v-if="defaultText"
-                mono
-                class="max-w-full truncate"
+                class="text-text-2 block max-w-full truncate font-mono text-xs"
                 translate="no"
                 :title="defaultText"
-                >{{ defaultText }}</CommonChip
+                >{{ defaultText }}</span
               >
             </td>
           </tr>
@@ -136,11 +135,9 @@ const columns = computed(() =>
                 ><span class="font-mono" translate="no">{{ index.name }}</span></template
               >
               <template #meta>
-                <span class="flex flex-wrap gap-1">
-                  <CommonChip v-for="part in indexParts(index)" :key="part" mono translate="no">{{
-                    part
-                  }}</CommonChip>
-                </span>
+                <CommonMetaLine class="font-mono text-xs" translate="no">
+                  <span v-for="part in indexParts(index)" :key="part">{{ part }}</span>
+                </CommonMetaLine>
               </template>
               <template v-if="index.unique" #trailing>
                 <CommonBadge tone="info" :dot="false">{{ t('structure.overview.unique') }}</CommonBadge>

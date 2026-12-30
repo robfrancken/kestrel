@@ -4,9 +4,9 @@ import { ScrollText, X } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
-  CommonChip,
   CommonListCard,
   CommonListRow,
+  CommonMetaLine,
   CommonPageHeader,
   CommonSparkline,
   CommonStatTile,
@@ -173,9 +173,9 @@ function timeline(): void {
         <span class="text-[calc(var(--suite-ui-font-size)*22/14)]">{{ t('code.pastRuns.title') }}</span>
       </template>
       <template #status>
-        <CommonChip class="mt-1">{{
-          t('code.pastRuns.kept', { n: settings.settings['code.history.maxRuns'] })
-        }}</CommonChip>
+        <p class="text-text-2 mt-1 text-sm">
+          {{ t('code.pastRuns.kept', { n: settings.settings['code.history.maxRuns'] }) }}
+        </p>
       </template>
       <template v-if="hasTimeline" #actions>
         <CommonButton variant="outline" data-testid="code.pastRuns.timeline" @click="timeline">
@@ -240,15 +240,17 @@ function timeline(): void {
           >
             <template #title>{{ run.name }}</template>
             <template #meta>
-              <CommonChip translate="no" :data-testid="`code.pastRuns.run.${run.summary.runId}.place`">{{
-                runPlace(run.summary, t)
-              }}</CommonChip>
-              <span v-if="failed(run)" class="text-danger font-mono text-xs">{{
-                t(`code.status.outcome.${run.summary.outcome}`)
-              }}</span>
-              <CommonChip v-else-if="run.summary.queries.count > 0">{{
-                t('code.pastRuns.queries', { n: run.summary.queries.count }, run.summary.queries.count)
-              }}</CommonChip>
+              <CommonMetaLine class="text-xs">
+                <span translate="no" :data-testid="`code.pastRuns.run.${run.summary.runId}.place`">{{
+                  runPlace(run.summary, t)
+                }}</span>
+                <span v-if="failed(run)" class="text-danger">{{
+                  t(`code.status.outcome.${run.summary.outcome}`)
+                }}</span>
+                <span v-else-if="run.summary.queries.count > 0">{{
+                  t('code.pastRuns.queries', { n: run.summary.queries.count }, run.summary.queries.count)
+                }}</span>
+              </CommonMetaLine>
             </template>
             <template #trailing>
               <CommonBadge :tone="result(run).tone">{{ result(run).text }}</CommonBadge>
