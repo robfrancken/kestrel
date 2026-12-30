@@ -4,7 +4,6 @@ import { Download, ShieldCheck, Trash2 } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
-  CommonChip,
   CommonDialog,
   CommonDialogContent,
   CommonDialogDescription,
@@ -31,7 +30,7 @@ import { useNativeStore } from '../stores/native';
 import { useSitesStore } from '../stores/sites';
 
 // The runtimes panel (local sites Phase 3 plan §3.1; UI design pass v2, board OutRuntimes; each runtime's
-// size as a chip, Installed or In use as a badge): what {brand} can download for this computer, and what it has,
+// size in words, Installed or In use as a badge): what {brand} can download for this computer, and what it has,
 // grouped by kind. An available build shows its exact size, its host and its licence before anything downloads; an
 // install shows its progress and can be cancelled; an installed runtime shows its disk use, an update when the
 // manifest has a newer build of its line, and Delete download…, which asks first and waits while a site or a native
@@ -103,7 +102,7 @@ function update(runtime: ManagedRuntime): void {
               <div class="flex items-center gap-3">
                 <div class="grid min-w-0 flex-1 justify-items-start gap-1">
                   <p class="text-text text-sm font-medium">{{ runtimeName(t, runtime) }}</p>
-                  <CommonChip class="max-w-full">{{ details(runtime) }}</CommonChip>
+                  <p class="text-text-2 text-xs">{{ details(runtime) }}</p>
                   <p
                     v-if="runtime.state === 'installed' && usedBy(runtime)"
                     class="text-text-2 text-xs"

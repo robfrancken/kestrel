@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { NativeService } from '@suite/contracts';
 import { Copy, Download, ExternalLink, Play, ScrollText, Square, Trash2 } from '@lucide/vue';
-import { CommonBadge, CommonButton, CommonChip } from '@suite/ui-kit';
+import { CommonBadge, CommonButton, CommonMetaLine } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -24,7 +24,7 @@ import { useSitesStore } from '../stores/sites';
 import S3Buckets from './S3Buckets.vue';
 
 // One native instance (local sites Phase 3 plan §3.3; UI design pass v2, board OutNative: a card with
-// its state as a badge, and its address, version, data and the sites that use it as chips), then its one main action (Install, Start or Stop for all sites, which asks first), Open in database or Open mail while it runs, its log, the .env
+// its state as a badge, and its address, version, data and the sites that use it in one quiet line), then its one main action (Install, Start or Stop for all sites, which asks first), Open in database or Open mail while it runs, its log, the .env
 // lines with Copy ({brand} never writes them), and Remove. Without a build for this computer it says to use a
 // Compose service instead. B8: an S3 instance opens RustFS's console while it runs, lists its buckets under the row,
 // and copies its hidden secret key through the core.
@@ -126,22 +126,22 @@ function openUi(url: string | null): void {
             stateLabel
           }}</CommonBadge>
         </div>
-        <div
+        <CommonMetaLine
           v-if="chips.length > 0 || users.length > 0 || (mail && service.unread !== null)"
-          class="flex flex-wrap gap-1.5"
+          class="text-xs"
         >
-          <CommonChip v-for="chip in chips" :key="chip.text" :mono="chip.mono">{{ chip.text }}</CommonChip>
-          <CommonChip v-if="users.length > 0" class="max-w-full truncate">{{
+          <span v-for="chip in chips" :key="chip.text" :class="chip.mono && 'font-mono'">{{
+            chip.text
+          }}</span>
+          <span v-if="users.length > 0" class="min-w-0 truncate">{{
             t('sites.native.usedBy', { sites: users.join(', ') })
-          }}</CommonChip>
-          <CommonBadge
-            v-if="mail && service.unread !== null"
-            :tone="service.unread > 0 ? 'info' : 'neutral'"
-            dot
-            :data-testid="id('unread')"
-            >{{ t('sites.native.unread', { n: service.unread }, service.unread) }}</CommonBadge
+          }}</span>
+          <span v-if="mail && service.unread !== null"
+            ><CommonBadge :tone="service.unread > 0 ? 'info' : 'neutral'" dot :data-testid="id('unread')">{{
+              t('sites.native.unread', { n: service.unread }, service.unread)
+            }}</CommonBadge></span
           >
-        </div>
+        </CommonMetaLine>
         <p v-if="!service.available" class="text-text-3 text-xs">{{ t('sites.native.useCompose') }}</p>
       </div>
       <div v-if="service.available" class="flex shrink-0 flex-wrap items-center gap-1">

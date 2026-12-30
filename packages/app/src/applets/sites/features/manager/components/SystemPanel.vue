@@ -4,12 +4,12 @@ import { RotateCcw } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
-  CommonChip,
   CommonDialog,
   CommonDialogContent,
   CommonDialogDescription,
   CommonDialogHeader,
   CommonDialogTitle,
+  CommonMetaLine,
   CommonSwitch,
 } from '@suite/ui-kit';
 import { computed } from 'vue';
@@ -26,8 +26,8 @@ import {
 import { useSystemStore } from '../stores/system';
 
 // System integration (local sites Phase 3 plan §3.2; UI design pass v2, board OutSystem): `.test` names, HTTPS through
-// the local CA, and ports 80 and 443, each a card with its state as a badge and how this computer does it as
-// chips. Preview shows the exact steps, and Turn on and Undo go through that same preview before anything changes.
+// the local CA, and ports 80 and 443, each a card with its state as a badge and how this computer does it in
+// one quiet line. Preview shows the exact steps, and Turn on and Undo go through that same preview before anything changes.
 // Where ports need no system change (macOS, Windows) the row is a switch, which says it changes every site's address
 // and asks first. Undo everything, before uninstalling {brand}, undoes each change in reverse order. A row also says
 // what its state means here: ports that are system-wide, browsers left out, a removal it can't see.
@@ -108,16 +108,16 @@ const id = (change: SystemChange, part?: string): string =>
                   t(`sites.system.state.${rowState(change)}`)
                 }}</CommonBadge>
               </div>
-              <div v-if="chips(change).length > 0" class="flex flex-wrap gap-1.5">
-                <CommonChip
+              <CommonMetaLine v-if="chips(change).length > 0" class="text-xs">
+                <span
                   v-for="chip in chips(change)"
                   :key="chip.text"
-                  :mono="chip.mono"
+                  :class="chip.mono && 'font-mono'"
                   :title="chip.title"
-                  class="max-w-full truncate"
-                  >{{ chip.text }}</CommonChip
+                  class="min-w-0 truncate"
+                  >{{ chip.text }}</span
                 >
-              </div>
+              </CommonMetaLine>
               <p class="text-text-3 text-xs">{{ t(`sites.system.kind.${change.kind}.description`) }}</p>
             </div>
             <div class="flex shrink-0 flex-wrap items-center gap-2">
