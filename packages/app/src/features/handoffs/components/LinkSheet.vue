@@ -7,26 +7,23 @@ import {
   CommonAlertDialogHeader,
   CommonAlertDialogTitle,
   CommonButton,
-  CommonChip,
-  CommonIconTile,
+  CommonMetaLine,
 } from '@suite/ui-kit';
-import { ExternalLink, Link2, ShieldCheck } from '@lucide/vue';
+import { ExternalLink, ShieldCheck } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import { visibleControls } from '#app/shared/controls';
-import { useShellInternal } from '#app/shell/use-shell';
 import { appletLabel, previewText, useLinkSheet } from '../composables/sheet';
 
 // The link confirmation sheet (suite principles §5.2): "In {applet} · {project} · {environment}: {what}.", what the
 // link carries as plain text, one field a line, then Open in {applet} or Cancel. Refusals and resolution problems say
 // what's wrong and offer only the action that helps. Everything a link carries is shown as text, never as markup, and
 // with its control characters as escapes: its payload, its description, and the names it brings in. v2 (board
-// ShellLink): a ready link shows its applet's tile beside the title, its Project, environment and source as chips, the
-// payload in a mono box, and the green "nothing runs" strip.
+// ShellLink): a ready link shows its title over one quiet line of its Project, environment and source (calm-UI pass
+// 10: no applet tile, no chips), the payload in a mono box, and the green "nothing runs" strip.
 const sheet = useLinkSheet();
-const { registry } = useShellInternal();
 const i18n = useI18n();
 const { t } = i18n;
 
@@ -37,8 +34,6 @@ const kindLabel = (kind: string): string =>
 
 /** The applet the link opens in, and what it shows there (a `handoff.describe` noun phrase). */
 const applet = computed(() => appletLabel(sheet.pending?.link.spec.applet ?? ''));
-const appletId = computed(() => sheet.pending?.link.spec.applet ?? '');
-const appletIcon = computed(() => registry.applets.find((a) => a.id === appletId.value)?.icon ?? Link2);
 const what = computed(() => visibleControls(sheet.pending?.description ?? t('handoffs.sheet.thisLink')));
 
 // A link from one of the app's own OS notifications (02 §5.ba) names its applet and says where it came from; the
@@ -110,26 +105,25 @@ const preview = computed(() => {
 <template>
   <CommonAlertDialog :open="sheet.view !== null" @update:open="(open: boolean) => !open && sheet.close()">
     <CommonAlertDialogContent v-if="sheet.view" class="sm:max-w-lg" data-testid="handoffs.sheet">
-      <div v-if="sheet.view.kind === 'ready'" class="flex items-start gap-3">
-        <CommonIconTile :size="40" data-testid="handoffs.sheet.tile">
-          <component :is="appletIcon" aria-hidden="true" />
-        </CommonIconTile>
-        <div class="grid min-w-0 gap-1.5">
-          <CommonAlertDialogTitle data-testid="handoffs.sheet.title">{{ title }}</CommonAlertDialogTitle>
-          <div class="flex flex-wrap items-center gap-1.5" data-testid="handoffs.sheet.chips">
-            <CommonChip v-if="sheet.view.project" translate="no" data-testid="handoffs.sheet.chip.project">{{
-              visibleControls(sheet.view.project.name)
-            }}</CommonChip>
-            <EnvironmentBadge
-              v-if="sheet.view.environment"
+      <div v-if="sheet.view.kind === 'ready'" class="grid min-w-0 gap-1.5">
+        <CommonAlertDialogTitle data-testid="handoffs.sheet.title">{{ title }}</CommonAlertDialogTitle>
+        <CommonMetaLine class="text-sm" data-testid="handoffs.sheet.chips">
+          <span
+            v-if="sheet.view.project"
+            class="truncate"
+            translate="no"
+            data-testid="handoffs.sheet.chip.project"
+            >{{ visibleControls(sheet.view.project.name) }}</span
+          >
+          <span v-if="sheet.view.environment" class="inline-flex"
+            ><EnvironmentBadge
               :environment="sheet.view.environment.tag"
               :label="visibleControls(sheet.view.environment.name)"
-            />
-            <CommonChip data-testid="handoffs.sheet.source">{{
-              fromNotification ? t('handoffs.sheet.fromNotification') : t('handoffs.sheet.fromLink')
-            }}</CommonChip>
-          </div>
-        </div>
+          /></span>
+          <span data-testid="handoffs.sheet.source">{{
+            fromNotification ? t('handoffs.sheet.fromNotification') : t('handoffs.sheet.fromLink')
+          }}</span>
+        </CommonMetaLine>
       </div>
       <CommonAlertDialogHeader>
         <CommonAlertDialogTitle v-if="sheet.view.kind !== 'ready'" data-testid="handoffs.sheet.title">{{

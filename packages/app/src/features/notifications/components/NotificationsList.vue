@@ -3,7 +3,6 @@ import { NOTIFICATIONS_KEPT, type SuiteNotification } from '@suite/contracts';
 import {
   CommonBadge,
   CommonButton,
-  CommonIconTile,
   type CommonStatusTone,
   CommonTooltip,
   CommonTooltipContent,
@@ -20,8 +19,8 @@ import { useNotificationsStore } from '../stores/notifications';
 
 // The notification list (suite principles §7): newest first, with level, title, body and how long ago, as plain text.
 // An entry with a link opens it in this window and is marked read, and shows a chevron (UI clarity audit 2, item 24);
-// Mark all read clears the count everywhere. v2 (board ShellNotifications): a 400px panel; each entry has a tile in its
-// applet's colour, a bold title with a dot while unread and the time, then its status as a badge, a failure's detail as
+// Mark all read clears the count everywhere. v2 (board ShellNotifications): a 400px panel; each entry has its applet's
+// icon, bare (calm-UI pass 10: no tile), a bold title with a dot while unread and the time, then its status as a badge, a failure's detail as
 // a mono line, and Open when it has a link.
 const ctx = useShell();
 const { registry } = useShellInternal();
@@ -97,9 +96,12 @@ const markAllTip = computed(() =>
           :data-testid="`notifications.item.${notification.id}`"
           @click="choose(notification)"
         >
-          <CommonIconTile :size="32">
-            <component :is="appletIcon(notification.applet)" aria-hidden="true" />
-          </CommonIconTile>
+          <component
+            :is="appletIcon(notification.applet)"
+            class="text-text-3 mt-0.5 size-4 shrink-0"
+            aria-hidden="true"
+            data-slot="notification-icon"
+          />
           <span class="grid min-w-0 gap-1.5">
             <span class="flex min-w-0 items-center gap-2">
               <span class="truncate font-semibold">{{ notification.title }}</span>

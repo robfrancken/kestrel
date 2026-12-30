@@ -5,20 +5,20 @@ import type { SqlDialect } from '@suite/sql-tools';
 import {
   CommonBadge,
   CommonButton,
-  CommonChip,
   CommonDialog,
   CommonDialogContent,
   CommonDialogDescription,
   CommonDialogFooter,
   CommonDialogHeader,
   CommonDialogTitle,
-  CommonIconTile,
+  CommonMetaLine,
   CommonMoreFold,
 } from '@suite/ui-kit';
-import { Check, ChevronRight, Table2 } from '@lucide/vue';
+import { Check, ChevronRight } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { isLoud } from '#app/shell/cue';
 import EnvironmentBadge from '../components/EnvironmentBadge.vue';
 import ErrorBlock from '../components/ErrorBlock.vue';
 import SqlPreview from '../components/SqlPreview.vue';
@@ -28,10 +28,11 @@ import type { ReviewLabels } from './review';
 // "Review & commit" (WP 2.2 item 6, SAFE-5): the exact statements edits.preview returned, read-only, then Commit or
 // Discard. The owner drives it (createReview) and localizes its labels. With `changes` (UI-4b, board NebReview) it
 // lists each change in words ("10482 status paid → shipped") and folds those same statements behind "Show the SQL
-// that runs"; without, the statements show as they are. UI-21 (board NebReview): in words, a table tile and the title
-// over chips for where they run (`labels.place`), three counts (updated, added, deleted), each change as a row (a
-// `#key` chip, the column, the value before struck through in red, the value after in green), and the statement count
-// beside the fold.
+// that runs"; without, the statements show as they are. UI-21 (board NebReview): in words, the title over one quiet
+// line for where they run (`labels.place`: the database, and the environment only when it's staging or production; a
+// quiet one is already in the title and status bars), the three counts (updated, added, deleted) in one line, each change as a
+// row (its `#key`, the column, the value before struck through in red, the value after in green), and the statement
+// count beside the fold. No tile, count boxes or chips (calm-UI pass 10).
 const props = withDefaults(
   defineProps<{
     open: boolean;
@@ -83,18 +84,17 @@ function focusKeep(event: Event): void {
       data-testid="edits.review"
       @open-auto-focus="focusKeep"
     >
-      <CommonDialogHeader v-if="inWords && labels.place" class="flex-row items-start gap-3">
-        <CommonIconTile :size="40"><Table2 aria-hidden="true" /></CommonIconTile>
-        <div class="flex min-w-0 flex-col gap-1.5">
-          <CommonDialogTitle>{{ labels.title }}</CommonDialogTitle>
-          <CommonDialogDescription class="sr-only">{{ labels.description }}</CommonDialogDescription>
-          <div class="flex flex-wrap items-center gap-1.5">
-            <CommonChip translate="no" data-testid="edits.review.database">{{
-              labels.place.database
-            }}</CommonChip>
-            <EnvironmentBadge v-if="labels.place.environment" :environment="labels.place.environment" />
-          </div>
-        </div>
+      <CommonDialogHeader v-if="inWords && labels.place" class="gap-1.5">
+        <CommonDialogTitle>{{ labels.title }}</CommonDialogTitle>
+        <CommonDialogDescription class="sr-only">{{ labels.description }}</CommonDialogDescription>
+        <CommonMetaLine class="text-sm">
+          <span class="truncate" translate="no" data-testid="edits.review.database">{{
+            labels.place.database
+          }}</span>
+          <span v-if="labels.place.environment && isLoud(labels.place.environment)" class="inline-flex"
+            ><EnvironmentBadge :environment="labels.place.environment"
+          /></span>
+        </CommonMetaLine>
       </CommonDialogHeader>
       <CommonDialogHeader v-else>
         <CommonDialogTitle>{{ labels.title }}</CommonDialogTitle>
@@ -104,33 +104,33 @@ function focusKeep(event: Event): void {
         {{ labels.loading }}
       </p>
       <div v-else-if="inWords" class="-mx-1 flex min-h-0 flex-col gap-3 overflow-y-auto px-1">
-        <div class="grid grid-cols-3 gap-2">
-          <div
+        <CommonMetaLine class="text-sm">
+          <span
             v-for="count in counts"
             :key="count.op"
-            class="bg-neutral-soft rounded-[10px] px-3 py-2.5"
+            class="tabular-nums"
+            :class="count.n === 0 && 'text-text-3'"
             :data-testid="`edits.review.count.${count.op}`"
+            >{{ count.n }} {{ t(count.label) }}</span
           >
-            <span
-              class="block text-lg leading-tight font-semibold tabular-nums"
-              :class="count.n === 0 && 'text-text-3'"
-              >{{ count.n }}</span
-            >{{ ' ' }}<span class="text-text-2 block text-xs">{{ t(count.label) }}</span>
-          </div>
-        </div>
-        <ul class="flex flex-col gap-1.5" data-testid="edits.review.changes">
+        </CommonMetaLine>
+        <ul class="divide-line flex flex-col divide-y" data-testid="edits.review.changes">
           <li
             v-for="(line, i) in changes"
             :key="i"
-            class="bg-neutral-soft/60 flex items-center gap-3 rounded-[10px] px-3 py-2"
+            class="flex items-center gap-3 py-2"
             data-testid="edits.review.change"
           >
             <span v-if="line.op === 'insert'" class="text-text-2 shrink-0 text-xs">{{
               labels.inserted
             }}</span>
-            <CommonChip v-else mono class="max-w-28 truncate" translate="no" :title="line.key">{{
-              t('shell.edits.rowKey', { key: line.key })
-            }}</CommonChip>
+            <span
+              v-else
+              class="text-text-2 max-w-28 shrink-0 truncate font-mono text-xs"
+              translate="no"
+              :title="line.key"
+              >{{ t('shell.edits.rowKey', { key: line.key }) }}</span
+            >
             <span class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 break-words">
               <CommonBadge v-if="line.op === 'delete'" tone="danger" :dot="false">{{
                 labels.deleted
@@ -168,9 +168,9 @@ function focusKeep(event: Event): void {
               test-id="edits.review.sql"
             />
           </CommonMoreFold>
-          <CommonChip class="mt-1" data-testid="edits.review.statements">{{
+          <span class="text-text-3 mt-1.5 shrink-0 text-xs" data-testid="edits.review.statements">{{
             t('shell.edits.statements', { count: statements.length }, statements.length)
-          }}</CommonChip>
+          }}</span>
         </div>
       </div>
       <SqlPreview

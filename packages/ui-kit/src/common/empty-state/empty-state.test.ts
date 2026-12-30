@@ -74,19 +74,17 @@ describe('CommonEmptyState', () => {
     expect(empty.get('[data-slot="empty-state-actions"]').classes()).not.toContain('justify-center');
   });
 
-  // Board PatEmpty v2: a 52px grey tile and the applet's name lead it (no colour per applet, principle 8).
-  it('leads with the tile and the applet name when given', () => {
+  // Board PatEmpty v2, calmed (calm-UI pass 10): the icon leads it bare and grey, never in a tile.
+  it('leads with a bare grey icon when given', () => {
     const empty = mount(CommonEmptyState, {
-      props: { title: 'No databases yet', eyebrow: 'Databases' },
+      props: { title: 'No databases yet' },
       slots: { icon: () => h('svg') },
     });
-    const tile = empty.get('[data-slot="icon-tile"]');
-    expect(tile.attributes('data-tone')).toBe('neutral');
-    expect(tile.attributes('style')).toContain('width: 52px');
-    expect(empty.get('[data-slot="empty-state-eyebrow"]').text()).toBe('Databases');
+    expect(empty.find('[data-slot="icon-tile"]').exists()).toBe(false);
+    expect(empty.get('[data-slot="empty-state-icon"]').classes()).toContain('text-text-3');
     expect(
       mount(CommonEmptyState, { props: { title: 'x' } })
-        .find('[data-slot="icon-tile"]')
+        .find('[data-slot="empty-state-icon"]')
         .exists(),
     ).toBe(false);
   });

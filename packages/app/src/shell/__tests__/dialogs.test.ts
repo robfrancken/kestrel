@@ -117,9 +117,8 @@ describe('DialogHost', () => {
     await expect(renamed).resolves.toBe('');
   });
 
-  // UI design pass v2 (board PatDialogs): a confirm names its action on the button; a destructive one has a red bin
-  // tile and a red button. A plain confirm and a prompt have no tile (the icon rule: a tile only where it says
-  // something).
+  // UI design pass v2 (board PatDialogs): a confirm names its action on the button; a destructive one's button is red,
+  // with a bin. No dialog has a tile (calm-UI pass 10).
   it('shows a confirm with its named action, and a destructive one in red with a bin', async () => {
     app = await mountTestApp();
     const saved = app.shell.dialogs.confirm({
@@ -138,8 +137,8 @@ describe('DialogHost', () => {
       confirmLabel: 'Delete',
       destructive: true,
     });
-    await waitFor('shell.dialog.tile');
-    expect(byTestId('shell.dialog.tile')?.querySelector('svg')?.getAttribute('class')).toContain('trash');
+    await waitFor('shell.dialog.confirm');
+    expect(byTestId('shell.dialog')?.querySelector('[data-slot="icon-tile"]')).toBeNull();
     const button = byTestId('shell.dialog.confirm')!;
     expect(button.querySelector('svg')?.getAttribute('class')).toContain('trash');
     expect(button.className).toContain('bg-destructive');
@@ -151,9 +150,9 @@ describe('DialogHost', () => {
     expect(byTestId('shell.dialog.tile')).toBeNull();
   });
 
-  // UI design pass v2 (board PatDialogs, Production): the default execution confirm has a red shield tile on
-  // production, the environment, the count and "Destructive" as badges, and the typed name; Run waits for the name.
-  it('asks for the connection name on production, with its shield, badges and a Run that waits for the name', async () => {
+  // UI design pass v2 (board PatDialogs, Production): the default execution confirm has the environment, the count and
+  // "Destructive" in one line, and the typed name; Run waits for the name. No shield tile (calm-UI pass 10).
+  it('asks for the connection name on production, with its facts and a Run that waits for the name', async () => {
     app = await mountTestApp();
     const asked = app.shell.dialogs.confirmExecution({
       status: 'needsConfirmation',
@@ -173,8 +172,8 @@ describe('DialogHost', () => {
       requireTypedName: true,
       origin: 'editor',
     });
-    const tile = await waitFor('shell.dialog.tile');
-    expect(tile.querySelector('svg')?.getAttribute('class')).toContain('shield-alert');
+    await waitFor('shell.dialog.badges');
+    expect(byTestId('shell.dialog')?.querySelector('[data-slot="icon-tile"]')).toBeNull();
     const badges = byTestId('shell.dialog.badges')?.textContent ?? '';
     for (const word of ['Production', '1 statement', 'Destructive']) expect(badges).toContain(word);
     const run = byTestId('shell.dialog.confirm')!;

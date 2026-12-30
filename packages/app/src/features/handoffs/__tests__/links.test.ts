@@ -117,8 +117,11 @@ describe('the link sheet', () => {
     await sheetText();
     expect(byTestId('handoffs.sheet.title')?.textContent).toBe('Open this link?');
     expect(byTestId('handoffs.sheet.source')?.textContent?.trim()).toBe('From a link');
-    // v2 (board ShellLink): the applet's tile, the Project and environment as chips, and the green strip.
-    expect(byTestId('handoffs.sheet.tile')?.getAttribute('data-tone')).toBe('neutral');
+    // v2 (board ShellLink): the Project, environment and source in one quiet line, and the green strip; no tile or
+    // chips (calm-UI pass 10).
+    expect(
+      byTestId('handoffs.sheet')?.querySelector('[data-slot="icon-tile"], [data-slot="chip"]'),
+    ).toBeNull();
     expect(byTestId('handoffs.sheet.chip.project')?.textContent?.trim()).toBe('shop');
     expect(
       byTestId('handoffs.sheet.chips')?.querySelector('[data-testid^="shared.environmentBadge."]'),
