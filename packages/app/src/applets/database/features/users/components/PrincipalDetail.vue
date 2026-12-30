@@ -2,7 +2,7 @@
 import type { DbPrincipal, ObjectRef, PrincipalRef } from '@suite/contracts';
 import {
   CommonButton,
-  CommonChip,
+  CommonMetaLine,
   CommonTabs,
   CommonTabsContent,
   CommonTabsList,
@@ -181,9 +181,9 @@ async function rename(account: DbPrincipal): Promise<void> {
             >
               {{ accountLabel(principal) }}
             </h2>
-            <div class="flex flex-wrap gap-1.5" data-testid="users.detail.words">
-              <CommonChip v-for="fact in principalFacts(principal, t)" :key="fact">{{ fact }}</CommonChip>
-            </div>
+            <CommonMetaLine class="text-sm" data-testid="users.detail.words">
+              <span v-for="fact in principalFacts(principal, t)" :key="fact">{{ fact }}</span>
+            </CommonMetaLine>
           </div>
           <CommonButton
             v-if="canChange && principal.canLogin"
@@ -265,9 +265,7 @@ async function rename(account: DbPrincipal): Promise<void> {
             >
               <Check class="text-success row-span-2 size-4 shrink-0" aria-hidden="true" />
               <span class="text-sm font-medium" translate="no">{{ line.words }}</span>
-              <span
-                ><CommonChip mono translate="no">{{ line.privileges }}</CommonChip></span
-              >
+              <span class="text-text-2 font-mono text-xs" translate="no">{{ line.privileges }}</span>
             </li>
             <li
               v-for="key in cannot"
