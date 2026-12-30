@@ -187,11 +187,16 @@ export class Shell {
     return new Grid(this.page, this.queryTab().getByTestId('grid.root').filter({ visible: true }));
   }
 
-  /** The row count of the result on screen ("1,000,000 rows"), live while it streams. */
+  /**
+   * The row count of the result on screen ("1,000,000 rows"): the result tab's own, live while it streams, or once one
+   * result finishes, the results' header ("1,000,000 rows in 3.2 s"), which then counts it in place of the tab (#1027).
+   */
   resultCount(): Locator {
-    return this.queryTab()
+    const tab = this.queryTab();
+    return tab
       .locator('[data-testid^="query.result."][data-testid$=".count"]')
-      .filter({ visible: true });
+      .filter({ visible: true })
+      .or(tab.getByTestId('query.results.summary').filter({ hasText: / rows? in / }));
   }
 
   /** The result sub-tabs of the query tab on screen, without the messages tab. */
