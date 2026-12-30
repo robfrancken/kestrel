@@ -10,9 +10,8 @@ import type {
 import { isSuiteError } from '@suite/contracts';
 import {
   CommonButton,
-  CommonChip,
   CommonDropdownMenuItem,
-  CommonIconTile,
+  CommonMetaLine,
   CommonNotice,
   CommonPageHeader,
   CommonSpinner,
@@ -22,10 +21,9 @@ import {
   CommonTabsList,
   CommonTabsTrigger,
 } from '@suite/ui-kit';
-import { Table2, Undo2 } from '@lucide/vue';
+import { Undo2 } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue';
 
-import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import TableViewSwitch from '#app/shared/components/TableViewSwitch.vue';
 import { useConnectionsStore } from '#app/shell/stores/connections';
@@ -247,33 +245,27 @@ watch(
     <CommonPageHeader
       v-if="ref"
       :menu-label="t('structure.header.menu', { name: ref.name })"
-      class="px-8 pt-7 pb-4"
+      size="tab"
+      class="px-8 pt-6 pb-3"
       data-testid="structure.header"
     >
-      <template #lead>
-        <CommonIconTile :size="44"><Table2 aria-hidden="true" /></CommonIconTile>
-      </template>
       <template #title>
         <span translate="no" data-testid="structure.header.title">{{ ref.name }}</span>
       </template>
       <template #status>
         <div class="flex flex-col gap-2" data-testid="structure.header.status">
-          <div class="flex flex-wrap items-center gap-2">
-            <CommonChip translate="no" data-testid="structure.header.database">{{ database }}</CommonChip>
+          <!-- Calm-UI pass: its facts in words, as the Data view's header; the environment is in the bars. -->
+          <CommonMetaLine>
+            <span translate="no" data-testid="structure.header.database">{{ database }}</span>
             <template v-if="structure">
-              <CommonChip data-testid="structure.header.columns">{{
+              <span data-testid="structure.header.columns">{{
                 t('structure.header.columns', { count: structure.columns.length }, structure.columns.length)
-              }}</CommonChip>
-              <CommonChip v-if="editable" data-testid="structure.header.indexes">{{
+              }}</span>
+              <span v-if="editable" data-testid="structure.header.indexes">{{
                 t('structure.header.indexes', { count: structure.indexes.length }, structure.indexes.length)
-              }}</CommonChip>
+              }}</span>
             </template>
-            <EnvironmentBadge
-              v-if="connection"
-              :environment="connection.environment"
-              :color="connection.color"
-            />
-          </div>
+          </CommonMetaLine>
           <CommonStatusLine v-if="changes.length > 0" tone="warning" data-testid="structure.header.staged">
             {{ t('structure.header.staged') }}
           </CommonStatusLine>

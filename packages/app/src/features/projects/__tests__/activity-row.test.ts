@@ -4,9 +4,11 @@ import { describe, expect, it } from 'vitest';
 import { createI18n } from 'vue-i18n';
 
 import ActivityRow from '../components/ActivityRow.vue';
+import en from '../locales/en.json';
 
-// Who did an event, on Home's Activity and the Project page (the hunt of 2026-11-17): an agent by its initials, and
-// you by a person icon, since the timeline holds no name of yours; never "YO", cut from the word "You".
+// Who did an event, on Home's Activity and the Project page (the hunt of 2026-11-17): an agent by its name, and you as
+// "You", since the timeline holds no name of yours; never "YO", cut from the word "You". Calm-UI pass 19: in words in
+// the row's one quiet line, with no avatar.
 
 const event = (actor: TimelineEvent['actor']): TimelineEvent => ({
   id: 'tl_1',
@@ -29,22 +31,26 @@ const row = (actor: TimelineEvent['actor']) =>
   mount(ActivityRow, {
     props: { event: event(actor), environment: null, now: new Date('2026-11-17T10:05:00.000Z') },
     global: {
-      plugins: [createI18n({ legacy: false, locale: 'en', missingWarn: false, fallbackWarn: false })],
+      plugins: [
+        createI18n({
+          legacy: false,
+          locale: 'en',
+          messages: { en },
+          missingWarn: false,
+          fallbackWarn: false,
+        }),
+      ],
     },
   });
 
 describe('ActivityRow', () => {
-  it('shows an agent by its initials', () => {
-    const avatar = row({ kind: 'agent', name: 'Claude Code' }).get(
-      '[data-testid="projects.activity.avatar"]',
-    );
-    expect(avatar.text()).toBe('CC');
-    expect(avatar.find('[data-testid="projects.activity.avatar.person"]').exists()).toBe(false);
+  it('names an agent in words, with no avatar', () => {
+    const wrapper = row({ kind: 'agent', name: 'Claude Code' });
+    expect(wrapper.get('[data-testid="projects.activity.actor"]').text()).toBe('Agent Claude Code');
+    expect(wrapper.find('[data-slot="avatar"]').exists()).toBe(false);
   });
 
-  it('shows you by a person icon, never letters cut from a word', () => {
-    const avatar = row({ kind: 'user' }).get('[data-testid="projects.activity.avatar"]');
-    expect(avatar.find('[data-testid="projects.activity.avatar.person"]').exists()).toBe(true);
-    expect(avatar.text()).toBe('');
+  it('says You for you, never letters cut from a word', () => {
+    expect(row({ kind: 'user' }).get('[data-testid="projects.activity.actor"]').text()).toBe('You');
   });
 });

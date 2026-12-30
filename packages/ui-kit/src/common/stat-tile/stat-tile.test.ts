@@ -5,10 +5,11 @@ import { h } from 'vue';
 import { CommonStatTile } from '.';
 
 // UI design pass §1b, and board OutSite (the UI polish pass, 2026-12-24): a card with a short label above a big number,
-// an optional badge or sparkline to the number's right, and an icon tile only when the caller passes one (a status).
+// an optional badge or sparkline to the number's right, and an icon only when the caller passes one (a status), bare
+// in its tone (calm-UI pass 16: no tile).
 
 describe('CommonStatTile', () => {
-  it('shows the label above the number, what goes with it to its right, and the icon in its tile', () => {
+  it('shows the label above the number, what goes with it to its right, and the icon bare in its tone', () => {
     const tile = mount(CommonStatTile, {
       props: { value: 3, label: 'Databases' },
       attrs: { 'data-testid': 'home.stat.database' },
@@ -19,23 +20,24 @@ describe('CommonStatTile', () => {
     expect(tile.get('[data-slot="stat-tile-value"]').text()).toBe('3');
     expect(tile.get('[data-slot="stat-tile-label"]').text()).toBe('Databases');
     expect(tile.get('[data-slot="stat-tile-extra"]').text()).toBe('All reachable');
-    const iconTile = tile.get('[data-slot="icon-tile"]');
-    expect(iconTile.attributes('data-tone')).toBe('neutral');
-    expect(iconTile.find('svg.probe').exists()).toBe(true);
+    expect(tile.find('[data-slot="icon-tile"]').exists()).toBe(false);
+    const icon = tile.get('[data-slot="stat-tile-icon"]');
+    expect(icon.attributes('data-tone')).toBe('neutral');
+    expect(icon.find('svg.probe').exists()).toBe(true);
     const parts = tile.findAll('[data-slot]').map((part) => part.attributes('data-slot'));
     expect(parts).toEqual([
       'stat-tile',
       'stat-tile-label',
-      'icon-tile',
+      'stat-tile-icon',
       'stat-tile-value',
       'stat-tile-extra',
     ]);
     expect(tile.get('[data-slot="stat-tile-label"]').attributes('title')).toBe('Databases');
   });
 
-  it('has no icon tile unless the caller passes an icon', () => {
+  it('has no icon unless the caller passes one', () => {
     const tile = mount(CommonStatTile, { props: { value: 42, label: 'Requests a minute', tone: 'success' } });
-    expect(tile.find('[data-slot="icon-tile"]').exists()).toBe(false);
+    expect(tile.find('[data-slot="stat-tile-icon"]').exists()).toBe(false);
   });
 
   it('leaves out the extra line when there is nothing for it', () => {

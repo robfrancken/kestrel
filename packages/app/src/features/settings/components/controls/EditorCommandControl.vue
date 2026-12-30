@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { Ellipsis, SquareCode } from '@lucide/vue';
-import { CommonIconTile, CommonRadioCard, CommonRadioCardGroup } from '@suite/ui-kit';
+import { CommonRadioCard, CommonRadioCardGroup } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -59,13 +58,11 @@ function pick(value: string | undefined): void {
         :data-testid="`${testid}.editor.${preset.id}`"
       >
         <template #title>
-          <CommonIconTile :size="30"><SquareCode aria-hidden="true" /></CommonIconTile>
           <span translate="no">{{ preset.name }}</span>
         </template>
       </CommonRadioCard>
       <CommonRadioCard variant="outline" :value="OTHER" :data-testid="`${testid}.editor.other`">
         <template #title>
-          <CommonIconTile :size="30"><Ellipsis aria-hidden="true" /></CommonIconTile>
           <span>{{ t('settings.editorCommand.other') }}</span>
         </template>
       </CommonRadioCard>

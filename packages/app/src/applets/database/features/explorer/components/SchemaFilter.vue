@@ -49,7 +49,7 @@ function toggle(name: string, on: boolean): void {
             :data-testid="`explorer.schemaFilter.item.${schema.name}`"
             @update:model-value="(on) => toggle(schema.name, on === true)"
           />
-          <CommonLabel :for="`explorer-schema-${schema.name}`" class="truncate text-sm font-normal">
+          <CommonLabel :for="`explorer-schema-${schema.name}`" class="block truncate text-sm font-normal">
             {{ schema.name }}
             <span v-if="schema.isSystem" class="text-text-3 text-xs">{{
               t('explorer.schemaFilter.system')

@@ -4,12 +4,9 @@ import { Check, X } from '@lucide/vue';
 import {
   CommonButton,
   CommonCard,
-  CommonChip,
-  CommonIconTile,
   CommonLabel,
   CommonNativeSelect,
   CommonNativeSelectOption,
-  type CommonStatusTone,
 } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -22,8 +19,8 @@ import { useTargetsStore } from '../stores/targets';
 import { useDeployUiStore } from '../stores/ui';
 
 // The Logs tab's Deploys view (UI design pass v2, board OrbLogs): this computer's recent deploys of the environment
-// (deploy.runs.list), the newest picked, and the picked one's steps as a card (a tick or cross tile, its name, when it
-// started and how long it took, Skipped greyed), the failed step tinted with the first line it printed. Only a finished
+// (deploy.runs.list), the newest picked, and the picked one's steps as a card (a tick or cross in its colour, its
+// name, when it started and how long it took in grey, Skipped greyed; calm-UI pass 11: no tiles or chips), the failed step tinted with the first line it printed. Only a finished
 // run is read (deploy.runs.get re-attaches a detached one, which only opening the run does); one still going offers Open. The step lines and the
 // failed tail are the Server's own text: text nodes, never HTML.
 const props = defineProps<{ target: DeployTarget }>();
@@ -71,11 +68,6 @@ function took(step: DeployStep): string {
   const d = formatDuration(step.durationMs);
   return d === null ? '' : t('deploy.duration', d);
 }
-const TILE: Partial<Record<DeployStep['state'], CommonStatusTone>> = {
-  ok: 'success',
-  failed: 'danger',
-  running: 'info',
-};
 const optionText = (each: DeployRunSummary): string =>
   `${formatDateTime(each.startedAt)} · ${t(`deploy.state.${each.state}`)}`;
 const label = (step: DeployStep): string => stepLabel(step, t);
@@ -126,10 +118,15 @@ const firstLine = computed(
             :data-testid="`deploy.logs.deploys.step.${step.id}`"
           >
             <span class="flex items-center gap-3">
-              <CommonIconTile :size="30" :tone="TILE[step.state] ?? 'neutral'">
-                <Check v-if="step.state === 'ok'" aria-hidden="true" />
-                <X v-else-if="step.state === 'failed'" aria-hidden="true" />
-              </CommonIconTile>
+              <span
+                class="grid size-[22px] shrink-0 place-items-center"
+                :class="{ 'text-success': step.state === 'ok', 'text-danger': step.state === 'failed' }"
+                aria-hidden="true"
+              >
+                <Check v-if="step.state === 'ok'" class="size-4" />
+                <X v-else-if="step.state === 'failed'" class="size-4" />
+                <span v-else class="border-line size-3 rounded-full border-[1.5px]" />
+              </span>
               <span
                 class="min-w-0 flex-1 truncate"
                 :class="[
@@ -140,15 +137,15 @@ const firstLine = computed(
                 >{{ label(step)
                 }}<span class="sr-only"> {{ t(`deploy.stepState.${step.state}`) }}</span></span
               >
-              <CommonChip v-if="step.state === 'skipped'">{{ t('deploy.run.skipped') }}</CommonChip>
-              <span v-else class="text-text-3 font-mono text-xs tabular-nums">{{
-                clock(step.startedAt)
+              <span v-if="step.state === 'skipped'" class="text-text-3 text-xs">{{
+                t('deploy.run.skipped')
               }}</span>
-              <CommonChip v-if="took(step)" class="tabular-nums">{{ took(step) }}</CommonChip>
+              <span v-else class="text-text-3 text-xs tabular-nums">{{ clock(step.startedAt) }}</span>
+              <span v-if="took(step)" class="text-text-3 text-xs tabular-nums">{{ took(step) }}</span>
             </span>
             <span
               v-if="step.state === 'failed' && firstLine"
-              class="bg-surface-1 text-danger border-danger/30 ml-[42px] rounded-[8px] border px-3 py-2 font-mono text-xs break-words"
+              class="bg-surface-1 text-danger border-danger/30 ml-[34px] rounded-[8px] border px-3 py-2 font-mono text-xs break-words"
               v-text="firstLine"
             />
           </li>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { CodeRunOutcome } from '@suite/contracts';
 import { Ban, Check, X } from '@lucide/vue';
-import { CommonBadge, CommonIconTile, CommonSpinner } from '@suite/ui-kit';
+import { CommonMetaLine, CommonSpinner } from '@suite/ui-kit';
 import { computed, onBeforeUnmount, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -11,9 +11,10 @@ import { countText, runLens, useSlowMs } from '../composables/lens';
 import type { RunRecord } from '../stores/runs';
 
 // How the run went (run-code design §6, query-lens design §8; UI design pass v2, board "ComRun"), at the head of the
-// result card: while it runs, a spinner and the time so far; then a tile in the outcome's tone and the outcome in one
-// word, then badges: a non-zero exit status, how long it took, the query count when it queried, and what became of
-// the data ("Finished · 301 ms · 3 queries · Nothing changed"). The PHP version the run used is the line's tooltip.
+// result card: while it runs, a spinner and the time so far; then an icon in the outcome's colour and one quiet line
+// (calm-UI pass, 2026-12-29): the outcome in one word, a non-zero exit status, how long it took, the query count when
+// it queried, and what became of the data ("Finished · 301 ms · 3 queries · Nothing changed"). The PHP version the run
+// used is the line's tooltip.
 const props = defineProps<{ record: RunRecord | null; starting: boolean }>();
 const { t } = useI18n();
 
@@ -27,13 +28,14 @@ const TONE: Record<CodeRunOutcome, Tone> = {
 };
 
 const ICON = { success: Check, danger: X, warning: Ban } as const;
-/** What became of the data, as a badge's tone: only a kept or applied change is news. */
-const ENDING_TONE = {
-  unchanged: 'neutral',
-  rolledBack: 'neutral',
-  notApplied: 'neutral',
-  kept: 'warning',
-  applied: 'warning',
+const ICON_COLOUR = { success: 'text-success', danger: 'text-danger', warning: 'text-warning' } as const;
+/** What became of the data, coloured only when it is news: a kept or applied change. */
+const ENDING_COLOUR = {
+  unchanged: undefined,
+  rolledBack: undefined,
+  notApplied: undefined,
+  kept: 'text-warning',
+  applied: 'text-warning',
 } as const;
 
 const running = computed(() => props.record !== null && props.record.finished === null);
@@ -86,21 +88,21 @@ const ending = computed(() => {
 <template>
   <!-- Only the state is a live region: the ticking time beside it would be read out four times a second. -->
   <div
-    class="text-text-2 flex min-h-7 min-w-0 flex-wrap items-center gap-2.5 text-[calc(var(--suite-ui-font-size)*13/14)] tabular-nums"
+    class="text-text-2 flex min-h-7 min-w-0 flex-wrap items-center gap-2 text-[calc(var(--suite-ui-font-size)*13/14)] tabular-nums"
     data-testid="code.status"
   >
     <template v-if="starting">
-      <CommonIconTile :size="30"><CommonSpinner aria-hidden="true" /></CommonIconTile>
+      <CommonSpinner class="size-4" aria-hidden="true" />
       <span role="status" class="text-text font-semibold" data-testid="code.status.starting">{{
         t('code.status.starting')
       }}</span>
     </template>
     <template v-else-if="record && record.finished === null">
-      <CommonIconTile :size="30"><CommonSpinner aria-hidden="true" /></CommonIconTile>
-      <span role="status" class="text-text font-semibold">{{ t('code.status.running') }}</span>
-      <CommonBadge tone="neutral" :dot="false" class="font-mono" data-testid="code.status.elapsed">{{
-        elapsed
-      }}</CommonBadge>
+      <CommonSpinner class="size-4" aria-hidden="true" />
+      <CommonMetaLine>
+        <span role="status" class="text-text font-semibold">{{ t('code.status.running') }}</span>
+        <span data-testid="code.status.elapsed">{{ elapsed }}</span>
+      </CommonMetaLine>
     </template>
     <span
       v-else-if="record && record.finished"
@@ -111,36 +113,29 @@ const ending = computed(() => {
       "
       data-testid="code.status.summary"
     >
-      <CommonIconTile :size="30" :tone="TONE[record.finished.outcome]" class="me-0.5">
-        <component :is="ICON[TONE[record.finished.outcome]]" aria-hidden="true" />
-      </CommonIconTile>
-      <span
-        class="text-text font-semibold"
-        :data-outcome="record.finished.outcome"
-        data-testid="code.status.outcome"
-        >{{ t(`code.status.outcome.${record.finished.outcome}`) }}</span
-      >
-      <!-- A non-zero exit status, such as 3 after exit(3); (spec 02 §5.ch): 0, or none at all, is a normal end. -->
-      <CommonBadge
-        v-if="record.finished.exitCode"
-        tone="warning"
-        :dot="false"
-        class="font-mono"
-        data-testid="code.status.exitCode"
-        >{{ t('code.status.exitCode', { code: record.finished.exitCode }) }}</CommonBadge
-      >
-      <CommonBadge
-        :tone="record.finished.outcome === 'ok' ? 'success' : 'neutral'"
-        :dot="false"
-        data-testid="code.status.duration"
-        >{{ formatDuration(record.finished.durationMs) }}</CommonBadge
-      >
-      <CommonBadge v-if="summary" tone="neutral" :dot="false" class="min-w-0" data-testid="code.status.lens"
-        ><span class="truncate">{{ summary }}</span></CommonBadge
-      >
-      <CommonBadge v-if="ending" :tone="ENDING_TONE[ending]" :data-testid="`code.status.${ending}`">{{
-        t(`code.status.${ending}`)
-      }}</CommonBadge>
+      <component
+        :is="ICON[TONE[record.finished.outcome]]"
+        class="size-4 shrink-0"
+        :class="ICON_COLOUR[TONE[record.finished.outcome]]"
+        aria-hidden="true"
+      />
+      <CommonMetaLine>
+        <span
+          class="text-text font-semibold"
+          :data-outcome="record.finished.outcome"
+          data-testid="code.status.outcome"
+          >{{ t(`code.status.outcome.${record.finished.outcome}`) }}</span
+        >
+        <!-- A non-zero exit status, such as 3 after exit(3); (spec 02 §5.ch): 0, or none at all, is a normal end. -->
+        <span v-if="record.finished.exitCode" class="text-warning" data-testid="code.status.exitCode">{{
+          t('code.status.exitCode', { code: record.finished.exitCode })
+        }}</span>
+        <span data-testid="code.status.duration">{{ formatDuration(record.finished.durationMs) }}</span>
+        <span v-if="summary" class="min-w-0 truncate" data-testid="code.status.lens">{{ summary }}</span>
+        <span v-if="ending" :class="ENDING_COLOUR[ending]" :data-testid="`code.status.${ending}`">{{
+          t(`code.status.${ending}`)
+        }}</span>
+      </CommonMetaLine>
     </span>
     <template v-else>
       <span class="text-text-3 truncate">{{ t('code.status.idle') }}</span>

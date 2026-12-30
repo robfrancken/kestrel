@@ -18,7 +18,8 @@ import {
   CommonTooltipTrigger,
 } from '@suite/ui-kit';
 import { ChevronDown, Pin, X } from '@lucide/vue';
-import { computed, onMounted, useTemplateRef, watch } from 'vue';
+import { useResizeObserver } from '@vueuse/core';
+import { computed, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { errorText } from '#app/shared/error-text';
@@ -33,7 +34,8 @@ import { titleOf as tabTitle, titleIsName } from './title';
 // One pane's tab strip (WP 0.4 item 10, spec 03 §9: a WAI-ARIA tablist; WP 5.14: one per pane). Drag to reorder, or
 // onto another pane's strip to move (before the tab dropped on, or after the last); middle-click to close. The active pane's front tab has a 2 px selection-bar underline (design-language design §3
 // item 3); another pane's front tab stays selected in its own tablist, without one. A tab type's `status` puts a dot
-// in place of the close button until hovered, "modified" in the tab's name and its description in the tooltip (a tab
+// in place of the close button until hovered, a close button on the front tab and on hover only (the calm-UI pass,
+// 2026-12-29: one × per strip, not one per tab), "modified" in the tab's name and its description in the tooltip (a tab
 // without one says its whole name there, as a long name is cut in the strip: UI hunt 4, #14); other
 // features add `tabContext` entries to the tab's menu (database 1.x §6.1, WP 10.4).
 const props = defineProps<{ paneId: string; number: number; count: number }>();
@@ -110,6 +112,30 @@ function revealFront(): void {
 }
 watch(frontId, revealFront, { flush: 'post' });
 onMounted(revealFront);
+// Calm-UI pass (2026-12-30): an end of the strip with tabs scrolled past it fades out, so a tab cut by the edge reads as
+// "more this way", not as clipped. Tabs keep their names whole (shrinking them left "or…" and squeezed icons).
+const scrolledPast = shallowRef({ start: false, end: false, rtl: false });
+function measureEnds(): void {
+  const list = tablist.value;
+  if (!list) return;
+  // Right to left, scrollLeft runs from 0 down to negative numbers: the distance from the start is its size.
+  const rtl = getComputedStyle(list).direction === 'rtl';
+  const offset = Math.abs(list.scrollLeft);
+  const next = { start: offset > 1, end: list.scrollWidth - list.clientWidth - offset > 1, rtl };
+  const now = scrolledPast.value;
+  if (next.start !== now.start || next.end !== now.end || next.rtl !== now.rtl) scrolledPast.value = next;
+}
+useResizeObserver(tablist, measureEnds);
+watch(() => tabs.value.length, measureEnds, { flush: 'post' });
+/** A mask that fades each end tabs are scrolled past; none while every tab shows. */
+const fadeMask = computed(() => {
+  const { start, end, rtl } = scrolledPast.value;
+  if (!start && !end) return undefined;
+  // A mask reads only alpha: any opaque token shows the tabs, transparent hides them.
+  const from = start ? 'transparent, var(--foreground) 48px' : 'var(--foreground)';
+  const to = end ? 'var(--foreground) calc(100% - 48px), transparent' : 'var(--foreground)';
+  return { maskImage: `linear-gradient(to ${rtl ? 'left' : 'right'}, ${from}, ${to})` };
+});
 /** Work started from the strip can throw (canClose, onClose, a menu command): show it as a toast instead. */
 function reporting(work: Promise<unknown>, title: string): void {
   void work.catch((error: unknown) =>
@@ -242,6 +268,9 @@ function onKeydown(event: KeyboardEvent, index: number): void {
       role="tablist"
       :aria-label="count > 1 ? t('shell.split.tabsIn', { n: number }) : t('shell.tabs.label')"
       class="flex min-w-0 flex-1 items-end overflow-x-auto"
+      :style="fadeMask"
+      :data-scrolled-past="scrolledPast.start || scrolledPast.end ? '' : undefined"
+      @scroll.passive="measureEnds"
     >
       <CommonContextMenu v-for="(tab, index) in tabs" :key="tab.id">
         <CommonContextMenuTrigger as-child>
@@ -255,7 +284,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
             :aria-label="modified(tab) ? t('shell.tabs.modified', { title: titleOf(tab) }) : undefined"
             :title="statuses.get(tab.id)?.description ?? titleOf(tab)"
             draggable="true"
-            class="group relative flex h-[40px] max-w-56 shrink-0 cursor-default items-center gap-[7px] px-3 text-sm transition-colors duration-[var(--suite-motion-medium)] select-none"
+            class="group relative flex h-[40px] max-w-72 shrink-0 cursor-default items-center gap-[7px] px-3 text-sm transition-colors duration-[var(--suite-motion-medium)] select-none"
             :class="tab.id === frontId ? 'text-text font-medium' : 'text-text-2 hover:text-text'"
             @click="shell.tabs.activate(tab.id)"
             @auxclick.prevent="(e: MouseEvent) => e.button === 1 && closing(shell.tabs.close(tab.id))"
@@ -295,8 +324,11 @@ function onKeydown(event: KeyboardEvent, index: number): void {
             <span
               v-if="!tab.pinned"
               aria-hidden="true"
-              class="hover:bg-surface-3 size-5 items-center justify-center rounded-sm opacity-60 group-hover:opacity-100"
-              :class="modified(tab) ? 'hidden group-hover:inline-flex' : 'inline-flex'"
+              class="hover:bg-surface-3 size-5 items-center justify-center rounded-sm group-hover:opacity-100"
+              :class="[
+                modified(tab) ? 'hidden group-hover:inline-flex' : 'inline-flex',
+                tab.id === frontId ? 'opacity-60' : 'opacity-0',
+              ]"
               :title="t('shell.tabs.closeTip', { title: titleOf(tab) })"
               :data-testid="`shell.tab.${tab.id}.close`"
               @click.stop="closing(shell.tabs.close(tab.id))"

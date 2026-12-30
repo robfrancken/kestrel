@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { CapturedRequest, Site } from '@suite/contracts';
 import { Copy, FileCode, Telescope, Zap } from '@lucide/vue';
-import { CommonBadge, CommonButton, CommonChip } from '@suite/ui-kit';
+import { CommonBadge, CommonButton } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -97,9 +97,9 @@ function open(file: string, line: number): void {
       :data-testid="`sites.requests.query.${query.index}`"
     >
       <div class="flex flex-wrap items-center gap-1.5 text-xs">
-        <CommonChip class="tabular-nums">{{
+        <span class="text-text-2 tabular-nums">{{
           t('sites.requests.ms', { ms: query.event.timeMs.toFixed(1) })
-        }}</CommonChip>
+        }}</span>
         <CommonBadge v-if="query.slow" tone="warning">{{ t('sites.requests.badge.slow') }}</CommonBadge>
         <CommonBadge v-if="query.groupId !== null" tone="danger">{{
           t('sites.requests.badge.nPlusOne')

@@ -211,39 +211,3 @@ async function answerOpenPrompts(page: Page): Promise<void> {
     } else break;
   }
 }
-
-// The hunt of 2026-11-18, finding 3: the Open list stops at about a third of the panel and scrolls itself, keeping the
-// front tab in view, so the object tree keeps its room however many tables are open.
-test('the Open list scrolls past a third of the panel, so the object tree keeps its room', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await openApp(page, app);
-  await openSqlite(page);
-  const tree = page.getByTestId('explorer.tree');
-  for (const name of [
-    'addresses',
-    'audit_log',
-    'carts',
-    'categories',
-    'countries',
-    'coupons',
-    'currency_rates',
-  ].concat(['customers', 'employees', 'event_log', 'gift_cards', 'inventory', 'orders', 'payments'])) {
-    await tree.getByText(name, { exact: true }).first().dblclick();
-    await expect(page.getByRole('tab', { name: new RegExp(`^${name}`) })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
-  }
-  const panel = (await page.getByTestId('explorer.panel').boundingBox())?.height ?? 0;
-  const open = (await page.getByTestId('explorer.open').boundingBox())?.height ?? 0;
-  expect(open).toBeLessThanOrEqual(panel * 0.36);
-  const list = page.getByTestId('explorer.open.list');
-  expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
-  expect((await tree.boundingBox())?.height ?? 0).toBeGreaterThan(panel * 0.3);
-  // The front tab is in view in the list.
-  const front = list.locator('[aria-current="page"]');
-  await expect(front).toContainText('payments');
-  await expect(front).toBeInViewport();
-});

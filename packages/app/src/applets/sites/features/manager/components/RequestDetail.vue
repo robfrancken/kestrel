@@ -4,7 +4,6 @@ import { Copy, FileCode } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
-  CommonChip,
   CommonTabs,
   CommonTabsContent,
   CommonTabsList,
@@ -17,7 +16,7 @@ import { curlOf, editorPath, methodClass, multipartParts, statusTone } from '../
 import RequestQueries from './RequestQueries.vue';
 
 // One captured request (capture and snapshot design §8.4; UI design pass v2, board OutRequests): the method in its
-// colour, the path, the status as a badge and the time as a chip, then segmented tabs: Request, Response, Queries,
+// colour, the path, the status as a badge and the time in grey, then segmented tabs: Request, Response, Queries,
 // Logs, Exceptions, Mail and Jobs. Every body, log and mail is shown as text, never rendered: HTML appears as its source, in a <pre>, with no
 // v-html and no frame. Copy as cURL leaves out every redacted header. Exceptions the app reports with its own report()
 // skip the recorder, which the Exceptions tab says.
@@ -62,9 +61,9 @@ const count = (tab: (typeof TABS)[number]): number | null => {
       <CommonBadge :tone="statusTone(request.status)" :dot="false">{{
         request.status ?? t('sites.requests.noStatus')
       }}</CommonBadge>
-      <CommonChip v-if="request.ms !== null">{{
+      <span v-if="request.ms !== null" class="text-text-2 text-xs tabular-nums">{{
         t('sites.requests.ms', { ms: Math.round(request.ms) })
-      }}</CommonChip>
+      }}</span>
       <span class="flex-1" />
       <span v-if="request.visitor" class="text-text-3">{{
         t('sites.requests.visitor', { visitor: request.visitor })

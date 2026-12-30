@@ -1,15 +1,14 @@
 <script setup lang="ts">
-import { Check, Minus } from '@lucide/vue';
-import { CommonCard, CommonChip, CommonIconTile } from '@suite/ui-kit';
+import { CommonCard, CommonMetaLine } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { liveRelease, type ServerReleases } from '../composables/releases';
 import { age, shortSha } from '../composables/view';
-import PersonAvatar from './PersonAvatar.vue';
 
-// What is live (UI design pass v2, board OrbEnv): a check tile, "Live now", the live release's commit subject (or its
-// branch), its SHA as a chip, who deployed it and how long ago. The release's branch, SHA and author are the Server's
+// What is live (UI design pass v2, board OrbEnv): "Live now", the live release's commit subject (or its branch), then
+// one quiet line: its SHA, its branch when the title isn't already the branch, who deployed it by name and how long ago. No
+// tile or chips (calm-UI pass 11). The release's branch, SHA and author are the Server's
 // own text: text nodes. Before the releases are read it shows nothing; with none live, it says so.
 const props = defineProps<{ releases: ServerReleases | null; subject: string | null }>();
 const { t } = useI18n();
@@ -32,19 +31,15 @@ const when = computed(() => {
     class="flex-row items-center gap-3 px-4 py-3.5"
     data-testid="deploy.toolbar.live"
   >
-    <CommonIconTile :size="36" :tone="live ? 'success' : 'neutral'">
-      <Check v-if="live" aria-hidden="true" />
-      <Minus v-else aria-hidden="true" />
-    </CommonIconTile>
     <span class="grid min-w-0 flex-1">
       <span class="text-text-3 text-xs">{{ t('deploy.live.label') }}</span>
       <span class="text-text truncate font-semibold" :title="live?.releaseId">{{ title }}</span>
     </span>
-    <template v-if="live">
-      <CommonChip v-if="live.sha" mono>{{ shortSha(live.sha) }}</CommonChip>
-      <CommonChip v-if="live.branch" mono>{{ live.branch }}</CommonChip>
-      <PersonAvatar v-if="live.by" :name="live.by" />
-      <span v-if="when" class="text-text-3 text-xs tabular-nums">{{ when }}</span>
-    </template>
+    <CommonMetaLine v-if="live" class="shrink-0 text-xs" data-testid="deploy.toolbar.live.facts">
+      <span v-if="live.sha" class="font-mono" translate="no">{{ shortSha(live.sha) }}</span>
+      <span v-if="live.branch && live.branch !== title" translate="no">{{ live.branch }}</span>
+      <span v-if="live.by" class="max-w-40 truncate" translate="no">{{ live.by }}</span>
+      <span v-if="when" class="tabular-nums">{{ when }}</span>
+    </CommonMetaLine>
   </CommonCard>
 </template>

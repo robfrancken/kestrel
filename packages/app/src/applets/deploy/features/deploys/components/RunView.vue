@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { ArrowLeft, FileText, RotateCcw, RotateCw, Rocket, X } from '@lucide/vue';
+import { ArrowLeft, FileText, RotateCcw, RotateCw, X } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
   CommonCard,
-  CommonChip,
-  CommonIconTile,
+  CommonMetaLine,
   CommonPageHeader,
   CommonProgress,
   CommonSpinner,
@@ -27,10 +26,10 @@ import RunLog from './RunLog.vue';
 import SmokeChecks from './SmokeChecks.vue';
 import StepList from './StepList.vue';
 
-// A run (deploy applet design §4.1 "Run tab"; UI design pass v2, boards OrbDeployRun and OrbDeployFail): the deploy
-// tile, what it does ("Deploying develop to Staging"), its state as a badge, branch@sha as a chip, the elapsed time and
-// Cancel (⌘.) while it runs; a progress bar; the steps as a card beside the Server's card (its current step) and the
-// log. A failed run is a red card naming its step, exit code and last lines, and whether anything went live, with Logs
+// A run (deploy applet design §4.1 "Run tab"; UI design pass v2, boards OrbDeployRun and OrbDeployFail): what it does
+// ("Deploying develop to Staging"), then one quiet line of its state as a badge, branch@sha and the elapsed time, and
+// Cancel (⌘.) while it runs (calm-UI pass 11: no tile or chips); a progress bar; the steps as a card beside the Server's card (its current step) and the
+// log. A failed run is a red card naming its step beside a red ×, its exit code and last lines, and whether anything went live, with Logs
 // and Deploy again (the Deploy sheet, which never starts by itself); a detached one offers Reconnect. Only step changes are announced. A run on several
 // Servers shows each Server's leg, and one that failed after some Servers switched offers Roll back all (deploy Phase 2
 // plan §3.7), which undoes the whole deploy on every Server as one run with one approval. A failed run's tail links its
@@ -151,9 +150,6 @@ const revision = computed(() => {
     <div v-else class="min-h-0 flex-1 overflow-auto">
       <div class="page-panel grid gap-4 pt-8 pb-12">
         <CommonPageHeader :title="title" :menu-label="title">
-          <template #lead>
-            <CommonIconTile :size="44"><Rocket aria-hidden="true" /></CommonIconTile>
-          </template>
           <template #breadcrumb>
             <CommonButton
               variant="link"
@@ -172,20 +168,23 @@ const revision = computed(() => {
             <span data-testid="deploy.run.kind">{{ title }}</span>
           </template>
           <template v-if="run" #status>
-            <div class="mt-0.5 flex flex-wrap items-center gap-1.5">
-              <CommonBadge :tone="runTone(run.state)" data-testid="deploy.run.state">{{
-                t(`deploy.state.${run.state}`)
-              }}</CommonBadge>
-              <CommonChip v-if="revision" mono data-testid="deploy.run.revision">{{ revision }}</CommonChip>
-              <CommonSpinner
-                v-if="run.state === 'preparing' || run.state === 'running'"
-                class="text-text-3 size-3.5"
-                aria-hidden="true"
-              />
-              <span class="text-text-3 text-xs tabular-nums" data-testid="deploy.run.elapsed">{{
-                elapsed
+            <CommonMetaLine class="mt-0.5 text-xs">
+              <span
+                ><CommonBadge :tone="runTone(run.state)" data-testid="deploy.run.state">{{
+                  t(`deploy.state.${run.state}`)
+                }}</CommonBadge></span
+              >
+              <span v-if="revision" class="font-mono" translate="no" data-testid="deploy.run.revision">{{
+                revision
               }}</span>
-            </div>
+              <span class="tabular-nums"
+                ><CommonSpinner
+                  v-if="run.state === 'preparing' || run.state === 'running'"
+                  class="text-text-3 me-1.5 inline-block size-3.5 align-[-2px]"
+                  aria-hidden="true"
+                /><span data-testid="deploy.run.elapsed">{{ elapsed }}</span></span
+              >
+            </CommonMetaLine>
           </template>
           <template v-if="run" #actions>
             <template v-if="!final">
@@ -241,31 +240,31 @@ const revision = computed(() => {
             role="alert"
             data-testid="deploy.run.failure"
           >
-            <div class="flex items-start gap-3">
-              <CommonIconTile :size="44" tone="danger"><X aria-hidden="true" /></CommonIconTile>
-              <div class="grid min-w-0 flex-1 gap-1.5">
-                <p class="text-text font-semibold">
-                  {{
-                    failedStep
-                      ? t('deploy.run.failedTitle', { step: failedStep.name })
-                      : (run.error?.message ?? t('deploy.state.failed'))
-                  }}
-                </p>
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <CommonChip v-if="failedStep">{{
-                    t('deploy.run.exitCode', { code: failedStep.exitCode ?? '—' })
-                  }}</CommonChip>
-                  <CommonBadge v-if="run.revertedTo" tone="warning" data-testid="deploy.run.reverted">{{
+            <div class="grid min-w-0 gap-1.5">
+              <p class="text-text flex items-center gap-2 font-semibold">
+                <X class="text-danger size-4 shrink-0" aria-hidden="true" />
+                {{
+                  failedStep
+                    ? t('deploy.run.failedTitle', { step: failedStep.name })
+                    : (run.error?.message ?? t('deploy.state.failed'))
+                }}
+              </p>
+              <CommonMetaLine class="text-xs">
+                <span v-if="failedStep">{{
+                  t('deploy.run.exitCode', { code: failedStep.exitCode ?? '—' })
+                }}</span>
+                <span v-if="run.revertedTo"
+                  ><CommonBadge tone="warning" data-testid="deploy.run.reverted">{{
                     t('deploy.run.switchedBack', { release: run.revertedTo })
-                  }}</CommonBadge>
-                  <CommonBadge v-else-if="!run.live" tone="success">{{
-                    t('deploy.run.nothingLive')
-                  }}</CommonBadge>
-                </div>
-                <p v-if="run.revertedTo" class="text-text-2 text-xs">
-                  {{ t('deploy.run.reverted', { release: run.revertedTo }) }}
-                </p>
-              </div>
+                  }}</CommonBadge></span
+                >
+                <span v-else-if="!run.live"
+                  ><CommonBadge tone="success">{{ t('deploy.run.nothingLive') }}</CommonBadge></span
+                >
+              </CommonMetaLine>
+              <p v-if="run.revertedTo" class="text-text-2 text-xs">
+                {{ t('deploy.run.reverted', { release: run.revertedTo }) }}
+              </p>
             </div>
             <FailedTail v-if="run.failedTail" :run="run" :tail="run.failedTail" />
           </CommonCard>

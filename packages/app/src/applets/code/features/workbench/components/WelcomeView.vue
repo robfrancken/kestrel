@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { appletName } from '@suite/brand';
 import type { CodeScratchpadRef } from '@suite/contracts';
 import { SquareTerminal } from '@lucide/vue';
 import { CommonButton } from '@suite/ui-kit';
@@ -12,7 +11,7 @@ import { personalRef, useScratchpadsStore } from '../stores/scratchpads';
 
 // What the workbench shows with nothing open (run-code design §6): one sentence, New scratchpad, and the scratchpads
 // changed last. With none of your own, the Project's shared ones are offered in their place; with none at all, it is
-// the applet's first screen as board PatEmpty draws every applet's: its tile and name, the heading, New scratchpad.
+// the applet's first screen as board PatEmpty draws every applet's: its icon, the heading, New scratchpad.
 const RECENT = 5;
 const { t } = useI18n();
 const shell = useShell();
@@ -52,7 +51,6 @@ function open(ref: CodeScratchpadRef): void {
         :align="offered.length > 0 ? 'start' : 'center'"
         :title="t(offered.length > 0 ? 'code.welcome.title' : 'code.welcome.none')"
         :description="offered.length > 0 ? t(description) : undefined"
-        :eyebrow="offered.length > 0 ? undefined : appletName('code')"
         :action="{ label: t('code.command.newScratchpad'), commandId: 'code.newScratchpad' }"
       >
         <template v-if="offered.length === 0" #icon><SquareTerminal aria-hidden="true" /></template>

@@ -108,6 +108,11 @@ export class EditsReview {
     const seen = [...new Set(first)];
     for (let tries = 0; seen.length < total && tries < 50; tries++) {
       await lines.last().scrollIntoViewIfNeeded();
+      // Let CodeMirror finish drawing what the scroll brought into view: a line read mid-draw can come back cut short
+      // ("… 'new')" without "RETURNING *"), which then counts as a statement of its own.
+      await this.page.evaluate(
+        () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+      );
       for (const line of await drawn()) if (!seen.includes(line)) seen.push(line);
     }
     return seen;

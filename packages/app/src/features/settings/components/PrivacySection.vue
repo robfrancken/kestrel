@@ -5,7 +5,6 @@ import {
   CommonAlertDescription,
   CommonButton,
   CommonCard,
-  CommonIconTile,
   CommonSettingRow,
 } from '@suite/ui-kit';
 import { computed, onMounted, shallowRef } from 'vue';
@@ -51,10 +50,14 @@ function showNetwork(): void {
       class="bg-success-soft dark:bg-success-soft flex-row items-center gap-3.5 p-4"
       data-testid="settings.privacy.statement"
     >
-      <CommonIconTile tone="success" :size="40"><ShieldCheck aria-hidden="true" /></CommonIconTile>
+      <!-- An icon in its colour beside the promise, no tile (calm-UI pass). -->
       <div class="min-w-0 flex-1" :title="t('settings.privacy.statement')">
-        <p class="text-text m-0 font-semibold">{{ t('settings.privacy.heroTitle') }}</p>
-        <p class="text-text-2 m-0 text-xs">{{ t('settings.privacy.heroHint') }}</p>
+        <p class="text-text m-0 flex items-center gap-2 font-semibold">
+          <ShieldCheck class="text-success size-4 shrink-0" aria-hidden="true" />{{
+            t('settings.privacy.heroTitle')
+          }}
+        </p>
+        <p class="text-text-2 m-0 ps-6 text-xs">{{ t('settings.privacy.heroHint') }}</p>
       </div>
       <CommonButton variant="ghost" data-testid="settings.privacy.network" @click="showNetwork">
         {{ t('settings.privacy.network') }}<ChevronRight aria-hidden="true" />

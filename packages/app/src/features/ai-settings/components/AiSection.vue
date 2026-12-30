@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AiProvider } from '@suite/contracts';
 import { ShieldCheck } from '@lucide/vue';
-import { CommonCard, CommonChip, CommonIconTile, CommonLabel, CommonSwitch } from '@suite/ui-kit';
+import { CommonCard, CommonLabel, CommonMetaLine, CommonSwitch } from '@suite/ui-kit';
 import { onMounted, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -65,12 +65,16 @@ const editing = shallowRef<{ provider: AiProvider } | { preset: PresetId } | nul
       :title="t('ai-settings.intro')"
       data-testid="ai-settings.intro"
     >
-      <CommonIconTile tone="info" :size="40"><ShieldCheck aria-hidden="true" /></CommonIconTile>
+      <!-- The promise and what it covers, in words: an icon in its colour, no tile or chips (calm-UI pass). -->
       <div class="min-w-0 flex-1">
-        <p class="text-text m-0 font-semibold">{{ t('ai-settings.sees.title') }}</p>
-        <div class="mt-1.5 flex flex-wrap gap-1.5">
-          <CommonChip v-for="what in SEES" :key="what">{{ t(`ai-settings.sees.${what}`) }}</CommonChip>
-        </div>
+        <p class="text-text m-0 flex items-center gap-2 font-semibold">
+          <ShieldCheck class="text-info size-4 shrink-0" aria-hidden="true" />{{
+            t('ai-settings.sees.title')
+          }}
+        </p>
+        <CommonMetaLine class="mt-1 ps-6 text-sm" data-testid="ai-settings.sees">
+          <span v-for="what in SEES" :key="what">{{ t(`ai-settings.sees.${what}`) }}</span>
+        </CommonMetaLine>
       </div>
     </CommonCard>
     <ErrorBlock v-if="ai.error.value" :error="ai.error.value" :title="t('ai-settings.loadFailed')" />

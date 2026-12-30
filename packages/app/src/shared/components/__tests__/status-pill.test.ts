@@ -3,30 +3,32 @@ import { describe, expect, it } from 'vitest';
 
 import StatusPill from '../StatusPill.vue';
 
-// The soft status pill for states the app produces (design-language design §3 item 4): a 5 px dot in the text
-// colour and always a text label, so colour is never the only signal.
+// The status badge for states the app produces (design-language design §3 item 4): the kit's status badge, a dot and
+// always a text label, so colour is never the only signal. Warning and danger sit in a soft pill; success and neutral
+// are the dot and the word (calm-UI pass).
 
 const TONES = {
-  success: ['bg-success-soft', 'text-success'],
+  success: ['bg-transparent', 'text-success'],
   warning: ['bg-warning-soft', 'text-warning'],
-  neutral: ['bg-neutral-soft', 'text-neutral'],
+  neutral: ['bg-transparent', 'text-text-2'],
   danger: ['bg-danger-soft', 'text-danger'],
 } as const;
 
 describe('StatusPill', () => {
-  it.each(Object.entries(TONES))('draws %s in its soft tokens', (tone, classes) => {
+  it.each(Object.entries(TONES))('draws %s as the kit status badge in its tokens', (tone, classes) => {
     const wrapper = mount(StatusPill, { props: { tone: tone as keyof typeof TONES, label: 'Done' } });
     const root = wrapper.get('[data-testid="shared.statusPill"]');
-    expect(root.classes()).toEqual(expect.arrayContaining([...classes, 'rounded-full', 'font-medium']));
+    expect(root.attributes('data-slot')).toBe('badge');
+    expect(root.classes()).toEqual(expect.arrayContaining([...classes, 'rounded-full']));
     expect(root.attributes('data-tone')).toBe(tone);
     expect(root.text()).toBe('Done');
     wrapper.unmount();
   });
 
-  it('has a 5 px dot in the text colour, hidden from assistive tech', () => {
+  it('has the kit badge dot, hidden from assistive tech', () => {
     const wrapper = mount(StatusPill, { props: { tone: 'success', label: 'Done' } });
-    const dot = wrapper.get('span[aria-hidden="true"]');
-    expect(dot.classes()).toEqual(expect.arrayContaining(['size-[5px]', 'rounded-full', 'bg-current']));
+    const dot = wrapper.get('[data-slot="badge-dot"]');
+    expect(dot.attributes('aria-hidden')).toBe('true');
     expect(dot.text()).toBe('');
     wrapper.unmount();
   });

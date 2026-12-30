@@ -52,8 +52,14 @@ export function editorTheme(
       color: 'var(--text-3)',
       border: 'none',
     },
-    '.cm-activeLineGutter': { backgroundColor: 'transparent', color: 'var(--foreground)' },
-    '.cm-activeLine': { backgroundColor: capped('line-faint') },
+    // The current line shows only while the editor has the focus, and the band takes its number too (calm-UI pass).
+    '.cm-activeLineGutter': { backgroundColor: 'transparent' },
+    '.cm-activeLine': { backgroundColor: 'transparent' },
+    '&.cm-focused .cm-activeLineGutter': {
+      backgroundColor: capped('line-faint'),
+      color: 'var(--foreground)',
+    },
+    '&.cm-focused .cm-activeLine': { backgroundColor: capped('line-faint') },
     '.cm-current-statement, .cm-current-statement.cm-activeLine': {
       backgroundColor: 'var(--editor-current-statement)',
     },

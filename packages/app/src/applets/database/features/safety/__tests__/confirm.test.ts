@@ -144,12 +144,12 @@ describe('safety executionConfirm', () => {
     ]);
   });
 
-  it('draws the Production confirmation: a red shield, the badges and the typed field (UI-33, board PatDialogs)', async () => {
+  it('draws the Production confirmation: its facts and the typed field, no tile (UI-33; calm-UI pass 10)', async () => {
     const a = await mountSafety();
     void confirmService(a).confirm(destructiveOnProduction());
     await waitFor('safety.confirm.typedName');
     const dialog = byTestId('safety.confirm.dialog');
-    expect(dialog?.querySelector('[data-slot="icon-tile"]')?.getAttribute('data-tone')).toBe('danger');
+    expect(dialog?.querySelector('[data-slot="icon-tile"]')).toBeNull();
     expect(text('safety.confirm.count')).toBe('3 statements');
     expect(text('safety.confirm.destructiveBadge')).toBe('Destructive');
     expect(dialog?.querySelector('[data-slot="type-to-confirm"]')?.getAttribute('data-matched')).toBe(

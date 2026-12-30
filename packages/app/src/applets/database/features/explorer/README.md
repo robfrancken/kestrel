@@ -7,9 +7,8 @@ filter, what is open, the object tree, New query, object context menus and the r
 ## What it shows
 
 - **Connection header:** "← Databases" (shows the start page's list; the connection stays open and opening it again
-  comes straight back), name, environment badge, server version.
-- **Open:** the connection's tabs by title (`components/OpenItems.vue`); a click brings one forward. Hidden while none
-  is open.
+  comes straight back), name and server version. The environment shows in the title bar and the status bar only.
+- The connection's open tabs are in the tab strip, not listed here again (calm-UI pass, 2026-12-29).
 - **New query** at the foot, when `query.newTab` exists.
 - **Database switcher** (`explorer.switchDatabase`, Mod+Shift+O) where `capabilities.multipleDatabases`: a `CommonCommand`
   popover over `schema.databases`. Switching stores `ConnectionTabs.database` (new query tabs start there, and it

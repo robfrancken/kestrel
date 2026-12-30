@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ResolvedEnvironment } from '@suite/contracts';
-import { CommonBadge, CommonChip } from '@suite/ui-kit';
+import { CommonBadge } from '@suite/ui-kit';
 import { computed, shallowRef, watch, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -26,8 +26,8 @@ import { useShellInternal } from '../use-shell';
 // scratchpads, Servers). A Project is a workspace (UI design pass principle 9, UI-19): the window's Project's things
 // come first, under Go to; another Project's (or, in a Project, those in none) come under In other projects, and
 // choosing one switches the window's Project first, with a toast. Arrow keys move, Enter runs, Escape closes; a query
-// starting with ">" asks for commands only. The applets' commands are one group, Actions, each with its applet's icon in a grey tile and its category on
-// the right; the shell's own keep their groups (Window, Tabs, View…). With labs.projects on and a Project active, the
+// starting with ">" asks for commands only. The applets' commands are one group, Actions, each with its applet's icon and its category on the right, once
+// per run of one category (calm-UI pass 20); the shell's own keep their groups (Window, Tabs, View…). With labs.projects on and a Project active, the
 // Project's verbs come first in Actions (suite principles §5.4), with the environment they act in: a verb runs with the
 // window's Project and environment, and a verb whose link the environment lacks offers the link step instead. It draws
 // on the shared palette frame (design-language design §3 item 6); its scope pill names the Project environment the
@@ -244,7 +244,12 @@ const groups = computed(() => {
     .filter(([, items]) => items.length > 0)
     .map(([category, items]) => ({
       category,
-      items: items.map((item) => ({ ...item, index: index++ })),
+      // A run of commands from one category names it once, on its first row (calm-UI pass 20).
+      items: items.map((item, i) => ({
+        ...item,
+        note: item.note !== null && item.note === items[i - 1]?.note ? null : item.note,
+        index: index++,
+      })),
     }));
 });
 const flat = computed(() => groups.value.flatMap((g) => g.items));
@@ -401,7 +406,7 @@ function onKeydown(event: KeyboardEvent): void {
         >
           <span v-if="item.note" class="text-text-3 text-xs">{{ item.note }}</span>
           <template v-if="item.elsewhere !== null">
-            <CommonChip v-if="item.elsewhere" translate="no">{{ item.elsewhere }}</CommonChip>
+            <span v-if="item.elsewhere" class="text-text-3 text-xs" translate="no">{{ item.elsewhere }}</span>
             <CommonBadge tone="neutral" :dot="false">{{ t('shell.palette.switchesProject') }}</CommonBadge>
           </template>
           <EnvironmentBadge

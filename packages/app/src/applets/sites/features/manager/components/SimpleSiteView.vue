@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Site } from '@suite/contracts';
-import { ExternalLink, Globe, Play, Square, TriangleAlert } from '@lucide/vue';
-import { CommonBadge, CommonButton, CommonChip, CommonIconTile, CommonSpinner } from '@suite/ui-kit';
+import { ExternalLink, Play, Square, TriangleAlert } from '@lucide/vue';
+import { CommonBadge, CommonButton, CommonSpinner } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -13,8 +13,8 @@ import { isActive, stateTone } from '../composables/view';
 import { useHealthStore } from '../stores/health';
 import { useSitesStore } from '../stores/sites';
 
-// Simple mode (local sites Phase 3 plan §3.6, sites.simpleMode; UI design pass v2, board OutSimple): the site's tile,
-// name and state, the first failing rung as one strip with its fix, one large Start (Open while it runs), then its
+// Simple mode (local sites Phase 3 plan §3.6, sites.simpleMode; UI design pass v2, board OutSimple): the site's name
+// and state (calm-UI pass 12: no tile), the first failing rung as one strip with its icon and fix, one large Start (Open while it runs), then its
 // address and Details. Start walks the ladder's actions in order, each behind its usual
 // approval, then starts. The recipe, the processes, their ports and the whole ladder are behind Details.
 const props = defineProps<{ site: Site }>();
@@ -56,7 +56,6 @@ async function start(): Promise<void> {
     class="page-panel grid content-start justify-items-start gap-4 pt-16 pb-10"
     data-testid="sites.simple"
   >
-    <CommonIconTile :size="44"><Globe aria-hidden="true" /></CommonIconTile>
     <h2 class="text-text text-[calc(var(--suite-ui-font-size)*26/14)] font-semibold">{{ site.name }}</h2>
     <CommonBadge :tone="stateTone(state)" data-testid="sites.simple.state">{{
       t(`sites.state.${state}`)
@@ -74,9 +73,11 @@ async function start(): Promise<void> {
       class="flex w-full flex-wrap items-center gap-3 rounded-[12px] px-4 py-3"
       :class="issue.state === 'problem' ? 'bg-danger-soft' : 'bg-warning-soft'"
     >
-      <CommonIconTile :size="32" :tone="issue.state === 'problem' ? 'danger' : 'warning'"
-        ><TriangleAlert aria-hidden="true"
-      /></CommonIconTile>
+      <TriangleAlert
+        class="size-4 shrink-0"
+        :class="issue.state === 'problem' ? 'text-danger' : 'text-warning'"
+        aria-hidden="true"
+      />
       <p
         class="min-w-0 flex-1 text-sm font-medium"
         :class="issue.state === 'problem' ? 'text-danger' : 'text-warning'"
@@ -134,7 +135,7 @@ async function start(): Promise<void> {
       </CommonButton>
     </div>
     <div class="flex flex-wrap items-center justify-center gap-2">
-      <CommonChip v-if="site.url" mono>{{ site.url }}</CommonChip>
+      <span v-if="site.url" class="text-text-2 font-mono text-xs" translate="no">{{ site.url }}</span>
       <CommonButton
         variant="link"
         size="xs"

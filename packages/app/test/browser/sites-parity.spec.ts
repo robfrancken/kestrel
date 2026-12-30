@@ -54,7 +54,7 @@ test('a link for shop’s production opens the view, which compares only on the 
     await expect(page.getByTestId(`sites.parity.env.${key}`)).toHaveAttribute('data-changed', 'true');
   await expect(page.getByTestId('sites.parity.env.APP_NAME')).toHaveAttribute('data-changed', 'false');
   // A changed key shows each side's state, never its value.
-  const sides = await view.locator('[data-changed="true"] [data-slot="chip"]').allTextContents();
+  const sides = await view.locator('[data-changed="true"] [data-slot="parity-side"]').allTextContents();
   expect(sides.length).toBeGreaterThan(0);
   expect(
     sides.map((side) => side.trim().replace(/^(here|there) /, '')).every((state) => STATES.includes(state)),

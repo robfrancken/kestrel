@@ -1,23 +1,6 @@
 <script setup lang="ts">
-import {
-  ArrowLeft,
-  Check,
-  LoaderCircle,
-  Play,
-  RotateCw,
-  ShieldCheck,
-  Sparkles,
-  Square,
-  X,
-} from '@lucide/vue';
-import {
-  CommonBadge,
-  CommonButton,
-  CommonCard,
-  CommonChip,
-  CommonIconTile,
-  CommonProgress,
-} from '@suite/ui-kit';
+import { ArrowLeft, Check, LoaderCircle, Play, RotateCw, ShieldCheck, Square, X } from '@lucide/vue';
+import { CommonBadge, CommonButton, CommonCard, CommonMetaLine, CommonProgress } from '@suite/ui-kit';
 import { computed, onBeforeUnmount, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -31,7 +14,7 @@ import { useProvisionRunsStore } from '../stores/runs';
 import JobView from './JobView.vue';
 
 // A provisioning run (deploy Phase 3 plan §3.3, §3.6, §3.8; DEPLOY-34, DEPLOY-36; UI design pass v2, board
-// OrbProvisionRun): the deploy tile, its state as a badge, the system and "N of M modules", a progress bar, the login
+// OrbProvisionRun): its title, then one quiet line of its state as a badge, the system, "N of M modules" and when it started (calm-UI pass 15: no tile or chip), a progress bar, the login
 // check as a blue strip; its modules as a card (a tick for Applied and Already in place, a spinning ring for the
 // current one, tinted) with their states as badges, and
 // the current module's job beside them (JobView, whose log is the Server's own text). While an sshd or firewall guard
@@ -114,21 +97,22 @@ const linkEnvironments = (): void =>
       >
         <ArrowLeft class="size-3.5" aria-hidden="true" />
       </CommonButton>
-      <CommonIconTile :size="44"><Sparkles aria-hidden="true" /></CommonIconTile>
       <div class="grid min-w-0 flex-1 gap-1">
         <h3 id="deploy-provision-run" class="text-text text-lg font-semibold">
           {{ t('deploy.provision.run.title', { server: run.serverName }) }}
         </h3>
-        <div class="flex flex-wrap items-center gap-1.5">
-          <CommonBadge :tone="runTone(run.state)" data-testid="deploy.provision.runState">{{
-            t(`deploy.provision.runState.${run.state}`)
-          }}</CommonBadge>
-          <CommonChip v-if="page.probe?.os">{{ page.probe.os.pretty }}</CommonChip>
-          <span class="text-text-3 text-xs" data-testid="deploy.provision.run.count">{{
+        <CommonMetaLine class="text-xs">
+          <span
+            ><CommonBadge :tone="runTone(run.state)" data-testid="deploy.provision.runState">{{
+              t(`deploy.provision.runState.${run.state}`)
+            }}</CommonBadge></span
+          >
+          <span v-if="page.probe?.os">{{ page.probe.os.pretty }}</span>
+          <span data-testid="deploy.provision.run.count">{{
             t('deploy.provision.run.count', { n: finished, total: run.modules.length })
           }}</span>
-          <span class="text-text-3 text-xs">{{ formatDateTime(run.startedAt) }}</span>
-        </div>
+          <span>{{ formatDateTime(run.startedAt) }}</span>
+        </CommonMetaLine>
       </div>
       <CommonButton
         v-if="!final"

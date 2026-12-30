@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { RotateCw } from '@lucide/vue';
 import type { CommonStatusTone } from '@suite/ui-kit';
-import { CommonBadge, CommonButton, CommonCard, CommonChip, CommonSpinner } from '@suite/ui-kit';
+import { CommonBadge, CommonButton, CommonCard, CommonMetaLine, CommonSpinner } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -13,7 +13,7 @@ import { useServerPageStore } from '../stores/page';
 
 // The Server's Overview (DEPLOY-21, plan §3.3, design §3.13 "The probe"; UI design pass v2, board OrbServer): what the
 // read-only probe found, shown first. "What runs here" is a card per PHP version, service and tool, each with its state
-// as a badge and chips (no icon tile: the badge says the state); then what the Server serves (each linked environment, its path, Open) and how {applet.deploy}
+// as a badge and its versions in one quiet mono line (no icon tile or chips: the badge says the state); then what the Server serves (each linked environment, its path, Open) and how {applet.deploy}
 // set it up (Provision this server, or Provision again, which open the Provision tab: nothing is checked or planned
 // until it shows); then the machine's facts. The access row says whether {applet.deploy} can change the Server, and
 // what to add when it can't; without root or passwordless sudo it names another saved record of the same machine to
@@ -161,9 +161,9 @@ const rows = computed(() => {
                 <span class="text-text min-w-0 flex-1 truncate font-semibold">{{ card.title }}</span>
                 <CommonBadge :tone="card.tone" class="shrink-0">{{ card.state }}</CommonBadge>
               </div>
-              <div v-if="card.chips.length > 0" class="flex flex-wrap gap-1.5">
-                <CommonChip v-for="chip in card.chips" :key="chip" mono>{{ chip }}</CommonChip>
-              </div>
+              <CommonMetaLine v-if="card.chips.length > 0" class="font-mono text-xs" translate="no">
+                <span v-for="chip in card.chips" :key="chip">{{ chip }}</span>
+              </CommonMetaLine>
             </CommonCard>
             <!-- The whole row, not one cell of the grid beside another group's card. -->
             <p
@@ -190,7 +190,7 @@ const rows = computed(() => {
           >
             <span class="grid min-w-0 flex-1 justify-items-start gap-1">
               <span class="text-text truncate font-medium">{{ t('deploy.server.environment', env) }}</span>
-              <CommonChip v-if="path" mono>{{ path }}</CommonChip>
+              <span v-if="path" class="text-text-3 font-mono text-xs" translate="no">{{ path }}</span>
             </span>
             <CommonButton
               size="sm"

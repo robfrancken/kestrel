@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ReviewSession } from '@suite/contracts';
 import { Bug } from '@lucide/vue';
-import { CommonButton, CommonCard, CommonChip, CommonProgress, CommonSwitch } from '@suite/ui-kit';
+import { CommonButton, CommonCard, CommonMetaLine, CommonProgress, CommonSwitch } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -15,7 +15,7 @@ import FindingView from './FindingView.vue';
 // The session's findings (capture and snapshot design §8.3, §14; WP 14.14b): Track database changes with its estimate,
 // the step snapshot's progress and Cancel while its job runs, and the findings filed from this session's steps, each
 // by its title, step and counts, which open the finding view. Filing starts from a step's row. UI design pass v2, board
-// AirSession: a side card, each finding a row with its title and its step as a chip.
+// AirSession: a side card, each finding a row with its title, then its step and counts in one quiet line.
 const props = defineProps<{ session: ReviewSession }>();
 const { t, locale } = useI18n();
 const findings = useFindingsStore();
@@ -110,16 +110,16 @@ const stepNumber = (stepId: string): number | null => {
             @click="findings.open(finding.id)"
             >{{ finding.title }}</CommonButton
           >
-          <div class="flex min-w-0 flex-wrap items-center gap-1.5">
-            <CommonChip :title="stepTitle(finding.stepId)">{{
+          <CommonMetaLine class="text-xs">
+            <span class="min-w-0 truncate" :title="stepTitle(finding.stepId)">{{
               stepNumber(finding.stepId) === null
                 ? stepTitle(finding.stepId)
                 : t('review.finding.stepChip', { n: stepNumber(finding.stepId) })
-            }}</CommonChip>
-            <span v-if="countsLine(finding.counts, t)" class="text-text-3 truncate text-xs">{{
+            }}</span>
+            <span v-if="countsLine(finding.counts, t)" class="min-w-0 truncate">{{
               countsLine(finding.counts, t)
             }}</span>
-          </div>
+          </CommonMetaLine>
         </div>
         <StatusPill
           v-if="finding.posted.length > 0"

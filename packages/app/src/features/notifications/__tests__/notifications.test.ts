@@ -203,9 +203,9 @@ describe('the notifications list', () => {
     expect(byTestId('notifications.bell.count')?.className).toContain('rounded-full');
   });
 
-  // v2 (board ShellNotifications): a 400px panel; a tile in the applet's colour, a dot while unread, the status as a
-  // badge, a failure's detail as a mono line and Open when it has a link.
-  it('draws each entry as v2: tile, unread dot, status badge, mono failure line and Open', async () => {
+  // v2 (board ShellNotifications): a 400px panel; the applet's bare icon (calm-UI pass 10), a dot while unread, the
+  // status as a badge, a failure's detail as a mono line and Open when it has a link.
+  it('draws each entry as v2: icon, unread dot, status badge, mono failure line and Open', async () => {
     const mounted = await mount();
     app = mounted.app;
     const failed = post(app, {
@@ -218,7 +218,8 @@ describe('the notifications list', () => {
     await openList();
     expect(byTestId('notifications.popover')?.className).toContain('w-[400px]');
     const row = byTestId(`notifications.item.${failed.id}`);
-    expect(row?.querySelector('[data-slot="icon-tile"]')?.getAttribute('data-tone')).toBe('neutral');
+    expect(row?.querySelector('[data-slot="icon-tile"]')).toBeNull();
+    expect(row?.querySelector('[data-slot="notification-icon"]')).not.toBeNull();
     expect(byTestId(`notifications.item.${failed.id}.unread`)).not.toBeNull();
     expect(byTestId(`notifications.item.${failed.id}.level`)?.textContent?.trim()).toBe('Failed');
     expect(row?.querySelector('.font-mono')?.textContent).toBe('pg_dump: timeout');

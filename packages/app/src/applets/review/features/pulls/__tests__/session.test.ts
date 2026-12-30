@@ -34,8 +34,8 @@ const items = (): string[] =>
   );
 
 describe('the pull request list', () => {
-  // Hunt 6, design question 4: the tiles are the repository's, whatever Show says, so Waiting for you stays true.
-  it('counts the stat tiles over the repository, whatever the Show filter', async () => {
+  // Hunt 6, design question 4: the counts are the repository's, whatever Show says, so Waiting for you stays true.
+  it('counts over the repository, whatever the Show filter', async () => {
     app = await mountReview();
     await waitFor('review.pulls.item.128');
     useReviewStore().setFilter('mine');
@@ -47,7 +47,8 @@ describe('the pull request list', () => {
   it("lists the Project's repository's open pull requests, grouped and filtered", async () => {
     app = await mountReview();
     await waitFor('review.pulls.item.128');
-    // UI design pass v2, board AirList: the repository and its host as chips, how many are open, and the stat tiles.
+    // UI design pass v2, board AirList: the repository, its host and how many are open, and the counts (calm-UI pass 13:
+    // in words, no chips or tiles).
     expect(byTestId('review.pulls.status')?.textContent).toContain('acme/shop');
     expect(byTestId('review.pulls.status')?.textContent).toContain('GitHub');
     expect(byTestId('review.pulls.status')?.textContent).toContain('4 open');

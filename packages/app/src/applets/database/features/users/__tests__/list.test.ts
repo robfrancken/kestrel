@@ -46,12 +46,10 @@ describe('the account list', () => {
     // Each account leads with a small user or role icon, not a tile (UI design pass "Icon tiles").
     expect(row?.querySelector('svg')).not.toBeNull();
     expect(row?.querySelector('[data-slot="icon-tile"]')).toBeNull();
-    // The detail leads with the account's name and its facts as chips.
+    // The detail leads with the account's name and its facts on one quiet line (calm-UI pass: no chips).
     const detail = document.querySelector('[data-testid="users.detail"]');
-    expect(detail?.querySelector('[data-slot="icon-tile"]')).toBeNull();
-    expect(
-      detail?.querySelectorAll('[data-testid="users.detail.words"] [data-slot="chip"]').length,
-    ).toBeGreaterThan(0);
+    expect(detail?.querySelector('[data-slot="icon-tile"], [data-slot="chip"]')).toBeNull();
+    expect(detail?.querySelector('[data-testid="users.detail.words"]')?.children.length).toBeGreaterThan(0);
   });
 
   it("badges each account with its access in one word, from the database's grants (UI-27, board NebUsers)", async () => {

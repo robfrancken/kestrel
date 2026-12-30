@@ -74,8 +74,23 @@ export const lensGutter = (): Extension => [
     initialSpacer: () => SPACER,
   }),
   EditorView.baseTheme({
-    '.cm-code-lensGutter .cm-gutterElement': { padding: '0 4px', fontSize: '11px', textAlign: 'right' },
-    '.cm-code-lens': { color: 'var(--text-3)', cursor: 'default' },
-    '.cm-code-lens-warn': { color: 'var(--warning)', fontWeight: '600' },
+    // A small pill, so the count never reads as part of the line number beside it (calm-UI pass, 2026-12-29).
+    '.cm-code-lensGutter .cm-gutterElement': {
+      padding: '0 6px 0 2px',
+      fontSize: '10.5px',
+      textAlign: 'left',
+    },
+    '.cm-code-lens': {
+      display: 'inline-block',
+      minWidth: '16px',
+      padding: '0 5px',
+      borderRadius: '999px',
+      backgroundColor: 'var(--neutral-soft)',
+      color: 'var(--text-2)',
+      lineHeight: '16px',
+      textAlign: 'center',
+      cursor: 'default',
+    },
+    '.cm-code-lens-warn': { backgroundColor: 'var(--warning-soft)', color: 'var(--warning)' },
   }),
 ];

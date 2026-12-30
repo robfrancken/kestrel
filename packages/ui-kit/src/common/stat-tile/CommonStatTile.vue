@@ -1,16 +1,16 @@
 <script setup lang="ts">
 // Written by hand (UI design pass §1b; board OutSite, the UI polish pass of 2026-12-24): a count or a measure on an
 // overview. A v2 card about 90 px tall: a short grey label (`label`, its full text in the tooltip when cut), and under
-// it a big number (`value`) with an optional badge, chip or sparkline to its right (the default slot). An icon tile
-// shows only when the caller passes one (the `icon` slot, grey or in a status tone), at the end of the label's line, so
-// tiles with and without one keep their labels and numbers on one edge. Pass one only where it carries meaning: a
-// status. `interactive` makes the whole tile a button with a chevron, for a tile that opens what it counts; listen for
+// it a big number (`value`) with an optional badge, chip or sparkline to its right (the default slot). An icon shows
+// only when the caller passes one (the `icon` slot, grey or in a status tone), bare and small at the end of the label's
+// line (calm-UI pass 16: no tile), so tiles with and without one keep their labels and numbers on one edge. Pass one
+// only where it carries meaning: a status. `interactive` makes the whole tile a button with a chevron, for a tile that opens what it counts; listen for
 // `click`.
 import { ChevronRight } from '@lucide/vue';
 
 import type { StatusTone } from '#ui-kit/common/status-line/tones';
+import { TONE_COLOR } from '#ui-kit/common/status-line/tones';
 import { CARD_V2, FOCUS_RING } from '#ui-kit/lib/variants';
-import { CommonIconTile } from '../icon-tile';
 
 const {
   value,
@@ -41,9 +41,14 @@ const {
       <span data-slot="stat-tile-label" class="text-text-2 min-w-0 flex-1 truncate text-xs" :title="label">{{
         label
       }}</span>
-      <CommonIconTile v-if="$slots.icon" :size="30" :tone="tone" class="-my-1.5"
+      <span
+        v-if="$slots.icon"
+        data-slot="stat-tile-icon"
+        :data-tone="tone ?? 'neutral'"
+        class="inline-flex shrink-0 [&_svg]:size-4"
+        :style="{ color: TONE_COLOR[tone ?? 'neutral'] }"
         ><slot name="icon"
-      /></CommonIconTile>
+      /></span>
       <ChevronRight v-if="interactive" class="text-text-3 size-4 shrink-0" aria-hidden="true" />
     </span>
     <span class="flex min-w-0 items-end justify-between gap-3">

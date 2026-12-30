@@ -197,8 +197,9 @@ describe('the workbench with nothing open', () => {
     await settle();
     const empty = (await waitFor('code.welcome')).textContent ?? '';
     expect(empty).toContain('No scratchpads yet');
-    // The applet's first screen (board PatEmpty): its name over the heading, and no sentence.
-    expect(byTestId('code.welcome')?.querySelector('[data-slot="empty-state-eyebrow"]')).not.toBeNull();
+    // The applet's first screen (board PatEmpty): its icon over the heading, and no sentence. The title bar names the
+    // applet, so the empty state doesn't (calm-UI pass 10).
+    expect(byTestId('code.welcome')?.querySelector('[data-slot="empty-state-icon"]')).not.toBeNull();
     expect(byTestId('code.welcome')?.querySelector('[data-slot="empty-state-description"]')).toBeNull();
     expect(empty).not.toContain('SQL');
   });

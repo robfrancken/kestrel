@@ -1,16 +1,15 @@
 <script setup lang="ts">
 import type { ReviewSession } from '@suite/contracts';
-import { Activity, Camera, Lock, Play, Trash2, TriangleAlert, VideoOff } from '@lucide/vue';
+import { Activity, Camera, Lock, Play, Trash2, VideoOff } from '@lucide/vue';
 import {
   CommonButton,
-  CommonChip,
   CommonDialog,
   CommonDialogContent,
   CommonDialogDescription,
   CommonDialogFooter,
   CommonDialogHeader,
   CommonDialogTitle,
-  CommonIconTile,
+  CommonMetaLine,
 } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -24,8 +23,9 @@ import FindingDiff from './FindingDiff.vue';
 import FindingPost from './FindingPost.vue';
 import FindingRecords from './FindingRecords.vue';
 
-// A finding (capture and snapshot design §8.3; WP 14.14b; UI design pass v2, board AirFindings): an alert tile, its
-// title and "Step 3 · #128"; what the tester wrote; the facts as chips (the address, the commit); its evidence as three
+// A finding (capture and snapshot design §8.3; WP 14.14b; UI design pass v2, board AirFindings): its title and
+// "Step 3 · #128"; what the tester wrote; the facts in one quiet line (the step, the commit, the address; calm-UI pass
+// 10: no alert tile, no chips); its evidence as three
 // tiles (the screenshot, which opens the viewer; the network log, its request count, which goes to the records; the
 // review window's capture, dark with play, which opens the capture viewer while it's kept); the site's records of the
 // step's requests, the step's database diff, posting it, and one grey line on what stays on this computer. review.openFinding opens this view and nothing more.
@@ -75,8 +75,7 @@ const TILE =
       class="flex max-h-[90vh] flex-col gap-4 sm:max-w-3xl"
       data-testid="review.finding.view"
     >
-      <CommonDialogHeader v-if="finding" class="flex-row items-center gap-3 text-left">
-        <CommonIconTile :size="36" tone="danger"><TriangleAlert aria-hidden="true" /></CommonIconTile>
+      <CommonDialogHeader v-if="finding" class="text-left">
         <div class="grid min-w-0 gap-0.5">
           <CommonDialogTitle data-testid="review.finding.view.title">{{ finding.title }}</CommonDialogTitle>
           <span class="text-text-3 text-xs" aria-hidden="true">{{
@@ -100,18 +99,18 @@ const TILE =
         >
           {{ finding.description }}
         </p>
-        <div class="bg-surface-2 flex flex-wrap items-center gap-2 rounded-[10px] px-3 py-2.5">
-          <CommonChip :title="stepTitle">{{ stepTitle }}</CommonChip>
-          <CommonChip mono>{{ sha7(finding.sha) }}</CommonChip>
-          <CommonChip
+        <CommonMetaLine class="text-sm" data-testid="review.finding.view.facts">
+          <span class="max-w-60 truncate" :title="stepTitle">{{ stepTitle }}</span>
+          <span class="font-mono text-xs" translate="no">{{ sha7(finding.sha) }}</span>
+          <span
             v-if="finding.url"
-            mono
-            class="min-w-0"
+            class="min-w-0 truncate"
+            translate="no"
             :title="finding.url"
             data-testid="review.finding.view.url"
-            ><span class="truncate">{{ finding.url }}</span></CommonChip
+            >{{ finding.url }}</span
           >
-        </div>
+        </CommonMetaLine>
         <div class="grid grid-cols-3 gap-3" data-testid="review.finding.view.evidence">
           <div class="grid gap-1.5">
             <button

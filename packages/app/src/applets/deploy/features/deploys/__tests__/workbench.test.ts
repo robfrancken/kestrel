@@ -89,11 +89,18 @@ describe('a Server page and the window’s Project', () => {
 
 describe('the environment page', () => {
   // The hunt of 2026-11-19: under the environment's name, the badge says its kind, not the name again.
-  it('badges the environment with its kind, under its own name', async () => {
+  it("says the environment's kind under its own name, and only when the name doesn't say it", async () => {
     app = await mountDeploy({ environment: 'fleet' });
     await showDeploy(app, 'deploy.target.fleet');
-    expect(textOf('shared.environmentBadge.staging')).toBe('Staging');
+    expect(textOf('deploy.toolbar.kind')).toBe('Staging');
     expect(textOf('deploy.toolbar')).toContain('Fleet');
+  });
+
+  it('leaves the kind out when the name already says it', async () => {
+    app = await mountDeploy({ environment: 'staging' });
+    await showDeploy(app, 'deploy.target.staging');
+    expect(textOf('deploy.toolbar')).toContain('Staging');
+    expect(byTestId('deploy.toolbar.kind')).toBeNull();
   });
 
   it('says the last deploy failed, with See what happened, under its tabs, Overview first', async () => {
@@ -175,9 +182,10 @@ describe('the empty states', () => {
     app.mock.state.projectRecords.clear();
     await showDeploy(app, 'deploy.empty.noProject');
     expect(textOf('deploy.empty.noProject')).toContain('Deploys belong to a Project');
-    // The applet's first screen (board PatEmpty): its name over the heading, and no sentence.
+    // The applet's first screen (board PatEmpty): its icon over the heading, and no sentence. The title bar names the
+    // applet, so the empty state doesn't (calm-UI pass 10).
     expect(
-      byTestId('deploy.empty.noProject')?.querySelector('[data-slot="empty-state-eyebrow"]'),
+      byTestId('deploy.empty.noProject')?.querySelector('[data-slot="empty-state-icon"]'),
     ).not.toBeNull();
     expect(
       byTestId('deploy.empty.noProject')?.querySelector('[data-slot="empty-state-description"]'),
@@ -258,9 +266,10 @@ describe('a deploy', () => {
     await waitFor('deploy.run.step.fetch');
     await until(() => byTestId('deploy.plan') !== null);
     // UI design pass v2 (board OrbPlan): what happens, as a timeline of numbered steps; the steps so far and the log
-    // open from the Commits card's Build log.
+    // open from the Commits card's Build log. No stat tiles: the steps and the Commits card say their counts (calm-UI
+    // pass 11).
     expect(textOf('deploy.plan.steps')).toContain('Switch the site to the new release');
-    expect(byTestId('deploy.plan.stats')).not.toBeNull();
+    expect(byTestId('deploy.plan.stats')).toBeNull();
     expect(byTestId('deploy.run.step.fetch')).toBeNull();
     await click('deploy.plan.buildLog');
     expect(textOf('deploy.run.step.build:1')).toContain('composer install');

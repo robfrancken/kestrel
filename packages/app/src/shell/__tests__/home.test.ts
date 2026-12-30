@@ -244,10 +244,8 @@ describe('the Home view', () => {
     expect(byTestId('home.empty.title')?.tagName).toBe('H1');
     expect(byTestId('home.empty.title')?.textContent?.trim()).toBe(`Welcome to ${brand.name}`);
     expect(byTestId('home.empty.local')?.textContent).toBe('Stays on this computerNo account needed');
-    // The five applets' tiles sit over the welcome: grey, the icon alone tells them apart (principle 8).
-    expect(
-      byTestId('home.empty')?.querySelectorAll('[data-slot="icon-tile"][data-tone="neutral"]').length,
-    ).toBeGreaterThan(0);
+    // Calm-UI pass (2026-12-30): no tiles over the welcome.
+    expect(byTestId('home.empty')?.querySelector('[data-slot="icon-tile"]')).toBeNull();
     // Without the commands there is nothing to offer.
     expect(document.querySelectorAll('[data-testid^="home.empty.action."]')).toHaveLength(0);
   });
@@ -269,11 +267,14 @@ describe('the Home view', () => {
       'home.empty.action.connect',
     ]);
     expect(actions[0]?.textContent?.trim()).toBe('Open a project folder');
-    // Hunt 5, design question 1: what a project folder brings, as one set of names, like the other cards' chips.
-    const finds = actions[0]?.closest('[data-slot="card"]')?.querySelectorAll('[data-slot="chip"]') ?? [];
-    expect([...finds].map((chip) => chip.textContent?.trim())).toEqual(['Databases', 'Sites', 'Servers']);
+    // Hunt 5, design question 1: what a project folder brings, as one set of names, like the other cards' facts: one
+    // quiet line of words, no chips (calm-UI pass).
+    const facts = (key: string) =>
+      [...(byTestId(`home.empty.facts.${key}`)?.children ?? [])].map((fact) => fact.textContent?.trim());
+    expect(facts('project')).toEqual(['Databases', 'Sites', 'Servers']);
+    expect(byTestId('home.empty')?.querySelector('[data-slot="chip"]')).toBeNull();
     expect(actions[1]?.textContent?.trim()).toBe('Add a database');
-    expect(actions[1]?.closest('[data-slot="card"]')?.textContent).toContain('PostgreSQL');
+    expect(facts('connect')).toEqual(['PostgreSQL', 'MySQL', 'SQLite', 'and more']);
     for (const action of actions) action.click();
     await settle();
     expect(ran).toEqual(['project', 'connect']);
@@ -295,11 +296,10 @@ describe('the Home view', () => {
     );
     const action = await waitFor('home.empty.action.import');
     expect(action.textContent?.trim()).toBe('Bring your connections');
-    const card = action.closest('[data-slot="card"]');
-    expect(card?.querySelector('[data-slot="badge"][data-tone="info"]')?.textContent?.trim()).toBe('4 found');
-    expect([...(card?.querySelectorAll('[data-slot="chip"]') ?? [])].map((chip) => chip.textContent)).toEqual(
-      ['TablePlus', 'Beekeeper Studio'],
-    );
+    // How many, then the apps, as one line of words.
+    expect(
+      [...(byTestId('home.empty.facts.import')?.children ?? [])].map((fact) => fact.textContent),
+    ).toEqual(['4 found', 'TablePlus', 'Beekeeper Studio']);
     action.click();
     await settle();
     expect(ran).toEqual([undefined]);
@@ -383,7 +383,11 @@ describe('the Home view', () => {
     expect(tiles[0]?.textContent).toContain('3');
     expect(tiles[0]?.textContent).toContain('Databases');
     expect(tiles[0]?.querySelector('[data-tone="success"]')?.textContent?.trim()).toBe('All reachable');
-    expect(tiles[1]?.querySelector('[data-slot="chip"]')?.textContent).toBe('shop.localhost');
+    // The fact is quiet words, not a chip (calm-UI pass).
+    expect(tiles[1]?.querySelector('[data-slot="stat-tile-extra"]')?.textContent?.trim()).toBe(
+      'shop.localhost',
+    );
+    expect(tiles[1]?.querySelector('[data-slot="chip"]')).toBeNull();
     tiles[1]?.click();
     await settle();
     expect(app.shell.workspace.home).toBe(false);
@@ -428,8 +432,9 @@ describe('the Home view', () => {
     // No row from the applet: what it is for, as a fact without a dot.
     expect(byTestId('home.tool.database.state')?.textContent).toBe(appletDescriptor('database'));
     expect(byTestId('home.tool.database.state')?.querySelector('[data-slot="badge-dot"]')).toBeNull();
-    // The applet's icon, in the grey tile.
-    expect(rows[0]?.querySelector('[data-slot="icon-tile"]')?.getAttribute('data-tone')).toBe('neutral');
+    // The applet's icon, bare: no tile (calm-UI pass).
+    expect(rows[0]?.querySelector('svg')).not.toBeNull();
+    expect(rows[0]?.querySelector('[data-slot="icon-tile"], [data-slot="chip"]')).toBeNull();
     const sites = byTestId('home.tool.sites.state');
     expect(sites?.textContent?.trim()).toBe('Running at shop.localhost');
     expect(sites?.getAttribute('data-tone')).toBe('success');

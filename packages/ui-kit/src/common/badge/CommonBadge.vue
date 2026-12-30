@@ -3,8 +3,10 @@
 // customized
 // Design-language design DL2: a destructive badge is a soft danger pill, like the destructive button. The other
 // variants already draw from tokens. The consumer's class wins (cn).
-// UI design pass §1b: with a `tone`, the badge is a status badge instead: a 22px soft pill in the tone's tint, a 6px
-// dot (decoration: the word says it; `:dot="false"` leaves it out) and a short word.
+// UI design pass §1b: with a `tone`, the badge is a status badge instead: a 6px dot (decoration: the word says it;
+// `:dot="false"` leaves it out) and a short word in the tone's colour. Only the tones that ask for attention, warning
+// and danger, sit in a 22px soft pill in their tint; success, info and neutral are the dot and the word alone, as the
+// quiet environments are (calm-UI pass, 2026-12-30: a pill means "look at this").
 import type { PrimitiveProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import type { BadgeVariants } from '#ui-kit/ui/badge';
@@ -23,13 +25,13 @@ const VARIANTS: Partial<Record<NonNullable<BadgeVariants['variant']>, string>> =
 };
 
 const STATUS =
-  'h-[22px] gap-1.5 rounded-full border-transparent px-2 text-[calc(var(--suite-ui-font-size)*12/14)]';
+  'h-[22px] gap-1.5 rounded-full border-transparent text-[calc(var(--suite-ui-font-size)*12/14)]';
 const TONES: Record<StatusTone, string> = {
-  neutral: 'bg-neutral-soft text-text-2',
-  success: 'bg-success-soft text-success',
-  warning: 'bg-warning-soft text-warning',
-  danger: 'bg-danger-soft text-danger',
-  info: 'bg-info-soft text-info',
+  neutral: 'bg-transparent px-0 text-text-2',
+  success: 'bg-transparent px-0 text-success',
+  warning: 'bg-warning-soft px-2 text-warning',
+  danger: 'bg-danger-soft px-2 text-danger',
+  info: 'bg-transparent px-0 text-info',
 };
 
 defineOptions({ name: 'CommonBadge', inheritAttrs: false });

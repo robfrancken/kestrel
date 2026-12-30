@@ -7,6 +7,8 @@
 // and OutSite), in the reading order too.
 // At narrow widths the actions wrap under the title. `menuLabel` names the ··· button for screen readers: ui-kit has
 // no locale files, so every consumer passes its own localized text.
+// `size="tab"` is a tab's header inside a workspace (a table, a query, a scratchpad): the tab strip and the breadcrumb
+// already say where you are, so its title is a step down from a page's (calm-UI pass, 2026-12-29).
 import { MoreHorizontal } from '@lucide/vue';
 import { Comment, Fragment, useAttrs, useSlots, type VNode } from 'vue';
 
@@ -15,7 +17,11 @@ import { childTestId } from '../child-test-id';
 import { CommonDropdownMenu, CommonDropdownMenuContent, CommonDropdownMenuTrigger } from '../dropdown-menu';
 
 defineOptions({ inheritAttrs: false });
-const { title, menuLabel } = defineProps<{ title?: string; menuLabel: string }>();
+const {
+  title,
+  menuLabel,
+  size = 'page',
+} = defineProps<{ title?: string; menuLabel: string; size?: 'page' | 'tab' }>();
 const attrs = useAttrs();
 const slots = useSlots();
 
@@ -48,7 +54,12 @@ function parts(): (VNode | typeof MENU)[] {
           <slot name="breadcrumb" />
         </div>
         <h1
-          class="text-text text-[calc(var(--suite-ui-font-size)*26/14)] leading-tight font-semibold tracking-tight"
+          class="text-text leading-tight font-semibold tracking-tight"
+          :class="
+            size === 'tab'
+              ? 'text-[calc(var(--suite-ui-font-size)*18/14)]'
+              : 'text-[calc(var(--suite-ui-font-size)*22/14)]'
+          "
         >
           <slot name="title">{{ title }}</slot>
         </h1>

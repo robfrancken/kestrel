@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { PromptRequest } from '@suite/contracts';
-import { ShieldAlert } from '@lucide/vue';
 import {
   CommonButton,
   CommonDialog,
@@ -9,7 +8,6 @@ import {
   CommonDialogFooter,
   CommonDialogHeader,
   CommonDialogTitle,
-  CommonIconTile,
   CommonInput,
   CommonLabel,
 } from '@suite/ui-kit';
@@ -20,8 +18,8 @@ import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import { appletLabel } from '../composables/labels';
 
 // Environment protection (suite integration §4.3) and the safety ladder (suite principles §4.4): the core asks before a
-// risky action in a protected environment (UI design pass v2, board OrbConfirm): a shield tile, red in production, the
-// question and the environment's badge; Escape, closing it and Cancel all decline. A typed rung's field counts what is
+// risky action in a protected environment (UI design pass v2, board OrbConfirm): the question and the environment's
+// badge, which is red in production (no shield tile: calm-UI pass 10); Escape, closing it and Cancel all decline. A typed rung's field counts what is
 // typed against the name ("7/10"), and its button stays off until they match. The ladder's fields add the summary (plain text), where the rung came from, what was previewed and,
 // for the typed rung, a field that must match; a prompt without them renders as a plain confirm.
 const props = defineProps<{ request: Extract<PromptRequest, { kind: 'confirm' }> }>();
@@ -46,8 +44,6 @@ const typed = shallowRef('');
 const counter = computed(() =>
   props.request.typed ? `${typed.value.trim().length}/${props.request.typed.expected.length}` : '',
 );
-/** The tile's tone: red in production, amber in any other protected environment. */
-const tone = computed(() => (props.request.environment.tag === 'production' ? 'danger' : 'warning'));
 /**
  * The confirming button: the soft destructive one, but neutral for an action the core named in words (no risk class,
  * as a share's prompt is: hunt 7 S4) outside production.
@@ -94,17 +90,14 @@ function run(): void {
 <template>
   <CommonDialog :open="true" @update:open="(open: boolean) => !open && emit('answer', false)">
     <CommonDialogContent class="sm:max-w-[540px]" data-testid="projects.confirm">
-      <CommonDialogHeader class="flex-row items-start gap-3 text-left">
-        <CommonIconTile :size="40" :tone="tone"><ShieldAlert aria-hidden="true" /></CommonIconTile>
-        <div class="grid min-w-0 gap-1.5">
-          <CommonDialogTitle>{{ t('projects.confirm.title', { action: title }) }}</CommonDialogTitle>
-          <p class="flex flex-wrap items-center gap-1.5 text-sm" data-testid="projects.confirm.environment">
-            <EnvironmentBadge :environment="request.environment.tag" :label="request.environment.name" />
-          </p>
-          <CommonDialogDescription class="text-text-2">{{
-            t('projects.confirm.message', { applet: appletLabel(request.applet, t), target: request.target })
-          }}</CommonDialogDescription>
-        </div>
+      <CommonDialogHeader class="gap-1.5 text-left">
+        <CommonDialogTitle>{{ t('projects.confirm.title', { action: title }) }}</CommonDialogTitle>
+        <p class="flex flex-wrap items-center gap-1.5 text-sm" data-testid="projects.confirm.environment">
+          <EnvironmentBadge :environment="request.environment.tag" :label="request.environment.name" />
+        </p>
+        <CommonDialogDescription class="text-text-2">{{
+          t('projects.confirm.message', { applet: appletLabel(request.applet, t), target: request.target })
+        }}</CommonDialogDescription>
       </CommonDialogHeader>
       <pre
         v-if="request.summary !== undefined"

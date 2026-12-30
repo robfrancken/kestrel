@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Site } from '@suite/contracts';
 import { CircleAlert, Play } from '@lucide/vue';
-import { CommonBadge, CommonButton, CommonCard, CommonChip, CommonSparkline } from '@suite/ui-kit';
+import { CommonBadge, CommonButton, CommonCard, CommonMetaLine, CommonSparkline } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -15,7 +15,7 @@ import type { SiteToday } from '../stores/sites-today';
 import { useManagerUiStore } from '../stores/ui';
 
 // One site in the list of sites (board OutSites v2): its name and address, and its state as a badge,
-// which open the site; its runtime and kind as chips; its requests today with a trend; and one footer line: the crashed
+// which open the site; its runtime and kind in one quiet line; its requests today with a trend; and one footer line: the crashed
 // process with See why (its log), or when it last ran with Start, or Open while it serves. The state shows once, in
 // the badge (hunt 7).
 const props = defineProps<{ site: Site; requests: SiteToday | null }>();
@@ -87,10 +87,10 @@ const stoppedAge = computed(() =>
           t(`sites.state.${state}`)
         }}</CommonBadge>
       </div>
-      <div class="flex flex-wrap gap-1.5">
-        <CommonChip v-if="php">{{ t('sites.list.php', { version: php.version }) }}</CommonChip>
-        <CommonChip>{{ t(`sites.kind.${site.kind}`) }}</CommonChip>
-      </div>
+      <CommonMetaLine class="text-xs">
+        <span v-if="php">{{ t('sites.list.php', { version: php.version }) }}</span>
+        <span>{{ t(`sites.kind.${site.kind}`) }}</span>
+      </CommonMetaLine>
       <div v-if="counted" class="flex items-end justify-between gap-3" :data-testid="`${id}.today`">
         <span>
           <span

@@ -11,15 +11,13 @@ import {
   CommonBadge,
   CommonButton,
   CommonCard,
-  CommonChip,
-  CommonIconTile,
   CommonInput,
   CommonLabel,
   CommonRadioGroup,
   CommonRadioGroupItem,
   CommonSwitch,
 } from '@suite/ui-kit';
-import { Cloud, FolderOpen, GitBranch, RefreshCw } from '@lucide/vue';
+import { FolderOpen, GitBranch, RefreshCw } from '@lucide/vue';
 import { computed, onMounted, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -194,10 +192,8 @@ const sentence = computed(() => {
     <ErrorBlock v-if="sync.error.value" :error="sync.error.value" />
 
     <CommonCard class="gap-3 p-4" data-testid="sync.status">
+      <!-- When it last synced and its state; the folder is under Where once, not here again (calm-UI pass). -->
       <div class="flex flex-wrap items-center gap-3.5">
-        <CommonIconTile :tone="on ? 'info' : undefined" :size="40"
-          ><Cloud aria-hidden="true"
-        /></CommonIconTile>
         <div class="min-w-0 flex-1">
           <p v-if="on && status" class="text-text m-0 font-semibold" data-testid="sync.lastSync">
             {{
@@ -207,9 +203,6 @@ const sentence = computed(() => {
             }}
           </p>
           <div class="mt-1 flex flex-wrap items-center gap-1.5">
-            <CommonChip v-if="on && status?.target" mono class="max-w-full" translate="no"
-              ><span class="truncate">{{ status.target.path }}</span></CommonChip
-            >
             <CommonBadge :tone="on ? 'success' : 'neutral'" role="status" data-testid="sync.state">{{
               stateLabel
             }}</CommonBadge>

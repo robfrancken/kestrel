@@ -28,8 +28,8 @@ import StatementList from './StatementList.vue';
 // floor that asked for more (suite principles §4.3) gets one line naming the Project environment. A caller's `note`
 // shows under the origin line, as text, and its `action` names the confirm button. A kill (WP 5.10) names the session
 // it stops: its id, user, database and statement, which another session wrote, so they show as text with their bidi
-// and control characters made visible. UI-33 (board PatDialogs, Production): the shared ExecutionConfirmHead (a shield
-// tile, red by the shared executionDanger rule, then the environment, the statement count and "Destructive" as badges),
+// and control characters made visible. UI-33 (board PatDialogs, Production): the shared ExecutionConfirmHead (the
+// environment, the statement count and "Destructive" in one line under the question; calm-UI pass 10),
 // and the name typed into CommonTypeToConfirm (red ring, N/M counter). The gate's rules are unchanged: what must be typed, and when, come from
 // the request.
 const props = defineProps<{ queue: ConfirmQueue<ExecutionRequest> }>();

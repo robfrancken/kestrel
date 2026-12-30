@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -11,6 +11,13 @@ import { installCli } from '../src/main/cli-install';
 import { appEnv } from './app-env';
 import { mainHook } from './launch';
 import { expectCoreReachable, expectShellOrPendingCore } from './renderer-checks';
+
+/**
+ * A local build is signed afresh each time, so on a machine where the installed app made its Keychain item, macOS asks
+ * whether the new build may read it, and safeStorage waits on that prompt with the app frozen. Chromium's mock
+ * keychain keeps the run off the user's Keychain.
+ */
+const MOCK_KEYCHAIN = ['--use-mock-keychain'];
 
 const dist = path.resolve(__dirname, '../dist');
 
@@ -83,7 +90,9 @@ test("ships DuckDB's binding outside the asar, beside its library, for this buil
 
 test('the packaged app runs the Vue renderer and loads better-sqlite3 in the core, which answers it', async () => {
   const dataDir = mkdtempSync(path.join(tmpdir(), 'suite-packaged-'));
+  const fileDir = realpathSync(mkdtempSync(path.join(tmpdir(), 'packaged-file-')));
   const app = await electron.launch({
+    args: MOCK_KEYCHAIN,
     executablePath: packagedExecutable(),
     env: appEnv(dataDir, { testBuild: true }),
   });
@@ -92,8 +101,22 @@ test('the packaged app runs the Vue renderer and loads better-sqlite3 in the cor
     await expectShellOrPendingCore(page);
     // The core loads better-sqlite3 before it serves anything (core-entry.ts), so an answer proves both.
     await expectCoreReachable(page);
-    // WP 1.3: a SQLite session runs in a worker thread inside the core's utility process, loaded from the asar.
-    const file = path.join(dataDir, 'packaged.sqlite');
+    // WP 1.3: a SQLite session runs in a worker thread inside the core's utility process, loaded from the asar. The core
+    // opens a SQLite file only where the user chose it in main's dialog, never in the app's own folders, which include
+    // any <tmp>/suite-* folder (ROB-89, ROB-121), and a test of a file that isn't there yet answers without opening it:
+    // so the file (empty, which SQLite reads as a new database) goes in a folder of its own, main's open dialog is
+    // answered with it and the page picks it, as the user would.
+    const file = path.join(fileDir, 'packaged.sqlite');
+    writeFileSync(file, '');
+    await app.evaluate(({ dialog }, filePath) => {
+      dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [filePath] });
+    }, file);
+    const picked = await page.evaluate(() =>
+      (
+        window as unknown as { suite: { dialogs: { openFile(opts: unknown): Promise<string[] | null> } } }
+      ).suite.dialogs.openFile({ grant: 'database' }),
+    );
+    expect(picked).toEqual([file]);
     const result = await page.evaluate(
       async ({ draft, contractVersion }) => {
         const suite = (
@@ -122,6 +145,7 @@ test('the packaged app runs the Vue renderer and loads better-sqlite3 in the cor
   } finally {
     await app.close();
     rmSync(dataDir, { recursive: true, force: true });
+    rmSync(fileDir, { recursive: true, force: true });
   }
 });
 
@@ -143,6 +167,7 @@ test('the installed command-line tool hands a connection URL to the running app,
   const launcher = packagedLauncher(executable);
   expect(existsSync(launcher)).toBe(true);
   const app = await electron.launch({
+    args: MOCK_KEYCHAIN,
     executablePath: executable,
     env: appEnv(dataDir, { testBuild: true }),
   });

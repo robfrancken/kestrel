@@ -472,7 +472,7 @@
       },
       "view": {
         "label": "View",
-        "diagram": "Plan",
+        "diagram": "Steps",
         "raw": "Text",
         "byType": "Steps by type",
         "byTable": "Steps by table"

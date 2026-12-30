@@ -9,7 +9,6 @@ import {
   CommonAlertDialogHeader,
   CommonAlertDialogTitle,
   CommonButton,
-  CommonIconTile,
   CommonRadioGroup,
   CommonRadioGroupItem,
 } from '@suite/ui-kit';
@@ -128,11 +127,6 @@ function confirmRemove(): void {
           :data-testid="`ai-settings.add.${preset.id}`"
           @click="emit('add', preset.id)"
         >
-          <CommonIconTile :size="30"
-            ><span class="text-xs font-semibold" aria-hidden="true">{{
-              t(`ai-settings.preset.${preset.id}.name`).charAt(0)
-            }}</span></CommonIconTile
-          >
           <span class="min-w-0 truncate">{{ t(`ai-settings.preset.${preset.id}.name`) }}</span>
           <Plus class="text-text-3 ml-auto" aria-hidden="true" />
         </CommonButton>

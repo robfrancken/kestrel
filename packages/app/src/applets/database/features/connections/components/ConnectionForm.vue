@@ -9,14 +9,13 @@ import {
 import {
   CommonButton,
   CommonCard,
-  CommonIconTile,
   CommonInput,
   CommonLabel,
   CommonMoreFold,
   CommonNotice,
   CommonPageHeader,
 } from '@suite/ui-kit';
-import { Check, Lock, Plus, Zap } from '@lucide/vue';
+import { Check, Lock, Zap } from '@lucide/vue';
 import { computed, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -52,7 +51,7 @@ import TestSteps from './TestSteps.vue';
 // The connection form, for creating and editing (WP 1.11 scope item 2), as a page of the start page (board NebAdd):
 // "← Databases", the title and one line about pasting a URL; the kind of database as a row of cards; one card with the
 // fields in the board's rows (Name, Host, Port; Database, User, Password), the SSH switch, the environment's cards and
-// "More", whose chips name what's in it. Sign-in and the cloud tunnel fold under More too, unless the connection came
+// "More", whose button names what's in it. Sign-in and the cloud tunnel fold under More too, unless the connection came
 // with one or the engine or host makes a cloud sign-in the obvious choice. The footer: the test's outcome and where the
 // password goes on the left, Test, Save and the main action, Save and open, on the right. Save goes through
 // connections.save and the result goes into the shell's connections store.
@@ -167,7 +166,7 @@ const tunnelOffered = computed(
   () => usesTls.value && store.draft !== null && tunnelAllowed(store.draft, store.driver),
 );
 const hasAdvanced = computed(() => store.driver?.fields.some((f) => f.group !== 'main') ?? false);
-/** What "More" holds, as its chips name it. */
+/** What "More" holds, as its button names it. */
 const moreChips = computed(() => {
   const chip = (key: string): string => t(`connections.form.moreChips.${key}`);
   return [
@@ -367,9 +366,6 @@ async function save(restore = true): Promise<string | null> {
     @keydown.esc="(event: KeyboardEvent) => !event.defaultPrevented && ui.closeForm()"
   >
     <CommonPageHeader :menu-label="t('connections.form.more')">
-      <template #lead>
-        <CommonIconTile :size="44"><Plus aria-hidden="true" /></CommonIconTile>
-      </template>
       <template #breadcrumb>
         <CommonButton
           type="button"

@@ -5,13 +5,13 @@ import {
   CommonBadge,
   CommonButton,
   CommonCard,
-  CommonChip,
   CommonDialog,
   CommonDialogContent,
   CommonDialogDescription,
   CommonDialogFooter,
   CommonDialogHeader,
   CommonDialogTitle,
+  CommonMetaLine,
 } from '@suite/ui-kit';
 import { computed, onBeforeUnmount, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -24,7 +24,7 @@ import AddServicesDialog from './AddServicesDialog.vue';
 
 // The Services tab (local sites design §8, §11.1, SITES-12; UI design pass v2, board OutServices): the container
 // runtime and where the services come from, Start all (the tab's one main button), then a grid of cards: each service
-// with its state badge, image and port chips, and its logs and a quieter Start or Stop in a footer; the native instances its .env points at (Phase 3
+// with its state badge, image and ports in one quiet line, and its logs and a quieter Start or Stop in a footer; the native instances its .env points at (Phase 3
 // plan §3.3); and Add services as a dashed card for a site whose project has no compose file. Container output is untrusted
 // text: it renders as text, never HTML. #886's follow-up (2.80.0): a generated web UI the user's edits left outside the
 // router gets a warning that says what that means, and how to fix it.
@@ -148,16 +148,22 @@ const portText = (port: SiteServicePort): string =>
               t(`sites.services.state.${service.health === 'unhealthy' ? 'unhealthy' : service.state}`)
             }}</CommonBadge>
           </div>
-          <div class="flex flex-wrap items-center gap-1.5">
-            <CommonChip v-if="service.image" mono class="max-w-full" :title="service.image">{{
-              service.image
-            }}</CommonChip>
-            <span :data-testid="`sites.services.${service.name}.ports`" class="contents">
-              <CommonChip v-for="port in service.ports" :key="portText(port)" mono>{{
-                portText(port)
-              }}</CommonChip>
-            </span>
-          </div>
+          <CommonMetaLine class="text-xs">
+            <span
+              v-if="service.image"
+              class="min-w-0 truncate font-mono"
+              translate="no"
+              :title="service.image"
+              >{{ service.image }}</span
+            >
+            <span
+              v-if="service.ports.length > 0"
+              class="font-mono"
+              translate="no"
+              :data-testid="`sites.services.${service.name}.ports`"
+              >{{ service.ports.map(portText).join(', ') }}</span
+            >
+          </CommonMetaLine>
           <div class="border-line-faint flex items-center justify-end gap-1.5 border-t pt-2.5">
             <CommonButton
               size="sm"
@@ -202,9 +208,9 @@ const portText = (port: SiteServicePort): string =>
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
             <CommonBadge tone="success" :dot="false">{{ t('sites.services.native.envPoints') }}</CommonBadge>
-            <CommonChip v-if="service.port !== null" mono>{{
+            <span v-if="service.port !== null" class="text-text-2 font-mono text-xs">{{
               t('sites.native.address', { port: service.port })
-            }}</CommonChip>
+            }}</span>
           </div>
           <div class="border-line-faint flex items-center justify-end gap-1.5 border-t pt-2.5">
             <CommonButton

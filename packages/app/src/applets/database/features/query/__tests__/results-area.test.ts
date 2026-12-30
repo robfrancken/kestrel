@@ -128,8 +128,9 @@ describe('results area', () => {
       source: { rowCount: { value: 3 } },
     };
     const summary = (run: RunLike): string => text(render(run).get('[data-testid="query.results.summary"]'));
-    // UI-21 (board NebQuery): the tone is the result card's tile, beside the words.
-    const tone = (): string | undefined => wrapper?.get('[data-slot="icon-tile"]').attributes('data-tone');
+    // The tone is the icon's colour, beside the words (UI-21, board NebQuery; calm-UI pass: an icon, not a tile).
+    const tone = (): string | undefined =>
+      wrapper?.get('[data-testid="query.results.icon"]').attributes('data-tone');
 
     expect(summary({ ...finished, results: [result], status: 'ok' })).toBe('3 rows in 34 ms');
     expect(tone()).toBe('success');

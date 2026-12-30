@@ -1,16 +1,13 @@
 <script setup lang="ts">
 import { BUILT_IN_CHECKLIST, type ChecklistChoice } from '@suite/contracts';
-import { ArrowLeft, Check, GitPullRequest, Search } from '@lucide/vue';
+import { ArrowLeft, Check } from '@lucide/vue';
 import {
-  CommonAvatar,
-  CommonAvatarFallback,
   CommonBadge,
   CommonButton,
   CommonCard,
-  CommonChip,
   CommonDropdownMenuItem,
-  CommonIconTile,
   CommonLabel,
+  CommonMetaLine,
   CommonNotice,
   CommonPageHeader,
   CommonProgressRing,
@@ -58,8 +55,9 @@ import TargetBar from './TargetBar.vue';
 import WindowStrip from './WindowStrip.vue';
 
 // A pull request's page (UI design pass v2, board AirSession; review design §4.1): "← Pull requests", its header (the
-// review tile, the title, then the author, the branch and the tested commit as chips and the mode as a badge; Finish
-// testing (⌘↵) as the one main button, and a ··· menu for Copy link
+// title, then one quiet line: before a session, who wants to merge what into what; in one, the author, the branch,
+// the tested commit and the mode as a badge, calm-UI pass 13: no avatar or chips; Finish testing (⌘↵) as the one main
+// button, and a ··· menu for Copy link
 // (Phase 2 plan §3.8), Open on GitHub, Export evidence… (§3.4), Start over and Withdraw), at most one notice, then
 // either a start card (a session pins the head as the tested commit; it offers the pull request's checkboxes as steps,
 // §3.6) or the session: a bar of the results, the checklist in a card, and beside it how far it got (a ring and
@@ -159,8 +157,6 @@ const notice = computed(() => {
 const latest = computed(() => session.value?.submissions.at(-1) ?? null);
 /** How far the checklist got. */
 const counts = computed(() => resultCounts(session.value?.steps ?? []));
-/** The author's initials, for the avatar: the login is the name the host gives. */
-const initials = (login: string): string => login.slice(0, 2).toUpperCase();
 
 function choiceLabel(choice: ChecklistChoice): string {
   if (choice.kind === 'file')
@@ -218,12 +214,6 @@ const finish = (): void => store.runCommand('review.finish');
         class="items-center"
         data-testid="review.session.header"
       >
-        <template #lead>
-          <CommonIconTile :size="44">
-            <Search v-if="session?.explore" aria-hidden="true" />
-            <GitPullRequest v-else aria-hidden="true" />
-          </CommonIconTile>
-        </template>
         <template #breadcrumb>
           <CommonButton
             variant="link"
@@ -246,62 +236,64 @@ const finish = (): void => store.runCommand('review.finish');
           >
         </template>
         <template #status>
-          <div class="mt-1 flex flex-wrap items-center gap-2" data-testid="review.session.facts">
-            <span class="text-text-2 flex items-center gap-1.5 text-xs" data-testid="review.session.author">
-              <CommonAvatar class="size-[18px] shrink-0" aria-hidden="true">
-                <CommonAvatarFallback class="bg-info text-background text-[8px] font-semibold">{{
-                  initials(sessions.detail.author.login)
-                }}</CommonAvatarFallback>
-              </CommonAvatar>
-              <span class="font-mono" translate="no">{{ sessions.detail.author.login }}</span>
-            </span>
-            <CommonChip
-              mono
-              translate="no"
-              :title="sessions.detail.headRef"
-              data-testid="review.session.branch"
-              >{{ sessions.detail.headRef }}</CommonChip
-            >
-            <CommonBadge v-if="sessions.detail.draft" tone="neutral" data-testid="review.session.draft">{{
-              t('review.pull.badge.draft')
-            }}</CommonBadge>
+          <CommonMetaLine class="mt-1 text-xs" data-testid="review.session.facts">
             <template v-if="session">
-              <CommonChip
-                v-if="!plain"
-                mono
-                :title="t('review.session.tested', { sha: sha7(session.testedSha) })"
-                data-testid="review.session.tested"
-                ><span class="sr-only">{{ t('review.session.testedLabel') }} </span
-                >{{ sha7(session.testedSha) }}</CommonChip
-              >
-              <CommonChip v-if="session.explore" data-testid="review.explore.noteCount">{{
-                t('review.explore.noteCount', { n: explore.notes.length }, explore.notes.length)
-              }}</CommonChip>
-              <CommonBadge v-else tone="info" :dot="false" data-testid="review.session.mode">{{
-                t(`review.mode.${session.mode}`)
-              }}</CommonBadge>
-              <CommonBadge
-                v-if="latest"
-                :tone="latest.state === 'partial' ? 'neutral' : 'success'"
-                data-testid="review.session.signedOff"
-                >{{
-                  latest.state === 'partial'
-                    ? t('review.session.partial', { sha: sha7(latest.sha) })
-                    : t('review.session.signedOffOn', {
-                        sha: sha7(latest.sha),
-                        verdict: t(`review.verdict.${latest.verdict}`),
-                      })
-                }}</CommonBadge
+              <span translate="no" data-testid="review.session.author">{{
+                sessions.detail.author.login
+              }}</span>
+              <span
+                class="font-mono"
+                translate="no"
+                :title="sessions.detail.headRef"
+                data-testid="review.session.branch"
+                >{{ sessions.detail.headRef }}</span
               >
             </template>
-            <span v-else class="text-text-2 text-xs">{{
+            <span v-else>{{
               t(sessions.detail.fork ? 'review.session.wantsFork' : 'review.session.wants', {
                 author: sessions.detail.author.login,
                 head: sessions.detail.headRef,
                 base: sessions.detail.baseRef,
               })
             }}</span>
-          </div>
+            <span v-if="sessions.detail.draft"
+              ><CommonBadge tone="neutral" data-testid="review.session.draft">{{
+                t('review.pull.badge.draft')
+              }}</CommonBadge></span
+            >
+            <template v-if="session">
+              <span
+                v-if="!plain"
+                class="font-mono"
+                :title="t('review.session.tested', { sha: sha7(session.testedSha) })"
+                data-testid="review.session.tested"
+                ><span class="sr-only">{{ t('review.session.testedLabel') }} </span
+                >{{ sha7(session.testedSha) }}</span
+              >
+              <span v-if="session.explore" data-testid="review.explore.noteCount">{{
+                t('review.explore.noteCount', { n: explore.notes.length }, explore.notes.length)
+              }}</span>
+              <span v-else
+                ><CommonBadge tone="info" :dot="false" data-testid="review.session.mode">{{
+                  t(`review.mode.${session.mode}`)
+                }}</CommonBadge></span
+              >
+              <span v-if="latest"
+                ><CommonBadge
+                  :tone="latest.state === 'partial' ? 'neutral' : 'success'"
+                  data-testid="review.session.signedOff"
+                  >{{
+                    latest.state === 'partial'
+                      ? t('review.session.partial', { sha: sha7(latest.sha) })
+                      : t('review.session.signedOffOn', {
+                          sha: sha7(latest.sha),
+                          verdict: t(`review.verdict.${latest.verdict}`),
+                        })
+                  }}</CommonBadge
+                ></span
+              >
+            </template>
+          </CommonMetaLine>
         </template>
         <template v-if="session" #actions>
           <ExploreTimer v-if="session.explore" :session="session" :read-only="readOnly" />

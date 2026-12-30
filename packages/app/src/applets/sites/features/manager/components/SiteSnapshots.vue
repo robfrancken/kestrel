@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Site, Snapshot } from '@suite/contracts';
 import { RotateCcw, Square, Trash2 } from '@lucide/vue';
-import { CommonButton, CommonChip, CommonListCard, CommonListRow, CommonStatTile } from '@suite/ui-kit';
+import { CommonButton, CommonListCard, CommonListRow, CommonMetaLine, CommonStatTile } from '@suite/ui-kit';
 import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -12,7 +12,7 @@ import SnapshotPlanDialog from './SnapshotPlanDialog.vue';
 
 // A branch site's Snapshots tab (capture and snapshot design §10.1, §16.5 item 3, WP 13.19d; UI design pass v2, board
 // OutSnapshots): how many and their size on disk as stat tiles, then the snapshots of its own database as a list card,
-// newest first, each with its chips, the seeded one Reset to clean state restores among them. Restore and Remove show the core's
+// newest first, each with its facts in one quiet line, the seeded one Reset to clean state restores among them. Restore and Remove show the core's
 // plan first (SnapshotPlanDialog). A restore replaces the database the site uses, so it waits until the site is
 // stopped; a copy an interrupted snapshot left can only be removed.
 const props = defineProps<{ site: Site }>();
@@ -77,11 +77,13 @@ const id = (snapshot: Snapshot, part?: string): string =>
           <li v-for="snapshot in store.snapshots" :key="snapshot.id" :data-testid="id(snapshot)">
             <CommonListRow :title="nameOf(snapshot)">
               <template #meta>
-                <CommonChip>{{ t(`sites.snapshots.origin.${snapshot.origin}`) }}</CommonChip>
-                <CommonChip v-if="snapshot.bytes !== null">{{
-                  megabytes(snapshot.bytes, locale)
-                }}</CommonChip>
-                <span class="text-text-3 text-xs">{{ whenOf(snapshot) }}</span>
+                <CommonMetaLine class="text-xs">
+                  <span>{{ t(`sites.snapshots.origin.${snapshot.origin}`) }}</span>
+                  <span v-if="snapshot.bytes !== null" class="tabular-nums">{{
+                    megabytes(snapshot.bytes, locale)
+                  }}</span>
+                  <span>{{ whenOf(snapshot) }}</span>
+                </CommonMetaLine>
               </template>
               <template #trailing>
                 <CommonButton
