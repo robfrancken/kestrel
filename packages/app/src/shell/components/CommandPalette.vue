@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ResolvedEnvironment } from '@suite/contracts';
-import { CommonBadge, CommonChip } from '@suite/ui-kit';
+import { CommonBadge } from '@suite/ui-kit';
 import { computed, shallowRef, watch, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -401,7 +401,7 @@ function onKeydown(event: KeyboardEvent): void {
         >
           <span v-if="item.note" class="text-text-3 text-xs">{{ item.note }}</span>
           <template v-if="item.elsewhere !== null">
-            <CommonChip v-if="item.elsewhere" translate="no">{{ item.elsewhere }}</CommonChip>
+            <span v-if="item.elsewhere" class="text-text-3 text-xs" translate="no">{{ item.elsewhere }}</span>
             <CommonBadge tone="neutral" :dot="false">{{ t('shell.palette.switchesProject') }}</CommonBadge>
           </template>
           <EnvironmentBadge

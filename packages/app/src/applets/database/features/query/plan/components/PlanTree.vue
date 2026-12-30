@@ -2,7 +2,6 @@
 import { ArrowDownUp, ChevronRight, Layers, Link2, Search, Table2 } from '@lucide/vue';
 import type { ExplainNode, ExplainPlan, ObjectRef } from '@suite/contracts';
 import {
-  CommonChip,
   CommonContextMenu,
   CommonContextMenuContent,
   CommonContextMenuItem,
@@ -18,7 +17,7 @@ import { stepWords } from '../words';
 import HighlightPill from './HighlightPill.vue';
 
 // The plan as a tree (WP 5.9 plan Task F1b; UI-15, board NebPlan): a virtualised WAI-ARIA treegrid, one row per step
-// leading with a small icon for its kind and what it does in words (words.ts), then its rows as a chip and a bar for its
+// leading with a small icon for its kind and what it does in words (words.ts), then its rows in words and a bar for its
 // share of the whole in grey; the costliest step is tinted red, with a red bar (UI-27, board NebPlan). The engine's step names, loops, times and costs are in the details panel and the Text view. Focus stays on the grid and aria-activedescendant names
 // the current row: ↑ ↓ move, → ← expand and collapse (← on a leaf goes to its parent), Home and End, Enter or Space
 // selects, and the context-menu key opens the row's menu. Every step starts expanded. The grid is its own scroll
@@ -254,7 +253,7 @@ const percent = (node: ExplainNode): string => `${Math.round(share(node, measure
               />
             </div>
             <div role="gridcell" class="flex justify-end tabular-nums">
-              <CommonChip class="max-w-full truncate">{{ rowsText(row.node) }}</CommonChip>
+              <span class="text-text-2 max-w-full truncate text-xs">{{ rowsText(row.node) }}</span>
             </div>
             <div role="gridcell" class="flex items-center gap-2">
               <span

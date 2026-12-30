@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { SuiteError } from '@suite/contracts';
-import { CommonButton, CommonChip } from '@suite/ui-kit';
+import { CommonButton } from '@suite/ui-kit';
 import { CircleAlert, Copy, FolderSearch, LogIn, Network } from '@lucide/vue';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -15,7 +15,7 @@ import { nextStep, toolSettingsSection } from '../error-text';
 // hint, else the step for the code (shared/error-text); a caller that words its own guidance beside the block passes
 // hideNextStep. ACCOUNT_REQUIRED also offers the accounts feature's sign-in, for the host it names; a missing tool
 // whose path is a setting offers that Settings section (02 §5.az). v2 (board PatErrors): no alert box; a red line with
-// an icon, the database's words in a red mono box, what to do next, the code as a mono chip, and Copy.
+// an icon, the database's words in a red mono box, what to do next, the code in grey mono, and Copy.
 const props = defineProps<{ error: SuiteError; title?: string; hideNextStep?: boolean }>();
 const shell = useShellInternal();
 const { t } = useI18n();
@@ -113,11 +113,11 @@ function signIn(): void {
       >
         <LogIn />{{ t('shell.error.signIn') }}
       </CommonButton>
-      <CommonChip mono translate="no" data-testid="shared.errorBlock.code">{{
+      <span class="text-text-3 font-mono text-xs" translate="no" data-testid="shared.errorBlock.code">{{
         error.engineCode
           ? t('shell.error.codeWithEngine', { code: error.code, engineCode: error.engineCode })
           : error.code
-      }}</CommonChip>
+      }}</span>
     </div>
   </div>
 </template>

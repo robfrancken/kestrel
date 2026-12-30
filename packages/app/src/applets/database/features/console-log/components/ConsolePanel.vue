@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ConsoleEntry, SafetyOrigin } from '@suite/contracts';
-import { CommonButton, CommonChip, CommonNativeSelect, CommonNativeSelectOption } from '@suite/ui-kit';
+import { CommonButton, CommonNativeSelect, CommonNativeSelectOption } from '@suite/ui-kit';
 import { Copy } from '@lucide/vue';
 import { useVirtualList } from '@vueuse/core';
 import { computed, nextTick, ref, watch } from 'vue';
@@ -15,7 +15,7 @@ import { useConsoleLogStore } from '../stores/console';
 
 // The console log panel (WP 2.3 item 9): the active connection's statements, newest last, filtered by origin and
 // status, virtualized. It follows new entries while scrolled to the bottom. An agent's statement (origin `mcp`, WP 5.18)
-// shows its agent's name beside its origin's dot. UI-27 (board NebConsole): the count as a chip, each origin as a
+// shows its agent's name beside its origin's dot. UI-27 (board NebConsole): the count in plain text, each origin as a
 // coloured dot and its name in that colour, and a failed row tinted red.
 const shell = useShell();
 const store = useConsoleLogStore();
@@ -148,7 +148,7 @@ function clear(): void {
 <template>
   <div class="flex h-full min-h-0 flex-col" data-testid="console-log.panel">
     <div class="border-line-faint flex shrink-0 items-center gap-1.5 border-b px-3 py-1.5 text-xs">
-      <CommonChip class="mr-auto tabular-nums" data-testid="console-log.count">{{ count }}</CommonChip>
+      <span class="text-text-2 mr-auto tabular-nums" data-testid="console-log.count">{{ count }}</span>
       <CommonNativeSelect
         v-model="origin"
         class="h-6 py-0 text-xs"

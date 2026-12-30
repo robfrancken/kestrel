@@ -2,7 +2,6 @@
 import {
   CommonBadge,
   CommonButton,
-  CommonChip,
   CommonDialog,
   CommonDialogContent,
   CommonDialogDescription,
@@ -26,7 +25,7 @@ import { PARAM_TYPES, toParamValue, type ParamDraft, type ParamType, type ParamV
 // The values dialog (WP 5.13, plan §2.3 and §2.11): one row per parameter, prefilled, with a type and NULL. Enter in
 // a one-line value runs, Mod+Enter runs from anywhere, Escape cancels. It runs in the feature's own small app (see
 // feature.ts), so the shell's translate function comes in as a prop. UI-27 (board NebParams): "Sent apart from
-// the SQL" in the header, each name as a mono chip, NULL as a switch, an error with its icon, and a line saying the
+// the SQL" in the header, each name in mono, NULL as a switch, an error with its icon, and a line saying the
 // values are remembered.
 const props = defineProps<{
   prompt: ParamsPrompt;
@@ -137,9 +136,9 @@ function focusFirst(event: Event): void {
           :data-testid="`query.params.row.${field.key}`"
         >
           <CommonLabel :for="elementId('value', field.key)" class="mt-1.5 font-normal" translate="no"
-            ><CommonChip mono class="max-w-full truncate">{{
+            ><span class="max-w-full truncate font-mono text-xs" data-slot="params-name">{{
               field.labels.join(' · ')
-            }}</CommonChip></CommonLabel
+            }}</span></CommonLabel
           >
           <div class="grid min-w-0 gap-1">
             <CommonTextarea

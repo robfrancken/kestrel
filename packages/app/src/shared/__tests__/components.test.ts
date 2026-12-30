@@ -81,9 +81,10 @@ describe('shared components', () => {
     });
     expect(wrapper.get('[data-testid="shared.errorBlock.detail"]').text()).toBe('LINE 1: select * from x');
     expect(wrapper.get('[data-testid="shared.errorBlock.code"]').text()).toBe('QUERY_ERROR · 42P01');
-    // v2 (board PatErrors): the database's words in a red mono box, the code as a mono chip, no alert box around it.
+    // v2 (board PatErrors): the database's words in a red mono box, the code in grey mono (calm-UI pass 17: not a
+    // chip), no alert box around it.
     expect(wrapper.get('[data-testid="shared.errorBlock.detail"]').classes()).toContain('bg-danger-soft');
-    expect(wrapper.get('[data-testid="shared.errorBlock.code"]').attributes('data-slot')).toBe('chip');
+    expect(wrapper.get('[data-testid="shared.errorBlock.code"]').attributes('data-slot')).toBeUndefined();
     expect(wrapper.find('[data-slot="alert"]').exists()).toBe(false);
     expect(wrapper.get('[data-testid="shared.errorBlock"]').attributes('role')).toBe('alert');
     await wrapper.get('[data-testid="shared.errorBlock.copy"]').trigger('click');

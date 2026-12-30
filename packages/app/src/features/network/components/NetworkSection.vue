@@ -1,14 +1,7 @@
 <script setup lang="ts">
 import { Ban, Download, ExternalLink, RefreshCw } from '@lucide/vue';
 import type { LedgerEntry } from '@suite/contracts';
-import {
-  CommonBadge,
-  CommonButton,
-  CommonChip,
-  CommonListCard,
-  CommonListRow,
-  CommonStatTile,
-} from '@suite/ui-kit';
+import { CommonBadge, CommonButton, CommonListCard, CommonListRow, CommonStatTile } from '@suite/ui-kit';
 import { computed, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -127,9 +120,9 @@ async function exportLedger(): Promise<void> {
         data-testid="network.stat.blocked"
       >
         <template #icon><Ban aria-hidden="true" /></template>
-        <CommonChip v-if="blockedTimes > 0">{{
+        <span v-if="blockedTimes > 0" class="text-text-3 text-xs">{{
           t('network.stat.times', { n: blockedTimes }, blockedTimes)
-        }}</CommonChip>
+        }}</span>
       </CommonStatTile>
     </div>
 

@@ -74,7 +74,8 @@ describe('the lists', () => {
     // A driver's card is its words: no icon tile (UI design pass "Icon tiles").
     expect(byTestId('plugins.row.csv-files')?.querySelector('[data-slot="card"]')).not.toBeNull();
     expect(byTestId('plugins.row.csv-files')?.querySelector('[data-slot="icon-tile"]')).toBeNull();
-    expect(byTestId('plugins.row.csv-files.version')?.getAttribute('data-slot')).toBe('chip');
+    // The version is grey mono text, not a chip (calm-UI pass 17).
+    expect(byTestId('plugins.row.csv-files.version')?.getAttribute('data-slot')).toBeNull();
     await showTab('available');
     expect(rowIds()).toEqual(['csv-files', 'decline-me', 'duck-tales', 'evil', 'old-proto']);
     expect(textOf('plugins.row.old-proto.notInstallable')).toContain('protocol 2.0');
