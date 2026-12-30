@@ -114,7 +114,7 @@ defineExpose({ focus });
           v-if="process.durationMs !== null"
           :tone="TONE[process.state]"
           :dot="false"
-          class="font-mono"
+          class="tabular-nums"
           >{{ formatDuration(process.durationMs, t) }}</CommonBadge
         >
       </div>
