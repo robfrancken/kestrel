@@ -153,11 +153,13 @@ Until the tests have passed on 26.04, the docs call it a preview.
 
 ### Monitor Phase 3
 
-`monitor.vm.test.ts` (MON-32–MON-34), a server's upkeep through the change-set engine, as the monitor applet reaches it through the core's server-changes seam, then through the monitor's own methods. It needs no provisioning: it adds a flat apt repository, `/srv/vm-upkeep`, with a `vm-upkeep-dummy` package (its one config file `/etc/vm-upkeep-dummy.conf`) in a `-security` suite, and removes it after. The last scenario reboots the VM.
+`monitor.vm.test.ts` (MON-32–MON-34), a server's upkeep through the change-set engine, as the monitor applet reaches it through the core's server-changes seam, then through the monitor's own methods. It needs no provisioning: it adds a flat apt repository, `/srv/suite-vm`, with a `suite-vm-dummy` package (its one config file `/etc/suite-vm-dummy.conf`) in a `-security` suite, and a `suite-vm-sleeper` service, and removes them after. The kernel scenario installs a kernel from the Ubuntu archive, and the last scenario reboots the VM into it.
 
-1. Updates by name: the plan pins `vm-upkeep-dummy=1.1`, the job installs exactly that, and a hand-edited config file stays.
+1. Updates by name: the plan pins `suite-vm-dummy=1.1`, the job installs exactly that, and a hand-edited config file stays.
 2. A newer version published and fetched after the plan: the job stops in `verify` with `changedSincePlan`, and nothing installs.
 3. A version that conflicts with an installed package: the plan refuses `updatesWouldRemove`.
 4. A restart of `cron.service` restarts it. `ssh.service` is refused (`unitNotRestartable`).
-5. Through the monitor's methods: a newer version of the dummy is planned and installed, and an updates check then finds nothing pending.
-6. Through the monitor's methods, a reboot is scheduled a minute out. While it is, the monitor plans nothing else and deploy's jobs refuse `serverLocked`. Cancel removes it, and a second cancel refuses `noRebootScheduled`. Applied again, `monitor.reboot.changed` follows the VM down and back to `done`, with the kernel the plan named and its watched services running, and no `rebootFailed` alert.
+5. Through the monitor's methods: `suite-vm-dummy=1.5` is planned (pinned, local config files kept) and installed, and an updates check then finds nothing pending.
+6. Through the monitor's methods: `suite-vm-sleeper`'s binary is replaced while it runs, so needrestart lists it. Its restart gives it a new PID and takes it off the list; `ssh.service` is refused (`unitNotRestartable`).
+7. Through the monitor's methods: the installed kernel metapackage (`linux-generic`, `linux-virtual` or `linux-kvm`) is upgraded, with the `rebootAfter` warning, and the Kernel card then shows a newer kernel installed than running. Skipped when the archive has no newer kernel than the VM runs.
+8. Through the monitor's methods, a reboot is scheduled a minute out. While it is, the monitor plans nothing else and deploy's jobs refuse `serverLocked`. Cancel removes it, and a second cancel refuses `noRebootScheduled`. Applied again, `monitor.reboot.changed` follows the VM down and back to `done`, running the kernel step 7 installed (or the one the plan named), with its watched services running and no `rebootFailed` alert.
